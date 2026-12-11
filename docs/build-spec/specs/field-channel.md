@@ -1,0 +1,177 @@
+# Field channel: text and chat as the edge to the field and to second parties
+
+This memo designs how SMS, and later one chat platform, become the way site people and second parties (trade
+foremen, client inspectors, owner's reps, suppliers) talk to Throughline, and lists the ADRs needed before build.
+Status: proposed, design only (2026-12-11). Nothing here is built. Roadmap row 4 (`roadmap-2026-12-10.md`), owner
+answers F1 and F2. The brief is not edited; proposed amendment text is in section 6.
+
+## 1. Thesis
+1. Every person on a site carries a phone that takes texts; few will install an app or sign in with gloves on.
+2. Text is a thin, slow, insecure pipe, so the message is a pointer and a yes, never the record itself.
+3. The agent layer turns a short text into a planned, typed command with intent and evidence, and echoes it back in one line.
+4. Nothing changes state until the person confirms that echo; the command then runs as that person, through the same door as the web.
+5. Sign-offs need a stronger factor or a grant; money, access and schema never cross the channel.
+
+| Exchange | Person sends (→) and Throughline answers (←), each message under 160 characters |
+|---|---|
+| Scaffold tag (inspector, bound, holds the tag word) | → `SC-142 inspected all good tag it` ← `Green tag SC-142 (L3 east bay) as you? Tap to sign: https://tl.example/s/K7QX (10 min)` ← `Signed: SC-142 green 09:14 by you. Next inspection due 18 Dec.` |
+| Punch item (foreman, photo) | → [photo] `loose handrail grid C4 level 2` ← `New punch C4 L2 "Loose handrail", 1 photo, to steel sub, due Fri? Reply YES 2208 or EDIT` → `YES 2208` ← `PI-311 raised. Steel sub foreman told.` |
+| RFI question | → `pier 7 embed plate S-201 shows 2 sizes which one` ← `Draft RFI "Pier 7 embed plate size, S-201 conflict" for the RFI lead to issue? YES 9051` ← `Draft with the RFI lead. The answer comes here.` |
+| Hold-point release (client inspector) | ← `HP-07 rebar pour 3 grid B ready for you. Reply RELEASE HP-07, or HOLD HP-07 and a reason.` → `RELEASE HP-07` ← `Release HP-07 as client inspector? Tap to sign: https://tl.example/s/M2VD (10 min)` |
+| Delivery received (storeman) | → [ticket photo] `PO 4471 here 12 bundles rebar 1 bent` ← `Receipt for PO-4471: 12 bundles, 1 damaged, ticket photo. Create? YES 6630 or EDIT` ← `RC-088 created, damage noted, buyer told.` |
+| Stop-work | → `STOP crane zone B wind` ← `Suspend PTW-21 and PTW-24 (zone B lifts)? Reply Y. Area super and permit authority already told.` → `Y` ← `Both suspended 14:02 by you. Resume needs the permit authority.` |
+
+## 2. What exists and what it gives for free
+"Built" means code is on this branch at the path; "designed" means an ADR or spec with no code found.
+
+| Piece | Where | State | What the channel reuses |
+|---|---|---|---|
+| Inbound endpoints, service actors, replay refusal, dry-run, kill switch | ADR-0017; `packages/tl-core/src/tl_core/integration/` (`inbound/`, `killswitch.py`), `tl_api/inbound.py` | Built | Provider callbacks land on a verified endpoint; `integration.kill_switch` pattern; fixed 404 for misses |
+| Actions with an egress-checked transport and job retries | ADR-0017 §7, `integration/actions/`, `action_jobs.py` | Built | Outbound send is an action job with retries; `external` stays outside agent delegation (ADR-0029 d7) |
+| Record threads: parse, plan with caller's access, preview, confirm token that runs once | ADR-0018; `packages/tl-core/src/tl_core/threads/` (`planner.py`, `dispatch.py`) | Built | The confirm-before-write model and token (d5, d15); a text conversation posts into `thread:<record id>` |
+| Intent on commands | ADR-0025 (status proposed); `packages/tl-core/src/tl_core/intent.py` exists | Partly built (unsure how far; check before planning) | `why` holds the plain echo; evidence points at the inbound message |
+| Proposals, agent stop, queue cap, filing check | `services/proposals.py`, `agent_stop.py`, `agent_scope.py` (P2-X2) | Built | Agent-drafted plans a person did not confirm become proposals; stop switch covers the interpreter |
+| Agent-first layer, delegation by policy (shadow first) | ADR-0027 (proposed), ADR-0029 (accepted) | Designed; no `DelegationPolicy` code found | Later auto-accept of low-risk text plans; the closed exclusion list (d7) |
+| Proposable exclusions | `tests/tools/proposable_exclusions.toml` (`TagScaffoldGreen`, `RecordInspectionResult`, `VerifyInspection`, `SuspendPermit`: person acts directly) | Built | Defines which text acts must be the person's own, never an agent's |
+| QR scan codes and status cards | ADR-0030; `packages/tl-modules/qr/`, `tl_core/qr/` | Built | A scan can start a conversation; the code alphabet and hash-only storage |
+| Forms engine, `get_form`, `propose_form_submission` | ADR-0031; `tl_core/forms/`, `packages/tl-modules/forms/` | Built; store-and-forward outbox (`/forms/deliveries`) designed for Phase 3 | Short closed templates can be asked over text; late facts versus acts rule (d10) |
+| Public intake: staged items, body in a purgeable table, claims are not identity | ADR-0032; `tl_mod_forms/intake*.py` | Built | The exact model for an unknown number and for a second party with no account |
+| Idempotency keys | P2-X1; `services/idempotency.py` | Built | Provider message id as the key; duplicate deliveries write once |
+| Confidentiality, five-reader walks | ADR-0016; `tl_core/confidentiality.py` | Built | Hidden equals missing for every key typed in a text |
+| Accounts, agent tokens, rate limits | ADR-0009; `tl_core/auth/`, `tl_api` rate limiter | Built | Binding attaches to an account; per-address limits |
+| Parties, external accounts, guest links | `schema/modules/correspondence/party.yaml` built; `module-designs/external-parties.md` (Phase 3 I8) designed; `phase3-risks.md` T-8 (no OTP delivery) | Party built; rest designed | A second-party contact hangs off a Party; channel grants take the guest-link shape |
+
+## 3. Architecture
+**Channel adapter.** One frozen contract, `tl_core/channels/types.py`, and an entry-point group
+`throughline.channels`, as `ScanCardProvider` (ADR-0030) and the viewer contract (ADR-0033) did. An adapter is a
+connector package, not core. It does four things: `send(OutboundMessage) -> SendReceipt`, `parse_inbound(request) ->
+InboundMessage | None` (provider signature checked inside, through the ADR-0017 endpoint), `parse_status(request) ->
+DeliveryStatus`, and `capabilities` (length, segments, media, buttons, read receipts, threading). A fake adapter ships
+first and backs every test (no network in tests). SMS is adapter one; one chat platform is adapter two on the same
+contract. Core never sees a provider field.
+
+**Identity binding.** A `channel.Binding` record ties an address to a person's account or to a second-party contact
+on a Party. Events carry the binding id and a keyed hash of the address; the address itself sits in an operational
+table (`ch_address`, the `forms_intake_body` pattern) so it can be purged.
+- Proof of possession: a code sent to the number and typed into the signed-in web page (or read back to an issuer
+  who is signed in). A binding is `active` only after that.
+- Second parties without accounts: a contact binding on their Party plus per-record, per-purpose, expiring channel
+  grants (the guest-link shape). Until Phase 3 external accounts exist, what they send is a staged item (ADR-0032 d5 to
+  d7) that a signed-in controller accepts.
+- Consent and opt-out: opt-in recorded as an event before any non-verification send; `STOP`, `HELP`, `START` handled
+  in core whatever the adapter does; opt-out blocks everything except a single confirmation of the opt-out.
+- Shared phones: one address binds to at most one person for writes. A crew phone may be bound as `notices_only`.
+- Number changes and recycling: rebinding needs fresh proof; a binding idle for `channel.binding_idle_days` drops to
+  `notices_only` until re-confirmed. Every binding change is told to the old address and the person's web feed.
+- SIM-swap: after any rebind, sign-off acts (tier B, below) wait `channel.rebind_cooloff_hours`; a carrier
+  swap signal is used where the provider offers one (option, not assumed).
+
+**Conversation state.** The record conversation is the existing record thread (`thread:<record id>`, ADR-0018):
+messages carry `via: sms|chat` and the binding id, so the web and the TUI show the same thread. Per person there is
+one short-lived session row (`ch_session`: binding, the record in focus, the pending plan token, expiry 10 minutes),
+operational and not ledgered. SMS has no threading, so a notice that expects a reply carries the record key; with one
+open question the bare reply binds to it. Ledgered: `Channel.MessageReceived`, `Channel.MessageSent`,
+`Channel.DeliveryUpdated` with ids, direction, binding, body MAC and status, never the body.
+
+**Agent interpreter.** An agent identity (`agent:field-interpreter`) reads under the bound person's viewer capped at
+`internal`, and its output is a plan, never a write.
+1. Deterministic grammar first: keys, `YES <code>`, `NO`, `EDIT`, `STOP`, `CLEAR PI-311`. Free text goes to the agent.
+2. The agent names a command from the binding's closed list and fills it; intent `why` is the one-line echo, evidence is
+   the inbound message id and any photo.
+3. The plan goes through the ADR-0018 planner as the person: their access, server-set fields refused, dry run.
+4. The echo carries a 4-digit code derived from the plan token. `YES <code>` re-plans and compares the token (stale
+   answers "that changed" with the new echo); the command runs as `user:<name>`, source `channel:<binding id>`,
+   correlation `channel:<message id>`.
+5. Assurance tiers: **A** facts, raises, tightening acts (punch, receipt, RFI draft, stop-work): code reply. **B**
+   sign-offs on the exclusion list (green tag, hold-point release, close): a one-time link to a signed-in confirm page,
+   or a PIN where the owner allows. **C** never over text (section 4).
+6. It never certifies. A sign-off over text needs the person's own word for it, or a selective grant (row 9, ADR-H8).
+
+**Outbound.** Rules (ADR-0017 §6) and module events raise notices; one notifier ranks and sends. Classes: `safety`
+(stop-work, permit suspension; always sent, no quiet hours), `blocking` (you hold the next step), `fyi` (digest
+only). Per person daily cap, one notice per record per window (later ones coalesce), quiet hours per person and
+project, and an escalation ladder when a `blocking` notice has no answer. Text holds a key, a few plain words and a
+link; no money, no names of other parties, nothing above `internal`.
+
+**Media.** MMS photos and chat files land in quarantine, are re-encoded with metadata stripped, size and type
+capped, and are attached to the record's upload slot (§20) only when the plan is confirmed. Unconfirmed media is purged.
+
+**Failure modes.** Delivery receipts update `Channel.DeliveryUpdated`; failed sends retry on the action job with
+backoff, then fail over to the web feed. Duplicate inbound deliveries are dropped by the provider message id (P2-X1).
+Out-of-order and late replies are re-planned against current state: a fact is accepted late with the receipt time, an
+act on a target that moved is refused (ADR-0031 d10). An expired code gets a fresh echo, never a silent run. Phones
+that were offline deliver late; past `channel.reply_max_hours` a reply is refused with one line.
+
+## 4. Security and trust
+| Threat or rule | Control |
+|---|---|
+| Spoofed sender | Inbound only via the signed provider callback. A sender id alone runs nothing: tier A needs the code that was sent to the bound number; tier B needs a signed-in link or PIN |
+| Prompt injection through a text, or through record text the agent reads | Text is data. The agent picks only from the binding's closed command list; the planner re-checks as the person; no agent tool sends messages; fixed templates for every outbound line; staged and second-party text is closed to agents (ADR-0032 d12) |
+| Replay | Provider message id is the idempotency key; callback timestamp window; a plan token runs once (ADR-0018 d15) |
+| Rate and cost | Inbound per address per hour; outbound per binding per day and per project per day; monthly spend cap per project that falls back to web and feed; destination country allowlist; no send to an unbound number except verification, capped; `channel.kill_switch` read per batch |
+| PII and retention | Addresses and bodies in operational tables with `channel.retention_days`; events hold MACs; record text that a confirmed command writes is ordinary ledger text; backups bounded by the same setting (ADR-0032 d11) |
+| Unknown number | One fixed reply, no lookup, no status. A poster keyword can open an intake template (ADR-0032), staged for a controller |
+| Hidden equals missing | A key the person cannot read gets the same line as an unknown key; restricted and privileged records never cross the channel, even for a cleared person |
+| Never over text | Money (ADR-0029 d7 `money`), access (accounts, roles, bindings of others, grants, clearances), schema, settings and workflow definitions, confidentiality class, issue of outgoing correspondence (§18.12), delegation policies; certification and sign-off unless granted and tier B |
+| Audit | Every message in and out is an event; every command carries `channel:` source and the agent named in intent; the integration audit report (§18.13) lists channel activity per binding |
+
+## 5. ADR slate
+Points: one point is about one ticket. "Owner" means an owner decision is needed before acceptance.
+
+| # | Title | Decision to make | Options (recommendation in bold) | Depends | Human gate (§25.5) | Pts | Owner |
+|---|---|---|---|---|---|---|---|
+| ADR-H1 | Channel contract and adapter registry | Where a channel lives and its frozen interface | Integration actions and endpoints only; **frozen `tl_core/channels` contract, entry-point group, adapters as connectors reusing ADR-0017 verification and transport**; one module per provider | ADR-0017, 0033 pattern | Core interface; schema merge | 8 | No |
+| ADR-H2 | Identity binding, consent and second parties | Proof, consent, shared and changed numbers, contacts without accounts | Issuer vouches; **code proof in signed-in web, contact bindings on Party with channel grants, staged until Phase 3 accounts**; anonymous intake for all second parties | H1, ADR-0032, external-parties design | Security; permission model | 13 | Yes |
+| ADR-H3 | Conversation and interpretation, confirm-before-write | How text becomes a command, tiers A/B/C, session state | Grammar only; agent writes directly; **agent plans, ADR-0018 planner and token, person confirms with a code; tier B by signed-in link** | H1, H2, ADR-0018, 0025, 0027 | Security | 13 | Yes (tier B factor) |
+| ADR-H4 | Outbound routing, digests and anti-overload | Who is told what, when, and how often | Notify on every event; subscriptions only; **priority classes, caps, coalescing, digests, quiet hours with safety override, escalation ladder** | H1 | Settings only | 8 | Yes (quiet hours) |
+| ADR-H5 | SMS provider and chat platform | Which adapters first, under what criteria | Global messaging API provider; regional aggregator; self-hosted gateway. Chat: the work chat the pilot crews use; a business messaging API of a consumer app; an open federated protocol. **Criteria table, fake adapter now, owner picks one SMS option before slice F5** | H1 | Spend; licence; integration builder sandbox test | 3 + 8 per adapter | Yes |
+| ADR-H6 | Media, retention, privacy and cost caps | Quarantine and re-encode, retention days, caps and fallback | Drop media; direct attach; **quarantine, re-encode, attach on confirm; bodies and addresses purgeable; hard caps fall back to web** | H1, H3, §20 | Security; spend | 8 | Yes (days, cap) |
+| ADR-H7 | Forms, QR and workflows over text | How ADR-0030/0031/0032 extend to text | Link to the web form only; **closed short-form profile (at most 3 questions) answered by text, longer ones by link; scan and form results raise notices; intake by poster keyword**; full forms by text | H3, ADR-0030/0031/0032, row 4 workflow engine | Core interface (form source) | 8 | No |
+| ADR-H8 | Selective grants for text-originated acts | Who may exercise a fine word (sign-off, certify) over text, people or agents | Never over text; role based; **grant record: holder, word, scope, channels, tier, expiry, granted and confirmed by two admins (ADR-0029 d5)** | H3, ADR-0029, roadmap row 9 | Permission model | 8 | Yes |
+
+## 6. Proposed brief amendments (for the owner to place)
+**§1, new principle 14.** "Text-first at the edge. Anyone on site can act with a short text from any phone. The
+platform's agents work out the details, echo one plain line, and change nothing until the person confirms; sign-offs
+need a stronger factor or a grant; money, access and schema never travel by text."
+
+**§18.11, new row.** "Channel contacts | People with a phone and no account, bound to a Party and verified by a
+code. They receive notices and answer by text inside expiring per-record channel grants; until they hold an
+external-party account, what they send is staged for a signed-in controller. All activity is ledgered as
+`channel:{binding}`."
+
+**§22, new note (22.10).** "A phone on SMS or chat is a thin client, not a replica: the carrier and the handset are
+its store-and-forward outbox. A late message is handled like a queued form command (ADR-0031): a fact is accepted
+with its receipt time, an act whose target moved is refused and re-asked, nothing is merged."
+
+## 7. Build sequence (roadmap row 4)
+| Slice | What | Demo |
+|---|---|---|
+| F0 | ADR-H1, H2, H3, H5 drafted; planner-tier plan check; owner answers section 8 | None (documents) |
+| F1 notices | Contract, fake adapter, bindings for signed-in people, consent and `STOP`, notifier with caps; first loop: a punch raised by QR form texts the responsible person | `dev/demos/P2-FIELD1.sh`: scan, raise punch, fake outbox shows a 1-line text with key and link; `STOP` silences it |
+| F2 replies | Inbound endpoint, deterministic grammar, confirm code, tier A, photos to upload slots | Foreman texts `CLEARED PI-311` with a photo, confirms, punch cleared, photo in the slot, thread shows both |
+| F3 agent | Free-text interpreter, RFI draft, delivery receipt, scaffold tag by tier B link | The three free-text exchanges of section 1 on the fake adapter; a forged sender is refused |
+| F4 overload | Digests, quiet hours, coalescing, escalation | 30 events to one person become one digest; a stop-work goes through at 02:00 |
+| F5 provider pilot | One real SMS adapter in a sandbox, then one project, one area, at most 20 bound people, 4 weeks | Sandbox test (§25.5 integration gate); pilot report: reply rate, wrong-echo rate, cost per active person |
+| F6 second parties and chat | Contact bindings and channel grants (after Phase 3 I8), hold-point release, the chat adapter | Client inspector releases HP-07 by text and signed link |
+
+## 8. Owner questions
+| # | Question | Default |
+|---|---|---|
+| FQ1 | SMS provider and region (refines F1) | Criteria table and fake adapter now; owner picks one option before F5 |
+| FQ2 | Which chat platform second, and when | The one the pilot crews already use, after the SMS pilot |
+| FQ3 | Factor for sign-offs by text (green tag, hold-point release) | One-time link to a signed-in confirm page; PIN only where a project allows it |
+| FQ4 | May a second party with no account act by text? | No in v1: staged for a controller; a channel grant once Phase 3 external accounts exist |
+| FQ5 | Quiet hours and the safety override | 19:00 to 06:00 local; `fyi` held for the digest; `safety` always sent |
+| FQ6 | Retention of numbers and raw text | Bodies not turned into records 30 days; numbers while bound plus 30 days |
+| FQ7 | Monthly spend cap per project | A cap the owner names, alert at 80 percent, hard stop to web and feed |
+| FQ8 | Stop-work by text: confirm or act at once? | One-key `Y` confirm; the area supervisor and permit authority are told on receipt, before confirm |
+
+## 9. Top risks
+| # | Risk | Mitigation |
+|---|---|---|
+| 1 | A stolen or swapped number signs off a safety act | Tier B link or PIN, rebind cool-off, change notices to the old address and the web feed |
+| 2 | The interpreter writes a wrong fact the person confirms without reading | One plain echo, short codes per plan, wrong-echo rate measured in the pilot, corrections as new events |
+| 3 | Alert fatigue makes people ignore or opt out | Priority classes, caps, coalescing, digests; ack and opt-out rates tracked per person |
+| 4 | Cost runaway or messaging fraud | Per-binding and per-project caps, no sends to unbound numbers, country allowlist, kill switch |
+| 5 | Consent and sender-registration rules differ by country and change | Consent events, core `STOP` handling, provider compliance features as an ADR-H5 criterion, legal review before F5 |
+| 6 | Record text or PII leaks through an insecure, logged channel | `internal` only, keys and links not content, bodies in purgeable tables, no money or other parties' names |
