@@ -252,13 +252,18 @@ try {
   let overlap = false;
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]) overlap = true; }
   check('no two captions overlap', !overlap);
-  await pp.click('#xo-nb-btn').catch(() => undefined);
+  await pp.click('#xf-dots');
+  await pp.click('#xo-nb-btn', { timeout: 1500 }).catch(() => undefined);
+  await pp.click('#xf-dots');
   const nb = await pp.evaluate(() => { const n = document.getElementById('xo-nb'); const m = document.getElementById('xo-map'); return { nb: n ? n.getBoundingClientRect().height : -1, hidden: n ? n.hidden : true, map: m.getBoundingClientRect().height }; });
   check('phone: the Nearby strip is one compact row (at most 15% of the plan height)', nb.hidden || nb.nb <= nb.map * 0.15 + 1, JSON.stringify(nb));
   await pp.screenshot({ path: join(shots, 'field-export-page-phone.png') });
   // ---- Sun mode: black on white, every piece of text at a contrast of at least 7:1
-  await pp.click('#xo-sun');
-  check('the Sun button is pressed and the page is in Sun mode', await pp.evaluate(() => document.documentElement.classList.contains('xo-sun') && document.getElementById('xo-sun').getAttribute('aria-pressed') === 'true'));
+  check('the Sun button is in the DOM but not visible at load (its switch is "High contrast (sun)" in the tools)', (await pp.locator('#xo-sun').count()) === 1 && !(await pp.locator('#xo-sun').isVisible()));
+  await pp.click('#xf-dots');
+  await pp.click('#xf-sun-sw');
+  await pp.click('#xf-dots');
+  check('the Sun switch presses the hidden button and the page is in Sun mode', await pp.evaluate(() => document.documentElement.classList.contains('xo-sun') && document.getElementById('xo-sun').getAttribute('aria-pressed') === 'true'));
   const sun = await pp.evaluate(() => {
     const lum = (c) => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c); if (!m) return null; const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return { l: 0.2126 * f(+m[1]) + 0.7152 * f(+m[2]) + 0.0722 * f(+m[3]), a: m[4] === undefined ? 1 : +m[4] }; };
     const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); const c = lum(cs.backgroundColor); if (c && c.a > 0.5) return c.l; } return 1; };

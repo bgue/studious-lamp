@@ -102,7 +102,39 @@ try {
   ctx.on('request', (r) => requests.push(r.url()));
   const pg = await ctx.newPage();
   watch(pg, 'phone');
-  const open = async (p) => { await p.goto('file://' + fileA); await p.waitForSelector('#xf-nav'); await p.waitForTimeout(300); };
+  // Update mode is on when the link ends in #update (the marking workflow of the page; Read mode hides it)
+  const open = async (p) => { await p.goto('file://' + fileA + '#update'); await p.waitForSelector('#xf-nav'); await p.waitForTimeout(300); };
+
+  // ---- Read mode (the default) hides the marking workflow; the Update switch in the tools brings it back and a mark survives switching back
+  {
+    const cR = await mkCtx(devices['iPhone 13']);
+    const pr = await cR.newPage();
+    watch(pr, 'read');
+    await pr.goto('file://' + fileA);
+    await pr.waitForSelector('#xf-dots');
+    await pr.waitForTimeout(300);
+    await pr.evaluate(() => window.XO.select(1));
+    await pr.waitForTimeout(300);
+    const vis = (sel) => pr.locator(sel).isVisible();
+    check('Read mode: marks, Next bar, Send, the count, the filter and the Sun button are not shown', !(await vis('#xf-marks')) && !(await vis('#xf-nav')) && !(await vis('#xf-send-btn')) && !(await vis('#xf-count')) && !(await vis('#xo-sun')), '');
+    check('Read mode: the page title is whole (no count beside it)', await pr.evaluate(() => { const t = document.getElementById('xf-title'); return t.scrollWidth <= t.clientWidth + 1; }), '');
+    await pr.click('#xf-dots');
+    check('the tools hold the Update switch (off) and the Sun switch', (await pr.getAttribute('#xf-upd-sw', 'aria-checked')) === 'false' && (await vis('#xf-sun-sw')), '');
+    await pr.click('#xf-upd-sw');
+    await pr.click('#xf-dots');
+    check('Update switch: marks, Next bar, Send and the count show', (await vis('#xf-marks')) && (await vis('#xf-nav')) && (await vis('#xf-send-btn')) && (await vis('#xf-count')), '');
+    await pr.click('#xf-m-done');
+    await pr.click('#xf-dots');
+    await pr.click('#xf-upd-sw');
+    await pr.click('#xf-dots');
+    const back = await pr.evaluate(() => ({ cls: document.getElementById('xo-p1').getAttribute('class'), dot: !document.getElementById('xf-dotmark').hidden, sw: document.getElementById('xf-upd-t').textContent }));
+    check('back in Read mode: the mark stays on the pin, the tools button carries a dot and the switch says what is not sent', /xf-m-done/.test(back.cls) && back.dot && /not sent/.test(back.sw) && !(await vis('#xf-marks')), JSON.stringify(back));
+    await pr.click('#xf-dots');
+    await pr.click('#xf-sun-sw');
+    check('the Sun switch turns the page into Sun mode through the hidden button', await pr.evaluate(() => document.documentElement.classList.contains('xo-sun') && document.getElementById('xf-sun-sw').getAttribute('aria-checked') === 'true'), '');
+    await pr.click('#xf-sun-sw');
+    await cR.close();
+  }
   await open(pg);
   const sel = (n) => pg.evaluate((k) => window.XO.select(k), n);
   const shape = async () => pg.evaluate(() => ({
@@ -142,7 +174,7 @@ try {
   check('reload: the mark, the note, the photo and the count are still there', /1 of 6 done/.test(re.count) && re.done === 'true' && re.note === 'Patched and painted' && thumbs === 1 && /xf-m-cannot/.test(re.p2), JSON.stringify({ ...re, thumbs }));
 
   // To do filter and the Next bar
-  await pg.click('#xf-menu-btn');
+  await pg.click('#xf-dots');
   await pg.click('#xf-menu-list');
   await pg.click('#xf-filter');
   const todo = await pg.evaluate(() => ({ rows: [...document.querySelectorAll('#xo-table tbody tr')].filter((r) => r.offsetParent !== null).length, next: document.getElementById('xf-nav').getAttribute('data-count') }));
@@ -151,7 +183,9 @@ try {
   await pg.click('#xf-close-list');
 
   // geolocation on: still never in storage or in the DOM
+  await pg.click('#xf-dots');
   await pg.click('#xf-loc');
+  await pg.click('#xf-dots');
   await pg.waitForTimeout(800);
 
   // Send
@@ -263,7 +297,7 @@ try {
     const c = await mkCtx(opts);
     const p = await c.newPage();
     watch(p, name);
-    await p.goto('file://' + fileA);
+    await p.goto('file://' + fileA + '#update');
     await p.waitForSelector('#xf-nav');
     await p.evaluate(() => window.XO.select(1));
     await p.waitForTimeout(500);

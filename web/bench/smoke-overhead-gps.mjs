@@ -57,13 +57,36 @@ async function waitForServer() {
 }
 
 let failed = false;
-/** In the field shell the calibration and the old Next button sit behind "About this file": open it, click, close it again. */
+/** The field page keeps the secondary controls (locate, follow, compass, heading up, Fit, Nearby, About) in the tools behind the ⋯ button: open it once. */
+async function tools(pg) {
+  if ((await pg.locator('#xf-dots').count()) && !(await pg.locator('#xf-tools').isVisible())) await pg.click('#xf-dots');
+}
+/** Page.click, fill, press and check on a control that lives in the tools open them first, and any other click closes them (the panel can cover it). */
+function toolsAware(pg) {
+  const wrap = (name) => {
+    const orig = pg[name].bind(pg);
+    pg[name] = async (sel, ...rest) => {
+      if (typeof sel === 'string' && sel !== '#xf-dots' && (await pg.locator('#xf-dots').count())) {
+        const inTools = await pg.evaluate((q) => { const e = document.querySelector(q); return !!(e && e.closest('#xf-tools')); }, sel).catch(() => false);
+        if (inTools) await tools(pg);
+        else await closeTools(pg);
+      }
+      return orig(sel, ...rest);
+    };
+  };
+  for (const n of ['click', 'fill', 'press', 'check', 'waitForSelector']) wrap(n);
+  return pg;
+}
+async function closeTools(pg) {
+  await pg.evaluate(() => { const t = document.getElementById('xf-tools'); if (t && !t.hidden) document.getElementById('xf-dots').click(); });
+}
+/** The calibration and the old Next button sit behind "About this file" (itself in the tools): open it, click, close it again. */
 async function inAbout(pg, sel) {
-  const btn = pg.locator('#xf-about-btn');
-  const opened = (await btn.count()) > 0 && !(await pg.locator(sel).isVisible());
-  if (opened) await btn.click();
+  const has = (await pg.locator('#xf-about-btn').count()) > 0;
+  const opened = has && !(await pg.locator(sel).isVisible());
+  if (opened) { await tools(pg); await pg.click('#xf-about-btn'); }
   await pg.click(sel);
-  if (opened && (await pg.locator(sel).isVisible())) await btn.click();
+  if (opened && (await pg.locator(sel).isVisible())) { await tools(pg); await pg.click('#xf-about-btn'); }
 }
 /** The exported page keeps the Nearby options (chips, Near this/me, the Near # field) in a collapsed group: open it, act, close it. */
 async function npo(np, how, sel, val) {
@@ -304,7 +327,7 @@ try {
   writeFileSync(progFile, progExp.text);
   const preqs = [];
   const pctx0 = await browser.newContext({ viewport: { width: 1100, height: 1000 }, acceptDownloads: true });
-  const pg = await pctx0.newPage();
+  const pg = toolsAware(await pctx0.newPage());
   watch(pg, 'progress');
   pg.on('request', (r) => { if (!r.url().startsWith('data:')) preqs.push(r.url()); });
   await pg.goto(pathToFileURL(progFile).href);
@@ -317,7 +340,7 @@ try {
   const nearBtns = await pg.locator('#xp-near button').count();
   check('selecting a pin lists the nearest activities to mark (up to 6)', nearBtns >= 1 && nearBtns <= 6, String(nearBtns));
   // the progress block lives behind "About this file" in the field shell
-  const openAbout = async () => { if ((await pg.locator('#xf-about-btn').count()) && !(await pg.locator('#xp-save').isVisible())) await pg.click('#xf-about-btn'); };
+  const openAbout = async () => { if ((await pg.locator('#xf-about-btn').count()) && !(await pg.locator('#xp-save').isVisible())) { await tools(pg); await pg.click('#xf-about-btn'); } };
   await openAbout();
   const code0 = await pg.locator('#xp-near button').first().getAttribute('data-c');
   await pg.locator('#xp-near button').first().click();
@@ -352,20 +375,21 @@ try {
   const requests = [];
   const open = async (opts = {}) => {
     const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1100, height: 900 }, ...(opts.mobile ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : opts.dsf ? { deviceScaleFactor: opts.dsf } : {}), geolocation: opts.geo ?? at(1, 4, 3), permissions: opts.deny ? [] : ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'] });
-    const page = await ctx.newPage();
+    const page = toolsAware(await ctx.newPage());
     watch(page, opts.tag ?? 'file');
     page.on('request', (r) => { if (!r.url().startsWith('data:')) requests.push(r.url()); });
     if (opts.insecure) {
       await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
       await page.route('http://site.test/plan.html', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: exp.text }));
       await page.goto('http://site.test/plan.html');
-    } else await page.goto(pathToFileURL(opts.file ?? file).href);
+    } else await page.goto(pathToFileURL(opts.file ?? file).href + (opts.read ? '' : '#update'));
     return { ctx, page };
   };
   const me = (page) => page.evaluate(() => { const g = document.getElementById('xo-me'); return g ? { x: Number(g.dataset.x), y: -Number(g.dataset.y), acc: Number(g.dataset.acc), cone: !!g.querySelector('path') } : null; });
   const msgs = (page) => page.evaluate(() => [...document.querySelectorAll('#xo-gps-msg li')].map((l) => l.textContent));
   const go = (page) => page.evaluate(() => document.getElementById('xo-nav-go').textContent);
   const tapPin = async (page, n) => {
+    await closeTools(page);
     await page.locator(`#xo-p${n}`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
     const b = await page.locator(`#xo-p${n}`).boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
@@ -810,14 +834,14 @@ try {
     check('phone portrait with an issue selected: no page scroll, no small target, no small text, one Prev and Next', a1.sh === a1.ih && a1.tap.length === 0 && a1.txt.length === 0 && JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}' && mp1.y <= 48, JSON.stringify([a1.sh, a1.ih, a1.tap.slice(0, 4), a1.txt.slice(0, 4), mp1.y]));
     await pp.screenshot({ path: join(fxAfter, 'phone-portrait-selected.png') });
     // the list overlay and About
-    await pp.click('#xf-menu-btn');
+    await pp.click('#xf-dots');
     await pp.click('#xf-menu-list');
     const a2 = await audit(pp);
     check('phone portrait, the list open: no small target, no small text, no page scroll', a2.tap.length === 0 && a2.txt.length === 0 && a2.sh === a2.ih, JSON.stringify([a2.tap.slice(0, 4), a2.txt.slice(0, 4), a2.sh, a2.ih]));
     await pp.screenshot({ path: join(fxAfter, 'phone-portrait-list.png') });
     await pp.keyboard.press('Escape');
-    await pp.click('#xf-menu-btn');
-    await pp.click('#xf-menu-about');
+    await pp.click('#xf-dots');
+    await pp.click('#xf-about-btn');
     const a3 = await audit(pp);
     check('phone portrait, About open: no small target, no small text, no page scroll', a3.tap.length === 0 && a3.txt.length === 0 && a3.sh === a3.ih, JSON.stringify([a3.tap.slice(0, 4), a3.txt.slice(0, 4), a3.sh, a3.ih]));
     await pp.screenshot({ path: join(fxAfter, 'phone-portrait-about.png') });

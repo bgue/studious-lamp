@@ -22,7 +22,7 @@ const LAND_Q = '(min-aspect-ratio:1/1) and (max-height:520px)';
 export interface Shell {
   nav: NavBar;
   setCount(main: string, sub?: string): void;
-  /** Put a control in the top bar, before the menu. */
+  /** Put a control in the top bar, before the tools button. */
   addTop(node: HTMLElement): void;
   /** Put a control above the list. */
   addList(node: HTMLElement): void;
@@ -48,12 +48,14 @@ export function mountShell(xo: XoApi): Shell | null {
   const total = xo.pins.length;
   const layoutCbs: Array<() => void> = [];
 
-  // ---- top bar and the menu behind it
+  // ---- top bar: the title and one button, the tools behind it (⋯); the count, Send and the Plan / 3D switch (until the inset) join it
   const countEl = el('span', { id: 'xf-count', text: plural(total, 'issue'), attrs: { 'aria-live': 'polite' } });
-  const menuBtn = button('xf-menu-btn', 'Menu', 'Menu: the list of issues and about this file', () => toggleMenu());
-  menuBtn.setAttribute('aria-haspopup', 'true');
-  menuBtn.setAttribute('aria-expanded', 'false');
-  const aboutBtn = button('xf-about-btn', 'About this file', null, () => openOv(body.classList.contains('xf-ov-about') ? null : 'about'));
+  const dotsBtn = button('xf-dots', '⋯', 'More: where I am, update this walk and other tools', () => toggleTools());
+  dotsBtn.setAttribute('aria-haspopup', 'true');
+  dotsBtn.setAttribute('aria-expanded', 'false');
+  const dotMark = el('span', { id: 'xf-dotmark', attrs: { 'aria-hidden': 'true', hidden: '' } });
+  dotsBtn.append(dotMark);
+  const aboutBtn = button('xf-about-btn', 'About this file', null, () => { toggleTools(false); openOv(body.classList.contains('xf-ov-about') ? null : 'about'); });
   const has3d = !!$('xo-c-3d');
   const viewSw = has3d
     ? el('div', { id: 'xf-view', attrs: { role: 'group', 'aria-label': 'Plan or 3D picture' } }, [
@@ -61,17 +63,21 @@ export function mountShell(xo: XoApi): Shell | null {
       button('xf-view-3d', '3D', null, () => setSurface('3d'), 'xf-seg'),
     ])
     : null;
-  const top = el('header', { id: 'xf-top' }, [el('strong', { id: 'xf-title', text: title }), countEl, ...(viewSw ? [viewSw] : []), aboutBtn, menuBtn]);
-  const menu = el('div', { id: 'xf-menu', attrs: { role: 'menu', hidden: '' } }, [
-    button('xf-menu-list', 'List of issues', null, () => { toggleMenu(false); openOv('list'); }),
-    button('xf-menu-about', 'About this file', null, () => { toggleMenu(false); openOv('about'); }),
-  ]);
-  main.before(top, menu);
+  const top = el('header', { id: 'xf-top' }, [el('strong', { id: 'xf-title', text: title }), countEl, ...(viewSw ? [viewSw] : []), dotsBtn]);
+  main.before(top);
 
-  function toggleMenu(open?: boolean): void {
-    const o = open ?? menu.hidden;
-    menu.hidden = !o;
-    menuBtn.setAttribute('aria-expanded', String(o));
+  // ---- the tools (⋯): the one place for everything secondary. The page's own nodes are moved in, so their ids and listeners stay.
+  const updSw = el('button', { id: 'xf-upd-sw', cls: 'xf-sw', attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' } }, [el('span', { id: 'xf-upd-t', text: 'Update this walk' }), el('span', { cls: 'xf-swv', text: 'off' })]);
+  const sunSw = el('button', { id: 'xf-sun-sw', cls: 'xf-sw', attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' } }, [el('span', { text: 'High contrast (sun)' }), el('span', { cls: 'xf-swv', text: 'off' })]);
+  const listItem = button('xf-menu-list', 'List of issues', null, () => { toggleTools(false); openOv('list'); }, 'xf-tb xf-phone-only');
+  const tools = el('div', { id: 'xf-tools', attrs: { role: 'dialog', 'aria-label': 'More', hidden: '' } });
+  document.body.append(tools);
+  function sectionHead(t: string): HTMLElement { return el('h3', { cls: 'xf-th', text: t }); }
+  function toggleTools(open?: boolean): void {
+    const o = open ?? tools.hidden;
+    tools.hidden = !o;
+    dotsBtn.setAttribute('aria-expanded', String(o));
+    if (o) (tools.querySelector('button:not([hidden])') as HTMLElement | null)?.focus();
   }
 
   // ---- the list (the table) and "About this file"
@@ -89,7 +95,7 @@ export function mountShell(xo: XoApi): Shell | null {
   function openOv(name: Ov): void {
     body.classList.remove('xf-ov-list', 'xf-ov-about');
     if (name) body.classList.add(`xf-ov-${name}`);
-    toggleMenu(false);
+    toggleTools(false);
     if (name) ($(`xf-close-${name}`) as HTMLElement | null)?.focus();
     for (const f of layoutCbs) f();
   }
@@ -111,10 +117,8 @@ export function mountShell(xo: XoApi): Shell | null {
   main.append(xfBody);
   document.body.append(aboutBox);
 
-  // ---- floating controls on the plan
-  const locBtn = button('xf-loc', 'Locate', 'Show where I am', () => locate(), 'xf-fabb');
-  const fitBtn = button('xf-fit', 'Fit', 'Fit the plan', () => click('xo-fit'), 'xf-fabb');
-  map.append(el('div', { cls: 'xf-fab', id: 'xf-fab' }, [fitBtn, locBtn]));
+  // ---- the locate button (a control of the tools), three states: show me, follow me, heading up
+  const locBtn = button('xf-loc', 'Locate', 'Show where I am', () => locate(), 'xf-tb');
   const click = (id: string): void => { ($(id) as HTMLElement | null)?.click(); };
   const stateOf = (): 'off' | 'show' | 'follow' | 'heading' => (!xo.locating() ? 'off' : xo.headingUp() ? 'heading' : xo.following() ? 'follow' : 'show');
   function locate(): void {
@@ -138,6 +142,7 @@ export function mountShell(xo: XoApi): Shell | null {
     locBtn.setAttribute('aria-label', l);
     locBtn.setAttribute('data-state', s);
     locBtn.setAttribute('aria-pressed', String(s !== 'off'));
+    body.classList.toggle('xf-locating', s !== 'off');
   }
 
   // ---- the sheet: the selected issue
@@ -158,7 +163,7 @@ export function mountShell(xo: XoApi): Shell | null {
   const shBody = el('div', { id: 'xf-sh-body' });
   const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-here');
   hereBtn.hidden = true;
-  const links = el('div', { id: 'xf-sh-links' }, [hereBtn]);
+  const links = el('div', { id: 'xf-sh-links' });
   shBody.append(links);
   sheet.append(el('div', { cls: 'xf-shead' }, [grab, el('div', { cls: 'xf-sh' }, [shT, moreBtn, shClose])]), shSub, shDesc, shHost, shBody);
   document.body.append(sheet);
@@ -168,9 +173,6 @@ export function mountShell(xo: XoApi): Shell | null {
   const mv = (id: string): Movable | null => { const n = $(id); if (!n) return null; const m = new Movable(n); movables.push(m); return m; };
   const mvContent = mv('xo-pp-c');
   const mvTurn = mv('xo-nav-turn');
-  const mvDir = mv('xo-nav-dir');
-  const dirLink = $('xo-nav-dir');
-  if (dirLink) dirLink.textContent = 'Open in Maps (online)';
   function setSheet(s: SheetState): void {
     sheetState = s;
     paintSheet();
@@ -281,7 +283,7 @@ export function mountShell(xo: XoApi): Shell | null {
     body.classList.toggle('xf-land', land);
     sheetMode = phone || !panel;
     body.classList.toggle('xf-sheet', sheetMode);
-    if (sheetMode) { mvContent?.to(shBody); mvTurn?.to(links, links.firstChild); mvDir?.to(links, links.firstChild); }
+    if (sheetMode) { mvContent?.to(shBody); mvTurn?.to(links, links.firstChild); }
     else for (const m of movables) m.home();
     if (marks) placeMarks(marks);
     if (phone && has3d) { setSurface('plan'); if (document.readyState !== 'complete') window.addEventListener('load', () => { if (!body.classList.contains('xf-s3d')) setSurface('plan'); }, { once: true }); }
@@ -291,6 +293,48 @@ export function mountShell(xo: XoApi): Shell | null {
     requestAnimationFrame(() => { if (xo.sel() === null) click('xo-fit'); });
     for (const f of layoutCbs) f();
   }
+
+  // ---- Update mode (body.xf-upd): the marking workflow, off by default; the choice is kept per page, and #update on the link turns it on
+  const canUpd = !!xo.page.marks;
+  const updKey = `xf-upd/${xo.page.id}`;
+  let unsent = '';
+  let upd = false;
+  try { upd = localStorage.getItem(updKey) === '1'; } catch { /* storage off */ }
+  if (/#update$/.test(location.hash)) upd = true;
+  if (!canUpd) upd = false;
+  function paintUpd(): void {
+    body.classList.toggle('xf-upd', upd);
+    updSw.setAttribute('aria-checked', String(upd));
+    (updSw.lastChild as HTMLElement).textContent = upd ? 'on' : 'off';
+    (updSw.firstChild as HTMLElement).textContent = unsent && !upd ? `Update this walk · ${unsent}` : 'Update this walk';
+    dotMark.hidden = !(unsent && !upd);
+    updSw.hidden = !canUpd;
+  }
+  function setUpd(on: boolean): void {
+    upd = on;
+    try { localStorage.setItem(updKey, on ? '1' : '0'); } catch { /* storage off */ }
+    paintUpd();
+    for (const f of layoutCbs) f();
+  }
+  updSw.addEventListener('click', () => setUpd(!upd));
+  window.addEventListener('hashchange', () => { if (canUpd && /#update$/.test(location.hash)) { upd = true; paintUpd(); for (const f of layoutCbs) f(); } });
+
+  // ---- the sun switch: the page's own #xo-sun (it comes after this script) stays in the DOM, hidden; this row clicks it
+  const sunBtn = (): HTMLElement | null => $('xo-sun');
+  function paintSun(): void {
+    const on = sunBtn()?.getAttribute('aria-pressed') === 'true';
+    sunSw.setAttribute('aria-checked', String(on));
+    (sunSw.lastChild as HTMLElement).textContent = on ? 'on' : 'off';
+  }
+  sunSw.addEventListener('click', () => { sunBtn()?.click(); paintSun(); });
+  const watchSun = (): void => { const b = sunBtn(); sunSw.hidden = !b; if (b && typeof MutationObserver !== 'undefined') new MutationObserver(paintSun).observe(b, { attributes: true, attributeFilter: ['aria-pressed'] }); paintSun(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchSun); else watchSun();
+
+  // ---- fill the tools
+  for (const n of [updSw, sectionHead('Where am I'), locBtn, main.querySelector(':scope > .xg-bar'), main.querySelector(':scope > #xo-nb'), hereBtn, sunSw, $('xo-hd'), $('xo-nav-dir'), listItem, aboutBtn]) if (n) tools.append(n);
+  const dirLink = $('xo-nav-dir');
+  if (dirLink) dirLink.textContent = 'Open in Maps (online)';
+  paintUpd();
 
   // ---- events
   xo.on(() => {
@@ -306,8 +350,8 @@ export function mountShell(xo: XoApi): Shell | null {
     if (!r || (e.target as HTMLElement).closest('a')) return;
     if (body.classList.contains('xf-phone') && ovOpen()) { openOv(null); const n = Number(r.getAttribute('data-n')); if (xo.sel() === n) reveal(n); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!menu.hidden) toggleMenu(false); else if (ovOpen()) openOv(null); } });
-  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !(e.target as HTMLElement).closest('#xf-menu,#xf-menu-btn')) toggleMenu(false); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!tools.hidden) { toggleTools(false); dotsBtn.focus(); } else if (ovOpen()) openOv(null); } });
+  document.addEventListener('pointerdown', (e) => { if (!tools.hidden && !(e.target as HTMLElement).closest('#xf-tools,#xf-dots')) toggleTools(false); }, true);
   // a drag on the grip: up opens the sheet, down closes it
   let g: { y: number } | null = null;
   grab.addEventListener('pointerdown', (e) => { g = { y: e.clientY }; });
@@ -336,8 +380,8 @@ export function mountShell(xo: XoApi): Shell | null {
   paintView();
   return {
     nav,
-    setCount: (t, sub) => { countEl.textContent = ''; countEl.append(el('span', { text: t }), el('span', { id: 'xf-unsent', text: sub ?? '' })); },
-    addTop: (n) => { top.insertBefore(n, aboutBtn); },
+    setCount: (t, sub) => { countEl.textContent = ''; countEl.append(el('span', { text: t }), el('span', { id: 'xf-unsent', text: sub ?? '' })); unsent = sub ?? ''; paintUpd(); },
+    addTop: (n) => { top.insertBefore(n, dotsBtn); },
     addList: (n) => { listBox.insertBefore(n, listBox.children[1] ?? null); },
     placeMarks,
     reveal,

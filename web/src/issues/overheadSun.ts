@@ -5,6 +5,8 @@
  */
 export const SUN_CSS = `#xo-sun{position:fixed;left:8px;bottom:calc(var(--bar,0px) + var(--sb,0px) + 64px);z-index:29;min-width:56px;min-height:48px;padding:0 14px;border:2px solid #000;border-radius:24px;background:#fff;color:#000;font:700 15px system-ui,sans-serif}
 #xo-sun[aria-pressed=true]{background:#000;color:#fff}
+/* the field page keeps the button in the DOM but hides it: its switch is in the page's tools (src/field/shell.ts) */
+body.xf #xo-sun{display:none}
 @media (prefers-color-scheme:dark){html:not(.xo-sun) body{background:#14171c;color:#e8ecf1}html:not(.xo-sun) table{border-color:#3a4350}}
 html.xo-sun body,html.xo-sun main,html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun details,html.xo-sun .xo-cap{background:#fff!important;color:#000!important}
 html.xo-sun body *:not(svg):not(svg *):not(#xo-sun):not(#xo-sun *){background-color:#fff!important;color:#000!important;text-shadow:none!important;opacity:1!important}
