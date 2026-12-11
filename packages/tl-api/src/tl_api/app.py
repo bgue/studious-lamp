@@ -71,6 +71,7 @@ from tl_api.routes import (
     records,
     reference,
     threads,
+    viewer_bytes,
 )
 from tl_api.routes import feed as feed_routes
 from tl_api.routes import settings as settings_routes
@@ -415,5 +416,6 @@ def create_app(
     # literal path (``/threads/mine``) always beats a module's parameter path (SR-X4 F7)
     _include_module_routers(app, _core_route_paths(app))
     if web_mount is not None:
+        app.include_router(viewer_bytes.router)  # the bytes of a stored model, with the web only
         web_mount(app)  # last: its catch-all 404 page and its outermost headers middleware
     return app

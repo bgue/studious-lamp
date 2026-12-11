@@ -43,6 +43,7 @@ PAGE_MODULES: tuple[str, ...] = (
     "tl_web.pages.work_orders",
     "tl_web.pages.models",
     "tl_web.pane",
+    "tl_web.viewer_open",
     "tl_web.preferences",
 )
 

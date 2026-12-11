@@ -176,6 +176,9 @@ TOKEN_KEY = "tl_api.token"
 WEB_PREFIX = "/web/"
 WEB_SIGN_IN = "/web/sign-in"
 WEB_STATIC = "/web/static/"
+#: The bytes of a stored model (ADR-0033 decision 4): open, because the signed token in the path is
+#: the credential and no cookie is read here. Active only while the web is mounted (``web_paths``).
+BYTES_PREFIX = "/viewer-bytes/"
 
 
 def cookie_value(headers: list[tuple[bytes, bytes]], name: str) -> str | None:
@@ -218,6 +221,9 @@ class AuthenticationMiddleware:
         path = scope["path"] if scope["type"] == "http" else ""
         if scope["type"] != "http" or path in OPEN_PATHS:
             await self.app(scope, receive, send)
+            return
+        if self._web_paths and path.startswith(BYTES_PREFIX):
+            await self.app(scope, receive, send)  # the token in the path is the credential
             return
         web = self._web_paths and path.startswith(WEB_PREFIX)
         if web and (path == WEB_SIGN_IN or path.startswith(WEB_STATIC)):

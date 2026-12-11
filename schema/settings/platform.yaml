@@ -889,3 +889,38 @@ settings:
     lockable: true
     effect: live
     since: "0.1.0"
+
+  # P2-MOD2 S4: the bytes of a stored model (ADR-0033 decision 4)
+  - key: viewer.bytes_ttl_seconds
+    type: int
+    default: 300
+    description: How many seconds the address of a stored model's bytes stays valid.
+    docs: >-
+      Each time a person opens a stored model, the page hands the viewer short-lived addresses of its files under
+      `/viewer-bytes/`. An address stops working after this many seconds (60 to 900); the viewer then asks for a fresh
+      one, which is filtered and counted again. A shorter time limits what a leaked address can fetch; a longer one
+      lets a slow viewer load a big model without asking again. A value outside the bounds is read as 300. Set by a
+      platform admin.
+    scopes: [platform, company]
+    lockable: false
+    validation:
+      minimum: 60
+      maximum: 900
+    effect: live
+    since: "0.1.0"
+
+  - key: viewer.bytes_max_size
+    type: int
+    default: 2147483648
+    description: The largest stored model file, in bytes, that the bytes route will serve.
+    docs: >-
+      A file larger than this is refused, never cut short; the viewer then shows the model as unavailable. The default
+      is 2 GiB and the widest value this row allows is 8 GiB (8589934592). A value outside 1 to 8589934592 is read as
+      2 GiB. Set by a platform admin.
+    scopes: [platform, company]
+    lockable: false
+    validation:
+      minimum: 1
+      maximum: 8589934592
+    effect: live
+    since: "0.1.0"
