@@ -1,13 +1,13 @@
 # P2-MOD2 S1 — the `tl.spatial@1.0.0` package and the `xref` property set
 
-Status: ready (staged r1; dispatch after the plan check)
+Status: ready (dispatched r2; plan check answered, no change to this spec beyond the approver line)
 kind: piece
 tier: builder
 review: full
 Labels: schema, core
 Depends on: none
 Branch: `p2/mod2-s1-xref-package` (the harness gives its own worktree path)
-Approver: the repository owner, gate 5 of ADR-0033 ("the `tl.spatial` package and the `xref` property set"): one APPROVALS line before this piece MERGES; the orchestrator raises `95`. The diff summary of the package goes in your report.
+Approver: the repository owner, gate 5 of ADR-0033 ("the `tl.spatial` package and the `xref` property set"): one APPROVALS line before this piece MERGES; the orchestrator raises `95`. (Plan check F20: the approver is the owner, by the `95` line at merge.) The diff summary of the package goes in your report.
 
 ## Goal
 Records of six types can carry the place they refer to: a property set `xref` (kind, document, revision, scope, viewpoint, page, fragment, location text) whose six id-like fields are promoted columns, so the locations read and the reverse read are indexed reads with no new table, event, ledger column or hash change. This piece adds the package and proves, on both databases, that it binds and promotes without P2-X5a. It does NOT add the write rule (S6) and writes no reader.

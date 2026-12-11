@@ -1,13 +1,13 @@
 # P2-MOD2 S3 — the fragment resolver, the open packet and the signed-token module
 
-Status: ready (staged r1; dispatch after the plan check)
+Status: ready (dispatched r2; edited for plan check F11, F15, F20, Q7)
 kind: piece
 tier: builder
 review: full
 Labels: core, security
 Depends on: none (the viewer-open route and the byte route are S4's)
 Branch: `p2/mod2-s3-resolver-packet`
-Approver: the repository owner, gate 7 of ADR-0033 ("the bearer route `/viewer-bytes/` and its signing key"): the token module is half of that gate; one APPROVALS line before this piece MERGES (the same line may cover S4). A named human PR approval, because the resolver is a confidentiality path (04-gates §2). The orchestrator raises `95`.
+Approver: the repository owner, gate 7 of ADR-0033 ("the bearer route `/viewer-bytes/` and its signing key"): the token module is half of that gate; one APPROVALS line before this piece MERGES (the same line may cover S4). The human PR approval, because the resolver is a confidentiality path (04-gates §2), is the owner too, by the same `95` line (F20). The orchestrator raises `95`.
 
 ## Goal
 Three functions and no route. (1) `resolve_fragment` takes a fragment string as one reader and answers either what it names, or the one refusal: unparseable, unknown, hidden, retired, not in this project, a stored drawing (D3) and a pane-less case all look the same. (2) `build_open_packet` turns what was resolved into the open packet of the bridge (canonical fragment, label of at most 120 characters, 1 to 20 sources, capabilities, `ttl_seconds`) that validates against the kit schema. (3) `bytes_token` issues and verifies the HMAC token of ADR-0033 decision 4. Hidden and missing answer identically, byte for byte.
@@ -19,10 +19,11 @@ Bridge (`docs/reference/viewer-contract/bridge.md`, "What a packet is"): the ope
 
 ## Design fixed by the supervisor (change only by *Blocked*)
 - **Where.** `resolve.py` and `packet.py` in `packages/tl-modules/models/src/tl_mod_models/` (the resolver reads Models rows through `views.py`, which already filters: a hidden row is `None`); `bytes_token.py` in `packages/tl-core/src/tl_core/viewer/` (generic: files and accounts, no Models import).
-- **`resolve_fragment(conn, project, text, *, viewer) -> Resolved | None`.** `None` is the one refusal for every case; the caller shows `REFUSAL_TEXT`. Steps: `parse_fragment` (any `FragmentError` is `None`); a drawing fragment is `None` for a stored document (D3: stored drawings open through the PDF link of S5) and resolves for an external one; read the model through `get_model` (hidden is `None`), the revision (a pinned one must exist and belong to this model; a floating one takes the current revision), the scope when named (`get_scope`; it must belong to the model); the project of the model's document or record must equal `project`; a retired model or scope is `None`. `Resolved` is a frozen dataclass: `kind`, `model` (the row), `revision_id`, `scope` or None, `fragment` (canonical, `print_fragment`), `label` (built from the model and scope titles: plain text, control characters stripped, cut at 120), `stored_files` (file ids and sizes of the revision's files, empty for external), `locators` (the external addresses to hand over). Element ids pass through as the canonical text only; nothing maps them to records.
+- **`resolve_fragment(conn, project, text, *, viewer) -> Resolved | None`** (the first argument may become a `UnitOfWork`, because `list_files` takes one; report the built signature). `None` is the one refusal for every case; the caller shows `REFUSAL_TEXT`. Steps: `parse_fragment` (any `FragmentError` is `None`); a drawing fragment is `None` for a stored document (D3: stored drawings open through the PDF link of S5) and resolves for an external one; read the model through `get_model` (hidden is `None`), the revision (a pinned one must exist and belong to this model; a floating one takes the current revision), the scope when named (`get_scope`; it must belong to the model); the project of the model's document or record must equal `project`; a retired model or scope is `None`. `Resolved` is a frozen dataclass: `kind`, `model` (the row), `revision_id`, `scope` or None, `fragment` (canonical, `print_fragment`), `label` (built from the model and scope titles: plain text, control characters stripped, cut at 120), `stored_files` (file ids and sizes of the revision's files, empty for external), `locators` (the external addresses to hand over). Element ids pass through as the canonical text only; nothing maps them to records.
 - **`build_open_packet(resolved, *, sign, capabilities, ttl_seconds) -> dict`.** `sign` is a callable `(file_id: str) -> str` that returns a full URL; S4 passes the one that issues a token and builds `https://<public base>/viewer-bytes/<token>`. The packet is the JSON object of the bridge: `fragment`, `label`, `sources` (signed first, in file order, then external), `capabilities` (a sorted list from the closed set), `ttl_seconds` (present when a source is signed; 60 to 900 checked here). More than 20 sources, none at all, or an empty file list for a stored model raises `PacketError` (the caller maps it to the refusal). No record id, no account, no title beyond the label, no count appears in the packet.
 - **`bytes_token`.** `derive_key(web_secret: bytes) -> bytes` = HMAC-SHA-256(web_secret, b"tl-viewer-bytes-v1") (its own label; the secret is a parameter and this module never reads the environment: S4 supplies it). `issue_token(key, *, file_id, project, account, issued_at, ttl_seconds, random_id=None) -> str` returns `v1.<base64url payload>.<base64url mac>` (no padding; payload canonical JSON; a 16-byte random id). `verify_token(key, token, *, now) -> Claims | None` returns the claims or `None` for every failure (bad shape, bad mac by `hmac.compare_digest`, expired, wrong version, oversize, bad base64): no exception text, no distinction, the same cost class. `token_id(token) -> str` is the first 16 hex characters of its SHA-256 (the only thing logged). `Claims` is frozen: `file_id`, `project`, `account`, `expires_at`, `random_id`. TTL bounds 60 to 900 are checked at issue (`ValueError`); the default 300 lives in the setting S4 adds.
-- **Files.** The stored files of a revision come from the documents module's revision-files read (find it: `FileService` / documents views; read only through an existing function with the class filter, never a raw table). If no existing function lists a revision's files with the viewer filter, STOP (*Blocked*): adding one is a different piece.
+- **Files (F11).** The stored files of a revision come from `tl_core.files.queries.list_files(uow, scope, record_id, *, slot=None, current_only=False)`: it returns `[]` for a record the viewer cannot read (hidden is missing) and takes a `UnitOfWork`, so the resolver is given one (or builds the read one the way the other read functions of the module obtain theirs; say which in the report). Call it with the project as `scope`, the revision's record id and `current_only=True`; file ids and sizes only. Never a raw `cur_files` read. If the revision's files cannot be tied to the record the fragment pins through this function, STOP (*Blocked*): adding another read is a different piece.
+- **The refusal text for the web (F15).** `resolve.py` re-exports `REFUSAL_TEXT` in the import-as form (`from tl_core.locators.fragment import REFUSAL_TEXT as REFUSAL_TEXT`) so `tl_web` imports it from `tl_mod_models.resolve` and the allowlist of `packages/tl-web/tests/test_web_imports.py` gets no new entry. `bytes_token.py` lives under `tl_core.viewer`, which that allowlist already has.
 
 ## What to build
 `resolve.py`, `packet.py`, `bytes_token.py`, tests, the report. No route, no setting, no `tl_web` or `tl_api` file, no `schema/**`.
@@ -33,7 +34,7 @@ Bridge (`docs/reference/viewer-contract/bridge.md`, "What a packet is"): the ope
 - `packages/tl-core/src/tl_core/locators/fragment.py` (`parse_fragment`, `print_fragment`, `ModelFragment`, `DrawingFragment`, `REFUSAL_TEXT`)
 - `packages/tl-modules/models/src/tl_mod_models/views.py`, `rules.py`, `notice.py`, `names.py`
 - `packages/tl-modules/models/tests/conftest.py` (the Models world fixtures; the shared one is `tl_testkit.models.world`)
-- the documents and files read you must use for a revision's files (find it; name it in the report)
+- `packages/tl-core/src/tl_core/files/queries.py` (`list_files`, `FileInfo`); how the documents module ties a revision to a record id (find it; name it in the report)
 
 ## Allowed paths
 - `packages/tl-modules/models/src/tl_mod_models/{resolve.py,packet.py}` (create)
@@ -58,13 +59,13 @@ Sentinel (make `resolve_fragment` skip the model's class filter: the restricted-
 `just check`, then once each: `just gate packages/tl-modules/models packages/tl-core/tests/viewer` and `just gate-pg packages/tl-modules/models/tests/test_resolve.py`. Run what is named, once.
 
 ## Report
-Builder return at most 15 lines; report at most 60 lines at `docs/reports/P2-MOD2/S3.md`; first line deviations or none. Name the signatures as built (S4 and S5 read them: `resolve_fragment`, `Resolved`, `build_open_packet`, `derive_key`, `issue_token`, `verify_token`, `token_id`, `Claims`, `PacketError`), the revision-files function you used, three mutation lines, gate lines, candidate learnings.
+Builder return at most 15 lines; report at most 60 lines at `docs/reports/P2-MOD2/S3.md`; first line deviations or none. Name the signatures as built (S4 and S5 read them: `resolve_fragment`, `Resolved`, `build_open_packet`, `derive_key`, `issue_token`, `verify_token`, `token_id`, `Claims`, `PacketError`), how you obtained a `UnitOfWork` for `list_files` and which record id you passed, three mutation lines, gate lines, candidate learnings.
 
 ## Escalation triggers
-Stop and write *Blocked* if: no existing function lists a revision's files through the viewer filter; the resolver needs a `confidentiality.py` or `views.py` change; the kit schema and the ADR disagree on a packet field (the ADR is right; say which); a stored model's file ids cannot be tied to the document revision the fragment pins; two failed gates.
+Stop and write *Blocked* if: `list_files` cannot list a revision's files through the viewer filter; the resolver needs a `confidentiality.py` or `views.py` change; the kit schema and the ADR disagree on a packet field (the ADR is right; say which); a stored model's file ids cannot be tied to the document revision the fragment pins; two failed gates.
 
 ## Blocked
 (builder writes here)
 
 ## Decision
-r1 supervisor: D3 (a stored drawing is refused by `viewer/open`) is reversible and tested by the twin test; the planner-tier check may change it. The key is a parameter here and S4 decides where the secret comes from (README seam "The signing key").
+r2 supervisor: D3 (a stored drawing is refused by `viewer/open`) stands, reversible, tested by the twin test. The key is a parameter here; S4 takes it from `app.state`, where the web mount puts `derive_key(load_secret())` once (Q7, README seam "The signing key"); this module never reads the environment.
