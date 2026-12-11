@@ -67,3 +67,27 @@ export function gripDrag(s: CardState, dy: number, min = 24): CardState | null {
 export function movedFar(x0: number, y0: number, x1: number, y1: number, min = 8): boolean {
   return Math.hypot(x1 - x0, y1 - y0) >= min;
 }
+
+/**
+ * Where the ring goes on the still 3D picture in the inset: the selected issue's pin, in the picture's own units (`W` by `H`), with a ring radius
+ * and a stroke that look the same size (about 8 px and 2.5 px) in a box of `boxW` by `boxH` pixels. Null when the picture has no such pin.
+ */
+export function pipMarker(pins: ReadonlyArray<readonly [number, number, number]>, n: number, W: number, H: number, boxW: number, boxH: number): { x: number; y: number; r: number; sw: number } | null {
+  const p = pins.find((q) => q[0] === n);
+  if (!p || W <= 0 || H <= 0 || boxW <= 0 || boxH <= 0) return null;
+  const k = Math.min(boxW / W, boxH / H);
+  return { x: p[1] * W, y: p[2] * H, r: 8 / k, sw: 2.5 / k };
+}
+
+/**
+ * The view of the plan in the inset: the box of the plan (SVG user units), turned by `rot` degrees about its middle (heading up), with a margin,
+ * in the shape of the inset (`pxW` by `pxH`). `unit` is the size of one pixel of the inset in user units.
+ */
+export function planFrame(box: { x: number; y: number; w: number; h: number }, rot: number, pxW: number, pxH: number): { viewBox: [number, number, number, number]; cx: number; cy: number; unit: number } {
+  const a = (rot * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const w = (box.w * c + box.h * s) * 1.2, h = (box.w * s + box.h * c) * 1.2;
+  const aspect = pxW / pxH;
+  const vw = Math.max(w, h * aspect), vh = vw / aspect;
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  return { viewBox: [cx - vw / 2, cy - vh / 2, vw, vh], cx, cy, unit: vw / pxW };
+}

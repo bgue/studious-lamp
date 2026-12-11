@@ -15,10 +15,6 @@ body.xf.xf-upd{--bar:64px}
 #xf-top button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 #xf-top button:focus-visible,#xf-tools button:focus-visible,#xf-about button:focus-visible,#xf-list button:focus-visible,#xf-sheet button:focus-visible,#xf-nav button:focus-visible,.xf-fab button:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
 #xf-top button:disabled,#xf-nav button:disabled{opacity:.5;cursor:default}
-#xf-view{display:none;flex:none}
-#xf-view button{border-radius:0;min-width:56px}
-#xf-view button:first-child{border-radius:8px 0 0 8px}
-#xf-view button:last-child{border-radius:0 8px 8px 0;border-left:0}
 #xf-dots{flex:none;min-width:44px;font-size:22px;line-height:1;padding:0 10px;position:relative}
 #xf-dotmark{position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:#e5322d;border:1.5px solid #fff}
 #xf-dotmark[hidden]{display:none}
@@ -134,19 +130,18 @@ body.xf:not(.xf-locating) #xf-list :is(th,td):nth-last-child(2){display:none}
 body.xf ul.xg-msg{position:fixed;z-index:34;left:8px;right:8px;top:calc(var(--top) + 8px);margin:0;pointer-events:none;font-size:14px}
 body.xf ul.xg-msg li{box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
 /* a phone, or a window that narrow */
-body.xf-phone #xf-view{display:flex}
 body.xf-phone main.xg{padding:0;display:block}
 body.xf-phone main.xg>.xg-bar,body.xf-phone main.xg>.xo-hd,body.xf-phone main.xg>.xg-nb,body.xf-phone #xo-pp,body.xf-phone #xo-nb-btn,body.xf-phone #xo-nb,body.xf-phone #xo-next,body.xf-phone #xo-prev{display:none!important}
 body.xf-phone #xf-body{display:block}
 body.xf-phone #xf-stage{position:fixed;left:0;right:0;top:var(--top);bottom:calc(var(--bar) + var(--sb) + var(--sheet-h,0px));z-index:1;display:block}
 body.xf-phone #xf-stage>.xo-pane,body.xf-phone #xf-stage>.xg-map{height:100%;display:flex;flex-direction:row;gap:0}
 body.xf-phone #xf-stage .xo-c-plan,body.xf-phone #xf-stage .xo-c-3d{flex:1 1 0;width:auto;margin:0}
-body.xf-phone:not(.xf-land) #xf-stage .xo-c-3d,body.xf-phone:not(.xf-land).xf-s3d #xf-stage .xo-c-plan{display:none}
-body.xf-phone:not(.xf-land).xf-s3d #xf-stage .xo-c-3d:not([hidden]){display:flex;flex-direction:column}
+body.xf-phone #xf-stage .xo-c-3d,body.xf-phone.xf-s3d #xf-stage .xo-c-plan{display:none}
+body.xf-phone.xf-s3d #xf-stage .xo-c-3d:not([hidden]){display:flex;flex-direction:column}
 body.xf-phone #xf-stage .xo-cell>.xg-map,body.xf-phone #xf-stage .xo-pane .xg-map,body.xf-phone.nbon .xg-map,body.xf-phone.nbon .xo-pane .xg-map{height:auto!important;flex:1 1 0;min-height:0;border-radius:0;border-width:0}
 body.xf-phone #xf-stage>.xg-map{height:100%!important}
 body.xf-phone #xf-stage .xo-3d{min-height:0;aspect-ratio:auto}
-body.xf-phone #xf-stage .xo-shot{border-radius:0;border-width:0}
+body.xf-phone #xf-stage .xo-shot{border-radius:0;border-width:0;padding:0}
 body.xf-phone #xf-stage .xo-shot h3{font-size:14px}
 body.xf-phone #xf-stage .xo-shot button{min-height:44px;font-size:14px}
 body.xf-phone #xf-stage .xo-shot p{font-size:13px}
@@ -164,6 +159,18 @@ body.xf-phone #xf-nav{position:fixed;z-index:35;left:0;right:0;bottom:0;height:c
 body.xf-phone #xf-nav .xf-nb{flex:0 0 26%}
 body.xf-phone #xf-sheet{left:0;right:0;bottom:calc(var(--bar) + var(--sb));width:auto;border-radius:14px 14px 0 0;border-width:1px 0 0}
 body.xf-phone #xf-sheet.xf-full{top:var(--top);max-height:none}
+/* picture in picture: the stage shows the plan or the 3D picture, the inset shows the other; a tap swaps them. No inset on a desktop. */
+#xf-pip{display:none}
+body.xf-phone #xf-pip{display:block;position:absolute;left:8px;bottom:44px;z-index:6;width:104px;height:78px;min-height:0;padding:0;overflow:hidden;background:#e9edf2;border:2px solid #fff;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.45);cursor:pointer;box-sizing:border-box;touch-action:manipulation}
+body.xf-phone #xf-pip:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
+#xf-pip>*{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* the copy of the plan is a <use>: a selector there cannot see the live map's ancestors, so the pin scale is repeated without them */
+.xo-pin>.xo-u{transform:scale(var(--u,1)) rotate(var(--ur,0deg))}
+#xf-pip-img{object-fit:contain;display:block}
+#xf-pip.xf-pip-plan{background:#f3f4f6}
+#xf-pip:not(.xf-pip-plan) #xf-pip-plan,#xf-pip.xf-pip-plan :is(#xf-pip-img,#xf-pip-mark){display:none}
+#xf-pip-img:not([src]){visibility:hidden}
+body.xf-phone:has(.xo-3d.xf3d-on) #xf-pip{bottom:68px}
 #xf-loc[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 /* the north arrow: 32 px, only the N; not a button on a phone (compass mode is in the tools) */
 body.xf .xg-nr{width:32px;height:32px;right:8px;top:8px}

@@ -468,7 +468,7 @@ unless the `with` list says `no 3d` (the operator takes `pictures`: `none`, `are
 form names the issues itself: `export field "Walk" for issues within 15 m of issue 12 on the same level as pdf`.
 
 **The page: reading first.** The exported page is for seeing an issue in 2D and in 3D and reading it. Navigation and updating are behind one **⋯** button.
-It opens in **Read** mode. On a phone the top bar is 40 px: the file title, **Plan** / **3D** (when the file has a 3D picture) and **⋯**. The plan fills the
+It opens in **Read** mode. On a phone the top bar is 40 px: the file title and **⋯**. The plan fills the
 rest of the screen above a card, so the page never scrolls and nothing of the plan is under the card. With nothing selected the card is the **list**: the
 head ("5 issues") and a few rows (a dot with the number, the title, the status); drag the grip up for more rows. Tap a pin or a row and the card shows
 the issue as prose: the title (up to three lines), one line of type, status, priority and due date, a second line of level, place and (only when the
@@ -479,6 +479,12 @@ part of the screen and the card (or the list) is the right column, with **⋯** 
 the plan and the 3D picture sit side by side (the divider still drags), and the card is a 360 px column on the right that says "Select an issue: click a pin or a row"
 at rest. The old toolbar rows, the Previous / Next buttons of the properties panel, and the floating **Sun**, **Fit** and **Locate** buttons are gone from view.
 The compass rose is a small north arrow. Every target is at least 44 px and no text is under 12 px.
+
+**Picture in picture.** When the file has a 3D picture, a phone shows the plan or the 3D picture on the stage and the other one in a small inset (104 by 78 px) at the
+bottom left. Both are of the selected issue: the inset's 3D picture is the issue's own picture with a red ring at the issue, the inset's plan is the whole plan with the
+issue ringed. One tap on the inset swaps them, keeping the issue and the card; the choice holds while you move from issue to issue. Turned sideways the same inset is used.
+There is no inset on a desktop (the plan and the picture are side by side) and none when the file has no 3D picture. The inset is a still picture and never a second 3D
+view: only one 3D canvas ever exists, and it pauses while the plan is on the stage.
 
 **The ⋯ menu** (a sheet on a portrait phone, a popover elsewhere) holds the rest: **Update this walk** (a switch), **Where am I** (Locate: show me, follow me, heading up;
 You are here; Nearby), **Fit the plan**, **High contrast (sun)**, the layout buttons (2D plan, 3D picture, Reset; desktop only), **Open in Maps (online)** (with an issue

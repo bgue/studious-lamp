@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factsLines, gripDrag, gripTap, metaLine, movedFar, readGroups } from '../src/field/reader';
+import { factsLines, gripDrag, gripTap, metaLine, movedFar, pipMarker, planFrame, readGroups } from '../src/field/reader';
 
 describe('field card reading', () => {
   const groups = [
@@ -49,5 +49,28 @@ describe('field card states', () => {
   it('a pointer that moved 8 px or more is a pan', () => {
     expect(movedFar(0, 0, 3, 4)).toBe(false);
     expect(movedFar(0, 0, 6, 8)).toBe(true);
+  });
+});
+
+describe('picture in picture helpers', () => {
+  it('puts the ring on the selected issue of the still picture, the same size in pixels whatever the picture', () => {
+    const pins: Array<[number, number, number]> = [[1, 0.25, 0.5], [2, 0.8, 0.1]];
+    expect(pipMarker(pins, 2, 400, 300, 104, 78)).toEqual({ x: 320, y: 30, r: 8 / 0.26, sw: 2.5 / 0.26 });
+    // a wide picture in a 104 x 78 box is fitted by its width, a tall one by its height
+    expect(pipMarker(pins, 1, 1000, 1000, 104, 78)!.r).toBeCloseTo(8 / 0.078, 6);
+    expect(pipMarker(pins, 3, 400, 300, 104, 78)).toBeNull();
+    expect(pipMarker(pins, 1, 0, 300, 104, 78)).toBeNull();
+  });
+  it('frames the plan in the shape of the inset, with a margin, and keeps it inside when it is turned', () => {
+    const f = planFrame({ x: 0, y: -10, w: 12, h: 10 }, 0, 104, 78);
+    expect(f.cx).toBe(6); expect(f.cy).toBe(-5);
+    expect(f.viewBox[2] / f.viewBox[3]).toBeCloseTo(104 / 78, 9);
+    expect(f.viewBox[2]).toBeGreaterThan(12); expect(f.viewBox[3]).toBeGreaterThan(10);
+    expect(f.unit).toBeCloseTo(f.viewBox[2] / 104, 9);
+    // turned a quarter: the box is as wide as the plan is tall
+    const q = planFrame({ x: 0, y: -10, w: 12, h: 10 }, 90, 104, 78);
+    expect(q.viewBox[2] / q.viewBox[3]).toBeCloseTo(104 / 78, 9);
+    expect(q.viewBox[2]).toBeGreaterThanOrEqual(10 * 1.2 - 1e-9);
+    expect(q.viewBox[3]).toBeGreaterThanOrEqual(12 * 1.2 - 1e-9);
   });
 });

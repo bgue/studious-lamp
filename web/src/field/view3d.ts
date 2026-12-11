@@ -232,7 +232,8 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
 
   function draw(): void {
     queued = false;
-    if (closed) return;
+    // paused: the plan is on the stage and the 3D pane is hidden (no size); the camera stays, and the resize brings the next frame
+    if (closed || !host.clientWidth || !host.clientHeight) return;
     size();
     setCut();
     camera.updateMatrixWorld();

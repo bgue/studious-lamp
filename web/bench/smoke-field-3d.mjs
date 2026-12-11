@@ -242,14 +242,23 @@ try {
     const log = newLog(); logged(page, log);
     await page.goto(urlOn);
     await page.waitForFunction('window.XO !== undefined');
-    await page.tap('#xf-view-3d');
+    // picture in picture: plan on the stage and the issue's 3D picture in the inset (an <img>, never a second canvas); a tap swaps them
+    const sel0 = await page.evaluate(() => { const n = window.XO.pins[0].n; window.XO.select(n); return n; });
+    await page.waitForTimeout(500);
+    const pip0 = await page.evaluate(() => { const p = document.getElementById('xf-pip'), i = document.getElementById('xf-pip-img'), m = document.getElementById('xo-img'); const r = p && p.getBoundingClientRect(); return { on: !!p && r.width > 0, same: !!i && !!m && i.getAttribute('src') === m.getAttribute('src') && !!i.getAttribute('src'), tag: i && i.tagName, s3d: document.body.classList.contains('xf-s3d'), ring: document.querySelectorAll('#xf-pip-mark circle').length, label: p && p.getAttribute('aria-label') }; });
+    check('phone: the inset shows the issue\'s 3D picture (same image as the pane) with the plan on the stage', pip0.on && pip0.same && pip0.tag === 'IMG' && !pip0.s3d && pip0.ring === 2 && pip0.label === 'Show the 3D picture', JSON.stringify(pip0));
+    check('phone: the top bar has no Plan / 3D switch', (await page.locator('#xf-view').count()) === 0);
+    await page.tap('#xf-pip');
     await page.waitForTimeout(400);
+    const pip1 = await page.evaluate(() => ({ s3d: document.body.classList.contains('xf-s3d'), sel: window.XO.sel(), use: !!document.querySelector('#xf-pip-plan use'), label: document.getElementById('xf-pip').getAttribute('aria-label'), planInStage: !!document.getElementById('xo-live') && document.getElementById('xo-map').contains(document.getElementById('xo-live')) }));
+    check('phone: one tap on the inset puts the 3D picture on the stage, keeps the issue, and shows the plan in the inset', pip1.s3d && pip1.sel === sel0 && pip1.use && pip1.label === 'Show the plan' && pip1.planInStage, JSON.stringify(pip1));
     await page.screenshot({ path: join(shots, '2-page-poster-open3d.png') });
     await page.tap('#xf3d-open');
     await page.waitForFunction(() => document.getElementById('xo-3d').dataset.xf3d === 'ready', null, { timeout: 30000 });
     await page.waitForTimeout(1200);
     await page.screenshot({ path: join(shots, '3-phone-3d-pins-captions.png') });
     const caps = await page.evaluate(() => document.querySelectorAll('#xo-3d .xf3d-cap, #xo-3d [class*=cap]').length);
+    check('phone: only one canvas exists in the page', (await page.locator('canvas').count()) === 1);
     check('phone: the 3D view shows pins and captions', (await page.locator('.xf3d-pin').count()) === 3 && caps >= 1, `captions ${caps}`);
     const n = await page.evaluate(() => window.XO.pins.map((p) => p.n).find((x) => x !== window.XO.sel()));
     await page.locator(`.xf3d-pin[data-n="${n}"]`).tap({ force: true });
@@ -280,7 +289,7 @@ try {
     const log = newLog(); logged(page, log);
     await page.goto(urlOn);
     await page.waitForFunction('window.XO !== undefined');
-    await page.tap('#xf-view-3d');
+    await page.tap('#xf-pip');
     await page.waitForTimeout(400);
     await page.tap('#xf3d-open');
     await page.waitForTimeout(600);

@@ -10,7 +10,7 @@
 import { $, button, el, media } from './dom';
 import { mountNav } from './nav';
 import type { NavBar } from './nav';
-import { factsLines, gripDrag, gripTap, movedFar, readGroups } from './reader';
+import { factsLines, gripDrag, gripTap, movedFar, pipMarker, planFrame, readGroups } from './reader';
 import type { CardState, PropGroup } from './reader';
 import { plural } from './text';
 import type { XoApi } from './xo';
@@ -47,7 +47,7 @@ export function mountShell(xo: XoApi): Shell | null {
   const total = xo.pins.length;
   const layoutCbs: Array<() => void> = [];
 
-  // ---- top bar: the title and one button, the tools behind it (⋯); the count, Send and the Plan / 3D switch (until the inset) join it
+  // ---- top bar: the title and one button, the tools behind it (⋯); the count and Send join it
   const countEl = el('span', { id: 'xf-count', text: plural(total, 'issue'), attrs: { 'aria-live': 'polite' } });
   const dotsBtn = button('xf-dots', '⋯', 'More: where I am, update this walk and other tools', () => toggleTools());
   dotsBtn.setAttribute('aria-haspopup', 'true');
@@ -56,15 +56,9 @@ export function mountShell(xo: XoApi): Shell | null {
   dotsBtn.append(dotMark);
   const aboutBtn = button('xf-about-btn', 'About this file', null, () => { toggleTools(false); openOv(body.classList.contains('xf-ov-about') ? null : 'about'); });
   const has3d = !!$('xo-c-3d');
-  const viewSw = has3d
-    ? el('div', { id: 'xf-view', attrs: { role: 'group', 'aria-label': 'Plan or 3D picture' } }, [
-      button('xf-view-plan', 'Plan', null, () => setSurface('plan'), 'xf-seg'),
-      button('xf-view-3d', '3D', null, () => setSurface('3d'), 'xf-seg'),
-    ])
-    : null;
   // the ⋯ button sits in the top bar; on a phone on its side (no top bar in Read mode) it moves into the header of the list or of the card
   const dotsAnchor = document.createComment('xf-dots');
-  const top = el('header', { id: 'xf-top' }, [el('strong', { id: 'xf-title', text: title }), countEl, ...(viewSw ? [viewSw] : []), dotsAnchor, dotsBtn]);
+  const top = el('header', { id: 'xf-top' }, [el('strong', { id: 'xf-title', text: title }), countEl, dotsAnchor, dotsBtn]);
   main.before(top);
 
   // ---- the tools (⋯): the one place for everything secondary. The page's own nodes are moved in, so their ids and listeners stay.
@@ -265,16 +259,88 @@ export function mountShell(xo: XoApi): Shell | null {
     const pressed = (id: string): boolean => $(id)?.getAttribute('aria-pressed') === 'true';
     if (want3) { if (!pressed('xo-t-3d')) click('xo-t-3d'); if (pressed('xo-t-plan')) click('xo-t-plan'); }
     else { if (!pressed('xo-t-plan')) click('xo-t-plan'); if (pressed('xo-t-3d')) click('xo-t-3d'); }
-    paintView();
+    paintPip();
   }
-  function paintView(): void {
-    if (!viewSw) return;
-    const three = $('xo-t-3d')?.getAttribute('aria-pressed') === 'true' && $('xo-t-plan')?.getAttribute('aria-pressed') !== 'true';
-    $('xf-view-plan')?.setAttribute('aria-pressed', String(!three));
-    $('xf-view-3d')?.setAttribute('aria-pressed', String(three));
-  }
-  // portrait phone: one picture at a time, by this class (the CSS hides the other); the page's own toggles are kept in step by clicks
+  // a phone shows one picture on the stage, by this class (the CSS hides the other; the page's own toggles are kept in step by clicks);
+  // the other one is the inset (#xf-pip), and a tap on it swaps them
   function surfaceClass(which: 'plan' | '3d'): void { body.classList.toggle('xf-s3d', which === '3d'); }
+
+  // ---- picture in picture: the inset shows what the stage does not. The 3D picture is a second <img> with the same src as the pane's; the plan is
+  // a <use> of the live plan's group in an <svg> of its own (the live svg is never moved or cloned, so its pan, zoom and listeners are untouched).
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const sv = (tag: string, at: Record<string, string> = {}): SVGElement => { const e = document.createElementNS(SVGNS, tag); for (const k of Object.keys(at)) e.setAttribute(k, at[k]!); return e; };
+  const pip = has3d ? button('xf-pip', '', 'Show the 3D picture', () => setSurface(body.classList.contains('xf-s3d') ? 'plan' : '3d')) : null;
+  const pipImg = el('img', { id: 'xf-pip-img', attrs: { alt: '', draggable: 'false' } });
+  const pipMark = sv('svg', { id: 'xf-pip-mark', 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid meet' });
+  const pipPlan = sv('svg', { id: 'xf-pip-plan', 'aria-hidden': 'true' });
+  const pipUse = sv('use', { href: '#xo-rot' });
+  const pipG = sv('g');
+  pipG.append(pipUse);
+  pipPlan.append(pipG);
+  if (pip) { pip.append(pipImg, pipMark, pipPlan); stage.append(pip); }
+  let shotsData: { area?: { pins: Array<[number, number, number]> }; shots?: Record<string, { pins: Array<[number, number, number]> }> } | null = null;
+  let planBox: { x: number; y: number; w: number; h: number } | null = null;
+  function paintPipImg(): void {
+    const src = $('xo-img')?.getAttribute('src') || '';
+    if (src && pipImg.getAttribute('src') !== src) pipImg.setAttribute('src', src);
+    // a ring at the selected issue, over the still picture (the picture itself carries no pins)
+    while (pipMark.firstChild) pipMark.removeChild(pipMark.firstChild);
+    const box = $('xo-3d');
+    const W = Number(box?.getAttribute('data-w')) || 0, H = Number(box?.getAttribute('data-h')) || 0;
+    const n = xo.sel();
+    if (!shotsData) { try { shotsData = JSON.parse($('xo-shots')?.textContent || 'null'); } catch { shotsData = null; } }
+    const pins = n === null || !shotsData ? null : (shotsData.shots?.[String(n)] ?? shotsData.area)?.pins;
+    const w = pip?.clientWidth || 104, h = pip?.clientHeight || 78;
+    const m = n !== null && pins && W && H ? pipMarker(pins, n, W, H, w, h) : null;
+    pipMark.setAttribute('viewBox', `0 0 ${W || 1} ${H || 1}`);
+    if (m) {
+      pipMark.append(sv('circle', { cx: String(m.x), cy: String(m.y), r: String(m.r), fill: 'none', stroke: '#fff', 'stroke-width': String(m.sw * 2.4) }), sv('circle', { cx: String(m.x), cy: String(m.y), r: String(m.r), fill: 'none', stroke: '#e5322d', 'stroke-width': String(m.sw) }));
+    }
+  }
+  // the box of the plan is measured while the plan is on the stage (a hidden element has no box)
+  function measurePlan(): void {
+    const g = $('xo-rot') as unknown as SVGGraphicsElement | null;
+    if (!g || typeof g.getBBox !== 'function') return;
+    // the plan's own geometry: the pins are scaled to the live view and would stretch the box
+    const geo = (g.querySelector(':scope > .xo-plan') as unknown as SVGGraphicsElement | null) ?? g;
+    try {
+      const b = geo.getBBox();
+      // in the coordinates of the live group: the plan's own transform (it is drawn upside down, y up) applies
+      const mt = geo.transform?.baseVal?.consolidate()?.matrix;
+      const xs = [b.x, b.x + b.width], ys = [b.y, b.y + b.height];
+      const pts = xs.flatMap((x) => ys.map((y) => (mt ? [mt.a * x + mt.c * y + mt.e, mt.b * x + mt.d * y + mt.f] : [x, y])));
+      const x0 = Math.min(...pts.map((q) => q[0]!)), x1 = Math.max(...pts.map((q) => q[0]!)), y0 = Math.min(...pts.map((q) => q[1]!)), y1 = Math.max(...pts.map((q) => q[1]!));
+      if (x1 > x0 && y1 > y0) planBox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    } catch { /* not measurable now */ }
+  }
+  function paintPipPlan(): void {
+    const g = $('xo-rot') as unknown as SVGGraphicsElement | null;
+    if (!g || typeof g.getBBox !== 'function') return;
+    if (!planBox) return;
+    const w = pip?.clientWidth || 104, h = pip?.clientHeight || 78;
+    const m = /rotate\(\s*(-?[\d.eE+-]+)[ ,]+(-?[\d.eE+-]+)[ ,]+(-?[\d.eE+-]+)/.exec(g.getAttribute('transform') || '');
+    const rot = m ? Number(m[1]) : 0, cx = m ? Number(m[2]) : 0, cy = m ? Number(m[3]) : 0;
+    const f = planFrame(planBox, rot, w, h);
+    pipPlan.setAttribute('viewBox', f.viewBox.join(' '));
+    // the live group turns about the middle of the view; this copy turns about the middle of the plan, so the plan stays in the inset
+    pipG.setAttribute('transform', `rotate(${rot} ${f.cx} ${f.cy}) rotate(${-rot} ${cx} ${cy})`);
+    const u = f.unit * 0.7;
+    (pipPlan as unknown as HTMLElement).style.setProperty('--u', String(u));
+    (pipPlan as unknown as HTMLElement).style.setProperty('--ur', `${-rot}deg`);
+  }
+  function paintPip(): void {
+    if (!pip) return;
+    const three = body.classList.contains('xf-s3d');
+    pip.setAttribute('aria-label', three ? 'Show the plan' : 'Show the 3D picture');
+    pip.classList.toggle('xf-pip-plan', three);
+    if (three) paintPipPlan(); else { measurePlan(); paintPipImg(); }
+  }
+  function initPip(): void {
+    const img = $('xo-img');
+    if (img && typeof MutationObserver !== 'undefined') new MutationObserver(() => paintPip()).observe(img, { attributes: true, attributeFilter: ['src', 'width'] });
+    paintPip();
+  }
+  if (pip) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPip); else initPip(); }
   const mq = media(PHONE_Q, () => applyMode());
   const ml = media(LAND_Q, () => applyMode());
   function placeMarks(root: HTMLElement | null): void {
@@ -354,7 +420,7 @@ export function mountShell(xo: XoApi): Shell | null {
     }
     paintSheet();
     if (n === null && tw && tw.scrollTop !== listScroll) tw.scrollTop = listScroll;
-    paintView();
+    paintPip();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!tools.hidden) { toggleTools(false); dotsBtn.focus(); } else if (ovOpen()) openOv(null); } });
   document.addEventListener('pointerdown', (e) => { if (!tools.hidden && !(e.target as HTMLElement).closest('#xf-tools,#xf-dots')) toggleTools(false); }, true);
@@ -397,7 +463,7 @@ export function mountShell(xo: XoApi): Shell | null {
     }).observe(mapEl);
   }
   paintLoc();
-  paintView();
+  paintPip();
   return {
     nav,
     setCount: (t, sub) => { countEl.textContent = ''; countEl.append(el('span', { text: t }), el('span', { id: 'xf-unsent', text: sub ?? '' })); unsent = sub ?? ''; paintUpd(); },
