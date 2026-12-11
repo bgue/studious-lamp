@@ -21,6 +21,7 @@ from tl_core.auth.tokens import token_kind
 from tl_core.auth.types import Authorizer, Principal
 from tl_mod_forms.tools import FORMS_MCP_ACTIONS
 from tl_mod_permits.tools import PERMIT_MCP_ACTIONS
+from tl_mod_schedule.certified_tools import CERTIFIED_MCP_ACTIONS
 
 from tl_mcp.awp_week_tools import WEEK_MCP_ACTIONS
 from tl_mcp.context import Authorizer as McpAuthorizer
@@ -117,6 +118,7 @@ MCP_ACTIONS = (
     | FORMS_MCP_ACTIONS  # V3-F2: four reads and the submission proposal
     | WEEK_MCP_ACTIONS  # P2-I5-T11c: five weekly-plan reads
     | REQUISITION_MCP_ACTIONS
+    | CERTIFIED_MCP_ACTIONS  # P2-AGENTREAD: four certified-schedule reads (owner decision Q9)
 )
 
 TOKEN_ENV = "TL_AGENT_TOKEN"  # noqa: S105 - the name of the variable, not a secret

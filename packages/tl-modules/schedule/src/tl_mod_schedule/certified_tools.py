@@ -1,10 +1,12 @@
 """Agent tools of the certified schedule (P2-SCH2): four read-only tools over ``certified.py``.
 
 The tools return the models of ``tl_mod_schedule.certified`` unchanged, so an agent, a route and
-the CLI see the same rows. They are closed to agents until the actions in
-``CERTIFIED_MCP_ACTIONS`` are added to ``tl_mcp.identity.MCP_ACTIONS``; the closed authorizer
-(``guarded``) is the only entry check, so there is no word test here. No tool writes, and none
-is a resource or a prompt.
+the CLI see the same rows. The actions in ``CERTIFIED_MCP_ACTIONS`` are in
+``tl_mcp.identity.MCP_ACTIONS`` (owner decision Q9, 2026-12-11: agents read certified schedules).
+``guarded`` is the entry check on the action; then each tool asks the module word
+``schedule.view`` the agent holds on the project, as the routes do (``routes_certified_tables``),
+before any read: an agent reads what a person holding that word on that project may read. No
+tool writes, and none is a resource or a prompt.
 """
 
 from __future__ import annotations
@@ -13,11 +15,13 @@ from typing import Annotated, Final, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
+from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
+from tl_core.uow import UnitOfWork
 from tl_mcp.context import McpContext
 from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.schedule_read_tools import READ_ONLY, Project, Schedule
 
-from tl_mod_schedule import certified
+from tl_mod_schedule import MODULE, certified
 
 #: The ``mcp.<tool>`` actions the four tools ask the authorizer about. ``identity.py`` ORs them
 #: into ``MCP_ACTIONS``; a tool not listed there is refused.
@@ -41,8 +45,28 @@ Offset = Annotated[
 ]
 
 
+VIEW_WORD = "schedule.view"
+
+
 def _scope(project: str) -> str:
     return f"project:{project}"
+
+
+def _require_view(ctx: McpContext, uow: UnitOfWork, project: str) -> None:
+    """The module word ``schedule.view`` on the project for the server's actor, before any read.
+
+    The same question the routes ask (``require_word``): an agent holds what its account's grants
+    and roles give, at most the agent roles. A refusal is a ``ForbiddenError`` with one text per
+    project, whatever the tool, and nothing is read.
+    """
+    require_word(
+        uow.conn(),
+        holder_for_actor(uow.conn(), ctx.actor),
+        scope=_scope(project),
+        module=MODULE,
+        word=normalise_word(VIEW_WORD),
+        what=VIEW_WORD,
+    )
 
 
 def list_certified_schedules_impl(
@@ -58,6 +82,7 @@ def list_certified_schedules_impl(
 ) -> certified.CertifiedList:
     """The certifications of the project, the same rows the routes give."""
     with ctx.factory(True) as uow:
+        _require_view(ctx, uow, project)
         return certified.certified_list(
             uow.conn(),
             _scope(project),
@@ -75,6 +100,7 @@ def get_certified_schedule_impl(
 ) -> certified.CertifiedScheduleView:
     """One certification's header."""
     with ctx.factory(True) as uow:
+        _require_view(ctx, uow, project)
         return certified.certified_header(uow.conn(), _scope(project), schedule, number)
 
 
@@ -83,6 +109,7 @@ def list_certified_activities_impl(
 ) -> certified.ActivityTable:
     """A page of the activities of one certification."""
     with ctx.factory(True) as uow:
+        _require_view(ctx, uow, project)
         return certified.certified_activities(
             uow.conn(), _scope(project), schedule, number, limit=limit, offset=offset
         )
@@ -93,6 +120,7 @@ def list_certified_relationships_impl(
 ) -> certified.RelationshipTable:
     """A page of the relationships of one certification."""
     with ctx.factory(True) as uow:
+        _require_view(ctx, uow, project)
         return certified.certified_relationships(
             uow.conn(), _scope(project), schedule, number, limit=limit, offset=offset
         )

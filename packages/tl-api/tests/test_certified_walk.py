@@ -6,7 +6,10 @@ relationships as JSON, the two tables as CSV, a page past the end and a bad ``li
 in T04), (2) a person holding ``schedule.view`` on this project (``bob``, the ``user`` role), (3) a
 person holding it on another project only (``carl``, a ``viewer`` module grant on
 ``project:OTHER``), (4) a company admin (``boss``: reads by the platform rule, ``effective_roles``
-step 2, per the orchestrator ruling D25), (5) an agent token, plus anonymous (401).
+step 2, per the orchestrator ruling D25), (5) an agent token, plus anonymous (401). Owner decision
+Q9 (2026-12-11, P2-AGENTREAD) opened the reads to agent tokens: reader 5 is two agents, ``triage``
+(the ``user`` role derives the word, so it reads the rows ``bob`` reads) and ``blind`` (a test-only
+patch removes its derived word, so it gets the one 403 body of the other refused readers).
 
 A hidden answer must look exactly like a missing one: the not-found text echoes nothing, and the
 refusal is one body for every route. ``ScheduleWorld`` reads the project from module globals, so
@@ -37,7 +40,7 @@ OTHER = "/projects/OTHER"
 OTHER_SCOPE = "project:OTHER"
 NOT_FOUND = "no such certified schedule"
 SPIED = ("certified_list", "certified_header", "certified_activities", "certified_relationships")
-REFUSED_READERS = ("nina", "carl")  # the company admin (boss) reads, see its test below
+REFUSED_READERS = ("nina", "carl", "blind")  # the company admin (boss) and agent triage read
 Params = dict[str, Any]
 Walk = tuple[str, str, Params]  # (name, path, query)
 
@@ -99,17 +102,21 @@ class Cast:
         self.agent.headers.update(
             {"Authorization": f"Bearer {add_token(harness.settings.tokens_path, 'agent:triage')}"}
         )
+        self.blind = TestClient(harness.app, raise_server_exceptions=False)
+        self.blind.headers.update(
+            {"Authorization": f"Bearer {add_token(harness.settings.tokens_path, 'agent:blind')}"}
+        )
         real = module_roles._derived  # pyright: ignore[reportPrivateUsage]
 
         def derived(table: Any, holder: Any, module: str) -> frozenset[str]:
-            if holder.actor in ("user:nina", "user:carl"):  # test-only: no derived word of schedule
+            if holder.actor in ("user:nina", "user:carl", "agent:blind"):  # test-only: no word
                 return frozenset()
             return real(table, holder, module)
 
         monkeypatch.setattr(module_roles, "_derived", derived)
 
     def get(self, who: str, path: str, params: Params | None = None) -> Any:
-        client = self.agent if who == "agent" else self.clients[who]
+        client = {"agent": self.agent, "blind": self.blind}.get(who) or self.clients[who]
         return client.get(path, params=params or {})
 
 
@@ -230,17 +237,20 @@ def test_every_refused_reader_gets_one_403_body_for_every_call(
     assert reads == [], "no read ran for a refused reader"
 
 
-def test_the_agent_gets_the_closed_guard_403_before_any_read(
+def test_an_agent_with_the_word_reads_the_rows_a_person_with_it_reads(
     cast: Cast, estate: Estate, reads: list[str]
 ) -> None:
-    bodies: set[bytes] = set()
+    """Owner decision Q9: ``schedule.certified.read`` is in ``AGENT_ACTIONS``, so the agent passes
+    the guard, then the same word ``schedule.view`` on the project as a person. Every call answers
+    as it does for ``bob``: the same status and the same body."""
     for name, path, params in walk(P):
-        answer = cast.get("agent", path, params)
-        assert answer.status_code == 403, name
-        assert answer.json()["error"] == "forbidden", name
-        bodies.add(answer.content)
-    assert len(bodies) == 1
-    assert reads == [], "the closed guard refuses before any lookup"
+        agent = cast.get("agent", path, params)
+        person = cast.get("bob", path, params)
+        assert agent.status_code == (422 if name == "bad limit" else 200), name
+        assert agent.status_code == person.status_code, name
+        assert agent.content == person.content, name
+    assert reads, "the agent's reads ran"
+    assert cast.get("agent", f"{P}/certified-schedules").json()["total"] == 2
 
 
 def test_anonymous_gets_401_on_every_call(cast: Cast, estate: Estate) -> None:
@@ -316,7 +326,7 @@ def test_a_certification_in_another_project_after_a_read_leaves_this_list_unchan
 
 def test_nothing_walked_writes(cast: Cast, estate: Estate) -> None:
     before = estate.world.scalar("SELECT MAX(seq) FROM events")
-    for who in ("bob", "nina", "carl", "boss", "agent", "anon"):
+    for who in ("bob", "nina", "carl", "boss", "agent", "blind", "anon"):
         for project in (P, OTHER):
             for _name, path, params in walk(project):
                 cast.get(who, path, params)

@@ -1,4 +1,9 @@
-"""The four read-only certified-schedule tools (P2-SCH2-T05): closed by default, one refusal."""
+"""The four read-only certified-schedule tools (P2-SCH2-T05): closed by default, one refusal.
+
+The server's actor is an agent with the ``user`` role, which derives ``schedule.view``
+(P2-AGENTREAD: each tool asks that word on the project before any read;
+``test_certified_agent_open`` walks it).
+"""
 
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from tl_adapters.db import open_uow
 from tl_api.auth import Forbidden
+from tl_core.auth import accounts
 from tl_mod_schedule import certified
 from tl_mod_schedule.certified import NOT_FOUND
 from tl_mod_schedule.certified_tools import CERTIFIED_MCP_ACTIONS
@@ -45,6 +51,11 @@ def allow_only_the_four(actor: str, action: str, resource: str) -> None:
 def seeded(root: Path, authorize_hook: Any = allow_only_the_four) -> Seeded:
     """Two published snapshots: the first certified as baseline, the second as update."""
     harness = McpHarness.build(root, authorize_hook=authorize_hook)
+    with harness.factory(False) as uow:  # the server's actor: an agent, role ``user``
+        accounts.create_account(
+            uow, username="triage", display_name="Triage", kind="agent", roles=["user"],
+            password=None, by="svc:test",
+        )  # fmt: skip
     world = ScheduleWorld(harness.db, root / "objects")
     world.define()
     one, two = world.two_weeks()

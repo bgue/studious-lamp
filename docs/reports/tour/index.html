@@ -88,8 +88,8 @@ footer { margin-top: 18px; font-size: 13px; color: var(--muted); text-align: cen
     </div>
     <div class="meta">
       <div>PROJECT <b>Throughline</b></div>
-      <div>DEMO LEDGER <b>P123</b></div>
-      <div>CLOCK <b>2026-10-12</b> (frozen)</div>
+      <div>DEMO LEDGER <b>P123</b>, <b>P200</b></div>
+      <div>CLOCK <b>frozen</b> in every tour</div>
       <div>SOURCE <b>dev/tour/phase*.py</b></div>
     </div>
   </header>
@@ -97,6 +97,8 @@ footer { margin-top: 18px; font-size: 13px; color: var(--muted); text-align: cen
   <nav class="tabs" role="tablist" aria-label="Phase">
     <button role="tab" id="tab-phase-0" aria-controls="panel" aria-selected="true" data-doc="phase-0">Phase 0 · Core platform</button>
     <button role="tab" id="tab-phase-1" aria-controls="panel" aria-selected="false" data-doc="phase-1">Phase 1<span class="tag">exit</span></button>
+    <button role="tab" id="tab-phase-2" aria-controls="panel" aria-selected="false" data-doc="phase-2">Phase 2<span class="tag">in progress</span></button>
+    <button role="tab" id="tab-phase-3" aria-controls="panel" aria-selected="false" data-doc="phase-3">Phase 3<span class="tag">WIP</span></button>
   </nav>
 
   <main id="panel" role="tabpanel" aria-live="polite">
@@ -110,8 +112,8 @@ footer { margin-top: 18px; font-size: 13px; color: var(--muted); text-align: cen
 <script>
 (function () {
   var REPO = "https://github.com/bgue/studious-lamp/blob/main/docs/reports/";
-  var DOCS = { "phase-0": "PHASE-0-TOUR.md", "phase-1": "PHASE-1-TOUR.md" };
-  var BY_FILE = { "PHASE-0-TOUR.md": "phase-0", "PHASE-1-TOUR.md": "phase-1" };
+  var DOCS = { "phase-0": "PHASE-0-TOUR.md", "phase-1": "PHASE-1-TOUR.md", "phase-2": "PHASE-2-TOUR.md", "phase-3": "PHASE-3-TOUR.md" };
+  var BY_FILE = { "PHASE-0-TOUR.md": "phase-0", "PHASE-1-TOUR.md": "phase-1", "PHASE-2-TOUR.md": "phase-2", "PHASE-3-TOUR.md": "phase-3" };
   var cache = {};
   var docEl = document.getElementById("doc");
   var tabs = Array.prototype.slice.call(document.querySelectorAll("nav.tabs button"));
@@ -147,18 +149,24 @@ footer { margin-top: 18px; font-size: 13px; color: var(--muted); text-align: cen
       var href = a.getAttribute("href");
       if (/^https?:/i.test(href) || href.charAt(0) === "#" || /\.svg$/i.test(href)) return;
       var file = href.split("#")[0];
-      if (BY_FILE[file]) { a.href = "#" + BY_FILE[file]; a.dataset.doc = BY_FILE[file]; return; }
+      if (BY_FILE[file]) {
+        a.href = "#" + BY_FILE[file]; a.dataset.doc = BY_FILE[file];
+        if (href.indexOf("#") > 0) a.dataset.anchor = href.slice(href.indexOf("#") + 1);
+        return;
+      }
       a.href = REPO + href; a.target = "_blank"; a.rel = "noopener";
     });
   }
 
-  function show(key, scroll) {
+  function show(key, scroll, anchor) {
     tabs.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.doc === key ? "true" : "false"); });
     try { history.replaceState(null, "", "#" + key); } catch (e) {}
     var render = function (md) {
       docEl.innerHTML = window.marked ? marked.parse(md) : "<pre>" + md.replace(/</g, "&lt;") + "</pre>";
       decorate(docEl);
-      if (scroll) window.scrollTo({ top: 0 });
+      var target = anchor ? document.getElementById(anchor) : null;
+      if (target) target.scrollIntoView({ block: "start" });
+      else if (scroll) window.scrollTo({ top: 0 });
     };
     if (cache[key]) { render(cache[key]); return; }
     docEl.innerHTML = '<p class="status">Loading the tour…</p>';
@@ -172,7 +180,7 @@ footer { margin-top: 18px; font-size: 13px; color: var(--muted); text-align: cen
   tabs.forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.doc, true); }); });
   docEl.addEventListener("click", function (e) {
     var a = e.target.closest("a"); if (!a) return;
-    if (a.dataset.doc) { e.preventDefault(); show(a.dataset.doc, true); return; }
+    if (a.dataset.doc) { e.preventDefault(); show(a.dataset.doc, true, a.dataset.anchor); return; }
     var href = a.getAttribute("href");
     if (href && href.charAt(0) === "#" && !DOCS[href.slice(1)]) {
       var t = document.getElementById(href.slice(1));

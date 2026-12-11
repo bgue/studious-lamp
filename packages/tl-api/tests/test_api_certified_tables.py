@@ -2,8 +2,9 @@
 
 The ledger is built by ``ScheduleWorld`` (two published weeks of the demo network). Readers: a
 person holding ``schedule.view`` through the ``user`` role, a document controller and an agent
-token. The twin check is another project's reader, who holds the word on a project where the
-certification does not exist. A person with no ``schedule.view`` cannot be built from the shipped
+token (``triage`` holds the same derived word; owner decision Q9 opened the reads to agents). The
+twin check is another project's reader, who holds the word on a project where the certification
+does not exist. A person with no ``schedule.view`` cannot be built from the shipped
 role table (see the report), so ``nina`` is a ``user`` whose derived roles are emptied by a
 test-only patch of ``module_roles._derived``; the word refusal (``require_word`` in
 ``_view_reader``) is then asserted on both routes, with a spy proving that no read ran.
@@ -80,7 +81,8 @@ def nina(harness: Harness, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
 
     The shipped role table derives ``schedule.view`` for every account role, so the derived roles
     of this one holder are emptied (the role-to-roles step of ``effective_roles``); everyone else
-    is untouched. ``cast.clients["nina"]`` is her client.
+    is untouched. ``cast.clients["nina"]`` is her client. ``cast.clients["blind"]`` is an agent
+    token (P2-AGENTREAD, Q9) whose derived words are emptied the same way.
     """
     with harness.backend() as uow:
         accounts.create_account(
@@ -91,10 +93,15 @@ def nina(harness: Harness, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
     client = harness.client_for(None)
     client.headers.update({"Authorization": f"Bearer {token}"})
     cast.clients["nina"] = client
+    blind = TestClient(harness.app, raise_server_exceptions=False)  # an agent, same patch
+    blind.headers.update(
+        {"Authorization": f"Bearer {add_token(harness.settings.tokens_path, 'agent:blind')}"}
+    )
+    cast.clients["blind"] = blind
     real = module_roles._derived  # pyright: ignore[reportPrivateUsage]
 
     def derived(table: Any, holder: Any, module: str) -> frozenset[str]:
-        if holder.actor == "user:nina":
+        if holder.actor in ("user:nina", "agent:blind"):
             return frozenset()
         return real(table, holder, module)
 
@@ -293,7 +300,12 @@ def test_a_person_without_schedule_view_is_403_before_any_read(
         assert answer.status_code == 403
         assert answer.json()["error"] == "forbidden"
     assert refused[0].content == refused[1].content == refused[2].content
-    assert get(cast, "agent", leaf).json()["error"] == "forbidden"
+    for answer in (  # an agent without the word: the same refusal, before any lookup
+        get(cast, "blind", leaf),
+        get(cast, "blind", leaf, format="csv"),
+        get_at(cast, "blind", path=leaf_path(leaf, "NOPE")),
+    ):
+        assert answer.status_code == 403 and answer.content == refused[0].content
     assert calls == []  # no read ran
     assert get(cast, "bob", leaf).status_code == 200 and calls  # the spy does see a read
 
@@ -306,14 +318,17 @@ def test_bad_paging_and_format_are_422(cast: Cast, world: ScheduleWorld, leaf: s
 
 
 @pytest.mark.parametrize("leaf", ["activities", "relationships"])
-def test_an_agent_is_403_before_any_read(cast: Cast, world: ScheduleWorld, leaf: str) -> None:
+def test_an_agent_with_the_word_reads_what_a_person_with_it_reads(
+    cast: Cast, world: ScheduleWorld, leaf: str
+) -> None:
     _, two = pair(world)
     world.certify(two)
-    for who in ("agent",):
-        assert get(cast, who, leaf).status_code == 403, who
-        # before any read: the same refusal for a schedule that does not exist
-        assert get_at(cast, who, path=leaf_path(leaf, "NOPE")).status_code == 403, who
-        assert get(cast, who, leaf, format="csv").status_code == 403, who
+    for params in ({}, {"format": "csv"}, {"limit": 2, "offset": 1}):
+        agent, person = get(cast, "agent", leaf, **params), get(cast, "bob", leaf, **params)
+        assert agent.status_code == person.status_code == 200, params
+        assert agent.content == person.content, params
+    miss = get_at(cast, "agent", path=leaf_path(leaf, "NOPE"))
+    assert miss.status_code == 404  # past the word, a missing schedule is a 404
 
 
 @pytest.mark.parametrize("leaf", ["activities", "relationships"])

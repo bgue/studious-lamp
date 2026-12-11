@@ -25,7 +25,7 @@ The schedule module (M11): P6 schedules as immutable XER snapshots, built by a j
 | `tl_mod_schedule.certified_rules` | module | Pure: which certification is current, past, or in force on a day |
 | `tl_mod_schedule.certified_csv` | module | The CSV column tuples and the CSV writer with the text guard |
 | `tl_mod_schedule.routes_certified`, `routes_certified_tables` | module | The read routes: list, header, activities and relationships (JSON or CSV) |
-| `tl_mod_schedule.certified_tools` | module | The four MCP read tools (`CERTIFIED_MCP_ACTIONS`); registered, closed to agents |
+| `tl_mod_schedule.certified_tools` | module | The four MCP read tools (`CERTIFIED_MCP_ACTIONS`); open to agents that hold `schedule.view` on the project (owner decision Q9) |
 | `tl_mod_schedule.certified_cli` | module | The `tl certified` group: `ls`, `show`, `activities`, `relationships`, `certify` |
 
 ## Depends on / used by
