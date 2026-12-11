@@ -24,9 +24,11 @@ Modes (first argument):
 * ``clause3``: as-of days select what was in force.
 * ``clause4``: the activities of C2 and C3 walked by next_offset (JSON and CSV) and a 422 limit.
 * ``clause5``: the relationships walked the same way, and the CSV text guard on activity names.
-* ``clause6``: the twin world (other project, unknown schedule, unknown number) and the agent.
+* ``clause6``: the twin world (other project, unknown schedule, unknown number); the agent, which
+  holds the word, reads the same bytes as the reader.
 * ``clause7 LS SHOW ACT REL``: the CLI's text and CSV output equal the routes' rows.
-* ``clause8``: the four MCP tools are registered and refused to the agent; the reader reads.
+* ``clause8``: the four MCP tools are registered; the agent with the word reads the routes' rows,
+  and without the word on a project is refused with one text; the reader reads.
 """
 
 from __future__ import annotations
@@ -46,10 +48,10 @@ from typing import Any, NoReturn
 
 from tl_adapters.backend import open_backend
 from tl_adapters.db import as_target, make_uow_factory, open_uow
-from tl_core.auth import sessions
+from tl_core.auth import module_roles, sessions
 from tl_core.auth.module_roles import require_command_access
 from tl_core.util import effective_time
-from tl_mcp.identity import MCP_ACTIONS
+from tl_mcp.identity import MCP_ACTIONS, token_authorizer
 from tl_mcp.server import build_server
 from tl_mod_schedule import certified, views
 from tl_mod_schedule.certified_tools import CERTIFIED_MCP_ACTIONS
@@ -357,7 +359,9 @@ def clause6() -> None:
             NOT_FOUND.encode() in next(iter(bodies.values())), "the 404 text is not the fixed one"
         )
     ok("other project, unknown schedule and unknown number: one 404 text, byte-identical")
-    # the four routes, each with an existing schedule and with an unknown one
+    # the four routes, each with an existing schedule and with an unknown one: the agent holds the
+    # word (its explicit user grant on P123), so it reads what the reader reads, and a schedule
+    # that does not exist answers it with the reader's one 404
     pairs = (
         (f"{BASE}?schedule={SCHEDULE}", f"{BASE}?schedule=NOPE"),
         (f"{BASE}/{SCHEDULE}/2", f"{BASE}/NOPE/2"),
@@ -365,11 +369,18 @@ def clause6() -> None:
         (f"{BASE}/{SCHEDULE}/2/relationships", f"{BASE}/NOPE/2/relationships"),
     )
     for present, missing in pairs:
-        status_a, body_a, _ = call("GET", present, agent)
-        status_b, body_b, _ = call("GET", missing, agent)
-        check(status_a == 403 and status_b == 403, f"agent got {status_a}/{status_b}, not 403")
-        check(body_a == body_b, f"agent 403 differs between existing and unknown on {present}")
-    ok("the agent is a 403 on all four routes, the same bytes for known and unknown")
+        agent_ok, person_ok = call("GET", present, agent), call("GET", present, reader)
+        check(
+            agent_ok[0] == 200 and person_ok[0] == 200, f"{present}: {agent_ok[0]}/{person_ok[0]}"
+        )
+        check(agent_ok[1] == person_ok[1], f"the agent reads other rows than the reader: {present}")
+        agent_miss, person_miss = call("GET", missing, agent), call("GET", missing, reader)
+        check(agent_miss[0] == 404 and person_miss[0] == 404, f"{missing}: not a 404")
+        check(
+            agent_miss[1] == person_miss[1], f"the agent's 404 differs from the reader's: {missing}"
+        )
+    ok("the agent, holding the word, reads the same bytes as the reader on all four routes")
+    ok("an unknown schedule answers the agent with the reader's one 404")
 
 
 def clause7(ls_path: str, show_path: str, act_path: str, rel_path: str) -> None:
@@ -400,19 +411,18 @@ def clause7(ls_path: str, show_path: str, act_path: str, rel_path: str) -> None:
 
 
 def clause8() -> None:
+    """The four tools run through the real per-call authorizer (``token_authorizer``) as the agent.
+
+    The agent holds ``schedule.view`` on P123 through its explicit grant, so it reads what the
+    routes give the reader. On another project it holds the word only by derivation from its
+    account role; the shipped table derives it for every account, so this process empties that
+    derived word for the agent (as the walk tests do) and the tool refuses it there."""
     workdir = Path(os.environ["P2_SCH2_WORKDIR"])
-
-    denied: list[str] = []
-
-    def allow(who: str, action: str, resource: str) -> None:
-        if action not in MCP_ACTIONS:
-            denied.append(action)
-            raise PermissionError(f"{action} is not allowed for {who}")
-
+    factory = make_uow_factory(target())
     server: Any = build_server(
-        make_uow_factory(target()),
+        factory,
         actor=AGENT,
-        authorize_hook=allow,
+        authorize_hook=token_authorizer(factory, os.environ["TL_DEMO_AGENT_TOKEN"]),
         lake_dir=workdir / "lake",
     )
     names = {tool.name for tool in asyncio.run(server.list_tools())}
@@ -423,25 +433,55 @@ def clause8() -> None:
         "list_certified_relationships",
     }
     check(four <= names, f"the four certified tools are not registered: {sorted(four - names)}")
-    check(CERTIFIED_MCP_ACTIONS.isdisjoint(MCP_ACTIONS), "a certified tool is open to agents")
-    calls = (
-        ("list_certified_schedules", {"project": PROJECT}),
-        ("get_certified_schedule", {"project": PROJECT, "schedule": SCHEDULE, "number": 2}),
-        ("list_certified_activities", {"project": PROJECT, "schedule": SCHEDULE, "number": 2}),
-        ("list_certified_relationships", {"project": PROJECT, "schedule": SCHEDULE, "number": 2}),
-    )
-    for tool, arguments in calls:
-        # the server wraps the refusal in its own error text; what counts is that the closed
-        # authorizer refused exactly this action, and that the call returned no row
-        try:
-            result = asyncio.run(server.call_tool(tool, arguments))
-        except Exception:
-            check(f"mcp.{tool}" in denied, f"{tool}: the authorizer did not refuse the agent")
-            continue
-        check(result.is_error, f"{tool} returned a row to the agent")
-        check(f"mcp.{tool}" in denied, f"{tool}: refused without the authorizer")
-    ok("the four certified MCP tools are registered; the authorizer refused the agent on each")
+    check(CERTIFIED_MCP_ACTIONS <= MCP_ACTIONS, "a certified tool is closed to agents")
     reader = token_for("reader")
+    routes = {
+        "list_certified_schedules": f"{BASE}",
+        "get_certified_schedule": f"{BASE}/{SCHEDULE}/2",
+        "list_certified_activities": f"{BASE}/{SCHEDULE}/2/activities",
+        "list_certified_relationships": f"{BASE}/{SCHEDULE}/2/relationships",
+    }
+
+    def calls(project: str) -> tuple[tuple[str, dict[str, Any]], ...]:
+        return (
+            ("list_certified_schedules", {"project": project}),
+            ("get_certified_schedule", {"project": project, "schedule": SCHEDULE, "number": 2}),
+            ("list_certified_activities", {"project": project, "schedule": SCHEDULE, "number": 2}),
+            (
+                "list_certified_relationships",
+                {"project": project, "schedule": SCHEDULE, "number": 2},
+            ),
+        )
+
+    for tool, arguments in calls(PROJECT):
+        result = asyncio.run(server.call_tool(tool, arguments))
+        check(not result.is_error, f"{tool} was refused to the agent that holds the word")
+        got = json.loads(json.dumps(result.structured_content))
+        check(got == get_json(routes[tool], reader), f"{tool}: not the rows the route gives")
+    ok("the four certified MCP tools give the agent, which holds the word, the routes' rows")
+    real = module_roles._derived  # pyright: ignore[reportPrivateUsage]
+
+    def derived(table: Any, holder: Any, module: str) -> frozenset[str]:
+        return frozenset() if holder.actor == AGENT else real(table, holder, module)
+
+    module_roles._derived = derived  # pyright: ignore[reportPrivateUsage]
+    try:
+        texts: set[str] = set()
+        for tool, arguments in calls(OTHER):
+            try:
+                asyncio.run(server.call_tool(tool, arguments))
+            except Exception as refused:
+                text = str(refused).removeprefix(f"Error executing tool {tool}: ")
+                check("schedule.view needs the read access word" in text, f"{tool}: {text}")
+                texts.add(text)
+                continue
+            miss(f"{tool} read for an agent without the word on {OTHER}")
+        check(len(texts) == 1, "the refusal text differs between tools")
+        for tool, arguments in calls(PROJECT):  # the grant on P123 still reads
+            check(not asyncio.run(server.call_tool(tool, arguments)).is_error, f"{tool}: grant")
+    finally:
+        module_roles._derived = real  # pyright: ignore[reportPrivateUsage]
+    ok("without the word on a project the four tools refuse the agent with one text; no row read")
     check(keys(get_json(f"{BASE}?status=current", reader)) == {"MAIN#C1", "MAIN#C3"}, "reader list")
     ok("the reporting reader reads the same rows through the routes")
 

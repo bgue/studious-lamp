@@ -11,13 +11,16 @@
 #   4  activities walked page by page (JSON and CSV agree, each row once); limit=5001 is a 422;
 #   5  relationships walked the same way; a CSV text cell that starts with = gets an apostrophe;
 #   6  twin world: other project, unknown schedule and unknown number give one byte-identical 404;
-#      the agent token is a 403 on all four routes before any lookup;
+#      the agent token (it holds the word, an explicit grant) reads the same bytes as the reader
+#      on all four routes, and an unknown schedule is the reader's 404;
 #   7  `tl certified ls|show|activities|relationships` give the routes' rows;
-#   8  the four MCP tools are registered and an agent is refused on each; the reporting reader
-#      reads the same rows through the routes.
+#   8  the four MCP tools are registered; the agent reads the routes' rows with the word and is
+#      refused on each tool without it (on another project); the reporting reader reads the same
+#      rows through the routes.
 # Clause 3's certifications are placed in process (the driver stamps C1, C2, C3 on three days,
 # through the real command and its access check; the CLI stamps the wall clock). Clause 6 has no
-# "no word" case: every shipped role derives schedule.view, so no account can lack it.
+# "no word" case over HTTP: every shipped role derives schedule.view, so no account can lack it;
+# clause 8 makes it in process by emptying the agent's derived word, as the walk tests do.
 #
 # Backends: `TL_DEMO_BACKENDS` is a space-separated list, default "sqlite postgres". Both run every
 # clause. Postgres is a throw-away database on TL_PG_URL (default
@@ -172,7 +175,7 @@ run_backend() {
 
   step "[$backend] clause 6: the twin world and the agent"
   driver clause6
-  clause 6 "other project, unknown schedule and unknown number give one byte-identical 404; the agent is refused (403) on all four routes"
+  clause 6 "other project, unknown schedule and unknown number give one byte-identical 404; the agent, holding the word, reads the same bytes as the reader on all four routes"
 
   step "[$backend] clause 7: the tl certified output is the routes' rows"
   as reader tl certified ls "${P[@]}" >"$workdir/cli-ls.txt"
@@ -182,9 +185,9 @@ run_backend() {
   driver clause7 "$workdir/cli-ls.txt" "$workdir/cli-show.txt" "$workdir/cli-activities.csv" "$workdir/cli-relationships.csv"
   clause 7 "tl certified ls, show, activities and relationships give the routes' rows"
 
-  step "[$backend] clause 8: the MCP tools are closed to the agent; the reporting reader reads the routes"
+  step "[$backend] clause 8: the MCP tools read for the agent with the word, refuse it without; the reporting reader reads the routes"
   driver clause8
-  clause 8 "agents refused, reporting reader reads"
+  clause 8 "agent with the word reads the routes' rows, agent without it refused, reporting reader reads"
 
   stop_server
   drop_pg

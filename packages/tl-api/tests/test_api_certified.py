@@ -2,7 +2,8 @@
 
 The ledger is built by ``ScheduleWorld`` (three published weeks of the demo network, certified
 as a baseline and two updates). Readers: a person holding ``schedule.view`` through the ``user``
-role (``bob``) and an agent token. A person with no ``schedule.view`` cannot be built from the
+role (``bob``) and an agent token (``triage``: the same derived word; owner decision Q9 opened the
+reads to agents). A person with no ``schedule.view`` cannot be built from the
 shipped role table, so ``nina`` is a ``user`` whose derived roles are emptied by a test-only patch
 of ``module_roles._derived``; the refusal is then asserted on both routes, with spies proving that
 no read ran.
@@ -33,7 +34,7 @@ SCOPE = BASE["scope"]
 
 
 class Cast:
-    """``bob`` holds ``schedule.view`` through the ``user`` role; the agent holds no word."""
+    """``bob`` and the agent ``triage`` hold ``schedule.view`` through the ``user`` role."""
 
     def __init__(self, harness: Harness) -> None:
         with harness.backend() as uow:
@@ -63,7 +64,8 @@ def nina(harness: Harness, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
 
     The shipped role table derives ``schedule.view`` for every account role, so the derived roles
     of this one holder are emptied (the role-to-roles step of ``effective_roles``); everyone else
-    is untouched. ``cast.clients["nina"]`` is her client.
+    is untouched. ``cast.clients["nina"]`` is her client. ``cast.clients["blind"]`` is an agent
+    token (P2-AGENTREAD, Q9) whose derived words are emptied the same way.
     """
     with harness.backend() as uow:
         accounts.create_account(
@@ -74,10 +76,15 @@ def nina(harness: Harness, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
     client = harness.client_for(None)
     client.headers.update({"Authorization": f"Bearer {token}"})
     cast.clients["nina"] = client
+    blind = TestClient(harness.app, raise_server_exceptions=False)  # an agent, same patch
+    blind.headers.update(
+        {"Authorization": f"Bearer {add_token(harness.settings.tokens_path, 'agent:blind')}"}
+    )
+    cast.clients["blind"] = blind
     real = module_roles._derived  # pyright: ignore[reportPrivateUsage]
 
     def derived(table: Any, holder: Any, module: str) -> frozenset[str]:
-        if holder.actor == "user:nina":
+        if holder.actor in ("user:nina", "agent:blind"):
             return frozenset()
         return real(table, holder, module)
 
@@ -238,10 +245,26 @@ def test_a_person_without_schedule_view_is_403_before_any_read(
         assert answer.json()["error"] == "forbidden"
     assert refused[0].content == refused[1].content
     assert refused[2].content == refused[3].content
-    assert get_at(cast, "agent", list_path()).json()["error"] == "forbidden"
-    assert get_at(cast, "agent", header_path()).json()["error"] == "forbidden"
+    for path in (list_path(), header_path(), header_path("NOPE", 1)):
+        answer = get_at(cast, "blind", path)  # an agent without the word: the same refusal
+        assert answer.status_code == 403 and answer.json()["error"] == "forbidden"
+        assert answer.content == refused[0].content
     assert calls == []  # no read ran
     assert get_at(cast, "bob", header_path()).status_code == 200 and calls
+
+
+def test_an_agent_with_the_word_reads_what_a_person_with_it_reads(
+    cast: Cast, world: ScheduleWorld
+) -> None:
+    certify_three(world)
+    for path in (list_path(), header_path(), header_path(number=1)):
+        agent, person = get_at(cast, "agent", path), get_at(cast, "bob", path)
+        assert agent.status_code == person.status_code == 200, path
+        assert agent.content == person.content, path
+    miss = get_at(cast, "agent", header_path("NOPE", 1))
+    assert (
+        miss.status_code == 404 and NOT_FOUND in miss.text
+    )  # past the word, a missing one is a 404
 
 
 def test_unknown_and_other_project_answer_one_404(cast: Cast, world: ScheduleWorld) -> None:

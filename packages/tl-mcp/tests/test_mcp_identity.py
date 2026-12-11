@@ -191,21 +191,23 @@ def test_every_registered_tool_and_resource_is_decided_and_nothing_stale_is_list
         harness.close()
     resources = set(seen)
     assert resources and all(a.startswith("mcp.resource.") for a in resources)
-    # D23: the four certified-schedule tools are registered but closed to agents, so they are
-    # decided here as closed, not listed in MCP_ACTIONS.
-    everything = MCP_ACTIONS | CLOSED_MCP_ACTIONS | CERTIFIED_MCP_ACTIONS
+    # Owner decision Q9 (2026-12-11): the four certified-schedule tools are open to agents, so they
+    # are listed in MCP_ACTIONS like every other read; only the people tool is decided as closed.
+    everything = MCP_ACTIONS | CLOSED_MCP_ACTIONS
     assert tools | resources == everything, sorted((tools | resources) ^ everything)
     assert not CLOSED_MCP_ACTIONS & MCP_ACTIONS
-    assert not CERTIFIED_MCP_ACTIONS & MCP_ACTIONS
+    assert CERTIFIED_MCP_ACTIONS <= MCP_ACTIONS
 
 
 def test_a_new_tool_is_closed_to_agents_until_it_is_listed(world: Setup) -> None:
     hook = token_authorizer(world.factory, world.token)
-    closed = sorted(CLOSED_MCP_ACTIONS | CERTIFIED_MCP_ACTIONS)  # D23: certified tools stay closed
+    closed = sorted(CLOSED_MCP_ACTIONS)
     for action in ("mcp.brand_new", "mcp.resource.brand_new", "mcp.", *closed):
         with pytest.raises(ForbiddenError, match="not open to agents"):
             hook("agent:triage", action, "x")
     hook("agent:triage", "mcp.search_records", "x")
+    for action in sorted(CERTIFIED_MCP_ACTIONS):  # Q9: the four certified reads are listed, so open
+        hook("agent:triage", action, "x")
 
 
 def test_the_api_side_authorizer_never_opens_mcp_actions_to_an_agent() -> None:

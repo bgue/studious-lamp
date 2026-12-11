@@ -8,8 +8,8 @@ Purpose: the routes, parameters, field dictionary, paging, status rules and erro
 |---|---|
 | Word `schedule.view` (table word `read`) | Every read below needs this word on the project in the path. Every shipped account role derives it. |
 | Company admin | Reads by the platform rule: an admin account holds every module word. |
-| Agent tokens | Refused with 403 on every route, before any lookup. The four MCP tools are registered, but no agent can call them. |
-| Downstream reporting | Signs in through an ordinary account that holds `schedule.view` on the project. Proposed: a service account with a viewer role on the project, pending owner question Q9. Agent tokens stay refused. The owner has not confirmed this default. |
+| Agent tokens | Open to agents (owner decision Q9, 2026-12-11): an agent is a principal with its own grants and reads what a person holding `schedule.view` on that project may read. An agent without the word gets the same 403 as a person, before any lookup. The four MCP tools ask the same word on the project before any read. Certifying is not open to agents. |
+| Downstream reporting | Signs in through an ordinary account that holds `schedule.view` on the project. A service account with a viewer role on the project works the same way; an agent token reads on the same terms (see above). |
 
 A person without `schedule.view` on the project gets 403 `forbidden` on every route, including for an unknown schedule.
 
@@ -125,7 +125,7 @@ A text column (marked `text` above) whose value starts with `=`, `+`, `-`, `@`, 
 | Status | Code | When |
 |---|---|---|
 | 401 | (sign-in required) | No valid sign-in. Anonymous reads answer 401 on every route (`test_anonymous_gets_401_on_every_call` in `packages/tl-api/tests/test_certified_walk.py`). |
-| 403 | `forbidden` | No `schedule.view` on the project, or an agent token. Refused before any lookup. |
+| 403 | `forbidden` | No `schedule.view` on the project (a person or an agent). Refused before any lookup. |
 | 404 | `schedule_not_found`, text `no such certified schedule` | A missing, other-project or unknown certification, or a list `schedule` filter that names no schedule of the project. Every one of these gives the same bytes, so a caller cannot tell them apart. |
 | 409 | `typed_rows_missing` | Activities or relationships only: the snapshot's rows are not in the database (after a restore). The runbook says what to do. The header still answers. |
 | 422 | (validation) | `limit` outside 1 to 5000, a negative `offset`, `status` not one of the three words, `as_of` not a real day, a `number` out of range. |

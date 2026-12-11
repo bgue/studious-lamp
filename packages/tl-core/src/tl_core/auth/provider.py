@@ -60,6 +60,9 @@ AGENT_ACTIONS = frozenset(
         "proposal.reject",
         "record.read",
         "reference.read",
+        # P2-AGENTREAD (owner decision Q9, 2026-12-11): an agent reads a certified schedule like any
+        # other schedule read; the route still asks for the `schedule.view` word on the project.
+        "schedule.certified.read",
         "setting.read",
         "standards.read",
         "tag.read",
