@@ -10,6 +10,7 @@
 // pixel size (pins, labels) sits at the flipped position inside a group that is scaled by the metres per pixel, so it keeps its size.
 
 import { sunTags } from './overheadSun';
+import { THEME_CSS } from './overheadTheme';
 import type { OverheadData, OverheadPin } from './overheadModel';
 import { lookNote, paintOf, themeOf } from './overheadLook';
 import type { Look, Theme } from './overheadLook';
@@ -328,27 +329,28 @@ export function buildPlanPaneSvg(d: OverheadData, w: number, h: number): string 
 
 // ---------------------------------------------------------------- HTML
 
-export const HTML_CSS = `body{margin:0;background:#eef0f3;color:#1c2430;font:14px/1.45 ${FONT}}
+export const HTML_CSS = `${THEME_CSS}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 ${FONT}}
 main{max-width:1280px;margin:0 auto;padding:16px}
-.plan{background:#fff;border:1px solid #d3d8df;border-radius:6px;padding:8px;overflow:auto}
+.plan{background:var(--sf);border:1px solid var(--bd);border-radius:6px;padding:8px;overflow:auto}
 h2{font-size:16px;margin:22px 0 8px}
-.tw{overflow:auto;background:#fff;border:1px solid #d3d8df;border-radius:6px}
+.tw{overflow:auto;background:var(--sf);border:1px solid var(--bd);border-radius:6px}
 table{border-collapse:collapse;width:100%;min-width:640px}
-th,td{padding:6px 10px;border-bottom:1px solid #e6e9ee;text-align:left;vertical-align:top}
-th{position:sticky;top:0;background:#f5f6f8;font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:#4a5667;white-space:nowrap}
+th,td{padding:6px 10px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--s2);font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--mu);white-space:nowrap}
 th button{all:inherit;cursor:pointer;padding:0}
-th button:focus-visible{outline:2px solid #2a6df4}
+th button:focus-visible{outline:2px solid var(--ac)}
 th[aria-sort=ascending] button::after{content:" \\25B2"}
 th[aria-sort=descending] button::after{content:" \\25BC"}
 td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 td.n i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #10151c;margin-right:6px;vertical-align:-1px}
 tbody tr{cursor:pointer}
-tbody tr:hover,tbody tr.hl{background:#fff3d6}
+tbody tr:hover,tbody tr.hl{background:var(--rh)}
 tbody tr.flash{animation:xo-flash 1.6s}
-@keyframes xo-flash{0%,60%{background:#ffd9d6}100%{background:transparent}}
-p.note{color:#667283;font-size:12px;margin:10px 0}
+@keyframes xo-flash{0%,60%{background:var(--rh)}100%{background:transparent}}
+p.note{color:var(--mu);font-size:12px;margin:10px 0}
 @media (max-width:700px){main{padding:8px}th,td{padding:6px}}
-@media print{body{background:#fff}.plan,.tw{border:0}tbody tr{cursor:auto}}`;
+@media print{body{background:var(--sf)}.plan,.tw{border:0}tbody tr{cursor:auto}}`;
 
 export const TABLE_SCRIPT = `(function(){
 var tb=document.querySelector('#xo-table tbody');if(!tb)return;

@@ -113,21 +113,21 @@ export function progressJson(p: PageProgress): string {
   return JSON.stringify(p).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-export const PROGRESS_CSS = `.xp{margin:14px 0;padding:10px 12px;background:#fff;border:1px solid #d3d8df;border-radius:6px;color:#1c2430;font-size:14px}
+export const PROGRESS_CSS = `.xp{margin:14px 0;padding:10px 12px;background:var(--sf);border:1px solid var(--bd);border-radius:6px;color:var(--tx);font-size:14px}
 .xp h2{margin:0 0 6px;font-size:16px}
-.xp p{margin:4px 0}.xp .xp-dim{color:#4a5667;font-size:12px}
-.xp button,.xp input,.xp select{font:inherit;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:8px 10px;min-height:44px;box-sizing:border-box}
-.xp button{cursor:pointer}.xp button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.xp p{margin:4px 0}.xp .xp-dim{color:var(--mu);font-size:12px}
+.xp button,.xp input,.xp select{font:inherit;color:var(--tx);background:var(--sf);border:1px solid var(--bs);border-radius:6px;padding:8px 10px;min-height:44px;box-sizing:border-box}
+.xp button{cursor:pointer}.xp button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:var(--oa)}
 .xp button:disabled{opacity:.5;cursor:default}
-.xp button:focus-visible,.xp input:focus-visible,.xp select:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+.xp button:focus-visible,.xp input:focus-visible,.xp select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .xp .xp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .xp .xp-near{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .xp .xp-near button{text-align:left}
 .xp input[type=number]{width:84px}.xp input[type=search],.xp input.xp-note{flex:1 1 200px;min-width:0}
-.xp ul{list-style:none;margin:6px 0;padding:0}.xp li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid #e6e9ee}
+.xp ul{list-style:none;margin:6px 0;padding:0}.xp li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--bd)}
 .xp li span{min-width:0;overflow-wrap:anywhere}
-.xp .xp-msg{min-height:1.2em;font-size:13px;color:#0b57d0}
-.xp .xp-msg.err{color:#b3261e}`;
+.xp .xp-msg{min-height:1.2em;font-size:13px;color:var(--ac)}
+.xp .xp-msg.err{color:var(--et)}`;
 
 export const PROGRESS_MARKUP = (): string => `<section class="xp" id="xo-prog" aria-label="Site progress"><h2>Site progress</h2>
 <p class="xp-dim" id="xp-hint">Select a pin to see the activities near it, then mark the work done there. Nothing is sent: your marks stay in this page until you save the progress file.</p>

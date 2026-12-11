@@ -480,6 +480,11 @@ the plan and the 3D picture sit side by side (the divider still drags), and the 
 at rest. The old toolbar rows, the Previous / Next buttons of the properties panel, and the floating **Sun**, **Fit** and **Locate** buttons are gone from view.
 The compass rose is a small north arrow. Every target is at least 44 px and no text is under 12 px.
 
+**Light, dark and Sun.** The page follows the phone: in dark mode every surface (top bar, list, card, **⋯** panel, buttons) turns dark with light text, in light mode it
+is white with dark text. Body text is at least 7:1 against its background and the smaller grey text (type, status, list header) at least 4.5:1, in both. The plan and the
+pictures stay light in both modes (they are drawn for a light ground), and the text on them (pin numbers, captions, the scale bar, the north arrow, **Rotate 3D** and the 3D
+buttons) carries its own halo or chip, so it reads on any picture. **High contrast (sun)** is black on white with heavy outlines in either mode.
+
 **Picture in picture.** When the file has a 3D picture, a phone shows the plan or the 3D picture on the stage and the other one in a small inset (104 by 78 px) at the
 bottom left. Both are of the selected issue: the inset's 3D picture is the issue's own picture with a red ring at the issue, the inset's plan is the whole plan with the
 issue ringed. One tap on the inset swaps them, keeping the issue and the card; the choice holds while you move from issue to issue. Turned sideways the same inset is used.

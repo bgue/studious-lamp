@@ -7,12 +7,11 @@ export const SUN_CSS = `#xo-sun{position:fixed;left:8px;bottom:calc(var(--bar,0p
 #xo-sun[aria-pressed=true]{background:#000;color:#fff}
 /* the field page keeps the button in the DOM but hides it: its switch is in the page's tools (src/field/shell.ts) */
 body.xf #xo-sun{display:none}
-@media (prefers-color-scheme:dark){html:not(.xo-sun) body{background:#14171c;color:#e8ecf1}html:not(.xo-sun) table{border-color:#3a4350}}
 html.xo-sun body,html.xo-sun main,html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun details,html.xo-sun .xo-cap{background:#fff!important;color:#000!important}
-html.xo-sun body *:not(svg):not(svg *):not(#xo-sun):not(#xo-sun *){background-color:#fff!important;color:#000!important;text-shadow:none!important;opacity:1!important}
+html.xo-sun body *:not(svg):not(svg *):not(#xo-sun):not(#xo-sun *):not([type=file]){background-color:#fff!important;color:#000!important;text-shadow:none!important;opacity:1!important}
 html.xo-sun svg text{fill:#000!important;stroke:none!important}
 html.xo-sun a{color:#000!important;text-decoration:underline}
-html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun button,html.xo-sun select,html.xo-sun input{border:2px solid #000!important}
+html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun button:not(#xf-grab):not(#xf-lgrab),html.xo-sun select,html.xo-sun input:not([type=file]){border:2px solid #000!important}
 html.xo-sun circle[data-pin],html.xo-sun .xo-pin circle{fill:#000!important;stroke:#fff!important;stroke-width:2!important}
 html.xo-sun .xo-pin text,html.xo-sun text.xo-num{fill:#fff!important;font-weight:800!important}
 html.xo-sun svg text{font-weight:700}
