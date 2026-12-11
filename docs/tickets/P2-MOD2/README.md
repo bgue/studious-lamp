@@ -70,8 +70,8 @@ Totals: pieces 4.75 (S1 0.5, S2 0.75, S3 0.9, S4 0.9, S5 1.2, S6 0.5); tickets 2
 ## Shared files, one owner each (parallel items never share one)
 | File or area | Owner | Rule |
 |---|---|---|
-| `packages/tl-core/src/tl_core/locators/` `contract.py`, `registry.py`, `fake.py`, `fake_data.py`, `visible.py`, `__init__.py` | S2 | `fragment.py` is frozen (grammar `tlf:1`); S5 adds `xref.py` and `locations.py` (new files, S2 merged first); MOD-3 adds `referrers.py` |
-| `packages/tl-core/pyproject.toml` entry points `throughline.locators` | S2 (`fake`), then S5 (`xref`) | One line each, serial by dependency |
+| `packages/tl-core/src/tl_core/locators/` `contract.py`, `registry.py`, `fake.py`, `fake_data.py`, `visible.py`, `__init__.py` | S2 | `fragment.py` is frozen (grammar `tlf:1`); S5's `xref_locator.py` and `locations.py` live in `tl_mod_models` (D16, r3: a `ModelHit` needs the Models row); MOD-3 adds `referrers.py` |
+| `packages/tl-core/pyproject.toml` entry points `throughline.locators` | S2 (`fake`) in tl-core; S5's `xref` line is in `packages/tl-modules/models/pyproject.toml` (D16) | One line each |
 | `schema/fixtures/tl.spatial@1.0.0.yaml` (or where S1's check puts it) | S1 | Nothing else edits it |
 | `packages/tl-core/src/tl_core/services/psets.py`, `tl_core/modules.py` (`ModuleSpec`: the one field `pset_guards`) | S6 | The guard hook is one small core interface, decided (Q2); S1 does not touch them |
 | `packages/tl-modules/models/src/tl_mod_models/` `resolve.py`, `packet.py` | S3 | S5 reads, S6 edits `rules.py` and `module.py` only |

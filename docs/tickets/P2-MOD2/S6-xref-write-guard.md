@@ -1,6 +1,6 @@
 # P2-MOD2 S6 — the pset write guard and the `xref` rule (restricted models provable)
 
-Status: ready (staged r2; dispatch when S1 is merged, wave B; plan check Q1 A, Q2 yes, F2, F13)
+Status: ready (r3: S1 merged, updated for S1 built facts; plan check Q1 A, Q2 yes, F2, F13)
 kind: piece
 tier: builder
 review: full
@@ -14,6 +14,13 @@ A write of the `xref` property set is refused when it points a record at a model
 
 ## Brief references (pasted, abridged)
 ADR-0033 decision 6: "A write is refused when the model document's class is stricter than the record's class (the actor reads both, so the refusal tells nothing new)." Sec7: "a restricted or external model is never referenced by a stricter or non-internal record." Plan check Q2: "one ModuleSpec field `pset_guards` {pset: lazy ref}, called in `_set_pset_values` after validation in the same transaction, fail closed, a None clear is allowed, hidden refusal equals missing (F2)." F2: add the hidden-document `xref` twin test. Rule of the module (`rules.py`): `xref_allowed(storage, model_class, record_class) -> bool` (a closed set of words; an external model only for internal records and only while itself internal; a model stricter than the record is refused).
+
+## Built facts from S1 (merged; `docs/reports/P2-MOD2/S1.md`) and the identifier convention (D17)
+- The package is `schema/fixtures/tl.spatial@1.0.0.yaml`: pset `xref` on six types; fields `kind` (`model`|`drawing`), `document_id`, `revision_id`, `scope_id`, `viewpoint_id`, `page` (int 1 to 9999), `fragment` (at most 6 000), `location_text` (at most 200). Promoted columns `pset__xref__<field>`. `locked` enforcement.
+- **Only `type` and `additionalProperties` issues refuse a `SetPsetValues` today** (`BLOCKING_KEYWORDS`, `psets.py:45`): an unknown `kind`, a `fragment` over 6 000, a `location_text` over 200 and a `page` out of range are STORED and show as `nonconformant` (S1 tests pin that). The spec text "refused" is this piece's: the guard refuses them (fixed text, no value echoed). It is the guard's job, not a change to `BLOCKING_KEYWORDS`.
+- `requisitions.WorkOrder` refuses `SetPsetValues` outright (`UnsupportedRecordTypeError`), so the parametrised six are the three requisitions, `quality.PunchItem`, `correspondence.TechnicalItem`, `quality.Inspection`. A `TechnicalItem` made with raw `create_module_record` is hidden from the default viewer: use `CorrWorld.raise_technical`.
+- **D17.** For `kind: model`, `document_id` (and the `doc` part of `fragment`) is the **Models record id** (`models.Model`), the value `resolve_fragment` reads with `get_model(conn, project, fragment.doc)`: the guard's "document" step reads the Models row by that id through `views.get_model` (class filter built in; a stored model's class subject is `ModelRow.document_id`, an external model is its own subject). For `kind: drawing` it is the id of a stored drawing's `documents.Document` (no Models row: treat as stored, readable and existing by the class helpers of `confidentiality`) or an external drawing's Models record (a row: the rule applies with `storage=external`).
+- **The guard also checks consistency (all refused, fixed texts):** `kind` is `model` or `drawing`; `page` only for `drawing` and 1 to 9999; `fragment`, when present, parses (`parse_fragment`), prints canonical, has the same kind letter as `kind`, and its `doc` equals `document_id` (and its `rev` equals `revision_id` when that is set, `s` equals `scope_id` when that is set); `fragment` at most 6 000 and `location_text` at most 200 characters. A clear (`None`) of a field is allowed. Test one case per rule.
 
 ## Design fixed by the supervisor (change only by *Blocked*)
 - **Core interface (the only core change).** `ModuleSpec.pset_guards: Mapping[str, str]`, `{pset name: "<dotted.module>:<Name>"}`, a lazy ref checked at build by `_check_ref` (the same shape rule as the other hooks; look at how `generic_guards` and the hook refs are checked and resolved, and follow it; the new kind needs its own allowed prefix rule: the module's own `tl_mod_<name>` package). A module may guard only psets it names; two installed modules naming the same pset is a `ModuleLoadError` at load. The guard is called in `_set_pset_values` (`packages/tl-core/src/tl_core/services/psets.py`) after validation and before `ensure_promoted_columns` and the append, in the same transaction, with the unit of work, the command, the record row and the pset values as they will be after the write. Shape (final names yours, reported): `guard(uow, cmd, row, merged: Mapping[str, Any]) -> None`; it returns or raises the module's refusal.
@@ -36,10 +43,11 @@ ADR-0033 decision 6: "A write is refused when the model document's class is stri
 
 ## Allowed paths
 - `packages/tl-core/src/tl_core/modules.py`, `packages/tl-core/src/tl_core/services/psets.py`
-- `packages/tl-modules/models/src/tl_mod_models/{xref_guard.py,module.py,rules.py}`
+- `packages/tl-modules/models/src/tl_mod_models/{xref_guard.py,module.py,rules.py}` (`module.py`: your `pset_guards=` line goes right after `offline_drafts=...`; S5, running beside you, adds a `tools=` line after `cli_groups=...`; keep the hunks apart)
 - `packages/tl-testkit/src/tl_testkit/models/world.py`
 - `packages/tl-core/tests/` (a test file for the field and the call; create), `packages/tl-modules/models/tests/test_xref_guard.py` (create), `packages/tl-modules/models/tests/test_class_pin.py` (rewrite)
 - the error-table pin only if a new error class is added (name it in the report)
+- `tests/services/test_xref_package.py` and `packages/tl-schema/tests/test_spatial_package.py`: S1 pinned out-of-bound values as stored and `nonconformant`; where the Models module is installed the guard now refuses them, so move those assertions to the refusal in the same change (skill rule 12, list them in the report), keeping a core-only counterpart where the guard is not installed
 - `docs/reports/P2-MOD2/S6.md` (create)
 Not allowed: `confidentiality.py`, `schema/**`, `commands.py` of any module, any `tl_api`, `tl_web`, `tl_mcp`, `tl_tui` file, `pyproject.toml`, `uv.lock`, `tl_core/locators/**`.
 
@@ -57,7 +65,7 @@ Not allowed: `confidentiality.py`, `schema/**`, `commands.py` of any module, any
 Sentinel (make the guard a no-op: the "stricter refused" test fails) plus at most 5 targeted mutants, 3 lines: (1) guard skipped when `values` hold a `None` for any key (instead of only all `None`); (2) hidden document gets a different text than a missing one; (3) `xref_allowed` called with the model's class and record's class swapped; (4) guard called after the append; (5) a guard exception lets the write through.
 
 ## Gate
-`just check`, then once each: `just gate packages/tl-core/tests packages/tl-modules/models packages/tl-testkit` (name the exact directories you touched; at most 6) and `just gate-pg packages/tl-modules/models/tests/test_xref_guard.py`. Run what is named, once.
+`just check`, then once each: `just gate <the exact test files and directories you touched: your new core test file, packages/tl-modules/models, the testkit tests, tests/services/test_xref_package.py, any module-spec test you move>` (not whole `packages/tl-core/tests` or `tl-api`: over 30 minutes, S1 report; at most 6 paths) and `just gate-pg packages/tl-modules/models/tests/test_xref_guard.py`. Run what is named, once.
 
 ## Report
 Builder return at most 15 lines; report at most 60 lines at `docs/reports/P2-MOD2/S6.md`; first line deviations or none. Name the built signature of the guard and the field (T13 writes the ADR-0029 line from it), the refusal class and text, the pins moved, three mutation lines, gate lines, candidate learnings.
