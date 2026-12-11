@@ -25,6 +25,10 @@ echo = "tl_core.integration.action_jobs:EchoJob"
 [project.entry-points."throughline.enrichers"]
 doc_classifier = "tl_core.integration.enrichers.doc_classifier:DocClassifier"
 
+# P2-MOD2 S2: a place index is a factory (conn) -> Locator found by entry point (ADR-0023, ADR-0033).
+[project.entry-points."throughline.locators"]
+fake = "tl_core.locators.fake:build_fake_locator"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
