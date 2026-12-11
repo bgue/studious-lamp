@@ -325,7 +325,7 @@ the 3D view draws a points layer and does not group.
 the plan, from a three-quarter view framed on the region or from your current view, in the Look you chose (by default the display mode you have), with the pins numbered and
 coloured as on the plan; hovering or selecting a pin on the plan or a row of the table lights the same number in the picture. On a phone the two
 stack. **Also a 3D shot per issue** (off) adds a picture for each issue; selecting a pin shows its shot, **Back to the area** returns, and
-**Previous** and **Next** step through the table. The dialog shows the size it expects (about 1.5 MB for the area picture, under about 4 MB with
+**Previous** and **Next** step through the table. The shot of an issue is a close-up, not the overview again: it is centred on the issue's element and shows about 5 m of its surroundings, in a three-quarter view from the side the element faces (the room side of a wall, door or window), with the element highlighted, the red ring at its pin and the neighbouring pins that are in view. In the Cutaway look the shot is cut 1.2 m above the floor of the issue's level, so the walls in front do not hide it. The same close-ups go into the PDF field sheet and the files of `--render`. An issue that has its own saved viewpoint keeps that view. The dialog shows the size it expects (about 1.5 MB for the area picture, under about 4 MB with
 a shot per issue; the quality and size are lowered to fit). Pictures show the model and the pin numbers only, never property values or names.
 Only the viewer can make them: `xray run` has no renderer and writes the page without pictures.
 

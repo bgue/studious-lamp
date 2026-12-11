@@ -1,6 +1,6 @@
 // Overhead export, the 3D pictures: rendered in the viewer from its own renderer (the command line has none, so it writes the page without
 // them). One render of the region from a 3/4 view (or the view you have), and optionally one per issue: from the topic's viewpoint when it has
-// one, else framed on the anchored element or on the pin. The pins are not burned into the pixels: their positions are projected here and
+// one, else a close-up of the anchored element or the pin (shotFrame.ts). The pins are not burned into the pixels: their positions are projected here and
 // written as fractions, the page draws them as SVG over the image (overheadShotsPage.ts).
 //
 // Each render is done in one task: the camera moves, the canvas draws at the picture's size, the canvas is copied, the camera goes back. The
@@ -15,14 +15,12 @@ import type { ShotImage, ShotsData } from './overheadShotsPage';
 import { AREA_BUDGET, AREA_LADDER, LARGE_SHOTS_MAX, SHOT_LADDER, SHOTS_BUDGET, ShotBudget, base64Size } from './overheadShots';
 import type { ShotSettings } from './overheadShots';
 import { frameCamera } from '../bcf/plan';
-import { framingBox, frameDistance, planToViewer } from './splitMath';
+import { planToViewer } from './splitMath';
 import type { Box6, Vec3 } from './splitMath';
 import { projectToScreen } from '../ui/overlay';
 import type { Look } from './overheadLook';
-import { LOOK_LABELS, issueCutZ } from './overheadLook';
-
-/** The smallest half-width, metres, of the box a per-issue picture frames. */
-const MIN_SHOT_RADIUS = 3.5;
+import { LOOK_LABELS } from './overheadLook';
+import { issueShotFrame, shotCutZ } from './shotFrame';
 
 export interface ShotCam { position: Vec3; target: Vec3; up?: Vec3; fov?: number }
 
@@ -359,16 +357,13 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       let cam: ShotCam;
       if (v.camera) cam = v.camera;
       else {
-        // framed on the element or the pin, a box of at least 7 m so the walls round it show
-        const fb = framingBox(pin, v.element).box;
-        const c: Vec3 = [(fb[0] + fb[3]) / 2, (fb[1] + fb[4]) / 2, (fb[2] + fb[5]) / 2];
-        const r = Math.max(MIN_SHOT_RADIUS, (fb[3] - fb[0]) / 2);
-        const f = frameCamera([c[0] - r, c[1] - r, c[2] - r, c[0] + r, c[1] + r, c[2] + r], cam0.fov, s.w / s.h, [0.62, 0.5, 0.78], 1.15);
+        // a close-up: the element and about 5 m round it, three-quarter from the side it faces (shotFrame.ts)
+        const rb = regionBox(d, shift);
+        const f = issueShotFrame({ pin, element: v.element, centre: [(rb[0] + rb[3]) / 2, (rb[1] + rb[4]) / 2, (rb[2] + rb[5]) / 2], cut: o.look === 'cutaway' && !!env.cut, fovDeg: cam0.fov, aspect: s.w / s.h });
         cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
       }
-      void frameDistance;
-      // the cutaway cuts each picture just above the issue's own level, so a roof or an upper floor never hides it
-      const putBack = o.look === 'cutaway' && env.cut ? env.cut(planToViewer(0, 0, issueCutZ(d.pinZ[p.n] ?? 0, d.pinLevelZ?.[p.n]), shift)[1]) : null;
+      // the cutaway cuts each picture 1.2 m over the issue's own floor, so a roof, an upper floor or a wall in front never hides it
+      const putBack = o.look === 'cutaway' && env.cut ? env.cut(planToViewer(0, 0, shotCutZ(d.pinZ[p.n] ?? 0, d.pinLevelZ?.[p.n]), shift)[1]) : null;
       // for a PNG the picture is drawn once at the PNG's size and the page's WebP is made from it
       const big = o.shotPng ?? null;
       let t: Taken | null;
@@ -379,7 +374,8 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       const sh = big ? Math.round((s.w * big.h) / big.w) : s.h;
       const e = await encode(scaled(t.canvas, s.w, sh), s.mime, s.quality);
       bud.record(e.src.length);
-      const nearPins = pinsOn(t, near).slice(0, 14);
+      // only the pins that are in the picture (a close-up shows a few); the issue's own is always there
+      const nearPins = pinsOn(t, near).filter(([n, fx, fy]) => n === p.n || (fx > -0.02 && fx < 1.02 && fy > -0.02 && fy < 1.02)).slice(0, 14);
       out[p.n] = { src: e.src, w: s.w, h: sh, pins: nearPins, own: p.n };
       if (big) {
         burnPins(t.canvas, nearPins, (n) => colour.get(n) ?? '#9aa3af', Math.max(8, Math.round(big.w / 110)), p.n);
