@@ -3,7 +3,8 @@
 The entry point ``throughline.modules`` / ``models`` names ``spec``. Five commands, each marked
 excluded from delegation in its row (authorization is closed for agents: no access word of this
 module is an agent word), a CLI group, the confidential source of an external model, and the read
-router of the models list and detail (``read_routers``, P2-VP2-T10). There is no tool yet.
+router of the models list and detail (``read_routers``, P2-VP2-T10), and the guard of the ``xref``
+pset write (``pset_guards``, P2-MOD2 S6). There is no tool yet.
 """
 
 from __future__ import annotations
@@ -74,6 +75,9 @@ def spec() -> ModuleSpec:
         # Viewpoint is draft_only; the piece that adds its drafting command (CreateFromFragment)
         # adds the row here (``check_offline`` needs the name in command_words).
         offline_drafts={},
+        # The write of the ``xref`` pset (tl.spatial) is checked here: a record may not point at a
+        # model or drawing the writer cannot read, or that is stricter than the record (S6).
+        pset_guards={"xref": "tl_mod_models.xref_guard:check_xref"},
         commands="tl_mod_models.module:COMMANDS",
         read_routers=("tl_mod_models.routes:router",),
         cli_groups=("tl_mod_models.cli:model_app",),

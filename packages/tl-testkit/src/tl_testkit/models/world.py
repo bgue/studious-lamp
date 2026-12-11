@@ -147,6 +147,18 @@ class World:
         return int(self.scalar(f"SELECT count(*) FROM {table}"))
 
 
+def restricted_model(
+    world: World, title: str = "Restricted stored", number: str = "DOC-RESTRICTED"
+) -> tuple[str, str]:
+    """A stored model on a restricted document: ``(model id, document id)``.
+
+    The model is hidden with its document (a user and an agent cannot read it; a controller can).
+    There is no restricted external model: an external one is always internal (ADR-0033).
+    """
+    document_id = world.document(number, restricted=True)
+    return world.stored("dora", document_id, title), document_id
+
+
 def viewpoint_body(**more: Any) -> dict[str, Any]:
     """A small valid viewpoint (a perspective camera and one selected GlobalId)."""
     vec = {"x": 0.0, "y": 0.0, "z": 1.0}

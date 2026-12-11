@@ -85,6 +85,9 @@ GENERIC_COMMANDS = frozenset(
 #: not allow the generic command (ADR-0010 addendum, P1-I2). ``slot`` is the file slot of an
 #: ``AttachFile`` (``None`` for an unslotted attachment and for every other command).
 GenericGuard = Callable[[Connection, str, "str | None"], None]
+#: A per-pset write guard (``ModuleSpec.pset_guards``): ``(uow, command, record row, psets as they
+#: will be after the write)``. It returns, or raises the module's refusal.
+PsetGuard = Callable[[UnitOfWork, Any, Any, Mapping[str, Any]], None]
 
 ProjectorFactory = Callable[[], Sequence[Projector]]
 #: ``(conn, record_type, record_id)`` to the names of the psets the record's class binds, in order.
@@ -328,6 +331,13 @@ class ModuleSpec:
     #: section 4). A key is a type of this module whose class is ``draft_only``; every command is a
     #: ``command_words`` entry with the word ``user``. ``check_offline`` validates it at load.
     offline_drafts: Mapping[str, frozenset[str]] = field(default_factory=_no_commands)
+    #: Per pset name, a guard of writes to that set, `"<dotted.module>:<Name>"` in the module's
+    #: own ``tl_mod_<name>`` package, resolved at call time by ``resolve_pset_guard``.
+    #: ``_set_pset_values`` calls it after validation and before the append, in the same
+    #: transaction, with the unit of work, the command, the record row and the psets as they will
+    #: be after the write; it returns or raises the refusal, and any other failure refuses the
+    #: write (fail closed). Two installed modules naming one pset is a ``ModuleLoadError``.
+    pset_guards: Mapping[str, str] = field(default_factory=_no_words)
     #: Hook references, `"<dotted.module>:<Name>"`, resolved lazily by `resolve_hook` (ADR-0029).
     #: ``commands`` names a tuple of command rows, or a zero-argument callable that returns one.
     commands: str | None = None
@@ -349,6 +359,12 @@ class ModuleSpec:
                 raise ModuleLoadError(f"module {self.name!r}: {kind} must be a sequence")
             for ref in refs:
                 _check_ref(self.name, kind, ref)
+        if not isinstance(self.pset_guards, Mapping):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ModuleLoadError(f"module {self.name!r}: pset_guards must be a mapping")
+        for pset, ref in self.pset_guards.items():
+            if not isinstance(pset, str) or not pset:  # pyright: ignore[reportUnnecessaryIsInstance]
+                raise ModuleLoadError(f"module {self.name!r}: pset_guards must name psets by text")
+            _check_ref(self.name, "pset_guards", ref)
         for record_type, commands in self.generic_commands.items():
             if record_type not in self.record_types:
                 raise ModuleLoadError(
@@ -443,6 +459,7 @@ _loaded: tuple[ModuleSpec, ...] | None = None
 def _discover() -> tuple[ModuleSpec, ...]:
     found: dict[str, ModuleSpec] = {}
     owner: dict[str, str] = {}
+    guarded: dict[str, str] = {}
     for entry in sorted(entry_points(group=ENTRY_POINT_GROUP), key=lambda e: e.name):
         try:
             produced = entry.load()()
@@ -459,6 +476,12 @@ def _discover() -> tuple[ModuleSpec, ...]:
         if produced.name in found:
             raise ModuleLoadError(f"module {produced.name!r} is declared twice")
         check_offline(produced)
+        for pset in produced.pset_guards:
+            if pset in guarded:
+                raise ModuleLoadError(
+                    f"pset {pset!r} is guarded by {guarded[pset]!r} and {produced.name!r}"
+                )
+            guarded[pset] = produced.name
         for record_type in produced.record_types:
             if record_type in owner:
                 raise ModuleLoadError(
@@ -691,6 +714,28 @@ def resolve_hook(spec: ModuleSpec, kind: str) -> tuple[object, ...]:
         return tuple(_as_command(spec, row) for row in table)  # type: ignore[attr-defined]
     except Exception:
         raise _unresolved(spec, kind) from None
+
+
+def resolve_pset_guard(pset: str) -> PsetGuard | None:
+    """The guard an installed module names for ``pset``, or ``None`` when no module guards it.
+
+    Resolved at call time. A ref that does not import, or two modules naming one pset (possible
+    only through ``use_modules``; ``load_modules`` refuses it), raises ``ModuleHookError`` with a
+    fixed text that carries neither the ref nor the exception: the caller refuses the write.
+    """
+    named = [spec for spec in load_modules() if pset in spec.pset_guards]
+    if not named:
+        return None
+    if len(named) > 1:
+        raise ModuleHookError("a pset guard is named by two modules")
+    try:
+        package, attr = named[0].pset_guards[pset].split(":", 1)
+        guard = getattr(importlib.import_module(package), attr)
+    except Exception:
+        raise _unresolved(named[0], "pset_guards") from None
+    if not callable(guard):
+        raise _unresolved(named[0], "pset_guards")
+    return guard  # type: ignore[no-any-return]
 
 
 @dataclass(frozen=True)

@@ -23,7 +23,7 @@ from tl_schema.validation import validate_psets
 from tl_core import confidentiality
 from tl_core.extypes.service import refuse_index_write
 from tl_core.ledger import NewEvent
-from tl_core.modules import bound_psets, require_generic
+from tl_core.modules import ModuleHookError, bound_psets, require_generic, resolve_pset_guard
 from tl_core.projection.promoted import ensure_promoted_columns
 from tl_core.projection.pset import apply_values
 from tl_core.schema_provider import get_provider
@@ -34,7 +34,9 @@ from tl_core.services.errors import (
     PsetValidationError,
     RecordNotFoundError,
     RecordVoidedError,
+    RetryableTransactionError,
     UnknownPsetError,
+    UnsupportedFieldError,
 )
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
@@ -210,6 +212,8 @@ def _set_pset_values(uow: UnitOfWork, cmd: SetPsetValues, *, from_body: bool) ->
     if merged == current:
         raise NoChangesError(f"no value of {cmd.pset} differs from the record")
 
+    _run_pset_guard(uow, cmd, row, merged)
+
     ensure_promoted_columns(uow.conn(), schema)
     report = evaluate(schema, row.type, merged, state=row.status, on=utcnow().date(), bound=bound)
 
@@ -248,6 +252,32 @@ def _set_pset_values(uow: UnitOfWork, cmd: SetPsetValues, *, from_body: bool) ->
         version=result.new_version,
         events=result.events,
     )
+
+
+def _run_pset_guard(uow: UnitOfWork, cmd: SetPsetValues, row: Any, merged: dict[str, Any]) -> None:
+    """Call the guard a module names for ``cmd.pset`` (``ModuleSpec.pset_guards``), fail closed.
+
+    It runs after validation and before anything is appended, in the write's own transaction. A
+    write whose values are all ``None`` (a clear) skips it: nothing new is referenced. The guard
+    returns or raises its refusal, an ``UnsupportedFieldError``; a retryable database error passes
+    so the unit of work can retry. Anything else, and a guard that does not resolve, refuses the
+    write with one fixed text that carries no cause.
+    """
+    if all(value is None for value in cmd.values.values()):
+        return
+    refused = UnsupportedFieldError(f"the values for {cmd.pset} are refused")
+    try:
+        guard = resolve_pset_guard(cmd.pset)
+    except ModuleHookError:
+        raise refused from None
+    if guard is None:
+        return
+    try:
+        guard(uow, cmd, row, merged)
+    except (UnsupportedFieldError, RetryableTransactionError):
+        raise
+    except Exception:
+        raise refused from None
 
 
 def _ad_hoc_problem(pset: Any, key: str, value: Any) -> str | None:
