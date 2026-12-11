@@ -113,7 +113,7 @@ Roll 90 degrees and turn 90 degrees (the view cube buttons) have actions with no
 | Action | Keys |
 | --- | --- |
 | Toggle x-ray | `x` |
-| Top bar mode Solid, Ghost, Radiograph, Glow, Cutaway | `Shift+0`, `Shift+1`, `Shift+2`, `Shift+3`, `Shift+4` |
+| Top bar mode Solid, Ghost, Radiograph, Glow, Cutaway, See-through | `Shift+0`, `Shift+1`, `Shift+2`, `Shift+3`, `Shift+4`, `Shift+5` |
 | Show or hide the top bar | `Shift+t` |
 | Apply preset 1 to 9 | `1` to `9` (top-row digits) |
 | Behind-only on or off | `b` |

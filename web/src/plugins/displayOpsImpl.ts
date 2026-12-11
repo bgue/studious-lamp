@@ -13,7 +13,7 @@ const word = (s: string): string => (/^[A-Za-z0-9_.:-]{1,40}$/.test(s) ? s : 'ot
 
 // ---------------------------------------------------------------- display mode and presets
 
-export const modeSet: OpImpl<{ mode: 'solid' | 'ghost' | 'radiograph' | 'glow' | 'cutaway' }> = {
+export const modeSet: OpImpl<{ mode: 'solid' | 'ghost' | 'radiograph' | 'glow' | 'cutaway' | 'seethrough' }> = {
   execute(_ctx, p) {
     const bar = getTopBar();
     if (!bar) return missing('The top bar');

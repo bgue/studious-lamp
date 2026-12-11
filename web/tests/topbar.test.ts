@@ -16,9 +16,9 @@ afterEach(() => {
 const preset = (id: string) => BUILTIN_PRESETS.find((p) => p.id === id)!;
 
 describe('mode to preset mapping', () => {
-  it('has the five modes in order and each applies an existing built-in preset', () => {
-    expect(MODES.map((m) => m.id)).toEqual(['solid', 'ghost', 'radiograph', 'glow', 'cutaway']);
-    expect(MODES.map((m) => m.presetId)).toEqual(['solid', 'coordination', 'radiograph', 'focus-glow', 'peel-only']);
+  it('has the six modes in order and each applies an existing built-in preset', () => {
+    expect(MODES.map((m) => m.id)).toEqual(['solid', 'ghost', 'radiograph', 'glow', 'cutaway', 'seethrough']);
+    expect(MODES.map((m) => m.presetId)).toEqual(['solid', 'coordination', 'radiograph', 'focus-glow', 'peel-only', 'see-through']);
     for (const m of MODES) {
       expect(preset(m.presetId), m.id).toBeDefined();
       expect(preset(m.presetId).builtIn).toBe(true);
@@ -67,6 +67,7 @@ describe('active mode from the active preset', () => {
     expect(modeForPreset('radiograph')).toBe('radiograph');
     expect(modeForPreset('focus-glow')).toBe('glow');
     expect(modeForPreset('peel-only')).toBe('cutaway');
+    expect(modeForPreset('see-through')).toBe('seethrough');
     expect(modeForPreset('solid')).toBe('solid');
     for (const other of ['hide-blockers', 'behind-only', 'peelback', 'mri-scan', 'presentation', 'plain', 'shared-preset', 'my-own']) expect(modeForPreset(other), other).toBeNull();
     expect(modeForPreset(null)).toBeNull();
@@ -159,11 +160,24 @@ describe('bar visibility', () => {
   });
 });
 
+describe('See-through preset', () => {
+  it('turns it on with the factory settings, x-ray off, and every other built-in preset switches it off', () => {
+    const p = preset('see-through');
+    expect(p.params['xray']).toBe(false);
+    expect(p.params['seeThrough']).toEqual({ enabled: true, target: 'outer-walls', opacity: 0.2, desaturate: 0.8, includeOpenings: true });
+    for (const o of BUILTIN_PRESETS) if (o.id !== 'see-through') expect(o.params['seeThrough'], o.id).toEqual({});
+  });
+  it('clicking it again goes back to Solid', () => {
+    expect(clickPlan('seethrough', 'seethrough')).toEqual({ kind: 'off', presetId: 'solid' });
+    expect(clickPlan('solid', 'seethrough')).toEqual({ kind: 'apply', presetId: 'see-through' });
+  });
+});
+
 describe('keys', () => {
   it('are valid chords, unique, and clear of the preset digits and the view keys', () => {
     const keys = MODES.map((m) => chordKey(m.key));
     expect(keys.every((k) => k !== null)).toBe(true);
-    expect(new Set(keys).size).toBe(5);
+    expect(new Set(keys).size).toBe(6);
     const taken = new Set<string>();
     for (let n = 0; n <= 9; n++) taken.add(`code:digit${n}`);
     for (const n of [0, 1, 3, 5, 7]) taken.add(chordKey(`Alt+code:Digit${n}`)!);

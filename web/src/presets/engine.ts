@@ -216,7 +216,7 @@ export function capturePreset(app: ParamsApp, sections: readonly string[], opts:
 // ---------------------------------------------------------------- "is the preset still what is set?"
 
 /** Paths left out of the settings hash: they change without the user changing a setting. */
-const HASH_IGNORE = ['exportedAt', 'model', 'viewer', 'camera', 'selectionSets', 'views', 'cinematic.dollyProgress', 'cinematic.dollyPlaying', 'imaging.mri.position', 'topBar'];
+const HASH_IGNORE = ['exportedAt', 'model', 'viewer', 'camera', 'selectionSets', 'views', 'cinematic.dollyProgress', 'cinematic.dollyPlaying', 'imaging.mri.position', 'topBar', 'seeThrough.target', 'seeThrough.opacity', 'seeThrough.desaturate', 'seeThrough.includeOpenings'];
 
 function strip(obj: unknown, path: string): void {
   const parts = path.split('.');

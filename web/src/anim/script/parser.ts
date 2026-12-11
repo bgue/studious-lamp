@@ -6,7 +6,7 @@
 //   fly to view "name" [over N [seconds]] [ease E]          `fly to shot "name"` is the same
 //   orbit N [degrees] [about <elements>] [over N [seconds]] [ease E]
 //   set <path> to <value> [over N [seconds]] [ease E]               value: number, numbers with commas, on/off, "text" or a word
-//   mode ghost|solid|radiograph|glow|cutaway
+//   mode ghost|solid|radiograph|glow|cutaway|seethrough   (`see-through` and `see through` also work)
 //   apply preset "id or name"
 //   show|hide|isolate <elements> [fading [over] N [seconds]]
 //   select <elements>   |   select nothing
@@ -64,7 +64,7 @@ export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   purple: '#8e24aa', magenta: '#d81b60', pink: '#f48fb1', brown: '#6d4c41', grey: '#9e9e9e', gray: '#9e9e9e', white: '#ffffff', black: '#212121',
 };
 const TINT_OFF = ['off', 'none', 'clear'];
-export const MODE_WORDS = ['ghost', 'solid', 'radiograph', 'glow', 'cutaway'] as const;
+export const MODE_WORDS = ['ghost', 'solid', 'radiograph', 'glow', 'cutaway', 'seethrough'] as const;
 export const MAX_NESTING = 8;
 
 /** Words that end a `where` clause (the start of an option) and cannot be a bare column or value there. */
@@ -1823,8 +1823,21 @@ class Parser {
         const m = c.peek();
         if (!m || m.type !== 'word') throw c.fail(`Expected a mode name, found ${describe(m)}.`, `The modes are ${MODE_WORDS.join(', ')}.`);
         c.i++;
+        let name = m.text;
+        let last = m;
+        if (name.toLowerCase() === 'see') {
+          // `see-through` and `see through` are the See-through mode (the lexer splits the hyphen)
+          const dash = c.peek();
+          if (dash && dash.type === 'punct' && dash.text === '-') c.i++;
+          const th = c.peek();
+          if (th && th.type === 'word' && th.text.toLowerCase() === 'through') {
+            c.i++;
+            name = 'seethrough';
+            last = th;
+          }
+        }
         endOfStatement(c, [], 'A mode statement is just `mode <name>`.');
-        return { kind: 'mode', mode: m.text, modeSpan: tspan(m), ...lineSpan() };
+        return { kind: 'mode', mode: name, modeSpan: name === m.text ? tspan(m) : { ...tspan(m), end: tspan(last).end }, ...lineSpan() };
       }
       case 'apply': {
         if (!c.eatWord('preset')) throw c.fail(`Expected \`preset\` after \`apply\`, found ${describe(c.peek())}.`, 'For example: apply preset "Peelback".');

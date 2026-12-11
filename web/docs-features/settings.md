@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 286 settings, 181 of them can be changed by a film.
+There are 291 settings, 185 of them can be changed by a film.
 
 ## Tree
 
@@ -94,7 +94,7 @@ There are 286 settings, 181 of them can be changed by a film.
   - `topBar` (1)
   - `views` (2)
   - `whatsNew` (1)
-- `view` (87)
+- `view` (92)
   - `display` (3)
   - `edges` (8)
   - `gizmo` (2)
@@ -103,6 +103,7 @@ There are 286 settings, 181 of them can be changed by a film.
   - `modes` (19)
   - `rendering` (2)
   - `section` (10)
+  - `seeThrough` (5)
   - `sightlines` (11)
   - `tiers` (3)
   - `xray` (10)
@@ -646,6 +647,16 @@ The layout of the page.
 | `view.section.plane.flip` | yes/no | false | session | yes | `section.plane.flip` | Keeps the other side of the plane. |
 | `view.section.plane.offset` | number -50..50 m | 0 | session | yes, blends | `section.plane.offset` | Where the plane sits along its axis. |
 | `view.section.showHandles` | yes/no | true | session | yes | `section.showHandles` | Shows the handles that move the box and the plane. |
+
+## view.seeThrough
+
+| path | type | default | scope | film | aliases | help |
+| --- | --- | --- | --- | --- | --- | --- |
+| `view.seeThrough.desaturate` | number 0..1 | 0.8 | user | yes, blends | `seeThrough.desaturate` | How much colour a ghosted element loses. 1 is grey. |
+| `view.seeThrough.enabled` | yes/no | false | user |  | `seeThrough.enabled` | Draws the chosen elements as pale ghosts and the rest as it is. The See-through mode turns it on. |
+| `view.seeThrough.includeOpenings` | yes/no | true | user | yes | `seeThrough.includeOpenings` | Ghosts the windows and doors of a ghosted wall with it. |
+| `view.seeThrough.opacity` | number 0.05..1 | 0.2 | user | yes, blends | `seeThrough.opacity` | How opaque a ghosted element stays. 1 is solid. |
+| `view.seeThrough.target` | one of outer-walls\|shell\|all-walls\|all-but-selection | "outer-walls" | user | yes | `seeThrough.target` | What is ghosted. The outer walls, the whole shell, all walls, or everything but the selection. |
 
 ## view.sightlines
 

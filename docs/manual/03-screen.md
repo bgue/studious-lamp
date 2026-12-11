@@ -14,8 +14,8 @@ keyboard, so you never have to hunt for a button.
 
 From top to bottom and left to right:
 
-- **Top bar.** A thin strip along the top of the canvas. On the left, five buttons: **Solid**, **Ghost**, **Radiograph**,
-  **Glow**, **Cutaway** (the modes, see 4.4), then the **Add to selection** toggle (see 3.3). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
+- **Top bar.** A thin strip along the top of the canvas. On the left, six buttons: **Solid**, **Ghost**, **Radiograph**,
+  **Glow**, **Cutaway**, **See-through** (the modes, see 4.4), then the **Add to selection** toggle (see 3.3). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
 - **Left sidebar.** Four tabs: **Model** (the tree of elements), **Sets**, **Views** and **Issues**. `[` folds it.
 - **Tool strip.** A column of icons at the left edge of the canvas, with one button per tool: Open model, X-ray, View
   modes, Measure, Clearance, Penetrations, Cleanup, **Plan & split** (the plan of the issue pins, alone or beside the 3D view; `O`) and others. A tool with settings opens a *drawer* beside the strip.
@@ -268,7 +268,7 @@ Keys are ignored while you type in a text box. A few that you will use all the t
 | Key | Action |
 | --- | --- |
 | `X` | x-ray on or off |
-| `Shift+0` to `Shift+4` | the five top-bar modes |
+| `Shift+0` to `Shift+5` | the six top-bar modes |
 | `1` to `9` | presets |
 | `H`, `Alt+H`, `Shift+H` | hide selected, unhide all, hide everything not selected |
 | `B`, `P` | behind-only, peelback |

@@ -15,14 +15,15 @@
         "display": {},
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
           "bloom": false,
           "edgeGlow": false,
+          "autoOrbit": false,
           "occEdges": "off",
-          "hiddenOutline": "off",
-          "autoOrbit": false
+          "hiddenOutline": "off"
         }
       }
     },
@@ -47,6 +48,7 @@
         "farMode": "opaque",
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {}
       }
@@ -69,6 +71,7 @@
           }
         },
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {}
       },
@@ -92,6 +95,7 @@
           }
         },
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {}
       },
@@ -117,6 +121,7 @@
           }
         },
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
@@ -144,6 +149,7 @@
         "farMode": "opaque",
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
@@ -170,6 +176,7 @@
           "style": "radiograph",
           "palette": "classic"
         },
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
@@ -198,6 +205,7 @@
             "scan": true
           }
         },
+        "seeThrough": {},
         "section": {},
         "clearance": {}
       }
@@ -215,6 +223,7 @@
         "farMode": "opaque",
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {
           "box": {
             "enabled": true,
@@ -242,6 +251,7 @@
         "farMode": "opaque",
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
@@ -269,6 +279,7 @@
         "farMode": "opaque",
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {
           "enabled": true,
@@ -288,6 +299,7 @@
         "xray": false,
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
@@ -311,6 +323,7 @@
         "farMode": "opaque",
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "section": {},
         "clearance": {},
         "cinematic": {
@@ -333,12 +346,40 @@
         "xray": false,
         "viewModes": {},
         "imaging": {},
+        "seeThrough": {},
         "cinematic": {
           "bloom": false,
           "edgeGlow": false,
+          "autoOrbit": false,
           "occEdges": "off",
-          "hiddenOutline": "off",
-          "autoOrbit": false
+          "hiddenOutline": "off"
+        }
+      }
+    },
+    {
+      "id": "see-through",
+      "name": "See-through",
+      "description": "Draws the outer walls and their windows and doors as pale grey ghosts and everything else as it is, so the inside shows.",
+      "group": "Basic",
+      "base": "defaults",
+      "params": {
+        "schema": "xray-params/1",
+        "xray": false,
+        "viewModes": {},
+        "imaging": {},
+        "seeThrough": {
+          "enabled": true,
+          "target": "outer-walls",
+          "opacity": 0.2,
+          "desaturate": 0.8,
+          "includeOpenings": true
+        },
+        "cinematic": {
+          "bloom": false,
+          "edgeGlow": false,
+          "autoOrbit": false,
+          "occEdges": "off",
+          "hiddenOutline": "off"
         }
       }
     }

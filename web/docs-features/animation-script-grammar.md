@@ -258,7 +258,7 @@ SetValue      ::= String
 BoolWord      ::= "true" | "on" | "yes" | "false" | "off" | "no"
 
 ModeStmt      ::= "mode" ModeWord
-ModeWord      ::= "ghost" | "solid" | "radiograph" | "glow" | "cutaway"
+ModeWord      ::= "ghost" | "solid" | "radiograph" | "glow" | "cutaway" | "seethrough"
 
 ApplyStmt     ::= "apply" "preset" String
 
@@ -902,7 +902,7 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 | --- | --- |
 | Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `append`, `prepend`, `insert`, `delete`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `end` |
 | 4D words | `date`, `milestone`, `around`, `box`, `storey`, `storeys`, `radial`, `by`, `from`, `planned`, `actual`, `variance`, `active`, `completed`, `critical` |
-| Modes | `ghost`, `solid`, `radiograph`, `glow`, `cutaway` |
+| Modes | `ghost`, `solid`, `radiograph`, `glow`, `cutaway`, `seethrough` (also `see-through` and `see through`) |
 | Options and connectors | `to`, `view`, `preset`, `over`, `ease`, `margin`, `fading`, `for`, `with`, `about`, `into`, `times`, `time`, `in`, `each` |
 | Flow | `then`, `while`, `until`, `down`, `and`, `or`, `not`, `the`, `count`, `of`, `there`, `is`, `are`, `no` |
 | Playback | `new`, `elements`, `instantly`, `instant`, `issues`, `drawings` |

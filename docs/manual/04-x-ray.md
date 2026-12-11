@@ -138,7 +138,7 @@ the class styles still applies.
 
 ## 4.4 Top-bar modes
 
-The five buttons at the top left of the canvas change the whole look in one click.
+The six buttons at the top left of the canvas change the whole look in one click.
 
 | Mode | Key | What you see |
 | --- | --- | --- |
@@ -147,17 +147,36 @@ The five buttons at the top left of the canvas change the whole look in one clic
 | **Radiograph** | `Shift+2` | A medical x-ray picture: the model as shades of material thickness, the selection as bright bone (6.1). |
 | **Glow** | `Shift+3` | The selection gets a soft halo and a bright outline. The context stays ghosted, and the walls in front gain thin cool-grey edges that fade with distance from the selection (`Occluder edges: faint`). Where the outline passes behind one of them it is dashed (`Hidden outline: dashed`). |
 | **Cutaway** | `Shift+4` | A window shaped like the selection is cut through whatever blocks it. Everything else stays solid (5.1). |
+| **See-through** | `Shift+5` | The outer walls (with their windows and doors) become pale grey ghosts and everything else is drawn as it is, so you see the inside of the building. A strip under the bar picks what is ghosted and how much (below). |
 
 **Try it.** Select a duct in the Building. Click each mode in turn. Click a lit mode again: you go to **Solid**, so there
 is always one click back to the plain model.
 
 **How it works.** A mode is a preset. A click applies a built-in preset (Solid, Ghost = `coordination`, Radiograph,
-Glow = `focus-glow`, Cutaway = `peel-only`). The button lights when the current settings still match that preset. When you
+Glow = `focus-glow`, Cutaway = `peel-only`, See-through = `see-through`). The button lights when the current settings still match that preset. When you
 change any setting, the light goes out. At start the bar lights **Ghost**, because that is the factory look.
+
+**See-through.** The mode is the simple one: it does not look at the selection or the camera. A chosen set of elements is
+drawn at a low opacity and with less colour, and everything else is drawn as it is. While the mode is on, a strip under the
+top bar shows three controls, and the same settings are in the settings panel under `view.seeThrough`:
+
+| Control | Setting | What it does |
+| --- | --- | --- |
+| **Ghost** | `view.seeThrough.target` | **Outer walls** (the default): the exterior walls, curtain walls included. **Whole shell**: the outer walls, the roofs, the exterior slabs and the exterior coverings. **All walls**: every wall, inside too. **All but selection**: everything except the selected elements and the elements of the issues that name them. |
+| **Opacity** | `view.seeThrough.opacity` | 0.05 to 1, factory 0.2. 1 is solid. |
+| **Colour** | `view.seeThrough.desaturate` | 0 to 1, factory 0.8. How much colour a ghost loses. 1 is grey. |
+| **Windows and doors** | `view.seeThrough.includeOpenings` | On (the default): the windows and doors of a ghosted wall are ghosted with it. |
+
+The viewer decides what is "outer" from the IFC property `IsExternal` of each element when it has one (it wins, both ways).
+For a wall without it, the viewer checks whether the wall lies on the outline of its storey, within 0.15 m. Roofs are
+`IfcRoof`, slabs of type ROOF and the top slab. A selected element is never ghosted: it stays solid, in every target.
+With nothing selected, **All but selection** ghosts the whole model. Section planes and boxes cut the ghosts like
+everything else. The mode, its target and its sliders are part of saved views, presets and the share link, and a script
+can set them: `mode see-through`, `set view.seeThrough.opacity to 0.3`.
 
 **Limits and gotchas.** Solid keeps your section planes, box and clearance colours, because a cut is not a transparency.
 Use the preset `plain` to reset those too. Applying a mode is one undo step. Solid keeps the transparency that the model
-itself has, such as glass. On a phone, the five buttons are icons. The top bar is hidden in packed kiosk pages and in
+itself has, such as glass. On a phone, the six buttons are icons. The top bar is hidden in packed kiosk pages and in
 VR and AR.
 
 ## 4.5 Presets and keys 1 to 9

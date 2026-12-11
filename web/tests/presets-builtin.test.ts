@@ -9,7 +9,7 @@ import { PARAMS_SCHEMA, collectParams } from '../src/ui/params';
 import { fakeApp } from './presets-helpers';
 
 /** Sections of plugins that are not loaded in this test (they register their params section in install()). */
-const ALLOWED_ABSENT = new Set(['viewModes', 'imaging', 'section', 'clearance', 'cinematic']);
+const ALLOWED_ABSENT = new Set(['viewModes', 'imaging', 'seeThrough', 'section', 'clearance', 'cinematic']);
 
 const IMAGING_KEYS = ['style', 'palette', 'exposure', 'contrast', 'boneGlow', 'tissueEdges', 'mri'];
 const MRI_KEYS = ['axis', 'thickness', 'position', 'scan', 'scanSpeed'];
@@ -36,7 +36,7 @@ describe('built-in presets', () => {
 
   it('map the first nine to the keys 1 to 9 in the documented order', () => {
     expect(KEYED_IDS).toEqual(['coordination', 'hide-blockers', 'behind-only', 'peelback', 'peel-only', 'stacked-floors', 'radiograph', 'mri-scan', 'section-focus']);
-    expect(BUILTIN_PRESETS.map((p) => p.id).slice(9)).toEqual(['presentation', 'clearance-review', 'plain', 'focus-glow', 'solid']);
+    expect(BUILTIN_PRESETS.map((p) => p.id).slice(9)).toEqual(['presentation', 'clearance-review', 'plain', 'focus-glow', 'solid', 'see-through']);
   });
 
   it('only use keys that exist in a collected params document, except the allow-listed plugin sections', () => {

@@ -1,8 +1,8 @@
 # Top bar
 
-A thin strip (32 px) along the top of the canvas (`#xray-topbar`, inside `#stage`, so it spans the stage between the model tree and the right sidebar). On the left a segmented control with five visualisation modes; to the right a host element, `#xray-topbar-search`, that takes the rest of the width. The search bar ([search.md](search.md), `src/plugins/awesomeBar.ts`) mounts into it; the top bar itself leaves it empty. Code: `src/ui/topBar.ts` (pure model and DOM), `src/plugins/topBar.ts`. Tests: `tests/topbar.test.ts`. Smoke: `SMOKE_PORT=5708 node bench/smoke-topbar.mjs` (screenshots `bench/topbar-*.png`).
+A thin strip (32 px) along the top of the canvas (`#xray-topbar`, inside `#stage`, so it spans the stage between the model tree and the right sidebar). On the left a segmented control with six visualisation modes; to the right a host element, `#xray-topbar-search`, that takes the rest of the width. The search bar ([search.md](search.md), `src/plugins/awesomeBar.ts`) mounts into it; the top bar itself leaves it empty. Code: `src/ui/topBar.ts` (pure model and DOM), `src/plugins/topBar.ts`. Tests: `tests/topbar.test.ts`. Smoke: `SMOKE_PORT=5708 node bench/smoke-topbar.mjs` (screenshots `bench/topbar-*.png`), `node bench/smoke-see-through.mjs` for See-through. See-through code: `src/model/exterior.ts` (pure exterior detection), `src/model/seeThrough.ts` (pure targets and look), `src/plugins/seeThrough.ts` (state, strip, params section). Tests: `tests/exterior.test.ts`, `tests/see-through.test.ts`.
 
-## The five modes
+## The six modes
 
 A mode is a thin wrapper: a click applies a built-in preset through `window.__xrayPresets.apply`, so modes, presets, saved views, the share link and `xray-pack --preset` stay one thing.
 
@@ -13,18 +13,38 @@ A mode is a thin wrapper: a click applies a built-in preset through `window.__xr
 | Radiograph | `Shift+2` | `radiograph` | `imaging.style radiograph`, `palette classic`, bloom and edge glow off: the model as a medical x-ray picture, the selection as bright bone. See [imaging.md](imaging.md). |
 | Glow | `Shift+3` | `focus-glow` (new) | `cinematic.edgeGlow` on with `glowScope focus`, plus the selective `bloom`: the selection gets a soft halo and a bright outline; the context stays ghosted. |
 | Cutaway | `Shift+4` | `peel-only` | `viewModes.peel` enabled with `outside solid`, `sightlines.alphaMax 1`, bloom and edge glow off, frames the selection: a window shaped like the selection is cut through whatever blocks it and everything else stays solid. |
+| See-through | `Shift+5` | `see-through` (new) | `seeThrough` on with its factory settings (target `outer-walls`, opacity 0.2, colour loss 0.8, windows and doors follow), x-ray off, view modes, imaging, bloom, edge glow and auto orbit off. A static ghosting: the target elements are drawn at a fixed low opacity and desaturated, everything else as it is. See below. |
 
 Why `peel-only` for Cutaway. Tried on `fzk-haus`, window 22, from outside: the peel window with solid surroundings shows the selection inside the room with a clean edge, and the model stays readable. Peelback (the same window with ghosted surroundings) leaves the roof timbers as a grid of lines over the window. Behind-only plus peel throws away everything in front of the selection and leaves a floating wedge. A section box fitted to a small selection (`section-focus`) clips the model down to the window and hides the context altogether. A larger selection (a room, a storey) also works with `section-focus`; that preset stays on key `9`.
+
+## See-through
+
+Not the sightline x-ray (that is Ghost): See-through ghosts a fixed set of elements, whatever the camera or the selection do. The set is the setting `view.seeThrough.target`:
+
+| Target | Ghosted |
+| --- | --- |
+| `outer-walls` (default) | exterior walls, curtain walls included |
+| `shell` | outer walls, roofs (`IfcRoof`, slabs of type ROOF, the top slab), exterior slabs and exterior coverings: the envelope |
+| `all-walls` | every wall |
+| `all-but-selection` | everything except the selection and the elements that the issues naming a selected element refer to (nothing selected: everything) |
+
+`view.seeThrough.opacity` (0.05 to 1, default 0.2) and `view.seeThrough.desaturate` (0 to 1, default 0.8) set how ghosted; `view.seeThrough.includeOpenings` (default on) makes the windows and doors of a ghosted wall follow it, and `view.seeThrough.enabled` is the switch the mode sets. All five are in the params section `seeThrough` (so saved views, presets, `xray-pack --preset` and the share link carry them), in the settings registry (scope user; `opacity` and `desaturate` blend in a film), and in the operators `settings.get/set`. The scripting language: `mode see-through` (or `seethrough`), `set view.seeThrough.opacity to 0.3`.
+
+- **Strip.** While the mode is on, a strip under the bar (`#xray-seethru`) holds the target list, the two sliders, `Opacity` and `Colour`, and the `Windows and doors` check box. Changes are live. The strip hides when the mode goes off. The highlight of the mode follows `seeThrough.enabled`, so moving a slider (which the presets mark ignores: `seeThrough.target|opacity|desaturate|includeOpenings` are in the hash ignore list) leaves the button lit; a click on the lit button goes to Solid like the others.
+- **Rendering.** No new shader. `controller.setSeeThrough(look)` caps the element's alpha (below 0.999 the element is drawn by the ordinary ghost pass, order-independent when `view.rendering.orderIndependent` is on) and bakes the desaturation into the element colour with the cool grey of the ghost shader; while the mode is on the shader's own `ghostDesaturate x transparency` is locked to 0 (renderer `lockGhostDesaturate`), so the Colour slider is the whole desaturation. It works with x-ray on or off, like a class style's `alphaMax`. Hidden elements stay hidden; section planes and boxes cut the ghosts as usual.
+- **Selection.** A selected element is never ghosted, in every target; it is drawn solid with the selection highlight.
+- **Exterior detection** (`src/model/exterior.ts`, pure, cached per model on its element array; `exteriorOf(model)` or `analyseExterior(elements, { hosts })`): the element's `IsExternal` property wins, both ways (`Pset_WallCommon.IsExternal`, a `*Common` set first). A wall without it is exterior when a long face lies within 0.15 m of the outline of its storey's walls (convex hull; the building's outline when the storey's is much smaller) and the point just outside that face is outside the outline. Roofs: `IfcRoof`, `IfcSlab` of PredefinedType ROOF, else the slab whose top is the top of the building with no slab above it. Slabs: `IsExternal`, else BASESLAB. Coverings: `IsExternal`, else ROOFING or CLADDING. Windows and doors follow their host wall (relations `hosts`), else their own `IsExternal`, else sit inside an exterior wall. Limits: a re-entrant outline (an L or a courtyard) is a convex hull, so a wall facing the courtyard is judged inner unless it has `IsExternal`; a diagonal wall is judged by its box.
+- **API.** `window.__xraySeeThrough = { config, set(partial), state(), exterior(), strip }`.
 
 ## The highlight follows what is applied
 
 The active mode is the one whose preset the presets engine reports as active (`window.__xrayPresets.active()`), polled four times a second:
 
-- Click a mode, press `Shift+0` to `Shift+4`, pick the preset in the drawer, press key `1` or `7`, or restore a saved view taken under a mode preset (the views plugin calls `markActive`): the bar highlights the matching mode (`aria-pressed="true"`).
+- Click a mode, press `Shift+0` to `Shift+5`, pick the preset in the drawer, press key `1` or `7`, or restore a saved view taken under a mode preset (the views plugin calls `markActive`): the bar highlights the matching mode (`aria-pressed="true"`).
 - The engine compares a hash of the collected parameters once a second (see presets.md, "The active mark"); when any setting differs the mark and the highlight clear, and they come back when the settings return to the mode's state (x-ray off and on again lights Ghost again). The bar does not show "modified".
 - Another preset (`hide-blockers`, `mri-scan`, a user preset) highlights nothing.
 - At start, when nothing was changed after the first model (no `#p=` link, no boot preset or params), the bar marks `coordination` (via `markActive`), so Ghost is lit for the factory look. The hash for this check ignores `classStyles` and `materialAliases`, which load from `xray.config.json` after the model.
-- Clicking a lit mode again (Ghost, Radiograph, Glow, Cutaway) switches to Solid, so the bar always offers an explicit way back; Solid is then lit. Clicking Solid while it is lit does nothing. Solid keeps section planes, boxes and clearance, so a cut survives the way back; use the `plain` preset (drawer) to reset those too. The Shift+0 key behaves the same.
+- Clicking a lit mode again (Ghost, Radiograph, Glow, Cutaway, See-through) switches to Solid, so the bar always offers an explicit way back; Solid is then lit. Clicking Solid while it is lit does nothing. Solid keeps section planes, boxes and clearance, so a cut survives the way back; use the `plain` preset (drawer) to reset those too. The Shift+0 key behaves the same.
 
 ## Visibility
 
@@ -35,11 +55,11 @@ The active mode is the one whose preset the presets engine reports as active (`w
 
 - The bar registers its rect with the shared overlay (`ov.reserve('topbar', ...)`), and the overlay counts `#xray-topbar` as a top inset, so measure labels, penetration markers, BCF pins, callouts and legends stay below it.
 - The tool strip and its drawer start below the bar (CSS variable `--tb-h`, set on `body` together with the class `tb-on`; `0px` when hidden). The status bar, the gizmo and the right sidebar are unchanged. On a phone (max-width 700 px) the model tree is an overlay and the right sidebar a bottom sheet; their rails start below the bar too.
-- Phone (390 x 844): the five modes become 30 px icon-only buttons (the bar fits at 390 and 360 px); the label stays as the accessible name (`aria-label="Radiograph (Shift+2)"`); the search host shrinks (minimum 60 px) but stays.
+- Phone (390 x 844): the six modes become 30 px icon-only buttons (the bar fits at 390 and 360 px); the label stays as the accessible name (`aria-label="Radiograph (Shift+2)"`); the search host shrinks (minimum 60 px) but stays.
 
 ## Scripting
 
-`window.__xrayTopBar = { modes(), active(), apply(id), setVisible(v), visible(), shown(), host }`. `apply('radiograph')` does what a click does, including "again switches to Solid". Actions: `topbar.mode.solid`, `topbar.mode.ghost`, `topbar.mode.radiograph`, `topbar.mode.glow`, `topbar.mode.cutaway` (group Modes) and `topbar.toggle` (group Panels).
+`window.__xrayTopBar = { modes(), active(), apply(id), setVisible(v), visible(), shown(), host }`. `apply('radiograph')` does what a click does, including "again switches to Solid". Actions: `topbar.mode.solid`, `topbar.mode.ghost`, `topbar.mode.radiograph`, `topbar.mode.glow`, `topbar.mode.cutaway`, `topbar.mode.seethrough` (group Modes) and `topbar.toggle` (group Panels).
 
 ## Plugin order
 

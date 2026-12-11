@@ -52,7 +52,7 @@ select nothing
 ### Look
 
 - `set <path> to <value> [over N seconds] [ease ...]`: Change one setting by its parameter path. Numbers blend over the time; on, off and text switch at its end.
-- `mode ghost|solid|radiograph|glow|cutaway`: Switch to a mode of the top bar. Instant.
+- `mode ghost|solid|radiograph|glow|cutaway|see-through`: Switch to a mode of the top bar. Instant.
 - `apply preset "<id or name>"`: Apply a built-in or saved preset. Instant.
 
 ### Visibility

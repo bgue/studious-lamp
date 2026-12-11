@@ -777,6 +777,7 @@ Impact follows the same sentence rules and adds these:
 | Radiograph | The button applies the Radiograph preset. The picture looks like a medical X-ray image of the model. | The picture turns dark with blue and white tones. Dense parts glow and thin parts fade. The selected item shines like a bone. | Select an object. Click the button. Click it again to switch to Solid. Press Shift+2 for the same action. | Report: Appendix G, Imaging and sectioning |
 | Glow | The button applies the Focus glow preset. It turns on the bloom and the edge glow for the focus. | The selected item gets a soft halo and a bright outline. You find it fast, even in a large model. | Select an object. Click the button. Click it again to switch to Solid. Press Shift+3 for the same action. | Report: Terminology, focus |
 | Cutaway | The button applies the Peel only preset. It cuts a window through the objects that block the view of the selection. | A round hole opens in the walls and the roof in front of the selected item. The rest of the building stays solid. | Select an object. Click the button. Click it again to switch to Solid. Press Shift+4 for the same action. | Report: Appendix F, View modes |
+| See-through | The button applies the See-through preset. It draws the outer walls, with their windows and doors, as pale ghosts. | The walls turn pale and grey, and the rooms behind them show. The inner parts stay solid. A strip below the buttons sets what to fade and how much. | Click the button. Pick what to fade and drag the sliders. Click the button again to switch to Solid. Press Shift+5 for the same action. | Report: Appendix F, View modes |
 
 ## Penetrations
 
@@ -1946,9 +1947,9 @@ Impact follows the same sentence rules and adds these:
 
 | Setting | Intent | Impact | Use | Ref |
 | --- | --- | --- | --- | --- |
-| Run | The button compiles the script and plays it from the first line. | The model starts to move as the lines say. The line that plays lights up. | Click the button after you fix all errors. Click it again to start over. | Report: Onboarding checklist |
+| Run | The button compiles the script and plays it from the first line. | The model starts to move as the lines say. The line that plays lights up. | Click the button after you fix all errors. Click it again to start over. A script that starts with script task reads Run task and works through its lines now. | Report: Onboarding checklist |
 | Pause | The button holds the playing script at the current time. It becomes Resume. | Camera moves and fades freeze where they are. Click again and they go on. | Click the button during play. Click Resume to go on. | Report: Onboarding checklist |
-| Stop | The button ends playback and returns the view to its first state. | Moves and fades end at once. The camera and the hidden parts return to their first state. | Click the button to end the play early. | Report: Onboarding checklist |
+| Stop | The button ends playback and returns the view to its first state. | Moves and fades end at once. The camera and the hidden parts return to their first state. | Click the button to end the play early. A running task stops after its current line. | Report: Onboarding checklist |
 | Name | The box names the script. A saved script keeps this name. | Pick a short title and you find the text again in the list. | Type a title. Click Save. | Report: Onboarding checklist |
 | Save | The button stores the script in this browser under the name in the box. Each model has its own list. | The text stays after you reload the page. Another model shows its own list. | Type a title. Click the button. | Report: Onboarding checklist |
 | Delete | The button removes the stored script that has the name in the box. | The title leaves the list. The text stays in the editor until you change it. | Click the button. Click again to confirm. | Report: Onboarding checklist |

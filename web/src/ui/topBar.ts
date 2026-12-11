@@ -1,4 +1,4 @@
-// Top bar: a thin strip (32 px) along the top of #stage. On the left a segmented control with five visualisation modes,
+// Top bar: a thin strip (32 px) along the top of #stage. On the left a segmented control with six visualisation modes,
 // then a host element (#xray-topbar-search) that takes the rest of the width for the search bar (src/plugins/awesomeBar.ts
 // mounts into it; this module leaves it empty). Docs: docs-features/topbar.md.
 //
@@ -10,7 +10,7 @@ export const TOPBAR_H = 32;
 export const SEARCH_HOST_ID = 'xray-topbar-search';
 export const TOPBAR_ID = 'xray-topbar';
 
-export type ModeId = 'solid' | 'ghost' | 'radiograph' | 'glow' | 'cutaway';
+export type ModeId = 'solid' | 'ghost' | 'radiograph' | 'glow' | 'cutaway' | 'seethrough';
 
 export interface ModeDef {
   id: ModeId;
@@ -72,6 +72,14 @@ export const MODES: readonly ModeDef[] = [
     key: 'Shift+code:Digit4',
     keyLabel: 'Shift+4',
     icon: svg('<path d="M3 6.5 10 3l7 3.5v7L10 17l-7-3.5z"/><path d="M10 10V3M10 10l7-3.5M10 10l-7-3.5" stroke-width="1.2"/><path d="M10 10v7" stroke-dasharray="1.6 1.8" stroke-width="1.2"/>'),
+  },
+  {
+    id: 'seethrough',
+    label: 'See-through',
+    presetId: 'see-through',
+    key: 'Shift+code:Digit5',
+    keyLabel: 'Shift+5',
+    icon: svg('<path d="M3 5.5h14v9H3z" stroke-dasharray="2.2 1.8" fill="currentColor" fill-opacity=".12"/><rect x="7" y="8" width="6" height="4" rx=".8" fill="currentColor" fill-opacity=".5"/>'),
   },
 ];
 

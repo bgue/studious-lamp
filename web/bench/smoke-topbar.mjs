@@ -1,6 +1,6 @@
 // Headless smoke test for the top bar (src/ui/topBar.ts, src/plugins/topBar.ts) and the radiograph controls in the X-ray panel.
 // Starts vite (bench/vite.smoke.config.mjs) and loads /?model=fzk-haus with window 22 selected at 1600x900, then checks:
-//   - the bar: 32 px high, on top of #stage, the five modes (Solid first), the empty-or-mounted search host #xray-topbar-search;
+//   - the bar: 32 px high, on top of #stage, the six modes (Solid first), the empty-or-mounted search host #xray-topbar-search;
 //   - each mode applies its preset and is the only highlighted one; Ghost is highlighted at start (factory look);
 //   - a preset applied from the drawer or the API, a restored saved view, a key and a changed setting move the highlight;
 //   - a click on a lit mode switches to Solid (X-ray off, imaging standard, all opaque, sections kept); Solid lit does nothing;
@@ -51,6 +51,7 @@ const MODES = [
   { id: 'radiograph', preset: 'radiograph', digit: 2 },
   { id: 'glow', preset: 'focus-glow', digit: 3 },
   { id: 'cutaway', preset: 'peel-only', digit: 4 },
+  { id: 'seethrough', preset: 'see-through', digit: 5 },
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = (page, name) => page.screenshot({ path: resolve(here, `topbar-${name}.png`), timeout: 180000 });
@@ -151,7 +152,7 @@ try {
   const stage = await rect(page, '#stage');
   check('bar is 32 px high and sits at the top of the stage', !!bar && Math.abs(bar.h - 32) < 1 && Math.abs(bar.y - stage.y) < 1 && Math.abs(bar.w - stage.w) < 2, JSON.stringify({ bar, stage }));
   const labels = await page.evaluate(() => [...document.querySelectorAll('#xray-topbar .tb-mode')].map((b) => [b.dataset.mode, b.textContent.trim(), b.getAttribute('aria-label')]));
-  check('five modes in order Solid, Ghost, Radiograph, Glow, Cutaway with accessible names', JSON.stringify(labels.map((l) => l[1])) === JSON.stringify(['Solid', 'Ghost', 'Radiograph', 'Glow', 'Cutaway']) && labels.every((l) => /\(Shift\+\d\)$/.test(l[2])), JSON.stringify(labels));
+  check('six modes in order Solid, Ghost, Radiograph, Glow, Cutaway, See-through with accessible names', JSON.stringify(labels.map((l) => l[1])) === JSON.stringify(['Solid', 'Ghost', 'Radiograph', 'Glow', 'Cutaway', 'See-through']) && labels.every((l) => /\(Shift\+\d\)$/.test(l[2])), JSON.stringify(labels));
   const host = await page.evaluate(() => { const h = document.getElementById('xray-topbar-search'); return h ? { w: h.getBoundingClientRect().width, h: h.getBoundingClientRect().height, parentIsBar: h.parentElement.id === 'xray-topbar' } : null; });
   check('search host #xray-topbar-search exists, in the bar, with the flexible width', !!host && host.parentIsBar && host.w > 300 && host.h > 20, JSON.stringify(host));
   const s0 = await state(page);
@@ -235,13 +236,15 @@ try {
 
   // --- keys
   await page.evaluate(() => document.activeElement?.blur?.());
+  let activeAfterShift4 = null;
   for (const m of MODES) {
     await page.keyboard.press(`Shift+Digit${m.digit}`);
     await settle(page, 1200);
     s = await state(page);
+    if (m.digit === 4) activeAfterShift4 = s.active;
     check(`key Shift+${m.digit} applies ${m.id}`, s.mode === m.id && s.active === m.preset, JSON.stringify(s));
   }
-  check('Shift+4 did not also apply preset 4 (peelback)', (await state(page)).active === 'peel-only');
+  check('Shift+4 did not also apply preset 4 (peelback)', activeAfterShift4 === 'peel-only');
 
   // --- clicking the active mode turns X-ray off
   await page.click('#xray-topbar .tb-mode[data-mode=radiograph]');
@@ -457,7 +460,7 @@ try {
     };
   });
   check('phone: bar spans the width, 32 px high', !!P.bar && Math.abs(P.bar.w - 390) < 1 && Math.abs(P.bar.h - 32) < 1 && P.bar.y === 0, JSON.stringify(P.bar));
-  check('phone 390: five icon-only buttons with accessible labels', P.buttons.length === 5 && P.buttons.every((b) => b.w <= 36 && b.text.w <= 2 && /\(Shift\+\d\)$/.test(b.label)), JSON.stringify(P.buttons.map((b) => [b.mode, Math.round(b.w), b.label])));
+  check('phone 390: six icon-only buttons with accessible labels', P.buttons.length === 6 && P.buttons.every((b) => b.w <= 36 && b.text.w <= 2 && /\(Shift\+\d\)$/.test(b.label)), JSON.stringify(P.buttons.map((b) => [b.mode, Math.round(b.w), b.label])));
   check('phone: the search host shrinks but stays (at least 60 px) and the bar does not overflow', !!P.host && P.host.w >= 60 && P.host.w < 300 && P.host.x + P.host.w <= 390 + 0.5 && P.scrollW <= 390, JSON.stringify({ host: P.host, scrollW: P.scrollW }));
   check('phone: the rails of the sidebar and the dock start below the bar', P.sidebar.y >= 32 - 0.5 && P.dock.y >= 32 - 0.5 && P.strip.y >= 32 - 0.5, JSON.stringify({ sb: P.sidebar.y, dock: P.dock.y, strip: P.strip.y }));
   check('phone: gizmo clear of the bar and the status bar', !overlap(P.gizmo, P.bar) && !overlap(P.gizmo, P.status), JSON.stringify(P.gizmo));
@@ -486,7 +489,7 @@ try {
   await page.close();
   await phone.close();
 
-  // 360 px phone: five modes plus the search host still fit
+  // 360 px phone: six modes plus the search host still fit
   const small = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   page = await open(small, 'phone360');
   console.log('\n== phone 360x740');
@@ -495,7 +498,7 @@ try {
     const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
     return { bar: r(document.getElementById('xray-topbar')), host: r(document.getElementById('xray-topbar-search')), buttons: [...document.querySelectorAll('#xray-topbar .tb-mode')].map((b) => ({ ...r(b), label: b.getAttribute('aria-label') })), scrollW: document.documentElement.scrollWidth };
   });
-  check('phone 360: five 30 px buttons with names, search host >= 60 px, no overflow', Q.buttons.length === 5 && Q.buttons.every((b) => Math.abs(b.w - 30) < 1.5 && b.label) && Q.host.w >= 60 && Q.host.x + Q.host.w <= 360.5 && Q.scrollW <= 360, JSON.stringify({ host: Q.host, scrollW: Q.scrollW, w: Q.buttons.map((b) => b.w) }));
+  check('phone 360: six 30 px buttons with names, search host >= 60 px, no overflow', Q.buttons.length === 6 && Q.buttons.every((b) => Math.abs(b.w - 30) < 1.5 && b.label) && Q.host.w >= 60 && Q.host.x + Q.host.w <= 360.5 && Q.scrollW <= 360, JSON.stringify({ host: Q.host, scrollW: Q.scrollW, w: Q.buttons.map((b) => b.w) }));
   await page.click('#xray-topbar .tb-mode[data-mode=solid]');
   await sleep(500);
   check('phone 360: tapping Solid lights it', (await state(page)).mode === 'solid');

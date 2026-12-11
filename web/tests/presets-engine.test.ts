@@ -111,7 +111,7 @@ describe('applyPreset: skipped keys', () => {
     for (const p of BUILTIN_PRESETS) {
       const f = fakeApp();
       const r = applyPreset(f.app, p, { paramsEnv: f.env, clearance: null, runAction: () => true });
-      for (const s of r.skipped) expect(/^(viewModes|imaging|section|clearance)/.test(s), `${p.id}: ${s}`).toBe(true);
+      for (const s of r.skipped) expect(/^(viewModes|imaging|seeThrough|section|clearance)/.test(s), `${p.id}: ${s}`).toBe(true);
     }
     const f = fakeApp();
     applyPreset(f.app, BUILTIN_PRESETS.find((p) => p.id === 'hide-blockers')!, { paramsEnv: f.env });

@@ -84,6 +84,7 @@ export const MODE_PRESETS: Readonly<Record<string, string>> = {
   radiograph: 'radiograph',
   glow: 'focus-glow',
   cutaway: 'peel-only',
+  seethrough: 'see-through',
 };
 
 /** Label fields that need no property set. */

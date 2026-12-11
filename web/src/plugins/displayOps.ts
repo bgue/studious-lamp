@@ -11,8 +11,8 @@ const impl = (k: string) => (): Promise<never> => import('./displayOpsImpl').the
 export const DISPLAY_OPS: AnyOp[] = [
   {
     ...base, id: 'mode.set', label: 'Display mode', group: 'Modes', effect: 'view', needs: ['viewer', 'model'], load: impl('modeSet'), surfaces: ['palette', 'mcp', 'script'],
-    description: 'Switches the display mode: solid, ghost, radiograph, glow or cutaway (the buttons of the top bar).',
-    params: { type: 'object', properties: { mode: { type: 'string', enum: ['solid', 'ghost', 'radiograph', 'glow', 'cutaway'], description: 'The mode.' } }, required: ['mode'], additionalProperties: false },
+    description: 'Switches the display mode: solid, ghost, radiograph, glow, cutaway or seethrough (the buttons of the top bar).',
+    params: { type: 'object', properties: { mode: { type: 'string', enum: ['solid', 'ghost', 'radiograph', 'glow', 'cutaway', 'seethrough'], description: 'The mode.' } }, required: ['mode'], additionalProperties: false },
     poll: () => (typeof window !== 'undefined' && !window.__xrayTopBar ? 'The top bar is not available.' : null),
   },
   {

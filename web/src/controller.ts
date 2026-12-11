@@ -116,6 +116,12 @@ export interface ControllerStats {
   drawMs: number;
 }
 
+/** What See-through mode hands the controller: an alpha ceiling per element (1: untouched) and how far the ghosted ones lose their colour. */
+export interface SeeThroughLook {
+  alpha: Float32Array;
+  desaturate: number;
+}
+
 export type Bucket = 'focus' | 'host' | 'near' | 'far' | 'none';
 
 export interface ElementInfo {
@@ -161,6 +167,10 @@ export class XrayController {
   private styleIndex: Array<ResolvedStyle | null> = [];
   /** Elements whose state.color currently holds a style colour (restored when the style goes). */
   private readonly styleColored = new Set<ElementId>();
+  /** See-through mode: per-element alpha ceilings and a desaturation, drawn by the ordinary ghost path. Null: off. */
+  private seeThrough: SeeThroughLook | null = null;
+  /** Ids the see-through look touches (their colour may have been desaturated). */
+  private seeIds: number[] = [];
   /** occluderScope the current floors/fading bookkeeping was built for. */
   private appliedScope: OccluderScope = 'all';
 
@@ -219,6 +229,21 @@ export class XrayController {
     this.plainApplied = false;
   }
 
+  /**
+   * See-through mode (src/plugins/seeThrough.ts): `look.alpha[id]` below 1 caps the element's opacity and desaturates its colour by
+   * `look.desaturate` (0..1, toward the same cool grey the ghost shader uses). The cap and colour apply in every x-ray state, like a
+   * class style's alphaMax, so the look is the same with x-ray on or off. Null ends it and restores the colours.
+   */
+  setSeeThrough(look: SeeThroughLook | null): void {
+    this.seeThrough = look;
+    const ids: number[] = [];
+    if (look) for (let i = 0; i < look.alpha.length; i++) if ((look.alpha[i] ?? 1) < 1) ids.push(i);
+    this.seeIds = ids;
+    this.needsApply = true;
+    this.converged = false;
+    this.plainApplied = false;
+  }
+
   /** Resolved style of one element (null when none applies). */
   styleOf(id: ElementId): Readonly<ResolvedStyle> | null {
     return this.styleIndex[id] ?? null;
@@ -264,6 +289,8 @@ export class XrayController {
   private applyStyles(): void {
     const { alpha, flags, color } = this.state;
     const els = this.model.elements;
+    const look = this.seeThrough;
+    const see = this.seeIds;
     for (const id of this.styleColored) {
       const st = this.styleIndex[id];
       if (st?.color) continue;
@@ -285,6 +312,24 @@ export class XrayController {
         color[id * 3] = st.color[0];
         color[id * 3 + 1] = st.color[1];
         color[id * 3 + 2] = st.color[2];
+        this.styleColored.add(id);
+      }
+    }
+    if (look) {
+      for (const id of see) {
+        const a = alpha[id] ?? 1;
+        if (a < 0) continue; // hidden
+        const cap = look.alpha[id] ?? 1;
+        if (a > cap) alpha[id] = cap;
+        if (look.desaturate <= 0) continue;
+        const src = this.styleIndex[id]?.color ?? els[id]?.color;
+        if (!src) continue;
+        const lum = src[0] * 0.299 + src[1] * 0.587 + src[2] * 0.114;
+        const k = look.desaturate;
+        // the cool grey of the ghost shader (render/shaders.ts surfaceColour)
+        color[id * 3] = src[0] + (lum * 0.92 - src[0]) * k;
+        color[id * 3 + 1] = src[1] + (lum * 0.97 + 0.01 - src[1]) * k;
+        color[id * 3 + 2] = src[2] + (lum * 1.06 + 0.03 - src[2]) * k;
         this.styleColored.add(id);
       }
     }

@@ -4558,6 +4558,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Select an object. Click the button. Click it again to switch to Solid. Press Shift+4 for the same action.',
     'Report: Appendix F, View modes',
   ),
+  'Top bar/See-through': h(
+    'The button applies the See-through preset. It draws the outer walls, with their windows and doors, as pale ghosts.',
+    'The walls turn pale and grey, and the rooms behind them show. The inner parts stay solid. A strip below the buttons sets what to fade and how much.',
+    'Click the button. Pick what to fade and drag the sliders. Click the button again to switch to Solid. Press Shift+5 for the same action.',
+    'Report: Appendix F, View modes',
+  ),
   'Classify drawer/Colour (heading)': h(
     'The heading starts the block that tints the model by the classification.',
     'The controls below pick what the tint shows. A legend lists the values.',

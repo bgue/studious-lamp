@@ -827,8 +827,21 @@ export class XrayRenderer {
     this.shared.edgeAlpha!.value = a;
   }
 
+  private ghostDesat = 0.8;
+  private ghostDesatLocked = false;
+
   setGhostDesaturate(d: number): void {
-    this.shared.ghostDesaturate!.value = d;
+    this.ghostDesat = d;
+    this.shared.ghostDesaturate!.value = this.ghostDesatLocked ? 0 : d;
+  }
+
+  /**
+   * See-through mode bakes its own desaturation into the element colours (controller.setSeeThrough), so the ghost shader's own
+   * (ghostDesaturate x transparency) must not add to it: while locked the shader desaturation is 0.
+   */
+  lockGhostDesaturate(on: boolean): void {
+    this.ghostDesatLocked = on;
+    this.shared.ghostDesaturate!.value = on ? 0 : this.ghostDesat;
   }
 
   /** Restore element colours from the model records (undo debugColorByBucket). */

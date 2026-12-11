@@ -74,6 +74,13 @@ export const VIEW_DEFS: SettingDef[] = [
   S('view.modes.peel.animate', 'boolean', 'p:viewModes.peel.animate', true, 'Animate', 'Lets the window grow and shrink smoothly.'),
   S('view.modes.peel.depthEps', 'number', 'p:viewModes.peel.depthEps', 0.2, 'Depth tolerance', 'How far behind the surface the window still removes.', { min: 0, step: 0.01, unit: 'm' }),
 
+  // ---- see-through (the top-bar mode that ghosts the outer walls or the shell; docs-features/see-through.md)
+  S('view.seeThrough.enabled', 'boolean', 'p:seeThrough.enabled', false, 'See-through', 'Draws the chosen elements as pale ghosts and the rest as it is. The See-through mode turns it on.', { scope: 'user', film: false }),
+  S('view.seeThrough.target', 'enum', 'p:seeThrough.target', 'outer-walls', 'See-through target', 'What is ghosted. The outer walls, the whole shell, all walls, or everything but the selection.', { scope: 'user', values: ['outer-walls', 'shell', 'all-walls', 'all-but-selection'], film: true }),
+  S('view.seeThrough.opacity', 'number', 'p:seeThrough.opacity', 0.2, 'See-through opacity', 'How opaque a ghosted element stays. 1 is solid.', { scope: 'user', min: 0.05, max: 1, step: 0.01 }),
+  S('view.seeThrough.desaturate', 'number', 'p:seeThrough.desaturate', 0.8, 'See-through colour loss', 'How much colour a ghosted element loses. 1 is grey.', { scope: 'user', min: 0, max: 1, step: 0.01 }),
+  S('view.seeThrough.includeOpenings', 'boolean', 'p:seeThrough.includeOpenings', true, 'See-through windows and doors', 'Ghosts the windows and doors of a ghosted wall with it.', { scope: 'user', film: true }),
+
   // ---- imaging
   S('view.imaging.style', 'enum', 'p:imaging.style', 'standard', 'Render style', 'Standard, radiograph or MRI.', { values: ['standard', 'radiograph', 'mri'] }),
   S('view.imaging.palette', 'enum', 'p:imaging.palette', 'classic', 'Palette', 'The color ramp of the radiograph.', { values: ['classic', 'negative', 'fluoro'] }),

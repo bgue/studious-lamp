@@ -1,8 +1,8 @@
-// Top bar plugin: the 32 px strip along the top of #stage with the five visualisation modes (Solid, Ghost, Radiograph, Glow,
-// Cutaway) and the host element #xray-topbar-search for the search bar. See src/ui/topBar.ts and docs-features/topbar.md.
+// Top bar plugin: the 32 px strip along the top of #stage with the six visualisation modes (Solid, Ghost, Radiograph, Glow,
+// Cutaway, See-through) and the host element #xray-topbar-search for the search bar. See src/ui/topBar.ts and docs-features/topbar.md.
 //
 //   window.__xrayTopBar = { modes(), active(), apply(id), setVisible(v), visible(), host }
-//   actions: topbar.mode.solid|ghost|radiograph|glow|cutaway (Shift+0, Shift+1..4), topbar.toggle (Shift+T)
+//   actions: topbar.mode.solid|ghost|radiograph|glow|cutaway|seethrough (Shift+0, Shift+1..5), topbar.toggle (Shift+T)
 //   params section `topBar` { visible } (default true; not in the share link, not in saved views, not in the presets hash)
 //
 // A mode applies a built-in preset through window.__xrayPresets. The highlight follows `__xrayPresets.active()`, which the
@@ -77,7 +77,11 @@ function shownNow(): boolean {
 }
 
 function currentMode(): ModeId | null {
-  return modeForPreset(presets()?.active());
+  const m = modeForPreset(presets()?.active());
+  if (m) return m;
+  // See-through keeps its own switch: moving its sliders or choosing another target does not un-light it (the presets mark ignores them)
+  const st = (window as unknown as { __xraySeeThrough?: { config: { enabled: boolean } } }).__xraySeeThrough;
+  return st?.config.enabled ? 'seethrough' : null;
 }
 
 function sync(): void {

@@ -1,6 +1,6 @@
 # Presets
 
-A preset is a named look of the viewer: a partial parameter document (`xray-params/1`, the same keys as the JSON export) plus an optional list of actions. Applying one never changes the model or the selection, and it moves the camera only when the preset carries a `camera` or the flag `frame: "selection"` (see below). Keys `1` to `9` apply the first nine presets, and the five modes of the top bar ([topbar.md](topbar.md)) apply `solid`, `coordination`, `radiograph`, `focus-glow` and `peel-only`; the action panel has a `Presets` tool (order 5) and the parameter panel has a `Presets` folder.
+A preset is a named look of the viewer: a partial parameter document (`xray-params/1`, the same keys as the JSON export) plus an optional list of actions. Applying one never changes the model or the selection, and it moves the camera only when the preset carries a `camera` or the flag `frame: "selection"` (see below). Keys `1` to `9` apply the first nine presets, and the six modes of the top bar ([topbar.md](topbar.md)) apply `solid`, `coordination`, `radiograph`, `focus-glow`, `peel-only` and `see-through`; the action panel has a `Presets` tool (order 5) and the parameter panel has a `Presets` folder.
 
 ## The built-in presets
 

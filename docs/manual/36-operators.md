@@ -1219,9 +1219,9 @@ Needs: viewer.
 
 Needs: viewer.
 
-**`mode.set`**: Display mode. Switches the display mode: solid, ghost, radiograph, glow or cutaway (the buttons of the top bar).
+**`mode.set`**: Display mode. Switches the display mode: solid, ghost, radiograph, glow, cutaway or seethrough (the buttons of the top bar).
 
-- `mode` (string, `solid` / `ghost` / `radiograph` / `glow` / `cutaway`, required): The mode.
+- `mode` (string, `solid` / `ghost` / `radiograph` / `glow` / `cutaway` / `seethrough`, required): The mode.
 
 Needs: viewer, model.
 

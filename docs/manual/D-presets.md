@@ -27,6 +27,7 @@ without that note never move the camera.
 | none | Clearance review | Review | Colours the surroundings of the selection by distance: red for clashes, amber for tight gaps, blue for clear space. | no |
 | none | Plain | Basic | The x-ray off. The whole model is drawn as it is. Cuts and clearance are also reset. | no |
 | none | Focus glow | Presentation | The selection glows with a soft halo and a bright outline. The structure around it stays ghosted. The **Glow** mode of the top bar. | no |
+| none | See-through | Basic | The outer walls and their windows and doors become pale grey ghosts, the rest is drawn as it is. The **See-through** mode of the top bar (4.4). | no |
 | none | Solid | Basic | Every element is opaque. X-ray, view modes, imaging, glow and auto orbit are off. Section cuts and clearance stay as they are. The **Solid** mode of the top bar. | no |
 
 ## What each preset sets
@@ -52,7 +53,7 @@ For people who tune presets or pack pages. The names are the settings of the par
 
 ## The top bar modes
 
-The top bar has five modes. Each applies one preset.
+The top bar has six modes. Each applies one preset.
 
 | Mode | Key | Preset |
 | --- | --- | --- |
@@ -61,6 +62,7 @@ The top bar has five modes. Each applies one preset.
 | Radiograph | `Shift+2` | Radiograph |
 | Glow | `Shift+3` | Focus glow |
 | Cutaway | `Shift+4` | Peel only |
+| See-through | `Shift+5` | See-through |
 
 Pressing a lit mode again switches to Solid. A mode is lit only while the settings still match the preset. A setting that changes by
 itself (a running animation that writes into the section) can clear the light. Applying a mode is one step of undo.

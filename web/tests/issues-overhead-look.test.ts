@@ -122,7 +122,9 @@ describe('look words', () => {
     for (const l of LOOKS) expect(parseLook(l)).toBe(l);
   });
   it('maps the top-bar modes and back, and current takes the mode', () => {
-    for (const m of MODES) expect(modeOfLook(lookOfMode(m.id))).toBe(m.id);
+    // See-through has no overhead look of its own (the overhead pictures are the five looks): it reads as Solid
+    for (const m of MODES.filter((x) => x.id !== 'seethrough')) expect(modeOfLook(lookOfMode(m.id))).toBe(m.id);
+    expect(lookOfMode('seethrough')).toBe('solid');
     expect(lookOfMode(null)).toBe('solid');
     expect(resolveLook('current', 'glow')).toBe('glow');
     expect(resolveLook('current', null)).toBe('solid');
