@@ -24,7 +24,13 @@ An agent holds `models.view` (an agent action) and reads through the three Model
 | Read (`views.py`) | `list_models`, `get_model`, `revisions_of`, `list_scopes`, `get_scope`, each with a viewer |
 | HTTP read routes | `GET /models` (operation id `models_list`), `GET /models/{model_id}` (`models_get`) |
 | Web page | `GET /web/p/{project}/models`, the list of the models the viewer may read (`tl_web.pages.models`) |
+| HTTP places route | `GET /records/{record_id}/locations` (operation id `get_record_locations`, `tl_api.routes.locations`) |
+| Web open | `POST /web/p/{project}/viewer/open` (`tl_web.viewer_open`); `GET /viewer-bytes/{token}` (`tl_api.routes.viewer_bytes`) |
+| Locator | `tl_mod_models.xref_locator` (`TL_LOCATOR=xref`), `locations.locations_for` |
+| xref write guard | `tl_mod_models.xref_guard` |
+| Resolver and packet | `resolve.py`, `packet.py` (in `tl_mod_models`) |
 | Runbook | [`docs/runbooks/models.md`](../../../docs/runbooks/models.md): register, revise, scope, retire, list |
+| Places and viewer open | [`docs/runbooks/viewer-locations.md`](../../../docs/runbooks/viewer-locations.md); reference [`docs/reference/locators.md`](../../../docs/reference/locators.md) |
 
 Locator rule: `locator.check_locator`, the one function every command that takes an address uses.
 Module page: [`docs/modules/models/README.md`](../../../docs/modules/models/README.md). Rules: `AGENTS.md`.
