@@ -1,8 +1,11 @@
 """The ``xref`` property set of ``tl.spatial@1.0.0`` on a real ledger (P2-MOD2 S1).
 
 Binds to six record types, promotes six columns, writes and clears with ``SetPsetValues``, and
-changes no event type, ledger column or hash input. The guard that refuses a bad location is S6's:
-here a value out of range is stored and shows as non-conformance, like any other pset value.
+changes no event type, ledger column or hash input. The core-only counterpart: the Models module is
+not installed here (``without_models``), so no guard runs and a value out of range is stored and
+shows as non-conformance, like any other pset value. Where the module is installed its guard
+(``xref_guard``, P2-MOD2 S6) refuses those values: ``packages/tl-modules/models/tests/
+test_xref_guard.py`` holds that side.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core.archive.verifier import verify_ledger
 from tl_core.ledger import Event
 from tl_core.ledger.hashing import event_hash
+from tl_core.modules import load_modules, use_modules
 from tl_core.projection.promoted import table_columns
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.commands import Command, CreateRecord
@@ -60,6 +64,13 @@ GOOD: dict[str, Any] = {
 @pytest.fixture(autouse=True)
 def fixture_schemas() -> Iterator[None]:
     with use_provider(DirectorySchemaProvider(FIXTURES)):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def without_models() -> Iterator[None]:
+    """The core-only reading: every installed module but Models (its guard is not installed)."""
+    with use_modules([spec for spec in load_modules() if spec.name != "models"]):
         yield
 
 
@@ -130,7 +141,7 @@ def test_write_change_and_clear_on_each_of_the_six_types(db: DbTarget, record_ty
 def test_a_model_may_carry_a_page_in_the_package(db: DbTarget) -> None:
     stream_id, version = make(db, "quality.PunchItem")
     _, event = write(db, stream_id, version, {**GOOD, "kind": "model"})
-    assert event.payload["conformance"] == "ok"  # the model-without-page rule is S6's
+    assert event.payload["conformance"] == "ok"  # the model-without-page rule is the Models guard's
     assert columns(db, stream_id)["kind"] == "model"
     assert columns(db, stream_id)["page"] == 3
 
@@ -148,7 +159,8 @@ def test_a_model_may_carry_a_page_in_the_package(db: DbTarget) -> None:
 def test_a_value_out_of_bounds_is_stored_and_not_conformant(
     db: DbTarget, bad: dict[str, Any]
 ) -> None:
-    """The package bounds are conformance, not a refusal; the write guard is S6's."""
+    """The package bounds are conformance, not a refusal; the guard that refuses them is the Models
+    module's, tested in ``test_xref_guard.py``."""
     stream_id, version = make(db, "quality.PunchItem")
     _, event = write(db, stream_id, version, {**GOOD, **bad})
     assert event.payload["conformance"] == "nonconformant"
