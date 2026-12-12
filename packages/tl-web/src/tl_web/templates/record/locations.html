@@ -1,0 +1,6 @@
+{% if empty %}<p>{{ empty }}</p>{% else %}<table class="tl-history">
+<thead><tr><th scope="col">Kind</th><th scope="col">Name</th>{% if rows|map(attribute='confidence')|select('ne', none)|list %}<th scope="col">Confidence</th>{% endif %}<th scope="col">Matched on</th><th scope="col">Open</th></tr></thead>
+<tbody>
+{% for row in rows %}<tr><td>{% if row.kind == 'model' %}Model{% else %}Drawing{% endif %}</td><td>{{ row.name }}{% if row.notice %}<br><span class="tl-notice">{{ row.notice }}</span>{% endif %}</td>{% if rows|map(attribute='confidence')|select('ne', none)|list %}<td>{% if row.confidence is not none %}{{ "%.2f"|format(row.confidence) }}{% else %}—{% endif %}</td>{% endif %}<td>{{ row.matched }}</td><td>{% if row.pdf_url %}<a href="{{ row.pdf_url }}">Open page</a>{% else %}—{% endif %}</td></tr>
+{% endfor %}</tbody>
+</table>{% if more %}<p>More places exist than are shown.</p>{% endif %}{% endif %}

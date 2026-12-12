@@ -48,13 +48,14 @@ from tl_web.webroute import not_found_page, web_router
 router = web_router()
 
 #: The tabs in display order; a registered tab not named here follows them, in registration order.
-ORDER = ("details", "properties", "links", "history", "trace", "thread", "files")
+ORDER = ("details", "properties", "links", "history", "trace", "thread", "files", "locations")
 #: Modules that register more tabs; loaded on the first request, skipped while they do not exist.
 TAB_MODULES = (
     "tl_web.pages.record_links",
     "tl_web.pages.record_trace",
     "tl_web.pages.record_thread",
     "tl_web.pages.record_files",
+    "tl_web.pages.record_locations",
 )
 #: The names the frame passes to its template; a tab's ``build`` may not return one of them.
 FRAME_NAMES = frozenset(
