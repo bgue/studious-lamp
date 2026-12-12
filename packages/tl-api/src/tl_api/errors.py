@@ -24,6 +24,7 @@ from tl_core.extypes import errors as ext
 from tl_core.integration import errors as integ
 from tl_core.intent import IntentInvalid, IntentReferenceUnknown
 from tl_core.ledger import ConcurrencyError
+from tl_core.locators.contract import BadCursor, LocatorUnavailable
 from tl_core.query import QuerySyntaxError
 from tl_core.services import agent_stop as astop
 from tl_core.services import errors as svc
@@ -48,6 +49,12 @@ from tl_mod_requisitions import errors as req
 from tl_mod_scaffold import errors as scf
 from tl_mod_schedule import errors as sched
 from tl_mod_schemareg import errors as sreg
+
+#: What a client is told when the place index cannot answer: never why, never a cause.
+LOCATOR_UNAVAILABLE = "locator unavailable"
+#: The wait a rebuilt ``LocatorUnavailable`` carries: the body has none, the ``Retry-After`` header
+#: has the real one and ``exception_for`` is given the body only.
+LOCATOR_RETRY_AFTER = 30
 
 #: What a client is told when an installed extractor cannot be loaded (detail: the server log).
 EXTRACTOR_UNAVAILABLE = (
@@ -442,6 +449,9 @@ def _rows() -> tuple[ErrorSpec, ...]:
         s(qr.QrScopeError, "qr_scope", 422),
         s(qr.QrRuleError, "qr_rule", 422),
         s(qr.QrStateError, "qr_state", 409),
+        # --- locations (P2-MOD2 S7): a bad cursor, an index that cannot answer now -----------
+        s(BadCursor, "bad_cursor", 400),
+        s(LocatorUnavailable, "locator_unavailable", 503),
     )
 
 
@@ -537,6 +547,8 @@ def body_for(exc: BaseException) -> tuple[int, ErrorBody] | None:
     if spec is None:
         return None
     message = str(exc) or spec.error
+    if isinstance(exc, LocatorUnavailable):
+        message = LOCATOR_UNAVAILABLE
     if isinstance(exc, ExtractorLoadError):  # the server log has the detail, the client has this
         message = EXTRACTOR_UNAVAILABLE
     body = ErrorBody(error=spec.error, message=message)
@@ -574,6 +586,14 @@ def body_for(exc: BaseException) -> tuple[int, ErrorBody] | None:
     elif isinstance(exc, auth.AccountLockedError):
         body.locked_until = exc.locked_until
     return spec.status, body
+
+
+def headers_for(exc: BaseException) -> dict[str, str] | None:
+    """The response headers an expected failure carries besides its body (``Retry-After`` for a
+    locator that cannot answer now), else ``None``."""
+    if isinstance(exc, LocatorUnavailable):
+        return {"Retry-After": str(exc.retry_after)}
+    return None
 
 
 def exception_for(status: int, body: dict[str, Any]) -> Exception:
@@ -635,6 +655,10 @@ def exception_for(status: int, body: dict[str, Any]) -> Exception:
         if spec.exc is auth.AccountLockedError:
             until = body.get("locked_until")
             return auth.AccountLockedError(message, None if until is None else str(until))
+        if spec.exc is BadCursor:
+            return BadCursor()
+        if spec.exc is LocatorUnavailable:
+            return LocatorUnavailable(LOCATOR_RETRY_AFTER)
         return spec.exc(message)
     cls = ApiValidationError if code == "validation_error" else ApiError
     return cls(status, code or "unknown", message, body)

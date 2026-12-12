@@ -23335,6 +23335,67 @@
         "title": "LintIssueView",
         "type": "object"
       },
+      "LocationHitBody": {
+        "description": "One place a record sits. ``notice`` is the external notice of an external model.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "fragment": {
+            "title": "Fragment",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "model",
+              "drawing"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "matched_on": {
+            "title": "Matched On",
+            "type": "string"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "open": {
+            "$ref": "#/components/schemas/OpenLinkBody"
+          }
+        },
+        "required": [
+          "kind",
+          "fragment",
+          "label",
+          "confidence",
+          "matched_on",
+          "notice",
+          "open"
+        ],
+        "title": "LocationHitBody",
+        "type": "object"
+      },
       "LocationView": {
         "properties": {
           "code": {
@@ -23393,6 +23454,52 @@
           "lines"
         ],
         "title": "LocationView",
+        "type": "object"
+      },
+      "LocationsBody": {
+        "description": "One page of hits. ``next_cursor`` says only that more exists: no total, no count.",
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/LocationHitBody"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "index_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index As Of"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "offered": {
+            "title": "Offered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hits",
+          "next_cursor",
+          "index_as_of",
+          "offered"
+        ],
+        "title": "LocationsBody",
         "type": "object"
       },
       "LockBody": {
@@ -25678,6 +25785,36 @@
           "schema_code"
         ],
         "title": "OpenDerivedDocumentBody",
+        "type": "object"
+      },
+      "OpenLinkBody": {
+        "description": "How a hit opens: ``pane`` (the client builds the call), ``pdf`` (``url`` is the server path\nof the PDF page) or ``none``.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "pane",
+              "pdf",
+              "none"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "OpenLinkBody",
         "type": "object"
       },
       "OpenReceiptView": {
@@ -118301,6 +118438,147 @@
         "summary": "Get Record Links",
         "tags": [
           "links"
+        ]
+      }
+    },
+    "/records/{record_id}/locations": {
+      "get": {
+        "description": "The places of a record: drawing regions and model places the reader may read, each with the\nlink that opens it. 404 when the record is unknown or the reader may not read it (checked\nfirst); 403 when the reader lacks the ``models.view`` word; 400 ``bad_cursor``; 503\n``locator_unavailable`` with ``Retry-After``. No total, no count.",
+        "operationId": "get_record_locations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "model",
+                      "drawing"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kinds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Record Locations",
+        "tags": [
+          "records"
         ]
       }
     },

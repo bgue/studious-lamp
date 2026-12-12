@@ -200,10 +200,12 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: once) = +22 api. Its four read tools: get_certified_schedule, list_certified_activities and
 #: list_certified_relationships (26 each) and list_certified_schedules (2) = +80 mcp.
 #: P2-MOD2-S5: mcp 788 -> 834 (+46), api unchanged (1251; the allow lines move no route, and the
-#: locations route is T01's). Three read tools: get_locations (15 values of ``record_key``: the 12
+#: locations route is S7's). Three read tools: get_locations (15 values of ``record_key``: the 12
 #: hidden numbers, two real keys and "x"; ``limit`` has one) = +15, get_model (30 values of
 #: ``model_id``: the 29 seeded ids and "x") = +30, list_models (no walked argument) = +1.
-_FULL = {"api": 1251, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-MOD2-S7: api 1251 -> 1281 (+30): GET /records/{record_id}/locations, one call per value of
+#: ``record_id`` (the 29 seeded ids and "x"; ``limit``, ``kinds`` and ``cursor`` walk no value).
+_FULL = {"api": 1281, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session
