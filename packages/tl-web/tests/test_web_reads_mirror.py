@@ -71,7 +71,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 61, (
+    assert len(MIRRORS) == 62, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -208,6 +208,7 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "get_work_order": ((P, "P123-WO-9999"), {}, {"project": P, "key": "P123-WO-9999"}),
         "list_models": ((P,), {}, {"project": P}),
         "get_model": ((P, "MOD-NOT-A-MODEL"), {}, {"project": P, "model_id": "MOD-NOT-A-MODEL"}),
+        "locations": ((w.ids["open"],), {}, {"record_id": w.ids["open"]}),
     }
 
 
@@ -461,3 +462,45 @@ def test_a_person_without_the_view_word_and_an_agent_are_refused_as_the_json_rou
             mapped = body_for(caught.value)
             assert mapped is not None and mapped[0] == 403, (who, method)
             assert mapped[1].message == sent.json()["message"], (who, method)
+
+
+# --- locations (P2-MOD2) ------------------------------------------------------------------------
+
+
+def test_an_unknown_and_a_hidden_record_raise_the_same_error_and_the_json_route_404s(
+    world: Any,
+) -> None:
+    bob = world.reads("bob")
+    api = world.api("bob")
+    answers: list[tuple[str, int, str]] = []
+    for record_id in ("REC-NOT-A-RECORD", world.ids["restricted"]):
+        with pytest.raises(Exception) as caught:
+            bob.locations(record_id)
+        mapped = body_for(caught.value)
+        assert mapped is not None and mapped[1].error == "record_not_found", record_id
+        answers.append((str(caught.value).replace(record_id, "<id>"), mapped[0], mapped[1].error))
+        assert api.get(f"/records/{record_id}/locations").status_code == 404, record_id
+    assert answers[0] == answers[1], answers
+
+
+def test_the_agent_mirror_answers_as_the_json_route_does(world: Any) -> None:
+    record_id = world.ids["open"]
+    sent = world.api("bot").get(f"/records/{record_id}/locations")
+    if sent.status_code == 200:
+        found = world.reads("bot").locations(record_id)
+        assert as_json(found) == as_json(sent.json())
+    else:
+        with pytest.raises(Exception) as caught:
+            world.reads("bot").locations(record_id)
+        mapped = body_for(caught.value)
+        assert mapped is not None and mapped[0] == sent.status_code, sent.status_code
+
+
+def test_kinds_and_limit_reach_the_route(world: Any) -> None:
+    record_id = world.ids["open"]
+    found = world.reads("boss").locations(record_id, kinds=["model"], limit=1)
+    sent = world.api("boss").get(
+        f"/records/{record_id}/locations", params={"kinds": "model", "limit": 1}
+    )
+    assert sent.status_code == 200, sent.status_code
+    assert as_json(found) == as_json(sent.json())

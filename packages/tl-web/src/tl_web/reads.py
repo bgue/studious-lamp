@@ -44,6 +44,7 @@ from tl_api.routes import documents as documents_routes
 from tl_api.routes import engineering as engineering_routes
 from tl_api.routes import files as files_routes
 from tl_api.routes import links as links_routes
+from tl_api.routes import locations as locations_routes
 from tl_api.routes import materials as materials_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
@@ -56,6 +57,7 @@ from tl_mod_models import routes as models_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
+    from tl_api.routes.locations import LocationsBody
     from tl_api.routes.requisitions import (
         RequisitionDetailBody,
         RequisitionList,
@@ -135,6 +137,7 @@ MIRRORS: dict[str, str] = {
     "get_work_order": "get_work_order",
     "list_models": "models_list",
     "get_model": "models_get",
+    "locations": "get_record_locations",
 }
 
 
@@ -739,5 +742,27 @@ class WebReadClient:
         """One model with its revisions and scopes, as the viewer may read them."""
         found: ModelDetail = self._call_models(
             models_routes.get_model, project=project, model_id=model_id
+        )
+        return found
+
+    # --- locations (P2-MOD2) ---
+
+    def locations(
+        self,
+        record_id: str,
+        *,
+        kinds: Sequence[Literal["model", "drawing"]] | None = None,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> LocationsBody:
+        """Where a record sits for this viewer: one page (no total). The route function runs, so a
+        hidden record, a missing word and a bad cursor raise what the route answers."""
+        found: LocationsBody = self._call(
+            locations_routes.get_record_locations,
+            principal=self._principal,
+            record_id=record_id,
+            kinds=list(kinds) if kinds else None,
+            limit=limit,
+            cursor=cursor,
         )
         return found
