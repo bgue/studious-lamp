@@ -51,6 +51,13 @@ MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
 SETTINGS_ROUTES = {"GET /settings/writable"}
 # P2-UX2-PA1: the grant capability and the exact-name person find.
 PROJECT_ADMIN_ROUTES = {"GET /admin/module-roles/can", "GET /admin/people/find"}
+# P2-MOD2 S4: the bearer bytes route (ADR-0033 decision 4), outside /web, so it is in this table.
+# ``include_in_schema=False``, so it is not in the OpenAPI document. The S7 route
+# ``GET /records/{record_id}/locations`` is already in ``expected/route_order.txt`` (the old set).
+VIEWER_BYTES_ROUTES = {
+    "OPTIONS /viewer-bytes/{token:path}",
+    "GET,HEAD /viewer-bytes/{token:path}",
+}
 FORMS_ROUTES = {
     "GET /forms/for/{key}",
     "GET /forms/intake/codes",
@@ -445,12 +452,13 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | PEOPLE_ROUTES
         | SETTINGS_ROUTES
         | PROJECT_ADMIN_ROUTES
+        | VIEWER_BYTES_ROUTES
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         MODELS_NAMES
     ) + 1 + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(
         SETTINGS_ROUTES
-    ) + len(PROJECT_ADMIN_ROUTES)
+    ) + len(PROJECT_ADMIN_ROUTES) + len(VIEWER_BYTES_ROUTES)
 
 
 # --- 3: the requisitions commands are served ---
