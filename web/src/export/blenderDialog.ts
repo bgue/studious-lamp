@@ -7,13 +7,15 @@ import { copyText, el } from '../ui/dom';
 import { CURRENT_VIEW, buildBlenderExport, presetsOf } from './blenderExport';
 import type { BlenderExport, BlenderRequest } from './blenderExport';
 import { DEFAULT_EXPORT_OPTIONS } from './blenderScript';
-import { defaultGroups, readGroups } from './blenderGroups';
+import { FACT_HELP, canonicalRule, defaultGroups, parseRule, readGroups } from './blenderGroups';
 import type { BlenderGroup, GroupSettings } from './blenderGroups';
 import { savedGroups, saveGroups } from './blenderGroupsStore';
+import { IFC_CONTENTS } from './blenderBundle';
+import type { IfcContent } from './blenderBundle';
 
 const CSS = `
 .xbe-back{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.5);display:grid;place-items:center}
-.xbe{background:var(--panel,#1b1f24);color:var(--fg,#e8edf2);border:1px solid #555;border-radius:8px;padding:14px 16px;width:min(620px,94vw);max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.xbe{background:var(--panel,#1b1f24);color:var(--fg,#e8edf2);border:1px solid #555;border-radius:8px;padding:14px 16px;width:min(620px,94vw);max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:8px;font:13px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}
 .xbe h2{font-size:15px;margin:0}
 .xbe .xbe-sub{opacity:.75;font-size:12px}
 .xbe label.xbe-row{display:grid;grid-template-columns:8.5em 1fr;gap:8px;align-items:center}
@@ -23,6 +25,14 @@ const CSS = `
 .xbe textarea{width:100%;height:150px;background:#0b0f14;color:#cfe3ff;border:1px solid #3a4150;border-radius:4px;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;resize:vertical;box-sizing:border-box}
 .xbe .xbe-sum{font-size:12px;line-height:1.4}
 .xbe .xbe-warn{color:#e0b36a}
+.xbe .xbe-note{opacity:.7}
+.xbe .xbe-ifc{border:1px solid #3a4150;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:6px}
+.xbe .xbe-ifc .xbe-why{font-size:11px;opacity:.75}
+.xbe details.xbe-names{font-size:11px;opacity:.9}
+.xbe details.xbe-names summary{cursor:pointer;opacity:.85}
+.xbe details.xbe-names dl{margin:4px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:1px 10px}
+.xbe details.xbe-names dt{font-family:ui-monospace,Menlo,Consolas,monospace}
+.xbe details.xbe-names dd{margin:0;opacity:.8}
 .xbe .xbe-bar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;align-items:center}
 .xbe .xbe-status{margin-right:auto;font-size:12px;opacity:.85}
 .xbe button{background:#2a3140;color:inherit;border:1px solid #455066;border-radius:4px;padding:5px 12px;font:inherit;cursor:pointer}
@@ -107,6 +117,24 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     capRow.append(el('span', undefined, undefined, 'Longest list'), cap);
     box.appendChild(capRow);
 
+    // ---- save the IFC as well: one zip with the script and the IFC (same base name); only for a model that came from IFC
+    const ifcApi = window.__xrayIfcSave;
+    const hasIfc = (ifcApi?.sources().length ?? 0) > 0;
+    let cleanable = 0;
+    try { const cc = ifcApi?.cleanCandidates(); cleanable = (cc?.cleanup ?? 0) + (cc?.handHidden ?? 0); } catch { /* no cleanup */ }
+    const ifcBox = el('div', 'xbe-ifc', { 'data-field': 'ifc' });
+    const ifcCheck = check('Save the IFC as well', hasIfc && (initial.ifc === true || (initial.target ?? DEFAULT_EXPORT_OPTIONS.target) === 'bonsai'), 'Download one .zip with the script and the IFC file, with the same base name; open the IFC in Bonsai first, then run the script');
+    ifcCheck.cb.setAttribute('data-field', 'ifc-check');
+    ifcCheck.cb.disabled = !hasIfc;
+    const ifcContent = select('IFC file', IFC_CONTENTS.map((c): [string, string] => [c.id, c.id === 'cleaned' && cleanable === 0 ? 'Cleaned copy (cleanup has hidden nothing)' : c.label]), initial.ifcContent ?? 'asOpened', IFC_CONTENTS.map((c) => `${c.label}: ${c.title}`).join('. '));
+    ifcContent.sel.setAttribute('data-field', 'ifc-content');
+    const cleanOpt = Array.from(ifcContent.sel.options).find((o) => o.value === 'cleaned');
+    if (cleanOpt && cleanable === 0) cleanOpt.disabled = true;
+    const ifcWhy = el('div', 'xbe-why', { 'data-field': 'ifc-why' });
+    ifcBox.append(ifcCheck.row, ifcContent.row, ifcWhy);
+    box.appendChild(ifcBox);
+    let ifcTouched = initial.ifc === true; // the operator's default (false) is not a choice, so the Blender side sets the box
+
     // ---- settings groups: an ordered list; the first group that matches an element takes it (blenderGroups.ts)
     const readInitial = (): BlenderGroup[] => {
       if (initial.groups === undefined || initial.groups === null) return savedGroups();
@@ -116,13 +144,18 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     let groups: BlenderGroup[] = readInitial();
     const gbox = el('div', 'xbe-groups', { 'data-field': 'groups' });
     const gbody = el('div', undefined, { 'data-field': 'group-rows' });
-    const bAddRule = el('button', undefined, { type: 'button', 'data-act': 'add-rule', title: 'A group that matches by a rule such as occluded = true' }, 'Add rule') as HTMLButtonElement;
+    const bAddRule = el('button', undefined, { type: 'button', 'data-act': 'add-rule', title: 'A group that matches by a rule such as view.occluded = true' }, 'Add rule') as HTMLButtonElement;
     const bAddSel = el('button', undefined, { type: 'button', 'data-act': 'add-selection', title: 'A group of the elements selected now' }, 'Add from selection') as HTMLButtonElement;
     const setSel = el('select', undefined, { 'data-act': 'add-set', 'aria-label': 'Add from set', title: 'A group of a saved selection set (Sets tab)' }) as HTMLSelectElement;
     const bReset = el('button', undefined, { type: 'button', 'data-act': 'reset-groups', title: 'Back to the built-in groups' }, 'Built-in') as HTMLButtonElement;
     const ghead = el('div', 'xbe-ghead');
     ghead.append(el('b', undefined, undefined, 'Groups'), el('span', 'xbe-gnote', undefined, 'Settings for elements by a rule, a list or a set. The first group that matches an element takes it.'), bAddRule, bAddSel, setSel, bReset);
-    gbox.append(ghead, gbody);
+    const names = el('details', 'xbe-names', { 'data-field': 'rule-names' });
+    names.appendChild(el('summary', undefined, undefined, 'Names a rule can use'));
+    const dl = el('dl');
+    for (const [k, v] of Object.entries(FACT_HELP)) dl.append(el('dt', undefined, undefined, k), el('dd', undefined, undefined, v));
+    names.appendChild(dl);
+    gbox.append(ghead, names, gbody);
     box.appendChild(gbox);
     const fillSets = (): void => {
       setSel.textContent = '';
@@ -162,9 +195,16 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
         nm.addEventListener('change', () => { g.name = nm.value.trim() || g.name; nm.value = g.name; persist(); refresh(); });
         let matchEl: HTMLElement;
         if (g.match.kind === 'rule') {
-          const mi = el('input', 'xbe-rule', { type: 'text', 'aria-label': 'Match rule', 'data-set': 'match', spellcheck: 'false', placeholder: 'for example occluded = true' }) as HTMLInputElement;
+          const mi = el('input', 'xbe-rule', { type: 'text', 'aria-label': 'Match rule', 'data-set': 'match', spellcheck: 'false', placeholder: 'for example view.occluded = true' }) as HTMLInputElement;
           mi.value = g.match.text;
-          mi.addEventListener('change', () => { g.match = { kind: 'rule', text: mi.value }; persist(); refresh(); });
+          mi.addEventListener('change', () => {
+            // a rule that reads is shown in its namespaced form (the old bare names are rewritten); one that does not stays as typed, with the error below
+            const shown = parseRule(mi.value).ok ? canonicalRule(mi.value) : mi.value;
+            mi.value = shown;
+            g.match = { kind: 'rule', text: shown };
+            persist();
+            refresh();
+          });
           matchEl = mi;
         } else {
           const label = g.match.kind === 'list' ? `list: ${g.match.ids.length} element${g.match.ids.length === 1 ? '' : 's'}` : g.match.kind === 'set' ? `set: ${g.match.name}` : 'the selection at export';
@@ -219,17 +259,18 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
           rs.stat.textContent = r.error.message;
           rs.stat.title = r.error.detail;
         } else {
-          const base = !r.group.enabled ? 'off' : `${r.ids.length} element${r.ids.length === 1 ? '' : 's'}`;
+          const base = !r.group.enabled ? 'off' : r.note ? r.note : `${r.ids.length} element${r.ids.length === 1 ? '' : 's'}`;
           rs.stat.textContent = r.warning ? `${base}. ${r.warning}` : base;
-          rs.stat.title = '';
+          rs.stat.title = r.note ? 'A built-in group: it takes the elements of its kind in the view, and there are none in this view now.' : '';
           if (r.warning) rs.stat.classList.add('xbe-warn');
+          else if (r.note) rs.stat.classList.add('xbe-note');
         }
       });
     };
 
     const addGroup = (g: BlenderGroup): void => { groups.push(g); persist(); renderRows(); refresh(); };
     const uniqueName = (base: string): string => { let n = base; for (let k = 2; groups.some((x) => x.name === n); k++) n = `${base} ${k}`; return n; };
-    bAddRule.addEventListener('click', () => addGroup({ name: uniqueName('Group'), match: { kind: 'rule', text: 'focus = true' }, settings: {} as GroupSettings, enabled: true }));
+    bAddRule.addEventListener('click', () => addGroup({ name: uniqueName('Group'), match: { kind: 'rule', text: 'view.focus = true' }, settings: {} as GroupSettings, enabled: true }));
     bAddSel.addEventListener('click', () => {
       const ids = selectedIds();
       if (ids.length === 0) { status.textContent = 'Select some elements first, then add them as a group.'; return; }
@@ -253,6 +294,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     box.append(sum, ta, bar);
     back.appendChild(box);
 
+    const wantIfc = (): boolean => hasIfc && ifcCheck.cb.checked;
     const request = (): BlenderRequest => ({
       preset: style.sel.value,
       target: target.sel.value as 'bonsai' | 'gltf',
@@ -265,13 +307,14 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       occluders: occluders.sel.value as 'auto' | 'exported' | 'recompute',
       maxIds: Math.max(0, Math.min(20000, Math.floor(Number(cap.value) || 0))),
       groups: JSON.parse(JSON.stringify(groups)) as BlenderGroup[],
+      ...(wantIfc() ? { ifc: true, ifcContent: ifcContent.sel.value as IfcContent } : {}),
     });
 
     let current: BlenderExport | null = null;
     const refresh = (): void => {
       status.textContent = '';
       try {
-        current = buildBlenderExport({ scene, app, request: request(), modelName: app.modelName });
+        current = buildBlenderExport({ scene, app, request: request(), modelName: app.modelName, ifcCount: ifcApi?.sources().length || 1 });
       } catch (e) {
         current = null;
         sum.textContent = e instanceof Error ? e.message : String(e);
@@ -280,6 +323,9 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
         return;
       }
       bDown.disabled = bCopy.disabled = false;
+      ifcContent.sel.disabled = !wantIfc();
+      ifcWhy.textContent = !hasIfc ? 'This model was not opened from an IFC file (a glb or a sample), so there is no IFC to save with the script.' : wantIfc() ? `Download makes ${current.zipName} with ${current.fileName} and ${current.ifcNames.join(', ')}.` : target.sel.value === 'gltf' ? 'Off for glTF: the script finds the elements in the GLB import. Tick it to take the IFC along.' : '';
+      bDown.textContent = wantIfc() ? 'Download .zip (script + IFC)' : 'Download .py';
       const c = current.counts;
       sum.textContent = '';
       sum.append(
@@ -301,7 +347,13 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       document.removeEventListener('keydown', onKey, true);
       resolve(v);
     };
-    for (const c of [style.sel, target.sel, engine.sel, occluders.sel, camera.cb, section.cb, elements.cb, tints.cb, highlight.cb, cap]) c.addEventListener('change', refresh);
+    for (const c of [style.sel, engine.sel, occluders.sel, camera.cb, section.cb, elements.cb, tints.cb, highlight.cb, cap, ifcContent.sel]) c.addEventListener('change', refresh);
+    ifcCheck.cb.addEventListener('change', () => { ifcTouched = true; refresh(); });
+    // the Blender side sets the default of the IFC box (on for Bonsai, off for glTF) until the person has chosen
+    target.sel.addEventListener('change', () => {
+      if (!ifcTouched && hasIfc) ifcCheck.cb.checked = target.sel.value === 'bonsai';
+      refresh();
+    });
     bCopy.addEventListener('click', () => {
       if (!current) return;
       const text = current.text;

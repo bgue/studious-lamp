@@ -4,6 +4,20 @@ You tuned the look for an hour, classified 3,000 elements and reviewed half of t
 tomorrow? What can you hand to a colleague, and what goes into the IFC file that the next person opens in another program?
 Without a clear answer, people either lose work or send things they did not mean to send.
 
+## 19.0 Exports in one place
+
+Every export is in the **Export** menu: the **Export** button at the right of the top bar, or `Shift+E`. Rows are in five groups, each with a one-line description. A row that cannot run now says why (for example "Open an IFC first").
+
+| Group | Rows |
+|---|---|
+| Model | Save IFC, Save cleaned copy, glb, USDZ |
+| Look | Export to Blender, Parameters (JSON), Copy share link, Parameters (Python dict), presets, settings |
+| Pictures & film | Picture, many pictures, film, drawings (PDF, JSON), shots, fly-through |
+| Issues | Export for the field, BCF, issues PDF, overhead |
+| Data | Sets, quantities, classification, concrete, penetrations, revision, 4D, activity ledger |
+
+A row opens the same dialog or runs the same operator as before; the menu only lists them.
+
 ## 19.1 Export and import parameters
 
 ### The idea

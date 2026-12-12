@@ -78,6 +78,8 @@ export interface ModelPort {
   files: ReadonlyArray<{ name: string; sha256: string }>;
   /** GlobalIds matching a criteria text of src/query. */
   query(criteria: string): string[];
+  /** The IFC files the model was made from, as they were opened (bytes). Absent or empty: the model did not come from IFC (a glb, a sample). */
+  sourceFiles?(): Promise<Array<{ name: string; bytes: Uint8Array }>>;
 }
 
 /** The selection as GlobalIds. In the viewer it is the live selection; headless it starts from `--select` and lives for the run. */

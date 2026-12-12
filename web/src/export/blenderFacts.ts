@@ -96,7 +96,7 @@ export function collectFacts(inp: FactsInput): ElementFacts[] {
     flags.seeThrough = see.has(e.id);
     flags.issueAnchored = inp.issueIds.has(e.globalId);
     const storey = e.storey !== null && e.storey !== undefined ? (scene.storeys.find((s) => s.id === e.storey)?.name ?? '') : '';
-    out.push({ gid: e.globalId, ifcClass: e.ifcClass, storey, ...(e.props ? { props: e.props } : {}), flags });
+    out.push({ gid: e.globalId, ifcClass: e.ifcClass, storey, ...(e.name ? { name: e.name } : {}), ...(e.props ? { props: e.props } : {}), flags });
   }
   return out;
 }

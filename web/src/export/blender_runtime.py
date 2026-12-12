@@ -158,6 +158,23 @@ def occluder_alphas(cfg, sample_ranks, rays, elems):
 # ---------------------------------------------------------------------------------------------------------------
 # 1. clean up what an earlier run made, so running the script twice leaves one copy
 # ---------------------------------------------------------------------------------------------------------------
+# Custom properties the script writes on every object it matched (namespace "xray."): usable in drivers and in Geometry Nodes (Object Info, Attribute).
+ORIG_KEY = "xray._orig"   # the script's own bookkeeping (what to put back); older runs wrote "xray_orig", which is still read
+OBJECT_KEYS = ("xray._orig", "xray.gid", "xray.class", "xray.role", "xray.group", "xray.alpha", "xray_root")
+OLD_OBJECT_KEYS = ("xray_orig", "xray_role", "xray_opacity")
+
+
+def role_name(it, context_ids):
+    """The role for xray.role: focus, occluder (ghosted in the way of the focus), context, normal or hidden."""
+    if it.get("hide"):
+        return "hidden"
+    if it["role"] == "focus":
+        return "focus"
+    if it["role"] == "context":
+        return "occluder" if it["alpha"] < float(STYLE["occ"].get("ghost_below", 0.995)) else "context"
+    return "context" if it["el"]["gid"] in context_ids else "normal"
+
+
 def clear_previous(scene):
     n_obj = 0
     drop_sync_handler()
@@ -173,7 +190,9 @@ def clear_previous(scene):
         if fs.name.startswith(PREFIX) and fs is not scene:
             bpy.data.scenes.remove(fs)
     for obj in list(scene.objects):
-        orig = obj.get("xray_orig")
+        orig = obj.get(ORIG_KEY)
+        if orig is None:
+            orig = obj.get("xray_orig")   # objects of a run of an older script
         if orig is None:
             continue
         n_obj += 1
@@ -183,7 +202,7 @@ def clear_previous(scene):
             note("could not restore %s: %s" % (obj.name, exc))
         if obj.get("xray_root") and obj.name not in scene.collection.objects:
             scene.collection.objects.link(obj)
-        for key in ("xray_orig", "xray_role", "xray_opacity", "xray_root"):
+        for key in OBJECT_KEYS + OLD_OBJECT_KEYS:
             if key in obj:
                 del obj[key]
     for key in scene.get("xray_linesets_off", []):
@@ -778,7 +797,7 @@ def remember_object(obj, added):
     for key, attr in (("in_front", "show_in_front"), ("display", "display_type"), ("holdout", "is_holdout"), ("pass_index", "pass_index"), ("wire", "show_wire")):
         if hasattr(obj, attr):
             orig[key] = getattr(obj, attr)
-    obj["xray_orig"] = orig
+    obj[ORIG_KEY] = orig
 
 
 SOLID_SPEC = {"shader": "principled", "opacity": 1.0, "desaturate": 0.0, "emission": 0.0, "roughness": 0.55, "metallic": 0.0, "shadows": True, "hide": False}
@@ -1089,6 +1108,7 @@ def apply_plan(scene, items):
     for coll in colls.values():
         scene.collection.children.link(coll)
     imaging = is_imaging()
+    context_ids = set((ELEMENTS.get("role_ids") or {}).get("context") or [])
     for it in items:
         el = it["el"]
         obj = el["obj"]
@@ -1098,8 +1118,11 @@ def apply_plan(scene, items):
         added = len(obj.material_slots) == 0
         originals = [slot.material for slot in obj.material_slots]
         remember_object(obj, added)
-        obj["xray_role"] = role
-        obj["xray_opacity"] = it["alpha"]
+        obj["xray.gid"] = el["gid"] or ""
+        obj["xray.class"] = el["cls"] or ""
+        obj["xray.role"] = role_name(it, context_ids)
+        obj["xray.group"] = ""
+        obj["xray.alpha"] = float(it["alpha"])
         obj.color = (float(it["color"][0]), float(it["color"][1]), float(it["color"][2]), float(it["alpha"]))
         shared = None
         if len(originals) > 1 and not imaging:
@@ -1245,6 +1268,8 @@ def apply_groups(scene, items):
             if gid in by_gid:
                 taken.add(gid)
                 mine.extend(by_gid[gid])
+                for it in by_gid[gid]:
+                    it["el"]["obj"]["xray.group"] = str(g.get("name") or "Group")
         name = str(g.get("name") or "Group")
         stats.append({"name": name, "objects": len(mine), "listed": len(g.get("ids", []))})
         cname = g.get("collection") or (PREFIX + name)

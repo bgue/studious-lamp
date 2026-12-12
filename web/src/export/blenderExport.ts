@@ -19,6 +19,8 @@ import type { StyleDoc } from './blenderStyle';
 import { collectionNames, effectiveGroups, factsUsed, matchGroups, readGroups } from './blenderGroups';
 import type { BlenderGroup, GroupResult, MatchContext } from './blenderGroups';
 import { savedGroups } from './blenderGroupsStore';
+import { bundleNames, ifcHeaderName } from './blenderBundle';
+import type { IfcContent } from './blenderBundle';
 import { applySeeThroughToLook, collectFacts, seeThroughMask, issueAnchoredIds, liveMatchContext } from './blenderFacts';
 
 export const CURRENT_VIEW = 'current';
@@ -28,6 +30,10 @@ export interface BlenderRequest extends Partial<BlenderExportOptions> {
   preset?: string;
   /** Settings groups: a list of groups or their text form (blenderGroups.ts). Absent: the saved list of the project. An empty list: none. */
   groups?: unknown;
+  /** Save the IFC with the script (one .zip in the viewer, two files on the command line). The script header names it. */
+  ifc?: boolean;
+  /** Which IFC: the file as opened, Save IFC with the viewer's data, or the cleaned copy. */
+  ifcContent?: IfcContent;
 }
 
 export interface BlenderExport extends BlenderScriptResult {
@@ -37,6 +43,11 @@ export interface BlenderExport extends BlenderScriptResult {
   id: string;
   fileName: string;
   presetId: string;
+  /** The base name of the script and of the IFC that goes with it. */
+  stem: string;
+  /** The names of the IFC files of the bundle (empty when the request did not ask for the IFC). */
+  ifcNames: string[];
+  zipName: string;
 }
 
 function unionBox(boxes: Iterable<Box6>): Box6 | null {
@@ -186,6 +197,8 @@ export interface BuildInput {
   now?: Date;
   /** Names the model in the header. */
   modelName?: string;
+  /** How many IFC files the model was made from (names the IFC files of a bundle); 1 when absent. */
+  ifcCount?: number;
 }
 
 export function buildBlenderExport(inp: BuildInput): BlenderExport {
@@ -254,8 +267,11 @@ export function buildBlenderExport(inp: BuildInput): BlenderExport {
   const name = preset ? preset.name : 'Current view';
   const id = preset ? preset.id : CURRENT_VIEW;
   const date = (inp.now ?? new Date()).toISOString().slice(0, 10);
-  const res = generateBlenderScript({ name, id, style, scene: base, options, viewerVersion: VIEWER_VERSION, date });
-  return { ...res, groupResults, name, id, presetId: id, fileName: `xray-${slug(id)}-${res.look}-blender.py` };
+  const stem = `xray-${slug(id)}-${lookOf(style)}-blender`;
+  const names = bundleNames(stem, request.ifc ? Math.max(1, inp.ifcCount ?? 1) : 0);
+  const ifcFile = ifcHeaderName(names.ifc);
+  const res = generateBlenderScript({ name, id, style, scene: base, options, viewerVersion: VIEWER_VERSION, date, ...(ifcFile ? { ifcFile } : {}) });
+  return { ...res, groupResults, name, id, presetId: id, fileName: names.script, stem, ifcNames: names.ifc, zipName: names.zip };
 }
 
 export { LOOK_LABEL, lookOf };

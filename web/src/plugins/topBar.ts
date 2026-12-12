@@ -138,7 +138,7 @@ export const topBarPlugin: AppPlugin = {
   install(app: ViewerApp): void {
     const stage = app.canvas.parentElement ?? document.body;
     state.visible = readStoredVisible() ?? true;
-    view = new TopBarView(stage, { click: applyMode, toggleAdd: () => setAddMode(!isAddMode()) });
+    view = new TopBarView(stage, { click: applyMode, toggleAdd: () => setAddMode(!isAddMode()), toggleExport: (anchor) => window.__xrayExportMenu?.toggle(anchor) });
     view.setAdd(isAddMode());
     onAddModeChange(() => view?.setAdd(isAddMode()));
     api.host = view.searchHost;

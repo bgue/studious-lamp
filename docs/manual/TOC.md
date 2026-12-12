@@ -160,6 +160,7 @@ Sources: `docs/design/activity-ledger.md`
 
 ### 19. Parameters, properties and saving
 Sources: `wd/ifc-save.md`, `docs/design/ifc-save-and-revision.md`, `README.md` (Settings and tooltips), `docs/SETTINGS.md`
+- 19.0 Exports in one place (the Export menu, `Shift+E`).
 - 19.1 Export and import parameters (`xray-params/1`).
 - 19.2 Read every property set and quantity; copy a GlobalId.
 - 19.3 Save IFC and Save cleaned IFC: write classification, review and cleanup marks into a copy of the file; **Include classification facets** writes the `XR_` sets.

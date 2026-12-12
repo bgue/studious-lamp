@@ -26,6 +26,11 @@ function modelPort(app: ViewerApp): ModelPort | null {
     get modelSetId() { return modelSetIdOf(filesOf()); },
     scene: model,
     get files() { return filesOf(); },
+    async sourceFiles() {
+      const out: Array<{ name: string; bytes: Uint8Array }> = [];
+      for (const s of sourcesOf.get(loaded) ?? []) out.push({ name: s.fileName, bytes: new Uint8Array(await s.blob.arrayBuffer()) });
+      return out;
+    },
     query(criteria) {
       const r = runQuery(model, criteria);
       if (r.error) throw r.error;

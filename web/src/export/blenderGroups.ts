@@ -3,26 +3,46 @@
 // An ordered list; the FIRST enabled group that matches an element wins; an element no group matches keeps the look of the export.
 // Pure (no DOM, no app): the exporter collects the facts (blenderExport.ts), this module matches, parses and prints.
 //
-// The rule text is small and readable:  occluded = true      focus = true and ifcClass = IfcWall*      Pset_WallCommon.IsExternal = true
-//   facts:   focus occluded context normal hidden selected tinted exterior seeThrough issueAnchored   (= true, = false, or the bare name)
-//   ifcClass = IfcWall*, IfcSlab     (a list; * and ? are wildcards; != to exclude)         storey = "Level 1"  (also contains)
-//   a property:  Pset.Prop = value | != value | contains value | exists | missing     (a bare `Prop` matches the property of any set)
+// The rule text is small and readable:  view.occluded = true      view.focus = true and ifc.class = IfcWall*      ifc.Pset_WallCommon.IsExternal = true
+//   Every name has a namespace:  view.* (what the viewer shows), model.* (what the model is), issue.* (what the issues say), ifc.* (what the IFC file says).
+//   facts:   view.focus view.occluded view.context view.normal view.hidden view.selected view.tinted view.seeThrough model.exterior issue.anchored
+//            (= true, = false, or the bare name)
+//   ifc.class = IfcWall*, IfcSlab     (a list; * and ? are wildcards; != to exclude)         ifc.storey = "Level 1"  (also contains)
+//   a property:  ifc.Pset.Prop = value | != value | contains value | exists | missing     (ifc.Prop matches the property of any set)
+//   an attribute: ifc.attr.Name | ObjectType | Tag | Description | PredefinedType
 //   conditions are joined with `and`, or all with `or` (not both in one rule).
+//   The old bare names (focus, occluded, ifcClass, storey, Pset.Prop ...) are still read; the printer and the built-in groups write the namespaced form.
+
+import { editDistance, nearest } from '../registry/nearest';
 
 export const GROUP_FACTS = ['focus', 'occluded', 'context', 'normal', 'hidden', 'selected', 'tinted', 'exterior', 'seeThrough', 'issueAnchored'] as const;
 export type GroupFact = (typeof GROUP_FACTS)[number];
 
-export const FACT_HELP: Readonly<Record<GroupFact, string>> = {
-  focus: 'the elements in focus (the selection and what it names)',
-  occluded: 'ghosted occluders: elements in the way of the focus for the camera',
-  context: 'the host and near context of the focus',
-  normal: 'drawn as they are (not focus, not ghosted, not hidden)',
-  hidden: 'hidden in the viewer',
-  selected: 'selected now',
-  tinted: 'coloured differently from the model (for example colour by discipline)',
-  exterior: 'part of the outside of the building (outer walls, roofs, outer slabs and openings)',
-  seeThrough: 'ghosted by the See-through mode (when it is on)',
-  issueAnchored: 'named by an issue (BCF topic)',
+/** The namespaced name of each yes-or-no fact: what rules print and the dialog shows. */
+export const FACT_NS: Readonly<Record<GroupFact, string>> = {
+  focus: 'view.focus', occluded: 'view.occluded', context: 'view.context', normal: 'view.normal', hidden: 'view.hidden', selected: 'view.selected', tinted: 'view.tinted',
+  seeThrough: 'view.seeThrough', exterior: 'model.exterior', issueAnchored: 'issue.anchored',
+};
+export const FACT_NAMES: readonly string[] = GROUP_FACTS.map((f) => FACT_NS[f]);
+/** The attributes of an element a rule can read: `ifc.attr.<Name>`. */
+export const IFC_ATTRS = ['Name', 'ObjectType', 'Tag', 'Description', 'PredefinedType'] as const;
+
+/** What each name of a rule means, by its namespaced name (the dialog lists them). */
+export const FACT_HELP: Readonly<Record<string, string>> = {
+  'view.focus': 'the elements in focus (the selection and what it names)',
+  'view.occluded': 'ghosted occluders: elements in the way of the focus for the camera',
+  'view.context': 'the host and near context of the focus',
+  'view.normal': 'drawn as they are (not focus, not ghosted, not hidden)',
+  'view.hidden': 'hidden in the viewer',
+  'view.selected': 'selected now',
+  'view.tinted': 'coloured differently from the model (for example colour by discipline)',
+  'model.exterior': 'part of the outside of the building (outer walls, roofs, outer slabs and openings)',
+  'view.seeThrough': 'ghosted by the See-through mode (when it is on)',
+  'issue.anchored': 'named by an issue (BCF topic)',
+  'ifc.class': 'the IFC class; a list, with * and ? as wildcards: ifc.class = IfcWall*, IfcSlab',
+  'ifc.storey': 'the name of the storey: ifc.storey = "Level 1" (also contains)',
+  'ifc.<Pset>.<Prop>': 'a property of the element: ifc.Pset_WallCommon.IsExternal = true (also !=, contains, exists, missing; ifc.<Prop> reads any set)',
+  'ifc.attr.<Name>': 'an attribute: ifc.attr.Name, ObjectType, Tag, Description or PredefinedType',
 };
 
 // ---------------------------------------------------------------- the data
@@ -95,6 +115,7 @@ export type Condition =
   | { t: 'fact'; fact: GroupFact; value: boolean }
   | { t: 'class'; values: string[]; neg: boolean }
   | { t: 'storey'; op: '=' | 'contains'; value: string; neg: boolean }
+  /** `path`: `Pset.Prop`, a bare `Prop` (any set) or `Attr.<Name>` (an attribute); the text form has `ifc.` in front. */
   | { t: 'prop'; path: string; op: '=' | 'contains' | 'exists'; value?: string; neg: boolean };
 
 export interface ParsedRule {
@@ -106,7 +127,28 @@ export type RuleResult = { ok: true; rule: ParsedRule } | { ok: false; error: Ru
 
 const fail = (message: string, detail: string, at: number): { ok: false; error: RuleError } => ({ ok: false, error: { message, detail, at } });
 const canonKey = (s: string): string => s.toLowerCase().replace(/[-_ ]/g, '');
-const FACT_BY_KEY = new Map<string, GroupFact>(GROUP_FACTS.map((f) => [canonKey(f), f]).concat([['see-through', 'seeThrough'], ['issue', 'issueAnchored'], ['occluder', 'occluded'], ['ghosted', 'occluded']].map(([k, f]) => [canonKey(k!), f as GroupFact])) as Array<[string, GroupFact]>);
+/** Names (without - _ space, any case) to facts: the namespaced names and the old bare ones. */
+const FACT_BY_KEY = new Map<string, GroupFact>();
+for (const f of GROUP_FACTS) { FACT_BY_KEY.set(canonKey(FACT_NS[f]), f); FACT_BY_KEY.set(canonKey(f), f); }
+for (const [k, f] of [['see-through', 'seeThrough'], ['issue', 'issueAnchored'], ['occluder', 'occluded'], ['ghosted', 'occluded'], ['view.occluder', 'occluded'], ['view.ghosted', 'occluded'], ['issue.anchor', 'issueAnchored']] as const) FACT_BY_KEY.set(canonKey(k), f);
+const NAMESPACES = new Set(['view', 'model', 'issue']);
+/** The candidate closest to a typed name by edit distance (the whole name; a bare word also against the part after the namespace), or null when none is close. */
+function closest(word: string, candidates: readonly string[]): string | null {
+  const w = word.toLowerCase();
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (const c of candidates) {
+    const l = c.toLowerCase();
+    const d = Math.min(editDistance(w, l), w.includes('.') ? Infinity : editDistance(w, l.slice(l.indexOf('.') + 1)));
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  return best !== null && bestD <= Math.max(2, Math.floor(w.length / 4)) ? best : null;
+}
+const didYouMean = (key: string): string => {
+  const near = closest(key, FACT_NAMES.concat(['ifc.class', 'ifc.storey']));
+  return near ? ` Did you mean ${near}?` : ` The names are ${FACT_NAMES.join(', ')}, ifc.class and ifc.storey.`;
+};
+
 const TRUE_WORDS = new Set(['true', 'yes', 'on', '1']);
 const FALSE_WORDS = new Set(['false', 'no', 'off', '0']);
 
@@ -157,52 +199,69 @@ function splitList(s: string): string[] {
 function parseCondition(piece: Piece): { ok: true; c: Condition } | { ok: false; error: RuleError } {
   const raw = piece.text.trim();
   const at = piece.at + (piece.text.length - piece.text.trimStart().length);
-  if (!raw) return fail('A condition is empty. Write for example "focus = true", and put "and" or "or" between conditions.', 'empty condition', at);
-  let m = /^(not\s+)?("[^"]+"|[^\s=!~"]+)\s*(!=|=|\b(?:contains|exists|missing|in|is\s+not|is)\b)?\s*(.*)$/i.exec(raw);
-  if (!m) return fail(`Could not read "${raw}". A condition is a name, an operator and a value, such as occluded = true.`, `no match for "${raw}"`, at);
+  if (!raw) return fail('A condition is empty. Write for example "view.focus = true", and put "and" or "or" between conditions.', 'empty condition', at);
+  const m = /^(not\s+)?("[^"]+"|[^\s=!~"]+)\s*(!=|=|\b(?:contains|exists|missing|in|is\s+not|is)\b)?\s*(.*)$/i.exec(raw);
+  if (!m) return fail(`Could not read "${raw}". A condition is a name, an operator and a value, such as view.occluded = true.`, `no match for "${raw}"`, at);
   const neg0 = !!m[1];
   const key = unquote(m[2]!);
   let op = (m[3] ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   let rest = (m[4] ?? '').trim();
-  const fact = FACT_BY_KEY.get(canonKey(key));
   const kk = canonKey(key);
+  const fact = FACT_BY_KEY.get(kk);
+  const head = kk.includes('.') ? kk.slice(0, kk.indexOf('.')) : '';
+  const factName = fact ? FACT_NS[fact] : '';
+  if (!fact && NAMESPACES.has(head)) return fail(`"${key}" is not a name of a rule.${didYouMean(key)}`, `unknown name "${key}" in the ${head} namespace`, at);
   if (!op) {
     if (fact && !rest) return { ok: true, c: { t: 'fact', fact, value: !neg0 } };
     if (rest.startsWith('=') || rest.startsWith('!')) return fail(`Could not read the operator in "${raw}". Use =, != , contains, exists, missing or in.`, `operator "${rest.slice(0, 3)}"`, at);
-    return fail(`"${raw}" is missing an operator. Write "${key} = value"${fact ? ` or just "${fact}"` : ''}.`, `no operator after "${key}"`, at);
+    const near = !fact && !key.includes('.') ? closest(key, FACT_NAMES) : null;
+    return fail(`"${raw}" is missing an operator. Write "${key} = value"${fact ? ` or just "${factName}"` : near ? ` or just "${near}"` : ''}.`, `no operator after "${key}"`, at);
   }
-  if (neg0) return fail(`"not" can only stand in front of a fact name (not focus). Use != for "${key}".`, 'not before a comparison', at);
+  if (neg0) return fail(`"not" can only stand in front of a fact name (not ${factName || 'view.focus'}). Use != for "${key}".`, 'not before a comparison', at);
   if (op === 'is') op = '=';
   if (op === 'is not') op = '!=';
   if (fact) {
-    if (op !== '=' && op !== '!=') return fail(`"${fact}" is a yes-or-no fact: write ${fact} = true or ${fact} = false.`, `operator ${op} on fact ${fact}`, at);
+    if (op !== '=' && op !== '!=') return fail(`"${factName}" is a yes-or-no fact: write ${factName} = true or ${factName} = false.`, `operator ${op} on fact ${fact}`, at);
     const w = unquote(rest).toLowerCase();
     const v = TRUE_WORDS.has(w) ? true : FALSE_WORDS.has(w) ? false : null;
-    if (v === null) return fail(`"${fact}" needs true or false, not "${rest}". Write ${fact} = true.`, `bad boolean "${rest}"`, at);
+    if (v === null) return fail(`"${factName}" needs true or false, not "${rest}". Write ${factName} = true.`, `bad boolean "${rest}"`, at);
     return { ok: true, c: { t: 'fact', fact, value: op === '=' ? v : !v } };
   }
-  if (kk === 'ifcclass' || kk === 'class') {
-    if (op !== '=' && op !== '!=' && op !== 'in' && op !== 'contains') return fail('ifcClass takes = (or in) with a list, != to leave classes out, or contains. For example ifcClass = IfcWall*, IfcSlab.', `operator ${op} on ifcClass`, at);
+  if (kk === 'ifc.class' || kk === 'ifcclass' || kk === 'class') {
+    if (op !== '=' && op !== '!=' && op !== 'in' && op !== 'contains') return fail('ifc.class takes = (or in) with a list, != to leave classes out, or contains. For example ifc.class = IfcWall*, IfcSlab.', `operator ${op} on ifc.class`, at);
     const values = splitList(rest);
-    if (values.length === 0) return fail('ifcClass needs at least one class, for example ifcClass = IfcWall*.', 'empty class list', at);
+    if (values.length === 0) return fail('ifc.class needs at least one class, for example ifc.class = IfcWall*.', 'empty class list', at);
     return { ok: true, c: { t: 'class', values: op === 'contains' ? values.map((v) => `*${v}*`) : values, neg: op === '!=' } };
   }
-  if (kk === 'storey' || kk === 'level') {
-    if (op !== '=' && op !== '!=' && op !== 'contains') return fail('storey takes =, != or contains, for example storey = "Level 1".', `operator ${op} on storey`, at);
+  if (kk === 'ifc.storey' || kk === 'storey' || kk === 'level') {
+    if (op !== '=' && op !== '!=' && op !== 'contains') return fail('ifc.storey takes =, != or contains, for example ifc.storey = "Level 1".', `operator ${op} on ifc.storey`, at);
     const value = unquote(rest);
-    if (!value) return fail('storey needs a name, for example storey = "Level 1".', 'empty storey', at);
+    if (!value) return fail('ifc.storey needs a name, for example ifc.storey = "Level 1".', 'empty storey', at);
     return { ok: true, c: { t: 'storey', op: op === 'contains' ? 'contains' : '=', value, neg: op === '!=' } };
   }
-  // a property
-  if (!/^[A-Za-z0-9_.:\- ]+$/.test(key)) return fail(`"${key}" is not a property name. A property is Pset.Prop (or just Prop), such as Pset_WallCommon.IsExternal.`, `bad property path "${key}"`, at);
+  // a bare word that is almost a fact name (a typo), with a yes-or-no value: a mistake, not a property
+  if (!key.includes('.') && (op === '=' || op === '!=') && (TRUE_WORDS.has(unquote(rest).toLowerCase()) || FALSE_WORDS.has(unquote(rest).toLowerCase()))) {
+    const near = closest(key, FACT_NAMES);
+    if (near) return fail(`"${key}" is not a name of a rule. Did you mean ${near}? (A property of any set is written ifc.${key}.)`, `unknown name "${key}", nearest ${near}`, at);
+  }
+  // a property or an attribute: `ifc.` in front (the old text form has none)
+  let path = key;
+  if (head === 'ifc') path = key.slice(4);
+  if (head === 'ifc' && /^attr\./i.test(path)) {
+    const an = path.slice(5);
+    const known = IFC_ATTRS.find((x) => x.toLowerCase() === an.toLowerCase());
+    if (!known) return fail(`"${an}" is not an attribute I read.${nearest(an, IFC_ATTRS, 2).length ? ` Did you mean ifc.attr.${nearest(an, IFC_ATTRS, 1)[0]}?` : ''} The attributes are ${IFC_ATTRS.join(', ')}.`, `unknown attribute "${an}"`, at);
+    path = `Attr.${known}`;
+  }
+  if (!path || !/^[A-Za-z0-9_.:\- ]+$/.test(path)) return fail(`"${key}" is not a property name. A property is ifc.Pset.Prop (or ifc.Prop), such as ifc.Pset_WallCommon.IsExternal.`, `bad property path "${key}"`, at);
   if (op === 'exists' || op === 'missing') {
     if (rest) return fail(`"${op}" takes no value. Write ${key} ${op}.`, `value after ${op}`, at);
-    return { ok: true, c: { t: 'prop', path: key, op: 'exists', neg: op === 'missing' } };
+    return { ok: true, c: { t: 'prop', path, op: 'exists', neg: op === 'missing' } };
   }
-  if (op === 'in') return fail('"in" is for ifcClass. A property takes = value or contains value.', 'in on a property', at);
+  if (op === 'in') return fail('"in" is for ifc.class. A property takes = value or contains value.', 'in on a property', at);
   if (!rest) return fail(`${key} ${op} needs a value. Write ${key} ${op} something, or ${key} exists.`, `no value after ${op}`, at);
   rest = unquote(rest);
-  return { ok: true, c: { t: 'prop', path: key, op: op === 'contains' ? 'contains' : '=', value: rest, neg: op === '!=' } };
+  return { ok: true, c: { t: 'prop', path, op: op === 'contains' ? 'contains' : '=', value: rest, neg: op === '!=' } };
 }
 
 export function parseRule(text: string): RuleResult {
@@ -225,12 +284,14 @@ const q = (s: string): string => (needsQuote(s) ? `"${s.replace(/"/g, "'")}"` : 
 
 export function printCondition(c: Condition): string {
   switch (c.t) {
-    case 'fact': return `${c.fact} = ${c.value ? 'true' : 'false'}`;
-    case 'class': return `ifcClass ${c.neg ? '!=' : '='} ${c.values.map(q).join(', ')}`;
-    case 'storey': return `storey ${c.neg ? '!=' : c.op === 'contains' ? 'contains' : '='} ${q(c.value)}`;
-    case 'prop':
-      if (c.op === 'exists') return `${q(c.path)} ${c.neg ? 'missing' : 'exists'}`;
-      return `${q(c.path)} ${c.op === 'contains' ? 'contains' : c.neg ? '!=' : '='} ${q(c.value ?? '')}`;
+    case 'fact': return `${FACT_NS[c.fact]} = ${c.value ? 'true' : 'false'}`;
+    case 'class': return `ifc.class ${c.neg ? '!=' : '='} ${c.values.map(q).join(', ')}`;
+    case 'storey': return `ifc.storey ${c.neg ? '!=' : c.op === 'contains' ? 'contains' : '='} ${q(c.value)}`;
+    case 'prop': {
+      const name = q(/^Attr\./.test(c.path) ? `ifc.attr.${c.path.slice(5)}` : `ifc.${c.path}`);
+      if (c.op === 'exists') return `${name} ${c.neg ? 'missing' : 'exists'}`;
+      return `${name} ${c.op === 'contains' ? 'contains' : c.neg ? '!=' : '='} ${q(c.value ?? '')}`;
+    }
   }
 }
 
@@ -249,6 +310,8 @@ export interface ElementFacts {
   gid: string;
   ifcClass: string;
   storey: string;
+  /** The Name attribute (`ifc.attr.Name`). */
+  name?: string;
   props?: Readonly<Record<string, string | number | boolean>>;
   flags: Readonly<Record<GroupFact, boolean>>;
 }
@@ -279,9 +342,11 @@ const eqText = (a: string, b: string): boolean => {
 };
 
 /** The values of the properties a path names: `Pset.Prop` exactly (any case), or a bare `Prop` in any set. */
-function propValues(props: ElementFacts['props'], path: string): Array<string | number | boolean> {
-  if (!props) return [];
+function propValues(f: ElementFacts, path: string): Array<string | number | boolean> {
+  const props = f.props;
   const want = path.toLowerCase();
+  if (want === 'attr.name') return f.name ? [f.name] : [];
+  if (!props) return [];
   const out: Array<string | number | boolean> = [];
   const dotted = want.includes('.');
   for (const [k, v] of Object.entries(props)) {
@@ -300,7 +365,7 @@ export function conditionHolds(c: Condition, f: ElementFacts): boolean {
       return hit !== c.neg;
     }
     case 'prop': {
-      const vs = propValues(f.props, c.path);
+      const vs = propValues(f, c.path);
       if (c.op === 'exists') return (vs.length > 0) !== c.neg;
       const want = c.value ?? '';
       const hit = vs.some((v) => (c.op === 'contains' ? String(v).toLowerCase().includes(want.toLowerCase()) : eqText(String(v), want)));
@@ -330,8 +395,10 @@ export interface GroupResult {
   matched: number;
   /** A rule that does not parse, or a set that does not exist. The group takes nothing. */
   error: RuleError | null;
-  /** Something to look at: matches nothing, all taken by earlier groups, GlobalIds that are not in the model. */
+  /** Something to look at: a rule of the user that matches nothing, all taken by earlier groups, GlobalIds that are not in the model. */
   warning: string | null;
+  /** A neutral remark, not a problem: a built-in group that matches nothing in this view. */
+  note: string | null;
   /** The match as one line of text. */
   label: string;
 }
@@ -351,7 +418,7 @@ export function matchGroups(groups: readonly BlenderGroup[], facts: readonly Ele
   const known = new Set(facts.map((f) => f.gid));
   const results: GroupResult[] = [];
   for (const g of groups) {
-    const res: GroupResult = { group: g, ids: [], matched: 0, error: null, warning: null, label: matchLabel(g.match) };
+    const res: GroupResult = { group: g, ids: [], matched: 0, error: null, warning: null, note: null, label: matchLabel(g.match) };
     results.push(res);
     let hit: (f: ElementFacts) => boolean = () => false;
     const m = g.match;
@@ -390,7 +457,8 @@ export function matchGroups(groups: readonly BlenderGroup[], facts: readonly Ele
       for (const f of facts) if (hit(f)) res.matched++;
     }
     if (!res.warning && !res.error) {
-      if (res.matched === 0) res.warning = m.kind === 'rule' ? 'This rule matches no element of the model.' : m.kind === 'set' ? 'This set has no element in the model.' : 'None of these elements is in the model.';
+      if (res.matched === 0 && isBuiltInGroup(g)) res.note = '0 now';
+      else if (res.matched === 0) res.warning = m.kind === 'rule' ? 'This rule matches no element of the model.' : m.kind === 'set' ? 'This set has no element in the model.' : 'None of these elements is in the model.';
       else if (g.enabled && res.ids.length === 0) res.warning = 'Every matching element is taken by a group above it.';
       else if (unknown > 0) res.warning = `${unknown} GlobalId${unknown === 1 ? '' : 's'} not in the model.`;
     }
@@ -430,13 +498,18 @@ function cleanSettings(raw: unknown, path: string, bad: GroupProblem[]): GroupSe
   return out;
 }
 
+/** A stored rule in the namespaced form (the old bare names are rewritten); text that does not parse is kept as it is, for the person to fix. */
+function migrateRule(text: string): string {
+  return canonicalRule(text.trim().slice(0, 600));
+}
+
 function cleanMatch(raw: unknown, path: string, bad: GroupProblem[]): GroupMatch | null {
-  if (typeof raw === 'string') return { kind: 'rule', text: raw.trim().slice(0, 600) };
+  if (typeof raw === 'string') return { kind: 'rule', text: migrateRule(raw) };
   if (!isObj(raw)) { bad.push({ path, message: 'match must be a rule text or a map with a kind' }); return null; }
   const kind = raw['kind'] ?? (typeof raw['rule'] === 'string' || typeof raw['text'] === 'string' ? 'rule' : Array.isArray(raw['ids']) ? 'list' : typeof raw['set'] === 'string' ? 'set' : undefined);
   if (kind === 'rule') {
     const t = raw['text'] ?? raw['rule'];
-    if (typeof t === 'string') return { kind: 'rule', text: t.trim().slice(0, 600) };
+    if (typeof t === 'string') return { kind: 'rule', text: migrateRule(t) };
     bad.push({ path: `${path}.text`, message: 'a rule needs its text' });
   } else if (kind === 'list') {
     const ids = raw['ids'];
@@ -480,10 +553,17 @@ const rule = (name: string, text: string): BlenderGroup => ({ name, match: { kin
 
 /** The groups that mirror today's look: they change nothing in Blender, they sort the elements into collections you can switch on and off. */
 export function defaultGroups(): BlenderGroup[] {
-  return [rule('Focus', 'focus = true'), rule('Occluders', 'occluded = true'), rule('Context', 'context = true'), rule('Hidden', 'hidden = true')];
+  return [rule('Focus', 'view.focus = true'), rule('Occluders', 'view.occluded = true'), rule('Context', 'view.context = true'), rule('Hidden', 'view.hidden = true')];
 }
 
 export const SEE_THROUGH_GROUP_NAME = 'See-through';
+
+/** A group the viewer ships (Focus, Occluders, Context, Hidden, See-through) with its own rule: it may match nothing in a view, and that is no problem. */
+export function isBuiltInGroup(g: Pick<BlenderGroup, 'name' | 'match'>): boolean {
+  if (g.match.kind !== 'rule') return false;
+  const text = canonicalRule(g.match.text);
+  return [...defaultGroups(), rule(SEE_THROUGH_GROUP_NAME, 'view.seeThrough = true')].some((b) => b.name === g.name && b.match.kind === 'rule' && b.match.text === text);
+}
 
 export const groupsEqual = (a: readonly BlenderGroup[], b: readonly BlenderGroup[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -493,7 +573,7 @@ export function effectiveGroups(list: readonly BlenderGroup[], seeThroughOn: boo
   if (!seeThroughOn) return out;
   const uses = out.some((g) => g.match.kind === 'rule' && /see-?through/i.test(g.match.text));
   if (uses || !groupsEqual(list, defaultGroups())) return out;
-  return [rule(SEE_THROUGH_GROUP_NAME, 'seeThrough = true'), ...out];
+  return [rule(SEE_THROUGH_GROUP_NAME, 'view.seeThrough = true'), ...out];
 }
 
 /** The collection a group's elements go to: its own name, else XRAY_<name>; never one of the script's role collections, and unique in the list. */

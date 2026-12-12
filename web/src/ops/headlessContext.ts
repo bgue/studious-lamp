@@ -88,6 +88,7 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
       modelSetId: sha256HexSync(files.map((f) => f.sha256).sort().join('\n')),
       scene,
       files,
+      sourceFiles: () => Promise.resolve(fs.map((f) => ({ name: f.name, bytes: f.bytes }))),
       query(criteria) {
         const r = runQuery(scene, criteria);
         if (r.error) throw r.error;

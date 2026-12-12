@@ -2877,12 +2877,6 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button. Choose a file from a colleague. Read the status line for problems.',
     'Report: Appendix I, Presets and keyboard',
   ),
-  'Presets/Export to Blender…': h(
-    'The button opens a dialog. The dialog writes a Python script that sets up the chosen look in Blender.',
-    'Click and you get a small text file of steps. The free 3D program that runs it rebuilds this look.',
-    'Choose a style. Click Download or Copy. Run the script in Blender.',
-    'Report: Appendix I, Presets and keyboard',
-  ),
   'Presets/Preset status': h(
     'The read-only field names the active preset, or the settings that a preset skipped.',
     'A short text tells you which look is on now. It also lists parts that did not apply.',
@@ -3868,12 +3862,6 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button on a card. Read the status line for skipped settings.',
     'Report: Appendix I, Presets and keyboard',
   ),
-  'Presets drawer/Export to Blender…': h(
-    'The button opens a dialog. The dialog writes a Python script that sets up the look of its card in Blender. The top button uses the view as it is now.',
-    'Click and you get a small text file of steps. The free 3D program that runs it rebuilds this look.',
-    'Click the button on a card. Click Download or Copy. Run the script in Blender.',
-    'Report: Appendix I, Presets and keyboard',
-  ),
   'Presets drawer/Edit': h(
     'The button opens the name and description of your own preset for editing. Built-in presets have no Edit button.',
     'Click and two text boxes let you rename the look and change its note.',
@@ -4520,6 +4508,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'The switch shows or hides the top bar. The setting is topBar.visible in the parameter document.',
     'On: a thin strip with the mode buttons and the search box sits above the picture. Off: the picture uses the full height.',
     'Turn the switch off for a clean picture. Press Shift+T for the same action.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
+  'Top bar/Export': h(
+    'The button opens the Export menu. The menu lists every export of the viewer in groups.',
+    'A list drops down below the button. Each line names one file or picture you can save and says what it holds.',
+    'Click the button. Choose a line. Press Shift+E for the same action. A grey line says why it cannot run now.',
     'Report: Appendix I, Presets and keyboard',
   ),
   'Top bar/Add to selection': h(

@@ -150,7 +150,7 @@ that value. Effects that need more graphics work (AO, bloom) lower the frame rat
 
 ## 6.4 Take the look to Blender
 
-**Presets drawer, Export to Blender...** (or the same button on a preset card) makes one Python script that rebuilds the look in Blender. The
+**Export, Export to Blender...** (the **Export** button at the right of the top bar, or `Shift+E`, then the Look group) makes one Python script that rebuilds the look in Blender. The
 script is a plain text file. Run it from Blender's Text Editor (**Run Script**) or paste it there as it is. It needs no add-on, no network and writes
 no file, unless you set `RENDER_OUTPUT` at the top. The same export is the operator `view.exportBlender`:
 `xray run view.exportBlender --param preset=focus-glow --out look.py model.ifc` (headless, with a 3/4 camera).
@@ -174,7 +174,7 @@ the engine (EEVEE or Cycles) and the **Opacities** (see "Export what you see"). 
 | Bloom and vignette | Compositor Glare and an ellipse mask |
 | Resolution, samples, engine | Render settings |
 | Colour of each element | `obj.color` (sRGB, as drawn), read by an Object Info node: one material per shader serves every object |
-| Opacity of each element | `obj.color` alpha and the custom property `xray_opacity`; solid when it is 1, the ghost material (no shadow) below |
+| Opacity of each element | `obj.color` alpha and the custom property `xray.alpha`; solid when it is 1, the ghost material (no shadow) below |
 | Focus in front | A second scene `XRAY_FocusScene` with only the focus, film transparent, composited over the picture |
 | Focus, context and hidden elements | Collections `XRAY_Focus`, `XRAY_Context`, `XRAY_Other` and hidden flags |
 | Settings groups (rule, list or set) | `GROUPS`: a collection per group, `XRAY_GROUP_<name>` node group, object settings (see below) |
@@ -215,14 +215,13 @@ coordinates: pick the matching **Blender side** or the camera and cuts sit in th
 **Settings groups.** The **Groups** section of the dialog (and the setting `export.blender.groups`, the operator parameter `groups`) lets you give elements
 their own Blender settings, by a rule or by a list. A group has a name, a **match**, and the **settings** its elements get; the list is ordered and **the
 first group that matches an element takes it**. An element no group matches keeps the look of the export. The built-in list mirrors today's look and changes
-nothing in Blender, it only sorts the elements into collections you can switch on and off: **Focus** (`focus = true`), **Occluders** (`occluded = true`),
-**Context** (`context = true`) and **Hidden** (`hidden = true`), plus **See-through** (`seeThrough = true`) in front while that mode is on.
+nothing in Blender, it only sorts the elements into collections you can switch on and off: **Focus** (`view.focus = true`), **Occluders** (`view.occluded = true`),
+**Context** (`view.context = true`) and **Hidden** (`view.hidden = true`), plus **See-through** (`view.seeThrough = true`) in front while that mode is on.
 
-*Match by a rule.* A rule is a few conditions joined with `and` (or all with `or`): `occluded = true`, `focus = true and ifcClass = IfcWall*`,
-`Pset_WallCommon.IsExternal = true`. The facts are `focus`, `occluded` (a ghosted occluder for the camera), `context`, `normal`, `hidden`, `selected`,
-`tinted`, `exterior` (the outside of the building, chapter 4.4), `seeThrough` (ghosted by the See-through mode) and `issueAnchored` (named by an issue);
-each is `= true` or `= false`, or just the bare name. `ifcClass = IfcWall*, IfcSlab` takes a list with `*` and `?` wildcards (`!=` leaves them out);
-`storey = "Level 1"` (or `contains`); a property is `Pset.Prop` or just `Prop` with `=`, `!=`, `contains`, `exists` or `missing`. A rule that cannot be read
+*Match by a rule.* A rule is a few conditions joined with `and` (or all with `or`): `view.occluded = true`, `view.focus = true and ifc.class = IfcWall*`,
+`ifc.Pset_WallCommon.IsExternal = true`. Every name has a namespace. **View:** `view.focus`, `view.occluded` (a ghosted occluder for the camera), `view.context`, `view.normal`, `view.hidden`, `view.selected`, `view.tinted`, `view.seeThrough` (ghosted by the See-through mode). **Model:** `model.exterior` (the outside of the building, chapter 4.4). **Issues:** `issue.anchored` (named by an issue). **IFC:** `ifc.class`, `ifc.storey`, `ifc.<Pset>.<Prop>` and `ifc.attr.<Name>` (Name, ObjectType, Tag, Description, PredefinedType). The old bare names (`focus`, `occluded`, `ifcClass`, `Pset.Prop`, ...) are still read and are written back in the namespaced form; groups saved earlier are converted when they load. A wrong name gets a suggestion (`view.ocluded`: did you mean `view.occluded`?);
+each is `= true` or `= false`, or just the bare name. `ifc.class = IfcWall*, IfcSlab` takes a list with `*` and `?` wildcards (`!=` leaves them out);
+`ifc.storey = "Level 1"` (or `contains`); a property is `Pset.Prop` or just `Prop` with `=`, `!=`, `contains`, `exists` or `missing`. A rule that cannot be read
 is shown in red in the dialog with what to write instead, and takes nothing. *Match by a list.* **Add from selection** makes a group of the elements
 selected now (their GlobalIds are kept in the group); **Add from set** makes one of a saved set (the Sets tab; the set is read again at every export);
 a group can also hold pasted GlobalIds or use `selection` (the selection at export time).
@@ -240,9 +239,13 @@ object of the group. The groups sit on top of the look: a group's colour, opacit
 material settings keeps its material.
 
 *Text form.* One group per line, for scripts and files: `[off] Name: <match> -> setting value, setting value`, where the match is a rule, `list GID, GID`,
-`set "Name"` or `selection`. For example `Occluders: occluded = true -> opacity 0.2, desaturate 0.8, passIndex 2`. The operator takes it as
-`groups` (a JSON list or this text) or `groupsFile` (a path), and scripts as `export view.exportBlender(groups = "Occluders: occluded = true -> opacity 0.2")`
+`set "Name"` or `selection`. For example `Occluders: view.occluded = true -> opacity 0.2, desaturate 0.8, passIndex 2`. The operator takes it as
+`groups` (a JSON list or this text) or `groupsFile` (a path), and scripts as `export view.exportBlender(groups = "Occluders: view.occluded = true -> opacity 0.2")`
 (separate groups with `;` or a new line). The list is the setting `export.blender.groups` (settings documents, `set` in scripts, the settings API) and is kept in this browser.
+
+**Custom properties.** Every object the script styles gets properties you can read in drivers and in Geometry Nodes (Attribute or Object Info): `xray.gid` (the GlobalId), `xray.class` (the IFC class), `xray.role` (`focus`, `occluder`, `context`, `normal` or `hidden`), `xray.group` (the name of the group that took it, or empty) and `xray.alpha` (the exported opacity). The script keeps its own bookkeeping in `xray._orig`; a scene made by an older script (`xray_orig`) is restored and cleaned as before.
+
+**Save the IFC as well.** For a model opened from an IFC the dialog has a **Save the IFC as well** box (on for **IFC open in Bonsai**, off for glTF). Choose the IFC as opened, with the data edits of Save IFC, or the cleaned copy. **Download** then gives one `.zip` with the script and the IFC under the same name; the script header names the IFC file and tells you to open it in Bonsai first. On the command line, `--param ifc=true` writes both files under `--out`. A model that did not come from an IFC has the box disabled with the reason.
 
 **See-through.** With the See-through mode on, the export is faithful to it: the ghosted elements have the mode's opacity and colour loss (the loss is in
 the colours, so the ghost shader adds none, as the viewer locks it), the look is called See-through, and the `seeThrough = true` group collects them.

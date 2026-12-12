@@ -31,6 +31,12 @@ declare global {
       python(): string;
       shareUrl(): string;
       reset(): Promise<string[]>;
+      /** Download the parameters as a .json file (the Export menu and the Export / import folder). */
+      exportJson(): void;
+      /** Copy the share link to the clipboard and say so. */
+      copyShare(): void;
+      /** Download the parameters as a Python dict (.py). */
+      exportPython(): void;
     };
   }
 }
@@ -92,7 +98,15 @@ export const exportParamsPlugin: AppPlugin = {
     const jsonText = (): string => JSON.stringify(collectParams(app), null, 2) + '\n';
     const base = (): { origin: string; pathname: string } => ({ origin: location.origin, pathname: location.pathname });
 
+    const exportJson = (): void => downloadData(`xray-params-${app.modelName}-${today()}.json`, jsonText(), 'application/json');
+    const copyShare = (): void => {
+      const url = shareUrl(collectParams(app), base());
+      void copyText(url).then((ok) => notify(app, ok ? `Share URL copied (${url.length} characters).` : 'Could not copy to the clipboard.', 2500));
+    };
+    const exportPython = (): void => downloadData(`xray-params-${app.modelName}-${today()}.py`, toPython(collectParams(app)), 'text/x-python');
+
     window.__xrayParams = {
+      exportJson, copyShare, exportPython,
       collect: () => collectParams(app),
       apply: (p) => applyParams(app, p),
       json: jsonText,
@@ -130,20 +144,13 @@ export const exportParamsPlugin: AppPlugin = {
     const f = panel.addFolder('Export / import');
     f.close();
     const actions = {
-      exportJson: () => {
-        downloadData(`xray-params-${app.modelName}-${today()}.json`, jsonText(), 'application/json');
-      },
+      exportJson,
       copyJson: () => {
         void copyText(jsonText()).then((ok) => notify(app, ok ? 'Parameters copied as JSON.' : 'Could not copy to the clipboard.', 2500));
       },
       importJson: () => fileInput?.click(),
-      copyShare: () => {
-        const url = shareUrl(collectParams(app), base());
-        void copyText(url).then((ok) => notify(app, ok ? `Share URL copied (${url.length} characters).` : 'Could not copy to the clipboard.', 2500));
-      },
-      exportPython: () => {
-        downloadData(`xray-params-${app.modelName}-${today()}.py`, toPython(collectParams(app)), 'text/x-python');
-      },
+      copyShare,
+      exportPython,
       reset: () => {
         void resetToDefaults(app).then((bad) => notify(app, summary('Parameters reset to defaults', bad)));
       },

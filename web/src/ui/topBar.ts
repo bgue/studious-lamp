@@ -32,6 +32,9 @@ export const ADD_KEY = 'Shift+a';
 export const ADD_KEY_LABEL = 'Shift+A';
 const ADD_ICON = svg('<rect x="3" y="3" width="10" height="10" rx="2"/><path d="M13 13h4M15 11v4" stroke-width="1.8"/>');
 
+export const EXPORT_LABEL = 'Export';
+const EXPORT_ICON = svg('<path d="M10 3v9M6.5 8.5 10 12l3.5-3.5"/><path d="M4 13v2.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V13"/>');
+
 export const MODES: readonly ModeDef[] = [
   {
     id: 'solid',
@@ -127,7 +130,7 @@ export function barVisible(i: BarVisibilityInput): boolean {
 
 const CSS = `
 :root{--tb-h:0px}
-#${TOPBAR_ID}{position:absolute;left:0;right:0;top:0;height:${TOPBAR_H}px;z-index:16;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 8px;
+#${TOPBAR_ID}{container:xray-topbar/inline-size;position:absolute;left:0;right:0;top:0;height:${TOPBAR_H}px;z-index:16;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 8px;
   background:var(--sb-bg,#141820);color:var(--sb-fg,#dfe6ee);border-bottom:1px solid var(--sb-line,#262d3a);
   font:12px/1 system-ui,-apple-system,'Segoe UI',sans-serif;user-select:none;-webkit-user-select:none}
 #${TOPBAR_ID}[hidden]{display:none}
@@ -145,11 +148,22 @@ const CSS = `
 #${TOPBAR_ID} .tb-add:hover{background:#243049;color:#fff}
 #${TOPBAR_ID} .tb-add[aria-pressed=true]{background:var(--sb-sel,#1f4a7a);color:#fff;box-shadow:inset 0 -2px 0 var(--sb-accent,#3b9cff)}
 #${TOPBAR_ID} .tb-add:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:-2px}
+#${TOPBAR_ID} .tb-export{flex:0 0 auto;display:flex;align-items:center;gap:5px;height:24px;padding:0 10px;margin:0;background:#1b2230;color:#b9c4d2;border:1px solid #2d3748;border-radius:5px;
+  font:inherit;cursor:pointer;white-space:nowrap}
+#${TOPBAR_ID} .tb-export:hover{background:#243049;color:#fff}
+#${TOPBAR_ID} .tb-export[aria-expanded=true]{background:var(--sb-sel,#1f4a7a);color:#fff;box-shadow:inset 0 -2px 0 var(--sb-accent,#3b9cff)}
+#${TOPBAR_ID} .tb-export:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:-2px}
 #${SEARCH_HOST_ID}{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;position:relative}
+/* the bar sits between the sidebars: when it is narrow the Add and Export buttons keep their place and lose their words */
+@container xray-topbar (max-width:800px){
+  #${TOPBAR_ID} .tb-export,#${TOPBAR_ID} .tb-add{padding:0;width:30px;justify-content:center}
+  #${TOPBAR_ID} .tb-export .tb-label,#${TOPBAR_ID} .tb-add .tb-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 @media (max-width:700px){
   #${TOPBAR_ID}{gap:6px;padding:0 6px}
   #${TOPBAR_ID} .tb-mode{padding:0;width:30px;justify-content:center}
   #${TOPBAR_ID} .tb-add{padding:0;width:30px;justify-content:center}
+  #${TOPBAR_ID} .tb-export{padding:0;width:30px;justify-content:center}
   #${TOPBAR_ID} .tb-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   #${SEARCH_HOST_ID}{min-width:60px}
 }
@@ -164,6 +178,8 @@ export interface TopBarHandlers {
   click(id: ModeId): void;
   /** The "Add to selection" button was clicked. */
   toggleAdd?(): void;
+  /** The Export button was clicked (the menu opens below it). */
+  toggleExport?(anchor: HTMLElement): void;
 }
 
 export class TopBarView {
@@ -215,7 +231,18 @@ export class TopBarView {
     add.innerHTML = `${ADD_ICON}<span class="tb-label">${ADD_LABEL}</span>`;
     add.addEventListener('click', () => handlers.toggleAdd?.());
     this.addButton = add;
-    root.append(group, add, host);
+    const exp = document.createElement('button');
+    exp.type = 'button';
+    exp.className = 'tb-export';
+    exp.setAttribute('aria-haspopup', 'menu');
+    exp.setAttribute('aria-expanded', 'false');
+    exp.setAttribute('aria-label', `${EXPORT_LABEL} (Shift+E)`);
+    exp.title = `${EXPORT_LABEL} (Shift+E): save the model, the look, pictures, issues or data`;
+    exp.setAttribute('data-help-key', 'Top bar/Export');
+    exp.setAttribute('data-help-title', EXPORT_LABEL);
+    exp.innerHTML = `${EXPORT_ICON}<span class="tb-label">${EXPORT_LABEL}</span>`;
+    exp.addEventListener('click', () => handlers.toggleExport?.(exp));
+    root.append(group, add, exp, host);
     parent.appendChild(root);
     this.root = root;
     this.searchHost = host;

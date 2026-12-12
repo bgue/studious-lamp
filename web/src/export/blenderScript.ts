@@ -103,6 +103,8 @@ export interface BlenderScriptInput {
   viewerVersion: string;
   /** Written into the header only. */
   date: string;
+  /** The IFC file that travels with the script (the same base name): the header names it and says to open it in Bonsai first. */
+  ifcFile?: string;
 }
 
 export interface BlenderScriptResult {
@@ -669,6 +671,7 @@ export function generateBlenderScript(inp: BlenderScriptInput): BlenderScriptRes
   L.push(`# Generated:  ${inp.date} by the X-ray viewer ${inp.viewerVersion}`);
   if (o.includeModelName && sc.modelName) L.push(`# Model:      ${sc.modelName.replace(/[\r\n]/g, ' ')}`);
   L.push(`# Target:     ${o.target === 'bonsai' ? 'an IFC open in Bonsai (formerly BlenderBIM): IFC coordinates, elements found by GlobalId through the Bonsai API' : 'a glTF/GLB import of the model (tools/ifc2glb.py): elements found by the GlobalId in the object name or custom properties'}`);
+  if (inp.ifcFile) L.push(`# IFC file:   ${inp.ifcFile.replace(/[\r\n]/g, ' ')} (saved with this script): ${o.target === 'bonsai' ? 'open it in Bonsai first (Blender: Add > Open IFC Project), then run this script' : 'import the glTF/GLB made from it, then run this script'}`);
   L.push(`# Blender:    4.2 LTS to 5.x, ${o.engine === 'cycles' ? 'Cycles (CPU)' : 'EEVEE'}. Other versions: the script prints what it could not do.`);
   L.push('#');
   L.push('# HOW TO RUN');
@@ -683,6 +686,11 @@ export function generateBlenderScript(inp: BlenderScriptInput): BlenderScriptRes
   L.push(`#   STYLE["occluders"] is "${built.occMode}" in this file. "exported": each element has the opacity the viewer showed (ELEMENTS["look"]).`);
   L.push('#   To ghost for another view: move the camera in Blender, set STYLE["occluders"] = "recompute" and SCENE["keep_camera"] = True, run the script again.');
   L.push('#   It then casts rays from the focus toward the scene camera (scene.ray_cast), counts what is crossed and applies the viewer\'s formula.');
+  L.push('#');
+  L.push('# CUSTOM PROPERTIES (on every object the script matched; usable in drivers and in Geometry Nodes through Attribute or Object Info)');
+  L.push('#   xray.gid    the GlobalId of the IFC element             xray.class  the IFC class (IfcWall ...)');
+  L.push('#   xray.role   focus, occluder, context, normal or hidden  xray.group  the name of the settings group that took it, or ""');
+  L.push('#   xray.alpha  the opacity the script gave it (1 solid)    (xray._orig is the script\'s own bookkeeping to put your materials back)');
   L.push('#');
   L.push('# MAPPED');
   for (const m of built.mapped) L.push(...wrap('#   - ', m));

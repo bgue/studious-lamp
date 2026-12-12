@@ -40,25 +40,27 @@ const idsOf = (groups: BlenderGroup[], facts: ElementFacts[], ctx = {}) => match
 describe('the rule text', () => {
   it('reads and prints every form, in one canonical spelling', () => {
     const cases: Array<[string, string]> = [
-      ['occluded = true', 'occluded = true'],
-      ['occluded', 'occluded = true'],
-      ['not focus', 'focus = false'],
-      ['  FOCUS   =  yes ', 'focus = true'],
-      ['hidden != true', 'hidden = false'],
-      ['focus = true and ifcClass = IfcWall*', 'focus = true and ifcClass = IfcWall*'],
-      ['ifcClass in IfcWall*, IfcSlab', 'ifcClass = IfcWall*, IfcSlab'],
-      ['ifcClass != IfcSpace', 'ifcClass != IfcSpace'],
-      ['class contains Pipe', 'ifcClass = *Pipe*'],
-      ['storey = "Level 1"', 'storey = "Level 1"'],
-      ['storey contains ground', 'storey contains ground'],
-      ['Pset_WallCommon.IsExternal = true', 'Pset_WallCommon.IsExternal = true'],
-      ['IsExternal=TRUE', 'IsExternal = TRUE'],
-      ['Pset_X.Fire contains "2 h"', 'Pset_X.Fire contains "2 h"'],
-      ['FireRating exists', 'FireRating exists'],
-      ['FireRating missing', 'FireRating missing'],
-      ['Reference != W01', 'Reference != W01'],
-      ['seeThrough = true or issueAnchored = true', 'seeThrough = true or issueAnchored = true'],
-      ['see-through and exterior', 'seeThrough = true and exterior = true'],
+      ['view.occluded = true', 'view.occluded = true'],
+      ['view.occluded', 'view.occluded = true'],
+      ['not view.focus', 'view.focus = false'],
+      ['  VIEW.FOCUS   =  yes ', 'view.focus = true'],
+      ['view.hidden != true', 'view.hidden = false'],
+      ['view.focus = true and ifc.class = IfcWall*', 'view.focus = true and ifc.class = IfcWall*'],
+      ['ifc.class in IfcWall*, IfcSlab', 'ifc.class = IfcWall*, IfcSlab'],
+      ['ifc.class != IfcSpace', 'ifc.class != IfcSpace'],
+      ['ifc.class contains Pipe', 'ifc.class = *Pipe*'],
+      ['ifc.storey = "Level 1"', 'ifc.storey = "Level 1"'],
+      ['ifc.storey contains ground', 'ifc.storey contains ground'],
+      ['ifc.Pset_WallCommon.IsExternal = true', 'ifc.Pset_WallCommon.IsExternal = true'],
+      ['ifc.IsExternal=TRUE', 'ifc.IsExternal = TRUE'],
+      ['ifc.Pset_X.Fire contains "2 h"', 'ifc.Pset_X.Fire contains "2 h"'],
+      ['ifc.FireRating exists', 'ifc.FireRating exists'],
+      ['ifc.FireRating missing', 'ifc.FireRating missing'],
+      ['ifc.Reference != W01', 'ifc.Reference != W01'],
+      ['view.seeThrough = true or issue.anchored = true', 'view.seeThrough = true or issue.anchored = true'],
+      ['view.see-through and model.exterior', 'view.seeThrough = true and model.exterior = true'],
+      ['ifc.attr.name = Wall 1', 'ifc.attr.Name = "Wall 1"'],
+      ['ifc.attr.PredefinedType != SOLIDWALL', 'ifc.attr.PredefinedType != SOLIDWALL'],
     ];
     for (const [text, want] of cases) {
       const r = parseRule(text);
@@ -69,26 +71,27 @@ describe('the rule text', () => {
       const again = parseRule(want);
       expect(again.ok && printRule(again.rule), want).toBe(want);
     }
-    expect(canonicalRule('occluded')).toBe('occluded = true');
+    expect(canonicalRule('view.occluded')).toBe('view.occluded = true');
     expect(canonicalRule('= =')).toBe('= ='); // not a rule: the text stays as it is
   });
 
   it('refuses what it cannot read, with a plain message and a technical detail', () => {
     const bad: Array<[string, RegExp]> = [
       ['', /empty/i],
-      ['focus = maybe', /true or false/],
-      ['focus > 3', /operator|missing/i],
-      ['focus = true and', /empty/i],
-      ['focus = true and hidden = true or tinted = true', /not both/],
-      ['storey = "Level 1', /quote/i],
-      ['ifcClass', /operator|missing/i],
-      ['ifcClass contains', /at least one class|needs/i],
-      ['Pset.Prop =', /needs a value/],
-      ['Pset.Prop exists 3', /takes no value/],
-      ['Prop in a,b', /ifcClass/],
-      ['not Pset.X = 3', /not/],
-      ['focus contains yes', /yes-or-no/],
+      ['view.focus = maybe', /true or false/],
+      ['view.focus > 3', /operator|missing/i],
+      ['view.focus = true and', /empty/i],
+      ['view.focus = true and view.hidden = true or view.tinted = true', /not both/],
+      ['ifc.storey = "Level 1', /quote/i],
+      ['ifc.class', /operator|missing/i],
+      ['ifc.class contains', /at least one class|needs/i],
+      ['ifc.Pset.Prop =', /needs a value/],
+      ['ifc.Pset.Prop exists 3', /takes no value/],
+      ['ifc.Prop in a,b', /ifc\.class/],
+      ['not ifc.Pset.X = 3', /not/],
+      ['view.focus contains yes', /yes-or-no/],
       ['a/b = 3', /not a property/],
+      ['ifc.attr.Colour = red', /not an attribute/],
     ];
     for (const [text, re] of bad) {
       const r = parseRule(text);
@@ -121,8 +124,8 @@ describe('matching', () => {
   const take = (text: string) => matchGroups([rule('g', text)], facts)[0]!.ids;
 
   it('every fact', () => {
-    expect(take('focus = true')).toEqual(['F1']);
-    expect(take('occluded = true')).toEqual(['O1', 'O2']);
+    expect(take('view.focus = true')).toEqual(['F1']);
+    expect(take('view.occluded = true')).toEqual(['O1', 'O2']);
     expect(take('context = true')).toEqual(['O1']);
     expect(take('normal = true')).toEqual(['N1']);
     expect(take('hidden = true')).toEqual(['H1']);
@@ -268,16 +271,16 @@ describe('the facts of the model and the look', () => {
 describe('defaults, collections and the text form', () => {
   it('the built-in groups mirror today\'s look and change nothing in Blender; See-through goes first while the mode is on', () => {
     const d = defaultGroups();
-    expect(d.map((g) => [g.name, g.match.kind === 'rule' ? g.match.text : ''])).toEqual([['Focus', 'focus = true'], ['Occluders', 'occluded = true'], ['Context', 'context = true'], ['Hidden', 'hidden = true']]);
+    expect(d.map((g) => [g.name, g.match.kind === 'rule' ? g.match.text : ''])).toEqual([['Focus', 'view.focus = true'], ['Occluders', 'view.occluded = true'], ['Context', 'view.context = true'], ['Hidden', 'view.hidden = true']]);
     expect(d.every((g) => g.enabled && Object.keys(g.settings).length === 0)).toBe(true);
     expect(effectiveGroups(d, false)).toEqual(d);
     const on = effectiveGroups(d, true);
     expect(on.map((g) => g.name)).toEqual(['See-through', 'Focus', 'Occluders', 'Context', 'Hidden']);
-    expect(on[0]!.match).toEqual({ kind: 'rule', text: 'seeThrough = true' });
+    expect(on[0]!.match).toEqual({ kind: 'rule', text: 'view.seeThrough = true' });
     // an edited list is the person's own: no group is added behind their back, unless they never mention the mode
     const mine = [rule('Walls', 'ifcClass = IfcWall*')];
     expect(effectiveGroups(mine, true)).toEqual(mine);
-    const own = [rule('Ghosts', 'seeThrough = true'), ...d];
+    const own = [rule('Ghosts', 'view.seeThrough = true'), ...d];
     expect(effectiveGroups(own, true)).toEqual(own);
   });
 
@@ -288,18 +291,18 @@ describe('defaults, collections and the text form', () => {
 
   it('prints and reads the whole list as text', () => {
     const groups: BlenderGroup[] = [
-      rule('Occluders', 'occluded', { opacity: 0.2, desaturate: 0.8, colour: '#aabbcc', emissionStrength: 2, emissionColour: '#ff8800', roughness: 0.4, metallic: 0.1, wireframe: true, castShadows: false, holdout: true, visibleInRender: true, visibleInViewport: false, showInFront: true, collection: 'XRAY occ', passIndex: 3 }),
+      rule('Occluders', 'view.occluded = true', { opacity: 0.2, desaturate: 0.8, colour: '#aabbcc', emissionStrength: 2, emissionColour: '#ff8800', roughness: 0.4, metallic: 0.1, wireframe: true, castShadows: false, holdout: true, visibleInRender: true, visibleInViewport: false, showInFront: true, collection: 'XRAY occ', passIndex: 3 }),
       { name: 'Picked', match: { kind: 'list', ids: ['AAA', 'BBB'] }, settings: {}, enabled: false },
       { name: 'My set', match: { kind: 'set', name: 'Big pipes' }, settings: { opacity: 1 }, enabled: true },
       { name: 'Now', match: { kind: 'selection' }, settings: {}, enabled: true },
     ];
     const text = printGroups(groups);
     expect(text.split('\n')).toHaveLength(4);
-    expect(text).toContain('Occluders: occluded = true -> colour #aabbcc, opacity 0.2');
+    expect(text).toContain('Occluders: view.occluded = true -> colour #aabbcc, opacity 0.2');
     expect(text).toContain('[off] Picked: list AAA, BBB');
     const back = parseGroupsText(text);
     expect(back.problems).toEqual([]);
-    expect(back.groups).toEqual(groups.map((g) => (g.match.kind === 'rule' ? { ...g, match: { kind: 'rule', text: 'occluded = true' } } : g)));
+    expect(back.groups).toEqual(groups.map((g) => (g.match.kind === 'rule' ? { ...g, match: { kind: 'rule', text: 'view.occluded = true' } } : g)));
     expect(printGroups(back.groups)).toBe(text);
     expect(parseGroupsText('# nothing\n\n').groups).toEqual([]);
     expect(parseGroupsText('A: focus -> opacity 0.5; B: hidden').groups.map((g) => g.name)).toEqual(['A', 'B']); // `;` ends a group too (one line in a script)
@@ -315,13 +318,13 @@ describe('defaults, collections and the text form', () => {
   });
 
   it('readGroups takes a list, JSON text or the text form', () => {
-    const list = [rule('A', 'focus', { opacity: 0.5 })];
+    const list = [rule('A', 'view.focus = true', { opacity: 0.5 })];
     expect(readGroups(list).groups).toEqual(list);
     expect(readGroups(JSON.stringify(list)).groups).toEqual(list);
-    expect(readGroups('A: focus -> opacity 0.5').groups).toEqual(list);
+    expect(readGroups('A: focus -> opacity 0.5').groups).toEqual(list); // the old bare name is read and written namespaced
     expect(readGroups('[not json').problems.length).toBeGreaterThan(0);
     expect(readGroups({ nope: 1 }).problems.length).toBeGreaterThan(0);
-    expect(readGroups([{ name: 'S', match: 'focus = true' }]).groups[0]!.match).toEqual({ kind: 'rule', text: 'focus = true' });
+    expect(readGroups([{ name: 'S', match: 'focus = true' }]).groups[0]!.match).toEqual({ kind: 'rule', text: 'view.focus = true' });
   });
 });
 
@@ -351,8 +354,8 @@ describe('the stored form', () => {
 
   it('saves, round-trips and refuses a bad list without changing the saved one', () => {
     expect(savedGroups()).toEqual(defaultGroups());
-    expect(saveGroups([rule('Mine', 'focus', { opacity: 0.4 })])).toEqual([]);
-    expect(savedGroups()).toEqual([rule('Mine', 'focus', { opacity: 0.4 })]);
+    expect(saveGroups([rule('Mine', 'view.focus = true', { opacity: 0.4 })])).toEqual([]);
+    expect(savedGroups()).toEqual([rule('Mine', 'view.focus = true', { opacity: 0.4 })]);
     expect(saveGroups([{ name: 'x', match: 'focus', settings: { opacity: 9 } }]).length).toBe(1);
     expect(savedGroups().map((g) => g.name)).toEqual(['Mine']);
   });
@@ -404,7 +407,7 @@ describe('the GROUPS section of the script', () => {
     const { GROUPS } = pyData(r.text);
     expect(GROUPS).toHaveLength(2);
     expect(GROUPS[0]).toEqual({
-      name: 'Ext walls', match: 'Pset_WallCommon.IsExternal = true', enabled: true, collection: 'XRAY_Ext walls',
+      name: 'Ext walls', match: 'ifc.Pset_WallCommon.IsExternal = true', enabled: true, collection: 'XRAY_Ext walls',
       settings: { colour: '#336699', opacity: 0.25, desaturate: 0.5, emission_strength: 1.5, wireframe: true, pass_index: 2 }, ids: [gid(0)],
     });
     expect(GROUPS[1]!.ids).toEqual([gid(1)]); // the first group took element 0
@@ -420,7 +423,7 @@ describe('the GROUPS section of the script', () => {
     const r = gen({});
     const { GROUPS } = pyData(r.text);
     expect(GROUPS.map((g) => g.name)).toEqual(['Focus', 'Occluders', 'Context', 'Hidden']);
-    expect(GROUPS[0]!.match).toBe('focus = true');
+    expect(GROUPS[0]!.match).toBe('view.focus = true');
     expect(GROUPS[0]!.ids).toEqual([gid(2)]); // coordination: the pipes are the focus (by class, no viewer)
     expect(GROUPS.map((g) => g.collection)).toEqual(['XRAY_Focus group', 'XRAY_Occluders', 'XRAY_Context group', 'XRAY_Hidden']);
     saveGroups([rule('Saved', 'ifcClass = IfcPump')]);
@@ -485,7 +488,7 @@ describe('the See-through look', () => {
     expect(STYLE.roles.context.shader).toBe('ghost');
     expect(STYLE.roles.context.desaturate).toBe(0);
     expect(STYLE.occluders).toBe('exported');
-    expect(GROUPS[0]).toMatchObject({ name: 'See-through', match: 'seeThrough = true', ids: [gid(0)] });
+    expect(GROUPS[0]).toMatchObject({ name: 'See-through', match: 'view.seeThrough = true', ids: [gid(0)] });
     expect(r.mapped.join(' ')).toMatch(/see-through: 1 element ghosted/);
     const lk = /"a": 0.3,/.test(r.text);
     expect(lk).toBe(true);
