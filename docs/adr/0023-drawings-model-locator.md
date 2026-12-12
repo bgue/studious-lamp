@@ -1,6 +1,6 @@
 # ADR-0023 — A locator interface maps a record to drawing regions and model views
 
-Status: proposed (2026-11-07, for orchestrator review; touches confidentiality, so it is a human gate under §25.5)
+Status: accepted 2026-12-09 by the owner, as amended by ADR-0033 decision 9 (proposed 2026-11-07; touches confidentiality, so it was a human gate under §25.5)
 Date: 2026-11-07
 Deciders: repository owner (brief for the panel); orchestrator (acceptance)
 Brief sections: §10.6 sketches 9 and 10, §23 (models), §9 M1 (documents), §8 (permissions)
@@ -16,7 +16,7 @@ path: ADR-0016 says a new route that can carry record text needs a walking test 
 
 ## Decision
 1. **A new core Protocol, `tl_core.locators.Locator`**, with one method:
-   `locate(query: LocatorQuery, viewer: Viewer, *, limit: int, cursor: str | None) -> LocatorPage`.
+   `locate(query: LocatorQuery, viewer: Viewer, *, limit: int, cursor: str | None) -> LocatorPage`. The entry point of group `throughline.locators` names a factory `(conn) -> Locator` (`tl_core.locators.contract.LocatorFactory`), built per request from the request's read connection so a locator may read promoted columns; the Protocol and the factory are the frozen contract (amended 2026-12-12, P2-MOD2 S2, owner gate 8).
    `LocatorQuery` holds the record id, tag, `idents` (scheme and value pairs), optional bounds and CRS, and the kinds
    wanted. `LocatorPage` holds ranked `DrawingHit` and `ModelHit` values (fields in the spec, section 1), `index_as_of`
    and the next cursor. The types are frozen in `contract.py`, like `tl_core.integration.contract`.
@@ -32,7 +32,7 @@ path: ADR-0016 says a new route that can carry record text needs a walking test 
    model workspace route, or `TL_MODEL_VIEWER_URL`), http or https only. Index text is shown as text.
 5. **One client method**, `ClientInterface.locations(record_id, ...)`, over HTTP and the embedded client, so the TUI
    calls what the web and an agent would call. The route is new and denied until allowed (AGENTS.md); an MCP read tool
-   is added only when someone allows it, and an agent sees `internal` documents only.
+   is added only when someone allows it, and an agent reads exactly as a person holding the same access word would: the viewer filter is the only cap (amended 2026-12-12, owner principle of 2026-12-11; `locations.read` and `models.view` are agent actions, no Models command is).
 6. **Scope.** The index, its data and the model workspace are not decided here. M12 (Phase 3 I6, I7) and a later drawing
    index implement `Locator`; the contract does not change when they arrive, except by a new ADR.
 

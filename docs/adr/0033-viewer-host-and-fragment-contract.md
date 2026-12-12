@@ -296,9 +296,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    *Reason: following is useful only if the person asked for it, and a viewer may point but never steer.*
 
 6. **The `xref` property set.** Defined in the platform schema package `tl.spatial@1.0.0`
-   (`schema/fixtures/packages/`), `applies_to` the three requisition types, `quality.PunchItem`,
+   (`schema/fixtures/`, file `tl.spatial@1.0.0.yaml`; amended 2026-12-12: the registry reads only the top of the directory), `applies_to` the three requisition types, `quality.PunchItem`,
    `correspondence.TechnicalItem` and `quality.Inspection`; other types join by a package version. Written with
-   `SetPsetValues`, so it is current state and can be corrected later.
+   `SetPsetValues`, so it is current state and can be corrected later. A module may name a guard for a pset write (`ModuleSpec.pset_guards`, amended 2026-12-12, owner-approved with P2-MOD2 S6): it runs after validation in the same transaction, fails closed, and the Models module registers the `xref` guard that refuses a reference to a model the writer cannot read or that is stricter than the record.
    | Field | Type | Promoted column (`materialize: true`) |
    |---|---|---|
    | `kind` | `model` or `drawing` | yes |

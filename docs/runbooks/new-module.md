@@ -61,6 +61,7 @@ All three live in the module's own package, `tl_mod_<name>`, and are named by a 
 | `routes.py` | `read_routers` | `GET /modules/<name>/ping`, guarded by `guard("document.read")`, fixed text. |
 | `tools.py` | `tools` (`register_tools`) | One read-only tool, `<name>_ping`. |
 | `cli.py` | `cli_groups` (`<name>_app`) | `tl <name> ping` prints the module name. |
+| `module.py` | `pset_guards` | `{"<pset>": "tl_mod_<name>:<guard>"}`: a guard run on every write of that pset, after validation, same transaction, fails closed. Core allows no second module on one pset. Example: Models guards `xref`. |
 
 - A reference to anything outside the module's own package is refused (ADR-0029). Only the 11 in-tree modules may name `tl_api.routes.`, `tl_mcp.` or `tl_cli.` references.
 - The TUI is not hooked. Screens still import modules by name. A module without its own screens reads through the generic record views.
