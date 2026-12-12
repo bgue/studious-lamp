@@ -350,6 +350,9 @@ def _mcp_values(hidden: Any) -> dict[str, list[Any]]:
         "permit_key": [*hidden.numbers.values(), "P123-PTW-0001", "x"],  # list_gas_tests (P2-PTW)
         "limit": [10],  # list_gas_tests takes it with no default (P2-PTW)
         "week": ["2026-W45", "2099-W01", "x"],  # get_weekly_plan (a week, YYYY-Www)
+        # P2-MOD2-S5: get_locations (a record key) and get_model (a Models record id)
+        "record_key": [*hidden.numbers.values(), "P123-THR-0001", "P123-IWP-0001", "x"],
+        "model_id": [*all_ids, "x"],
     }
 
 

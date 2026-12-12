@@ -116,14 +116,15 @@ def test_get_model_equals_the_json_detail_for_each_reader(models: Seeded, who: s
         assert as_json(models.reads(who).get_model(PROJECT, model_id)) == sent.json()
 
 
-def test_the_agent_token_is_refused_as_the_json_route_refuses_it(models: Seeded) -> None:
+def test_the_agent_token_reads_what_the_json_route_gives_it_and_no_more(models: Seeded) -> None:
+    """P2-MOD2 S5: an agent holding ``models.view`` reads as the lowest clearance, on the route
+    and in the web client alike (the same rows; the restricted model is absent)."""
     sent = models.route("bot", "/models", project=PROJECT)
-    assert sent.status_code == FORBIDDEN
-    with pytest.raises(Exception) as caught:
-        models.reads("bot").list_models(PROJECT)
-    mapped = body_for(caught.value)
-    assert mapped is not None and mapped[0] == FORBIDDEN
-    assert mapped[1].message == sent.json()["message"]
+    assert sent.status_code == 200, sent.text
+    rows = as_json(models.reads("bot").list_models(PROJECT))
+    assert rows == sent.json()
+    assert models.ids["secret"] not in [row["id"] for row in rows]
+    assert models.ids["open"] in [row["id"] for row in rows]
 
 
 def test_a_hidden_model_is_absent_from_the_list(models: Seeded) -> None:

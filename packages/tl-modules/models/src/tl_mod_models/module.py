@@ -1,10 +1,10 @@
 """What the Models module gives the platform (``tl_core.modules``; ADR-0029).
 
 The entry point ``throughline.modules`` / ``models`` names ``spec``. Five commands, each marked
-excluded from delegation in its row (authorization is closed for agents: no access word of this
+excluded from delegation in its row (authorization is closed for agents: no command word of this
 module is an agent word), a CLI group, the confidential source of an external model, and the read
-router of the models list and detail (``read_routers``, P2-VP2-T10), and the guard of the ``xref``
-pset write (``pset_guards``, P2-MOD2 S6). There is no tool yet.
+router of the models list and detail (``read_routers``, P2-VP2-T10), the guard of the ``xref`` pset
+write (``pset_guards``, P2-MOD2 S6), and the three read-only tools (``tools``, P2-MOD2 S5).
 """
 
 from __future__ import annotations
@@ -81,4 +81,5 @@ def spec() -> ModuleSpec:
         commands="tl_mod_models.module:COMMANDS",
         read_routers=("tl_mod_models.routes:router",),
         cli_groups=("tl_mod_models.cli:model_app",),
+        tools=("tl_mod_models.tools:register_models_tools",),
     )

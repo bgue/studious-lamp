@@ -125,6 +125,7 @@ READING = (
         "list_certified_activities",
         "list_certified_relationships",
     }  # P2-SCH2-T05: four certified-schedule reads
+    | {"get_locations", "list_models", "get_model"}  # P2-MOD2 S5: locations and the Models reads
 )
 TOOLS = (
     READING

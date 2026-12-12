@@ -44,9 +44,11 @@ OLD_TOOL_NAMES = frozenset(
         "get_iwp_progress",
         "get_iwp_readiness",
         "get_links",
+        "get_locations",  # P2-MOD2 S5: the three Models reads
         "get_look_ahead",
         "get_material_lot",
         "get_material_receipt",
+        "get_model",
         "get_permit",
         "get_progress_rollup",
         "get_punch_item",
@@ -90,6 +92,7 @@ OLD_TOOL_NAMES = frozenset(
         "list_material_movements",
         "list_material_receipts",
         "list_material_stock",
+        "list_models",
         "list_mto_lines",
         "list_orphaned_links",
         "list_overdue_reviews",
@@ -198,7 +201,8 @@ def test_every_installed_tools_ref_resolves_to_a_callable() -> None:
     # P2-QR S2 and P2-PTW S2 each added a registrar (neither registers a tool yet)
     # P2-INSP-T07 added a registrar (the inspection tools)
     # P2-SCH2 S2 added a registrar (the certified-schedule tools; none registered yet)
-    assert count == 17
+    # P2-MOD2 S5 added a registrar (the three Models reads)
+    assert count == 18
 
 
 def test_a_module_tool_is_closed_until_its_action_is_allowed(

@@ -18,6 +18,7 @@ dependencies = [
   "tl-mod-quality",
   "tl-mod-qr",
   "tl-mod-forms",
+  "tl-mod-models",
   "tl-mod-permits",
   "tl-mod-scaffold",
 ]

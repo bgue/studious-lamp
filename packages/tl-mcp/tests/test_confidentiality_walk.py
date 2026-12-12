@@ -70,6 +70,9 @@ def values(hidden: Hidden) -> dict[str, list[Any]]:
         "kind": ["labor", "x"],  # T08b: list_requisitions
         "for_key": [*hidden.numbers.values(), "P123-IWP-0001", "x"],  # T08b: list_requisitions
         "subject": ["x"],  # propose_punch_item, propose_requisition
+        # P2-MOD2-S5: get_locations (a record key) and get_model (a Models record id)
+        "record_key": [*hidden.numbers.values(), "P123-THR-0001", "P123-IWP-0001", "x"],
+        "model_id": [*all_ids, "x"],
     }
 
 
@@ -163,6 +166,8 @@ def test_no_read_tool_shows_what_the_actor_may_not_read(
         "list_mto_lines",
         "list_material_items",
     } <= set(reading)
+    # P2-MOD2-S5: the three Models reads an agent holding models.view may call, none left out
+    assert {"get_locations", "list_models", "get_model"} <= set(reading)
     cands = values(hidden)
     bad_tokens = [t for k, t in TOKENS.items() if k != "open"]
     bad_ids = [

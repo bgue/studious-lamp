@@ -13,10 +13,11 @@ total: a count taken before the filter would tell a reader what it hides.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
 from tl_core.confidentiality import LOWEST, Viewer
 
@@ -219,6 +220,24 @@ def get_model(
     params = {"scope": scope, "no": False, "id": model_id, "limit": 1, **extra, **more}
     raw = conn.execute(statement, params).mappings().first()
     return None if raw is None else _model_row(raw)
+
+
+def get_models(
+    conn: Connection, scope: str, ids: Iterable[str], *, viewer: Viewer = LOWEST
+) -> dict[str, ModelRow]:
+    """The models among ``ids`` the viewer may read, by id, in one statement; one that is absent,
+    hidden or of another project is not in the answer (the same for all three). No ids, no read."""
+    wanted = sorted({i for i in ids if isinstance(i, str) and i})
+    if not wanted:
+        return {}
+    visible, extra = confidentiality.not_hidden("m.id", viewer)
+    scope_ok, more = confidentiality.not_hidden_each("y.id", viewer)
+    statement = text(_model_sql(f"m.id IN :ids AND {visible}", scope_ok)).bindparams(
+        bindparam("ids", expanding=True)
+    )
+    params = {"scope": scope, "no": False, "ids": wanted, "limit": len(wanted), **extra, **more}
+    rows = conn.execute(statement, params).mappings()
+    return {row.id: row for row in map(_model_row, rows)}
 
 
 def revisions_of(
