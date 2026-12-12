@@ -235,6 +235,67 @@ def test_the_ttl_row_sets_the_lifetime_and_the_address_is_read_at_use(
     assert packet["ttl_seconds"] == 600
 
 
+def _set_cap(world: Any, value: int | None) -> None:
+    """Write ``viewer.bytes_max_size`` at the company layer, or reset it (``value`` None)."""
+    from tl_core.settings import reset_setting
+
+    with world.backend(False) as uow:
+        if value is None:
+            reset_setting(
+                uow, key="viewer.bytes_max_size", layer="company",
+                actor="system:test", source="test", reason="t",
+            )  # fmt: skip
+        else:
+            set_setting(
+                uow, key="viewer.bytes_max_size", layer="company", value=value,
+                actor="system:test", source="test", reason="t",
+            )  # fmt: skip
+
+
+def test_a_cap_equal_to_the_file_size_keeps_the_file_and_its_address_is_served(
+    world: Any, models: Models, on: Any
+) -> None:
+    session = on("bob")
+    _set_cap(world, len(DATA))
+    try:
+        packet = session.open(frag(models.open)).json()
+    finally:
+        _set_cap(world, None)
+    (source,) = packet["sources"]
+    path = source["url"][len(BASE) :]
+    bytes_answer = world.client(None, app=on.app).get(path)  # the cap is inclusive
+    assert bytes_answer.status_code == 200 and bytes_answer.content == DATA
+
+
+def test_a_cap_under_the_file_size_refuses_as_an_unknown_fragment_and_issues_no_token(
+    world: Any, models: Models, on: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    session = on("bob")
+    unknown = "https://example.com/not-a-fragment"
+    expected = whole(session.open(unknown))
+    _set_cap(world, len(DATA) - 1)
+    try:
+        with caplog.at_level(logging.INFO):
+            answer = session.open(frag(models.open))
+    finally:
+        _set_cap(world, None)
+    assert whole(answer) == expected
+    assert answer.status_code == 404 and answer.text == REFUSAL_TEXT
+    assert not [r for r in caplog.records if "viewer open:" in r.getMessage()]
+
+
+def test_an_external_model_keeps_its_locator_under_a_cap_of_one(
+    world: Any, models: Models, on: Any
+) -> None:
+    session = on("bob")
+    _set_cap(world, 1)
+    try:
+        packet = session.open(frag(models.external)).json()
+    finally:
+        _set_cap(world, None)
+    assert packet["sources"] == [{"url": LOCATOR, "mode": "external"}]
+
+
 def test_navigation_adds_the_one_capability_word_and_only_then(
     world: Any, models: Models, on: Any
 ) -> None:

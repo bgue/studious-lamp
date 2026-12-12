@@ -20,13 +20,14 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import replace
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 from tl_api.auth import PRINCIPAL_KEY, TOKEN_KEY
 from tl_api.ratelimit import client_key
-from tl_api.routes.viewer_bytes import bytes_ttl, may_view_models, public_base_url
+from tl_api.routes.viewer_bytes import bytes_max_size, bytes_ttl, may_view_models, public_base_url
 from tl_core.confidentiality import viewer_for
 from tl_core.viewer.bytes_token import issue_token, token_id
 from tl_core.viewer.pane import in_dev, navigation_visible
@@ -105,6 +106,11 @@ def _open(request: Request, project: str, fragment: str | None) -> Response:
         if resolved is None:
             return refusal()
         conn = uow.conn()
+        cap = bytes_max_size(conn)
+        # a file the bytes route would refuse (over the cap) is left out before any token is issued
+        resolved = replace(
+            resolved, stored_files=tuple(f for f in resolved.stored_files if f.size <= cap)
+        )
         ttl = bytes_ttl(conn)
         base = public_base_url(conn) or (str(request.base_url).rstrip("/") if in_dev() else "")
         capabilities = (CAPABILITY,) if navigation_visible(conn, project, person) else ()
