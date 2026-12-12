@@ -20,13 +20,14 @@ from fastapi import FastAPI
 from jsonschema import Draft202012Validator
 from tl_api.routes import viewer_bytes as vb
 from tl_core import confidentiality as cf
-from tl_core.auth import accounts
-from tl_core.auth.module_roles import require_command_access
+from tl_core.auth import accounts, module_roles
+from tl_core.auth.module_roles import normalise_word, require_command_access
 from tl_core.auth.password import prepare_password
 from tl_core.settings import set_setting, value_of
 from tl_core.viewer.bytes_token import derive_key, token_id, verify_token
 from tl_mod_documents.testing import DocumentsWorld
 from tl_mod_models.module import COMMANDS
+from tl_mod_models.names import VIEW
 from tl_mod_models.resolve import REFUSAL_TEXT
 from tl_web import csrf
 from tl_web.app import mount
@@ -406,6 +407,49 @@ def test_a_restricted_stored_model_opens_only_for_the_readers_who_may_read_it(
         assert whole(answer) == whole(missing)
     # the public stored model opens for everyone who is a person
     assert on(who).open(frag(models.open)).status_code == 200
+
+
+def test_a_reader_without_the_models_view_word_gets_the_one_refusal_and_a_holder_opens(
+    world: Any, models: Models, on: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Same word, same read (ADR-0023 as amended): the word ``models.view`` that ``GET /models``
+    asks. A reader whose Models role resolves to none gets the refusal of a hidden or absent model,
+    from ``viewer/open`` and, for a token issued before, from the bytes route."""
+    session = on("bob")
+    held = session.open(frag(models.open))
+    assert held.status_code == 200
+    path = held.json()["sources"][0]["url"][len(BASE) :]
+    anon = world.client(None, app=on.app)
+    assert anon.get(path).content == DATA
+    nothing = whole(session.open(frag(NEVER)))
+    real = module_roles.holds_word
+
+    def revoked(conn: Any, holder: Any, **kwargs: Any) -> bool:
+        return False if kwargs["module"] == "models" else real(conn, holder, **kwargs)
+
+    monkeypatch.setattr(module_roles, "holds_word", revoked)
+    for fragment in (frag(models.open), frag(models.external), frag(models.secret), frag(NEVER)):
+        assert whole(session.open(fragment)) == nothing, fragment
+    assert anon.get(path).status_code == 404  # the token issued before: read again, refused
+    assert anon.get(path, headers={"Range": "bytes=0-4"}).content == b"not found"
+    monkeypatch.setattr(module_roles, "holds_word", real)
+    assert session.open(frag(models.open)).status_code == 200  # the reader with the word opens it
+    assert anon.get(path).content == DATA
+
+
+def test_the_models_view_word_is_asked_for_the_project_of_the_path(
+    models: Models, on: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, str, str]] = []
+    real = module_roles.holds_word
+
+    def spy(conn: Any, holder: Any, **kwargs: Any) -> bool:
+        asked.append((kwargs["scope"], kwargs["module"], kwargs["word"]))
+        return real(conn, holder, **kwargs)
+
+    monkeypatch.setattr(module_roles, "holds_word", spy)
+    assert on("bob").open(frag(models.open)).status_code == 200
+    assert set(asked) == {(SCOPE, "models", normalise_word(VIEW))}, asked
 
 
 def test_a_simulator_account_has_no_pane_so_it_gets_the_one_refusal(

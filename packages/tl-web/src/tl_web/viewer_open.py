@@ -2,12 +2,13 @@
 
 The bridge posts the form field ``fragment`` with ``X-CSRF-Token``. The order is fixed: the CSRF
 check, then the count (every call is counted before anything is resolved, a refused one too, and
-never refunded), then ``pane_for`` (off for any reason is the refusal), then ``resolve_fragment`` as
-the signed-in reader, then ``build_open_packet``. Every refusal, whatever the cause (pane off,
-malformed, hidden, missing, unknown, another project, a stored drawing, a retired model, a packet
-that cannot be built, no public address to sign for) is ONE answer: 404, ``REFUSAL_TEXT``, the same
-headers; the route writes nothing. Over the limit is one 429 with a fixed text and ``Retry-After``,
-the same for any fragment.
+never refunded), then ``pane_for`` (off for any reason is the refusal), then the Models view word
+``models.view`` (a reader without it is the refusal, as for ``GET /models``), then
+``resolve_fragment`` as the signed-in reader, then ``build_open_packet``. Every refusal, whatever
+the cause (pane off, no ``models.view``, malformed, hidden, missing, unknown, another project, a
+stored drawing, a retired model, a packet that cannot be built, no public address to sign for) is
+ONE answer: 404, ``REFUSAL_TEXT``, the same headers; the route writes nothing. Over the limit is one
+429 with a fixed text and ``Retry-After``, the same for any fragment.
 
 The packet is the JSON the bridge hands to the viewer unchanged. Each stored source is a signed
 address ``<api.public_base_url>/viewer-bytes/<token>`` (the request's own base URL in dev and test
@@ -25,7 +26,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 from tl_api.auth import PRINCIPAL_KEY, TOKEN_KEY
 from tl_api.ratelimit import client_key
-from tl_api.routes.viewer_bytes import bytes_ttl, public_base_url
+from tl_api.routes.viewer_bytes import bytes_ttl, may_view_models, public_base_url
 from tl_core.confidentiality import viewer_for
 from tl_core.viewer.bytes_token import issue_token, token_id
 from tl_core.viewer.pane import in_dev, navigation_visible
@@ -95,6 +96,9 @@ def _open(request: Request, project: str, fragment: str | None) -> Response:
     now = int(time.time())
     key = app.state.viewer_bytes_key
     with app.state.ctx.backend(readonly=True) as uow:
+        # "same word, same read" (ADR-0023): the Models view word, as ``GET /models`` asks it
+        if not may_view_models(app.state.ctx, uow.conn(), principal, project):
+            return refusal()
         resolved = resolve_fragment(
             uow, f"project:{project}", fragment, viewer=viewer_for(principal)
         )

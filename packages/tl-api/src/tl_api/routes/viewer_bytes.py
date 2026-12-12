@@ -4,8 +4,10 @@ The route is outside ``/web``, so the session cookie is never sent and none is s
 the path is the only credential: ``verify_token`` checks signature and expiry, then the class
 filter runs again AS THE ISSUING ACCOUNT (``Claims.account``). An account that is disabled, an
 agent that is stopped, a file the account can no longer read, a file of another project than the
-token's, a file over ``viewer.bytes_max_size`` or one that is not ``available`` is the same 404 as
-a bad token. The 404 has one status, one body and one header set, with and without ``Range``.
+token's, a reader without the Models view word ``models.view`` now (the word is read again at
+redemption, so a token issued before it was revoked fails), a file over ``viewer.bytes_max_size``
+or one that is not ``available`` is the same 404 as a bad token. The 404 has one status, one body
+and one header set, with and without ``Range``.
 
 Every answer, the 404 included, carries the same CORS and cache headers (``common_headers``): the
 viewer origin exactly (none when no origin is mounted), ``Vary: Origin``, never credentials and
@@ -22,15 +24,19 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, MutableMapping
 from dataclasses import dataclass
 from typing import Any, BinaryIO
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import Connection
+from starlette.types import Receive, Scope, Send
+from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.queries import find_account
 from tl_core.auth.sessions import demo_usable, principal_of
+from tl_core.auth.types import Principal
 from tl_core.confidentiality import Viewer, use_viewer, viewer_for
 from tl_core.files.queries import FileInfo, get_file
 from tl_core.services.agent_stop import is_stopped
@@ -43,6 +49,7 @@ from tl_core.viewer.bytes_token import (
     token_id,
     verify_token,
 )
+from tl_mod_models.names import VIEW
 
 log = logging.getLogger("tl_api.viewer_bytes")
 
@@ -82,10 +89,9 @@ def public_base_url(conn: Connection) -> str:
     return value.rstrip("/") if isinstance(value, str) else ""
 
 
-def viewer_of_account(conn: Connection, account_id: str) -> Viewer | None:
-    """The viewer the account was when it signed in, read now, or ``None`` when it cannot read:
-    an unknown or disabled account, an unusable demo account or a stopped agent. The viewer is
-    the one ``AuthenticationMiddleware`` uses (``viewer_for`` of the account's principal)."""
+def principal_of_account(conn: Connection, account_id: str) -> Principal | None:
+    """The principal the account was when it signed in, read now, or ``None`` when it cannot
+    read: an unknown or disabled account, an unusable demo account or a stopped agent."""
     found = find_account(conn, account_id=account_id)
     if found is None or found.status != "active" or not demo_usable(found.username):
         return None
@@ -93,7 +99,37 @@ def viewer_of_account(conn: Connection, account_id: str) -> Viewer | None:
     principal = principal_of(found.account_id, found.username, found.kind, found.roles, via)
     if principal.kind == "agent" and is_stopped(conn, principal.actor):
         return None
-    return viewer_for(principal)
+    return principal
+
+
+def viewer_of_account(conn: Connection, account_id: str) -> Viewer | None:
+    """The viewer the account was when it signed in, read now, or ``None`` when it cannot read
+    (``principal_of_account``). The viewer is the one ``AuthenticationMiddleware`` uses
+    (``viewer_for`` of the account's principal)."""
+    principal = principal_of_account(conn, account_id)
+    return None if principal is None else viewer_for(principal)
+
+
+def may_view_models(ctx: Any, conn: Connection, principal: Principal, project: str) -> bool:
+    """Whether the principal holds the Models view word ``models.view`` on the project: the same
+    checks ``GET /models`` makes (the authorizer and the legacy hook for the action, then
+    ``require_word``). "Same word, same read" (ADR-0023 as amended): ``viewer/open`` and this route
+    read a model's bytes only for a reader who may list the model."""
+    resource = f"/web/p/{project}/viewer/open"  # a fixed path: the token never reaches a hook
+    try:
+        ctx.authorizer.authorize(principal, VIEW, resource)
+        ctx.authorize(principal.actor, VIEW, resource)
+        require_word(
+            conn,
+            holder_for_principal(principal),
+            scope=f"project:{project}",
+            module="models",
+            word=normalise_word(VIEW),
+            what=VIEW,
+        )
+    except ForbiddenError:
+        return False
+    return True
 
 
 def origin_of(request: Request) -> str:
@@ -167,9 +203,11 @@ def _plan(request: Request, claims: Claims, *, want_data: bool) -> _Plan | None:
     if service is None:
         return None
     with ctx.backend(True) as uow:
-        viewer = viewer_of_account(uow.conn(), claims.account)
-        if viewer is None:
+        principal = principal_of_account(uow.conn(), claims.account)
+        # the word is read again at redemption: a token issued before it was revoked fails
+        if principal is None or not may_view_models(ctx, uow.conn(), principal, claims.project):
             return None
+        viewer = viewer_for(principal)
         scope = f"project:{claims.project}"
         with use_viewer(viewer):
             try:
@@ -208,6 +246,28 @@ def _slice(data: BinaryIO, first: int, count: int, tid: str) -> Iterator[bytes]:
         log.info("viewer bytes: token_id=%s status=served bytes=%d", tid, sent)
 
 
+class _ClosingStream(StreamingResponse):
+    """A stream that closes the open object however the response ends: the generator closes it
+    only once it has started, and a client that goes away before the first chunk never starts it."""
+
+    def __init__(
+        self,
+        data: BinaryIO,
+        content: Iterator[bytes],
+        *,
+        status_code: int,
+        headers: MutableMapping[str, str],
+    ) -> None:
+        super().__init__(content, status_code=status_code, headers=headers)
+        self._data = data
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._data.close()  # idempotent: the generator's own close may have run
+
+
 @router.options(PATH)
 def preflight(request: Request, token: str) -> Response:
     """The same answer for every token: the path value is never read."""
@@ -243,9 +303,17 @@ def serve(request: Request, token: str) -> Response:
     if request.method == "HEAD" or plan.data is None:
         log.info("viewer bytes: token_id=%s status=%d bytes=0", tid, status)
         return Response(status_code=status, headers=headers)
-    return StreamingResponse(
-        _slice(plan.data, first, count, tid), status_code=status, headers=headers
+    return _ClosingStream(
+        plan.data, _slice(plan.data, first, count, tid), status_code=status, headers=headers
     )
 
 
-__all__ = ["bytes_max_size", "bytes_ttl", "public_base_url", "router", "viewer_of_account"]
+__all__ = [
+    "bytes_max_size",
+    "bytes_ttl",
+    "may_view_models",
+    "principal_of_account",
+    "public_base_url",
+    "router",
+    "viewer_of_account",
+]

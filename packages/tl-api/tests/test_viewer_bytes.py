@@ -17,12 +17,13 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from starlette.requests import ClientDisconnect
 from tl_api.app import create_app
 from tl_api.main import redact_code_paths
 from tl_api.routes import viewer_bytes as vb
 from tl_api.tokens import TokenStore
 from tl_core import confidentiality as cf
-from tl_core.auth import accounts
+from tl_core.auth import accounts, module_roles
 from tl_core.auth.password import prepare_password
 from tl_core.settings import set_setting
 from tl_core.settings.checks import WRITE_CHECKS
@@ -32,6 +33,7 @@ from tl_mod_documents.handlers.documents import (
     handle_set_document_confidentiality,
 )
 from tl_mod_documents.testing import DocumentsWorld
+from tl_mod_models.names import VIEW
 from tl_testkit.api.harness import Harness
 
 ORIGIN = "https://viewer.example.org"
@@ -365,8 +367,13 @@ def test_the_readers_who_may_read_a_file_get_it_and_the_others_the_one_404(rig: 
             assert answer.status_code == 200 and answer.content == b"restricted bytes", who
         else:
             assert whole(answer) == nothing, who
-        # the public file is read by everyone, the agent included
-        assert rig.get(rig.token(rig.open_file, who)).content == DATA, who
+        # the public file is read by every person; an agent is refused the Models view word
+        # (``models.view`` is not an agent action: the same refusal ``GET /models`` gives it)
+        public = rig.get(rig.token(rig.open_file, who))
+        if who == "bot":
+            assert whole(public) == nothing, who
+        else:
+            assert public.content == DATA, who
 
 
 def test_a_file_reclassified_after_the_issue_is_the_404(rig: Rig) -> None:
@@ -390,12 +397,65 @@ def test_a_disabled_issuing_account_is_the_404(rig: Rig) -> None:
     assert whole(rig.get(token, Range="bytes=0-4")) == refusal_of(rig)
 
 
+def let_agents_view_models(rig: Rig) -> None:
+    """Open ``models.view`` to agents (it is not an agent action) so the stop switch is reached."""
+    auth = rig.h.app.state.ctx.authorizer
+    auth._agent_actions = auth._agent_actions | {VIEW}  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_stopped_issuing_agent_is_the_404_and_a_running_one_reads(rig: Rig) -> None:
+    let_agents_view_models(rig)
     token = rig.token(who="bot")
     assert rig.get(token).content == DATA  # an agent reads as the agent viewer
     stop(rig, "bot")
     assert whole(rig.get(token)) == refusal_of(rig)
     assert whole(rig.get(token, Range="bytes=0-4")) == refusal_of(rig)
+
+
+def test_a_reader_without_the_models_view_word_is_the_404_at_redemption(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Same word, same read (ADR-0023 as amended): a token issued before the word was revoked
+    fails the same way, with and without ``Range``; the word is read again at bytes time."""
+    token = rig.token()
+    assert rig.get(token).content == DATA
+    real = module_roles.holds_word
+
+    def revoked(conn: Any, holder: Any, **kwargs: Any) -> bool:
+        return False if kwargs["module"] == "models" else real(conn, holder, **kwargs)
+
+    monkeypatch.setattr(module_roles, "holds_word", revoked)
+    assert whole(rig.get(token)) == refusal_of(rig)
+    assert whole(rig.get(token, Range="bytes=0-4")) == refusal_of(rig)
+    assert whole(rig.client.head(f"/viewer-bytes/{token}")) == (
+        404, b"", whole(rig.client.head("/viewer-bytes/garbage"))[2]
+    )  # fmt: skip
+    monkeypatch.setattr(module_roles, "holds_word", real)
+    assert rig.get(token).content == DATA
+
+
+def test_the_open_object_is_closed_when_the_client_goes_before_the_first_chunk() -> None:
+    import asyncio
+    import io
+
+    data = io.BytesIO(b"abcdef")
+
+    async def gone(message: Any) -> None:
+        raise OSError("client disconnected")
+
+    async def receive() -> Any:
+        return {"type": "http.disconnect"}
+
+    response = vb._ClosingStream(  # pyright: ignore[reportPrivateUsage]
+        data,
+        vb._slice(data, 0, 6, "tid"),
+        status_code=200,
+        headers={},  # pyright: ignore[reportPrivateUsage]
+    )
+    scope = {"type": "http", "method": "GET", "asgi": {"spec_version": "2.4"}}
+    with pytest.raises(ClientDisconnect):
+        asyncio.run(response(scope, receive, gone))
+    assert data.closed  # the generator never ran; the response closed it
 
 
 def test_a_file_of_another_project_than_the_token_is_the_404(rig: Rig) -> None:
