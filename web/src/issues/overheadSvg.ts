@@ -110,7 +110,7 @@ export function shapePaths(d: OverheadData, o: { halo?: boolean } = {}): string[
       for (let j = 0; j < k; j++, i += 2) s += `${j === 0 ? 'M' : ' '}${num(g.polys[i]!)} ${num(g.polys[i + 1]!)}`;
       s += 'z';
     }
-    const pt = paintOf(g, look);
+    const pt = paintOf(g, look, d.seeThrough);
     const line = pt.stroke && pt.strokeOpacity > 0 ? ` stroke="${pt.stroke}"${pt.strokeOpacity < 1 ? ` stroke-opacity="${pt.strokeOpacity}"` : ''} stroke-width="${pt.strokeWidth}" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : '';
     const alpha = pt.fillOpacity < 1 ? ` fill-opacity="${pt.fillOpacity}"` : '';
     const cls = `xo-f${g.band < 0 ? ' xo-f-grade' : ''}${g.anchor ? ' xo-f-a' : ''}`;

@@ -5,9 +5,12 @@
 //
 // Layout (all integers little-endian):
 //   "XM1" 0x00 | u32 header length | header (JSON, utf-8) | payload
-// Header: { v: 1, o: [x, y, z] origin, pins: [[n, x, y, z, cut], ...] (relative to the origin), cl: [{ b: [x0,y0,z0,x1,y1,z1], bt: [[rgb, hl, nv, ni], ...] }, ...] }
+// Header: { v: 1, o: [x, y, z] origin, pins: [[n, x, y, z, cut], ...] (relative to the origin), cl: [{ b: [x0,y0,z0,x1,y1,z1], bt: [[rgb, hl, nv, ni, k?], ...] }, ...] }
 //   A cluster is a box (relative to the origin); its batches share the box. A batch is one colour (rgb, 24 bit) and a highlight flag (1: the
-//   anchored elements of the issues), `nv` vertices and `ni` indices (3 per triangle, at most 65,535 vertices).
+//   anchored elements of the issues), `nv` vertices and `ni` indices (3 per triangle, at most 65,535 vertices). `k` (a fifth number, written only when
+//   not 0) is the kind of the elements of the batch for the page's See through: 0 other, 1 exterior wall (and its windows and doors), 2 exterior
+//   roof, slab or covering. It is a backwards-compatible addition, so `v` stays 1: a page from before reads a pack with kinds and ignores the fifth number,
+//   and this page reads a pack without it as all 0 (it then has nothing to see through and its button stays out).
 // Payload, per batch in header order: the positions as int16 steps of the cluster box (x, y, z per vertex; the first vertex absolute, every
 // other the difference to the one before, zig-zag coded), split into a plane of low bytes and a plane of high bytes; then the indices the same
 // way (each as the difference to "the next new vertex": vertices are numbered in order of first use, so a new vertex is 0). The two planes
@@ -26,9 +29,17 @@ export interface XmPin {
   cut: number;
 }
 
+/** What a batch holds, for See through: the outside of the building is what a person looks through. */
+export const KIND_OTHER = 0;
+export const KIND_WALL = 1;
+export const KIND_ROOF = 2;
+export type XmKind = 0 | 1 | 2;
+
 export interface XmBatch {
   /** 0xRRGGBB. */
   rgb: number;
+  /** The kind of the elements (`KIND_*`); absent: 0. The anchored elements are always 0. */
+  k?: XmKind;
   /** The anchored elements of the issues, drawn in the highlight colour. */
   hl: boolean;
   /** int16 steps of the cluster box, x y z per vertex. */
@@ -87,7 +98,7 @@ export function dequantise(box: Box6, q: Int16Array): Float32Array {
  */
 export class ClusterBuilder {
   readonly box: Box6;
-  private readonly open = new Map<string, { rgb: number; hl: boolean; map: Map<number, number>; q: number[]; idx: number[] }>();
+  private readonly open = new Map<string, { rgb: number; hl: boolean; k: XmKind; map: Map<number, number>; q: number[]; idx: number[] }>();
   private readonly done: XmBatch[] = [];
   /** Triangles that were dropped because they collapsed. */
   dropped = 0;
@@ -97,8 +108,9 @@ export class ClusterBuilder {
   }
 
   /** `positions`: x y z per vertex; `indices`: three per triangle. */
-  add(rgb: number, hl: boolean, positions: ArrayLike<number>, indices: ArrayLike<number>): void {
-    const key = `${rgb}|${hl ? 1 : 0}`;
+  add(rgb: number, hl: boolean, positions: ArrayLike<number>, indices: ArrayLike<number>, kind: XmKind = 0): void {
+    const k: XmKind = hl ? 0 : kind;
+    const key = `${rgb}|${hl ? 1 : 0}|${k}`;
     const box = this.box;
     const nt = Math.floor(indices.length / 3);
     // a long element is added in pieces, so that a piece never needs more vertices than a batch holds
@@ -107,7 +119,7 @@ export class ClusterBuilder {
       const t1 = Math.min(nt, t0 + PIECE);
       let b = this.open.get(key);
       if (b && b.q.length / 3 + (t1 - t0) * 3 > MAX_BATCH_VERTICES) { this.close(key); b = undefined; }
-      if (!b) { b = { rgb, hl, map: new Map(), q: [], idx: [] }; this.open.set(key, b); }
+      if (!b) { b = { rgb, hl, k, map: new Map(), q: [], idx: [] }; this.open.set(key, b); }
       const local = new Map<number, number>();
       const ids: number[] = [];
       for (let t = t0; t < t1; t++) {
@@ -138,7 +150,7 @@ export class ClusterBuilder {
     const b = this.open.get(key);
     this.open.delete(key);
     if (!b || !b.idx.length) return;
-    this.done.push(renumber(b.rgb, b.hl, b.q, b.idx));
+    this.done.push(renumber(b.rgb, b.hl, b.k, b.q, b.idx));
   }
 
   finish(): XmCluster {
@@ -148,7 +160,7 @@ export class ClusterBuilder {
 }
 
 /** Number the vertices of a batch in order of first use and drop the ones no triangle uses. */
-function renumber(rgb: number, hl: boolean, q: number[], idx: number[]): XmBatch {
+function renumber(rgb: number, hl: boolean, k: XmKind, q: number[], idx: number[]): XmBatch {
   const map = new Int32Array(q.length / 3).fill(-1);
   const out: number[] = [];
   const indices = new Uint16Array(idx.length);
@@ -159,7 +171,7 @@ function renumber(rgb: number, hl: boolean, q: number[], idx: number[]): XmBatch
     if (m < 0) { m = n++; map[v] = m; out.push(q[v * 3]!, q[v * 3 + 1]!, q[v * 3 + 2]!); }
     indices[i] = m;
   }
-  return { rgb, hl, positions: Int16Array.from(out), indices };
+  return { rgb, hl, ...(k ? { k } : {}), positions: Int16Array.from(out), indices };
 }
 
 // ---------------------------------------------------------------- write
@@ -179,7 +191,7 @@ export function packXm1(m: Xm1): Uint8Array {
     v: 1,
     o: m.origin.map(round3),
     pins: m.pins.map((p) => [p.n, round3(p.x), round3(p.y), round3(p.z), round3(p.cut)]),
-    cl: m.clusters.map((c) => ({ b: c.box.map((v) => Math.round(v * 1e6) / 1e6), bt: c.batches.map((b) => [b.rgb, b.hl ? 1 : 0, b.positions.length / 3, b.indices.length]) })),
+    cl: m.clusters.map((c) => ({ b: c.box.map((v) => Math.round(v * 1e6) / 1e6), bt: c.batches.map((b) => (b.k ? [b.rgb, b.hl ? 1 : 0, b.positions.length / 3, b.indices.length, b.k] : [b.rgb, b.hl ? 1 : 0, b.positions.length / 3, b.indices.length])) })),
   });
   const hb = new TextEncoder().encode(header);
   let size = 8 + hb.length;
@@ -227,7 +239,7 @@ export function unpackXm1(bytes: Uint8Array): Xm1 {
   const clusters: XmCluster[] = [];
   for (const c of h.cl) {
     const batches: XmBatch[] = [];
-    for (const [rgb, hi, nv, ni] of c.bt as [number, number, number, number][]) {
+    for (const [rgb, hi, nv, ni, kk] of c.bt as [number, number, number, number, number?][]) {
       const n = nv * 3;
       if (at + (n + ni) * 2 > bytes.length) throw new Error('The mini-model is cut short.');
       const positions = new Int16Array(n);
@@ -245,7 +257,7 @@ export function unpackXm1(bytes: Uint8Array): Xm1 {
         if (v >= next) next = v + 1;
       }
       at += ni * 2;
-      batches.push({ rgb, hl: hi === 1, positions, indices });
+      batches.push({ rgb, hl: hi === 1, ...(kk === 1 || kk === 2 ? { k: kk as XmKind } : {}), positions, indices });
     }
     clusters.push({ box: c.b as Box6, batches });
   }

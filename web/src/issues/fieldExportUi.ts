@@ -215,8 +215,6 @@ export function openFieldExport(o: FieldExportOpen): void {
     countEl.setAttribute('data-fx-count', String(r.list.length));
     countEl.setAttribute('data-fx-bytes', String(est.bytes));
     countEl.setAttribute('data-fx-seconds', String(Math.round(est.seconds)));
-    warnEl.hidden = !(est.large && r.list.length > 0);
-    warnEl.textContent = est.large ? `About ${(est.bytes / 1048576).toFixed(1)} MB: large for e-mail. Fewer issues or no photos make it smaller.` : '';
     prevEl.textContent = r.list.length ? `${r.list.slice(0, 6).map((i) => `#${i.n ?? '-'} ${i.title.length > 28 ? `${i.title.slice(0, 27)}...` : i.title}`).join('; ')}${r.list.length > 6 ? `; and ${r.list.length - 6} more` : ''}` : '';
     noteEl.textContent = plan.notes.filter((n) => n !== NO_LOCATION_NOTE).join(' ');
     noPinGuids = eff.format !== 'pdf' ? r.list.filter((i) => !i.pin).map((i) => i.guid) : [];
@@ -356,7 +354,7 @@ export function openFieldExport(o: FieldExportOpen): void {
   // ---- 4. more options, closed
   const more = el('details', undefined, { 'data-fx': 'more' });
   more.append(el('summary', undefined, undefined, 'More options'));
-  const lookSel = select<FieldLook>([['cutaway', 'Cutaway: roofs and upper floors off'], ['current', 'As on screen'], ['solid', 'Solid'], ['ghost', 'Ghost'], ['xray', 'X-ray'], ['glow', 'Glow']], choice.html.look, (v) => { choice.html.look = v; }, 'html-look', 'Look of the plan and pictures');
+  const lookSel = select<FieldLook>([['cutaway', 'Cutaway: roofs and upper floors off'], ['current', 'As on screen'], ['solid', 'Solid'], ['ghost', 'Ghost'], ['xray', 'X-ray'], ['glow', 'Glow'], ['seethrough', 'See-through: outer walls faded']], choice.html.look, (v) => { choice.html.look = v; }, 'html-look', 'Look of the plan and pictures');
   // Interactive 3D: the parts near each issue, packed into the page (off by default); the label says what it adds
   const m3Row = el('div');
   {

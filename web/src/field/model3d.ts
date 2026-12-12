@@ -4,6 +4,7 @@
 // inflates the model and starts the view (view3d.ts). The picture stays under it. No WebGL, a lost context, a failed start: the picture stays and says so.
 
 import { $, el } from './dom';
+import { loadSee, saveSee } from './store';
 import { fromBase64, gunzipBytes } from './modelPack';
 import type { View3d, View3dOptions } from './view3d';
 import type { XoApi } from './xo';
@@ -75,7 +76,7 @@ export function mountModel3d(xo: XoApi): void {
     if (!hasWebGL()) { back(OPEN_TEXT.none, true); return; }
     poster(OPEN_TEXT.busy, true);
     loadViewer(code.textContent || '')
-      .then((x) => x.open3d({ host, xo, text: model.textContent || '', onLost: () => back(OPEN_TEXT.lost), onClose: () => back() }))
+      .then((x) => x.open3d({ host, xo, text: model.textContent || '', see: { load: () => loadSee(xo.page.id), save: (t) => { saveSee(xo.page.id, t); } }, onLost: () => back(OPEN_TEXT.lost), onClose: () => back() }))
       .then((v) => { view = v; if (window.XF3D) window.XF3D.view = v; busy = false; open.hidden = true; })
       .catch(() => back(OPEN_TEXT.failed));
   });

@@ -12,6 +12,7 @@ import { changedSections } from '../views/model';
 import type { ParamsApp } from '../ui/params';
 import { MODES } from '../ui/topBar';
 import { isDark, modeOfLook } from './overheadLook';
+import { liveSeeThrough } from './overheadSeeThrough';
 import type { Look } from './overheadLook';
 import type { LookSession } from './overheadShotsUi';
 
@@ -46,6 +47,7 @@ export function beginViewerLook(app: ViewerApp, look: Look, elementsOf: (guid: s
     pos: cam.position.clone(), quat: cam.quaternion.clone(), up: cam.up.clone(), fov: cam.fov, near: cam.near, far: cam.far,
     target: ctl.target.clone(), min: ctl.minDistance, max: ctl.maxDistance,
   };
+  const seeCfg = look === 'seethrough' ? liveSeeThrough() : null; // before the preset: applying it overwrites the live values
   // an empty selection first: a preset that frames the selection then leaves the camera alone
   quiet(() => app.selectIds([]));
   try {
@@ -54,6 +56,10 @@ export function beginViewerLook(app: ViewerApp, look: Look, elementsOf: (guid: s
     console.warn(`[overhead] look ${look} could not be applied: ${e instanceof Error ? e.message : String(e)}`);
     quiet(() => app.selectIds(saved.selection));
     return null;
+  }
+  // see-through: the mode's preset ghosts the outer walls; the export has its own target (the studio's, else the shell) and the studio's opacity and colour loss
+  if (seeCfg) {
+    try { window.__xraySeeThrough?.set({ enabled: true, target: seeCfg.target, opacity: seeCfg.opacity, desaturate: seeCfg.desaturate }); } catch { /* the plugin is not there: the preset's own values */ }
   }
   // the dark looks are drawn on a dark sky (the viewer's glow and radiograph keep the light one; a picture of dim outlines needs the dark)
   const dress = cin?.dressing;

@@ -12,6 +12,8 @@ import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, H
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { dequantise, fromBase64, gunzipBytes, unpackXm1 } from './modelPack';
 import type { Xm1 } from './modelPack';
+import { SEE_TARGETS, desaturateOf, ghostRgb, hasKinds, isGhosted, opacityOf, parseSee } from './seeThrough3d';
+import type { SeePref, SeeTarget } from './seeThrough3d';
 import type { XoApi, XoPin } from './xo';
 
 export interface View3dOptions {
@@ -21,6 +23,8 @@ export interface View3dOptions {
   text: string;
   /** The WebGL context was lost: the page goes back to the picture. */
   onLost(): void;
+  /** What See through was left at on this page (remembered by the page: the runtime gives these two). Absent: off, nothing is kept. */
+  see?: { load(): string | null; save(text: string): void };
   /** The person closed 3D: back to the picture (no button does this on a field page any more: the inset swaps, the picture stays under the model). */
   onClose?(): void;
 }
@@ -35,6 +39,8 @@ export interface View3dState {
   triangles: number;
   levels: string[];
   top: boolean;
+  /** See through: on, the target, the slider (0..1), and how many batches are faded now. */
+  see: { on: boolean; target: SeeTarget; s: number; ghosted: number; opacity: number; desaturate: number };
 }
 
 export interface View3d {
@@ -65,10 +71,16 @@ const CSS = `
 .xf3d-pin:focus-visible i{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-layer .xg-cap{position:absolute;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 .xf3d-bar{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;pointer-events:none;line-height:1}
-.xf3d-bar button{pointer-events:auto;font:inherit;font-size:15px;line-height:1;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;min-width:48px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.xf3d-bar button{pointer-events:auto;font:inherit;font-size:14px;line-height:1;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;min-width:48px;min-height:44px;padding:0 10px;cursor:pointer;touch-action:manipulation;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .xf3d-bar button[aria-pressed=true]{background:#1558c8;border-color:#1558c8;color:#fff}
 .xf3d-bar button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-bar button:disabled{opacity:.5}
+.xf3d-see{order:-1;flex:1 0 100%;min-width:0;max-width:100%;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:44px;padding:0 10px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:auto}
+.xf3d-see[hidden]{display:none}
+.xf3d-see select{flex:0 1 auto;min-width:0;width:60%;max-width:60%;text-overflow:ellipsis;font:inherit;font-size:16px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:6px;min-height:36px;padding:0 4px}
+.xf3d-see label{display:flex;align-items:center;gap:8px;flex:1 1 90px;min-width:0;font-size:14px;font-weight:600}
+.xf3d-see input[type=range]{flex:1 1 auto;min-width:0;height:36px;margin:0;accent-color:#1558c8;touch-action:manipulation}
+.xf3d-see :is(select,input):focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.xf3d-pin{transition:none}}
 `;
 
@@ -136,7 +148,19 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     if (!m) { m = new MeshLambertMaterial({ color: new Color(rgb), flatShading: true, side: DoubleSide, clippingPlanes: [cutPlane] }); mats.set(rgb, m); }
     return m;
   };
+  // See through: a batch is drawn with the opaque material, or, when faded, with a translucent one that writes no depth (three.js draws the translucent
+  // after the opaque, farthest first); the colour of the faded ones is the studio's grey ghost, one material per colour
+  const ghostMats = new Map<number, MeshLambertMaterial>();
+  const ghostOf = (rgb: number): MeshLambertMaterial => {
+    let m = ghostMats.get(rgb);
+    if (!m) { m = new MeshLambertMaterial({ color: new Color(ghostRgb(rgb, desaturateOf(pref.s))), flatShading: true, side: DoubleSide, transparent: true, opacity: opacityOf(pref.s), depthWrite: false, clippingPlanes: [cutPlane] }); ghostMats.set(rgb, m); }
+    return m;
+  };
   const meshes: Mesh[] = [];
+  const parts: Array<{ mesh: Mesh; rgb: number; k: number; hl: boolean; ghost: boolean }> = [];
+  const kinds = hasKinds(model);
+  const pref: SeePref = parseSee(o.see?.load() ?? null);
+  if (!kinds && pref.target !== 'all') pref.target = 'all';
   const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
   let triangles = 0;
   for (const c of model.clusters) {
@@ -149,6 +173,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
       m.matrixAutoUpdate = false;
       scene.add(m);
       meshes.push(m);
+      parts.push({ mesh: m, rgb: b.rgb, k: b.k ?? 0, hl: b.hl, ghost: false });
       triangles += b.indices.length / 3;
     }
     for (let k = 0; k < 3; k++) { box.min[k] = Math.min(box.min[k]!, c.box[k]!); box.max[k] = Math.max(box.max[k]!, c.box[k + 3]!); }
@@ -211,8 +236,30 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   btn('xf3d-cutm', 'Cut -', 'Lower the cut by half a metre', () => moveCut(-CUT_STEP));
   btn('xf3d-cutp', 'Cut +', 'Raise the cut by half a metre', () => moveCut(CUT_STEP));
   btn('xf3d-home', 'Reset', 'Reset the view: all issues', () => home());
+  const seeBtn = btn('xf3d-see', 'See through', 'See through the outside of the building', () => setSee({ on: !pref.on }), pref.on);
+  seeBtn.setAttribute('aria-controls', 'xf3d-seerow');
   const chips: Array<{ name: string; b: HTMLButtonElement }> = [];
   if (levels.length > 1) for (const l of levels) chips.push({ name: l.name, b: btn(`xf3d-lv-${chips.length}`, l.name || 'No level', `Show level ${l.name || 'without a name'}`, () => showLevel(l.name), false) });
+  // the one compact row: what to see through, and one slider that lowers the opacity and the colour together
+  const seeRow = document.createElement('div');
+  seeRow.className = 'xf3d-see';
+  seeRow.id = 'xf3d-seerow';
+  seeRow.setAttribute('role', 'group');
+  seeRow.setAttribute('aria-label', 'See through');
+  const seeSel = document.createElement('select');
+  seeSel.id = 'xf3d-see-target';
+  seeSel.setAttribute('aria-label', 'What to see through');
+  for (const [v, text] of SEE_TARGETS) { if (!kinds && v !== 'all') continue; const op = document.createElement('option'); op.value = v; op.textContent = text; seeSel.append(op); }
+  const seeLab = document.createElement('label');
+  seeLab.append('Fade');
+  const seeRange = document.createElement('input');
+  seeRange.type = 'range'; seeRange.id = 'xf3d-see-amount'; seeRange.min = '0'; seeRange.max = '1'; seeRange.step = '0.01';
+  seeRange.setAttribute('aria-label', 'How much the outside fades: opacity and colour together');
+  seeLab.append(seeRange);
+  seeRow.append(seeSel, seeLab);
+  bar.append(seeRow);
+  seeSel.addEventListener('change', () => setSee({ target: seeSel.value as SeeTarget }));
+  seeRange.addEventListener('input', () => setSee({ s: Number(seeRange.value) }));
   host.append(canvas, layer, capLayer, bar);
 
   // ---- state
@@ -375,6 +422,27 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     if (on) goTo([t.x, t.y - d * 0.001, t.z + d], [t.x, t.y, t.z]);
     else goTo(cameraFor([t.x, t.y, t.z], d, HOME_TILT, 150), [t.x, t.y, t.z]);
   }
+  function setSee(p: Partial<SeePref>): void {
+    Object.assign(pref, p);
+    applySee();
+    o.see?.save(JSON.stringify(pref));
+    request();
+  }
+  function applySee(): void {
+    seeBtn.setAttribute('aria-pressed', String(pref.on));
+    seeRow.hidden = !pref.on;
+    if (seeSel.value !== pref.target) seeSel.value = pref.target;
+    if (document.activeElement !== seeRange) seeRange.value = String(pref.s);
+    seeRange.setAttribute('aria-valuetext', `${Math.round(opacityOf(pref.s) * 100)} percent solid`);
+    for (const [rgb, m] of ghostMats) { m.color.set(ghostRgb(rgb, desaturateOf(pref.s))); m.opacity = opacityOf(pref.s); }
+    for (const p of parts) {
+      const g = pref.on && isGhosted(pref.target, p.k, p.hl);
+      if (g === p.ghost) continue;
+      p.ghost = g;
+      p.mesh.material = g ? ghostOf(p.rgb) : matOf(p.rgb);
+      p.mesh.renderOrder = g ? 1 : 0;
+    }
+  }
   function moveCut(d: number): void {
     const lo = box.min[2]! - 0.5, hi = box.max[2]! + 20;
     cutOff = Math.min(hi - cutBase, Math.max(lo - cutBase, cutOff + d));
@@ -398,7 +466,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
       last = { t: 0, x: 0, y: 0 };
       const r = canvas.getBoundingClientRect();
       ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-      const hit = ray.intersectObjects(meshes, false).find((h) => h.point.z <= cutNow());
+      const hit = ray.intersectObjects(parts.filter((p) => !p.ghost).map((p) => p.mesh), false).find((h) => h.point.z <= cutNow());
       if (hit) {
         const d = Math.max(4, Math.min(camera.position.distanceTo(hit.point) * 0.5, 14));
         const dir = camera.position.clone().sub(hit.point).normalize();
@@ -424,6 +492,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     goTo(cameraFor(t, d0, ISSUE_TILT, sideOf(xo.info(p0.n))), t, true);
   } else { const h = homePose(); goTo(h.pos, h.target, true); }
   markLevel();
+  applySee();
   draw();
   host.dataset['xf3d'] = 'ready';
 
@@ -437,6 +506,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
       canvas.removeEventListener('webglcontextlost', onLost);
       for (const m of meshes) m.geometry.dispose();
       for (const m of mats.values()) m.dispose();
+      for (const m of ghostMats.values()) m.dispose();
       ring.geometry.dispose(); ringMat.dispose();
       try { renderer.dispose(); if (host.dataset['xf3d'] !== 'lost') renderer.forceContextLoss(); } catch { /* the context is gone already */ }
       canvas.remove(); layer.remove(); capLayer.remove(); bar.remove(); style.remove();
@@ -447,6 +517,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     state: () => ({
       frames, cam: camera.position.toArray() as [number, number, number], target: controls.target.toArray() as [number, number, number], cut: cutNow(), selected, flying, triangles,
       levels: levels.map((l) => l.name), top,
+      see: { on: pref.on, target: pref.target, s: pref.s, ghosted: parts.filter((p) => p.ghost).length, opacity: opacityOf(pref.s), desaturate: desaturateOf(pref.s) },
     }),
   };
 }

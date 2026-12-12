@@ -173,6 +173,7 @@ body.xf-phone #xf-pip:focus-visible{outline:3px solid var(--ac);outline-offset:2
 #xf-pip:not(.xf-pip-plan) #xf-pip-plan,#xf-pip.xf-pip-plan :is(#xf-pip-img,#xf-pip-mark){display:none}
 #xf-pip-img:not([src]){visibility:hidden}
 body.xf-phone:has(.xo-3d.xf3d-on) #xf-pip{bottom:68px}
+body.xf-phone:has(.xf3d-see:not([hidden])) #xf-pip{bottom:124px}
 #xf-loc[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:var(--oa)}
 /* the north arrow: 32 px, only the N; not a button on a phone (compass mode is in the tools) */
 body.xf .xg-nr{width:32px;height:32px;right:8px;top:8px}

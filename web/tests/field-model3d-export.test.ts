@@ -6,7 +6,7 @@ import type { FieldIssue } from '../src/issues/fieldExport';
 import { choiceOfParams } from '../src/issues/fieldExportOpImpl';
 import { FIELD_EXPORT_OPS } from '../src/issues/fieldExportOps';
 import { checkParams } from '../src/ops/schema';
-import { model3dBytes, model3dTriangles, PAGE_BUDGET_3D, MODEL3D_PAGE_BYTES } from '../src/issues/overheadShots';
+import { model3dBytes, model3dTriangles, MODEL3D_PAGE_BYTES } from '../src/issues/overheadShots';
 import { contentSecurityPolicy } from '../src/issues/overheadGps';
 import { buildOverhead, plainIssueSet } from '../src/issues/overheadModel';
 import type { OverheadSource } from '../src/issues/overheadModel';
@@ -91,7 +91,7 @@ describe('the operator parameters', () => {
 describe('the estimate', () => {
   // the process plant of the review: 185,000 triangles, 20 issues
   const plant = { elements: 5200, triangles: 185_000, area: 7000, storeys: 1 };
-  it('adds the viewer code and the model, and the page stays inside 2.5 MB', () => {
+  it('adds the viewer code and the model', () => {
     const c = defaultChoice();
     const off3 = estimate(buildPlan(c, many(3), { located: true }), { ...plant, photos: 0 });
     const off = estimate(buildPlan(c, many(20), { located: true }), { ...plant, photos: 0 });
@@ -99,13 +99,11 @@ describe('the estimate', () => {
     const on3 = estimate(buildPlan(c, many(3), { located: true }), { ...plant, photos: 0 });
     const on = estimate(buildPlan(c, many(20), { located: true }), { ...plant, photos: 0 });
     expect(on3.html - off3.html).toBeGreaterThan(MODEL3D_PAGE_BYTES);
-    // the pictures step down to keep the page inside 2.5 MB
-    expect(on.html).toBeLessThanOrEqual(PAGE_BUDGET_3D + 1);
-    expect(on.html).toBeLessThan(off.html);
+    expect(on.html).toBeGreaterThan(off.html);
   });
-  it('is the viewer code alone for a model without triangles, and never more than 1 MB of model', () => {
+  it('is the viewer code alone for a model without triangles, and the triangles of the model are capped at 150,000 (a phone frame rate)', () => {
     expect(model3dBytes({}, 20, 5)).toBe(MODEL3D_PAGE_BYTES + 2000);
-    expect(model3dBytes({ triangles: 5e6, area: 100, storeys: 1 }, 60, 10)).toBeLessThanOrEqual(MODEL3D_PAGE_BYTES + 1024 * 1024);
+    expect(model3dBytes({ triangles: 5e6, area: 100, storeys: 1 }, 60, 10)).toBeLessThanOrEqual(MODEL3D_PAGE_BYTES + 150_000 * 7 + 2000);
     expect(model3dTriangles({ triangles: 5e6, area: 100 }, 60, 10)).toBe(150_000);
     expect(model3dTriangles(plant, 20, 10)).toBeGreaterThan(model3dTriangles(plant, 20, 3));
   });

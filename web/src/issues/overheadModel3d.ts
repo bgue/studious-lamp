@@ -7,11 +7,13 @@
 // clipping plane. Left out too: openings, spaces, other things that are no building part, and elements with a box diagonal under the cull size.
 // The union over all issues, each element once. Elements of many triangles that are not anchored are decimated.
 //
-// Budget: 150,000 triangles and 1.0 MB of text in the file (hard cap 300,000 triangles and 2 MB). A ladder (like `SHOT_LADDER` of the pictures)
-// raises the decimation error, raises the cull size and last lowers R; the dialog and the log say what was done.
+// Limit: 150,000 triangles (hard cap 300,000), because that is what a phone draws at a good frame rate; the size of the file is not limited. A ladder
+// raises the decimation error, raises the cull size and last lowers R until the triangles fit; the dialog and the log say what was done.
 
-import { ClusterBuilder, packedText, triangleCount, vertexCount } from '../field/modelPack';
-import type { Box6, Xm1, XmPin } from '../field/modelPack';
+import { ClusterBuilder, KIND_OTHER, KIND_ROOF, KIND_WALL, packedText, triangleCount, vertexCount } from '../field/modelPack';
+import type { Box6, Xm1, XmKind, XmPin } from '../field/modelPack';
+import { exteriorOf } from '../model/exterior';
+import type { ExteriorElement } from '../model/exterior';
 import { cleanMesh } from '../cleanup/simplify/mesh';
 import { decimateMesh } from '../cleanup/simplify/decimate';
 import { sourceMesh } from '../cleanup/simplify/types';
@@ -24,11 +26,9 @@ export { MODEL3D_RADII, MODEL3D_RADIUS_DEFAULT } from './fieldExport';
 export const MODEL3D_MIN_RADIUS = 1;
 export const MODEL3D_MAX_RADIUS = 30;
 
-/** The budget of the model in the file: triangles and bytes of text (base64 of the gzipped pack). */
-export interface Model3dBudget { triangles: number; bytes: number; hardTriangles: number; hardBytes: number }
-export const MODEL3D_BUDGET: Model3dBudget = { triangles: 150_000, bytes: 1024 * 1024, hardTriangles: 300_000, hardBytes: 2 * 1024 * 1024 };
-
-export { PAGE_BUDGET_3D } from './overheadShots';
+/** What the page draws: triangles, for the frame rate of a phone (not a limit on the size of the file). */
+export interface Model3dBudget { triangles: number; hardTriangles: number }
+export const MODEL3D_BUDGET: Model3dBudget = { triangles: 150_000, hardTriangles: 300_000 };
 
 /** The longest side of a cluster of pins, metres: an int16 step is then under 2 mm. */
 export const CLUSTER_SPAN = 100;
@@ -73,9 +73,9 @@ export interface LadderResult<T extends Measured> {
   value: T;
   /** Every step that was tried, in order. */
   tried: Array<Tried>;
-  /** Within the budget. */
+  /** Within the triangle limit. */
   fits: boolean;
-  /** Within the hard cap (a model over it is not written). */
+  /** Within the hard cap of triangles (a model over it is not written). */
   withinCap: boolean;
 }
 
@@ -88,10 +88,10 @@ export async function walkLadder<T extends Measured>(radius: number, make: (s: M
     const value = await make(step);
     tried.push({ step, triangles: value.triangles, bytes: value.bytes });
     best = { step, value };
-    if (value.triangles <= budget.triangles && value.bytes <= budget.bytes) return { ...best, tried, fits: true, withinCap: true };
+    if (value.triangles <= budget.triangles) return { ...best, tried, fits: true, withinCap: true };
   }
   const v = best!.value;
-  return { ...best!, tried, fits: false, withinCap: v.triangles <= budget.hardTriangles && v.bytes <= budget.hardBytes };
+  return { ...best!, tried, fits: false, withinCap: v.triangles <= budget.hardTriangles };
 }
 
 // ---------------------------------------------------------------- what is near
@@ -116,6 +116,24 @@ export interface Model3dElement {
   bounds: Box6 | readonly number[];
   /** RGBA 0..1. */
   color: readonly number[];
+  /** What the exterior analysis (src/model/exterior.ts) reads besides the class and the box: the storey and the properties (`IsExternal`). */
+  storey?: number | null;
+  props?: Readonly<Record<string, string | number | boolean>>;
+}
+
+/**
+ * The kind of each element for the page's See through (the exterior analysis of the whole model, not of the part near the pins): exterior walls and
+ * the windows and doors in them are `KIND_WALL`; roofs, exterior slabs and coverings `KIND_ROOF`; everything else is left out of the map (other).
+ */
+export function kindsOf(elements: readonly Model3dElement[], hosts?: ReadonlyArray<readonly [number, number]>): Map<number, XmKind> {
+  const out = new Map<number, XmKind>();
+  try {
+    const a = exteriorOf({ elements: elements as unknown as readonly ExteriorElement[], ...(hosts ? { relations: { hosts } } : {}) });
+    for (const id of a.outerWalls) out.set(id, KIND_WALL);
+    for (const id of a.outerOpenings) out.set(id, KIND_WALL);
+    for (const list of [a.roofs, a.outerSlabs, a.outerCoverings]) for (const id of list) out.set(id, KIND_ROOF);
+  } catch { /* no analysis: nothing is exterior, the page has no See through */ }
+  return out;
 }
 
 /** The band of an issue: from `lo` (under its level's floor) to its cut. */
@@ -221,6 +239,8 @@ export interface Model3dInput {
   /** The origin shift of the model (viewer to IFC frame). */
   shift: readonly number[];
   pins: readonly Model3dPin[];
+  /** [filler, host] pairs of the model (`SceneModel.relations.hosts`): a window or door and its wall. */
+  hosts?: ReadonlyArray<readonly [number, number]>;
   simplify?: Simplify;
 }
 
@@ -254,6 +274,7 @@ export async function buildModel3d(inp: Model3dInput, step: Model3dStep, cache: 
   const { pins, shift } = inp;
   const simplify = inp.simplify ?? (await loadSimplifier());
   const byId = new Map(inp.elements.map((e) => [e.id, e] as const));
+  const kinds = kindsOf(inp.elements, inp.hosts);
   const chosen = selectNear(inp.elements, pins, shift, step, (id) => (inp.geometry.ranges[id]?.count ?? 0) >= 3);
   const ox = Math.round(pins.reduce((a, p) => a + p.x, 0) / Math.max(1, pins.length));
   const oy = Math.round(pins.reduce((a, p) => a + p.y, 0) / Math.max(1, pins.length));
@@ -297,7 +318,7 @@ export async function buildModel3d(inp: Model3dInput, step: Model3dStep, cache: 
     for (const p of list) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k]!, p.box[k]!); box[k + 3] = Math.max(box[k + 3]!, p.box[k + 3]!); }
     maxStep = Math.max(maxStep, ...[0, 1, 2].map((k) => (box[k + 3]! - box[k]!) / 65535));
     const cb = new ClusterBuilder(box);
-    for (const p of list) cb.add(p.c.anchored ? HIGHLIGHT_RGB : rgbOf(byId.get(p.c.id)!.color), p.c.anchored, p.pos, p.idx);
+    for (const p of list) cb.add(p.c.anchored ? HIGHLIGHT_RGB : rgbOf(byId.get(p.c.id)!.color), p.c.anchored, p.pos, p.idx, p.c.anchored ? KIND_OTHER : kinds.get(p.c.id) ?? KIND_OTHER);
     clusters.push(cb.finish());
   }
   const xpins: XmPin[] = pins.map((p) => ({ n: p.n, x: p.x - ox, y: p.y - oy, z: p.z - oz, cut: bandOf(p).cut - oz }));
@@ -327,13 +348,13 @@ export async function makeModel3d(inp: Model3dInput, radius: number, signal?: Ab
   const kb = (b: number): string => `${Math.round(b / 1024)} KB`;
   const first = r.tried[0]!.step;
   if (!r.withinCap) {
-    notes.push(`The interactive 3D model is left out: ${r.value.triangles.toLocaleString('en')} triangles and ${kb(r.value.bytes)} are over the limit even at ${r.step.radius} m. Try fewer issues.`);
+    notes.push(`The interactive 3D model is left out: ${r.value.triangles.toLocaleString('en')} triangles are over the limit of triangles even at ${r.step.radius} m. Try fewer issues.`);
     return { model: null, notes, tried: r.tried };
   }
   if (r.tried.length > 1) {
     const s = r.step;
     const parts = [s.radius < first.radius ? `radius ${first.radius} m lowered to ${s.radius} m` : '', `error up to ${Math.round(s.error * 100)} cm`, `parts under ${Math.round(s.cull * 100)} cm left out`].filter(Boolean);
-    notes.push(`The interactive 3D model was too big (${r.tried[0]!.triangles.toLocaleString('en')} triangles, ${kb(r.tried[0]!.bytes)}), so it was made smaller in ${r.tried.length - 1} step${r.tried.length === 2 ? '' : 's'}: ${parts.join(', ')}.${r.fits ? '' : ' It is still over the budget but under the limit.'}`);
+    notes.push(`The interactive 3D model had too many triangles (${r.tried[0]!.triangles.toLocaleString('en')}) for a phone, so it was made smaller in ${r.tried.length - 1} step${r.tried.length === 2 ? '' : 's'}: ${parts.join(', ')}.${r.fits ? '' : ' It is still over the usual limit but under the hard one.'}`);
   }
   return { model: r.value, notes, tried: r.tried };
 }

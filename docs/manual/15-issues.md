@@ -325,19 +325,22 @@ the 3D view draws a points layer and does not group.
 the plan, from a three-quarter view framed on the region or from your current view, in the Look you chose (by default the display mode you have), with the pins numbered and
 coloured as on the plan; hovering or selecting a pin on the plan or a row of the table lights the same number in the picture. On a phone the two
 stack. **Also a 3D shot per issue** (off) adds a picture for each issue; selecting a pin shows its shot, **Back to the area** returns, and
-**Previous** and **Next** step through the table. The shot of an issue is a close-up, not the overview again: it is centred on the issue's element and shows about 5 m of its surroundings, in a three-quarter view from the side the element faces (the room side of a wall, door or window), with the element highlighted, the red ring at its pin and the neighbouring pins that are in view. In the Cutaway look the shot is cut 1.2 m above the floor of the issue's level, so the walls in front do not hide it. The same close-ups go into the PDF field sheet and the files of `--render`. An issue that has its own saved viewpoint keeps that view. The dialog shows the size it expects (about 1.5 MB for the area picture, under about 4 MB with
-a shot per issue; the quality and size are lowered to fit). Pictures show the model and the pin numbers only, never property values or names.
+**Previous** and **Next** step through the table. The shot of an issue is a close-up, not the overview again: it is centred on the issue's element and shows about 5 m of its surroundings, in a three-quarter view from the side the element faces (the room side of a wall, door or window), with the element highlighted, the red ring at its pin and the neighbouring pins that are in view. In the Cutaway look the shot is cut 1.2 m above the floor of the issue's level, so the walls in front do not hide it. The same close-ups go into the PDF field sheet and the files of `--render`. An issue that has its own saved viewpoint keeps that view. The dialog shows the size it expects (for information: a file has no size limit, and the pictures are always drawn at 1280 x 800 for the area and 960 x 600 for a shot). Pictures show the model and the pin numbers only, never property values or names.
 Only the viewer can make them: `xray run` has no renderer and writes the page without pictures.
 
 **Look.** The **Look** choice in the bar says how the plan and the 3D pictures are drawn, in the words of the display modes: **Current** (the
 mode the viewer is in now, the default), **Solid** (the plan as above), **Ghost** (pale translucent fills with thin outlines; the elements the
 issues are anchored to stay solid), **X-ray** (dark ground, outlines only that build up where elements overlap, anchored elements brighter),
-**Glow** (dark ground, everything dim, the anchored elements and the pins glow) and **Cutaway** (only what starts below a cut height, the highest
-issue plus 1.5 m, so roofs and upper decks do not hide the grade). The plan in the dialog changes at once; the SVG, the HTML and the GPS page
+**Glow** (dark ground, everything dim, the anchored elements and the pins glow), **Cutaway** (only what starts below a cut, so roofs and upper
+decks do not hide the rooms: the plan is cut 1.5 m above the floor of each issue's level, one plan per level when the issues are on several, and
+each 3D close-up 1.2 m above the floor of its own issue's level; with no level, above the pin) and **See-through** (the outside of the building faded
+and grey, the inside and the elements of the issues solid and highlighted: the outer walls and their windows and doors, and, when the studio's
+See-through target is the whole shell, the roof and the exterior slabs; the opacity and colour loss are the studio's See-through settings, and with none
+set the shell at 0.2 and 0.8; the dialog calls it **See-through: outer walls faded**). The plan in the dialog changes at once; the SVG, the HTML and the GPS page
 use the same style, with light pins, labels, legend, scale bar and north arrow on the dark looks, and the title block names the look. For the
 3D pictures the viewer switches to that mode while it draws (the issues' elements are in focus, so Glow lights them and Ghost keeps them solid)
 and then puts back your mode, settings, selection and camera. On the command line: `--param look=glow` (current, solid, ghost, xray, glow,
-cutaway; `radiograph` is x-ray) and, for the cutaway, `--param cut=4.5` (metres, IFC z). There the plan is drawn; the 3D pictures need `--render` (below).
+cutaway, seethrough; `radiograph` is x-ray) and, for the cutaway, `--param cut=4.5` (metres, IFC z). There the plan is drawn; the 3D pictures need `--render` (below).
 
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF (or of a CSV or JSON list given as `--issues list.json`, imported on
@@ -438,7 +441,7 @@ and `issues.selection` do the same.
 2. **Which issues:** the selected issues (the start when there are some; with none the choice is off and says to select issues in the list first),
    the filtered list, all open issues, all issues, or **Near an issue** (same level, within N m of issue #). Every choice shows its count. A line under it
    says how many issues, what will be written, **about how big and how long** ("3 issues - one HTML page, about 180 KB, about 1 s"; the estimate is from
-   the model's size and is within about 30% of the real file), and previews the first six. Above 5 MB it warns that the file is large for e-mail. A
+   the model's size and is a guide, not a limit), and previews the first six. A
    number that no issue has says so ("There is no issue #999 (the list has #1 to #20)"). When chosen issues have no pin ("#4, #9 have no pin and are
    left out of the page"), **Select them** picks just those. An issue without a level cannot be "same level": then every level counts.
 3. **What it shows:** **3D pictures** (the viewer draws them from the loaded model while it exports, with its own renderer, and puts your view back
@@ -493,7 +496,10 @@ view: only one 3D canvas ever exists, and it pauses while the plan is on the sta
 
 **Rotate 3D.** On the 3D picture the pill **Rotate 3D** (bottom right) starts the interactive model when the file carries one. The camera frames the selected issue with its
 room: far enough that about 5 m around it fit the pane (never closer than 8 m), so walls and openings stay in view, with a red ring at the issue. One row of buttons at the bottom
-holds **Top** (from above), **Cut -** and **Cut +** (lower or raise the cut by half a metre) and **Reset** (all issues again), and one chip per level when there are several. To go back to
+holds **Top** (from above), **Cut -** and **Cut +** (lower or raise the cut by half a metre), **Reset** (all issues again) and **See through**, and one chip per level when there are several. **See through**
+opens one compact row above them: what to see through (**Outer walls**, **Shell**, or **Everything but the issue**) and one **Fade** slider that lowers the opacity and takes
+the colour out together; the elements of the issues are never faded, the pins stay on top, and the faded parts are drawn after the solid ones. It is off when the page opens, and
+the page remembers what you left it at. The row fits a 390 px phone; the pins' inset lifts above it. To go back to
 the plan tap the inset; the camera is kept. A caption that is only the pin's number is not drawn, because the pin shows it; captions with other text are.
 
 **The ⋯ menu** (a sheet on a portrait phone, a popover elsewhere) holds the rest: **Update this walk** (a switch), **Where am I** (Locate: show me, follow me, heading up;
@@ -550,21 +556,20 @@ On the page, **High contrast (sun)** in the **⋯** menu (the floating Sun butto
 piece of text then has a contrast of at least 7 to 1, the pins are black with a white ring and number, and captions sit on a white label. Each PDF sheet ends
 with an **On site** box to fill in by hand: tick boxes Done, Not done, Cannot reach and Question, three note lines, date and initials.
 
-**Pictures and plan that show the issue.** With the Cutaway look each issue's 3D picture is cut 1.5 m above the floor of its own level (never under the pin;
+**Pictures and plan that show the issue.** With the Cutaway look each issue's 3D picture is cut 1.2 m above the floor of its own level (never under the pin;
 a pin with no level is cut 1.5 m above itself), framed on the element or the pin with at least 7 m round it, and has a red ring at the pin. One issue on the
 roof and one on the ground floor therefore each see their own level, and a high issue no longer switches the cut off for the others. The **plan** is cut at the
 level too: the floor slab pale and the walls dark, with the elements of the issues outlined in red. When the issues are on two or more levels the page holds a
-plan for each and shows the one of the selected issue (the lowest when nothing is selected). With 20 issues or fewer the pictures are 960 x 600 pixels, above
-that 640 x 400. Each picture is stored in a block of its own in the file and is put in the page only when it is shown, so a page of 20 pictures opens with one
-decoded. The size and time in the dialog are within 30% of the real file (measured: 17 pictures of a house 339 KB, 20 pictures of the plant 1.8 MB).
+plan for each and shows the one of the selected issue (the lowest when nothing is selected). The pictures are 960 x 600 pixels (the overview 1280 x 800), whatever the number of issues. Each picture is stored in a block of its own in the file and is put in the page only when it is shown, so a page of 20 pictures opens with one
+decoded. The size and time in the dialog are a guide (measured: 17 pictures of a house 339 KB, 20 pictures of the plant 1.8 MB); nothing is lowered or cut to make a file smaller.
 
-On the PDF the sheet header and the cover table carry the **Level** (the cover is sorted by level, then by the order of the list); the picture of an issue with
+With the See-through look the PDF's close-ups and site plans are drawn in it too (the operator parameter `look` of `issues.report`). On the PDF the sheet header and the cover table carry the **Level** (the cover is sorted by level, then by the order of the list); the picture of an issue with
 no stored snapshot is the same close-up with the ring, and the site plan is drawn in the page's look, cut at the issue's level, beside it at half the width of the
 sheet. Marking an issue by shape (a tick for done, a cross for cannot do) comes with the field marks and is not in this version.
 
-**Interactive 3D on the page (optional).** Under **More options**, **Interactive 3D (adds about 0.3 MB)** puts a small 3D model into the page. It is off by default, and with it off the file is byte for byte what it was before. The model holds the parts round each issue: the parts the issue is pinned to at full detail, and everything within **Radius round each issue** (3, 5 or 10 m, default 5) on that issue's level, from 0.5 m under the floor up to 1.5 m above the pin. The model is packed into the file in a format of its own (about 2 bytes a triangle for the plant sample), so the page still works offline and still asks the network for nothing. The size grows with the number of issues. The ladder keeps it within 150,000 triangles and 1 MB for 20 issues, and never above 300,000 triangles and 2 MB. When the parts do not fit, the export first simplifies, then drops small parts, then shrinks the radius, and the report says which step it took. The option needs a located model and the GPS box on, and it turns the 3D pictures on, because they are the poster the model opens from.
+**Interactive 3D on the page (optional).** Under **More options**, **Interactive 3D (adds about 0.3 MB)** puts a small 3D model into the page. It is off by default, and with it off the file is byte for byte what it was before. The model holds the parts round each issue: the parts the issue is pinned to at full detail, and everything within **Radius round each issue** (3, 5 or 10 m, default 5) on that issue's level, from 0.5 m under the floor up to 1.5 m above the pin. The model is packed into the file in a format of its own (about 2 bytes a triangle for the plant sample; each batch of parts says if it is outside), so the page still works offline and still asks the network for nothing. The size grows with the number of issues, and the file has no size limit. The model is kept to 150,000 triangles, and never above 300,000, because that is what a phone draws smoothly. When the parts do not fit, the export first simplifies, then drops small parts, then shrinks the radius, and the report says which step it took. The option needs a located model and the GPS box on, and it turns the 3D pictures on, because they are the poster the model opens from.
 
-On the page, the 3D picture has an **Open 3D** button. Nothing of the viewer runs before it is tapped, so the page opens as fast as before. Drag to turn, two fingers to pan and zoom, tap a pin to select that issue (the plan, the list and the Next bar follow, and the camera flies there; with reduced motion it jumps). **Cut -** and **Cut +** move the cut by 0.5 m, the level chips set it to a level, **Top** looks down, **Home** goes back to the whole area and **Picture** returns to the picture. The view draws only when something changes. If the phone has no WebGL, the button says **3D is not available on this phone** and the picture stays. If the phone drops the 3D context, the picture comes back with **Tap to try again**. The operator parameters are `model3d` (`none` or `near`) and `model3dRadius` on `issues.overhead`, `issues.overheadBatch` and `issues.exportField`.
+On the page, the 3D picture has a **Rotate 3D** button. Nothing of the viewer runs before it is tapped, so the page opens as fast as before. Drag to turn, two fingers to pan and zoom, tap a pin to select that issue (the plan, the list and the Next bar follow, and the camera flies there; with reduced motion it jumps). **Cut -** and **Cut +** move the cut by 0.5 m, the level chips set it to a level, **Top** looks down, **Reset** goes back to the whole area, **See through** fades the outside of the building (each part of the model is tagged as outside wall, outside roof or slab, or other when the file is made, so a file from before has only **Everything but the issue**), and the inset (or the picture under it) is the way back to the picture. The view draws only when something changes. If the phone has no WebGL, the button says **3D is not available on this phone** and the picture stays. If the phone drops the 3D context, the picture comes back with **Tap to try again**. The operator parameters are `model3d` (`none` or `near`) and `model3dRadius` on `issues.overhead`, `issues.overheadBatch` and `issues.exportField`.
 
 ## 15.5 Older files
 

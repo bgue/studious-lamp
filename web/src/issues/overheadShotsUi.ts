@@ -12,7 +12,7 @@ import type { PerspectiveCamera } from 'three';
 import type { OverheadData } from './overheadModel';
 import { inkFor } from './overheadSvg';
 import type { ShotImage, ShotsData } from './overheadShotsPage';
-import { AREA_BUDGET, AREA_LADDER, LARGE_SHOTS_MAX, SHOT_LADDER, SHOTS_BUDGET, ShotBudget, base64Size } from './overheadShots';
+import { AREA_SETTINGS, SHOT_SETTINGS } from './overheadShots';
 import type { ShotSettings } from './overheadShots';
 import { frameCamera } from '../bcf/plan';
 import { planToViewer } from './splitMath';
@@ -72,8 +72,6 @@ export interface ShotOptions {
   pictures?: ReadonlyArray<{ key: string; w: number; h: number }>;
   /** Per-issue pictures: also as PNG at this size, pins burned in. The WebP of the page is made from the same render. */
   shotPng?: { w: number; h: number };
-  /** The most the whole file may weigh (default `SHOTS_BUDGET`; a page that carries the 3D model has less room). */
-  budget?: number;
 }
 
 export interface ShotReport {
@@ -81,10 +79,8 @@ export interface ShotReport {
   shotBytes: number;
   shots: number;
   total: number;
-  reduced: boolean;
   settings: ShotSettings | null;
   areaSettings: ShotSettings | null;
-  fits: boolean;
   /** The camera the area picture was drawn with (viewer frame), for checks. */
   areaCam?: { position: Vec3; target: Vec3; fov: number; aspect: number };
   /** `ShotOptions.pictures`: PNG data URLs with the pins burned in, by key. */
@@ -289,14 +285,14 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
     }
     return out;
   };
-  const report: ShotReport = { areaBytes: 0, shotBytes: 0, shots: 0, total: 0, reduced: false, settings: null, areaSettings: null, fits: true };
+  const report: ShotReport = { areaBytes: 0, shotBytes: 0, shots: 0, total: 0, settings: null, areaSettings: null };
   const shots: ShotsData = {};
 
   stopped();
   if (o.area) {
     progress('3D picture of the area...');
     session?.focus(d.pins.map((p) => p.guid));
-    const top = AREA_LADDER[0]!;
+    const top = AREA_SETTINGS;
     let cam: ShotCam;
     if (o.areaCamera === 'current') {
       const c = cam0;
@@ -312,17 +308,11 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
     const t = snapshot(env, cam, top.w, top.h, !!session);
     if (!t) throw new Error('The 3D view could not be drawn.');
     if (camUsed) report.areaCam = camUsed;
-    // a page with less room than the default (o.budget) gives the overview a quarter of what is left
-    const budget = o.budget ? Math.min(AREA_BUDGET, Math.max(200 * 1024, Math.round((o.budget - base) * 0.25))) : Math.max(250 * 1024, AREA_BUDGET - base);
-    let done: { src: string; bytes: number } | null = null;
-    for (const s of AREA_LADDER) {
-      done = await encode(scaled(t.canvas, s.w, s.h), s.mime, s.quality);
-      report.areaSettings = s;
-      if (base64Size(done.bytes) <= budget) break;
-    }
+    const done = await encode(scaled(t.canvas, top.w, top.h), top.mime, top.quality);
+    report.areaSettings = top;
     const sz = report.areaSettings!;
-    shots.area = { src: done!.src, w: sz.w, h: sz.h, pins: pinsOn(t) };
-    report.areaBytes = done!.src.length;
+    shots.area = { src: done.src, w: sz.w, h: sz.h, pins: pinsOn(t) };
+    report.areaBytes = done.src.length;
   }
 
   if (o.pictures?.length) {
@@ -342,7 +332,6 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
   if (o.perIssue) {
     const out: Record<number, ShotImage> = {};
     const list = d.pins.slice(0, Math.max(0, o.shotLimit ?? d.pins.length));
-    const bud = new ShotBudget(list.length, base + report.areaBytes, o.budget ?? SHOTS_BUDGET, list.length <= LARGE_SHOTS_MAX);
     if (o.shotPng) report.shotPngs = {};
     const colour = new Map(d.pins.map((p) => [p.n, p.colour] as const));
     let i = 0;
@@ -350,7 +339,7 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       stopped();
       i++;
       progress(`3D shot ${i} of ${list.length}...`);
-      const s = bud.settings;
+      const s = SHOT_SETTINGS;
       session?.focus([p.guid]);
       const v = env.issueView(p.guid);
       const pin = pinViewer.get(p.n)!;
@@ -373,7 +362,6 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       const near = (n: number): boolean => n === p.n || Math.hypot(pinViewer.get(n)![0] - pin[0], pinViewer.get(n)![1] - pin[1], pinViewer.get(n)![2] - pin[2]) <= 40;
       const sh = big ? Math.round((s.w * big.h) / big.w) : s.h;
       const e = await encode(scaled(t.canvas, s.w, sh), s.mime, s.quality);
-      bud.record(e.src.length);
       // only the pins that are in the picture (a close-up shows a few); the issue's own is always there
       const nearPins = pinsOn(t, near).filter(([n, fx, fy]) => n === p.n || (fx > -0.02 && fx < 1.02 && fy > -0.02 && fy < 1.02)).slice(0, 14);
       out[p.n] = { src: e.src, w: s.w, h: sh, pins: nearPins, own: p.n };
@@ -386,11 +374,8 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0));
     }
     shots.shots = out;
-    report.reduced = bud.reduced;
-    report.settings = bud.settings;
-    report.fits = bud.fits();
+    report.settings = SHOT_SETTINGS;
   }
   report.total = report.areaBytes + report.shotBytes;
-  void SHOT_LADDER;
   return { shots, report };
 }

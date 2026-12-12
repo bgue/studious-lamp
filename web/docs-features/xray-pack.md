@@ -1,6 +1,6 @@
 # xray-pack: a model plus a viewer in one HTML file
 
-`xray-pack` wraps your model in the X-ray viewer and writes **one self-contained `.html` file**: no server, no network, opens from `file://` or an email attachment. The model is converted at pack time, and you choose the starting parameters, selection, tools and camera. Typical sizes: 2.2 MB for the FZK house, 1.2 MB for the three-file Building set (the viewer itself is about 1.1 MB).
+`xray-pack` wraps your model in the X-ray viewer and writes **one self-contained `.html` file**: no server, no network, opens from `file://` or an email attachment. The model is converted at pack time, and you choose the starting parameters, selection, tools and camera. Typical sizes: 8.8 MB for the FZK house and 7.8 MB for the small Building model (the viewer itself is about 7.7 MB; the full `xray-viewer.html` with the samples, the IFC reader and the PDF libraries is about 10.4 MB, measured with `RELEASE=1 npm run bundle`).
 
 ```
 node tools/xray-pack.mjs <inputs...> -o <out.html> [options]

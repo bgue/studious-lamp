@@ -37,6 +37,8 @@ export interface ReportOptions {
   sitePlan?: boolean;
   /** An issue with no stored snapshot gets a picture of the model drawn for it (its viewpoint, else its element, else its pin). Default true. */
   modelViews?: boolean;
+  /** The look of the 3D pictures and the small plans: cutaway (default) or seethrough (the outside faded). */
+  look?: 'cutaway' | 'seethrough';
   /** The caption text of each issue by guid (issueCaption.ts), printed on its sheet. */
   captions?: ReadonlyMap<string, string>;
 }
@@ -244,7 +246,7 @@ export const SITE_PLAN_RADIUS = 14;
  * metres, drawn as the page draws it and rasterised in the browser. Returns the pictures by issue guid; nothing when the overhead view is
  * not installed or the browser cannot rasterise an SVG.
  */
-export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void): Promise<Map<string, ReportImage>> {
+export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void, look: 'cutaway' | 'seethrough' = 'cutaway'): Promise<Map<string, ReportImage>> {
   const out = new Map<string, ReportImage>();
   const field = c.app.services.get('field');
   const src = field?.overhead?.source();
@@ -258,7 +260,7 @@ export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[]
     const r = SITE_PLAN_RADIUS;
     try {
       // the page's look: the plan cut at the level of this issue, walls dark and slabs pale
-      const d0 = buildOverhead(src, { region: { kind: 'bbox', rect: [x - r, y - r, x + r, y + r] }, filter: false, grid: true, props: [], look: 'cutaway' }, plan);
+      const d0 = buildOverhead(src, { region: { kind: 'bbox', rect: [x - r, y - r, x + r, y + r] }, filter: false, grid: true, props: [], look }, plan);
       const own = d0.pins.find((p) => p.guid === t.guid)?.n;
       const lv = d0.levels?.find((l) => own !== undefined && l.pins.includes(own));
       const d = lv ? { ...d0, shapes: lv.shapes, cutZ: lv.cutZ } : d0;
@@ -284,7 +286,7 @@ export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[]
  * uses): the issue's viewpoint camera when it has one, else framed on the element it is anchored to, else on the pin. The on-screen view,
  * selection and look are put back. Nothing when the field issues are not installed or the browser cannot draw. By issue guid.
  */
-export async function modelViews(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Map<string, ReportImage>> {
+export async function modelViews(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal, look: 'cutaway' | 'seethrough' = 'cutaway'): Promise<Map<string, ReportImage>> {
   const out = new Map<string, ReportImage>();
   const field = c.app.services.get('field');
   const src = field?.overhead?.source();
@@ -293,7 +295,7 @@ export async function modelViews(c: IssuesController, topics: readonly BcfTopic[
   const [{ buildOverhead }, { prepareFootprints }, { renderJobOf, renderSettings }] = await Promise.all([import('./overheadModel'), import('./overheadFootprints'), import('./overheadRender')]);
   const keep = new Set(list.map((t) => t.guid));
   const view = { ...src, issues: (f: boolean) => { const s = src.issues(f); return { ...s, topics: s.topics.filter((t) => keep.has(t.guid)) }; } };
-  const d = buildOverhead(view, { region: { kind: 'model' }, filter: false, grid: false, props: [], look: 'cutaway' }, prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]));
+  const d = buildOverhead(view, { region: { kind: 'model' }, filter: false, grid: false, props: [], look }, prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]));
   const pinElements = new Map(list.map((t) => [t.guid, t.pin?.elementGuid ?? ''] as const).filter(([, e]) => !!e));
   // a close-up of 960 x 600 with the pin numbers and the ring at the issue's own pin burned in (a PNG; the sheet takes it as a JPEG)
   const job = { ...renderJobOf(d, { settings: renderSettings({ area: false, png: false, shots: true, shotLimit: Math.min(500, Math.max(1, d.pins.length)) }), html: false, base: 0, pinElements }), shotPng: { w: 960, h: 600 } };
@@ -338,7 +340,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   // an issue made in the field (a photo, a quick create, a pin) has no snapshot: draw the model for it
   if (o.modelViews !== false && c.app.loaded) {
     try {
-      const made = await modelViews(c, topics.filter((t) => !images.get(t.guid)?.snapshot), (d, n) => say(`Drawing 3D pictures ${d}/${n}...`, d, n), o.signal);
+      const made = await modelViews(c, topics.filter((t) => !images.get(t.guid)?.snapshot), (d, n) => say(`Drawing 3D pictures ${d}/${n}...`, d, n), o.signal, o.look);
       for (const [guid, im] of made) {
         const e = images.get(guid) ?? {};
         e.snapshot = im;
@@ -359,7 +361,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   }
   // the photos of the issues, flattened with their captions (read through the photos service when the plugin is there)
   if (o.sitePlan) {
-    const made = await sitePlans(c, topics, (d, n) => say(`Site plans ${d} / ${n}`, d, n));
+    const made = await sitePlans(c, topics, (d, n) => say(`Site plans ${d} / ${n}`, d, n), o.look);
     for (const [guid, im] of made) {
       const e = images.get(guid) ?? {};
       e.site = im;

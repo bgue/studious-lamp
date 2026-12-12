@@ -89,7 +89,7 @@ export const issuesSelection: OpImpl<Record<string, never>> = {
 
 // ---------------------------------------------------------------- issues.report
 
-export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; title?: string; fileName?: string; captions?: string[] };
+export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; look?: 'cutaway' | 'seethrough'; title?: string; fileName?: string; captions?: string[] };
 
 export const issuesReport: OpImpl<ReportParams> = {
   async execute(ctx, p): Promise<OpOutcome> {
@@ -110,7 +110,7 @@ export const issuesReport: OpImpl<ReportParams> = {
     const r = await makeIssueReport(ctl, {
       page: p.page ?? 'A4', planSection: p.planSection ?? false,
       ...(guids ? { guids } : {}), ...(p.summary !== undefined ? { summary: p.summary } : {}), ...(p.title ? { title: p.title } : {}), ...(p.fileName ? { fileName: p.fileName } : {}),
-      ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(captions ? { captions } : {}),
+      ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(p.look === 'seethrough' ? { look: 'seethrough' as const } : {}), ...(captions ? { captions } : {}),
       onProgress: (text, done, total) => ctx.progress(done, total, text), signal: ctx.signal,
     }).catch((e: unknown) => { if (ctx.signal.aborted) return null; throw e; });
     if (!r) return fail('cancelled', 'Stopped.');

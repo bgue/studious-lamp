@@ -100,7 +100,6 @@ try {
   console.log(`page without the model: ${sizeOff} bytes, with: ${sizeOn} bytes (adds ${sizeOn - sizeOff})`);
   check('the option reads "Interactive 3D (adds about N)"', /^Interactive 3D \(adds about [\d.,]+ (KB|MB)\)$/.test(files.label.trim()), files.label.trim());
   check('the dialog count line carries the size', /about [\d.,]+ (KB|MB)/.test(files.count), files.count);
-  check('the page with the model is under 2.5 MB', sizeOn <= 2_500_000, String(sizeOn));
   const html = readFileSync(files.with, 'utf8');
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? '';
   const cspOff = readFileSync(files.without, 'utf8').match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? '';
@@ -204,6 +203,20 @@ try {
     await page.waitForTimeout(150);
     const cutM = (await page.evaluate(() => window.XF3D.view.state())).cut;
     check('Cut + raises and Cut - lowers the cut by 0.5 m', Math.abs(cutP - cut0 - 0.5) < 1e-6 && Math.abs(cutM - cutP + 1) < 1e-6, `${cut0} -> ${cutP} -> ${cutM}`);
+    // See through: off by default, one compact row, one slider for opacity and colour together, remembered for the page
+    const see0 = (await page.evaluate(() => window.XF3D.view.state())).see;
+    check('See through is off by default and its row is hidden', see0.on === false && see0.ghosted === 0 && (await page.locator('#xf3d-seerow').isHidden()));
+    await page.click('#xf3d-see');
+    await page.waitForTimeout(200);
+    const see1 = (await page.evaluate(() => window.XF3D.view.state())).see;
+    check('See through opens one row (target and one slider) and fades some batches', see1.on && (await page.locator('#xf3d-seerow').isVisible()) && (await page.locator('#xf3d-seerow select, #xf3d-seerow input[type=range]').count()) === 2 && see1.ghosted > 0, JSON.stringify(see1));
+    await page.evaluate(() => { const r = document.querySelector('#xf3d-see-amount'); r.value = '0.3'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+    const see2 = (await page.evaluate(() => window.XF3D.view.state())).see;
+    check('the one slider lowers opacity and desaturates together', see2.opacity > see1.opacity && see2.desaturate < see1.desaturate && Math.abs(see2.opacity + see2.desaturate - 1) < 0.01, JSON.stringify(see2));
+    const kept = await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('xf-see:')); return k ? JSON.parse(localStorage.getItem(k)) : null; });
+    check('the choice is kept for the page', !!kept && kept.on === true && Math.abs(kept.s - 0.3) < 1e-6, JSON.stringify(kept));
+    await page.click('#xf3d-see');
+    check('See through off puts everything back', !(await page.evaluate(() => window.XF3D.view.state())).see.on && (await page.evaluate(() => window.XF3D.view.state())).see.ghosted === 0);
     const chips = await page.locator('[id^=xf3d-lv-]').count();
     if (chips > 0) {
       const lastChip = page.locator('[id^=xf3d-lv-]').last();
@@ -276,6 +289,10 @@ try {
     });
     check('phone: the fly-to keeps the room in view (camera at least 8 m away, the pin inside the pane and not under the toolbar)', fr.d >= 8 - 1e-6 && fr.inside && !fr.overlap, JSON.stringify(fr));
     check('phone: the toolbar is one row at the bottom (Top, Cut -, Cut +, Reset), with no Picture button', fr.barBottom && fr.home === 'Reset' && !fr.pic && fr.btns.slice(0, 4).join(',') === 'Top,Cut -,Cut +,Reset', JSON.stringify(fr.btns));
+    await page.click('#xf3d-see');
+    const fit = await page.evaluate(() => { const bar = document.querySelector('.xf3d-bar'); return { row: bar.scrollWidth <= bar.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth, rows: new Set([...bar.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top))).size }; });
+    check('phone (390 px): the five buttons and the See through row fit without a sideways scroll', fit.row && fit.page && fit.rows === 1, JSON.stringify(fit));
+    await page.click('#xf3d-see');
     check('phone: no caption is just the number of its pin', await page.evaluate(() => ![...document.querySelectorAll('.xg-cap')].some((c) => /^#\d+$/.test(c.textContent))));
     // pinch-free zoom check through the controls: a wheel on the canvas changes the camera, and one frame is drawn for it
     const d0 = await page.evaluate(() => window.XF3D.view.state().cam);
