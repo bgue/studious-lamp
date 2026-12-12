@@ -20,7 +20,9 @@
 #      absent; the no-place line; the external model's notice on the Models list (no record is linked
 #      to the external model, so the tab cannot show it);
 #   8  TUI (driver dev/demos/p2_mod2_tui.py tui);
-#   9  restricted model: driver dev/demos/p2_mod2_tui.py restricted, plus the web and open checks here:
+#   9  restricted model: driver dev/demos/p2_mod2_tui.py restricted (API and TUI show it to ipetrov;
+#      MCP reads at the lowest clearance for every actor, ADR-0016 section 3, so ipetrov and lhartmann
+#      both miss it there), plus the web and open checks here:
 #      the controller's tab lists the hit and its open answers a packet; the user's tab omits it and
 #      its open is the one refusal;
 #  10  agent (driver dev/demos/p2_mod2_demo.py agent).
@@ -128,6 +130,7 @@ start_server() { # start_server LABEL: the API of `tl serve` on TL_DEMO_URL, in 
 driver() { # driver N SCRIPT MODE: the driver's checks are shown; its RESULT line is kept in $RESULT
   local n="$1" script="$2" mode="$3" out
   out="$(uv run python "dev/demos/$script" "$mode" 2>"$workdir/driver-$n.err")" || {
+    printf '%s\n' "$out" | sed 's/^/  /' >&2
     grep -v 'UV_NATIVE_TLS' "$workdir/driver-$n.err" | sed 's/^/  /' >&2 || true
     fail "clause $n: $script $mode"
   }

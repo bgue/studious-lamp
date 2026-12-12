@@ -14,7 +14,9 @@ Modes (first argument):
 
 * ``tui``: clause 8, the record screen's Locations section as lhartmann and ipetrov (fake and xref
   locators), the external notice, and the no-place item (no section).
-* ``restricted``: clause 9, the restricted model MDL-0002 through the API, MCP and the TUI.
+* ``restricted``: clause 9, the restricted model MDL-0002 through the API, MCP and the TUI. The API
+  and the TUI show it to ipetrov; MCP reads at the lowest clearance for every actor (ADR-0016
+  section 3, tl_mcp/errors.py), so through MCP ipetrov and lhartmann both get the one refusal.
 """
 
 from __future__ import annotations
@@ -348,31 +350,30 @@ def restricted(world: World) -> None:
             check(body.model_dump() == none_body, f"{name}'s body differs from the no-place body")
             ok(f"API as {name}: no hit, body equal to the no-place item's")
 
-    # (b) MCP in process: the model is named to ipetrov only
-    listed = rows_of(mcp_read(world, ACTOR["ipetrov"], "list_models", project=PROJECT))
-    check(
-        any(MODEL_HIDDEN in str(row.get("title")) for row in listed),
-        "ipetrov's list lacks MDL-0002",
-    )
-    detail = mcp_read(world, ACTOR["ipetrov"], "get_model", project=PROJECT, model_id=model_id)
-    check(MODEL_HIDDEN in str(detail), "ipetrov's get_model does not name MDL-0002")
-    ok("MCP as ipetrov: list_models and get_model name MDL-0002")
-    listed_l = rows_of(mcp_read(world, ACTOR["lhartmann"], "list_models", project=PROJECT))
-    check(all("MDL-0002" not in str(row) for row in listed_l), "lhartmann's list names MDL-0002")
-    err_hidden = mcp_error(
-        world, ACTOR["lhartmann"], "get_model", project=PROJECT, model_id=model_id
-    )
-    err_missing = mcp_error(
-        world, ACTOR["lhartmann"], "get_model", project=PROJECT, model_id=MISSING_ID
-    )
-    check(
-        err_hidden.replace(model_id, "<id>") == err_missing.replace(MISSING_ID, "<id>"),
-        f"lhartmann's get_model texts differ: {err_hidden!r} and {err_missing!r}",
-    )
-    ok(
-        "MCP as lhartmann: list lacks MDL-0002; get_model answers as for a missing id: "
-        f"{err_hidden}"
-    )
+    # (b) MCP in process: ADR-0016 section 3 sets the viewer to the LOWEST clearance on every
+    # MCP call for every actor (tl_mcp/errors.py), so ipetrov does not see MDL-0002 here either;
+    # the API and the TUI (a, c) do show it to ipetrov.
+    refusals: dict[str, str] = {}
+    for name in ("ipetrov", "lhartmann"):
+        listed = rows_of(mcp_read(world, ACTOR[name], "list_models", project=PROJECT))
+        check(
+            all("MDL-0002" not in str(row) for row in listed),
+            f"{name}'s MCP list names MDL-0002",
+        )
+        err_hidden = mcp_error(world, ACTOR[name], "get_model", project=PROJECT, model_id=model_id)
+        err_missing = mcp_error(
+            world, ACTOR[name], "get_model", project=PROJECT, model_id=MISSING_ID
+        )
+        check(
+            err_hidden.replace(model_id, "<id>") == err_missing.replace(MISSING_ID, "<id>"),
+            f"{name}'s get_model texts differ: {err_hidden!r} and {err_missing!r}",
+        )
+        refusals[name] = err_hidden.replace(model_id, "<id>")
+        ok(
+            f"MCP as {name}: list lacks MDL-0002; get_model answers as for a missing id: "
+            f"{err_hidden}"
+        )
+    check(refusals["ipetrov"] == refusals["lhartmann"], "the two MCP refusals differ")
 
     # (c) the TUI at 120 x 40: the restricted model's place for ipetrov, none for lhartmann
     locator("xref")
@@ -386,8 +387,8 @@ def restricted(world: World) -> None:
     check(LABEL_HIDDEN not in text_l, "the restricted label reached lhartmann's screen")
     ok("TUI as lhartmann: no Locations section and not the label")
     print(
-        "RESULT restricted: clause 9 holds for the API, MCP and TUI: ipetrov sees the place, "
-        "lhartmann and gwhitfield do not",
+        "RESULT restricted: clause 9 holds: the API and the TUI show the place to ipetrov only; "
+        "MCP reads at the lowest clearance, so ipetrov and lhartmann both get the one refusal",
         flush=True,
     )
 

@@ -399,11 +399,22 @@ def agent(world: World) -> None:
     agent_pub = mcp_read(
         world, actor, "get_locations", project=PROJECT, record_key=world.key_of(pub)
     )
+    # The viewer pane exists for a signed-in person only (tl_core/viewer/pane.py: an agent is off),
+    # so the agent's open kind is "none" where the person's is "pane"; labels and fragments agree.
+    agent_view = hit_view(agent_pub["hits"])
+    api_view = hit_view(api_pub["hits"])
     check(
-        hit_view(agent_pub["hits"]) == hit_view(api_pub["hits"]),
-        f"agent {hit_view(agent_pub['hits'])} vs API {hit_view(api_pub['hits'])}",
+        [h[:2] for h in agent_view] == [h[:2] for h in api_view],
+        f"agent {agent_view} vs API {api_view}",
     )
-    ok("get_locations for the public item: the same labels, fragments and open kinds as the API")
+    check(
+        all(h[2] == "none" for h in agent_view),
+        f"the agent was offered a viewer pane: {agent_view}",
+    )
+    ok(
+        "get_locations for the public item: the same labels and fragments as the API; the agent "
+        "has no viewer pane (open kind none, the person's is pane)"
+    )
     agent_hid = mcp_read(
         world, actor, "get_locations", project=PROJECT, record_key=world.key_of(hid)
     )
