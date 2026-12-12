@@ -1,6 +1,6 @@
 # Runbook — Places of a record and the viewer open: choose the locator, read a record's places, and check why a place does not open
 
-Purpose: choose which locator answers a record's places (`TL_LOCATOR`), set the public address the signed links are built from, read a record's places with curl, and find the cause when a place does not open. Brief: §24.x. Reference: [`docs/reference/locators.md`](../reference/locators.md). ADRs: ADR-0023, ADR-0033.
+Purpose: choose which locator answers a record's places (`TL_LOCATOR`), set the public address the signed links are built from, read a record's places with curl, and find the cause when a place does not open. Brief: §24 (Operations). Reference: [`docs/reference/locators.md`](../reference/locators.md). ADRs: ADR-0023, ADR-0033.
 
 ## When to use
 - Trigger: a record shows no places, or the places are listed but the open button does nothing.
@@ -28,8 +28,9 @@ Purpose: choose which locator answers a record's places (`TL_LOCATOR`), set the 
    Expected: the setting reads back as the `https` address of the API.
 3. Read a record's places with curl.
    ```
-   curl -s "$TL_BASE/records/<record id>/locations?kinds=model&limit=20"
+   curl -s "<api address>/records/<record id>/locations?kinds=model&limit=20"
    ```
+   `<api address>` is the API address, with scheme and port (for example `http://127.0.0.1:8765` on a local dev setup).
    `kinds` takes `model`, `drawing`, or both when it is left out. `limit` is 1 to 50 (default 20). `cursor` is at most 4096 characters and comes from `next_cursor`.
    Expected: JSON with `hits`, `next_cursor` (or null), `index_as_of` (or null), and `offered`. A page with no visible hit has no cursor.
 4. Tune the address lifetime and size if needed.
@@ -54,7 +55,7 @@ Purpose: choose which locator answers a record's places (`TL_LOCATOR`), set the 
 |---|---|---|
 | `offered` is false and `hits` is empty | `TL_LOCATOR` is unset or `none` | Set `TL_LOCATOR` (step 1) and restart. |
 | `503` with `Retry-After: 30` | The locator is set wrongly or cannot be built | Check the name in `TL_LOCATOR`; a name that is not known or cannot be built is refused. |
-| `503` with a `Retry-After` other than 30 | The locator answers that it cannot be used now | Retry after the interval given; check the locator's own data source. |
+| `503` with a `Retry-After` other than 30 | The locator answers that it cannot be used now | Retry after the interval given. |
 | `400 bad_cursor` | The cursor is over 4096 characters or was changed | Start again from the first page without a cursor. |
 | `403 forbidden` | The caller has no `models.view` on the project | Use an account with the word; an agent needs the `locations.read` action. |
 | `404 record_not_found` | The record is missing or hidden from the reader | Check the record id; a hidden record answers the same as a missing one. |
