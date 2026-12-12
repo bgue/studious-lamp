@@ -155,7 +155,7 @@ const CSS = `
 #${TOPBAR_ID} .tb-export:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:-2px}
 #${SEARCH_HOST_ID}{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;position:relative}
 /* the bar sits between the sidebars: when it is narrow the Add and Export buttons keep their place and lose their words */
-@container xray-topbar (max-width:800px){
+@container xray-topbar (max-width:1000px){
   #${TOPBAR_ID} .tb-export,#${TOPBAR_ID} .tb-add{padding:0;width:30px;justify-content:center}
   #${TOPBAR_ID} .tb-export .tb-label,#${TOPBAR_ID} .tb-add .tb-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
@@ -199,7 +199,7 @@ export class TopBarView {
     const root = document.createElement('div');
     root.id = TOPBAR_ID;
     root.setAttribute('role', 'toolbar');
-    root.setAttribute('aria-label', 'Visualisation modes and search');
+    root.setAttribute('aria-label', 'Visualisation modes, export and search');
     const group = document.createElement('div');
     group.className = 'tb-modes';
     group.setAttribute('role', 'group');
