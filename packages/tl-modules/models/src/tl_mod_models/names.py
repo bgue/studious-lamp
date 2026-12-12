@@ -37,7 +37,8 @@ ACTIVE: Final = "active"
 RETIRED: Final = "retired"
 FEED_NONE: Final = "none"
 
-#: Access words (``schema/settings/access-words.yaml``). No agent list names any of them.
+#: Access words (``schema/settings/access-words.yaml``). ``models.view`` is an agent action
+#: (a read, decided by the word and the viewer filter); no write word is.
 VIEW: Final = "models.view"
 REGISTER: Final = "models.register"
 RETIRE: Final = "models.retire"
