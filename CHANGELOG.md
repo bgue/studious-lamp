@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v51 - 2026-12-12
 
 - **Export to Blender: settings groups.** The Blender export dialog has a **Groups** section: an ordered list of groups, each with a match and the Blender settings its elements get, and the first group that matches an element takes it. Match by a rule over facts of the element (`occluded = true`, `focus = true and ifcClass = IfcWall*`, `Pset_WallCommon.IsExternal = true`; facts focus, occluded, context, normal, hidden, selected, tinted, exterior, seeThrough, issueAnchored, ifcClass with wildcards, storey and any IFC property), or by a list of GlobalIds, a saved set, or the selection (**Add from selection**, **Add from set**). Settings: colour, opacity, desaturate, emission, roughness, metallic, wireframe, cast shadows, holdout, visible in render and viewport, show in front, collection name and object pass index. Each row shows a live count and warns when a rule matches nothing or does not parse. The script carries an editable `GROUPS` list; each group is a collection and, when it changes the material, one shared node group `XRAY_GROUP_<name>` (Opacity, Desaturate, Emission strength, Colour mix) that restyles all its objects. The built-in groups (Focus, Occluders, Context, Hidden, and See-through while that mode is on) mirror today's look. Saved as the setting `export.blender.groups` (kept in this browser); `view.exportBlender` takes `groups` and `groupsFile`. The export is also faithful to the **See-through** mode now (its opacity and colour loss, look name See-through). Manual 6.4.
