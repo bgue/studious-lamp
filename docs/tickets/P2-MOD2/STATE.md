@@ -1,27 +1,24 @@
-# P2-MOD2 STATE  r=4 base=bd731ca58 C=C2 ck=0 gate=pass wt=/home/user/wt/p2-mod2
-## BOARD   (branch p2/mod2 head bd731ca58 pushed; wave A and B merged, owner-approved; FXGUARD fixtures merged; trunk main 570ad3aa8)
+# P2-MOD2 STATE  r=5 base=4f90c9762 C=C2 ck=0 gate=pass wt=/home/user/wt/p2-mod2
+## BOARD   (branch p2/mod2 head 4f90c9762 pushed; S1 to S7 and T13a T14 T15 merged, owner-approved; trunk main 570ad3aa8)
 S1 p mrg f e75396132 tl.spatial package at schema/fixtures/tl.spatial@1.0.0.yaml
 S2 p mrg f b7764c2d2 contract, registry, fake, visible_page
 S3 p mrg f aee52af86 resolver, packet, bytes_token
 S4 p mrg f f3c61c242 bytes route, viewer/open, two settings rows, models.view at both (D18)
-S5 p mrg f 9a5fa7107 xref locator, locations_for, three tools, allow lines; twin pins mcp 834 api 1251
-S6 p mrg f ab5c97542 pset_guards, xref guard, testkit restricted_model, without_xref_guard (FXGUARD bd731ca58)
-S7 p disp f - GET /records/{id}/locations route + read_locations + errors (was T01); spec S7-locations-route.md
-T13a t disp l - six ADR/runbook/comment lines; ticket T13a-adr-lines.md
-T14 t disp f - pdfview.js ?page= &box=; held test provided/pdfplace.test.mjs; ticket T14-pdfview-place.md
-T15 t disp f - viewer/open drops a file over viewer.bytes_max_size; ticket T15-open-size-cap.md
-T02 t todo f - ClientInterface.locations + WebReadClient mirror; ticket after S7 merges (checklist item 2)
-T10 t todo f - restricted Models record in the generic walks; ticket after S7 merges (design in D26)
-T06 t todo f - record tab record_locations via TAB_MODULES; after T02 (S4 mrg); split tab / button if over 5 files
-T08 t todo f - TUI Locations section + snapshots; after T02
+S5 p mrg f 9a5fa7107 xref locator, locations_for, three tools, allow lines
+S6 p mrg f ab5c97542 pset_guards, xref guard, restricted_model, without_xref_guard (FXGUARD bd731ca58)
+S7 p mrg f d6231f1a6 GET /records/{id}/locations, read_locations, errors; twin pins api 1281 mcp 834
+T13a t mrg l 6ca3a2b39 | T14 t mrg f 31a6bfbd8 | T15 t mrg f d4188a30b
+T02a t stg f - ClientInterface.locations: embedded (principal from holder, D30), ApiClient records.py, FakeClient; ticket T02a-locations-clients.md
+T02b t stg f - WebReadClient.locations calls the route function, MIRRORS 61 to 62; ticket T02b-locations-web-mirror.md
+T10 t stg f - restricted stored model in the two generic walks (D32: no xref, twin untouched); ticket T10-walk-restricted-model.md
+T13b t stg l - runbook viewer-locations, reference locators, Models README, AGENTS rows; ticket T13b-locations-docs.md
+T06 t todo f - record tab record_locations via TAB_MODULES; r6 after T02b merges (read pages/record.py first; split tab / button if over 5 files)
+T08 t todo f - TUI Locations section + snapshots; r6 after T02a merges
 T09 t todo f - TUI open-in-browser link; after T08 (first cut if points run over)
-T13b t todo l - runbook viewer-locations, reference locators, Models README, AGENTS rows; after S7
 T11 t todo f - demo seeds + script clauses 1 to 10 + driver; last; split seeds / script / driver if over 400 lines
-## CHECKLIST r4 (01-tiers section 6; interfaces now in tree for S2 S3 S4 S5 S6)
-T01 FAILS 4 5 6 (route, error rows, header, six files, hidden-or-missing order with an access word): promoted to piece S7
-T13 FAILS 1 4 (nine files): split T13a (six lines, 4 files) pass; T13b (5 files) pass but waits for S7 names
-T14 pass (4 files, pure function + held test) | T15 pass (2 files, 4 source lines) | T10 passes 1 to 7 on paper, ticket written r5 (needs S7 route in the walk)
-T02 T06 T08 T09 T11 fail 2 until S7 (route and body names) and T02 (client method) are in tree: no ticket file written, nothing stale
+## CHECKLIST r5 (01-tiers section 6)
+T02 FAILS 4 (7 files: client, embedded, api client, __init__, fake mixin, fakes.py, mirror): split T02a (5 files with the test: HTTP method in records.py, fake method in fakes.py) and T02b (2 files); both pass; T02a item 5 borderline (principal build, reviewer full, round-trip test pins it)
+T10 pass (4 files, handler seed + two walks; the xref and locator extras cut) | T13b pass (5 docs files) | T06 T08 deferred r6: names exist on paper (D24 bodies, method locations) but T06 needs record.py and the pane JS read first, and T08 wants T02a built
 ## DEC
 D1 2026-12-11 wave A S1 S2 S3; tickets after pieces; demo last
 D2 2026-12-11 locator factory (conn)->Locator frozen with the contract (F14)
@@ -52,26 +49,30 @@ D26 2026-12-12 r4 T10 design: seed a stored model on the walk's restricted docum
 D27 2026-12-12 r4 points about 7.9 vs 7.1 target: S7 +0.3 over T01, T14 0.15, T15 0.1, T13 split unchanged 0.3; inside reserve per Q6 but 0.8 over target; first cuts T09 into T08 (0.1), T10 walk twin extras
 D28 2026-12-12 r4 plan row ADR-0029 is the delegation ADR, not module hooks: pset_guards sentence goes to ADR-0033 decision 6 and a runbook hook row (T13a). Docs cite ADR-0029 for module references in new-module.md and AGENTS.md: wrong number, left alone (Q9)
 D29 2026-12-12 r4 T13 plan line "README status line" does not exist (root README has none); dropped
+D30 2026-12-12 r5 embedded client has an actor, not a Principal: T02a builds one from holder_for_actor (account_id or "", roles = account_roles, via dev_token) so holder_for_principal gives the same holder; round-trip test pins it; kind not person or sim is ForbiddenError
+D31 2026-12-12 r5 S7 open question 4: a rebuilt LocatorUnavailable keeps the constant 30 s; no ErrorBody field, no header plumbing; the TUI says try again without a number (T08)
+D32 2026-12-12 r5 D26 cut (Q10 order): T10 seeds the restricted model through the handler under system_view, no xref, no TL_LOCATOR, twin walk and its pins untouched; the locations hit is proven by S5 S7 tests and demo clauses 3 and 9
+D33 2026-12-12 r5 Q9 yes (pset_guards line done by T13a, old ADR-0029 citations left); Q10 accepted 7.9 vs 7.1, cut T09 first
+D34 2026-12-12 r5 T02 split T02a/T02b; WebReadClient.locations calls get_record_locations through _call (guard locations.read, route holds read_locations, D24 kept)
 ## SEC
 none open. Rows Sec1 Sec2 Sec7 Sec8(c)(d) Sec10 and agent reads mapped in README "Security rows"; S4fx closed the models.view gap and stream close (3/3 mutants); Sec12 in MOD-3
 Carried LO (report): S1 pins name-filtered; S2 fake gives drawing hits on demo ledger until T11 seeds MDL ids; S2 known limit F1 (visible hits behind 10 raw pages of hidden give an empty page); S3 narrower get_model mutant survives (shadowed, kept); S3 kind=drawing resolves for an external model only; S6 not checked: viewpoint_id and revision_id against the model, a retired model is still referable, S5: an id of a readable record of ANOTHER project would show as a hit with open none
 Carried from P2-VP2 (DEFERRED.md): upload hardening F3 F4 S9-L1, S2 F2 F3, T14 O1
 ## OPEN
-Q9 ADR-0029 mismatch (D28): ok to put the pset_guards sentence in ADR-0033 decision 6 and the runbook, and leave the ADR-0029 citations in new-module.md and AGENTS.md for the orchestrator? needs orch raised r4
-Q10 points 7.9 vs 7.1 (D27): accept or cut T09 and T10 extras? needs orch raised r4
-(Q8 answered yes, D21; Q1 to Q7 answered r2)
+(Q8 yes D21; Q1 to Q7 r2; Q9 yes and Q10 accepted r5, D33). none open
 ## NEXT
-1. orch: dispatch S7 (builder), workflow W1 = T14 + T15 + T13a (disjoint, light gates). Third slot stays free for the r5 round. Heavy runs: T15 gate first (about 3 min), S7 gate and gate-pg after it, never three at once
-2. orch: 95 for S7 at merge (human PR approval; no new allow line: locations.read was S5's); regenerate or verify docs/reference/openapi.json at S7 merge (S7 regenerates it in its branch; baseline untouched)
-3. r5 (after S7 merges): read S7 report; write T02 (client + mirror, sees S7 body names), T10, T13b; dispatch W2 = T02 + T10 (disjoint) and T13b; T10 wants S7 merged
-4. r6: T06 and T08 together as one workflow (disjoint: tl_web pages vs tl_tui), T09 after T08; check T06 size at issue
-5. r7: T11 (seeds first: two Models records P200-300-MDL-0001 and MDL-0001 so the fake gives model hits; script; driver); TL_LOCATOR=xref clauses; demo uses https base (D22)
-6. DONE round: whole gate, gate-pg on touched dirs, one security review, report, learnings, DEFERRED rows (Models workflow, S1 S3 low findings, F1 limit, S6 not-checked list), AGENTS rows via T13b, STATUS line by orch
-7. MOD-3 (docs/tickets/P2-MOD3/README.md) starts only after S1 S3 S5 S6 merged: now true; its round 1 is the orchestrator's call
+1. orch: workflow W2 = T02a + T02b + T10 (disjoint: tl-tui/tl-api client/testkit fakes | tl-web reads | testkit walk + two walk tests; one slot, gates in turn; T10 twin walk run is a read, no pin moves; Postgres parity of the API walk file detached, not by the workflow). Workflow W3 = T13b (docs, lite). Two heavy runs at once at most
+2. orch: S7 APPROVALS line is in; no new schema or word this round. If T10 reports a finding F<n>, route it as a fix piece, never a walk edit
+3. r6 (after T02a and T02b merge): write T06 (read pages/record.py, templates/record, pane JS openFragment first; split tab / button if over 5 files) and T08 (tui-layout skill; snapshots); dispatch as one workflow (disjoint: tl_web vs tl_tui); T09 after T08
+4. r7: T11 (seeds first: Models records P200-300-MDL-0001 and MDL-0001 so the fake gives model hits; script clauses 1 to 10; driver); TL_LOCATOR=xref clauses 3 and 9 prove the restricted hit; demo uses an https base (D22)
+5. DONE round: whole gate, gate-pg on touched dirs, one security review (range b0fc90239..head minus p2/agentread merges), report, learnings, DEFERRED rows (Models workflow, S1 S3 low findings, F1 limit, S6 not-checked list, S7 open question 4 constant 30 s), module page docs/modules/models/README.md, STATUS line by orch
+6. MOD-3 (docs/tickets/P2-MOD3/README.md) may start: S1 S3 S5 S6 merged; its round 1 is the orchestrator's call
 ## REFS
-Plan docs/tickets/P2-MOD2/README.md (items table edited r4: S7, T13a, T13b, T14, T15). Specs S4..S7, tickets T13a T14 T15 in this folder. Held test docs/tickets/P2-MOD2/provided/pdfplace.test.mjs (copied by T14 to packages/tl-web/tests/js/). Reports docs/reports/P2-MOD2/S1..S6.md FXGUARD.md.
+Plan docs/tickets/P2-MOD2/README.md (items table edited r5: T02a, T02b, T10 note). Specs S1..S7, tickets T02a T02b T10 T13b (new r5), T13a T14 T15 in this folder. Reports docs/reports/P2-MOD2/S1..S7.md FXGUARD.md T13a T14 T15. S7 facts: bodies and read_locations in tl_api/routes/locations.py; errors bad_cursor 400, locator_unavailable 503; openapi.json regenerated in S7, never --baseline.
 Built signatures: tl_core.locators (build_locator(conn), visible_page(conn, locator, viewer, record_id, kinds, limit, cursor), errors RecordNotFoundError BadCursor LocatorUnavailable LocatorConfigError); tl_mod_models.locations.locations_for(uow, viewer, person, record_id, kinds, limit, cursor) -> LocationsAnswer(hits, next_cursor, index_as_of, offered), LocationHit(kind, fragment, label, confidence, matched_on, notice, open), OpenLink(kind pane|pdf|none, url); tools get_locations list_models get_model (word models.view); S4 tl_web.viewer_open, tl_api.routes.viewer_bytes (bytes_ttl bytes_max_size public_base_url may_view_models); S6 ModuleSpec.pset_guards, tl_testkit.models.world.restricted_model(world, title, number) and without_xref_guard().
-Disjoint paths wave r4: S7 tl_api routes/locations.py app.py errors.py + tl-api tests + tests/confidentiality/test_twin_walk.py + route_order.txt + openapi.json | T13a docs/adr/0033 0023, runbooks/new-module.md, tl_mod_models/names.py | T14 tl_web static pdfplace.js pdfview.js, tests/js/pdfplace.test.mjs, test_web_pdf_viewer.py | T15 tl_web viewer_open.py, tests/test_viewer_open.py.
+Disjoint paths wave r5: T02a tl_tui client.py embedded.py, tl_api/client/records.py, tl_testkit/tui/fakes.py, tl-tui/tests/test_locations_client.py | T02b tl_web/reads.py, tests/test_web_reads_mirror.py | T10 tl_testkit/models/walk_seed.py (new), tl_testkit/api/walk.py, tl-api and tl-mcp test_confidentiality_walk.py | T13b docs/runbooks/viewer-locations.md, docs/reference/locators.md, runbooks/README.md, models README, AGENTS.md.
 ## TRAPS
 uv sync --frozen --all-packages once per worktree and after an entry-point or pyproject change. just check over 120 s: background. mkdir -p .gate before just gate | tee. Supervisor edits to routers.py are refused. A directory-wide just gate of tl-api or tl-cli runs past 30 minutes: name test files (S1, S5, S6 pg runs were killed at 600 s by a wide path or a shared box). check-pins.sh flags added test lines with len(...key...) == NN. list_files and get_file read the viewer from the context: wrap in use_viewer. A test needing a value the xref guard refuses writes it inside without_xref_guard (FXGUARD). Pins move with the change that moves them (L-P2-VP2-1): openapi.json at S7, twin walk pin api 1251 at S7, shard durations row per new test file.
 The CSP header names the viewer origin on every answer: a no-viewer-text check reads the body only. A slotted frozen dataclass as an MCP tool return loses structured output: answer types are plain frozen. views._model_sql has LIMIT :limit: a batch read passes limit=len(ids). Name trap: pages/locations.py is the storage-locations page, templates/panel.html the log panel; neither is the pane tab.
+
+T10 seeds a hidden model: the feed or a stream may name it (event cards); a leak is a finding, not a walk edit. The embedded client makes its Principal only from holder_for_actor (D30). WebReadClient methods that need a guard go through _call with the route function (reads.py).
