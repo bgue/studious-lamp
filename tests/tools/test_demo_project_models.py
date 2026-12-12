@@ -146,7 +146,7 @@ def test_three_punch_items_and_the_first_two_point_at_their_models(runs: dict[st
         str(r["subject"]): r
         for r in rows(
             db,
-            "SELECT r.id AS id, r.title AS subject, p.psets_json AS psets, "
+            "SELECT r.id AS id, r.title AS subject, r.psets_json AS psets, "
             "r.pset__xref__kind AS kind, r.pset__xref__document_id AS document_id "
             "FROM cur_core_record r JOIN cur_quality_punch_item p ON p.id = r.id "
             "WHERE r.title IN (:a, :b, :c)",
@@ -175,8 +175,8 @@ def test_three_punch_items_and_the_first_two_point_at_their_models(runs: dict[st
 
 
 def test_the_constants_are_pinned_by_value() -> None:
-    assert DOC_PUBLIC == "P200-300-GA-0001"
-    assert DOC_HIDDEN == "P200-300-GA-0002"
+    assert DOC_PUBLIC == "P200-300-GA-0901"
+    assert DOC_HIDDEN == "P200-300-GA-0902"
     assert MODEL_PUBLIC == "MDL-0001 Tank farm unit model"
     assert MODEL_HIDDEN == "MDL-0002 Crude transfer model"
     assert SUBJECT_PUBLIC == "MDL demo: valve on the unit model"
@@ -198,6 +198,6 @@ def test_the_section_is_last_and_needs_its_record_types() -> None:
 def test_without_the_section_no_model_document_exists(runs: dict[str, Run]) -> None:
     found = rows(
         runs["without"].db,
-        "SELECT COUNT(*) AS n FROM cur_documents_document WHERE number LIKE 'P200-300-GA-%'",
+        "SELECT COUNT(*) AS n FROM cur_documents_document WHERE number LIKE 'P200-300-GA-09%'",
     )
     assert int(str(found[0]["n"])) == 0

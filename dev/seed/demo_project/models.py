@@ -30,8 +30,8 @@ from dev.seed.demo_project.documents import CONTROLLER, DESIGNER, ENGINEER, anch
 from dev.seed.demo_project.registry import register
 from dev.seed.demo_project.world import START, World
 
-DOC_PUBLIC = "P200-300-GA-0001"
-DOC_HIDDEN = "P200-300-GA-0002"
+DOC_PUBLIC = "P200-300-GA-0901"
+DOC_HIDDEN = "P200-300-GA-0902"
 DOC_PUBLIC_TITLE = "Tank farm unit model"
 DOC_HIDDEN_TITLE = "Crude transfer model"
 MODEL_PUBLIC = "MDL-0001 Tank farm unit model"
