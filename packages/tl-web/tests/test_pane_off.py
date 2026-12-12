@@ -4,10 +4,10 @@ Each guarantee runs for personal off (the person's own switch) and for locked of
 locks the switch at off). Helpers come from ``test_pane.py``, ``test_pane_menu.py`` and
 ``test_pane_storage.py`` (pytest runs in importlib mode, so they are loaded by path).
 
-Proved here: (a) page bytes, (b) ``/pane`` empty, (e) layers, (f) writes, (g) CSP and the
-storage keys, and the navigation byte pin (owner, D33). Open: (c) and (d) need MOD-2
-(``viewer/open``, "View in model"). (h) (k) (l) are S3's: ``test_pane.py`` and
-``test_preferences.py``. (i) is S2's node test.
+Proved here: (a) page bytes, (b) ``/pane`` empty, (d) the Locations tab's "View in model" button,
+(e) layers, (f) writes, (g) CSP and the storage keys, and the navigation byte pin (owner, D33).
+(c) is S4's (``viewer/open``, ``test_viewer_open.py``); (d) is T06b's (this file). (h) (k) (l) are
+S3's: ``test_pane.py`` and ``test_preferences.py``. (i) is S2's node test.
 
 The layer rules themselves are the core table ``packages/tl-core/tests/test_viewer_pane.py``
 (``test_enabled_without_allowed_is_still_refused`` is the write refusal cited in (e)).
@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 from tl_core.services.errors import InvalidSettingValueError
 from tl_core.settings import history, value_of
+from tl_mod_models.notice import EXTERNAL_NOTICE
 
 # pytest runs in importlib mode: a test module cannot import a sibling, so load the helpers by path
 _spec = importlib.util.spec_from_file_location(
@@ -34,6 +35,13 @@ _spec.loader.exec_module(_h)
 FRAME, ON, PROJECT, PAGE, RAIL = _h.FRAME, _h.ON, _h.PROJECT, _h.PAGE, _h.RAIL
 SLOT, SCRIPT, MENU = _h.SLOT, _h.SCRIPT, 'class="tl-viewer-menu"'
 configure, lock, put, pane = _h.configure, _h.lock, _h.put, _h.pane
+_spec_t = importlib.util.spec_from_file_location(
+    "locations_helpers", Path(__file__).with_name("test_web_record_locations.py")
+)
+assert _spec_t is not None and _spec_t.loader is not None
+_t = importlib.util.module_from_spec(_spec_t)
+_spec_t.loader.exec_module(_t)
+placed, on_fake, serve = _t.placed, _t.on_fake, _t.serve  # T06a's fixtures and fake locator
 
 BOB, CTL = "bob", "ctl"
 PANE = "ui.web.viewer_pane"
@@ -143,6 +151,34 @@ def test_off_test_b_pane_is_empty_and_equals_the_project_flag_off_answer(
     assert flag_off.status_code == off.status_code == 200
     assert off.content == flag_off.content == b""
     assert whole(off) == whole(flag_off)
+
+
+# --- (d) the Locations tab's "View in model" button (T06b) ---------------------------------------
+
+
+@pytest.mark.parametrize("state", sorted(OFF_STATES))
+def test_off_test_d_the_locations_tab_keeps_its_rows_and_notice_and_has_no_button(
+    world: Any, placed: Any, on_fake: None, state: str
+) -> None:
+    rec = world.ids["open_rfi"]
+    url = f"/web/p/{PROJECT}/records/{rec}?tab=locations"
+    with serve({rec: list(placed.hits.values())}):
+        # the control: ctl has the pane on, so the button is really drawn when on
+        on = session(world, configure(world), CTL)[0].get(url)
+        assert on.status_code == 200 and "data-open-fragment" in on.text
+        app = configure(world)
+        OFF_STATES[state](world)
+        client, token = session(world, app, BOB)
+        off = client.get(url)
+        assert off.status_code == 200
+        for needle in ("Sheet", "Outside", EXTERNAL_NOTICE):
+            assert needle in off.text, (state, needle)  # the hit rows and the notice stay
+        for needle in ("data-open-fragment", "loc-status", "locations.js", "View in model"):
+            assert needle not in off.text, (state, needle)
+        # the same person with the origin unset: the page is the same bytes
+        unset = world.client(token, app=configure(world, origin=None)).get(url)
+        assert unset.status_code == 200
+        assert off.content == unset.content, state
 
 
 # --- (e) layers ----------------------------------------------------------------------------------
