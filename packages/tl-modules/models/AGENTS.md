@@ -3,7 +3,7 @@
 Read the root `AGENTS.md` first. These rules add to it.
 
 - Tables `cur_models_*` are generated from `schema/modules/models/`; never hand-write DDL (use `ddl_for`).
-- Access words: `models.view` (read), `models.register` (user), `models.retire` (controller). Do not add an agent to any.
+- Access words: `models.view` (read), `models.register` (user), `models.retire` (controller). An agent may hold `models.view` (an agent action) and reads through the three Models tools (`get_locations`, `list_models`, `get_model`); never add an agent to `models.register` or `models.retire`.
 - `check_locator` (`locator.py`) is the only test of an external address; call it, never copy it. The server never
   fetches, resolves, proxies, caches, signs or checks an address. No converter, no viewer library name anywhere (ADR-0006).
 - `storage` is fixed at registration: no command changes it.

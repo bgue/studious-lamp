@@ -10,11 +10,11 @@ most 2 000 characters, no user part, never fetched, proxied, cached or signed). 
 ## Access words
 | Word | Table word | Used by |
 |---|---|---|
-| `models.view` | `read` | the read views (next piece) |
+| `models.view` | `read` | the read views, the HTTP reads and the three Models tools |
 | `models.register` | `user` | `RegisterModel`, `AddModelRevision`, `AddScope` |
 | `models.retire` | `controller` | `RetireModel`, `RetireScope` |
 
-No agent holds a word of this module (authorization is closed for agents).
+An agent holds `models.view` (an agent action) and reads through the three Models tools (`get_locations`, `list_models`, `get_model`); no agent holds `models.register` or `models.retire`.
 
 ## Surfaces
 | Surface | What |

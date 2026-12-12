@@ -14,7 +14,7 @@ owner's storage), add a new address or a scope to it, retire it, and read the li
 ## Before you start
 - Sign in (`tl login <name>`). Every command takes `--project`.
 - Words (`schema/settings/access-words.yaml`): `models.view` reads; `models.register` (user) registers, adds a
-  revision and adds a scope; `models.retire` (controller) retires a model or a scope. No agent holds a model word.
+  revision and adds a scope; `models.retire` (controller) retires a model or a scope. An agent holds `models.view` (an agent action) and reads through the three Models tools; no agent holds a write word.
 - The web list needs the web client on (`TL_WEB`).
 - An external file is never fetched, proxied, cached or previewed. The platform stores the address only.
 
