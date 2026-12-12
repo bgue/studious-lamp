@@ -32,6 +32,7 @@ from tl_api.routes import auth as auth_routes
 from tl_core.auth import sessions
 from tl_core.auth.env import current_env
 from tl_core.auth.errors import AuthBusyError
+from tl_core.viewer.bytes_token import derive_key
 from tl_core.viewer.pane import configured_entry_path, origin_status, pane_visible
 
 from tl_web import csrf, session
@@ -363,6 +364,7 @@ def mount(app: FastAPI) -> None:
     test and ci.
     """
     app.state.web_secret = csrf.load_secret(os.environ)
+    app.state.viewer_bytes_key = derive_key(app.state.web_secret)  # once; ADR-0033 decision 4
     _wrap_stack(app)  # the policy is built at the first request, from the viewer origin read once
     app.mount("/web/static", StaticFiles(directory=STATIC), name="web-static")
     for page in page_routers():

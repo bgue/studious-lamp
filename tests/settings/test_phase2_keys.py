@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from tl_core.services.errors import InvalidSettingValueError
+from tl_core.settings.layers import allows_layer
 from tl_core.settings.registry import load_definitions
 from tl_core.settings.types import SettingDefinition
 from tl_core.settings.values import check_definition, normalise
@@ -122,6 +123,8 @@ P2_VP2 = {
 }
 #: P2-SCH2 S1: the words a certifier may pick.
 P2_SCH2 = {"schedule.certification_kinds"}
+#: P2-MOD2 S4: the lifetime and the size bound of the signed address of a stored model's bytes.
+P2_MOD2 = {"viewer.bytes_ttl_seconds", "viewer.bytes_max_size"}
 
 
 def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
@@ -134,11 +137,12 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
     assert len(definitions) == pin("settings_keys")
     assert pin("settings_keys") == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(
         P2_PTW
-    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2)
+    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2) + len(P2_MOD2)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
     assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
     assert P2_VP2 <= set(definitions) and P2_SCH2 <= set(definitions)
+    assert P2_MOD2 <= set(definitions)
     assert len(set(definitions) - set(PHASE2)) == (
         OLD_KEYS
         + 3
@@ -149,6 +153,7 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
         + len(P2_UX1)
         + len(P2_VP2)
         + len(P2_SCH2)
+        + len(P2_MOD2)
     )
 
 
@@ -385,3 +390,31 @@ def test_p2_forms_keys_have_their_defaults_scopes_and_bounds(
         else:
             assert d.validation is not None, key
             assert (d.validation.minimum, d.validation.maximum) == (low, high), key
+
+
+def test_the_p2_mod2_keys_are_company_integers_with_their_bounds_and_are_live(
+    definitions: dict[str, SettingDefinition],
+) -> None:
+    ttl = definitions["viewer.bytes_ttl_seconds"]
+    size = definitions["viewer.bytes_max_size"]
+    assert (ttl.type, ttl.default, ttl.effect) == ("int", 300, "live")
+    assert ttl.validation is not None and (ttl.validation.minimum, ttl.validation.maximum) == (
+        60,
+        900,
+    )
+    assert (size.type, size.default, size.effect) == ("int", 2 * 1024**3, "live")
+    assert size.validation is not None
+    assert (size.validation.minimum, size.validation.maximum) == (1, 8 * 1024**3)
+    for definition in (ttl, size):
+        assert set(definition.scopes) == {"platform", "company"}  # company scope, as viewer.origin
+        assert not definition.lockable and definition.sensitivity == "normal"
+        # only the company layer takes a value, and a platform admin alone writes it (D5)
+        assert allows_layer(definition, "company")
+        assert not allows_layer(definition, "project") and not allows_layer(definition, "user")
+    with pytest.raises(InvalidSettingValueError):
+        normalise(ttl, 59)
+    with pytest.raises(InvalidSettingValueError):
+        normalise(ttl, 901)
+    with pytest.raises(InvalidSettingValueError):
+        normalise(size, 0)
+    assert normalise(ttl, 60) == 60 and normalise(size, 8 * 1024**3) == 8 * 1024**3

@@ -373,4 +373,10 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "from a record); the five readers, the same answer for every reason and the closed agent "
         "answer are walked in test_pane_walk.py"
     ),
+    ("POST", "/web/p/{project}/viewer/open"): (
+        "a fragment selects a model, not a record key; the answer is the one refusal or a packet "
+        "whose label is the title of a model the reader may read (the resolver filters by the "
+        "viewer); the readers, the one refusal and the closed agent answer are walked in "
+        "test_viewer_open.py"
+    ),
 }

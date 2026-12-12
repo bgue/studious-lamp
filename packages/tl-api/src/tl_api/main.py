@@ -98,10 +98,11 @@ def mark_server_started(backend: Backend) -> None:
         mark_applied(uow.conn(), ["restart"], applied_by="server")
 
 
-#: A scan code in a request path: ``/web/q/<code>``, ``/qr/resolve/<code>``, and the sign-in
-#: bounce's ``next=`` that carries a scan path (plain or percent-encoded).
+#: A scan code in a request path: ``/web/q/<code>``, ``/qr/resolve/<code>``, a viewer-bytes token
+#: ``/viewer-bytes/<token>``, and the sign-in bounce's ``next=`` that carries a scan path (plain or
+#: percent-encoded).
 _CODE_PATHS = re.compile(
-    r"(?P<head>/web/q/|/qr/resolve/)[^\s?#&\"]*|(?P<next>next=(?:/web/q/|%2[Ff]web%2[Ff]q%2[Ff]))[^\s&#\"]*"
+    r"(?P<head>/web/q/|/qr/resolve/|/viewer-bytes/)[^\s?#&\"]*|(?P<next>next=(?:/web/q/|%2[Ff]web%2[Ff]q%2[Ff]))[^\s&#\"]*"
 )
 
 
