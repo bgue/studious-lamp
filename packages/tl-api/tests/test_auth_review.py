@@ -346,6 +346,7 @@ AGENT_MAY = {
     "feed.read",
     "file.read",
     "link.read",
+    "locations.read",  # P2-MOD2 S7: read with the models.view word, as a person does
     "models.view",  # P2-MOD2 S5 (owner principle D5): read with the models.view word
     "openapi.read",
     "proposal.read",

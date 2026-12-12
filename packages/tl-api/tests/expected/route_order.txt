@@ -28,6 +28,7 @@ GET /records/lookup
 GET /records/{record_id}
 GET /records/{record_id}/history
 GET /records/{record_id}/activity
+GET /records/{record_id}/locations
 GET /records/{record_id}/actions
 GET /records/{record_id}/addable-properties
 GET /records/{record_id}/links

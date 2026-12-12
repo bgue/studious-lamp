@@ -20,6 +20,7 @@ from tl_api.errors import (
 )
 from tl_core.derivation.registry import ExtractorLoadError
 from tl_core.ledger import ConcurrencyError
+from tl_core.locators.contract import BadCursor, LocatorUnavailable
 from tl_core.query import QuerySyntaxError
 from tl_core.services import errors as svc
 from tl_core.workflow.engine import GuardResult
@@ -70,6 +71,10 @@ def build(exc_class: type[Exception]) -> Exception:
         return cost.CostFileError("bad_number", "something specific", 7)
     if exc_class is cost.CostImportRefusedError:
         return cost.CostImportRefusedError("something specific", ["row 3: wrong"])
+    if exc_class is BadCursor:  # fixed text, no argument (P2-MOD2 S7)
+        return BadCursor()
+    if exc_class is LocatorUnavailable:  # takes the wait in seconds, its text is fixed
+        return LocatorUnavailable(30)
     return exc_class("something specific")
 
 

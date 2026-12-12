@@ -49,7 +49,7 @@ from tl_api.auth import (
 )
 from tl_api.backend import Backend
 from tl_api.context import ApiContext
-from tl_api.errors import ERROR_TABLE, ApiError, ErrorBody, body_for
+from tl_api.errors import ERROR_TABLE, ApiError, ErrorBody, body_for, headers_for
 from tl_api.feed import FeedHub
 from tl_api.inbound import InboundMiddleware
 from tl_api.ratelimit import RateLimitMiddleware, SourceLimiter
@@ -67,6 +67,7 @@ from tl_api.routes import (
     insights,
     integration,
     links,
+    locations,
     proposals,
     records,
     reference,
@@ -148,7 +149,7 @@ def install_error_handlers(app: FastAPI) -> None:
         mapped = body_for(exc)
         assert mapped is not None  # registered only for classes the table knows
         status, body = mapped
-        retry = {"Retry-After": "2"} if isinstance(exc, AuthBusyError) else None
+        retry = {"Retry-After": "2"} if isinstance(exc, AuthBusyError) else headers_for(exc)
         return _json(status, body, retry)
 
     # One handler per mapped class, so expected errors are answered by ExceptionMiddleware. A
@@ -393,6 +394,7 @@ def create_app(
         agent_stop,  # P2-X2 T01: stop, resume and list stopped agents (admin only)
         records,
         activity,  # P2-INS-S1: the activity read of a record
+        locations,  # P2-MOD2 S7: where a record sits
         actions,  # P1-UX2: what the caller may do on a record
         links,
         reference,
