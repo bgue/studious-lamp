@@ -28,7 +28,7 @@ P = "/web/p/P123"
 SCOPE = "project:P123"
 SEVEN = "?tab=thread&before=7"
 #: D23: the tabs in this order, each its own module.
-ORDER = ["details", "properties", "links", "history", "trace", "thread", "files"]
+ORDER = ["details", "properties", "links", "history", "trace", "thread", "files", "locations"]
 
 
 def url(w: Any, key: str, query: str = "") -> str:
@@ -224,13 +224,13 @@ def labels_of(w: Any, name: str, key: str) -> Any:
 # --- the nav ------------------------------------------------------------------------------------
 
 
-def test_the_nav_is_details_properties_links_history_trace_thread_files(
+def test_the_nav_is_details_properties_links_history_trace_thread_files_locations(
     world: Any, htmlkit: Any, fakes: Fakes
 ) -> None:
     page = Page(htmlkit, world.web("bob").client.get(url(world, "open_rfi")).text)
     assert page.names == ORDER
     assert [label for _, label, _ in page.nav] == [
-        "Details", "Properties", "Links", "History", "Trace", "Thread", "Files",
+        "Details", "Properties", "Links", "History", "Trace", "Thread", "Files", "Locations",
     ]  # fmt: skip
     assert [href for href, _, cur in page.nav if cur] == ["?tab=details"]
     registered = [n for n in record_page.ORDER if n in record_page.TABS]
