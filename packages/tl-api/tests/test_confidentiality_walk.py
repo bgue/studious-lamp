@@ -36,6 +36,7 @@ from tl_testkit.api.walk import (
     seed_week,
     walk_every_get_route,
 )
+from tl_testkit.models.walk_seed import MODEL_TOKEN, seed_restricted_model
 
 
 @pytest.fixture
@@ -46,7 +47,12 @@ def harness(parity_harness: Harness) -> Harness:
 
 @pytest.fixture
 def seeded(harness: Harness, tmp_path: Path) -> Seed:
-    return seed(harness, tmp_path)
+    result = seed(harness, tmp_path)
+    # P2-MOD2-T10: a stored model on the restricted document, so the Models routes are walked too
+    result.ids["model"] = seed_restricted_model(
+        harness.target or harness.db, result.ids["document"]
+    )
+    return result
 
 
 @pytest.fixture
@@ -270,6 +276,31 @@ def test_the_feed_cards_do_not_tell_a_reader_what_happened_to_what_they_may_not_
     assert plain > 0
     # the readers of the restricted file are given its scan card, nobody else
     assert (mine > plain) if "file" in MAY_READ[reader] else (mine == plain), (reader, mine, plain)
+
+
+@pytest.mark.parametrize("reader", sorted(MAY_READ))
+def test_the_restricted_model_is_listed_and_read_only_by_those_who_may(
+    harness: Harness, seeded: Seed, reader: str
+) -> None:
+    """P2-MOD2-T10: a stored model on the restricted document. The controller and the admin list
+    and read it; every other reader gets the list without it, and the detail exactly as for an id
+    that names nothing (status and body, the id aside)."""
+    client = harness.client_for(None)
+    headers = {"Authorization": f"Bearer {seeded.tokens[reader]}"}
+    model_id = seeded.ids["model"]
+    query = {"project": "P123"}
+    listed = client.get("/models", params=query, headers=headers)
+    assert listed.status_code == 200, (reader, listed.text[:300])
+    detail = client.get(f"/models/{model_id}", params=query, headers=headers)
+    nothing = client.get(f"/models/{FAKE_ID}", params=query, headers=headers)
+    assert nothing.status_code == 404
+    if reader in MAY_READ and "model" in MAY_READ[reader]:
+        assert model_id in listed.text and MODEL_TOKEN in listed.text, reader
+        assert detail.status_code == 200 and model_id in detail.text, reader
+        return
+    assert model_id not in listed.text and MODEL_TOKEN not in listed.text, reader
+    assert detail.status_code == nothing.status_code, reader
+    assert detail.text.replace(model_id, FAKE_ID) == nothing.text, reader
 
 
 @pytest.mark.parametrize("reader", sorted(MAY_READ))
