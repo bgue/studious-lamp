@@ -496,11 +496,24 @@ def test_the_agent_mirror_answers_as_the_json_route_does(world: Any) -> None:
         assert mapped is not None and mapped[0] == sent.status_code, sent.status_code
 
 
-def test_kinds_and_limit_reach_the_route(world: Any) -> None:
+def test_kinds_and_limit_reach_the_route(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    import tl_api.routes.locations as locations_module
+
     record_id = world.ids["open"]
-    found = world.reads("boss").locations(record_id, kinds=["model"], limit=1)
+    seen: list[tuple[Any, Any, Any]] = []
+    delegate = locations_module.read_locations
+
+    def recording(uow: Any, principal: Any, rid: str, kinds: Any, limit: Any, cursor: Any) -> Any:
+        seen.append((kinds, limit, cursor))
+        return delegate(uow, principal, rid, kinds, limit, cursor)
+
+    monkeypatch.setattr(locations_module, "read_locations", recording)
+    found = world.reads("boss").locations(record_id, kinds=["model"], limit=1, cursor=None)
+    assert seen[-1] == (["model"], 1, None), seen
     sent = world.api("boss").get(
         f"/records/{record_id}/locations", params={"kinds": "model", "limit": 1}
     )
     assert sent.status_code == 200, sent.status_code
     assert as_json(found) == as_json(sent.json())
+    world.reads("boss").locations(record_id, kinds=None)
+    assert seen[-1][0] == (), seen
