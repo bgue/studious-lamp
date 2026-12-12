@@ -29,6 +29,7 @@ ORDER = (
     "weekly",
     "progress",
     "forms",
+    "models",
 )
 
 Build = Callable[[World, random.Random], None]

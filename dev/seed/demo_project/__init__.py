@@ -15,6 +15,7 @@ from dev.seed.demo_project import (  # noqa: F401  (each module registers its se
     engineering,
     forms,
     materials,
+    models,
     permits,
     progress,
     quality,
