@@ -107,6 +107,8 @@ def create_record_internal(
     record of such a type without a body would be a state the registry never wants to see.
     """
     _refuse_read_only_psets(cmd.psets)
+    if cmd.record_type == RECORD_TYPE:
+        _refuse_guarded_psets(cmd.psets, {})
     extension = None
     if cmd.record_type != RECORD_TYPE:
         extension = prepare_create(
@@ -315,6 +317,77 @@ def _refuse_read_only_psets(new: Any, old: Any = None) -> None:
             raise LayerError(f"{name} is in an enrichment or source layer and is not writable")
 
 
+def _is_clear(value: Any) -> bool:
+    """A root that sets nothing: ``None``, or an object whose every value is ``None`` (the form
+    ``SetPsetValues`` skips its guard for)."""
+    if value is None:
+        return True
+    return isinstance(value, dict) and all(
+        v is None for v in cast("dict[str, Any]", value).values()
+    )
+
+
+def _changed_guarded_roots(new: Any, old: Any) -> list[str]:
+    """The pset roots of ``new`` that a module guards, that set a value and differ from ``old``.
+
+    A root left as it is (an existing stale value is not made worse), a root removed and a clear
+    are not writes of a value. A guard that does not resolve counts as a guard (fail closed).
+    """
+    from tl_core.services.psets import pset_has_guard
+
+    if not isinstance(new, dict):
+        return []
+    sent = cast("dict[str, Any]", new)
+    held = cast("dict[str, Any]", old) if isinstance(old, dict) else {}
+    missing = object()
+    names: list[str] = []
+    for name in sorted(sent):
+        if _is_clear(sent[name]) or not pset_has_guard(name):
+            continue
+        before = held.get(name, missing)
+        if before is missing or _canonical(before) != _canonical(sent[name]):
+            names.append(name)
+    return names
+
+
+def _refuse_guarded_psets(new: Any, old: Any) -> None:
+    """``core.Record`` never holds a guarded pset (``xref`` applies to six module types only): a
+    changed guarded root is refused with the refusal ``SetPsetValues`` gives, no value echoed. It
+    reads nothing, so a hidden target and a missing one cannot differ here."""
+    from tl_core.services.psets import pset_refusal
+
+    names = _changed_guarded_roots(new, old)
+    if names:
+        raise pset_refusal(names[0])
+
+
+def _guard_changed_psets(uow: UnitOfWork, cmd: UpdateRecord, new: Any, old: Any) -> None:
+    """Run the module's pset guard for each changed guarded root, as ``SetPsetValues`` would,
+    with the psets as they will be after the write. Raises before anything is appended."""
+    from tl_core.services.psets import guard_pset_write, load_row, pset_refusal
+
+    names = _changed_guarded_roots(new, old)
+    if not names:
+        return
+    row = load_row(uow, cmd.stream_id, cmd.scope)
+    for name in names:
+        values = new[name]
+        if not isinstance(values, dict):
+            raise pset_refusal(name)
+        guard_pset_write(
+            uow,
+            actor=cmd.actor,
+            source=cmd.source,
+            scope=cmd.scope,
+            stream_id=cmd.stream_id,
+            expected_version=cmd.expected_version,
+            pset=name,
+            values=cast("dict[str, Any]", values),
+            row=row,
+            merged=cast("dict[str, Any]", new),
+        )
+
+
 def handle_update_record(uow: UnitOfWork, cmd: UpdateRecord) -> CommandResult:
     stored = _load_record(uow, cmd.scope, cmd.stream_id)
     require_generic(uow.conn(), stored.type, "UpdateRecord", cmd.stream_id, actor=cmd.actor)
@@ -342,6 +415,11 @@ def handle_update_record(uow: UnitOfWork, cmd: UpdateRecord) -> CommandResult:
             changes[field] = [old_value, new_value]
     if not changes:
         raise NoChangesError(f"no field of record {cmd.stream_id!r} differs from the request")
+    if "psets" in changes:
+        if stored.type == RECORD_TYPE:
+            _refuse_guarded_psets(cmd.changes["psets"], stored.psets)
+        else:
+            _guard_changed_psets(uow, cmd, cmd.changes["psets"], stored.psets)
 
     result = uow.append(
         stream_id=cmd.stream_id,

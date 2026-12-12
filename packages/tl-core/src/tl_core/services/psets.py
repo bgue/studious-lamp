@@ -265,7 +265,7 @@ def _run_pset_guard(uow: UnitOfWork, cmd: SetPsetValues, row: Any, merged: dict[
     """
     if all(value is None for value in cmd.values.values()):
         return
-    refused = UnsupportedFieldError(f"the values for {cmd.pset} are refused")
+    refused = pset_refusal(cmd.pset)
     try:
         guard = resolve_pset_guard(cmd.pset)
     except ModuleHookError:
@@ -278,6 +278,51 @@ def _run_pset_guard(uow: UnitOfWork, cmd: SetPsetValues, row: Any, merged: dict[
         raise
     except Exception:
         raise refused from None
+
+
+def pset_refusal(pset: str) -> UnsupportedFieldError:
+    """The one refusal of a guarded pset: a fixed text that carries no value and no cause."""
+    return UnsupportedFieldError(f"the values for {pset} are refused")
+
+
+def pset_has_guard(pset: str) -> bool:
+    """Whether a module guards ``pset``; a guard that does not resolve counts (fail closed)."""
+    try:
+        return resolve_pset_guard(pset) is not None
+    except ModuleHookError:
+        return True
+
+
+def guard_pset_write(
+    uow: UnitOfWork,
+    *,
+    actor: str,
+    source: str,
+    scope: str,
+    stream_id: str,
+    expected_version: int,
+    pset: str,
+    values: dict[str, Any],
+    row: Any,
+    merged: dict[str, Any],
+) -> None:
+    """Run the guard of ``pset`` for a write that is not a ``SetPsetValues`` (``UpdateRecord``).
+
+    Builds the command the guard expects and calls ``_run_pset_guard``: the same guard, the same
+    skip of an all-``None`` write, the same fixed refusal. ``row`` is the record's row (it needs
+    ``id``), ``merged`` the psets as they will be after the write.
+    """
+    cmd = SetPsetValues(
+        actor=actor,
+        source=source,
+        scope=scope,
+        stream_id=stream_id,
+        expected_version=expected_version,
+        pset=pset,
+        layer="standard",
+        values=values,
+    )
+    _run_pset_guard(uow, cmd, row, merged)
 
 
 def _ad_hoc_problem(pset: Any, key: str, value: Any) -> str | None:

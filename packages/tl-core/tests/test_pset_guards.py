@@ -19,13 +19,13 @@ from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import modules
 from tl_core.modules import ModuleHookError, ModuleLoadError, ModuleSpec, use_modules
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
-from tl_core.services.commands import CreateRecord
+from tl_core.services.commands import CreateRecord, UpdateRecord
 from tl_core.services.errors import (
     PsetValidationError,
     UnsupportedFieldError,
 )
 from tl_core.services.psets import SetPsetValues, handle_set_pset_values
-from tl_core.services.records import handle_create_record
+from tl_core.services.records import handle_create_record, handle_update_record
 
 FIXTURES = Path(__file__).resolve().parents[3] / "schema" / "fixtures"
 SCOPE = "project:P123"
@@ -329,3 +329,110 @@ def test_the_guard_and_the_write_share_the_transaction(db: DbTarget, probe: Prob
                 assert len(probe.calls) == 1  # the guard ran inside this unit of work
                 raise RuntimeError("after the guard")
     assert events(db) == before and body_material(db, stream_id) is None
+
+
+# --- the other write paths: a core.Record holds no guarded pset (P2-MOD2 S8) -----------
+
+
+def create_with(db: DbTarget, psets: dict[str, Any], key: str = "V-2") -> tuple[str, int]:
+    with open_uow(db) as uow:
+        made = handle_create_record(
+            uow,
+            CreateRecord(
+                actor="user:u",
+                source="test",
+                scope=SCOPE,
+                record_type="core.Record",
+                title="Valve",
+                key=key,
+                psets=psets,
+            ),
+        )
+    return made.stream_id, made.version
+
+
+def update_psets(db: DbTarget, stream_id: str, version: int, psets: dict[str, Any]) -> int:
+    with open_uow(db) as uow:
+        made = handle_update_record(
+            uow,
+            UpdateRecord(
+                actor="user:u",
+                source="test",
+                scope=SCOPE,
+                stream_id=stream_id,
+                expected_version=version,
+                changes={"psets": psets},
+            ),
+        )
+    return made.version
+
+
+def test_a_guarded_pset_on_a_core_record_is_refused_with_the_write_guards_text(
+    db: DbTarget, probe: Probe
+) -> None:
+    stream_id, version = create(db)
+    probe.raises = RuntimeError(SECRET)  # the text of the write guard's own fail-closed refusal
+    with use_modules([spec()]):
+        with pytest.raises(UnsupportedFieldError) as via_set:
+            write(db, stream_id, version, {"body_material": "A105"})
+        before = events(db)
+        with pytest.raises(UnsupportedFieldError) as on_create:
+            create_with(db, {"valve_data": {"body_material": "A105"}})
+        with pytest.raises(UnsupportedFieldError) as on_update:
+            update_psets(db, stream_id, version, {"valve_data": {"body_material": "A105"}})
+    assert str(on_create.value) == str(on_update.value) == str(via_set.value)
+    assert str(on_create.value) == "the values for valve_data are refused"
+    assert on_create.value.__cause__ is None and on_update.value.__cause__ is None
+    assert events(db) == before  # nothing appended, not even a key allocation
+    assert body_material(db, stream_id) is None
+
+
+def test_the_core_record_refusal_does_not_call_the_guard(db: DbTarget, probe: Probe) -> None:
+    stream_id, version = create(db)
+    with use_modules([spec()]):
+        with pytest.raises(UnsupportedFieldError):
+            create_with(db, {"valve_data": {"body_material": "A105"}})
+        with pytest.raises(UnsupportedFieldError):
+            update_psets(db, stream_id, version, {"valve_data": {"body_material": "A105"}})
+    assert probe.calls == []  # it reads nothing: a hidden target cannot differ from a missing one
+
+
+def test_with_no_guard_installed_a_core_record_keeps_its_behaviour(db: DbTarget) -> None:
+    stream_id, version = create_with(db, {"valve_data": {"body_material": "A105"}})
+    assert body_material(db, stream_id) == "A105"
+    update_psets(db, stream_id, version, {"valve_data": {"body_material": "A106"}})
+    assert body_material(db, stream_id) == "A106"
+
+
+def test_a_core_record_takes_an_unguarded_pset_beside_a_guarded_module(
+    db: DbTarget, probe: Probe
+) -> None:
+    probe.raises = Refusal("never")
+    with use_modules([spec(pset="document_data")]):
+        stream_id, _ = create_with(db, {"valve_data": {"body_material": "A105"}})
+    assert body_material(db, stream_id) == "A105" and probe.calls == []
+
+
+def test_an_unchanged_root_and_a_clear_pass_on_update(db: DbTarget) -> None:
+    stream_id, version = create_with(db, {"valve_data": {"body_material": "A105"}})  # no guard yet
+    with use_modules([spec()]):
+        version = update_psets(
+            db, stream_id, version, {"valve_data": {"body_material": "A105"}, "other": {"a": 1}}
+        )
+        update_psets(db, stream_id, version, {"valve_data": {"body_material": None}})
+    assert body_material(db, stream_id) is None
+
+
+def test_an_unresolvable_guard_fails_closed_on_the_create_and_update_paths(db: DbTarget) -> None:
+    stream_id, version = create(db)
+    before = events(db)
+    for broken in (
+        [spec(ref="tl_mod_guardx:missing")],
+        [spec(), spec("guardy", "tl_mod_guardy:check")],  # two guards for one set
+    ):
+        with use_modules(broken):
+            with pytest.raises(UnsupportedFieldError, match="are refused"):
+                create_with(db, {"valve_data": {"body_material": "A105"}})
+            with pytest.raises(UnsupportedFieldError, match="are refused"):
+                update_psets(db, stream_id, version, {"valve_data": {"body_material": "A105"}})
+    assert events(db) == before
