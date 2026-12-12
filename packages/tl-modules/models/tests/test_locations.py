@@ -43,7 +43,7 @@ from tl_mod_models.locations import (
     locations_for,
 )
 from tl_mod_models.notice import EXTERNAL_NOTICE
-from tl_testkit.models.world import FIXTURES, SCOPE, World
+from tl_testkit.models.world import FIXTURES, SCOPE, World, without_xref_guard
 
 USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")
@@ -146,6 +146,13 @@ def put_xref(world: World, record: tuple[str, int], **values: Any) -> str:
             ),
         )  # fmt: skip
     return stream_id
+
+
+def put_stale_xref(world: World, record: tuple[str, int], **values: Any) -> str:
+    """A value the write guard refuses (a hidden or missing model on a public record), written
+    where the guard is not installed, to prove that the reader side still answers as one."""
+    with without_xref_guard():
+        return put_xref(world, record, **values)
 
 
 @pytest.fixture
@@ -462,9 +469,11 @@ def test_no_xref_a_hidden_model_a_missing_model_and_all_hidden_are_one_answer(
 ) -> None:
     monkeypatch.setenv("TL_LOCATOR", "xref")
     plain = raise_record(world, "K-PLAIN")[0]
-    hidden = put_xref(world, raise_record(world, "K-H"), kind="model", document_id=ids.secret_model)
-    missing = put_xref(world, raise_record(world, "K-M"), kind="model", document_id=MISSING)
-    drawing = put_xref(
+    hidden = put_stale_xref(
+        world, raise_record(world, "K-H"), kind="model", document_id=ids.secret_model
+    )
+    missing = put_stale_xref(world, raise_record(world, "K-M"), kind="model", document_id=MISSING)
+    drawing = put_stale_xref(
         world, raise_record(world, "K-D"), kind="drawing", document_id=world.secret_doc, page=1
     )
     answers = [ask(world, reader, r) for r in (plain, hidden, missing, drawing)]
@@ -528,7 +537,9 @@ def test_an_xref_record_answers_through_the_active_locator_for_each_reader(
     monkeypatch.setenv("TL_LOCATOR", "xref")
     pane_on(world)
     shown = put_xref(world, raise_record(world, "K-S"), kind="model", document_id=ids.open_model)
-    secret = put_xref(world, raise_record(world, "K-X"), kind="model", document_id=ids.secret_model)
+    secret = put_stale_xref(
+        world, raise_record(world, "K-X"), kind="model", document_id=ids.secret_model
+    )
     sheet = put_xref(
         world, raise_record(world, "K-P"), kind="drawing", document_id=world.open_doc,
         revision_id=ids.open_revision, page=2,

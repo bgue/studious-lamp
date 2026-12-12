@@ -29,7 +29,7 @@ from tl_core.services.commands import Command
 from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.services.records import create_module_record
 from tl_mod_models.xref_locator import XrefLocator, build_xref_locator
-from tl_testkit.models.world import FIXTURES, SCOPE, World
+from tl_testkit.models.world import FIXTURES, SCOPE, World, without_xref_guard
 
 AGENT = cf.Viewer(actor="agent:bot", level=0, account="")
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")
@@ -73,6 +73,13 @@ def put_xref(world: World, record: tuple[str, int], **values: Any) -> str:
             ),
         )
     return stream_id
+
+
+def put_stale_xref(world: World, record: tuple[str, int], **values: Any) -> str:
+    """A value the write guard refuses (a missing or stricter model, a fragment that disagrees
+    with its columns), written where the guard is not installed: the reader side must still hold."""
+    with without_xref_guard():
+        return put_xref(world, record, **values)
 
 
 def locate(
@@ -196,7 +203,9 @@ def test_a_stored_fragment_that_does_not_agree_gives_the_fragment_of_the_columns
 ) -> None:
     model, other = world.stored(), world.stored(title="Other")
     stored = stored.format(model=model, other=other, missing=MISSING)
-    record = put_xref(world, raise_record(world), kind="model", document_id=model, fragment=stored)
+    record = put_stale_xref(
+        world, raise_record(world), kind="model", document_id=model, fragment=stored
+    )
     (hit,) = locate(world, record).hits
     assert hit.fragment == f"tlf:1/m/{model}@~"
 
@@ -214,7 +223,7 @@ def test_a_drawing_page_the_fragment_and_the_columns_disagree_on_is_the_columns_
 
 def test_a_record_without_a_kind_or_an_xref_gives_an_empty_page(world: World) -> None:
     model = world.stored()
-    first = put_xref(world, raise_record(world), document_id=model)  # no kind
+    first = put_stale_xref(world, raise_record(world), document_id=model)  # no kind
     second = raise_record(world, "K-2")[0]  # no xref at all
     for record in (first, second):
         assert locate(world, record) == LocatorPage(hits=(), index_as_of=None, next_cursor=None)
@@ -248,7 +257,7 @@ def test_a_bad_or_oversize_column_is_an_empty_page_never_an_error(
 ) -> None:
     model = world.stored()
     base: dict[str, Any] = {"kind": "model", "document_id": model}
-    record = put_xref(world, raise_record(world), **{**base, **values})
+    record = put_stale_xref(world, raise_record(world), **{**base, **values})
     assert locate(world, record) == LocatorPage(hits=(), index_as_of=None, next_cursor=None)
 
 
@@ -260,7 +269,7 @@ def test_a_kind_the_query_does_not_ask_for_is_not_answered(world: World) -> None
 
 def test_the_locator_never_decides_confidentiality_visible_page_does(world: World) -> None:
     secret = world.stored(doc=world.secret_doc, title="Secret")
-    record = put_xref(world, raise_record(world), kind="model", document_id=secret)
+    record = put_stale_xref(world, raise_record(world), kind="model", document_id=secret)
     asked = locate(world, record, viewer=AGENT)  # the locator ignores the viewer
     assert asked.hits[0].document_id == world.secret_doc
     with open_uow(world.db, readonly=True) as uow:
@@ -275,7 +284,7 @@ def test_the_locator_never_decides_confidentiality_visible_page_does(world: Worl
 
 
 def test_an_xref_naming_no_model_row_is_a_hit_on_an_unknown_document(world: World) -> None:
-    record = put_xref(world, raise_record(world), kind="model", document_id=MISSING)
+    record = put_stale_xref(world, raise_record(world), kind="model", document_id=MISSING)
     (hit,) = locate(world, record).hits
     assert isinstance(hit, ModelHit) and hit.document_id == MISSING == hit.model_id
     with open_uow(world.db, readonly=True) as uow:  # visible_page drops it as unknown

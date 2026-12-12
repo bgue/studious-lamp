@@ -368,13 +368,10 @@ def test_the_readers_who_may_read_a_file_get_it_and_the_others_the_one_404(rig: 
             assert answer.status_code == 200 and answer.content == b"restricted bytes", who
         else:
             assert whole(answer) == nothing, who
-        # the public file is read by every person; an agent is refused the Models view word
-        # (``models.view`` is not an agent action: the same refusal ``GET /models`` gives it)
+        # the public file is read by every reader, an agent too: ``models.view`` is an agent
+        # action since S5 (P2-MOD2), and an agent reads as the lowest clearance
         public = rig.get(rig.token(rig.open_file, who))
-        if who == "bot":
-            assert whole(public) == nothing, who
-        else:
-            assert public.content == DATA, who
+        assert public.content == DATA, who
 
 
 def test_a_file_reclassified_after_the_issue_is_the_404(rig: Rig) -> None:
@@ -399,7 +396,8 @@ def test_a_disabled_issuing_account_is_the_404(rig: Rig) -> None:
 
 
 def let_agents_view_models(rig: Rig) -> None:
-    """Open ``models.view`` to agents (it is not an agent action) so the stop switch is reached."""
+    """Open ``models.view`` to agents (already an agent action since S5; kept explicit so the stop
+    switch, not the word, is what these tests reach)."""
     auth = rig.h.app.state.ctx.authorizer
     auth._agent_actions = auth._agent_actions | {VIEW}  # pyright: ignore[reportPrivateUsage]
 
