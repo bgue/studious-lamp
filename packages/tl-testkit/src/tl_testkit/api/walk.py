@@ -27,6 +27,7 @@ from tl_mod_legacy.testing import seed_restricted_run
 
 from tl_testkit.api.awp import seed_awp
 from tl_testkit.api.harness import SCOPE, Harness
+from tl_testkit.models.walk_seed import MODEL_TOKEN
 
 PASSWORD = "correct horse battery"
 
@@ -45,8 +46,18 @@ MAY_READ = {
         "secret_rfi",
         "loadrun",
         "awp_hidden",
+        "model",
     },
-    "boss": {"open", "restricted", "document", "file", "commercial", "loadrun", "awp_hidden"},
+    "boss": {
+        "open",
+        "restricted",
+        "document",
+        "file",
+        "commercial",
+        "loadrun",
+        "awp_hidden",
+        "model",
+    },
     "amy": {"open", "privileged", "secret_rfi"},
     "bot": {"open"},
 }
@@ -115,6 +126,8 @@ def hidden_markers(seed_data: Seed, reader: str) -> tuple[list[str], list[str]]:
     """(tokens, ids) the reader must never see in any response."""
     may = MAY_READ[reader]
     tokens = [t for kind, t in TOKENS.items() if kind not in may]
+    if "model" not in may and "model" in seed_data.ids:  # P2-MOD2-T10: a hidden stored model
+        tokens.append(MODEL_TOKEN)
     ids: list[str] = []
     for kind in (
         "restricted",
@@ -124,8 +137,9 @@ def hidden_markers(seed_data: Seed, reader: str) -> tuple[list[str], list[str]]:
         "commercial",
         "secret_rfi",
         "loadrun",
+        "model",
     ):
-        if kind in may:
+        if kind in may or kind not in seed_data.ids:  # a seed without a model holds no model
             continue
         ids.append(seed_data.ids[kind])
         ids += [v for k, v in seed_data.extra_ids.items() if k.startswith(f"{kind}_")]

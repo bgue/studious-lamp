@@ -31,6 +31,7 @@ from tl_mod_awp.names import IWP, WEEKLY_PLAN
 from tl_mod_correspondence.confseed import TOKENS, Hidden, seed_hidden_world
 from tl_mod_legacy.testing import seed_restricted_run
 from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
+from tl_testkit.models.walk_seed import MODEL_TOKEN, seed_restricted_model
 
 FAKE_ID = "01J000000000000000000000"
 #: Tools that change nothing and are not walked here, and why (the proposing tools are tested in
@@ -133,6 +134,8 @@ def world(
     hidden.ids["loadrun"] = run_id
     hidden.extra_ids.update({f"loadrun_{slot}_file": fid for slot, fid in run_files.items()})
     seed_week(env, hidden, monkeypatch)
+    # P2-MOD2-T10: a stored model on the restricted document (the walk's readers may not read it)
+    hidden.ids["model"] = seed_restricted_model(env.db, hidden.ids["document"])
     yield env, hidden, service
     env.close()
 
@@ -169,7 +172,7 @@ def test_no_read_tool_shows_what_the_actor_may_not_read(
     # P2-MOD2-S5: the three Models reads an agent holding models.view may call, none left out
     assert {"get_locations", "list_models", "get_model"} <= set(reading)
     cands = values(hidden)
-    bad_tokens = [t for k, t in TOKENS.items() if k != "open"]
+    bad_tokens = [t for k, t in TOKENS.items() if k != "open"] + [MODEL_TOKEN]
     bad_ids = [
         v
         for k, v in {**hidden.ids, **hidden.extra_ids}.items()
@@ -360,3 +363,20 @@ def test_the_awp_read_tools_answer_a_hidden_record_as_a_missing_one(
     assert ids["area"] not in detail
     for state in ("Planned", "Closed"):
         assert ids["cwp"] not in text_of(server, "list_cwps", {"project": "P123", "state": state})
+
+
+@pytest.mark.parametrize("actor", ["agent:triage", "user:bob"])
+def test_the_models_reads_do_not_name_a_hidden_model(
+    world: tuple[McpHarness, Hidden, FileService], actor: str, tmp_path: Path
+) -> None:
+    """P2-MOD2-T10: a stored model on the restricted document. The list does not name it, and the
+    detail of it is the detail of an id that names nothing, apart from the id (ADR-0016)."""
+    env, hidden, _ = world
+    server = build_server(env.factory, actor=actor, lake_dir=tmp_path / "lake")
+    model_id = hidden.ids["model"]
+    listed = text_of(server, "list_models", {"project": "P123"})
+    assert MODEL_TOKEN not in listed and model_id not in listed
+    hidden_detail = text_of(server, "get_model", {"project": "P123", "model_id": model_id})
+    nothing = text_of(server, "get_model", {"project": "P123", "model_id": FAKE_ID})
+    assert hidden_detail.replace(model_id, FAKE_ID) == nothing
+    assert MODEL_TOKEN not in hidden_detail
