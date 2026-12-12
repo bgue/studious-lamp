@@ -48,6 +48,10 @@ server_pid=""
 pg_url=""
 t_start=$SECONDS
 CLAUSES="${CLAUSES:-1 2 3 4 5 6 7 8 9 10}"
+for c in $CLAUSES; do
+  case "$c" in 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 10" >&2; rmdir "$workdir"; exit 1 ;; esac
+done
+[ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
 PUBLIC_ADDRESS="https://tl.demo.example"
 PACKET_PREFIX="$PUBLIC_ADDRESS/viewer-bytes/"

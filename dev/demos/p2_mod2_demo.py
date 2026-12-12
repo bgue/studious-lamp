@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -50,7 +51,7 @@ LABEL_HIDDEN = "Line L-301 on the crude transfer model"
 TAG = "200-V-1027"
 DOC_PID_4701 = "P200-200-PID-4701"  # restricted
 DOC_PID_4702 = "P200-200-PID-4702"
-MISSING_ID = "nowhere-0000-0000-0000-000000000000"  # an id that exists nowhere
+MISSING_ID = "01ZZZZZZZZZZZZZZZZZZZZZZZZ"  # an id that exists nowhere (26 characters)
 MISSING_KEY = "P200-PUN-9999"  # a key that exists nowhere
 AGENT_ACCOUNT = "triage"
 LOCATION_KEYS = {"hits", "next_cursor", "index_as_of", "offered"}
@@ -61,7 +62,7 @@ def ok(line: str) -> None:
 
 
 def miss(what: str) -> NoReturn:
-    print(f"FAIL {what}", flush=True)
+    print(f"FAIL {what}", file=sys.stderr, flush=True)
     raise SystemExit(1)
 
 
@@ -94,7 +95,7 @@ class World:
     def record_id(self, column: str, value: str) -> str:
         """The id of the P200 record whose ``title`` or ``key`` is ``value`` (column is fixed)."""
         assert column in ("title", "key")
-        sql = f"SELECT id FROM cur_core_record WHERE {column} = :v AND scope = :s AND voided = 0"
+        sql = f"SELECT id FROM cur_core_record WHERE {column} = :v AND scope = :s AND NOT voided"
         return str(self.one(sql, v=value, s=SCOPE).id)
 
     def key_of(self, record_id: str) -> str:
@@ -377,8 +378,8 @@ def post_open(world: World, fragment: str) -> tuple[int, str]:
     """POST the viewer open with no session cookie; the status and the body."""
     request = urllib.request.Request(
         f"{world.url}/web/p/{PROJECT}/viewer/open",
-        data=json.dumps({"fragment": fragment}).encode(),
-        headers={"Content-Type": "application/json"},
+        data=urllib.parse.urlencode({"fragment": fragment}).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
         method="POST",
     )
     try:
@@ -422,7 +423,12 @@ def agent(world: World) -> None:
     missing = mcp_error(world, actor, "get_locations", project=PROJECT, record_key=MISSING_KEY)
     print(f"agent error for a missing key: {missing}", flush=True)
     check(agent_hid["hits"] == [], f"the agent sees hits on the restricted-model item: {agent_hid}")
-    ok("get_locations for the restricted-model item: no hit for the agent")
+    none_key = world.key_of(world.record_id("title", SUBJECT_NONE))
+    agent_none = mcp_read(world, actor, "get_locations", project=PROJECT, record_key=none_key)
+    check(
+        agent_hid == agent_none, f"restricted-model item {agent_hid} vs no-xref item {agent_none}"
+    )
+    ok("get_locations for the restricted-model item: no hit, the answer of the no-xref item")
 
     lh_list = mcp_read(world, "user:lhartmann", "list_models", project=PROJECT)
     check(mcp_read(world, actor, "list_models", project=PROJECT) == lh_list, "list_models differs")
