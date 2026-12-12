@@ -2,11 +2,14 @@
 // It reads the data attributes of #pdf-view and draws pages with the vendored pdf.js as they scroll
 // into view. No business logic, no framework; the markup never gets script text or style attributes.
 import * as pdfjs from "/web/static/vendor/pdfjs/pdf.min.mjs";
+import { boxPixels, parsePlace } from "/web/static/pdfplace.js";
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 0.25;
 const FAILED = "This PDF could not be shown. Use the download link.";
+const MARK = "#d9480f";
+const MARK_INNER = "#fff4e6";
 
 const view = document.getElementById("pdf-view");
 const pages = document.getElementById("pdf-pages");
@@ -20,6 +23,8 @@ let generation = 0;
 let observer = null;
 let ratios = new Map();
 let current = 1;
+let place = { page: 1, box: null };
+let placed = false;
 
 function showFailure() {
   pages.textContent = FAILED;
@@ -48,9 +53,23 @@ async function drawPage(canvas, number, gen) {
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    if (number === place.page && place.box !== null && gen === generation) {
+      outlineBox(canvas, place.box);
+    }
   } catch (error) {
     canvas.dataset.drawn = "";
   }
+}
+
+function outlineBox(canvas, box) {
+  const context = canvas.getContext("2d");
+  const { x, y, width, height } = boxPixels(box, canvas.width, canvas.height);
+  context.lineWidth = 3;
+  context.strokeStyle = MARK;
+  context.strokeRect(x, y, width, height);
+  context.lineWidth = 1;
+  context.strokeStyle = MARK_INNER;
+  context.strokeRect(x + 2, y + 2, Math.max(0, width - 4), Math.max(0, height - 4));
 }
 
 function onVisible(entries, gen) {
@@ -94,6 +113,13 @@ async function layout() {
     pages.appendChild(canvas);
     canvases.push(canvas);
   }
+  if (!placed) {
+    placed = true;
+    if (place.page > 1) {
+      canvases[place.page - 1].scrollIntoView({ block: "start" });
+      current = place.page;
+    }
+  }
   observer = new IntersectionObserver((entries) => onVisible(entries, gen), {
     root: null,
     rootMargin: "200px 0px",
@@ -124,6 +150,7 @@ async function start() {
       disableRange: true,
       disableStream: true,
     }).promise;
+    place = parsePlace(window.location.search, doc.numPages);
     await layout();
   } catch (error) {
     showFailure();
