@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,7 @@ from tl_mod_models.module import spec
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_mod_models.tools import MODELS_MCP_ACTIONS
 from tl_testkit.mcp.mcp_harness import McpHarness
-from tl_testkit.models.world import FIXTURES, SCOPE, World
+from tl_testkit.models.world import FIXTURES, SCOPE, World, without_xref_guard
 
 PROJECT = "P123"
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
@@ -51,14 +52,16 @@ def schemas() -> Iterator[None]:
         yield
 
 
-def raise_record(world: World, key: str, **xref: Any) -> str:
+def raise_record(world: World, key: str, stale: bool = False, **xref: Any) -> str:
+    """A public punch item; ``xref`` is written with the guard (a model the writer reads and the
+    record may point at). ``stale``: where the guard is not installed, for a value it refuses."""
     command = Command(actor="user:dora", source="test", scope=SCOPE)
     with open_uow(world.db) as uow:
         made = create_module_record(
             uow, command, record_type="quality.PunchItem", title=key, key=key
         )
     if xref:
-        with open_uow(world.db) as uow:
+        with without_xref_guard() if stale else nullcontext(), open_uow(world.db) as uow:
             handle_set_pset_values(
                 uow,
                 SetPsetValues(
@@ -77,9 +80,9 @@ class Setup:
         self.external = world.register(title="Outside")
         raise_record(world, "K-NONE")
         raise_record(world, "K-OPEN", kind="model", document_id=self.open_model)
-        raise_record(world, "K-SECRET", kind="model", document_id=self.secret_model)
+        raise_record(world, "K-SECRET", stale=True, kind="model", document_id=self.secret_model)
         raise_record(world, "K-EXT", kind="model", document_id=self.external, location_text="Hall")
-        raise_record(world, "K-MISSING", kind="model", document_id=MISSING)
+        raise_record(world, "K-MISSING", stale=True, kind="model", document_id=MISSING)
 
 
 @pytest.fixture

@@ -7,6 +7,8 @@ unit of work each. A restricted document is made with the documents module's own
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,7 @@ from tl_core.auth import accounts
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.module_roles import require_command_access
 from tl_core.auth.password import prepare_password
+from tl_core.modules import load_modules, use_modules
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.commands import CommandResult
 from tl_mod_documents.handlers.documents import RegisterDocument, handle_register_document
@@ -188,3 +191,16 @@ def write_viewpoint(world: World, who: str, model_id: str, **more: Any) -> Comma
     with open_uow(world.db) as uow:
         with cf.use_viewer(cf.viewer_for_actor(uow.conn(), ctx.actor)):
             return record_viewpoint(uow, ctx, draft)
+
+
+@contextmanager
+def without_xref_guard() -> Iterator[None]:
+    """Every installed module but Models: a ``SetPsetValues`` inside runs with no ``xref`` guard.
+
+    This is how a reader test gets the state the guard would refuse (a model that is gone, a
+    record that outranks no document, a stored fragment that disagrees with its columns): the
+    deployment that wrote it had no Models module yet, the core-only reading S1 pinned. It is the
+    same public command and the same ledger write; nothing in the guard is patched or skipped.
+    """
+    with use_modules([spec for spec in load_modules() if spec.name != "models"]):
+        yield
