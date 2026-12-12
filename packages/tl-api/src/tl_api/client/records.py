@@ -9,6 +9,7 @@ exception class as an embedded call (see ``ApiClientBase``).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from tl_core.actions import RecordActions
@@ -24,6 +25,7 @@ from tl_mod_documents.commands import API_COMMANDS as DOCUMENT_COMMANDS
 from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING_COMMANDS
 
 from tl_api.client.base import ApiClientBase, quote
+from tl_api.routes.locations import LocationsBody
 
 OrderBy = list[tuple[str, Literal["asc", "desc"]]]
 
@@ -103,6 +105,21 @@ class RecordsApi(ApiClientBase):
             return self._get_json(f"/records/{quote(record_id)}")
         except RecordNotFoundError:
             return None
+
+    def locations(
+        self,
+        record_id: str,
+        *,
+        kinds: Sequence[Literal["model", "drawing"]] | None = None,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> LocationsBody:
+        """Where a record sits: the places the viewer may read, one page (no total)."""
+        data = self._get_json(
+            f"/records/{quote(record_id)}/locations",
+            {"kinds": list(kinds) if kinds else None, "limit": limit, "cursor": cursor},
+        )
+        return self._model(LocationsBody, data)
 
     def history(self, record_id: str) -> list[Event]:
         """Every event of the record's stream, oldest first; ``[]`` for an unknown record."""

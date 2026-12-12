@@ -15,6 +15,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from tl_api.routes.locations import LocationsBody
 from tl_core.insights.activity import kind_of
 from tl_core.insights.types import ActivityPage, ActivityRow, CheckFinding
 from tl_core.ledger import ConcurrencyError, Event
@@ -267,6 +268,8 @@ class FakeClient(
         self.edit_commands: list[EditRecord] = []
         self.orders: list[list[tuple[str, Literal["asc", "desc"]]] | None] = []
         self._records: dict[str, dict[str, Any]] = {}
+        self._locations: dict[str, LocationsBody] = {}  # the page a record's locations answer
+        self._hidden_locations: set[str] = set()  # records the viewer may not read
         self._events: dict[str, list[Event]] = {}
         self._seq = 0
         self._id = 0
@@ -444,6 +447,37 @@ class FakeClient(
         self.calls.append("get_record_by_id")
         record = self._records.get(record_id)
         return None if record is None else deepcopy(record)
+
+    def locations(
+        self,
+        record_id: str,
+        *,
+        kinds: Sequence[Literal["model", "drawing"]] | None = None,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> LocationsBody:
+        self.calls.append("locations")
+        known = record_id in self._records or record_id in self._locations
+        if record_id in self._hidden_locations or not known:
+            raise RecordNotFoundError(f"no record {record_id!r}")
+        body = self._locations.get(record_id)
+        if body is None:
+            return LocationsBody(hits=[], next_cursor=None, index_as_of=None, offered=False)
+        hits = [h for h in body.hits if not kinds or h.kind in kinds]
+        return LocationsBody(
+            hits=hits,
+            next_cursor=body.next_cursor,
+            index_as_of=body.index_as_of,
+            offered=body.offered,
+        )
+
+    def load_locations(self, record_id: str, body: LocationsBody) -> None:
+        """The page ``locations`` answers for ``record_id``."""
+        self._locations[record_id] = body
+
+    def hide_locations(self, record_id: str) -> None:
+        """Make ``record_id`` read as missing: the viewer may not read it."""
+        self._hidden_locations.add(record_id)
 
     def add_stored_record(
         self,

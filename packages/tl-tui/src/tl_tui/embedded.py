@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO, Literal, cast
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from tl_api.auth import AGENT_MUST_PROPOSE
 from tl_api.client.files import save_download
 from tl_api.insights_sources import sources_for
@@ -35,6 +35,7 @@ from tl_api.routes.constraints import (
     ConstraintList,
     ConstraintRow,
 )
+from tl_api.routes.locations import LocationsBody, read_locations
 from tl_api.routes.requisitions import (
     RequisitionDetailBody,
     RequisitionList,
@@ -74,7 +75,14 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.project_admin import PersonRef, find_person
 from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.provider import PasswordIdentityProvider
-from tl_core.auth.types import DEMO_USERNAME, AccountKind, AccountView, AgentTokenView
+from tl_core.auth.types import (
+    DEMO_USERNAME,
+    AccountKind,
+    AccountView,
+    AgentTokenView,
+    Principal,
+    Role,
+)
 from tl_core.constraints import commands as constraint_commands
 from tl_core.constraints import queries as constraint_queries
 from tl_core.constraints import review as constraint_review
@@ -389,6 +397,22 @@ def _copy(source: BinaryIO, out: BinaryIO) -> None:
         out.write(block)
 
 
+def _principal_for(conn: Connection, actor: str) -> Principal:
+    """The principal of the embedded client's actor (P2-MOD2 D30): one that gives back the same
+    holder, so the route's checks and the embedded client's agree on who asks. Only a person's or
+    a sim's holder is built; any other kind is refused."""
+    holder = holder_for_actor(conn, actor)
+    if holder.kind not in ("person", "sim"):
+        raise ForbiddenError("the embedded client acts for a person")
+    return Principal(
+        actor=holder.actor,
+        account_id=holder.account_id or "",
+        kind=holder.kind,
+        roles=cast(list[Role], list(holder.account_roles)),
+        via="dev_token",
+    )
+
+
 class EmbeddedClient:
     """`ClientInterface` over in-process services. Errors from the services propagate unchanged.
 
@@ -532,6 +556,18 @@ class EmbeddedClient:
     def get_record_by_id(self, record_id: str) -> dict[str, Any] | None:
         with self._uow(True) as uow:
             return queries.get_record_by_id(uow, record_id)
+
+    def locations(
+        self,
+        record_id: str,
+        *,
+        kinds: Sequence[Literal["model", "drawing"]] | None = None,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> LocationsBody:
+        with self._uow(True) as uow:
+            principal = _principal_for(uow.conn(), self.actor)
+            return read_locations(uow, principal, record_id, tuple(kinds or ()), limit, cursor)
 
     def history(self, record_id: str) -> list[Event]:
         with self._uow(True) as uow:

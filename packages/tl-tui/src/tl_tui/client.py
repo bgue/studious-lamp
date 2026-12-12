@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from tl_api.routes.awp import CwpDetailView, ReadinessBody
 from tl_api.routes.awp_progress import IwpHash, IwpProgress, RollupBody
 from tl_api.routes.constraints import ConstraintGroups, ConstraintList, ConstraintRow
+from tl_api.routes.locations import LocationsBody
 from tl_api.routes.requisitions import (
     RequisitionDetailBody,
     RequisitionList,
@@ -162,6 +163,17 @@ class ClientInterface(Protocol):
     def get_record(self, scope: str, key: str) -> dict[str, Any] | None: ...
 
     def get_record_by_id(self, record_id: str) -> dict[str, Any] | None: ...
+
+    def locations(
+        self,
+        record_id: str,
+        *,
+        kinds: Sequence[Literal["model", "drawing"]] | None = None,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> LocationsBody:
+        """Where a record sits: the places the viewer may read, one page (no total)."""
+        ...
 
     def history(self, record_id: str) -> list[Event]: ...
 
