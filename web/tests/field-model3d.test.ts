@@ -97,7 +97,7 @@ describe('the ladder', () => {
     const make = async (s: ReturnType<typeof model3dLadder>[number]) => {
       const k = model3dLadder(5).findIndex((x) => x.radius === s.radius && x.error === s.error);
       const f = 10 / 2 ** k;
-      return { triangles: MODEL3D_BUDGET.triangles * f, bytes: MODEL3D_BUDGET.bytes * f };
+      return { triangles: MODEL3D_BUDGET.triangles * f, bytes: 1000 * f };
     };
     const r = await walkLadder(5, make);
     expect(r.tried.length).toBe(5);
@@ -121,12 +121,12 @@ describe('the ladder', () => {
     const inp: Model3dInput = { elements: s.elements, geometry: s.geometry, shift: [0, 0, 0], pins: [{ n: 1, x: 4, y: 3, z: 1, levelZ: 0 }] };
     const big = await makeModel3d(inp, 10);
     expect(big.model).not.toBeNull();
-    const tight = { triangles: Math.floor(big.model!.triangles / 10), bytes: MODEL3D_BUDGET.bytes, hardTriangles: 1e9, hardBytes: 1e9 };
+    const tight = { triangles: Math.floor(big.model!.triangles / 10), hardTriangles: 1e9 };
     const r = await makeModel3d(inp, 10, undefined, tight);
     expect(r.tried.length).toBeGreaterThan(1);
-    expect(r.notes.join(' ')).toMatch(/too big/);
+    expect(r.notes.join(' ')).toMatch(/too many triangles/);
     expect(r.model!.triangles).toBeLessThan(big.model!.triangles);
-    const gone = await makeModel3d(inp, 10, undefined, { triangles: 10, bytes: 100, hardTriangles: 20, hardBytes: 200 });
+    const gone = await makeModel3d(inp, 10, undefined, { triangles: 10, hardTriangles: 20 });
     expect(gone.model).toBeNull();
     expect(gone.notes.join(' ')).toMatch(/left out/);
   });

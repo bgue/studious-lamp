@@ -9,7 +9,7 @@
 // Output:        one file, or one file per level
 
 import { captionWords, parseCaptionSpec } from './issueCaption';
-import { LARGE_FILE_BYTES, LARGE_SHOTS_MAX, model3dBytes, PAGE_BUDGET_3D, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, SHOTS_BUDGET, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
+import { model3dBytes, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
 import type { PageSize } from './reportPdf';
 
 /** The radii of the interactive 3D (metres round each pin) and the one it starts with. */
@@ -21,8 +21,8 @@ export type Format = 'html' | 'pdf' | 'both';
 export type Panes = 'both' | 'plan' | '3d';
 export type PanelMode = 'open' | 'closed' | 'none';
 /** How the plan and the 3D pictures are drawn (issues.overhead `look`). cutaway: only what starts below a cut just above the highest issue, so roofs and upper decks do not hide the rooms. */
-export type FieldLook = 'cutaway' | 'current' | 'solid' | 'ghost' | 'xray' | 'glow';
-export const FIELD_LOOKS: readonly FieldLook[] = ['cutaway', 'current', 'solid', 'ghost', 'xray', 'glow'];
+export type FieldLook = 'cutaway' | 'current' | 'solid' | 'ghost' | 'xray' | 'glow' | 'seethrough';
+export const FIELD_LOOKS: readonly FieldLook[] = ['cutaway', 'current', 'solid', 'ghost', 'xray', 'glow', 'seethrough'];
 
 /** The most issues that get a 3D picture of their own in one page (the page grows with each picture). */
 export const SHOT_LIMIT = 60;
@@ -311,7 +311,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
     pdf = {
       op: 'issues.report',
       params: {
-        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, fileName: base, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...cap,
+        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, fileName: base, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...(c.html.look === 'seethrough' ? { look: 'seethrough' } : {}), ...cap,
       },
     };
   }
@@ -333,8 +333,6 @@ export interface Estimate {
   seconds: number;
   html: number;
   pdf: number;
-  /** More than e-mail takes: the dialog warns. */
-  large: boolean;
   /** "about 1.5 MB, about 30 s". */
   text: string;
 }
@@ -353,11 +351,10 @@ export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | '
       const n = (j.ids ?? []).length;
       const shots = render && h.params['shots'] === true ? Math.min(n, SHOT_LIMIT) : 0;
       const area = render && h.params['area'] === true ? 1 : 0;
-      const pics = (shots * shotPageBytes(el, shots <= LARGE_SHOTS_MAX)) + (area ? areaPageBytes(el) : 0);
+      const pics = (shots * shotPageBytes(el)) + (area ? areaPageBytes(el) : 0);
       const m3 = h.params['model3d'] === 'near' ? model3dBytes(facts, n, Number(h.params['model3dRadius']) || MODEL3D_RADIUS_DEFAULT) : 0;
       const base = PAGE_BASE_BYTES + planSvgBytes(el) + n * ISSUE_PAGE_BYTES + (render ? PICTURES_SCRIPT_BYTES : 0) + m3;
-      // the exporter steps the pictures down a ladder to keep the page inside its budget (a page with the 3D model has 2.5 MB)
-      html += base + (render ? Math.min(pics, Math.max(0, (m3 ? PAGE_BUDGET_3D : SHOTS_BUDGET) - base)) : 0);
+      html += base + (render ? pics : 0);
       seconds += (shots + area) * pictureSeconds(el);
     }
     if (h.params['photos'] === true) html += (facts.photos ?? 0) * PHOTO_PAGE_BYTES;
@@ -370,7 +367,7 @@ export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | '
   }
   const bytes = Math.round(html + pdf);
   const lead = plan.count ? `about ${sizeText(bytes)}, about ${secondsText(seconds)}` : '';
-  return { bytes, seconds, html: Math.round(html), pdf: Math.round(pdf), large: bytes > LARGE_FILE_BYTES, text: lead.replace('about under', 'under') };
+  return { bytes, seconds, html: Math.round(html), pdf: Math.round(pdf), text: lead.replace('about under', 'under') };
 }
 
 // ---------------------------------------------------------------- remembered choices

@@ -44,13 +44,12 @@ export async function renderPack(
     perIssue: job.shots,
     shotLimit: job.shotLimit,
     pictures: job.pictures,
-    ...(job.budget ? { budget: job.budget } : {}),
     ...(job.shotPng ? { shotPng: job.shotPng } : {}),
   }, job.base, progress, signal);
   return {
     shots: r.shots,
     pictures: r.report.pictures ?? {},
     shotPngs: r.report.shotPngs ?? {},
-    report: { areaBytes: r.report.areaBytes, shotBytes: r.report.shotBytes, shots: r.report.shots, reduced: r.report.reduced },
+    report: { areaBytes: r.report.areaBytes, shotBytes: r.report.shotBytes, shots: r.report.shots },
   };
 }

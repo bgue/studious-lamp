@@ -38,7 +38,7 @@ function fakePort(): RenderPort & { jobs: RenderJob[]; shots: string[]; closed: 
         shots.shots = {};
         for (const p of job.pins.slice(0, job.shotLimit)) { shots.shots[p.n] = { src: WEBP, w: 640, h: 400, pins: [[p.n, 0.5, 0.5]] }; if (job.shotPng) shotPngs[p.n] = PNG1; }
       }
-      return { shots, pictures: Object.fromEntries(job.pictures.map((x) => [x.key, { src: PNG1, w: x.w, h: x.h }])), shotPngs, report: { areaBytes: 10, shotBytes: 0, shots: Object.keys(shotPngs).length, reduced: false } };
+      return { shots, pictures: Object.fromEntries(job.pictures.map((x) => [x.key, { src: PNG1, w: x.w, h: x.h }])), shotPngs, report: { areaBytes: 10, shotBytes: 0, shots: Object.keys(shotPngs).length } };
     },
     async screenshot(html: string, o: { width: number; height: number; scale: number }): Promise<Uint8Array> { port.shots.push(`${o.width}x${o.height}@${o.scale}:${html.length}`); return bytesOfDataUrl(PNG1); },
     async thumbnail(): Promise<string> { return 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='; },

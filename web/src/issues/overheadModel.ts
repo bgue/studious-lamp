@@ -24,6 +24,7 @@ import { geoOf, planToLatLon } from './overheadGps';
 import type { OverheadGeo } from './overheadGps';
 import type { Georef } from '../map/geo';
 import { LEVEL_CUT, cutHeight } from './overheadLook';
+import { fadedElements, liveSeeThrough } from './overheadSeeThrough';
 import { cutPass } from './walkCut';
 import { levelOfZ } from './fieldLevel';
 import type { Look } from './overheadLook';
@@ -84,6 +85,8 @@ export interface OverheadOptions {
   date?: Date;
   /** The style of the plan (default solid). `cutaway` draws only what starts below the cut. */
   look?: Look;
+  /** See-through: what is faded and how (default: the studio's mode when it is there, else the shell at 0.2 opacity and 0.8 colour loss). */
+  seeThrough?: import('./overheadSeeThrough').ExportSeeThrough;
   /** Cutaway: the cut elevation (IFC z, metres); default the highest issue + 1.5 m. */
   cut?: number | null;
   /** A title that replaces the default one. */
@@ -169,6 +172,8 @@ export interface OverheadData {
   pinLevelZ: Record<number, number>;
   /** The look the plan is drawn in. */
   look: Look;
+  /** The look is see-through: how faded the faded shapes are. */
+  seeThrough?: { opacity: number; desaturate: number };
   /** Cutaway: the elevation of the cut (IFC z, metres), else null. */
   cutZ: number | null;
   /** Cutaway with the levels of the issues known (two or more): the plan of each level, cut just above its floor, lowest first. `shapes` is the first. */
@@ -312,7 +317,10 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     if (want.size) src.scene.elements.forEach((e, i) => { if (e.globalId && want.has(e.globalId)) byGuid.set(e.globalId, i); });
     for (const g of want) { const i = byGuid.get(g); if (i !== undefined) anchoredSet.add(i); }
   }
-  let built = buildShapes(prep, hulls, shift, bounds, region.element, { ...maxOpt, anchored: anchoredSet, cut: cutZ, layered: look === 'cutaway' });
+  // see-through: what the plan fades (the outside of the building by the studio's target), never the elements of the issues
+  const seeCfg = look === 'seethrough' ? o.seeThrough ?? liveSeeThrough() : null;
+  const faded = seeCfg ? fadedElements(src.scene.elements, src.scene.relations?.hosts, seeCfg, anchoredSet) : undefined;
+  let built = buildShapes(prep, hulls, shift, bounds, region.element, { ...maxOpt, anchored: anchoredSet, ...(faded ? { faded } : {}), cut: cutZ, layered: look === 'cutaway' });
   // the level of each pin: its floor elevation (the issue's own level, else the storey its height falls in)
   const pinLevelZ: Record<number, number> = {};
   const levelGroups = new Map<number, { level: string; z: number; pinZ: number[]; pins: number[] }>();
@@ -405,6 +413,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     people: src.people,
     zRange,
     look,
+    ...(seeCfg ? { seeThrough: { opacity: seeCfg.opacity, desaturate: seeCfg.desaturate } } : {}),
     cutZ,
     anchored: built.shapes.groups.reduce((a, g) => a + (g.anchor ? g.count : 0), 0),
     pinZ: Object.fromEntries(pins.map((p) => [p.n, placed.find((x) => x.guid === p.guid)?.pin?.position[2] ?? 0])),

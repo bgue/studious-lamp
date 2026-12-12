@@ -32,11 +32,9 @@ export interface RenderJob {
   /** The floor elevation (IFC metres) of the level of each pin that has one, by pin number: where the cutaway pictures cut. */
   pinLevelZ?: Record<number, number>;
   pins: RenderPin[];
-  /** Bytes of the HTML without pictures: the size budget of the pictures in the file. */
+  /** Bytes of the HTML without pictures (for the log; nothing is sized by it). */
   base: number;
-  /** The most the whole file may weigh when it is not the default (a page with the interactive 3D model: 2.5 MB). */
-  budget?: number;
-  /** The HTML's own area picture (WebP, within the budget): wanted when the file is HTML. */
+  /** The HTML's own area picture (WebP): wanted when the file is HTML. */
   area: boolean;
   /** One picture per issue for the HTML (WebP), and as PNG when `shotPng` is set. */
   shots: boolean;
@@ -51,7 +49,7 @@ export interface RenderResult {
   pictures: Record<string, { src: string; w: number; h: number }>;
   /** PNG data URLs of the per-issue pictures, by pin number. */
   shotPngs: Record<number, string>;
-  report: { areaBytes: number; shotBytes: number; shots: number; reduced: boolean };
+  report: { areaBytes: number; shotBytes: number; shots: number };
 }
 
 /** The renderer of `ctx.render`: on the command line a headless browser around the viewer, in the viewer its own renderer (pack and thumbnail only). */
@@ -107,7 +105,7 @@ export function splitLayout(w: number, h: number): { pad: number; gap: number; s
 }
 
 /** What the render job of an output file is. `pinElements`: guid of an issue to the IfcGuid of its element. */
-export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html: boolean; base: number; budget?: number; pinElements: ReadonlyMap<string, string> }): RenderJob {
+export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html: boolean; base: number; pinElements: ReadonlyMap<string, string> }): RenderJob {
   const { settings: s } = o;
   const lay = splitLayout(s.width, s.height);
   const pictures: RenderPicture[] = [];
@@ -124,7 +122,6 @@ export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html
     ...(d.pinLevelZ && Object.keys(d.pinLevelZ).length ? { pinLevelZ: d.pinLevelZ } : {}),
     pins: d.pins.map((p) => ({ n: p.n, guid: p.guid, x: p.x, y: p.y, colour: p.colour, ...(o.pinElements.get(p.guid) ? { element: o.pinElements.get(p.guid)! } : {}) })),
     base: o.base,
-    ...(o.budget ? { budget: o.budget } : {}),
     area: o.html && s.area,
     shots: s.shots,
     shotLimit: s.shotLimit,

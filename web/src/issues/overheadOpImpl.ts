@@ -25,7 +25,6 @@ import { bytesOfDataUrl, buildSplitHtml, pngNames, renderJobOf, renderSettings }
 import type { RenderResult } from './overheadRender';
 import { hasShots } from './overheadShotsPage';
 import { parseLayout } from './overheadDetail';
-import { PAGE_BUDGET_3D } from './overheadShots';
 import { NEARBY_MAX, NEARBY_MIN, parseNearPin, parseNearby } from './overheadNearby';
 import type { LayoutOptions } from './overheadDetail';
 import { hullsOfScene } from './overheadHull';
@@ -179,7 +178,7 @@ export async function modelPart(ctx: OpContext, src: OverheadSource, view: Overh
   for (const t of view.issues(filter).topics) { const e = t.pin?.elementGuid; if (e) elementOf.set(t.guid, e); }
   const pins = data.pins.map((q) => ({ n: q.n, x: q.x, y: q.y, z: data.pinZ[q.n] ?? 0, ...(data.pinLevelZ[q.n] !== undefined ? { levelZ: data.pinLevelZ[q.n]! } : {}), ...(elementOf.get(q.guid) ? { element: elementOf.get(q.guid)! } : {}) }));
   ctx.progress(0, 0, 'Making the interactive 3D model...');
-  const out = await makeModel3d({ elements: src.scene.elements, geometry, shift: src.scene.originShift ?? [0, 0, 0], pins }, radiusIn ?? MODEL3D_RADIUS_DEFAULT, signal);
+  const out = await makeModel3d({ elements: src.scene.elements, geometry, shift: src.scene.originShift ?? [0, 0, 0], pins, ...(src.scene.relations?.hosts ? { hosts: src.scene.relations.hosts } : {}) }, radiusIn ?? MODEL3D_RADIUS_DEFAULT, signal);
   const m = out.model;
   const notes = [...out.notes];
   if (m) notes.push(`model3d: ${m.elements} parts (${m.anchored} anchored), ${m.triangles.toLocaleString('en')} triangles, ${(m.bytes / 1024).toFixed(0)} KB in the file, radius ${m.step.radius} m.`);
@@ -301,7 +300,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     let name;
     try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
     name = uniqueName(name, run.taken);
-    // the interactive 3D model (viewer, live page only): built before the pictures, so that their budget knows what is left of the page's
+    // the interactive 3D model (viewer, live page only): built before the pictures
     let m3d: Model3dPart | undefined;
     const want3d = (p.model3d ?? run.model3d ?? 'none') === 'near';
     if (want3d) {
@@ -315,7 +314,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) }).length : 0, pinElements, ...(m3d ? { budget: PAGE_BUDGET_3D } : {}) });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) }).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         const say = (text: string): void => { const m = /(\d+) of (\d+)/.exec(text); ctx.progress(m ? Number(m[1]) : 0, m ? Number(m[2]) : 0, m ? `Drawing 3D pictures ${m[1]}/${m[2]}...` : 'Drawing the 3D overview...'); };

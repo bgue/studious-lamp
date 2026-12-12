@@ -20,7 +20,7 @@ import { activeCaptions, onCaptionPrefs } from './captionPrefs';
 import { centreOn } from './splitMath';
 import { trailAlpha } from './walkMath';
 import type { TrailPoint } from './walkMath';
-import { AREA_BUDGET, AREA_LADDER, SHOTS_BUDGET, estimateShot, planShots, sizeText } from './overheadShots';
+import { AREA_SETTINGS, SHOT_SETTINGS, estimateShot, sizeText } from './overheadShots';
 import type { ShotEnv, ShotReport } from './overheadShotsUi';
 import type { CameraGlyph, PaneRect } from './splitMath';
 import type { PanelMode, Panes } from './overheadDetail';
@@ -948,17 +948,14 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const live = !!d.geo && st.gps;
     const page = buildOverheadHtml(d, { ...(live ? { gps: true, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } }).length;
     const has = !!host.shots;
-    const first = AREA_LADDER.find((s) => estimateShot(s) <= Math.max(250 * 1024, AREA_BUDGET - page)) ?? AREA_LADDER[AREA_LADDER.length - 1]!;
-    const area = has && st.area ? estimateShot(first) : 0;
+    const area = has && st.area ? estimateShot(AREA_SETTINGS) : 0;
     const n = d.pins.length;
-    const plan = has && st.shots ? planShots(n, page + area, SHOTS_BUDGET) : null;
-    const shots = plan ? plan.total : 0;
+    const shots = has && st.shots ? n * estimateShot(SHOT_SETTINGS) : 0;
     const total = page + area + shots;
     const parts = [`Page ${sizeText(page)}`];
     if (area) parts.push(`area picture about ${sizeText(area)}`);
-    if (plan) parts.push(`${n} shots at ${plan.settings.w} x ${plan.settings.h} about ${sizeText(shots)}${plan.reduced ? ' (lowered to fit)' : ''}`);
-    const limit = plan ? SHOTS_BUDGET : AREA_BUDGET;
-    const text = `${parts.join(' + ')} = about ${sizeText(total)}${has && (area || plan) ? ` (aim: under ${sizeText(limit)}${plan && !plan.fits ? '; does not fit even at the smallest size' : ''})` : ''}`;
+    if (shots) parts.push(`${n} shots at ${SHOT_SETTINGS.w} x ${SHOT_SETTINGS.h} about ${sizeText(shots)}`);
+    const text = `${parts.join(' + ')} = about ${sizeText(total)}`;
     return { page, area, shots, total, text };
   }
   function updateEstimate(): void {
@@ -1495,7 +1492,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       const text = buildOverheadHtml(d, { ...opt, ...(shots ? { shots } : {}) });
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
       if (download) downloadData(name, text, 'text/html;charset=utf-8');
-      const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB${report.reduced ? ' (lowered to fit)' : ''}` : ''}` : '';
+      const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB` : ''}` : '';
       const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}${photoNote}${progNote}`;
       host.say(line);
       say2(`Saved ${line}. ${d.footNote}`);

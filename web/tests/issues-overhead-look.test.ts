@@ -123,8 +123,16 @@ describe('look words', () => {
   });
   it('maps the top-bar modes and back, and current takes the mode', () => {
     // See-through has no overhead look of its own (the overhead pictures are the five looks): it reads as Solid
-    for (const m of MODES.filter((x) => x.id !== 'seethrough')) expect(modeOfLook(lookOfMode(m.id))).toBe(m.id);
-    expect(lookOfMode('seethrough')).toBe('solid');
+    for (const m of MODES) expect(modeOfLook(lookOfMode(m.id))).toBe(m.id);
+    expect(lookOfMode('seethrough')).toBe('seethrough');
+    expect(parseLook('See-through')).toBe('seethrough');
+    expect(parseLook('see through')).toBe('seethrough');
+    expect(isDark('seethrough')).toBe(false);
+    expect(lookNote('seethrough', null)).toMatch(/^See-through/);
+    const g = { band: 3, fill: '#c0504d', stroke: '#802020', alpha: 1 };
+    expect(paintOf({ ...g, faded: true }, 'seethrough', { opacity: 0.2, desaturate: 0.8 })).toMatchObject({ fillOpacity: 0.2 });
+    expect(paintOf({ ...g, faded: true, anchor: true }, 'seethrough')).toMatchObject({ fillOpacity: 1, fill: '#c0504d' });
+    expect(paintOf(g, 'seethrough')).toMatchObject({ fillOpacity: 1, fill: '#c0504d' });
     expect(lookOfMode(null)).toBe('solid');
     expect(resolveLook('current', 'glow')).toBe('glow');
     expect(resolveLook('current', null)).toBe('solid');
@@ -309,7 +317,7 @@ describe('operator issues.overhead look', () => {
   it('lists look and cut in its schema', () => {
     const op = reg.get('issues.overhead')!;
     const props = (op.params as { properties: Record<string, { enum?: string[] }> }).properties;
-    expect(props['look']!.enum).toEqual(['current', 'solid', 'ghost', 'xray', 'glow', 'cutaway']);
+    expect(props['look']!.enum).toEqual(['current', 'solid', 'ghost', 'xray', 'glow', 'cutaway', 'seethrough']);
     expect(props['cut']).toBeTruthy();
   });
 });

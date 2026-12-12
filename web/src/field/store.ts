@@ -14,6 +14,16 @@ export function saveStore(id: string, s: Store): boolean {
   try { localStorage.setItem(KEY(id), JSON.stringify(s)); return true; } catch { return false; }
 }
 
+const SEE_KEY = (id: string): string => `xf-see:${id}`;
+
+/** What See through of the 3D view was left at on this page (a string for `parseSee`), or null. */
+export function loadSee(id: string): string | null {
+  try { return localStorage.getItem(SEE_KEY(id)); } catch { return null; }
+}
+export function saveSee(id: string, text: string): boolean {
+  try { localStorage.setItem(SEE_KEY(id), text); return true; } catch { return false; }
+}
+
 interface PhotoRec { id: string; bytes: ArrayBuffer }
 
 const mem = new Map<string, ArrayBuffer>();

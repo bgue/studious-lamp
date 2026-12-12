@@ -202,15 +202,13 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
   display mode you have (1280 x 800, WebP, JPEG where WebP cannot be written), shown beside the plan (stacked on a phone) with the pins as an
   SVG over it: their positions are projected when the file is made, so the numbers and colours are those of the plan, stay crisp, and
   hovering or selecting a pin on the plan or a row of the table highlights the same number in the picture (and the reverse: click a pin in
-  the picture). Aim: the page, the plan and the picture under about 1.5 MB (`AREA_BUDGET`); the picture is re-encoded at lower quality and size
-  until it fits. With **Also a 3D shot per issue** each placed issue gets a picture at about 640 x 400 from its viewpoint when it has one, else framed on
+  the picture). With **Also a 3D shot per issue** each placed issue gets a picture at 960 x 600 (WebP, quality 0.74) from its viewpoint when it has one, else framed on
   the anchored element or the pin (`framingBox`: a small element as it is, a huge one or none as a box around the pin); its own number and the pins
   within 40 m are numbered on it. Selecting a pin or a row swaps the area picture for that issue's shot; **Back to the area** returns; **Previous**
-  and **Next** walk the table in the order it is sorted. The whole file stays under about 4 MB (`SHOTS_BUDGET`): the settings step down a ladder
-  (640 x 400 at 0.78 down to 320 x 200 at 0.45) while the real sizes, measured as each picture is made, would take it over; the dialog shows the
+  and **Next** walk the table in the order it is sorted. The file has no size limit and the pictures are never stepped down: the dialog shows the
   estimate first and the status line the real sizes. GPS mode works alongside (the live map page gets the same picture pane). The pictures are the
   model with pin numbers: no property values and no names, and they are `data:` images under the page's Content-Security-Policy. Code:
-  `overheadShots.ts` (budget), `overheadShotsUi.ts` (rendering, viewer), `overheadShotsPage.ts` (the page).
+  `overheadShots.ts` (picture settings, estimates), `overheadShotsUi.ts` (rendering, viewer), `overheadShotsPage.ts` (the page).
 
 ## Split screen: the plan beside the 3D view
 

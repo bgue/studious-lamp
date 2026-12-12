@@ -8,7 +8,7 @@ import type { OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml } from '../src/issues/overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from '../src/issues/pinCluster';
 import {
-  AREA_BUDGET, SHOTS_BUDGET, SHOT_LADDER, ShotBudget, estimateShot, firstStep, planShots, sizeText,
+  AREA_SETTINGS, SHOT_SETTINGS, estimateShot, sizeText,
 } from '../src/issues/overheadShots';
 import { hasShots } from '../src/issues/overheadShotsPage';
 import {
@@ -219,58 +219,18 @@ describe('pin groups', () => {
   });
 });
 
-// ---------------------------------------------------------------- the size budget
+// ---------------------------------------------------------------- the picture settings
 
-describe('3D picture budget', () => {
+describe('3D picture settings', () => {
   it('estimates a picture from its size and quality, in the base64 the page carries', () => {
-    expect(estimateShot(SHOT_LADDER[0]!)).toBeGreaterThan(estimateShot(SHOT_LADDER[2]!));
-    expect(estimateShot(SHOT_LADDER[0]!, 0.2)).toBe(Math.ceil((960 * 600 * 0.2) / 3) * 4);
+    expect(estimateShot(AREA_SETTINGS)).toBeGreaterThan(estimateShot(SHOT_SETTINGS));
+    expect(estimateShot(SHOT_SETTINGS, 0.2)).toBe(Math.ceil((960 * 600 * 0.2) / 3) * 4);
     expect(sizeText(512)).toBe('1 KB');
     expect(sizeText(2.5 * 1048576)).toBe('2.5 MB');
   });
-  it('keeps the best settings while they fit, then lowers quality and size', () => {
-    const few = planShots(10, 300_000);
-    expect(few.reduced).toBe(false);
-    expect(few.fits).toBe(true);
-    const sixty = planShots(60, 400_000);
-    expect(sixty.fits).toBe(true);
-    expect(sixty.total + 400_000).toBeLessThanOrEqual(SHOTS_BUDGET);
-    const many = planShots(600, 400_000);
-    expect(many.reduced).toBe(true);
-    expect(many.settings.w).toBeLessThan(640);
-    const never = planShots(100_000, 400_000);
-    expect(never.fits).toBe(false);
-    expect(never.settings).toEqual(SHOT_LADDER[SHOT_LADDER.length - 1]);
-  });
-  it('draws 960 x 600 pictures for 20 issues or fewer and 640 x 400 above', () => {
-    expect(planShots(20, 300_000).settings).toMatchObject({ w: 960, h: 600 });
-    expect(planShots(21, 300_000).settings).toMatchObject({ w: 640, h: 400 });
-    expect(new ShotBudget(20, 300_000, SHOTS_BUDGET, true).settings).toMatchObject({ w: 960, h: 600 });
-    expect(firstStep(20)).toBe(0);
-    expect(SHOT_LADDER[firstStep(21)]).toMatchObject({ w: 640, h: 400, quality: 0.78 });
-    const big = new ShotBudget(20, 300_000, SHOTS_BUDGET, true);
-    for (let i = 0; i < 6; i++) big.record(400_000); // 20 pictures of that size would be 8 MB
-    expect(big.reduced).toBe(true);
-  });
-  it('scales the estimate by a measured size', () => {
-    const light = planShots(60, 400_000, SHOTS_BUDGET, 0.05);
-    const heavy = planShots(60, 400_000, SHOTS_BUDGET, 1.5);
-    expect(heavy.settings.w).toBeLessThan(light.settings.w);
-  });
-  it('steps down while rendering when the real pictures are bigger than the estimate', () => {
-    const b = new ShotBudget(60, 400_000, SHOTS_BUDGET);
-    expect(b.settings).toMatchObject({ w: 640, h: 400 });
-    for (let i = 0; i < 6; i++) b.record(150_000); // far above 3.6 MB / 60
-    expect(b.reduced).toBe(true);
-    expect(b.settings.w).toBeLessThan(640);
-    const ok = new ShotBudget(60, 400_000, SHOTS_BUDGET);
-    for (let i = 0; i < 60; i++) ok.record(30_000);
-    expect(ok.reduced).toBe(false);
-    expect(ok.fits()).toBe(true);
-  });
-  it('has the targets the owner asked for', () => {
-    expect(AREA_BUDGET).toBeCloseTo(1.5 * 1048576);
-    expect(SHOTS_BUDGET).toBe(4 * 1048576);
+  it('draws every close-up at 960 x 600 and the overview at 1280 x 800, whatever the count', () => {
+    expect(SHOT_SETTINGS).toMatchObject({ w: 960, h: 600, mime: 'image/webp' });
+    expect(AREA_SETTINGS).toMatchObject({ w: 1280, h: 800, mime: 'image/webp' });
   });
 });
 
