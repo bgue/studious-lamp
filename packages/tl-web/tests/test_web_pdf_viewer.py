@@ -205,3 +205,18 @@ def test_pdfjs_is_at_least_4_2_67_and_the_hashes_match_the_manifest() -> None:
         data = (VENDOR / entry["path"]).read_bytes()
         assert hashlib.sha256(data).hexdigest() == entry["sha256"], entry["path"]
     assert b"4.10.38" in (VENDOR / "pdfjs" / "pdf.min.mjs").read_bytes()
+
+
+def test_pdfview_js_reads_the_place_a_link_names() -> None:
+    js = (WEB / "static" / "pdfview.js").read_text(encoding="utf-8")
+    assert 'import { boxPixels, parsePlace } from "/web/static/pdfplace.js";' in js
+    assert "window.location.search" in js
+    for banned in ("innerHTML", "eval(", "new Function", 'setAttribute("style"'):
+        assert banned not in js, f"pdfview.js contains {banned!r}"
+
+
+def test_the_place_module_is_served_as_javascript(world: Any) -> None:
+    served = world.client().get("/web/static/pdfplace.js")
+    assert served.status_code == 200
+    assert served.headers["content-type"].startswith(("text/javascript", "application/javascript"))
+    assert "export function parsePlace" in served.text
