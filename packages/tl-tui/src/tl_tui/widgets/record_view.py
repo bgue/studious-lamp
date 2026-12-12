@@ -26,6 +26,7 @@ from tl_tui.display import Labels, actor_label, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.labels_load import forget_labels, load_labels
 from tl_tui.layout import render, state_style
+from tl_tui.locations_text import location_rows, place_rows
 from tl_tui.messages import CloseRecord, RecordChanged, StatusMessage, StepRecord
 from tl_tui.reads import Reads
 from tl_tui.record_text import (  # noqa: F401 - the moved names stay importable from here
@@ -210,13 +211,10 @@ class RecordView(Vertical, can_focus=True):
             self.details = ""
             body.update("")
             return
-        rows = details_for(
-            client if client is not None else self.client,
-            project_of_scope(self.scope) or "",
-            record,
-            self._labels_for(record),
-            mode_of(self.app),
-        )
+        reads = client if client is not None else self.client
+        project = project_of_scope(self.scope) or ""
+        rows = details_for(reads, project, record, self._labels_for(record), mode_of(self.app))
+        rows = place_rows(rows, location_rows(reads, project, str(record["id"])))
         page = rows_page(rows, technical=True)  # the rows are already filtered for the mode
         self.details = details_lines(rows)
         body.update(render(page, identity=False))
