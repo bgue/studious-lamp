@@ -18,6 +18,7 @@ from unittest.mock import patch
 import pytest
 from fastapi import FastAPI
 from jsonschema import Draft202012Validator
+from tl_api.auth import Forbidden
 from tl_api.routes import viewer_bytes as vb
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts, module_roles
@@ -435,6 +436,20 @@ def test_a_reader_without_the_models_view_word_gets_the_one_refusal_and_a_holder
     monkeypatch.setattr(module_roles, "holds_word", real)
     assert session.open(frag(models.open)).status_code == 200  # the reader with the word opens it
     assert anon.get(path).content == DATA
+
+
+def test_a_legacy_hook_that_refuses_is_the_one_refusal_not_a_403(
+    models: Models, on: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``create_app(authorize_hook=...)`` raises ``tl_api.auth.Forbidden``: the one refusal."""
+    session = on("bob")
+    nothing = whole(session.open(frag(NEVER)))
+
+    def deny(actor: str, action: str, resource: str) -> None:
+        raise Forbidden("no")
+
+    monkeypatch.setattr(on.app.state.ctx, "authorize", deny)
+    assert whole(session.open(frag(models.open))) == nothing
 
 
 def test_the_models_view_word_is_asked_for_the_project_of_the_path(

@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from starlette.requests import ClientDisconnect
 from tl_api.app import create_app
+from tl_api.auth import Forbidden
 from tl_api.main import redact_code_paths
 from tl_api.routes import viewer_bytes as vb
 from tl_api.tokens import TokenStore
@@ -432,6 +433,35 @@ def test_a_reader_without_the_models_view_word_is_the_404_at_redemption(
     )  # fmt: skip
     monkeypatch.setattr(module_roles, "holds_word", real)
     assert rig.get(token).content == DATA
+
+
+def test_a_legacy_hook_that_refuses_is_the_404_not_a_403(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``create_app(authorize_hook=...)`` raises ``tl_api.auth.Forbidden``: the one refusal."""
+    token = rig.token()
+    assert rig.get(token).content == DATA
+
+    def deny(actor: str, action: str, resource: str) -> None:
+        raise Forbidden("no")
+
+    monkeypatch.setattr(rig.h.app.state.ctx, "authorize", deny)
+    assert whole(rig.get(token)) == refusal_of(rig)
+    assert whole(rig.get(token, Range="bytes=0-4")) == refusal_of(rig)
+
+
+def test_a_get_is_served_as_a_closing_stream(rig: Rig) -> None:
+    """Through ``serve``: a revert to a plain ``StreamingResponse`` is caught here."""
+    from starlette.requests import Request
+
+    token = rig.token()
+    scope = {
+        "type": "http", "method": "GET", "path": f"/viewer-bytes/{token}", "headers": [],
+        "query_string": b"", "app": rig.h.app, "path_params": {"token": token},
+    }  # fmt: skip
+    response = vb.serve(Request(scope), token)
+    assert isinstance(response, vb._ClosingStream)  # pyright: ignore[reportPrivateUsage]
+    response._data.close()  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_open_object_is_closed_when_the_client_goes_before_the_first_chunk() -> None:

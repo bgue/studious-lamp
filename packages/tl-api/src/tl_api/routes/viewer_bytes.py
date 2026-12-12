@@ -51,6 +51,8 @@ from tl_core.viewer.bytes_token import (
 )
 from tl_mod_models.names import VIEW
 
+from tl_api.auth import Forbidden
+
 log = logging.getLogger("tl_api.viewer_bytes")
 
 router = APIRouter(include_in_schema=False)
@@ -127,7 +129,7 @@ def may_view_models(ctx: Any, conn: Connection, principal: Principal, project: s
             word=normalise_word(VIEW),
             what=VIEW,
         )
-    except ForbiddenError:
+    except (ForbiddenError, Forbidden):  # ``Forbidden`` is the legacy hook's refusal
         return False
     return True
 
