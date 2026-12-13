@@ -72,11 +72,13 @@ QR = {
     "qr.revoke": "controller",
 }
 
-#: The three words of the Models module (P2-VP2 S4; no agent holds one).
+#: The four words of the Models module (P2-VP2 S4, and the wrapper word of P2-MOD3 S1; no agent
+#: holds one).
 MODELS = {
     "models.view": "read",
     "models.register": "user",
     "models.retire": "controller",
+    "models.annotate": "user",
 }
 
 #: The one word of the correspondence module the RFI create form asks (P2-VP2 T14b).
@@ -159,7 +161,7 @@ SCAFFOLD = {
 }
 
 
-def test_the_shipped_table_loads_102_words() -> None:
+def test_the_shipped_table_loads_103_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -177,7 +179,7 @@ def test_the_shipped_table_loads_102_words() -> None:
         + len(SCHEDULE)
         + len(CORRESPONDENCE)
     )
-    assert len(words) == 102 == expected
+    assert len(words) == 103 == expected
     assert words["correspondence.view"] == "read"
     assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words

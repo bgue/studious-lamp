@@ -3,7 +3,8 @@
 Every model is ``extra="forbid"``; the actor is never a field. ``storage`` is fixed at
 registration: a stored record names a document and no address, an external one an address only.
 The address goes through ``check_locator`` here and again in the service. ``Viewpoint`` has no
-command: it is written by ``service.record_viewpoint`` for the later ``CreateFromFragment``.
+command: it is written by ``service.record_viewpoint``, whose caller is ``CreateFromFragment`` (with
+``AttachView``, in ``create_from_fragment.py``).
 """
 
 from __future__ import annotations

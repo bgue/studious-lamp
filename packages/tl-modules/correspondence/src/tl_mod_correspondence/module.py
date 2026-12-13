@@ -14,6 +14,7 @@ from tl_mod_correspondence.actions import item_actions
 from tl_mod_correspondence.commands import API_COMMANDS
 from tl_mod_correspondence.guards import controller_only, item_upload, not_void
 from tl_mod_correspondence.handlers.escalate import EscalateTechnical, handle_escalate_technical
+from tl_mod_correspondence.handlers.technical import RaiseTechnical, handle_raise_technical
 from tl_mod_correspondence.handlers.triage import ConfirmTriage, handle_confirm_triage
 from tl_mod_correspondence.names import (
     CLAUSE,
@@ -69,6 +70,12 @@ PROPOSABLE = (
         handle_escalate_technical,
         "controller",
         agent_tool=False,
+    ),
+    # Nested only (P2-MOD3 S1): ``models.CreateFromFragment`` runs it in its own unit of work
+    # through ``tl_core.services.nested``. It names no agent tool, as ``escalate_technical``: the
+    # name is the nested-run key and nothing proposes it.
+    ProposableCommand(
+        "raise_technical", RaiseTechnical, handle_raise_technical, "user", agent_tool=False
     ),
 )
 

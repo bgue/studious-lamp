@@ -1,4 +1,4 @@
-"""The Models module spec: four record types, five commands with their words and marks, hooks."""
+"""The Models module spec: four record types, seven commands with their words and marks, hooks."""
 
 from __future__ import annotations
 
@@ -11,12 +11,19 @@ from tl_core.auth.access_words import load_access_words
 from tl_core.modules import hook_failures, load_modules, resolve_hook
 from tl_mod_models import MODULE
 from tl_mod_models.commands import RegisterModel
+from tl_mod_models.create_from_fragment import TARGETS, AttachView, CreateFromFragment
+from tl_mod_models.handlers import handle_create_from_fragment
 from tl_mod_models.module import COMMANDS, projectors, spec
 from tl_mod_models.names import RECORD_TYPES
 from tl_schema.generated.offline_classes import OFFLINE_CLASSES
 
 ROOT = Path(__file__).resolve().parents[4]
-WORDS = {"models.view": "read", "models.register": "user", "models.retire": "controller"}
+WORDS = {
+    "models.view": "read",
+    "models.register": "user",
+    "models.retire": "controller",
+    "models.annotate": "user",
+}
 
 
 def test_the_spec_has_four_record_types_and_four_projectors() -> None:
@@ -44,18 +51,39 @@ def test_the_spec_has_four_record_types_and_four_projectors() -> None:
     }
 
 
-def test_five_commands_with_their_words_and_no_viewpoint_command() -> None:
+def test_seven_commands_with_their_words_the_wrapper_is_the_only_viewpoint_command() -> None:
     assert dict(spec().command_words) == {
         "RegisterModel": "models.register",
         "AddModelRevision": "models.register",
         "RetireModel": "models.retire",
         "AddScope": "models.register",
         "RetireScope": "models.retire",
+        "CreateFromFragment": "models.annotate",
+        "AttachView": "models.annotate",
     }
     assert {row.model.__name__ for row in COMMANDS} == set(spec().command_words)
-    assert not any("Viewpoint" in row.model.__name__ for row in COMMANDS)
-    assert tuple(spec().proposable) == ()
+    assert [row.model.__name__ for row in COMMANDS if "Viewpoint" in row.model.__name__] == []
     assert not spec().generic_commands
+
+
+def test_the_proposable_row_is_one_wrapper_with_no_agent_tool_until_the_tool_exists() -> None:
+    (row,) = spec().proposable
+    assert (row.tool, row.model, row.access) == (
+        "propose_create_from_fragment",
+        CreateFromFragment,
+        "user",
+    )
+    assert row.handler is handle_create_from_fragment and row.agent_tool is False  # T6 flips it
+    assert AttachView not in {p.model for p in spec().proposable}
+
+
+def test_the_correspondence_row_that_runs_an_rfi_nested_names_no_agent_tool() -> None:
+    from tl_core.modules import module_proposables
+    from tl_mod_correspondence.handlers.technical import RaiseTechnical
+
+    row = module_proposables()["raise_technical"]
+    assert (row.model, row.access, row.agent_tool) == (RaiseTechnical, "user", False)
+    assert {p.model.__name__ for p in module_proposables().values()} >= set(TARGETS)
 
 
 def test_the_words_are_in_the_table_and_only_the_read_word_is_an_agent_action() -> None:
@@ -67,8 +95,8 @@ def test_the_words_are_in_the_table_and_only_the_read_word_is_an_agent_action() 
     from tl_mcp.identity import MCP_ACTIONS
 
     assert {"models.view", "locations.read"} <= set(AGENT_ACTIONS)
-    assert not {"models.register", "models.retire"} & set(AGENT_ACTIONS)
-    assert not {"models.register", "models.retire"} & set(MCP_ACTIONS)
+    assert not {"models.register", "models.retire", "models.annotate"} & set(AGENT_ACTIONS)
+    assert not {"models.register", "models.retire", "models.annotate"} & set(MCP_ACTIONS)
     # no command of the module is an agent word, and no command is a tool
     for command in spec().command_words:
         assert f"command.{command}" not in {*AGENT_ACTIONS, *MCP_ACTIONS}
@@ -87,11 +115,11 @@ def test_every_row_is_marked_excluded_from_delegation() -> None:
     assert marks["RetireModel"] == marks["RetireScope"] == "excluded:reserved"
 
 
-def test_the_viewpoint_is_draft_only_and_the_others_are_not() -> None:
+def test_the_viewpoint_is_draft_only_with_the_wrapper_as_its_one_drafting_command() -> None:
     assert OFFLINE_CLASSES["models.Viewpoint"] == "draft_only"
     for kind in ("Model", "ModelRevision", "Scope"):
         assert OFFLINE_CLASSES[f"models.{kind}"] == "none"
-    assert spec().offline_drafts == {}  # CreateFromFragment adds its row when it exists
+    assert spec().offline_drafts == {"models.Viewpoint": frozenset({"CreateFromFragment"})}
 
 
 def test_the_hooks_name_the_modules_own_package_and_resolve() -> None:

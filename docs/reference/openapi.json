@@ -3911,6 +3911,106 @@
         "title": "AttachRenditionBody",
         "type": "object"
       },
+      "AttachViewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "causation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Causation Id"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "fragment": {
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Fragment",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Intent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "snapshot_upload_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Upload Id"
+          },
+          "source": {
+            "default": "api",
+            "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+            "title": "Source",
+            "type": "string"
+          },
+          "viewpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewpointInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "record_id",
+          "fragment"
+        ],
+        "title": "AttachViewBody",
+        "type": "object"
+      },
       "AuthorNamesBody": {
         "additionalProperties": false,
         "description": "Body of ``POST /people/authors``: record ids and nothing else (never actor ids).",
@@ -10374,6 +10474,111 @@
           "cwa_code"
         ],
         "title": "CreateCwpBody",
+        "type": "object"
+      },
+      "CreateFromFragmentBody": {
+        "additionalProperties": false,
+        "properties": {
+          "causation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Causation Id"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "fragment": {
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Fragment",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Intent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "snapshot_upload_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Upload Id"
+          },
+          "source": {
+            "default": "api",
+            "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+            "title": "Source",
+            "type": "string"
+          },
+          "target_args": {
+            "additionalProperties": true,
+            "title": "Target Args",
+            "type": "object"
+          },
+          "target_command": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Target Command",
+            "type": "string"
+          },
+          "viewpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewpointInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "target_command",
+          "fragment"
+        ],
+        "title": "CreateFromFragmentBody",
         "type": "object"
       },
       "CreateInboundEndpointBody": {
@@ -53349,6 +53554,85 @@
         "title": "VerifyScopeItemBody",
         "type": "object"
       },
+      "ViewpointBody": {
+        "additionalProperties": false,
+        "description": "The viewpoint JSON after the BCF viewpoint fields; at most one camera.",
+        "properties": {
+          "clipping_planes": {
+            "items": {
+              "$ref": "#/components/schemas/_Plane"
+            },
+            "maxItems": 6,
+            "title": "Clipping Planes",
+            "type": "array"
+          },
+          "components": {
+            "$ref": "#/components/schemas/_Components"
+          },
+          "orthogonal_camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/_Orthogonal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "perspective_camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/_Perspective"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ViewpointBody",
+        "type": "object"
+      },
+      "ViewpointInput": {
+        "additionalProperties": false,
+        "description": "The viewpoint of a place: the BCF fields and the viewer's id; the title defaults to the\nresolved label of the place.",
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/ViewpointBody"
+          },
+          "guid": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guid"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "ViewpointInput",
+        "type": "object"
+      },
       "VoidCorrespondenceBody": {
         "additionalProperties": false,
         "properties": {
@@ -55118,6 +55402,117 @@
           "lock"
         ],
         "title": "WritableBody",
+        "type": "object"
+      },
+      "_Components": {
+        "additionalProperties": false,
+        "properties": {
+          "selection": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Selection",
+            "type": "array"
+          }
+        },
+        "title": "_Components",
+        "type": "object"
+      },
+      "_Orthogonal": {
+        "additionalProperties": false,
+        "properties": {
+          "camera_direction": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "camera_up_vector": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "camera_view_point": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "view_to_world_scale": {
+            "exclusiveMinimum": 0.0,
+            "title": "View To World Scale",
+            "type": "number"
+          }
+        },
+        "required": [
+          "camera_view_point",
+          "camera_direction",
+          "camera_up_vector",
+          "view_to_world_scale"
+        ],
+        "title": "_Orthogonal",
+        "type": "object"
+      },
+      "_Perspective": {
+        "additionalProperties": false,
+        "properties": {
+          "camera_direction": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "camera_up_vector": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "camera_view_point": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "field_of_view": {
+            "exclusiveMaximum": 180.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Field Of View",
+            "type": "number"
+          }
+        },
+        "required": [
+          "camera_view_point",
+          "camera_direction",
+          "camera_up_vector",
+          "field_of_view"
+        ],
+        "title": "_Perspective",
+        "type": "object"
+      },
+      "_Plane": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/_Vec"
+          },
+          "location": {
+            "$ref": "#/components/schemas/_Vec"
+          }
+        },
+        "required": [
+          "location",
+          "direction"
+        ],
+        "title": "_Plane",
+        "type": "object"
+      },
+      "_Vec": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "_Vec",
         "type": "object"
       },
       "tl_core__insights__types__ActivityPage": {
@@ -62789,6 +63184,131 @@
         ]
       }
     },
+    "/commands/AttachView": {
+      "post": {
+        "description": "Put the place ``fragment`` names, and its viewpoint, on the record ``record_id`` (the record\nof the page shown): the ``xref`` of the record is replaced. One place per record in v1.",
+        "operationId": "command_AttachView",
+        "parameters": [
+          {
+            "description": "Simulated time (ISO-8601 with offset) stamped as the events' effective_at. Accepted only for simulation scopes `project:sim-<run>`; any other scope is a 400 `effective_time_forbidden`.",
+            "in": "header",
+            "name": "X-TL-Effective-At",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Simulated time (ISO-8601 with offset) stamped as the events' effective_at. Accepted only for simulation scopes `project:sim-<run>`; any other scope is a 400 `effective_time_forbidden`.",
+              "title": "X-Tl-Effective-At"
+            }
+          },
+          {
+            "description": "Optional idempotency key (1 to 128 printable ASCII characters, no space). The same key with the same body replays the first result; the same key with another body is a 409 `idempotency_mismatch`. The body field `idempotency_key` works too; if both are given they must be equal.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional idempotency key (1 to 128 printable ASCII characters, no space). The same key with the same body replays the first result; the same key with another body is a 409 `idempotency_mismatch`. The body field `idempotency_key` works too; if both are given they must be equal.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachViewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "AttachView",
+        "tags": [
+          "commands"
+        ]
+      }
+    },
     "/commands/CancelClock": {
       "post": {
         "description": "Close a clock because no answer is needed any more. A reason is required.",
@@ -66534,6 +67054,131 @@
           }
         ],
         "summary": "CreateCwp",
+        "tags": [
+          "commands"
+        ]
+      }
+    },
+    "/commands/CreateFromFragment": {
+      "post": {
+        "description": "Run ``target_command`` with ``target_args`` for the place ``fragment`` names, save its\nviewpoint and write the new record's ``xref``: all or nothing.\n\n``actor``, ``scope`` and ``source`` of the target are those of this command; ``target_args``\nnever names them, nor ``intent``, ``psets`` or any reserved field. ``snapshot_upload_id`` is the\nid the web upload route answered for a snapshot; it needs a ``viewpoint``.",
+        "operationId": "command_CreateFromFragment",
+        "parameters": [
+          {
+            "description": "Simulated time (ISO-8601 with offset) stamped as the events' effective_at. Accepted only for simulation scopes `project:sim-<run>`; any other scope is a 400 `effective_time_forbidden`.",
+            "in": "header",
+            "name": "X-TL-Effective-At",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Simulated time (ISO-8601 with offset) stamped as the events' effective_at. Accepted only for simulation scopes `project:sim-<run>`; any other scope is a 400 `effective_time_forbidden`.",
+              "title": "X-Tl-Effective-At"
+            }
+          },
+          {
+            "description": "Optional idempotency key (1 to 128 printable ASCII characters, no space). The same key with the same body replays the first result; the same key with another body is a 409 `idempotency_mismatch`. The body field `idempotency_key` works too; if both are given they must be equal.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional idempotency key (1 to 128 printable ASCII characters, no space). The same key with the same body replays the first result; the same key with another body is a 409 `idempotency_mismatch`. The body field `idempotency_key` works too; if both are given they must be equal.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFromFragmentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "CreateFromFragment",
         "tags": [
           "commands"
         ]

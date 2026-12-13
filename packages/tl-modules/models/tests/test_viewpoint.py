@@ -149,8 +149,10 @@ def test_a_stored_model_pins_a_revision_of_its_document(world: World) -> None:
         write_viewpoint(world, "uma", stored, revision_id="01J9Z6Q4W3X2Y1V0T9S8R7Q6P9")
 
 
-def test_there_is_no_command_in_the_door_for_a_viewpoint() -> None:
+def test_no_command_in_the_door_writes_a_bare_viewpoint() -> None:
     from tl_core.modules import load_modules
 
     names = {name for m in load_modules() for name in m.command_words}
-    assert not [n for n in names if "Viewpoint" in n or n == "CreateFromFragment"]
+    # no command writes a bare viewpoint: the only callers are the two wrappers (P2-MOD3 S1)
+    assert not [n for n in names if "Viewpoint" in n]
+    assert {"CreateFromFragment", "AttachView"} <= names
