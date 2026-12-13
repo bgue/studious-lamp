@@ -58,4 +58,20 @@ R1 The seam that runs a target command inside the wrapper's unit of work is the 
 (none; D1 to D10 and Q1 to Q4 are in `STATE.md`)
 
 ## Plan check
-(findings go here: `4 PLANCHK docs/tickets/P2-MOD3/README.md`)
+4 PLANCHK docs/tickets/P2-MOD3/README.md (planner-tier pass, 2026-12-13; answers follow in r2)
+| F1 HI | Points and scope: cut back to the tranche row of 3.75. Move the reverse read (S4, T9a, T9b: 1.3) to MOD-3b, defer T4d (0.4) and T6 (0.25); about 4.05 left. |
+| F2 HI | Sec12/T9a: the twin walk only GETs (tests/confidentiality/test_twin_walk.py:316), so a POST for locations or records escapes it. Make the reverse read a GET; api pin 1281 moves in T9a. |
+| F3 HI | ADR-0033 gate 8 names the reverse-read and create-pair allows, so "none for the reverse read" is wrong. Add gate 3 (CreateFromFragment) and the attach-view route allow. |
+| F4 MD | S2/D3: attaching the snapshot in S1's unit needs an upload id on the command, but D3 removes upload_ids. Add `snapshot_upload_id?` to S1 now. |
+| F5 MD | D4: a new word is avoidable only by dropping offline_drafts (check_offline needs a `user` word). Otherwise `models.annotate` rides gate 3's APPROVALS line. |
+| F6 MD | D8/T6: the named tool is ADR-0033 d3 (ADR-0027 d4 is Phase 3; named tools stay). D10 pins the clearance MCPREAD S1 flips, so T6 goes after MCPREAD. |
+| F7 MD | Seams: attach-view needs a web POST route plus a record-page button, and no item owns them (T5 is JS only). Route to T4a, button to T5. |
+| F8 MD | Waves: T4b to T4d change the same two files the same way: make them one ticket (rule 12). The critical path S1, T4a, T4b, T4c, T4d, T7 loses two serial steps. |
+| F9 MD | Tiers: T9a fails 01-tiers section 6 (route, openapi, R4 key source, walk pin). Fold it into S4 as a builder piece, or settle R4 before r2. |
+| F10 MD | Pins: the plan names none. api 1281 moves in T9a (if GET); mcp 834 does not move (propose tools unwalked; T6 asserts this); test_module_spec moves in S1. |
+| F11 LO | xref: covered. S1 writes only through SetPsetValues (check_xref); target commands have no psets field; Viewpoint is not an xref type. Add a test: `psets` in target_args refused. |
+| F12 LO | Thin slice (requisitions + punch): dropping RFI saves about 0.35 (T4c; its CREATE_UI row exists), inspection about 0.5 (new row, D5, R3). Keep RFI, drop inspection. |
+| F13 LO | Cost: about 5 rounds, 4 pieces, 9 tickets after F8. Top three: S1 1.0 (defer AttachView and demo 8), S2 0.75 (defer snapshot, owner's call), T7a to T7c 0.7 (merge T7a and T7b). |
+| F14 LO | Sec range: take the p2/mcpread merges out of aa5c5dd2f..head, as MOD-2 did for agentread. |
+| OK | S1, S3, S4 specs are sound: resolve first, hidden equals missing twins, keyed cursor with the key as a parameter (D7), D6, D9. Waves fit 3 slots. Sec rows mapped. |
+| CUT | Owner question Q3. Line A = T4d and T6 out, 6.0 to 5.35. Line B = A plus the reverse read to MOD-3b, about 4.05 against the tranche 3.75 (the reverse read was the extra 1.0 brought in from the tail). |
