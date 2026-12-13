@@ -18,6 +18,17 @@ The order is the security design (``read_locations``):
 
 Nothing is written. An agent reads exactly as a person holding the word would (``locations.read`` is
 an agent action).
+
+``GET /projects/{project}/locations/records`` is the reverse read (P2-MOD3 S4, ADR-0033 decision 9):
+which records the reader can read say they sit at a model fragment. ``read_referrers`` holds its
+order: the guard ``locations.read`` (the dependency), the word ``models.view`` on the project (403),
+the cursor key (503 ``locator_unavailable``, nothing about the data), then
+``tl_mod_models.referrers.referrers``. A malformed fragment, a hidden model, a missing one,
+navigation
+off for the reader and an agent are ONE answer: 404 ``fragment_not_available`` with the one text of
+decision 1 (``FragmentNotAvailable`` inside ``read_referrers``, turned into the response by the
+route). "No row" is a 200 with the fixed text. The cursor key is ``app.state.referrers_cursor_key``
+(set by ``tl_web.app.mount``; the web is not mounted, so there is no key, so 503).
 """
 
 from __future__ import annotations
@@ -25,18 +36,22 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Annotated, Final, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.locators.contract import LocatorConfigError, LocatorUnavailable
+from tl_core.locators.fragment import MAX_LENGTH as FRAGMENT_MAX
+from tl_core.locators.fragment import REFUSAL_TEXT
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.uow import UnitOfWork
 from tl_mod_models.locations import LocationsAnswer, locations_for
 from tl_mod_models.names import VIEW
+from tl_mod_models.referrers import ReferrersAnswer, referrers
 
 from tl_api.auth import current_principal, guard
 from tl_api.context import ApiContext, get_ctx
@@ -110,6 +125,93 @@ def _body(answer: LocationsAnswer) -> LocationsBody:
     )
 
 
+class ReferrerRowBody(BaseModel):
+    """One record that says it sits at the place; the texts are cleaned one-line texts and
+    ``link`` is the server path of the record page."""
+
+    record_id: str
+    type: str
+    number: str
+    title: str
+    location_text: str
+    link: str
+
+
+class ReferrersBody(BaseModel):
+    """One page of the reverse read. ``message`` is one of the fixed texts of
+    ``tl_mod_models.referrers`` or ``None``; no total, no count."""
+
+    rows: list[ReferrerRowBody]
+    next_cursor: str | None
+    message: str | None
+
+
+class FragmentNotAvailable(Exception):  # noqa: N818 -- the name is the contract (404 code)
+    """The one refusal of the reverse read (``read_referrers``): the route answers 404
+    ``fragment_not_available``; a client raises it for that answer."""
+
+    def __init__(self) -> None:
+        super().__init__(REFUSAL_TEXT)
+
+
+#: The one body of the refusal: the code and the one text of decision 1, nothing else.
+NOT_AVAILABLE: Final = {"error": "fragment_not_available", "message": REFUSAL_TEXT}
+NOT_AVAILABLE_STATUS: Final = 404
+
+
+def _referrers_body(answer: ReferrersAnswer) -> ReferrersBody:
+    return ReferrersBody(
+        rows=[
+            ReferrerRowBody(
+                record_id=r.record_id,
+                type=r.type,
+                number=r.number,
+                title=r.title,
+                location_text=r.location_text,
+                link=r.link,
+            )
+            for r in answer.rows
+        ],
+        next_cursor=answer.next_cursor,
+        message=answer.message,
+    )
+
+
+def read_referrers(
+    uow: UnitOfWork,
+    principal: Principal,
+    project: str,
+    fragment: str,
+    cursor: str | None,
+    key: bytes | None,
+) -> ReferrersBody:
+    """The records ``principal`` may read that sit at ``fragment`` in ``project``: the one place the
+    order of checks lives (the guard ``locations.read`` is the route's dependency, before this).
+
+    Raises ``ForbiddenError`` (no ``models.view`` on the project), ``LocatorUnavailable`` (no
+    cursor key: the web is not mounted; nothing about the data is read first), ``BadCursor`` and
+    ``FragmentNotAvailable`` (the one refusal).
+    """
+    scope = f"{PROJECT_PREFIX}{project}"
+    require_word(  # 2: the word, before anything is read
+        uow.conn(),
+        holder_for_principal(principal),
+        scope=scope,
+        module=ACCESS_MODULE,
+        word=normalise_word(VIEW),
+        what=VIEW,
+    )
+    if not key:  # 3: no key, no cursor can be made or opened; the same answer for every request
+        raise LocatorUnavailable(CONFIG_RETRY_AFTER)
+    person = principal.actor if principal.kind == "person" else None  # an agent is no one: D6
+    answer = referrers(
+        uow, confidentiality.current_viewer(), project, person, fragment, cursor=cursor, key=key
+    )
+    if answer.refused:
+        raise FragmentNotAvailable
+    return _referrers_body(answer)  # 4
+
+
 def read_locations(
     uow: UnitOfWork,
     principal: Principal,
@@ -169,3 +271,33 @@ def get_record_locations(
     ``locator_unavailable`` with ``Retry-After``. No total, no count."""
     with ctx.backend(True) as uow:
         return read_locations(uow, principal, record_id, kinds or (), limit, cursor)
+
+
+@router.get(
+    "/projects/{project}/locations/records",
+    operation_id="get_referrers",
+    response_model=ReferrersBody,
+    responses={404: {"description": "The one refusal: the fixed text of decision 1."}},
+)
+def get_referrers(
+    request: Request,
+    ctx: Ctx,
+    actor: Reader,
+    principal: Who,
+    project: str,
+    fragment: Annotated[
+        str, Query(max_length=FRAGMENT_MAX, description="A model fragment with `s` or `e`.")
+    ],
+    cursor: Annotated[str | None, Query(max_length=CURSOR_MAX)] = None,
+) -> ReferrersBody | JSONResponse:
+    """The records the reader can read that say they sit at a model fragment, 50 at a time (no
+    total). 404 ``fragment_not_available`` for a malformed fragment, a hidden or missing model,
+    navigation off for the reader and an agent: one answer. 403 without the ``models.view`` word;
+    400 ``bad_cursor``; 503 ``locator_unavailable`` when no cursor key is set (the web is not
+    mounted)."""
+    key = getattr(request.app.state, "referrers_cursor_key", None)
+    with ctx.backend(True) as uow:
+        try:
+            return read_referrers(uow, principal, project, fragment, cursor, key)
+        except FragmentNotAvailable:
+            return JSONResponse(NOT_AVAILABLE, status_code=NOT_AVAILABLE_STATUS)

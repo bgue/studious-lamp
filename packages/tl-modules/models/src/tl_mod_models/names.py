@@ -44,3 +44,9 @@ REGISTER: Final = "models.register"
 RETIRE: Final = "models.retire"
 
 MAX_TITLE: Final = 120
+
+#: The fixed texts of the reverse read (``referrers``; ADR-0033 decision 9, S12): the only words an
+#: answer carries besides the stored fields of the rows. The refusal text is
+#: ``resolve.REFUSAL_TEXT``.
+REFERRERS_NONE: Final = "No records you can see mention this place."
+REFERRERS_CAPPED: Final = "Only the newest 2 000 records on this model were searched."

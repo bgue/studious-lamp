@@ -15,7 +15,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from tl_api.routes.locations import LocationsBody
+from tl_api.routes.locations import FragmentNotAvailable, LocationsBody, ReferrersBody
 from tl_core.insights.activity import kind_of
 from tl_core.insights.types import ActivityPage, ActivityRow, CheckFinding
 from tl_core.ledger import ConcurrencyError, Event
@@ -270,6 +270,7 @@ class FakeClient(
         self._records: dict[str, dict[str, Any]] = {}
         self._locations: dict[str, LocationsBody] = {}  # the page a record's locations answer
         self._hidden_locations: set[str] = set()  # records the viewer may not read
+        self._referrers: dict[tuple[str, str], ReferrersBody] = {}  # (project, fragment) -> page
         self._events: dict[str, list[Event]] = {}
         self._seq = 0
         self._id = 0
@@ -470,6 +471,17 @@ class FakeClient(
             index_as_of=body.index_as_of,
             offered=body.offered,
         )
+
+    def referrers(self, project: str, fragment: str, cursor: str | None = None) -> ReferrersBody:
+        self.calls.append("referrers")
+        body = self._referrers.get((project, fragment))
+        if body is None:  # one refusal for everything the fake was not told about
+            raise FragmentNotAvailable
+        return body.model_copy(deep=True)
+
+    def load_referrers(self, project: str, fragment: str, body: ReferrersBody) -> None:
+        """The page ``referrers`` answers for ``fragment`` in ``project``."""
+        self._referrers[(project, fragment)] = body
 
     def load_locations(self, record_id: str, body: LocationsBody) -> None:
         """The page ``locations`` answers for ``record_id``."""

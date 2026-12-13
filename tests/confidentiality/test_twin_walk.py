@@ -205,7 +205,11 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: ``model_id``: the 29 seeded ids and "x") = +30, list_models (no walked argument) = +1.
 #: P2-MOD2-S7: api 1251 -> 1281 (+30): GET /records/{record_id}/locations, one call per value of
 #: ``record_id`` (the 29 seeded ids and "x"; ``limit``, ``kinds`` and ``cursor`` walk no value).
-_FULL = {"api": 1281, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-MOD3-S4: api 1281 -> 1282 (+1): GET /projects/{project}/locations/records, one call per
+#: value of ``project`` (one: "P123"). The walk sends no ``fragment`` (a required query parameter
+#: its value table has no entry for), so each reader's call is the 422 of a missing parameter; the
+#: reverse read itself is walked as five readers by ``packages/tl-api/tests/test_api_referrers.py``.
+_FULL = {"api": 1282, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session

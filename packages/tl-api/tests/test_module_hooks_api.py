@@ -58,6 +58,8 @@ VIEWER_BYTES_ROUTES = {
     "OPTIONS /viewer-bytes/{token:path}",
     "GET,HEAD /viewer-bytes/{token:path}",
 }
+# P2-MOD3 S4: the reverse read (ADR-0033 decision 9), a GET so the twin walk reaches it.
+REFERRERS_ROUTES = {"GET /projects/{project}/locations/records"}
 FORMS_ROUTES = {
     "GET /forms/for/{key}",
     "GET /forms/intake/codes",
@@ -453,12 +455,13 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | SETTINGS_ROUTES
         | PROJECT_ADMIN_ROUTES
         | VIEWER_BYTES_ROUTES
+        | REFERRERS_ROUTES
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         MODELS_NAMES
     ) + 1 + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(
         SETTINGS_ROUTES
-    ) + len(PROJECT_ADMIN_ROUTES) + len(VIEWER_BYTES_ROUTES)
+    ) + len(PROJECT_ADMIN_ROUTES) + len(VIEWER_BYTES_ROUTES) + len(REFERRERS_ROUTES)
 
 
 # --- 3: the requisitions commands are served ---
