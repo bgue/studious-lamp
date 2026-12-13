@@ -1,6 +1,6 @@
 # P2-MOD3 S3 (plan id M3) — prefill from rows the reader can read (Sec6)
 
-Status: ready (r1; dispatch after the plan check answer; independent of S1 and S4)
+Status: ready (r2 2026-12-13, plan check applied; independent of S1 and S4; wave A, dispatched last)
 kind: piece
 tier: builder
 review: full
@@ -36,6 +36,9 @@ ADR-0033 lines 90 to 113 and the S6 row of the Sec table; `tl_mod_models/{resolv
 
 ## Allowed paths
 `packages/tl-modules/models/src/tl_mod_models/prefill.py` (create); `packages/tl-modules/models/tests/test_prefill.py` (create); `docs/reports/P2-MOD3/S3.md` (create). Not allowed: everything else, including `confidentiality.py`, any other `tl_mod_models` file (a missing helper is *Blocked*).
+
+## Pins (F10)
+None move: a new file, no route, no tool, no command, no word. Say in the report that the twin walk `_FULL` (api 1281, mcp 834) and `docs/reference/openapi.json` are unchanged.
 
 ## Tests to add
 - Public model with scope linked to a readable IWP: location text with both titles, link and label present.
