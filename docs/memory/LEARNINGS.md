@@ -357,3 +357,55 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-SCH2-4** · 2026-12-10 · tags: tooling, process
   A CLI group's name comes from its attribute (`certified_app` gives `certified`, `tl_cli.main._group_name`): copy it from `tl <group> --help`, never from a staged note. Trace each docs claim to a report or test before writing it.
   Evidence: T09 report (deviation 1, review fixes). Status: active
+
+- **L-P2-MOD2-1** · 2026-12-13 · tags: process, tests
+  A change that adds routes, settings rows or stored-file readers moves the pins that name them in the same piece. S4 left three stale (route set, file-read callers, seven viewer rows) and the whole-suite gate found them hours later. Put `test_module_hooks_api`, `test_file_read_callers` and `test_viewer_origin` in that piece's gate paths.
+  Evidence: PINFIX report; `.gate/summary-done.txt` (3 FAILED). Status: active
+
+- **L-P2-MOD2-2** · 2026-12-13 · tags: tests, ledger
+  A pset guard must cover every write path, not only `SetPsetValues`: the generic `psets` of `Record.Created` and `Record.Updated` skip pset validation, so the `xref` guard was bypassed on `core.Record` (Sec review F1 MD). List the doors (create, update, module update, reader type filter) in the piece spec.
+  Evidence: S8 report (Learnings), `psets.py` `guard_pset_write`. Status: active
+
+- **L-P2-MOD2-3** · 2026-12-13 · tags: process, tooling
+  A docs-only ticket needs explicit gate paths in the workflow: an empty list runs the whole suite, and a gate with no summary file reads as red. Name one cheap test path, or mark the ticket `gate: none`.
+  Evidence: T16 report (Gate fix, second pass). Status: active
+
+- **L-P2-MOD2-4** · 2026-12-13 · tags: tests, schema
+  A document number's type segment must be a `DocumentType` code (`MDL` is not one, use `GA`), and a pinned demo number must be checked against what the same generator already creates. The demo models use the 0901+ range, which the P200 generator's counters (up to about 36) never reach.
+  Evidence: T11a report (deviation 1, learnings). Status: active
+
+- **L-P2-MOD2-5** · 2026-12-13 · tags: tests, env
+  Demo and driver SQL must run on both backends: a boolean column is `AND NOT voided`, never `voided = 0`. Run a new driver on postgres before review; the generator alone takes about 560 s there (40 s on sqlite).
+  Evidence: T11b report (review F1), T11b run times. Status: active
+
+- **L-P2-MOD2-6** · 2026-12-13 · tags: process, env
+  The whole-suite `just gate` takes about 7 hours on this box (the confidentiality walks print no counts). Start it detached as soon as the last piece merges, not at DONE, and read `.gate/summary*.txt` once.
+  Evidence: T10 report (gate part 1, 13 to 16 min); `.gate/summary-done.txt`. Status: active
+
+- **L-P2-MOD2-7** · 2026-12-13 · tags: tests
+  A reader-side test that needs a value its module's write guard refuses writes it with the guard's module absent (`tl_testkit.models.world.without_xref_guard`), never by loosening the guard. A pin that says "X is not an agent action" moves with the allow line that flips it.
+  Evidence: FXGUARD report (Cause, Fix). Status: active
+
+- **L-P2-MOD2-8** · 2026-12-13 · tags: tests, tooling
+  `tl_web` may import only the `tl_core` prefixes in `tests/test_web_imports.py`: a ticket cannot catch a `tl_core` class by name from `tl_web` unless an own ticket adds the prefix. A mutation test for a template guard swaps the guard for `true`; deleting it can pass when the server already answers `open.kind none`.
+  Evidence: T06a report (deviation 1), T06b report (deviation 1). Status: active
+
+- **L-P2-MOD2-9** · 2026-12-13 · tags: tests
+  An account cannot be made with no role (`InvalidAccountError`), so a "no access word" test patches `module_roles._derived`. On the SQLite dev ledger an account-less actor holds `dev:user:<name>`: turn `dev_ledger` off to reach the empty-id path.
+  Evidence: T02a report (deviations 2, 3). Status: active
+
+- **L-P2-MOD2-10** · 2026-12-13 · tags: tui, tests
+  `FakeClient.locations` is keyed by the record id (`REC...`), not the key (`FV-1001`); a wrong key shows no section and fails silently. `FakeClient.get_setting` cannot return a platform-scoped value (`api.public_base_url`): use a test subclass.
+  Evidence: T08 report (deviation 1, learnings). Status: active
+
+- **L-P2-MOD2-11** · 2026-12-13 · tags: schema, tests
+  Models records carry no key (`RegisterModel` writes None), so fake locator hits keyed `MDL-0001` never resolve; model hits in a demo come from `xref`. `tl_tui` reads locations through `tl_api` body types, with no dependency on `tl-mod-models`.
+  Evidence: STATE D38, D24. Status: active
+
+- **L-P2-MOD2-12** · 2026-12-13 · tags: mcp, tests
+  MCP sets the viewer to the lowest clearance on every call for every actor (ADR-0016 section 3, `guarded`), so a demo or walk check of "a controller sees the restricted record" is true over the API and false over MCP. Write the expectation per surface.
+  Evidence: T11d report (ticket expectation corrected). Status: active
+
+- **L-P2-MOD2-13** · 2026-12-13 · tags: tooling, env
+  `just check` and a named `just gate` run past the 120 s foreground limit in a fresh worktree: start them with `run_in_background` once and wait for the exit, never a second copy. A `| tail` after `just` hides its exit status.
+  Evidence: T02b, T14, T15, T16 reports (learnings). Status: active
