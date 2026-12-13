@@ -24,6 +24,7 @@ from tl_core.modules import ConfidentialSource
 from tl_mod_awp.names import IWP, WEEKLY_PLAN
 from tl_mod_correspondence.confseed import TOKENS, seed_hidden_world
 from tl_mod_legacy.testing import seed_restricted_run
+from tl_mod_models.referrers import derive_cursor_key
 
 from tl_testkit.api.awp import seed_awp
 from tl_testkit.api.harness import SCOPE, Harness
@@ -239,10 +240,29 @@ def query_variants(seed_data: Seed, names: list[str]) -> list[dict[str, str]]:
         out += [{**base, "from": "A", "to": "B"}]
     if "left" in names:
         out += [{**base, "left": "project", "right": "company"}]
+    if "fragment" in names:  # the reverse read (P2-MOD3-S4): a model fragment is required
+        out += [{**base, "fragment": f} for f in reverse_read_fragments(seed_data)]
     return out
 
 
+def reverse_read_fragments(seed_data: Seed) -> list[str]:
+    """Fragments for ``GET /projects/{project}/locations/records``: the stored model on the walk's
+    restricted document (hidden from some readers), a model that does not exist, and a string the
+    grammar refuses (422). One element id in the form the grammar takes."""
+    element = "2O2Fr$t4X7Zf8NOew3FLOH"
+    models = [seed_data.ids["model"]] if "model" in seed_data.ids else []
+    return [f"tlf:1/m/{m}@~?e={element}" for m in [*models, FAKE_ID]] + ["garbage"]
+
+
+def give_cursor_key(h: Harness) -> None:
+    """The reverse read answers 503 until the web is mounted and sets a cursor key (so it would
+    stop short of the read); the walk sets one so every call reaches the navigation check."""
+    if getattr(h.app.state, "referrers_cursor_key", None) is None:
+        h.app.state.referrers_cursor_key = derive_cursor_key(b"walk" * 8)
+
+
 def get_routes(h: Harness) -> list[tuple[str, list[str], list[str]]]:
+    give_cursor_key(h)
     found: list[tuple[str, list[str], list[str]]] = []
     for path, ops in sorted(h.app.openapi()["paths"].items()):
         op = ops.get("get")
