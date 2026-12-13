@@ -4,7 +4,29 @@ Purpose: the increments, order, gates and sizes that build ADR-0040 (`docs/adr/0
 Status: proposed, design only (2026-12-13). Owner decisions of 2026-12-13 are taken; no code here.
 
 ## Plan check
-4 PLANCHK docs/build-spec/specs/route-assignment.md
+4 PLANCHK docs/build-spec/specs/route-assignment.md (planner-tier pass, 2026-12-13; answers in the revision that follows this commit)
+| F1 HI | §1 sizes: "one point is about one ticket" but 4 S + 10 H is counted 6.5. By the punch calibration (2 S + 6 H = 3 to 4 points) RT-1 is about 9 to 10 and the fold-in about 5 (WorkOrder in 86 .py files, WeekCommitment in 18, three demos, seed, tour); total about 26 to 28, not 18.5. Restate the convention and resize. |
+| F2 HI | §2 order: the fold-in needs On the way (start guard), a crew assignee (week commitments) and a party assignee (work order assigned_to), all RT-2 states, yet it sits before RT-2. Move it after RT-2a; split it into a work-order piece and a week-commitment piece. |
+| F3 HI | RT-1 goes past the exit demo: propose tools (H9), MCP reads, waive, add/void step, Declined. Cut. RT-1 = S1 to S4, credit piece, web 2 t, QR 1 t, CLI read 1 t, demo 1 t. |
+| F4 MD | Cheapest increment that still exercises the Assignment: RT-1 as cut, Assignment for a person only (Offered, Accepted, Done, Confirmed, Cancelled), online only, on the web form fill already built (pages/forms.py). |
+| F5 HI | d12/d23 doer check: `actor` is outside the event hash (hashing.py:26-49, ADR-0026); an accepted proposal records actor = the accepting person. The server stamps the session account and the proposal source into the Step.Recorded payload; the doer is every recorder of the attempt. |
+| F6 MD | d23 cross-stream confirm: one unit of work is sound (the writer lock serialises it, the chain is per scope). A per-traveler expected_version would refuse whenever a corroborating fact arrives: carry the fact event ids the confirmer saw; refuse on a new disagreeing fact, a held or void step, a hidden traveler (answered as missing) or another project. |
+| F7 MD | `assign.confirm` writes Step.Confirmed and bypasses `route.step.confirm`: require both words or state in access-words.yaml that one implies the other; add a walk test. |
+| F8 MD | ADR-0024 seam: constraints/errors.py:29 refuses a phase no guard of the subject's workflow names; the Traveler workflow (Open, Complete, Closed, Void) has no `start` guard. Add one in S2; the route projector consumes Constraint events. |
+| F9 MD | S3/S4 seam: readiness (S3) needs the inspection create-and-link that sits in S4; creating a quality.Inspection under route.traveler.create may skip the inspection plan word. Move create-and-link into S3 and check the actor's plan word. |
+| F10 MD | H1 to H3 change the AWP progress engine; the cross-module source and the recompute trigger are not in the tree (fails 01-tiers §6 items 2 and 5). Builder piece S5 for the source interface, plus 1 t for parity. |
+| F11 MD | ADR-0031 d14: TIGHTENING_COMMANDS is a closed list (owner decision 4) and d12/d16 queue HoldStep. Add an ADR-0031 amendment as a human gate; defer, since RT-1 is online only. |
+| F12 MD | d6 format: keys accepted but not enforced (labour, material, tools, documents) give false assurance. Publish refuses any key whose increment is not built, as it does for fine words; freeze the grammar, turn keys on per increment. |
+| F13 MD | §4/§5 gates: no Sec subset per increment, no commit range; Sec-5 export (d26 completion rows) is in no increment; "route allows" has no approver. RT-1 = Sec-2, 3, 4, 6 over <trunk before RT-1>..<RT-1 head>; schedule or cut the export; MCP allow lines need an owner APPROVALS line. |
+| F14 MD | No wave table, and RT-1 shares the 3 slots with the VP2 close, MOD-3, the SMS pilot and MCPREAD. W1 S1 and S2, W2 S3, W3 S4, S5 and the web batch, W4 QR and demo; start after the VP2 close, at most 2 RT slots. |
+| F15 MD | RT-2 split: crew, Missed, reassign and reliability need neither external accounts nor the channel. RT-2a right after RT-1; RT-2b (party, nested, text) after the external-accounts ADR and the ADR-0037 build. |
+| F16 MD | RT-1 party: the client hold names a "client" attending role but no client accounts exist. State that an internal account records the hold for the client; the party role is stored with no party reader; Sec-1 is out of RT-1. |
+| F17 LO | ADR-0037 d8 vs d18: a party supervisor's accept binds a company yet d18 makes it tier A. A person's accept stays tier A; a party's accept is tier B (link). |
+| F18 LO | Baseline: the fold-in hits three MCP tools (list_work_orders, get_work_order, propose_week_commitment), the web route pair, CREATE_UI rows and the I4, I5, VP1 demos. List them in §4. The break merges once, with the orchestrator's baseline re-cut at a tranche release; RT-1 only adds paths. |
+| F19 LO | Rename: DomainRouting is the only non-cosmetic item (schema key, 4 fixtures, domains.py, json_schema; no event or baseline entry). schema/** cannot be a ticket: a separate schema-labelled piece outside RT-1, in parallel; the docs as 1 lite ticket. |
+| F20 LO | ADR-0029: "no delegation policy may name" needs a never-delegable list in the ADR-0029 build: add it to the row 9 brief and have a test walk both the proposable and the delegable lists. |
+| COST | RT-1 after the cuts: 5 pieces + 5 tickets, about 5 rounds, 1 security review. Fold-in: 2 pieces + 6 tickets, about 3 rounds. Rename: 1 piece + 1 ticket. Dearest items: S3 (handlers and readiness; drop waive, add/void, reconfigure), S4 (walks; walk only the RT-1 surfaces), the fold-in (split, after RT-2a, one baseline break). |
+| OK | Sound: the word boundaries, Route as a versioned package file, steps as a rebuildable projection, facts vs acts aligned with ADR-0031 d10, agents never confirm, RT-1 is additive, ADR-0016 hidden equals missing kept, outside-party reading waits for its own ADR. |
 
 ## 1. Increments
 Sizes: S = builder piece, H = ticket; one point is about one ticket (field-channel convention), S about 0.75.
