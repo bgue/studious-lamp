@@ -18,7 +18,10 @@ from tl_core.files.queries import list_files
 from tl_core.files.service import CompleteUpload, FileService, RegisterUpload
 from tl_core.files.uploads import (
     MAX_FILE_BYTES,
+    REFUSALS,
+    SNAPSHOT_MAX_BYTES,
     PendingUploads,
+    Reencoded,
     UploadRefused,
 )
 from tl_core.services.commands import CreateRecord
@@ -323,8 +326,8 @@ def test_the_bound_is_read_live_each_time(env: Env) -> None:
         (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "photo", "not_an_image"),
         (b"<!DOCTYPE html><html><script>alert(1)</script>", "photo", "not_an_image"),
         (b"", "photo", "empty"),
-        (jpeg(1), "snapshot", "kind_not_supported"),
-        (jpeg(1), "video", "kind_not_supported"),
+        (jpeg(1), "snapshot", "kind_not_supported"),  # as sent: only a re-encoded copy is held
+        (jpeg(1), "video", "kind_not_supported"),  # a third kind stays refused
     ],
 )
 def test_a_refused_upload_leaves_no_row_and_no_object(
@@ -518,3 +521,155 @@ def test_the_slot_count_with_scan_inline_off_sees_quarantined_photos(db: DbTarge
 def _viewer() -> Iterator[None]:
     with use_viewer(Viewer(actor=ALICE, level=1, account=ALICE)):
         yield
+
+
+# --- snapshots (P2-MOD3 S2) ------------------------------------------------------------------
+
+
+def webp() -> bytes:
+    return (b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"x" * 40)[:64]
+
+
+class Copier:
+    """A fake re-encode: a PNG-looking copy that depends on the bytes sent (and counts calls)."""
+
+    def __init__(self, copy: Callable[[bytes], bytes] | None = None) -> None:
+        self.calls: list[bytes] = []
+        self._copy = copy or (lambda sent: png(len(sent) % 1000))
+
+    def __call__(self, sent: bytes) -> bytes:
+        self.calls.append(sent)
+        return self._copy(sent)
+
+
+def snap(
+    env: Env, body: bytes, copier: Copier, *, actor: str = ALICE, declared: str | None = None
+) -> Any:
+    copy = PendingUploads.prepare_snapshot(
+        io.BytesIO(body), declared_sha256=declared, reencode=copier
+    )
+    with open_uow(env.db) as uow:
+        return env.uploads.receive(uow, actor=actor, project=P1, source=copy, kind="snapshot")
+
+
+def test_a_snapshot_is_held_as_the_reencoded_copy_with_kind_snapshot(env: Env) -> None:
+    sent = jpeg(1, size=500)
+    copier = Copier(lambda _: png(9))
+    got = snap(env, sent, copier, declared=hashlib.sha256(sent).hexdigest())
+    assert copier.calls == [sent]
+    assert (got.sha256, got.size, got.media_type, got.repeated) == (
+        hashlib.sha256(png(9)).hexdigest(),
+        len(png(9)),
+        "image/png",
+        False,
+    )
+    assert env.store.objects == {
+        f"staging/p-{got.upload_id}": png(9)
+    }  # the copy, never the bytes sent
+    found = env.find(got.upload_id)
+    assert found is not None and found.kind == "snapshot" and found.content_sha256 == got.sha256
+    assert (
+        env.find(got.upload_id, actor=BOB) is None and env.find(got.upload_id, project=P2) is None
+    )
+
+
+def test_the_same_bytes_sent_again_answer_the_same_id_through_the_copy(env: Env) -> None:
+    sent = jpeg(1, size=500)
+    copier = Copier()  # deterministic: the same bytes make the same copy
+    first = snap(env, sent, copier)
+    again = snap(env, sent, copier)
+    assert (again.upload_id, again.repeated) == (first.upload_id, True)
+    assert len(env.rows()) == 1 and env.store.puts == 1
+    assert snap(env, sent, copier, actor=BOB).upload_id != first.upload_id  # per account
+
+
+def test_a_snapshot_counts_against_the_same_held_bounds_as_a_photo(env: Env) -> None:
+    env.setting(COUNT_KEY, 2)
+    env.receive(jpeg(1))
+    snap(env, jpeg(2, size=300), Copier())
+    with pytest.raises(UploadRefused) as refused:
+        snap(env, jpeg(3, size=400), Copier())
+    assert refused.value.reason == "held_full"
+    env.setting(COUNT_KEY, 100)
+    env.setting(BYTES_KEY, MIB)
+    env.receive(jpeg(4, size=700 * 1024))  # a photo holds most of a MiB
+    big = Copier(lambda _: png(1).ljust(400 * 1024, b"y"))  # the copy's size is what counts
+    with pytest.raises(UploadRefused) as refused:
+        snap(env, jpeg(5, size=300), big)
+    assert refused.value.reason == "held_full"
+
+
+def test_a_snapshot_that_was_not_reencoded_is_never_held(env: Env) -> None:
+    for source in (io.BytesIO(png(1)), io.BytesIO(jpeg(1))):
+        with open_uow(env.db) as uow, pytest.raises(UploadRefused) as refused:
+            env.uploads.receive(uow, actor=ALICE, project=P1, source=source, kind="snapshot")
+        assert refused.value.reason == "kind_not_supported"
+    assert isinstance(
+        PendingUploads.prepare_snapshot(
+            io.BytesIO(png(1)), declared_sha256=None, reencode=Copier()
+        ),
+        Reencoded,
+    )
+    nothing_left(env)
+
+
+def test_two_mib_plus_one_byte_is_too_large_before_any_re_encode() -> None:
+    copier = Copier()
+    over = b"\xff\xd8\xff\xe0" + b"x" * SNAPSHOT_MAX_BYTES  # one byte over
+    with pytest.raises(UploadRefused) as refused:
+        PendingUploads.prepare_snapshot(io.BytesIO(over), declared_sha256=None, reencode=copier)
+    assert refused.value.reason == "too_large" and copier.calls == []
+    exact = b"\xff\xd8\xff\xe0" + b"x" * (SNAPSHOT_MAX_BYTES - 4)
+    PendingUploads.prepare_snapshot(io.BytesIO(exact), declared_sha256=None, reencode=copier)
+    assert len(copier.calls) == 1  # exactly 2 MiB goes through
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (webp(), "snapshot_type"),
+        (b"GIF89a\x01\x00\x01\x00" + b"x" * 40, "not_an_image"),
+        (b"", "empty"),
+    ],
+)
+def test_a_snapshot_must_be_a_png_or_jpeg_as_sent(body: bytes, reason: str) -> None:
+    copier = Copier()
+    with pytest.raises(UploadRefused) as refused:
+        PendingUploads.prepare_snapshot(io.BytesIO(body), declared_sha256=None, reencode=copier)
+    assert refused.value.reason == reason and copier.calls == []
+
+
+def test_the_declared_hash_is_that_of_the_bytes_sent_not_of_the_copy() -> None:
+    sent = jpeg(1, size=200)
+    copier = Copier(lambda _: png(5))
+    PendingUploads.prepare_snapshot(
+        io.BytesIO(sent), declared_sha256=hashlib.sha256(sent).hexdigest(), reencode=copier
+    )
+    with pytest.raises(UploadRefused) as refused:
+        PendingUploads.prepare_snapshot(
+            io.BytesIO(sent), declared_sha256=hashlib.sha256(png(5)).hexdigest(), reencode=copier
+        )
+    assert refused.value.reason == "hash_mismatch" and len(copier.calls) == 1
+
+
+def test_a_copy_over_two_mib_or_of_the_wrong_type_is_refused(env: Env) -> None:
+    with pytest.raises(UploadRefused) as refused:
+        snap(env, png(1), Copier(lambda _: b"\x89PNG" + b"x" * SNAPSHOT_MAX_BYTES))
+    assert refused.value.reason == "too_large"
+    with pytest.raises(UploadRefused) as refused:
+        snap(env, png(1), Copier(lambda _: webp()))
+    assert refused.value.reason == "snapshot_type"
+    nothing_left(env)
+
+
+def test_a_refusal_of_the_re_encode_leaves_nothing_and_a_photo_still_works(env: Env) -> None:
+    def refuse(_: bytes) -> bytes:
+        raise UploadRefused("image_refused")
+
+    with pytest.raises(UploadRefused) as refused:
+        snap(env, png(1), Copier(refuse))
+    assert (
+        refused.value.reason == "image_refused" and str(refused.value) == REFUSALS["image_refused"]
+    )
+    nothing_left(env)
+    assert env.receive(jpeg(1)).media_type == "image/jpeg"

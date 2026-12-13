@@ -1,0 +1,30 @@
+# File slots of a saved viewpoint (P2-MOD3 S2, ADR-0033 decision 7): one `snapshot` slot, the picture the viewer took.
+# PNG or JPEG, 2 MiB, one per viewpoint. The server re-encodes it before it is stored; the slot lists media types only.
+# The file takes the class of its viewpoint, which is its model's. There is no snapshot slot on a record that a viewpoint is saved for.
+id: https://example.org/throughline/fixtures/files/models-viewpoint
+name: tl_fixture_models_viewpoint_files
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+default_range: string
+annotations:
+  tl:module: models
+
+classes:
+  Viewpoint:
+    annotations:
+      tl:file_slots:
+        - name: snapshot
+          label: Snapshot
+          cardinality: one
+          accepted_types:
+            - image/png
+            - image/jpeg
+          max_size: 2097152
+          max_count: 1
+          processing:
+            - thumbnail
+          retention_class: project
