@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v52 - 2026-12-13
 
 - **One Export menu; namespaced Blender rules; Save the IFC as well.** A new **Export** button in the top bar (and `Shift+E`, action `export.open`) lists every export in five groups (Model, Look, Pictures & film, Issues, Data), each with a one-line description, and says why a row cannot run. **Export to Blender** moved there from the Presets drawer (the Style select still offers the presets). Rule facts have namespaces: `view.focus`, `view.occluded`, `view.context`, `view.normal`, `view.hidden`, `view.selected`, `view.tinted`, `view.seeThrough`, `model.exterior`, `issue.anchored`, `ifc.class`, `ifc.storey`, `ifc.<Pset>.<Prop>`, `ifc.attr.<Name>`; the old names still parse, stored groups are converted, and errors suggest the right name. In Blender every styled object gets `xray.gid`, `xray.class`, `xray.role`, `xray.group` and `xray.alpha` (bookkeeping is `xray._orig`; old scenes still restore). The dialog has **Save the IFC as well** (one zip with the script and the IFC; operator parameter `ifc`), uses the app's font, and shows "0 now" instead of a warning for built-in groups that match nothing. Manual 6.4 and 19.0.
 
