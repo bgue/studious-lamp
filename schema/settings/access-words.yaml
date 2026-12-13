@@ -68,6 +68,7 @@ words:
   models.view: read
   models.register: user
   models.retire: controller
+  models.annotate: user # CreateFromFragment, AttachView (P2-MOD3 S1); an agent holds none, it proposes
   # correspondence: the RFI create form's read word (P2-VP2 T14b; the view of a technical item)
   correspondence.view: read
   quality.checklist.edit: user

@@ -13,6 +13,12 @@ from tl_mod_models.commands import (
     RetireModel,
     RetireScope,
 )
+from tl_mod_models.create_from_fragment import (
+    AttachView,
+    CreateFromFragment,
+    attach_view,
+    create_from_fragment,
+)
 
 
 def handle_register_model(uow: UnitOfWork, cmd: RegisterModel) -> CommandResult:
@@ -33,3 +39,11 @@ def handle_add_scope(uow: UnitOfWork, cmd: AddScope) -> CommandResult:
 
 def handle_retire_scope(uow: UnitOfWork, cmd: RetireScope) -> CommandResult:
     return service.retire_scope(uow, cmd)
+
+
+def handle_create_from_fragment(uow: UnitOfWork, cmd: CreateFromFragment) -> CommandResult:
+    return create_from_fragment(uow, cmd)
+
+
+def handle_attach_view(uow: UnitOfWork, cmd: AttachView) -> CommandResult:
+    return attach_view(uow, cmd)

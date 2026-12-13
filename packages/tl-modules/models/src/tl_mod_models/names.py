@@ -42,5 +42,8 @@ FEED_NONE: Final = "none"
 VIEW: Final = "models.view"
 REGISTER: Final = "models.register"
 RETIRE: Final = "models.retire"
+#: The wrapper word of ``CreateFromFragment`` and ``AttachView`` (P2-MOD3 S1; level ``user``, no
+#: agent word: an agent proposes and the accepting person runs the command).
+ANNOTATE: Final = "models.annotate"
 
 MAX_TITLE: Final = 120
