@@ -2,9 +2,10 @@
 
 ``FileService.open_file`` and ``FileService.presign_download`` are the only two doors to stored
 bytes. Every caller outside ``service.py`` must be on ``PINNED`` with a class: ``person`` (a
-signed-in person's own download or CLI act) or ``job`` (an in-company job reading the company's own
-file). A new reader fails the first test until someone classes it; the second test pins the
-outbound paths that must never import the file layer at all.
+signed-in person's own download or CLI act, or the redemption of a signed URL that person was
+issued, read again under that person's own access) or ``job`` (an in-company job reading the
+company's own file). A new reader fails the first test until someone classes it; the second test
+pins the outbound paths that must never import the file layer at all.
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ READ_METHODS = frozenset({"open_file", "presign_download"})
 
 PINNED: dict[tuple[str, str], str] = {
     ("packages/tl-api/src/tl_api/routes/files.py", "open_file"): "person",
+    # P2-MOD2 S4: the viewer bytes route reads as the issuing person's viewer (class filter and the
+    # models.view word re-checked at redemption), for the company's own viewer origin
+    ("packages/tl-api/src/tl_api/routes/viewer_bytes.py", "open_file"): "person",
     ("packages/tl-cli/src/tl_cli/file.py", "open_file"): "person",
     ("packages/tl-tui/src/tl_tui/embedded.py", "open_file"): "person",
     ("packages/tl-modules/documents/src/tl_mod_documents/derivation/store.py", "open_file"): "job",

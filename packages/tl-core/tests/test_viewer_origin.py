@@ -222,7 +222,7 @@ def test_the_origin_write_check_is_the_origin_function() -> None:
 # --- the rows ----------------------------------------------------------------------------------
 
 
-def test_the_five_viewer_rows_and_no_other() -> None:
+def test_the_seven_viewer_rows_and_no_other() -> None:
     rows = dict(definitions())
     viewer = {k for k in rows if k.startswith("viewer.")}
     assert viewer == {
@@ -231,8 +231,10 @@ def test_the_five_viewer_rows_and_no_other() -> None:
         "viewer.pane.allowed",
         "viewer.pane.enabled",
         "viewer.navigation.enabled",
+        # P2-MOD2 S4 (ADR-0033 decision 4): the bytes route's two typed rows
+        "viewer.bytes_ttl_seconds",
+        "viewer.bytes_max_size",
     }
-    assert not [k for k in rows if k.startswith("viewer.bytes_")]
     assert {k for k in rows if k.startswith("ui.web.")} == {
         "ui.web.viewer_pane",
         "ui.web.viewer_navigation",
