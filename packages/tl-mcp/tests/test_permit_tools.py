@@ -33,6 +33,9 @@ ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
 AGENT = "agent:triage"
 READERS = (AGENT, "user:uma", "user:vera", "user:rob", "user:dora")
+#: The document controller reads a restricted record (the actor's own clearance, ``reader_of``), so
+#: the permit raised for one is hers to read; the other four read ``internal`` only.
+CONTROLLER = "user:dora"
 PERMIT_TOOLS = frozenset({"list_permits", "get_permit", "permit_board", "propose_permit"})
 PROPOSAL = {
     "permit_type": "general",
@@ -140,10 +143,18 @@ def test_five_readers_see_the_same_permits_and_a_restricted_one_is_absent(
     for reader in READERS:
         page = as_reader(env, reader, "list_permits", project=PROJECT)
         board = as_reader(env, reader, "permit_board", project=PROJECT)
+        board_keys = [r["key"] for a in board["areas"] for r in a["rows"]]
+        assert board["counts"]["Active"] == 1
+        if reader == CONTROLLER:  # the controller reads the permit raised for the restricted record
+            assert page["total"] == 2
+            assert [r["key"] for r in page["rows"]] == ["P123-PTW-0001", "P123-PTW-0002"]
+            assert board_keys == ["P123-PTW-0001"]  # the board shows the active permit only
+            one = as_reader(env, reader, "get_permit", project=PROJECT, key="P123-PTW-0002")
+            assert one["row"]["key"] == "P123-PTW-0002"
+            continue
         assert page["total"] == 1
         assert [r["key"] for r in page["rows"]] == ["P123-PTW-0001"]
-        assert board["counts"]["Active"] == 1
-        assert [r["key"] for a in board["areas"] for r in a["rows"]] == ["P123-PTW-0001"]
+        assert board_keys == ["P123-PTW-0001"]
         assert refused_as(env, reader, "get_permit", project=PROJECT, key="P123-PTW-0002") == (
             "no permit P123-PTW-0002"
         )

@@ -208,6 +208,12 @@ def test_five_kinds_of_reader_see_the_same_punch_list(
     world.raise_item("uma", "Open one")
     world.call("dora", "RaisePunchItem", subject="From secret", from_record_id=secret)
     listed = as_reader(env, actor, "list_punch_items", project=PROJECT)
+    if actor == "user:dora":  # the controller reads the item raised from the restricted record
+        assert listed["total"] == 2
+        assert {r["subject"] for r in listed["rows"]} == {"Open one", "From secret"}
+        one = as_reader(env, actor, "get_punch_item", project=PROJECT, key="P123-PUN-0002")
+        assert one["row"]["subject"] == "From secret"
+        return
     assert listed["total"] == 1
     assert [r["subject"] for r in listed["rows"]] == ["Open one"]
     with pytest.raises(ToolError, match="no punch item P123-PUN-0002"):

@@ -27,6 +27,9 @@ ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
 AGENT = "agent:triage"
 READERS = (AGENT, "user:uma", "user:vera", "user:rob", "user:dora")
+#: The document controller reads a restricted record (the actor's own clearance, ``reader_of``), so
+#: what hangs on one is hers to read; the other four read ``internal`` only.
+CONTROLLER = "user:dora"
 NEW_TOOLS = frozenset({"list_isolations", "list_gas_tests"})
 NEW_ACTIONS = frozenset({"mcp.list_isolations", "mcp.list_gas_tests"})
 FIELDS = {
@@ -97,8 +100,11 @@ def test_five_readers_see_the_same_isolations_and_a_hidden_one_is_absent(
     world.call("dora", "ApplyIsolation", **FIELDS, point_record_id=world.hidden_record())
     for reader in READERS:
         listing = as_reader(env, reader, "list_isolations", project=PROJECT, limit=50)
-        assert listing["total"] == 1
-        assert [r["key"] for r in listing["rows"]] == ["P123-ISL-0001"]
+        keys = [r["key"] for r in listing["rows"]]
+        if reader == CONTROLLER:  # the controller reads the isolation of the restricted point too
+            assert listing["total"] == 2 and keys == ["P123-ISL-0001", "P123-ISL-0002"]
+        else:
+            assert listing["total"] == 1 and keys == ["P123-ISL-0001"]
         assert "id" not in listing["rows"][0]
 
 
@@ -116,14 +122,20 @@ def test_five_readers_get_a_hidden_permits_tests_as_the_missing_key_error(
             env, reader, "list_gas_tests", project=PROJECT, permit_key="P123-PTW-0001", limit=50
         )
         assert [t["key"] for t in tests["result"]] == ["P123-GAS-0001"]
-        hidden_error = refused_as(
-            env, reader, "list_gas_tests", project=PROJECT, permit_key=hidden_key, limit=50
-        )
         unknown_error = refused_as(
             env, reader, "list_gas_tests", project=PROJECT, permit_key=unknown_key, limit=50
         )
-        assert hidden_error == f"no permit {hidden_key}"
         assert unknown_error == f"no permit {unknown_key}"
+        if reader == CONTROLLER:  # the controller reads the permit of the restricted record
+            seen = as_reader(
+                env, reader, "list_gas_tests", project=PROJECT, permit_key=hidden_key, limit=50
+            )
+            assert [t["key"] for t in seen["result"]] == ["P123-GAS-0002"]
+            continue
+        hidden_error = refused_as(
+            env, reader, "list_gas_tests", project=PROJECT, permit_key=hidden_key, limit=50
+        )
+        assert hidden_error == f"no permit {hidden_key}"
 
 
 def test_an_agent_with_no_allow_row_is_refused_both_reads(tmp_path: Path, db: DbTarget) -> None:

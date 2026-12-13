@@ -3,10 +3,15 @@
 Every tool and resource body runs inside :func:`guarded`. The hook is called first with
 ``(actor, "mcp.<tool>", resource)``; then any expected failure becomes a ``ToolError`` whose text
 the agent sees: the service's own message, and for a query syntax error the position.
+
+The viewer of a call comes from the actor (:func:`reader_of`, ADR-0016 section 3): an agent or an
+unknown actor reads as the lowest clearance, a person or simulated person as their own, and a
+failure to build the viewer reads as the lowest.
 """
 
 from __future__ import annotations
 
+import logging
 import urllib.parse
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -64,6 +69,8 @@ def describe(exc: BaseException) -> str:
     return message
 
 
+_log = logging.getLogger(__name__)
+
 MAX_PART = 128  # scope, key, record id and record type
 
 
@@ -79,6 +86,25 @@ def check_parts(parts: Sequence[tuple[str, str]]) -> None:
 def resource_name(kind: str, *parts: str) -> str:
     """The unambiguous resource string the hook sees: ``record:project%3AP1/K-1``."""
     return f"{kind}:" + "/".join(urllib.parse.quote(part, safe="") for part in parts)
+
+
+def reader_of(ctx: McpContext) -> confidentiality.Viewer:
+    """The viewer of ``ctx.actor``: ``LOWEST`` for an agent or any actor not ``user:``, with no
+    database read; for a person or simulated person the viewer the API gives that account
+    (``viewer_for_actor``, read from the account projection on this call). Any failure to build it
+    reads as ``LOWEST`` and is logged (the actor and the exception class, never a message)."""
+    if not ctx.actor.startswith("user:"):
+        return confidentiality.LOWEST
+    try:
+        with ctx.factory(True) as uow:
+            return confidentiality.viewer_for_actor(uow.conn(), ctx.actor)
+    except Exception as exc:  # noqa: BLE001 - fail closed: any fault reads as the lowest clearance
+        _log.warning(
+            "viewer lookup failed for %s (%s): reading as the lowest clearance",
+            ctx.actor,
+            type(exc).__name__,
+        )
+        return confidentiality.LOWEST
 
 
 @contextmanager
@@ -99,9 +125,10 @@ def guarded(
     try:
         check_parts(parts)
         ctx.authorize(ctx.actor, f"mcp.{tool}", resource)
-        # An agent reads as the lowest clearance (ADR-0016 section 3): set here, on every call,
-        # not left to the default of the context variable.
-        with confidentiality.use_viewer(confidentiality.LOWEST):
+        # The viewer is the actor's (ADR-0016 section 3): built after the hook, on every call, never
+        # cached; an agent or unknown actor reads as the lowest clearance.
+        viewer = reader_of(ctx)
+        with confidentiality.use_viewer(viewer):
             yield
     except (ToolError, ResourceError):
         raise
