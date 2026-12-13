@@ -109287,7 +109287,7 @@
     },
     "/projects/{project}/locations/records": {
       "get": {
-        "description": "The records the reader can read that say they sit at a model fragment, 50 at a time (no\ntotal). 404 ``fragment_not_available`` for a malformed fragment, a hidden or missing model,\nnavigation off for the reader and an agent: one answer. 403 without the ``models.view`` word;\n400 ``bad_cursor``; 503 ``locator_unavailable`` when no cursor key is set (the web is not\nmounted).",
+        "description": "The records the reader can read that say they sit at a model fragment, 50 at a time (no\ntotal). 422 ``fragment_malformed`` when the grammar refuses the fragment; 404\n``fragment_not_available`` for every other refusal (not a model fragment, a hidden or missing\nmodel, navigation off for the reader and an agent: one answer, equal for hidden and missing).\n403 without the ``models.view`` word; 400 ``bad_cursor``; 503 ``locator_unavailable`` when no\ncursor key is set (the web is not mounted).",
         "operationId": "get_referrers",
         "parameters": [
           {
@@ -109361,7 +109361,7 @@
             "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
           },
           "404": {
-            "description": "The one refusal: the fixed text of decision 1."
+            "description": "Not available: the fixed text of decision 1, nothing more."
           },
           "409": {
             "content": {
@@ -109374,14 +109374,7 @@
             "description": "Version conflict, state conflict or failed workflow guard."
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "The request is well formed but cannot be applied."
+            "description": "`fragment_malformed`: the grammar refused the fragment (same text)."
           }
         },
         "security": [

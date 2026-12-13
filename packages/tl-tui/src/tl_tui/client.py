@@ -177,8 +177,10 @@ class ClientInterface(Protocol):
 
     def referrers(self, project: str, fragment: str, cursor: str | None = None) -> ReferrersBody:
         """The records the viewer may read that sit at a model fragment, one page of 50 (no
-        total). Raises ``FragmentNotAvailable`` for the one refusal (a bad fragment, a hidden or
-        missing model, navigation off for the reader) and ``BadCursor`` for a bad cursor."""
+        total). Raises ``FragmentMalformed`` when the grammar refuses the fragment,
+        ``FragmentNotAvailable`` for every other refusal (a hidden or missing model, navigation off
+        for the reader; ``FragmentMalformed`` is a kind of it) and ``BadCursor`` for a bad
+        cursor."""
         ...
 
     def history(self, record_id: str) -> list[Event]: ...

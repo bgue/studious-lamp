@@ -1,8 +1,9 @@
 """``ClientInterface.referrers`` on the three clients (P2-MOD3 S4, part 2).
 
 The embedded client and the HTTP client read one ledger (the API harness) and must answer the same
-rows, raise the same ``FragmentNotAvailable`` for the one refusal and ``BadCursor`` for a bad
-cursor. The fake answers what it was loaded with. No TUI screen calls the method yet.
+rows, raise the same ``FragmentMalformed`` (a syntax failure), ``FragmentNotAvailable`` (every
+other refusal) and ``BadCursor`` (a bad cursor). The fake answers what it was loaded with. No TUI
+screen calls the method yet.
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ from pathlib import Path
 import pytest
 from tl_adapters.db import open_uow
 from tl_api.client import ApiClient
-from tl_api.routes.locations import FragmentNotAvailable, ReferrerRowBody, ReferrersBody
+from tl_api.routes.locations import (
+    FragmentMalformed,
+    FragmentNotAvailable,
+    ReferrerRowBody,
+    ReferrersBody,
+)
 from tl_core import confidentiality as cf
 from tl_core.auth import sessions
 from tl_core.auth.errors import ForbiddenError
@@ -153,12 +159,12 @@ def test_no_row_is_the_fixed_text_on_both(ledger: Ledger) -> None:
 @pytest.mark.parametrize("name", ["uma", "dora"])
 def test_the_one_refusal_is_one_error_on_both(ledger: Ledger, name: str) -> None:
     for client in (embedded(ledger, name), over_http(ledger, name)):
-        errors = []
-        for fragment in ("garbage", f"tlf:1/m/{MISSING}@~?e=2O2Fr$t4X7Zf8NOew3FLOH"):
-            with pytest.raises(FragmentNotAvailable) as refused:
-                client.referrers(PROJECT, fragment)
-            errors.append(str(refused.value))
-        assert errors == [REFUSAL_TEXT, REFUSAL_TEXT]
+        with pytest.raises(FragmentMalformed) as malformed:  # the grammar refuses it: 422
+            client.referrers(PROJECT, "garbage")
+        with pytest.raises(FragmentNotAvailable) as refused:  # every other refusal: 404
+            client.referrers(PROJECT, f"tlf:1/m/{MISSING}@~?e=2O2Fr$t4X7Zf8NOew3FLOH")
+        assert type(refused.value) is FragmentNotAvailable
+        assert str(malformed.value) == str(refused.value) == REFUSAL_TEXT  # one text
 
 
 def test_a_bad_cursor_and_a_missing_key_are_the_same_errors_on_both(ledger: Ledger) -> None:

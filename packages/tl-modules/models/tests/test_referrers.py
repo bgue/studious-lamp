@@ -406,6 +406,7 @@ def test_navigation_off_is_the_one_refusal_for_every_reader(world: World, reader
     refer(world, "K-1", model, scope_id=scope)
     got = ask(world, reader, at(model, f"?s={scope}"))
     assert got == ReferrersAnswer(rows=(), next_cursor=None, message=REFUSAL_TEXT, refused=True)
+    assert got.malformed is False
 
 
 def test_one_person_who_has_not_switched_navigation_on_is_refused(nav: World) -> None:
@@ -484,22 +485,34 @@ def test_no_row_is_not_a_refusal(nav: World) -> None:
 # --- syntax, bounds ------------------------------------------------------------------------------
 
 
-def test_syntax_failures_are_the_refusal(nav: World) -> None:
+def test_a_fragment_the_grammar_refuses_is_malformed(nav: World) -> None:
+    """ADR-0033 decision 1: a syntax failure is its own answer (422 at the route), decided from
+    the string alone: the same for every reader, whatever the model is."""
     model = nav.register(title="Plant")
-    external = nav.register(title="Sheets")
-    ids = ".".join(f"2{n:021d}" for n in range(PAGE))
     for fragment in (
         "",
         "not a fragment",
         "tlf:1/m/" + MISSING,  # no revision
+        at(model, f"?e={G1}") + "%41",
+    ):
+        for reader in ("controller", "agent"):
+            got = ask(nav, reader, fragment)
+            assert got == ReferrersAnswer((), None, REFUSAL_TEXT, True, True), (fragment, reader)
+
+
+def test_a_parsed_fragment_this_read_cannot_use_is_the_plain_refusal(nav: World) -> None:
+    """Parsed but not for this read (a box alone, a drawing, more than 20 ids): not malformed."""
+    model = nav.register(title="Plant")
+    external = nav.register(title="Sheets")
+    ids = ".".join(f"2{n:021d}" for n in range(PAGE))
+    for fragment in (
         at(model),  # neither ``s`` nor ``e``
         at(model, "?b=0,0,0,1,1,1"),  # a box alone is not a place of records
         f"tlf:1/d/{external}@~?p=1",  # a drawing
         at(model, f"?e={ids}"),  # more than 20 ids
-        at(model, f"?e={G1}") + "%41",
     ):
         got = ask(nav, "controller", fragment)
-        assert got == ReferrersAnswer((), None, REFUSAL_TEXT, True), fragment
+        assert got == ReferrersAnswer((), None, REFUSAL_TEXT, True, False), fragment
 
 
 def test_twenty_ids_are_read_and_twenty_one_are_refused(nav: World) -> None:
@@ -731,7 +744,13 @@ def test_hostile_stored_text_is_cleaned_to_one_line_and_the_message_is_fixed(nav
         assert shown.isprintable() and "\n" not in shown and "‮" not in shown
     assert row.title.startswith("AB" + "C<script>x</script>") and len(row.title) <= 120
     assert got.message in FIXED and got.message is None
-    assert set(vars(got)) == {"rows", "next_cursor", "message", "refused"}
+    assert set(vars(got)) == {
+        "rows",
+        "next_cursor",
+        "message",
+        "refused",
+        "malformed",
+    }
 
 
 def test_the_answer_never_holds_a_text_but_the_fixed_ones(nav: World) -> None:

@@ -26,7 +26,12 @@ from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING_COMMANDS
 
 from tl_api.client.base import ApiClientBase, quote
 from tl_api.errors import ApiError
-from tl_api.routes.locations import FragmentNotAvailable, LocationsBody, ReferrersBody
+from tl_api.routes.locations import (
+    FragmentMalformed,
+    FragmentNotAvailable,
+    LocationsBody,
+    ReferrersBody,
+)
 
 OrderBy = list[tuple[str, Literal["asc", "desc"]]]
 
@@ -125,13 +130,17 @@ class RecordsApi(ApiClientBase):
     def referrers(self, project: str, fragment: str, cursor: str | None = None) -> ReferrersBody:
         """The records the viewer may read that sit at a model fragment, one page of 50 (no total).
 
-        Raises ``FragmentNotAvailable`` for the one refusal (404 ``fragment_not_available``)."""
+        Raises ``FragmentMalformed`` (422 ``fragment_malformed``) when the grammar refuses the
+        fragment and ``FragmentNotAvailable`` (404 ``fragment_not_available``) for every other
+        refusal; the first is a kind of the second."""
         try:
             data = self._get_json(
                 f"/projects/{quote(project)}/locations/records",
                 {"fragment": fragment, "cursor": cursor},
             )
         except ApiError as exc:
+            if exc.error == "fragment_malformed":
+                raise FragmentMalformed from None
             if exc.error == "fragment_not_available":
                 raise FragmentNotAvailable from None
             raise

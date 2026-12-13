@@ -23,12 +23,14 @@ an agent action).
 which records the reader can read say they sit at a model fragment. ``read_referrers`` holds its
 order: the guard ``locations.read`` (the dependency), the word ``models.view`` on the project (403),
 the cursor key (503 ``locator_unavailable``, nothing about the data), then
-``tl_mod_models.referrers.referrers``. A malformed fragment, a hidden model, a missing one,
-navigation
-off for the reader and an agent are ONE answer: 404 ``fragment_not_available`` with the one text of
-decision 1 (``FragmentNotAvailable`` inside ``read_referrers``, turned into the response by the
-route). "No row" is a 200 with the fixed text. The cursor key is ``app.state.referrers_cursor_key``
-(set by ``tl_web.app.mount``; the web is not mounted, so there is no key, so 503).
+``tl_mod_models.referrers.referrers``. As ADR-0033 decision 1 says: a fragment the grammar
+refuses is 422 ``fragment_malformed`` (``FragmentMalformed``, from the string alone); every other
+refusal (not a model fragment, a hidden model, a missing one, a model of another project,
+navigation off for the reader, an agent) is ONE answer, 404 ``fragment_not_available``, with the
+one text of decision 1 (``FragmentNotAvailable`` inside ``read_referrers``, turned into the
+response by the route); hidden and missing are byte-equal. "No row" is a 200 with the fixed text.
+The cursor key is ``app.state.referrers_cursor_key`` (set by ``tl_web.app.mount``; the web is not
+mounted, so there is no key, so 503).
 """
 
 from __future__ import annotations
@@ -154,9 +156,17 @@ class FragmentNotAvailable(Exception):  # noqa: N818 -- the name is the contract
         super().__init__(REFUSAL_TEXT)
 
 
-#: The one body of the refusal: the code and the one text of decision 1, nothing else.
+class FragmentMalformed(FragmentNotAvailable):
+    """The grammar refused the fragment (decided from the string alone): 422 ``fragment_malformed``.
+    A ``FragmentNotAvailable`` too, so a caller that shows one text for both catches the base."""
+
+
+#: The bodies of the two refusals: the code and the one text of decision 1, nothing else
+#: (ADR-0033 decision 1: 422 for a syntax failure, 404 for everything else).
 NOT_AVAILABLE: Final = {"error": "fragment_not_available", "message": REFUSAL_TEXT}
 NOT_AVAILABLE_STATUS: Final = 404
+MALFORMED: Final = {"error": "fragment_malformed", "message": REFUSAL_TEXT}
+MALFORMED_STATUS: Final = 422
 
 
 def _referrers_body(answer: ReferrersAnswer) -> ReferrersBody:
@@ -190,7 +200,8 @@ def read_referrers(
 
     Raises ``ForbiddenError`` (no ``models.view`` on the project), ``LocatorUnavailable`` (no
     cursor key: the web is not mounted; nothing about the data is read first), ``BadCursor`` and
-    ``FragmentNotAvailable`` (the one refusal).
+    ``FragmentMalformed`` (the grammar refused the string) and ``FragmentNotAvailable`` (every
+    other refusal: not a model fragment, navigation off, hidden, missing, wrong project).
     """
     scope = f"{PROJECT_PREFIX}{project}"
     require_word(  # 2: the word, before anything is read
@@ -207,6 +218,8 @@ def read_referrers(
     answer = referrers(
         uow, confidentiality.current_viewer(), project, person, fragment, cursor=cursor, key=key
     )
+    if answer.malformed:
+        raise FragmentMalformed
     if answer.refused:
         raise FragmentNotAvailable
     return _referrers_body(answer)  # 4
@@ -277,7 +290,10 @@ def get_record_locations(
     "/projects/{project}/locations/records",
     operation_id="get_referrers",
     response_model=ReferrersBody,
-    responses={404: {"description": "The one refusal: the fixed text of decision 1."}},
+    responses={
+        404: {"description": "Not available: the fixed text of decision 1, nothing more."},
+        422: {"description": "`fragment_malformed`: the grammar refused the fragment (same text)."},
+    },
 )
 def get_referrers(
     request: Request,
@@ -291,13 +307,16 @@ def get_referrers(
     cursor: Annotated[str | None, Query(max_length=CURSOR_MAX)] = None,
 ) -> ReferrersBody | JSONResponse:
     """The records the reader can read that say they sit at a model fragment, 50 at a time (no
-    total). 404 ``fragment_not_available`` for a malformed fragment, a hidden or missing model,
-    navigation off for the reader and an agent: one answer. 403 without the ``models.view`` word;
-    400 ``bad_cursor``; 503 ``locator_unavailable`` when no cursor key is set (the web is not
-    mounted)."""
+    total). 422 ``fragment_malformed`` when the grammar refuses the fragment; 404
+    ``fragment_not_available`` for every other refusal (not a model fragment, a hidden or missing
+    model, navigation off for the reader and an agent: one answer, equal for hidden and missing).
+    403 without the ``models.view`` word; 400 ``bad_cursor``; 503 ``locator_unavailable`` when no
+    cursor key is set (the web is not mounted)."""
     key = getattr(request.app.state, "referrers_cursor_key", None)
     with ctx.backend(True) as uow:
         try:
             return read_referrers(uow, principal, project, fragment, cursor, key)
+        except FragmentMalformed:
+            return JSONResponse(MALFORMED, status_code=MALFORMED_STATUS)
         except FragmentNotAvailable:
             return JSONResponse(NOT_AVAILABLE, status_code=NOT_AVAILABLE_STATUS)

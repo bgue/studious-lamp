@@ -24,6 +24,7 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_api.routes import locations as route
 from tl_api.routes.locations import (
+    FragmentMalformed,
     FragmentNotAvailable,
     ReferrersBody,
     read_referrers,
@@ -58,6 +59,7 @@ KEY = derive_cursor_key(b"s" * 32)
 READERS = ("uma", "dora", "ada", "bot")
 SEES_RESTRICTED = {"dora", "ada"}
 REFUSED_BODY = {"error": "fragment_not_available", "message": REFUSAL_TEXT}
+MALFORMED_BODY = {"error": "fragment_malformed", "message": REFUSAL_TEXT}
 
 
 @pytest.fixture
@@ -310,15 +312,14 @@ def test_navigation_off_is_the_one_refusal_for_every_reader(rig: Rig, who: str) 
 
 
 def test_the_refusals_are_equal_in_status_body_and_headers(rig: Rig) -> None:
-    """Hidden model, missing model, malformed fragment, a scope that is not the model's, too many
-    ids, a drawing fragment, navigation off (uma) and an agent: one answer."""
+    """ADR-0033 decision 1: every refusal but a syntax failure is the one 404. Hidden model, missing
+    model, a scope that is not the model's, too many ids, a drawing fragment, no ``s`` and no
+    ``e``, navigation off (dora) and an agent: byte-equal."""
     secret = rig.world.stored("dora", rig.world.secret_doc, "Secret")
     too_many = ".".join(f"2{i:021d}" for i in range(21))
     fragments = [
         f"tlf:1/m/{secret}@~?e={G1}",  # hidden from uma
         f"tlf:1/m/{MISSING}@~?e={G1}",  # missing
-        "garbage",
-        "",
         f"tlf:1/m/{rig.model}@~",  # neither s nor e
         f"tlf:1/m/{rig.model}@~?s={MISSING}",
         f"tlf:1/m/{rig.model}@~?e={too_many}",
@@ -330,6 +331,23 @@ def test_the_refusals_are_equal_in_status_body_and_headers(rig: Rig) -> None:
     seen.append(shape(rig.get("bot")))  # an agent
     assert seen[0][:2] == (404, REFUSED_BODY)
     assert all(s == seen[0] for s in seen), [s for s in seen if s != seen[0]]
+
+
+def test_the_hidden_model_and_the_missing_one_are_byte_equal(rig: Rig) -> None:
+    secret = rig.world.stored("dora", rig.world.secret_doc, "Secret")
+    hidden = rig.get("uma", f"tlf:1/m/{secret}@~?e={G1}")
+    missing = rig.get("uma", f"tlf:1/m/{MISSING}@~?e={G1}")
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.content == missing.content and dict(hidden.headers) == dict(missing.headers)
+    assert hidden.json() == REFUSED_BODY
+
+
+def test_a_fragment_the_grammar_refuses_is_422_fragment_malformed(rig: Rig) -> None:
+    """The syntax check uses the string alone: the same 422 for every reader, hidden or not."""
+    for fragment in ("garbage", "", f"tlf:1/m/{MISSING}", f"tlf:1/m/{rig.model}@~?e={G1}%41"):
+        seen = [shape(rig.get(who, fragment)) for who in READERS]
+        assert seen[0][:2] == (422, MALFORMED_BODY), fragment
+        assert all(s == seen[0] for s in seen), fragment
 
 
 def test_no_row_is_a_200_with_the_fixed_text_and_a_hidden_only_model_reads_the_same(
@@ -378,7 +396,7 @@ def test_without_a_cursor_key_the_answer_is_503_after_the_word_and_before_the_re
     del rig.h.app.state.referrers_cursor_key  # the web is not mounted
     answers = [
         shape(rig.get("uma", f)) for f in (rig.here, "garbage", f"tlf:1/m/{MISSING}@~?e={G1}")
-    ]
+    ]  # the key is asked before the fragment, so a malformed one is 503 too
     assert answers[0][0] == 503 and answers[0][1]["error"] == "locator_unavailable"
     assert answers[0][2].get("retry-after") == str(route.CONFIG_RETRY_AFTER)
     assert all(a == answers[0] for a in answers)  # nothing about the data
@@ -388,8 +406,13 @@ def test_without_a_cursor_key_the_answer_is_503_after_the_word_and_before_the_re
 
 def test_the_function_raises_what_the_route_turns_into_answers(rig: Rig) -> None:
     with rig.h.backend(True) as uow, cf.use_viewer(cf.Viewer("user:uma", 0, "user:uma")):
-        with pytest.raises(FragmentNotAvailable):
+        with pytest.raises(FragmentMalformed):
             read_referrers(uow, rig.principal("uma"), PROJECT, "garbage", None, KEY)
+        with pytest.raises(FragmentNotAvailable) as plain:
+            read_referrers(
+                uow, rig.principal("uma"), PROJECT, f"tlf:1/m/{MISSING}@~?e={G1}", None, KEY
+            )
+        assert type(plain.value) is FragmentNotAvailable
         with pytest.raises(LocatorUnavailable):
             read_referrers(uow, rig.principal("uma"), PROJECT, rig.here, None, None)
         with pytest.raises(LocatorUnavailable):
@@ -476,7 +499,8 @@ def test_the_fragment_is_required_and_bounded(rig: Rig) -> None:
     client = rig.h.client_for(None)
     client.headers.update({"Authorization": f"Bearer {rig.tokens['uma']}"})
     assert client.get(PATH).status_code == 422
-    assert rig.get("uma", "x" * FRAGMENT_MAX).status_code == 404  # at the bound: a refusal
+    at_bound = rig.get("uma", "x" * FRAGMENT_MAX)  # at the bound: the grammar refuses it
+    assert shape(at_bound)[:2] == (422, MALFORMED_BODY)
     assert rig.get("uma", "x" * (FRAGMENT_MAX + 1)).status_code == 422
 
 
@@ -491,4 +515,4 @@ def test_the_openapi_entry(rig: Rig) -> None:
     assert parameters["fragment"]["required"] is True
     assert parameters["fragment"]["schema"]["maxLength"] == FRAGMENT_MAX == 6000
     assert parameters["cursor"]["schema"]["anyOf"][0]["maxLength"] == route.CURSOR_MAX
-    assert "404" in get["responses"] and "200" in get["responses"]
+    assert {"200", "404", "422"} <= set(get["responses"])

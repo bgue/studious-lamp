@@ -3,8 +3,9 @@ decision 9, "Reverse read"; P2-MOD3 S4).
 
 The read behind the viewer's "navigate" message. In order:
 
-1. **syntax** (the fragment alone): not a model fragment, ``e`` of more than ``MAX_ELEMENTS`` ids,
-   neither ``s`` nor ``e``: the refusal;
+1. **syntax** (the fragment alone): a fragment the grammar refuses is ``malformed`` (the caller
+   answers 422, ADR-0033 decision 1); a parsed one that is not a model fragment, has ``e`` of more
+   than ``MAX_ELEMENTS`` ids or has neither ``s`` nor ``e`` is the refusal (404);
 2. **navigation** for the person (``navigation_visible``); an agent has no person, so it is off:
    the refusal;
 3. **the cursor** (when given) is opened under ``key``: a bad one is ``BadCursor`` whatever the
@@ -105,15 +106,22 @@ class ReferrerRow:
 @dataclass(frozen=True)
 class ReferrersAnswer:
     """One page. ``message`` is one of the three fixed texts or ``None``; ``refused`` is for the
-    caller to turn into a status (a refusal, a hidden model and a missing one are one answer)."""
+    caller to turn into a status (a refusal, a hidden model and a missing one are one answer).
+    ``malformed`` is set only when the grammar refused the string (decided from the string alone,
+    so it tells nothing about data); the caller answers 422 for it and 404 for every other refusal.
+    A malformed answer is also ``refused``."""
 
     rows: tuple[ReferrerRow, ...]
     next_cursor: str | None
     message: str | None
     refused: bool
+    malformed: bool = False
 
 
 _REFUSED: Final = ReferrersAnswer(rows=(), next_cursor=None, message=REFUSAL_TEXT, refused=True)
+_MALFORMED: Final = ReferrersAnswer(
+    rows=(), next_cursor=None, message=REFUSAL_TEXT, refused=True, malformed=True
+)
 _NONE: Final = ReferrersAnswer(rows=(), next_cursor=None, message=REFERRERS_NONE, refused=False)
 
 
@@ -229,7 +237,7 @@ def referrers(
     try:  # 1: syntax, from the string alone
         fragment = parse_fragment(fragment_text)
     except (FragmentError, TypeError):
-        return _REFUSED
+        return _MALFORMED
     if (
         not isinstance(fragment, ModelFragment)
         or len(fragment.elements) > MAX_ELEMENTS
