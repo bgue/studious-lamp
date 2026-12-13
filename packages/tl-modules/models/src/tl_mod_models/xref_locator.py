@@ -56,6 +56,20 @@ _SYSTEM: Final = Viewer(actor="system", level=1, account="", system=True)
 _COLUMNS: Final = ("kind", "document_id", "revision_id", "scope_id", "viewpoint_id", "page")
 _PREFIX: Final = "pset__xref__"
 _EMPTY: Final = LocatorPage(hits=(), index_as_of=None, next_cursor=None)
+#: The six record types the ``xref`` pset applies to (``applies_to`` of the set in
+#: ``tl.spatial``; a test compares the two). The columns are filled by the projector for any
+#: record that holds the pset, so the locator answers for these types only: a record of another
+#: type gives the answer of a record with no ``xref``.
+XREF_TYPES: Final = frozenset(
+    {
+        "requisitions.LaborRequisition",
+        "requisitions.MaterialRequisition",
+        "requisitions.GeneralRequisition",
+        "quality.PunchItem",
+        "correspondence.TechnicalItem",
+        "quality.Inspection",
+    }
+)
 
 
 def _id(value: object) -> str | None:
@@ -125,7 +139,7 @@ class XrefLocator:
         if f"{_PREFIX}kind" not in present:
             return None  # no record has ever carried an xref here: the columns do not exist yet
         wanted = [f"{_PREFIX}{name}" for name in _COLUMNS if f"{_PREFIX}{name}" in present]
-        names = ", ".join(["scope", "psets_json", *wanted])
+        names = ", ".join(["scope", "type", "psets_json", *wanted])
         found = (
             self._conn.execute(
                 text(f"SELECT {names} FROM cur_core_record WHERE id = :id"),  # noqa: S608
@@ -134,7 +148,9 @@ class XrefLocator:
             .mappings()
             .first()
         )
-        return None if found is None else dict(found)
+        if found is None or found["type"] not in XREF_TYPES:
+            return None
+        return dict(found)
 
     def _hit(self, query: LocatorQuery, row: dict[str, Any]) -> Hit | None:
         kind = row.get(f"{_PREFIX}kind")
