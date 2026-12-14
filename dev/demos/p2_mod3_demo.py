@@ -27,6 +27,7 @@ import uuid
 import zlib
 from collections.abc import Callable
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any, NoReturn
 
 from sqlalchemy import text
@@ -100,14 +101,39 @@ class World:
         return int(self.one(sql, v=title, s=SCOPE).n)
 
     def found(self, title: str) -> Any | None:
-        """The P200 record with that title and its promoted xref columns, or ``None``."""
+        """The P200 record with that title and its xref (columns, and ``location_text`` from the
+        pset JSON, which has no promoted column), or ``None``."""
         sql = (
             "SELECT id, pset__xref__kind AS kind, pset__xref__document_id AS document_id, "
-            "pset__xref__location_text AS location_text FROM cur_core_record "
-            "WHERE title = :v AND scope = :s AND NOT voided"
+            "pset__xref__viewpoint_id AS viewpoint_id, pset__xref__scope_id AS scope_id, "
+            "psets_json FROM cur_core_record WHERE title = :v AND scope = :s AND NOT voided"
         )
         with self.backend(True) as uow:
-            return uow.conn().execute(text(sql), {"v": title, "s": SCOPE}).first()
+            row = uow.conn().execute(text(sql), {"v": title, "s": SCOPE}).first()
+        if row is None:
+            return None
+        xref = json.loads(row.psets_json or "{}").get("xref", {})
+        return SimpleNamespace(
+            id=row.id,
+            kind=row.kind,
+            document_id=row.document_id,
+            viewpoint_id=row.viewpoint_id,
+            scope_id=row.scope_id,
+            location_text=xref.get("location_text"),
+        )
+
+    def record_kind(self, record_id: str) -> Any | None:
+        """The ``type`` and ``voided`` of a record, or ``None`` when there is no such record."""
+        sql = "SELECT type, voided FROM cur_core_record WHERE id = :v"
+        with self.backend(True) as uow:
+            return uow.conn().execute(text(sql), {"v": record_id}).first()
+
+    def files_of(self, record_id: str) -> list[tuple[str, str]]:
+        """The ``(slot, status)`` of every attachment of a record (``cur_files``)."""
+        sql = "SELECT slot, status FROM cur_files WHERE record_id = :r"
+        with self.backend(True) as uow:
+            rows = uow.conn().execute(text(sql), {"r": record_id}).all()
+        return [(str(row.slot), str(row.status)) for row in rows]
 
     def linked_iwp(self, scope_id: str) -> tuple[str, str]:
         """The record id and the key of the IWP a scope is linked to (its ``link_id``)."""
@@ -141,7 +167,7 @@ class Web:
         self.jar = http.cookiejar.CookieJar()
         handlers = [urllib.request.HTTPCookieProcessor(self.jar), _NoRedirect()]
         self.opener = urllib.request.build_opener(*handlers)
-        self.csrf = ""
+        self.token = ""
 
     def send(
         self,
@@ -170,25 +196,31 @@ class Web:
         )
         check(status == 303, f"the {who} sign-in: expected 303, got {status}")
         self.get(f"/web/p/{PROJECT}/models")
-        check(self.csrf != "", f"no CSRF token on the Models page for {who}")
+        check(self.csrf() != "", f"no CSRF token on the Models page for {who}")
 
     def get(self, path: str) -> tuple[int, bytes]:
         status, _, data = self.send("GET", path)
         token = CSRF_META.search(data.decode("utf-8", "replace"))
         if token is not None:
-            self.csrf = token.group(1)
+            self.token = token.group(1)
         return status, data
 
-    def post(self, path: str, fields: list[tuple[str, str]]) -> tuple[int, dict[str, str], bytes]:
+    def csrf(self) -> str:
+        """The CSRF token of the last page fetched."""
+        return self.token
+
+    def post(
+        self, path: str, fields: list[tuple[str, str]], headers: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, str], bytes]:
         body = urllib.parse.urlencode(fields, doseq=True).encode()
-        headers = {"Origin": self.base, "X-CSRF-Token": self.csrf}
+        headers = {"Origin": self.base, "X-CSRF-Token": self.csrf(), **(headers or {})}
         return self.send("POST", path, body, "application/x-www-form-urlencoded", headers)
 
     def upload_photo(self, payload: bytes) -> str:
         """POST the bytes as a photo; the answer's upload id (201)."""
         fields = {"sha256": hashlib.sha256(payload).hexdigest(), "kind": "photo"}
         body, ctype = multipart(fields, "file", "photo.png", "image/png", payload)
-        headers = {"Origin": self.base, "X-CSRF-Token": self.csrf}
+        headers = {"Origin": self.base, "X-CSRF-Token": self.csrf()}
         status, _, data = self.send("POST", f"/web/uploads/p/{PROJECT}", body, ctype, headers)
         check(status == 201, f"the photo upload: expected 201, got {status}")
         return str(json.loads(data)["upload_id"])
@@ -255,9 +287,11 @@ def key_token() -> str:
 
 
 def normal(body: bytes) -> str:
-    """A page with its per-render values (the CSRF and the idempotency key) made equal."""
+    """A page with its per-render values (CSRF, idempotency key, echoed fragment) made equal."""
     out = re.sub(rb'name="csrf" value="[^"]*"', b'name="csrf" value="C"', body)
     out = re.sub(rb'name="idempotency_key" value="[^"]*"', b'name="idempotency_key" value="K"', out)
+    # the form echoes the posted fragment as a hidden input (what the reader sent, not a lookup)
+    out = re.sub(rb'name="fragment" value="[^"]*"', b'name="fragment" value="F"', out)
     return out.decode("utf-8", "replace")
 
 
@@ -325,6 +359,13 @@ def labor(world: World) -> None:
         SCOPE_LINKED in (row.location_text or ""), "the xref location text does not name the scope"
     )
     check(world.count_type("models.Viewpoint") == views + 1, "no new models.Viewpoint record")
+    check(row.viewpoint_id is not None, "the xref names no viewpoint")
+    saved = world.record_kind(str(row.viewpoint_id))
+    check(
+        saved is not None and saved.type == "models.Viewpoint" and not saved.voided,
+        "the xref viewpoint is not a live models.Viewpoint record",
+    )
+    check(str(row.scope_id) == scope, "the xref scope is not the linked scope")
     check(world.events() > before, "the create wrote no events")
     ok(f"one requisition {subject!r}: xref model and scope, one new viewpoint")
     status, page = web.get(f"/web/p/{PROJECT}/records/{row.id}?tab=locations")
@@ -392,7 +433,12 @@ def others(world: World) -> None:
         ],
     )
     expect_done(status, body, "Raise a punch item", "the punch create")
-    check(world.found(punch) is not None, "the punch item is not in the ledger")
+    made = world.found(punch)
+    check(made is not None, "the punch item is not in the ledger")
+    check(
+        world.files_of(str(made.id)) == [("photo", "available")],
+        "the punch item does not hold exactly one available file, in the photo slot",
+    )
     done.append("punch with one photo")
     ok("the punch item with one photo")
     rfi = "MOD3 demo rfi"
