@@ -88,7 +88,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    *Reason: the server builds every link and every byte URL, so the page and the viewer never name a file.*
 
 3. **CREATE.** One command, `models.CreateFromFragment` `{target_command, target_args, fragment, viewpoint?,
-   upload_ids[]}`, in the Models module, runs for people and is what an agent's proposal holds. `target_command` is a
+   snapshot_upload_id?}`, in the Models module, runs for people and is what an agent's proposal holds. `target_command` is a
    closed list: `RaiseRequisition` (labour, material, general), `RaisePunchItem`, `RaiseTechnical`, `PlanInspection`.
    Flow: (a) the viewer posts `create-from-selection` with a fragment, a BCF-style viewpoint and an optional snapshot;
    (b) the page uploads the snapshot through the web upload route (decision 7) and posts fragment and viewpoint to
@@ -97,7 +97,10 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    server parses and resolves again, trusting nothing from the page, and in one unit of work (the seam of ADR-0031
    decision 17) runs the target command through the command door with its own access word, writes the `xref` values
    (decision 6), saves a `models.Viewpoint` linked to the new record, and attaches the photos; any refusal rolls all
-   of it back. **Viewpoint record:** `models.Viewpoint` follows the BCF viewpoint fields so a later BCF connector is a
+   of it back. The command answers the target's own result (the stream id is the new record), so the web create
+   route's photo hooks attach the photos in the same unit of work (decision 7a); the command has no `upload_ids`
+   field. The snapshot is attached by `snapshot_upload_id`, in the same unit, to the Viewpoint and never to the
+   target. **Viewpoint record:** `models.Viewpoint` follows the BCF viewpoint fields so a later BCF connector is a
    mapping: `guid` (the viewer's, optional), `perspective_camera` or `orthogonal_camera` (view point, direction, up
    vector, field of view or view-to-world scale), `clipping_planes` (at most 6, location and direction),
    `components.selection` (at most 200 GlobalIds), `fragment`, model, pinned revision, scope, `title` (at most 120
@@ -107,7 +110,10 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    from rows the reader can read: the model and scope titles as location text, and the record a visible link ties to
    the scope (an IWP or CWA) as `for_record_id`. A value that would come from a hidden row is simply empty, with no
    note. `attach-view` runs the same steps without a target command, on the record of the page shown; the record id
-   comes from the server-rendered page, never from the message. An agent calls the MCP tool
+   comes from the server-rendered page, never from the message. It is the command `models.AttachView {record_id,
+   fragment, viewpoint?, snapshot_upload_id?}` behind `POST /web/p/{project}/records/{record_id}/attach-view`; it
+   replaces the record's `xref`. (Both commands use the word `models.annotate`, held by a person, never by an
+   agent.) An agent calls the MCP tool
    `propose_create_from_fragment`, which files a proposal holding the command; agents attach no photo in v1.
    *Reason: one typed command gives people and agents the same checks, and a proposal can hold exactly one command.*
 
@@ -440,8 +446,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    `none` stays the default. The fragment grammar and its parser freeze when FRAG-0 merges (the owner builds against
    them); the other types freeze in `tl_core/locators/contract.py` when MOD-2 merges.
    **Reverse read, place to records (added 2026-12-09 for decision 5a; MOD-2).** `tl_core.locators.referrers(viewer,
-   project, fragment)`, `ClientInterface.referrers`, the API route `POST /projects/{project}/locations/records` and
-   its web mirror `POST /web/p/{project}/viewer/records`. Input: one model fragment with `s`, or `e` of at most 20
+   project, fragment)`, `ClientInterface.referrers`, the API route `GET /projects/{project}/locations/records` (a GET, so the twin walk
+   reaches it) and its web mirror `POST /web/p/{project}/viewer/records` (a POST with the CSRF token, as the shipped
+   bridge posts it; the data is read through the API's function). Input: one model fragment with `s`, or `e` of at most 20
    ids. Steps: parse; refuse unless navigation is on for the reader; resolve document, revision and scope as the
    reader; read the rows of the six `xref` types whose promoted `kind` is `model` and `document_id` is that
    document (and `scope_id` that scope, when the fragment has no `e`) through the reader's class filter, newest
@@ -453,7 +460,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    table, column, index, event or schema line. **What it costs:** up to six reads on a promoted column and at most
    2 000 short parses a call (when the cap is reached, counted after the filter, the list says "Only the newest
    2 000 records on this model were searched."); about 0.5 point in MOD-2. It returns rows only once records carry
-   `xref` values, which the web writes from MOD-3 on.
+   `xref` values, which the web writes from MOD-3 on. The cursor is keyed (label `referrers-cursor-v1`; the MAC covers project,
+   document, fragment, position and clearance) with a key derived from the web secret; an agent reads navigation as
+   off.
    *Reason: one fragment string replaces three ways of describing a place, and the leaks the spec check found go.*
 
 10. **Feature flag and settings.**
@@ -541,9 +550,10 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
     | `GET /viewer-bytes/{token}` | token | One 404 body for bad, expired, hidden, deleted and oversize |
     | `POST /web/p/{project}/new/{command}/form` | fragment, viewpoint | Fragment: the one refusal. Prefill from a hidden row: empty field, nothing said |
     | `POST /web/p/{project}/new/{command}` | form, fragment, viewpoint, upload ids | The one refusal; nothing written. A hidden `record` field value fails as an unknown one |
+    | `POST /web/p/{project}/records/{record_id}/attach-view` (MOD-3) | fragment, viewpoint, snapshot id | The record id is the path's, never the body's. A hidden, missing or other-project record: the one 404 page. A hidden model: the one refusal; nothing written |
     | `POST /web/uploads/p/{project}` | one image | Unknown or hidden project: the 404 page. Another person's upload id: unknown |
     | `GET /web/p/{project}/pane` | none | Empty when off for the company, the project or the person; depends on settings only, never on what exists. The navigation attribute likewise depends on settings only |
-    | `POST /web/p/{project}/viewer/records` and `POST /projects/{project}/locations/records` (MOD-2) | one model fragment | Navigation off, or the model hidden, missing or unknown: the one refusal text of decision 1. No visible record: one empty text. Hidden records are not there; no total, no gap |
+    | `POST /web/p/{project}/viewer/records` and `GET /projects/{project}/locations/records` (MOD-2, MOD-3) | one model fragment | Navigation off, or the model hidden, missing or unknown: the one refusal text of decision 1. No visible record: one empty text. Hidden records are not there; no total, no gap |
     | `GET` and `POST /web/me/preferences` (A2) | the one switch | The caller's own layer only; names no project, record or model |
     | MCP `propose_create_from_fragment`, `get_locations` | as above | The same functions and texts; an agent reads `internal` only |
     | Viewpoint and snapshot reads (records, files) | ids | Hidden with the model document, as any record and its files |

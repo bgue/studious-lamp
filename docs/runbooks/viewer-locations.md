@@ -49,6 +49,14 @@ Purpose: choose which locator answers a record's places (`TL_LOCATOR`), set the 
 - Set `viewer.bytes_ttl_seconds` and `viewer.bytes_max_size` back to their defaults, as a platform admin changes any platform setting (declared in `schema/settings/platform.yaml`).
 - A write refused by the `xref` guard leaves the stored value as it was; a value that was written before stays in the ledger. Correct it with a new write, never by editing the record.
 
+## Create from a place
+- The person selects in the viewer and presses Create. The page uploads the snapshot (kind `snapshot`, PNG or JPEG,
+  at most 2 MiB, re-encoded by the server); the next "New <label>" form carries the fragment, the viewpoint and the
+  snapshot id.
+- `Attach a model view` on a record page replaces that record's place.
+- Navigation (the reverse read, `GET /projects/{project}/locations/records`) is off until the person's switch is on.
+- The word is `models.annotate`. The same `TL_WEB_SECRET` on every worker keys the cursor.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
@@ -64,10 +72,14 @@ Purpose: choose which locator answers a record's places (`TL_LOCATOR`), set the 
 | A bytes link returns `404` | The token is bad, expired, for another file, or the file was reclassified | Ask the viewer for a fresh open; the link lifetime is `viewer.bytes_ttl_seconds`. |
 | A hit shows `open.kind` `none` | The stored value is stale: the model or drawing is no longer there | Correct the `xref` value with a new write. |
 | Opens stop working for a while | Limit of 60 opens per session or 240 per address in 10 minutes; refused calls count too | Wait for the window to pass; retrying does not reset it. |
+| `422 snapshot_type` or `image_refused` on a snapshot upload | The picture is not a PNG or JPEG, or the server could not process it | Take a new snapshot. |
+| `upload_missing` or `too_late` on a create | The photo was not uploaded by this person, or is older than the late window | Add the photo again. |
+| `503 locator_unavailable` on the reverse read | The web is not mounted, or `TL_WEB_SECRET` is unset | Start the web with the secret (step 5). |
 
 ## Related
 - Reference: [`docs/reference/locators.md`](../reference/locators.md)
 - Web client, the viewer pane and its settings: [`docs/runbooks/web-client.md`](web-client.md)
 - Models: [`docs/runbooks/models.md`](models.md)
 - Module: [`packages/tl-modules/models/README.md`](../../packages/tl-modules/models/README.md)
+- Demo: [`dev/demos/P2-MOD3.sh`](../../dev/demos/P2-MOD3.sh)
 - ADR-0023 (drawings model locator), ADR-0033 (viewer host and fragment contract)
