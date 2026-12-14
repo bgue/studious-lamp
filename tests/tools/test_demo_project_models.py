@@ -1,6 +1,8 @@
-"""models section of the demo project (P2-MOD2-T11a): two stored models on two documents, and three
-punch items, two of them with an ``xref`` to those models. One module-scoped run with the section,
-one without it (counter-check). Each run builds a fresh SQLite ledger in a child process.
+"""models section of the demo project (P2-MOD2-T11a, scopes P2-MOD3-T7a): two stored models on two
+documents, three punch items, two of them with an ``xref`` to those models, and two scopes on the
+public model. One module-scoped run with the section (and awp, constraints for the IWP link), one
+with the minimal sections (no awp), one without the section (counter-check). Each run builds a fresh
+SQLite ledger in a child process.
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ from dev.seed.demo_project.models import (
     LABEL_PUBLIC,
     MODEL_HIDDEN,
     MODEL_PUBLIC,
+    SCOPE_LINKED,
+    SCOPE_PLAIN,
     SUBJECT_HIDDEN,
     SUBJECT_NONE,
     SUBJECT_PUBLIC,
@@ -30,7 +34,8 @@ from dev.seed.demo_project.registry import ORDER, SECTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "core,engineering,documents"
-WITH = f"{BASE},models"
+WITH = f"{BASE},awp,constraints,models"
+MINIMAL = f"{BASE},models"
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,7 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Run]:
     base = tmp_path_factory.mktemp("demo-project-models")
     made = {
         "with": generate(base / "with.db", base / "o-with", WITH),
+        "minimal": generate(base / "minimal.db", base / "o-minimal", MINIMAL),
         "without": generate(base / "without.db", base / "o-without", BASE),
     }
     for name, run in made.items():
@@ -174,6 +180,61 @@ def test_three_punch_items_and_the_first_two_point_at_their_models(runs: dict[st
     assert LABEL_HIDDEN in str(punch[SUBJECT_HIDDEN]["psets"])
 
 
+def test_two_scopes_on_the_public_model_and_the_linked_one_names_the_first_iwp(
+    runs: dict[str, Run],
+) -> None:
+    db = runs["with"].db
+    public = rows(
+        db,
+        "SELECT r.id AS id FROM cur_models_model m JOIN cur_core_record r ON r.id = m.id "
+        "WHERE r.title = :t",
+        t=MODEL_PUBLIC,
+    )
+    first_iwp = rows(
+        db,
+        "SELECT r.id AS id FROM cur_core_record r WHERE r.type = 'awp.IWP' ORDER BY r.key LIMIT 1",
+    )
+    scopes = {
+        str(r["title"]): r
+        for r in rows(
+            db,
+            "SELECT r.title AS title, s.model_id AS model_id, s.link_id AS link_id "
+            "FROM cur_models_scope s JOIN cur_core_record r ON r.id = s.id",
+        )
+    }
+    assert set(scopes) == {SCOPE_LINKED, SCOPE_PLAIN}
+    assert all(s["model_id"] == public[0]["id"] for s in scopes.values())
+    assert scopes[SCOPE_LINKED]["link_id"] == first_iwp[0]["id"]
+    assert scopes[SCOPE_PLAIN]["link_id"] is None
+
+
+def test_the_hidden_model_has_no_scope(runs: dict[str, Run]) -> None:
+    db = runs["with"].db
+    hidden = rows(
+        db,
+        "SELECT r.id AS id FROM cur_models_model m JOIN cur_core_record r ON r.id = m.id "
+        "WHERE r.title = :t",
+        t=MODEL_HIDDEN,
+    )
+    found = rows(
+        db,
+        "SELECT COUNT(*) AS n FROM cur_models_scope WHERE model_id = :m",
+        m=hidden[0]["id"],
+    )
+    assert int(str(found[0]["n"])) == 0
+
+
+def test_without_awp_only_the_plain_scope_exists_and_it_has_no_link(
+    runs: dict[str, Run],
+) -> None:
+    found = rows(
+        runs["minimal"].db,
+        "SELECT r.title AS title, s.link_id AS link_id "
+        "FROM cur_models_scope s JOIN cur_core_record r ON r.id = s.id",
+    )
+    assert [(str(r["title"]), r["link_id"]) for r in found] == [(SCOPE_PLAIN, None)]
+
+
 def test_the_constants_are_pinned_by_value() -> None:
     assert DOC_PUBLIC == "P200-300-GA-0901"
     assert DOC_HIDDEN == "P200-300-GA-0902"
@@ -184,6 +245,8 @@ def test_the_constants_are_pinned_by_value() -> None:
     assert SUBJECT_NONE == "MDL demo: no place recorded"
     assert LABEL_PUBLIC == "Valve V-1027 on the unit model"
     assert LABEL_HIDDEN == "Line L-301 on the crude transfer model"
+    assert SCOPE_LINKED == "Pump house, level 1"
+    assert SCOPE_PLAIN == "Pump house, level 2"
 
 
 def test_the_section_is_last_and_needs_its_record_types() -> None:
