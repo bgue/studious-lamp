@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The first view fits the part of the screen you can see.** On a phone the tool strip and the sidebar rails cover the edges of the 3D view, and the opening view (and Home) put part of the model under them. The model is now fitted into the uncovered area and centred there, and the first view is framed again once the page has finished laying out (unless you have already moved the camera).
 - **A shorter main path in the studio.** The studio opens with about 40 controls instead of 62. The tool strip shows Open model, Section, Measure, Plan & split, Penetrations and Photo, and a **More tools** list (icon, name and key, in the groups Look, Check, Data and Other) for the other eleven; a tool that is on, such as x-ray switched off, stays on the strip. The right sidebar shows Properties and 4D, with a `⋯` menu for Classification, Parameters and Script. The section tools beside the view cube are one **Section** button until a section exists or you open them, and the roll and turn arrows show when the pointer is on the cube. The status bar keeps the model, the issues, the selection and the message; x-ray, the bucket counts and the frame time are in the `ⓘ` details. A selection that is too small to see in the current view gets a quiet hint with the frame key. Nothing was removed: every tool keeps its key, action and search row, and the new setting **Show all tools** (`ui.showAllTools`) gives back the whole layout.
 
 ## v53 - 2026-12-14

@@ -3,6 +3,7 @@
 // The sample models and their labels: src/samples.ts. The panel lists them in the "Sample Projects" folder.
 
 import { bindOp } from './ops/actionBridge';
+import { chromeInsets } from './ui/overlay';
 import { createServices } from './ops/services';
 import type { ServiceRegistry } from './ops/types';
 import GUI from 'lil-gui';
@@ -145,6 +146,8 @@ export class ViewerApp {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new XrayRenderer(canvas);
+    // Home and the first view fit the model into the part of the canvas no panel covers (the rails on a phone)
+    this.renderer.frameInsets = () => chromeInsets(canvas);
     // The frame loop draws only when the picture can differ (renderer.needsDraw); ?render=always draws every frame as before.
     this.renderer.alwaysRender = new URLSearchParams(location.search).get('render') === 'always';
     // Inside #stage, so the bar follows the sidebar, the dock and the phone layout (index.html). A page without #stage

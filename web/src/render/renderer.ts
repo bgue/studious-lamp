@@ -65,6 +65,8 @@ import { computeClosedFlags } from '../model/closedMesh';
 import type { ImagingPalette, Slab } from '../imaging/maths';
 import { MAX_CLIP_PLANES, normalizePlane, planeToVec4, pointKept } from '../section/maths';
 import type { ClipPlane } from '../section/maths';
+import { insetFit } from './frameFit';
+import type { FrameInsets } from './frameFit';
 
 type Uniforms = Record<string, IUniform>;
 
@@ -146,6 +148,8 @@ export class XrayRenderer {
   readonly scene = new Scene();
   readonly camera: PerspectiveCamera;
   readonly controls: OrbitControls;
+  /** Canvas pixels covered by panels at each edge (phone rails, the top bar); frameAll() fits the model into the rest. Set by the app. */
+  frameInsets: (() => FrameInsets | null) | null = null;
 
   /** Per-element state. Replaced (new arrays) by setModel: re-read `renderer.state` after calling it. */
   state: RenderState = { alpha: new Float32Array(0), color: new Float32Array(0), flags: new Uint8Array(0) };
@@ -518,6 +522,27 @@ export class XrayRenderer {
     this.dirty = true;
     this.upload();
     this.frameAll();
+    this.refitWhenSettled(loaded);
+  }
+
+  /**
+   * The first view is framed while the page may still be laying out (on a phone the rails reach their final width a little
+   * later), so it is framed again once the layout has settled, unless the camera was moved in between or another model came.
+   */
+  private refitWhenSettled(loaded: LoadedModel): void {
+    if (typeof window === 'undefined' || typeof requestAnimationFrame !== 'function') return;
+    const key = () => `${this.camera.position.toArray().map((v) => v.toFixed(6))}|${this.controls.target.toArray().map((v) => v.toFixed(6))}`;
+    let last = key();
+    const again = () => {
+      if (this.loaded !== loaded || this.xrPresenting || key() !== last) return false;
+      this.frameAll();
+      last = key();
+      this.dirty = true;
+      return true;
+    };
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (again()) setTimeout(again, 600);
+    }));
   }
 
   private makeTexture(data: Float32Array, w: number, h: number): DataTexture {
@@ -2428,17 +2453,36 @@ export class XrayRenderer {
     const rWhole = Math.max(whole.getBoundingSphere(new Sphere()).radius, 1e-3);
     const r = Math.max(sphere.radius, 1e-3);
     const fov = (this.camera.fov * Math.PI) / 180;
-    const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
+    const fitPlain = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
+    // fit into the part of the canvas no panel covers (phone rails), and centre the model there
+    const cw = this.canvas.clientWidth || this.canvas.width || 1;
+    const ch = this.canvas.clientHeight || this.canvas.height || 1;
+    let ins: FrameInsets | null = null;
+    try { ins = this.frameInsets?.() ?? null; } catch { ins = null; }
+    const vis = insetFit(fov, this.camera.aspect, cw, ch, ins);
+    const fit = Math.min(fitPlain, vis.fit);
+    const distPlain = (r / Math.sin(fitPlain / 2)) * 1.05;
     const dist = (r / Math.sin(fit / 2)) * 1.05;
     // The zoom range is a multiple of the fit distance of the normal 45 degree view. In the orthographic approximation
     // (a 2 degree field of view) the camera sits about 24 times further away, so the range scales with it: a fixed r * 20
     // would pull Home in to a third of the model and stop the wheel from zooming out to the whole of it.
     const fitRef = Math.min(FRAME_REF_FOV, 2 * Math.atan(Math.tan(FRAME_REF_FOV / 2) * this.camera.aspect));
-    const scale = Math.max(1, dist / ((r / Math.sin(fitRef / 2)) * 1.05));
+    const scale = Math.max(1, distPlain / ((r / Math.sin(fitRef / 2)) * 1.05));
     const dir = new Vector3(0.7, 0.55, 0.85).normalize();
-    this.camera.position.copy(sphere.center).addScaledVector(dir, dist);
+    const target = sphere.center.clone();
+    if (vis.cx !== 0 || vis.cy !== 0) {
+      // the model's centre must land at the visible centre (cx, cy in NDC): move the orbit target the other way
+      this.camera.position.copy(sphere.center).addScaledVector(dir, dist);
+      this.camera.lookAt(sphere.center);
+      this.camera.updateMatrixWorld();
+      const t = Math.tan(fov / 2) * dist;
+      const right = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+      const up = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+      target.addScaledVector(right, -vis.cx * t * this.camera.aspect).addScaledVector(up, -vis.cy * t);
+    }
+    this.camera.position.copy(target).addScaledVector(dir, dist);
     this.camera.near = Math.max(r * 0.005, 1e-3);
-    this.controls.target.copy(sphere.center);
+    this.controls.target.copy(target);
     this.controls.minDistance = r * 0.02 * scale;
     // the range and the far plane keep the strays in reach: they follow the whole model, not the main body
     this.controls.maxDistance = Math.max(r, rWhole) * 20 * scale;

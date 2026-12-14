@@ -72,6 +72,24 @@ function shown(e: Element | null): e is HTMLElement {
   return getComputedStyle(e).visibility !== 'hidden';
 }
 
+/** The canvas pixels covered at each edge by the edge chrome (tool strip and drawer, tree and dock rails, top bar). */
+export function chromeInsets(canvas: HTMLElement): Insets {
+  const c = canvas.getBoundingClientRect();
+  const ins: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const sel of EDGE_CHROME) {
+    const e = document.querySelector(sel);
+    if (!shown(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) continue;
+    if (r.height >= c.height * 0.6) {
+      if (r.left - c.left < c.right - r.right) ins.left = Math.max(ins.left, r.right - c.left);
+      else ins.right = Math.max(ins.right, c.right - r.left);
+    } else if (r.bottom >= c.bottom - 1) ins.bottom = Math.max(ins.bottom, c.bottom - r.top);
+    else if (r.top <= c.top + 1) ins.top = Math.max(ins.top, r.bottom - c.top);
+  }
+  return ins;
+}
+
 /**
  * Where a legend of `w` x `h` px goes, in canvas pixels: the bottom right corner inside the insets, left of the gizmo
  * (or above it when there is no room beside it), `stack` px higher for a legend that sits above another one. Pure.
@@ -155,18 +173,7 @@ export class Overlay {
 
   private refreshChrome(): void {
     const c = this.app.canvas.getBoundingClientRect();
-    const ins: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-    for (const sel of EDGE_CHROME) {
-      const e = document.querySelector(sel);
-      if (!shown(e)) continue;
-      const r = e.getBoundingClientRect();
-      if (!r.width || !r.height || r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) continue;
-      if (r.height >= c.height * 0.6) {
-        if (r.left - c.left < c.right - r.right) ins.left = Math.max(ins.left, r.right - c.left);
-        else ins.right = Math.max(ins.right, c.right - r.left);
-      } else if (r.bottom >= c.bottom - 1) ins.bottom = Math.max(ins.bottom, c.bottom - r.top);
-      else if (r.top <= c.top + 1) ins.top = Math.max(ins.top, r.bottom - c.top);
-    }
+    const ins = chromeInsets(this.app.canvas);
     this.insets = ins;
     const g = document.getElementById('xray-gizmo');
     const gr = shown(g) ? g.getBoundingClientRect() : null;

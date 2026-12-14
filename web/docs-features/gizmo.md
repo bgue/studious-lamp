@@ -40,7 +40,7 @@ looks from is tinted.
 | Drag the cube | Orbit about the target (turntable, Y up). |
 | Curved arrows at the top corners | Roll the picture 90 degrees counter-clockwise / clockwise about the view axis. They show on hover or focus of the cube (see above). |
 | Arrows at the bottom corners | Turn the camera 90 degrees left / right about the vertical through the target. |
-| Home | Frame the whole model from the default corner (`app.frameAll` pose), eased. `Home` key jumps there. |
+| Home | Frame the whole model from the default corner (`app.frameAll` pose), eased. `Home` key jumps there. The fit uses the part of the canvas no panel covers (the overlay's edge insets, `chromeInsets` in `src/ui/overlay.ts`; pure maths in `src/render/frameFit.ts`), so on a phone the model is not under the rails; the first view after a load is framed again once the layout settles, unless the camera moved. |
 | Projection | `view.projection` (`Num 5`, `Alt+5`): the 2 degree pseudo-orthographic camera of the keyboard plugin. There is no true orthographic camera in the renderer. |
 | Face cells, keyboard | Each face centre is focusable; Enter or Space looks from it. |
 
