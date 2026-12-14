@@ -1,0 +1,3 @@
+{% if rows %}<ul class="tl-records">
+{% for row in rows %}<li><a href="{{ row.link }}">{{ row.number }}</a> {{ row.type }} · {{ row.title }}{% if row.location_text %} · {{ row.location_text }}{% endif %}</li>
+{% endfor %}</ul>{% if message %}<p>{{ message }}</p>{% endif %}{% else %}{% if message %}<p>{{ message }}</p>{% endif %}{% endif %}{% if more %}<p>More records exist than are shown.</p>{% endif %}
