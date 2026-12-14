@@ -24,8 +24,9 @@ plugins (see "Development"), so every feature below is a separate module with it
   - 4D playback: the score player plays a 4D plan (`schedule4d` cue: elements appear by schedule date with trade-colour tint, edge glow, critical red, active work as the x-ray focus) with `tint`, `explode`, `collapse`, `focus` and `sectionBox` cues, a settable fade-in time, an "each floor apart" explode around the floor being built, issue pins and drawings hidden while any score plays (and put back after), and the HUD shows the schedule date, % complete, S-curve, current activities, milestones and a legend, also in the exported video ([4d-playback.md](web/docs-features/4d-playback.md)).
   - Animation scripts: a short English-like script (`fly to class IfcPump over 3 seconds`, `hide class IfcSlab fading over 2 seconds`, captions, loops over elements and sets) that animates the camera, settings, visibility and selection, written in the Script tab with live error messages and examples ([animation-script.md](web/docs-features/animation-script.md)).
   - Animation script grammar and coordinator guide: [grammar](web/docs-features/animation-script-grammar.md), [guide](web/docs-features/animation-script-guide.md), [task scripts](web/docs-features/script-tasks.md).
-  - Presets: fourteen named looks, the first nine on keys `1` to `9` ([presets.md](web/docs-features/presets.md)).
-  - Top bar: five visualisation modes (Solid, Ghost, Radiograph, Glow, Cutaway, keys `Shift+0` to `Shift+4`) that apply built-in presets, and a host for the search bar ([topbar.md](web/docs-features/topbar.md)).
+  - Presets: fifteen named looks, the first nine on keys `1` to `9` ([presets.md](web/docs-features/presets.md)).
+  - Top bar: six visualisation modes (Solid, Ghost, Radiograph, Glow, Cutaway, See-through, keys `Shift+0` to `Shift+5`) that apply built-in presets, the Export menu (`Shift+E`) and a host for the search bar ([topbar.md](web/docs-features/topbar.md)).
+  - See-through: a fixed ghosting of the outer walls, the shell, all walls or everything but the selection, with opacity and colour sliders ([topbar.md](web/docs-features/topbar.md)).
 - **Coordination**
   - Measure (point to point, element to element) and clearance colouring ([measure.md](web/docs-features/measure.md)).
   - Penetration schedule: where MEP passes through hosts and whether there is an opening ([penetrations.md](web/docs-features/penetrations.md)).
@@ -44,6 +45,7 @@ plugins (see "Development"), so every feature below is a separate module with it
     export and import, share links.
   - `xray-pack`: model plus viewer in one HTML file ([xray-pack.md](web/docs-features/xray-pack.md)).
   - `xray-4d`: 4D construction animation from a Primavera P6 schedule; `inspect`, `link` (activity to element links, coverage report, IFC 4D write-back with IfcTask), `plan`, `render` (headless mp4/webm), `pack` (kiosk page) and `all` (the weekly CI run) ([xray-4d.md](web/docs-features/xray-4d.md)).
+  - One Export menu for every export: model files, looks, pictures and film, issue reports and field pages, data, and a Blender script with settings groups by rule (`view.occluded`, `ifc.Pset.Prop`, ...) or element list, optionally zipped with the IFC ([exports.md](web/docs-features/exports.md)).
   - A single-file viewer, `xray-viewer.html`, that runs from disk.
 - **Navigation**
   - Model tree on the left; a right sidebar with the Properties, Classification and Parameters tabs, a bottom sheet on a phone ([right-sidebar.md](web/docs-features/right-sidebar.md)); hover cards with properties ([hover-info.md](web/docs-features/hover-info.md)).

@@ -273,6 +273,9 @@ try {
   await page.mouse.click(200, 700);
   await page.keyboard.press('[');
   await page.waitForFunction(() => !document.body.classList.contains('sb-collapsed'), null, { timeout: 5000 }).catch(() => {});
+  // under load the sidebar can still be sliding in and the tree still filling when F6 comes: wait until a tree row is on screen
+  await page.waitForFunction(() => [...document.querySelectorAll('[role=tree]')].some((t) => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= 0 && !!t.querySelector('[role=treeitem]'); }), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(300);
   await page.keyboard.press('F6');
   fi = await focusInfo(page);
   check('phone: F6 focuses the tree', fi.role === 'tree', JSON.stringify(fi));
