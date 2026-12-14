@@ -30,6 +30,7 @@ EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
         ("RaisePunchItem", ""),  # --- T14 punch (marker)
         # --- T14b rfi (marker)
         ("RaiseTechnical", "rfi"),
+        ("PlanInspection", ""),  # --- T4b inspection (marker)
     ]
 )
 #: Valid answers of each row (what a form posts, a ``record`` answer being the record's id).
@@ -78,6 +79,14 @@ VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
         "required_by": "2026-12-20",
         "potential_cost_impact": "unknown",
         "potential_schedule_impact": "no",
+    },
+    # --- T4b inspection (marker)
+    ("PlanInspection", ""): {
+        "title": "Hold point, rebar grid B4",
+        "subject_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P8",
+        "point": "hold",
+        "area": "",
+        "planned_on": "2026-12-21",
     },
 }
 
@@ -168,6 +177,18 @@ def test_a_create_ui_row_takes_keywords_and_is_frozen() -> None:
 
 def test_the_module_exports_the_table_and_the_row_type() -> None:
     assert create_ui.__all__ == ["CREATE_UI", "CreateUi"]
+
+
+def test_only_the_punch_inspection_and_requisition_rows_carry_a_prefill() -> None:
+    with_prefill = {key: dict(row.prefill) for key, row in CREATE_UI.items() if row.prefill}
+    assert with_prefill == {
+        ("RaiseRequisition", "labor"): {"for_record_id": "link_record_id"},
+        ("RaiseRequisition", "material"): {"for_record_id": "link_record_id"},
+        ("RaiseRequisition", "general"): {"for_record_id": "link_record_id"},
+        ("RaisePunchItem", ""): {"area": "location_text"},
+        ("PlanInspection", ""): {"subject_id": "link_record_id", "area": "location_text"},
+    }
+    assert CREATE_UI[("RaiseTechnical", "rfi")].prefill == {}
 
 
 def test_a_build_that_the_model_refuses_raises_validation_error_with_the_models_text() -> None:

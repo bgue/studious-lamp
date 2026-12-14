@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from tl_core.services.commands import Command
 from tl_mod_correspondence.handlers.technical import RaiseTechnical
-from tl_mod_quality.commands import RaisePunchItem
+from tl_mod_quality.commands import PlanInspection, RaisePunchItem
 from tl_mod_requisitions.commands import RaiseRequisition
 
 from tl_tui.action_ui import ENVELOPE, FormField
@@ -117,6 +117,21 @@ def build_punch(answers: dict[str, str]) -> RaisePunchItem:
             "system": answers["system"] or None,
             "due_on": answers["due_on"] or None,
             "category": answers["category"],
+        }
+    )
+
+
+# --- build functions: T4b inspection (marker)
+def build_inspection(answers: dict[str, str]) -> PlanInspection:
+    return PlanInspection.model_validate(
+        {
+            **ENVELOPE,
+            "title": answers["title"],
+            "subject_id": answers["subject_id"],
+            "point": answers["point"],
+            "for_iwp_id": None,
+            "area": answers["area"] or None,
+            "planned_on": answers["planned_on"] or None,
         }
     )
 
@@ -216,6 +231,7 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FormField("photo", "Photos", kind="photo", required=False),
         ),
         build=build_punch,
+        prefill={"area": "location_text"},
     ),
     # --- rows: T14b rfi (marker)
     ("RaiseTechnical", "rfi"): CreateUi(
@@ -247,5 +263,32 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FormField("photo", "Photos", kind="photo", required=False),
         ),
         build=build_rfi,
+    ),
+    # --- rows: T4b inspection (marker)
+    ("PlanInspection", ""): CreateUi(
+        command="PlanInspection",
+        label="Plan an inspection",
+        page="inspections",
+        view_word="quality.view",
+        fields=(
+            FormField("title", "Title"),
+            FormField(
+                "subject_id",
+                "Subject",
+                kind="record",
+                record_types=("awp.IWP", "awp.CWP"),
+            ),
+            FormField(
+                "point",
+                "Point",
+                kind="choice",
+                choices=("hold", "witness", "review", "surveillance"),
+                default="review",
+            ),
+            FormField("area", "Area", required=False),
+            FormField("planned_on", "Planned on", kind="date", required=False),
+        ),
+        build=build_inspection,
+        prefill={"subject_id": "link_record_id", "area": "location_text"},
     ),
 }
