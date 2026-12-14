@@ -35,7 +35,7 @@ from tl_api.routes.constraints import (
     ConstraintList,
     ConstraintRow,
 )
-from tl_api.routes.locations import LocationsBody, read_locations
+from tl_api.routes.locations import LocationsBody, ReferrersBody, read_locations, read_referrers
 from tl_api.routes.requisitions import (
     RequisitionDetailBody,
     RequisitionList,
@@ -428,6 +428,7 @@ class EmbeddedClient:
         actor: str = DEFAULT_ACTOR,
         prime_types: bool = True,
         files: FileService | None = None,
+        referrers_key: bytes | None = None,
     ) -> None:
         if actor.startswith("agent:"):
             raise ValueError(
@@ -438,6 +439,7 @@ class EmbeddedClient:
         self._files = files
         self._file_scopes: dict[str, str] = {}  # file id -> scope, from ``list_record_files``
         self.actor = actor  # recorded on the writes that take no command (settings, bodies)
+        self._referrers_key = referrers_key  # the cursor key of ``referrers``; none: unavailable
         self.own_writes = OwnWrites()
         # the registered extension types of this ledger join the effective schema (brief 31)
         # prime_types: read the settings keys of the registered types now (the ledger must exist)
@@ -568,6 +570,11 @@ class EmbeddedClient:
         with self._uow(True) as uow:
             principal = _principal_for(uow.conn(), self.actor)
             return read_locations(uow, principal, record_id, tuple(kinds or ()), limit, cursor)
+
+    def referrers(self, project: str, fragment: str, cursor: str | None = None) -> ReferrersBody:
+        with self._uow(True) as uow:
+            principal = _principal_for(uow.conn(), self.actor)
+            return read_referrers(uow, principal, project, fragment, cursor, self._referrers_key)
 
     def history(self, record_id: str) -> list[Event]:
         with self._uow(True) as uow:

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from tl_api.routes.awp import CwpDetailView, ReadinessBody
 from tl_api.routes.awp_progress import IwpHash, IwpProgress, RollupBody
 from tl_api.routes.constraints import ConstraintGroups, ConstraintList, ConstraintRow
-from tl_api.routes.locations import LocationsBody
+from tl_api.routes.locations import LocationsBody, ReferrersBody
 from tl_api.routes.requisitions import (
     RequisitionDetailBody,
     RequisitionList,
@@ -173,6 +173,14 @@ class ClientInterface(Protocol):
         cursor: str | None = None,
     ) -> LocationsBody:
         """Where a record sits: the places the viewer may read, one page (no total)."""
+        ...
+
+    def referrers(self, project: str, fragment: str, cursor: str | None = None) -> ReferrersBody:
+        """The records the viewer may read that sit at a model fragment, one page of 50 (no
+        total). Raises ``FragmentMalformed`` when the grammar refuses the fragment,
+        ``FragmentNotAvailable`` for every other refusal (a hidden or missing model, navigation off
+        for the reader; ``FragmentMalformed`` is a kind of it) and ``BadCursor`` for a bad
+        cursor."""
         ...
 
     def history(self, record_id: str) -> list[Event]: ...

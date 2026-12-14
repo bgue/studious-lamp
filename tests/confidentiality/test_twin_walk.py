@@ -205,7 +205,16 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: ``model_id``: the 29 seeded ids and "x") = +30, list_models (no walked argument) = +1.
 #: P2-MOD2-S7: api 1251 -> 1281 (+30): GET /records/{record_id}/locations, one call per value of
 #: ``record_id`` (the 29 seeded ids and "x"; ``limit``, ``kinds`` and ``cursor`` walk no value).
-_FULL = {"api": 1281, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-MOD3-S4: api 1281 -> 1284 (+3): GET /projects/{project}/locations/records, one call per
+#: value of ``project`` (one: "P123") and per value of ``fragment``, a required query parameter
+#: (``tl_testkit.api.walk.reverse_read_fragments``): the stored model on the restricted document
+#: with one element id, a model that does not exist, and "garbage" (the 422 of the grammar). The
+#: call with no ``fragment`` is the 422 of a missing parameter, already in the 1281. The walk gives
+#: the harness a cursor key (``give_cursor_key``), so a call is not stopped by the 503 of a web that
+#: is not mounted; navigation is off for every walked reader, so the model calls reach the
+#: navigation check and the refusal. The read itself is walked as five readers, navigation on, by
+#: ``packages/tl-api/tests/test_api_referrers.py``.
+_FULL = {"api": 1284, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session

@@ -33467,6 +33467,86 @@
         "title": "Reference",
         "type": "object"
       },
+      "ReferrerRowBody": {
+        "description": "One record that says it sits at the place; the texts are cleaned one-line texts and\n``link`` is the server path of the record page.",
+        "properties": {
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "location_text": {
+            "title": "Location Text",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "type",
+          "number",
+          "title",
+          "location_text",
+          "link"
+        ],
+        "title": "ReferrerRowBody",
+        "type": "object"
+      },
+      "ReferrersBody": {
+        "description": "One page of the reverse read. ``message`` is one of the fixed texts of\n``tl_mod_models.referrers`` or ``None``; no total, no count.",
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReferrerRowBody"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "next_cursor",
+          "message"
+        ],
+        "title": "ReferrersBody",
+        "type": "object"
+      },
       "RegisterCodeListBody": {
         "additionalProperties": false,
         "properties": {
@@ -109847,6 +109927,109 @@
         "summary": "Get Document",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/projects/{project}/locations/records": {
+      "get": {
+        "description": "The records the reader can read that say they sit at a model fragment, 50 at a time (no\ntotal). 422 ``fragment_malformed`` when the grammar refuses the fragment; 404\n``fragment_not_available`` for every other refusal (not a model fragment, a hidden or missing\nmodel, navigation off for the reader and an agent: one answer, equal for hidden and missing).\n403 without the ``models.view`` word; 400 ``bad_cursor``; 503 ``locator_unavailable`` when no\ncursor key is set (the web is not mounted).",
+        "operationId": "get_referrers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A model fragment with `s` or `e`.",
+            "in": "query",
+            "name": "fragment",
+            "required": true,
+            "schema": {
+              "description": "A model fragment with `s` or `e`.",
+              "maxLength": 6000,
+              "title": "Fragment",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferrersBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "description": "Not available: the fixed text of decision 1, nothing more."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "description": "`fragment_malformed`: the grammar refused the fragment (same text)."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Referrers",
+        "tags": [
+          "records"
         ]
       }
     },
