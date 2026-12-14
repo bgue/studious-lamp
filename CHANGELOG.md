@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v54 - 2026-12-14
 
 - **The first view fits the part of the screen you can see.** On a phone the tool strip and the sidebar rails cover the edges of the 3D view, and the opening view (and Home) put part of the model under them. The model is now fitted into the uncovered area and centred there, and the first view is framed again once the page has finished laying out (unless you have already moved the camera).
