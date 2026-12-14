@@ -8,9 +8,9 @@ the same texts. The actions in ``MODELS_MCP_ACTIONS`` are in ``tl_mcp.identity.M
 
 Every tool first asks the module word ``models.view`` on the project for the server's actor
 (``require_word``, as the routes do and ``certified_tools`` does for ``schedule.view``) and reads
-nothing before it answers. An agent reads as the lowest clearance (``guarded`` sets it): a hidden
-model, a hidden record and a hidden hit answer as ones that never existed. An agent is no one, so
-no hit opens in the viewer pane for it. No tool writes.
+nothing before it answers. ``guarded`` sets the viewer from the actor (an agent reads as the lowest
+clearance): a hidden model, a hidden record and a hidden hit answer as ones that never existed. No
+hit opens in the viewer pane over MCP (no pane link is passed). No tool writes.
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ def get_locations_impl(
     limit: int,
     cursor: str | None,
 ) -> LocationsAnswer:
-    """Where the record sits, as the lowest clearance reads it; no person, so no pane link."""
+    """Where the record sits, as the viewer of ``guarded`` reads it; no person, so no pane link."""
     with ctx.factory(True) as uow:
         _require_view(ctx, uow, project)
         found = get_record(uow, _scope(project), record_key)  # a hidden key is an unknown one

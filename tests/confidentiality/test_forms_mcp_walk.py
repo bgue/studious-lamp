@@ -1,12 +1,14 @@
 """V3-F2 walk: the forms MCP tools as five kinds of reader, byte for byte.
 
 Readers: an agent (``agent:triage``) and four people (``uma`` author, ``rob``, ``dora`` document
-controller, ``ada`` admin) each get a server of their own. An MCP tool reads at the lowest clearance
-(``guarded``), so every reader gets the same answer. A hidden submission (privileged class, or a
-restricted subject), a draft and a key that never existed answer with the one error text, byte for
-byte; lists and counts leave them out; a draft is read by no tool, by its id either. A proposal for
-an unpublished or unknown template or a hidden or unknown record is refused like a missing one.
-Nothing in the tool results carries a hidden key, id or answer text.
+controller, ``ada`` admin) each get a server of their own. An MCP tool reads at the actor's own
+clearance (``guarded``, P2-MCPREAD): the agent as the lowest, a person as the API reads that account
+(``tests/confidentiality/test_forms_walk.py``): the author alone reads a privileged submission, a
+controller or admin reads a submission on a restricted subject. What a reader may not read, a draft
+and a key that never existed answer with the one error text, byte for byte; lists and counts leave
+them out; a draft is read by no tool, by its id either. A proposal for an unpublished or unknown
+template or a hidden or unknown record is refused like a missing one. Nothing in the tool results
+carries a hidden key, id or answer text of a record the reader may not read.
 """
 
 from __future__ import annotations
@@ -33,6 +35,10 @@ MISSING = "P123-FRM-9999"
 FAKE_ULID = "01J000000000000000000000"
 READERS = ("agent:triage", "user:uma", "user:rob", "user:dora", "user:ada")
 SECRET_TEXT = "zq-secret-answer-5521"
+#: Who reads a submission that is not open: the author alone reads a privileged one, a controller
+#: or an admin reads one on a restricted subject (the API's rule; an agent and rob read neither).
+MAY_READ_SECRET = {"user:uma"}
+MAY_READ_VIA_SUBJECT = {"user:dora", "user:ada"}
 
 
 class Rig:
@@ -86,27 +92,37 @@ def test_a_hidden_submission_a_draft_and_a_missing_key_answer_alike(rig: Rig) ->
     for reader in READERS:
         ok, missing = rig.call(reader, "get_form_submission", project=PROJECT, key=MISSING)
         assert not ok
-        for ref in (
-            rig.keys["secret"],
-            rig.keys["via_subject"],
-            rig.ids["draft"],
-            FAKE_ULID,
-        ):
+        hidden = [rig.ids["draft"], FAKE_ULID]  # no reader reads a draft or an unknown key
+        if reader not in MAY_READ_SECRET:
+            hidden.append(rig.keys["secret"])
+        if reader not in MAY_READ_VIA_SUBJECT:
+            hidden.append(rig.keys["via_subject"])
+        for ref in hidden:
             got = rig.call(reader, "get_form_submission", project=PROJECT, key=ref)
             assert got == (False, missing), (reader, ref)
         assert MISSING not in missing and rig.keys["secret"] not in missing
+    # the positives, so the walk can fail: each reads what the API lets that reader read
+    assert rig.call("user:uma", "get_form_submission", project=PROJECT, key=rig.keys["secret"])[0]
+    for who in MAY_READ_VIA_SUBJECT:
+        assert rig.call(who, "get_form_submission", project=PROJECT, key=rig.keys["via_subject"])[0]
 
 
 def test_lists_and_counts_leave_them_out_for_every_reader(rig: Rig) -> None:
     for reader in READERS:
+        expected = {rig.keys["open"]}
+        if reader in MAY_READ_SECRET:
+            expected.add(rig.keys["secret"])
+        if reader in MAY_READ_VIA_SUBJECT:
+            expected.add(rig.keys["via_subject"])
         listed = rig.ok(reader, "list_form_submissions", project=PROJECT)
-        assert [r["key"] for r in listed["rows"]] == [rig.keys["open"]]
-        assert listed["total"] == 1
-        drafts = rig.ok(reader, "list_form_submissions", project=PROJECT, state="Submitted")
-        assert drafts["total"] == 1
+        assert {r["key"] for r in listed["rows"]} == expected, reader
+        assert listed["total"] == len(expected), reader
+        submitted = rig.ok(reader, "list_form_submissions", project=PROJECT, state="Submitted")
+        assert submitted["total"] == len(expected), reader
         every = json.dumps(listed)
-        for hidden in (rig.keys["secret"], rig.keys["via_subject"], rig.ids["draft"]):
-            assert hidden not in every
+        assert rig.ids["draft"] not in every  # a draft is listed for no reader
+        for key in (rig.keys["secret"], rig.keys["via_subject"]):
+            assert (key in every) == (key in expected), (reader, key)
 
 
 def test_the_open_submission_reads_with_its_answers_and_no_hidden_text(rig: Rig) -> None:
@@ -157,6 +173,8 @@ def test_a_proposal_for_a_hidden_or_missing_template_or_record_is_one_refusal(ri
             template_key=rig.keys["unpublished"], answers=answers,
         )  # fmt: skip
         assert got == (False, no_template)
+        if reader in MAY_READ_VIA_SUBJECT:
+            continue  # these two read the restricted record: judged below, not as a missing one
         _, no_record = rig.call(
             reader, "propose_form_submission", project=PROJECT, template_key=rig.keys["template"],
             answers=answers, subject_key="P123-NOPE-0001",
@@ -168,11 +186,28 @@ def test_a_proposal_for_a_hidden_or_missing_template_or_record_is_one_refusal(ri
         assert got == (False, no_record)
         assert rig.keys["hidden_record"] not in no_record
     assert _proposals(rig) == before
+    # dora and ada read the restricted record (as the API shows it to them): it is not "missing" for
+    # them. dora holds no filing grant, so hers is refused on the grant; ada's files.
+    ok, refused = rig.call(
+        "user:dora", "propose_form_submission", project=PROJECT, template_key=rig.keys["template"],
+        answers=answers, subject_key=rig.keys["hidden_record"],
+    )  # fmt: skip
+    assert not ok and "no record with that key" not in refused
+    ok, filed = rig.call(
+        "user:ada", "propose_form_submission", project=PROJECT, template_key=rig.keys["template"],
+        answers=answers, subject_key=rig.keys["hidden_record"],
+    )  # fmt: skip
+    assert ok and "pending review" in filed
+    assert _proposals(rig) == before + 1
 
 
-def test_is_author_is_false_for_every_mcp_reader_the_tool_reads_as_nobody(rig: Rig) -> None:
-    """V3-FD: an MCP tool reads at the lowest clearance with no account (the draft rule), so the
-    server's answer is false for the author too, as the answers it shows are the sent ones."""
+def test_is_author_is_true_for_the_author_reading_their_own_submission_only(rig: Rig) -> None:
+    """V3-FD: the reader is the account the tool reads as, so ``is_author`` is true for the author
+    (uma on the open submission, dora on the one she made on a restricted subject) and false for
+    every other reader, an agent among them (an agent has no account to be the author)."""
     for reader in READERS:
         got = rig.ok(reader, "get_form_submission", project=PROJECT, key=rig.keys["open"])
-        assert got["is_author"] is False, reader
+        assert got["is_author"] is (reader == "user:uma"), reader
+    for reader in MAY_READ_VIA_SUBJECT:
+        got = rig.ok(reader, "get_form_submission", project=PROJECT, key=rig.keys["via_subject"])
+        assert got["is_author"] is (reader == "user:dora"), reader

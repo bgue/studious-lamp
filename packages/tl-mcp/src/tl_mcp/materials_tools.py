@@ -2,10 +2,11 @@
 lines and the item library, and ``propose_reservation`` (P2-I3-T07, M4).
 
 The reads answer from ``tl_mod_materials.views``, so an agent, the API and a screen see the same
-fields; every one names its resource for the authorizer (``guarded``) and reads as the lowest
-clearance. None of them writes. ``propose_reservation`` files a pending proposal that a person
-with ``materials.reserve`` accepts; the proposal is checked now by ``proposals.submit``, and
-nothing changes until it is accepted. ``MATERIALS_MCP_ACTIONS`` names the ten ``mcp.<tool>``
+fields; every one names its resource for the authorizer (``guarded``) and reads as the actor's own
+clearance (an agent as the lowest). None of them writes. ``propose_reservation`` files a pending
+proposal that a person with
+``materials.reserve`` accepts; the proposal is checked now by ``proposals.submit``, and nothing
+changes until it is accepted. ``MATERIALS_MCP_ACTIONS`` names the ten ``mcp.<tool>``
 actions for the registry (``server.py`` and ``identity.py`` add them when P2-I1 has merged).
 """
 

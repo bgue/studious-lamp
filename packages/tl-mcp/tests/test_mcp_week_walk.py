@@ -2,9 +2,11 @@
 
 The readers are the five of the walks: ``user:bob`` (a plain user), ``user:ctl`` (a document
 controller), ``user:boss`` (an admin), ``user:amy`` (named on the privileged record) and
-``agent:bot`` (the agent). The MCP server reads every call as the lowest clearance whatever the
-actor (``tl_mcp.errors``: an agent reads as the lowest, and every tool call sets it), so the five
-readers must get the same answer, and none of them may see a hidden plan, IWP or item. A hidden
+``agent:bot`` (the agent). The world has no account for any of them, so the MCP server reads
+every call as the lowest clearance (``tl_mcp.errors.reader_of``: an agent or a person with no
+account reads as the lowest, and every tool call sets it); the five readers must get the same
+answer, and none of them may see a hidden plan, IWP or item. A person with an account reads as the
+API reads them: ``test_mcp_person_viewer`` pins that. A hidden
 record answers as a missing one (the text, but for the name the caller sent). A tool name outside
 ``MCP_ACTIONS`` is refused. The walk is the one of ``test_confidentiality_walk`` in this package.
 """

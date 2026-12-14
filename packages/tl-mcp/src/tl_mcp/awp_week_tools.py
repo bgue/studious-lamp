@@ -4,7 +4,8 @@
 ``get_iwp_progress`` from ``iwp_views.iwp_detail`` and ``progress.engine.earned_fraction``;
 ``get_progress_rollup`` from ``progress.rollup.progress_rollup``; ``list_kpis`` from
 ``tl_mod_awp.kpis.kpi_rows``. Every read names its resource for the authorizer (``guarded``) and
-reads as the lowest clearance, so a hidden record answers as a missing one.
+reads as the actor's own clearance (an agent as the lowest), so a hidden record answers as a
+missing one.
 
 Nothing here writes. The look-ahead needs a schedule snapshot and stays off MCP this increment
 (D29). The five ``mcp.<tool>`` actions are in ``WEEK_MCP_ACTIONS``; ``identity.py`` ORs them into
