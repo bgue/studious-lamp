@@ -1,9 +1,9 @@
-# Report — P2-MOD3-M3T4A (ticket T4a, plan id M4a)
+# Report — P2-MOD3-T4a (ticket T4a, plan id M4a)
 
 Branch: `p2/mod3-t4a-fragment-create`   Commit(s): see the commit on the branch (this report is in it)
 
 ## Deviations
-- Report path: the harness named `docs/reports/P2-MOD3/M3T4A.md`; the ticket's Allowed paths name `docs/reports/P2-MOD3/T4a.md`. Same directory, written under the harness name.
+- Report path: the harness named `docs/reports/P2-MOD3/T4a.md`; the ticket's Allowed paths name `docs/reports/P2-MOD3/T4a.md`. Same directory, written under the harness name.
 - `prefill_for_fragment` is called with the scope string `project:<id>`, not the bare project id the ticket's signature reads as. `resolve_fragment` and `viewer_open` take the scope string, and `_link` compares against `record["scope"]`, so the bare id would never match a link.
 - The route does not import `ENVELOPE` from `tl_tui` and does not import `Command` from `tl_core.services`: `test_web_imports.py` allows `tl_tui` only in `present.py` and `tl_core` only from its allowlist. The placeholder envelope is literal (`actor ""`, `source "tui"`, `scope "company"`), and `Command` is imported under `TYPE_CHECKING`, which that test exempts.
 
