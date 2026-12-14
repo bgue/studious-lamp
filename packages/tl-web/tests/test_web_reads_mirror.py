@@ -46,6 +46,11 @@ ABSENT = frozenset(
 )
 
 
+#: Reads the generic comparison skips: ``referrers`` needs the cursor key and navigation on, so it
+#: is walked in ``test_web_reads_referrers.py``.
+SKIPPED_BY_COMPARISON: frozenset[str] = frozenset({"referrers"})
+
+
 def public_methods() -> set[str]:
     return {
         name
@@ -71,7 +76,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 62, (
+    assert len(MIRRORS) == 63, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -231,7 +236,8 @@ def test_each_mirror_returns_what_the_json_route_returns_for_the_same_viewer(
     client = world.reads(reader)
     api = world.api(reader)
     table = cases(world)
-    assert set(table) | {"list_code_lists"} == set(MIRRORS), "a mirror has no case here"
+    covered = set(table) | {"list_code_lists"} | SKIPPED_BY_COMPARISON
+    assert covered == set(MIRRORS), "a mirror has no case here"
     for method, (args, kwargs, params) in table.items():
         if method == "list_accounts" and reader != "boss":
             continue  # the plain user is refused (test below)
