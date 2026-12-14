@@ -1,4 +1,5 @@
-"""The three Models tools over MCP: ``get_locations``, ``list_models``, ``get_model`` (P2-MOD2 S5).
+"""The three Models read tools over MCP: ``get_locations``, ``list_models``, ``get_model``
+(P2-MOD2 S5). The proposing tool is pinned here too (P2-MOD3 T6; see ``test_models_propose.py``).
 
 The server runs with the real per-call authorizer (``MCP_ACTIONS`` plus ``AGENT_ACTIONS``). An agent
 reads as the lowest clearance: a restricted model is absent, a hidden model answers as a missing
@@ -43,6 +44,7 @@ PROJECT = "P123"
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
 REFUSAL = "models.view needs the read access word"
 TOOLS = ("get_locations", "list_models", "get_model")
+PROPOSAL = "propose_create_from_fragment"
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 
 
@@ -136,14 +138,14 @@ def refusal_text(error: ToolError, tool: str) -> str:
 # --- registration and the allow lines -------------------------------------------------------
 
 
-def test_the_three_tools_are_registered_read_only_and_listed(agent: Setup) -> None:
+def test_the_three_reads_are_read_only_and_the_one_proposal_is_listed(agent: Setup) -> None:
     listed = {t.name: t for t in asyncio.run(agent.harness.server.list_tools())}
     assert set(TOOLS) <= set(listed)
     for name in TOOLS:
         hints = listed[name].annotations
         assert hints is not None and hints.read_only_hint is True
         assert f"mcp.{name}" in MCP_ACTIONS
-    assert MODELS_MCP_ACTIONS == {f"mcp.{name}" for name in TOOLS}
+    assert MODELS_MCP_ACTIONS == {f"mcp.{name}" for name in (*TOOLS, PROPOSAL)}
     assert spec().tools == ("tl_mod_models.tools:register_models_tools",)
 
 
