@@ -355,6 +355,12 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
             ("POST", "/web/p/{project}/new/{command}"),
         )
     },
+    ("POST", "/web/p/{project}/records/{record_id}/attach-view"): (
+        "the attach-view route: a fragment selects a place, the record id is the path's (never the "
+        "body's); the answer is the one 404 page, a status line or the attached view's status; "
+        "the five readers, the one 404 and the closed agent answer are walked in "
+        "test_web_attach_view.py"
+    ),
     ("GET", "/web/p/{project}/models"): (
         "the Models list: model titles are not a kind of record this walk builds; the reader's "
         "view of the models is walked in test_web_models_page.py"
