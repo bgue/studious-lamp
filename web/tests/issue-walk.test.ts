@@ -383,6 +383,7 @@ describe('the cutaway plan of a level', () => {
     z: Float64Array.from([-0.3, 0, 0, 2.7, 2.4, 2.7, 2.7, 5.5, 2.8, 6.3]),
     kind: Uint8Array.from([0, 1, 0, 1, 0]),
     rgb: new Uint8Array(15),
+    ctx: new Uint8Array(5),
   };
   it('the ground floor cut keeps its slab and walls; the upper slab, the attic wall and the roof are gone', () => {
     const p = cutPass(prep, 0);

@@ -5,6 +5,7 @@
 // and on Section and the canvas is read in the same task. A copy of the canvas is laid over it for the whole run, so the view does
 // not flicker, and the view you were in (camera, section, hides, look) is brought back at the end. Docs: docs-features/issues.md.
 
+import { displayModelName } from './modelTitle';
 import type { IssuesController } from './controller';
 import { isOpenStatus } from './controller';
 import { buildReportModel, filterText, issuesCsv, reportFileName } from './reportModel';
@@ -65,7 +66,7 @@ export function reportModelOf(c: IssuesController, topics: readonly BcfTopic[] =
   const idOf = (g: string): number | undefined => model?.byGlobalId.get(g) ?? model?.byGlobalId.get(g.replace(/~\d+$/, ''));
   return buildReportModel({
     topics,
-    modelName: c.app.modelName || 'model',
+    modelName: displayModelName(c.app.modelName || 'model'),
     ...(c.bcf.project.projectName ? { projectName: c.bcf.project.projectName } : {}),
     filter: filterText({ status: c.statusFilter, query: c.query }),
     date: new Date(),

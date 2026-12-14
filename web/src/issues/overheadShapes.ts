@@ -30,6 +30,8 @@ export interface ShapeGroup {
   anchor: boolean;
   /** The shapes are faded in the see-through look (the outside of the building). Absent: not. */
   faded?: boolean;
+  /** The shapes are context: other building elements drawn as light outlines under the plan, no fill (overheadContext.ts). Absent: not. */
+  ctx?: boolean;
   /** Outlines, flat: point count, then x, y pairs (plan frame, metres), for each shape in paint order. */
   polys: number[];
   count: number;
@@ -185,6 +187,7 @@ export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: 
 /** One line for the export: what the plan shows, and what was simplified. */
 export function shapeNote(s: FootStats, meshed: boolean): string {
   const parts = [`${s.input.toLocaleString('en-US')} elements drawn as ${s.drawn.toLocaleString('en-US')} shapes (cap ${s.cap.toLocaleString('en-US')})`];
+  if (s.context) parts.push(`${s.context.toLocaleString('en-US')} other building elements (proxies, parts, members) as light outlines because walls and slabs do not cover the building`);
   if (s.tiny) parts.push(`${s.tiny.toLocaleString('en-US')} under a pixel left out`);
   if (s.duplicate) parts.push(`${s.duplicate.toLocaleString('en-US')} equal shapes drawn once`);
   if (s.small) parts.push(`${s.small.toLocaleString('en-US')} of the smallest parts left out for the cap`);

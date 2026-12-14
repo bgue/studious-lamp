@@ -147,6 +147,22 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
   without an outline. Shapes of one colour (5 bits a channel) and band share one `<path>`. Under a pixel is left out, equal outlines are
   drawn once (the highest top wins), over the cap (6,000 shapes) the smallest go first, and over 14 points a shape on average the outlines
   are simplified further. The export says what it did. Pins sit on a pale ring so that they read over the plan.
+- **Real models** (`cleanup/mainBody.ts`, `overheadRegion.ts`, `overheadContext.ts`, `overheadLabels.ts`, `modelTitle.ts`; `tests/issues-overhead-real.test.ts`):
+  - **Main body.** One distant stray (a Revit origin marker 190 m from a school) no longer makes the building a speck. `mainBody` mirrors the stray rule of
+    Cleanup (centre further than 6 times the median distance from the median centre) and leaves a candidate out only when it is alone: a group of 12 or more
+    elements that lie together (a detached annex, a fence line) stays in, and nothing is trimmed when more than 5 % of the elements are candidates. The studio's
+    Home framing (`renderer.frameAll`, `MergedGeometry.mainBounds`) fits the main body while the zoom range and the far plane still reach the whole model; the plan
+    rectangle of a whole-model, level or cell region (and so its area picture and poster) is the main body's. A rectangle or section box you set is taken as drawn.
+  - **A bare cutaway plan.** When the drawn walls and slabs of a cutaway level cover under half of the footprint, or a pin lies outside them (a model of
+    proxies, parts and members), the other building elements (proxies, parts, members, plates, columns, beams, curtain walls, walls, slabs) go under the plan as
+    one group of light outlines (`xo-f-ctx`, no fill); furniture, pipes and ducts never do. The footnote says so. With a plan per level the page opens on the level
+    with most issues (`levelFirst`), not the lowest.
+  - **Labels.** In a whole-model plan a unit or cell is never labelled with an element name (a colon, or a wall, floor or roof family such as "Basic Wall:YV 21.1:409"),
+    the cells of one storey only are kept (the storey with most issues, else the lowest at or above grade; a cell that spans several storeys stays), and a label that
+    would collide with another label or with the scale bar at phone size is dropped while its outline stays (in a crowded plan, over 12 outlines, the outlines left without a label go too).
+  - **Level of a pin.** An issue with no level of its own is told by the storey its pin height falls in (`levelAt`; the page keeps it as `ls`), so the title tag and the interactive 3D's level buttons (one row along the top of the picture, scrolling sideways) have names; Nearby's same-level still compares only a level the issue has. With issues on
+    several levels the title cell of each row starts with a small tag of its level.
+  - **Names.** The model name in titles and file names has no `file:` prefix and no extension (`displayModelName`).
 - **Export SVG**: one standalone file with embedded styles and a title block (model, region, filter text, date, counts per type, legend),
   `<model>-issues-<region>.svg`. **Export HTML**: that SVG plus a sortable table (number, type, status, priority, title, level and
   location, the properties picked under **Table columns**); hovering a row marks its pin, clicking a pin scrolls to its row; one file,

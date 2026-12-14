@@ -113,15 +113,16 @@ export function shapePaths(d: OverheadData, o: { halo?: boolean } = {}): string[
     const pt = paintOf(g, look, d.seeThrough);
     const line = pt.stroke && pt.strokeOpacity > 0 ? ` stroke="${pt.stroke}"${pt.strokeOpacity < 1 ? ` stroke-opacity="${pt.strokeOpacity}"` : ''} stroke-width="${pt.strokeWidth}" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : '';
     const alpha = pt.fillOpacity < 1 ? ` fill-opacity="${pt.fillOpacity}"` : '';
-    const cls = `xo-f${g.band < 0 ? ' xo-f-grade' : ''}${g.anchor ? ' xo-f-a' : ''}`;
+    const cls = `xo-f${g.band < 0 ? ' xo-f-grade' : ''}${g.anchor ? ' xo-f-a' : ''}${g.ctx ? ' xo-f-ctx' : ''}`;
     const halo = g.anchor && o.halo && look === 'glow' ? `<path class="xo-halo" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="9" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="${s}"/>` : '';
     return `${halo}<path class="${cls}" fill="${pt.fill}"${alpha}${line} d="${s}"/>`;
   };
   if (d.levels && d.levels.length > 1) {
-    // a plan per level: the first shows until an issue on another level is selected (the rule is in the page's own style, no script)
-    const css = d.levels.map((_, i) => `:root:has(.xo-pin.sel[data-lv="${i}"]) .xo-lv[data-lv="${i}"]{display:inline}`).join('')
-      + ':root:has(.xo-pin.sel[data-lv]:not([data-lv="0"])) .xo-lv[data-lv="0"]{display:none}';
-    return [`<style>${css}</style>`, ...d.levels.map((l, i) => `<g class="xo-lv" data-lv="${i}" data-level="${xml(l.level)}"${i ? ' display="none"' : ''}>${l.shapes.groups.map(draw).join('')}</g>`)];
+    // a plan per level: the first one with most issues shows until an issue on another level is selected (the rule is in the page's own style, no script)
+    const f = d.levelFirst ?? 0;
+    const css = d.levels.map((_, i) => (i === f ? '' : `:root:has(.xo-pin.sel[data-lv="${i}"]) .xo-lv[data-lv="${i}"]{display:inline}`)).join('')
+      + `:root:has(.xo-pin.sel[data-lv]:not([data-lv="${f}"])) .xo-lv[data-lv="${f}"]{display:none}`;
+    return [`<style>${css}</style>`, ...d.levels.map((l, i) => `<g class="xo-lv" data-lv="${i}" data-level="${xml(l.level)}"${i !== f ? ' display="none"' : ''}>${l.shapes.groups.map(draw).join('')}</g>`)];
   }
   const gs = d.shapes.groups;
   // the elements of the issues are painted last in the looks that stress them; in a glow they sit in a group with the blur
@@ -178,7 +179,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   // labels of the grid and the partitions: fixed size
   const labels: string[] = [];
   for (const a of d.grid) labels.push(fixed(a.b[0], a.b[1], upx, dynamic, `<text class="xo-lbl xo-lbl-grid" dy="-4" text-anchor="middle">${xml(trunc(a.tag, 8))}</text>`));
-  for (const o of d.outlines) labels.push(fixed(o.rect[0], o.rect[3], upx, dynamic, `<text class="xo-lbl xo-lbl-${o.kind}" x="3" dy="11">${xml(trunc(o.label, 26))}</text>`));
+  for (const o of d.outlines) if (o.label) labels.push(fixed(o.rect[0], o.rect[3], upx, dynamic, `<text class="xo-lbl xo-lbl-${o.kind}" x="3" dy="11">${xml(trunc(o.label, 26))}</text>`));
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
@@ -343,6 +344,7 @@ th button:focus-visible{outline:2px solid var(--ac)}
 th[aria-sort=ascending] button::after{content:" \\25B2"}
 th[aria-sort=descending] button::after{content:" \\25BC"}
 td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.xo-lvc::before{content:attr(data-lvt);display:inline-block;font-size:11px;font-weight:600;line-height:1.5;color:var(--mu);border:1px solid var(--bd);border-radius:4px;padding:0 4px;margin-right:6px;vertical-align:1px;white-space:nowrap}
 td.n i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #10151c;margin-right:6px;vertical-align:-1px}
 tbody tr{cursor:pointer}
 tbody tr:hover,tbody tr.hl{background:var(--rh)}
@@ -376,12 +378,14 @@ rows.forEach(function(r){tb.appendChild(r)})})});
 
 /** The head and the rows of the table of the issues. `live`: two more columns, the distance from you (filled by the page) and Directions. */
 export function tableParts(d: OverheadData, live = false): { head: string; rows: string } {
-  const cols: Array<{ h: string; num?: boolean; cell: (p: OverheadPin) => string }> = [
+  // issues on several levels: the title cell starts with a small tag of the level, so that a pin on another floor is told from the others
+  const levels = new Set(d.pins.map((p) => p.levelAt ?? p.level ?? '').filter((l) => l));
+  const cols: Array<{ h: string; num?: boolean; cell: (p: OverheadPin) => string; chip?: (p: OverheadPin) => string }> = [
     { h: '#', num: true, cell: (p) => String(p.n) },
     { h: 'Type', cell: (p) => p.type },
     { h: 'Status', cell: (p) => p.status },
     { h: 'Priority', cell: (p) => p.priority },
-    { h: 'Title', cell: (p) => p.title },
+    { h: 'Title', cell: (p) => p.title, chip: (p) => (levels.size > 1 ? p.levelAt ?? p.level ?? '' : '') },
     { h: 'Level / location', cell: (p) => p.place },
     ...(d.people ? [{ h: 'Assignee', cell: (p: OverheadPin) => p.assignee }] : []),
     ...d.propNames.map((k, i) => ({ h: k, cell: (p: OverheadPin) => p.props[i] ?? '' })),
@@ -394,7 +398,9 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     if (live && i === cols.length - 2) return '<td class="xg-d" data-v="1000000000"></td>';
     if (live && i === cols.length - 1) return `<td class="xg-l" data-v=""><a class="xg-dir" data-n="${p.n}" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat ?? 0},${p.lon ?? 0}&amp;travelmode=walking">Directions</a></td>`;
     const v = c.cell(p);
-    return `<td${i === 0 ? ' class="n"' : ''} data-v="${xml(v)}">${i === 0 ? `<i style="background:${p.colour}"></i>` : ''}${xml(v)}</td>`;
+    const chip = c.chip?.(p);
+    // the level tag is drawn by CSS from an attribute, so the text of the cell (what the panel and the sort read) stays the title
+    return `<td${i === 0 ? ' class="n"' : chip ? ' class="xo-lvc"' : ''}${chip ? ` data-lvt="${xml(trunc(chip, 14))}"` : ''} data-v="${xml(v)}">${i === 0 ? `<i style="background:${p.colour}"></i>` : ''}${xml(v)}</td>`;
   }).join('')}</tr>`).join('\n');
   return { head, rows };
 }

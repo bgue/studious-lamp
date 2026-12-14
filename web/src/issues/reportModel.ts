@@ -5,6 +5,7 @@
 // CSV: one file, one row per issue, with a Comments column that holds every comment ("author (date): text", one per line inside
 // the cell). One file opens in a spreadsheet as it is; a second file of comments would have to be joined by hand.
 
+import { displayModelName } from './modelTitle';
 import { annotationGuids } from '../bcf/sidecar';
 import type { BcfTopic } from '../bcf/model';
 import { toCsv } from '../tools/csv';
@@ -138,7 +139,7 @@ export function buildReportModel(src: ReportSource): ReportModel {
   }
   const open = issues.filter((i) => i.open).length;
   return {
-    modelName: src.modelName,
+    modelName: displayModelName(src.modelName),
     projectName: src.projectName ?? '',
     date: src.date,
     filter: src.filter,

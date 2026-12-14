@@ -18,6 +18,13 @@ const SLAB = /^ifc(slab|roof|covering|footing|pavement|course|earthworks|kerb|pl
 const WALL = /^ifc(wall|curtainwall|column|beam|member|stair|ramp|railing|door|window|reinforc|pile|chimney|shading|bearing|tendon)/i;
 const LINE = /(segment|cablecarriersegment|distributionflow)/i;
 
+/**
+ * Classes that say what the building is even when a model is not built from walls and slabs: proxies, parts, members, plates, columns, beams, curtain
+ * walls and the usual structure and envelope. The cutaway plan draws these as light outlines where the usual classes do not cover the footprint
+ * (overheadContext.ts). MEP, furniture and the like are not here.
+ */
+const CONTEXT = /^ifc(buildingelementproxy|buildingelementpart|member|plate|column|beam|curtainwall|wall|slab|roof|covering|footing|stair|railing)/i;
+
 /** The layer of an element class, or null for a class that is not drawn. */
 export function footKind(ifcClass: string): FootKind | null {
   if (SKIP.test(ifcClass)) return null;
@@ -41,6 +48,8 @@ export interface PreparedPlan {
   kind: Uint8Array;
   /** The element's colour, r, g, b (0..255) per element. */
   rgb: Uint8Array;
+  /** 1 for an element of a class that tells what the building is (`CONTEXT`), drawn as a light outline when the usual classes leave the footprint bare. */
+  ctx: Uint8Array;
 }
 
 const prepared = new WeakMap<object, PreparedPlan>();
@@ -57,6 +66,7 @@ export function prepareFootprints(elements: readonly ElementRecord[], shift: rea
   const z = new Float64Array(n * 2);
   const kind = new Uint8Array(n).fill(255);
   const rgb = new Uint8Array(n * 3);
+  const ctx = new Uint8Array(n);
   const memo = new Map<string, number>();
   for (let i = 0; i < n; i++) {
     const e = elements[i]!;
@@ -70,6 +80,7 @@ export function prepareFootprints(elements: readonly ElementRecord[], shift: rea
     }
     if (k === 255) continue;
     kind[i] = k;
+    if (CONTEXT.test(e.ifcClass)) ctx[i] = 1;
     const c = e.color;
     if (c) for (let j = 0; j < 3; j++) rgb[i * 3 + j] = Math.max(0, Math.min(255, Math.round((c[j] ?? 0.7) * 255)));
     else rgb.fill(180, i * 3, i * 3 + 3);
@@ -80,7 +91,7 @@ export function prepareFootprints(elements: readonly ElementRecord[], shift: rea
     z[i * 2] = b[1]! + shift[2];
     z[i * 2 + 1] = b[4]! + shift[2];
   }
-  const out = { n, rect, z, kind, rgb };
+  const out = { n, rect, z, kind, rgb, ctx };
   prepared.set(elements, out);
   return out;
 }
@@ -100,4 +111,6 @@ export interface FootStats {
   simplified: number;
   cap: number;
   ms: number;
+  /** Other building elements drawn as light outlines because the usual classes left the footprint bare (overheadContext.ts). */
+  context?: number;
 }

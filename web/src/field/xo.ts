@@ -13,6 +13,8 @@ export interface XoPin {
   o: number;
   p: number;
   lv?: string;
+  /** The storey the pin's height falls in, for an issue with no level of its own. */
+  ls?: string;
   t: string;
   c: string;
   cap?: string;

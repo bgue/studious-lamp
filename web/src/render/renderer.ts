@@ -2413,13 +2413,19 @@ export class XrayRenderer {
     (this.shared.glowRes!.value as Vector2).set(Math.max(1, db.x), Math.max(1, db.y));
   }
 
-  /** Fit the camera to the union of element bounds. */
+  /**
+   * Fit the camera to the main body of the model (the union of element bounds without a few distant strays, cleanup/mainBody.ts), so that one
+   * stray element far away does not make the building small. The zoom range and the far plane still reach the whole model, strays included.
+   */
   frameAll(): void {
-    const box = this.loaded ? this.loaded.geometry.totalBounds() : new Box3();
-    if (box.isEmpty()) {
-      box.set(new Vector3(-5, -5, -5), new Vector3(5, 5, 5));
+    const whole = this.loaded ? this.loaded.geometry.totalBounds() : new Box3();
+    if (whole.isEmpty()) {
+      whole.set(new Vector3(-5, -5, -5), new Vector3(5, 5, 5));
     }
+    const box = this.loaded ? this.loaded.geometry.mainBounds() : whole;
+    if (box.isEmpty()) box.copy(whole);
     const sphere = box.getBoundingSphere(new Sphere());
+    const rWhole = Math.max(whole.getBoundingSphere(new Sphere()).radius, 1e-3);
     const r = Math.max(sphere.radius, 1e-3);
     const fov = (this.camera.fov * Math.PI) / 180;
     const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
@@ -2434,8 +2440,9 @@ export class XrayRenderer {
     this.camera.near = Math.max(r * 0.005, 1e-3);
     this.controls.target.copy(sphere.center);
     this.controls.minDistance = r * 0.02 * scale;
-    this.controls.maxDistance = r * 20 * scale;
-    this.camera.far = Math.max(dist + r * 50, this.controls.maxDistance + r * 2);
+    // the range and the far plane keep the strays in reach: they follow the whole model, not the main body
+    this.controls.maxDistance = Math.max(r, rWhole) * 20 * scale;
+    this.camera.far = Math.max(dist + Math.max(r, rWhole) * 50, this.controls.maxDistance + rWhole * 2);
     this.camera.updateProjectionMatrix();
     this.controls.update();
   }

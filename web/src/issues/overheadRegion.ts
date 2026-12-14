@@ -12,6 +12,7 @@ import type { SceneModel } from '../types';
 import type { FieldTopic } from './fieldTypes';
 import type { PreparedPlan, Rect } from './overheadFootprints';
 import { prepareFootprints } from './overheadFootprints';
+import { mainBody } from '../cleanup/mainBody';
 
 export type RegionSpec =
   | { kind: 'model' }
@@ -202,24 +203,23 @@ export function resolveRegion(spec: RegionSpec, cx: RegionContext, plan?: Prepar
     issue = (t) => !!t.pin && point(t.pin.position[0], t.pin.position[1], t.pin.position[2]);
   }
 
-  // the rectangle of the elements the region holds
-  let fp: Rect | null = null;
+  // the rectangle of the elements the region holds: the main body of them, without the few distant strays (a Revit origin marker 190 m away
+  // would make the building a speck); a box or an area the person set is taken as it is
   const MAX_SPAN = 1e7;
+  const idx: number[] = [];
   for (let i = 0; i < prep.n; i++) {
     if (prep.kind[i] === 255 || !element(i)) continue;
-    const x0 = prep.rect[i * 4]!;
-    const y0 = prep.rect[i * 4 + 1]!;
-    const x1 = prep.rect[i * 4 + 2]!;
-    const y1 = prep.rect[i * 4 + 3]!;
-    if (Math.abs(x0) > MAX_SPAN || Math.abs(y0) > MAX_SPAN) continue;
-    if (!fp) fp = [x0, y0, x1, y1];
-    else {
-      if (x0 < fp[0]) fp[0] = x0;
-      if (y0 < fp[1]) fp[1] = y0;
-      if (x1 > fp[2]) fp[2] = x1;
-      if (y1 > fp[3]) fp[3] = y1;
-    }
+    if (Math.abs(prep.rect[i * 4]!) > MAX_SPAN || Math.abs(prep.rect[i * 4 + 1]!) > MAX_SPAN) continue;
+    idx.push(i);
   }
+  const flat = new Float64Array(idx.length * 6);
+  idx.forEach((i, k) => {
+    flat[k * 6] = prep.rect[i * 4]!; flat[k * 6 + 1] = prep.rect[i * 4 + 1]!; flat[k * 6 + 2] = prep.z[i * 2]!;
+    flat[k * 6 + 3] = prep.rect[i * 4 + 2]!; flat[k * 6 + 4] = prep.rect[i * 4 + 3]!; flat[k * 6 + 5] = prep.z[i * 2 + 1]!;
+  });
+  const body = mainBody(flat, idx.length);
+  const use = spec.kind === 'box' ? body.all : body.box;
+  const fp: Rect | null = use ? [use[0], use[1], use[3], use[4]] : null;
   return { spec, label, slug, footprint: spec.kind === 'bbox' ? spec.rect : fp, element, issue, point };
 }
 

@@ -174,7 +174,7 @@ describe('issue report PDF', () => {
     const { width, height } = pdf.getPage(0).getSize();
     expect(width).toBeCloseTo(REPORT_PAGES.A4.w, 1);
     expect(height).toBeGreaterThan(width); // portrait
-    expect(pdf.getTitle()).toBe('Issue report - fzk-haus.ifc');
+    expect(pdf.getTitle()).toBe('Issue report - fzk-haus');
     expect(pdf.getAuthor()).toBe('Ana');
   });
 
@@ -237,7 +237,7 @@ describe('issue report PDF', () => {
   it('writes the fields, the description, the comments with their authors and the elements', () => {
     const s = text(build(1).bytes);
     expect(s).toContain('(Issue report) Tj');
-    expect(s).toContain('(fzk-haus.ifc) Tj');
+    expect(s).toContain('(fzk-haus) Tj');
     expect(s).toContain('Project: Haus');
     expect(s).toContain('Made 2026-01-05 09:30 by Ana');
     expect(s).toContain('Showing: All issues');

@@ -11,6 +11,7 @@
 //
 // Installs after the issues plugin: it asks it for the controller. window.__xrayField is for scripts and the smoke tests.
 
+import { displayModelName } from '../issues/modelTitle';
 import type { AppPlugin, ViewerApp } from '../app';
 import { getPlan } from '../anim/fourd/plans';
 import { registerAction } from '../input/actions';
@@ -1079,7 +1080,7 @@ export const fieldIssuesPlugin: AppPlugin = {
         if (download) {
           const a = document.createElement('a');
           a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-          a.download = `field-issues-${app.modelName}.csv`;
+          a.download = `field-issues-${displayModelName(app.modelName).replace(/[^\w.+-]+/g, "-")}.csv`;
           document.body.appendChild(a);
           a.click();
           a.remove();

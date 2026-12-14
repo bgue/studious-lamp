@@ -167,7 +167,8 @@ describe('regions', () => {
     expect(r.issue(pinTopic(1, 101, 101, 1))).toBe(true);
     expect(r.issue(pinTopic(2, 5, 5, 1))).toBe(false);
     const d = buildOverhead(source(sc, [pinTopic(1, 101, 101, 1)], { partition: bare }), { region: { kind: 'model' }, filter: true, units: true });
-    expect(d.outlines.map((o) => [o.label, ...o.rect])).toEqual([['Unit 20', 0, 0, 20, 10], ['Unit 30', 100, 100, 102, 102]]) // the most members first;
+    // the most members first; the label of Unit 20 sits under the scale bar (the bottom left corner of the plan), so the plan drops that label and keeps the outline
+    expect(d.outlines.map((o) => [o.label, ...o.rect])).toEqual([['', 0, 0, 20, 10], ['Unit 30', 100, 100, 102, 102]]);
   });
 
   it('the section box converts from the viewer frame; no box is an error', () => {
@@ -230,7 +231,7 @@ describe('overhead data, SVG and HTML', () => {
     noExternal(svg);
     expect(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(svg).toContain('<style>');
-    for (const t of ['Plant.ifc', 'Whole model', 'No filter (all issues)', '2026-12-04', 'RFI 1', 'Punch 2', 'Pins by Type']) expect(svg).toContain(t);
+    for (const t of ['Plant', 'Whole model', 'No filter (all issues)', '2026-12-04', 'RFI 1', 'Punch 2', 'Pins by Type']) expect(svg).toContain(t);
     expect((svg.match(/class="xo-pin"/g) ?? []).length).toBe(3);
     expect(svg).toContain('Pump &lt;b&gt; &amp; &quot;seal&quot;');
     expect(svg).toMatch(/class="xo-f xo-f-grade"/);

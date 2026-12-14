@@ -75,6 +75,9 @@ const CSS = `
 .xf3d-bar button[aria-pressed=true]{background:#1558c8;border-color:#1558c8;color:#fff}
 .xf3d-bar button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-bar button:disabled{opacity:.5}
+.xf3d-lvw{position:absolute;left:6px;right:6px;top:6px;display:flex;justify-content:flex-start;pointer-events:none}
+.xf3d-lvs{display:flex;gap:6px;max-width:100%;overflow-x:auto;overscroll-behavior:contain;padding:2px 2px 4px;pointer-events:auto}
+.xf3d-lvs button{flex:none;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xf3d-see{order:-1;flex:1 0 100%;min-width:0;max-width:100%;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:44px;padding:0 10px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:auto}
 .xf3d-see[hidden]{display:none}
 .xf3d-see select{flex:0 1 auto;min-width:0;width:60%;max-width:60%;text-overflow:ellipsis;font:inherit;font-size:16px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:6px;min-height:36px;padding:0 4px}
@@ -224,12 +227,12 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   const levels = levelsOf(pins, xo);
   const bar = document.createElement('div');
   bar.className = 'xf3d-bar';
-  const btn = (id: string, text: string, label: string, on: () => void, pressed?: boolean): HTMLButtonElement => {
+  const btn = (id: string, text: string, label: string, on: () => void, pressed?: boolean, into: HTMLElement = bar): HTMLButtonElement => {
     const b = document.createElement('button');
     b.type = 'button'; b.id = id; b.textContent = text; b.setAttribute('aria-label', label);
     if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed));
     b.addEventListener('click', on);
-    bar.append(b);
+    into.append(b);
     return b;
   };
   const topBtn = btn('xf3d-top', 'Top', 'Look from above', () => setTop(!top), false);
@@ -239,7 +242,19 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   const seeBtn = btn('xf3d-see', 'See through', 'See through the outside of the building', () => setSee({ on: !pref.on }), pref.on);
   seeBtn.setAttribute('aria-controls', 'xf3d-seerow');
   const chips: Array<{ name: string; b: HTMLButtonElement }> = [];
-  if (levels.length > 1) for (const l of levels) chips.push({ name: l.name, b: btn(`xf3d-lv-${chips.length}`, l.name || 'No level', `Show level ${l.name || 'without a name'}`, () => showLevel(l.name), false) });
+  let levelWrap: HTMLElement | null = null;
+  // the level buttons are their own row along the top of the picture, one line that scrolls sideways, so that four or five storeys neither wrap the five buttons at the bottom nor cover the pins there
+  if (levels.length > 1) {
+    const row = document.createElement('div');
+    row.className = 'xf3d-lvs';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Levels');
+    const wrap = document.createElement('div');
+    wrap.className = 'xf3d-lvw';
+    wrap.append(row);
+    levelWrap = wrap;
+    for (const l of levels) chips.push({ name: l.name, b: btn(`xf3d-lv-${chips.length}`, l.name || 'No level', `Show level ${l.name || 'without a name'}`, () => showLevel(l.name), false, row) });
+  }
   // the one compact row: what to see through, and one slider that lowers the opacity and the colour together
   const seeRow = document.createElement('div');
   seeRow.className = 'xf3d-see';
@@ -261,6 +276,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   seeSel.addEventListener('change', () => setSee({ target: seeSel.value as SeeTarget }));
   seeRange.addEventListener('input', () => setSee({ s: Number(seeRange.value) }));
   host.append(canvas, layer, capLayer, bar);
+  if (levelWrap) host.append(levelWrap);
 
   // ---- state
   let cutBase = Math.max(...pins.map((p) => p.cut));
@@ -399,7 +415,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     goTo(cameraFor(t, d, ISSUE_TILT, sideOf(xo.info(n))), t);
   }
   function showLevel(name: string): void {
-    const ps = pins.filter((p) => (xpin.get(p.n)?.lv ?? '') === name);
+    const ps = pins.filter((p) => levelOfPin(xpin.get(p.n)) === name);
     if (!ps.length) return;
     levelName = name;
     markLevel();
@@ -531,10 +547,15 @@ function ink(hex: string): string {
   return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255) > 0.4 ? '#10151c' : '#fff';
 }
 
+/** The level of a pin of the page: its own, else the storey its height falls in. */
+function levelOfPin(p: { lv?: string; ls?: string } | undefined): string {
+  return p?.lv || p?.ls || '';
+}
+
 /** The levels the pins are on, lowest first (by the height of their issues). */
 export function levelsOf(pins: ReadonlyArray<{ n: number; z: number }>, xo: Pick<XoApi, 'pins'>): Array<{ name: string; z: number }> {
   const lv = new Map<string, number[]>();
-  const by = new Map(xo.pins.map((p) => [p.n, p.lv ?? ''] as const));
+  const by = new Map(xo.pins.map((p) => [p.n, levelOfPin(p)] as const));
   for (const p of pins) { const k = by.get(p.n) ?? ''; (lv.get(k) ?? lv.set(k, []).get(k)!).push(p.z); }
   return [...lv].map(([name, zs]) => ({ name, z: zs.reduce((a, b) => a + b, 0) / zs.length })).sort((a, b) => a.z - b.z);
 }

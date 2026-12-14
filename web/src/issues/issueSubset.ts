@@ -6,6 +6,7 @@
 //   radius    metres in plan (the plan distance of the pins); sameLevel keeps the level of the reference only
 //   splitBy   level | unit | part | cell | type | priority | status | <Set.Prop>: one group per value
 
+import { displayModelName } from './modelTitle';
 import type { Vec3 } from '../bcf/model';
 import type { SceneModel } from '../types';
 import { applyFilter } from './fieldFilter';
@@ -161,7 +162,7 @@ export function groupTopics(topics: readonly FieldTopic[], scene: SceneModel | n
 
 export interface NameParts { model: string; region: string; group?: string; look: string; job?: string; n?: number; split?: string }
 
-const modelSlug = (m: string): string => slugOf(m.replace(/\.[a-z0-9]+$/i, ''));
+const modelSlug = (m: string): string => slugOf(displayModelName(m));
 
 /**
  * The file name. Default for one file: `<model>-issues-<region>.<ext>` (the name the operator always wrote); for a group or a job:

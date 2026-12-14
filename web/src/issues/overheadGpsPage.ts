@@ -514,7 +514,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
     source: geo.source,
     bounds: d.bounds.map((v) => Math.round(v * 100) / 100),
     north: d.northDeg,
-    pins: d.pins.map((p) => ({ n: p.n, g: p.guid, s: p.status, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : {}), t: p.title, c: p.colour, ...(p.caption ? { cap: p.caption, cr: p.capRank ?? 0 } : {}) })),
+    pins: d.pins.map((p) => ({ n: p.n, g: p.guid, s: p.status, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : p.levelAt ? { ls: p.levelAt } : {}), t: p.title, c: p.colour, ...(p.caption ? { cap: p.caption, cr: p.capRank ?? 0 } : {}) })),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const { head, rows } = tableParts(d, true);

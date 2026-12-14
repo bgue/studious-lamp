@@ -12,7 +12,7 @@ import type { LegendEntry, FieldTopic } from './fieldTypes';
 import type { PartitionSet } from '../partition/types';
 import type { SceneModel } from '../types';
 import { captionBeyondNumber, captionPriority, captionText } from './issueCaption';
-import { prepareFootprints } from './overheadFootprints';
+import { DEFAULT_MAX_RECTS, prepareFootprints } from './overheadFootprints';
 import type { FootStats, PreparedPlan, Rect } from './overheadFootprints';
 import { buildShapes, shapeNote } from './overheadShapes';
 import type { ShapeSet } from './overheadShapes';
@@ -28,7 +28,10 @@ import { fadedElements, liveSeeThrough } from './overheadSeeThrough';
 import { cutPass } from './walkCut';
 import { levelOfZ } from './fieldLevel';
 import type { Look } from './overheadLook';
+import { displayModelName } from './modelTitle';
 import { pinDetail } from './overheadDetail';
+import { contextGroup, needsContext, shapesExtent } from './overheadContext';
+import { tidyOutlines } from './overheadLabels';
 import type { PinDetail } from './overheadDetail';
 
 export interface OverheadIssueSet {
@@ -116,6 +119,8 @@ export interface OverheadPin {
   priority: string;
   /** The name of the issue's level (empty without one): what "same level" in Nearby compares. */
   level?: string;
+  /** The storey of the issue as a person reads it: its own level, else the storey its pin height falls in (empty without storeys). Shown in tags and the 3D level buttons; Nearby compares `level` only. */
+  levelAt?: string;
   title: string;
   /** The short text next to the pin (number, identifier, tags, a chosen field, the title), when the export asks for captions. */
   caption?: string;
@@ -127,7 +132,8 @@ export interface OverheadPin {
   props: string[];
 }
 
-export interface OverheadOutline { kind: 'unit' | 'cell'; label: string; rect: Rect }
+/** `label` is empty when the plan keeps the outline but not its text (overheadLabels.ts). `z`: the heights (IFC metres) of the cell's members, when known. */
+export interface OverheadOutline { kind: 'unit' | 'cell'; label: string; rect: Rect; z?: [number, number] }
 export interface OverheadAxis { tag: string; a: [number, number]; b: [number, number] }
 
 /** The plan of one level: cut `cutZ` (IFC z, metres), floor at `z`. `pins`: the pin numbers that stand on it. */
@@ -178,6 +184,8 @@ export interface OverheadData {
   cutZ: number | null;
   /** Cutaway with the levels of the issues known (two or more): the plan of each level, cut just above its floor, lowest first. `shapes` is the first. */
   levels?: OverheadLevelPlan[];
+  /** With `levels`: the index of the level the page shows first, the one with most issues (the lowest of equals). */
+  levelFirst?: number;
   /** How many drawn shapes are elements an issue is anchored to. */
   anchored: number;
   /** A title that replaces the default one of the title block and the page. */
@@ -261,6 +269,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     status: t.topicStatus,
     priority: t.priority ?? '',
     level: t.field?.level?.name?.trim() ?? '',
+    levelAt: t.field?.level?.name?.trim() || (typeof t.pin!.position[2] === 'number' ? levelOfZ(src.scene.storeys ?? [], t.pin!.position[2])?.name?.trim() ?? '' : ''),
     title: t.title,
     ...(o.captions ? (() => { const n = src.numberOf(t); const c = captionText(t, n, o.captions, { isPrivate: src.isPrivate }); return c && captionBeyondNumber(c, n) ? { caption: c, capRank: captionPriority({ open: !/closed|resolved|done/i.test(t.topicStatus), priority: t.priority ?? '', n }) } : {}; })() : {}),
     place: placeText(t),
@@ -349,6 +358,35 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     built = { shapes: plans[0]!.shapes, stats: plans[0]!.stats };
     if (plans.length > 1) levels = plans.map(({ stats: _s, ...rest }) => rest);
   }
+  // a cutaway that leaves the footprint bare (a model of proxies, parts and members where the cut level holds few walls and slabs): the other
+  // building elements go under it as light outlines, so that the building is recognisable and the pins stand on something (overheadContext.ts)
+  if (look === 'cutaway') {
+    const foot = region.footprint ?? bounds;
+    const under = (drawn: (i: number) => boolean, set: ShapeSet): { set: ShapeSet; n: number } => {
+      if (!needsContext(shapesExtent(set), foot, pins)) return { set, n: 0 };
+      const g = buildShapes(prep, hulls, shift, bounds, (i) => prep.ctx[i] === 1 && region.element(i) && !drawn(i), { maxRects: Math.min(maxOpt.maxRects ?? DEFAULT_MAX_RECTS, 2500) });
+      const grp = contextGroup(g.shapes.groups);
+      return grp ? { set: { ...set, groups: [grp, ...set.groups] }, n: grp.count } : { set, n: 0 };
+    };
+    if (levels) {
+      const lv = levels.map((l) => {
+        const slice = cutPass(prep, l.z, l.cutZ - l.z);
+        const r = under((i) => slice(i), l.shapes);
+        return { ...l, shapes: r.set, n: r.n };
+      });
+      levels = lv.map(({ n: _n, ...rest }) => rest);
+      built = { shapes: levels[0]!.shapes, stats: { ...built.stats, ...(lv[0]!.n ? { context: lv[0]!.n } : {}) } };
+    } else {
+      const r = under((i) => cutZ === null || prep.z[i * 2]! < cutZ, built.shapes);
+      built = { shapes: r.set, stats: { ...built.stats, ...(r.n ? { context: r.n } : {}) } };
+    }
+  }
+  // the level the page shows first: the one with most issues
+  let levelFirst: number | undefined;
+  if (levels) {
+    let n = 0;
+    levels.forEach((l, i) => { if (l.pins.length > n) { n = l.pins.length; levelFirst = i; } });
+  }
 
   // grid axes inside the rectangle
   const grid: OverheadAxis[] = [];
@@ -362,7 +400,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   }
 
   // partition outlines: the unit and cell schemes of the path
-  const outlines: OverheadOutline[] = [];
+  let outlines: OverheadOutline[] = [];
   const outline = (role: 'unit' | 'cell'): void => {
     const s = src.partition?.schemes.find((x) => x.role === role && x.inPath) ?? src.partition?.schemes.find((x) => x.role === role);
     if (!s) return;
@@ -371,11 +409,13 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
       const box = ext[ci];
       if (!box || c.retired || !c.count || outlines.length >= MAX_OUTLINES * 2) continue;
       const r: Rect = [box[0], box[1], box[3], box[4]];
-      if (hits(r, bounds) && outlines.filter((x) => x.kind === role).length < MAX_OUTLINES) outlines.push({ kind: role, label: c.name, rect: r });
+      if (hits(r, bounds) && outlines.filter((x) => x.kind === role).length < MAX_OUTLINES) outlines.push({ kind: role, label: c.name, rect: r, ...(Number.isFinite(box[2]) && Number.isFinite(box[5]) ? { z: [box[2], box[5]] as [number, number] } : {}) });
     }
   };
   if (o.units) outline('unit');
   if (o.cells) outline('cell');
+  // a whole-model plan keeps the cells of one storey and no element names as labels; labels that collide are dropped (overheadLabels.ts)
+  outlines = tidyOutlines(outlines, { whole: o.region.kind === 'model' && !o.rect, bounds, storeys: src.scene.storeys ?? [], pinZ: pinZs });
 
   // legend: the entries of the pins that are here
   const counts = new Map<string, number>();
@@ -390,7 +430,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   for (const p of pins) byTypeMap.set(p.type, (byTypeMap.get(p.type) ?? 0) + 1);
 
   return {
-    modelName: src.modelName,
+    modelName: displayModelName(src.modelName),
     regionLabel: region.label,
     regionSlug: region.slug,
     regionText: `${regionText(o.region)}${o.rect ? '+area' : ''}`,
@@ -418,7 +458,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     anchored: built.shapes.groups.reduce((a, g) => a + (g.anchor ? g.count : 0), 0),
     pinZ: Object.fromEntries(pins.map((p) => [p.n, placed.find((x) => x.guid === p.guid)?.pin?.position[2] ?? 0])),
     pinLevelZ,
-    ...(levels ? { levels } : {}),
+    ...(levels ? { levels, ...(levelFirst ? { levelFirst } : {}) } : {}),
     northDeg: src.georef ? src.georef.rotation : northOf(src.scene),
     ...(geo ? { geo } : {}),
     ...(o.title ? { title: o.title } : {}),
@@ -435,6 +475,6 @@ export function plainIssueSet(topics: readonly FieldTopic[], scene: SceneModel |
 
 /** `<model>-issues-<region>.<ext>`: the model name without its extension, safe characters only. */
 export function overheadFileName(modelName: string, regionSlug: string, ext: 'svg' | 'html'): string {
-  const m = modelName.replace(/\.[a-z0-9]+$/i, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'model';
+  const m = displayModelName(modelName).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'model';
   return `${m}-issues-${regionSlug}.${ext}`;
 }

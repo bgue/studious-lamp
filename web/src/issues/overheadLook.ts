@@ -164,9 +164,11 @@ export function themeOf(look: Look): Theme {
 /** The paint of one group of shapes in a look (attribute values). `anchor`: the group holds the elements the issues are anchored to. */
 export interface ShapePaint { fill: string; fillOpacity: number; stroke: string; strokeOpacity: number; strokeWidth: number }
 
-export function paintOf(g: Pick<ShapeGroup, 'fill' | 'stroke' | 'alpha' | 'band'> & { anchor?: boolean; kind?: number; faded?: boolean }, look: Look, st: Pick<SeeThroughPaint, 'opacity' | 'desaturate'> = SEE_PAINT_DEFAULT): ShapePaint {
+export function paintOf(g: Pick<ShapeGroup, 'fill' | 'stroke' | 'alpha' | 'band'> & { anchor?: boolean; kind?: number; faded?: boolean; ctx?: boolean }, look: Look, st: Pick<SeeThroughPaint, 'opacity' | 'desaturate'> = SEE_PAINT_DEFAULT): ShapePaint {
   const anchor = g.anchor === true;
   const grade = g.band < 0;
+  // context outlines (other building elements under a bare plan): thin and light in every look, never filled
+  if (g.ctx === true) return { fill: 'none', fillOpacity: 1, stroke: isDark(look) ? '#9db0c4' : '#7d8794', strokeOpacity: isDark(look) ? 0.3 : 0.5, strokeWidth: 0.6 };
   switch (look) {
     case 'ghost':
       if (anchor) return { fill: g.fill, fillOpacity: 1, stroke: g.stroke || tone(g.fill, '#000000', 0.42), strokeOpacity: 1, strokeWidth: 1 };

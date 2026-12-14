@@ -13,6 +13,7 @@ import { model3dBytes, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTUR
 import type { PageSize } from './reportPdf';
 
 /** The radii of the interactive 3D (metres round each pin) and the one it starts with. */
+import { displayModelName } from './modelTitle';
 export const MODEL3D_RADII: readonly number[] = [3, 5, 10];
 export const MODEL3D_RADIUS_DEFAULT = 5;
 
@@ -394,7 +395,7 @@ export const projectChoicePath = (modelName: string): string => {
 
 /** The title a new export starts with: the model and the day ("fzk-haus walk 2026-12-10"). Letters, digits, space, dot and dash only. */
 export function defaultTitle(modelName: string, date: Date): string {
-  const m = modelName.split(',')[0]!.trim().replace(/\.[a-z0-9]+$/i, '').replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const m = displayModelName(modelName.split(',')[0]!.trim()).replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
   const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   return `${m || 'Field'} walk ${d}`;
 }

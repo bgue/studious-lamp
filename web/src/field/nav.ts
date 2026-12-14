@@ -76,7 +76,7 @@ export function mountNav(xo: XoApi, reveal: (n: number) => void): NavBar {
   let filter: (n: number) => boolean = () => true;
   const byN = new Map(xo.pins.map((p) => [p.n, p] as const));
   const title = (n: number): string => byN.get(n)?.t ?? '';
-  const order = (): number[] => navOrder(xo.pins.filter((p) => filter(p.n)).map((p) => ({ n: p.n, lv: p.lv ?? '', open: p.o === 1, d: xo.info(p.n)?.d ?? null })));
+  const order = (): number[] => navOrder(xo.pins.filter((p) => filter(p.n)).map((p) => ({ n: p.n, lv: p.lv ?? p.ls ?? '', open: p.o === 1, d: xo.info(p.n)?.d ?? null })));
   const go = (dir: 1 | -1): void => {
     const to = navStep(order(), xo.sel(), dir);
     if (to === null) return;

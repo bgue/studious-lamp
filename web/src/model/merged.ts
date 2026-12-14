@@ -15,6 +15,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { SerializedBVH } from 'three-mesh-bvh';
 import type { ElementId } from '../types';
 import { EDGE_THRESHOLD_DEG } from './ifcEdges';
+import { mainBody } from '../cleanup/mainBody';
 import type { MergedArrays } from './mergedArrays';
 
 export interface IndexRange {
@@ -338,6 +339,22 @@ export class MergedGeometry {
     const b = new Box3();
     for (const e of this.bounds) if (!e.isEmpty()) b.union(e);
     return b;
+  }
+
+  private mainCache: Box3 | null = null;
+
+  /** The box of the main body: `totalBounds` without the few distant strays (cleanup/mainBody.ts); the same box when there are none. Cached. */
+  mainBounds(): Box3 {
+    if (this.mainCache) return this.mainCache.clone();
+    const n = this.bounds.length;
+    const flat = new Float64Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const e = this.bounds[i]!;
+      flat.set(e.isEmpty() ? [NaN, NaN, NaN, NaN, NaN, NaN] : [e.min.x, e.min.y, e.min.z, e.max.x, e.max.y, e.max.z], i * 6);
+    }
+    const m = mainBody(flat, n);
+    this.mainCache = m.box ? new Box3(new Vector3(m.box[0], m.box[1], m.box[2]), new Vector3(m.box[3], m.box[4], m.box[5])) : this.totalBounds();
+    return this.mainCache.clone();
   }
 
   /**
