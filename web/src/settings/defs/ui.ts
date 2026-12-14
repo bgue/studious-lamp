@@ -1,7 +1,7 @@
 // keys.* and ui.*: the keyboard and the layout of the page.
 
 import { S } from '../define';
-import { DOCK_COLLAPSED, DOCK_TAB, LEFT_SIDEBAR_COLLAPSED, POINTER_MODE, TOOLBAR_HIDDEN, navField } from '../live';
+import { DOCK_COLLAPSED, DOCK_TAB, LEFT_SIDEBAR_COLLAPSED, POINTER_MODE, SHOW_ALL_TOOLS_BACKEND, TOOLBAR_HIDDEN, navField } from '../live';
 import { DEFAULT_EYE_HEIGHT } from '../../input/walk';
 import type { SettingDef } from '../types';
 
@@ -23,6 +23,7 @@ export const UI_DEFS: SettingDef[] = [
   S('ui.dock.tab', 'text', DOCK_TAB, 'properties', 'Right sidebar tab', 'The tab the right sidebar opens on.', { scope: 'user', maxLength: 40, aliases: ['xray.dock#tab'] }),
   S('ui.topBar.visible', 'boolean', 'p:topBar.visible', true, 'Top bar', 'Shows the mode bar at the top.', { scope: 'user', aliases: ['xray.topbar#visible'] }),
   S('ui.toolbar.hidden', 'boolean', TOOLBAR_HIDDEN, false, 'Tool strip hidden', 'Hides the tool strip.', { scope: 'user', aliases: ['xray.toolbar#hidden'] }),
+  S('ui.showAllTools', 'boolean', SHOW_ALL_TOOLS_BACKEND, false, 'Show all tools', 'Shows every tool in the tool strip, every right sidebar tab, the whole section strip and the technical status line. Off keeps the short main path.', { scope: 'user' }),
   S('ui.pointerMode', 'enum', POINTER_MODE, 'hand', 'Pointer mode', 'What a left drag does: hand orbits, arrow draws a selection box.', { values: ['hand', 'arrow'], scope: 'user', aliases: ['xray.pointerMode'] }),
   S('ui.whatsNew.seen', 'integer', 's', 0, 'Release seen', 'The newest release whose notes you have seen.', { min: 0, aliases: ['xray.whatsnew'] }),
   S('scripts.task.maxSeconds', 'integer', { kind: 'storage' }, 600, 'Task time limit', 'The seconds a task script may run before it stops.', { min: 1, max: 86400, unit: 's', aliases: ['xray.scripts.task.maxSeconds'] }),

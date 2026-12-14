@@ -77,6 +77,7 @@ function fakeJev(req) {
 
 async function openPage(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, acceptDownloads: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } }); // the smoke drives the whole rail: the short main path hides most tools
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

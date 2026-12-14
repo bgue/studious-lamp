@@ -23,7 +23,7 @@ tolerance turn green, points up to twice the tolerance turn amber, points furthe
 ### Try it
 
 1. Open **Sample Projects** and choose **Building (Simple-Scene)**.
-2. Open the **Scan** tool in the tool strip. In the drawer press **Open point cloud**, or drop a scan file anywhere on the viewer.
+2. Open the **Scan** tool (in **More tools** on the tool strip). In the drawer press **Open point cloud**, or drop a scan file anywhere on the viewer.
    Use the file `building-scan.las`. The scans are not in the **Sample Projects** menu and the single file does not carry them. You find them in the folder `web/public/samples` of the source or of the zip.
 3. The status line shows the file's point count, how many are shown, the format and the parse time. The points appear in
    the model.

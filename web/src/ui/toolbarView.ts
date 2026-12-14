@@ -3,8 +3,10 @@
 
 import type { ViewerApp } from '../app';
 import type { XrayTool } from '../tools/registry';
-import { clampDrawerWidth } from '../tools/toolbarModel';
-import { getKeymap } from '../input/keymap';
+import { TOOL_KEY_ACTIONS, clampDrawerWidth } from '../tools/toolbarModel';
+import type { RailSplit } from '../tools/toolbarModel';
+import { getAction } from '../input/actions';
+import { formatChord, getKeymap } from '../input/keymap';
 import { el } from './dom';
 import { STATUS_H } from './statusBar';
 
@@ -20,7 +22,7 @@ const CSS = `
 .xt-btn-tool.active{background:var(--sb-sel,#1f4a7a);color:#fff;border-color:#2d6aa8}
 .xt-btn-tool.open{border-color:var(--sb-accent,#3b9cff)}
 .xt-btn-tool:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:1px}
-.xt-btn-tool::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;background:#0e1218;color:#dfe6ee;border:1px solid #2d3748;border-radius:4px;padding:3px 7px;font-size:11px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:30}
+.xt-btn-tool::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;background:#0e1218;color:#dfe6ee;border:1px solid #2d3748;border-radius:4px;padding:3px 7px;font-size:11px;opacity:0;pointer-events:none;transition:opacity .05s;z-index:30}
 .xt-btn-tool:hover::after,.xt-btn-tool:focus-visible::after{opacity:1}
 .xt-btn-tool[data-experimental]::before{content:'';position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#e0a526}
 .xt-pill{flex:0 0 auto;font-size:9px;font-weight:700;letter-spacing:.08em;padding:1px 6px;border-radius:9px;background:rgba(224,165,38,.16);color:#f0b840;border:1px solid #8a6a1c}
@@ -75,6 +77,24 @@ const CSS = `
   .xt-strip{left:var(--sb-rail,28px)}
   .xt-drawer{left:calc(var(--sb-rail,28px) + ${STRIP_W}px);max-width:calc(100% - var(--sb-rail,28px) - var(--dk-rail,28px) - ${STRIP_W}px)}
 }
+/* The More list: a flyout beside the strip. */
+.xt-more-pop{position:absolute;left:${STRIP_W}px;z-index:16;box-sizing:border-box;width:236px;max-height:calc(100% - ${STATUS_H + 8}px);overflow:auto;padding:4px 0 6px;background:rgba(20,24,32,.98);color:var(--sb-fg,#dfe6ee);
+  border:1px solid var(--sb-line,#262d3a);border-radius:0 6px 6px 0;box-shadow:4px 0 14px rgba(0,0,0,.35);font:12px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}
+.xt-more-pop[hidden]{display:none}
+.xt-more-h{padding:7px 12px 3px;color:var(--sb-dim,#8d99a8);text-transform:uppercase;font-size:10px;letter-spacing:.06em;font-weight:600}
+.xt-more-row{display:flex;align-items:center;gap:9px;width:100%;height:30px;padding:0 12px;background:transparent;color:inherit;border:0;text-align:left;font:inherit;cursor:pointer}
+.xt-more-row:hover,.xt-more-row:focus-visible{background:var(--sb-hover,#1c2230);outline:none}
+.xt-more-row.on{color:#fff}
+.xt-more-row .ic{flex:0 0 20px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;color:#aab6c5}
+.xt-more-row.on .ic{color:var(--sb-accent,#3b9cff)}
+.xt-more-row .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xt-more-row .xp{display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;background:#e0a526;vertical-align:middle}
+.xt-more-row .ky{flex:0 0 auto;min-width:1.2em;padding:0 5px;border:1px solid #2d3748;border-radius:3px;background:#10141b;color:var(--sb-dim,#8d99a8);font-size:10px;line-height:15px;text-align:center}
+.xt-btn-tool.xt-more{font-size:18px;line-height:1;margin-top:2px}
+.xt-btn-tool.xt-more[aria-expanded="true"]{background:var(--sb-hover,#1c2230);color:var(--sb-fg,#dfe6ee);border-color:var(--sb-accent,#3b9cff)}
+@media (max-width: 700px){
+  .xt-more-pop{left:calc(var(--sb-rail,28px) + ${STRIP_W}px);width:min(236px,calc(100% - var(--sb-rail,28px) - var(--dk-rail,28px) - ${STRIP_W}px))}
+}
 @keyframes xt-pulse{0%{r:6;opacity:1;stroke-width:3}100%{r:34;opacity:0;stroke-width:1}}
 `;
 
@@ -83,6 +103,8 @@ export interface ToolbarHooks {
   click(tool: XrayTool): void;
   /** The drawer closed by itself (Escape, the close button). */
   closed(): void;
+  /** The More list is about to open (the plugin brings the promoted set up to date). */
+  moreOpening?(): void;
 }
 
 export class ToolbarView {
@@ -98,6 +120,12 @@ export class ToolbarView {
   private width = DRAWER_W;
   private userWidth: number | null = null;
   private escHandler: ((e: KeyboardEvent) => void) | null = null;
+  readonly morePop: HTMLElement;
+  private moreBtn: HTMLButtonElement | null = null;
+  private moreKeys: ((e: KeyboardEvent) => void) | null = null;
+  private moreAway: ((e: PointerEvent) => void) | null = null;
+  private split: RailSplit | null = null;
+  private lit: ReadonlySet<string> = new Set();
 
   constructor(private readonly stage: HTMLElement, private readonly app: ViewerApp, private readonly hooks: ToolbarHooks) {
     if (!document.getElementById('xray-toolbar-style')) {
@@ -119,7 +147,9 @@ export class ToolbarView {
     this.grip = el('div', 'xt-grip', { role: 'separator', 'aria-orientation': 'vertical', title: 'Drag to resize' });
     this.drawer.append(head, this.body, this.grip);
     this.installResize();
-    stage.append(this.strip, this.drawer);
+    this.morePop = el('div', 'xt-more-pop', { role: 'menu', 'aria-label': 'More tools', 'data-role': 'more-pop' });
+    this.morePop.hidden = true;
+    stage.append(this.strip, this.drawer, this.morePop);
     document.body.classList.add('xt-on');
   }
 
@@ -134,25 +164,117 @@ export class ToolbarView {
   setHidden(h: boolean): void {
     this.strip.classList.toggle('hidden', h);
     document.body.classList.toggle('xt-on', !h);
-    if (h) this.closeDrawer(true);
+    if (h) {
+      this.closeDrawer(true);
+      this.closeMore(false);
+    }
   }
 
-  setTools(tools: readonly XrayTool[]): void {
+  /** Rebuild the strip: the tools on it, then the More button when there is a list behind it. */
+  setTools(split: RailSplit): void {
     this.buttons.clear();
     this.strip.textContent = '';
-    for (const t of tools) {
+    this.closeMore(false);
+    this.split = split;
+    for (const t of split.rail) {
       const b = el('button', 'xt-btn-tool', { type: 'button', 'data-tool': t.id, 'aria-label': t.label, 'data-tip': `${t.label}: ${t.title}`, title: t.title, ...(t.experimental ? { 'data-experimental': '' } : {}) });
       b.innerHTML = t.icon;
       b.addEventListener('click', () => this.hooks.click(t));
       this.strip.appendChild(b);
       this.buttons.set(t.id, b);
     }
-    this.refresh(tools);
+    if (split.more.length) {
+      const m = el('button', 'xt-btn-tool xt-more', { type: 'button', 'data-role': 'more-tools', 'data-help-key': 'Tool strip/More tools', 'data-help-title': 'More tools', 'aria-label': 'More tools', 'data-tip': 'More tools', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, '\u22EF');
+      m.addEventListener('click', () => (this.moreOpen ? this.closeMore(true) : this.openMore()));
+      this.strip.appendChild(m);
+      this.moreBtn = m;
+    } else this.moreBtn = null;
+    this.refresh(split.rail);
     if (this.openId && !this.buttons.has(this.openId)) this.closeDrawer(true);
   }
 
+  get moreOpen(): boolean {
+    return !this.morePop.hidden;
+  }
+
+  private keyOf(t: XrayTool): string {
+    const km = getKeymap();
+    for (const id of TOOL_KEY_ACTIONS[t.id] ?? []) {
+      const keys = km ? km.bindingsOf(id) : (getAction(id)?.keys ?? []);
+      if (keys.length) return formatChord(keys[0]!);
+    }
+    return '';
+  }
+
+  /** Open the More list: icon, name and key of every tool that is not always on the strip, in groups. */
+  openMore(): void {
+    if (!this.moreBtn || !this.split) return;
+    this.hooks.moreOpening?.();
+    const pop = this.morePop;
+    pop.textContent = '';
+    for (const g of this.split.more) {
+      pop.appendChild(el('div', 'xt-more-h', undefined, g.label));
+      for (const t of g.tools) {
+        const row = el('button', 'xt-more-row', { type: 'button', role: 'menuitem', 'data-more-tool': t.id, title: t.title });
+        const ic = el('span', 'ic');
+        ic.innerHTML = t.icon;
+        const nm = el('span', 'nm', undefined, t.label);
+        if (t.experimental) nm.appendChild(el('span', 'xp', { 'data-experimental': '', title: 'Experimental' }));
+        row.append(ic, nm);
+        const k = this.keyOf(t);
+        if (k) row.appendChild(el('span', 'ky', undefined, k));
+        row.classList.toggle('on', this.lit.has(t.id));
+        row.addEventListener('click', () => {
+          this.closeMore(false);
+          this.hooks.click(t);
+        });
+        pop.appendChild(row);
+      }
+    }
+    pop.hidden = false;
+    this.moreBtn.setAttribute('aria-expanded', 'true');
+    const stageR = this.stage.getBoundingClientRect();
+    const br = this.moreBtn.getBoundingClientRect();
+    const room = Math.max(120, stageR.height - STATUS_H - 8);
+    pop.style.maxHeight = `${room}px`;
+    const h = Math.min(pop.scrollHeight, room);
+    pop.style.top = `${Math.max(0, Math.min(br.top - stageR.top, stageR.height - STATUS_H - h - 4))}px`;
+    this.moreKeys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.stopPropagation();
+        e.preventDefault();
+        this.closeMore(true);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const rows = Array.from(pop.querySelectorAll<HTMLButtonElement>('.xt-more-row'));
+        const i = rows.indexOf(document.activeElement as HTMLButtonElement);
+        const n = rows.length;
+        if (!n) return;
+        e.preventDefault();
+        rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]!.focus();
+      }
+    };
+    this.moreAway = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!pop.contains(t) && !this.moreBtn?.contains(t)) this.closeMore(false);
+    };
+    document.addEventListener('keydown', this.moreKeys, true);
+    document.addEventListener('pointerdown', this.moreAway, true);
+    pop.querySelector<HTMLButtonElement>('.xt-more-row')?.focus();
+  }
+
+  closeMore(focusButton: boolean): void {
+    if (this.moreKeys) document.removeEventListener('keydown', this.moreKeys, true);
+    if (this.moreAway) document.removeEventListener('pointerdown', this.moreAway, true);
+    this.moreKeys = null;
+    this.moreAway = null;
+    this.morePop.hidden = true;
+    this.moreBtn?.setAttribute('aria-expanded', 'false');
+    if (focusButton) this.moreBtn?.focus();
+  }
+
   /** Update active/open classes. */
-  refresh(tools: readonly XrayTool[]): void {
+  refresh(tools: readonly XrayTool[], lit?: ReadonlySet<string>): void {
+    if (lit) this.lit = lit;
     for (const t of tools) {
       const b = this.buttons.get(t.id);
       if (!b) continue;

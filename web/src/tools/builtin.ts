@@ -127,6 +127,7 @@ export function registerBuiltinTools(): () => void {
       id: 'xray', label: 'X-ray', title: 'Toggle x-ray (X)', icon: ICONS.xray, order: 30,
       toggle: (app, on) => app.setXray(on),
       isActive: (app) => app.settings.xray,
+      railState: (app) => !app.settings.xray, // on is the normal state; off stays visible on the strip
     }),
     registerTool({
       id: 'viewModes', label: 'View modes', title: 'Behind-only view and partial peelback', icon: ICONS.viewModes, order: 40,

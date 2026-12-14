@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 292 settings, 185 of them can be changed by a film.
+There are 293 settings, 185 of them can be changed by a film.
 
 ## Tree
 
@@ -86,11 +86,12 @@ There are 292 settings, 185 of them can be changed by a film.
   - `visible`
 - `scripts` (1)
   - `task` (1)
-- `ui` (12)
+- `ui` (13)
   - `dock` (2)
   - `help` (1)
   - `pointerMode`
   - `properties` (1)
+  - `showAllTools`
   - `sidebar` (2)
   - `toolbar` (1)
   - `topBar` (1)
@@ -501,6 +502,7 @@ The layout of the page.
 | path | type | default | scope | film | aliases | help |
 | --- | --- | --- | --- | --- | --- | --- |
 | `ui.pointerMode` | one of hand\|arrow | "hand" | user |  | `xray.pointerMode` | What a left drag does: hand orbits, arrow draws a selection box. |
+| `ui.showAllTools` | yes/no | false | user |  |  | Shows every tool in the tool strip, every right sidebar tab, the whole section strip and the technical status line. Off keeps the short main path. |
 
 ## ui.dock
 

@@ -13,6 +13,16 @@ section's `factory()` value, `src/ui/params.ts`), also when the gizmo was hidden
 reserved rect of the shared overlay: BCF pins, callouts, measure labels and penetration markers that would fall under it
 move beside it with a leader line (see toolbar.md, "Shared overlay").
 
+## The short main path
+
+With `ui.showAllTools` off (the default) the gizmo is calmer:
+
+- **Section strip.** It shows in full (the planes X, Y, Z, flip, caps, box, clear, and a fold button in the free cell: 8 buttons) only while a section exists (a plane, a box, or planes of a BCF viewpoint), or after you open it with its button. With no section it is one **Section** button. A section opens the strip by itself; clearing it folds the strip again unless you opened it by hand, and the fold button then closes it (it is dim while a section is on). The open state is not saved.
+- **Roll and turn arrows.** The four curved arrows around the cube show while the pointer is over the cube or the keyboard focus is on it (the cube cells are focusable), and always on a touch screen (`hover: none`). Their actions `gizmo.rollCw`, `gizmo.rollCcw`, `gizmo.turnLeft` and `gizmo.turnRight` work as before.
+- Home, the projection button, collapse, the Arrow and Hand toggle, Walk, Undo and Redo stay as they are.
+
+With `ui.showAllTools` on, the strip is always open (7 buttons, no fold button) and the arrows always show. The state is the class `sec-idle` on `#xray-gizmo` (`.xg-secidle` is the one button) and the CSS rules under `body.show-all-tools`.
+
 ## Navigation cube
 
 Drawn as SVG from the camera orientation (orthographic projection of a unit cube, painter's order, back faces dropped).
@@ -28,7 +38,7 @@ looks from is tinted.
 | --- | --- |
 | Click a face, edge or corner | Look from there, framing the selection (else the model) like `Alt+digit`. Top has the back (-Z) at the top of the screen, as on a plan; Bottom has the front at the top. |
 | Drag the cube | Orbit about the target (turntable, Y up). |
-| Curved arrows at the top corners | Roll the picture 90 degrees counter-clockwise / clockwise about the view axis. |
+| Curved arrows at the top corners | Roll the picture 90 degrees counter-clockwise / clockwise about the view axis. They show on hover or focus of the cube (see above). |
 | Arrows at the bottom corners | Turn the camera 90 degrees left / right about the vertical through the target. |
 | Home | Frame the whole model from the default corner (`app.frameAll` pose), eased. `Home` key jumps there. |
 | Projection | `view.projection` (`Num 5`, `Alt+5`): the 2 degree pseudo-orthographic camera of the keyboard plugin. There is no true orthographic camera in the renderer. |

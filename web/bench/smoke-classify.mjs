@@ -85,6 +85,7 @@ function fakeJev(req) {
 
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1600, height: 900 }, acceptDownloads: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } }); // the smoke drives the whole rail: the short main path hides most tools
   const page = await ctx.newPage();
   const errors = [];
   const jev = { calls: 0, auth: [], models: new Set(), foreign: [] };

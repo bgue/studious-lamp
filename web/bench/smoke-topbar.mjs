@@ -253,8 +253,12 @@ try {
   await settle(page, 1200);
   s = await state(page);
   check('clicking the lit mode again switches to Solid: X-ray off, imaging standard, Solid lit', s.xray === false && s.imaging === 'standard' && s.mode === 'solid' && JSON.stringify(s.pressed) === '["solid"]', JSON.stringify(s));
-  const status = await page.evaluate(() => document.querySelector('#xray-overlay')?.textContent ?? '');
-  check('status bar says x-ray off', /x-ray off/.test(status), status.slice(0, 80));
+  // The bar says nothing about x-ray (the short main path); the details popover does, and the tool strip shows X-ray while it is off.
+  await page.locator('#xray-overlay button[aria-label="Status details"]').click();
+  const status = await page.evaluate(() => document.querySelector('[data-role=status-live]')?.textContent ?? '');
+  check('status details say x-ray off', /^x-ray off/.test(status), status.slice(0, 80));
+  await page.evaluate(() => window.__xray.app.status.toggle(false));
+  check('the tool strip shows X-ray while it is off', await page.evaluate(() => window.__xrayToolbar.rail().includes('xray')));
   await shot(page, 'off');
   for (const m of MODES.filter((x) => x.id !== 'radiograph' && x.id !== 'solid')) {
     await page.click(`#xray-topbar .tb-mode[data-mode=${m.id}]`);

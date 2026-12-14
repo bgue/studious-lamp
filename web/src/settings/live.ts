@@ -8,6 +8,7 @@ import { runAction } from '../input/actions';
 import { ganttState, setGanttState } from '../map4d/ganttState';
 import { minimiseGizmoSetting, setMinimiseGizmoSetting } from '../map4d/playUi';
 import { isLengthUnit } from '../cleanup/units';
+import { setShowAllTools, showAllTools } from '../ui/studioMode';
 import { browserStore, readStored } from './stored';
 import type { Backend } from './types';
 
@@ -61,6 +62,9 @@ export const TOOLBAR_HIDDEN: Backend = live(
     if ((readStored('ui.toolbar.hidden') === true) !== v) t.toggle();
   },
 );
+
+/** `ui.showAllTools`: the whole rail, every right-sidebar tab, the full section strip and the technical status bar. */
+export const SHOW_ALL_TOOLS_BACKEND: Backend = live(() => showAllTools(), (_a, v) => { setShowAllTools(v === true); });
 
 export const MINIMISE_GIZMO: Backend = live(() => minimiseGizmoSetting(), (_a, v) => { setMinimiseGizmoSetting(v === true); });
 

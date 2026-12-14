@@ -76,6 +76,7 @@ const CONFIGS = { 'org/custom-nli': NLI_CONFIG, 'org/chat-llm': LLM_CONFIG };
 
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1600, height: 900 }, acceptDownloads: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } }); // the smoke drives the whole rail: the short main path hides most tools
   await ctx.addInitScript(() => { try { localStorage.setItem('xray.help', 'off'); } catch { /* no storage */ } }); // no hover tooltip over the screenshots
   // A fake WebGPU adapter that has shader-f16 (there is no GPU here): the d3 browser backend needs it, the fake ORT ignores it.
   if (opts.fakeGpu) await ctx.addInitScript(() => { Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({ features: new Set(['shader-f16']) }) }, configurable: true }); });

@@ -1,12 +1,16 @@
 // Status bar: one thin line along the bottom of #stage, between the tool strip and the right dock. It replaces the old
 // debug box (bottom left) and the red message banner (top centre), so nothing sits over the top of the canvas.
 //
-//   [model · elements] [x-ray on (tiers)] [F 1 · H 2 · N 3 · far 4] [message ×] [#12 IfcWall "name"] [16.7 ms] [ⓘ]
+//   [model · elements] [message ×] [#12 IfcWall "name"] [hint] [ⓘ]
+//   with ui.showAllTools on, also [x-ray on (tiers)] [F 1 · H 2 · N 3 · far 4] and [16.7 ms]; otherwise those three are in the
+//   details popover (the ⓘ button), where the technical lines stay one click away.
 //
 // The bar keeps the id `xray-overlay` (smoke scripts hide it by that id) and the message text keeps the id `xray-message`.
 // The full details (Algorithm 1 and 2 timings, rays, the bucket, occlusion and alpha of the element) are in the bar's
 // tooltip and in a small popover that the details button or the model segment opens. The popover also lists the
 // credits of the built-in and embedded models ("About models").
+
+import { onShowAllToolsChange, showAllTools, syncShowAllClass } from './studioMode';
 
 export const STATUS_H = 22;
 
@@ -106,6 +110,18 @@ export function statusText(s: StatusInput): StatusText {
   };
 }
 
+/**
+ * What the bar shows and what waits in the details popover. The short main path keeps the model, the selection and the message in
+ * the bar; the x-ray tier text, the bucket counts and the frame time move to the popover ("Right now"). With `ui.showAllTools`
+ * they are in the bar as before, and in the popover as well. When x-ray is off the bar shows nothing for it.
+ */
+export function statusSplit(t: StatusText, showAll: boolean, xrayOn: boolean): { bar: { xray: string; buckets: string; frame: string }; popover: string } {
+  return {
+    bar: showAll ? { xray: t.xray, buckets: t.buckets, frame: t.frame } : { xray: '', buckets: '', frame: '' },
+    popover: `${xrayOn ? t.xray : 'x-ray off'} · ${t.buckets} · ${t.frame}`,
+  };
+}
+
 const CSS = `
 #xray-overlay{position:absolute;left:0;right:0;bottom:0;height:${STATUS_H}px;z-index:12;box-sizing:border-box;display:flex;align-items:stretch;
   background:var(--sb-bg,#141820);color:var(--sb-fg,#dfe6ee);border-top:1px solid var(--sb-line,#262d3a);
@@ -116,6 +132,9 @@ const CSS = `
 #xray-overlay .xs-seg:first-child{border-left:0}
 #xray-overlay .xs-model{cursor:pointer;color:var(--sb-fg,#dfe6ee);flex-shrink:1;min-width:6em}
 #xray-overlay.xs-msg-on .xs-buckets{display:none}
+#xray-overlay .xs-seg[hidden]{display:none}
+#xray-overlay .xs-hint{flex:0 1 auto;min-width:0;max-width:46%;color:#9db4cc;font-style:italic;overflow:hidden;text-overflow:ellipsis}
+#xray-overlay .xs-hint[hidden]{display:none}
 #xray-overlay .xs-model:hover,#xray-overlay .xs-more:hover{background:var(--sb-hover,#1c2230)}
 #xray-overlay .xs-xray{color:var(--sb-dim,#8d99a8);flex-shrink:0}
 #xray-overlay .xs-xray.on{color:#7cc4ff}
@@ -133,6 +152,7 @@ const CSS = `
   font:11px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;user-select:text;white-space:normal}
 #xray-status-pop[hidden]{display:none}
 #xray-status-pop pre{margin:0 0 6px;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+#xray-status-pop .xs-live{margin:0 0 4px;font-variant-numeric:tabular-nums}
 #xray-status-pop .xs-h{color:var(--sb-dim,#8d99a8);text-transform:uppercase;font-size:10px;letter-spacing:.06em;font-weight:600;margin:4px 0 2px}
 #xray-status-pop ul{margin:0;padding-left:16px}
 #xray-status-pop li.cur{color:#fff}
@@ -147,6 +167,8 @@ body.xt-on #xray-status-pop{max-width:min(560px,calc(100% - 44px))}
   body.xt-on #xray-status-pop{max-width:calc(100% - var(--sb-rail,28px) - var(--dk-rail,28px) - 44px)}
   #xray-overlay .xs-buckets{display:none}
   #xray-overlay.xs-msg-on .xs-elem,#xray-overlay.xs-msg-on .xs-frame{display:none}
+  #xray-overlay.xs-hint-on .xs-elem{display:none}
+  #xray-overlay .xs-hint{flex:1 1 auto;max-width:none}
   #xray-overlay .xs-msgwrap{flex:1 1 auto;max-width:none}
 }
 `;
@@ -167,9 +189,12 @@ export class StatusBar {
   private readonly msgWrap = el('span', 'xs-seg xs-msgwrap');
   private readonly msg = el('span', '');
   private readonly elem = el('span', 'xs-seg xs-elem');
+  private readonly hint = el('span', 'xs-seg xs-hint');
   private readonly frame = el('span', 'xs-seg xs-frame');
   private readonly more = el('button', 'xs-more', 'ⓘ');
   private details = '';
+  private live = '';
+  private lastInput: StatusInput | null = null;
   private modelName = '';
 
   constructor(host: HTMLElement) {
@@ -206,7 +231,11 @@ export class StatusBar {
         this.toggle();
       }
     });
-    root.append(this.model, this.xray, this.buckets, this.msgWrap, this.elem, this.frame, this.more);
+    this.hint.hidden = true;
+    this.hint.setAttribute('role', 'note');
+    this.hint.id = 'xray-hint';
+    root.append(this.model, this.xray, this.buckets, this.msgWrap, this.elem, this.hint, this.frame, this.more);
+    syncShowAllClass();
     // Help tooltips (src/plugins/help.ts reads data-help-key; the texts are in src/ui/helpText.ts).
     root.setAttribute('data-help-key', 'Status bar');
     this.model.setAttribute('data-help-key', 'Status bar/Model name');
@@ -246,24 +275,46 @@ export class StatusBar {
     this.root.classList.toggle('xs-msg-on', !!text);
   }
 
+  /** A quiet one-line hint next to the selection (not red, no button); null clears it. */
+  setHint(text: string | null): void {
+    this.hint.textContent = text ?? '';
+    this.hint.title = text ?? '';
+    this.hint.hidden = !text;
+    this.root.classList.toggle('xs-hint-on', !!text);
+  }
+
+  get hintText(): string {
+    return this.hint.hidden ? '' : (this.hint.textContent ?? '');
+  }
+
   get message(): string {
     return this.msg.style.display === 'none' ? '' : (this.msg.textContent ?? '');
   }
 
   update(s: StatusInput): void {
+    this.lastInput = s;
     const t = statusText(s);
+    const sp = statusSplit(t, showAllTools(), s.xray);
     if (s.model !== this.modelName) {
       this.modelName = s.model;
       this.model.title = `${s.model}: ${modelCredit(s.model)}\nClick for details and the credits of all models.`;
     }
     this.set(this.model, t.model);
-    this.set(this.xray, t.xray);
+    this.set(this.xray, sp.bar.xray);
+    this.xray.hidden = !sp.bar.xray;
     this.xray.classList.toggle('on', s.xray);
-    this.set(this.buckets, t.buckets);
+    this.set(this.buckets, sp.bar.buckets);
+    this.buckets.hidden = !sp.bar.buckets;
     this.buckets.title = 'Buckets: focus, host, near, far';
     this.set(this.elem, t.element);
     this.elem.title = t.element;
-    this.set(this.frame, t.frame);
+    this.set(this.frame, sp.bar.frame);
+    this.frame.hidden = !sp.bar.frame;
+    const live = sp.popover;
+    if (live !== this.live) {
+      this.live = live;
+      if (this.open) this.renderPop();
+    }
     if (t.details !== this.details) {
       this.details = t.details;
       this.root.title = t.details;
@@ -278,6 +329,8 @@ export class StatusBar {
   private renderPop(): void {
     const p = this.pop;
     p.textContent = '';
+    p.append(el('div', 'xs-h', 'Right now'), el('div', 'xs-live', this.live));
+    p.lastElementChild?.setAttribute('data-role', 'status-live');
     p.append(el('div', 'xs-h', 'Details'), el('pre', '', this.details));
     p.append(el('div', 'xs-h', 'About models'));
     const ul = el('ul', '');

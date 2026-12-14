@@ -17,22 +17,27 @@ From top to bottom and left to right:
 - **Top bar.** A thin strip along the top of the canvas. On the left, six buttons: **Solid**, **Ghost**, **Radiograph**,
   **Glow**, **Cutaway**, **See-through** (the modes, see 4.4), then the **Add to selection** toggle (see 3.3). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
 - **Left sidebar.** Four tabs: **Model** (the tree of elements), **Sets**, **Views** and **Issues**. `[` folds it.
-- **Tool strip.** A column of icons at the left edge of the canvas, with one button per tool: Open model, X-ray, View
-  modes, Measure, Clearance, Penetrations, Cleanup, **Plan & split** (the plan of the issue pins, alone or beside the 3D view; `O`) and others. A tool with settings opens a *drawer* beside the strip.
-  Only one drawer is open at a time. `Esc` closes it. `T` shows or hides the strip.
+- **Tool strip.** A column of icons at the left edge of the canvas. It shows six tools: Open model, Section, Measure,
+  **Plan & split** (the plan of the issue pins, alone or beside the 3D view; `O`), Penetrations and Photo, and a last button, **More tools** (`⋯`).
+  **More tools** opens a list with each tool's icon, name and key, in four groups: **Look** (Presets, X-ray, View modes, Imaging),
+  **Check** (Clearance, Cleanup, Classify), **Data** (Scan, Large model, Concrete) and **Other** (WebXR). A tool with settings opens a
+  *drawer* beside the strip; a tool that is on (x-ray off, a view mode, clearance colouring, a scan) stays on the strip so you can see it.
+  Only one drawer is open at a time. `Esc` closes it. `T` shows or hides the strip. Every tool also has its key or its command
+  in the search bar, and the setting **Show all tools** (search for it; **Layout** folder of the Parameters tab) shows all 17 tools on the strip again.
 - **Canvas.** The model.
 - **View cube** (the *gizmo*), bottom right. A cube you click to look from a side, with the pointer-mode toggle, the undo
-  and redo buttons and the section strip under it. `V` shows or hides it.
-- **Right sidebar.** Tabs: **Properties**, **Classification**, **Parameters**, **Script** and **4D**. **Properties** also shows the details of the selected issue (a line over it, **Issue #12** or **Element ...**, says which, with **Show element** / **Show issue** to swap). A **Revision** tab
+  and redo buttons under it. The section tools sit beside it as one **Section** button that opens the full strip (planes, flip, caps, box, clear); the strip opens by itself while a section exists. The roll and turn arrows appear when the pointer is on the cube. `V` shows or hides it.
+- **Right sidebar.** Two tabs, **Properties** and **4D**, and a `⋯` menu that holds **Classification**, **Parameters** and **Script** (the one you choose stays as a tab until you choose another). **Properties** also shows the details of the selected issue (a line over it, **Issue #12** or **Element ...**, says which, with **Show element** / **Show issue** to swap). A **Revision** tab
   appears only while you compare model versions (chapter 20). `]` folds it. The **Parameters** tab holds every setting
   of the viewer in folders, with a tooltip on each (hover for 350 ms).
-- **Status bar.** One line along the bottom. It shows the model name and element count, whether x-ray is on, the number of
-  focus, host, near and far elements, the element under the pointer or selected, and the frame time. Messages (loading,
-  errors) appear here as a red segment with a dismiss button. Click the model name, or the `ⓘ` button, for details and the
-  credits of the sample models.
+- **Status bar.** One line along the bottom. It shows the model name and element count, the open issues, and the element under the
+  pointer or selected. Messages (loading, errors) appear here as a red segment with a dismiss button. When you select an
+  element from the tree, the search or an issue and it is too small to see in the current view, a quiet hint says so and names the key (`F`) that frames it; the camera does not move by itself. Click the model name, or the `ⓘ` button, for the details: whether x-ray
+  is on, the number of focus, host, near and far elements, the frame time, the technical lines and the credits of the sample models.
 
 **Try it.** Open FZK-Haus (2.3). Press `T` twice, then `[` twice, then `]` twice, and watch the strip and the sidebars fold
-and come back. Hover over a tool button to read its name.
+and come back. Hover over a tool button to read its name. Click **More tools** and choose **X-ray**: x-ray goes off, and X-ray joins the strip
+until you switch it on again.
 
 **Limits.** Your fold choices for the right sidebar, the tool strip and the top bar are remembered in the browser. The view cube is not
 saved in views or share links.
@@ -79,7 +84,7 @@ model (mouse buttons 4 and 5 do the same).
 
 **The view cube.** Click a face (Top, Bottom, Front, Back, Left, Right), an edge or a corner, and the camera glides there,
 framing the selection (or the whole model). Drag the cube to orbit. The curved arrows at the top corners roll the picture
-by 90 degrees, and the arrows at the bottom corners turn the camera 90 degrees to the left or right. **Home** frames the
+by 90 degrees, and the arrows at the bottom corners turn the camera 90 degrees to the left or right (they show while the pointer is on the cube). **Home** frames the
 model. The projection button switches between perspective and an orthographic look (`Alt+5`).
 
 ### Walk mode
@@ -225,7 +230,9 @@ On a screen 700 px wide or less, the layout changes.
 - The left sidebar, the Issues sheet and the bottom sheet are never open together. Opening one folds the others.
 - The five top-bar modes become small icon buttons. Their labels stay as the accessible names.
 - The view cube starts collapsed as a small cube button. Tap it to open it. The Arrow and Hand toggle and the undo and
-  redo buttons sit beside it.
+  redo buttons sit beside it. The roll and turn arrows always show on a touch screen.
+- The tool strip is the same six tools and **More tools**; the list opens beside the strip and fits the screen. The right sheet has
+  the same two tabs and the `⋯` menu.
 - In Arrow mode, two fingers zoom and orbit but do not pan. Switch to Hand to pan.
 
 Apart from that, everything in this manual works on a phone. The views grid (chapter 13) and the revision walk (chapter 20)

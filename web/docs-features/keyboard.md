@@ -75,6 +75,7 @@ cheat sheet still work (the cheat sheet labels them "(Walk mode)").
 | Action | Keys |
 | --- | --- |
 | Show or hide the view cube and section strip | `v` |
+| Open a tool that is not on the tool strip (the More tools list) | its own key (`x` x-ray, `b` behind-only, `m` imaging), or its action `tool.<id>` in the command palette (`Ctrl+Shift+k`) or the search bar; the setting `ui.showAllTools` puts every tool on the strip ([toolbar.md](toolbar.md)) |
 | Clear selection (leaves Add mode and Walk mode, and closes overlays, first) | `Escape` |
 | Add to selection, sticky mode (action `select.addMode`): a click or tap toggles, an empty click keeps, a box adds | `Shift+a` |
 | Select all visible | `Ctrl+a` |

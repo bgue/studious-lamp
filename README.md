@@ -140,14 +140,14 @@ browser uses. Options (`--params`, `--preset`, `--select`, `--tools`, `--open-to
 
 ## The action panel and its tools
 
-A vertical icon strip at the left edge of the canvas (key `t` shows or hides it) with a drawer per tool. Only one drawer is open
+A vertical icon strip at the left edge of the canvas (key `t` shows or hides it) with a drawer per tool. It opens with six tools and a **More tools** list for the rest; the setting `ui.showAllTools` ("Show all tools") shows all 17. Only one drawer is open
 at a time; Escape closes it. The Classify tool has no drawer: its button opens the Classification tab of the right sidebar ([right-sidebar.md](web/docs-features/right-sidebar.md)). Every tool also has a folder in the Parameters tab of the right sidebar, palette commands (Ctrl+Shift+K), search bar entries (`/`) and a
 `window.__xray*` scripting object. [toolbar.md](web/docs-features/toolbar.md) describes the strip and the shared overlay.
 
 **Status bar.** A one-line, 22 px bar along the bottom of the canvas, between the strip and the right sidebar (it follows both
-when they collapse, and the phone layout): model name and element count, x-ray on or off (and tiers), the bucket counts
-focus, host, near and far, the hovered or selected element (`#id class "name"`) and the frame time. Its tooltip and the `ⓘ`
-button (or a click on the model name) show the full details (Algorithm 1 and 2 timings, rays, the bucket, occlusion and alpha
+when they collapse, and the phone layout): model name and element count, the open issues and the hovered or selected element (`#id class "name"`); x-ray, the bucket counts
+focus, host, near and far, and the frame time are in the details. Its tooltip and the `ⓘ`
+button (or a click on the model name) show them with the full details (Algorithm 1 and 2 timings, rays, the bucket, occlusion and alpha
 of the element) and the credits of the built-in models ("About models"; a single-file bundle lists its embedded models and
 says that it needs no server). Messages (loading, errors, imports) appear as a red segment with a dismiss button instead of a
 banner over the canvas. The bar keeps the id `xray-overlay` (the message text `xray-message`); `src/ui/statusBar.ts`.

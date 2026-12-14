@@ -32,6 +32,9 @@ async function waitForServer() {
 }
 
 let failed = false;
+// The section strip is one button until a section exists or it is opened (the short main path).
+const openSectionStrip = async (pg) => { const b = pg.locator('#xray-gizmo .xg-secidle'); if (await b.isVisible()) await b.click(); };
+
 function check(name, ok, detail = '') {
   if (!ok) failed = true;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
@@ -114,6 +117,7 @@ try {
     if (name === 'top') check('top view: back (-Z) at the top of the screen', near(v.screenUp, [0, 0, -1], 0.01), JSON.stringify(v.screenUp));
     await cubeShot(page, `cube-${name}`);
   }
+  await page.hover('#xray-gizmo .xg-nav'); // the arrows show while the pointer is on the cube
   await page.locator('.xg-tr').click();
   await settle(page, 300);
   let v = await view(page);
@@ -123,14 +127,17 @@ try {
   // Back to front (through the edge view, from where the front is visible), then roll.
   await page.mouse.click(...Object.values(await cellAt(page, '1,0,-1')).slice(0, 2));
   await settle(page, 300);
+  await page.hover('#xray-gizmo .xg-nav'); // the arrows show while the pointer is on the cube
   await page.locator('.xg-tl').click();
   await settle(page, 300);
+  await page.hover('#xray-gizmo .xg-nav'); // the arrows show while the pointer is on the cube
   await page.locator('.xg-tl').click();
   await settle(page, 300);
   v = await view(page);
   check('two left turns from the back right edge reach the front left edge', near(v.d, [-0.7071, 0, 0.7071], 0.01), JSON.stringify(v.d));
   await page.mouse.click(...Object.values(await cellAt(page, '0,0,1')).slice(0, 2));
   await settle(page, 300);
+  await page.hover('#xray-gizmo .xg-nav'); // the arrows show while the pointer is on the cube
   await page.locator('.xg-rcw').click();
   await settle(page, 300);
   v = await view(page);
@@ -166,6 +173,7 @@ try {
     r.controls.update();
   });
   await settle(page, 300);
+  await openSectionStrip(page);
   await page.locator('#xray-gizmo .xg-ax-y').click();
   await settle(page, 400);
   const pl = await page.evaluate(() => ({ cfg: JSON.parse(JSON.stringify(window.__xraySection.config.plane)), n: window.__xray.app.renderer.getClipPlanes()?.length ?? 0, pressed: document.querySelector('#xray-gizmo .xg-ax-y').getAttribute('aria-pressed'), centre: (() => { const e = window.__xray.app.loaded.model.elements[22].bounds; return [(e[0] + e[3]) / 2, (e[1] + e[4]) / 2, (e[2] + e[5]) / 2]; })(), sc: window.__xraySection.centre() }));
@@ -233,6 +241,7 @@ try {
   await settle(page, 400);
   v = await view(page);
   check('synth5k: front face click', near(v.d, [0, 0, 1], 0.01), JSON.stringify(v.d));
+  await openSectionStrip(page);
   await page.locator('#xray-gizmo .xg-ax-x').click();
   await settle(page, 600);
   await page.screenshot({ path: resolve(here, 'gizmo-synth5k.png'), clip: { x: 300, y: 0, width: 800, height: 800 }, timeout: 180000 });

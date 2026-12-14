@@ -59,6 +59,7 @@ The active mode is the one whose preset the presets engine reports as active (`w
 
 - The bar registers its rect with the shared overlay (`ov.reserve('topbar', ...)`), and the overlay counts `#xray-topbar` as a top inset, so measure labels, penetration markers, BCF pins, callouts and legends stay below it.
 - The tool strip and its drawer start below the bar (CSS variable `--tb-h`, set on `body` together with the class `tb-on`; `0px` when hidden). The status bar, the gizmo and the right sidebar are unchanged. On a phone (max-width 700 px) the model tree is an overlay and the right sidebar a bottom sheet; their rails start below the bar too.
+- The modes in the bar are the same looks as the X-ray and Imaging tools of the tool strip, so those two tools sit in the More tools list ([toolbar.md](toolbar.md)); the setting `ui.showAllTools` puts them back on the strip.
 - Between the modes and the search host sit two buttons, `Add` (Add to selection) and `Export` (`Shift+E`, the Export menu, see [exports.md](exports.md)). When the bar is 1000 px wide or less (a container query, so it follows the sidebars, not the window) both keep their place and lose their words: 30 px icons with the label as the accessible name, so the search keeps its width.
 - Phone (390 x 844): the six modes become 30 px icon-only buttons (the bar fits at 390 and 360 px); the label stays as the accessible name (`aria-label="Radiograph (Shift+2)"`); the search host shrinks (minimum 60 px) but stays.
 

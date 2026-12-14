@@ -55,6 +55,7 @@ const EXPECT = {
   'smoke-imaging': 430,
   'smoke-classify-local': 330,
   'smoke-gizmo': 190,
+  'smoke-simple-studio': 40,
 };
 
 /** The fast tier, in this order. */

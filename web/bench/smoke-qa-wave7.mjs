@@ -32,6 +32,7 @@ let failed = 0;
 const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 async function openApp(browser, base, q, vp = { width: 1600, height: 900 }, extra = {}) {
   const ctx = await browser.newContext({ viewport: vp, ...extra });
+  await ctx.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } }); // the smoke drives the whole rail: the short main path hides most tools
   const page = await ctx.newPage();
   page.setDefaultTimeout(180000);
   const errors = [];

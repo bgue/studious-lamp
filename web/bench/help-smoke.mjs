@@ -245,7 +245,7 @@ try {
   check('Peelback radius popover lies inside the viewport', ps.rect && ps.rect.left >= 0 && ps.rect.right <= 1600 && ps.rect.top >= 0 && ps.rect.bottom <= 900);
   await page.mouse.move(1000, 400);
   await page.waitForTimeout(100);
-  const sb = page.locator('.xt-btn-tool[data-tool="viewModes"]');
+  const sb = page.locator('.xt-btn-tool[data-tool="measure"]');
   await sb.waitFor({ timeout: 5000 });
   const sbb = await sb.boundingBox();
   await page.mouse.move(sbb.x + sbb.width / 2, sbb.y + sbb.height / 2);
@@ -254,7 +254,7 @@ try {
   await page.screenshot({ path: outToolbar });
   console.log('screenshot:', outToolbar);
   console.log('strip button popover:', JSON.stringify(ts.text));
-  check('strip button popover has 4 labelled lines, titled with the tool', ts.show && JSON.stringify(ts.labels) === JSON.stringify(LABELS) && /View modes/.test(ts.text.split('\n')[0] ?? ''), ts.labels.join(', '));
+  check('strip button popover has 4 labelled lines, titled with the tool', ts.show && JSON.stringify(ts.labels) === JSON.stringify(LABELS) && /Measure/.test(ts.text.split('\n')[0] ?? ''), ts.labels.join(', '));
   check('strip button popover lies inside the viewport', ts.rect && ts.rect.left >= 0 && ts.rect.right <= 1600 && ts.rect.top >= 0 && ts.rect.bottom <= 900);
   check('the CSS tip of the strip button is hidden while help is on', await page.evaluate(() => getComputedStyle(document.querySelector('.xt-btn-tool'), '::after').display === 'none'));
   await page.mouse.move(1000, 400);

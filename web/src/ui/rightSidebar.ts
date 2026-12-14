@@ -24,6 +24,7 @@
 import { el } from './dom';
 import { registerAction } from '../input/actions';
 import { migrateTabId } from './propsPanel';
+import { onShowAllToolsChange, showAllTools, syncShowAllClass } from './studioMode';
 import type { Store } from '../settings/stored';
 import { readStoredFields, writeStoredFields } from '../settings/stored';
 
@@ -33,6 +34,32 @@ export const DOCK_TRANSITION_MS = 220;
 export const DEFAULT_TAB = 'properties';
 export const DEFAULT_WIDTH = 300;
 export const PHONE_QUERY = '(max-width: 700px)';
+/** The tabs that always show while `ui.showAllTools` is off; the others sit behind the ⋯ tab menu. */
+export const PRIMARY_TABS: readonly string[] = ['properties', '4d'];
+
+/**
+ * Which tab buttons show and which are in the ⋯ menu. With `showAll` every tab shows. Otherwise the primary tabs show, plus the
+ * tab that is on screen (an overflow tab someone chose stays until the sidebar is closed or another tab is chosen).
+ */
+export function tabLayout(ids: readonly string[], active: string, collapsed: boolean, showAll: boolean, primary: readonly string[] = PRIMARY_TABS): { visible: string[]; overflow: string[] } {
+  if (showAll) return { visible: [...ids], overflow: [] };
+  const visible = ids.filter((id) => primary.includes(id) || (!collapsed && id === active));
+  return { visible, overflow: ids.filter((id) => !visible.includes(id)) };
+}
+
+const MORE_CSS = `
+.dk-top{position:relative}
+.dk-more{flex:0 0 auto;width:24px;height:22px;padding:0;line-height:18px;text-align:center;background:transparent;border:1px solid transparent;border-radius:3px;cursor:pointer;color:var(--sb-dim);font-size:16px}
+.dk-more[hidden]{display:none}
+.dk-more:hover,.dk-more[aria-expanded="true"]{background:var(--sb-hover);color:var(--sb-fg);border-color:var(--sb-line)}
+.dk-more.has-badge::after{content:'';display:inline-block;width:5px;height:5px;margin-left:1px;border-radius:50%;background:var(--sb-accent);vertical-align:top}
+.dk-tab[hidden]{display:none}
+.dk-menu{position:absolute;top:100%;right:4px;z-index:30;min-width:170px;padding:4px 0;background:var(--sb-bg);border:1px solid var(--sb-line);border-radius:0 0 6px 6px;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+.dk-menu[hidden]{display:none}
+.dk-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:28px;padding:0 12px;background:transparent;border:0;text-align:left;cursor:pointer;color:var(--sb-fg)}
+.dk-menu-item:hover,.dk-menu-item:focus-visible{background:var(--sb-hover);outline:none}
+body.dk-collapsed .dk-more,body.dk-collapsed .dk-menu{display:none}
+`;
 
 export interface DockState {
   collapsed: boolean;
@@ -117,7 +144,12 @@ export class RightSidebar {
   readonly tabsEl: HTMLElement;
   readonly body: HTMLElement;
   readonly railLabel: HTMLElement;
+  /** The ⋯ button at the end of the tabs, and the menu it opens. */
+  readonly moreBtn: HTMLButtonElement;
+  readonly menu: HTMLElement;
   state: DockState;
+  private menuAway: ((e: PointerEvent) => void) | null = null;
+  private menuKeys: ((e: KeyboardEvent) => void) | null = null;
 
   private readonly store: DockStorage | null;
   private readonly onResize: () => void;
@@ -140,7 +172,20 @@ export class RightSidebar {
     const top = el('div', 'dk-top');
     this.toggle = el('button', 'dk-toggle', { type: 'button', 'aria-controls': 'dk-body' });
     this.tabsEl = el('div', 'dk-tabs', { role: 'tablist', 'aria-label': 'Right sidebar' });
-    top.append(this.toggle, this.tabsEl);
+    if (!document.getElementById('xray-dock-more-style')) {
+      const st = document.createElement('style');
+      st.id = 'xray-dock-more-style';
+      st.textContent = MORE_CSS;
+      document.head.appendChild(st);
+    }
+    this.moreBtn = el('button', 'dk-more', { type: 'button', 'data-role': 'tab-menu', 'data-help-key': 'Right sidebar/More tabs', 'data-help-title': 'More tabs', 'aria-label': 'More tabs', title: 'More tabs: Classification, Parameters, Script', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, '\u22EF');
+    this.moreBtn.hidden = true;
+    this.menu = el('div', 'dk-menu', { role: 'menu', 'aria-label': 'More tabs', 'data-role': 'tab-menu-list' });
+    this.menu.hidden = true;
+    top.append(this.toggle, this.tabsEl, this.moreBtn, this.menu);
+    this.moreBtn.addEventListener('click', () => (this.menu.hidden ? this.openMenu() : this.closeMenu(true)));
+    syncShowAllClass();
+    onShowAllToolsChange(() => this.apply());
     this.railLabel = el('div', 'dk-rail-label', {}, 'Properties');
     this.body = el('div', 'dk-body', { id: 'dk-body' });
     host.append(top, this.railLabel, this.body);
@@ -165,6 +210,66 @@ export class RightSidebar {
   onChange(cb: () => void): () => void {
     this.changeListeners.add(cb);
     return () => this.changeListeners.delete(cb);
+  }
+
+  /** The tabs that sit behind the ⋯ button now (empty with `ui.showAllTools`). */
+  overflowTabs(): string[] {
+    return tabLayout(this.tabIds(), this.activeTab, this.state.collapsed, showAllTools()).overflow;
+  }
+
+  openMenu(): void {
+    const items = this.overflowTabs();
+    if (!items.length) return;
+    this.menu.textContent = '';
+    for (const id of items) {
+      const r = this.recs.get(id)!;
+      const b = el('button', 'dk-menu-item', { type: 'button', role: 'menuitem', 'data-tab-menu': id }, r.spec.label);
+      if (r.spec.title) b.title = r.spec.title;
+      if (!r.badge.hidden && r.badge.textContent) b.append(el('span', 'dk-badge', {}, r.badge.textContent));
+      b.addEventListener('click', () => {
+        this.closeMenu(false);
+        this.showTab(id);
+      });
+      this.menu.append(b);
+    }
+    this.menu.hidden = false;
+    this.moreBtn.setAttribute('aria-expanded', 'true');
+    this.menuAway = (e) => {
+      const t = e.target as Node;
+      if (!this.menu.contains(t) && !this.moreBtn.contains(t)) this.closeMenu(false);
+    };
+    this.menuKeys = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        this.closeMenu(true);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const rows = Array.from(this.menu.querySelectorAll<HTMLButtonElement>('.dk-menu-item'));
+        const i = rows.indexOf(document.activeElement as HTMLButtonElement);
+        e.preventDefault();
+        if (rows.length) rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]!.focus();
+      }
+    };
+    document.addEventListener('pointerdown', this.menuAway, true);
+    document.addEventListener('keydown', this.menuKeys, true);
+    this.menu.querySelector<HTMLButtonElement>('.dk-menu-item')?.focus();
+  }
+
+  closeMenu(focusButton: boolean): void {
+    if (this.menuAway) document.removeEventListener('pointerdown', this.menuAway, true);
+    if (this.menuKeys) document.removeEventListener('keydown', this.menuKeys, true);
+    this.menuAway = null;
+    this.menuKeys = null;
+    this.menu.hidden = true;
+    this.moreBtn.setAttribute('aria-expanded', 'false');
+    if (focusButton) this.moreBtn.focus();
+  }
+
+  /** The ⋯ button: shown while a tab is behind it, with a dot when one of those tabs has a badge. */
+  private syncMore(overflow = this.overflowTabs()): void {
+    this.moreBtn.hidden = overflow.length === 0;
+    this.moreBtn.classList.toggle('has-badge', overflow.some((id) => !this.recs.get(id)?.badge.hidden));
+    if (!this.menu.hidden && overflow.length === 0) this.closeMenu(false);
   }
 
   tabIds(): string[] {
@@ -210,6 +315,7 @@ export class RightSidebar {
         setBadge: (t) => {
           badge.textContent = t;
           badge.hidden = t === '';
+          this.syncMore();
         },
       },
     };
@@ -283,7 +389,10 @@ export class RightSidebar {
     const rec = this.recs.get(active);
     this.railLabel.textContent = rec?.spec.label ?? 'Properties';
     this.host.style.setProperty('--dk-w', `${rec?.spec.width ?? DEFAULT_WIDTH}px`);
+    const lay = tabLayout(this.tabIds(), active, c, showAllTools());
+    this.syncMore(lay.overflow);
     for (const r of this.recs.values()) {
+      r.button.hidden = !lay.visible.includes(r.spec.id);
       const on = r.spec.id === active;
       r.button.classList.toggle('active', on);
       r.button.setAttribute('aria-selected', String(on));

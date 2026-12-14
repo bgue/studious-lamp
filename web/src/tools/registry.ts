@@ -39,6 +39,11 @@ export interface XrayTool {
   /** Optional on/off behaviour for mode-like tools (the toolbar shows the active state). */
   toggle?(app: ViewerApp, on: boolean): void;
   isActive?(app: ViewerApp): boolean;
+  /**
+   * Optional: the tool has state worth showing even when it is not in the short main list of the strip (x-ray switched off,
+   * a scan loaded). Replaces `isActive` for that one question; without it `isActive` decides. See src/tools/toolbarModel.ts.
+   */
+  railState?(app: ViewerApp): boolean;
 }
 
 const TOOLS = new Map<string, XrayTool>();

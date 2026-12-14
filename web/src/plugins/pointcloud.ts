@@ -80,6 +80,7 @@ export const pointcloudPlugin: AppPlugin = {
       order: 90,
       drawerWidth: 340,
       panel: (container, a) => buildDrawer(container, c, a),
+      railState: () => !!c.loaded,
     });
 
     const gui = app.panel;

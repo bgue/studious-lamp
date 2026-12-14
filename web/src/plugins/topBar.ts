@@ -21,6 +21,7 @@ import { registerParamSection } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
 import { ADD_KEY, MODES, TOPBAR_H, TopBarView, barVisible, clickPlan, modeForPreset } from '../ui/topBar';
 import type { ModeId } from '../ui/topBar';
+import { onShowAllToolsChange, setShowAllTools, showAllTools } from '../ui/studioMode';
 
 export interface TopBarApi {
   modes(): Array<{ id: ModeId; label: string; presetId: string; key: string }>;
@@ -214,6 +215,15 @@ export const topBarPlugin: AppPlugin = {
       f.close();
       f.add(state, 'visible').name('Show top bar').onChange((v: boolean) => setVisible(v));
       gui = f.controllers[0] ?? null;
+      // The setting ui.showAllTools: a row in the panel, so the search bar finds it as "Show all tools".
+      const lay = panel.addFolder('Layout');
+      lay.close();
+      const toggle = { showAll: showAllTools() };
+      const ctl = lay.add(toggle, 'showAll').name('Show all tools').onChange((v: boolean) => setShowAllTools(v));
+      onShowAllToolsChange(() => {
+        toggle.showAll = showAllTools();
+        ctl.updateDisplay();
+      });
     }
     // The factory look is the Ghost mode (preset "coordination"): when nothing was changed after the first model, mark
     // it, so the bar shows the baseline. A boot preset, a #p= link or a boot params document changes the hash or the

@@ -1,10 +1,29 @@
 # Action panel (toolbar)
 
-A vertical icon strip at the left edge of the canvas (44 px, inside the stage, so it moves with the left sidebar; it starts below the 32 px top bar, see [topbar.md](topbar.md), and from the top when the bar is hidden) with one button per tool, and a drawer beside it for tools that have a panel. Key `t` shows or hides the strip (remembered in localStorage `xray.toolbar`).
+A vertical icon strip at the left edge of the canvas (44 px, inside the stage, so it moves with the left sidebar; it starts below the 32 px top bar, see [topbar.md](topbar.md), and from the top when the bar is hidden) with one button per tool, and a drawer beside it for tools that have a panel. Key `t` shows or hides the strip (the setting `ui.toolbar.hidden`).
+
+## The short main path and More tools
+
+The studio opens with a short strip. The setting `ui.showAllTools` (user scope, default off; the search bar row **Show all tools**, in the **Layout** folder of the Parameters tab) gives back the whole strip of earlier versions, 17 tools, and the other parts of the old layout ([right-sidebar.md](right-sidebar.md), [gizmo.md](gizmo.md), the status bar below). Nothing is removed: every tool keeps its key, its `tool.<id>` action, its search row and its place in the More list. Design note: `docs/design/studio-simplify.md`.
+
+- **On the strip:** Open model, Section, Measure, Plan & split, Penetrations and Photo, then the **More tools** button (`⋯`).
+- **More tools** opens a flyout beside the strip. Each row shows the tool's icon, its name and its key. Rows are in groups: **Look** (Presets, X-ray `X`, View modes `B`, Imaging `M`), **Check** (Clearance, Cleanup, Classify), **Data** (Scan, Large model, Concrete with its experimental dot) and **Other** (WebXR). Arrow keys move between rows, `Enter` opens one, `Esc` closes the list. A tool opened from More behaves as it always did: its drawer opens (Classify opens its right-sidebar tab, X-ray toggles).
+- **A tool that is on stays visible.** A More tool joins the strip while its drawer is open, while it is active (a view mode or imaging style on, clearance colouring on, WebXR running, the Classification tab shown) or while it has state worth seeing (x-ray **off**, which is not the normal state; a scan loaded). It goes back into the list when that ends. The rules are the pure functions `splitRail`, `litTools` and `RAIL_MAIN`, `MORE_GROUPS` in `src/tools/toolbarModel.ts`; a tool sets `railState(app)` to say what counts as state for it (x-ray, scan), otherwise `isActive` decides.
+- A packaged viewer that names its tools with `boot.tools` gets exactly that list on the strip, as before (no More button).
+- **Names on hover.** Hover or focus a strip button and its label and description show at once.
+- `window.__xrayToolbar.rail()` lists the ids on the strip now; `tools()` lists every tool the page offers.
+
+## Selection you cannot see
+
+When an element is selected from the tree, the search or an issue and its box fills less than about 1 % of the view, the status bar shows a quiet hint beside the selection: "Selected element is small in this view. Press F to frame it." (`F` is `view.frame`, the key is read from the keymap). The camera never moves by itself. The hint goes when the selection changes, when the frame key is pressed, when the box grows past 1 % (you zoomed or framed) or after 15 seconds. A selection made by clicking in the view gets no hint. `src/plugins/selectionHint.ts`, the maths in `src/ui/selectionCoverage.ts`; the hint is `app.status.setHint(text)`.
+
+## Status bar
+
+The bar shows the model and element count, the open issues, the selection and the message. The x-ray text, the bucket counts (`F · H · N · far`) and the frame time moved into the `ⓘ` details popover, as the first lines ("Right now"), above the technical lines of Algorithm 1 and 2. When x-ray is off the bar shows nothing for it (the strip shows X-ray instead). With `ui.showAllTools` on the three segments are in the bar as before. `statusSplit` in `src/ui/statusBar.ts` is the rule.
 
 ## Buttons and drawers
 
-- Tools are sorted by their `order` (then id): Open model (10), X-ray (30), View modes (40), Measure (70), Clearance (80), Penetrations (90), Cleanup (110); other plugins add theirs (BCF, ...). Hover or focus a button for its label and description.
+- Tools are sorted by their `order` (then id): Presets (5), Open model (10), X-ray (30), View modes (40), Imaging (45), Section (46), Measure (70), Clearance (80), Plan & split (85), Penetrations (90), Scan (90), Large model (95), WebXR (95), Photo (96), Cleanup (110), Classify (115), Concrete (116); other plugins add theirs. The strip shows the main ones (above) and the promoted ones in this order.
 - A button is highlighted when its tool is active (`isActive`): x-ray on, a view mode on, measure open, clearance colouring on.
 - A tool with a panel opens a 320 px drawer over the canvas (the penetration schedule asks for 460 px); drag the right edge to resize. Only one drawer is open at a time; click the button again, the close button or press Escape to close it. A tool without a panel (Open model, X-ray) acts on click.
 - Escape is handled in the capture phase on the document only while a drawer is open, and not at all while the command palette or the cheat sheet is open. A tool with a pending state (measure with a first point) gets Escape first.
@@ -26,8 +45,8 @@ The Cleanup drawer reads and writes the live rules (`window.__xrayCleanup.rules`
 
 ## Commands and scripting
 
-- `toolbar.toggle` (key `t`): show or hide the strip. `tool.<id>` (no default key): open that tool; they appear in the command palette (Ctrl+Shift+K) and the search bar for the visible tools.
-- `window.__xrayToolbar = { open(id), close(), toggle(), tools() }`. `open` returns false for an unknown or hidden id; `tools()` lists the visible ids in order.
+- `toolbar.toggle` (key `t`): show or hide the strip. `tool.<id>` (no default key): open that tool; they appear in the command palette (Ctrl+Shift+K) and the search bar for every tool, on the strip or not.
+- `window.__xrayToolbar = { open(id), close(), toggle(), tools(), rail() }`. `open` returns false for an unknown or unavailable id; `tools()` lists the ids the page offers in order (also the ones in the More list), `rail()` the ones on the strip.
 - Packaged viewers (`tools/xray-pack`): `window.__xrayBoot.tools` is an ordered list of tool ids to show (anything else is hidden and gets no `tool.<id>` action); `openTool` opens one at start.
 - Plugins add tools with `registerTool` (src/tools/registry.ts). `drawerWidth` is an optional field. A tool whose panel lives elsewhere sets `host: { open, close, isOpen }` instead of `panel` (the strip button, `tool.<id>`, `open(id)` and `openTool` call it, and the button shows `open` while `isOpen` is true); classify does this.
 
@@ -49,3 +68,7 @@ Debris demo and Procedural. Models that you opened from files follow the samples
 - The single file (`dist-single/xray-viewer.html`) carries building, fzk-haus, plumbing, debris-demo, linear-bridge and process-plant (as its IFC, read by the
   built-in IFC reader). Synthetic 5k is not in it: its entry says "needs the served app or the zip", and choosing it leaves the current model in place.
 - Tests: `tests/samples.test.ts` (labels, the names of the `?model=` values, availability, the menu, the embedded IFC).
+
+## Tests
+
+`tests/studio-simplify.test.ts` covers the rules (which tools show, promotion, the right-sidebar tab overflow, the status text split, the small-selection hint). `bench/smoke-simple-studio.mjs` counts the visible controls at the start (62 before, 40 now), opens every tool from More, checks `ui.showAllTools`, the section strip, the arrows, the details popover, the hint and the phone layout. Other smokes that drive the whole strip set `ui.showAllTools` at the start (`localStorage` key `xray.s.ui.showAllTools`).

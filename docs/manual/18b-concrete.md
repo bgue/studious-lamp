@@ -30,7 +30,7 @@ have no list: confirm them or skip them.
 
 Use **FZK-Haus**.
 
-1. Concrete is an experimental tool, off by default. Click the **Concrete** button in the tool strip (it has an amber dot), tick **Work out concrete sets**
+1. Concrete is an experimental tool, off by default. Choose **Concrete** in **More tools** on the tool strip (it has an amber dot), tick **Work out concrete sets**
    and press **Run: all**. Concrete runs after the facets and looks at the whole model at once, because marks and pour groups need every concrete element.
 2. Select the ground slab, named **Bodenplatte**. In the Concrete panel read its concrete sets: role `SLAB_ON_GRADE`, mark `SG0-01`.
 3. Type `count where ConcreteElement = 'SLAB_ON_GRADE'` in the search bar.

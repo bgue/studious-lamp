@@ -65,6 +65,7 @@ try {
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
 
   // The emulated device is installed before any page script runs, as a real headset's navigator.xr would be.
+  await page.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } }); // WebXR is in the More list otherwise
   await page.addInitScript({ content: iwerSrc });
   await page.addInitScript({
     content: `(() => {

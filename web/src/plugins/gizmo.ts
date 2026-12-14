@@ -24,6 +24,7 @@ import { registerParamSection } from '../ui/params';
 import { getPointerMode, onPointerModeChange, setPointerMode } from './pointerMode';
 import { isWalking, onWalkChange, toggleWalking } from '../input/navigation';
 import { onUndoChange, redoNow, undoNow, undoState } from './undo';
+import { onShowAllToolsChange, showAllTools, syncShowAllClass } from '../ui/studioMode';
 
 export interface GizmoState {
   visible: boolean;
@@ -62,6 +63,10 @@ let lastSig = '';
 let lastButtons = 0;
 let lastFit = 0;
 let refreshButtons: (() => void) | null = null;
+/** The section strip is folded to one button until a section exists or someone opens it (not kept between visits). */
+let secOpen = false;
+let secHas = false;
+let applySection: (() => void) | null = null;
 let guiShow: { updateDisplay(): unknown } | null = null;
 
 function isPhone(): boolean {
@@ -227,6 +232,17 @@ const CSS = `
 #xray-gizmo .xg-rccw{left:0;top:0}#xray-gizmo .xg-rcw{right:0;top:0}
 #xray-gizmo .xg-tl{left:0;top:98px}#xray-gizmo .xg-tr{right:0;top:98px}
 #xray-gizmo .xg-home{left:26px;bottom:0}#xray-gizmo .xg-proj{left:54px;bottom:0}#xray-gizmo .xg-min{left:82px;bottom:0}
+/* The short main path (ui.showAllTools off): the section strip is one button until a section exists or it is opened, and the four
+   roll and turn arrows show while the pointer or the keyboard is on the cube (always on a touch screen). */
+#xray-gizmo .xg-secidle{display:none;align-self:flex-end;width:65px;height:28px;gap:5px;padding:0 6px;background:rgba(20,24,32,.82);border-radius:6px;font-size:11px}
+#xray-gizmo .xg-secidle svg{flex:0 0 auto}
+#xray-gizmo.sec-idle .xg-sec{display:none}
+#xray-gizmo.sec-idle .xg-secidle{display:flex}
+#xray-gizmo .xg-nav .xg-arrow{visibility:hidden;opacity:0;transition:opacity .12s,visibility 0s .12s}
+#xray-gizmo .xg-nav:hover .xg-arrow,#xray-gizmo .xg-nav:focus-within .xg-arrow{visibility:visible;opacity:1;transition:opacity .12s}
+@media (hover:none){#xray-gizmo .xg-nav .xg-arrow{visibility:visible;opacity:1}}
+body.show-all-tools #xray-gizmo .xg-nav .xg-arrow{visibility:visible;opacity:1}
+body.show-all-tools #xray-gizmo .xg-sechide{display:none}
 #xray-gizmo .xg-main{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 #xray-gizmo .xg-tools{box-sizing:border-box;width:132px;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px;
   background:rgba(20,24,32,.82);border:1px solid #2d3748;border-radius:6px}
@@ -240,12 +256,12 @@ const CSS = `
 #xray-gizmo.collapsed .xg-tools{width:auto}
 #xray-gizmo .xg-open{display:none;width:34px;height:32px;border-radius:6px;background:rgba(27,34,48,.92)}
 #xray-gizmo .xg-open svg{width:20px;height:20px}
-#xray-gizmo.collapsed .xg-sec,#xray-gizmo.collapsed .xg-nav{display:none}
+#xray-gizmo.collapsed .xg-sec,#xray-gizmo.collapsed .xg-secidle,#xray-gizmo.collapsed .xg-nav{display:none}
 #xray-gizmo.collapsed .xg-open{display:flex}
 @media (max-width:700px){#xray-gizmo{right:36px}}
 /* Not enough room beside an open tool drawer (fitLayout): drop the section strip, then show only the cube button, then hide. */
-#xray-gizmo.fit-nav:not(.peek) .xg-sec{display:none}
-#xray-gizmo.fit-button:not(.peek) .xg-sec,#xray-gizmo.fit-button:not(.peek) .xg-nav,#xray-gizmo.fit-button:not(.peek) .xg-tools{display:none}
+#xray-gizmo.fit-nav:not(.peek) .xg-sec,#xray-gizmo.fit-nav:not(.peek) .xg-secidle{display:none}
+#xray-gizmo.fit-button:not(.peek) .xg-sec,#xray-gizmo.fit-button:not(.peek) .xg-secidle,#xray-gizmo.fit-button:not(.peek) .xg-nav,#xray-gizmo.fit-button:not(.peek) .xg-tools{display:none}
 #xray-gizmo.fit-button:not(.peek) .xg-open{display:flex}
 #xray-gizmo.fit-none:not(.peek){display:none}
 #xray-gizmo.peek{z-index:15}
@@ -265,6 +281,7 @@ const ICONS = {
   flip: I('<path d="M2 8h12"/><path d="M8 2v4M6.2 4 8 6l1.8-2M8 14v-4M6.2 12 8 10l1.8 2"/>'),
   caps: I('<path d="M3 3h10v10H3z"/><path d="M3 9l6-6M3 13 13 3M7 13l6-6"/>'),
   clear: I('<path d="M4 4l8 8M12 4l-8 8"/>'),
+  fold: I('<path d="M4 6l4 4 4-4"/>'),
   arrow: I('<path d="M3.6 2.4 12.4 6.6 8.2 8.2 6.6 12.4z"/><path d="M8.6 8.8 12 12.2"/>'),
   hand: I('<path d="M5.2 8.6V4.2a.9.9 0 0 1 1.8 0V7.4M7 7.2V2.9a.9.9 0 0 1 1.8 0V7.2M8.8 7.2V3.6a.9.9 0 0 1 1.8 0v4M10.6 7.6V5.6a.9.9 0 0 1 1.8 0v3.6c0 2.7-1.5 4.4-4 4.4-1.8 0-2.8-.8-3.7-2L2.8 8.6a.9.9 0 0 1 1.4-1.1l1 1.2"/>'),
   walk: I('<circle cx="9.2" cy="2.8" r="1.3"/><path d="M8.6 5.2 6.6 8.2l2.2 1.8.6 3.8M6.6 8.2l-2.4 1M8.6 5.2l2.4 2.4 1.9.5M8.8 10 6.6 13.8"/>'),
@@ -347,8 +364,16 @@ function build(app: ViewerApp): void {
     if (s) s.set({ caps: !s.config.caps });
   });
   const cl = btn('', ICONS.clear, 'Clear the section', 'Gizmo/Clear section', () => section()?.clear());
-  // Column order: X Flip / Y Caps / Z Box / Clear.
-  sec.append(px, fl, py, cp, pz, bx, cl);
+  // Column order: X Flip / Y Caps / Z Box / Clear, then the fold button in the free cell.
+  const fold = btn('xg-sechide', ICONS.fold, 'Fold the section tools', 'Gizmo/Fold section tools', () => {
+    secOpen = false;
+    applySection?.();
+  });
+  sec.append(px, fl, py, cp, pz, bx, cl, fold);
+  const secIdle = btn('xg-secidle', `${ICONS.box}<span>Section</span>`, 'Section', 'Gizmo/Section button', () => {
+    secOpen = true;
+    applySection?.();
+  });
 
   // Navigation cube and its buttons.
   const nav = document.createElement('div');
@@ -372,6 +397,7 @@ function build(app: ViewerApp): void {
       applyState();
     } else setCollapsed(true);
   });
+  for (const a of [rccw, rcw, tl, tr]) a.classList.add('xg-arrow');
   nav.append(rccw, rcw, tl, tr, hm, pj, mn);
   const open = btn('xg-open', ICONS.cube, 'Open the view cube and section tools', 'Gizmo/Open gizmo', () => {
     if (fit !== 'full' && fit !== 'nav') peek = true; // no room beside the drawer: open over it
@@ -400,7 +426,7 @@ function build(app: ViewerApp): void {
   const main = document.createElement('div');
   main.className = 'xg-main';
   main.append(nav, tools);
-  el.append(sec, main, open);
+  el.append(sec, secIdle, main, open);
   stage.appendChild(el);
 
   const refreshPointer = (): void => {
@@ -440,6 +466,8 @@ function build(app: ViewerApp): void {
     fl.title = 'Keep the other side of the section plane';
     cp.title = 'Paint flat hatched caps on cut solids';
     cl.title = withKeys('Remove the section box and the section plane', 'section.clear');
+    fold.title = 'Fold the section tools back to one button';
+    secIdle.title = withKeys('Section tools: planes X, Y, Z, box, flip, caps. C toggles the box', 'section.toggleBox');
     rccw.title = withKeys('Roll the view 90 degrees counter-clockwise', 'gizmo.rollCcw');
     rcw.title = withKeys('Roll the view 90 degrees clockwise', 'gizmo.rollCw');
     tl.title = withKeys('Turn 90 degrees left about the vertical', 'gizmo.turnLeft');
@@ -487,9 +515,18 @@ function build(app: ViewerApp): void {
     cl.setAttribute('aria-label', foreign ? `Clear the ${foreign} clip plane${foreign === 1 ? '' : 's'} of the BCF viewpoint` : 'Clear the section');
     if (foreign) cl.title = `${foreign} clip plane${foreign === 1 ? '' : 's'} from a BCF viewpoint in force. Click to remove them`;
     else if (cl.title.includes('BCF viewpoint')) titles();
+    secHas = !!c && (c.box.enabled || c.plane.enabled || foreign > 0 || !!app.renderer.getClipPlanes()?.length);
+    fold.disabled = secHas;
+    applySection?.();
     pressed(pj, isPseudoOrtho());
     pj.setAttribute('aria-label', isPseudoOrtho() ? 'Orthographic projection, on' : 'Orthographic projection, off');
   };
+  applySection = (): void => {
+    const idle = !showAllTools() && !secHas && !secOpen;
+    if (root) root.classList.toggle('sec-idle', idle);
+  };
+  syncShowAllClass();
+  onShowAllToolsChange(() => applySection?.());
   section()?.onChange(() => refreshButtons?.());
   refreshButtons();
 

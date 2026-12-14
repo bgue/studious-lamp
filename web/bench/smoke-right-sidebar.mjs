@@ -168,8 +168,28 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(here, 'right-sidebar.png'), timeout: 120000 });
 
-  // Parameters tab: the lil-gui panel
-  await page.locator('#dock .dk-tab', { hasText: 'Parameters' }).click();
+  // The short main path: Properties and 4D show, the other tabs sit behind the tab menu; a chosen one shows until another is chosen.
+  const vis = () => page.evaluate(() => [...document.querySelectorAll('#dock .dk-tab')].filter((b) => !b.hidden).map((b) => b.dataset.tab));
+  await page.evaluate(() => window.__xrayRightSidebar.open('properties'));
+  check('only Properties and 4D show as tabs, and the tab menu is there', JSON.stringify(await vis()) === '["properties","4d"]' && (await page.locator('#dock [data-role=tab-menu]').isVisible()), JSON.stringify(await vis()));
+  await page.locator('#dock [data-role=tab-menu]').click();
+  const menu = await page.locator('#dock [data-tab-menu]').allTextContents();
+  check('the tab menu lists Classification, Parameters and Script', JSON.stringify(menu) === JSON.stringify(['Classification', 'Parameters', 'Script']), JSON.stringify(menu));
+  await page.keyboard.press('Escape');
+  check('Escape closes the tab menu', !(await page.locator('#dock [data-role=tab-menu-list]').isVisible()));
+  await page.locator('#dock [data-role=tab-menu]').click();
+  await page.locator('#dock [data-tab-menu=script]').click();
+  check('choosing Script from the menu shows it as a tab until another tab is chosen', JSON.stringify(await vis()) === '["properties","script","4d"]' && (await page.evaluate(() => window.__xrayRightSidebar.state().tab)) === 'script', JSON.stringify(await vis()));
+  await page.locator('#dock .dk-tab', { hasText: 'Properties' }).click();
+  check('another tab sends Script back to the menu', JSON.stringify(await vis()) === '["properties","4d"]', JSON.stringify(await vis()));
+  await page.evaluate(() => window.__xrayRightSidebar.open('script'));
+  await page.evaluate(() => window.__xrayRightSidebar.close());
+  check('closing the sidebar sends the chosen tab back to the menu', JSON.stringify(await vis()) === '["properties","4d"]', JSON.stringify(await vis()));
+  await page.evaluate(() => window.__xrayRightSidebar.open('properties'));
+
+  // Parameters tab: the lil-gui panel (through the tab menu)
+  await page.locator('#dock [data-role=tab-menu]').click();
+  await page.locator('#dock [data-tab-menu=parameters]').click();
   await page.waitForTimeout(300);
   const par = await page.evaluate(() => {
     const gui = document.querySelector('.lil-gui.lil-root');
@@ -183,6 +203,11 @@ try {
   check('the panel has its folders and a control can be driven', folders > 5 && (await page.evaluate(() => { const c = window.__xray.app.panel.controllersRecursive().find((x) => x.property === 'xray'); return !!c; })) );
   await page.keyboard.press('Control+Shift+k'); // the palette is not the search bar: close it again
   await page.keyboard.press('Escape');
+
+  // ui.showAllTools shows every tab again, and nothing is behind a menu
+  await page.evaluate(async () => (await import('/src/ui/studioMode.ts')).setShowAllTools(true));
+  check('ui.showAllTools shows all five tabs and no tab menu', JSON.stringify(await vis()) === '["properties","classification","parameters","script","4d"]' && !(await page.locator('#dock [data-role=tab-menu]').isVisible()), JSON.stringify(await vis()));
+  await page.evaluate(async () => (await import('/src/ui/studioMode.ts')).setShowAllTools(false));
 
   // search jumps to a setting: the Parameters tab opens even when another tab is shown
   await page.locator('#dock .dk-tab', { hasText: 'Properties' }).click();

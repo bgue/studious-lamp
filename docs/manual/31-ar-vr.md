@@ -48,7 +48,7 @@ the reason. **Download USDZ** and **Share link as QR** still work.
 
 ## 31.1 VR walk, tabletop AR, field AR at real size on site
 
-The tool is **WebXR** (headset icon, tooltip "AR / VR") in the action panel. The drawer has the buttons below. A browser rule
+The tool is **WebXR** (headset icon, tooltip "AR / VR") in the **More tools** list of the tool strip. The drawer has the buttons below. A browser rule
 says the session must start from a click or a key press, so you cannot start one by script.
 
 | Control | Meaning |

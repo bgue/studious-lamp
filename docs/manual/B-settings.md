@@ -41,8 +41,8 @@ Controls that do not apply right now are dimmed. For example the imaging control
 
 ## Where each panel's settings are
 
-The settings panel is the **Parameters** tab of the right sidebar. Each folder is one feature. The action panel (the tool strip at
-the left edge) has one button per tool and each opens a drawer. Drawers and folders hold the same settings in two places.
+The settings panel is the **Parameters** tab of the right sidebar (in the `⋯` tab menu). Each folder is one feature. The action panel (the tool strip at
+the left edge) has a button for each of six main tools, a **More tools** list for the rest (the setting `ui.showAllTools`, "Show all tools" in the **Layout** folder, puts all 17 on the strip), and each opens a drawer. Drawers and folders hold the same settings in two places.
 
 | Part of the viewer | Where | Folder in `docs/SETTINGS.md` | Chapter |
 | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ the left edge) has one button per tool and each opens a drawer. Drawers and fold
 | Views, drawings, issues, PDF sheets | **Views** and **Issues** tabs of the left sidebar | Sidebar/Views tab, Views panel, Sidebar/Issues tab, Issues panel, Drawing toolbar, Sheet view | 13 to 17 |
 | Classification (discipline) | **Classification** tab of the right sidebar | Right sidebar, Classify drawer | 18 |
 | Facets, Colour by, Confidence shading | **Classification** tab, **Settings… › Facets** and the Colour section | Classify drawer | 18A |
-| Concrete sets and rebar mapping (experimental, off by default) | **Concrete** tool in the tool strip | Concrete drawer | 18B |
+| Concrete sets and rebar mapping (experimental, off by default) | **Concrete** tool (in **More tools** on the tool strip) | Concrete drawer | 18B |
 | By classification tree | **Model** tab of the left sidebar, switch **Model tree** or **By classification** | Model tree | 18A.2 |
 | 4D mapping and schedule | **4D** tab: film bar, then Map, Link, Film | 4D tab | 24 to 28, 27A |
 | Animation scripts | **Script** tab (with a Parameters form above Run) | Script tab | 23, 23A |

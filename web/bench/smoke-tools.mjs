@@ -41,6 +41,7 @@ const errors = [];
 async function open(browser, model, init) {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   const page = await ctx.newPage();
+  await ctx.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } }); // this smoke drives the whole strip (the short main path is checked by smoke-simple-studio)
   if (init) await page.addInitScript(init);
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${model}] ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`[${model}] [pageerror] ${e.message}`));

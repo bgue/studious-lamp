@@ -126,6 +126,8 @@ export async function startTour(name) {
       page.setDefaultTimeout(90000);
       page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
       page.on('pageerror', (e) => { consoleErrors.push(`pageerror: ${e.message}`); });
+      // The tours follow the manual chapter by chapter with every tool in reach: the short main path hides most of the strip.
+      await ctx.addInitScript(() => { try { localStorage.setItem('xray.s.ui.showAllTools', 'true'); } catch { /* no storage */ } });
       if (init) await page.addInitScript(init);
       if (onRequest) page.on('request', (r) => onRequest(r));
       if (route) await page.route('**/*', route);

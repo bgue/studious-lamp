@@ -11,6 +11,8 @@ folded, the state kept in `localStorage`. It is the element `#dock` (`src/ui/rig
 | **Script** | The animation script editor: code with line numbers, live errors, Run / Pause / Stop, examples, saved scripts per model, `.xrayanim` export and import ([animation-script.md](animation-script.md)). Added at 420 px, order 40 | (new) |
 | **Parameters** | The lil-gui "X-ray parameters" panel with all its folders | a floating panel in the same column (it was already docked at the right) |
 
+**The short main path.** With `ui.showAllTools` off (the default) two tabs show, **Properties** and **4D**, and a `⋯` tab menu at the end of the row holds **Classification**, **Parameters** and **Script** (and any tab another feature adds, such as Revision). Choosing one shows it as a tab until you choose another tab or fold the sidebar, then it goes back into the menu. A dot on the `⋯` button shows that a tab in the menu has a badge. The actions and keys that open those tabs (`tool.classify`, `window.__xrayRightSidebar.open(id)`, a search jump to a setting, the Script and 4D features) work as before and show the tab they open. With `ui.showAllTools` on all five tabs show and there is no menu. The rule is the pure function `tabLayout` (and `PRIMARY_TABS`) in `src/ui/rightSidebar.ts`; the buttons of the tabs in the menu stay in the DOM with `hidden`.
+
 The left sidebar keeps Model, Sets, Views and Issues and gives the freed height to them.
 
 Keyboard access to the model tree on the left (arrows, type-ahead, Enter, F6 to reach it) is described in [keyboard.md](keyboard.md#model-tree-keys).
@@ -20,7 +22,7 @@ Keyboard access to the model tree on the left (arrows, type-ahead, Enter, F6 to 
 - **Fold.** The chevron at the top left of the column, the key `]` (action `panel.right`) or a click on the vertical label of the rail. The state is
   `localStorage["xray.dock"] = {"collapsed": bool, "tab": id}`; `index.html` applies it before the first paint. A phone starts folded.
 - **Width.** 300 px; the Classification tab asks for 420 px while it is shown (its tables and the walk need it). The column is not draggable (the left one is not either).
-- **Tabs** scroll sideways when there are more than fit. A stored tab that no feature registered falls back to Properties.
+- **Tabs** scroll sideways when there are more than fit. The `⋯` menu (`[data-role=tab-menu]`, the list `[data-role=tab-menu-list]`) opens with a click; arrow keys move, `Enter` chooses, `Esc` closes. A stored tab that no feature registered falls back to Properties.
 - **Properties** follow the selection (the first selected element; "+ N more selected" for a multi-selection) and refresh four times a second. The hover card and the `all properties in sidebar` and `property filter` settings of the Hover info folder
   ([hover-info.md](hover-info.md)) drive the list.
 - **Parameters.** Search (`/`) and the command palette (`Ctrl+Shift+K`) open the Parameters tab when they jump to a control. The lil-gui panel keeps its own title bar (it opens and closes the folder list).

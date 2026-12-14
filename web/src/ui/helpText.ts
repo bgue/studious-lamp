@@ -329,6 +329,12 @@ export const FOLDER_HELP: Record<string, HelpEntry> = {
     'Choose a name. Click Apply preset. Press a key from 1 to 9 for the same action.',
     'Report: Appendix I, Presets and keyboard',
   ),
+  'Layout': h(
+    'The folder holds the setting that decides how many tools the page shows at the start.',
+    'This setting keeps the first screen short or shows every tool at once. The picture itself does not change.',
+    'Open the folder. Use the switch to show the short list or the full list.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
   'Top bar': h(
     'The folder holds the setting of the thin strip at the top of the view. The strip holds 5 mode buttons and the search box.',
     'This setting shows or hides the thin strip above the picture. The picture itself does not change.',
@@ -1544,6 +1550,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'The button folds the right sidebar into a narrow rail and opens it again. The 3D view uses the freed width.',
     'Click and the side area shrinks to a thin strip, so the picture gets wider. Click again and it opens.',
     'Click the button to gain view area. Press the ] key for the same action.',
+    'Report: Onboarding checklist',
+  ),
+  'Right sidebar/More tabs': h(
+    'The button opens a list of the other tabs. The list holds Classification, Parameters and Script.',
+    'Click to open a page that is not in the row. The chosen page stays in the row until you choose another one.',
+    'Click the button. Choose a tab. Press Escape to close the list.',
     'Report: Onboarding checklist',
   ),
   'Right sidebar/Properties tab': h(
@@ -3109,6 +3121,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button for a cut along the length. Drag a ring on the model to tilt the cut.',
     'Report: Appendix G, Imaging and sectioning',
   ),
+  'Gizmo/Section button': h(
+    'The button opens the section tools beside the cube. The tools fold back to this button when no section is on.',
+    'Click and the controls for cutting planes, the cutting box, the flip and the clear command appear.',
+    'Click the button. Choose a plane or the box. Press C for the box without the button.',
+    'Report: Appendix G, Imaging and sectioning',
+  ),
+  'Gizmo/Fold section tools': h(
+    'The button folds the section tools back to a single button. It stays dim while a section is on.',
+    'Click and the block of cutting controls shrinks, so the corner of the view is calmer.',
+    'Click the button when you are done with the section tools.',
+    'Report: Appendix G, Imaging and sectioning',
+  ),
   'Gizmo/Section box': h(
     'The button fits a section box to the selection, else to the model, and turns it on.',
     'Click and only the chosen parts and a little space around them stay in the picture.',
@@ -3545,6 +3569,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
   ),
 
   // ------------------------------------------------------------------ tool strip
+  'Tool strip/More tools': h(
+    'The button opens a list of the other tools. The list has the groups Look, Check, Data and Other.',
+    'Click to see the less used functions in groups. A function that you switch on stays at the left edge while it is on.',
+    'Click the button. Choose a tool. Press Escape to close the list.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
   'Tool strip/Presets': h(
     'The button opens the drawer of the Presets tool. The drawer lists the built-in presets and your own presets.',
     'Click to see ready-made looks for the whole picture. One click on a card switches to that look.',
@@ -4503,6 +4533,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'The first choice shows the building with see-through walls. One choice shows a medical picture of dense parts. The last shows a thin grey slice.',
     'Select radiograph to see the model like a medical image. The imaging controls open below the list. Dimmed settings do not apply.',
     'Report: Appendix G, Imaging and sectioning',
+  ),
+  'Layout/Show all tools': h(
+    'The switch shows every tool, every right tab and the full set of cutting controls. The setting is ui.showAllTools.',
+    'Off: a short list of functions is on the left edge and the rest wait behind a menu. On: the full list is there.',
+    'Turn the switch on to get the full list back. Use the search box and type show all.',
+    'Report: Appendix I, Presets and keyboard',
   ),
   'Top bar/Show top bar': h(
     'The switch shows or hides the top bar. The setting is topBar.visible in the parameter document.',

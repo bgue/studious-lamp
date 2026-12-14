@@ -11,7 +11,9 @@ import { registerAction } from '../input/actions';
 import { registerBuiltinTools } from '../tools/builtin';
 import { bootConfig, getTool, getTools, onToolsChanged } from '../tools/registry';
 import type { XrayTool } from '../tools/registry';
-import { visibleTools } from '../tools/toolbarModel';
+import { litTools, splitRail, visibleTools } from '../tools/toolbarModel';
+import type { RailSplit } from '../tools/toolbarModel';
+import { onShowAllToolsChange, showAllTools, syncShowAllClass } from '../ui/studioMode';
 import { ToolbarView } from '../ui/toolbarView';
 
 export interface ToolbarApi {
@@ -21,8 +23,10 @@ export interface ToolbarApi {
   close(): void;
   /** Show or hide the whole strip (key t). Returns the new visibility. */
   toggle(): boolean;
-  /** Ids of the tools the strip shows, in order. */
+  /** Ids of the tools this page offers, in order (the strip plus the More list). */
   tools(): string[];
+  /** Ids of the tools on the strip now, in order (the short main path, plus any tool that is active or open). */
+  rail(): string[];
 }
 
 declare global {
@@ -40,15 +44,38 @@ function saveHidden(hidden: boolean): void {
 }
 
 let view: ToolbarView | null = null;
+/** Every tool this page offers (available here), on the strip or in the More list. */
 let shown: XrayTool[] = [];
+let railSig = '';
 let appRef: ViewerApp | null = null;
 let offActions: Array<() => void> = [];
 let lastRefresh = 0;
 
+/** The strip and the More list for now: every tool with a packaged viewer's own list or `ui.showAllTools`, else the short main path. */
+function currentSplit(): RailSplit {
+  const all = showAllTools() || Array.isArray(bootConfig().tools);
+  return splitRail(shown, { showAll: all, openId: view?.openToolId ?? null, lit: appRef ? litTools(shown, appRef) : new Set() });
+}
+
+const sigOf = (sp: RailSplit): string => `${sp.rail.map((t) => t.id).join(',')}|${sp.more.map((g) => g.tools.map((t) => t.id).join(',')).join(';')}`;
+
+/** Update the strip when a tool was promoted (it became active, got state, or its drawer opened) or went back to the list. */
+function reconcile(): void {
+  if (!view || !appRef) return;
+  const sp = currentSplit();
+  const sig = sigOf(sp);
+  if (sig !== railSig) {
+    railSig = sig;
+    view.setTools(sp);
+  }
+  view.refresh(sp.rail, litTools(shown, appRef));
+}
+
 function rebuild(): void {
   if (!view || !appRef) return;
   shown = visibleTools(getTools(), bootConfig(), appRef);
-  view.setTools(shown);
+  railSig = '';
+  reconcile();
   for (const off of offActions) off();
   offActions = shown.map((t) =>
     registerAction({
@@ -78,7 +105,7 @@ function activate(app: ViewerApp, t: XrayTool): void {
     const on = t.isActive ? !t.isActive(app) : true;
     t.toggle(app, on);
   }
-  view.refresh(shown);
+  reconcile();
 }
 
 function setHidden(h: boolean): void {
@@ -98,7 +125,7 @@ const api: ToolbarApi = {
     } else if (t.toggle) {
       t.toggle(appRef, true);
     }
-    view.refresh(shown);
+    reconcile();
     return true;
   },
   close() {
@@ -112,6 +139,9 @@ const api: ToolbarApi = {
   tools() {
     return shown.map((t) => t.id);
   },
+  rail() {
+    return currentSplit().rail.map((t) => t.id);
+  },
 };
 
 export const toolbarPlugin: AppPlugin = {
@@ -124,7 +154,13 @@ export const toolbarPlugin: AppPlugin = {
     registerBuiltinTools();
     view = new ToolbarView(stage, app, {
       click: (t) => activate(app, t),
-      closed: () => view?.refresh(shown),
+      closed: () => reconcile(),
+      moreOpening: () => reconcile(),
+    });
+    syncShowAllClass();
+    onShowAllToolsChange(() => {
+      railSig = '';
+      reconcile();
     });
     if (readHidden() && !bootConfig().tools) view.setHidden(true);
     onToolsChanged(rebuild);
@@ -143,7 +179,6 @@ export const toolbarPlugin: AppPlugin = {
   onModel(app: ViewerApp): void {
     // available() can depend on the model; a first openTool from a packaged viewer runs from the boot plugin.
     rebuild();
-    view?.refresh(shown);
     void app;
   },
 
@@ -151,7 +186,7 @@ export const toolbarPlugin: AppPlugin = {
     // active states change from keys and the parameter panel: refresh a few times a second
     if (view && now - lastRefresh > 300) {
       lastRefresh = now;
-      view.refresh(shown);
+      reconcile();
     }
     void app;
   },
