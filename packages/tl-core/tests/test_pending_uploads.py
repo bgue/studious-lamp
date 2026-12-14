@@ -662,6 +662,19 @@ def test_a_copy_over_two_mib_or_of_the_wrong_type_is_refused(env: Env) -> None:
     nothing_left(env)
 
 
+def test_a_re_encode_over_the_two_mib_output_bound_is_refused_and_exactly_two_mib_passes(
+    env: Env,
+) -> None:
+    """A picture near 2 MiB may come back larger from the re-encode: that is ``too_large`` (Q2)."""
+    head = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+    at_bound = head + b"x" * (SNAPSHOT_MAX_BYTES - len(head))
+    got = snap(env, png(1), Copier(lambda _: at_bound))
+    assert got.size == SNAPSHOT_MAX_BYTES
+    with pytest.raises(UploadRefused) as refused:
+        snap(env, png(2), Copier(lambda _: at_bound + b"x"))
+    assert refused.value.reason == "too_large"
+
+
 def test_a_refusal_of_the_re_encode_leaves_nothing_and_a_photo_still_works(env: Env) -> None:
     def refuse(_: bytes) -> bytes:
         raise UploadRefused("image_refused")

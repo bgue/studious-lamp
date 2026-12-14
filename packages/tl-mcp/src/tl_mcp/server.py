@@ -37,6 +37,7 @@ from tl_core.settings.views import SettingView
 from tl_lake import LakeConfig, LakeQueryService
 from tl_lake.guard import MAX_SQL_CHARS
 from tl_mod_documents.derivation import store as derivation_store
+from tl_mod_models import snapshot_attach
 
 from tl_mcp import resources, tools
 from tl_mcp.context import Authorizer, McpContext, UowFactory
@@ -205,6 +206,8 @@ def build_server(
     check_actor(actor)
     if files is not None:  # rows and reports of derived documents are files (ADR-0014)
         derivation_store.configure(files)
+        if object_store is not None:  # a viewer snapshot joins its viewpoint in the command's unit
+            snapshot_attach.configure(files, object_store)
     attach_extension_types(factory, prime=True)
     modes = resolve_tool_modes(tool_modes)
     lake = LakeQueryService(
