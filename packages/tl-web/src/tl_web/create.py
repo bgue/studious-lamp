@@ -40,9 +40,11 @@ from __future__ import annotations
 import re
 import secrets
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
 from tl_api.auth import PRINCIPAL_KEY
 from tl_api.commands import command_spec, run_command
 from tl_core.auth.errors import ForbiddenError
@@ -51,12 +53,17 @@ from tl_core.auth.types import Principal
 from tl_core.confidentiality import viewer_for
 from tl_core.files.photo_attach import PhotoHooks, UploadMissing, free_uploads, photo_hooks
 from tl_core.files.photo_window import TooLate
+from tl_mod_models.create_from_fragment import CreateFromFragment, ViewpointInput
+from tl_mod_models.prefill import prefill_for_fragment
 
 from tl_web import csrf, present
 from tl_web.actions import field_views
 from tl_web.app import PROJECT_ID, render
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, status_fragment, web_router
+
+if TYPE_CHECKING:  # the annotations only: the command model is the row's own
+    from tl_core.services.commands import Command
 
 router = web_router()
 
@@ -71,6 +78,21 @@ UPLOAD_ID = re.compile(r"[0-9A-Za-z]{26}")
 #: The two whole refusals of the photos: reason -> status. The texts are the core's constants.
 REFUSAL_STATUS = {"upload_missing": 422, "too_late": 409}
 UNAVAILABLE = "file storage is not configured on this server"
+#: The posted fields that carry a fragment's place to the submit (set only with a ``fragment``).
+FRAGMENT_FIELDS = ("fragment", "viewpoint", "snapshot_upload_id")
+#: What ``build`` leaves out of a target's arguments: the server's own names (ADR-0033 decision 3).
+TARGET_EXCLUDE: set[str] = set(
+    {
+        "actor",
+        "scope",
+        "source",
+        "intent",
+        "psets",
+        "correlation_id",
+        "causation_id",
+        "idempotency_key",
+    }
+)
 
 
 def _row(command: str, variant: str, project: str) -> present.CreateUi | None:
@@ -255,24 +277,91 @@ def _refused(
     return answer
 
 
+def _prefilled(
+    request: Request,
+    project: str,
+    row: present.CreateUi,
+    found: dict[str, list[tuple[str, str, str]]],
+    fragment: str,
+) -> dict[str, str]:
+    """The values a fragment fills the row's fields with (``row.prefill``), by field name.
+
+    A ``link_record_id`` is filled only when the record is one of the options this reader gets
+    (matched on its record id) and is then the option's value; a value that would come from a
+    hidden row is simply absent. A refused or hidden fragment fills nothing.
+    """
+    principal: Principal = request.scope[PRINCIPAL_KEY]
+    with request.app.state.ctx.backend(True) as uow:
+        # the scope string, as ``viewer_open`` passes it to ``resolve_fragment``
+        prefill = prefill_for_fragment(uow, viewer_for(principal), f"project:{project}", fragment)
+    filled: dict[str, str] = {}
+    for name, kind in row.prefill.items():
+        if kind == "location_text":
+            filled[name] = prefill.location_text
+            continue
+        picked = [
+            value
+            for value, _, record_id in found.get(name, ())
+            if record_id == prefill.link_record_id
+        ]
+        if prefill.link_record_id is not None and picked:
+            filled[name] = picked[0]
+    return filled
+
+
 def _form(request: Request, project: str, command: str, values: dict[str, str]) -> Response:
     refusal, row = _gate(request, project, command, values)
     if refusal is not None or row is None:
         return refusal or not_found_page(request)
-    picks = {
-        name: [(value, label) for value, label, _ in found]
-        for name, found in _options(request, project, row).items()
-    }
+    found = _options(request, project, row)
+    picks = {name: [(value, label) for value, label, _ in rows] for name, rows in found.items()}
+    fragment = values.get("fragment", "")
+    filled: dict[str, str] = {}
+    hidden: list[tuple[str, str]] = []
+    if fragment:  # a fragment without one is the bare form; the viewpoint of it is ignored there
+        filled = _prefilled(request, project, row, found, fragment)
+        hidden = [(name, values[name]) for name in FRAGMENT_FIELDS if values.get(name)]
     return render(
         request,
         "action_form.html",
         label=row.label,
         confirm=None,
-        fields=field_views(row.fields, picks),
+        fields=field_views(row.fields, picks, filled),
         variant=row.variant,
+        hidden=hidden,
         url=f"/web/p/{project}/new/{command}",
         idempotency_key=secrets.token_urlsafe(18),  # one per render: a double submit is one write
         upload_url=f"/web/uploads/p/{project}",
+    )
+
+
+def _fragment_command(
+    request: Request, row: present.CreateUi, built: Command, values: dict[str, str]
+) -> CreateFromFragment | Response:
+    """The ``CreateFromFragment`` that runs ``built`` for the place in the posted fragment; or the
+    status line of a viewpoint or a snapshot the server cannot read (nothing is written)."""
+    viewpoint: ViewpointInput | None = None
+    if values.get("viewpoint"):
+        try:
+            viewpoint = ViewpointInput.model_validate_json(values["viewpoint"])
+        except ValidationError:
+            return status_fragment(request, "the view could not be read", 422)
+    snapshot = values.get("snapshot_upload_id") or None
+    if snapshot is not None and UPLOAD_ID.fullmatch(snapshot) is None:
+        return status_fragment(request, "add the snapshot again", 422)
+    target_args = built.model_dump(exclude=TARGET_EXCLUDE, mode="json")
+    return CreateFromFragment.model_validate(
+        {
+            # the placeholder envelope (``present.stamp`` puts the real actor and scope on it)
+            "actor": "",
+            "source": "tui",
+            "scope": "company",
+            "target_command": row.command,
+            "target_args": target_args,
+            "fragment": values["fragment"],
+            "viewpoint": viewpoint,
+            "snapshot_upload_id": snapshot,
+        }
     )
 
 
@@ -294,7 +383,17 @@ def _run(
     if upload_ids and (ctx.files is None or ctx.objects is None):
         return status_fragment(request, UNAVAILABLE, 503)
     principal: Principal = request.scope[PRINCIPAL_KEY]
-    built = row.build(answers)  # a model refusal (``ValidationError``) is shown by ``WebRoute``
+    built: Command = row.build(
+        answers
+    )  # a model refusal (``ValidationError``) is shown by ``WebRoute``
+    run_spec = spec
+    if values.get("fragment"):  # the target runs inside ``CreateFromFragment``, one unit of work
+        made = _fragment_command(request, row, built, values)
+        if isinstance(made, Response):
+            return made
+        built = made
+        run_spec = command_spec("CreateFromFragment")
+        assert run_spec is not None  # the module declares it
     stamped = present.stamp(built, actor=principal.actor, scope=f"project:{project}")
     key = request.headers.get("idempotency-key") or values.get("idempotency_key", "")
     if key:  # the header wins; a bad key is ``run_command``'s refusal (the text names no key)
@@ -303,7 +402,7 @@ def _run(
     try:
         run_command(
             ctx,
-            spec,
+            run_spec,
             stamped,
             principal=principal,
             path=request.url.path,
