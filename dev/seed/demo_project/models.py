@@ -1,11 +1,14 @@
-"""models section: two stored Models records and three punch items with an ``xref`` (P2-MOD2-T11a).
+"""models section: two stored Models records and three punch items with an ``xref`` (P2-MOD2-T11a),
+and two scopes on the public model (P2-MOD3-T7a).
 
 The demo of the P2-MOD2 viewer reads these. Two documents (general arrangements, ``DOC_PUBLIC``
 and ``DOC_HIDDEN``), each with one issued revision A, and one stored model on each. Two punch items
 point at the models through the ``xref`` pset, the third names no place. ``DOC_HIDDEN`` is
 restricted last, after the punch item was pointed at its model: a hit that the writer's users may
-not read, and a controller may. Draws no random numbers; the constants below are copied by the
-demo driver.
+not read, and a controller may. The public model gets two scopes: ``SCOPE_LINKED`` links the first
+``awp.IWP`` by key (the constraints section creates the IWPs; without them it has no link) and
+``SCOPE_PLAIN`` links nothing. The hidden model gets no scope. Draws no random numbers; the
+constants below are copied by the demo driver.
 """
 
 from __future__ import annotations
@@ -21,8 +24,8 @@ from tl_mod_documents.handlers.documents import (
     handle_register_document,
     handle_set_document_confidentiality,
 )
-from tl_mod_models.commands import RegisterModel
-from tl_mod_models.handlers import handle_register_model
+from tl_mod_models.commands import AddScope, RegisterModel
+from tl_mod_models.handlers import handle_add_scope, handle_register_model
 from tl_mod_quality.commands import RaisePunchItem
 from tl_mod_quality.handlers.punch import handle_raise_punch_item
 
@@ -42,6 +45,8 @@ SUBJECT_NONE = "MDL demo: no place recorded"
 LABEL_PUBLIC = "Valve V-1027 on the unit model"
 LABEL_HIDDEN = "Line L-301 on the crude transfer model"
 RESTRICT_REASON = "Crude transfer model: restricted to the project team"
+SCOPE_LINKED = "Pump house, level 1"
+SCOPE_PLAIN = "Pump house, level 2"
 
 
 def build(world: World, rng: random.Random) -> None:
@@ -95,6 +100,33 @@ def build(world: World, rng: random.Random) -> None:
         )
     public_model_id = str(model_public.stream_id)
     hidden_model_id = str(model_hidden.stream_id)
+
+    # the scopes of the public model: SCOPE_LINKED links the first IWP by key (none without awp)
+    iwps = world.rows(
+        "SELECT r.id AS id, r.key AS key FROM cur_core_record r "
+        "WHERE r.type = 'awp.IWP' ORDER BY r.key"
+    )
+    with world.on(day), cf.system_view():
+        if iwps:
+            world.run(
+                handle_add_scope,
+                AddScope,
+                by=ENGINEER,
+                storage="stored",
+                document_id=public_id,
+                model_id=public_model_id,
+                title=SCOPE_LINKED,
+                link_id=str(iwps[0]["id"]),
+            )
+        world.run(
+            handle_add_scope,
+            AddScope,
+            by=ENGINEER,
+            storage="stored",
+            document_id=public_id,
+            model_id=public_model_id,
+            title=SCOPE_PLAIN,
+        )
 
     with world.on(day):
         punch_public = world.run(
