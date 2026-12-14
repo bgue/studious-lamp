@@ -14,6 +14,7 @@ import io
 import json
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,6 +24,8 @@ from tl_core.auth.module_roles import require_command_access
 from tl_core.files import photo_window
 from tl_core.files.uploads import PendingUploads
 from tl_core.modules import ConfidentialSource
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_mod_documents.handlers.documents import RegisterDocument, handle_register_document
 from tl_mod_models.module import COMMANDS
 from tl_mod_models.names import MODEL
 from tl_mod_models.names import VIEWPOINT as VIEWPOINT_TYPE
@@ -34,6 +37,7 @@ SCOPE = "project:P123"
 LOCATOR = "https://files.example.com/plant/unit-1.ifc"
 NEVER = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
 MODEL_CLASS_TABLE = "mod3_model_class"
+FIXTURES = Path(__file__).resolve().parents[3] / "schema" / "fixtures"
 SPEC = {c.model.__name__: c for c in COMMANDS}
 VIEW_JSON = json.dumps({"title": "Hall view", "body": {}})
 NOW = datetime(2026, 12, 9, 12, 0, 0, tzinfo=UTC)
@@ -113,11 +117,29 @@ class Mod3:
             )
         return model
 
-    def scope(self, model: str, link: str | None) -> str:
+    def scope(self, model: str, link: str | None, restricted: bool = False) -> str:
+        """A scope titled "Level 2"; restricted: a stored scope on a restricted document of its own
+        (a scope is hidden with that document), so the reader cannot read the scope itself."""
+        more: dict[str, Any] = {"storage": "external", "locator": LOCATOR}
+        if restricted:
+            with (
+                use_provider(DirectorySchemaProvider(FIXTURES)),
+                cf.system_view(),
+                self.world.backend(False) as uow,
+            ):
+                doc = str(
+                    handle_register_document(
+                        uow,
+                        RegisterDocument(
+                            actor="user:ctl", source="test", scope=SCOPE, number="DOC-SECRET",
+                            title="Secret scope sheet", confidentiality="restricted",
+                        ),
+                    ).stream_id
+                )  # fmt: skip
+            more = {"storage": "stored", "document_id": doc, "locator": None}
         made = call(
-            self.world, "ctl", "AddScope", model_id=model, title="Level 2",
-            storage="external", locator=LOCATOR, link_id=link,
-        )  # fmt: skip
+            self.world, "ctl", "AddScope", model_id=model, title="Level 2", link_id=link, **more
+        )
         return str(made.stream_id)
 
     def hold(self, body: bytes, actor: str = "user:uma") -> str:
@@ -193,16 +215,30 @@ def test_punch_form_prefills_area_with_the_model_and_scope_titles(mod3: Mod3) ->
     assert "Plant Hall" in area and "Level 2" in area
 
 
-def test_a_reader_of_the_model_not_of_the_scope_link_gets_the_model_title_alone(mod3: Mod3) -> None:
+def test_a_reader_of_the_model_not_of_the_scope_gets_the_model_title_alone(mod3: Mod3) -> None:
     rw = mod3.rw
     model = mod3.model("Plant Hall")
-    scope = mod3.scope(model, rw.iwp["hidden"])
+    scope = mod3.scope(model, rw.iwp["open"], restricted=True)  # the scope itself is restricted
     web = rw.world.web("uma")
     response = web.client.post(
         f"{PUNCH}/form", data={"fragment": frag(model, scope)}, headers=web.headers()
     )
     assert response.status_code == 200
     assert field_value(response.text, "area") == "Plant Hall"
+    assert "Level 2" not in response.text
+
+
+def test_a_readable_scope_on_a_restricted_iwp_gives_both_titles_and_no_link(mod3: Mod3) -> None:
+    rw = mod3.rw
+    model = mod3.model("Plant Hall")
+    scope = mod3.scope(model, rw.iwp["hidden"])  # the scope is readable, the linked IWP is not
+    web = rw.world.web("uma")
+    response = web.client.post(
+        f"{PUNCH}/form", data={"fragment": frag(model, scope)}, headers=web.headers()
+    )
+    assert response.status_code == 200
+    assert field_value(response.text, "area") == "Plant Hall / Level 2"
+    assert rw.iwp["hidden"] not in response.text and rw.iwp_key["hidden"] not in response.text
 
 
 def test_punch_fragment_with_one_photo_writes_record_xref_viewpoint_and_photo_in_one_unit(
