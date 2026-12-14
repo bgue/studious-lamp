@@ -1,17 +1,17 @@
 # P2-MOD3 — create a record from a model fragment, and the reverse read
 
-Status: S1, S3, S4 merged; S2 in build; r3 (2026-12-14) wrote T4a, T4b, T4e, T6, T9b1, T9b2 (batch 1 = T4a, T4e, T6); T5 and T7 wait. Owner decision Q3 NO CUT stands
-Supervisor rounds: r1 and r2, 2026-12-13; r3, 2026-12-14. Branch `p2/mod3` from the head of `p2/mod2` (`aa5c5dd2f`, all of MOD-2). Worktree `/home/user/wt/p2-mod3`.
+Status (r4, 2026-12-14): S1 to S4, T4a, T4b, T4e, T6, T9b1 merged (T4b after an owner hold, approved the same day); T9b2 dispatched; r4 wrote T5, T7a, T7b1, T7b2, T7c (batch 2 = T5, T7a, T7b1). Owner decision Q3 NO CUT stands
+Supervisor rounds: r1 and r2, 2026-12-13; r3 and r4, 2026-12-14. Branch `p2/mod3` from the head of `p2/mod2` (`aa5c5dd2f`, all of MOD-2). Worktree `/home/user/wt/p2-mod3`.
 Contract: ADR-0033 decisions 3, 6, 7, 7a, 8, 9, Sec rows S1, S4, S6, S7, S11, S12 (ADR-0023 as amended). Owner go-ahead: 2026-12-11 (`docs/build-spec/roadmap-2026-12-10.md`). Tranche row: `docs/build-spec/tranche-2026-12-08.md` (MOD-3). Nothing here presumes the Route/Assignment ADR (drafted apart).
 
 ## Objective
 A person selects something in the viewer and presses Create. The web opens the create form for a requisition (labour, material, general), a punch item, an RFI or an inspection, with the place prefilled from rows the person can read. On submit one unit of work writes the record, its `xref`, a `models.Viewpoint` (with the snapshot, the evidence) and any photos, or nothing. An agent files the same command as a proposal. The reverse read (a GET) answers "which records mention this place" from the viewer's navigate message (off by default). Target order, so a slip drops the tail: requisitions, punch, RFI, inspection.
 
 ## Demo (`dev/demos/P2-MOD3.sh`; both backends; drivers as P2-MOD2)
-1. A person with a stored model creates a labour requisition from a fragment: record, `xref` columns, Viewpoint and photo exist; the Locations tab shows the place.
-2. The same for a material and a general requisition, a punch item, an RFI and an inspection.
+1. A person with a stored model creates a labour requisition from a fragment: record, `xref` columns and Viewpoint exist; the Locations tab shows the place. (The requisition rows have no photo field: the photo is shown in clause 2's punch item, r4.)
+2. The same for a material and a general requisition, a punch item (with a photo), an RFI and an inspection.
 3. A restricted model and an internal target: a reader of both is refused whole, nothing written (ledger length unchanged); a reader of neither gets the one refusal a missing model gets.
-4. Prefill: a reader of the scope's linked IWP gets it filled; a reader of the model but not the IWP gets the same page with the field empty.
+4. Prefill: a reader of the scope's linked IWP gets it filled; a fragment with no scope fills nothing. ("A reader of the model but not the IWP" cannot be built in the demo: no awp type is a confidential source, S3 finding; it is proved by `test_web_create_fragment.py`, DEFERRED line at DONE.)
 5. An agent files `propose_create_from_fragment`; a person accepts; record, `xref` and Viewpoint exist, no photo.
 6. The snapshot is re-encoded (at most 2 MiB in, 4 096 px), kept on the Viewpoint, hidden with its model, never a file of the target.
 7. `upload_missing` and `too_late` refuse a fragment create whole; a repeated key writes once.
@@ -30,17 +30,20 @@ A person selects something in the viewer and presses Create. The web opens the c
 | Id [stub] | What | Needs | review |
 |---|---|---|---|
 | T4a [M4a] | Fragment, viewpoint and snapshot id as hidden fields on the form pair; prefill by a `CreateUi.prefill` mapping; a fragment submit runs `CreateFromFragment` with the route's photo hooks; the three requisition rows take the linked IWP or CWP. Checklist r3: 5 files, about 380 lines: passes. File `T4a-fragment-create.md` | S1 S3 (merged) | full |
-| T4b [M4b-d, F8] | Punch (`area` prefill), RFI (no prefill) and the new `PlanInspection` row as ONE ticket (checklist r3: 4 files, about 300 lines; serial after T4a, same two files). File `T4b-punch-rfi-inspection.md` | T4a | full |
+| T4b [M4b-d, F8] | Punch (`area` prefill), RFI (no prefill) and the new `PlanInspection` row as ONE ticket (checklist r3: 4 files, about 300 lines; serial after T4a, same two files). File `T4b-punch-rfi-inspection.md`. MERGED (owner hold lifted 2026-12-14) | T4a | full |
 | T4e [M4a, F7] | The split of the checklist: `POST /web/p/{project}/records/{record_id}/attach-view` in a new module `tl_web/attach_view.py` (routers, import pin, walk row, test). File `T4e-attach-view-route.md` | S1 | full |
-| T5 [M5] | `handOver` hook: upload the snapshot, post the fragment, open the form; the record-page "attach view" button that posts to T4e's route (F7). Written at r4 | S2 T4a T4e | full |
+| T5 [M5] | `handOver` hook (`static/handover.js`): upload the snapshot, arm the next "New" form with fragment, viewpoint and snapshot id, post attach-view; the record-page "Attach a model view" button (F7). D21 to D23. Checklist r4: 5 files plus report, about 380 lines: passes. File `T5-handover-hook.md` | S2 T4a T4e (merged) | full |
 | T6 [M6] | MCP `propose_create_from_fragment`, the named tool of ADR-0033 decision 3 (F6). The registry lines (`agent_tool=True`, the action in `MODELS_MCP_ACTIONS`) and the four pins are supervisor lines of r3 under `95` (gate 8, D8). File `T6-propose-create-from-fragment.md` | S1 MCPREAD-S1 (merged) | full |
 | T9b1 [M9b] | `WebReadClient.referrers` (the fourth client; constructor key, mirror pin 62 to 63, five-way test). File `T9b1-web-read-referrers.md` | S4 | full |
 | T9b2 [M9b] | `POST /web/p/{project}/viewer/records` beside `viewer/open`: the list the bridge swaps in (D17: POST, not GET: the shipped bridge posts it). File `T9b2-web-viewer-records.md` | T9b1 | full |
-| T7a-c [M7] | Demo seeds and script; drivers and tour shots; docs (runbook row, module page, ADR-0033 lines for D3 and the GET, DEFERRED rows, `AGENTS.md` row) | all | lite for T7c |
-Totals after r3: 4 pieces and 11 to 13 tickets (T4a, T4b, T4e, T5, T6, T9b1, T9b2, T7a-c): T9b split in two and T4e appeared at the section 6 check (the 8-file T9b failed item 4). The plan check (skill rule 8) is answered below.
+| T7a [M7] | Seeds (two scopes on the public model, one linked to an IWP) and `dev/demos/P2-MOD3.sh` (nine clauses, driver modes fixed). Checklist r4: 5 files, about 400 lines (the single T7 ticket failed item 4: split). File `T7a-demo-seeds-script.md` | S1 to S4 T4a T4b T4e T6 T9b1 | full |
+| T7b1 [M7] | Driver `dev/demos/p2_mod3_demo.py`: modes `labor`, `others`, `refuse`, `prefill`, `late` (clauses 1, 2, 3, 4, 7). File `T7b1-driver-create.md` | T4a T4b | full |
+| T7b2 [M7] | Driver `dev/demos/p2_mod3_views.py`: modes `agent`, `snapshot`, `attach`, `nav` (clauses 5, 6, 8, 9). File `T7b2-driver-views.md` | S2 T4e T6 T9b1 T9b2 | full |
+| T7c [M7] | Docs: ADR-0033 lines (D3 command shape, GET reverse read, attach-view row), `AGENTS.md` row, runbook section, Models README. File `T7c-docs.md`. No tour shot: the tours draw terminal screens (`dev/tour/phase2.py` line 47 says the web pages are not toured) | T5 T7a | lite |
+Totals after r4: 4 pieces and 13 tickets (T4a, T4b, T4e, T5, T6, T9b1, T9b2, T7a, T7b1, T7b2, T7c; T7 split in four at the section 6 check, r4). Before r4: 11 to 13 tickets (T4a, T4b, T4e, T5, T6, T9b1, T9b2, T7a-c): T9b split in two and T4e appeared at the section 6 check (the 8-file T9b failed item 4). The plan check (skill rule 8) is answered below.
 
 ## Order of work (3 heavy slots; a supervisor round is a slot)
-A: S1, S4, S3 (merged). B: S2 (in build); batch 1 of r3 = T4a, T4e, T6 (disjoint paths). Batch 2 (r4) = T4b (after T4a), T9b1, T5 (after S2, T4a, T4e). Batch 3 = T9b2 (after T9b1), T7a-c. Then the DONE round.
+A: S1, S4, S3 (merged). B: S2 (in build); batch 1 of r3 = T4a, T4e, T6 (disjoint paths). Batch 2 as run: T4b, T9b1 (merged); T9b2 on its own workflow; r4 batch = T5, T7a, T7b1 (disjoint). Batch 4 (r5) = T7b2 (after T9b2), T7c (after T5 and T7a). Then the DONE round.
 Checkpoints: C1 S1, S3, S4 merged (done); C2 S2, T4a, T4e, T6 merged; C3 all merged; C4 DONE.
 
 ## Security rows (one fresh review at DONE over `aa5c5dd2f..<head>`, first-parent, with the merges of `p2/mcpread` taken out of the range as MOD-2 did for agentread, F14; the reviewer is given the list of commits)

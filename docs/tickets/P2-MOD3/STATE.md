@@ -1,24 +1,25 @@
-# P2-MOD3 STATE  r=3 base=aa5c5dd2f C=C1 ck=0 gate=n/a wt=/home/user/wt/p2-mod3
-## BOARD   (r3: S1 66e5083c7, S4 55c499c48, S3 1dbddf27e merged on p2/mod3 (git log verified); MCPREAD S1 e846357db merged in b72689991; S2 in build, not merged)
-S1 p mrg f 66e5083c7 CreateFromFragment, AttachView, seam; reports/P2-MOD3/S1.md
-S4 p mrg f 55c499c48 referrers, GET route, 4 client impls (not WebReadClient); S4.md
-S3 p mrg f 1dbddf27e prefill_for_fragment; S3.md
-S2 p disp f - snapshot re-encode, slot, attach_snapshot body; S2-snapshot.md; p2/mod3-s2-snapshot; builder running (orch)
-T4a t stg f - fragment hidden fields, prefill, CreateFromFragment on submit; T4a-fragment-create.md; 5 files
-T4e t stg f - attach-view web POST route, new module; T4e-attach-view-route.md; 5 files; independent of T4a
-T6 t stg f - MCP propose_create_from_fragment; T6-propose-create-from-fragment.md; 3 files; pins red until it merges
-T4b t todo f - punch, RFI, inspection rows; T4b-punch-rfi-inspection.md WRITTEN; dispatch after T4a merged
-T9b1 t todo f - WebReadClient.referrers + mirror pin; T9b1-web-read-referrers.md WRITTEN; batch 2
-T9b2 t todo f - POST viewer/records list beside viewer/open; T9b2-web-viewer-records.md WRITTEN; after T9b1
-T5 t todo f - handOver hook, snapshot upload, record-page button; write r4 after S2, T4a, T4e merged
-T7a t todo f - demo seeds and script (dev/demos/P2-MOD3.sh); r4/r5
-T7b t todo f - drivers, tour shots; T7c docs lite (runbook, module README tool list, ADR d3 and d9 text, DEFERRED, AGENTS.md row)
-## CHECKLIST (01-tiers section 6, run r3 with the interfaces in the tree)
-T4a pass: reads create.py create_ui.py actions.py template + one test pattern (5); 5 files about 380 lines; interfaces pasted. T4e split off as predicted (route, router pin, import pin, walk row, test: new module).
-T4b pass as ONE ticket: 4 files about 300 lines (create.py untouched: T4a's mechanism is generic; inspection subject offers IWP and CWP only, a CWA link leaves it empty because CwaRow has `code` not `number`).
-T6 pass only because the supervisor wrote the registry lines and four pins (D18): else 8 files. Remaining: tools.py, two test files.
-T9b FAILED as one (8 files: reads.py, mirror pin, route module, routers, import pin, walk row, template, test): split T9b1 client (3 files) and T9b2 route in viewer_open.py (4 files).
-T5, T7 not written: S2 interface and T4a/T4e not in the tree.
+# P2-MOD3 STATE  r=4 base=aa5c5dd2f C=C2 ck=0 gate=n/a wt=/home/user/wt/p2-mod3
+## BOARD   (r4: git log verified at a9ffee78c: S1 S2 S3 S4 T4a T4b T4e T6 T9b1 merged with reports; T9b2 on branch p2/mod3-t9b2-web-viewer-records, worktree m3t9b2, dispatched by orch)
+S1 p mrg f 66e5083c7 CreateFromFragment, AttachView, seam
+S2 p mrg f a154dfed0 snapshot re-encode, slot, attach_snapshot body
+S3 p mrg f 1dbddf27e prefill_for_fragment
+S4 p mrg f 55c499c48 referrers, GET route, client impls
+T4a t mrg f c621da52c fragment create form and submit, requisition rows
+T4e t mrg f f817907c3 attach-view web route
+T6 t mrg f ea6e040d1 MCP propose_create_from_fragment
+T9b1 t mrg f 2249f2c6a WebReadClient.referrers
+T4b t mrg f 90f0fbd96 punch, RFI, inspection rows; owner approved (D24)
+T9b2 t disp f - viewer/records POST list; T9b2-web-viewer-records.md; workflow (orch)
+T5 t stg f - handOver hook, attach button; T5-handover-hook.md; 5 files
+T7a t stg f - seeds (2 scopes) + P2-MOD3.sh; T7a-demo-seeds-script.md; 5 files
+T7b1 t stg f - driver p2_mod3_demo.py (clauses 1,2,3,4,7); T7b1-driver-create.md; 1 file
+T7b2 t todo f - driver p2_mod3_views.py (clauses 5,6,8,9); T7b2-driver-views.md; after T9b2 merged
+T7c t todo l - docs (ADR d3 and GET, AGENTS row, runbook, README); T7c-docs.md; after T5 and T7a merged
+## CHECKLIST (01-tiers section 6, r4, interfaces in the tree)
+T5 pass: 5 files plus report (handover.js, node test, base.html line, frame.html button, page test), about 380 lines; interfaces pasted; reads 4 files. Decisions D21 to D23 settle what the ADR leaves open.
+T7 as one FAILED (about 1 000 lines, 8 files): split D26. T7a 5 files about 400 lines (borderline, passes); T7b1 1 file about 380; T7b2 1 file about 380; T7c 4 docs files, wording given (lite).
+T7 demo content uses T4b rows unguarded (D24). Clause 9 web half needs T9b2 merged (T7b2 waits for it).
+## FOLLOW-UP (optional, one line, a Haiku test-tightening ticket after DONE if the owner wants it): T4b F1 LO assert the CWA key is absent from the inspection form; T4b F2 LO assert 200 on the five-reader pages (not only equal bodies); T4e F1 LO and F2 LO: the text was not given to r4, orch to supply before a ticket is written.
 ## DEC
 D1 2026-12-13 file ids S1..S4 for pieces, stub ids M1..M9b kept in brackets in the README; tickets by stub number
 D2 2026-12-13 wave A = S1, S4, S3 (S1 first, S3 last; gate S3 after the first of S1/S4: at most 2 heavy runs); S2 follows S1
@@ -40,20 +41,29 @@ D17 2026-12-14 web `viewer/records` stays POST (shipped bridge posts it with CSR
 D18 2026-12-14 T6 registry lines are r3 supervisor lines (about 17 diff lines, non-doc): module.py agent_tool=True, MODELS_MCP_ACTIONS +mcp.propose_create_from_fragment, pins in test_tools, test_module_spec, test_create_from_fragment, test_mcp_server, test_mcp_write_tools. mcp/models tests are red on the branch until T6 merges (dispatch T6 in batch 1).
 D19 2026-12-14 T9b split into T9b1 (client) and T9b2 (route in viewer_open.py, no new module, no router pin); list shows the first page only, no cursor or fragment written into the page, fixed sentence for "more"; every refusal is the one 404 REFUSAL_TEXT.
 D20 2026-12-14 prefill design: CreateUi.prefill {field: link_record_id|location_text}; requisitions for_record_id; punch area; inspection subject_id and area; RFI none. A link is selected only if it is one of the options this reader gets.
+D21 2026-12-14 r4 T5 target choice: the viewer message names no command; the hook arms one pending hand-over (5 min) that the next `/new/<Command>/form` htmx request of the page carries (fragment, viewpoint, snapshot_upload_id); exactly one `button[data-new]` is clicked by the hook, several are left to the person, none is `That did not work.`
+D22 2026-12-14 r4 result texts: create armed answers `Shown on the page.` (the person submits later, never `Created.`); attach done `Attached.`; every failure `That did not work.`
+D23 2026-12-14 r4 attach: the hook reads `data-attach-url` of `#rec-attach-view` (server-built from the record page's own id); the button is shown to every reader of the pane, the route and the command re-check (a reader without `models.annotate` is refused); pressing it opens the pane and says "Choose the view in the model, then press Attach there."
+D24 2026-12-14 r4 owner approved T4b (APPROVALS a9ffee78c, after an earlier hold; merge 90f0fbd96 reached the branch while the r4 order still said hold; verified in git): T7 uses punch, RFI, inspection unguarded. The demo has no `needs T4b` clause and no skip. No tour shot: tours draw terminal screens (dev/tour/phase2.py:47), the demo is web.
+D25 2026-12-14 r4 requisition rows have no photo field (create_ui.py): the demo photo is shown on the punch item (clause 2); clause 7 photo refusals use a punch create. Demo clause 4 "model but not IWP" is not demoable (no awp type is a confidential source, S3 finding): proved by test_web_create_fragment.py; DEFERRED line at DONE.
+D26 2026-12-14 r4 T7 split at the section 6 check (one ticket was about 1 000 lines): T7a seeds and script (driver modes fixed in its table), T7b1 and T7b2 two driver files (no shared file), T7c docs lite. Script and drivers run only at the orchestrator's `just demo P2-MOD3`.
 ## SEC
 none yet (one fresh review at DONE over aa5c5dd2f..head, the p2/mod2 and p2/mcpread merges out of the range; rows in README "Security rows")
 Carried from MOD-2: F2 LO keyed cursor (S4 closed it for the reverse read); F3 LO re-run the guard on a record class change (not MOD-3)
 ## OPEN
-Q2 owner asked at the merge of S1 (name and level stand; 95 line of S1 carries gate 3 + word + correspondence row). needs owner raised r2
-Q7 S4 left the twin walk with navigation off, so the reverse read's rows are not walked there; test_api_referrers walks the read with navigation on. DEFERRED row at DONE if not closed by T9b1. needs r4 raised r3
-Q8 S4: scan over the 2 000 cap gives no cursor (matches 51..2000 unreachable): DEFERRED row already written by S4; owner call. needs owner raised r2
+Q2 CLOSED: owner approved S1 with the word `models.annotate: user` (APPROVALS 2026-12-13, line 211).
+Q7 S4 left the twin walk with navigation off, so the reverse read's rows are not walked there; T9b1 did not close it (client pin only). DEFERRED row at DONE unless T9b2 or T7b2 clause 9 is accepted as the walk. needs orch raised r3
+Q8 S4: scan over the 2 000 cap gives no cursor (matches 51..2000 unreachable): DEFERRED row written by S4; owner call. needs owner raised r2
+Q9 T5 shows "Attach a model view" to every reader of the pane (D23); gating it on `models.annotate` needs a route or context change. Accepted for now; owner may ask for it later. needs owner raised r4
 ## NEXT
-1. orch: run batch 1 = M3T4A, M3T4E, M3T6 (disjoint paths). Merge passed. 95: gate 8 for the T6 allow (mcp.propose_create_from_fragment, agent_tool=True) now; gate 8 for the two web routes at the merges of T4a (fragment submit) and T4e (attach-view).
-2. orch: S2 merges when done (95: slot fixture models-viewpoint.yaml slot snapshot, upload kind snapshot).
-3. r4 (fresh): verify board; write T5 (needs S2, T4a, T4e merged); dispatch batch 2 = T4b (after T4a), T9b1, T5; check Q7.
-4. r5: T9b2 (after T9b1), T7a, T7b, T7c; then DONE round: report (80 lines), learnings, DEFERRED rows (D5, Q7, MOD-2 S6 not-checked row), STATUS line with the points note (D14), ADR-0033 edits (d3 CreateFromFragment line, d9 text, web mirror POST), AGENTS.md row, models README tool list.
+1. orch: run batch = T5, T7a, T7b1 as ONE workflow (disjoint paths; one heavy slot beside T9b2's workflow). Merge passed. 95: none new (no schema, no route, no tool, no word); T5 adds a script tag and one button only.
+2. orch: merge T9b2 when passed (95 gate 8 for `viewer/records`, as planned). Then r5.
+3. r5 (fresh): verify board; dispatch T7b2 (after T9b2), T7c (after T5 and T7a); fix any T7 blocker by re-spec (never by hand).
+4. orch at DONE: `just demo P2-MOD3` on both backends (needs T7a, T7b1, T7b2, T9b2 merged), full gate, one security review over aa5c5dd2f..head (p2/mcpread merges out), results `31`/`9` to the final round.
+5. final round: report (80 lines), learnings (S1, S2, T4a, T4b, T6, T9b1 proposals), DEFERRED rows (D5 PlanInspection online-only for Phase 3 outbox; Q7; Q8; D25 model-not-IWP; MOD-2 S6 not-checked row; S2 F2 repeat dedupe already there), STATUS line with the points note (D14), the follow-up line above.
 ## REFS
-Plan docs/tickets/P2-MOD3/README.md (Plan check F1-F14, answers). Pieces S1..S4 specs and reports docs/reports/P2-MOD3/S{1,3,4}.md. Tickets in this folder: T4a T4b T4e T6 T9b1 T9b2. MOD-2: docs/reports/P2-MOD2.md. Contract ADR-0033 d3 (90-113), d6, d7, d7a, d9 (432-458), Sec rows (551-568), gates (570-583).
-In tree: tl_mod_models/{create_from_fragment,snapshot_attach,prefill,referrers}.py; tl_web/{create,actions,viewer_open,reads,pane}.py; CREATE_UI rows labor, material, general, punch, rfi (no inspection row yet); bridge static/viewerbridge.js posts viewer/open and viewer/records (POST, CSRF), handOver hook null until T5; app.state.referrers_cursor_key set in tl_web.app.mount; WebReadClient has no referrers yet (T9b1).
+Plan docs/tickets/P2-MOD3/README.md (Plan check F1-F14, answers). Specs S1..S4; tickets T4a T4b T4e T5 T6 T7a T7b1 T7b2 T7c T9b1 T9b2 in this folder; reports docs/reports/P2-MOD3/*.md. Contract ADR-0033 d3 (90-113), d6, d7, d7a, d9 (432-458), Sec rows (551-568), gates (570-583).
+In tree: tl_mod_models/{create_from_fragment,snapshot_attach,prefill,referrers,tools}.py; tl_web/{create,attach_view,actions,viewer_open,reads,pane,uploads}.py; CREATE_UI rows labor, material, general, punch, rfi, PlanInspection (prefill on requisitions, punch area, inspection subject and area); bridge static/viewerbridge.js (handlers.handOver null until T5); app.state.referrers_cursor_key set in tl_web.app.mount; WebReadClient.referrers (63 mirrors). Seeds `dev/seed/demo_project/models.py` (T11a of MOD-2: two stored models, three punch items). Drivers pattern dev/demos/p2_mod2_demo.py and P2-MOD2.sh.
 ## TRAPS
 uv sync --frozen --all-packages once per worktree. just check over 120 s: background. mkdir -p .gate before just gate | tee. A directory-wide gate of tl-api or tl-cli runs past 30 minutes: tickets name test files. Twin walk part about 13 minutes: detached. Pins move with the change that moves them (rule 12). Tests needing a value the xref guard refuses write it inside without_xref_guard. p2/mod2 worktree belongs to another supervisor: never edit there. No awp type is a confidential source today (S3 finding): a hidden-IWP test uses a restricted document. A Postgres title cannot hold NUL. A test that wraps pytest.raises inside open_uow commits (S1 learning). Branch ticket worktrees from the p2/mod3 head that holds these tickets.
+T5 test note: htmx 2.0.4 `htmx:configRequest` hands a parameters proxy; the node test uses a plain object (not run in a browser). T9b2's worktree is /home/user/wt/m3t9b2: never edit there.
