@@ -41,8 +41,8 @@ export function liveSeeThrough(): ExportSeeThrough {
  * The plan indices (indices of `elements`) the plan fades. `protect`: the elements the issues are anchored to, never faded. The target
  * 'all-but-selection' fades everything else; 'all-walls' (a target of the studio) fades every wall.
  */
-export function fadedElements(elements: readonly ExteriorElement[], hosts: ReadonlyArray<readonly [number, number]> | undefined, cfg: ExportSeeThrough, protect: ReadonlySet<number>): Set<number> {
-  const a = exteriorOf({ elements, ...(hosts ? { relations: { hosts } } : {}) });
+export function fadedElements(elements: readonly ExteriorElement[], hosts: ReadonlyArray<readonly [number, number]> | undefined, cfg: ExportSeeThrough, protect: ReadonlySet<number>, parts?: ReadonlyArray<readonly [number, number]>): Set<number> {
+  const a = exteriorOf({ elements, ...(hosts || parts ? { relations: { ...(hosts ? { hosts } : {}), ...(parts ? { parts } : {}) } } : {}) });
   const mask = ghostedElements(elements.length, a, { target: cfg.target, includeOpenings: true }, protect);
   const out = new Set<number>();
   for (let i = 0; i < mask.length; i++) if (mask[i]) out.add(i);

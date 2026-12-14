@@ -319,7 +319,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   }
   // see-through: what the plan fades (the outside of the building by the studio's target), never the elements of the issues
   const seeCfg = look === 'seethrough' ? o.seeThrough ?? liveSeeThrough() : null;
-  const faded = seeCfg ? fadedElements(src.scene.elements, src.scene.relations?.hosts, seeCfg, anchoredSet) : undefined;
+  const faded = seeCfg ? fadedElements(src.scene.elements, src.scene.relations?.hosts, seeCfg, anchoredSet, src.scene.relations?.parts) : undefined;
   let built = buildShapes(prep, hulls, shift, bounds, region.element, { ...maxOpt, anchored: anchoredSet, ...(faded ? { faded } : {}), cut: cutZ, layered: look === 'cutaway' });
   // the level of each pin: its floor elevation (the issue's own level, else the storey its height falls in)
   const pinLevelZ: Record<number, number> = {};

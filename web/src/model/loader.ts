@@ -236,6 +236,7 @@ export function normaliseRelations(rel: Partial<Relations> | undefined): Relatio
     fills: r.fills ?? [],
     hosts: r.hosts ?? [],
     ports: r.ports ?? [],
+    ...(Array.isArray(r.parts) && r.parts.length > 0 ? { parts: r.parts } : {}),
     systems: r.systems ?? [],
     ...(Array.isArray(r.openings) && r.openings.length > 0 ? { openings: r.openings } : {}),
   };

@@ -508,6 +508,9 @@ export class XrayController {
       if (this.plainApplied) return false;
       this.state.alpha.fill(1);
       for (let i = 0; i < this.state.flags.length; i++) this.state.flags[i] = (this.state.flags[i] ?? 0) & FLAG_SELECTED;
+      // See-through has no x-ray, so nothing is focus; the selection goes through the focus pass instead (drawn in front of everything, with the
+      // selection tint), or an element inside the building would stay hidden behind the walls that are not ghosted
+      if (this.seeThrough) for (const id of this.selection) this.state.flags[id] = (this.state.flags[id] ?? 0) | FLAG_FOCUS;
       this.fading.clear();
       this.applyStyles();
       this.plainApplied = true;
