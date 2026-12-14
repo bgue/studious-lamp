@@ -385,4 +385,11 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "viewer); the readers, the one refusal and the closed agent answer are walked in "
         "test_viewer_open.py"
     ),
+    ("POST", "/web/p/{project}/viewer/records"): (
+        "a fragment selects a model, not a record key; the answer is the one refusal or the first "
+        "page of the records the reader may read at that model: each row a type, a number, a "
+        "title, a location text and a link the server builds (the reader's filter decides who "
+        "sees a row); the readers, the one refusal and the closed agent answer are walked in "
+        "test_viewer_records.py"
+    ),
 }
