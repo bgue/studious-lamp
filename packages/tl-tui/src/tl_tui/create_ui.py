@@ -19,7 +19,7 @@ by its own ticket.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from tl_core.services.commands import Command
 from tl_mod_correspondence.handlers.technical import RaiseTechnical
@@ -44,6 +44,8 @@ class CreateUi:
     view_word: str  # the module's read word ("requisitions.view"), for the hidden-project rule
     fields: tuple[FormField, ...]
     build: Callable[[dict[str, str]], Command]  # answers -> command model with the ENVELOPE
+    #: field name -> "link_record_id" or "location_text": what a fragment's prefill fills in
+    prefill: Mapping[str, str] = field(default_factory=dict)
 
 
 #: The fields every requisition form shares (the same questions, the same words).
@@ -155,6 +157,7 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FOR_FIELD,
         ),
         build=build_labour,
+        prefill={"for_record_id": "link_record_id"},
     ),
     # --- rows: T01b material (marker)
     ("RaiseRequisition", "material"): CreateUi(
@@ -173,6 +176,7 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FOR_FIELD,
         ),
         build=build_material,
+        prefill={"for_record_id": "link_record_id"},
     ),
     # --- rows: T01c general (marker)
     ("RaiseRequisition", "general"): CreateUi(
@@ -194,6 +198,7 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FOR_FIELD,
         ),
         build=build_general,
+        prefill={"for_record_id": "link_record_id"},
     ),
     # --- rows: T14 punch (marker)
     ("RaisePunchItem", ""): CreateUi(

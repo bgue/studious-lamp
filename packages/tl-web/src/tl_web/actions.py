@@ -63,11 +63,15 @@ def _gate(
 def field_views(
     fields: Sequence[present.FormField],
     options: Mapping[str, Sequence[tuple[str, str]]] | None = None,
+    values: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """The questions of a form for ``action_form.html``, the one field renderer of the action
     form and the create form. ``options`` holds, by field name, the ``(value, label)`` choices of
-    a ``record`` field (what this reader may pick)."""
+    a ``record`` field (what this reader may pick). ``values`` holds, by field name, the value a
+    field starts with (``""`` when absent): the text of a text field, and the picked value of a
+    ``record`` field."""
     picks = options or {}
+    filled = values or {}
     return [
         {
             "name": f.name,
@@ -77,6 +81,7 @@ def field_views(
             "required": f.required,
             "default": f.default,
             "options": list(picks.get(f.name, ())),
+            "value": filled.get(f.name, ""),
         }
         for f in fields
     ]
