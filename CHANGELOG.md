@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v53 - 2026-12-14
 
 - **Real models: framing, plan and titles.** One distant stray element (a Revit origin marker 190 m from a school) no longer makes the building small: Home in the studio, the field page's plan rectangle, its area picture and poster fit the main body of the model, and the zoom range and far plane still reach the stray; a detached annex stays in. A cutaway plan of a model built from proxies, parts and members whose walls and slabs do not cover the footprint draws those elements as light outlines (no furniture or pipes), and the page opens on the level with most issues. A whole-model plan no longer prints wall names as labels, keeps the cells of one storey, drops labels that collide with each other or the scale bar, and tags each issue with its level when they are on several. An issue without a level takes the storey of its pin height, so the interactive 3D level buttons have names. The page title and file name no longer start with "file" or end with the extension.
