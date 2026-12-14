@@ -144,7 +144,8 @@ def mcp_server(world: World, actor: str) -> Any:
 
 
 def mcp_read(world: World, actor: str, tool: str, **arguments: Any) -> Any:
-    """A read tool as ``actor``: the viewer the MCP reads use is the actor's own."""
+    """A read tool as ``actor``: ``guarded`` sets the viewer from the actor (an agent reads as the
+    lowest clearance); the outer ``use_viewer`` below is then redundant."""
     with cf.use_viewer(world.viewer(actor)):
         server = mcp_server(world, actor)
         try:

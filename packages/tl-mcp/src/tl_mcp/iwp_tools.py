@@ -2,7 +2,8 @@
 
 The reads answer from ``tl_mod_awp.iwp_views`` and the readiness from
 ``tl_mod_awp.readiness.views.visible_readiness``. Every read names its resource for the authorizer
-(``guarded``) and reads as the lowest clearance, so a hidden record answers as a missing one.
+(``guarded``) and reads as the actor's own clearance (an agent as the lowest), so a hidden record
+answers as a missing one.
 
 ``propose_iwp_scope`` files a pending proposal (``proposals.submit``); nothing changes until a
 person with the ``user`` word accepts it (ADR-0014 section 8). The IWP and the scope items are

@@ -2,7 +2,8 @@
 
 The reads answer from ``tl_mod_requisitions.views`` under the agent's viewer
 (``confidentiality.current_viewer()``). Every read names its resource for the authorizer
-(``guarded``) and reads as the lowest clearance, so a hidden record answers as a missing one.
+(``guarded``) and reads as the actor's own clearance (an agent as the lowest), so a hidden record
+answers as a missing one.
 
 ``propose_requisition`` files a pending proposal (``proposals.submit``); nothing changes until a
 person with the ``user`` word accepts it, and the accepting person is the requester (ADR-0014

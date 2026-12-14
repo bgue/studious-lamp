@@ -43,9 +43,11 @@ READS = {
     "list_mto_lines",
     "list_material_items",
 }
-#: The five kinds of reader. A tool always reads as the lowest viewer (tl_mcp.errors): none of them
-#: reads a restricted record, a document controller and an admin included.
+#: The five kinds of reader. A tool reads as the actor's own clearance (tl_mcp.errors.reader_of): a
+#: document controller and an admin read a restricted record (as the API shows them), the other
+#: three (a plain user, a person named on nothing here, an agent) read ``internal`` only.
 READERS = ["user:bob", "user:amy", "user:ctl", "user:boss", "agent:bot"]
+CONTROLLERS = {"user:ctl", "user:boss"}
 
 
 PROJECTS = ("project:P123", "project:P1", "project:P2", "project:P999")
@@ -323,10 +325,19 @@ def test_five_readers_walk_every_materials_read(
             for asked in args.values():
                 echoed = echoed.replace(asked, "\0")
             for marker in markers:
+                if actor in CONTROLLERS:
+                    continue  # a controller reads the restricted records: checked below
                 assert marker not in echoed, (actor, tool, marker)
     glove = w.lot_key(s.glove_lot)
     assert glove in replies["list_material_stock"], actor  # what the reader may read is there
-    assert s.key1 not in replies["list_material_stock"], actor
-    assert replies["get_material_lot"].startswith("ERROR"), actor
-    assert replies["get_material_receipt"].startswith("ERROR"), actor
+    if actor in CONTROLLERS:
+        assert s.key1 in replies["list_material_stock"], actor
+        assert not replies["get_material_lot"].startswith("ERROR"), actor
+        assert not replies["get_material_receipt"].startswith("ERROR"), actor
+        assert s.key1 in replies["get_material_lot"] and number in replies["get_material_receipt"]
+        assert line in replies["list_mto_lines"], actor
+    else:
+        assert s.key1 not in replies["list_material_stock"], actor
+        assert replies["get_material_lot"].startswith("ERROR"), actor
+        assert replies["get_material_receipt"].startswith("ERROR"), actor
     assert len(replies) == len(READS)

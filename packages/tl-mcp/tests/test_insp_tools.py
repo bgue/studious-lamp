@@ -30,6 +30,9 @@ PROJECT = "P123"
 AGENT = "agent:triage"
 #: The five kinds of reader the walking tests use (ADR-0016).
 READERS = ("agent:triage", "user:uma", "user:sue", "user:dora", "user:vera")
+#: The document controller reads a restricted record (the actor's own clearance, ``reader_of``),
+#: so what hangs on one is hers to read; the other four read ``internal`` only.
+CONTROLLER = "user:dora"
 READS = ("list_inspections", "get_inspection", "list_checklists", "get_checklist")
 PROPOSE = "propose_inspection"
 #: Verbs that would change an inspection; no tool may carry one of them.
@@ -171,12 +174,18 @@ def test_a_reader_who_cannot_see_the_subject_gets_no_row_and_the_missing_key_tex
     assert inspection_keys(env) == ["P123-INS-0001", "P123-INS-0002"]
     for reader in READERS:
         listed = as_reader(env, reader, "list_inspections", project=PROJECT)
+        missing = reader_refusal(env, reader, "get_inspection", project=PROJECT, key="P123-INS-9")
+        assert missing == "no inspection P123-INS-9"
+        if reader == CONTROLLER:  # the controller reads the inspection of the restricted subject
+            assert listed["total"] == 2
+            assert [r["key"] for r in listed["rows"]] == ["P123-INS-0001", "P123-INS-0002"]
+            one = as_reader(env, reader, "get_inspection", project=PROJECT, key="P123-INS-0002")
+            assert one["row"]["key"] == "P123-INS-0002"
+            continue
         assert listed["total"] == 1
         assert [r["key"] for r in listed["rows"]] == ["P123-INS-0001"]
         hidden = reader_refusal(env, reader, "get_inspection", project=PROJECT, key="P123-INS-0002")
-        missing = reader_refusal(env, reader, "get_inspection", project=PROJECT, key="P123-INS-9")
         assert hidden == "no inspection P123-INS-0002"
-        assert missing == "no inspection P123-INS-9"
 
 
 def test_an_agent_without_an_allow_row_is_refused_every_tool(
@@ -308,5 +317,9 @@ def test_the_five_readers_see_the_same_inspection_list(env: McpHarness, world: A
     world.plan(secret, who="dora")
     for reader in READERS:
         listed = as_reader(env, reader, "list_inspections", project=PROJECT)
+        if reader == CONTROLLER:  # reads the inspection of the restricted subject too
+            assert listed["total"] == 2
+            assert [r["key"] for r in listed["rows"]] == ["P123-INS-0001", "P123-INS-0002"]
+            continue
         assert listed["total"] == 1
         assert [r["key"] for r in listed["rows"]] == ["P123-INS-0001"]
