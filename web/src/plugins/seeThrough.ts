@@ -12,7 +12,7 @@
 import type { AppPlugin, ViewerApp } from '../app';
 import { exteriorOf } from '../model/exterior';
 import type { ExteriorAnalysis } from '../model/exterior';
-import { SEE_THROUGH_DEFAULTS, SEE_THROUGH_LIMITS, SEE_THROUGH_TARGETS, TARGET_LABELS, ghostedElements, mergeSeeThrough, seeThroughLook } from '../model/seeThrough';
+import { SEE_THROUGH_DEFAULTS, SEE_THROUGH_LIMITS, SEE_THROUGH_TARGETS, TARGET_LABELS, ghostedElements, mergeSeeThrough, seeThroughLook, seeThroughNote } from '../model/seeThrough';
 import type { SeeThroughConfig, SeeThroughTarget } from '../model/seeThrough';
 import { topicGuids } from '../revision/attachHost';
 import { registerParamSection } from '../ui/params';
@@ -29,6 +29,8 @@ export interface SeeThroughApi {
   exterior(): ExteriorAnalysis | null;
   /** The element ids the mode ghosts now (empty while it is off). */
   ghostedIds(): readonly number[];
+  /** The sentence the strip shows when the target found very little (null otherwise), with its technical detail. */
+  note(): { text: string; detail: string } | null;
   /** The strip under the top bar. */
   strip: HTMLElement | null;
 }
@@ -47,6 +49,7 @@ let protectedIds: number[] = [];
 let ghostedList: number[] = [];
 let strip: HTMLDivElement | null = null;
 let syncUi: (() => void) | null = null;
+let noteText: { text: string; detail: string } | null = null;
 
 /** Element ids of the selection and, for 'all-but-selection', of the issues that mention a selected element. */
 function protectSet(app: ViewerApp): Set<number> {
@@ -90,6 +93,7 @@ function update(app: ViewerApp, force = false): void {
     ghosted = 0;
     protectedIds = [];
     ghostedList = [];
+    noteText = null;
   } else {
     const protect = protectSet(app);
     const a = exteriorOf(c.model);
@@ -98,9 +102,16 @@ function update(app: ViewerApp, force = false): void {
     ghosted = look ? mask.reduce((n, v) => n + v, 0) : 0;
     protectedIds = [...protect];
     ghostedList = look ? Array.from(mask.keys()).filter((i) => mask[i]) : [];
+    const byClass = new Map<string, number>();
+    for (const id of ghostedList) {
+      const k = c.model.elements[id]?.ifcClass ?? '?';
+      byClass.set(k, (byClass.get(k) ?? 0) + 1);
+    }
+    noteText = seeThroughNote(ghosted, c.model.elements.length, config.target, byClass);
     c.setSeeThrough(look);
     app.renderer.lockGhostDesaturate(true);
   }
+  syncUi?.();
   app.renderer.markDirty();
 }
 
@@ -114,6 +125,7 @@ const api: SeeThroughApi = {
   },
   state: () => ({ enabled: config.enabled, ghosted, protectedIds }),
   ghostedIds: () => ghostedList,
+  note: () => noteText,
   exterior: () => (appRef?.controller && appRef.loaded ? exteriorOf(appRef.controller.model) : null),
   get strip() {
     return strip;
@@ -130,6 +142,8 @@ const CSS = `
 #xray-seethru select{font:inherit;color:inherit;background:#1b2230;border:1px solid #2d3748;border-radius:4px;padding:3px 4px}
 #xray-seethru input[type=range]{width:110px;accent-color:var(--sb-accent,#3b9cff);margin:0}
 #xray-seethru .st-val{min-width:30px;text-align:right;color:#9fb0c4;font-variant-numeric:tabular-nums}
+#xray-seethru .st-note{flex:1 1 100%;color:#ffd58a;white-space:normal;line-height:1.35;cursor:help}
+#xray-seethru .st-note[hidden]{display:none}
 #xray-seethru select:focus-visible,#xray-seethru input:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:1px}
 @media (max-width:700px){#xray-seethru{gap:8px;padding:6px 8px}#xray-seethru input[type=range]{width:84px}}
 `;
@@ -192,7 +206,13 @@ function buildStrip(app: ViewerApp): void {
   open.addEventListener('change', () => api.set({ includeOpenings: open.checked }));
   openLabel.append(open, 'Windows and doors');
 
-  root.append(title, targetLabel, op.label, co.label, openLabel);
+  const note = document.createElement('div');
+  note.id = 'xray-seethru-note';
+  note.className = 'st-note';
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+
+  root.append(title, targetLabel, op.label, co.label, openLabel, note);
   stage.appendChild(root);
   strip = root;
   syncUi = () => {
@@ -203,6 +223,10 @@ function buildStrip(app: ViewerApp): void {
       s.val.textContent = config[k].toFixed(2);
     }
     open.checked = config.includeOpenings;
+    note.hidden = !noteText;
+    note.textContent = noteText?.text ?? '';
+    if (noteText) note.title = noteText.detail;
+    else note.removeAttribute('title');
   };
   syncUi();
 }

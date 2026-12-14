@@ -162,14 +162,18 @@ top bar shows three controls, and the same settings are in the settings panel un
 
 | Control | Setting | What it does |
 | --- | --- | --- |
-| **Ghost** | `view.seeThrough.target` | **Outer walls** (the default): the exterior walls, curtain walls included. **Whole shell**: the outer walls, the roofs, the exterior slabs and the exterior coverings. **All walls**: every wall, inside too. **All but selection**: everything except the selected elements and the elements of the issues that name them. |
+| **Ghost** | `view.seeThrough.target` | **Outer walls** (the default): the exterior walls, curtain walls included, and the exterior pieces of a facade (curtain-wall frames and glass, cladding parts, proxies). **Whole shell**: the outer walls and facade pieces, the roofs, the exterior slabs and the exterior coverings. **All walls**: every wall, inside too, and the exterior facade pieces. **All but selection**: everything except the selected elements and the elements of the issues that name them. |
 | **Opacity** | `view.seeThrough.opacity` | 0.05 to 1, factory 0.2. 1 is solid. |
 | **Colour** | `view.seeThrough.desaturate` | 0 to 1, factory 0.8. How much colour a ghost loses. 1 is grey. |
 | **Windows and doors** | `view.seeThrough.includeOpenings` | On (the default): the windows and doors of a ghosted wall are ghosted with it. |
 
 The viewer decides what is "outer" from the IFC property `IsExternal` of each element when it has one (it wins, both ways).
 For a wall without it, the viewer checks whether the wall lies on the outline of its storey, within 0.15 m. Roofs are
-`IfcRoof`, slabs of type ROOF and the top slab. A selected element is never ghosted: it stays solid, in every target.
+`IfcRoof`, slabs of type ROOF and the top slab. Members, plates, building element parts and proxies are treated the same way
+(an element that is part of a wall or a roof follows it), so a building whose glass facade is made of proxies is seen through
+too; furniture, pipes and other things inside are never taken. If a target finds very little (under 1 % of the model, or
+under 20 elements), the strip says so and suggests another target; hover the sentence for the counts by class.
+A selected element is never ghosted: it stays solid, in every target, and is drawn in front so that one inside the building shows.
 With nothing selected, **All but selection** ghosts the whole model. Section planes and boxes cut the ghosts like
 everything else. The mode, its target and its sliders are part of saved views, presets and the share link, and a script
 can set them: `mode see-through`, `set view.seeThrough.opacity to 0.3`.

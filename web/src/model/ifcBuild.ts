@@ -85,6 +85,7 @@ interface Prepared {
   hosts: Array<[number, number]>;
   openingsRaw: Array<{ expressId: number; host: number; bounds: number[] }>;
   ports: Array<[number, number]>;
+  parts: Array<[number, number]>;
   systems: Map<string, number[]>;
   report: BuildReport;
   files: string[];
@@ -122,6 +123,7 @@ function prepare(raws: RawModel[]): Prepared {
   const hosts: Array<[number, number]> = [];
   const openingsRaw: Array<{ expressId: number; host: number; bounds: number[] }> = []; // IFC frame, absolute
   const ports: Array<[number, number]> = [];
+  const parts: Array<[number, number]> = []; // [part, parent] element ids, from IfcRelAggregates
   const portSeen = new Set<string>();
   const hostSeen = new Set<string>();
   const systems = new Map<string, number[]>();
@@ -200,6 +202,19 @@ function prepare(raws: RawModel[]): Prepared {
       const he = eidByExpress.get(op.host);
       if (he !== undefined) openingsRaw.push({ expressId: op.expressId, host: he, bounds: op.bounds });
     }
+    {
+      // aggregates: both ends need geometry in the model (a parent with none, such as a bare curtain-wall assembly, is not here)
+      const byGid = new Map<string, number>();
+      for (const el of sorted) { const e = eidByExpress.get(el.expressId); if (e !== undefined && !byGid.has(el.globalId)) byGid.set(el.globalId, e); }
+      for (const [pg, kids] of raw.saveInfo?.aggregates ?? []) {
+        const pe = byGid.get(pg);
+        if (pe === undefined) continue;
+        for (const kg of kids) {
+          const ke = byGid.get(kg);
+          if (ke !== undefined && ke !== pe) parts.push([ke, pe]);
+        }
+      }
+    }
     for (const [o, f] of raw.fills) {
       const fe = eidByExpress.get(f);
       if (fe === undefined) continue;
@@ -246,7 +261,7 @@ function prepare(raws: RawModel[]): Prepared {
   const shift: [number, number, number] = [round((glo[0]! + ghi[0]!) / 2, 6), round((glo[1]! + ghi[1]!) / 2, 6), round((glo[2]! + ghi[2]!) / 2, 6)];
   const spatial = spatialParts.length ? mergeSpatial(spatialParts) : undefined;
   return {
-    items, storeys, shift, voids, fills, hosts, openingsRaw, ports, systems, report, authorRefs,
+    items, storeys, shift, voids, fills, hosts, openingsRaw, ports, parts, systems, report, authorRefs,
     ...(spatial ? { spatial } : {}),
     files: raws.map((r) => r.fileName), schemas: [...new Set(raws.map((r) => r.schema))],
     ...(raws.find((r) => r.mapConversion)?.mapConversion ? { mapConversion: raws.find((r) => r.mapConversion)!.mapConversion! } : {}),
@@ -322,6 +337,7 @@ function sidecarHead(pr: Prepared): Omit<Sidecar, 'elements'> {
     ...(pr.spatial ? { spatial: pr.spatial } : {}),
     relations: {
       voids: pr.voids, fills: pr.fills, hosts: pr.hosts, ports: pr.ports,
+      ...(pr.parts.length > 0 ? { parts: pr.parts } : {}),
       systems: [...pr.systems].map(([name, els]) => ({ name, elements: els })),
       ...(openings.length > 0 ? { openings } : {}),
     },

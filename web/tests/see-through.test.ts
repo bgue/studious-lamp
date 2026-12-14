@@ -5,8 +5,9 @@ import { compileScript } from '../src/anim/script/compiler';
 import { XrayController, defaultSettings } from '../src/controller';
 import { analyseExterior } from '../src/model/exterior';
 import type { ExteriorElement } from '../src/model/exterior';
-import { SEE_THROUGH_DEFAULTS, ghostedElements, mergeSeeThrough, seeThroughLook } from '../src/model/seeThrough';
+import { SEE_THROUGH_DEFAULTS, ghostedElements, mergeSeeThrough, seeThroughLook, seeThroughNote } from '../src/model/seeThrough';
 import { settingsRegistry } from '../src/settings/registry';
+import { FLAG_FOCUS, FLAG_SELECTED } from '../src/types';
 import { makeScene } from './boxProvider';
 
 const els: ExteriorElement[] = [
@@ -38,6 +39,31 @@ describe('targets', () => {
   it('all-but-selection ghosts everything except the protected ids; the other targets keep a selected element solid', () => {
     expect(ids(ghostedElements(9, a, { target: 'all-but-selection', includeOpenings: true }, new Set([8, 4])))).toEqual([0, 1, 2, 3, 5, 6, 7]);
     expect(ids(ghostedElements(9, a, { target: 'outer-walls', includeOpenings: true }, new Set([0])))).toEqual([1, 2, 3, 6]);
+  });
+});
+
+describe('the note for a target that finds little', () => {
+  it('says so with a hint under 1 % of the model, or under 20 elements that are also under 10 % of it', () => {
+    expect(seeThroughNote(26, 3407, 'outer-walls')?.text).toBe('Only 26 elements found as outer walls. Try Shell or All walls.'); // 0.8 %
+    const few = seeThroughNote(10, 3407, 'outer-walls', { IfcWall: 10 });
+    expect(few?.text).toBe('Only 10 elements found as outer walls. Try Shell or All walls.');
+    expect(few?.detail).toContain('10 IfcWall');
+    expect(seeThroughNote(1, 3407, 'outer-walls')?.text).toMatch(/^Only 1 element found/);
+    expect(seeThroughNote(0, 500, 'shell')?.text).toBe('Nothing found as the shell. Try All walls.');
+  });
+  it('is silent when there is enough, for all-but-selection, and for a tiny model that is ghosted whole', () => {
+    expect(seeThroughNote(120, 3000, 'outer-walls')).toBeNull();
+    expect(seeThroughNote(30, 3000, 'outer-walls')).toBeNull(); // 1 %
+    expect(seeThroughNote(0, 3000, 'all-but-selection')).toBeNull();
+    expect(seeThroughNote(8, 10, 'outer-walls')).toBeNull();
+    expect(seeThroughNote(17, 82, 'outer-walls')).toBeNull(); // fzk-haus: 21 %
+    expect(seeThroughNote(15, 100, 'outer-walls')).toBeNull();
+    expect(seeThroughNote(15, 400, 'outer-walls')?.text).toMatch(/^Only 15 elements/);
+    expect(seeThroughNote(25, 5000, 'shell')?.text).toMatch(/Only 25 elements/); // 0.5 %
+  });
+  it('lists the classes by count in the detail', () => {
+    const n = seeThroughNote(3, 1000, 'all-walls', new Map([['IfcDoor', 1], ['IfcWall', 2]]));
+    expect(n?.detail).toContain('2 IfcWall, 1 IfcDoor');
   });
 });
 
@@ -106,6 +132,27 @@ describe('controller look', () => {
     ctl.settle();
     expect(state.alpha[0]).toBe(1);
     expect([state.color[0], state.color[1], state.color[2]].map((v) => +v!.toFixed(2))).toEqual([0.9, 0.2, 0.2]);
+  });
+  it('a selected element goes through the focus pass in See-through (in front of the walls that stay solid), and loses it on deselect or when the mode ends', () => {
+    const { state, ctl } = mk();
+    ctl.setSelection([1]);
+    ctl.settle();
+    expect(state.flags[1]! & FLAG_FOCUS).toBe(0); // plain solid view: selected, not in front
+    expect(state.flags[1]! & FLAG_SELECTED).toBe(FLAG_SELECTED);
+    ctl.setSeeThrough({ alpha: new Float32Array([0.2, 1]), desaturate: 0.8 });
+    ctl.settle();
+    expect(state.flags[1]! & FLAG_FOCUS).toBe(FLAG_FOCUS);
+    expect(state.flags[1]! & FLAG_SELECTED).toBe(FLAG_SELECTED);
+    expect(state.flags[0]! & FLAG_FOCUS).toBe(0);
+    expect(state.alpha[1]).toBe(1); // solid, never ghosted
+    ctl.setSelection([0]);
+    ctl.settle();
+    expect(state.flags[1]! & FLAG_FOCUS).toBe(0);
+    expect(state.flags[0]! & FLAG_FOCUS).toBe(FLAG_FOCUS);
+    ctl.setSeeThrough(null);
+    ctl.settle();
+    expect(state.flags[0]! & FLAG_FOCUS).toBe(0);
+    expect(state.flags[0]! & FLAG_SELECTED).toBe(FLAG_SELECTED);
   });
   it('desaturate 0 keeps the colour; look is null for an empty mask', () => {
     const { state, ctl } = mk();

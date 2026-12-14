@@ -67,6 +67,8 @@ export interface Relations {
   fills: Array<[number, number]>;
   /** derived: [fillerElementId, hostElementId] */
   hosts: Array<[ElementId, ElementId]>;
+  /** derived from IfcRelAggregates: [partElementId, parentElementId], only where both have geometry in the model. Absent when there are none. */
+  parts?: Array<[ElementId, ElementId]>;
   /** element-level port connections */
   ports: Array<[ElementId, ElementId]>;
   systems: Array<{ name: string; elements: ElementId[] }>;

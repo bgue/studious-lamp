@@ -125,11 +125,12 @@ export interface Model3dElement {
  * The kind of each element for the page's See through (the exterior analysis of the whole model, not of the part near the pins): exterior walls and
  * the windows and doors in them are `KIND_WALL`; roofs, exterior slabs and coverings `KIND_ROOF`; everything else is left out of the map (other).
  */
-export function kindsOf(elements: readonly Model3dElement[], hosts?: ReadonlyArray<readonly [number, number]>): Map<number, XmKind> {
+export function kindsOf(elements: readonly Model3dElement[], hosts?: ReadonlyArray<readonly [number, number]>, parts?: ReadonlyArray<readonly [number, number]>): Map<number, XmKind> {
   const out = new Map<number, XmKind>();
   try {
-    const a = exteriorOf({ elements: elements as unknown as readonly ExteriorElement[], ...(hosts ? { relations: { hosts } } : {}) });
+    const a = exteriorOf({ elements: elements as unknown as readonly ExteriorElement[], ...(hosts || parts ? { relations: { ...(hosts ? { hosts } : {}), ...(parts ? { parts } : {}) } } : {}) });
     for (const id of a.outerWalls) out.set(id, KIND_WALL);
+    for (const id of a.outerFacade) out.set(id, KIND_WALL);
     for (const id of a.outerOpenings) out.set(id, KIND_WALL);
     for (const list of [a.roofs, a.outerSlabs, a.outerCoverings]) for (const id of list) out.set(id, KIND_ROOF);
   } catch { /* no analysis: nothing is exterior, the page has no See through */ }
@@ -241,6 +242,8 @@ export interface Model3dInput {
   pins: readonly Model3dPin[];
   /** [filler, host] pairs of the model (`SceneModel.relations.hosts`): a window or door and its wall. */
   hosts?: ReadonlyArray<readonly [number, number]>;
+  /** [part, parent] pairs (`SceneModel.relations.parts`). */
+  parts?: ReadonlyArray<readonly [number, number]>;
   simplify?: Simplify;
 }
 
@@ -274,7 +277,7 @@ export async function buildModel3d(inp: Model3dInput, step: Model3dStep, cache: 
   const { pins, shift } = inp;
   const simplify = inp.simplify ?? (await loadSimplifier());
   const byId = new Map(inp.elements.map((e) => [e.id, e] as const));
-  const kinds = kindsOf(inp.elements, inp.hosts);
+  const kinds = kindsOf(inp.elements, inp.hosts, inp.parts);
   const chosen = selectNear(inp.elements, pins, shift, step, (id) => (inp.geometry.ranges[id]?.count ?? 0) >= 3);
   const ox = Math.round(pins.reduce((a, p) => a + p.x, 0) / Math.max(1, pins.length));
   const oy = Math.round(pins.reduce((a, p) => a + p.y, 0) / Math.max(1, pins.length));

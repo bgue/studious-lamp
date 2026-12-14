@@ -57,10 +57,12 @@ export function ghostedElements(n: number, a: ExteriorAnalysis, cfg: Pick<SeeThr
   switch (cfg.target) {
     case 'outer-walls':
       mark(a.outerWalls);
+      mark(a.outerFacade);
       if (cfg.includeOpenings) mark(a.outerOpenings);
       break;
     case 'shell':
       mark(a.outerWalls);
+      mark(a.outerFacade);
       mark(a.roofs);
       mark(a.outerSlabs);
       mark(a.outerCoverings);
@@ -68,6 +70,7 @@ export function ghostedElements(n: number, a: ExteriorAnalysis, cfg: Pick<SeeThr
       break;
     case 'all-walls':
       mark(a.walls);
+      mark(a.outerFacade);
       if (cfg.includeOpenings) mark(a.wallOpenings);
       break;
     case 'all-but-selection':
@@ -87,4 +90,42 @@ export function seeThroughLook(mask: Uint8Array, cfg: Pick<SeeThroughConfig, 'op
     any = true;
   }
   return any ? { alpha, desaturate: clamp(cfg.desaturate, ...SEE_THROUGH_LIMITS.desaturate) } : null;
+}
+
+/**
+ * A target is said to have found little under this share of the model, or under this many elements when that is also under
+ * `FEW_COUNT_SHARE` of the model (a small model is not short of walls because it has 17 of them).
+ */
+export const FEW_SHARE = 0.01;
+export const FEW_COUNT = 20;
+export const FEW_COUNT_SHARE = 0.1;
+
+const TARGET_NOUN: Readonly<Record<SeeThroughTarget, string>> = {
+  'outer-walls': 'outer walls',
+  shell: 'the shell',
+  'all-walls': 'walls',
+  'all-but-selection': 'elements',
+};
+
+/**
+ * What the strip tells the user when a target ghosts very little (see `FEW_SHARE`, `FEW_COUNT`):
+ * a plain sentence with a hint, and a technical line (counts by class) for a tooltip. Null when the count is fine, or for the target that
+ * ghosts everything but the selection (it has nothing to find).
+ */
+export function seeThroughNote(
+  ghosted: number,
+  total: number,
+  target: SeeThroughTarget,
+  classes: ReadonlyMap<string, number> | Record<string, number> = {},
+): { text: string; detail: string } | null {
+  if (target === 'all-but-selection' || total <= 0) return null;
+  const few = ghosted < total * FEW_SHARE || (ghosted < FEW_COUNT && ghosted < total * FEW_COUNT_SHARE);
+  if (!few) return null;
+  const noun = TARGET_NOUN[target];
+  const hint = target === 'outer-walls' ? 'Try Shell or All walls.' : target === 'shell' ? 'Try All walls.' : 'This model may have no walls. Try All but selection.';
+  const text = ghosted === 0 ? `Nothing found as ${noun}. ${hint}` : `Only ${ghosted} element${ghosted === 1 ? '' : 's'} found as ${noun}. ${hint}`;
+  const entries = classes instanceof Map ? [...classes] : Object.entries(classes);
+  const by = entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([c, n]) => `${n} ${c}`).join(', ');
+  const detail = `${ghosted} of ${total} elements ghosted${by ? `: ${by}` : ''}. The outline of the building is worked out from its walls, slabs and facade pieces; an element counts as outside when the file says IsExternal, or when it lies on that outline.`;
+  return { text, detail };
 }

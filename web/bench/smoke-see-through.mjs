@@ -151,6 +151,25 @@ try {
   await settle(page, 600);
   L = await look(page);
   check('a selected outer wall is drawn solid, the other outer walls stay ghosted', L.all[wallId].alpha === 1 && L.all.filter((e) => e.name?.startsWith('Wand-Ext') && e.name !== 'Wand-Ext-ERDG-2').every((e) => e.alpha < 0.3));
+  const flagsOf = (id) => page.evaluate((id) => window.__xray.app.renderer.state.flags[id], id);
+  const fl = await flagsOf(wallId);
+  check('the selection has the highlight and goes through the focus pass (in front, so an element inside the building shows)', (fl & 8) === 8 && (fl & 1) === 1, `flags ${fl}`);
+  const innerId = L.all.findIndex((e) => e.name === 'Wand-Int-ERDG-4');
+  await page.evaluate((id) => window.__xray.app.selectIds([id]), innerId);
+  await settle(page, 600);
+  const [fi, fw] = [await flagsOf(innerId), await flagsOf(wallId)];
+  check('an inner (solid) wall selected: highlighted and in front; the former selection is back to normal', (fi & 9) === 9 && (fw & 9) === 0, `inner ${fi}, outer ${fw}`);
+  await page.evaluate((id) => window.__xray.app.selectIds([id]), wallId);
+  await settle(page, 600);
+  check('no note on the strip for fzk-haus (17 of 82 elements are found as outer walls)', (await page.evaluate(() => window.__xraySeeThrough.note())) === null && (await page.evaluate(() => document.getElementById('xray-seethru-note').hidden)) === true);
+  // a target that finds very little says so: the 7 outer walls left (one is selected) are 8.5 % of the 82 elements
+  await page.evaluate(() => window.__xraySeeThrough.set({ includeOpenings: false }));
+  await settle(page, 400);
+  const note = await page.evaluate(() => { const n = document.getElementById('xray-seethru-note'); return { hidden: n.hidden, text: n.textContent, title: n.title, role: n.getAttribute('role') }; });
+  check('the strip says so when the target finds very little, with a hint, and the class counts in the tooltip', !note.hidden && note.text === 'Only 7 elements found as outer walls. Try Shell or All walls.' && /7 IfcWallStandardCase/.test(note.title) && note.role === 'status', JSON.stringify(note));
+  await shot(page, 'fzk-note');
+  await page.evaluate(() => window.__xraySeeThrough.set({ includeOpenings: true }));
+  await settle(page, 400);
   await target('all-but-selection');
   await settle(page, 800);
   L = await look(page);

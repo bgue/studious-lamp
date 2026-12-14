@@ -178,7 +178,7 @@ export async function modelPart(ctx: OpContext, src: OverheadSource, view: Overh
   for (const t of view.issues(filter).topics) { const e = t.pin?.elementGuid; if (e) elementOf.set(t.guid, e); }
   const pins = data.pins.map((q) => ({ n: q.n, x: q.x, y: q.y, z: data.pinZ[q.n] ?? 0, ...(data.pinLevelZ[q.n] !== undefined ? { levelZ: data.pinLevelZ[q.n]! } : {}), ...(elementOf.get(q.guid) ? { element: elementOf.get(q.guid)! } : {}) }));
   ctx.progress(0, 0, 'Making the interactive 3D model...');
-  const out = await makeModel3d({ elements: src.scene.elements, geometry, shift: src.scene.originShift ?? [0, 0, 0], pins, ...(src.scene.relations?.hosts ? { hosts: src.scene.relations.hosts } : {}) }, radiusIn ?? MODEL3D_RADIUS_DEFAULT, signal);
+  const out = await makeModel3d({ elements: src.scene.elements, geometry, shift: src.scene.originShift ?? [0, 0, 0], pins, ...(src.scene.relations?.hosts ? { hosts: src.scene.relations.hosts } : {}), ...(src.scene.relations?.parts ? { parts: src.scene.relations.parts } : {}) }, radiusIn ?? MODEL3D_RADIUS_DEFAULT, signal);
   const m = out.model;
   const notes = [...out.notes];
   if (m) notes.push(`model3d: ${m.elements} parts (${m.anchored} anchored), ${m.triangles.toLocaleString('en')} triangles, ${(m.bytes / 1024).toFixed(0)} KB in the file, radius ${m.step.radius} m.`);

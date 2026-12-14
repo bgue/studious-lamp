@@ -64,3 +64,22 @@ describe('opening bounds in the IFC build stage', () => {
     }
   });
 });
+
+describe('aggregates in the IFC build stage', () => {
+  const wall = el(1, 'IfcWall', [0, 0, 0], [10, 0.3, 3]);
+  const plate = el(2, 'IfcPlate', [0, 0, 0], [2, 0.1, 3]);
+  const part = el(3, 'IfcBuildingElementPart', [2, 0, 0], [4, 0.1, 3]);
+  const base = (aggregates: Array<[string, string[]]>): RawModel => raw({ elements: [wall, plate, part], saveInfo: { aggregates } as RawModel['saveInfo'] });
+
+  it('relations.parts holds [part, parent] element ids, only where both ends are in the model, and survives the loader', async () => {
+    const { glb, sidecar } = buildModelData([base([['g1', ['g2', 'g3', 'gNone']], ['gNone', ['g2']]])]);
+    expect(sidecar.relations.parts).toEqual([[1, 0], [2, 0]]);
+    const loaded = await parseModel(glb, sidecar);
+    expect(loaded.model.relations.parts).toEqual([[1, 0], [2, 0]]);
+  });
+  it('the key is omitted when the file has no aggregates', async () => {
+    const { glb, sidecar } = buildModelData([raw({ elements: [wall] })]);
+    expect(sidecar.relations).not.toHaveProperty('parts');
+    expect((await parseModel(glb, sidecar)).model.relations).not.toHaveProperty('parts');
+  });
+});
