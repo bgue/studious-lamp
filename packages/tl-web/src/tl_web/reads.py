@@ -57,7 +57,7 @@ from tl_mod_models import routes as models_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
-    from tl_api.routes.locations import LocationsBody
+    from tl_api.routes.locations import LocationsBody, ReferrersBody
     from tl_api.routes.requisitions import (
         RequisitionDetailBody,
         RequisitionList,
@@ -138,6 +138,7 @@ MIRRORS: dict[str, str] = {
     "list_models": "models_list",
     "get_model": "models_get",
     "locations": "get_record_locations",
+    "referrers": "get_referrers",
 }
 
 
@@ -172,10 +173,18 @@ class WebReadClient:
     Build one per request, inside the request (see the module docstring on the viewer).
     """
 
-    def __init__(self, ctx: ApiContext, principal: Principal, *, path: str = "/web") -> None:
+    def __init__(
+        self,
+        ctx: ApiContext,
+        principal: Principal,
+        *,
+        path: str = "/web",
+        referrers_key: bytes | None = None,
+    ) -> None:
         self._ctx = ctx
         self._principal = principal
         self._path = path
+        self._referrers_key = referrers_key  # the cursor key of ``referrers``; none: unavailable
         self._request_context = contextvars.copy_context()  # holds the request's viewer
 
     def __getattr__(self, name: str) -> Any:
@@ -766,3 +775,27 @@ class WebReadClient:
             cursor=cursor,
         )
         return found
+
+    def referrers(self, project: str, fragment: str, cursor: str | None = None) -> ReferrersBody:
+        """The records this viewer may read that sit at a model fragment, one page of 50 (no total).
+
+        Same answers as ``ClientInterface.referrers``: raises ``FragmentMalformed`` when the
+        grammar refuses the fragment, ``FragmentNotAvailable`` for every other refusal (a hidden
+        or missing model, navigation off for the reader, an agent), ``BadCursor`` for a bad
+        cursor, ``ForbiddenError`` without ``models.view`` and ``LocatorUnavailable`` when no
+        cursor key was given. The route's guard runs first, as ``_call`` does; the key comes
+        from the constructor (``referrers_key``), never from the request."""
+        action = guard_action(locations_routes.get_referrers)
+        principal = self._principal
+        key = self._referrers_key
+
+        def run() -> ReferrersBody:
+            if action is not None:
+                self._ctx.authorizer.authorize(principal, action, self._path)
+                self._ctx.authorize(principal.actor, action, self._path)
+            with self._ctx.backend(True) as uow:
+                return locations_routes.read_referrers(
+                    uow, principal, project, fragment, cursor, key
+                )
+
+        return self._request_context.copy().run(run)
