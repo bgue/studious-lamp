@@ -11,9 +11,16 @@ deletes one.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
 from sqlalchemy import text
 from tl_core import confidentiality
 from tl_core.ledger import NewEvent
@@ -341,12 +348,14 @@ class _Plane(BaseModel):
 
 class _Components(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    selection: list[str] = Field(default_factory=list[str], max_length=MAX_SELECTION)
+    selection: list[Annotated[str, StringConstraints(min_length=1, max_length=MAX_GUID)]] = Field(
+        default_factory=list[str], max_length=MAX_SELECTION
+    )
 
     @field_validator("selection")
     @classmethod
     def _ids(cls, value: list[str]) -> list[str]:
-        if any(not 1 <= len(g) <= 64 or g != g.strip() or " " in g for g in value):
+        if any(g != g.strip() or " " in g for g in value):
             raise ValueError("a GlobalId is 1 to 64 characters with no space")
         return value
 
