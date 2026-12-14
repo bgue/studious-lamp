@@ -6,6 +6,11 @@ Only the account and project that sent an upload can ``find`` it, and a row olde
 not found even before a sweep. The table is operational (no event, never rebuilt); every statement
 here is plain SQL with bound parameters, so SQLite and Postgres run the same text (AGENTS rule 5).
 
+A ``snapshot`` (the viewer's picture of a place, ADR-0033 decision 7) is not stored as sent: the
+caller runs ``prepare_snapshot`` first (size, signature and declared hash of the bytes sent, then
+the server's re-encode, outside any transaction) and hands ``receive`` the ``Reencoded`` stream it
+answers. ``receive`` then holds and hashes that copy; it refuses a snapshot given any other stream.
+
 ``receive`` order, each step cheaper than the next: the kind, the size and signature of the bytes
 (streamed once into a spool, hashed on the way), the declared hash; then in the database (a) the
 same bytes already held by this account for this project answer the first id and restart its clock,
@@ -21,6 +26,7 @@ operator (``files/reconcile.py`` lists that prefix; it is not a content key and 
 from __future__ import annotations
 
 import hashlib
+import io
 import math
 import tempfile
 from collections.abc import Callable, Sequence
@@ -43,6 +49,9 @@ MAX_FILE_BYTES = 15 * 1024 * 1024
 SWEEP_BATCH = 50  # expired rows of the calling account that one ``receive`` removes
 STAGING_PREFIX = "staging/p-"
 KIND_PHOTO = "photo"
+KIND_SNAPSHOT = "snapshot"
+SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024  # a snapshot as sent, and as stored after the re-encode
+SNAPSHOT_TYPES = frozenset({"image/png", "image/jpeg"})
 SETTING_MAX_COUNT = "web.upload.held_max_count"
 SETTING_MAX_BYTES = "web.upload.held_max_bytes"
 SETTING_RATE = "web.upload.rate_per_10min"
@@ -60,7 +69,12 @@ REFUSALS: dict[str, str] = {
     "hash_mismatch": "the file does not match its checksum",
     "kind_not_supported": "this kind of upload is not supported",
     "held_full": "too many uploads are waiting to be used; try again later",
+    "snapshot_type": "a snapshot must be a PNG or JPEG image",
+    "image_refused": "the picture could not be processed",
 }
+
+#: The server's re-encode of a snapshot: bytes in, bytes out; ``UploadRefused`` for a refusal.
+Reencode = Callable[[bytes], bytes]
 
 
 class UploadRefused(Exception):
@@ -70,6 +84,13 @@ class UploadRefused(Exception):
         super().__init__(REFUSALS[reason])
         self.reason = reason
         self.retry_after = retry_after
+
+
+class Reencoded(io.BytesIO):
+    """The re-encoded copy of a snapshot, as ``PendingUploads.prepare_snapshot`` answers it.
+
+    The only stream ``receive`` takes for kind ``snapshot``: raw bytes can never be held as one.
+    """
 
 
 @dataclass(frozen=True)
@@ -190,11 +211,15 @@ class PendingUploads:
         Raises ``UploadRefused``. Nothing is stored for a refusal (the caller's transaction may
         still commit the sweep of the account's expired rows that came first).
         """
-        if kind != KIND_PHOTO:  # a snapshot needs the re-encode of MOD-3: not stored here
+        if kind == KIND_SNAPSHOT and isinstance(source, Reencoded):
+            limit, allowed = SNAPSHOT_MAX_BYTES, SNAPSHOT_TYPES
+        elif kind == KIND_PHOTO:
+            limit, allowed = MAX_FILE_BYTES, None
+        else:  # a snapshot that was not re-encoded, or a kind there is none of
             raise UploadRefused("kind_not_supported")
         with tempfile.SpooledTemporaryFile(max_size=_SPOOL_IN_MEMORY) as raw:
             spool = cast(BinaryIO, raw)
-            sha, size, media_type = self._spool(source, spool, declared_sha256)
+            sha, size, media_type = self._spool(source, spool, declared_sha256, limit, allowed)
             conn = uow.conn()
             now = self._clock()
             self._sweep_account(conn, actor, now)
@@ -230,10 +255,37 @@ class PendingUploads:
             return Received(upload_id, sha, size, media_type, False)
 
     @staticmethod
+    def prepare_snapshot(
+        source: BinaryIO, *, declared_sha256: str | None, reencode: Reencode
+    ) -> Reencoded:
+        """The re-encoded copy of a snapshot sent as ``source``, for ``receive(kind="snapshot")``.
+
+        Checks the bytes as sent (at most ``SNAPSHOT_MAX_BYTES``, a PNG or JPEG signature, the
+        declared hash), then runs ``reencode`` and checks its answer the same way. It touches no
+        database, so the caller runs it before opening a unit of work: the re-encode may take
+        seconds. Raises ``UploadRefused``.
+        """
+        sent = io.BytesIO()
+        PendingUploads._spool(source, sent, declared_sha256, SNAPSHOT_MAX_BYTES, SNAPSHOT_TYPES)
+        made = reencode(sent.getvalue())
+        if len(made) > SNAPSHOT_MAX_BYTES:
+            raise UploadRefused("too_large")
+        copy = Reencoded(made)
+        return copy
+
+    @staticmethod
     def _spool(
-        source: BinaryIO, spool: BinaryIO, declared_sha256: str | None
+        source: BinaryIO,
+        spool: BinaryIO,
+        declared_sha256: str | None,
+        max_bytes: int = MAX_FILE_BYTES,
+        allowed: frozenset[str] | None = None,
     ) -> tuple[str, int, str]:
-        """Copy ``source`` into ``spool`` once, counting, hashing and keeping the head."""
+        """Copy ``source`` into ``spool`` once, counting, hashing and keeping the head.
+
+        ``allowed`` narrows the media types (a snapshot is a PNG or a JPEG); the others are
+        ``snapshot_type``, and bytes that are no image at all stay ``not_an_image``.
+        """
         hasher = hashlib.sha256()
         size = 0
         head = b""
@@ -243,7 +295,7 @@ class PendingUploads:
             elif len(head) < HEAD_BYTES:
                 head += chunk[: HEAD_BYTES - len(head)]
             size += len(chunk)
-            if size > MAX_FILE_BYTES:
+            if size > max_bytes:
                 raise UploadRefused("too_large")
             hasher.update(chunk)
             spool.write(chunk)
@@ -252,6 +304,8 @@ class PendingUploads:
         media_type = sniff_image(head)
         if media_type is None:
             raise UploadRefused("not_an_image")
+        if allowed is not None and media_type not in allowed:
+            raise UploadRefused("snapshot_type")
         sha = hasher.hexdigest()
         if declared_sha256 is not None and declared_sha256.strip().lower() != sha:
             raise UploadRefused("hash_mismatch")

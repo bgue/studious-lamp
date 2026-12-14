@@ -6,13 +6,18 @@ merge), so the app is built with it mounted the way ``test_web_log_standard.py``
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
+from sqlalchemy import text
 from tl_api.auth import BODY_LIMITS
+from tl_core.files.uploads import SNAPSHOT_MAX_BYTES, PendingUploads
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_web import uploads
@@ -137,11 +142,11 @@ def test_gif_svg_and_html_named_as_a_jpeg_are_422(up: Any, data: bytes) -> None:
     assert up.rows() == []
 
 
-def test_an_empty_file_a_snapshot_and_a_wrong_hash_are_422(up: Any) -> None:
+def test_an_empty_file_a_third_kind_and_a_wrong_hash_are_422(up: Any) -> None:
     web = up.world.web("bob")
     assert error_of(up.post(web, b"")) == "empty"
-    snapshot = up.post(web, jpeg(1), fields={"kind": "snapshot"})
-    assert (snapshot.status_code, error_of(snapshot)) == (422, "kind_not_supported")
+    third = up.post(web, jpeg(1), fields={"kind": "video"})
+    assert (third.status_code, error_of(third)) == (422, "kind_not_supported")
     wrong = up.post(web, jpeg(1), fields={"sha256": sha(b"other")})
     assert (wrong.status_code, error_of(wrong)) == (422, "hash_mismatch")
     right = up.post(web, jpeg(1), fields={"sha256": sha(jpeg(1)), "kind": "photo"})
@@ -360,3 +365,122 @@ def test_no_answer_log_line_or_header_carries_the_file_name_or_another_hash(
 def test_the_route_is_out_of_the_openapi_schema(up: Any) -> None:
     schema = up.world.app.openapi()
     assert not any("uploads" in path for path in schema["paths"] if path.startswith("/web"))
+
+
+# --- snapshots (P2-MOD3 S2) ------------------------------------------------------------------
+
+
+def picture(width: int = 3000, height: int = 2000, *, tagged: bool = True) -> bytes:
+    info = PngInfo()
+    info.add_text("Comment", "SECRET-OPERATOR")
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), "navy").save(
+        out, format="PNG", pnginfo=info if tagged else None
+    )
+    return out.getvalue()
+
+
+def snapshot_rows(up: Any) -> list[Any]:
+    with up.world.backend(True) as uow:
+        return list(
+            uow.conn().execute(
+                text("SELECT id, kind, content_sha256, size_bytes, media_type FROM pending_upload")
+            )
+        )
+
+
+def test_a_snapshot_is_201_held_as_the_reencoded_copy_of_kind_snapshot(up: Any) -> None:
+    web = up.world.web("bob")
+    sent = picture(5000, 3000)
+    response = up.post(web, sent, fields={"kind": "snapshot", "sha256": sha(sent)})
+    assert response.status_code == 201
+    got = response.json()
+    assert got["media_type"] == "image/png" and got["repeated"] is False
+    assert got["sha256"] != sha(sent) and got["size"] != len(sent)  # the copy's, not the sent
+    [row] = snapshot_rows(up)
+    assert (row.id, row.kind, row.content_sha256, row.size_bytes) == (
+        got["upload_id"],
+        "snapshot",
+        got["sha256"],
+        got["size"],
+    )
+    held = PendingUploads(up.world.app.state.ctx.objects)
+    with up.world.backend(True) as uow:
+        found = held.find(uow, actor="user:bob", project="P123", upload_id=got["upload_id"])
+        assert found is not None
+        stored = held.open(found).read()
+    assert sha(stored) == got["sha256"] and b"SECRET" not in stored
+    image = Image.open(io.BytesIO(stored))
+    assert (image.format, max(image.size), image.info) == ("PNG", 4096, {})
+
+
+def test_the_same_snapshot_again_answers_the_same_id_and_another_account_cannot_find_it(
+    up: Any,
+) -> None:
+    bob = up.world.web("bob")
+    sent = picture(600, 400)
+    first = up.post(bob, sent, fields={"kind": "snapshot"}).json()
+    again = up.post(bob, sent, fields={"kind": "snapshot"}).json()
+    assert again == {**first, "repeated": True}
+    assert len(snapshot_rows(up)) == 1
+    held = PendingUploads(up.world.app.state.ctx.objects)
+    with up.world.backend(True) as uow:
+        for actor, project in (("user:ctl", "P123"), ("user:bob", "P999")):
+            assert (
+                held.find(uow, actor=actor, project=project, upload_id=first["upload_id"]) is None
+            )
+        assert held.find(uow, actor="user:bob", project="P123", upload_id=first["upload_id"])
+
+
+def test_a_photo_and_a_snapshot_of_the_same_account_sit_side_by_side(up: Any) -> None:
+    web = up.world.web("bob")
+    assert up.post(web, jpeg(1)).status_code == 201
+    assert up.post(web, picture(60, 40), fields={"kind": "snapshot"}).status_code == 201
+    assert sorted(r.kind for r in snapshot_rows(up)) == ["photo", "snapshot"]
+
+
+def test_the_declared_hash_of_a_snapshot_is_that_of_the_bytes_sent(up: Any) -> None:
+    web = up.world.web("bob")
+    sent = picture(60, 40)
+    wrong = up.post(web, sent, fields={"kind": "snapshot", "sha256": sha(b"other")})
+    assert (wrong.status_code, error_of(wrong)) == (422, "hash_mismatch")
+    assert snapshot_rows(up) == []
+
+
+def test_a_snapshot_that_is_not_a_picture_the_server_can_take_is_422(up: Any) -> None:
+    web = up.world.web("bob")
+    webp = io.BytesIO()
+    Image.new("RGB", (20, 20), "red").save(webp, format="WEBP")
+    gif = io.BytesIO()
+    Image.new("RGB", (20, 20), "red").save(gif, format="GIF")
+    cases = {
+        "webp": (webp.getvalue(), "snapshot_type"),
+        "gif": (gif.getvalue(), "not_an_image"),
+        "a jpeg signature on nothing": (jpeg(1), "image_refused"),
+        "17 megapixels": (picture(5000, 3400, tagged=False), "image_refused"),
+    }
+    for name, (data, code) in cases.items():
+        response = up.post(web, data, fields={"kind": "snapshot"})
+        assert (response.status_code, error_of(response)) == (422, code), name
+        assert "SECRET" not in response.text and str(len(data)) not in response.json()["message"]
+    assert snapshot_rows(up) == []
+
+
+def test_a_snapshot_over_2_mib_is_413_file_too_large(up: Any) -> None:
+    web = up.world.web("bob")
+    over = up.post(web, jpeg(1, SNAPSHOT_MAX_BYTES + 1), fields={"kind": "snapshot"})
+    assert (over.status_code, error_of(over)) == (413, "file_too_large")
+    assert snapshot_rows(up) == []
+
+
+def test_a_snapshot_counts_against_the_rate_and_the_held_bound(up: Any) -> None:
+    web = up.world.web("bob")
+    up.setting("web.upload.held_max_count", 1)
+    assert up.post(web, picture(60, 40), fields={"kind": "snapshot"}).status_code == 201
+    full = up.post(web, picture(61, 40), fields={"kind": "snapshot"})
+    assert (full.status_code, error_of(full)) == (429, "held_full")
+    other = up.post(web, jpeg(2))  # a photo is counted with it
+    assert (other.status_code, error_of(other)) == (429, "held_full")
+    up.setting("web.upload.rate_per_10min", 3)
+    limited = up.post(web, picture(62, 40), fields={"kind": "snapshot"})
+    assert (limited.status_code, error_of(limited)) == (429, "rate_limited")  # 3 starts used

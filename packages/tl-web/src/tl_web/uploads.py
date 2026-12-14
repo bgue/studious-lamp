@@ -18,7 +18,11 @@ d. the rate (``web.upload.rate_per_10min``, read on each request): 429 ``rate_li
    ``Retry-After``; every request that passes (c) counts, repeats included;
 e. the form (422 ``bad_upload``), then the store's own refusals: 413 ``file_too_large``, 422
    ``empty`` / ``not_an_image`` / ``kind_not_supported`` / ``hash_mismatch``, 429 ``held_full``
-   with ``Retry-After``.
+   with ``Retry-After``; for kind ``snapshot`` also 422 ``snapshot_type`` (not a PNG or JPEG) and
+   ``image_refused`` (the server's re-encode refused the picture), and the bound is 2 MiB.
+
+A snapshot is re-encoded by the server in a bounded child (``tl_api.preview.snapshot``) before it
+is held: what the client gets back (``sha256``, ``size``) and what is stored is the copy.
 
 The media type comes from the bytes (``tl_core.files.imagesig``), never from the client's header or
 file name; the file name is never read, stored or logged.
@@ -36,9 +40,17 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from tl_api.auth import PRINCIPAL_KEY, TOKEN_KEY, guard
 from tl_api.errors import ApiError
+from tl_api.preview.snapshot import reencode_snapshot
 from tl_core.auth.module_roles import holder_for_principal, holds_word
 from tl_core.auth.types import Principal
-from tl_core.files.uploads import PendingUploads, Received, UploadRefused, rate_per_10min
+from tl_core.files.uploads import (
+    KIND_PHOTO,
+    KIND_SNAPSHOT,
+    PendingUploads,
+    Received,
+    UploadRefused,
+    rate_per_10min,
+)
 
 from tl_web import csrf, upload_limit
 from tl_web.app import PROJECT_ID
@@ -58,6 +70,8 @@ ANSWERS: dict[str, tuple[int, str]] = {
     "not_an_image": (422, "not_an_image"),
     "kind_not_supported": (422, "kind_not_supported"),
     "hash_mismatch": (422, "hash_mismatch"),
+    "snapshot_type": (422, "snapshot_type"),
+    "image_refused": (422, "image_refused"),
     "held_full": (429, "held_full"),
 }
 MESSAGES = {
@@ -157,15 +171,25 @@ def _receive(request: Request, project: str, upload: UploadFile, fields: dict[st
     ctx = request.app.state.ctx
     principal: Principal = request.scope[PRINCIPAL_KEY]
     held = PendingUploads(ctx.objects)
+    kind = fields.get("kind", KIND_PHOTO)
+    source, declared = upload.file, fields.get("sha256")
+    if kind == KIND_SNAPSHOT:  # the re-encode runs before the unit of work: it may take seconds
+        try:
+            source = held.prepare_snapshot(
+                upload.file, declared_sha256=declared, reencode=reencode_snapshot
+            )
+        except UploadRefused as refused:
+            return refused
+        declared = None  # the client's hash was compared with the bytes it sent
     with ctx.backend(False) as uow:
         try:
             return held.receive(
                 uow,
                 actor=principal.actor,
                 project=project,
-                source=upload.file,
-                declared_sha256=fields.get("sha256"),
-                kind=fields.get("kind", "photo"),
+                source=source,
+                declared_sha256=declared,
+                kind=kind,
             )
         except UploadRefused as refused:
             return refused

@@ -16,10 +16,12 @@ from pydantic import ValidationError
 from tl_adapters.db import DbTarget, is_postgres
 from tl_adapters.objectstore import make_object_store, object_secret
 from tl_core.files.service import FileService
+from tl_core.files.types import ObjectStore
 from tl_core.ledger import ConcurrencyError
 from tl_core.services.errors import ServiceError
 from tl_mod_documents.derivation import store
 from tl_mod_documents.errors import PublishRefusedError
+from tl_mod_models import snapshot_attach
 
 from tl_cli.session import DEV_ACTOR as DEV_ACTOR
 from tl_cli.session import check_actor
@@ -58,16 +60,26 @@ def service_errors() -> Iterator[None]:
 
 def file_service() -> FileService:
     """The file service on the configured object store, or `error:` when none is configured."""
+    return _files_on_store()[0]
+
+
+def _files_on_store() -> tuple[FileService, ObjectStore]:
     try:
-        return FileService(make_object_store(), secret=object_secret())
+        objects = make_object_store()
+        return FileService(objects, secret=object_secret()), objects
     except ValueError as exc:
         fail(str(exc))
 
 
 def configure_files() -> FileService:
-    """Tell the module which file service this process reads and writes rows with."""
-    service = file_service()
+    """Tell the modules which file service this process reads and writes rows with.
+
+    The derivation module reads rows with it, and the models module attaches a viewer snapshot with
+    it and the same object store (P2-MOD3 S2).
+    """
+    service, objects = _files_on_store()
     store.configure(service)
+    snapshot_attach.configure(service, objects)
     return service
 
 
