@@ -66,14 +66,14 @@ def test_seven_commands_with_their_words_the_wrapper_is_the_only_viewpoint_comma
     assert not spec().generic_commands
 
 
-def test_the_proposable_row_is_one_wrapper_with_no_agent_tool_until_the_tool_exists() -> None:
+def test_the_proposable_row_is_one_wrapper_with_its_agent_tool() -> None:
     (row,) = spec().proposable
     assert (row.tool, row.model, row.access) == (
         "propose_create_from_fragment",
         CreateFromFragment,
         "user",
     )
-    assert row.handler is handle_create_from_fragment and row.agent_tool is False  # T6 flips it
+    assert row.handler is handle_create_from_fragment and row.agent_tool is True
     assert AttachView not in {p.model for p in spec().proposable}
 
 

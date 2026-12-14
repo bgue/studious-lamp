@@ -528,8 +528,8 @@ def test_no_agent_word_and_a_proposal_runs_as_the_accepting_person(world: World)
     )  # the filing check: an explicit grant, never a derived role
     modules = load_modules()
     row = next(m for m in modules if m.name == "models").proposable[0]
-    assert (row.tool, row.access, row.agent_tool) == ("propose_create_from_fragment", "user", False)
-    # T6 sets agent_tool: with it set, the agent files and a person accepts
+    assert (row.tool, row.access, row.agent_tool) == ("propose_create_from_fragment", "user", True)
+    # the agent files and a person accepts (T6 wrote the tool)
     flipped = [
         replace(m, proposable=tuple(replace(p, agent_tool=True) for p in m.proposable))
         if m.name == "models"

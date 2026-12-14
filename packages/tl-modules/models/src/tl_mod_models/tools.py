@@ -38,7 +38,7 @@ from tl_mod_models.routes import ModelBody, ModelDetail, RevisionBody, ScopeBody
 #: The ``mcp.<tool>`` actions the three tools ask the authorizer about. ``identity.py`` ORs them
 #: into ``MCP_ACTIONS``; a tool not listed there is refused.
 MODELS_MCP_ACTIONS: Final[frozenset[str]] = frozenset(
-    {"mcp.get_locations", "mcp.list_models", "mcp.get_model"}
+    {"mcp.get_locations", "mcp.list_models", "mcp.get_model", "mcp.propose_create_from_fragment"}
 )
 
 VIEW_WORD: Final = VIEW

@@ -60,16 +60,16 @@ COMMANDS: tuple[ModuleCommand, ...] = (
 )
 
 #: What an agent may propose: the create of a record at a place. Accepting runs the command as the
-#: accepting person, who needs ``models.annotate`` and the target's own word. The MCP tool is a
-#: later piece (P2-MOD3 T6): until it exists the row names no agent tool (every ``agent_tool`` row
-#: needs a tool, ``test_mcp_write_tools``), and T6 flips ``agent_tool`` in this one place.
+#: accepting person, who needs ``models.annotate`` and the target's own word. The MCP tool is
+#: ``propose_create_from_fragment`` in ``tools.py`` (P2-MOD3 T6; every ``agent_tool`` row needs a
+#: tool, ``test_mcp_write_tools``).
 PROPOSABLE = (
     ProposableCommand(
         "propose_create_from_fragment",
         CreateFromFragment,
         handle_create_from_fragment,
         "user",
-        agent_tool=False,
+        agent_tool=True,
     ),
 )
 

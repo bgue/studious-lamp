@@ -72,7 +72,12 @@ reading = cf.use_viewer
 
 
 def test_the_tool_actions_and_the_one_word() -> None:
-    assert tools.MODELS_MCP_ACTIONS == {"mcp.get_locations", "mcp.list_models", "mcp.get_model"}
+    assert tools.MODELS_MCP_ACTIONS == {
+        "mcp.get_locations",
+        "mcp.list_models",
+        "mcp.get_model",
+        "mcp.propose_create_from_fragment",
+    }
     assert tools.VIEW_WORD == "models.view"
 
 

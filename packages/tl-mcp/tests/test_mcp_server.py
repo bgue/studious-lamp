@@ -146,6 +146,7 @@ TOOLS = (
         "list_kpis",
     }  # T11c
     | {"propose_requisition"}  # T08b
+    | {"propose_create_from_fragment"}  # P2-MOD3 T6
     | {"propose_permit"}  # PTW-T08: permit proposal
     | {"propose_form_submission"}  # V3-F2: form submission proposal
     | {"propose_inspection"}  # P2-INSP-T07: planning proposal

@@ -1,21 +1,24 @@
-# P2-MOD3 STATE  r=2 base=aa5c5dd2f C=C0 ck=0 gate=n/a wt=/home/user/wt/p2-mod3
-## BOARD   (r2: plan check applied, owner Q3 no cut; S1 S3 S4 dispatched wave A; docs-only diff on p2/mod3)
-S1 p disp f - CreateFromFragment + AttachView + snapshot seam (M1); S1-create-from-fragment.md; p2/mod3-s1-create-from-fragment
-S4 p disp f - referrers + GET route + client method (M8, M9a); S4-referrers.md; p2/mod3-s4-referrers
-S3 p disp f - prefill_for_fragment (M3); S3-prefill-visible-rows.md; p2/mod3-s3-prefill-visible-rows
-S2 p stg f - snapshot re-encode, slot, attach body (M2); S2-snapshot.md; after S1 merged; p2/mod3-s2-snapshot
-T4a t todo f - hidden fields, fragment submit, 3 requisition rows, attach-view POST route (M4a, F7); r3, needs S1 S3 merged
-T4b t todo f - punch + RFI + inspection row as one ticket (M4b-d, F8); r3 after T4a
-T5 t todo f - handOver hook, record-page attach-view button (M5); needs S2 T4a
-T6 t todo f - MCP propose_create_from_fragment (M6); needs S1 and MCPREAD S1 merged; allow line is a supervisor line under 95
-T9b t todo f - GET /web/p/{project}/viewer/records list (M9b); needs S4
-T7a t todo f - demo seeds and script; T7b drivers, tour; T7c docs (lite); last
-## CHECKLIST (01-tiers section 6)
-S1 S2 S3 S4 fail 5 (confidentiality, core upload, security): builders. S4 part 2 (route, key, client on 4 implementations, openapi, walk pin) fails 1 and 4: stays in the piece (F9).
-T4a: interface not in the tree (S1 command, S3 prefill): item 2 fails today; write at r3. Estimate create.py 338 lines + create_ui.py + template + S1 + S3 + test + attach route: BORDERLINE; if over 5 files or 400 lines at r3, split the attach-view route off as T4e (new route module, disjoint).
-T4b (F8): punch and RFI rows exist in CREATE_UI (create_ui.py lines 108-140), so two table rows plus the new PlanInspection builder and row plus one parametrised test file: about 4 to 5 files, 330 lines: pre-verdict merge into ONE ticket; if T4a leaves the mapping as code rather than a table, split T4d (inspection) off, serial.
-T5: one JS file + node test + a record-page button over T4a's route: pass, check size at r3. T6: one tool over the propose_requisition pattern, after S1 and MCPREAD: pass. T9b: web list route and template over S4: pass. T7a-c: pass (T7b largest).
-No wave-B ticket can be written at r2: every one needs an S1, S3 or S4 interface that is not in the tree (item 2). r3 writes T4a, T4b, T6, T9b, then T5 and T7.
+# P2-MOD3 STATE  r=3 base=aa5c5dd2f C=C1 ck=0 gate=n/a wt=/home/user/wt/p2-mod3
+## BOARD   (r3: S1 66e5083c7, S4 55c499c48, S3 1dbddf27e merged on p2/mod3 (git log verified); MCPREAD S1 e846357db merged in b72689991; S2 in build, not merged)
+S1 p mrg f 66e5083c7 CreateFromFragment, AttachView, seam; reports/P2-MOD3/S1.md
+S4 p mrg f 55c499c48 referrers, GET route, 4 client impls (not WebReadClient); S4.md
+S3 p mrg f 1dbddf27e prefill_for_fragment; S3.md
+S2 p disp f - snapshot re-encode, slot, attach_snapshot body; S2-snapshot.md; p2/mod3-s2-snapshot; builder running (orch)
+T4a t stg f - fragment hidden fields, prefill, CreateFromFragment on submit; T4a-fragment-create.md; 5 files
+T4e t stg f - attach-view web POST route, new module; T4e-attach-view-route.md; 5 files; independent of T4a
+T6 t stg f - MCP propose_create_from_fragment; T6-propose-create-from-fragment.md; 3 files; pins red until it merges
+T4b t todo f - punch, RFI, inspection rows; T4b-punch-rfi-inspection.md WRITTEN; dispatch after T4a merged
+T9b1 t todo f - WebReadClient.referrers + mirror pin; T9b1-web-read-referrers.md WRITTEN; batch 2
+T9b2 t todo f - POST viewer/records list beside viewer/open; T9b2-web-viewer-records.md WRITTEN; after T9b1
+T5 t todo f - handOver hook, snapshot upload, record-page button; write r4 after S2, T4a, T4e merged
+T7a t todo f - demo seeds and script (dev/demos/P2-MOD3.sh); r4/r5
+T7b t todo f - drivers, tour shots; T7c docs lite (runbook, module README tool list, ADR d3 and d9 text, DEFERRED, AGENTS.md row)
+## CHECKLIST (01-tiers section 6, run r3 with the interfaces in the tree)
+T4a pass: reads create.py create_ui.py actions.py template + one test pattern (5); 5 files about 380 lines; interfaces pasted. T4e split off as predicted (route, router pin, import pin, walk row, test: new module).
+T4b pass as ONE ticket: 4 files about 300 lines (create.py untouched: T4a's mechanism is generic; inspection subject offers IWP and CWP only, a CWA link leaves it empty because CwaRow has `code` not `number`).
+T6 pass only because the supervisor wrote the registry lines and four pins (D18): else 8 files. Remaining: tools.py, two test files.
+T9b FAILED as one (8 files: reads.py, mirror pin, route module, routers, import pin, walk row, template, test): split T9b1 client (3 files) and T9b2 route in viewer_open.py (4 files).
+T5, T7 not written: S2 interface and T4a/T4e not in the tree.
 ## DEC
 D1 2026-12-13 file ids S1..S4 for pieces, stub ids M1..M9b kept in brackets in the README; tickets by stub number
 D2 2026-12-13 wave A = S1, S4, S3 (S1 first, S3 last; gate S3 after the first of S1/S4: at most 2 heavy runs); S2 follows S1
@@ -33,21 +36,24 @@ D13 2026-12-13 r2 F2 F9: reverse read is a GET (API and web mirror); T9a folded 
 D14 2026-12-13 Q3 owner: NO CUT, full plan kept (reverse read, T4d, T6, RFI, inspection). Reserve spent; bottom-up 6.1, likely about 7 against 4.75; overrun accepted. Say so in the STATUS line at DONE, not as a blocker
 D15 2026-12-13 r2 F7: attach-view web POST route in T4a (T4e split if the checklist fails), record-page button in T5. F8: T4b-d one ticket (pre-verdict). F14: Sec range takes the p2/mcpread merges out
 D16 2026-12-13 Q4: the owner's 2026-12-13 answers (roadmap on p2/vp2) do not change MOD-3 (orch); MCPREAD S1 merges on p2/mod2 before T6
+D17 2026-12-14 web `viewer/records` stays POST (shipped bridge posts it with CSRF, bridge.test.mjs pins it; ADR d9 says web mirror POST); the data read is the API GET so the twin walk still reaches the function. README row corrected; ADR text edit in T7c.
+D18 2026-12-14 T6 registry lines are r3 supervisor lines (about 17 diff lines, non-doc): module.py agent_tool=True, MODELS_MCP_ACTIONS +mcp.propose_create_from_fragment, pins in test_tools, test_module_spec, test_create_from_fragment, test_mcp_server, test_mcp_write_tools. mcp/models tests are red on the branch until T6 merges (dispatch T6 in batch 1).
+D19 2026-12-14 T9b split into T9b1 (client) and T9b2 (route in viewer_open.py, no new module, no router pin); list shows the first page only, no cursor or fragment written into the page, fixed sentence for "more"; every refusal is the one 404 REFUSAL_TEXT.
+D20 2026-12-14 prefill design: CreateUi.prefill {field: link_record_id|location_text}; requisitions for_record_id; punch area; inspection subject_id and area; RFI none. A link is selected only if it is one of the options this reader gets.
 ## SEC
-none yet (one fresh review at DONE over aa5c5dd2f..head, p2/mcpread merges out of the range; rows in README "Security rows": Sec1 Sec6 Sec7 Sec4 Sec11 Sec12 SecA SecB)
-Carried from MOD-2: F2 LO keyed cursor (S4 closes it for the reverse read; the locator cursor stays DEFERRED); F3 LO re-run the guard on a record class change (not in MOD-3)
+none yet (one fresh review at DONE over aa5c5dd2f..head, the p2/mod2 and p2/mcpread merges out of the range; rows in README "Security rows")
+Carried from MOD-2: F2 LO keyed cursor (S4 closed it for the reverse read); F3 LO re-run the guard on a record class change (not MOD-3)
 ## OPEN
-Q2 owner asked at the merge of S1 (name and level stand): the 95 line of S1 carries gate 3 + the word + the correspondence row. needs owner raised r2
-Q5 T4a size at r3 (attach-view route in, or split T4e); T4b-d one ticket or two. needs r3 supervisor, after the tree has S1 and S3 raised r2
-Q6 MCPREAD S1 merge before T6: the orchestrator tells r3 when it is merged. needs orch raised r2
+Q2 owner asked at the merge of S1 (name and level stand; 95 line of S1 carries gate 3 + word + correspondence row). needs owner raised r2
+Q7 S4 left the twin walk with navigation off, so the reverse read's rows are not walked there; test_api_referrers walks the read with navigation on. DEFERRED row at DONE if not closed by T9b1. needs r4 raised r3
+Q8 S4: scan over the 2 000 cap gives no cursor (matches 51..2000 unreachable): DEFERRED row already written by S4; owner call. needs owner raised r2
 ## NEXT
-1. orch: run the workflow batch for S1, S4, S3 (branches p2/mod3-s1-*, s4-*, s3-* from the p2/mod3 head; worktrees made by the workflow). Gates per piece are in each spec (Gate section); heavy runs at most 2 at once.
-2. orch: merge passed pieces (S1 first); 95 at S1 (gate 3: CreateFromFragment + models.annotate: user + the correspondence row; Q2), at S4 (gate 8: reverse-read GET route); human PR approvals S1 S3 S4.
-3. orch: dispatch S2 once S1 is merged (spec in place); 95 for the slot fixture and the upload kind at its merge.
-4. r3 (fresh supervisor, seeded from this file and the README, after S1 and S3 merge): verify board; read reports; run section 6 on T4a, T4b, T6, T9b; write them with provided tests; relay.
-5. r4 on: T5 (after S2 and T4a), T7a to T7c; the DONE round writes the report (80 lines), learnings, DEFERRED rows (D5, MOD-2 S6 not-checked row), STATUS line with the points note (D14), ADR-0033 edits (D3 line, GET text), AGENTS.md row.
+1. orch: run batch 1 = M3T4A, M3T4E, M3T6 (disjoint paths). Merge passed. 95: gate 8 for the T6 allow (mcp.propose_create_from_fragment, agent_tool=True) now; gate 8 for the two web routes at the merges of T4a (fragment submit) and T4e (attach-view).
+2. orch: S2 merges when done (95: slot fixture models-viewpoint.yaml slot snapshot, upload kind snapshot).
+3. r4 (fresh): verify board; write T5 (needs S2, T4a, T4e merged); dispatch batch 2 = T4b (after T4a), T9b1, T5; check Q7.
+4. r5: T9b2 (after T9b1), T7a, T7b, T7c; then DONE round: report (80 lines), learnings, DEFERRED rows (D5, Q7, MOD-2 S6 not-checked row), STATUS line with the points note (D14), ADR-0033 edits (d3 CreateFromFragment line, d9 text, web mirror POST), AGENTS.md row, models README tool list.
 ## REFS
-Plan docs/tickets/P2-MOD3/README.md (with "Plan check" F1-F14 and "Plan check answers"). Specs S1-create-from-fragment.md S2-snapshot.md S3-prefill-visible-rows.md S4-referrers.md (this folder). MOD-2: docs/reports/P2-MOD2.md, docs/tickets/P2-MOD2/STATE.md. Contract ADR-0033 decisions 3 (90-113), 6, 7 and 7a (316-414), 9 (432-458), Sec rows (551-568), gates (570-583).
-Built, read: service.record_viewpoint and ViewpointDraft (tl_mod_models/service.py); resolve_fragment; xref_guard on every write path; tl_core/services/nested.py run_nested_command; photo_hooks in tl_core/files/photo_attach.py; PendingUploads.receive refuses kind != photo (tl_core/files/uploads.py, S2's hook); tl_web/uploads.py takes `kind`; bounded worker tl_api/preview/_worker.py (Pillow in tl-api); CREATE_UI rows in tl_tui/create_ui.py (labor/material/general, punch, rfi; no PlanInspection row); create route tl_web/create.py; bridge handOver hook tl_web/static/viewerbridge.js; navigation_visible in tl_core/viewer/pane.py; viewer_bytes_key set in tl_web/app.py mount (line ~367); twin walk pin tests/confidentiality/test_twin_walk.py _FULL api 1281 mcp 834; ClientInterface in tl_tui/client.py (impls: embedded.py, tl_api/client/records.py, tl_testkit/tui/fakes.py, tl_web/reads.py for T9b).
+Plan docs/tickets/P2-MOD3/README.md (Plan check F1-F14, answers). Pieces S1..S4 specs and reports docs/reports/P2-MOD3/S{1,3,4}.md. Tickets in this folder: T4a T4b T4e T6 T9b1 T9b2. MOD-2: docs/reports/P2-MOD2.md. Contract ADR-0033 d3 (90-113), d6, d7, d7a, d9 (432-458), Sec rows (551-568), gates (570-583).
+In tree: tl_mod_models/{create_from_fragment,snapshot_attach,prefill,referrers}.py; tl_web/{create,actions,viewer_open,reads,pane}.py; CREATE_UI rows labor, material, general, punch, rfi (no inspection row yet); bridge static/viewerbridge.js posts viewer/open and viewer/records (POST, CSRF), handOver hook null until T5; app.state.referrers_cursor_key set in tl_web.app.mount; WebReadClient has no referrers yet (T9b1).
 ## TRAPS
-uv sync --frozen --all-packages once per worktree. just check over 120 s: background. mkdir -p .gate before just gate | tee. A directory-wide gate of tl-api or tl-cli runs past 30 minutes: name test files. The twin walk part takes about 13 minutes: detached. Pins move with the change that moves them (rule 12). A test needing a value the xref guard refuses writes it inside without_xref_guard. Another supervisor writes in /home/user/wt/p2-mod2: never edit there. Models records carry no key (D38 of MOD-2). Every piece branches from the p2/mod3 head that holds these specs.
+uv sync --frozen --all-packages once per worktree. just check over 120 s: background. mkdir -p .gate before just gate | tee. A directory-wide gate of tl-api or tl-cli runs past 30 minutes: tickets name test files. Twin walk part about 13 minutes: detached. Pins move with the change that moves them (rule 12). Tests needing a value the xref guard refuses write it inside without_xref_guard. p2/mod2 worktree belongs to another supervisor: never edit there. No awp type is a confidential source today (S3 finding): a hidden-IWP test uses a restricted document. A Postgres title cannot hold NUL. A test that wraps pytest.raises inside open_uow commits (S1 learning). Branch ticket worktrees from the p2/mod3 head that holds these tickets.
