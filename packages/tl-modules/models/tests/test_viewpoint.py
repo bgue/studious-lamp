@@ -74,6 +74,18 @@ def test_a_viewpoint_over_a_cap_or_off_the_fields_is_refused(body: dict[str, Any
         ViewpointBody(**body)
 
 
+def test_the_selection_is_bounded_in_the_schema_so_every_caller_gets_the_bound() -> None:
+    schema = ViewpointBody.model_json_schema()["$defs"]["_Components"]["properties"]["selection"]
+    assert (schema["maxItems"], schema["items"]["minLength"], schema["items"]["maxLength"]) == (
+        200,
+        1,
+        64,
+    )
+    assert ViewpointBody(components={"selection": ["g" * 64] * 200})  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        ViewpointBody(components={"selection": ["x" * 65]})  # type: ignore[arg-type]
+
+
 def test_the_text_fields_have_their_caps(world: World) -> None:
     model = world.register()
     base = {"model_id": model, "viewpoint": {}}

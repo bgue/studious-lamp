@@ -116,6 +116,7 @@ OLD_TOOL_NAMES = frozenset(
         "permit_board",
         "post_feed",
         "post_thread_message",
+        "propose_create_from_fragment",
         "propose_cwp",
         "propose_dispatch",
         "propose_import",
