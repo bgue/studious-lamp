@@ -26,7 +26,7 @@ from tl_core.files.photo_attach import (
 from tl_core.files.queries import list_files
 from tl_core.files.service import FileService
 from tl_core.files.types import object_key
-from tl_core.files.uploads import PendingUploads
+from tl_core.files.uploads import PendingUploads, Reencoded
 from tl_core.services.commands import CreateRecord
 from tl_core.services.errors import SlotFullError
 from tl_core.services.records import handle_create_record
@@ -87,6 +87,12 @@ class Env:
         with open_uow(self.db) as uow:
             return self.held.receive(
                 uow, actor=actor, project=project, source=io.BytesIO(body)
+            ).upload_id
+
+    def receive_snapshot(self, body: bytes, *, actor: str = ALICE) -> str:
+        with open_uow(self.db) as uow:
+            return self.held.receive(
+                uow, actor=actor, project=PROJECT, source=Reencoded(body), kind="snapshot"
             ).upload_id
 
     def pending(self) -> list[str]:
@@ -272,3 +278,56 @@ def test_free_uploads_frees_only_this_accounts_uploads_in_this_project(db: DbTar
     )  # fmt: skip
     assert freed == 2 and env.pending() == [bobs]
     assert list(env.store.objects) == [f"staging/p-{bobs}"]
+
+
+# --- a held snapshot is not a photo (Sec S7, ADR-0033 7a) ----------------------------------------
+
+
+def _refusal(env: Env, upload_id: str) -> str:
+    with pytest.raises(UploadMissing) as caught:
+        env.create([upload_id])
+    return f"{type(caught.value).__name__}|{caught.value.reason}|{caught.value}"
+
+
+def test_a_held_snapshot_id_as_a_photo_is_refused_whole_and_stays_held(db: DbTarget) -> None:
+    env = Env(db)
+    snap = env.receive_snapshot(png(7))
+    with pytest.raises(UploadMissing, match=f"^{UPLOAD_MISSING}$"):
+        env.create([snap])
+    # the whole unit rolled back: no record (so no file on a target), the held row is still there
+    assert env.count("cur_core_record") == 0 and env.count("cur_files") == 0
+    assert env.count("outbox_events") == 0
+    assert env.pending() == [snap] and f"staging/p-{snap}" in env.store.objects
+    # beside a good photo the create is still refused whole and the photo stays held too
+    good = env.receive(jpeg(1))
+    with pytest.raises(UploadMissing):
+        env.create([good, snap])
+    assert sorted(env.pending()) == sorted([good, snap]) and env.count("cur_files") == 0
+
+
+def test_the_refusal_for_a_snapshot_id_equals_the_refusal_for_an_unknown_id(db: DbTarget) -> None:
+    env = Env(db)
+    snap = env.receive_snapshot(png(7))
+    unknown = "01J9Z6Q4W3X2Y1V0T9S8R7Q6AA"
+    got, want = _refusal(env, snap), _refusal(env, unknown)
+    assert got == want and "snapshot" not in got and snap not in got
+
+
+def test_the_photo_path_still_attaches_a_photo_beside_a_held_snapshot(db: DbTarget) -> None:
+    env = Env(db)
+    snap = env.receive_snapshot(png(7))
+    photo = env.receive(jpeg(1))
+    record = env.create([photo])
+    assert len(env.attached(record)) == 1
+    assert env.pending() == [snap]  # the snapshot was not touched
+
+
+def test_free_uploads_does_not_free_a_snapshot(db: DbTarget) -> None:
+    env = Env(db)
+    snap = env.receive_snapshot(png(7))
+    photo = env.receive(jpeg(1))
+    freed = free_uploads(
+        lambda ro: open_uow(db, readonly=ro), env.store,
+        actor=ALICE, project=PROJECT, upload_ids=[snap, photo],
+    )  # fmt: skip
+    assert freed == 1 and env.pending() == [snap]

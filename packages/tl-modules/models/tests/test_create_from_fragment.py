@@ -44,7 +44,7 @@ from tl_mod_models.create_from_fragment import (
 from tl_mod_models.errors import MSG_UNKNOWN_RECORD, ModelsRuleError
 from tl_mod_models.handlers import handle_attach_view, handle_create_from_fragment
 from tl_mod_models.resolve import REFUSAL_TEXT
-from tl_mod_models.snapshot_attach import SNAPSHOT_NOT_AVAILABLE
+from tl_mod_models.snapshot_attach import SNAPSHOT_NOT_AVAILABLE, configure
 from tl_mod_models.xref_guard import MSG_XREF_STRICTER
 from tl_testkit.models.world import (
     FIXTURES,
@@ -72,6 +72,15 @@ READERS = {"user": "uma", "controller": "dora", "agent": "bot", "admin": "ada", 
 def fixture_schemas() -> Iterator[None]:
     with use_provider(DirectorySchemaProvider(FIXTURES)):
         yield
+
+
+@pytest.fixture(autouse=True)
+def snapshot_unwired() -> Iterator[None]:
+    """The snapshot wiring is process-wide (an app built earlier in the process sets it): these
+    tests are about a process that has none."""
+    configure(None, None)
+    yield
+    configure(None, None)
 
 
 @pytest.fixture

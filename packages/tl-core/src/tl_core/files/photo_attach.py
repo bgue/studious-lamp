@@ -5,8 +5,9 @@ P2-VP2 S9, ADR-0033 decision 3 step d and decision 7a. ``photo_hooks`` builds th
 
 * ``before`` runs after the idempotency check (a replay never gets here: its uploads were released
   by the first delivery) and before the command: the late window, then every upload through
-  ``PendingUploads.find``; one that is unknown, another account's, another project's, expired or
-  released is ``UploadMissing`` and the whole create is refused;
+  ``PendingUploads.find`` (kind ``photo`` only); one that is unknown, a snapshot, another
+  account's, another project's, expired or released is ``UploadMissing`` and the whole create is
+  refused;
 * ``after`` runs after the command and before the idempotency result is recorded: each photo is
   registered and completed on slot ``photo`` of the new record through ``FileService`` with its
   bytes streamed from the held store, then the held rows are released.
@@ -27,7 +28,7 @@ from tl_core.confidentiality import Viewer, use_viewer
 from tl_core.files import photo_window
 from tl_core.files.service import CompleteUpload, FileService, RegisterUpload
 from tl_core.files.types import ObjectStore
-from tl_core.files.uploads import PendingRow, PendingUploads
+from tl_core.files.uploads import KIND_PHOTO, PendingRow, PendingUploads
 from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
@@ -45,6 +46,15 @@ class UploadMissing(Exception):
 
     def __init__(self) -> None:
         super().__init__(UPLOAD_MISSING)
+
+
+def _find_photo(
+    held: PendingUploads, uow: UnitOfWork, *, actor: str, project: str, upload_id: str
+) -> PendingRow | None:
+    """The held upload as the photo path sees it: a row of another kind (a snapshot) is not found,
+    exactly as an unknown id is not (ADR-0033 7a: a snapshot is attached only by its own path)."""
+    row = held.find(uow, actor=actor, project=project, upload_id=upload_id)
+    return row if row is not None and row.kind == KIND_PHOTO else None
 
 
 def photo_name(row: PendingRow) -> str:
@@ -85,7 +95,7 @@ def photo_hooks(
         )
         found.clear()
         for upload_id in ids:
-            row = held.find(uow, actor=actor, project=project, upload_id=upload_id)
+            row = _find_photo(held, uow, actor=actor, project=project, upload_id=upload_id)
             if row is None:
                 raise UploadMissing
             found.append(row)
@@ -130,6 +140,6 @@ def free_uploads(
         rows = [
             row
             for upload_id in dict.fromkeys(upload_ids)
-            if (row := held.find(uow, actor=actor, project=project, upload_id=upload_id))
+            if (row := _find_photo(held, uow, actor=actor, project=project, upload_id=upload_id))
         ]
         return held.release(uow, [row.id for row in rows])

@@ -34,6 +34,7 @@ from tl_core.files.types import ObjectStore
 from tl_core.integration.inbound import store as inbound_store
 from tl_core.modules import ModuleHookError, load_modules, refused_hook, resolve_hook
 from tl_mod_documents.derivation import store as derivation_store
+from tl_mod_models import snapshot_attach
 
 from tl_api import commands
 from tl_api.auth import (
@@ -336,6 +337,8 @@ def create_app(
     inbound_store.configure(object_store)  # inbound payloads (a retry with a corrected body)
     if files_service is not None:  # derivation commands and reads store/read rows as files
         derivation_store.configure(files_service)
+        if object_store is not None:  # a viewer snapshot joins its viewpoint in the command's unit
+            snapshot_attach.configure(files_service, object_store)
     install_error_handlers(app)
     web_mount = _web_mount()
     app.add_middleware(AuthenticationMiddleware, resolver=resolver, web_paths=web_mount is not None)
