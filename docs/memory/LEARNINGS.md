@@ -409,3 +409,31 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-MOD2-13** · 2026-12-13 · tags: tooling, env
   `just check` and a named `just gate` run past the 120 s foreground limit in a fresh worktree: start them with `run_in_background` once and wait for the exit, never a second copy. A `| tail` after `just` hides its exit status.
   Evidence: T02b, T14, T15, T16 reports (learnings). Status: active
+
+- **L-P2-MOD3-1** · 2026-12-15 · tags: tests, process
+  A piece gate that names only its own paths leaves stale pins in other directories: S1 (offline drafts set, command counts), S2 (held-upload callers), S4 (route set in `test_module_hooks_api`), the error table, command counts. Only the whole-suite gate found them (PINFIX). A piece spec's "Pins" section must grep `tests/` for route lists, error-class tables, command counts, file-reader lists and drafting sets, and the gate names those files.
+  Evidence: docs/reports/P2-MOD3/PINFIX.md. Status: active
+
+- **L-P2-MOD3-2** · 2026-12-15 · tags: process, env
+  A workflow's worktree id must not collide with another job's: the S1 gate ran in `/home/user/wt/s1`, which held the MCPREAD branch, and answered `exit 4, no tests ran`. Prefix the id with the increment (`p2-mod3-s1`) and run `git -C <wt> branch --show-current` before reading a red gate as code.
+  Evidence: docs/reports/P2-MOD3/S1.md (gate fix). Status: active
+
+- **L-P2-MOD3-3** · 2026-12-15 · tags: process, tests
+  A demo-driver implementer that cannot run the demo can ship a call to a function that does not exist (T7b2 `world.found`, fixed by running the modes). Run every driver mode once on sqlite before review; a demo driver ticket is not reviewable from the diff alone.
+  Evidence: docs/reports/P2-MOD3/T7b2.md (F3 "fixed by running"). Status: active
+
+- **L-P2-MOD3-4** · 2026-12-15 · tags: schema, api
+  Scope-versus-record class gap: `xref` copies a label (the scope title) from a row the guard had not classified, so a scope stricter than the record leaked its title. A guard on a copied text must classify every row the text comes from, and every read of it must re-check the row for the reader, because a later reclassification keeps the old text (guard stops only new writes).
+  Evidence: docs/reports/P2-MOD3/SEC-F1.md; DEFERRED row on reclassified labels. Status: active
+
+- **L-P2-MOD3-5** · 2026-12-15 · tags: tests
+  Non-deterministic values in a parametrised test id (`os.urandom` bytes in `test_snapshot_reencode`) make xdist workers collect different ids ("Different tests were collected"). Seed the bytes (`random.Random(n).randbytes`); never put bytes, set order or environment in an id.
+  Evidence: docs/reports/P2-MOD3/PINFIX.md (tl-api-8). Status: active
+
+- **L-P2-MOD3-6** · 2026-12-15 · tags: env, tooling
+  A container restart (signal 15) kills a detached gate and loses the part. Rerun the same command: the ok-key resume skips parts that already passed. Do not read the kill as a test failure and do not start a second copy beside a live one.
+  Evidence: S1 report (gate-pg killed by signal 15, rerun once); orchestrator DONE gate. Status: active
+
+- **L-P2-MOD3-7** · 2026-12-15 · tags: process, docs
+  A docs ticket must not name files owned by tickets not yet merged: T7c's `AGENTS.md` row named the two demo drivers (T7b1, T7b2) and the implementer stopped, correctly. Run the "named paths exist" check against the merge order when writing the ticket, or order the docs ticket last.
+  Evidence: docs/reports/P2-MOD3/M3T7C.md (Blocked). Status: active
