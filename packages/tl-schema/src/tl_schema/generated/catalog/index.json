@@ -199,6 +199,51 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Assignment.Accepted.v1",
+      "event_type": "Assignment.Accepted",
+      "payload_class": "AssignmentAcceptedPayload",
+      "sample": "samples/Assignment.Accepted.v1.json",
+      "schema": "schemas/Assignment.Accepted.v1.json",
+      "title": "The assignee accepted the assignment.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.Cancelled.v1",
+      "event_type": "Assignment.Cancelled",
+      "payload_class": "AssignmentCancelledPayload",
+      "sample": "samples/Assignment.Cancelled.v1.json",
+      "schema": "schemas/Assignment.Cancelled.v1.json",
+      "title": "An offered or accepted assignment was cancelled.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.Confirmed.v1",
+      "event_type": "Assignment.Confirmed",
+      "payload_class": "AssignmentConfirmedPayload",
+      "sample": "samples/Assignment.Confirmed.v1.json",
+      "schema": "schemas/Assignment.Confirmed.v1.json",
+      "title": "A controller confirmed the assignment.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.Done.v1",
+      "event_type": "Assignment.Done",
+      "payload_class": "AssignmentDonePayload",
+      "sample": "samples/Assignment.Done.v1.json",
+      "schema": "schemas/Assignment.Done.v1.json",
+      "title": "The assignee marked the assignment done.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Assignment.Offered.v1",
+      "event_type": "Assignment.Offered",
+      "payload_class": "AssignmentOfferedPayload",
+      "sample": "samples/Assignment.Offered.v1.json",
+      "schema": "schemas/Assignment.Offered.v1.json",
+      "title": "An assignment was offered.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.CWA.Defined.v1",
       "event_type": "CWA.Defined",
       "payload_class": "CWADefinedPayload",
@@ -2554,6 +2599,51 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Step.ConfirmRefused.v1",
+      "event_type": "Step.ConfirmRefused",
+      "payload_class": "StepConfirmRefusedPayload",
+      "sample": "samples/Step.ConfirmRefused.v1.json",
+      "schema": "schemas/Step.ConfirmRefused.v1.json",
+      "title": "A controller refused to confirm a recorded step; the attempt fails and the next opens.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Step.Confirmed.v1",
+      "event_type": "Step.Confirmed",
+      "payload_class": "StepConfirmedPayload",
+      "sample": "samples/Step.Confirmed.v1.json",
+      "schema": "schemas/Step.Confirmed.v1.json",
+      "title": "A recorded step was confirmed by a controller.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Step.Held.v1",
+      "event_type": "Step.Held",
+      "payload_class": "StepHeldPayload",
+      "sample": "samples/Step.Held.v1.json",
+      "schema": "schemas/Step.Held.v1.json",
+      "title": "A step was held (a tightening act): no one may record it until the hold is lifted.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Step.HoldLifted.v1",
+      "event_type": "Step.HoldLifted",
+      "payload_class": "StepHoldLiftedPayload",
+      "sample": "samples/Step.HoldLifted.v1.json",
+      "schema": "schemas/Step.HoldLifted.v1.json",
+      "title": "A hold on a step was lifted.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Step.Recorded.v1",
+      "event_type": "Step.Recorded",
+      "payload_class": "StepRecordedPayload",
+      "sample": "samples/Step.Recorded.v1.json",
+      "schema": "schemas/Step.Recorded.v1.json",
+      "title": "A step was done: a fact, written under the actor session.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.StockLot.Defined.v1",
       "event_type": "StockLot.Defined",
       "payload_class": "StockLotDefinedPayload",
@@ -2833,6 +2923,15 @@
       "sample": "samples/Transmittal.ResponseRecorded.v1.json",
       "schema": "schemas/Transmittal.ResponseRecorded.v1.json",
       "title": "The recipients answered a transmittal.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Traveler.Created.v1",
+      "event_type": "Traveler.Created",
+      "payload_class": "TravelerCreatedPayload",
+      "sample": "samples/Traveler.Created.v1.json",
+      "schema": "schemas/Traveler.Created.v1.json",
+      "title": "A traveler was created.",
       "version": 1
     },
     {

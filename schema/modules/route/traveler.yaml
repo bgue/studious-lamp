@@ -1,0 +1,206 @@
+id: https://example.org/throughline/modules/route/traveler
+name: tl_mod_route_traveler
+title: Travelers (ADR-0040)
+description: >-
+  A traveler is one subject carried through the steps of a pinned route. Its life is the workflow
+  `route-traveler`. The title of the record is the subject's title (at most 200 characters) and its
+  description is empty. The state of each step is the projection `TravelerStep`, one row per traveler, step key and
+  attempt; it is generated DDL and rebuildable, never a status column of the traveler.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: route
+
+enums:
+  StepState:
+    description: >-
+      The state of one attempt of one step (ADR-0040 decision 10). The projection never stores `ready`: the
+      readiness function computes it on read from the stored row, the order of the steps, the linked inspections
+      and the open constraints, so it cannot go stale. The enum keeps all eight words.
+    permissible_values:
+      not_ready:
+        description: Not yet doable (the stored default).
+      ready:
+        description: Doable now; computed on read, never stored.
+      done:
+        description: A fact was recorded and awaits confirmation.
+      confirmed:
+        description: A controller confirmed the fact.
+      held:
+        description: Held by a person; no one may record it until the hold is lifted.
+      failed:
+        description: Refused on confirmation; the next attempt takes over.
+      waived:
+        description: Waived (no command in RT-1).
+      void:
+        description: Voided (no command in RT-1).
+
+classes:
+  Traveler:
+    title: Traveler
+    description: >-
+      One traveler. Record type `route.Traveler`; its key is the number the allocator gives it
+      (`P123-TRV-0001`, gap-free). Offline class `draft_only`. It has no current holder: who does a step is a fact on
+      the step. Dates and timestamps are text. The JSON columns are bounded by the handlers (inputs 4000, steps 20000,
+      gate inspections 2000 characters of JSON).
+    annotations:
+      tl:current_state: true
+      tl:record_types: "route.Traveler"
+      tl:offline: draft_only
+      tl:table: cur_route_traveler
+      tl:ix_subject: "subject_id"
+      tl:ix_route: "route_id"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      subject_id:
+        range: Ulid
+        required: true
+        description: "The record the traveler carries (a scope item of the awp module in RT-1). The confidentiality subject."
+      subject_type:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Record type of the subject, at most 64 characters."
+      route_package:
+        pattern: "^.{1,80}$"
+        required: true
+        description: "The package the route came from, `name@version`, at most 80 characters."
+      route_id:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "The route within the package, at most 64 characters."
+      route_version:
+        range: integer
+        required: true
+        minimum_value: 1
+        description: "The pinned version of the route, at least 1."
+      route_hash:
+        pattern: "^[0-9a-f]{64}$"
+        required: true
+        description: "The pinned hash of the route, 64 lower-case hex digits."
+      inputs:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: "JSON object of the configuration inputs, at most 4000 characters. Column `inputs_json`."
+      steps:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: >-
+          JSON list of `{key, included, reason, quantity_planned?}`, one per step of the route, at most 20000
+          characters; the reason says why an excluded step is excluded. Column `steps_json`.
+      gate_inspections:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: "JSON object of step key to inspection record id, at most 2000 characters. Column `gate_inspections_json`."
+      activity_ref:
+        pattern: "^.{1,64}$"
+        description: "The schedule activity, at most 64 characters; null when none."
+      location_ref:
+        pattern: "^.{1,120}$"
+        description: "The location, at most 120 characters; null when none."
+      created_by:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of who created it, at most 64 characters."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."
+  TravelerStep:
+    title: Traveler step
+    description: >-
+      The state of one attempt of one step of one traveler. Not a record: a projection of the `Step.*` events,
+      one row per traveler, step key and attempt, rebuilt from the ledger. The primary key is the unique index on
+      (`traveler_id`, `step_key`, `attempt`). The stored `state` never holds `ready` (see `StepState`).
+    annotations:
+      tl:current_state: true
+      tl:table: cur_route_traveler_step
+      tl:ix_state: "state"
+      tl:ix_assignment: "assignment_id"
+    unique_keys:
+      traveler_step_attempt:
+        description: "One row per traveler, step key and attempt."
+        unique_key_slots:
+          - traveler_id
+          - step_key
+          - attempt
+    attributes:
+      traveler_id:
+        range: Ulid
+        required: true
+        description: "The traveler."
+      step_key:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "The step key within the route, at most 64 characters."
+      attempt:
+        range: integer
+        required: true
+        minimum_value: 1
+        description: "Attempt number, from 1; a refused confirmation opens the next."
+      state:
+        range: StepState
+        required: true
+        ifabsent: string(not_ready)
+        description: "One of `StepState`; never `ready` in storage."
+      done_at:
+        pattern: "^.{1,40}$"
+        description: "When the first fact was done in the field (valid time), timestamp text; null until done."
+      quantity:
+        pattern: "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+        description: "The first quantity recorded, decimal text; null when none. A corroborating quantity never replaces it."
+      fact_event_ids:
+        range: Any
+        annotations:
+          tl:json: true
+        description: "JSON list of every `Step.Recorded` event id of the attempt, at most 2000 characters. Column `fact_event_ids_json`."
+      recorded_by:
+        range: Any
+        annotations:
+          tl:json: true
+        description: "JSON list of the account ids that recorded it so far (the doer set), at most 1000 characters. Column `recorded_by_json`."
+      evidence:
+        range: Any
+        annotations:
+          tl:json: true
+        description: "JSON object of the evidence references, at most 4000 characters. Column `evidence_json`."
+      assignment_id:
+        range: Ulid
+        description: "The assignment the first fact was recorded under; null when none."
+      confirmed_by:
+        pattern: "^.{1,64}$"
+        description: "Who confirmed it; null unless confirmed."
+      confirmed_at:
+        pattern: "^.{1,40}$"
+        description: "When it was confirmed, timestamp text; null unless confirmed."
+      disagrees:
+        range: boolean
+        required: true
+        ifabsent: false
+        description: "True when a corroborating fact gave a different quantity."
+      held_reason:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "Why it is held, at most 300 characters; null unless held."
+      refused_reason:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "Why the confirmation was refused, at most 300 characters; null unless failed."

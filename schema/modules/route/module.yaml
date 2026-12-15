@@ -1,0 +1,25 @@
+id: https://example.org/throughline/modules/route
+name: tl_mod_route
+title: "The route module (travelers)"
+description: >-
+  Routes of work (ADR-0040, RT-1). A `Traveler` is the record that carries one subject (a scope item of the
+  work packaging module) through the steps of a pinned route: it holds the pinned route id, version and hash, the
+  configuration that chose the steps, and nothing else. What each step is doing now is a projection
+  (`TravelerStep`), never a status column. A hold or witness point is not a traveler event: it is a linked
+  inspection of the quality module.
+
+  Storage rule (ADR-0010): every record of this module is a row of `cur_core_record` and a row of the
+  module's own current-state table, joined on `id`.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - traveler
+  - events
+default_range: string
+annotations:
+  tl:module: route

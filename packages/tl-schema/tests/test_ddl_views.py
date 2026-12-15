@@ -116,6 +116,7 @@ def test_every_record_class_of_the_committed_modules_has_a_view() -> None:
     files = ddl.generate(REPO / "schema" / "core")
     views = sorted(name.split("/")[-1][:-4] for name in files if "/sqlite/v_" in name)
     assert views == [
+        "v_assign_assignment",
         "v_awp_cwa",
         "v_awp_cwp",
         "v_awp_ewpref",
@@ -176,6 +177,7 @@ def test_every_record_class_of_the_committed_modules_has_a_view() -> None:
         "v_requisitions_material_requisition",
         "v_requisitions_scaffold_request",
         "v_requisitions_work_order",
+        "v_route_traveler",
         "v_scaffold_scaffold",
         "v_scaffold_scaffold_inspection",
         "v_schedule_activity_ref",

@@ -1,0 +1,284 @@
+id: https://example.org/throughline/modules/route/events
+name: tl_mod_route_events
+title: Route module events
+description: >-
+  The ledger events of the route module (brief 18.3), in the same form as `schema/core/events.yaml`. A traveler
+  is created by `Record.Created` followed in the same append by `Traveler.Created`. Every event carries
+  `feed_policy: none`: a traveler makes no feed card. Each payload names the stream's `record_id`.
+  `Step.Recorded` is a fact: `done_at` is the world time it was done (ADR-0026) and `recorded_by` is the account the
+  server stamped, never typed by the caller. The other events are acts (or a tightening act); their optional `at`
+  is when it happened in the field, absent meaning the recorded time. A hold or witness point is not an event of
+  this module: it is a linked `quality.Inspection`.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - ../../core/events
+  - traveler
+default_range: string
+annotations:
+  tl:module: route
+
+classes:
+  TravelerCreatedPayload:
+    is_a: EventPayload
+    description: >-
+      A traveler was created. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Traveler.Created
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      subject_id:
+        description: "The record carried."
+        required: true
+      subject_type:
+        description: "Its record type."
+        required: true
+      route_package:
+        description: "The package, name@version."
+        required: true
+      route_id:
+        description: "The route."
+        required: true
+      route_version:
+        range: integer
+        description: "The pinned version."
+        required: true
+      route_hash:
+        description: "The pinned hash, 64 hex digits."
+        required: true
+      inputs:
+        range: Any
+        description: "Object of the configuration inputs."
+        required: true
+        annotations:
+          tl:json: true
+      steps:
+        range: Any
+        description: "List of {key, included, reason, quantity_planned?}."
+        required: true
+        annotations:
+          tl:json: true
+      gate_inspections:
+        range: Any
+        description: "Object of step key to inspection record id."
+        required: true
+        annotations:
+          tl:json: true
+      activity_ref:
+        description: "The schedule activity, or null."
+      location_ref:
+        description: "The location, or null."
+      created_by:
+        description: "Actor text of who created it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"activity_ref": null, "created_by": "user:uma", "feed_policy": "none", "gate_inspections": {}, "inputs": {"length": "12"}, "location_ref": null, "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "route_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "route_id": "pipe-spool", "route_package": "co.acme.routes@1.0.0", "route_version": 1, "steps": [{"key": "fit", "included": true, "reason": "always"}], "subject_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3", "subject_type": "awp.ScopeItem"}'
+  StepRecordedPayload:
+    is_a: EventPayload
+    description: >-
+      A step was done: a fact, written under the actor session. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.Recorded
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt, from 1."
+        required: true
+      done_at:
+        range: datetime
+        description: "When it was done in the field (valid time)."
+        required: true
+        annotations:
+          tl:valid_time: at
+      quantity:
+        description: "Decimal text, or null."
+      evidence:
+        range: Any
+        description: "Object {submission_id?, file_ids?, lot_ids?}, or null."
+        annotations:
+          tl:json: true
+      assignment_id:
+        description: "The assignment it was recorded under, or null."
+      recorded_by:
+        description: "The account id the server stamped from the session."
+        required: true
+      proposal:
+        range: Any
+        description: "Object {id, proposer} when an accepted proposal wrote it, or null."
+        annotations:
+          tl:json: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"assignment_id": null, "attempt": 1, "done_at": "2026-12-02T09:30:00Z", "evidence": null, "feed_policy": "none", "proposal": null, "quantity": "12", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "recorded_by": "user:rob", "step_key": "fit"}'
+  StepConfirmedPayload:
+    is_a: EventPayload
+    description: >-
+      A recorded step was confirmed by a controller. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.Confirmed
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt."
+        required: true
+      seen_fact_event_ids:
+        range: Any
+        description: "List of the fact event ids the confirmer saw."
+        required: true
+        annotations:
+          tl:json: true
+      confirmed_by:
+        description: "The account id of who confirmed."
+        required: true
+      assignment_id:
+        description: "The assignment the confirmation came through, or null."
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"assignment_id": null, "attempt": 1, "confirmed_by": "user:sue", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "seen_fact_event_ids": ["01J9Z6Q4W3X2Y1V0T9S8R7Q6P4"], "step_key": "fit"}'
+  StepConfirmRefusedPayload:
+    is_a: EventPayload
+    description: >-
+      A controller refused to confirm a recorded step; the attempt fails and the next opens. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.ConfirmRefused
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt refused."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      refused_by:
+        description: "The account id of who refused."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"attempt": 1, "feed_policy": "none", "reason": "Wrong spool", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "refused_by": "user:sue", "step_key": "fit"}'
+  StepHeldPayload:
+    is_a: EventPayload
+    description: >-
+      A step was held (a tightening act): no one may record it until the hold is lifted. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.Held
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      held_by:
+        description: "The account id of who held it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"attempt": 1, "feed_policy": "none", "held_by": "user:rob", "reason": "Wrong gasket", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "step_key": "fit"}'
+  StepHoldLiftedPayload:
+    is_a: EventPayload
+    description: >-
+      A hold on a step was lifted. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.HoldLifted
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      lifted_by:
+        description: "The account id of who lifted it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"attempt": 1, "feed_policy": "none", "lifted_by": "user:sue", "reason": "Gasket replaced", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "step_key": "fit"}'

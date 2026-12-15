@@ -1,0 +1,156 @@
+id: https://example.org/throughline/modules/assign/assignment
+name: tl_mod_assign_assignment
+title: Assignments (ADR-0040)
+description: >-
+  An assignment offers lines of work to one person for a window. Its life is the workflow `assign-assignment`.
+  The record's title is a short text of the work and its description is empty. In RT-1 the assignee is a
+  person (an account id), the lines of steps belong to one traveler, and nothing about crews, parties or
+  reassignment exists (RT-2a and RT-2b add them). Dates are `YYYY-MM-DD`, timestamps are text.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: assign
+
+enums:
+  AssigneeKind:
+    description: "What kind of reference the assignee is. RT-1 has `person` only."
+    permissible_values:
+      person:
+        description: "An account id."
+  LineKind:
+    description: "What a line of an assignment is."
+    permissible_values:
+      step:
+        description: "A step of a traveler (traveler id and step key)."
+      work:
+        description: "A plain line of work (text, quantity, unit)."
+
+classes:
+  Assignment:
+    title: Assignment
+    description: >-
+      One assignment. Record type `assign.Assignment`; its key is the number the allocator gives it
+      (`P123-ASG-0001`, gap-free). Offline class `none`: every assignment act is online only in RT-1 (offer and
+      confirm are central words). `traveler_id` is the one traveler its step lines belong to (null for plain work
+      lines only), so the confidentiality subject is one column.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "assign.Assignment"
+      tl:offline: none
+      tl:table: cur_assign_assignment
+      tl:ix_traveler: "traveler_id"
+      tl:ix_assignee: "assignee_id"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      traveler_id:
+        range: Ulid
+        description: "The traveler its step lines belong to; null for an assignment of plain work lines only."
+      assignee_kind:
+        range: AssigneeKind
+        required: true
+        ifabsent: string(person)
+        description: "`person` in RT-1."
+      assignee_id:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "The account id of the assignee, at most 64 characters."
+      window_start:
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        required: true
+        description: "First day of the window, `YYYY-MM-DD`."
+      window_end:
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        required: true
+        description: "Last day of the window, `YYYY-MM-DD`."
+      shift:
+        pattern: "^.{1,32}$"
+        description: "The shift, at most 32 characters; null when none."
+      place:
+        pattern: "^.{1,200}$"
+        description: "The work area in words, at most 200 characters; null when none."
+      location_ref:
+        pattern: "^.{1,120}$"
+        description: "The location, at most 120 characters; null when none."
+      offered_by:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of who offered it, at most 64 characters."
+      accepted_at:
+        pattern: "^.{1,40}$"
+        description: "When the assignee accepted, timestamp text; null until accepted."
+      done_at:
+        pattern: "^.{1,40}$"
+        description: "When the assignee marked it done, timestamp text; null until done."
+      confirmed_by:
+        pattern: "^.{1,64}$"
+        description: "Who confirmed it; null until confirmed."
+      confirmed_at:
+        pattern: "^.{1,40}$"
+        description: "When it was confirmed, timestamp text; null until confirmed."
+      cancel_reason:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "Why it was cancelled, at most 300 characters; null unless cancelled."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."
+  AssignmentLine:
+    title: Assignment line
+    description: >-
+      One line of an assignment. Not a record: a projection of `Assignment.Offered`, one row per assignment and line
+      number, so views and the hidden filter can join it. The primary key is the unique index on (`assignment_id`,
+      `line_no`).
+    annotations:
+      tl:current_state: true
+      tl:table: cur_assign_assignment_line
+      tl:ix_step: "traveler_id, step_key"
+    unique_keys:
+      assignment_line:
+        description: "A line number is used once per assignment."
+        unique_key_slots:
+          - assignment_id
+          - line_no
+    attributes:
+      assignment_id:
+        range: Ulid
+        required: true
+        description: "The assignment."
+      line_no:
+        range: integer
+        required: true
+        minimum_value: 1
+        description: "Line number within the assignment, from 1."
+      kind:
+        range: LineKind
+        required: true
+        description: "`step` or `work`."
+      traveler_id:
+        range: Ulid
+        description: "The traveler of a step line; null for a work line."
+      step_key:
+        pattern: "^.{1,64}$"
+        description: "The step key of a step line; null for a work line."
+      text:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "The work in words (a work line), at most 300 characters; null for a step line."
+      qty:
+        pattern: "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+        description: "Quantity, decimal text; null when none."
+      unit:
+        pattern: "^.{1,16}$"
+        description: "Unit of the quantity, at most 16 characters; null when none."

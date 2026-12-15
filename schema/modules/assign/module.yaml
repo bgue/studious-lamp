@@ -1,0 +1,24 @@
+id: https://example.org/throughline/modules/assign
+name: tl_mod_assign
+title: "The assignment module"
+description: >-
+  Assignments of work to people (ADR-0040, RT-1). An `Assignment` is an offer of a set of lines (steps of one
+  traveler, or plain lines of work) to one person for a window; the person accepts it, does the work, and a
+  controller confirms it. Its lines are a projection table (`AssignmentLine`) so views and the hidden filter can
+  join them.
+
+  Storage rule (ADR-0010): every record of this module is a row of `cur_core_record` and a row of the
+  module's own current-state table, joined on `id`.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - assignment
+  - events
+default_range: string
+annotations:
+  tl:module: assign

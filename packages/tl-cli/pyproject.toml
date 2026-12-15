@@ -19,6 +19,8 @@ dependencies = [
   "tl-mod-cost",
   "tl-mod-materials",
   "tl-mod-quality",
+  "tl-mod-route",
+  "tl-mod-assign",
   "tl-mod-qr",
   "tl-mod-forms",
   "tl-mod-permits",
