@@ -108,7 +108,7 @@ def test_a_consistent_spec_passes() -> None:
 
 def test_the_real_modules_load_and_declare_only_draft_only_types() -> None:
     specs = load_modules()
-    assert len(specs) == 16
+    assert len(specs) == 18
     from tl_schema.generated.offline_classes import OFFLINE_CLASSES
 
     for spec in specs:
