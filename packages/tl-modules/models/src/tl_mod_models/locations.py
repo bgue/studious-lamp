@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 from urllib.parse import quote
 
@@ -31,14 +31,22 @@ from tl_core import confidentiality
 from tl_core.confidentiality import Viewer
 from tl_core.files.queries import list_files
 from tl_core.locators.contract import DrawingHit, Hit, Kind, ModelHit
-from tl_core.locators.fragment import DrawingFragment, FragmentError, parse_fragment
+from tl_core.locators.fragment import (
+    DrawingFragment,
+    FragmentError,
+    ModelFragment,
+    parse_fragment,
+    print_fragment,
+)
 from tl_core.locators.registry import build_locator, locator_offered
 from tl_core.locators.visible import visible_page
 from tl_core.uow import UnitOfWork
 from tl_core.viewer.pane import pane_visible
 
 from tl_mod_models import views
+from tl_mod_models.resolve import clean_label
 from tl_mod_models.views import ModelRow
+from tl_mod_models.xref_locator import FALLBACK_LABEL
 
 PROJECT_PREFIX: Final = "project:"
 _PROJECT = re.compile(r"[A-Za-z0-9_.-]{1,64}")
@@ -164,6 +172,29 @@ def _model_ids(hits: Iterable[Hit]) -> set[str]:
     return {h.model_id if isinstance(h, ModelHit) else h.document_id for h in hits}
 
 
+def _hit_scopes(hits: Iterable[Hit]) -> dict[str, str]:
+    """The scope each model hit's fragment names, by the fragment text (no scope, no entry)."""
+    named: dict[str, str] = {}
+    for hit in hits:
+        if isinstance(hit, ModelHit):
+            try:
+                parsed = parse_fragment(hit.fragment)
+            except FragmentError:
+                continue
+            if isinstance(parsed, ModelFragment) and parsed.scope is not None:
+                named[hit.fragment] = parsed.scope
+    return named
+
+
+def _without_scope(hit: ModelHit, row: ModelRow | None) -> tuple[str, str]:
+    """``(fragment, label)`` of a model hit with the scope part left out: the fragment without its
+    ``s`` and the title of the model alone (a stored label carries the title of its scope)."""
+    parsed = parse_fragment(hit.fragment)
+    assert isinstance(parsed, ModelFragment)
+    title = clean_label(row.title) if row is not None else ""
+    return print_fragment(replace(parsed, scope=None)), title or FALLBACK_LABEL
+
+
 def locations_for(
     uow: UnitOfWork,
     viewer: Viewer,
@@ -191,10 +222,25 @@ def locations_for(
     rows: dict[str, ModelRow] = {}
     if scope is not None:
         rows = views.get_models(conn, scope, _model_ids(page.hits), viewer=viewer)
+    # a scope may be stricter than its model, or made so after the write: its title and its id are
+    # for a reader who may read the scope (one batch read, only when a hit names one)
+    named = _hit_scopes(page.hits)
+    readable = (
+        views.get_scopes(conn, scope, named.values(), viewer=viewer)
+        if named and scope is not None
+        else {}
+    )
     pane: bool | None = None
     shown: list[LocationHit] = []
     for hit in page.hits:
         row = rows.get(hit.model_id if isinstance(hit, ModelHit) else hit.document_id)
+        fragment, label = hit.fragment, hit.label
+        if (
+            isinstance(hit, ModelHit)
+            and hit.fragment in named
+            and named[hit.fragment] not in readable
+        ):
+            fragment, label = _without_scope(hit, row)
         link = NO_LINK
         if row is not None:
             if pane is None:
@@ -205,8 +251,8 @@ def locations_for(
         shown.append(
             LocationHit(
                 kind="model" if isinstance(hit, ModelHit) else "drawing",
-                fragment=hit.fragment,
-                label=hit.label,
+                fragment=fragment,
+                label=label,
                 confidence=hit.confidence,
                 matched_on=hit.matched_on,
                 notice=None if row is None else row.notice,
