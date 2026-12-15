@@ -108,6 +108,8 @@ export interface OpCatalog {
 }
 
 export interface CompileOptions {
+  /** Names the script starts with, in its own frame (the `xray live` session carries the names of one chunk to the next). */
+  vars?: ReadonlyMap<string, Val>;
   /** The operators `run` may name (the viewer passes its registry). Absent: the statement compiles unchecked and is checked when it runs. */
   ops?: OpCatalog | null;
   /** Values for the script's `param` lines, by name (case-insensitive). A name the script does not declare gives a warning. */
@@ -303,6 +305,7 @@ export class Compiler {
   ) {
     this.lim = { ...LIMITS, ...opts.limits };
     this.rngState = fnv1a(sourceText);
+    if (opts.vars) for (const [k, v] of opts.vars) this.frames[0]!.set(k, v);
   }
 
   // ---- diagnostics

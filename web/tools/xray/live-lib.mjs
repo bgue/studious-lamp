@@ -16,7 +16,7 @@ export const KEYWORDS = [
 ];
 
 export const DOT_COMMANDS = [
-  '.help', '.load', '.check', '.open', '.shot', '.camera', '.ops', '.op', '.out', '.verbose', '.realtime', '.mode', '.reset', '.js', '.jsfile', '.set', '.quit', '.exit',
+  '.help', '.load', '.check', '.open', '.shot', '.camera', '.ops', '.op', '.out', '.verbose', '.realtime', '.mode', '.reset', '.vars', '.js', '.jsfile', '.set', '.quit', '.exit',
 ];
 
 /** Completion for readline: [hits, the part that was completed]. `files` lists the names of a folder for the commands that take a file. */

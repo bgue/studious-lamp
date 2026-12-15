@@ -78,7 +78,8 @@ A chunk that starts with the line `script task` runs as a task in either mode.
 
 - **The viewer:** the camera, mode, selection, section box, hides and looks, settings and the issues that were loaded.
 - **The prelude:** `on` and `function` definitions, `use` lines and `param` lines of chunks that compiled without errors are put before every later chunk. Defining a name again replaces it. `.reset` clears the prelude (the viewer is left as it is). Warnings in the prelude are not shown again.
-- **Not kept:** variables (`put ... into x`, `run ... into x`) live for one chunk. There is no runtime way to keep them in the language (`global` works only inside handlers and functions). To carry a value over, use `.set name = <JavaScript expression>`, which makes `param name default <value>` part of the prelude.
+- **Names are kept (task mode):** a name a task chunk puts a value in (`put 0 into n`, `run ... into x`, a loop variable) is there in the next chunk, with its value as it was: a number, text, a list or a record. The names stay in the page (`CompileOptions.vars`), so nothing is converted. `.vars` lists them and `.reset` forgets them. In film mode a chunk can read the kept names, but what it puts does not carry over (a film is compiled, not run). `.set name = <JavaScript expression>` still makes a `param` line, for a value computed in JavaScript.
+- A handler defined at the prompt gets no "never called" warning: a later line calls it.
 
 Two pictures with one name in one chunk become `name.png` and `name-2.png`; in different chunks the later one replaces the earlier file.
 
@@ -104,7 +105,8 @@ into DIR under the name the operator gives it, and printed as `saved <path> <byt
 | `.mode task|film` | the execution model |
 | `.verbose on|off` | diagnostic details, whole results, timing |
 | `.realtime on|off` | play at the script's speed (default on with `--show`) |
-| `.reset` | clear the prelude |
+| `.reset` | clear the prelude and the kept names |
+| `.vars` | list the kept names and their values |
 | `.js EXPR`, `.js` ... `.end`, `.jsfile FILE` | JavaScript in the viewer page (below) |
 | `.set name = EXPR` | a `param` for later chunks, from a JavaScript expression (text, number or true/false) |
 | `.quit`, `.exit`, Ctrl-D | leave |

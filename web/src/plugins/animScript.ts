@@ -16,7 +16,7 @@ import { getFlythrough } from './flythrough';
 import { NO_PLAYER_MESSAGE } from '../anim/script/runner';
 import type { ElementRef, Score } from '../anim/score';
 import { compileScript } from '../anim/script/compiler';
-import type { CompileOptions, ParamValue } from '../anim/script/compiler';
+import type { CompileOptions, ParamValue, Val } from '../anim/script/compiler';
 import { fieldText } from '../anim/hud/fields';
 import { formatDiagnosticDetail } from '../anim/script/diagnostics';
 import type { ScriptDiagnostic } from '../anim/script/diagnostics';
@@ -96,6 +96,8 @@ export interface ScriptRunOptions {
   params?: Record<string, ParamValue>;
   /** Extra libraries for `use "Name"` (name -> script text), tried after the saved scripts. */
   libraries?: Record<string, string>;
+  /** Names the script starts with (the `xray live` session's names). */
+  vars?: ReadonlyMap<string, Val>;
 }
 
 declare global {
@@ -273,6 +275,7 @@ export const animScriptPlugin: AppPlugin = {
       return {
         ...base,
         ...(opts?.params ? { params: opts.params } : {}),
+        ...(opts?.vars ? { vars: opts.vars } : {}),
         ...(extra
           ? {
               library: (n: string) => lib?.(n) ?? extra[n] ?? Object.entries(extra).find(([k]) => k.toLowerCase() === n.trim().toLowerCase())?.[1] ?? null,
@@ -427,8 +430,8 @@ export const animScriptPlugin: AppPlugin = {
       },
       state: () => panel?.state() ?? null,
       runTask: (text, o) => {
-        const { params, libraries, ...host } = o ?? {};
-        return runTaskOnViewer(app, text, withRun({ ...(params ? { params } : {}), ...(libraries ? { libraries } : {}) }), host);
+        const { params, libraries, vars, ...host } = o ?? {};
+        return runTaskOnViewer(app, text, withRun({ ...(params ? { params } : {}), ...(libraries ? { libraries } : {}), ...(vars ? { vars } : {}) }), host);
       },
       paramPaths: () => paramPaths(),
       open: () => tab?.show(),

@@ -45,7 +45,8 @@ Commands:
   .out DIR                 where pictures and exports go
   .verbose on|off          the technical block of each diagnostic; whole results
   .realtime on|off         play scripts at their own speed (off: jump to the end)
-  .reset                   clear the prelude (the handlers, functions, use and param lines kept between chunks)
+  .reset                   clear the prelude (the handlers, functions, use and param lines kept between chunks) and the names
+  .vars                    the names the session keeps (every name a task chunk put a value in)
   .js EXPR                 run JavaScript in the viewer page: app, x, ops, script, out(name, data), last in scope; ".js" alone starts a block ended by ".end"
   .jsfile FILE             run a .js file the same way (its text is the function body)
   .set name = EXPR         a script parameter (param name default ...) from a JavaScript expression, for later chunks
@@ -246,7 +247,7 @@ class Session {
     const params = {};
     const args = { text, params, libraries: this.libraries };
     const once = () => this.page.evaluate(({ text, params, libraries }) => {
-      const r = window.__xrayScript.compile(text, { params, libraries });
+      const r = window.__xrayScript.compile(text, { params, libraries, ...(window.__liveVars ? { vars: window.__liveVars } : {}) });
       window.__liveScore = r.score;
       return { errors: r.errors, duration: r.score ? r.score.duration : null, cues: r.score ? r.score.cues.length : 0 };
     }, args);
@@ -286,6 +287,8 @@ class Session {
     for (const d of errors) {
       const line = chunkLine(d.line, offset);
       if (line === null && d.severity !== 'error') continue;
+      // a handler defined at the prompt is called by a later line: "never called" is noise here
+      if (d.code === 'name.unused' && d.severity !== 'error' && /^The (handler|function) /.test(d.message)) continue;
       shown.push({ d, line });
     }
     let details = [];
@@ -349,7 +352,9 @@ class Session {
     const r = await this.page.evaluate(async ({ text, libraries, fast }) => {
       const ac = new AbortController();
       window.__liveAbort = ac;
-      const res = await window.__xrayScript.runTask(text, { libraries, noDialogs: true, fast, signal: ac.signal });
+      const res = await window.__xrayScript.runTask(text, { libraries, noDialogs: true, fast, signal: ac.signal, ...(window.__liveVars ? { vars: window.__liveVars } : {}) });
+      // the names of the chunk live on in the session (in the page: lists and records stay what they are)
+      if (res.vars) window.__liveVars = res.vars;
       return { ok: res.ok, stopped: res.stopped, message: res.message, log: res.log, ops: res.ops.map((o) => ({ op: o.op, ok: o.ok, message: o.message })) };
     }, { text, libraries: this.libraries, fast: !this.realtime });
     for (const l of r.log ?? []) if (this.verbose || !/^film\.picture: /.test(l)) this.out(l);
@@ -519,7 +524,14 @@ class Session {
         case '.reset': {
           const n = this.prelude.size;
           this.prelude.reset();
-          this.out(`prelude cleared (${n} definition${n === 1 ? '' : 's'}); the viewer is as it was`);
+          await this.page.evaluate(() => { window.__liveVars = undefined; });
+          this.out(`prelude cleared (${n} definition${n === 1 ? '' : 's'}) and the names; the viewer is as it was`);
+          break;
+        }
+        case '.vars': {
+          const rows = await this.page.evaluate(() => [...(window.__liveVars ?? new Map())].map(([k, v]) => [k, JSON.stringify(v instanceof Map ? Object.fromEntries(v) : v)]));
+          if (rows.length === 0) this.out('no names yet (put a value into a name in task mode)');
+          for (const [k, v] of rows) this.out(`${k} = ${v.length > 200 ? `${v.slice(0, 200)}...` : v}`);
           break;
         }
         case '.js': {

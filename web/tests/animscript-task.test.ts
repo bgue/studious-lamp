@@ -324,3 +324,27 @@ describe('docs: every xraytask block checks as a task against the real operators
     });
   }
 });
+
+describe('names carried from one run to the next (xray live)', () => {
+  it('a task hands back its names, and the next run starts with them', async () => {
+    const a = await runTask('script task\nput 2 into n\nput [1, 2, 3] into xs', OPTS, fake().io);
+    expect(a.ok).toBe(true);
+    expect(a.vars?.get('n')).toBe(2);
+    const b = await runTask('script task\nadd 1 to n\nput item 3 of xs into k', { ...OPTS, vars: a.vars }, fake().io);
+    expect(b.ok).toBe(true);
+    expect(b.vars?.get('n')).toBe(3);
+    expect(b.vars?.get('k')).toBe(3);
+  });
+
+  it('without the names the same text is an unknown name', async () => {
+    const r = await runTask('script task\nadd 1 to n', OPTS, fake().io);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/do not know the name `n`/);
+  });
+
+  it('a film compile can read carried names', () => {
+    const r = compileScript('wait n', { ...OPTS, vars: new Map([['n', 1.5]]) });
+    expect(r.errors.filter((e) => e.severity === 'error')).toEqual([]);
+    expect(r.score?.duration).toBeCloseTo(1.5);
+  });
+});
