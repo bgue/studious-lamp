@@ -13,13 +13,14 @@ most 2 000 characters, no user part, never fetched, proxied, cached or signed). 
 | `models.view` | `read` | the read views, the HTTP reads and the three Models tools |
 | `models.register` | `user` | `RegisterModel`, `AddModelRevision`, `AddScope` |
 | `models.retire` | `controller` | `RetireModel`, `RetireScope` |
+| `models.annotate` | `user` | `CreateFromFragment`, `AttachView`; an agent never holds it; a proposal runs as the person who accepts |
 
-An agent holds `models.view` (an agent action) and reads through the three Models tools (`get_locations`, `list_models`, `get_model`); no agent holds `models.register` or `models.retire`.
+An agent holds `models.view` (an agent action) and reads through the three Models tools (`get_locations`, `list_models`, `get_model`) and files one proposal tool, `propose_create_from_fragment`; no agent holds `models.register` or `models.retire`.
 
 ## Surfaces
 | Surface | What |
 |---|---|
-| Commands (`module.py` `COMMANDS`) | five; `Viewpoint` has none (`service.record_viewpoint` is for `CreateFromFragment`) |
+| Commands (`module.py` `COMMANDS`) | seven (`CreateFromFragment`, `AttachView` added by MOD-3; both `models.annotate`, a person only); `Viewpoint` has none (`service.record_viewpoint` is for `CreateFromFragment`) |
 | CLI (`cli.py`) | `tl model register, add-revision, retire, list, show`; `tl model scope add, retire, list, show` |
 | Read (`views.py`) | `list_models`, `get_model`, `revisions_of`, `list_scopes`, `get_scope`, each with a viewer |
 | HTTP read routes | `GET /models` (operation id `models_list`), `GET /models/{model_id}` (`models_get`) |
