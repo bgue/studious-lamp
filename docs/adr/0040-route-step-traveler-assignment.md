@@ -1,9 +1,10 @@
 # ADR-0040 — Route, Step, Traveler and Assignment: one record of field work, versioned routes, and assigning ready steps
 
-Status: proposed
+Status: accepted (owner, 2026-12-15)
 Date: 2026-12-13
 Deciders: orchestrator session (design lead); the owner accepted the recommendations of the two memos on 2026-12-13
-(`docs/build-spec/roadmap-2026-12-10.md`, "Owner answers, 2026-12-13"). Acceptance of this ADR is an owner gate.
+(`docs/build-spec/roadmap-2026-12-10.md`, "Owner answers, 2026-12-13"). The owner accepted this ADR on
+2026-12-15, with the recommended defaults for the open questions below.
 Brief sections: §5.2 (events), §5.4 (generated current state), §9 (M9 requisitions), §18.10 (bulk export), §22
 (offline), §25.5 (human gates)
 
