@@ -209,7 +209,7 @@ Wherever a statement says `<elements>`:
   ones a `repeat for each` over it would visit; count the elements of a set with parentheses: `the count of (clashing)`.
 - **`if`** `<condition>` **`then`** ... **`else if`** ... **`else`** ... **`end if`**, or the one-line `if <condition> then <statement>`.
 - **`repeat while|until <condition>`** and **`repeat with i from a to|down to b [by step]`**, closed by `end repeat`. A loop stops with an
-  error that names its line after 500 passes. The counter of `repeat with` has its earlier value again after the loop.
+  error that names its line after 500 passes in a film, or after `scripts.task.maxSteps` passes in a task (100 000 unless changed). The counter of `repeat with` has its earlier value again after the loop.
 - **`on name params ... end name`** defines a handler, called as `name value, value`; **`function name params ... return value ... end name`**
   defines a function, called in an expression as `name(value)`. Definitions may stand anywhere at the top level. Parameters and names a
   handler `put`s are its own; it reads the script's names and `it`, and a `put` inside never changes an outer name. Recursion is allowed up to
