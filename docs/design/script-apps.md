@@ -54,9 +54,16 @@ Size: the parser, one AST node, the task runner, the compiler and the error cata
 
 ### Small additions for checks
 
-Validation scripts already work: loop over a class, read a property, compare, then log, tint, select, make issues or save a set. These make them shorter:
+Validation scripts already work: loop over a class, read a property, compare, then log, tint, select, make issues or save a set. A real run (`xray live`, schependomlaan.ifc, 2026-12-15) checked `Pset_WallCommon.IsExternal` on 231 walls in a few seconds. It also hit three snags that a checker meets at once:
 
-- `if <value> is empty`, `is not empty`, `is a number`, `is one of "A","B","C"`.
+- `is` is not a comparison: `if v is empty then` is a syntax error. Only `=`, `<>`, `contains`, `begins with`, `ends with`, `is in` work.
+- `if property "X" of it is ... then` cannot be written: after `of it` the parser expects `then`.
+- A property that is there reads as its type (yes/no, a number), one that is missing reads as `""`. So `if v = empty` is a type error ("A yes/no value cannot be compared with text") exactly when the property is there. The workaround is `if (v & "") = "" then`.
+
+These make checks shorter and fix the snags:
+
+- `is` and `is not` as comparisons (`=` and `<>`), with `if property "X" of it is ...` parsed.
+- `is empty` and `is not empty`, true for a missing property whatever type the property has when it is there. `is a number`, `is one of "A","B","C"`.
 - `the count of elements where <query>` in task mode, so a check does not need a loop.
 - `report.write(name, rows, format = csv | json)`, an export operator. It writes a table of the rows a script collected. It asks first, like every export.
 
@@ -203,7 +210,7 @@ end panel
 
 | Step | Content | Size (lines, with tests) |
 |---|---|---|
-| 1 | `try`/`catch`/`throw`, `is empty`, `is a number`, `is one of`, `the count of elements where` | 350 |
+| 1 | `try`/`catch`/`throw`, `is` / `is not`, `is empty`, `is a number`, `is one of`, `the count of elements where` | 400 |
 | 2 | `script app` header, lifecycle, status chip, Stop, `on open`/`on close`, `stop app` | 300 |
 | 3 | Event sources and the queue: click, select, key, camera stopped, every, view shown, issue opened, model loaded, hover | 450 |
 | 4 | Message path with `of element/set/class/storey/view/model`, `pass` | 250 |
@@ -212,7 +219,7 @@ end panel
 | 7 | Policy prompts, limits, `send`, `xray live --app`, `report.write` | 300 |
 | 8 | Docs: `docs-features/script-apps.md`, a manual chapter, `animation-script.md` links, CHANGELOG | |
 
-About 2,200 lines. Step 1 is useful on its own and can ship first.
+About 2,250 lines. Step 1 is useful on its own and can ship first.
 
 Tests: unit tests for the parser and the queue (coalescing, order, limits, the message path), and a smoke `bench/smoke-script-app.mjs` (not in `smoke:fast`). The smoke starts the door-check app on the sample model, clicks a door, presses `n`, uses the panel, checks that a write operator asks once, and checks that Stop removes every listener.
 
