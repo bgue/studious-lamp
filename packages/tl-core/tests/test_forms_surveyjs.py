@@ -121,6 +121,7 @@ def test_fixture_element_counts() -> None:
         fields, fmt = _load(path)
         counts[path.name] = len(_leaves(_elements_of(to_surveyjs(fields, fmt))))
     assert counts == {
+        "concrete-pour-record.yaml": 4,  # P2-RT1 S1; the photo is left out
         "job-hazard-assessment.yaml": 9,
         "pre-use-check.yaml": 8,
         "toolbox-talk.yaml": 8,

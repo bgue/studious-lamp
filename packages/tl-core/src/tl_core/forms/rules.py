@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import re
+from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any
 
@@ -228,6 +229,27 @@ def _node_problems(node: Any, label: str, earlier: list[str], depth: int) -> tup
         out.extend(sub)
         deepest = max(deepest, d)
     return out, deepest + 1
+
+
+class _NameCheck:
+    """Stands in for the list of earlier question ids: ``in`` asks ``names`` instead."""
+
+    def __init__(self, names: Callable[[str], bool]) -> None:
+        self._names = names
+
+    def __contains__(self, item: object) -> bool:
+        return isinstance(item, str) and self._names(item)
+
+
+def condition_problems(node: Any, names: Callable[[str], bool], label: str) -> list[str]:
+    """Problems of one condition under the grammar of ``visible_when``, where a leaf name is
+    any text ``names`` accepts (a route's ``when`` names subject fields, not questions)."""
+    return _node_problems(node, label, _NameCheck(names), 0)[0]  # type: ignore[arg-type]
+
+
+def condition_holds(node: Any, values: Mapping[str, Any]) -> bool:
+    """Whether a condition holds over ``values``; a name with no value makes its leaf false."""
+    return _eval(node, values)  # type: ignore[arg-type]
 
 
 # ---- visible_ids ----------------------------------------------------------------------------

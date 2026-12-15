@@ -1,0 +1,53 @@
+# Acme routes, first edition, as a schema package (P2-RT1 S1). It carries one route, `concrete-pour` version 1: the steps
+# of a concrete pour in their partial order, what each step needs (evidence, an inspection, a quantity), and how much of the
+# item's value each step earns (weights sum to exactly 100). `cold-weather-protection` is a step that is part of a traveler only
+# when the site is in cold weather (a `when` over a pset value). The route names the form template `concrete-pour-record`
+# (version 1) and the checklist `pre-pour-hold` by id; the schema does not check those references. Published through the
+# schema registry (`PublishSchemaPackage`); kept out of the directory the registry reads at start so no scope adopts it unasked.
+package: co.acme.routes
+version: 1.0.0
+kind: company
+title: Acme routes
+description: "Routes of work, first edition: the concrete pour."
+routes:
+  - id: concrete-pour
+    version: 1
+    title: Concrete pour
+    applies_to: {record_type: awp.ScopeItem, commodity: concrete}
+    dial: controlled
+    steps:
+      - key: formwork
+        name: Formwork
+        instruction: Erect the formwork to the drawings, brace it and check line and level.
+        credit: {weight: 15}
+      - key: rebar
+        name: Reinforcement
+        instruction: Place, tie and chair the rebar as detailed, with the specified cover.
+        credit: {weight: 20}
+      - key: embeds
+        name: Embeds
+        instruction: Fix the embeds, sleeves and anchor bolts at the marked positions.
+        credit: {weight: 5}
+      - key: client-hold
+        name: Pre-pour hold
+        instruction: Ask the client to inspect the formwork, rebar and embeds. Do not pour before the hold is released.
+        gate: true
+        inspection: {point: hold, checklist: pre-pour-hold, party: client}
+        credit: {weight: 10}
+      - key: pour
+        name: Pour
+        instruction: Place and consolidate the concrete. Record the truck ticket, the slump, the air content and the cylinders.
+        after: [client-hold]
+        quantity: {unit: m3}
+        evidence: {form: concrete-pour-record, version: 1, min_photos: 1}
+        credit: {weight: 40, by_quantity: true}
+      - key: cure
+        name: Cure
+        instruction: Cure the concrete for the specified period and strip the formwork when released.
+        after: [pour]
+        credit: {weight: 10}
+      - key: cold-weather-protection
+        name: Cold weather protection
+        instruction: Cover and protect the fresh concrete against frost for the specified period.
+        when: {q: psets.site.cold_weather, is: true}
+        after: [pour]

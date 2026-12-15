@@ -1,0 +1,71 @@
+# Sample form template (P2-RT1 S1): the pour record of the `concrete-pour` route (schema/fixtures/packages/co.acme.routes@1.0.0.yaml).
+# Plain data {title, format_version, bound_record_type, answer_class, intake, purpose, accepts_as, fields}; fields are format 2;
+# a null key is written out. The route's `pour` step names this template by id (the file name) and version 1.
+title: "Concrete pour record"
+format_version: 2
+bound_record_type: null
+answer_class: null
+intake: null
+purpose: null
+accepts_as: null
+fields:
+  - id: "truck_ticket"
+    text: "Truck ticket number"
+    kind: "text"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Delivery"
+    help: "The number printed on the batch ticket."
+    visible_when: null
+  - id: "slump_mm"
+    text: "Slump"
+    kind: "number"
+    required: true
+    unit: "mm"
+    min: 25
+    max: 250
+    choices: null
+    fails_when: "out_of_range"
+    section: "Fresh concrete"
+    help: "Measured at the point of discharge."
+    visible_when: null
+  - id: "air_pct"
+    text: "Air content"
+    kind: "number"
+    required: true
+    unit: "%"
+    min: 0
+    max: 10
+    choices: null
+    fails_when: "out_of_range"
+    section: "Fresh concrete"
+    help: null
+    visible_when: null
+  - id: "cylinders_taken"
+    text: "Cylinders taken?"
+    kind: "yes_no_na"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Samples"
+    help: "Answer no only when the engineer waived the cylinders."
+    visible_when: null
+  - id: "pour_photo"
+    text: "Photo of the placed concrete"
+    kind: "photo"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Samples"
+    help: null
+    visible_when: null

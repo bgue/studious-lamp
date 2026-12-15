@@ -1,0 +1,11 @@
+# Sample checklist: Pre-pour hold. Plain data in the question shape of schema/modules/quality/checklist.yaml.
+# The hold point of the `concrete-pour` route (schema/fixtures/packages/co.acme.routes@1.0.0.yaml) names it by id (the file name).
+title: Pre-pour hold
+discipline: civil
+questions:
+  - {id: "q1", text: "Formwork is complete, braced and true to the drawings", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q2", text: "Rebar is placed, tied and chaired as detailed", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q3", text: "Clear cover to the rebar", kind: "number", required: true, unit: "mm", min: 40, max: 75, choices: null, fails_when: "out_of_range"}
+  - {id: "q4", text: "Embeds, sleeves and anchor bolts are fixed at the marked positions", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q5", text: "Forms are clean and free of debris, water and tie wire", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q6", text: "Remarks", kind: "text", required: false, unit: null, min: null, max: null, choices: null, fails_when: null}

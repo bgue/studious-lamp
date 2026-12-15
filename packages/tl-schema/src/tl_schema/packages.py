@@ -272,6 +272,199 @@ class CreditRule(StrictModel):
         return value
 
 
+# ---- routes (P2-RT1, ADR-0040 decisions 4 to 8) -----------------------------------------------
+#: Routes per package, steps per route, entries of one ``after`` list.
+MAX_ROUTES = 20
+MAX_ROUTE_STEPS = 40
+MAX_ROUTE_TEXT = 300
+MAX_ROUTE_INSTRUCTION = 1000
+#: A route id, a step key, a form template id or a checklist id: a lower case code.
+ROUTE_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,39}")
+#: ``<module>.<Class>``, the record type a route applies to.
+ROUTE_RECORD_TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_]*\.[A-Z][A-Za-z0-9]*")
+ROUTE_UNIT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._%-]{0,19}")
+RouteDial = Literal["guide", "controlled", "strict"]
+InspectionPoint = Literal["hold", "witness", "review", "surveillance"]
+InspectionParty = Literal["client", "contractor", "engineer", "owner", "supplier"]
+#: The step keys of ADR-0040 decision 6 whose increment is built (RT-1), besides ``key``, ``name``
+#: and ``instruction``. ``after`` and ``gate`` are the order of decision 5.
+BUILT_KEYS: tuple[str, ...] = (
+    "after",
+    "gate",
+    "when",
+    "evidence",
+    "inspection",
+    "credit",
+    "quantity",
+)
+#: In the grammar and refused by publish until their increment is built (lint R004).
+UNBUILT_KEYS: tuple[str, ...] = (
+    "material",
+    "labour",
+    "tools",
+    "documents",
+    "sign",
+    "on_reject",
+    "dial",
+)
+
+
+def _text(value: str, where: str, cap: int = MAX_ROUTE_TEXT, *, multiline: bool = False) -> str:
+    if not value.strip():
+        raise ValueError(f"{where} must not be empty")
+    if len(value) > cap:
+        raise ValueError(f"{where} is over {cap} characters")
+    _clean(value.replace("\n", " ").replace("\t", " ") if multiline else value, where)
+    return value
+
+
+def _code(value: str, where: str) -> str:
+    if ROUTE_CODE_PATTERN.fullmatch(value) is None:
+        raise ValueError(f"{where} {value!r} must be a lower case code")
+    return value
+
+
+class RouteAppliesTo(StrictModel):
+    record_type: str
+    commodity: str | None = None
+
+    @field_validator("record_type")
+    @classmethod
+    def _record_type_shape(cls, value: str) -> str:
+        if ROUTE_RECORD_TYPE_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"record_type {value!r} is not <module>.<Class>")
+        return value
+
+    @field_validator("commodity")
+    @classmethod
+    def _commodity_shape(cls, value: str | None) -> str | None:
+        if value is not None and RULE_COMMODITY_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"commodity {value!r} must be a lower case code")
+        return value
+
+
+class StepReading(StrictModel):
+    name: str
+    unit: str
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        return _text(value, "reading name", 40)
+
+    @field_validator("unit")
+    @classmethod
+    def _unit(cls, value: str) -> str:
+        if ROUTE_UNIT_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"unit {value!r} is not a unit code")
+        return value
+
+
+class StepEvidence(StrictModel):
+    form: str  # a form template id
+    version: int = Field(ge=1)
+    min_photos: int = Field(default=0, ge=0, le=10)
+    reading: StepReading | None = None
+
+    @field_validator("form")
+    @classmethod
+    def _form(cls, value: str) -> str:
+        return _code(value, "form")
+
+
+class StepInspection(StrictModel):
+    point: InspectionPoint
+    checklist: str  # a checklist id
+    party: InspectionParty
+
+    @field_validator("checklist")
+    @classmethod
+    def _checklist(cls, value: str) -> str:
+        return _code(value, "checklist")
+
+
+class StepQuantity(StrictModel):
+    unit: str
+
+    @field_validator("unit")
+    @classmethod
+    def _unit(cls, value: str) -> str:
+        if ROUTE_UNIT_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"unit {value!r} is not a unit code")
+        return value
+
+
+class StepCredit(StrictModel):
+    weight: int = Field(ge=1, le=100)
+    by_quantity: bool = False
+
+
+class StepDef(StrictModel):
+    """One step of a route. The keys after ``gate`` are the closed list of decision 6."""
+
+    key: str
+    name: str
+    instruction: str
+    after: list[str] = Field(default=[], max_length=MAX_ROUTE_STEPS)
+    gate: bool = False
+    when: dict[str, Any] | None = None  # a condition; its grammar is checked by ``tl_core.routes``
+    quantity: StepQuantity | None = None
+    evidence: StepEvidence | None = None
+    inspection: StepInspection | None = None
+    credit: StepCredit | None = None
+    # In the grammar, refused by lint R004 until their increment is built: the model keeps the
+    # frozen name and takes any object.
+    material: dict[str, Any] | None = None
+    labour: dict[str, Any] | None = None
+    tools: dict[str, Any] | None = None
+    documents: dict[str, Any] | None = None
+    sign: dict[str, Any] | None = None
+    on_reject: dict[str, Any] | None = None
+    dial: dict[str, Any] | None = None
+
+    @field_validator("key")
+    @classmethod
+    def _key(cls, value: str) -> str:
+        return _code(value, "step key")
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        return _text(value, "step name")
+
+    @field_validator("instruction")
+    @classmethod
+    def _instruction(cls, value: str) -> str:
+        return _text(value, "instruction", MAX_ROUTE_INSTRUCTION, multiline=True)
+
+    @model_validator(mode="after")
+    def _one_order(self) -> StepDef:
+        if self.gate and self.after:
+            raise ValueError(f"step {self.key!r} names after entries and is a gate")
+        return self
+
+
+class RouteDef(StrictModel):
+    """One version of a route: a partial order of steps (ADR-0040 decisions 4 and 5)."""
+
+    id: str
+    version: int = Field(ge=1)
+    title: str
+    applies_to: RouteAppliesTo
+    dial: RouteDial
+    steps: list[StepDef] = Field(min_length=1, max_length=MAX_ROUTE_STEPS)
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        return _code(value, "route id")
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        return _text(value, "title")
+
+
 class PackageDoc(StrictModel):
     """One package version."""
 
@@ -287,6 +480,15 @@ class PackageDoc(StrictModel):
     extends: list[ExtendsDef] = []
     conformance: ConformanceDef | None = None
     rules_of_credit: list[CreditRule] = Field(default=[], max_length=MAX_RULE_ENTRIES)
+    routes: list[RouteDef] = Field(default=[], max_length=MAX_ROUTES)
+
+    @field_validator("routes")
+    @classmethod
+    def _one_version_per_route(cls, value: list[RouteDef]) -> list[RouteDef]:
+        names = [(route.id, route.version) for route in value]
+        if len(set(names)) != len(names):
+            raise ValueError("routes names a route version twice")
+        return value
 
     @field_validator("rules_of_credit")
     @classmethod

@@ -14,6 +14,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.routes import condition_problems
 from tl_core.schema_provider import DirectorySchemaProvider, get_provider
 from tl_schema.classify import ClassificationReport, classify_packages
 from tl_schema.compile import SchemaCompileError
@@ -98,8 +99,17 @@ def base_of(registry: PackageRegistry, doc: PackageDoc) -> PackageDoc | None:
 
 
 def lint_errors(doc: PackageDoc) -> list[LintIssue]:
-    """The error-level lint issues of the package on its own."""
-    return [issue for issue in lint_documents([doc]) if issue.severity == "error"]
+    """The error-level lint issues of the package on its own: the lint rules of ``tl_schema`` and,
+    for the ``when`` of a route step, the condition grammar of ``tl_core`` (R007)."""
+    found = [issue for issue in lint_documents([doc]) if issue.severity == "error"]
+    for route in doc.routes:
+        for step in route.steps:
+            if step.when is None:
+                continue
+            path = f"routes.{route.id}.v{route.version}.steps.{step.key}.when"
+            for message in condition_problems(step.when, label=f"step {step.key}"):
+                found.append(LintIssue("error", "R007", doc.key(), path, message))
+    return found
 
 
 def trial_schemas(doc: PackageDoc) -> tuple[EffectiveSchema | None, EffectiveSchema, str]:
