@@ -1,0 +1,7 @@
+--- script
+wait 1 second
+throw "The door has no fire rating."
+--- host
+none
+--- expect
+error | script.thrown | 2:1-37 | The door has no fire rating. | The script raised this error itself with `throw`. | 

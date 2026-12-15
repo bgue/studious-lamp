@@ -438,6 +438,7 @@ export class Compiler {
           }
           return itText(this.ctx);
         }
+        if (key === 'the error' && this.caught.length) return this.caught[this.caught.length - 1]!.rec;
         if (key.startsWith('the ')) {
           this.touchedUnknown = true;
           return this.taskName(key, n);
@@ -517,6 +518,7 @@ export class Compiler {
         return false;
       }
       case 'prop': {
+        if (n.of.k === 'var' && n.of.name === 'the error' && this.caught.length) return this.fieldOf(this.caught[this.caught.length - 1]!.rec, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n, true);
         if (n.of.k === 'var' && (n.of.name === 'the result' || n.of.name === 'the error')) return this.resultField(n);
         if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'value') return this.valueField(this.ctx.v, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n);
         if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'issue') {
@@ -583,6 +585,103 @@ export class Compiler {
         return this.countRows(n);
       case 'there':
         return (this.count(n.target) > 0) !== n.none;
+      case 'isTest':
+        return this.isTest(n);
+    }
+  }
+
+  /** `a is empty`, `a is a number`, `a is one of x, y`. */
+  protected isTest(n: Extract<Num, { k: 'isTest' }>): boolean {
+    let a = this.evaluate(n.a);
+    let r: boolean;
+    if (n.test === 'empty') {
+      if (typeof a === 'object' && isFromOp(a)) a = showVal(a);
+      r = a === '' || (isList(a) && a.length === 0) || (isRec(a) && a.size === 0);
+    } else if (n.test === 'number') {
+      r = typeof a === 'number' ? Number.isFinite(a) : typeof a === 'string' && a.trim() !== '' && Number.isFinite(Number(a));
+    } else {
+      let options: readonly Val[] = n.options!.map((o) => this.evaluate(o));
+      // one list on the right (`is one of names`) stands for its items
+      if (options.length === 1 && isList(options[0]!)) options = options[0] as VList;
+      r = options.some((o) => this.compareVals(a, o, '=', n));
+    }
+    return r !== n.not;
+  }
+
+  // ---- errors inside a script (`try`, `catch`, `throw`)
+
+  /** The `catch` parts being run, innermost last: the record `the error` and the name hold, and the error itself for a bare `throw`. */
+  protected readonly caught: Array<{ rec: VRec; err: ScriptError }> = [];
+  /** How many `try` parts are being run now: an error inside one goes to its `catch` and is not reported. */
+  protected tryDepth = 0;
+
+  /** Can a `catch` take this error? Not the limits of the script (statements, loops, time): a script must not keep itself alive. */
+  protected catchable(e: unknown): e is ScriptError {
+    if (!(e instanceof ScriptError) || e instanceof PoisonError) return false;
+    const code = e.toDiagnostic().code ?? '';
+    if (code.startsWith('limit.') || code === 'collection.too-many') return false;
+    // the editor's check and a film: a misspelt name or operator is a mistake of the script, not something that happens while it runs
+    if (this.mode !== 'live' && /^(name|op|syntax|block)\./.test(code) && code !== 'op.refused') return false;
+    return true;
+  }
+
+  /** The record a `catch` reads: message, code, line, and the operator when one was refused. */
+  protected errorRecord(e: ScriptError): VRec {
+    const d = e.toDiagnostic();
+    const rec = new Map<string, Val>([
+      ['message', e.message],
+      ['code', d.code ?? 'script.error'],
+      ['line', e.line],
+    ]);
+    if (e.extras.op !== undefined) rec.set('op', e.extras.op);
+    return rec;
+  }
+
+  /** What the check sees in `the error` and the catch name: the shape, with nothing in it. */
+  protected checkRecord(): VRec {
+    return new Map<string, Val>([['message', ''], ['code', ''], ['line', 0]]);
+  }
+
+  /** The catch part: the name (when given) and `the error` hold the record while it runs. */
+  protected enterCatch(s: Extract<Stmt, { kind: 'try' }>, e: ScriptError | null): void {
+    this.caught.push({ rec: e ? this.errorRecord(e) : this.checkRecord(), err: e ?? this.err('error', s) });
+    if (!s.catchName) return;
+    const key = s.catchName.name.toLowerCase();
+    this.assign(key, this.caught[this.caught.length - 1]!.rec);
+    this.taintedNames.delete(key);
+  }
+
+  /** `throw "text"` raises a new error; `throw` alone raises the caught one again. The editor's check only reads the text. */
+  protected throwStmt(s: Extract<Stmt, { kind: 'throw' }>): void {
+    if (!s.text) {
+      const cur = this.caught[this.caught.length - 1];
+      if (cur && this.mode !== 'check') throw cur.err;
+      return;
+    }
+    const text = fmtVal(this.evaluate(s.text));
+    if (this.mode === 'check') return;
+    throw new ScriptError(text, s.line, s.col, s.end, 'The script raised this error itself with `throw`.', { code: 'script.thrown' });
+  }
+
+  /** Film: the `try` part is compiled with errors held back; the first one decides, now, that the `catch` part is compiled instead. */
+  protected tryFilm(s: Extract<Stmt, { kind: 'try' }>, t: number): number {
+    let caught: ScriptError | null = null;
+    this.tryDepth++;
+    try {
+      t = this.seq(s.body, t);
+    } catch (e) {
+      if (!this.catchable(e)) throw e;
+      caught = e;
+      t = Math.max(t, this.curT);
+    } finally {
+      this.tryDepth--;
+    }
+    if (!caught && this.mode !== 'check') return t;
+    this.enterCatch(s, caught);
+    try {
+      return this.seq(s.handler, t);
+    } finally {
+      this.caught.pop();
     }
   }
 
@@ -712,9 +811,11 @@ export class Compiler {
   }
 
   protected compare(n: Extract<Num, { k: 'cmp' }>): boolean {
-    let a = this.evaluate(n.a);
-    let b = this.evaluate(n.b);
-    const eq = n.op === '=' || n.op === '<>';
+    return this.compareVals(this.evaluate(n.a), this.evaluate(n.b), n.op, n);
+  }
+
+  protected compareVals(a: Val, b: Val, op: Extract<Num, { k: 'cmp' }>['op'], n: Span): boolean {
+    const eq = op === '=' || op === '<>';
     let r: number; // the sign of a - b
     // an operator result compares as the text it always was; a list or record of your own, with = and <> only
     if (typeof a === 'object' && isFromOp(a)) a = showVal(a);
@@ -738,7 +839,7 @@ export class Compiler {
       if (Number.isNaN(x) || Number.isNaN(y)) throw this.err(`${typeName(a)[0]!.toUpperCase()}${typeName(a).slice(1)} cannot be compared with ${typeName(b)}.`, n, 'Compare numbers with numbers and text with text.');
       r = Math.abs(x - y) < 1e-9 ? 0 : x < y ? -1 : 1;
     }
-    switch (n.op) {
+    switch (op) {
       case '=':
         return r === 0;
       case '<>':
@@ -1164,6 +1265,7 @@ export class Compiler {
         this.taintAssigned(s);
         return t;
       }
+      if (this.tryDepth > 0 && this.catchable(e)) throw e;
       if (e instanceof ScriptError) {
         this.report(e);
         // a `put` or `add` that failed leaves its name unknown: errors that only follow from that are dropped (R3)
@@ -1615,6 +1717,11 @@ export class Compiler {
         for (const br of s.branches) if (this.bool(br.cond)) return this.seq(br.body, t);
         return s.otherwise ? this.seq(s.otherwise, t) : t;
       }
+      case 'try':
+        return this.tryFilm(s, t);
+      case 'throw':
+        this.throwStmt(s);
+        return t;
       case 'while': {
         const word = s.until ? 'until' : 'while';
         for (let n = 0; ; ) {

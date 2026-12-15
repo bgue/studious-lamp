@@ -1,0 +1,8 @@
+--- script
+try
+  wait 1 second
+end try
+--- host
+none
+--- expect
+error | block.try-no-catch | 1:1-4 | This `try` has no `catch`. | Put `catch` on its own line after the statements that may fail, then the statements for the failure, then `end try`. | 

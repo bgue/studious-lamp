@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 export const KEYWORDS = [
   'fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at',
   'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk',
-  'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'end',
+  'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'try', 'catch', 'throw', 'end',
   'camera', 'zone', 'route', 'chapter', 'subtitle', 'picture', 'storeys', 'storey', 'elements', 'where', 'class', 'name', 'around', 'box', 'top', 'fit', 'model',
   'azimuth', 'elevation', 'fov', 'distance', 'margin', 'over', 'seconds', 'for', 'each', 'in', 'with', 'from', 'to', 'by', 'then', 'into', 'the', 'of', 'it',
   'ghost', 'solid', 'radiograph', 'glow', 'cutaway', 'seethrough', 'default', 'times', 'while', 'until', 'down', 'everything', 'selection',
@@ -115,11 +115,11 @@ export function stripLine(line) {
   return out.trim();
 }
 
-/** The block a line opens, from its first words: 'repeat' | 'together' | 'if' | 'on' | 'function' | null. */
+/** The block a line opens, from its first words: 'repeat' | 'together' | 'try' | 'if' | 'on' | 'function' | null. */
 export function opens(code) {
   const w = code.split(/\s+/);
   const first = (w[0] ?? '').toLowerCase();
-  if (first === 'repeat' || first === 'together') return first;
+  if (first === 'repeat' || first === 'together' || first === 'try') return first;
   if (first === 'function' && w[1]) return 'function';
   if (first === 'on' && w[1] && !['error'].includes(w[1].toLowerCase())) return 'on';
   if (first === 'if' && /\bthen$/i.test(code)) return 'if';

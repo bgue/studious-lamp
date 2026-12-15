@@ -57,7 +57,7 @@ import type { OptionKey as ExtOptionKey, ParseCtx, ParsedOptions, ScriptExtensio
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'try', 'catch', 'throw', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -70,9 +70,9 @@ export const MAX_NESTING = 8;
 /** Words that end a `where` clause (the start of an option) and cannot be a bare column or value there. */
 export const STOP_WORDS: ReadonlySet<string> = new Set(['over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'by', 'then', 'into']);
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
-const FUNCTION_KINDS = new Set(['put', 'putKey', 'change', 'forEachVal', 'global', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
+const FUNCTION_KINDS = new Set(['put', 'putKey', 'change', 'forEachVal', 'global', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return', 'try', 'throw']);
 /** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
-const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use']);
+const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use', 'try', 'catch']);
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
 const SCHEDULE_VIEWS = ['planned', 'actual', 'variance'] as const;
 const SECOND_UNITS = new Set(['s', 'sec', 'secs', 'second', 'seconds']);
@@ -216,7 +216,7 @@ for (const r of ['Fly', 'Orbit', 'SetStmt', 'ModeStmt', 'ApplyStmt', 'Visibility
 function statementRules(toks: readonly Tok[]): string[] {
   const w = (k: number): string => lowerWord(toks[k]);
   const first = w(0);
-  if (first === 'together' || first === 'if' || first === 'param' || first === 'use') return [first === 'use' && toks[1]?.type === 'word' ? 'UseExt' : first[0]!.toUpperCase() + first.slice(1)];
+  if (first === 'together' || first === 'if' || first === 'param' || first === 'use' || first === 'try' || first === 'throw') return [first === 'use' && toks[1]?.type === 'word' ? 'UseExt' : first[0]!.toUpperCase() + first.slice(1)];
   if (first === 'on') return ['Def', 'Handler'];
   if (first === 'function') return ['Def', 'Function'];
   if (first === 'repeat') {
@@ -383,7 +383,7 @@ function parsePrimaryImpl(c: Cursor): Num {
     const w = t.text.toLowerCase();
     const n = c.peek(1);
     if (n && n.type === 'punct' && n.text === '(' && n.col === t.end && !['not', 'and', 'or'].includes(w)) return parseCall(c);
-    if (w === 'the' && c.word(1) === 'count') {
+    if (w === 'the' && (c.word(1) === 'count' || (c.word(1) === 'number' && c.word(2) === 'of' && (countedElementsAhead(c, 3) || (c.peek(3)?.text === '(' && countedElementsAhead(c, 4)))))) {
       c.i += 2;
       if (!c.eatWord('of')) throw c.fail(`Expected \`of\` after \`the count\`, found ${describe(c.peek())}.`, 'For example: the count of class IfcDoor.');
       // `the count of clashes` is the number of rows of the collection; with `where` or a relation after it, `clashes` is the set of elements
@@ -568,6 +568,11 @@ function bareSortAhead(c: Cursor): boolean {
   return n.type === 'string';
 }
 
+/** At `elements where ...`, `elements in class ...`, `elements class ...` or `elements set ...` (k tokens ahead): `elements "id"` is a list of ids and is not this. */
+function countedElementsAhead(c: Cursor, k: number): boolean {
+  return c.word(k) === 'elements' && ['where', 'in', 'class', 'classes', 'set'].includes(c.word(k + 1));
+}
+
 /** `[a, b, c]` or `[]`. */
 function parseListLitImpl(c: Cursor): Num {
   const open = c.next();
@@ -672,12 +677,21 @@ function parseElementsArg1(c: Cursor): Elements {
     if (inner.length === 0) throw c.fail('Expected which elements inside the parentheses.', ELEMENT_HELP, t);
     const ic = new Cursor(inner, c.lineNo);
     ic.state = c.state;
+    skipElementsWord(ic);
     const e = parseElements(ic);
     if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, 'Elements are `where <criteria>`, `class IfcDoor`, `set "Name"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = "Level 1".');
     c.i = j + 1;
     return e;
   }
+  skipElementsWord(c);
   return parseElements(c);
+}
+
+/** `elements where ...`, `elements in class IfcDoor`: the word `elements` (and `in`) in front of a query is optional, so `the count of elements where ...` reads. */
+function skipElementsWord(c: Cursor): void {
+  if (!countedElementsAhead(c, 0)) return;
+  c.i++;
+  c.eatWord('in');
 }
 
 // ---- full expressions: or < and < not < comparison < & < arithmetic
@@ -743,6 +757,10 @@ function parseCmpImpl(c: Cursor): Num {
     const right = parseCat(c);
     return { k: 'textTest', op: textOp.op, a: left, b: right, ...span(left, right) };
   }
+  if (w === 'is') {
+    const is = parseIsTail(c, left);
+    if (is) return is;
+  }
   const t = c.peek();
   const op = t && (t.type === 'punct' || t.type === 'word') ? CMP_OPS.get(t.text) : undefined;
   if (!t || !op) return left;
@@ -753,6 +771,36 @@ function parseCmpImpl(c: Cursor): Num {
   return { k: 'cmp', op, a: left, b: right, ...span(left, right) };
 }
 const parseCmp = traced('Cmp', parseCmpImpl);
+
+/** After `a`, at the word `is`: `is empty`, `is a number`, `is one of x, y`, `is not ...`, or `is <value>` (the same as `=`). `is in` is the caller's. */
+function parseIsTail(c: Cursor, left: Num): Num | null {
+  const isTok = c.peek()!;
+  let k = 1;
+  const not = c.word(1) === 'not';
+  if (not) k = 2;
+  const w = c.word(k);
+  const done = (n: Num): Num => n;
+  if (w === 'empty') {
+    c.i += k + 1;
+    return done({ k: 'isTest', test: 'empty', not, a: left, ...span(left, tspan(c.last())) });
+  }
+  if ((w === 'a' || w === 'an') && c.word(k + 1) === 'number') {
+    c.i += k + 2;
+    return done({ k: 'isTest', test: 'number', not, a: left, ...span(left, tspan(c.last())) });
+  }
+  if (w === 'one' && c.word(k + 1) === 'of') {
+    c.i += k + 2;
+    const options: Num[] = [parseCat(c)];
+    while (c.eatPunct(',')) options.push(parseCat(c));
+    return done({ k: 'isTest', test: 'oneOf', not, a: left, options, ...span(left, options[options.length - 1]!) });
+  }
+  if (c.atEnd || !c.peek(k)) throw c.fail(`Expected a value, \`empty\`, \`a number\` or \`one of\` after \`${not ? 'is not' : 'is'}\`, found ${describe(c.peek(k))}.`, 'For example: if v is empty then, if v is not "A" then, if v is one of "A", "B" then.', isTok);
+  c.i += k;
+  const right = parseCat(c);
+  const n = c.peek();
+  if (n && (n.type === 'punct' || n.type === 'word') && CMP_OPS.has(n.text)) throw c.fail('Two comparisons in a row.', 'Join them with `and`: x > 1 and x < 5.');
+  return { k: 'cmp', op: not ? '<>' : '=', a: left, b: right, ...span(left, right) };
+}
 
 function parseCatImpl(c: Cursor): Num {
   let left = parseExpr(c);
@@ -1436,7 +1484,7 @@ interface Closer {
   word: string;
   /** What the block is called in messages: `if`, `repeat`, `on showFloor`. */
   kind: string;
-  /** `if` blocks: an `else` was already read, so another one is a mistake. */
+  /** `if` blocks: an `else` was already read, so another one is a mistake. `try` blocks: the `catch` was read. */
   afterElse?: boolean;
   /** A block of the new forms (the generic loop): its messages come from the catalogue (`block.unclosed`, `block.wrong-end`); older blocks keep their wording. */
   v2?: boolean;
@@ -1487,6 +1535,8 @@ class Parser {
   private defKind: 'function' | 'on' | null = null;
   /** The (lower case) name of the handler or function being read, for `exit <name>`. */
   private defName = '';
+  /** How many `catch` parts enclose the line being read (a bare `throw` is allowed inside). */
+  private catching = 0;
   /** How many `repeat` loops enclose the line being read. */
   private loops = 0;
   /** The handlers and functions the script defines (their lines are read first, so a call may come before the definition). */
@@ -1571,6 +1621,17 @@ class Parser {
             hint = `Close the \`${closer.kind}\` with \`end ${closer.word}\` before \`else\`.`;
           }
           this.addError(new ScriptError(msg, t.line, t.col, t.end, hint));
+          continue;
+        }
+        if (first === 'catch') {
+          this.idx++;
+          if (closer && closer.word === 'try' && !closer.afterElse) {
+            this.elseLine = sl;
+            return body;
+          }
+          const t = c.peek()!;
+          const what = !closer ? '`catch` has no `try` before it.' : closer.word === 'try' ? `\`catch\` comes after the \`catch\` of the \`try\` on line ${openLine}; a \`try\` has one \`catch\`.` : `\`catch\` is inside ${article(closer.kind)} \`${closer.kind}\` (line ${openLine}), not directly in a \`try\`.`;
+          this.addError(makeError('block.catch-misplaced', { what }, tspan(t)));
           continue;
         }
         if (first === 'end') {
@@ -2182,6 +2243,19 @@ class Parser {
       }
       case 'if':
         return this.parseIf(c, sl, t0, depth);
+      case 'try':
+        return this.parseTry(c, sl, t0, depth);
+      case 'throw': {
+        if (c.atEnd) {
+          if (this.catching === 0) throw makeError('syntax.throw-bare', {}, tspan(t0));
+          return { kind: 'throw', ...lineSpan() };
+        }
+        const text = parseFull(c);
+        endOfStatement(c, [], 'A throw statement is `throw "text"`.');
+        return { kind: 'throw', text, ...lineSpan() };
+      }
+      case 'catch':
+        throw makeError('block.catch-misplaced', { what: '`catch` has no `try` before it.' }, tspan(t0));
       case 'on':
       case 'function':
         if (first === 'on' && c.word() === 'error' && c.word(1) === 'continue') {
@@ -2612,6 +2686,42 @@ class Parser {
       }
     }
     return { kind: 'if', branches, ...(otherwise ? { otherwise } : {}), ...lineSpan() };
+  }
+
+  /** `try` / `catch [name]` / `end try`. */
+  private parseTry(c: Cursor, sl: SourceLine, t0: Tok, depth: number): Stmt | null {
+    if (depth >= MAX_NESTING) throw new ScriptError(`Blocks are nested more than ${MAX_NESTING} deep.`, sl.line, t0.col, t0.end, 'Flatten the script.');
+    const lineSpan = (): Span => span(tspan(t0), tspan(sl.tokens[sl.tokens.length - 1]!));
+    if (!c.atEnd) this.addError(c.fail('`try` stands alone on its line; the statements follow below it.', 'Write `try`, the statements, `catch`, the statements for a failure, `end try`.'));
+    this.elseLine = null;
+    const body = this.parseBlock({ word: 'try', kind: 'try' }, sl.line, depth + 1);
+    const el = this.elseLine as SourceLine | null;
+    this.elseLine = null;
+    if (!el) {
+      // no `catch`: the block ended at its `end try` (or the script ended and the unclosed error is already reported)
+      if (!this.errors.some((e) => e.line === sl.line && /has no `end try`/.test(e.message))) this.addError(makeError('block.try-no-catch', {}, tspan(t0)));
+      return null;
+    }
+    const ec = this.cur(el.tokens, el.line);
+    ec.i = 1;
+    let catchName: { name: string; span: Span } | undefined;
+    const nt = ec.peek();
+    if (nt) {
+      if (nt.type !== 'word') this.addError(ec.fail(`Expected a name after \`catch\`, found ${describe(nt)}.`, 'Write `catch problem` to keep the error in the name `problem`, or `catch` alone.', nt));
+      else {
+        ec.i++;
+        catchName = { name: nt.text, span: tspan(nt) };
+        if (!ec.atEnd) this.addError(ec.fail(`I did not expect ${describe(ec.peek())} after the name.`, 'Write `catch problem` alone on its line.'));
+      }
+    }
+    this.catching++;
+    let handler: Stmt[];
+    try {
+      handler = this.parseBlock({ word: 'try', kind: 'try', afterElse: true }, sl.line, depth + 1);
+    } finally {
+      this.catching--;
+    }
+    return { kind: 'try', body, ...(catchName ? { catchName } : {}), handler, ...lineSpan() };
   }
 
   private parseDef(c: Cursor, sl: SourceLine, t0: Tok, form: string, depth: number): Stmt | null {

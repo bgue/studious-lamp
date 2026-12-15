@@ -90,9 +90,11 @@ select nothing
 
 ### Decisions, loops and your own commands
 
-- `if <condition> then ... [else if <condition> then ...] [else ...] end if`: Run the statements of the first branch whose condition is true. Decided when the script compiles, so the timeline has no branches. Conditions: = <> < > <= >= on numbers and text (text ignores case), and, or, not, ( ), the count of <elements>, there are <elements>.
+- `if <condition> then ... [else if <condition> then ...] [else ...] end if`: Run the statements of the first branch whose condition is true. Decided when the script compiles, so the timeline has no branches. Conditions: = <> < > <= >= on numbers and text (text ignores case), `is` and `is not` (the same as = and <>), is empty, is a number, is one of "A", "B", and, or, not, ( ), the count of <elements>, there are <elements>.
 - `if <condition> then <statement>`: The one-line form: one plain statement, no `end if`.
 - `repeat while <condition> ... end repeat`: Run the statements again and again while the condition is true. Something inside must change what it tests. At most 500 times, then an error names the line.
+- `try ... catch [<name>] ... end try`: Run the first part; when it has a run-time error (a refused operator too, whatever `on error` says), the part after `catch` runs instead. The name, and `the error`, hold a record: message, code, line and op (when an operator refused). Syntax errors, the checks before a run, the limits and Stop are not caught.
+- `throw "<text>" | throw   (alone, inside a catch)`: Raise an error with code script.thrown. `throw` alone inside a `catch` raises the caught error again.
 - `repeat until <condition> ... end repeat`: Run the statements again and again until the condition becomes true.
 - `repeat with <name> from <a> to|down to <b> [by <step>] ... end repeat`: Count from a to b (or down). The name holds the count and is given back after the loop. At most 500 times.
 - `on <name> [param, param] ... end <name>`: Define your own command (a handler). Call it as a statement: name value, value. Its statements go on the timeline where it is called. Parameters and names it `put`s are its own; it can read the script's names. It may stand anywhere at the top level.
@@ -213,6 +215,26 @@ Wherever a statement says `<elements>`:
   handler `put`s are its own; it reads the script's names and `it`, and a `put` inside never changes an outer name. Recursion is allowed up to
   16 calls deep. A function only computes (no camera, wait or caption). A name clash with a statement or reserved word is an error.
 - A bare word in a `where` value position that is the name of a variable stands for its value: `where storey = name`.
+- **`is` and `is not`** are the same as `=` and `<>`: `if property "Pset_WallCommon.IsExternal" of it is true then`, `if status is not "Closed" then`. `is in` and `is not in` (text tests) and `there is` / `there are` are unchanged.
+- **`is empty`** / **`is not empty`**: true for `""` (a property the element does not have reads as `""`) and for an empty list or record, whatever type the value is otherwise. A property that is there, a yes/no or a number, is not empty, and `is empty` gives no type error for it (`v = empty` does, for a yes/no value).
+- **`is a number`** / **`is not a number`**: a number, or text that reads as one (`"12.5"`). **`is one of "A", "B", "C"`** / **`is not one of ...`** compare like `=`; one list on the right (`is one of names`) stands for its items.
+- **`the count of elements where <query>`** and **`the number of elements where <query>`** are the same as `the count of where <query>`; `the number of elements in class IfcDoor` works too. They use the model the way `repeat for each element` does (a film and a task). Put the elements in parentheses when more follows the `where`: `the number of (elements where class = IfcDoor) is 3`.
+
+### Errors inside a script: try, catch and throw
+
+```xrayanim
+try
+  run issues.createOn(where = "GlobalId = '" & the globalid of it & "'", title = "No fire rating")
+catch problem
+  log "Could not make the issue: " & the message of problem
+end try
+```
+
+- **`try` ... `catch [name]` ... `end try`**: the `catch` part runs when anything in the `try` part has a run-time error: a bad number, a list place that is not there, an operator that was refused (whatever `on error` says), or a `throw`. The code after `end try` runs either way. There is no `finally`.
+- **The error** is a record in the `name` and in `the error` while the `catch` part runs: `message`, `code` (the stable code of the message list, for example `value.math`, `list.index-range`, `op.refused`, `script.thrown`), `line`, and `op` (the operator) when an operator refused. After `end try` the name keeps the record and `the error` is what it was before.
+- **`throw "text"`** raises an error with the code `script.thrown`, in a task and in a film. **`throw`** alone, inside a `catch`, raises the caught error again (to an outer `try`, or to the end of the script).
+- **Not caught**: syntax errors and the check before a run (an unknown name or operator is found there, and also in a film); the limits (statements, passes of a loop, the time of a task); Stop; `stop task`. A script cannot keep itself alive.
+- **Films**: errors the compiler finds while it unrolls the loops are caught at compile time, so each pass decides. A task catches at run time. `return`, `exit repeat` and `next repeat` work inside a `try` and a `catch`. Tries nest, and a `try` may stand in a handler or a function.
 
 ### Loops over collections
 

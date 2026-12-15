@@ -116,6 +116,40 @@ try {
   const r0 = await runCli([model, '--out', out2], '.ops camera\n.quit\n');
   check('.ops lists operators and a clean session exits with 0', r0.code === 0 && /camera\.get/.test(r0.stdout), `code ${r0.code}`);
 
+  // ---- try / catch and `is empty` against the real viewer (piped)
+  const out4 = join(tmp, 'out4');
+  const r4 = await runCli([model, '--out', out4], [
+    'try',
+    '  put 1 / 0 into x',
+    'catch problem',
+    '  log "caught " & the code of problem & " line " & the line of problem',
+    'end try',
+    'stop on error',
+    'try',
+    '  run issue.update(id = "no-such-issue", fields = "status: Closed")',
+    'catch e',
+    '  log "refused " & the code of e',
+    'end try',
+    'put 0 into blank',
+    'put 0 into filled',
+    'put the count of elements where class = IfcWall into walls',
+    'repeat for each element in everything',
+    '  if property "Pset_WallCommon.IsExternal" of it is empty then',
+    '    add 1 to blank',
+    '  else',
+    '    add 1 to filled',
+    '  end if',
+    'end repeat',
+    'put blank + filled > 0 into seen',
+    'put walls >= 0 into counted',
+    'log "split " & seen & " walls " & counted',
+    'if "x" is one of "a", "x" and "7" is a number then log "tests ok"',
+    '',
+  ].join('\n'));
+  check('try/catch: a run-time error is caught with its code and line', /caught value\.math line 3/.test(r4.stdout), r4.stdout.split('\n').find((l) => l.includes('caught')) ?? r4.stderr.slice(0, 200));
+  check('try/catch: a refused operator is caught despite stop on error', /refused op\.refused/.test(r4.stdout) && r4.code === 0, `code ${r4.code} ${r4.stderr.slice(0, 200)}`);
+  check('is empty / is one of / is a number run against the real model', /split true walls true/.test(r4.stdout) && /tests ok/.test(r4.stdout), r4.stderr.slice(0, 200));
+
   // ---- an emulated terminal
   const { runLive } = await import(pathToFileURL(join(root, 'tools', 'xray', 'live.mjs')).href);
   const input = new PassThrough();

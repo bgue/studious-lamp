@@ -55,6 +55,10 @@ export const CORE_DIAGNOSTICS: Record<string, DiagnosticTemplate> = {
   'list.field-unknown': { severity: 'error', message: 'No record has a field `{name}`.', hint: '{dym} The fields are {list}.' },
   'list.sort-number': { severity: 'error', message: '{value} is not a number, so the list cannot be sorted numerically.', hint: 'Leave out `numerically` to sort as text.' },
   'list.json': { severity: 'error', message: '"{text}" is not JSON text.', hint: 'JSON writes text in double quotes: [1, 2] or {"name": "Wall"}. Inside a script text write a double quote twice, or build the text with json(x).' },
+  'script.thrown': { severity: 'error', message: '{text}', hint: 'The script raised this error itself with `throw`.' },
+  'block.try-no-catch': { severity: 'error', message: 'This `try` has no `catch`.', hint: 'Put `catch` on its own line after the statements that may fail, then the statements for the failure, then `end try`.' },
+  'block.catch-misplaced': { severity: 'error', message: '{what}', hint: '`catch` goes once inside `try ... end try`, on its own line (or `catch name` to keep the error in a name).' },
+  'syntax.throw-bare': { severity: 'error', message: '`throw` alone raises the caught error again, so it goes inside a `catch`.', hint: 'Write `throw "text"` to raise a new error anywhere.' },
   'syntax.more-errors': { severity: 'info', message: 'and {n} more.', hint: 'Fix the first ones; the rest may go with them.' },
 };
 

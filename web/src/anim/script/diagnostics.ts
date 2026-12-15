@@ -77,6 +77,8 @@ export interface ErrorExtras {
   fix?: ScriptDiagnostic['fix'];
   extension?: string;
   related?: ScriptDiagnostic['related'];
+  /** An operator that was refused (code `op.refused`): its id, for the record a `catch` reads. */
+  op?: string;
   /** Compile phase: what was being resolved (see `TraceResolving`); merged by `with`. */
   resolving?: TraceResolving;
 }

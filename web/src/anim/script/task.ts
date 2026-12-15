@@ -172,6 +172,7 @@ class TaskRunner extends Compiler {
     } catch (e) {
       if (e instanceof TaskStop || e instanceof LoopSignal || e instanceof ReturnSignal) throw e;
       if (e instanceof PoisonError) throw new TaskStop('error', 'An earlier error stopped the task.', s.line);
+      if (this.tryDepth > 0 && this.catchable(e)) throw e; // a `try` part: its `catch` takes it
       if (e instanceof ScriptError) throw this.fatal(e);
       if (e instanceof Abort) throw e;
       const d = internalDiagnostic(e, s, 'run', splitSource(this.sourceText));
@@ -231,6 +232,10 @@ class TaskRunner extends Compiler {
         }
         return;
       }
+      case 'try':
+        return this.tryTask(s);
+      case 'throw':
+        return this.throwStmt(s);
       case 'return':
         throw new ReturnSignal(s.value ? this.evaluate(s.value) : undefined);
       case 'exitRepeat':
@@ -280,6 +285,27 @@ class TaskRunner extends Compiler {
         return this.issueStatusLive(s);
       default:
         return this.film(s);
+    }
+  }
+
+  /** `try` ... `catch`: an error of the `try` part (a refused operator too) runs the `catch` part. Control flow and the limits pass through. */
+  private async tryTask(s: Extract<Stmt, { kind: 'try' }>): Promise<void> {
+    let caught: ScriptError | null = null;
+    this.tryDepth++;
+    try {
+      await this.execSeq(s.body);
+    } catch (e) {
+      if (!this.catchable(e)) throw e;
+      caught = e;
+    } finally {
+      this.tryDepth--;
+    }
+    if (!caught) return;
+    this.enterCatch(s, caught);
+    try {
+      await this.execSeq(s.handler);
+    } finally {
+      this.caught.pop();
     }
   }
 
@@ -358,9 +384,10 @@ class TaskRunner extends Compiler {
     this.say(`${opId} refused: ${outcome.error.message}`);
     if (s.into) this.assign(s.into.name.toLowerCase(), '');
     if (this.io.signal.aborted) throw new TaskStop('user', 'You stopped the task.', s.line);
-    if (this.stopOnError) {
-      const e = this.err(`${opId} did not run: ${outcome.error.message}`, s, 'Write `on error continue` before it to go on after a refusal, and read `the error`.');
-      throw this.fatal(e);
+    // inside a `try` the refusal is an error whatever `on error` says: the `catch` part takes it
+    if (this.stopOnError || this.tryDepth > 0) {
+      const e = this.err(`${opId} did not run: ${outcome.error.message}`, s, 'Write `on error continue` before it to go on after a refusal and read `the error`, or put it in `try ... catch ... end try`.').with({ code: 'op.refused', op: opId });
+      throw this.tryDepth > 0 ? e : this.fatal(e);
     }
   }
 

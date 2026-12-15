@@ -56,6 +56,8 @@ export type Num = Span &
     | { k: 'count'; target: Elements }
     /** `the count of clashes` (also changes, activities, systems, issues, sets, storeys): how many rows the collection has. `collection` is `<ns>.<plural>`. */
     | { k: 'countRows'; collection: string }
+    /** `a is empty`, `a is a number`, `a is one of x, y` (and the `is not` forms): `empty` is true for "" and an empty list; `options` only for `oneOf`. */
+    | { k: 'isTest'; test: 'empty' | 'number' | 'oneOf'; not: boolean; a: Num; options?: Num[] }
     /** `there are <elements>` / `there are no <elements>`. */
     | { k: 'there'; target: Elements; none: boolean }
   );
@@ -235,6 +237,10 @@ export type Stmt =
   | (Base & { kind: 'look'; op: 'ghost' | 'desaturate' | 'highlight' | 'clear'; target: Elements | null; amount?: Num; off?: boolean; colour?: Text; fading?: Num; for?: Num })
   /** `legend ["Title"] [with <colour> "label", ...] [for N]` / `legend off`. */
   | (Base & { kind: 'legend'; off?: boolean; title?: Str; entries?: Array<{ colour: Text; label: Str }>; for?: Num })
+  /** `try` ... `catch [name]` ... `end try`: the catch part runs when the try part has a run-time error. */
+  | (Base & { kind: 'try'; body: Stmt[]; catchName?: { name: string; span: Span }; handler: Stmt[] })
+  /** `throw "text"` raises an error (code `script.thrown`); `throw` alone inside a `catch` raises the caught error again. */
+  | (Base & { kind: 'throw'; text?: Num })
   /** A line that did not parse (its error is already reported). Compiled as nothing; names it would have defined are poisoned. */
   | (Base & { kind: 'error'; defines?: string[] });
 

@@ -43,6 +43,9 @@ describe('chunk completeness', () => {
     expect(lib.blockDepth('function f n\n return n')).toBe(1);
     expect(lib.blockDepth('together\n mode solid -- end together')).toBe(1);
     expect(lib.blockDepth('log "end repeat"')).toBe(0);
+    expect(lib.blockDepth('try\n  log "a"')).toBe(1);
+    expect(lib.blockDepth('try\n  log "a"\ncatch e\n  log "b"')).toBe(1);
+    expect(lib.blockDepth('try\n  log "a"\ncatch\n  log "b"\nend try')).toBe(0);
     expect(lib.blockDepth('on error continue')).toBe(0);
   });
   it('asks the diagnostics: block.unclosed means more lines are coming', () => {

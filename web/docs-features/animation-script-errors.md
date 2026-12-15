@@ -62,13 +62,15 @@ A diagnostic is a plain object. The fields from `severity` to `related` are the 
 
 ### Bugs in the compiler
 
-If the parser or the compiler throws something that is not a script error, that is a bug in the compiler. It is not swallowed: the line gets the error `internal.error` ("Something went wrong inside the script compiler at line N."), the other lines are still checked, and the trace carries the JavaScript error name, its message and its stack. Copy the details into a bug report. A player that throws while a script starts gives the code `run.player-failed` in the `failure` of the run result, with the same kind of trace (phase `run`).
+If the parser or the compiler throws something that is not a script error, that is a bug in the compiler. It is not swallowed: the line gets the error `internal.error` ("Something went wrong inside the script compiler at line N."), the other lines are still checked, and the trace carries the JavaScript error name, its message and its stack. Copy the details into a bug report. A task whose operator is refused gives the code `op.refused` ("`<operator>` did not run: ..."; it only exists while a task runs, so it has no row below), and a `catch` part reads it in `the code of the error`. A player that throws while a script starts gives the code `run.player-failed` in the `failure` of the run result, with the same kind of trace (phase `run`).
 
 ## All messages
 
 <!-- errors:begin -->
 | Code | Kind | Message | Hint | Fix |
 | --- | --- | --- | --- | --- |
+| `block.catch-misplaced` | error | {what} | `catch` goes once inside `try ... end try`, on its own line (or `catch name` to keep the error in a name). |  |
+| `block.try-no-catch` | error | This `try` has no `catch`. | Put `catch` on its own line after the statements that may fail, then the statements for the failure, then `end try`. |  |
 | `block.unclosed` | error | This `{kind}` is never closed. | Add `end {word}` after its last statement. | Add `end {word}` after line {last}. |
 | `block.wrong-end` | error | `end {given}` closes nothing here: the open block is the `{kind}` of line {line}. | Close the {kind} first with `end {word}`. |  |
 | `clash.check-unknown` | error | I do not know the clash check `{name}`. | The checks are penetration and clearance. Write: use clash check penetration, clearance. |  |
@@ -146,6 +148,7 @@ If the parser or the compiler throws something that is not a script error, that 
 | `revision.pending` | info | The comparison with the earlier model runs when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to work it out now. |  |
 | `scan.no-cloud` | error | `scan deviation` needs a point cloud, and none is open. | Open a point cloud and align it, then run the script again. |  |
 | `scan.not-computed` | error | `scan deviation` is not built yet: the point cloud does not say which element each point belongs to. | The deviation colours of the point cloud tool are available; per element numbers are not. |  |
+| `script.thrown` | error | {text} | The script raised this error itself with `throw`. |  |
 | `select.field-unknown` | warning | No element matches, and no column is called `{name}`. | {dym} The columns include {list}. | Change `{name}` to `{best}`. |
 | `select.nothing-matched` | warning | No element matches these elements, so nothing is {done}. | Check the elements after `{stmt}`. |  |
 | `shots.conflict` | error | A named view sets the direction, so `{word}` cannot be given with it. | Write camera {name} to turn to the view, or camera azimuth ... elevation ... for your own angles. `roll`, `distance`, `lens` and `fov` can go with a view. |  |
@@ -159,6 +162,7 @@ If the parser or the compiler throws something that is not a script error, that 
 | `shots.unknown-view` | error | "{name}" is not a named view. | {dym} The views are top, bottom, front, back, left, right and iso (iso ne, iso nw, iso se, iso sw). |  |
 | `syntax.expected-word` | error | Expected `{word}` after {after}. | For example: within 2 m of class IfcStair, or near class IfcStair within 2 m. |  |
 | `syntax.more-errors` | info | and {n} more. | Fix the first ones; the rest may go with them. |  |
+| `syntax.throw-bare` | error | `throw` alone raises the caught error again, so it goes inside a `catch`. | Write `throw "text"` to raise a new error anywhere. |  |
 | `syntax.unexpected` | error | I did not expect {word} here. | {dym} {usage} | Change to `{best}`. |
 | `syntax.unknown-statement` | error | I do not know the statement `{word}`. | {dym} | Change to `{best}`. |
 | `value.length-not-here` | error | A distance such as `{text}` cannot stand here. | Write a plain number; distances belong after `within`, `radius` and the like. |  |

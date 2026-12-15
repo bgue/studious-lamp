@@ -1,0 +1,7 @@
+--- script
+wait 1 second
+catch
+--- host
+none
+--- expect
+error | block.catch-misplaced | 2:1-6 | `catch` has no `try` before it. | `catch` goes once inside `try ... end try`, on its own line (or `catch name` to keep the error in a name). | 

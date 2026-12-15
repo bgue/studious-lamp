@@ -76,7 +76,7 @@ Lexical notes:
 ## 2. Statements and lines
 
 ```ebnf
-Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachValue | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
+Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachValue | ForEachChunk | While | RepeatWith | If | Try | Throw | Def      /* Def only at the top level, section 2.1 */
                 | Param | Use | UseExt                                                                         /* only at the top level, section 2.2 */
 
 (* Block statements. The header is one line; the body is the statements up to the closing line. *)
@@ -124,7 +124,7 @@ UseOption     ::= Word Expr?                                       /* each optio
 
 Each statement occupies one line. The header of a block statement is the whole line: nothing may follow `together`, and
 nothing may follow the `in` elements of a `repeat for each` line. A line that starts with `end` must be `end together`,
-`end repeat`, `end if` or `end <name>` (for a handler or function) and must close the block that is open. Nesting is at most
+`end repeat`, `end if`, `end try` or `end <name>` (for a handler or function) and must close the block that is open. Nesting is at most
 8 blocks deep (section 10).
 
 ### 2.1 Decisions, loops and your own commands
@@ -139,6 +139,8 @@ If            ::= "if" Cond "then" Simple                          /* one-line f
                   ( "else" "if" Cond "then" EOL Script )*
                   ( "else" EOL Script )?
                   "end" "if"
+Try           ::= "try" EOL Script "catch" Word? EOL Script "end" "try"   /* the catch part runs on a run-time error of the try part (below) */
+Throw         ::= "throw" Full?                                    /* with text: raises script.thrown; alone, only inside a catch: raises the caught error again */
 While         ::= "repeat" ( "while" | "until" ) Cond EOL Script "end" "repeat"
 RepeatWith    ::= "repeat" "with" Word "from" Expr ( "to" | "down" "to" ) Expr ( "by" Expr )? EOL Script "end" "repeat"
 
@@ -158,6 +160,14 @@ Return        ::= "return" Full?                                   /* with a val
 - `repeat while` runs while the condition is true, `repeat until` runs until it is true. A loop runs at most 500 passes
   (`LIMITS.maxIterations`); then the compiler stops it with an error that names the line (section 10). The statements of all
   passes count against the step limit.
+- `try` / `catch [name]` / `end try`: `catch` stands alone on its line (with an optional name), once, inside the `try`; a `try` without a `catch` is
+  `block.try-no-catch`, a stray `catch` `block.catch-misplaced`, and a `try` that is never closed `block.unclosed-plain`. The `catch` part runs
+  when a statement of the `try` part has a run-time error, and the name and `the error` hold the record `message`, `code`, `line` (and `op`
+  when an operator was refused, with the code `op.refused`, whatever `on error` says). A bare `throw` is allowed only in a `catch`
+  (`syntax.throw-bare`); `throw "text"` raises `script.thrown` anywhere. Not caught: syntax errors, the check before a run (names, operators),
+  the limits of section 10, Stop and `stop task`; control flow (`return`, `exit repeat`, `next repeat`) passes through. In a film the
+  compiler decides while it unrolls (the first error of the `try` part sends it to the `catch` part); in a task it happens at run time. The
+  editor's check reads the `catch` part too, with an empty record, and lets a run-time error in the `try` part pass.
 - `repeat with i from a to b` counts up by 1, or by the `by` step (more than 0); `from a down to b` counts down by 1 or by the
   step. The bounds and the step are worked out once. A loop that cannot run (`from 5 to 1`) gives a warning. The name is the
   loop's own: it has its previous value (or none) again after the loop, like `index`.
@@ -643,7 +653,8 @@ Full          ::= Cond
 Cond          ::= CAnd ( "or" CAnd )*                              /* lowest precedence */
 CAnd          ::= CNot ( "and" CNot )*
 CNot          ::= "not" CNot | Cmp
-Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField )?               /* at most one comparison: join two with and */
+Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField | IsOp )?        /* at most one comparison: join two with and */
+IsOp          ::= "is" "not"? ( "empty" | "a" "number" | "one" "of" Cat ( "," Cat )* | Cat )   /* "is" Cat is "="; "is not" Cat is "<>" */
 HasField      ::= "has" "field" ListKey                           /* a yes/no: does the record have that key */
 TextOp        ::= "contains" | "begins" "with" | "ends" "with" | "is" "in" | "is" "not" "in"   /* without regard to case; "a is in b": b contains a */
 CmpOp         ::= "=" | "==" | "<>" | "!=" | "<" | ">" | "<=" | ">=" | "≠" | "≤" | "≥"
@@ -655,6 +666,9 @@ There         ::= "there" ( "is" | "are" ) "no"? ElementsArg      /* true when t
 ElementsArg   ::= Elements | "(" Elements ")"                      /* the short forms need no "where": the count of class IfcDoor; parentheses when more follows a "where" */
 ```
 
+- `is` and `is not` followed by a value are `=` and `<>`. `is empty` is true for `""` and for an empty list or record whatever the type
+  of the value otherwise (no type error); `is a number` is true for a number or text that reads as one; `is one of a, b, c` is true when
+  the value `=` one of them (one list on the right stands for its items). `is in` and `is not in` stay the text tests above.
 - Comparison: two numbers compare as numbers. Two texts compare ignoring case (`<` and `>` use natural order, so "Level 2"
   comes before "Level 10"). A number and a text that reads as a number compare as numbers; anything else is an error. Yes/no
   values compare with `=` and `<>` only.
@@ -694,6 +708,8 @@ ElementsArg   ::= Elements | "(" Elements ")"                      /* the short 
   `mod`, `div` with 0 on the right and `^` that is not a real number are errors, like a division by 0.
 - `random(n)` is a whole number from 1 to n and `random()` a number from 0 up to 1, from a seeded generator (mulberry32). The seed
   is a hash of the script text unless `set the random seed to N` sets it, so the same script always compiles to the same film.
+- `the count of elements where <query>`, `the number of elements where <query>` and `the number of elements in class IfcDoor` are `the count of`
+  with the word `elements` (and `in`) written out; `ElementsArg` accepts `elements` in front of a `where`, `class`, `set` or `in`.
 - `the count of` and `there are` ask the model (the compiler's `resolve` option, as `repeat for each element` does); with no
   model loaded they are errors. They cannot count `active`, `completed` or `critical` (known only while a schedule plays).
   A `where` runs to the end of the line, or to `then` or `into`: write `the count of (where class = IfcDoor) > 3` and
@@ -767,7 +783,7 @@ ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" |
                 | "active" | "completed" | "critical" | "date" | "milestone" | "box" | "storey" | "storeys"
                 | "radial" | "by" | "from" | "around" | "walk" | "examine" | "complete" | "add" | "subtract" | "log" | "speed" | "cut"
                 | "global" | "ask" | "answer" | "confirm" | "stop"
-                | "append" | "prepend" | "insert" | "delete"
+                | "append" | "prepend" | "insert" | "delete" | "try" | "catch" | "throw"
 ```
 
 `fade` starts a statement (`fade new elements ...`) but is not reserved as a name, so `put 1.5 into fade` still works. A
@@ -900,7 +916,7 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 
 | Group | Words |
 | --- | --- |
-| Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `append`, `prepend`, `insert`, `delete`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `end` |
+| Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `append`, `prepend`, `insert`, `delete`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `try`, `catch`, `throw`, `end` |
 | 4D words | `date`, `milestone`, `around`, `box`, `storey`, `storeys`, `radial`, `by`, `from`, `planned`, `actual`, `variance`, `active`, `completed`, `critical` |
 | Modes | `ghost`, `solid`, `radiograph`, `glow`, `cutaway`, `seethrough` (also `see-through` and `see through`) |
 | Options and connectors | `to`, `view`, `preset`, `over`, `ease`, `margin`, `fading`, `for`, `with`, `about`, `into`, `times`, `time`, `in`, `each` |
@@ -960,6 +976,7 @@ Values from the code. A limit that is exceeded gives an error (or, for a loop co
 | Text list | at most 500 values in `the names of ...`; at most 500 pieces in `repeat for each item` | `compiler.ts` `maxIterations` | The list is cut with a warning; the loop is an error. |
 | Random | `random(n)`: n a whole number from 1 | `compiler.ts` | Error otherwise. |
 | Call depth | 16 calls inside one another | `LIMITS.maxCallDepth` | Error at the 17th (a recursion without end). |
+| `try` | not a limit: the statement, loop, call-depth and time limits above and Stop are **not caught** by a `catch` | `compiler.ts` `catchable` | The error ends the script as it would without the `try`. |
 | A task | `scripts.task.maxSteps` statements (100 000 unless changed), 64 calls deep, `scripts.task.maxSeconds` | `task.ts` `TASK_LIMITS` | See section 3.5. |
 | Loop index | `index` counts from 1 | `compiler.ts` `repeat` | Not a limit. Restored after the loop. |
 

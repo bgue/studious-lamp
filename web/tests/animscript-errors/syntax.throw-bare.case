@@ -1,0 +1,7 @@
+--- script
+wait 1 second
+throw
+--- host
+none
+--- expect
+error | syntax.throw-bare | 2:1-6 | `throw` alone raises the caught error again, so it goes inside a `catch`. | Write `throw "text"` to raise a new error anywhere. | 

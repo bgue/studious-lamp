@@ -1,6 +1,6 @@
 # Script apps: an event loop for small interactive tools
 
-Status: draft for the owner's review, 2026-12-15. Nothing here is built yet.
+Status: draft for the owner's review, 2026-12-15. Part 1 is built (`try` / `catch` / `throw`, `is`, `is empty`, `is a number`, `is one of`, `the count of elements where`; see web/docs-features/animation-script.md), except `report.write`, which is still to do. Part 2 is not built yet.
 
 ## Why
 
