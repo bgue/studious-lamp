@@ -570,8 +570,8 @@ operator that returns its own inverse. A write operator of a store that none of 
 
 | Limit | Value | Result when exceeded |
 | --- | --- | --- |
-| Statements in all | 100 000 (loops count every pass) | The task stops with the line. |
-| Passes of one loop | 100 000 | The task stops with the line. |
+| Statements in all | `scripts.task.maxSteps`, 100 000 unless changed (1 000 to 10 000 000; loops count every pass) | The task stops with the line. |
+| Passes of one loop | the same number as the statements | The task stops with the line. The check before the run uses this limit too, not the film limit of 500 passes. |
 | Call depth | 64 | The task stops with the line. |
 | Time | `scripts.task.maxSeconds`, 600 seconds unless changed | The task stops between two statements. |
 | Stop button | the Stop button of the Script tab | The task stops between two statements; what it did stays, and Undo takes it back. |
@@ -960,7 +960,7 @@ Values from the code. A limit that is exceeded gives an error (or, for a loop co
 | Text list | at most 500 values in `the names of ...`; at most 500 pieces in `repeat for each item` | `compiler.ts` `maxIterations` | The list is cut with a warning; the loop is an error. |
 | Random | `random(n)`: n a whole number from 1 | `compiler.ts` | Error otherwise. |
 | Call depth | 16 calls inside one another | `LIMITS.maxCallDepth` | Error at the 17th (a recursion without end). |
-| A task | 100 000 statements, 64 calls deep, `scripts.task.maxSeconds` | `task.ts` `TASK_LIMITS` | See section 3.5. |
+| A task | `scripts.task.maxSteps` statements (100 000 unless changed), 64 calls deep, `scripts.task.maxSeconds` | `task.ts` `TASK_LIMITS` | See section 3.5. |
 | Loop index | `index` counts from 1 | `compiler.ts` `repeat` | Not a limit. Restored after the loop. |
 
 ## 11. Timing

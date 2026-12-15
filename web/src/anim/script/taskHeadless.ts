@@ -19,6 +19,8 @@ export interface HeadlessTaskOptions {
   log?(line: string): void;
   signal?: AbortSignal;
   maxSeconds?: number;
+  /** Statements the task may run (default TASK_LIMITS.maxSteps). */
+  maxSteps?: number;
 }
 
 export async function runTaskHeadless(text: string, o: HeadlessTaskOptions): Promise<TaskResult> {
@@ -46,5 +48,5 @@ export async function runTaskHeadless(text: string, o: HeadlessTaskOptions): Pro
     ...(o.params ? { params: o.params } : {}),
     library: (n) => lib[n] ?? Object.entries(lib).find(([k]) => k.toLowerCase() === n.trim().toLowerCase())?.[1] ?? null,
     libraryNames: () => Object.keys(lib),
-  } satisfies CompileOptions, io, { ...(o.maxSeconds ? { maxSeconds: o.maxSeconds } : {}) });
+  } satisfies CompileOptions, io, { ...(o.maxSeconds ? { maxSeconds: o.maxSeconds } : {}), ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}) });
 }

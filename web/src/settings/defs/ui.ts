@@ -27,6 +27,7 @@ export const UI_DEFS: SettingDef[] = [
   S('ui.pointerMode', 'enum', POINTER_MODE, 'hand', 'Pointer mode', 'What a left drag does: hand orbits, arrow draws a selection box.', { values: ['hand', 'arrow'], scope: 'user', aliases: ['xray.pointerMode'] }),
   S('ui.whatsNew.seen', 'integer', 's', 0, 'Release seen', 'The newest release whose notes you have seen.', { min: 0, aliases: ['xray.whatsnew'] }),
   S('scripts.task.maxSeconds', 'integer', { kind: 'storage' }, 600, 'Task time limit', 'The seconds a task script may run before it stops.', { min: 1, max: 86400, unit: 's', aliases: ['xray.scripts.task.maxSeconds'] }),
+  S('scripts.task.maxSteps', 'integer', { kind: 'storage' }, 100000, 'Task statement limit', 'The statements a task script may run before it stops. Each pass of a loop counts. One loop may run as many passes.', { min: 1000, max: 10000000, aliases: ['xray.scripts.task.maxSteps'] }),
   S('ui.help.enabled', 'boolean', 's', true, 'Help tips', 'Shows help text when you point at a control.', { aliases: ['xray.help'] }),
   S('ui.properties.listOpen', 'boolean', 's', true, 'Property list open', 'Keeps the property list of the properties panel open.', { aliases: ['xray.propsListOpen'] }),
   S('ui.views.grid', 'boolean', 's', false, 'Views as grid', 'Shows saved views as a grid of pictures.'),

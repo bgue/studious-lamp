@@ -46,7 +46,7 @@ import { addRightSidebarTab } from './rightSidebar';
 import { registerAction } from '../input/actions';
 import { openTaskDialog } from '../anim/taskDialog';
 import { parseScript } from '../anim/script/parser';
-import { runTaskOnViewer } from './taskHost';
+import { runTaskOnViewer, taskMaxSteps } from './taskHost';
 import type { TaskHostOptions, TaskHostResult } from './taskHost';
 
 export interface ScriptApi {
@@ -264,6 +264,7 @@ export const animScriptPlugin: AppPlugin = {
         issues: loaded ? issueSource() : null,
         presets,
         views,
+        ...(taskMaxSteps(app) ? { taskMaxSteps: taskMaxSteps(app)! } : {}),
       };
     };
 

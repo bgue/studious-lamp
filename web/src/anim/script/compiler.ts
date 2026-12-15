@@ -107,7 +107,15 @@ export interface OpCatalog {
   list(): ReadonlyArray<{ id: string }>;
 }
 
+/** The statements a task may run unless the setting `scripts.task.maxSteps` says otherwise. */
+export const TASK_MAX_STEPS = 100_000;
+
+/** The compiler limits of a task, for the check before the run and for the run: one loop may run as many passes as the task may run statements. */
+export const taskCompileLimits = (maxSteps: number = TASK_MAX_STEPS): Limits => ({ maxIterations: maxSteps, maxSteps: 1e9, maxCues: 1e9, maxCallDepth: 64, maxDuration: 3600 });
+
 export interface CompileOptions {
+  /** Tasks: the statements the task may run (the setting `scripts.task.maxSteps`); also the passes one loop may run. Default TASK_MAX_STEPS. */
+  taskMaxSteps?: number;
   /** Names the script starts with, in its own frame (the `xray live` session carries the names of one chunk to the next). */
   vars?: ReadonlyMap<string, Val>;
   /** The operators `run` may name (the viewer passes its registry). Absent: the statement compiles unchecked and is checked when it runs. */
@@ -2924,7 +2932,8 @@ export function fmt(n: number): string {
 export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[], text: string, opts: CompileOptions = {}): CompileResult {
   // R2: syntax errors do not stop the compile; the lines that failed are left out (or poison the names they would define) and the
   // compiler runs as a check, so the name and model errors of the other lines show in the same pass.
-  const c = new Compiler(opts, text);
+  // a task is checked with the task's limits (a film loop may run 500 passes, a task loop as many as the task may run statements)
+  const c = new Compiler(program.task ? { ...opts, limits: { ...opts.limits, ...taskCompileLimits(opts.taskMaxSteps) } } : opts, text);
   if (program.task) c.setMode('check');
   const syntax = parseErrors.some((e) => e.severity === 'error');
   let end = 0;

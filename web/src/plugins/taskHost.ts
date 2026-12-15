@@ -35,6 +35,8 @@ export interface TaskHostOptions {
   exportsNeedYes?: boolean;
   signal?: AbortSignal;
   maxSeconds?: number;
+  /** Statements the task may run (default: the setting scripts.task.maxSteps). */
+  maxSteps?: number;
   /** `xray live`: film statements jump to their end at once and `wait` does not wait. */
   fast?: boolean;
   onProgress?(p: { line: number; what: string; step: number; ops: number }): void;
@@ -166,7 +168,8 @@ export async function runTaskOnViewer(app: ViewerApp, text: string, opts: Compil
 
   const seconds = o.maxSeconds ?? numberSetting(app, 'scripts.task.maxSeconds') ?? TASK_LIMITS.maxSeconds;
   try {
-    result = await runTask(text, opts, io, { maxSeconds: seconds });
+    const steps = o.maxSteps ?? numberSetting(app, 'scripts.task.maxSteps') ?? TASK_LIMITS.maxSteps;
+    result = await runTask(text, opts, io, { maxSeconds: seconds, maxSteps: steps });
   } catch (e) {
     result = { ok: false, stopped: 'error', message: `The task failed: ${e instanceof Error ? e.message : 'unknown error'}.`, steps: 0, diagnostics: [], log: [], ops: [] };
   } finally {
@@ -184,6 +187,9 @@ export async function runTaskOnViewer(app: ViewerApp, text: string, opts: Compil
   if (undoable && notUndone.size) showToast(`The task is one undo step, but ${[...notUndone].join(', ')} cannot be undone.`, 4000);
   return { ...result, undoable, notUndone: [...notUndone] };
 }
+
+/** The setting `scripts.task.maxSteps`, or null when it cannot be read. */
+export const taskMaxSteps = (app: ViewerApp): number | null => numberSetting(app, 'scripts.task.maxSteps');
 
 function numberSetting(app: ViewerApp, path: string): number | null {
   const r = listSettings(app, path)[0];

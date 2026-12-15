@@ -16,7 +16,7 @@ import type { Cue } from '../score';
 import { scoreEnd } from '../score';
 import { ScriptError, didYouMean, formatDiagnostic } from './diagnostics';
 import type { ScriptDiagnostic } from './diagnostics';
-import { Abort, Compiler, LoopSignal, PoisonError, ReturnSignal, compileProgram } from './compiler';
+import { Abort, Compiler, LoopSignal, PoisonError, ReturnSignal, TASK_MAX_STEPS, compileProgram, taskCompileLimits } from './compiler';
 import type { CompileOptions, LoopPlan, Val } from './compiler';
 import { opAlias } from './ext/registry';
 import { parseScript } from './parser';
@@ -24,8 +24,8 @@ import type { Num, Stmt } from './parser';
 import { internalDiagnostic, splitSource } from './trace';
 import { jsonOfVal, jsonPath, resultVal } from './values';
 
-/** The limits of a task run. The wall time is a setting (`scripts.task.maxSeconds`), passed in by the host. */
-export const TASK_LIMITS = { maxSteps: 100_000, maxIterations: 100_000, maxCallDepth: 64, maxSeconds: 600 } as const;
+/** The limits of a task run. The statements and the wall time are settings (`scripts.task.maxSteps`, `scripts.task.maxSeconds`), passed in by the host. */
+export const TASK_LIMITS = { maxSteps: TASK_MAX_STEPS, maxIterations: TASK_MAX_STEPS, maxCallDepth: 64, maxSeconds: 600 } as const;
 
 /** What the host gives a task: operators, the person, the viewer's player, the clock. Every member but `runOp` and `signal` may be absent (headless). */
 export interface TaskIo {
@@ -105,7 +105,7 @@ class TaskRunner extends Compiler {
   private readonly maxMs: number;
 
   constructor(opts: CompileOptions, text: string, private readonly io: TaskIo, o: TaskOptions) {
-    super({ ...opts, limits: { ...opts.limits, maxIterations: TASK_LIMITS.maxIterations, maxSteps: 1e9, maxCues: 1e9, maxCallDepth: TASK_LIMITS.maxCallDepth, maxDuration: 3600 } }, text);
+    super({ ...opts, limits: { ...opts.limits, ...taskCompileLimits(o.maxSteps) } }, text);
     this.setMode('live');
     this.maxSteps = o.maxSteps ?? TASK_LIMITS.maxSteps;
     this.maxMs = (o.maxSeconds ?? TASK_LIMITS.maxSeconds) * 1000;
@@ -161,7 +161,7 @@ class TaskRunner extends Compiler {
 
   private async exec(s: Stmt): Promise<void> {
     if (this.io.signal.aborted) throw new TaskStop('user', 'You stopped the task.', s.line);
-    if (++this.taskSteps > this.maxSteps) throw new TaskStop('steps', `The task ran more than ${this.maxSteps} statements and was stopped (loops count each pass).`, s.line);
+    if (++this.taskSteps > this.maxSteps) throw new TaskStop('steps', `The task ran more than ${this.maxSteps} statements and was stopped (loops count each pass; setting scripts.task.maxSteps).`, s.line);
     if (this.io.now() - this.t0 > this.maxMs) throw new TaskStop('time', `The task ran longer than ${Math.round(this.maxMs / 1000)} seconds and was stopped (setting scripts.task.maxSeconds).`, s.line);
     this.site = s;
     this.siteKind = s.kind;
@@ -204,7 +204,7 @@ class TaskRunner extends Compiler {
       case 'repeat': {
         const n = this.num(s.times);
         if (!Number.isInteger(n) || n < 0) throw this.err(`The repeat count must be a whole number of 0 or more (it is ${n}).`, s.times);
-        if (n > this.lim.maxIterations) throw this.err(`A loop can run at most ${this.lim.maxIterations} times (this one asks for ${n}).`, s.times, 'Use fewer repeats.');
+        if (n > this.lim.maxIterations) throw this.err(`A loop can run at most ${this.lim.maxIterations} times (this one asks for ${n}).`, s.times, 'Use fewer repeats, or raise the setting scripts.task.maxSteps.');
         return this.loop(this.prepareRepeat(n), s.body);
       }
       case 'repeatWith':
@@ -439,7 +439,10 @@ export { jsonPath };
 export async function runTask(text: string, opts: CompileOptions, io: TaskIo, o: TaskOptions = {}): Promise<TaskResult> {
   const parsed = parseScript(text);
   if (!parsed.program.task) return { ok: false, stopped: 'error', message: 'This script is not a task: its first line is not `script task`.', steps: 0, diagnostics: parsed.errors, log: [], ops: [] };
-  const check = compileProgram(parsed.program, parsed.errors, text, opts);
+  // the check and the run use the same statement limit: the option of the run, else the compile option (the setting), else the default
+  const maxSteps = o.maxSteps ?? opts.taskMaxSteps ?? TASK_LIMITS.maxSteps;
+  o = { ...o, maxSteps };
+  const check = compileProgram(parsed.program, parsed.errors, text, { ...opts, taskMaxSteps: maxSteps });
   const first = check.errors.find((e) => e.severity === 'error');
   if (first) return { ok: false, stopped: 'error', message: formatDiagnostic(first), steps: 0, diagnostics: check.errors, log: [], ops: [], line: first.line };
   const runner = new TaskRunner(opts, text, io, o);

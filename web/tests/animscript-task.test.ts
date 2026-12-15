@@ -348,3 +348,38 @@ describe('names carried from one run to the next (xray live)', () => {
     expect(r.score?.duration).toBeCloseTo(1.5);
   });
 });
+
+describe('task limits: the check before the run uses the task limits, the statements are a setting', () => {
+  const many = Array.from({ length: 5000 }, (_, i) => `g${i}`);
+  const big: CompileOptions = { ...OPTS, resolve: () => many };
+  it('a loop over 5000 elements runs (the check used the film limit of 500 passes)', async () => {
+    const r = await runTask('script task\nput 0 into n\nrepeat for each element in class IfcWall\n  add 1 to n\nend repeat', big, fake().io);
+    expect(r.ok, r.message).toBe(true);
+    expect(r.vars?.get('n')).toBe(5000);
+  });
+  it('a counted loop of 600 passes runs', async () => {
+    const r = await runTask('script task\nput 0 into n\nrepeat with i from 1 to 600\n  add i to n\nend repeat', OPTS, fake().io);
+    expect(r.ok, r.message).toBe(true);
+    expect(r.vars?.get('n')).toBe(180300);
+  });
+  it('maxSteps lowers the limit for the whole task and for one loop, and the message names the setting', async () => {
+    const loop = await runTask('script task\nrepeat for each element in class IfcWall\n  log "x"\nend repeat', big, fake().io, { maxSteps: 2000 });
+    expect(loop.ok).toBe(false);
+    expect(loop.message).toMatch(/at most 2000/);
+    const steps = await runTask('script task\nput 0 into n\nrepeat with i from 1 to 1500\n  add 1 to n\n  add 1 to n\nend repeat', OPTS, fake().io, { maxSteps: 2000 });
+    expect(steps.ok).toBe(false);
+    expect(steps.message).toMatch(/more than 2000 statements.*scripts\.task\.maxSteps/);
+  });
+  it('compileScript checks a task with the task limits (the Script tab and xray live check this way), and taskMaxSteps sets them', () => {
+    const task = 'script task\nrepeat for each element in class IfcWall\n  log "x"\nend repeat';
+    expect(compileScript(task, big).errors.filter((e) => e.severity === 'error')).toEqual([]);
+    expect(compileScript(task, { ...big, taskMaxSteps: 2000 }).errors.map((e) => e.message).join(' ')).toMatch(/at most 2000/);
+    // a film keeps its own limit
+    expect(compileScript('repeat for each element in class IfcWall\n  wait 0.01\nend repeat', big).errors.map((e) => e.message).join(' ')).toMatch(/at most 500/);
+  });
+  it('maxSteps raises the limit past the default of 100 000', async () => {
+    const r = await runTask('script task\nput 0 into n\nrepeat with i from 1 to 150000\n  add 1 to n\nend repeat', OPTS, fake().io, { maxSteps: 400_000 });
+    expect(r.ok, r.message).toBe(true);
+    expect(r.vars?.get('n')).toBe(150000);
+  });
+});

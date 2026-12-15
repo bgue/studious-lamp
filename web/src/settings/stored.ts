@@ -32,6 +32,7 @@ export const LEGACY_KEYS: Readonly<Record<string, Legacy>> = Object.fromEntries(
   ['keys.bindings', { key: 'xray.keymap' }],
   ...fields('xray.keynav', 'keys.navigation.', Object.fromEntries(['enabled', 'style', 'orbitSpeed', 'panSpeed', 'moveSpeed', 'invertVertical', 'smoothMoves', 'eyeHeight', 'walkCollision'].map((n) => [n, n]))),
   ['scripts.task.maxSeconds', { key: 'xray.scripts.task.maxSeconds', dec: num }],
+  ['scripts.task.maxSteps', { key: 'xray.scripts.task.maxSteps', dec: num }],
   ...fields('xray.dock', 'ui.dock.', { collapsed: 'collapsed', tab: 'tab' }),
   ...fields('xray.sidebar', 'ui.sidebar.', { collapsed: 'collapsed', tab: 'tab' }),
   ['ui.toolbar.hidden', { key: 'xray.toolbar', field: 'hidden' }],

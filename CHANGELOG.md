@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Task loops can cover a whole model.** The check before a task ran used the film limit of 500 passes per loop, so `repeat for each element in class IfcWall` was refused on any model with more than 500 walls. The check (in the Script tab, `xray run-task`, `xray live` and before a run) now uses the task's own limit. The statement limit of a task (100 000) is the new setting `scripts.task.maxSteps` (1 000 to 10 000 000), and one loop may run as many passes. The messages name the setting.
+- **`xray live` keeps names between lines.** `put 0 into n` on one line is there on the next, with lists and records as they were. `.vars` lists the names and `.reset` forgets them.
 - **`xray live`: an interpreter for animation scripts.** `node web/tools/xray.mjs live model.ifc --out DIR` starts the viewer once, keeps the model loaded and gives you a prompt. You type script (blocks continue on a `...>` prompt), and each chunk runs against the viewer; stills from `export picture` are written to the folder as they are taken, so many plan, elevation and 3D pictures need no reload. It runs chunks as tasks (`run ... into` and `the result` work) or, with `.mode film`, as compiled films; handlers, functions, `use` and `param` lines stay between chunks. Dot commands load files, check, take a still, list and run operators, and run JavaScript in the page. Piped input works for CI, with exit code 2 for compile errors and 3 for a failed run ([xray-live.md](web/docs-features/xray-live.md)).
 
 ## v54 - 2026-12-14
