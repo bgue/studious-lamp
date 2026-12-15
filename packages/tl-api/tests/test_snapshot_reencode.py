@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-import os
+import random
 import struct
 import sys
 import time
@@ -44,7 +44,9 @@ def jpeg(width: int, height: int, *, exif: bool = False) -> bytes:
 
 def noisy_png(side: int) -> bytes:
     out = io.BytesIO()
-    Image.frombytes("RGB", (side, side), os.urandom(side * side * 3)).save(out, format="PNG")
+    # Seeded: the bytes sit in a parametrised id, so every xdist worker must build the same ones.
+    noise = random.Random(side).randbytes(side * side * 3)
+    Image.frombytes("RGB", (side, side), noise).save(out, format="PNG")
     return out.getvalue()
 
 
