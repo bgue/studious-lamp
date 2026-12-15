@@ -44,6 +44,7 @@ plugins (see "Development"), so every feature below is a separate module with it
   - Selection sets, static or by criteria query ([sets-query.md](web/docs-features/sets-query.md)), class styles, parameter
     export and import, share links.
   - `xray-pack`: model plus viewer in one HTML file ([xray-pack.md](web/docs-features/xray-pack.md)).
+  - `xray live`: an interactive interpreter for xrayanim scripts; the viewer and model stay loaded, you type script at a prompt (or pipe it) and take many stills without a reload ([xray-live.md](web/docs-features/xray-live.md)).
   - `xray-4d`: 4D construction animation from a Primavera P6 schedule; `inspect`, `link` (activity to element links, coverage report, IFC 4D write-back with IfcTask), `plan`, `render` (headless mp4/webm), `pack` (kiosk page) and `all` (the weekly CI run) ([xray-4d.md](web/docs-features/xray-4d.md)).
   - One Export menu for every export: model files, looks, pictures and film, issue reports and field pages, data, and a Blender script with settings groups by rule (`view.occluded`, `ifc.Pset.Prop`, ...) or element list, optionally zipped with the IFC ([exports.md](web/docs-features/exports.md)).
   - A single-file viewer, `xray-viewer.html`, that runs from disk.

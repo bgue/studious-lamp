@@ -140,7 +140,7 @@ export class Recorder {
   // ---------------------------------------------------------------- export
 
   /** Record `score`. Never throws: the result says what happened. Downloads the file unless `download` is false. */
-  async run(score: Score, optsIn: Partial<ExportOptions>, hooks: { download?: boolean; onDone?: (r: RecordResult) => void; /** Only the stills of `export picture(...)`: no video (`xray film --stills-only`). */ picturesOnly?: boolean } = {}): Promise<RecordResult> {
+  async run(score: Score, optsIn: Partial<ExportOptions>, hooks: { download?: boolean; onDone?: (r: RecordResult) => void; /** Only the stills of `export picture(...)`: no video (`xray film --stills-only`). */ picturesOnly?: boolean; /** Called with each still as soon as it is taken (`xray live`). */ onStill?: (still: RecordSidecars['stills'][number]) => void } = {}): Promise<RecordResult> {
     const why = this.blocker();
     if (why) return this.finish({ ok: false, message: why }, hooks);
     const opts = sanitizeOptions(optsIn);
@@ -156,7 +156,7 @@ export class Recorder {
       if (hooks.picturesOnly) {
         if (found.pictures.length === 0) return this.finish({ ok: false, message: 'The script has no `export picture(...)` statement, so there is nothing to save.' }, hooks);
         overlay = openBusyOverlay('Saving pictures', () => this.cancel(), { dim: true });
-        const side = await this.sidecarsFor(score, opts, found, overlay);
+        const side = await this.sidecarsFor(score, opts, found, overlay, hooks.onStill);
         if (!side) return this.finish({ ok: false, cancelled: true, message: 'Recording cancelled.' }, hooks);
         if (hooks.download !== false) this.downloadSidecars(name, side);
         return this.finish({ ok: true, message: `Saved ${side.stills.length} picture${side.stills.length === 1 ? '' : 's'}.`, sidecars: side }, hooks);
@@ -172,7 +172,7 @@ export class Recorder {
       if (found.subtitles.length || found.chapters.length || found.pictures.length) {
         overlay.note('Writing the subtitles, chapters and pictures');
         try {
-          side = (await this.sidecarsFor(score, opts, found, overlay)) ?? undefined;
+          side = (await this.sidecarsFor(score, opts, found, overlay, hooks.onStill)) ?? undefined;
         } catch (e) {
           console.error('pictures failed', e);
           return this.finish({ ok: false, message: `The video was recorded, but a picture could not be saved: ${e instanceof Error ? e.message : String(e)}` }, hooks);
@@ -206,9 +206,9 @@ export class Recorder {
   }
 
   /** The WebVTT files and the stills of a score. Null when cancelled. Subtitles are collected from the cues, so they do not depend on the HUD option. */
-  private async sidecarsFor(score: Score, opts: ExportOptions, found: ReturnType<typeof collectSidecars>, overlay: BusyOverlay | null): Promise<RecordSidecars | null> {
+  private async sidecarsFor(score: Score, opts: ExportOptions, found: ReturnType<typeof collectSidecars>, overlay: BusyOverlay | null, onStill?: (still: RecordSidecars['stills'][number]) => void): Promise<RecordSidecars | null> {
     const duration = Math.max(score.duration, scoreEnd(score.cues));
-    const shots = await this.capturePictures(score, found.pictures, opts, overlay);
+    const shots = await this.capturePictures(score, found.pictures, opts, overlay, onStill);
     if (shots === null) return null;
     return {
       subtitles: found.subtitles,
@@ -230,7 +230,7 @@ export class Recorder {
    * the picture does not depend on the order), the viewer draws a frame at the output size, the HUD goes over it when the picture wants it,
    * and the canvas is read as PNG. Null when cancelled.
    */
-  private async capturePictures(score: Score, pictures: readonly PictureItem[], opts: ExportOptions, overlay: BusyOverlay | null): Promise<RecordSidecars['stills'] | null> {
+  private async capturePictures(score: Score, pictures: readonly PictureItem[], opts: ExportOptions, overlay: BusyOverlay | null, onStill?: (still: RecordSidecars['stills'][number]) => void): Promise<RecordSidecars['stills'] | null> {
     if (pictures.length === 0) return [];
     const app = this.app;
     const link = this.link;
@@ -308,7 +308,9 @@ export class Recorder {
               g.globalCompositeOperation = 'source-over';
             }
             const png = format === 'jpg' ? await canvasToJpegBytes(c) : await canvasToPng(c as unknown as CanvasLike);
-            out.push({ name: pic.name, file: pictureFileName(pic.name, format), at: pic.at, width: psize.width, height: psize.height, bytes: png.length, png: bytesToBase64(png) });
+            const still = { name: pic.name, file: pictureFileName(pic.name, format), at: pic.at, width: psize.width, height: psize.height, bytes: png.length, png: bytesToBase64(png) };
+            out.push(still);
+            onStill?.(still);
             overlay?.note(`Picture ${i + 1} of ${pictures.length}`);
             await yieldTurn();
           }

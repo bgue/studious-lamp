@@ -300,6 +300,8 @@ when you name its exported file yourself (`xray-pack --scripts a.xrayanim --auto
 
 A script of a 4D film can come from the 4D tab: **Open as script** in its film bar loads the film, camera moves included, into the editor under the schedule's name, unsaved.
 
+Command line, interactive: `xray live model.ifc --out DIR` keeps the viewer and the model loaded and runs the script you type, chunk by chunk ([xray-live.md](xray-live.md)).
+
 ## For scripts and smoke tests
 
 ```js

@@ -10,10 +10,13 @@
 // the params document, share links, saved views, presets or packed pages.
 
 import type { AppPlugin, ViewerApp } from '../app';
-import { getScorePlayer } from '../anim/score';
+import { getScorePlayer, scoreEnd } from '../anim/score';
+import { PICTURE_OPS } from '../anim/record/sidecars';
+import { getFlythrough } from './flythrough';
+import { NO_PLAYER_MESSAGE } from '../anim/script/runner';
 import type { ElementRef, Score } from '../anim/score';
 import { compileScript } from '../anim/script/compiler';
-import type { CompileOptions, ParamValue } from '../anim/script/compiler';
+import type { CompileOptions, ParamValue, Val } from '../anim/script/compiler';
 import { fieldText } from '../anim/hud/fields';
 import { formatDiagnosticDetail } from '../anim/script/diagnostics';
 import type { ScriptDiagnostic } from '../anim/script/diagnostics';
@@ -30,6 +33,7 @@ import './scriptExt';
 import { viewerContext } from '../ops/viewerContext';
 import { registerBuiltinOps } from '../ops/builtin';
 import { opRegistry } from '../ops/default';
+import { listEntries } from '../ops/registry';
 import { identityKey, loadedIdentity } from '../markup/scope';
 import { modelTable, runQuery } from '../query';
 import { defaultSetsFor, isCriteria, loadSets, MemoryStorage } from '../selectionSets';
@@ -71,7 +75,18 @@ export interface ScriptApi {
   openGenerated(text: string, name: string, status: string): boolean;
   state(): ScriptPanelState | null;
   /** Run a task script (`script task`) now, as one undo step. `answers` answer `ask`, `answer` and `confirm` in order; `yes` confirms destructive operators. */
-  runTask(text: string, opts?: ScriptRunOptions & Pick<TaskHostOptions, 'answers' | 'yes' | 'noDialogs' | 'signal' | 'maxSeconds'>): Promise<TaskHostResult>;
+  runTask(text: string, opts?: ScriptRunOptions & Pick<TaskHostOptions, 'answers' | 'yes' | 'noDialogs' | 'signal' | 'maxSeconds' | 'fast' | 'onLog'>): Promise<TaskHostResult>;
+  /**
+   * `xray live`: play a compiled score so that what it does stays (nothing is put back at the end). Without `realtime` the clock jumps to the end at once, so
+   * the viewer is in the state the script leaves; with it the script plays at its own speed. The `export picture` cues are left out: the recorder takes those
+   * (`__xrayRecord.run(score, {}, { picturesOnly: true })`). Resolves when the score and the operators it started are done; `stop()` ends it early.
+   */
+  keep(score: Score, opts?: { realtime?: boolean }): Promise<{ ok: boolean; message: string }>;
+  /** `xray live`: the operators as the page's runner has them. `run` runs one like `run id(...)` in a script (an export operator like `export`); the result is plain data. */
+  ops: {
+    list(text?: string): Array<{ id: string; label: string; group: string; effect: string; needs: string[] }>;
+    run(id: string, params?: Record<string, unknown>): Promise<{ ok: boolean; summary?: string; value?: unknown; error?: { code: string; message: string } }>;
+  };
   /** The settings paths the compiler checks `set` statements against. */
   paramPaths(): string[];
   open(): void;
@@ -81,6 +96,8 @@ export interface ScriptRunOptions {
   params?: Record<string, ParamValue>;
   /** Extra libraries for `use "Name"` (name -> script text), tried after the saved scripts. */
   libraries?: Record<string, string>;
+  /** Names the script starts with (the `xray live` session's names). */
+  vars?: ReadonlyMap<string, Val>;
 }
 
 declare global {
@@ -258,6 +275,7 @@ export const animScriptPlugin: AppPlugin = {
       return {
         ...base,
         ...(opts?.params ? { params: opts.params } : {}),
+        ...(opts?.vars ? { vars: opts.vars } : {}),
         ...(extra
           ? {
               library: (n: string) => lib?.(n) ?? extra[n] ?? Object.entries(extra).find(([k]) => k.toLowerCase() === n.trim().toLowerCase())?.[1] ?? null,
@@ -323,6 +341,42 @@ export const animScriptPlugin: AppPlugin = {
         }
         return runScript(text, withRun(opts), getScorePlayer());
       },
+      ops: {
+        list: (text) => {
+          registerBuiltinOps(opRegistry);
+          return listEntries(opRegistry, text ? { text } : {}).map((e) => ({ id: e.id, label: e.label, group: e.group, effect: e.effect, needs: [...e.needs] }));
+        },
+        run: async (id, params = {}) => {
+          registerBuiltinOps(opRegistry);
+          const op = opRegistry.get(id);
+          if (!op) return { ok: false, error: { code: 'unknown', message: `no operator "${id}"; .ops lists them` } };
+          const r = await opRegistry.run(id, params as never, viewerContext(app, 'script'), op.effect === 'export' ? { scriptExport: true } : {});
+          if (!r.ok) return { ok: false, error: { code: r.error.code, message: r.error.message } };
+          let value: unknown = null;
+          try {
+            value = JSON.parse(JSON.stringify(r.value ?? null));
+          } catch {
+            value = String(r.value);
+          }
+          return { ok: true, ...(r.summary ? { summary: r.summary } : {}), value };
+        },
+      },
+      keep: async (score, opts = {}) => {
+        const fly = getFlythrough();
+        if (!fly) return { ok: false, message: NO_PLAYER_MESSAGE };
+        const cues = score.cues.filter((c) => !(c.kind === 'op' && c.export === true && PICTURE_OPS.includes(c.op)));
+        if (cues.length === 0) return { ok: true, message: 'Nothing to play.' };
+        const player = fly.player;
+        if (player.playing) player.stop();
+        const kept: Score = { ...score, cues, loop: false };
+        let ended: () => void = () => undefined;
+        const done = new Promise<void>((res) => (ended = res));
+        if (!player.play(kept, { restore: false, onEnd: () => ended() })) return { ok: false, message: 'The player did not start (it may be busy).' };
+        if (!opts.realtime) player.advance(Math.max(kept.duration, scoreEnd(cues)) + 1);
+        await done;
+        await fly.host.idle();
+        return { ok: true, message: 'done' };
+      },
       setParams: (values) => panel?.setParams(values),
       stop: () => {
         if (panel) panel.stop();
@@ -376,8 +430,8 @@ export const animScriptPlugin: AppPlugin = {
       },
       state: () => panel?.state() ?? null,
       runTask: (text, o) => {
-        const { params, libraries, ...host } = o ?? {};
-        return runTaskOnViewer(app, text, withRun({ ...(params ? { params } : {}), ...(libraries ? { libraries } : {}) }), host);
+        const { params, libraries, vars, ...host } = o ?? {};
+        return runTaskOnViewer(app, text, withRun({ ...(params ? { params } : {}), ...(libraries ? { libraries } : {}), ...(vars ? { vars } : {}) }), host);
       },
       paramPaths: () => paramPaths(),
       open: () => tab?.show(),

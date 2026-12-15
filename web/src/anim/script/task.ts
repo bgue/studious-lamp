@@ -68,6 +68,8 @@ export interface TaskResult {
   ops: Array<{ op: string; ok: boolean; line: number; message?: string }>;
   /** The line the task stopped on, when it stopped on one. */
   line?: number;
+  /** The names of the script's own frame when it ended (absent when it did not start). */
+  vars?: Map<string, Val>;
 }
 
 export interface TaskOptions {
@@ -142,8 +144,8 @@ class TaskRunner extends Compiler {
     }
   }
 
-  summary(): { steps: number; log: string[]; ops: TaskResult['ops']; diags: ScriptDiagnostic[]; line: number } {
-    return { steps: this.taskSteps, log: this.log, ops: this.opLog, diags: this.diags, line: this.lastLine };
+  summary(): { steps: number; log: string[]; ops: TaskResult['ops']; diags: ScriptDiagnostic[]; line: number; vars: Map<string, Val> } {
+    return { steps: this.taskSteps, log: this.log, ops: this.opLog, diags: this.diags, line: this.lastLine, vars: new Map(this.frames[0]) };
   }
 
   /** A runtime error of a statement: the diagnostic names the line; the task stops. */
@@ -455,9 +457,9 @@ export async function runTask(text: string, opts: CompileOptions, io: TaskIo, o:
   const nOps = sum.ops.length;
   const failed = sum.ops.filter((x) => !x.ok).length;
   const tail = `${plural(sum.steps, 'step')}, ${plural(nOps, 'operator')}${failed ? `, ${failed} refused` : ''}`;
-  if (!stop) return { ok: true, stopped: 'finished', message: `The task finished: ${tail}.`, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops };
+  if (!stop) return { ok: true, stopped: 'finished', message: `The task finished: ${tail}.`, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, vars: sum.vars };
   const where = stop.line ?? sum.line;
   const ok = stop.why === 'task';
   const message = stop.why === 'task' ? `The task stopped itself on line ${where}${stop.message ? `: ${stop.message}` : ''} (${tail}).` : `The task stopped on line ${where}: ${stop.message ?? 'stopped'} (${tail}).`;
-  return { ok, stopped: stop.why, message, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, line: where };
+  return { ok, stopped: stop.why, message, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, line: where, vars: sum.vars };
 }
