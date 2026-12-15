@@ -447,9 +447,9 @@ def snapshot(world: World) -> None:
     )
     check(no_file == 0, "the new requisition record holds a file")
     ok("the new viewpoint holds the snapshot in its slot snapshot; the requisition has no file")
-    # The snapshot is hidden with its model's class, shown behaviourally: a reader who may read the
-    # model sees it on the viewpoint's Files tab. (The refusal for a reader who may not read the
-    # document is not made here: see the report, Blocked.)
+    # Clause 6 shows what a reader of the model sees: the snapshot on the viewpoint's Files tab;
+    # the requisition's Files tab lists none. The refusal for a reader who may not read the
+    # document is proved by packages/tl-modules/models/tests/test_snapshot_attach.py, not here.
     shown = f"snapshot-{upload_id[:8]}."
     for who in ("lhartmann", "ipetrov"):
         status, page = world.web(who).get(f"/web/p/{PROJECT}/records/{viewpoint}?tab=files")
