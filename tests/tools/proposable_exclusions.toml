@@ -128,5 +128,7 @@ AddModelRevision = "a model address is recorded by a person; authorization is cl
 AddScope = "a scope is added by a person; authorization is closed for agents"
 RetireModel = "act: retiring is the controller's decision"
 RetireScope = "act: retiring is the controller's decision"
+# P2-MOD3 S1 models (the agent path is create only, `propose_create_from_fragment`, CreateFromFragment)
+AttachView = "a person attaches a view to an existing record from the viewer button (web route, models.annotate, user); the agent path in MOD-3 is create only (propose_create_from_fragment); an agent attach is not offered"
 # P2-SCH2 S2 schedule
 CertifyScheduleSnapshot = "act: certifying is the controller's decision"
