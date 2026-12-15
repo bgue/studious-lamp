@@ -335,6 +335,22 @@ def get_scope(
     return None if raw is None else _scope_row(raw)
 
 
+def get_scopes(
+    conn: Connection, scope: str, ids: Iterable[str], *, viewer: Viewer = LOWEST
+) -> dict[str, ScopeRow]:
+    """The scopes among ``ids`` the viewer may read, by id, in one statement; one that is absent,
+    hidden or of another project is not in the answer (the same for all three). No ids, no read."""
+    wanted = sorted({i for i in ids if isinstance(i, str) and i})
+    if not wanted:
+        return {}
+    visible, extra = confidentiality.not_hidden("s.id", viewer)
+    statement = text(_scope_sql(f"s.id IN :ids AND {visible}")).bindparams(
+        bindparam("ids", expanding=True)
+    )
+    params = {"scope": scope, "no": False, "ids": wanted, "limit": len(wanted), **extra}
+    return {row.id: row for row in map(_scope_row, conn.execute(statement, params).mappings())}
+
+
 def get_viewpoint(
     conn: Connection, scope: str, viewpoint_id: str, *, viewer: Viewer = LOWEST
 ) -> ViewpointRow | None:

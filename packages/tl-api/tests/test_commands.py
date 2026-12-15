@@ -40,8 +40,9 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
     # and the scaffold module's nine (P2-I4B S1: register, design, erect, inspect, tag green,
     # release, modify, dismantle, remove) and the forms (15), permits (16), qr (3) modules and
     # the quality module's inspection commands (11), all served from the module hooks
-    # and the models module's five (P2-VP2 S4: register, add revision, retire, add scope,
-    # retire scope) and the schedule module's certify command (P2-SCH2 S2: 1)
+    # and the models module's seven (P2-VP2 S4: register, add revision, retire, add scope,
+    # retire scope; P2-MOD3 S1: CreateFromFragment, AttachView) and the schedule module's certify
+    # command (P2-SCH2 S2: 1)
     counts = (
         20,
         14,
@@ -73,7 +74,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         16,
         3,
         11,
-        5,
+        7,
         1,
     )
     assert len(COMMANDS) == sum(counts)

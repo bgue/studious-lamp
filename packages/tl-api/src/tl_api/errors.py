@@ -42,6 +42,7 @@ from tl_mod_forms import errors as forms
 from tl_mod_legacy import errors as legacy
 from tl_mod_materials import errors as mat
 from tl_mod_models import errors as mdl
+from tl_mod_models.snapshot_attach import UploadMissingError as SnapshotUploadMissingError
 from tl_mod_permits import errors as permits
 from tl_mod_qr import errors as qr
 from tl_mod_quality import errors as qual
@@ -427,6 +428,9 @@ def _rows() -> tuple[ErrorSpec, ...]:
         # --- models module (P2-VP2): the registered 3D models ---
         s(mdl.ModelsRuleError, "models_rule", 422),
         s(mdl.ModelsStateError, "models_state", 409),
+        # P2-MOD3 S2: a snapshot the person may not attach answers as a photo's upload_missing
+        # does (422, one fixed text); its own row so the code is stable and the text is fixed
+        s(SnapshotUploadMissingError, "upload_missing", 422),
         # --- forms (P2-FORMS) ---
         s(forms.FormsError, "forms_error", 422),
         s(forms.FormsScopeError, "forms_scope", 422),
@@ -657,6 +661,8 @@ def exception_for(status: int, body: dict[str, Any]) -> Exception:
             return auth.AccountLockedError(message, None if until is None else str(until))
         if spec.exc is BadCursor:
             return BadCursor()
+        if spec.exc is SnapshotUploadMissingError:  # fixed text, no argument
+            return SnapshotUploadMissingError()
         if spec.exc is LocatorUnavailable:
             return LocatorUnavailable(LOCATOR_RETRY_AFTER)
         return spec.exc(message)
