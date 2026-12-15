@@ -4,7 +4,8 @@
 validation and before the append, in the write's transaction, with the psets as they will be. It
 refuses a value out of its bounds (the package states them as conformance only), an inconsistent
 location, a document the writer cannot read (one text for a missing document and a hidden one),
-and a model that is stricter than the record or external for a record that is not internal.
+and a model or scope that is stricter than the record or a model that is external for a record
+that is not internal.
 
 Reads go through ``views`` as the writer (the viewer in the context) and, for a stored drawing,
 through the viewer filter on its document. The class of a record is read by asking who may read
@@ -161,6 +162,7 @@ def check_xref(uow: UnitOfWork, cmd: SetPsetValues, row: Any, merged: Mapping[st
     kind = str(values["kind"])
     model, storage, model_class = _document(uow, cmd.scope, kind, document_id)
     scope_id = values.get("scope_id")
+    scope_class: str | None = None
     if scope_id is not None:
         scope = (
             None
@@ -171,5 +173,11 @@ def check_xref(uow: UnitOfWork, cmd: SetPsetValues, row: Any, merged: Mapping[st
         )
         if scope is None or model is None or scope.model_id != model.id:
             raise ModelsRuleError(MSG_XREF_UNKNOWN)
-    if not xref_allowed(storage, model_class, _class_of(uow, row.id)):
+        # a scope is hidden with its own document and may be stricter than its model: its title
+        # is part of the location text, so it counts as much as the model does
+        scope_class = _class_of(uow, scope.id)
+    record_class = _class_of(uow, row.id)
+    if not xref_allowed(storage, model_class, record_class) or (
+        scope_class is not None and not xref_allowed(storage, scope_class, record_class)
+    ):
         raise ModelsRuleError(MSG_XREF_STRICTER)

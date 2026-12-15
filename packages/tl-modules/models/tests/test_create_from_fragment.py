@@ -701,6 +701,116 @@ def test_attach_view_of_a_place_the_writer_cannot_read_is_the_one_refusal(
     assert xref_of(world, record)["document_id"] == model
 
 
+# --- a scope stricter than the record (security finding F1) ------------------------------------
+
+SCOPE_TITLE = "ZZ-SCOPE-TITLE-4417"
+
+
+def strict_scope(world: World) -> tuple[str, str]:
+    """An internal external model and a scope of it on the restricted document: the scope is
+    stricter than its model (it is hidden with its own document), the model is readable by all."""
+    model = world.register(title="Plant")
+    scope = str(
+        world.call(
+            "dora", "AddScope", model_id=model, title=SCOPE_TITLE,
+            storage="stored", document_id=world.secret_doc,
+        ).stream_id
+    )  # fmt: skip
+    return model, scope
+
+
+def play_as(world: World, reader: str, cmd: Any, handler: Any) -> None:
+    with open_uow(world.db) as uow:
+        actor = cmd.actor
+        viewer = (
+            cf.system_view()
+            if reader == "system"
+            else cf.use_viewer(cf.viewer_for_actor(uow.conn(), actor))
+        )
+        with viewer:
+            handler(uow, cmd)
+
+
+@pytest.mark.parametrize("reader", ["user", "controller", "agent", "admin", "system"])
+def test_create_is_refused_when_the_scope_is_stricter_than_the_record(
+    world: World, reader: str
+) -> None:
+    """The scope title is part of the stored location text: a scope stricter than the new (internal)
+    record is the same fixed refusal as a stricter model, whatever the model's own class."""
+    model, scope = strict_scope(world)
+    actor = f"agent:{READERS[reader]}" if reader == "agent" else f"user:{READERS[reader]}"
+    cmd = CreateFromFragment(
+        actor=actor,
+        source="test",
+        scope=SCOPE,
+        target_command="RaisePunchItem",
+        target_args={"subject": "Crack"},
+        fragment=frag(model, query=f"?s={scope}"),
+        viewpoint=viewpoint(),
+    )
+    before = state(world)
+    with pytest.raises(ModelsRuleError) as caught:
+        play_as(world, reader, cmd, handle_create_from_fragment)
+    # a reader who cannot read the scope meets the one refusal of a place that is not there
+    wanted = MSG_XREF_STRICTER if reader in {"controller", "admin", "system"} else REFUSAL_TEXT
+    assert str(caught.value) == wanted
+    assert SCOPE_TITLE not in str(caught.value) and scope not in str(caught.value)
+    assert state(world) == before  # no record, no viewpoint, same ledger length
+    assert world.count("cur_core_record") == before[1]
+
+
+@pytest.mark.parametrize("reader", ["user", "controller", "agent", "admin", "system"])
+def test_attach_view_is_refused_when_the_scope_is_stricter_than_the_record(
+    world: World, reader: str
+) -> None:
+    model, scope = strict_scope(world)
+    record = a_punch_item(world, model)
+    old = xref_of(world, record)
+    actor = f"agent:{READERS[reader]}" if reader == "agent" else f"user:{READERS[reader]}"
+    cmd = AttachView(
+        actor=actor,
+        source="test",
+        scope=SCOPE,
+        record_id=record,
+        fragment=frag(model, query=f"?s={scope}"),
+        viewpoint=viewpoint(),
+    )
+    before = state(world)
+    with pytest.raises((ModelsRuleError, RecordNotFoundError)) as caught:
+        play_as(world, reader, cmd, handle_attach_view)
+    wanted = MSG_XREF_STRICTER if reader in {"controller", "admin", "system"} else REFUSAL_TEXT
+    assert str(caught.value) == wanted
+    assert state(world) == before
+    assert xref_of(world, record) == old
+    assert SCOPE_TITLE not in str(xref_of(world, record))
+
+
+def test_a_scope_stricter_than_its_model_is_fine_for_a_record_as_strict_as_it(
+    world: World, tmp_path: Path
+) -> None:
+    """The refusal compares with the record: a restricted record may sit at a restricted scope of
+    an internal model (and its text then names the scope, read by the controllers who read both)."""
+    with_revision(world, tmp_path, "DOC-0001")
+    model = world.stored(title="Plant")  # an external model is for internal records only
+    scope = str(
+        world.call(
+            "dora", "AddScope", model_id=model, title=SCOPE_TITLE,
+            storage="stored", document_id=world.secret_doc,
+        ).stream_id
+    )  # fmt: skip
+    corr = CorrWorld(world.db)
+    raised = corr.raise_technical()
+    corr.set_class(raised.stream_id, "restricted")
+    item = str(raised.stream_id)
+    attach(world, who="dora", record_id=item, fragment=frag(model, query=f"?s={scope}"))
+    values = xref_of(world, item)
+    assert values["scope_id"] == scope and SCOPE_TITLE in values["location_text"]
+    # the same scope for an internal record is the refusal
+    record = a_punch_item(world, model)
+    refused(world, attach, ModelsRuleError, who="dora", record_id=record,
+            fragment=frag(model, query=f"?s={scope}"))  # fmt: skip
+
+
 # --- offline and the snapshot seam -----------------------------------------------------------
 
 

@@ -329,6 +329,64 @@ def test_the_matrix_is_one_function_of_what_the_writer_reads(world: World, reade
     assert check(model_values(secret)) == (MSG_XREF_STRICTER if reads else MSG_XREF_UNKNOWN)
 
 
+# --- a scope stricter than the record (security finding F1) ------------------------------------
+
+
+def _strict_scope(world: World) -> tuple[str, str]:
+    """An internal stored model and a scope of it on the restricted document."""
+    model = world.stored(title="Plant")
+    scope = str(
+        world.call(
+            "dora", "AddScope", model_id=model, title="S", storage="stored",
+            document_id=world.secret_doc,
+        ).stream_id
+    )  # fmt: skip
+    return model, scope
+
+
+@pytest.mark.parametrize("record_type", SIX)
+def test_a_scope_stricter_than_the_record_is_refused_though_its_model_is_not(
+    world: World, record_type: str, classed: _Raised
+) -> None:
+    stream_id, version = make(world, record_type)
+    model, scope = _strict_scope(world)
+    stricter = refusal(world, "dora", stream_id, version, model_values(model, scope_id=scope))
+    assert isinstance(stricter, ModelsRuleError) and str(stricter) == MSG_XREF_STRICTER
+    assert "scope_id" not in xref_columns(world, stream_id)
+    version, _ = write(world, "dora", stream_id, version, model_values(model))  # model alone: fine
+    assert xref_columns(world, stream_id)["document_id"] == model
+    classed.classes[stream_id] = "restricted"  # a record as strict as the scope may name it
+    write(world, "dora", stream_id, version, model_values(model, scope_id=scope))
+    assert xref_columns(world, stream_id)["scope_id"] == scope
+
+
+@pytest.mark.parametrize("reader", sorted(READERS))
+def test_the_scope_matrix_is_one_function_of_what_the_writer_reads(
+    world: World, reader: str
+) -> None:
+    stream_id, _ = make(world, "quality.PunchItem")
+    model, scope = _strict_scope(world)
+    viewer = READERS[reader]
+    values = model_values(model, scope_id=scope)
+    cmd = command(stream_id, 1, values)
+
+    def outcome(uow: Any) -> str:
+        try:
+            check_xref(uow, cmd, SimpleNamespace(id=stream_id), {"xref": values})
+        except UnsupportedFieldError as error:
+            return str(error)
+        return "allowed"
+
+    with open_uow(world.db, readonly=True) as uow:
+        if viewer is None:
+            with cf.system_view():
+                got = outcome(uow)
+        else:
+            with cf.use_viewer(viewer):
+                got = outcome(uow)
+    assert got == (MSG_XREF_STRICTER if reader in MAY_READ_RESTRICTED else MSG_XREF_UNKNOWN)
+
+
 # --- consistency (one case per rule) -----------------------------------------------------------
 
 
