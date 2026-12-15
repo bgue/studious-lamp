@@ -160,8 +160,25 @@ SCAFFOLD = {
     "scaffold.remove": "user",
 }
 
+#: The six words of travelers and the four of assignments (P2-RT1 S2, ADR-0040). Neither confirm
+#: word implies the other; `route.step.waive` has no command until RT-2a.
+ROUTE = {
+    "route.view": "read",
+    "route.traveler.create": "user",
+    "route.step.record": "user",
+    "route.step.hold": "user",
+    "route.step.confirm": "controller",
+    "route.step.waive": "controller",
+}
+ASSIGN = {
+    "assign.view": "read",
+    "assign.offer": "user",
+    "assign.accept": "user",
+    "assign.confirm": "controller",
+}
 
-def test_the_shipped_table_loads_103_words() -> None:
+
+def test_the_shipped_table_loads_113_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -178,8 +195,10 @@ def test_the_shipped_table_loads_103_words() -> None:
         + len(MODELS)
         + len(SCHEDULE)
         + len(CORRESPONDENCE)
+        + len(ROUTE)
+        + len(ASSIGN)
     )
-    assert len(words) == 103 == expected
+    assert len(words) == 113 == expected
     assert words["correspondence.view"] == "read"
     assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words
@@ -202,6 +221,8 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **MODELS,
         **SCHEDULE,
         **CORRESPONDENCE,
+        **ROUTE,
+        **ASSIGN,
     }.items():
         assert words.get(word) == table, word
 

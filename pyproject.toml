@@ -52,6 +52,8 @@ tl-mod-schemareg = { workspace = true }
 tl-mod-legacy = { workspace = true }
 tl-mod-materials = { workspace = true }
 tl-mod-quality = { workspace = true }
+tl-mod-route = { workspace = true }
+tl-mod-assign = { workspace = true }
 tl-mod-qr = { workspace = true }
 tl-mod-forms = { workspace = true }
 tl-mod-permits = { workspace = true }

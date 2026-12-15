@@ -129,8 +129,9 @@ def test_discovery_runs_the_check_on_every_module(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(modules, "check_offline", spy)
     monkeypatch.setattr(modules, "_loaded", None)
     monkeypatch.setattr(modules, "_override", None)
-    assert len(modules.load_modules()) == 16
+    assert len(modules.load_modules()) == 18
     assert sorted(seen) == [
+        "assign",
         "awp",
         "correspondence",
         "cost",
@@ -144,6 +145,7 @@ def test_discovery_runs_the_check_on_every_module(monkeypatch: pytest.MonkeyPatc
         "qr",
         "quality",
         "requisitions",
+        "route",
         "scaffold",
         "schedule",
         "schemareg",

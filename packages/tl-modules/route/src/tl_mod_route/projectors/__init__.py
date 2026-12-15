@@ -1,0 +1,266 @@
+"""TravelerProjector: ``Traveler.Created`` and the ``Step.*`` events after it.
+
+``Record.Created`` makes the envelope row (``RecordProjector``); ``Traveler.Created`` follows in the
+same append and makes this module's row plus one ``cur_route_traveler_step`` row (attempt 1,
+``not_ready``) for each included step. The workflow state is the envelope ``status``.
+
+The projector never computes readiness and never reads an inspection: the stored ``state`` is
+``not_ready``, ``done``, ``confirmed``, ``held`` or ``failed`` here, and ``ready`` is computed on
+read (S3). Rules of the ``Step.*`` events:
+
+* ``Recorded`` on a row with no fact sets it ``done`` and stores the first quantity, ``done_at``,
+  evidence and assignment. On a row that has a fact (corroboration) it appends the event id and the
+  recorder to the doer set; the first quantity stays, and a corroborating quantity that differs sets
+  ``disagrees``.
+* ``Confirmed`` sets ``confirmed`` with ``confirmed_by`` and ``confirmed_at``.
+* ``ConfirmRefused`` marks the attempt ``failed`` and inserts the next attempt, ``not_ready``.
+* ``Held`` sets ``held``; ``HoldLifted`` sets ``done`` when the row has a fact event id, else
+  ``not_ready``.
+"""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from sqlalchemy import Connection, text
+from tl_core.ledger import Event, iso_utc
+from tl_schema.ddl_loader import statements
+
+from tl_mod_route.names import (
+    CONFIRMED,
+    DONE,
+    FAILED,
+    HELD,
+    NOT_READY,
+    STEP_CONFIRM_REFUSED,
+    STEP_CONFIRMED,
+    STEP_HELD,
+    STEP_HOLD_LIFTED,
+    STEP_RECORDED,
+    STEP_TABLE,
+    TRAVELER_CREATED,
+    TRAVELER_EVENTS,
+    TRAVELER_TABLE,
+    TRAVELER_VIEW,
+)
+
+_TOUCH_SQL = text(
+    "UPDATE cur_core_record SET version = :version, last_seq = :last_seq, updated_at = :stamp "
+    "WHERE id = :id"
+)
+_INSERT = text(
+    f"INSERT INTO {TRAVELER_TABLE} (id, scope, subject_id, subject_type, route_package, route_id, "
+    "route_version, route_hash, inputs_json, steps_json, gate_inspections_json, activity_ref, "
+    "location_ref, created_by, last_seq) VALUES (:id, :scope, :subject_id, :subject_type, "
+    ":route_package, :route_id, :route_version, :route_hash, :inputs, :steps, :gate_inspections, "
+    ":activity_ref, :location_ref, :created_by, :last_seq)"
+)
+_BUMP = text(f"UPDATE {TRAVELER_TABLE} SET last_seq = :last_seq WHERE id = :id")
+_INSERT_STEP = text(
+    f"INSERT INTO {STEP_TABLE} (traveler_id, step_key, attempt, state, disagrees) "
+    "VALUES (:traveler_id, :step_key, :attempt, :state, :disagrees)"
+)
+_SELECT_STEP = text(
+    "SELECT state, quantity, fact_event_ids_json, recorded_by_json, disagrees "
+    f"FROM {STEP_TABLE} WHERE traveler_id = :traveler_id AND step_key = :step_key "
+    "AND attempt = :attempt"
+)
+_KEY = "traveler_id = :traveler_id AND step_key = :step_key AND attempt = :attempt"
+_FIRST_FACT = text(
+    f"UPDATE {STEP_TABLE} SET state = :state, done_at = :done_at, quantity = :quantity, "
+    "fact_event_ids_json = :facts, recorded_by_json = :recorders, evidence_json = :evidence, "
+    f"assignment_id = :assignment_id WHERE {_KEY}"
+)
+_CORROBORATE = text(
+    f"UPDATE {STEP_TABLE} SET fact_event_ids_json = :facts, recorded_by_json = :recorders, "
+    f"disagrees = :disagrees WHERE {_KEY}"
+)
+_CONFIRM = text(
+    f"UPDATE {STEP_TABLE} SET state = :state, confirmed_by = :by, confirmed_at = :at WHERE {_KEY}"
+)
+_REFUSE = text(f"UPDATE {STEP_TABLE} SET state = :state, refused_reason = :reason WHERE {_KEY}")
+_HOLD = text(f"UPDATE {STEP_TABLE} SET state = :state, held_reason = :reason WHERE {_KEY}")
+_LIFT = text(f"UPDATE {STEP_TABLE} SET state = :state, held_reason = NULL WHERE {_KEY}")
+
+
+def ddl_for(table: str, dialect: str) -> list[str]:
+    """The generated CREATE statements of ``table`` for ``dialect`` (``ValueError`` otherwise)."""
+    if dialect == "sqlite" or dialect == "postgres":
+        return statements(table, dialect)
+    raise ValueError(f"unsupported dialect: {dialect}")
+
+
+def touch_record(conn: Connection, event: Event) -> None:
+    """Move the envelope row of the event's stream to the event's version."""
+    params: dict[str, Any] = {
+        "id": event.stream_id,
+        "version": event.stream_version,
+        "last_seq": event.seq,
+        "stamp": iso_utc(event.recorded_at),
+    }
+    if conn.execute(_TOUCH_SQL, params).rowcount == 0:
+        raise LookupError(f"no cur_core_record row for stream {event.stream_id}")
+
+
+def _dumps(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _loads_list(value: Any) -> list[Any]:
+    """A JSON column as a list (SQLite gives text, Postgres a parsed value; ``None``: empty)."""
+    if value is None:
+        return []
+    parsed = json.loads(value) if isinstance(value, str | bytes) else value
+    return list(parsed)
+
+
+def _decimal(value: Any) -> Decimal | None:
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _differs(first: Any, other: Any) -> bool:
+    """A corroborating quantity that differs from the first one (no quantity never differs)."""
+    if first is None or other is None:
+        return False
+    a, b = _decimal(first), _decimal(other)
+    if a is None or b is None:
+        return str(first) != str(other)
+    return a != b
+
+
+class TravelerProjector:
+    name = "route_traveler"
+    handles = TRAVELER_EVENTS
+
+    def ddl(self, dialect: str) -> list[str]:
+        return (
+            ddl_for(TRAVELER_TABLE, dialect)
+            + ddl_for(STEP_TABLE, dialect)
+            + ddl_for(TRAVELER_VIEW, dialect)
+        )
+
+    def apply(self, conn: Connection, event: Event) -> None:
+        payload: dict[str, Any] = event.payload
+        if event.event_type == TRAVELER_CREATED:
+            self._created(conn, event, payload)
+        else:
+            self._step(conn, event, payload)
+            if conn.execute(_BUMP, {"id": event.stream_id, "last_seq": event.seq}).rowcount == 0:
+                raise LookupError(f"no {TRAVELER_TABLE} row for stream {event.stream_id}")
+        touch_record(conn, event)
+
+    @staticmethod
+    def _created(conn: Connection, event: Event, payload: dict[str, Any]) -> None:
+        steps: list[dict[str, Any]] = list(payload["steps"])
+        conn.execute(
+            _INSERT,
+            {
+                "id": event.stream_id,
+                "scope": event.scope,
+                "subject_id": payload["subject_id"],
+                "subject_type": payload["subject_type"],
+                "route_package": payload["route_package"],
+                "route_id": payload["route_id"],
+                "route_version": int(payload["route_version"]),
+                "route_hash": payload["route_hash"],
+                "inputs": _dumps(payload["inputs"]),
+                "steps": _dumps(steps),
+                "gate_inspections": _dumps(payload["gate_inspections"]),
+                "activity_ref": payload.get("activity_ref"),
+                "location_ref": payload.get("location_ref"),
+                "created_by": payload["created_by"],
+                "last_seq": event.seq,
+            },
+        )
+        for step in steps:
+            if step.get("included"):
+                conn.execute(
+                    _INSERT_STEP,
+                    {
+                        "traveler_id": event.stream_id,
+                        "step_key": step["key"],
+                        "attempt": 1,
+                        "state": NOT_READY,
+                        "disagrees": False,
+                    },
+                )
+
+    @staticmethod
+    def _step(conn: Connection, event: Event, payload: dict[str, Any]) -> None:
+        key: dict[str, Any] = {
+            "traveler_id": event.stream_id,
+            "step_key": payload["step_key"],
+            "attempt": int(payload["attempt"]),
+        }
+        row = conn.execute(_SELECT_STEP, key).mappings().first()
+        if row is None:
+            raise LookupError(
+                f"no {STEP_TABLE} row for {event.stream_id} {key['step_key']} #{key['attempt']}"
+            )
+        kind = event.event_type
+        facts = _loads_list(row["fact_event_ids_json"])
+        if kind == STEP_RECORDED:
+            recorder = payload["recorded_by"]
+            if not facts:
+                evidence = payload.get("evidence")
+                conn.execute(
+                    _FIRST_FACT,
+                    {
+                        **key,
+                        "state": DONE,
+                        "done_at": str(payload["done_at"]),
+                        "quantity": payload.get("quantity"),
+                        "facts": _dumps([event.event_id]),
+                        "recorders": _dumps([recorder]),
+                        "evidence": None if evidence is None else _dumps(evidence),
+                        "assignment_id": payload.get("assignment_id"),
+                    },
+                )
+                return
+            recorders = _loads_list(row["recorded_by_json"])
+            if recorder not in recorders:
+                recorders.append(recorder)
+            conn.execute(
+                _CORROBORATE,
+                {
+                    **key,
+                    "facts": _dumps([*facts, event.event_id]),
+                    "recorders": _dumps(recorders),
+                    # a disagreement never goes back to false
+                    "disagrees": bool(row["disagrees"])
+                    or _differs(row["quantity"], payload.get("quantity")),
+                },
+            )
+        elif kind == STEP_CONFIRMED:
+            stamp = str(payload.get("at") or iso_utc(event.recorded_at))
+            conn.execute(
+                _CONFIRM,
+                {**key, "state": CONFIRMED, "by": payload["confirmed_by"], "at": stamp},
+            )
+        elif kind == STEP_CONFIRM_REFUSED:
+            conn.execute(_REFUSE, {**key, "state": FAILED, "reason": payload["reason"]})
+            conn.execute(
+                _INSERT_STEP,
+                {
+                    "traveler_id": key["traveler_id"],
+                    "step_key": key["step_key"],
+                    "attempt": key["attempt"] + 1,
+                    "state": NOT_READY,
+                    "disagrees": False,
+                },
+            )
+        elif kind == STEP_HELD:
+            conn.execute(_HOLD, {**key, "state": HELD, "reason": payload["reason"]})
+        elif kind == STEP_HOLD_LIFTED:
+            conn.execute(_LIFT, {**key, "state": DONE if facts else NOT_READY})
+        else:
+            raise ValueError(f"TravelerProjector cannot apply event type: {kind}")
+
+    def reset(self, conn: Connection) -> None:
+        conn.execute(text(f"DELETE FROM {STEP_TABLE}"))
+        conn.execute(text(f"DELETE FROM {TRAVELER_TABLE}"))
