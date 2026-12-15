@@ -1,6 +1,6 @@
 # Report P2-MOD3: create a record from a model fragment, and the reverse read
 
-Status: done at C3, C4 pending the orchestrator's full gate and demo (round 5, 2026-12-15). Base `aa5c5dd2f` (head of `p2/mod2`), branch `p2/mod3`, head `f621bee67` plus the T7c docs merge and this docs commit. Not merged to trunk (the tranche release does that). Written from `docs/tickets/P2-MOD3/STATE.md` and `docs/reports/P2-MOD3/`. Plan: `docs/tickets/P2-MOD3/README.md`; contract: ADR-0033 decisions 3, 6, 7, 7a, 9.
+Status: done at C4 (round 5, 2026-12-15). Base `aa5c5dd2f` (head of `p2/mod2`), branch `p2/mod3`, head `f621bee67` plus the T7c docs merge and this docs commit. Not merged to trunk (the tranche release does that). Written from `docs/tickets/P2-MOD3/STATE.md` and `docs/reports/P2-MOD3/`. Plan: `docs/tickets/P2-MOD3/README.md`; contract: ADR-0033 decisions 3, 6, 7, 7a, 9.
 
 ## Deviations from the plan (first)
 - **Points: no cut, overrun accepted.** Plan 4.75 (tranche row 3.75 plus the moved tail 1.0), bottom-up 6.1, actual about 7. The reserve was already spent. The owner decided on 2026-12-13 (Q3, STATE D14): the full plan stays, the overrun is accepted, it is a note on the STATUS line and not a blocker. Counted from plan rows, not measured.
@@ -37,14 +37,14 @@ Totals: 4 pieces, 11 tickets, 2 slices merged; none abandoned. 87 commits, 150 f
 just demo P2-MOD3                                 # both backends, clauses 1 to 9
 CLAUSES="1 2 3 4 7" TL_DEMO_BACKENDS=sqlite just demo P2-MOD3
 ```
-Clauses 1, 2, 3, 4, 7 passed on sqlite at T7b1 (a live run with T7a merged in, postgres not run). Clauses 5, 6, 8, 9 passed on sqlite (217 s) and on postgres (1446 s) at T7b2. The whole script on both backends: `pending: orchestrator`.
+Clauses 1, 2, 3, 4, 7 passed on sqlite at T7b1 (a live run with T7a merged in, postgres not run). Clauses 5, 6, 8, 9 passed on sqlite (217 s) and on postgres (1446 s) at T7b2. The whole script, all nine clauses, on sqlite and postgres at DONE: pass (1784 s).
 
 ## Gates
 - `just check` exit 0 after every merge; piece gates passed on their named paths (sqlite 1341 for S1, 197 for S2, 119 for S4; `gate-pg` on each piece's own files).
 - The first whole-suite run on `3a6c16952` found stale pins the piece gates did not name (route set, error table, command counts, held-upload callers, offline drafts) and one xdist collection mismatch; PINFIX moved them (`just gate` on the seven files: 797 passed).
 - SEC-F1: `just gate` on seven paths 733 passed; `gate-pg` on five files 479 passed; twin walk 10 passed, 4 xfailed, api pin unchanged.
 - Mutation: every piece sentinel plus 5 targeted mutants killed (S1 one survivor killed after a test; SEC-F1 one survivor killed after a test).
-- Whole-suite `just gate` at DONE: `pending: orchestrator`. `just gate-pg` on the touched directories: `pending: orchestrator`.
+- Whole-suite `just gate` at DONE (76 parts): green except three stale pins (the web import allow-list for `tl_core.locators.contract`, and `AttachView` undecided in the proposable ratchet on two services tests); fixed in PINFIX2, rerun of `tests/services`, `test_web_imports.py` and the models spec test: 728 passed. `just gate-pg packages/tl-modules/models/tests`: 1086 passed (3065 s).
 
 ## Security
 One fresh review over `aa5c5dd2f..head` with the `p2/mcpread` merges out of the range. F1 MD: a scope stricter than the record leaked its title through the `xref` label; fixed at `c04f67012` and `d24f35e09` (merge `c46661920`): the guard compares the scope class too, and both reads (reverse `referrers`, forward `locations_for`) drop the scope part for a reader who cannot read the scope; tests for five readers, mutants killed. F2 LO: no process-wide limit on concurrent snapshot re-encode children, DEFERRED. Piece reviews earlier: S2 F1 (a held snapshot id must not take the photo path) fixed in `photo_attach.py`; S2 F2 (cross-kind dedupe) deferred. Sec rows Sec1, Sec4, Sec6, Sec7, Sec11, Sec12, SecA and SecB are covered by the tests named in the piece reports.
@@ -62,4 +62,4 @@ Rows in `docs/build-spec/DEFERRED.md`, section "P2-MOD3 follow-ups": scan over t
 `L-P2-MOD3-1` to `L-P2-MOD3-7`: stale pins outside a piece gate; worktree ids that collide; a driver that cannot run the demo; the scope-versus-record class gap; non-deterministic param ids; a restart kills detached gates; docs tickets that name unmerged files.
 
 ## Next
-Orchestrator: merge T7c, run the whole-suite gate, `gate-pg` on the touched directories and `just demo P2-MOD3` on both backends, fill the `pending` lines above, write the STATUS line with the points note (plan 4.75, actual about 7, owner decision "no cut"). Owner questions open: Q8 (cursor inside the cap), Q9 (the attach button shows to every reader of the pane).
+Orchestrator (done): T7c merged, whole-suite gate, `gate-pg`, demo both backends, STATUS line with the points note (plan 4.75, actual about 7, owner decision "no cut"). Owner questions open: Q8 (cursor inside the cap), Q9 (the attach button shows to every reader of the pane).
