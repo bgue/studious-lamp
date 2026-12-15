@@ -30,6 +30,9 @@ PINNED: dict[tuple[str, str], str] = {
 
 PENDING_PINNED: dict[tuple[str, str], str] = {
     ("packages/tl-core/src/tl_core/files/photo_attach.py", "open"): "person",
+    # P2-MOD3 S2: snapshot attach opens the held upload as the signed-in person who filed the
+    # command (by_module: same account and same project, kind snapshot), then re-encodes it
+    ("packages/tl-modules/models/src/tl_mod_models/snapshot_attach.py", "open"): "person",
 }
 
 PENDING_OWNER = "packages/tl-core/src/tl_core/files/uploads.py"
