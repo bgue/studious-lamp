@@ -1008,6 +1008,14 @@ export class ViewerScoreHost implements PlayerHost {
 
   /** Run an operator of the registry once, when the cue starts (scrubbing back does not run it again). */
   private opChain: Promise<void> = Promise.resolve();
+  /** Resolves when the operators of the `run` and `export` cues that started so far have finished (`xray live` waits for it). */
+  async idle(): Promise<void> {
+    let c: Promise<void>;
+    do {
+      c = this.opChain;
+      await c;
+    } while (c !== this.opChain);
+  }
   private opRunner(cue: Extract<Cue, { kind: 'op' }>): CueRunner {
     let done = false;
     return {

@@ -6,6 +6,7 @@
 //   node tools/xray.mjs run-task task.xrayanim [--param k=v ...] [--answer TEXT ...] [--yes] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
 //   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [--render] [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
 //   node tools/xray.mjs film script.xrayanim model.ifc --out DIR [--stills-only] [--check] ...     a script as a film with subtitles, chapters, stills (tools/xray/film.mjs)
+//   node tools/xray.mjs live [model.ifc ...] [--out DIR] [--show] [--size WxH]                    an interactive interpreter for xrayanim scripts (tools/xray/live.mjs)
 //   --render (issues.overhead, batch): 3D pictures and PNG files from a headless Chromium (tools/xray/render.mjs; Playwright is optional)
 // The operators are the ones of the viewer's registry (src/ops); here they run against the model files on the command line (web-ifc, no
 // meshes kept), a selection that lives for the run and the issues of a bcfzip. Operators that need the viewer are refused with a reason.
@@ -96,6 +97,7 @@ Usage:
   xray batch <jobs.json> [--issues FILE] --out DIR [--json] [--render] [model.ifc ...]
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
+  xray live [model.ifc ...] [--out DIR] [--show] [--size 1600x1000] [--viewer FILE|URL] [--issues FILE] [--plan build.4d.json] [--cloud FILE] [--earlier old.ifc] [--use-dir DIR]
 
 Commands:
   run-task     run a task script (its first line is "script task") one statement after another; --answer gives the answers of ask, answer and
@@ -105,6 +107,7 @@ Commands:
   run          run one operator on the model files given
   batch        run the overhead jobs of a job file (issues.overheadBatch) on one load of the model and the issues
   film         record a script as a film: video, subtitles and chapters (.vtt), stills (.png) and film.json; xray film --help
+  live         an interpreter: the viewer and the model stay loaded, you type xrayanim at a prompt and get stills in --out; xray live --help
 
 Options of run:
   --param k=v    a parameter; the value is read as JSON when it parses, else as text (repeatable)
@@ -140,6 +143,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }) {
   try {
+    if (argv[0] === 'live') return (await import('./xray/live.mjs')).runLive(argv.slice(1), { out: io.out, err: io.err });
     if (argv[0] === 'film') return (await import('./xray/film.mjs')).runFilm(argv.slice(1), io);
     if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
       io.out(HELP);

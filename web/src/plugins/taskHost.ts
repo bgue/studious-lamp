@@ -9,7 +9,7 @@
 //               that has no provider are listed as not undoable.
 
 import type { ViewerApp } from '../app';
-import { getScorePlayer } from '../anim/score';
+import { getScorePlayer, scoreEnd } from '../anim/score';
 import type { Score } from '../anim/score';
 import type { CompileOptions } from '../anim/script/compiler';
 import { runTask, TASK_LIMITS } from '../anim/script/task';
@@ -35,6 +35,8 @@ export interface TaskHostOptions {
   exportsNeedYes?: boolean;
   signal?: AbortSignal;
   maxSeconds?: number;
+  /** `xray live`: film statements jump to their end at once and `wait` does not wait. */
+  fast?: boolean;
   onProgress?(p: { line: number; what: string; step: number; ops: number }): void;
   onLog?(line: string): void;
 }
@@ -105,7 +107,7 @@ export async function runTaskOnViewer(app: ViewerApp, text: string, opts: Compil
     say: (line) => o.onLog?.(line),
     ...(o.onProgress ? { progress: (p) => o.onProgress!(p) } : {}),
     sleep: (ms, sig) => new Promise<void>((resolve) => {
-      if (sig.aborted) { resolve(); return; }
+      if (sig.aborted || o.fast) { resolve(); return; }
       const t = setTimeout(done, ms);
       function done(): void { clearTimeout(t); sig.removeEventListener('abort', done); resolve(); }
       sig.addEventListener('abort', done);
@@ -157,6 +159,7 @@ export async function runTaskOnViewer(app: ViewerApp, text: string, opts: Compil
         signal.addEventListener('abort', stop, { once: true });
         const ok = player.play(score, { restore: false, onEnd: () => { signal.removeEventListener('abort', stop); resolve(); } });
         if (!ok) { signal.removeEventListener('abort', stop); resolve(); }
+        else if (o.fast) (player as unknown as { advance?(dt: number): void }).advance?.(Math.max(duration, scoreEnd(cues)) + 1);
       }),
     } : {}),
   };

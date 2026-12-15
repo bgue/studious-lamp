@@ -41,13 +41,13 @@ Options:
   --viewer FILE|URL the viewer page to use (default: a current dist-single build, else a dev server)
 Exit codes: 0 done; 1 bad input; 2 script errors; 3 recording failed; 5 Chromium is missing.`;
 
-class FilmError extends Error {
+export class FilmError extends Error {
   constructor(message, code) {
     super(message);
     this.code = code;
   }
 }
-const input = (m) => new FilmError(m, FILM_INPUT);
+export const input = (m) => new FilmError(m, FILM_INPUT);
 
 const VALUE = new Set(['out', 'size', 'fps', 'format', 'hud', 'param', 'use-dir', 'earlier', 'plan', 'issues', 'cloud', 'viewer']);
 const FLAG = new Set(['stills-only', 'check', 'json', 'verbose']);
@@ -69,9 +69,9 @@ export function parseFilmArgs(argv) {
   return a;
 }
 
-const paramValue = (s) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s === 'true' ? true : s === 'false' ? false : s);
+export const paramValue = (s) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s === 'true' ? true : s === 'false' ? false : s);
 
-function readLibraries(dir) {
+export function readLibraries(dir) {
   if (!dir) return {};
   const d = resolve(dir);
   if (!existsSync(d) || !statSync(d).isDirectory()) throw input(`--use-dir ${dir} is not a folder`);
@@ -80,7 +80,7 @@ function readLibraries(dir) {
   return out;
 }
 
-function mustExist(path, what) {
+export function mustExist(path, what) {
   if (!existsSync(path) || !statSync(path).isFile()) throw input(`${what} ${path} does not exist`);
   return resolve(path);
 }
@@ -94,10 +94,10 @@ const newestMtime = (p) => {
 };
 
 /** Open the viewer page: --viewer, a current built single file, else a dev server. Returns { page, close }. */
-async function openViewer(pw, viewer, log) {
+export async function openViewer(pw, viewer, log, { show = false } = {}) {
   let browser;
   try {
-    browser = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });
+    browser = await pw.chromium.launch({ headless: !show, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });
   } catch (e) {
     throw new FilmError(`cannot start Chromium: ${String(e.message ?? e).split('\n')[0]}. npx playwright install chromium`, FILM_NO_CHROMIUM);
   }
@@ -136,18 +136,32 @@ async function openViewer(pw, viewer, log) {
   }
 }
 
-async function openModel(page, modelPath, log) {
+export async function openModel(page, modelPath, log) {
+  const paths = Array.isArray(modelPath) ? modelPath : [modelPath];
   const before = await page.evaluate('window.__xray.app.modelName');
-  await page.setInputFiles('#xray-open-file-input', [modelPath]);
+  await page.setInputFiles('#xray-open-file-input', paths);
   await page.waitForFunction(({ before }) => {
     const a = window.__xray?.app;
     return !!a?.loaded && a.modelName !== before && !document.body.innerText.includes('Loading');
   }, { before }, { timeout: 600000 });
   await page.waitForFunction(() => !!window.__xray.app.loaded && window.__xray.app.loaded.model.elements.length > 0, null, { timeout: 600000 });
-  log(`model opened: ${basename(modelPath)}`);
+  log(`model opened: ${paths.map((p) => basename(p)).join(', ')}`);
 }
 
-const fmtDiag = (d) => `${d.severity} ${d.line}:${d.col}${d.code ? ` [${d.code}]` : ''} ${d.message}${d.hint ? ` (${d.hint})` : ''}`;
+export const fmtDiag = (d) => `${d.severity} ${d.line}:${d.col}${d.code ? ` [${d.code}]` : ''} ${d.message}${d.hint ? ` (${d.hint})` : ''}`;
+
+/** Hand the 4D plan and the extra input files (--earlier, --issues, --cloud) to the page: window.__xrayFilmInputs = { earlier: { name, base64 }, issues, cloud }. */
+export async function applyInputs(page, planPath, inputs) {
+  if (planPath) {
+    const plan = JSON.parse(readFileSync(planPath, 'utf8'));
+    const pname = basename(planPath).replace(/\.4d\.json$|\.json$/i, '') || 'plan';
+    await page.evaluate(({ pname, plan }) => window.__xray4d?.registerPlan(pname, plan), { pname, plan });
+  }
+  if (Object.keys(inputs).length) {
+    const data = Object.fromEntries(Object.entries(inputs).map(([k, p]) => [k, { name: basename(p), base64: readFileSync(p).toString('base64') }]));
+    await page.evaluate((d) => { window.__xrayFilmInputs = d; }, data);
+  }
+}
 
 async function pullBlob(page) {
   const size = await page.evaluate(() => window.__xrayRecord.lastBlob()?.size ?? -1);
@@ -207,16 +221,7 @@ export async function runFilm(argv, io) {
     const v = await openViewer(pw, a.viewer, log);
     try {
       await openModel(v.page, modelPath, log);
-      if (planPath) {
-        const plan = JSON.parse(readFileSync(planPath, 'utf8'));
-        const pname = basename(planPath).replace(/\.4d\.json$|\.json$/i, '') || 'plan';
-        await v.page.evaluate(({ pname, plan }) => window.__xray4d?.registerPlan(pname, plan), { pname, plan });
-      }
-      // the extra inputs are handed to the page as data: window.__xrayFilmInputs = { earlier: { name, base64 }, issues, cloud }
-      if (Object.keys(inputs).length) {
-        const data = Object.fromEntries(Object.entries(inputs).map(([k, p]) => [k, { name: basename(p), base64: readFileSync(p).toString('base64') }]));
-        await v.page.evaluate((d) => { window.__xrayFilmInputs = d; }, data);
-      }
+      await applyInputs(v.page, planPath, inputs);
       // the model finishes loading its names and properties after the elements appear: compile until the diagnostics stop changing
       let lastSig = null;
       let stable = 0;

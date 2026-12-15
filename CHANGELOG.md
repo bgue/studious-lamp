@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **`xray live`: an interpreter for animation scripts.** `node web/tools/xray.mjs live model.ifc --out DIR` starts the viewer once, keeps the model loaded and gives you a prompt. You type script (blocks continue on a `...>` prompt), and each chunk runs against the viewer; stills from `export picture` are written to the folder as they are taken, so many plan, elevation and 3D pictures need no reload. It runs chunks as tasks (`run ... into` and `the result` work) or, with `.mode film`, as compiled films; handlers, functions, `use` and `param` lines stay between chunks. Dot commands load files, check, take a still, list and run operators, and run JavaScript in the page. Piped input works for CI, with exit code 2 for compile errors and 3 for a failed run ([xray-live.md](web/docs-features/xray-live.md)).
+
 ## v54 - 2026-12-14
 
 - **The first view fits the part of the screen you can see.** On a phone the tool strip and the sidebar rails cover the edges of the 3D view, and the opening view (and Home) put part of the model under them. The model is now fitted into the uncovered area and centred there, and the first view is framed again once the page has finished laying out (unless you have already moved the camera).

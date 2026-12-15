@@ -25,7 +25,7 @@ export interface RecordApi {
   /** Open the options dialog for a score and record it. Null when the person cancels the dialog. */
   dialog(subject: string, score: Score, name: string): Promise<RecordResult | null>;
   /** Record a score now, without the dialog. */
-  run(score: Score, opts?: Partial<ExportOptions>, hooks?: { download?: boolean }): Promise<RecordResult>;
+  run(score: Score, opts?: Partial<ExportOptions>, hooks?: { download?: boolean; picturesOnly?: boolean; onStill?: (still: { name: string; file: string; at: number; width: number; height: number; bytes: number; png: string }) => void }): Promise<RecordResult>;
   /** Record the active fly-through now, without the dialog. */
   flythrough(opts?: Partial<ExportOptions>, hooks?: { download?: boolean }): Promise<RecordResult>;
   /** Still JPEG frames of a score at score times (seconds), without the HUD: the 4D storyboard. */
