@@ -145,6 +145,8 @@ def test_tl_web_has_no_sqlalchemy_no_cur_names_and_no_core_query_import() -> Non
                     "tl_core.files.photo_attach",
                     "tl_core.files.photo_window",
                     "tl_core.viewer",  # P2-VP2-S2: the pane decision, the origin rules (pure)
+                    # P2-MOD3 T9b2: two refusal types of the locator contract (pure)
+                    "tl_core.locators.contract",
                 )
                 assert name.startswith(allowed), f"{rel}:{line} imports {name}"
             if name.startswith("tl_tui"):
