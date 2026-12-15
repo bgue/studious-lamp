@@ -633,6 +633,200 @@
    "type": "object"
   }
  },
+ "Assignment.Accepted": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "accepted_by": {
+     "type": "string"
+    },
+    "at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "accepted_by",
+    "at",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Assignment.Cancelled": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "cancelled_by": {
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "cancelled_by",
+    "reason",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Assignment.Confirmed": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "confirmed_by": {
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "step_confirmations": {}
+   },
+   "required": [
+    "record_id",
+    "confirmed_by",
+    "at",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Assignment.Done": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "done_by": {
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "done_by",
+    "at",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Assignment.Offered": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "assignee_id": {
+     "type": "string"
+    },
+    "assignee_kind": {
+     "enum": [
+      "person"
+     ],
+     "type": "string"
+    },
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "lines": {},
+    "location_ref": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "offered_by": {
+     "type": "string"
+    },
+    "place": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "shift": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "traveler_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "window_end": {
+     "type": "string"
+    },
+    "window_start": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "assignee_kind",
+    "assignee_id",
+    "window_start",
+    "window_end",
+    "offered_by",
+    "lines",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
  "CWA.Defined": {
   "1": {
    "additionalProperties": true,
@@ -9082,6 +9276,228 @@
    "type": "object"
   }
  },
+ "Step.ConfirmRefused": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "attempt": {
+     "type": "integer"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "refused_by": {
+     "type": "string"
+    },
+    "step_key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "step_key",
+    "attempt",
+    "reason",
+    "refused_by",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Step.Confirmed": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "assignment_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "attempt": {
+     "type": "integer"
+    },
+    "confirmed_by": {
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "seen_fact_event_ids": {},
+    "step_key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "step_key",
+    "attempt",
+    "seen_fact_event_ids",
+    "confirmed_by",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Step.Held": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "attempt": {
+     "type": "integer"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "held_by": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "step_key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "step_key",
+    "attempt",
+    "reason",
+    "held_by",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Step.HoldLifted": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "attempt": {
+     "type": "integer"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "lifted_by": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "step_key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "step_key",
+    "attempt",
+    "reason",
+    "lifted_by",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Step.Recorded": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "assignment_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "attempt": {
+     "type": "integer"
+    },
+    "done_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "evidence": {},
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "proposal": {},
+    "quantity": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "recorded_by": {
+     "type": "string"
+    },
+    "step_key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "step_key",
+    "attempt",
+    "done_at",
+    "recorded_by",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
  "StockLot.Defined": {
   "1": {
    "additionalProperties": true,
@@ -10228,6 +10644,78 @@
    "required": [
     "response_code",
     "responded_on"
+   ],
+   "type": "object"
+  }
+ },
+ "Traveler.Created": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "activity_ref": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "created_by": {
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "gate_inspections": {},
+    "inputs": {},
+    "location_ref": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "route_hash": {
+     "type": "string"
+    },
+    "route_id": {
+     "type": "string"
+    },
+    "route_package": {
+     "type": "string"
+    },
+    "route_version": {
+     "type": "integer"
+    },
+    "steps": {},
+    "subject_id": {
+     "type": "string"
+    },
+    "subject_type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "subject_id",
+    "subject_type",
+    "route_package",
+    "route_id",
+    "route_version",
+    "route_hash",
+    "inputs",
+    "steps",
+    "gate_inspections",
+    "created_by",
+    "feed_policy"
    ],
    "type": "object"
   }

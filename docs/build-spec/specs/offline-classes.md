@@ -64,6 +64,8 @@ OFFLINE_STREAMS: Final[dict[str, OfflineClass]] = {"core.ActivityPost": "full", 
 | `correspondence.TechnicalItem` (RFI) | draft_only | `RaiseTechnical`, `UpdateTechnical` | Raise an RFI on site (Phase 5 mobile flow); submit, issue and answer online |
 | `correspondence.CommercialItem` | none | — | Every command is a `controller` act and items are restricted by default |
 | `quality.PunchItem` | draft_only | — | A walkdown raises items offline; clear, verify, reopen and void are central (P2-PUNCH) |
+| `route.Traveler` | draft_only | — | A traveler is prepared anywhere; recording, holding and confirming steps are central acts (P2-RT1, ADR-0040) |
+| `assign.Assignment` | none | — | Every assignment act is online only in RT-1; offer and confirm are central words (P2-RT1, ADR-0040) |
 | `qr.ScanCode` | none | — | Issued and revoked on the authority; a code is a server secret by hash (P2-QR S1) |
 | `forms.Template` | none | — | A template is written and published centrally, company scope (P2-FORMS) |
 | `forms.Submission` | draft_only | `SubmitForm`, `SaveFormDraft` | A form is filled and saved on site; accept, return and void are central (P2-FORMS) |

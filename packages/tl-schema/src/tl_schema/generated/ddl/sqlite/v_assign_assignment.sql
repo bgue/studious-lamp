@@ -1,0 +1,31 @@
+CREATE VIEW IF NOT EXISTS v_assign_assignment AS
+SELECT
+  r.id AS id,
+  r.key AS key,
+  r.type AS record_type,
+  r.scope AS scope,
+  r.title AS title,
+  r.description AS description,
+  r.status AS status,
+  r.voided AS voided,
+  r.version AS version,
+  r.conformance AS conformance,
+  r.psets_json AS psets_json,
+  r.created_at AS created_at,
+  r.updated_at AS updated_at,
+  t.traveler_id AS traveler_id,
+  t.assignee_kind AS assignee_kind,
+  t.assignee_id AS assignee_id,
+  t.window_start AS window_start,
+  t.window_end AS window_end,
+  t.shift AS shift,
+  t.place AS place,
+  t.location_ref AS location_ref,
+  t.offered_by AS offered_by,
+  t.accepted_at AS accepted_at,
+  t.done_at AS done_at,
+  t.confirmed_by AS confirmed_by,
+  t.confirmed_at AS confirmed_at,
+  t.cancel_reason AS cancel_reason
+FROM cur_assign_assignment AS t
+JOIN cur_core_record AS r ON r.id = t.id;

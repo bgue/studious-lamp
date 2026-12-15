@@ -1,0 +1,35 @@
+# Workflow of a traveler (ADR-0040 decision 9): Open, In progress (taken by the first recorded step), Complete,
+# Closed. An open or in-progress traveler can be voided. Closed and Void are final. The move Open to In progress
+# carries the constraint guard at phase `start`: a blocking constraint on the subject stops the first step. Every
+# move is a command of the route module (by_module), so the file states the moves and names no role: who may do
+# what is the access word of each command (ADR-0013).
+id: route.traveler
+version: 1
+record_type: route.Traveler
+scope: company
+initial_state: Open
+states:
+  - name: Open
+  - name: In progress
+  - name: Complete
+  - name: Closed
+  - name: Void
+transitions:
+  - name: start
+    label: Take the first step
+    from: [Open]
+    to: In progress
+    guards:
+      - {kind: no_open_blocking_constraints, phase: start}
+  - name: complete
+    label: Mark every step done
+    from: [In progress]
+    to: Complete
+  - name: close
+    label: Close the traveler
+    from: [Complete]
+    to: Closed
+  - name: void
+    label: Void the traveler
+    from: [Open, In progress]
+    to: Void

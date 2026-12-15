@@ -1,0 +1,80 @@
+{
+  "envelope": {
+    "data": {
+      "changes": {},
+      "detail": {
+        "assignee_id": "user:rob",
+        "assignee_kind": "person",
+        "feed_policy": "none",
+        "lines": [
+          {
+            "kind": "step",
+            "step_key": "fit",
+            "traveler_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3"
+          },
+          {
+            "kind": "work",
+            "qty": "2",
+            "text": "Clean up",
+            "unit": "h"
+          }
+        ],
+        "location_ref": null,
+        "offered_by": "user:uma",
+        "place": "Bay 4",
+        "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+        "shift": "day",
+        "traveler_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+        "window_end": "2026-12-03",
+        "window_start": "2026-12-02"
+      },
+      "links": [],
+      "origin": {
+        "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+        "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+        "key": "47-1234-W012",
+        "type": "core.Record",
+        "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+        "version": 7
+      }
+    },
+    "datacontenttype": "application/json",
+    "dataschema": "https://tl.example.com/schema/events/Assignment.Offered/1",
+    "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+    "source": "https://tl.example.com/c/acme/p/P123",
+    "specversion": "1.0",
+    "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+    "time": "2026-10-09T03:14:07.000000Z",
+    "tlactor": "user:jsmith",
+    "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+    "tlseq": 48211933,
+    "tlstreamversion": 7,
+    "type": "tl.core.Assignment.Offered.v1"
+  },
+  "payload": {
+    "assignee_id": "user:rob",
+    "assignee_kind": "person",
+    "feed_policy": "none",
+    "lines": [
+      {
+        "kind": "step",
+        "step_key": "fit",
+        "traveler_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3"
+      },
+      {
+        "kind": "work",
+        "qty": "2",
+        "text": "Clean up",
+        "unit": "h"
+      }
+    ],
+    "location_ref": null,
+    "offered_by": "user:uma",
+    "place": "Bay 4",
+    "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+    "shift": "day",
+    "traveler_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+    "window_end": "2026-12-03",
+    "window_start": "2026-12-02"
+  }
+}

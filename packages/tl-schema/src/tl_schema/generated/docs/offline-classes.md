@@ -12,6 +12,7 @@ Classes:
 
 | Record type | Label | Class | Meaning |
 |---|---|---|---|
+| `assign.Assignment` | Assignment | `none` | Online only. |
 | `awp.CWA` | Construction work area | `none` | Online only. |
 | `awp.CWP` | Construction work package | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `awp.EWPRef` | Engineering work package reference | `none` | Online only. |
@@ -76,6 +77,7 @@ Classes:
 | `requisitions.MaterialRequisition` | Material requisition | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `requisitions.ScaffoldRequest` | Scaffold request | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `requisitions.WorkOrder` | Work order | `none` | Online only. |
+| `route.Traveler` | Traveler | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `scaffold.Scaffold` | Scaffold | `none` | Online only. |
 | `scaffold.ScaffoldInspection` | Scaffold inspection | `none` | Online only. |
 | `schedule.ActivityRef` | Activity reference | `none` | Online only. |

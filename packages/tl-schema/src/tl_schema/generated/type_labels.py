@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 TYPE_LABELS: Final[dict[str, str]] = {
+    "assign.Assignment": "Assignment",
     "awp.CWA": "Construction work area",
     "awp.CWP": "Construction work package",
     "awp.EWPRef": "Engineering work package reference",
@@ -69,6 +70,7 @@ TYPE_LABELS: Final[dict[str, str]] = {
     "requisitions.MaterialRequisition": "Material requisition",
     "requisitions.ScaffoldRequest": "Scaffold request",
     "requisitions.WorkOrder": "Work order",
+    "route.Traveler": "Traveler",
     "scaffold.Scaffold": "Scaffold",
     "scaffold.ScaffoldInspection": "Scaffold inspection",
     "schedule.ActivityRef": "Activity reference",

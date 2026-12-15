@@ -60,6 +60,22 @@ words:
   quality.punch.verify: controller
   quality.punch.reopen: controller
   quality.punch.void: controller
+  # route: travelers and their steps (ADR-0040, P2-RT1; waive has no command until RT-2a)
+  route.view: read
+  route.traveler.create: user
+  route.step.record: user
+  route.step.hold: user
+  # `assign.confirm` writes `Step.Confirmed` only when the actor also holds `route.step.confirm`; neither word
+  # implies the other; a walk test proves it (P2-RT1-S4).
+  route.step.confirm: controller
+  route.step.waive: controller
+  # assign: assignments of work to people (ADR-0040, P2-RT1)
+  assign.view: read
+  assign.offer: user
+  assign.accept: user
+  # `assign.confirm` writes `Step.Confirmed` only when the actor also holds `route.step.confirm`; neither word
+  # implies the other; a walk test proves it (P2-RT1-S4).
+  assign.confirm: controller
   # qr: scan codes (P2-QR, ADR-0030)
   qr.view: read
   qr.issue: user

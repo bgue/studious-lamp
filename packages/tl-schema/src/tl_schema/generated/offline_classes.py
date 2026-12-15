@@ -7,6 +7,7 @@ from typing import Final, Literal
 OfflineClass = Literal["full", "draft_only", "none"]
 
 OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
+    "assign.Assignment": "none",
     "awp.CWA": "none",
     "awp.CWP": "draft_only",
     "awp.EWPRef": "none",
@@ -71,6 +72,7 @@ OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "requisitions.MaterialRequisition": "draft_only",
     "requisitions.ScaffoldRequest": "draft_only",
     "requisitions.WorkOrder": "none",
+    "route.Traveler": "draft_only",
     "scaffold.Scaffold": "none",
     "scaffold.ScaffoldInspection": "none",
     "schedule.ActivityRef": "none",
