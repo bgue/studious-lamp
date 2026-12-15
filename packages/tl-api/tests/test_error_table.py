@@ -25,6 +25,7 @@ from tl_core.query import QuerySyntaxError
 from tl_core.services import errors as svc
 from tl_core.workflow.engine import GuardResult
 from tl_mod_cost import errors as cost
+from tl_mod_models.snapshot_attach import UploadMissingError
 
 
 def all_service_errors() -> set[type[Exception]]:
@@ -73,6 +74,8 @@ def build(exc_class: type[Exception]) -> Exception:
         return cost.CostImportRefusedError("something specific", ["row 3: wrong"])
     if exc_class is BadCursor:  # fixed text, no argument (P2-MOD2 S7)
         return BadCursor()
+    if exc_class is UploadMissingError:  # fixed text, no argument (P2-MOD3 S2)
+        return UploadMissingError()
     if exc_class is LocatorUnavailable:  # takes the wait in seconds, its text is fixed
         return LocatorUnavailable(30)
     return exc_class("something specific")

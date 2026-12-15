@@ -773,3 +773,88 @@ def test_it_reads_one_statement_for_the_rows_and_writes_nothing(nav: World) -> N
         _, reads = count_selects(nav, reader, at(model, f"?s={scope}"))
         assert reads == 1, reader  # one read of the six types, not one for each
     assert (nav.count("events"), nav.count("cur_core_record")) == before
+
+
+# --- the title of a scope the reader cannot read (security finding F1) -------------------------
+
+SCOPE_TITLE = "ZZ-SCOPE-TITLE-4417"
+
+
+@pytest.mark.parametrize("reader", sorted(READERS))
+def test_a_row_whose_scope_the_reader_cannot_read_shows_the_model_title_only(
+    nav: World, reader: str
+) -> None:
+    """A record written when its scope was readable (or by an older deployment) keeps the stored
+    text "model, scope"; the reverse read gives that text only to a reader who reads the scope."""
+    model = nav.register(title="Plant")
+    secret_scope = str(
+        nav.call(
+            "dora", "AddScope", model_id=model, title=SCOPE_TITLE,
+            storage="stored", document_id=nav.secret_doc,
+        ).stream_id
+    )  # fmt: skip
+    open_scope = scope_of(nav, model, title="L2")
+    with without_xref_guard():  # the state the guard now refuses
+        old = refer(
+            nav, "K-1", model, scope_id=secret_scope,
+            fragment=at(model, f"?s={secret_scope}&e={G1}"), location_text=f"Plant, {SCOPE_TITLE}",
+        )  # fmt: skip
+        plain = refer(
+            nav, "K-2", model, scope_id=open_scope, fragment=at(model, f"?s={open_scope}&e={G1}"),
+            location_text="Plant, L2",
+        )  # fmt: skip
+    got = ask(nav, reader, at(model, f"?e={G1}"))
+    if reader == "agent":
+        assert (got.refused, got.rows, got.message) == (True, (), REFUSAL_TEXT)
+        return
+    reads = reader in SEES_RESTRICTED
+    texts = {r.record_id: r.location_text for r in got.rows}
+    assert texts == {old: f"Plant, {SCOPE_TITLE}" if reads else "Plant", plain: "Plant, L2"}
+    assert (SCOPE_TITLE in repr(got)) is reads
+    by_scope = ask(nav, reader, at(model, f"?s={secret_scope}"))  # naming it needs reading it
+    if reads:
+        assert {r.record_id: r.location_text for r in by_scope.rows} == {
+            old: f"Plant, {SCOPE_TITLE}"
+        }
+    else:
+        assert (by_scope.refused, by_scope.rows, by_scope.message) == (True, (), REFUSAL_TEXT)
+        assert SCOPE_TITLE not in repr(by_scope)
+
+
+def test_a_scope_that_is_gone_is_no_scope_the_reader_may_read(nav: World) -> None:
+    model = nav.register(title="Plant")
+    with without_xref_guard():
+        refer(
+            nav, "K-1", model, scope_id=MISSING, fragment=at(model, f"?e={G1}"),
+            location_text=f"Plant, {SCOPE_TITLE}",
+        )  # fmt: skip
+    got = ask(nav, "controller", at(model, f"?e={G1}"))
+    assert [r.location_text for r in got.rows] == ["Plant"]
+
+
+def test_the_scope_titles_are_checked_in_one_read_and_only_when_a_row_needs_it(nav: World) -> None:
+    """No row at a scope, or every row at the scope the reader named: no extra read; otherwise one
+    statement for all the rows' scopes (not one for each row)."""
+    model = nav.register(title="Plant")
+    one, two = scope_of(nav, model), scope_of(nav, model, "L3")
+
+    def scope_reads(fragment: str) -> int:
+        seen: list[str] = []
+        with open_uow(nav.db, readonly=True) as uow:
+            conn = uow.conn()
+            viewer = viewer_of(conn, "dora")
+
+            @event.listens_for(conn, "before_cursor_execute")
+            def _(c: Any, cursor: Any, statement: str, *rest: Any) -> None:
+                seen.append(statement)
+
+            referrers(uow, viewer, PROJECT, "user:dora", fragment, cursor=None, key=KEY)
+        return len([s for s in seen if "s.id IN" in s])
+
+    refer(nav, "K-1", model, fragment=at(model, f"?e={G1}"))
+    assert scope_reads(at(model, f"?e={G1}")) == 0  # a row at no scope
+    refer(nav, "K-2", model, scope_id=one, fragment=at(model, f"?s={one}&e={G1}"))
+    refer(nav, "K-3", model, scope_id=two, fragment=at(model, f"?s={two}&e={G1}"))
+    refer(nav, "K-4", model, scope_id=two, fragment=at(model, f"?s={two}&e={G1}"))
+    assert scope_reads(at(model, f"?e={G1}")) == 1  # two scopes, three rows: one read
+    assert scope_reads(at(model, f"?s={one}")) == 0  # the scope the reader named is read already

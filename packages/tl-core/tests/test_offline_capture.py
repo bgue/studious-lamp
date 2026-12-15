@@ -51,6 +51,8 @@ SECTION_4_DRAFTS: dict[str, frozenset[str]] = {
     "requisitions.MaterialRequisition": frozenset({"RaiseRequisition"}),
     "requisitions.GeneralRequisition": frozenset({"RaiseRequisition"}),
     "requisitions.ScaffoldRequest": frozenset({"RaiseRequisition"}),
+    # P2-MOD3 S1: a viewpoint saved from a fragment is a draft at a site; AttachView stays central
+    "models.Viewpoint": frozenset({"CreateFromFragment"}),
 }
 CENTRAL = ("controller", "admin", "company")
 

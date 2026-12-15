@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import event
+from sqlalchemy import text as sql
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.locators import (
@@ -590,3 +591,89 @@ def test_locations_for_writes_nothing(world: World, ids: Ids, scripted: None) ->
     assert {t: world.count(t) for t in tables} == before
     assert world.rows("SELECT id, version FROM cur_core_record ORDER BY id") == snapshot
     assert world.scalar("SELECT count(*) FROM cur_core_record WHERE id = :i", i=ids.record) == 1
+
+
+# --- the title and id of a scope the reader cannot read (security finding F1) ---------------
+
+SCOPE_TITLE = "ZZ-SCOPE-TITLE-4417"
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_a_scope_the_reader_cannot_read_is_left_out_of_the_fragment_and_the_label(
+    world: World, ids: Ids, monkeypatch: pytest.MonkeyPatch, reader: str
+) -> None:
+    """The scope's document is made restricted AFTER the xref was set (so the write guard passed):
+    the readers of the restricted document still read the stored text, the others read the model
+    title alone and a fragment without ``s``; the record itself stays readable by all."""
+    monkeypatch.setenv("TL_LOCATOR", "xref")
+    model = world.register(title="Unit 1")
+    doc = world.document("DOC-0004")
+    scope = str(
+        world.call(
+            "dora", "AddScope", model_id=model, title=SCOPE_TITLE, storage="stored", document_id=doc
+        ).stream_id
+    )
+    stored = f"tlf:1/m/{model}@~?s={scope}"
+    record = put_xref(
+        world, raise_record(world, "K-F1"), kind="model", document_id=model, scope_id=scope,
+        fragment=stored, location_text=f"Unit 1, {SCOPE_TITLE}",
+    )  # fmt: skip
+    seen = ask(world, reader, record)
+    assert [(h.fragment, h.label) for h in seen.hits] == [(stored, f"Unit 1, {SCOPE_TITLE}")]
+    with open_uow(world.db) as uow:  # reclassified later: the stand-in of the class rule
+        uow.conn().execute(
+            sql("UPDATE cur_documents_document SET confidentiality = 'restricted' WHERE id = :i"),
+            {"i": doc},
+        )
+    after = ask(world, reader, record)
+    (hit,) = after.hits
+    if reader in MAY_READ_RESTRICTED:
+        assert (hit.fragment, hit.label) == (stored, f"Unit 1, {SCOPE_TITLE}")
+    else:
+        assert (hit.fragment, hit.label) == (f"tlf:1/m/{model}@~", "Unit 1")
+        assert SCOPE_TITLE not in repr(after) and scope not in repr(after)
+    assert hit.kind == "model" and hit.matched_on == "xref"
+
+
+def test_a_model_hit_with_no_scope_costs_no_scope_read(
+    world: World, ids: Ids, scripted: None
+) -> None:
+    seen: list[str] = []
+    with open_uow(world.db, readonly=True) as uow:
+
+        @event.listens_for(uow.conn(), "before_cursor_execute")
+        def _(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+            seen.append(statement)
+
+        locations_for(uow, USER, "user:uma", ids.record, (), 20, None)
+    assert not [s for s in seen if "s.id IN" in s]
+
+
+def test_the_scopes_of_many_hits_are_one_read(
+    world: World, ids: Ids, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TL_LOCATOR", "fake")
+    first, second = (
+        str(
+            world.call(
+                "dora", "AddScope", model_id=ids.external, title=name, storage="external",
+                locator=f"https://files.example.com/{name}.ifc",
+            ).stream_id
+        )
+        for name in ("a", "b")
+    )  # fmt: skip
+    many: list[Hit] = [
+        ModelHit(ids.external, ids.external, f"tlf:1/m/{ids.external}@~?s={s}", f"H{n}", None, "t")
+        for n, s in enumerate((first, second, first))
+    ]
+    fake = FakeLocator.from_hits({ids.record: many})
+    seen: list[str] = []
+    with use_locators({"fake": lambda conn: fake}), open_uow(world.db, readonly=True) as uow:
+
+        @event.listens_for(uow.conn(), "before_cursor_execute")
+        def _(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+            seen.append(statement)
+
+        answer = locations_for(uow, USER, "user:uma", ids.record, (), 20, None)
+    assert sorted(h.label for h in answer.hits) == ["H0", "H1", "H2"]  # readable scopes: as stored
+    assert len([s for s in seen if "s.id IN" in s]) == 1

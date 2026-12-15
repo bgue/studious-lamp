@@ -58,6 +58,7 @@ from tl_core.projection.promoted import table_columns
 from tl_core.uow import UnitOfWork
 from tl_core.viewer.pane import navigation_visible
 
+from tl_mod_models import views
 from tl_mod_models.names import REFERRERS_CAPPED, REFERRERS_NONE
 from tl_mod_models.resolve import clean_label, resolve_fragment
 from tl_mod_models.xref_locator import FALLBACK_LABEL, XREF_TYPES
@@ -212,6 +213,24 @@ def _shares(stored: str | None, doc: str, wanted: frozenset[str]) -> bool:
     )
 
 
+def _scope_of(row: Any) -> str | None:
+    """The scope a row says it sits at (``None`` for none, or no such column)."""
+    value = getattr(row, "xref_scope_id", None)
+    return value if isinstance(value, str) and value else None
+
+
+def _readable_scopes(
+    uow: UnitOfWork, project: str, viewer: Viewer, rows: list[Any], named: str | None
+) -> frozenset[str | None]:
+    """The scopes of ``rows`` the reader may read, and ``None`` (a row at no scope). A stored
+    location text carries the title of its scope, so a reader who cannot read that scope gets the
+    title of the model only (the scope may have been made stricter since the record was written).
+    One read for all rows; none when every row is at no scope or at the scope the reader named."""
+    wanted = {s for s in map(_scope_of, rows) if s is not None and s != named}
+    found = views.get_scopes(uow.conn(), project, wanted, viewer=viewer) if wanted else {}
+    return frozenset({None, named, *found})
+
+
 def referrers(
     uow: UnitOfWork,
     viewer: Viewer,
@@ -252,7 +271,8 @@ def referrers(
     if cursor is not None:  # 3: before any read of the model
         state, after = _open(key, project, fragment.doc, canonical, viewer, cursor)
     scope = f"{PROJECT_PREFIX}{project}"
-    if resolve_fragment(uow, scope, fragment_text, viewer=viewer) is None:  # 4
+    resolved = resolve_fragment(uow, scope, fragment_text, viewer=viewer)  # 4
+    if resolved is None:
         return _REFUSED
     by_scope = not fragment.elements  # the scope filter applies only when there is no ``e``
     kind, document = f"{_PREFIX}kind", f"{_PREFIX}document_id"
@@ -274,8 +294,10 @@ def referrers(
     if after is not None:
         where.append(_AFTER)
         params["pid"] = after
+    # the row's own scope column (when it exists) says whose title its stored text may carry
+    row_scope = f", {scope_column} AS xref_scope_id" if scope_column in present else ""
     statement = (
-        "SELECT id, key, type, title, psets_json FROM cur_core_record WHERE "  # noqa: S608
+        f"SELECT id, key, type, title, psets_json{row_scope} FROM cur_core_record WHERE "  # noqa: S608
         + " AND ".join(where)
         + " ORDER BY created_at DESC, id DESC"
     )
@@ -292,13 +314,15 @@ def referrers(
         if len(matched) > limit:
             break
     page = matched[:limit]
+    readable = _readable_scopes(uow, scope, viewer, [row for _, row, _ in page], fragment.scope)
+    model_only = clean_label(resolved.model.title) or FALLBACK_LABEL
     shown = tuple(
         ReferrerRow(
             record_id=str(row.id),
             type=str(row.type),
             number=clean_label(row.key) if isinstance(row.key, str) else "",
             title=clean_label(str(row.title)),
-            location_text=label,
+            location_text=label if _scope_of(row) in readable else model_only,
             link=f"/web/p/{quote(project, safe='')}/records/{quote(str(row.id), safe='')}",
         )
         for _, row, label in page
