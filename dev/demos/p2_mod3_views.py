@@ -426,20 +426,39 @@ def snapshot(world: World) -> None:
             check(status in (413, 422), f"{label} answered {status}")
         ok(f"{label} refused: {status} {error}")
 
+    subject = f"MOD3 demo snapshot labour {stamp()}"
     status, _ = lh.create_labour(
-        f"MOD3 demo snapshot labour {stamp()}", frag(world.record_id("title", MODEL_PUBLIC),
-        world.record_id("title", SCOPE_PLAIN)), snapshot=upload_id,
-    )  # fmt: skip
+        subject,
+        frag(world.record_id("title", MODEL_PUBLIC), world.record_id("title", SCOPE_PLAIN)),
+        snapshot=upload_id,
+    )
     check(status in (200, 201, 303), f"the labour create with the snapshot answered {status}")
-    vp = world.one("SELECT id FROM cur_models_viewpoint ORDER BY last_seq DESC LIMIT 1")
+    made = world.found(subject)
+    check(made is not None and made.viewpoint_id is not None, "the labour has no viewpoint")
+    assert made is not None
+    viewpoint = str(made.viewpoint_id)
     slot = world.count(
         "SELECT COUNT(*) AS n FROM cur_files WHERE record_id = :v AND slot = 'snapshot'",
-        v=str(vp.id),
+        v=viewpoint,
     )
     check(slot == 1, "the snapshot is not in the viewpoint's slot snapshot")
-    ok("the new viewpoint holds the snapshot in its slot snapshot")
-    # The class check (the snapshot takes the class of the model's document, compared with the
-    # document's row) is not made: no table here names a file's class. See the report, Blocked.
+    no_file = world.count(
+        "SELECT COUNT(*) AS n FROM cur_files WHERE record_id = :v", v=str(made.id)
+    )
+    check(no_file == 0, "the new requisition record holds a file")
+    ok("the new viewpoint holds the snapshot in its slot snapshot; the requisition has no file")
+    # The snapshot is hidden with its model's class, shown behaviourally: a reader who may read the
+    # model sees it on the viewpoint's Files tab. (The refusal for a reader who may not read the
+    # document is not made here: see the report, Blocked.)
+    shown = f"snapshot-{upload_id[:8]}."
+    for who in ("lhartmann", "ipetrov"):
+        status, page = world.web(who).get(f"/web/p/{PROJECT}/records/{viewpoint}?tab=files")
+        check(status == 200, f"{who} reads the viewpoint and got {status}")
+        check(shown in page, f"{who} sees no snapshot on the viewpoint's Files tab")
+        ok(f"{who} reads the viewpoint's Files tab and sees the snapshot")
+    status, page = world.web("lhartmann").get(f"/web/p/{PROJECT}/records/{made.id}?tab=files")
+    check(shown not in page, "the requisition's Files tab lists the snapshot")
+    ok("the requisition's Files tab lists no snapshot")
     result("clause 6: the PNG is re-encoded; the four refusals; the snapshot on the viewpoint")
 
 
