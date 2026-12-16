@@ -381,3 +381,91 @@ def test_evidence_ids_are_checked_as_the_lowest_viewer_not_the_recorder(
     world.step("ada", traveler, "formwork", evidence={"file_ids": ["open-file"]})
     row = world.step_rows(traveler)[("formwork", 1)]
     assert _json(row["evidence_json"])["file_ids"] == ["open-file"]
+
+
+def test_a_submission_a_plain_reader_cannot_read_is_refused_as_evidence(world: RtWorld) -> None:
+    """The submission id goes into ``Step.Recorded`` like the file and lot ids (S4 F1): checked as
+    the lowest viewer, so a submission with restricted answers answers as one never made, even to
+    the admin who wrote it (an author reads their own submission whatever its class)."""
+    from tl_testkit.forms.forms_world import World as Forms
+
+    forms = Forms(world.db)
+    world.grant("ada", "route", "superuser")
+    traveler = world.traveler()
+    secret = str(forms.submit("ada", forms.template(answer_class="restricted")).stream_id)
+    events = world.count("events")
+    for given in (secret, "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"):  # the same refusal as a never-made id
+        with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
+            world.step("ada", traveler, "formwork", evidence={"submission_id": given})
+    assert world.count("events") == events
+    open_one = str(forms.submit("ada", forms.template()).stream_id)
+    world.step("ada", traveler, "formwork", evidence={"submission_id": open_one})
+    assert _json(world.step_rows(traveler)[("formwork", 1)]["evidence_json"])["submission_id"] == (
+        open_one
+    )
+
+
+@pytest.mark.parametrize("class_of_traveler", ["restricted", "privileged"])
+def test_evidence_is_checked_as_the_lowest_viewer_who_reads_the_traveler(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch, class_of_traveler: str
+) -> None:
+    """S4 F2. On a traveler a plain reader cannot read, the recorder who can read it is not held to
+    the plain reader's view of the files: a restricted traveler is read from level 1 up, so a file
+    of that level is accepted (checked as a level 1 viewer that can never be named). A privileged
+    traveler is read by named accounts, no one of whom stands for the rest: any evidence id is
+    refused (fail closed) and a fact with no ids is recorded."""
+    from tl_core import confidentiality as cf
+    from tl_core.services.errors import UnknownFileError
+    from tl_mod_route.handlers import step as step_module
+
+    traveler = world.traveler()
+    real_hidden = cf.is_hidden
+
+    def hidden(conn: Any, record_id: str, viewer: Any = None) -> bool:
+        who = viewer if viewer is not None else cf.current_viewer()
+        if record_id == traveler:
+            if class_of_traveler == "restricted":
+                return who.level < 1
+            return who.account != "user:ada"  # named: only ada
+        return real_hidden(conn, record_id, viewer)
+
+    seen: list[cf.Viewer] = []
+
+    def file_of_level_one(uow: Any, scope: str, file_id: str) -> object:
+        seen.append(cf.current_viewer())
+        if cf.current_viewer().level < 1 and file_id == "secret-file":
+            raise UnknownFileError(file_id)
+        return object()
+
+    from tl_mod_route.handlers.common import load_record
+    from tl_mod_route.names import STOCK_LOT
+
+    real_load = load_record
+
+    def any_lot(uow: Any, scope: str, record_id: str, types: Any = None) -> object:
+        return object() if types == (STOCK_LOT,) else real_load(uow, scope, record_id, types)
+
+    from tl_testkit.forms.forms_world import World as Forms
+
+    forms = Forms(world.db)
+    open_submission = str(forms.submit("ada", forms.template()).stream_id)
+    monkeypatch.setattr(cf, "is_hidden", hidden)
+    monkeypatch.setattr(step_module, "get_file", file_of_level_one)
+    monkeypatch.setattr(step_module, "load_record", any_lot)
+    world.grant("ada", "route", "superuser")
+    fields = {"evidence": {"file_ids": ["secret-file"]}}
+    if class_of_traveler == "privileged":
+        for evidence in (
+            {"file_ids": ["open-file"]},
+            {"lot_ids": ["a-lot"]},
+            {"submission_id": open_submission},
+        ):  # each kind exists and is readable by level 0: all the same refused
+            with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
+                world.step("ada", traveler, "formwork", evidence=evidence)
+        assert not seen  # refused before any id was read
+        world.step("ada", traveler, "formwork")
+        return
+    world.step("ada", traveler, "formwork", **fields)
+    assert seen == [cf.RESTRICTED_ONLY]
+    row = world.step_rows(traveler)[("formwork", 1)]
+    assert _json(row["evidence_json"])["file_ids"] == ["secret-file"]

@@ -307,8 +307,8 @@ def test_the_event_log_of_a_hidden_stream_is_the_log_of_a_missing_one(
 def test_no_new_event_makes_a_card(world: WalkWorld, web: Web, reader: str) -> None:
     """Every route and assign event says ``feed_policy: none`` and so makes no card: a card of
     these events names no record, so no class filter could hide it (L-P1-I6-6). Each reader's feed
-    holds no card of a traveler or an assignment, and as many cards as that of a reader who may
-    read nothing of the restricted line, but for the cards of the readable records."""
+    holds no card of a traveler or an assignment, and a reader below the restricted line holds as
+    many cards as the plain user."""
     page = web.get(reader, "/feed", scope="project:P123", limit=200)
     assert page.status == 200, page
     items = json.loads(page.body)["items"]
@@ -318,10 +318,16 @@ def test_no_new_event_makes_a_card(world: WalkWorld, web: Web, reader: str) -> N
     for word in hidden_things(world).values():
         assert word not in text or reader in MAY_READ_SECRET, (reader, word)
     # the open records may still be named by the generic card of their creation (``Record.Created``
-    # is not a route or assign event); no other card names them
+    # is not a route or assign event); no other card names them, and that card counts its records
     for item in items:
         if {world.open_traveler, world.open_assignment} & set(item["record_ids"]):
-            assert re.fullmatch(r"\w+ created (a record|\d+ records)", item["summary"]), item
+            made = re.fullmatch(r"\w+ created (a record|\d+ records)", item["summary"])
+            assert made, item
+            count = 1 if made.group(1) == "a record" else int(made.group(1).split()[0])
+            assert count == len(item["record_ids"]), item
+    if reader not in MAY_READ_SECRET:  # the restricted line adds no card for a reader below it
+        plain = web.get("user", "/feed", scope="project:P123", limit=200)
+        assert len(json.loads(plain.body)["items"]) == len(items), reader
 
 
 # --- the commands: a hidden traveler or assignment answers as an id that never existed -----------
@@ -562,17 +568,12 @@ def test_the_two_new_subject_rows_are_the_ones_the_spec_names() -> None:
     assert rows[ASSIGN_TYPE] == (ASSIGN_TYPE, "cur_assign_assignment", "id", "traveler_id")
 
 
-def test_an_evidence_file_of_a_hidden_record_stays_out_of_the_history_of_a_traveler_others_read(
-    world: WalkWorld, web: Web
-) -> None:
-    """``Step.Recorded`` carries the ids of the files and lots a recorder attached as evidence. A
-    controller attaches a file of a restricted record; the traveler is open: the id of that file
-    is in the fact, and a plain user reads that traveler's history."""
-    secret = world.hidden_record()
+def evidence_file(web: Web, record: str) -> str:
+    """A file attached to ``record`` by the controller (who may read it); its id."""
     body = b"%PDF-1.7 evidence"
     declared = {
         "scope": "project:P123",
-        "record_id": secret,
+        "record_id": record,
         "slot": "attachment",
         "filename": "e.pdf",
         "content_type": "application/pdf",
@@ -589,18 +590,87 @@ def test_an_evidence_file_of_a_hidden_record_stays_out_of_the_history_of_a_trave
         headers=headers,
     )
     assert sent.status_code == 200, sent.text
-    file_id = sent.json()["file_id"]
+    return str(sent.json()["file_id"])
+
+
+def restricted_submission(world: WalkWorld) -> str:
+    """A submitted form whose answers are restricted (the template's ``answer_class``), made by
+    the admin: its author reads it whatever its class, so not the plain reader ``rob``."""
+    from tl_testkit.forms.forms_world import World as Forms
+
+    forms = Forms(world.db)
+    template = forms.template(answer_class="restricted")
+    return str(forms.submit("ada", template).stream_id)
+
+
+def history_and_events_hold(web: Web, world: WalkWorld, evidence_id: str) -> list[str]:
+    """The readers (user, agent) whose history or events of the open traveler name the id."""
+    named = []
+    for reader in ("user", "agent"):
+        history = web.get(reader, f"/records/{world.open_traveler}/history")
+        events = json.dumps(scan_events(web, reader, scope="project:P123"))
+        assert history.status == 200
+        if evidence_id in history.body or evidence_id in events:
+            named.append(reader)
+    return named
+
+
+def test_an_evidence_file_of_a_hidden_record_stays_out_of_the_history_of_a_traveler_others_read(
+    world: WalkWorld, web: Web
+) -> None:
+    """``Step.Recorded`` carries the ids of the files and lots a recorder attached as evidence. A
+    controller attaches a file of a restricted record; the traveler is open: the id of that file
+    is in the fact, and a plain user reads that traveler's history."""
+    file_id = evidence_file(web, world.hidden_record())
     # the recorder is a controller who can see the file; the fact would carry its id to every
     # reader, so the handler checks the id as the lowest viewer and refuses it as a missing one
     fields = {"traveler_id": world.open_traveler, "step_key": "embeds"}
     hidden = refusal(world, "dora", "RecordStep", evidence={"file_ids": [file_id]}, **fields)
     missing = refusal(world, "dora", "RecordStep", evidence={"file_ids": ["never-made"]}, **fields)
     assert hidden == missing
-    for reader in ("user", "agent"):
-        history = web.get(reader, f"/records/{world.open_traveler}/history")
-        events = json.dumps(scan_events(web, reader, scope="project:P123"))
-        assert history.status == 200
-        assert file_id not in history.body and file_id not in events, reader
+    assert history_and_events_hold(web, world, file_id) == []
+
+
+def test_a_restricted_submission_stays_out_of_the_history_of_a_traveler_others_read(
+    world: WalkWorld, web: Web
+) -> None:
+    """The submission id goes into ``Step.Recorded`` too: a submission a plain reader cannot read
+    (its answers are restricted) answers as an id that was never made, and is in no history."""
+    submission = restricted_submission(world)
+    with cf.use_viewer(READERS["controller"]):
+        with open_uow(world.db, readonly=True) as uow:
+            assert not cf.is_hidden(uow.conn(), submission)  # the recorder reads it
+    with cf.use_viewer(READERS["user"]):
+        with open_uow(world.db, readonly=True) as uow:
+            assert cf.is_hidden(uow.conn(), submission)  # a plain reader does not
+    fields = {"traveler_id": world.open_traveler, "step_key": "embeds"}
+    hidden = refusal(world, "dora", "RecordStep", evidence={"submission_id": submission}, **fields)
+    missing = refusal(world, "dora", "RecordStep", evidence={"submission_id": MISSING_ID}, **fields)
+    assert hidden == missing
+    assert history_and_events_hold(web, world, submission) == []
+
+
+def test_evidence_of_a_restricted_traveler_is_checked_as_a_viewer_who_reads_it(
+    world: WalkWorld, web: Web
+) -> None:
+    """The readers of a restricted traveler are controllers: a controller recording on it may
+    attach what controllers read (a file of a restricted record, a restricted submission), and the
+    ids are in the fact only they read. An open traveler refuses the same ids (above)."""
+    file_id = evidence_file(web, world.hidden_record())
+    submission = restricted_submission(world)
+    fields = {"traveler_id": world.secret_traveler, "step_key": "embeds"}
+    world.call("dora", "RecordStep", evidence={"file_ids": [file_id]}, **fields)
+    evidence = {"submission_id": submission, "file_ids": [file_id]}
+    world.grant("ada", "route", "superuser")  # an admin reads restricted too
+    world.call("ada", "RecordStep", evidence=evidence, **fields)  # a corroborating fact
+    # an id nobody can read is still refused, and the answer is the one of a never-made id
+    ghost = refusal(world, "dora", "RecordStep", evidence={"file_ids": ["never-made"]}, **fields)
+    assert (
+        ghost.body
+        == refusal(world, "dora", "RecordStep", evidence={"lot_ids": [MISSING_ID]}, **fields).body
+    )
+    facts = world.fact_ids(world.secret_traveler, "embeds")
+    assert len(facts) == 2
 
 
 # --- the duplicate check of CreateTraveler (D20) -------------------------------------------------

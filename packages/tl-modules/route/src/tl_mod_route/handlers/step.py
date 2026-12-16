@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
 from tl_core.confidentiality import use_viewer
@@ -23,6 +23,7 @@ from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError, UnknownFileError
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
+from tl_schema.packages import StepEvidence
 
 from tl_mod_route.commands import HoldStep, LiftHold, RecordStep
 from tl_mod_route.errors import (
@@ -126,9 +127,27 @@ def _field_time(cmd: RecordStep) -> str:
     return iso_utc(moment)
 
 
-def _checked_evidence(uow: UnitOfWork, cmd: RecordStep, step: StepDef) -> dict[str, object] | None:
+def evidence_audience(conn: Connection, traveler_id: str) -> confidentiality.Viewer | None:
+    """The lowest viewer who can read the traveler: the one every reader of its history is at least
+    as strong as. ``LOWEST`` for an open traveler, ``RESTRICTED_ONLY`` (level 1, never named) for a
+    restricted one. ``None`` when only named accounts read it (privileged): their clearances differ
+    and no one of them stands for all, so no evidence id is accepted for it (fail closed)."""
+    for viewer in (confidentiality.LOWEST, confidentiality.RESTRICTED_ONLY):
+        if not confidentiality.is_hidden(conn, traveler_id, viewer):
+            return viewer
+    return None
+
+
+def _checked_evidence(
+    uow: UnitOfWork, cmd: RecordStep, step: StepDef, traveler_id: str
+) -> dict[str, object] | None:
     """What the fact is recorded with, after the checks: ids exist and are readable, the step's
-    form (template and version) and photo count are met."""
+    form (template and version) and photo count are met.
+
+    The ids go into the ``Step.Recorded`` payload, which every reader of the traveler sees: so the
+    submission, the files and the lots are checked as the lowest viewer who can read the traveler
+    (``evidence_audience``), not as the recorder. What that viewer cannot read answers as an id that
+    was never made."""
     given = cmd.evidence
     needed = step.evidence
     if needed is not None and (
@@ -137,37 +156,45 @@ def _checked_evidence(uow: UnitOfWork, cmd: RecordStep, step: StepDef) -> dict[s
         raise RouteRuleError(MSG_EVIDENCE)
     if given is None:
         return None
-    conn = uow.conn()
-    if given.submission_id is not None:
-        try:
-            load_record(uow, cmd.scope, given.submission_id, (SUBMISSION,))
-        except RecordNotFoundError:
-            raise RouteRuleError(MSG_EVIDENCE) from None
-        row = conn.execute(_SUBMISSION_SQL, {"id": given.submission_id}).mappings().first()
-        if row is None or (
-            needed is not None
-            and (row["form"] != needed.form or int(row["version"]) != needed.version)
-        ):
-            raise RouteRuleError(MSG_EVIDENCE)
-    # The ids go into the ``Step.Recorded`` payload, which every reader of the traveler sees: so
-    # they are checked as the lowest viewer, not the recorder (a file or lot a plain reader cannot
-    # see answers as one that does not exist).
-    with use_viewer(confidentiality.LOWEST):
-        for file_id in given.file_ids:
-            try:
-                get_file(uow, cmd.scope, file_id)
-            except UnknownFileError:
-                raise RouteRuleError(MSG_EVIDENCE) from None
-        for lot_id in given.lot_ids:
-            try:
-                load_record(uow, cmd.scope, lot_id, (STOCK_LOT,))
-            except RecordNotFoundError:
-                raise RouteRuleError(MSG_EVIDENCE) from None
+    named = given.submission_id is not None or bool(given.file_ids) or bool(given.lot_ids)
+    audience = evidence_audience(uow.conn(), traveler_id) if named else confidentiality.LOWEST
+    if audience is None:
+        raise RouteRuleError(MSG_EVIDENCE)
+    with use_viewer(audience):
+        _check_ids(uow, cmd, needed)
     return {
         "submission_id": given.submission_id,
         "file_ids": list(given.file_ids),
         "lot_ids": list(given.lot_ids),
     }
+
+
+def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) -> None:
+    """Each id of the evidence exists and is readable by the current viewer; the submission is of
+    the step's form and version. One text (``MSG_EVIDENCE``) for every failure."""
+    given = cmd.evidence
+    assert given is not None
+    if given.submission_id is not None:
+        try:
+            load_record(uow, cmd.scope, given.submission_id, (SUBMISSION,))
+        except RecordNotFoundError:
+            raise RouteRuleError(MSG_EVIDENCE) from None
+        row = uow.conn().execute(_SUBMISSION_SQL, {"id": given.submission_id}).mappings().first()
+        if row is None or (
+            needed is not None
+            and (row["form"] != needed.form or int(row["version"]) != needed.version)
+        ):
+            raise RouteRuleError(MSG_EVIDENCE)
+    for file_id in given.file_ids:
+        try:
+            get_file(uow, cmd.scope, file_id)
+        except UnknownFileError:
+            raise RouteRuleError(MSG_EVIDENCE) from None
+    for lot_id in given.lot_ids:
+        try:
+            load_record(uow, cmd.scope, lot_id, (STOCK_LOT,))
+        except RecordNotFoundError:
+            raise RouteRuleError(MSG_EVIDENCE) from None
 
 
 def _check_assignment(uow: UnitOfWork, cmd: RecordStep) -> None:
@@ -212,7 +239,7 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
     if step.quantity is None and cmd.quantity is not None:
         raise RouteRuleError(MSG_NO_QUANTITY)
     done_at = _field_time(cmd)
-    evidence = _checked_evidence(uow, cmd, step)
+    evidence = _checked_evidence(uow, cmd, step, traveler.id)
     if cmd.assignment_id is not None:
         _check_assignment(uow, cmd)
     facts = facts_of(uow.conn(), traveler.id)
