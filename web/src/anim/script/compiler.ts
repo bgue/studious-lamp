@@ -41,6 +41,8 @@ import { collections as allCollections, extension, extensions, findCollection, f
 import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
 import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
+import { cleanNumber, compareRatings, compilePattern, isPatternFault, matchPattern, readRating, unitOf } from './units';
+import type { Pattern } from './units';
 import { EXTRA_FUNCTIONS, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
 import type { VList, VRec, Val } from './values';
 import { compile as compileQuery } from '../../query/compile';
@@ -587,7 +589,38 @@ export class Compiler {
         return (this.count(n.target) > 0) !== n.none;
       case 'isTest':
         return this.isTest(n);
+      case 'qty': {
+        const def = unitOf(n.unit)!;
+        return cleanNumber(this.num(n.a) * def.factor);
+      }
+      case 'inUnit': {
+        const def = unitOf(n.unit)!;
+        return cleanNumber(this.num(n.a) / def.factor);
+      }
+      case 'matches':
+        return this.matchesTest(n);
+      case 'minutes': {
+        const r = readRating(this.evaluate(n.of));
+        return r ? cleanNumber(r.minutes) : '';
+      }
     }
+  }
+
+  /** The patterns read so far, by text: a pattern in a loop is read once. */
+  private readonly patterns = new Map<string, Pattern>();
+
+  /** `a matches "D-###"`: the whole text against a simple pattern. A pattern that is not a literal is read here, and a bad one is a run-time error. */
+  protected matchesTest(n: Extract<Num, { k: 'matches' }>): boolean {
+    const text = fmtVal(this.evaluate(n.a));
+    const src = fmtVal(this.evaluate(n.pattern));
+    let p = this.patterns.get(src);
+    if (!p) {
+      const r = compilePattern(src);
+      if (isPatternFault(r)) throw makeError('pattern.bad', { pattern: src, why: r.why }, n.pattern);
+      p = r;
+      if (this.patterns.size < 200) this.patterns.set(src, p);
+    }
+    return matchPattern(p, text, n.exact);
   }
 
   /** `a is empty`, `a is a number`, `a is one of x, y`. */
@@ -827,6 +860,9 @@ export class Compiler {
       if (typeof a !== typeof b) throw this.err(`A yes/no value cannot be compared with ${typeName(typeof a === 'boolean' ? b : a)}.`, n);
       if (!eq) throw this.err('A yes/no value can only be compared with = and <>.', n);
       r = a === b ? 0 : 1;
+    } else if ((typeof a === 'string' || typeof a === 'number') && (typeof b === 'string' || typeof b === 'number') && compareRatings(a, b, op) !== undefined) {
+      // two fire ratings ("EI 60", "1 h", 90): by minutes, and for an order the left one must have the letters of the right (units.ts)
+      return compareRatings(a, b, op)!;
     } else if (typeof a === 'number' && typeof b === 'number') {
       r = Math.abs(a - b) < 1e-9 ? 0 : a < b ? -1 : 1;
     } else if (typeof a === 'string' && typeof b === 'string') {

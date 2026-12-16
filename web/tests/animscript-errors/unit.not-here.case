@@ -1,0 +1,6 @@
+--- script
+wait 2kg
+--- host
+none
+--- expect
+error | unit.not-here | 1:6-9 | A number with a unit such as `2kg` cannot stand here. | Units work in conditions and values: if property "Pset_Door.Width" of it >= 900 mm then. Elsewhere write a plain number. | 

@@ -149,6 +149,25 @@ try {
   check('try/catch: a run-time error is caught with its code and line', /caught value\.math line 3/.test(r4.stdout), r4.stdout.split('\n').find((l) => l.includes('caught')) ?? r4.stderr.slice(0, 200));
   check('try/catch: a refused operator is caught despite stop on error', /refused op\.refused/.test(r4.stdout) && r4.code === 0, `code ${r4.code} ${r4.stderr.slice(0, 200)}`);
   check('is empty / is one of / is a number run against the real model', /split true walls true/.test(r4.stdout) && /tests ok/.test(r4.stdout), r4.stderr.slice(0, 200));
+  // ---- `matches`, units and fire ratings against real elements
+  const out5 = join(tmp, 'out5');
+  const r5 = await runCli([model, '--out', out5], [
+    'put 0 into total',
+    'put 0 into named',
+    'put 0 into tall',
+    'repeat for each element in everything',
+    '  add 1 to total',
+    '  if the class of it matches "Ifc@*" then add 1 to named',
+    '  if the minutes of "EI 60" >= 60 and 900 mm < 1 m then add 1 to tall',
+    'end repeat',
+    'put named = total and total > 0 into allNamed',
+    'put tall = total into allTall',
+    'log "matched " & allNamed & " units " & allTall',
+    'if "REI 90" >= "EI 60" and not "E 60" >= "EI 60" then log "ratings ok"',
+    '',
+  ].join('\n'));
+  check('matches runs on the class of every real element', /matched true units true/.test(r5.stdout), r5.stdout.split('\n').find((l) => l.includes('matched')) ?? r5.stderr.slice(0, 200));
+  check('a unit comparison and fire ratings run in a real task', /ratings ok/.test(r5.stdout), r5.stderr.slice(0, 200));
 
   // ---- an emulated terminal
   const { runLive } = await import(pathToFileURL(join(root, 'tools', 'xray', 'live.mjs')).href);

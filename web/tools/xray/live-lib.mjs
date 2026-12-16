@@ -12,7 +12,7 @@ export const KEYWORDS = [
   'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'try', 'catch', 'throw', 'end',
   'camera', 'zone', 'route', 'chapter', 'subtitle', 'picture', 'storeys', 'storey', 'elements', 'where', 'class', 'name', 'around', 'box', 'top', 'fit', 'model',
   'azimuth', 'elevation', 'fov', 'distance', 'margin', 'over', 'seconds', 'for', 'each', 'in', 'with', 'from', 'to', 'by', 'then', 'into', 'the', 'of', 'it',
-  'ghost', 'solid', 'radiograph', 'glow', 'cutaway', 'seethrough', 'default', 'times', 'while', 'until', 'down', 'everything', 'selection',
+  'ghost', 'solid', 'radiograph', 'glow', 'cutaway', 'seethrough', 'default', 'times', 'while', 'until', 'down', 'everything', 'selection', 'matches', 'exactly', 'minutes',
 ];
 
 export const DOT_COMMANDS = [

@@ -7,6 +7,8 @@ export interface Span {
   end: number;
 }
 
+import type { UnitName } from './units';
+
 export type Ease = 'linear' | 'in' | 'out' | 'inOut';
 
 /** An expression. Statements that want a number (`over`, `for`, `wait`, ...) read the arithmetic part: numbers, names of
@@ -58,6 +60,14 @@ export type Num = Span &
     | { k: 'countRows'; collection: string }
     /** `a is empty`, `a is a number`, `a is one of x, y` (and the `is not` forms): `empty` is true for "" and an empty list; `options` only for `oneOf`. */
     | { k: 'isTest'; test: 'empty' | 'number' | 'oneOf'; not: boolean; a: Num; options?: Num[] }
+    /** `2.1 m`, `900 mm`, `12 m2`, `30 kg`: a number with a unit; it is the SI number (m, m2, m3, kg). `a` is the number as written. */
+    | { k: 'qty'; a: Num; unit: UnitName }
+    /** `x in mm`: the SI number `a` as a number of that unit. */
+    | { k: 'inUnit'; a: Num; unit: UnitName }
+    /** `a matches "D-###"`, `a matches exactly "D-###"`: a whole-text test against a simple pattern (`exact`: case counts). */
+    | { k: 'matches'; a: Num; pattern: Num; exact: boolean }
+    /** `the minutes of x`: the minutes of a fire rating ("EI 60", "1 h"), or empty when x does not read as one. */
+    | { k: 'minutes'; of: Num }
     /** `there are <elements>` / `there are no <elements>`. */
     | { k: 'there'; target: Elements; none: boolean }
   );
