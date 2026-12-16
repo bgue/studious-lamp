@@ -32,6 +32,7 @@ from tl_core.services import idempotency as idem
 from tl_core.threads import errors as thr
 from tl_core.webhooks import subscriptions as wh
 from tl_core.workflow.engine import GuardResult
+from tl_mod_assign import errors as assign
 from tl_mod_awp import errors as awp
 from tl_mod_correspondence import errors as corr
 from tl_mod_cost import errors as cost
@@ -47,6 +48,7 @@ from tl_mod_permits import errors as permits
 from tl_mod_qr import errors as qr
 from tl_mod_quality import errors as qual
 from tl_mod_requisitions import errors as req
+from tl_mod_route import errors as route
 from tl_mod_scaffold import errors as scf
 from tl_mod_schedule import errors as sched
 from tl_mod_schemareg import errors as sreg
@@ -418,6 +420,13 @@ def _rows() -> tuple[ErrorSpec, ...]:
         s(qual.PunchRuleError, "punch_rule", 422),
         s(qual.PunchStateError, "punch_state", 409),
         s(qual.StaleVersionError, "punch_stale_version", 409),
+        # --- route and assign modules (P2-RT1 S3): travelers and assignments ----------------------
+        s(route.RouteError, "route_error", 422),
+        s(route.RouteRuleError, "route_rule", 422),
+        s(route.RouteStateError, "route_state", 409),
+        s(assign.AssignError, "assign_error", 422),
+        s(assign.AssignRuleError, "assign_rule", 422),
+        s(assign.AssignStateError, "assign_state", 409),
         # --- scaffold module (P2-I4B): scaffold records -----------------------------------------
         s(scf.ScaffoldError, "scaffold_error", 422),
         s(scf.ScaffoldScopeError, "scaffold_scope", 422),

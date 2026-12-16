@@ -2,22 +2,66 @@
 
 The entry point ``throughline.modules`` / ``route`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Traveler`` is ``draft_only``, with no offline
-drafts yet. No command exists in this piece: ``ROUTE_COMMANDS`` is empty and S3 fills it.
+drafts yet: every act is online. The ``commands`` hook names ``ROUTE_COMMANDS``: six commands, none
+proposable (ADR-0040 decision 17). ``Confirm``, ``Refuse`` and ``LiftHold`` are signing acts
+(``delegation: excluded:reserved``; no delegation policy may name them); the other three carry the
+same mark because no agent path exists in RT-1.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from tl_core.modules import ModuleSpec
 from tl_core.projection.types import Projector
+from tl_core.services.commands import Command
 
 from tl_mod_route import MODULE
-from tl_mod_route.names import RECORD_TYPES
+from tl_mod_route.commands import (
+    ConfirmStep,
+    CreateTraveler,
+    HoldStep,
+    LiftHold,
+    RecordStep,
+    RefuseStep,
+)
+from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_step
+from tl_mod_route.handlers.create import handle_create_traveler
+from tl_mod_route.handlers.step import handle_hold_step, handle_lift_hold, handle_record_step
+from tl_mod_route.names import (
+    CREATE,
+    RECORD_TYPES,
+    STEP_CONFIRM,
+    STEP_HOLD,
+    STEP_RECORD,
+)
 from tl_mod_route.projectors import TravelerProjector
 
-#: The module's commands (S3 fills it); each row is a command, its handler and its fine word.
-ROUTE_COMMANDS: tuple[Any, ...] = ()
+#: Marks (delegation, ADR-0029 decision 7). The reason is the closest word of the closed list:
+#: confirming, refusing and lifting a hold sign off the work of another person (``reserved``).
+EXCLUDED_RESERVED = "excluded:reserved"
+
+
+@dataclass(frozen=True)
+class RouteCommand:
+    """A command row: the model, its handler, its fine access word and its marks."""
+
+    model: type[Command]
+    handler: Any  # Callable[[UnitOfWork, Any], CommandResult]
+    access: str
+    meta: dict[str, str] = field(default_factory=dict[str, str])
+
+
+#: The module's commands; each row is a command, its handler and its fine word. None is proposable.
+ROUTE_COMMANDS: tuple[RouteCommand, ...] = (
+    RouteCommand(CreateTraveler, handle_create_traveler, CREATE, {"delegation": EXCLUDED_RESERVED}),
+    RouteCommand(RecordStep, handle_record_step, STEP_RECORD, {"delegation": EXCLUDED_RESERVED}),
+    RouteCommand(ConfirmStep, handle_confirm_step, STEP_CONFIRM, {"delegation": EXCLUDED_RESERVED}),
+    RouteCommand(RefuseStep, handle_refuse_step, STEP_CONFIRM, {"delegation": EXCLUDED_RESERVED}),
+    RouteCommand(LiftHold, handle_lift_hold, STEP_CONFIRM, {"delegation": EXCLUDED_RESERVED}),
+    RouteCommand(HoldStep, handle_hold_step, STEP_HOLD, {"delegation": EXCLUDED_RESERVED}),
+)
 
 
 def projectors() -> list[Projector]:
@@ -30,8 +74,10 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
-        # no commands yet, so no generic command is allowed on a traveler and none is proposable
+        # a traveler allows no generic command (its fields and state change only through the
+        # module's commands) and nothing is proposable
         proposable=(),
         command_words={c.model.__name__: c.access for c in ROUTE_COMMANDS},
+        commands="tl_mod_route.module:ROUTE_COMMANDS",
         offline_drafts={},
     )

@@ -56,3 +56,6 @@ ACCEPT: Final = "assign.accept"
 CONFIRM: Final = "assign.confirm"
 
 FEED_NONE: Final = "none"
+
+#: The module of the second word of a confirmation (``route.step.confirm``) and the record table.
+ROUTE_MODULE: Final = "route"

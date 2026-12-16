@@ -429,6 +429,11 @@ AGENT_MAY_NOT = {
     "control.command.RevokeScanCode",
     # schedule: certifying a snapshot is a person's signature, never delegated (schedule.certify)
     "control.command.CertifyScheduleSnapshot",
+    # route and assign (P2-RT1 S3): confirming, refusing and lifting a hold sign off the work
+    "control.command.ConfirmStep",
+    "control.command.RefuseStep",
+    "control.command.LiftHold",
+    "control.command.ConfirmAssignment",
     # requisitions (P2-I4A): approval, rejection and work order scheduling and close
     "control.command.ApproveRequisition",
     "control.command.RejectRequisition",

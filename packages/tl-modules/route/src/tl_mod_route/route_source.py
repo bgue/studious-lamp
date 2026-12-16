@@ -1,0 +1,80 @@
+"""Where a route comes from: a published schema package, read through the schema provider.
+
+The way the awp engine reads an edition (``tl_mod_awp.progress.engine``): ``registry().get(name,
+version)`` of the process-wide provider, then the route of that package by id and version. A
+traveler pins the route's hash; a package that no longer gives the same hash is refused with one
+fixed text.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from tl_core.routes import RouteDef, StepDef, route_hash
+from tl_core.schema_provider import get_provider
+from tl_schema.registry import PackageError
+
+from tl_mod_route.errors import MSG_ROUTE_CHANGED, MSG_ROUTE_UNKNOWN, RouteRuleError
+from tl_mod_route.readiness import StepSpec, TravelerRow
+
+_KEY = re.compile(r"^([a-z][a-z0-9_.-]{0,62})@([0-9]+\.[0-9]+\.[0-9]+)$")
+
+
+def split_package(key: str) -> tuple[str, str]:
+    """``(name, version)`` of ``name@version``; ``RouteRuleError`` when it is not that shape."""
+    found = _KEY.fullmatch(key)
+    if found is None:
+        raise RouteRuleError(MSG_ROUTE_UNKNOWN)
+    return found.group(1), found.group(2)
+
+
+def resolve_route(package: str, route_id: str, version: int) -> RouteDef:
+    """The route ``route_id`` version ``version`` of ``package`` (``name@version``).
+
+    ``RouteRuleError`` (``MSG_ROUTE_UNKNOWN``) when the package is not registered or does not carry
+    that route."""
+    name, number = split_package(package)
+    registry = getattr(get_provider(), "registry", None)
+    if registry is None:
+        raise RouteRuleError(MSG_ROUTE_UNKNOWN)
+    try:
+        doc = registry().get(name, number)
+    except PackageError:
+        raise RouteRuleError(MSG_ROUTE_UNKNOWN) from None
+    for route in doc.routes:
+        if route.id == route_id and route.version == version:
+            return route
+    raise RouteRuleError(MSG_ROUTE_UNKNOWN)
+
+
+def route_of(traveler: TravelerRow) -> RouteDef:
+    """The route a traveler was made with; ``MSG_ROUTE_CHANGED`` when its hash moved."""
+    route = resolve_route(traveler.route_package, traveler.route_id, traveler.route_version)
+    if route_hash(route) != traveler.route_hash:
+        raise RouteRuleError(MSG_ROUTE_CHANGED)
+    return route
+
+
+def step_def(route: RouteDef, key: str) -> StepDef | None:
+    return next((s for s in route.steps if s.key == key), None)
+
+
+def specs_for(route: RouteDef, included: Sequence[str] | set[str]) -> list[StepSpec]:
+    """The readiness specs of ``route`` for a traveler whose included step keys are ``included``."""
+    return [
+        StepSpec(
+            key=s.key,
+            included=s.key in included,
+            after=tuple(s.after),
+            gate=s.gate,
+            inspection=s.inspection is not None,
+        )
+        for s in route.steps
+    ]
+
+
+def specs_of(traveler: TravelerRow) -> list[StepSpec]:
+    """The readiness specs of a stored traveler (its pinned route, its included steps)."""
+    included = {str(s["key"]) for s in traveler.steps if s.get("included")}
+    return specs_for(route_of(traveler), included)
