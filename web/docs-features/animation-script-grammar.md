@@ -657,14 +657,14 @@ Full          ::= Cond
 Cond          ::= CAnd ( "or" CAnd )*                              /* lowest precedence */
 CAnd          ::= CNot ( "and" CNot )*
 CNot          ::= "not" CNot | Cmp
-Cmp           ::= Conv ( CmpOp Conv | TextOp Cat | HasField | IsOp | MatchOp )?   /* at most one comparison: join two with and */
-Conv          ::= Cat ( "in" UnitWord )*                          /* "x in mm": the SI number x as a number of that unit; only when a unit word follows the "in" */
-IsOp          ::= "is" "not"? ( "empty" | "a" "number" | "one" "of" Cat ( "," Cat )* | Conv )   /* "is" Cat is "="; "is not" Cat is "<>" */
+Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField | IsOp | MatchOp )?   /* at most one comparison: join two with and */
+Conv          ::= Expr ( "in" UnitWord )*                         /* "x in mm": the SI number x as a number of that unit; only when a unit word follows the "in"; tighter than "&" */
+IsOp          ::= "is" "not"? ( "empty" | "a" "number" | "one" "of" Cat ( "," Cat )* | Cat )   /* "is" Cat is "="; "is not" Cat is "<>" */
 MatchOp       ::= "matches" "exactly"? Cat                         /* the whole text against a pattern (below); not inside a where, which has the query language's like */
 HasField      ::= "has" "field" ListKey                           /* a yes/no: does the record have that key */
 TextOp        ::= "contains" | "begins" "with" | "ends" "with" | "is" "in" | "is" "not" "in"   /* without regard to case; "a is in b": b contains a */
 CmpOp         ::= "=" | "==" | "<>" | "!=" | "<" | ">" | "<=" | ">=" | "≠" | "≤" | "≥"
-Cat           ::= Expr ( ( "&" | "&&" ) Expr )*                    /* text: each side as text, joined; && puts one space between */
+Cat           ::= Conv ( ( "&" | "&&" ) Conv )*                    /* text: each side as text, joined; && puts one space between */
 (* In a full expression (and only there) the primary also reads FPrimary; where a number is wanted a string, a yes/no word,
    there are and a parenthesised condition are errors. *)
 FPrimary      ::= String | BoolWord | There | "(" Cond ")"

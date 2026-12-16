@@ -785,7 +785,7 @@ const parseNot = traced('CNot', parseNotImpl);
 
 /** `x in mm`: a number as that unit. Only when a unit word follows, so `is in`, `for each x in` and `the number of items in` read as before. */
 function parseConvImpl(c: Cursor): Num {
-  let left = parseCat(c);
+  let left = parseExpr(c);
   while (c.word() === 'in' && c.peek(1)?.type === 'word' && unitOf(c.peek(1)!.text)) {
     c.i++;
     const u = c.next();
@@ -799,7 +799,7 @@ function parseConvImpl(c: Cursor): Num {
 const parseConv = traced('Conv', parseConvImpl);
 
 function parseCmpImpl(c: Cursor): Num {
-  const left = parseConv(c);
+  const left = parseCat(c);
   const w = c.word();
   const w1 = c.word(1);
   if (w === 'matches') {
@@ -838,7 +838,7 @@ function parseCmpImpl(c: Cursor): Num {
   const op = t && (t.type === 'punct' || t.type === 'word') ? CMP_OPS.get(t.text) : undefined;
   if (!t || !op) return left;
   c.i++;
-  const right = parseConv(c);
+  const right = parseCat(c);
   const n = c.peek();
   if (n && (n.type === 'punct' || n.type === 'word') && CMP_OPS.has(n.text)) throw c.fail('Two comparisons in a row.', 'Join them with `and`: x > 1 and x < 5.');
   checkKinds(left, right, 'compared with');
@@ -870,7 +870,7 @@ function parseIsTail(c: Cursor, left: Num): Num | null {
   }
   if (c.atEnd || !c.peek(k)) throw c.fail(`Expected a value, \`empty\`, \`a number\` or \`one of\` after \`${not ? 'is not' : 'is'}\`, found ${describe(c.peek(k))}.`, 'For example: if v is empty then, if v is not "A" then, if v is one of "A", "B" then.', isTok);
   c.i += k;
-  const right = parseConv(c);
+  const right = parseCat(c);
   const n = c.peek();
   if (n && (n.type === 'punct' || n.type === 'word') && CMP_OPS.has(n.text)) throw c.fail('Two comparisons in a row.', 'Join them with `and`: x > 1 and x < 5.');
   checkKinds(left, right, 'compared with');
@@ -878,12 +878,13 @@ function parseIsTail(c: Cursor, left: Num): Num | null {
 }
 
 function parseCatImpl(c: Cursor): Num {
-  let left = parseExpr(c);
+  // `in <unit>` binds tighter than `&`: "Width " & w in mm converts w, not the joined text
+  let left = parseConv(c);
   for (;;) {
     let space = false;
     if (c.eatPunct('&&')) space = true;
     else if (!c.eatPunct('&')) return left;
-    const right = parseExpr(c);
+    const right = parseConv(c);
     left = { k: 'cat', a: left, b: right, ...(space ? { space: true } : {}), ...span(left, right) };
   }
 }

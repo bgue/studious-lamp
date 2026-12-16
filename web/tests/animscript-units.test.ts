@@ -372,3 +372,15 @@ describe('fire ratings', () => {
     expect(await both('the minutes of "n/a" is empty')).toBe(true);
   });
 });
+
+describe('`in <unit>` binds tighter than `&`', () => {
+  it('"Width " & w in mm converts w, not the joined text; sums convert whole', async () => {
+    const { runTask } = await import('../src/anim/script/task');
+    let c = 0;
+    const io = { async runOp() { return { ok: true, value: {} }; }, say() {}, sleep: async (ms: number) => { c += ms; }, now: () => c, signal: new AbortController().signal, async playLive() {} };
+    const r = await runTask('script task\nput 0.9 into w\nput "Width " & w in mm & " mm" into s\nput 2.1 m + 50 cm in mm into t', {}, io as never);
+    expect(r.ok, r.message).toBe(true);
+    expect(r.vars?.get('s')).toBe('Width 900 mm');
+    expect(r.vars?.get('t')).toBe(2600);
+  });
+});
