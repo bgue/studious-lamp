@@ -524,8 +524,12 @@ _PREFIX = {"EXA": 1e18, "PETA": 1e15, "TERA": 1e12, "GIGA": 1e9, "MEGA": 1e6, "K
 _UNIT_KIND = {"LENGTHUNIT": "length", "AREAUNIT": "area", "VOLUMEUNIT": "volume", "MASSUNIT": "mass"}
 
 
-def _si_factor(u) -> float:
-    pre = _PREFIX.get(str(attr(u, "Prefix") or ""), 1.0)
+_UNIT_DIM = {"length": 1, "area": 2, "volume": 3, "mass": 1}
+
+
+def _si_factor(u, dim: int = 1) -> float:
+    # a prefix applies to the base unit: MILLI SQUARE_METRE is a square millimetre, 1e-6 m2 (not 1e-3)
+    pre = _PREFIX.get(str(attr(u, "Prefix") or ""), 1.0) ** dim
     return pre * (0.001 if str(attr(u, "Name") or "") == "GRAM" else 1.0)
 
 
@@ -539,11 +543,11 @@ def unit_scales(ifc) -> dict:
             if kind is None:
                 continue
             if safe_is_a(u, "IfcSIUnit"):
-                out[kind] = _si_factor(u)
+                out[kind] = _si_factor(u, _UNIT_DIM[kind])
             elif safe_is_a(u, "IfcConversionBasedUnit"):
                 mwu = u.ConversionFactor
                 base = mwu.UnitComponent
-                out[kind] = float(mwu.ValueComponent.wrappedValue) * (_si_factor(base) if base is not None else 1.0)
+                out[kind] = float(mwu.ValueComponent.wrappedValue) * (_si_factor(base, _UNIT_DIM[kind]) if base is not None else 1.0)
     except Exception:
         pass
     return out

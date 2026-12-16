@@ -233,14 +233,17 @@ function unitScales(api: IfcAPI, model: number): UnitScales {
       const line = api.GetLine(model, u);
       const kind = { LENGTHUNIT: 'length', AREAUNIT: 'area', VOLUMEUNIT: 'volume', MASSUNIT: 'mass' }[str(line?.UnitType)] as keyof UnitScales | undefined;
       if (!kind) continue;
+      // a prefix applies to the base unit: MILLI SQUARE_METRE is a square millimetre, 1e-6 m2 (not 1e-3)
+      const dim = kind === 'area' ? 2 : kind === 'volume' ? 3 : 1;
+      const si = (l: Line): number => (PREFIX[str(l.Prefix)] ?? 1) ** dim * (str(l.Name) === 'GRAM' ? 0.001 : 1);
       const typeName = api.GetNameFromTypeCode(line.type);
       if (typeName === 'IfcSIUnit') {
-        out[kind] = (PREFIX[str(line.Prefix)] ?? 1) * (str(line.Name) === 'GRAM' ? 0.001 : 1);
+        out[kind] = si(line);
       } else if (typeName === 'IfcConversionBasedUnit') {
         const mwu = api.GetLine(model, refId(line.ConversionFactor) ?? -1);
         const f = num(mwu?.ValueComponent) ?? 1;
         const base = api.GetLine(model, refId(mwu?.UnitComponent) ?? -1);
-        out[kind] = f * (base ? (PREFIX[str(base.Prefix)] ?? 1) * (str(base.Name) === 'GRAM' ? 0.001 : 1) : 1);
+        out[kind] = f * (base ? si(base) : 1);
       }
     }
   } catch { /* SI defaults */ }
