@@ -71,8 +71,9 @@ export function summaryLine(s: CheckSummary): string {
   return `${s.rule}: ${parts.join(', ')}`;
 }
 
-/** The exit code of a run on the command line: 0 all passed or only warnings, 4 when some element failed. A rule with errors only (no fail) is not a failure of the model. */
-export const exitCodeOf = (run: CheckRun): number => (run.checks.some((c) => c.fail > 0) ? 4 : 0);
+/** The exit code of a run on the command line: 0 all passed or only warnings, 4 when some element failed or a rule of error severity could
+ *  not be worked out for an element (an "error" row): a rule that cannot be evaluated is not a pass. */
+export const exitCodeOf = (run: CheckRun): number => (run.checks.some((c) => c.fail > 0 || (c.severity === 'error' && c.error > 0)) ? 4 : 0);
 
 // ------------------------------------------------------------------ reports
 

@@ -640,6 +640,8 @@ export class Compiler {
 
   /** How many unknown values (a property the viewer cannot know) have been read: a check compares it before and after a condition. */
   protected unknownReads = 0;
+  /** Set while a check's `where` or `expect` line is evaluated; `empty` notes that a missing value met a number there. */
+  protected checkCond: { empty: boolean } | null = null;
   /** The checks the script declares (lower case name), found when it starts. */
   protected readonly checkDecls = new Map<string, { name: string; line: number }>();
   /** The checks that have run so far in a task, by lower case name, in the order they ran. */
@@ -673,12 +675,31 @@ export class Compiler {
     return out;
   }
 
+  /** `class IfcWall` is that class alone, so a rule on it skips the model's IfcWallStandardCase walls without a word. A check names each such
+   *  class of the model that its list leaves out (a warning; films keep the exact class, as they always had). */
+  protected warnMissedSubclasses(target: Elements): void {
+    if (target.k !== 'query' || !this.opts.resolve) return;
+    const m = /^\s*class\s*(?:=\s*'((?:[^']|'')*)'|IN\s*\(((?:\s*'(?:[^']|'')*'\s*,?)+)\))\s*$/i.exec(this.queryText(target));
+    if (!m) return;
+    const names = m[1] !== undefined ? [m[1]] : [...m[2]!.matchAll(/'((?:[^']|'')*)'/g)].map((x) => x[1]!);
+    const listed = new Set(names.map((n) => n.replace(/''/g, "'").toLowerCase()));
+    for (const name of names.map((n) => n.replace(/''/g, "'"))) {
+      for (const suffix of ['StandardCase', 'ElementedCase']) {
+        const sub = name + suffix;
+        if (/(StandardCase|ElementedCase)$/i.test(name) || listed.has(sub.toLowerCase())) continue;
+        const n = this.opts.resolve({ query: `class = '${sub.replace(/'/g, "''")}'` })?.length ?? 0;
+        if (n > 0) this.warn(`The model also has ${n} ${sub}, which \`class ${name}\` leaves out.`, target, `Name both to check them too: class ${[...names, sub].join(', ')}.`);
+      }
+    }
+  }
+
   /** The editor's check of a `check` block: the elements, then the lines once, for the first element. Errors that depend on one element's values are left to the run. */
   protected checkBlockCheck(s: Extract<Stmt, { kind: 'check' }>, t: number): number {
     const key = s.word.toLowerCase();
     if (RESERVED.has(key)) throw this.err(`\`${s.word}\` is a word of the language and cannot be a name.`, s.wordSpan, 'Choose another name, like door or wall.');
     const ids = this.idsOf(s.target, 'listed');
     if (ids.length === 0) this.warn('No element matches, so the check has nothing to test.', s.target);
+    this.warnMissedSubclasses(s.target);
     if (!s.body.some(hasExpect)) this.codeWarn('check.no-expect', s);
     const savedCtx = this.ctx;
     const savedName = this.own(key);
@@ -993,6 +1014,11 @@ export class Compiler {
       const asNum = (v: Val): number => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
       const x = asNum(a);
       const y = asNum(b);
+      // in a check's `where` or `expect`, a missing value against a number is simply not met: the element lacks what the rule asks for
+      if (this.checkCond && ((typeof a === 'string' && a.trim() === '' && typeof b === 'number') || (typeof b === 'string' && b.trim() === '' && typeof a === 'number'))) {
+        this.checkCond.empty = true;
+        return op === '<>';
+      }
       if (Number.isNaN(x) || Number.isNaN(y)) throw this.err(`${typeName(a)[0]!.toUpperCase()}${typeName(a).slice(1)} cannot be compared with ${typeName(b)}.`, n, 'Compare numbers with numbers and text with text.');
       r = Math.abs(x - y) < 1e-9 ? 0 : x < y ? -1 : 1;
     }
@@ -1627,6 +1653,14 @@ export class Compiler {
       if (found.soft) {
         this.causes.add(key);
         this.report(makeError('name.namespace-typo', { name: full }, this.site, { suggestions: found.err.extras.suggestions ?? [] }), 'warning');
+      } else if (this.mode !== 'film') {
+        // a task (a check above all) runs on models that may lack a property set: that is what it checks, so the
+        // missing set is a warning once and the property reads as empty; a film keeps the error, where it is a typo
+        this.causes.add(key);
+        const set = full.slice(0, full.indexOf('.'));
+        const e0 = found.err;
+        const msg = `The model has no property set or extension called \`${set}\`, so \`${full}\` reads as empty.`;
+        this.report(new ScriptError(msg, e0.line, e0.col, e0.end, 'A check that needs it fails for each element; if the name is a typo, correct it.', { code: e0.extras.code ?? 'name.namespace-unknown', ...(e0.extras.suggestions?.length ? { suggestions: e0.extras.suggestions } : {}) }), 'warning');
       } else throw found.err;
     }
   }

@@ -155,11 +155,51 @@ describe('check blocks: reading the results', () => {
   });
 });
 
+describe('classes a rule leaves out', () => {
+  const withSub = () => {
+    const o = checkSetup().opts;
+    const base = o.resolve!;
+    o.resolve = (ref) => ('query' in ref && /IfcWallStandardCase/.test(ref.query) && !/IN/.test(ref.query) ? ['S1', 'S2'] : base(ref));
+    return o;
+  };
+  const warnings = (text: string) => compileScript(`script task\n${text}`, withSub()).errors.filter((e) => e.severity === 'warning').map((e) => e.message);
+  it('warns when the model has IfcWallStandardCase and the rule names IfcWall alone', () => {
+    expect(warnings('check "W" for each wall in class IfcWall\n  expect 1 = 1\nend check\n')).toContain('The model also has 2 IfcWallStandardCase, which `class IfcWall` leaves out.');
+  });
+  it('is quiet when the rule names both, or the model has none', () => {
+    expect(warnings('check "W" for each wall in class IfcWall, IfcWallStandardCase\n  expect 1 = 1\nend check\n').join()).not.toMatch(/leaves out/);
+    expect(warnings(DOORS('  expect 1 = 1')).join()).not.toMatch(/leaves out/);
+  });
+});
+
+describe('a missing value in a check', () => {
+  it('fails an expect that compares it with a number, with (no value) in the reason', async () => {
+    const out = await runChecks(DOORS('  expect property "Qto_Missing.Width" of it >= 0.85 m else "Too narrow"'));
+    expect(out.r.checks![0]).toMatchObject({ fail: 4, error: 0 });
+    expect(out.r.results![0]!.reason).toBe('Too narrow (no value)');
+  });
+  it('makes a where false, so the element is left out', async () => {
+    const out = await runChecks(DOORS('  where property "Qto_Missing.Width" of it > 0\n  expect 1 = 2'));
+    expect(out.r.checks![0]).toMatchObject({ pass: 0, fail: 0, total: 0 });
+  });
+  it('is still an error outside a check line', async () => {
+    const out = await runChecks(DOORS('  if property "Qto_Missing.Width" of it > 0 then\n    log "wide"\n  end if\n  expect 1 = 1'));
+    expect(out.r.checks![0]).toMatchObject({ error: 4 });
+  });
+});
+
 describe('summary helpers', () => {
   it('exits 4 when any rule failed, 0 for warnings only', async () => {
     const bad = await runChecks(DOORS('  expect 1 = 2'));
     expect(exitCodeOf({ checks: bad.r.checks!, results: bad.r.results! })).toBe(4);
     const warn = await runChecks(DOORS('  expect 1 = 2', 'check "R" for each door in class IfcDoor as warning'));
+    expect(exitCodeOf({ checks: warn.r.checks!, results: warn.r.results! })).toBe(0);
+  });
+  it('exits 4 when an error rule could not be worked out for an element, 0 when the rule is a warning', async () => {
+    const bad = await runChecks(DOORS('  expect "abc" > 3'));
+    expect(bad.r.checks![0]!.error).toBe(4);
+    expect(exitCodeOf({ checks: bad.r.checks!, results: bad.r.results! })).toBe(4);
+    const warn = await runChecks(DOORS('  expect "abc" > 3', 'check "R" for each door in class IfcDoor as warning'));
     expect(exitCodeOf({ checks: warn.r.checks!, results: warn.r.results! })).toBe(0);
   });
   it('makes file-safe names', () => {

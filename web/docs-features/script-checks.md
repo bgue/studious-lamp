@@ -26,12 +26,16 @@ The words `check` and `expect` are still free as names of your own values.
 | Result | Meaning |
 | --- | --- |
 | pass | Every `expect` line was true. |
-| fail | An `expect` line was false in a rule that is an error (the default). |
+| fail | An `expect` line was false in a rule that is an error (the default). A missing value against a number (`expect property "Qto_DoorBaseQuantities.Width" of it >= 0.85 m` on a door with no width) makes the line false, and the reason ends in `(no value)`. |
 | warning | An `expect` line was false in a rule that says `as warning`. |
 | not checked | A `where` or `expect` line needed a value the viewer cannot know (the file has no source for it, or the full property index is not there). The reason is `Cannot tell: <condition>`. A condition that asks `is unknown` can be answered, and does not give this result. |
-| error | A line failed while it ran (a text compared with a number, a refused operator). The message is the reason; the other elements go on. |
+| error | A line failed while it ran (a word compared with a number, a refused operator). The message is the reason; the other elements go on. |
 
 The viewer never guesses: an element with an unknown value is not counted as a pass or a fail.
+
+A property set that the model does not have at all (a rule set written for many models, run on one without `Qto_DoorBaseQuantities`) is a warning once, with the set named, and its properties read as empty. In a film the same name is an error, as it is most likely a typo.
+
+`class IfcWall` is that class alone: IFC files often put most walls in `IfcWallStandardCase` (slabs, beams, columns and others have `StandardCase` and `ElementedCase` subclasses too). When the model has elements of such a subclass that the rule's list leaves out, the check warns with the count, for example `The model also has 282 IfcWallStandardCase, which class IfcWall leaves out.` Name both to check them: `for each wall in class IfcWall, IfcWallStandardCase`.
 
 ## Read the results in the script
 
@@ -106,7 +110,7 @@ Doors are named D-###: 40 passed, 7 warnings
 | 1 | Bad input: a missing file, an unknown option. |
 | 2 | The script has errors; they are printed with line and column. |
 | 3 | The run failed (a refused operator, a limit). |
-| 4 | At least one element failed a rule. |
+| 4 | At least one element failed a rule, or had an error in a rule that is not `as warning`. |
 | 5 | No Chromium: install Playwright and its browser. |
 
 In `xray live`, each rule's counts print after a chunk that has a check block.

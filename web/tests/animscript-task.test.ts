@@ -383,3 +383,15 @@ describe('task limits: the check before the run uses the task limits, the statem
     expect(r.vars?.get('n')).toBe(150000);
   });
 });
+
+describe('a property set the model does not have (a task)', () => {
+  const withCols: CompileOptions = { ...OPTS, elementField: () => null, fieldNames: () => ['name', 'class', 'Pset_WallCommon.IsExternal'] };
+  it('is a warning, the task runs and the property reads empty; a film keeps the error', async () => {
+    const r = await runTask('script task\nput property "Qto_DoorBaseQuantities.Width" of "g1" into w\nif w is empty then log "missing"', withCols, fake().io);
+    expect(r.ok, r.message).toBe(true);
+    expect(r.log.join('\n')).toContain('missing');
+    expect(r.diagnostics.some((d) => d.severity === 'warning' && d.code === 'name.namespace-unknown')).toBe(true);
+    const film = compileScript('caption property "Qto_DoorBaseQuantities.Width" of "g1"', withCols);
+    expect(film.errors.some((d) => d.severity === 'error' && d.code === 'name.namespace-unknown')).toBe(true);
+  });
+});

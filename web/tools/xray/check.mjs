@@ -2,7 +2,7 @@
 //   xray check rules.xrayanim model.ifc [more.ifc] [--report out.csv|out.json|out.bcf] [--json] [--param k=v] [--viewer FILE|URL] [--size WxH]
 // A headless Chromium (Playwright, optional) runs the viewer; the script runs in the page as a task (window.__xrayScript.runTask), the way the Script
 // tab runs it, and the report comes from the same code as the operator report.write. Prints one line per rule with its counts.
-// Exit codes: 0 every rule passed (warnings are fine); 1 bad input; 2 script errors; 3 the run failed; 4 some element failed a rule; 5 Chromium is missing.
+// Exit codes: 0 every rule passed (warnings are fine); 1 bad input; 2 script errors; 3 the run failed; 4 some element failed a rule or had an error in an error rule; 5 Chromium is missing.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, resolve } from 'node:path';
 import { fmtDiag, FilmError, input, mustExist, openModel, openViewer, paramValue, readLibraries, FILM_FAILED, FILM_NO_CHROMIUM } from './film.mjs';
@@ -27,7 +27,7 @@ Options:
   --use-dir DIR     the *.xrayanim files that "use" may name
   --viewer FILE|URL the viewer page to use (default: a current dist-single build, else a dev server)
   --size WxH        the size of the browser window, default 1280x720
-Exit codes: 0 all passed (warnings are fine); 1 bad input; 2 script errors; 3 the run failed; 4 some element failed; 5 Chromium is missing.`;
+Exit codes: 0 all passed (warnings are fine); 1 bad input; 2 script errors; 3 the run failed; 4 some element failed (or had an error in a rule that is not a warning); 5 Chromium is missing.`;
 
 const VALUE = new Set(['report', 'param', 'viewer', 'size', 'use-dir']);
 const FLAG = new Set(['json']);

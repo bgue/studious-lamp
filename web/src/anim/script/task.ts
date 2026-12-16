@@ -376,11 +376,19 @@ class TaskRunner extends Compiler {
     const cur = this.checkNow;
     if (!cur) throw this.codeErr('check.outside', s, { word: s.kind });
     const reads = this.unknownReads;
-    const ok = this.bool(s.cond);
+    const cond = { empty: false };
+    this.checkCond = cond;
+    let ok: boolean;
+    try {
+      ok = this.bool(s.cond);
+    } finally {
+      this.checkCond = null;
+    }
     if (this.unknownReads > reads) throw new CheckStop('not checked', `Cannot tell: ${s.text}`, s.line);
     if (ok) return;
     if (s.kind === 'where') throw new CheckStop('na');
-    throw new CheckStop(cur.severity === 'warning' ? 'warning' : 'fail', s.reason ? this.text(s.reason).trim() || s.text : s.text, s.line);
+    const reason = s.reason ? this.text(s.reason).trim() || s.text : s.text;
+    throw new CheckStop(cur.severity === 'warning' ? 'warning' : 'fail', cond.empty ? `${reason} (no value)` : reason, s.line);
   }
 
   /** `try` ... `catch`: an error of the `try` part (a refused operator too) runs the `catch` part. Control flow and the limits pass through. */
