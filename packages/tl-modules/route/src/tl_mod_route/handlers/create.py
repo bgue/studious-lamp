@@ -22,6 +22,7 @@ from tl_core.auth.module_roles import holder_for_actor
 from tl_core.ledger import NewEvent
 from tl_core.routes import configure_steps, route_hash
 from tl_core.services.commands import CommandResult
+from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.nested import run_nested_command
 from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
@@ -32,6 +33,7 @@ from tl_mod_route.errors import (
     MSG_EXISTS,
     MSG_INPUTS,
     MSG_NOT_FOR_SUBJECT,
+    MSG_UNKNOWN,
     RouteRuleError,
     RouteStateError,
 )
@@ -127,8 +129,12 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
     live = conn.execute(
         _LIVE_SQL,
         {"subject": subject.id, "route": route.id, "voided": False, "void": VOID},
-    ).first()
-    if live is not None:
+    ).scalars()
+    found = [str(i) for i in live]
+    if found:
+        # a live traveler the actor may not read answers as an id that never existed (D20)
+        if all(confidentiality.is_hidden(conn, i) for i in found):
+            raise RecordNotFoundError(MSG_UNKNOWN)
         raise RouteStateError(MSG_EXISTS)
     inputs = _checked_inputs(cmd.inputs)
     configured = configure_steps(route, {**inputs, **fields})

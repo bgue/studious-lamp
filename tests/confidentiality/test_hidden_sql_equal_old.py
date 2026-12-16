@@ -255,6 +255,8 @@ TABLES = {
     "models.ModelRevision": "cur_models_model_revision",
     "models.Scope": "cur_models_scope",
     "models.Viewpoint": "cur_models_viewpoint",
+    "route.Traveler": "cur_route_traveler",
+    "assign.Assignment": "cur_assign_assignment",
 }
 Row = tuple[str, str, Mapping[str, Any]]  # (record id, type, columns of its type table)
 
@@ -350,6 +352,13 @@ def world_rows() -> list[Row]:
     add("ms_ext", "models.Scope", model_id="mo_ext_res")
     add("mv_res", "models.Viewpoint", model_id="mo_res")
     add("mv_int", "models.Viewpoint", model_id="mo_int")
+    # route and assign (P2-RT1 S4): a traveler by its scope item, an assignment by its traveler
+    # (two hops to the scope item), one with no traveler is its own subject
+    add("tv_res", "route.Traveler", subject_id="c_res")
+    add("tv_int", "route.Traveler", subject_id="c_int")
+    add("as_res", "assign.Assignment", traveler_id="tv_res")
+    add("as_int", "assign.Assignment", traveler_id="tv_int")
+    add("as_free", "assign.Assignment")
     # forms: classes, drafts, authors, subjects, intake
     done = "2026-11-01"
     add("f_int", SUB, answer_class="internal", author="user:ann", submitted_on=done)
