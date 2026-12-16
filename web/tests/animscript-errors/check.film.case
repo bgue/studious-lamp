@@ -1,0 +1,8 @@
+--- script
+check "Doors" for each door in class IfcDoor
+  expect property "Pset_DoorCommon.FireRating" of it is not empty
+end check
+--- host
+fzk-objects
+--- expect
+error | check.film | 1:1-6 | `check` works only in a task. | A film only plays. Make the script a task with `script task` as its first line. | 

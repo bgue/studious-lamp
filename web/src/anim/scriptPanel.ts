@@ -24,6 +24,8 @@ import { ELEMENT_HELP, EXPRESSION_HELP, STATEMENT_HELP, TIMING_NOTES, extensionH
 import { cleanName, emptyDoc, exportFileName, exportText, findScript, importText, loadDoc, removeScript, saveDoc, uniqueScriptName, upsertScript } from './scriptStore';
 import type { ScriptDoc, ScriptStorage } from './scriptStore';
 import { downloadData } from '../tools/download';
+import { failureIds } from '../checks/results';
+import type { CheckRow, CheckSummary } from '../checks/results';
 
 export interface ScriptPanelDeps {
   /** Fresh options for each compile (the model, the sets and the settings may have changed). */
@@ -43,6 +45,10 @@ export interface ScriptPanelDeps {
   record?(text: string, name: string, params?: Record<string, ParamValue>): void;
   /** Run a task script (`script task`) on the viewer. Absent: a task cannot run here. */
   runTask?(text: string, o: TaskRunRequest): Promise<TaskRunOutcome>;
+  /** The lines of the checks: select these elements (GlobalIds). */
+  selectElements?(gids: string[]): void;
+  /** The lines of the checks: tint these elements red, or take the tint off again. */
+  tintElements?(gids: string[], on: boolean): void | Promise<void>;
 }
 
 export interface TaskRunRequest {
@@ -65,6 +71,9 @@ export interface TaskRunOutcome {
   line?: number;
   undoable: boolean;
   notUndone: string[];
+  /** The counts of each `check` block that ran and every result (absent when no check ran). */
+  checks?: CheckSummary[];
+  results?: CheckRow[];
 }
 
 export interface ScriptPanelState {
@@ -85,6 +94,10 @@ export interface ScriptPanelState {
   /** The log lines of the last task run, and how it ended. */
   taskLog: string[];
   taskResult: TaskRunOutcome | null;
+  /** The lines of the checks of the last run: rule, severity and counts (empty when it had no check). */
+  checks: CheckSummary[];
+  /** The rule whose failures are tinted now, or null. */
+  tintedRule: string | null;
 }
 
 const STYLE_ID = 'xray-script-style';
@@ -142,6 +155,18 @@ const CSS = `
 .as-err b { color: #fff; font-weight: 600; } .as-err .as-hint { display: block; color: var(--sb-dim, #8d99a8); margin-top: 1px; }
 .as-tasklog { margin: 0; padding: 4px 8px 4px 26px; max-height: 160px; overflow-y: auto; background: #0b1017; border: 1px solid #1e2634; border-radius: 3px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #bcd6f2; }
 .as-tasklog[hidden] { display: none; }
+.as-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.as-checks[hidden] { display: none; }
+.as-check { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background: #161d29; border: 1px solid #2a3344; border-left: 3px solid #43a047; border-radius: 3px; padding: 4px 7px; }
+.as-check.bad { border-left-color: #ff5b4d; } .as-check.warn { border-left-color: #e0b252; }
+.as-check button { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
+.as-check .as-rule { font-weight: 600; color: #fff; text-align: left; overflow-wrap: anywhere; text-decoration: underline dotted; text-underline-offset: 3px; }
+.as-check .as-sev { color: var(--sb-dim, #8d99a8); font-size: 11px; }
+.as-check .as-n { color: var(--sb-dim, #8d99a8); white-space: nowrap; } .as-check .as-n.on { color: #dfe6ee; }
+.as-check .as-n.fail.on { color: #ff9a8f; } .as-check .as-n.warning.on { color: #e0b252; } .as-check .as-n.pass.on { color: #8fd69a; }
+.as-check button.as-n.on { text-decoration: underline dotted; text-underline-offset: 3px; }
+.as-check button.as-n.tinted { background: #5a2a2a; border-radius: 3px; padding: 0 3px; }
+.as-check button:focus-visible { outline: 2px solid var(--sb-accent, #3b9cff); outline-offset: 1px; }
 .as-tools { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .as-tools[hidden] { display: none; }
 .as-details { margin: 2px 0 0 3px; min-width: 0; }
@@ -219,6 +244,11 @@ export class ScriptPanel {
   private taskLog: string[] = [];
   private taskResult: TaskRunOutcome | null = null;
   private logBox!: HTMLElement;
+  /** The checks of the last run: one line per rule (hidden when the script had none). */
+  private checkBox!: HTMLElement;
+  private checkRun: { checks: CheckSummary[]; results: CheckRow[] } | null = null;
+  private tintedRule: string | null = null;
+  private tintedIds: string[] = [];
 
   constructor(private readonly deps: ScriptPanelDeps) {}
 
@@ -282,9 +312,10 @@ export class ScriptPanel {
 
     this.copyBtn = el('button', 'as-btn', { type: 'button', ...HELP('Problems'), 'data-act': 'copy-details', title: 'Copy every problem with its technical details: for a bug report, or to give to an agent' }, 'Copy details') as HTMLButtonElement;
     this.logBox = el('ol', 'as-tasklog', { 'aria-label': 'What the task did', 'data-task-log': '1', hidden: '' });
+    this.checkBox = el('ul', 'as-checks', { 'aria-label': 'Results of the checks', ...HELP('Checks'), 'data-script-checks': '1', hidden: '' });
     this.toolsRow = el('div', 'as-tools', { hidden: '' });
     this.toolsRow.append(this.copyBtn);
-    root.append(this.paramBox, runRow, fileRow, fileRow2, ed, this.errList, this.logBox, this.toolsRow, this.buildReference());
+    root.append(this.paramBox, runRow, fileRow, fileRow2, ed, this.errList, this.checkBox, this.logBox, this.toolsRow, this.buildReference());
     pane.append(root);
 
     // events
@@ -310,6 +341,13 @@ export class ScriptPanel {
     this.gutter.addEventListener('click', (e) => {
       const n = (e.target as HTMLElement).closest<HTMLElement>('[data-line]');
       if (n) this.selectLine(Number(n.dataset['line']));
+    });
+    this.checkBox.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-check]');
+      const rule = b?.dataset['check'];
+      if (!b || rule === undefined) return;
+      if (b.dataset['act'] === 'check-select') this.selectFailures(rule);
+      else if (b.dataset['act'] === 'check-tint') void this.tintFailures(rule);
     });
     this.copyBtn.addEventListener('click', () => void this.copyDetails());
     this.errList.addEventListener('click', (e) => {
@@ -789,6 +827,8 @@ export class ScriptPanel {
     this.taskResult = null;
     this.logBox.textContent = '';
     this.logBox.hidden = true;
+    void this.clearTint();
+    this.showChecks(null);
     const compileDiags = this.diags;
     this.setStatus('The task is starting...', '');
     this.updateButtons();
@@ -809,6 +849,7 @@ export class ScriptPanel {
       onWait: (t) => { this.setStatus(t ?? 'The task is starting...', ''); },
     }).then((res) => {
       this.taskResult = res;
+      this.showChecks(res.checks && res.results ? { checks: res.checks, results: res.results } : null);
       this.diags = [...compileDiags.filter((d) => d.severity !== 'error'), ...res.diagnostics];
       this.renderProblems();
       const tail = res.undoable ? ' Undo takes it all back in one step.' : '';
@@ -825,6 +866,75 @@ export class ScriptPanel {
       this.updateButtons();
     });
     return { ok: true, message: 'The task is running.', errors: compileDiags, score: null };
+  }
+
+  // ---------------------------------------------------------------- checks
+
+  /** One line for each rule of the last run: its name (a click selects its failures), the severity and the counts (a click on the failed count tints them). Texts only: textContent, never markup. */
+  private showChecks(run: { checks: CheckSummary[]; results: CheckRow[] } | null): void {
+    this.checkRun = run;
+    this.checkBox.textContent = '';
+    this.checkBox.hidden = !run || run.checks.length === 0;
+    if (!run) return;
+    for (const c of run.checks) {
+      const bad = c.fail > 0;
+      const li = el('li', `as-check${bad ? ' bad' : c.warning > 0 || c.error > 0 ? ' warn' : ''}`, { 'data-check-rule': c.rule });
+      const wrong = bad || c.warning > 0;
+      const name = wrong && this.deps.selectElements
+        ? el('button', 'as-rule', { type: 'button', 'data-act': 'check-select', 'data-check': c.rule, title: 'Select the elements that failed' }, c.rule)
+        : el('span', 'as-rule', {}, c.rule);
+      li.append(name, el('span', 'as-sev', {}, c.severity === 'warning' ? 'warning rule' : 'rule'));
+      const n = (cls: string, count: number, label: string): HTMLElement => el('span', `as-n ${cls}${count > 0 ? ' on' : ''}`, { 'data-count': cls }, `${count} ${label}`);
+      li.append(n('pass', c.pass, 'passed'));
+      const failEl = bad && this.deps.tintElements
+        ? el('button', `as-n fail on${this.tintedRule === c.rule ? ' tinted' : ''}`, { type: 'button', 'data-act': 'check-tint', 'data-check': c.rule, 'data-count': 'fail', title: this.tintedRule === c.rule ? 'Take the tint off' : 'Tint the elements that failed red' }, `${c.fail} failed`)
+        : n('fail', c.fail, 'failed');
+      li.append(failEl, n('warning', c.warning, c.warning === 1 ? 'warning' : 'warnings'), n('notchecked', c.notChecked, 'not checked'), n('error', c.error, c.error === 1 ? 'error' : 'errors'));
+      this.checkBox.append(li);
+    }
+  }
+
+  /** The elements of a rule that failed or have a warning. */
+  private failuresOf(rule: string): string[] {
+    return this.checkRun ? failureIds(this.checkRun, rule) : [];
+  }
+
+  selectFailures(rule: string): void {
+    const ids = this.failuresOf(rule);
+    if (ids.length === 0) {
+      this.setStatus(`"${rule}" has no failures to select.`, '');
+      return;
+    }
+    this.deps.selectElements?.(ids);
+    this.setStatus(`Selected the ${ids.length} element${ids.length === 1 ? '' : 's'} of "${rule}" that failed.`, 'good');
+  }
+
+  /** Tint the failures of a rule red; a second click on the same rule takes the tint off. One rule is tinted at a time. */
+  async tintFailures(rule: string): Promise<void> {
+    const tint = this.deps.tintElements;
+    if (!tint) return;
+    const was = this.tintedRule;
+    await this.clearTint();
+    if (was === rule) {
+      this.setStatus(`Took the tint of "${rule}" off.`, '');
+      return;
+    }
+    const ids = this.failuresOf(rule);
+    if (ids.length === 0) return;
+    this.tintedRule = rule;
+    this.tintedIds = ids;
+    await tint(ids, true);
+    this.showChecks(this.checkRun);
+    this.setStatus(`Tinted the ${ids.length} element${ids.length === 1 ? '' : 's'} of "${rule}" that failed. Click the count again to take the tint off.`, 'good');
+  }
+
+  private async clearTint(): Promise<void> {
+    if (this.tintedRule === null) return;
+    const ids = this.tintedIds;
+    this.tintedRule = null;
+    this.tintedIds = [];
+    await this.deps.tintElements?.(ids, false);
+    if (this.checkRun) this.showChecks(this.checkRun);
   }
 
   /** Compile the text and open the video export for it. */
@@ -1080,6 +1190,8 @@ export class ScriptPanel {
       task: !!this.last?.task,
       taskLog: [...this.taskLog],
       taskResult: this.taskResult,
+      checks: this.checkRun?.checks ?? [],
+      tintedRule: this.tintedRule,
     };
   }
 }

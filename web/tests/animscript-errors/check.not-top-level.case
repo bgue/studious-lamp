@@ -1,0 +1,11 @@
+--- script
+script task
+if 1 = 1 then
+  check "Doors" for each door in class IfcDoor
+    expect the name of it is not empty
+  end check
+end if
+--- host
+fzk-objects
+--- expect
+error | check.not-top-level | 3:3-8 | A `check` block goes at the top level of the script. | Move it out of the other block or the handler; ordinary statements may stand around it. | 

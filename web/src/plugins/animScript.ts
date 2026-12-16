@@ -14,7 +14,7 @@ import { getScorePlayer, scoreEnd } from '../anim/score';
 import { PICTURE_OPS } from '../anim/record/sidecars';
 import { getFlythrough } from './flythrough';
 import { NO_PLAYER_MESSAGE } from '../anim/script/runner';
-import type { ElementRef, Score } from '../anim/score';
+import type { Cue, ElementRef, Score } from '../anim/score';
 import { compileScript } from '../anim/script/compiler';
 import type { CompileOptions, ParamValue, Val } from '../anim/script/compiler';
 import { fieldText } from '../anim/hud/fields';
@@ -48,7 +48,11 @@ import { settingsRegistry } from '../settings/registry';
 import { addRightSidebarTab } from './rightSidebar';
 import { registerAction } from '../input/actions';
 import { openTaskDialog } from '../anim/taskDialog';
-import { parseScript } from '../anim/script/parser';
+import { COLOUR_NAMES, parseScript } from '../anim/script/parser';
+import { lastCheckRun, setLastCheckRun } from '../checks/store';
+import { reportCsv, reportFileName, reportJson } from '../checks/results';
+import type { ReportFormat } from '../checks/results';
+import { reportBcf } from '../ops/checkOpsImpl';
 import { runTaskOnViewer, taskMaxSteps } from './taskHost';
 import type { TaskHostOptions, TaskHostResult } from './taskHost';
 
@@ -77,6 +81,8 @@ export interface ScriptApi {
   /** Open the Script tab with a text made by the viewer (the 4D film) under a name, unsaved, and say `status`. False without the tab. */
   openGenerated(text: string, name: string, status: string): boolean;
   state(): ScriptPanelState | null;
+  /** The report of the last check run in a file format (the CLI `xray check --report` writes it). Null before any check ran. `base64` for bcf, `text` for csv and json. */
+  checkReport(format: ReportFormat, name?: string): Promise<{ file: string; format: ReportFormat; text?: string; base64?: string } | null>;
   /** Run a task script (`script task`) now, as one undo step. `answers` answer `ask`, `answer` and `confirm` in order; `yes` confirms destructive operators. */
   runTask(text: string, opts?: ScriptRunOptions & Pick<TaskHostOptions, 'answers' | 'yes' | 'noDialogs' | 'signal' | 'maxSeconds' | 'fast' | 'onLog'>): Promise<TaskHostResult>;
   /**
@@ -323,6 +329,20 @@ export const animScriptPlugin: AppPlugin = {
       };
     };
 
+    /** Tint elements red (the look of the `tint` statement), as one undo step; `on` false takes the tint off. */
+    const tintElements = async (gids: string[], on: boolean): Promise<void> => {
+      const player = getScorePlayer();
+      if (!player || gids.length === 0) return;
+      const play = (colour: string | null): Promise<void> => new Promise<void>((resolve) => {
+        const cue = { kind: 'tint', at: 0, dur: 0, ease: 'inOut', elements: { globalIds: gids }, colour } as Cue;
+        const score: Score = { schema: 'xray-score/1' as Score['schema'], duration: 0.05, cues: [cue], source: { kind: 'script', name: 'checks' } };
+        if (!player.play(score, { restore: false, onEnd: () => resolve() })) resolve();
+      });
+      const group = (window as unknown as { __xrayUndo?: { group(): { end(l: string, c?: { undo(): void | Promise<void>; redo?(): void | Promise<void> }): boolean } | null } }).__xrayUndo?.group() ?? null;
+      await play(on ? COLOUR_NAMES['red']! : null);
+      group?.end(on ? 'Tint failed elements' : 'Take the tint off', { undo: () => play(on ? null : COLOUR_NAMES['red']!), redo: () => play(on ? COLOUR_NAMES['red']! : null) });
+    };
+
     const ensurePanel = (pane: HTMLElement, ctx: { onVisible(cb: (v: boolean) => void): () => void; setBadge(t: string): void; visible(): boolean }): (() => void) => {
       const p = new ScriptPanel({
         compileOptions,
@@ -332,6 +352,8 @@ export const animScriptPlugin: AppPlugin = {
           return { model: c.model, services: c.services, io: c.io, params: {}, signal: c.signal, progress: (d, t, w) => c.progress(d, t, w ?? ''), modelKey: `${modelKey()}#${modelToken({ model: c.model })}` };
         },
         player: () => getScorePlayer(),
+        selectElements: (gids) => { viewerContext(app, 'script').selection.set(gids); },
+        tintElements: (gids, on) => tintElements(gids, on),
         modelKey,
         storage: store,
         setBadge: (t) => ctx.setBadge(t),
@@ -467,6 +489,17 @@ export const animScriptPlugin: AppPlugin = {
         return true;
       },
       state: () => panel?.state() ?? null,
+      checkReport: async (format, name) => {
+        const run = lastCheckRun();
+        if (!run) return null;
+        const file = reportFileName(name ?? 'check-report', format);
+        if (format === 'csv') return { file, format, text: reportCsv(run) };
+        if (format === 'json') return { file, format, text: reportJson(run) };
+        const b = (await reportBcf(run)).bytes;
+        let bin = '';
+        for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+        return { file, format, base64: btoa(bin) };
+      },
       runTask: (text, o) => {
         const { params, libraries, vars, ...host } = o ?? {};
         return runTaskOnViewer(app, text, withRun({ ...(params ? { params } : {}), ...(libraries ? { libraries } : {}), ...(vars ? { vars } : {}) }), host);
@@ -501,6 +534,7 @@ export const animScriptPlugin: AppPlugin = {
   },
 
   onModel() {
+    setLastCheckRun(null);
     onModelHook?.();
   },
 };

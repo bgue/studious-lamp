@@ -60,7 +60,7 @@ import type { OptionKey as ExtOptionKey, ParseCtx, ParsedOptions, ScriptExtensio
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'try', 'catch', 'throw', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'try', 'catch', 'throw', 'check', 'where', 'expect', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -75,7 +75,7 @@ export const STOP_WORDS: ReadonlySet<string> = new Set(['over', 'ease', 'margin'
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
 const FUNCTION_KINDS = new Set(['put', 'putKey', 'change', 'forEachVal', 'global', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return', 'try', 'throw']);
 /** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
-const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use', 'try', 'catch']);
+const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use', 'try', 'catch', 'check', 'where', 'expect']);
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
 const SCHEDULE_VIEWS = ['planned', 'actual', 'variance'] as const;
 const SECOND_UNITS = new Set(['s', 'sec', 'secs', 'second', 'seconds']);
@@ -221,7 +221,7 @@ for (const r of ['Fly', 'Orbit', 'SetStmt', 'ModeStmt', 'ApplyStmt', 'Visibility
 function statementRules(toks: readonly Tok[]): string[] {
   const w = (k: number): string => lowerWord(toks[k]);
   const first = w(0);
-  if (first === 'together' || first === 'if' || first === 'param' || first === 'use' || first === 'try' || first === 'throw') return [first === 'use' && toks[1]?.type === 'word' ? 'UseExt' : first[0]!.toUpperCase() + first.slice(1)];
+  if (first === 'together' || first === 'if' || first === 'param' || first === 'use' || first === 'try' || first === 'throw' || first === 'check') return [first === 'use' && toks[1]?.type === 'word' ? 'UseExt' : first[0]!.toUpperCase() + first.slice(1)];
   if (first === 'on') return ['Def', 'Handler'];
   if (first === 'function') return ['Def', 'Function'];
   if (first === 'repeat') {
@@ -382,6 +382,7 @@ function startsValue(c: Cursor): boolean {
   const w = lowerWord(t);
   const w1 = c.word(1);
   if (objNameAhead(c) || (w === 'the' && w1 === 'model' && c.word(2) !== 'of')) return true;
+  if (checkRefAhead(c) || (w === 'the' && w1 === 'checks' && c.word(2) !== 'of')) return true;
   if (w === 'the' && (w1 === 'result' || w1 === 'error') && c.word(2) !== 'of') return true;
   if (w === 'the' && (w1 === 'keys' || w1 === 'values' || w1 === 'minutes') && c.word(2) === 'of') return true;
   if ((w === 'value' || w === 'field') && kvKeyAhead(c)) return true;
@@ -399,6 +400,12 @@ function bareNameEnds(n: Tok | undefined): boolean {
   if (!n) return true;
   if (n.type === 'punct') return n.text !== '(' && n.text !== '[' && n.text !== '{';
   return n.type === 'word' && ['then', 'and', 'or', 'is', 'mod', 'div', 'contains', 'begins', 'ends', 'matches', 'has', 'over', 'for', 'in', 'into', 'else'].includes(n.text.toLowerCase());
+}
+
+/** At `the results of check "X"` or `failures of check "X"`. */
+function checkRefAhead(c: Cursor): boolean {
+  const w = c.word();
+  return (w === 'failures' && c.word(1) === 'of' && c.word(2) === 'check' && !!c.peek(3)) || (w === 'the' && c.word(1) === 'results' && c.word(2) === 'of' && c.word(3) === 'check' && !!c.peek(4));
 }
 
 /** At `storey "Level 2"`, `issue 12`, `element (gid)`: an object word and the name that follows it (a quoted text, a number for an issue, or a parenthesised value). */
@@ -482,6 +489,16 @@ function parsePrimaryImpl(c: Cursor): Num {
       c.i++;
       const of = parseOperand(c);
       return { k: 'obj', kind: OBJ_WORDS.get(w)!, of, ...span(tspan(t), of) };
+    }
+    if (w === 'the' && c.word(1) === 'checks' && c.word(2) !== 'of') {
+      c.i += 2;
+      return { k: 'checkData', what: 'checks', ...span(tspan(t), tspan(c.last())) };
+    }
+    if (checkRefAhead(c)) {
+      const what = w === 'failures' ? 'failures' : 'results';
+      c.i += w === 'failures' ? 3 : 4;
+      const rule = parseOperand(c);
+      return { k: 'checkData', what, rule, ...span(tspan(t), rule) };
     }
     if (w === 'the' && c.word(1) === 'minutes' && c.word(2) === 'of') {
       c.i += 3;
@@ -1421,7 +1438,7 @@ function parseElemBaseImpl(c: Cursor, trailing: 'colour' | 'off' | false = false
       c.i += sw.length;
       return { k: 'ext', ext: hit.ext.ns, set: hit.def.words.join(' '), node: undefined, ...span(tspan(t), tspan(c.last())) };
     }
-    if (w !== 'set' && objNameAhead(c)) {
+    if ((w !== 'set' && objNameAhead(c)) || (w === 'failures' && checkRefAhead(c))) {
       const value = parseOperand(c);
       return { k: 'value', value, ...span(tspan(t), value) };
     }
@@ -1693,6 +1710,8 @@ class Parser {
   private defName = '';
   /** How many `catch` parts enclose the line being read (a bare `throw` is allowed inside). */
   private catching = 0;
+  /** Reading the body of a `check` block: `where` and `expect` lines are allowed. */
+  private inCheck = false;
   /** How many `repeat` loops enclose the line being read. */
   private loops = 0;
   /** The handlers and functions the script defines (their lines are read first, so a call may come before the definition). */
@@ -2414,6 +2433,11 @@ class Parser {
         endOfStatement(c, [], 'A throw statement is `throw "text"`.');
         return { kind: 'throw', text, ...lineSpan() };
       }
+      case 'check':
+        return this.parseCheck(c, sl, t0, depth);
+      case 'where':
+      case 'expect':
+        return this.parseCheckLine(c, sl, t0, first);
       case 'catch':
         throw makeError('block.catch-misplaced', { what: '`catch` has no `try` before it.' }, tspan(t0));
       case 'on':
@@ -2884,6 +2908,71 @@ class Parser {
       this.catching--;
     }
     return { kind: 'try', body, ...(catchName ? { catchName } : {}), handler, ...lineSpan() };
+  }
+
+  /** `check "rule" for each door in class IfcDoor [as warning]` / `where` and `expect` lines / `end check`. */
+  private parseCheck(c: Cursor, sl: SourceLine, t0: Tok, depth: number): Stmt | null {
+    if (depth >= MAX_NESTING) throw new ScriptError(`Blocks are nested more than ${MAX_NESTING} deep.`, sl.line, t0.col, t0.end, 'Flatten the script.');
+    const lineSpan = (): Span => span(tspan(t0), tspan(sl.tokens[sl.tokens.length - 1]!));
+    let head: { rule: string; ruleSpan: Span; word: string; wordSpan: Span; target: Elements; severity: 'error' | 'warning' } | null = null;
+    try {
+      if (depth > 0 || this.defKind || this.inCheck) throw makeError('check.not-top-level', {}, tspan(t0));
+      const nameTok = c.peek();
+      const usage = 'For example: check "Doors are rated" for each door in class IfcDoor.';
+      if (!nameTok || nameTok.type !== 'string') throw c.fail(`Expected the name of the rule in double quotes after \`check\`, found ${describe(nameTok)}.`, usage);
+      if (nameTok.text.trim() === '') throw c.fail('The name of the rule is empty.', usage, nameTok);
+      c.i++;
+      if (!(c.eatWord('for') && c.eatWord('each'))) throw c.fail(`Expected \`for each\` and a name for the element after the rule name, found ${describe(c.peek())}.`, usage);
+      const wordTok = c.peek();
+      if (!wordTok || wordTok.type !== 'word' || lowerWord(wordTok) === 'in') throw c.fail(`Expected a name for each element (like \`door\`) after \`for each\`, found ${describe(wordTok)}.`, usage);
+      c.i++;
+      if (!c.eatWord('in')) throw c.fail(`Expected \`in\` and the elements after \`${wordTok.text}\`, found ${describe(c.peek())}.`, usage);
+      // `as warning` / `as error` ends the line: cut it off before the elements are read
+      let severity: 'error' | 'warning' = 'error';
+      let ic = c;
+      const n = c.toks.length;
+      if (n - c.i >= 3 && lowerWord(c.toks[n - 2]) === 'as' && ['warning', 'error'].includes(lowerWord(c.toks[n - 1]))) {
+        severity = lowerWord(c.toks[n - 1]) as 'error' | 'warning';
+        ic = new Cursor(c.toks.slice(0, n - 2), c.lineNo);
+        ic.i = c.i;
+        ic.state = c.state;
+      }
+      const target = parseElements(ic);
+      endOfStatement(ic, ['as'], 'Nothing follows the elements on a `check` line, except `as warning`.');
+      head = { rule: nameTok.text.trim(), ruleSpan: tspan(nameTok), word: wordTok.text, wordSpan: tspan(wordTok), target, severity };
+    } catch (e) {
+      if (!(e instanceof ScriptError)) throw e;
+      this.addError(e);
+    }
+    const was = this.inCheck;
+    this.inCheck = true;
+    let body: Stmt[];
+    try {
+      body = this.parseBlock({ word: 'check', kind: 'check', v2: true }, sl.line, depth + 1);
+    } finally {
+      this.inCheck = was;
+    }
+    if (!head) return null;
+    return { kind: 'check', ...head, body, ...lineSpan() };
+  }
+
+  /** `where <condition>` / `expect <condition> [else "reason"]` inside a `check`. */
+  private parseCheckLine(c: Cursor, sl: SourceLine, t0: Tok, word: 'where' | 'expect'): Stmt | null {
+    const lineSpan = (): Span => span(tspan(t0), tspan(sl.tokens[sl.tokens.length - 1]!));
+    if (!this.inCheck) throw makeError('check.outside', { word }, tspan(t0));
+    const usage = word === 'where' ? 'For example: where property "Pset_DoorCommon.IsExternal" of it = true.' : 'For example: expect property "Pset_DoorCommon.FireRating" of it is not empty else "No fire rating".';
+    if (c.atEnd) throw c.failEnd(`Expected a condition after \`${word}\`.`, usage);
+    const first = c.peek()!;
+    const cond = parseFull(c);
+    const text = sl.text.slice(first.col - 1, c.last().end - 1).replace(/\s+/g, ' ').trim();
+    if (word === 'where') {
+      endOfStatement(c, [], usage);
+      return { kind: 'where', cond, text, ...lineSpan() };
+    }
+    let reason: Str | undefined;
+    if (c.eatWord('else')) reason = parseStr(c, 'the reason');
+    endOfStatement(c, ['else'], usage);
+    return { kind: 'expect', cond, text, ...(reason ? { reason } : {}), ...lineSpan() };
   }
 
   private parseDef(c: Cursor, sl: SourceLine, t0: Tok, form: string, depth: number): Stmt | null {

@@ -94,7 +94,7 @@ const newestMtime = (p) => {
 };
 
 /** Open the viewer page: --viewer, a current built single file, else a dev server. Returns { page, close }. */
-export async function openViewer(pw, viewer, log, { show = false } = {}) {
+export async function openViewer(pw, viewer, log, { show = false, viewport = { width: 1280, height: 720 }, needs = '!!window.__xrayRecord && !!window.__xrayScript' } = {}) {
   let browser;
   try {
     browser = await pw.chromium.launch({ headless: !show, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });
@@ -119,7 +119,7 @@ export async function openViewer(pw, viewer, log, { show = false } = {}) {
       url = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 5173}/`;
     }
     log(`opening the viewer ${url}`);
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const ctx = await browser.newContext({ viewport });
     const page = await ctx.newPage();
     page.setDefaultTimeout(0);
     const errors = [];
@@ -128,7 +128,7 @@ export async function openViewer(pw, viewer, log, { show = false } = {}) {
     await page.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 180000, polling: 300 });
     const err = await page.evaluate('window.__xrayError');
     if (err) throw new FilmError(`the viewer did not start: ${String(err).split('\n')[0]}`, FILM_FAILED);
-    await page.waitForFunction('!!window.__xrayRecord && !!window.__xrayScript', null, { timeout: 60000, polling: 300 });
+    await page.waitForFunction(needs, null, { timeout: 60000, polling: 300 });
     return { page, close, errors };
   } catch (e) {
     await close();

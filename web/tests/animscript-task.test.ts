@@ -308,7 +308,7 @@ describe('list and record parameters from text', () => {
 });
 
 describe('docs: every xraytask block checks as a task against the real operators', () => {
-  for (const page of ['docs-features/animation-script-grammar.md', 'docs-features/script-tasks.md']) {
+  for (const page of ['docs-features/animation-script-grammar.md', 'docs-features/script-tasks.md', 'docs-features/script-checks.md']) {
     it(`${page}`, async () => {
       const { opRegistry } = await import('../src/ops/default');
       const { registerBuiltinOps } = await import('../src/ops/builtin');

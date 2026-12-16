@@ -68,6 +68,13 @@ export const CORE_DIAGNOSTICS: Record<string, DiagnosticTemplate> = {
   'object.no-property': { severity: 'error', message: '{a} has no properties to read with `property`.', hint: 'Ask it a fact, like the name of it. An element, a type and an issue have `property "..."`.' },
   'object.not-available': { severity: 'error', message: '{what} is not available here.', hint: '{hint}' },
   'object.not-elements': { severity: 'error', message: 'This is {got}, not elements.', hint: 'Give an element, a list of elements, or an object that has elements: a storey, set, system, type, file, issue or the model.' },
+  'check.not-top-level': { severity: 'error', message: 'A `check` block goes at the top level of the script.', hint: 'Move it out of the other block or the handler; ordinary statements may stand around it.' },
+  'check.outside': { severity: 'error', message: '`{word}` belongs inside a `check` block.', hint: 'Write: check "Rule" for each door in class IfcDoor, then the `where` and `expect` lines, then `end check`.' },
+  'check.film': { severity: 'error', message: '`check` works only in a task.', hint: 'A film only plays. Make the script a task with `script task` as its first line.' },
+  'check.duplicate': { severity: 'error', message: 'There is already a check called "{name}" (line {line}).', hint: 'Give each check its own name.' },
+  'check.unknown': { severity: 'error', message: 'There is no check called "{name}" in this script.', hint: '{dym} {list}' },
+  'check.not-run': { severity: 'error', message: 'The check "{name}" has not run yet at this point.', hint: 'Put its `check` block above this line: the results exist once the block has ended.' },
+  'check.no-expect': { severity: 'warning', message: 'This check has no `expect` line, so every element passes.', hint: 'Add `expect <condition>` lines after the `where` lines.' },
   'syntax.more-errors': { severity: 'info', message: 'and {n} more.', hint: 'Fix the first ones; the rest may go with them.' },
 };
 
