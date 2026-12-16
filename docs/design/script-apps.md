@@ -2,6 +2,8 @@
 
 Status: draft for the owner's review, 2026-12-15. Part 1 is built (`try` / `catch` / `throw`, `is`, `is empty`, `is a number`, `is one of`, `the count of elements where`; see web/docs-features/animation-script.md), except `report.write`, which is still to do. Part 2 is not built yet.
 
+Part 1b (objects, relations and check blocks for model validation) is its own spec: `script-objects-checks.md`.
+
 ## Why
 
 Scripts today run once, from top to bottom. A film becomes a Score; a task runs live, one statement at a time, and ends. That covers tours, stills and batch jobs. It does not cover the small tools people want while looking at a model, for example:
