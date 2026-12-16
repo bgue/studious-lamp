@@ -813,3 +813,11 @@ describe('films and tasks both', () => {
     expect(out).toEqual(['2']);
   });
 });
+
+describe('the count of a list carried from an earlier chunk (xray live)', () => {
+  it('a name the script starts with counts as a list', async () => {
+    const { compileScript } = await import('../src/anim/script/compiler');
+    const r = compileScript('script task\nlog the count of doors', { vars: new Map([['doors', ['a', 'b']]]) });
+    expect(r.errors.filter((e) => e.severity === 'error')).toEqual([]);
+  });
+});

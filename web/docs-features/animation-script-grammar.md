@@ -695,7 +695,7 @@ ElementsArg   ::= Elements | "(" Elements ")"                      /* the short 
   `2m` after `within` and the like stays a distance.
 - Fire ratings: when both sides of `<`, `<=`, `>`, `>=`, `=`, `<>`, `is`, `is not` (and `is one of`) are text or numbers that read as fire ratings, they compare by
   minutes. A rating is: a class of one to four of the letters R E I W S M C F and a number of minutes, with or without a space or a hyphen (`EI 60`, `REI90`,
-  `E 30`, `F60`, `F 60`, also with `min` after it), a number and a duration word (`60 min`, `90 minutes`, `1 h`, `1 hr`, `2 HR`, `1.5 hours`, hours are 60
+  `E 30`, `F60`, `F 60`, also with `min` after it; a performance digit after the class written apart, `EI2 30`; and an EN 13501-2 suffix after the minutes, C, C0 to C5, S, Sa, Sm, S200, M and a direction such as `(i->o)`, which is read and ignored when ratings compare), a number and a duration word (`60 min`, `90 minutes`, `1 h`, `1 hr`, `2 HR`, `1.5 hours`, hours are 60
   minutes), or a plain number (`60`, a number or text). A plain number is a rating only next to a rating with letters or a duration word: `60` against
   `60`, or `"60"` against `"9"`, stays a number compare (text of numbers compares as before). For `>` and `>=` the left side must also have every
   letter of the right side's class (`REI 60 >= EI 60` is true, `E 60 >= EI 60` is false); for `<` and `<=` the right side must have every letter of the left

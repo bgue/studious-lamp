@@ -464,7 +464,7 @@ export { jsonPath };
  * `opts` is what the film compiler takes (model facts, the operator catalogue, libraries, parameters).
  */
 export async function runTask(text: string, opts: CompileOptions, io: TaskIo, o: TaskOptions = {}): Promise<TaskResult> {
-  const parsed = parseScript(text);
+  const parsed = parseScript(text, opts.vars?.keys() ?? []);
   if (!parsed.program.task) return { ok: false, stopped: 'error', message: 'This script is not a task: its first line is not `script task`.', steps: 0, diagnostics: parsed.errors, log: [], ops: [] };
   // the check and the run use the same statement limit: the option of the run, else the compile option (the setting), else the default
   const maxSteps = o.maxSteps ?? opts.taskMaxSteps ?? TASK_LIMITS.maxSteps;

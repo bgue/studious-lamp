@@ -3486,6 +3486,6 @@ function refusalTarget(s: Stmt): { target: Elements; key: string; stmt: string }
 }
 
 export function compileScript(text: string, opts: CompileOptions = {}): CompileResult {
-  const { program, errors } = parseScript(text);
+  const { program, errors } = parseScript(text, opts.vars?.keys() ?? []);
   return compileProgram(program, errors, text, opts);
 }

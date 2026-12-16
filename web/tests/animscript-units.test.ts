@@ -398,3 +398,22 @@ describe('units in text values (log, captions)', () => {
     expect(compileScript('caption "Door " & 0.9 in mm & " mm"').errors.filter((e) => e.severity === 'error')).toEqual([]);
   });
 });
+
+describe('fire ratings with EN 13501-2 suffixes', () => {
+  it('reads the class, the minutes and ignores the suffix', () => {
+    expect(readRating('EI 30CS')).toMatchObject({ minutes: 30, letters: 'EI' });
+    expect(readRating('EI 30-C')).toMatchObject({ minutes: 30, letters: 'EI' });
+    expect(readRating('EI30-CS')).toMatchObject({ minutes: 30, letters: 'EI' });
+    expect(readRating('EI2 30-Sa')).toMatchObject({ minutes: 30, letters: 'EI' });
+    expect(readRating('EI 60 S200')).toMatchObject({ minutes: 60, letters: 'EI' });
+    expect(readRating('EI 90-C5Sa')).toMatchObject({ minutes: 90, letters: 'EI' });
+    expect(readRating('E 30 (o->i)')).toMatchObject({ minutes: 30, letters: 'E' });
+    expect(readRating('EW 60')).toMatchObject({ minutes: 60, letters: 'EW' });
+    expect(readRating('EI 30 something')).toBeNull();
+  });
+  it('compares by minutes, so EI 120 is above EI 60 (text would say otherwise)', () => {
+    expect(compareRatings('EI 120-C', 'EI 60', '>')).toBe(true);
+    expect(compareRatings('EI 30CS', 'EI 60', '<')).toBe(true);
+    expect(compareRatings('EI2 60-Sa', 'EI 60', '>=')).toBe(true);
+  });
+});

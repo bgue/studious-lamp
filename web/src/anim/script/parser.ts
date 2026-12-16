@@ -1707,11 +1707,13 @@ class Parser {
   private unwindTo: number | null = null;
   /** `use <ext>` lines seen: the options each had, to find a second line with other options. */
   private readonly useSeen = new Map<string, { line: number; shown: string; key: string }>();
-  constructor(private readonly lines: SourceLine[]) {
+  constructor(private readonly lines: SourceLine[], known: Iterable<string> = []) {
     const used = new Set<string>();
     for (const sl of lines) if (lowerWord(sl.tokens[0]) === 'use' && sl.tokens[1]?.type === 'word' && extension(lowerWord(sl.tokens[1]))) used.add(lowerWord(sl.tokens[1]));
     const seen = new Map<string, number>();
     for (const sl of lines) for (const t of sl.tokens) if (t.type === 'word') seen.set(t.text.toLowerCase(), (seen.get(t.text.toLowerCase()) ?? 0) + 1);
+    // names the script starts with (the xray live session's names) were set elsewhere: they count as seen twice
+    for (const k of known) seen.set(k.toLowerCase(), (seen.get(k.toLowerCase()) ?? 0) + 2);
     this.state = { used, seen, exts: {} };
     this.hasUse = lines.some((sl) => lowerWord(sl.tokens[0]) === 'use' && sl.tokens[1]?.type === 'string');
     for (const sl of lines) {
@@ -2935,7 +2937,8 @@ export interface ParseResult {
 }
 
 /** Parse a script text. Never throws: a bug inside the parser comes back as an `internal.error` diagnostic. */
-export function parseScript(source: string): ParseResult {
+/** `known`: names the script starts with (CompileOptions.vars), so `the count of doors` reads a list carried from an earlier chunk. */
+export function parseScript(source: string, known: Iterable<string> = []): ParseResult {
   const lines = splitSource(source);
   ruleStack.length = 0;
   let lex: ReturnType<typeof lexScript> = { lines: [], errors: [] };
@@ -2951,7 +2954,7 @@ export function parseScript(source: string): ParseResult {
       lex = { ...lex, lines: lex.lines.slice(1) };
       isTask = true;
     }
-    const parser = new Parser(lex.lines);
+    const parser = new Parser(lex.lines, known);
     parser.sourceLines = lines;
     try {
       program = parser.parseProgram();

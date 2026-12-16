@@ -53,7 +53,11 @@ export interface Rating {
 }
 
 const CLASS_LETTERS = 'REIWSMCF';
-const RATING_CLASS = new RegExp(`^([${CLASS_LETTERS}]{1,4})\\s*-?\\s*(\\d{1,4}(?:\\.\\d+)?)(?:\\s*min(?:s|utes?)?)?$`, 'i');
+// EN 13501-2 suffixes after the minutes: self-closing (C, C0..C5), smoke (S, Sa, Sm, S200), mechanical (M), and a direction ((i->o), (o<->i)).
+// They are read so the rating is one, and ignored when ratings compare (minutes and class letters decide).
+const RATING_SUFFIX = String.raw`(?:\s*-?\s*(?:C\d?|S(?:a|m|200)?|M))*(?:\s*\(\s*[io]\s*(?:->|<->|→|↔)\s*[io]\s*\))?`;
+// a class may carry a performance digit (EI1, EI2, EW) written apart from the minutes: `EI2 30`, `EI2-30`
+const RATING_CLASS = new RegExp(String.raw`^([${CLASS_LETTERS}]{1,4})(?:[12](?=[\s-]))?\s*-?\s*(\d{1,4}(?:\.\d+)?)(?:\s*min(?:s|utes?)?)?` + RATING_SUFFIX + '$', 'i');
 const RATING_MIN = /^(\d{1,4}(?:\.\d+)?)\s*(?:min|mins|minute|minutes)$/i;
 const RATING_HOUR = /^(\d{1,3}(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)$/i;
 const RATING_PLAIN = /^\d{1,4}(?:\.\d+)?$/;
@@ -63,7 +67,7 @@ export function readRating(v: unknown): Rating | null {
   if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? { minutes: v, letters: '', plain: true } : null;
   if (typeof v !== 'string') return null;
   const s = v.trim();
-  if (s === '' || s.length > 24) return null;
+  if (s === '' || s.length > 32) return null;
   const hour = RATING_HOUR.exec(s);
   if (hour) return { minutes: Number(hour[1]) * 60, letters: '', plain: false };
   const min = RATING_MIN.exec(s);
