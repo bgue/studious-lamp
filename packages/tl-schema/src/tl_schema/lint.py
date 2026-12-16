@@ -1,8 +1,8 @@
 """Lint rules over package documents (brief 27.6).
 
-The rule table (L001 to L008) is the specification. Rules that look at one document or one
-property are plain loops; the cross-package rules (L003 orphan code lists, L005 similar names)
-see the whole document set at once.
+The rule table (L001 to L008, and R001 to R006 for routes) is the specification. Rules that look
+at one document or one property are plain loops; the cross-package rules (L003 orphan code
+lists, L005 similar names) see the whole document set at once.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Literal
 
-from tl_schema.packages import CodeList, PackageDoc, PropertyDef
+from tl_schema.packages import UNBUILT_KEYS, CodeList, PackageDoc, PropertyDef, RouteDef
 
 #: Two normalised property names at or above this difflib ratio are similar (L005).
 SIMILARITY_THRESHOLD = 0.85
@@ -25,13 +25,15 @@ MIN_CODE_VALUES = 2
 APPLIES_TO_PATTERN = re.compile(r"[a-z][a-z0-9_]*\.[A-Z][A-Za-z0-9]*")
 #: The weights of one rule of credit add up to this (L008).
 RULE_WEIGHT_TOTAL = 100
+#: The weights of the steps of one route add up to this when any step names a credit (R006).
+ROUTE_CREDIT_TOTAL = 100
 _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} characters"
 
 
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001" ... "L008"
+    rule: str  # "L001" ... "L008", "R001" ... "R007"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -57,6 +59,7 @@ def lint_documents(docs: Sequence[PackageDoc]) -> list[LintIssue]:
     for doc in docs:
         issues.extend(_pset_issues(doc))
         issues.extend(_rules_of_credit_issues(doc))
+        issues.extend(_route_issues(doc))
         for list_name, code_list in doc.code_lists.items():
             issues.extend(_code_list_issues(doc.key(), list_name, code_list))
     issues.extend(_property_issues(properties))
@@ -117,6 +120,87 @@ def _rules_of_credit_issues(doc: PackageDoc) -> list[LintIssue]:
             path = f"rules_of_credit.{rule.commodity}"
             issues.append(_issue("L008", doc.key(), path, message, severity="error"))
     return issues
+
+
+def _route_issues(doc: PackageDoc) -> list[LintIssue]:
+    """R001 to R006: what makes a route unpublishable (the messages are fixed)."""
+    issues: list[LintIssue] = []
+    for route in doc.routes:
+        base = f"routes.{route.id}.v{route.version}"
+        where = f"{route.id} version {route.version}"
+
+        def error(rule: str, path: str, message: str, base_path: str = base) -> None:
+            issues.append(_issue(rule, doc.key(), f"{base_path}{path}", message, severity="error"))
+
+        if route.dial != "controlled":
+            error("R005", ".dial", f"routes: dial {route.dial} is not published yet in {where}")
+        keys = [step.key for step in route.steps]
+        for step in route.steps:
+            step_path = f".steps.{step.key}"
+            if keys.count(step.key) > 1:
+                error("R001", step_path, f"routes: step key {step.key} is repeated in {where}")
+            for after in step.after:
+                if after == step.key:
+                    error("R002", step_path, f"routes: step {step.key} cannot come after itself")
+                elif after not in keys:
+                    error("R002", step_path, f"routes: step {step.key} comes after unknown {after}")
+            for name in UNBUILT_KEYS:
+                if getattr(step, name) is not None:
+                    error("R004", step_path, _UNBUILT_TEXT[name].format(step=step.key))
+        if _has_cycle(route):
+            error("R003", ".steps", f"routes: the order of the steps of {where} has a cycle")
+        issues.extend(_credit_issues(doc, route, base))
+    return issues
+
+
+_UNBUILT_TEXT = {
+    "material": "routes: step {step} names material, which is not published yet",
+    "labour": "routes: step {step} names labour, which is not published yet",
+    "tools": "routes: step {step} names tools, which is not published yet",
+    "documents": "routes: step {step} names documents, which is not published yet",
+    "sign": "routes: step {step} names sign, which is not published yet",
+    "on_reject": "routes: step {step} names on_reject, which is not published yet",
+    "dial": "routes: step {step} names a dial, which is not published yet",
+}
+
+
+def _credit_issues(doc: PackageDoc, route: RouteDef, base: str) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    where = f"{route.id} version {route.version}"
+    weights = [step.credit.weight for step in route.steps if step.credit is not None]
+    if weights and sum(weights) != ROUTE_CREDIT_TOTAL:
+        message = f"routes: credit weights of {where} do not sum to 100"
+        issues.append(_issue("R006", doc.key(), f"{base}.steps", message, severity="error"))
+    for step in route.steps:
+        if step.credit is not None and step.credit.by_quantity and step.quantity is None:
+            message = f"routes: step {step.key} credits by quantity but has no quantity"
+            path = f"{base}.steps.{step.key}"
+            issues.append(_issue("R006", doc.key(), path, message, severity="error"))
+    return issues
+
+
+def _has_cycle(route: RouteDef) -> bool:
+    """The order has a cycle. A gate counts as after every step listed before it; a name that is
+    unknown, or the step itself, is R002 and takes no part here."""
+    keys = [step.key for step in route.steps]
+    before: dict[str, set[str]] = {}
+    for index, step in enumerate(route.steps):
+        names = set(keys[:index]) if step.gate else {a for a in step.after if a in keys}
+        before.setdefault(step.key, set()).update(names - {step.key})
+    state: dict[str, int] = {}  # 1 on the way, 2 done
+
+    def visit(key: str) -> bool:
+        if state.get(key) == 1:
+            return True
+        if state.get(key) == 2:
+            return False
+        state[key] = 1
+        if any(visit(prior) for prior in sorted(before.get(key, ()))):
+            return True
+        state[key] = 2
+        return False
+
+    return any(visit(key) for key in keys)
 
 
 def _code_list_issues(package: str, list_name: str, code_list: CodeList) -> list[LintIssue]:

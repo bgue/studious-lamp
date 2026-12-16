@@ -489,11 +489,16 @@ def test_six_new_access_words_and_the_punch_words_unchanged() -> None:
         assert table_word(word) == table
 
 
-def test_the_three_fixtures_parse() -> None:
+def test_the_checklist_fixtures_parse() -> None:
     import yaml
 
     files = sorted((FIXTURES / "quality" / "checklists").glob("*.yaml"))
-    assert [f.stem for f in files] == ["flange-makeup", "hydrotest-precheck", "scaffold-handover"]
+    assert [f.stem for f in files] == [
+        "flange-makeup",
+        "hydrotest-precheck",
+        "pre-pour-hold",  # P2-RT1 S1: the hold of the concrete-pour route
+        "scaffold-handover",
+    ]
     kinds = {"yes_no_na", "number", "text", "choice"}
     fails = set()
     for file in files:
