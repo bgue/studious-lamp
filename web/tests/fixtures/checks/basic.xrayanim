@@ -1,0 +1,22 @@
+script task
+-- Four rules for any model. Each element goes through the lines of its rule.
+
+check "Doors in fire walls are rated" for each door in class IfcDoor
+  where property "Pset_WallCommon.FireRating" of the host of it is not empty
+  expect property "Pset_DoorCommon.FireRating" of it is not empty else "The door has no fire rating"
+  expect property "Pset_DoorCommon.FireRating" of it >= property "Pset_WallCommon.FireRating" of the host of it else "Rated lower than its wall"
+end check
+
+check "Doors are named D-###" for each door in class IfcDoor as warning
+  expect the name of it matches "D-###"
+end check
+
+check "Doors are wide enough" for each door in class IfcDoor
+  expect property "Qto_DoorBaseQuantities.Width" of it >= 0.85 m else "Narrower than 850 mm"
+end check
+
+check "Walls have a fire rating" for each wall in class IfcWall as warning
+  expect property "Pset_WallCommon.FireRating" of it is not empty else "No fire rating"
+end check
+
+log "Failed: " & the count of failures of check "Doors in fire walls are rated"

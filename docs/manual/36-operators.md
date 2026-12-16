@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-223 operators, 51 of them run without the viewer.
+224 operators, 51 of them run without the viewer.
 
 ### 4D
 
@@ -502,6 +502,7 @@ Needs: viewer, model.
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `film.picture` | export | no | script |
+| `report.write` | export | no | palette, cli, mcp, script |
 | `still.batch` | export | no | palette, mcp, script |
 | `still.take` | export | no | palette, mcp, script |
 | `view.exportBlender` | export | yes | palette, cli, mcp, script |
@@ -518,6 +519,13 @@ Needs: viewer, model.
 - `transparent` (boolean, optional): In live play: a png with no background behind the model.
 
 Needs: viewer.
+
+**`report.write`**: Write the results of the checks (CSV, JSON or BCF). Writes every result of the last run of a script that has `check` blocks: csv has one row per element and rule (rule, severity, result, reason, globalid, name, class, line), json has {checks, results}, bcf has one issue for each failure or warning with its element selected. In a script: `export report.write(name = "door-checks", format = "csv")`. No person is named in the file.
+
+- `name` (string, default `"check-report"`): File name without the extension: letters, digits, - and _ (other characters become -).
+- `format` (string, `csv` / `json` / `bcf`, default `"csv"`): csv, json or bcf (a BCF 2.1 file with one issue for each failure or warning).
+
+Needs: model, viewer.
 
 **`still.batch`**: Take stills of many shots. Takes a still of each shot you name, or of the shots with a tag, or of all, and saves them in one zip. Each shot keeps its own output unless you give one. The view goes back as it was afterwards.
 
@@ -1555,6 +1563,7 @@ Needs: viewer, model.
 
 - `name` (string, required): Name of the set.
 - `criteria` (string, criteria, optional): Criteria text; a criteria set when given, else the selection is saved.
+- `from` (array, optional): The elements of the set, by GlobalId (in a script: `from = failures of check "Rule"`); the elements in the model are saved. Else the selection is saved.
 
 Needs: viewer, model.
 

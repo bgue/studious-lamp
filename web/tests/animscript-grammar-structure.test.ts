@@ -109,6 +109,9 @@ const STMT_RULE: Record<string, string | string[]> = {
   if: 'If',
   try: 'Try',
   throw: 'Throw',
+  check: 'Check',
+  where: 'CheckWhere',
+  expect: 'CheckExpect',
   while: 'While',
   repeatWith: 'RepeatWith',
   def: ['Def', 'Handler', 'Function'],
@@ -190,6 +193,7 @@ const EXPR_RULE: Record<string, string | string[]> = {
   matches: 'MatchOp',
   minutes: 'MinutesOf',
   obj: 'ObjectValue',
+  checkData: 'CheckData',
 };
 
 /** Kinds of `Elements` -> the rule that reads them. */

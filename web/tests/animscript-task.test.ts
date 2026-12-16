@@ -308,7 +308,7 @@ describe('list and record parameters from text', () => {
 });
 
 describe('docs: every xraytask block checks as a task against the real operators', () => {
-  for (const page of ['docs-features/animation-script-grammar.md', 'docs-features/script-tasks.md']) {
+  for (const page of ['docs-features/animation-script-grammar.md', 'docs-features/script-tasks.md', 'docs-features/script-checks.md']) {
     it(`${page}`, async () => {
       const { opRegistry } = await import('../src/ops/default');
       const { registerBuiltinOps } = await import('../src/ops/builtin');
@@ -381,5 +381,17 @@ describe('task limits: the check before the run uses the task limits, the statem
     const r = await runTask('script task\nput 0 into n\nrepeat with i from 1 to 150000\n  add 1 to n\nend repeat', OPTS, fake().io, { maxSteps: 400_000 });
     expect(r.ok, r.message).toBe(true);
     expect(r.vars?.get('n')).toBe(150000);
+  });
+});
+
+describe('a property set the model does not have (a task)', () => {
+  const withCols: CompileOptions = { ...OPTS, elementField: () => null, fieldNames: () => ['name', 'class', 'Pset_WallCommon.IsExternal'] };
+  it('is a warning, the task runs and the property reads empty; a film keeps the error', async () => {
+    const r = await runTask('script task\nput property "Qto_DoorBaseQuantities.Width" of "g1" into w\nif w is empty then log "missing"', withCols, fake().io);
+    expect(r.ok, r.message).toBe(true);
+    expect(r.log.join('\n')).toContain('missing');
+    expect(r.diagnostics.some((d) => d.severity === 'warning' && d.code === 'name.namespace-unknown')).toBe(true);
+    const film = compileScript('caption property "Qto_DoorBaseQuantities.Width" of "g1"', withCols);
+    expect(film.errors.some((d) => d.severity === 'error' && d.code === 'name.namespace-unknown')).toBe(true);
   });
 });

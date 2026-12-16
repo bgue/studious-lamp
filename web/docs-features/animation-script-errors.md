@@ -73,6 +73,13 @@ If the parser or the compiler throws something that is not a script error, that 
 | `block.try-no-catch` | error | This `try` has no `catch`. | Put `catch` on its own line after the statements that may fail, then the statements for the failure, then `end try`. |  |
 | `block.unclosed` | error | This `{kind}` is never closed. | Add `end {word}` after its last statement. | Add `end {word}` after line {last}. |
 | `block.wrong-end` | error | `end {given}` closes nothing here: the open block is the `{kind}` of line {line}. | Close the {kind} first with `end {word}`. |  |
+| `check.duplicate` | error | There is already a check called "{name}" (line {line}). | Give each check its own name. |  |
+| `check.film` | error | `check` works only in a task. | A film only plays. Make the script a task with `script task` as its first line. |  |
+| `check.no-expect` | warning | This check has no `expect` line, so every element passes. | Add `expect <condition>` lines after the `where` lines. |  |
+| `check.not-run` | error | The check "{name}" has not run yet at this point. | Put its `check` block above this line: the results exist once the block has ended. |  |
+| `check.not-top-level` | error | A `check` block goes at the top level of the script. | Move it out of the other block or the handler; ordinary statements may stand around it. |  |
+| `check.outside` | error | `{word}` belongs inside a `check` block. | Write: check "Rule" for each door in class IfcDoor, then the `where` and `expect` lines, then `end check`. |  |
+| `check.unknown` | error | There is no check called "{name}" in this script. | {dym} {list} |  |
 | `clash.check-unknown` | error | I do not know the clash check `{name}`. | The checks are penetration and clearance. Write: use clash check penetration, clearance. |  |
 | `clash.pending` | info | The clash check runs when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to work it out now. |  |
 | `collection.field-unknown` | error | {a} {item} has no `{name}`. | {dym} {a} {item} has {fields}. | Change `{name}` to `{best}`. |

@@ -121,6 +121,7 @@ select nothing
 - `confirm "<text>"`: In a task: ask yes or no; it holds yes or no.
 - `stop task ["<message>"]`: In a task: end the run here, with an optional message. Not a failure.
 - `value "<key>" of <x> | put <v> into value "<key>" of <x> | the keys of <x>`: Key-value text: lines of key: value (a record works too). Read one, set one, or list the keys (one per line, so a loop can walk them; a record gives a list).
+- `check "<rule>" for each <word> in <elements> [as warning] ... where <condition> ... expect <condition> [else "<reason>"] ... end check`: In a task: a rule. Every element goes through the lines; `it` and the word are the element. A `where` that is false leaves the element out (not applicable). The first `expect` that is false gives the result fail (warning with `as warning`) and its reason, else the text of the condition. A value the viewer cannot know makes the element "not checked"; a run-time error is that element's result `error` and the others go on. Other statements may stand between the lines. Results: the Script tab, `the results of check "<rule>"`, `the checks`, `failures of check "<rule>"`, `report.write`, `xray check`.
 
 ### Playback
 
@@ -160,6 +161,10 @@ Expressions (`put`, `if`, captions, arguments) can read the model and work on te
 <!-- expressions:start -->
 - `the name|class|storey|type|globalid|material of <element>`: A fact of an element, as text; empty when the element has none. The element is `it` inside `repeat for each element`, or a GlobalId in text.
 - `property "<Pset.Prop>" of <element>`: A property of an element: text, a number or yes/no; empty text when the element has none.
+- `element "<GlobalId>" | storey "<name>" | set "<name>" | system "<name>" | view "<name>" | file "<name>" | issue <number> | the model`: An object of the model that you can name and ask. A name the model does not have is an error, with the names it has. As text it shows its name; `=` against text compares the text, between two objects it compares which thing it is.
+- `the name|class|globalid|material|storey|type|file|height|width|depth|volume of <element> | the name|elevation|elements of <storey>`: Facts of an object. Height, width and depth are the sizes of its box and take a unit (`the height of it in mm`). A storey, type, set, system, view, file and issue also give `the elements of` them.
+- `the host|fillers|openings|parent|parts|connected|systems of <element>`: Relations of an element: the wall that holds a door (host), the doors and windows in a wall (fillers), how many openings it has, the aggregate it belongs to and the parts of one, what is connected to it, its systems. One-valued ones are empty when there is none; many-valued ones are lists, for `repeat for each door in the fillers of it`.
+- `the results of check "<rule>" | the checks`: What check blocks found, once the block has ended. The results of a rule are a list of records (rule, globalid, name, class, result, reason, line); the checks are a list of records, one per rule (rule, severity, pass, fail, warning, notChecked, error, total).
 - `the names|globalids|classes|storeys|types of <elements>`: The values of many elements as comma-separated text (empty ones left out), at most 500. Use it with `repeat for each item`.
 - `<a> contains|begins with|ends with <b> | <a> is [not] in <b>`: Text tests for conditions, without regard to case. `a is in b` is true when b contains a.
 - `<a> & <b> | <a> && <b>`: `&` joins text; `&&` joins with one space between.
@@ -334,6 +339,8 @@ compiling: it expands to one pass per element, with `it` as `{ globalIds: [id] }
 Captions, labels and the hover card are drawn by the HUD layer over the view, not by the player: see [Fly-through, The HUD](flythrough.md#the-hud) for how they look (fade in and out over 0.3 s, word wrap, safe margins, no overlapping tags). The progress bar (chapter marks at the start of each caption and label), the compass and the scale bar come from the HUD settings in the **Fly-through** section of the Views tab (**On-screen display**); they apply to scripts too and are stored with the model's fly-throughs, not in the script.
 
 ## The Script tab
+
+Rules that check a model (`check`, `where`, `expect`) are described in [check blocks](script-checks.md): their results, the lines in this tab, `report.write` and `xray check`.
 
 - **Editor** with line numbers and light colours: statement words blue, options purple, text green, numbers orange, comments grey.
   A wavy underline marks the place of an error (red) or a warning (amber). `Ctrl+Enter` runs; Enter keeps the indentation.

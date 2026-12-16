@@ -6679,6 +6679,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Change a value. Click Run.',
     'Report: Onboarding checklist',
   ),
+  'Script tab/Checks': h(
+    'The list has a line for each rule of the last run. It counts passed, failed, warning, not checked and error.',
+    'A click on a rule name selects its failed elements. A click on the failed count tints them red; click again to take the tint off.',
+    'Run a task script with a check block. Click a rule name, or the failed count.',
+    'Report: Onboarding checklist',
+  ),
   'Script tab/Reference': h(
     'The section lists every statement with a short example.',
     'You see the words that you can type. A button adds an example to the editor.',

@@ -12,6 +12,7 @@ import type { ViewerApp } from '../app';
 import { getScorePlayer, scoreEnd } from '../anim/score';
 import type { Score } from '../anim/score';
 import type { CompileOptions } from '../anim/script/compiler';
+import { setLastCheckRun } from '../checks/store';
 import { runTask, TASK_LIMITS } from '../anim/script/task';
 import type { TaskIo, TaskResult } from '../anim/script/task';
 import { openTaskDialog } from '../anim/taskDialog';
@@ -113,6 +114,8 @@ export async function runTaskOnViewer(app: ViewerApp, text: string, opts: Compil
     now: () => Date.now(),
     ...(o.noDialogs ? { nobody: true } : {}),
     say: (line) => o.onLog?.(line),
+    // the results of the check blocks stay in the page for the Script tab and `report.write` (never stored, never sent)
+    publishChecks: (run) => setLastCheckRun(run),
     ...(o.onProgress ? { progress: (p) => o.onProgress!(p) } : {}),
     sleep: (ms, sig) => new Promise<void>((resolve) => {
       if (sig.aborted || o.fast) { resolve(); return; }

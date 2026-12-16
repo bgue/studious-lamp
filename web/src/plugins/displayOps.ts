@@ -43,6 +43,7 @@ export const DISPLAY_OPS: AnyOp[] = [
       properties: {
         name: { type: 'string', maxLength: 120, 'x-private': true, description: 'Name of the set.' },
         criteria: { type: 'string', format: 'criteria', maxLength: 2000, description: 'Criteria text; a criteria set when given, else the selection is saved.' },
+        from: { type: 'array', items: { type: 'string', format: 'globalId' }, maxItems: 20000, description: 'The elements of the set, by GlobalId (in a script: `from = failures of check "Rule"`); the elements in the model are saved. Else the selection is saved.' },
       },
       required: ['name'],
       additionalProperties: false,

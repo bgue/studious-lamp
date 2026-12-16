@@ -77,7 +77,7 @@ Lexical notes:
 ## 2. Statements and lines
 
 ```ebnf
-Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachValue | ForEachChunk | While | RepeatWith | If | Try | Throw | Def      /* Def only at the top level, section 2.1 */
+Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachValue | ForEachChunk | While | RepeatWith | If | Try | Throw | Check | CheckWhere | CheckExpect | Def      /* Def only at the top level, section 2.1 */
                 | Param | Use | UseExt                                                                         /* only at the top level, section 2.2 */
 
 (* Block statements. The header is one line; the body is the statements up to the closing line. *)
@@ -142,6 +142,9 @@ If            ::= "if" Cond "then" Simple                          /* one-line f
                   "end" "if"
 Try           ::= "try" EOL Script "catch" Word? EOL Script "end" "try"   /* the catch part runs on a run-time error of the try part (below) */
 Throw         ::= "throw" Full?                                    /* with text: raises script.thrown; alone, only inside a catch: raises the caught error again */
+Check         ::= "check" String "for" "each" Word "in" Elements ( "as" ( "warning" | "error" ) )? EOL Script "end" "check"   /* a task only, at the top level; each element goes through the lines (section 3.5.2) */
+CheckWhere    ::= "where" Cond                                     /* inside a check: an element for which it is false is not applicable and is not counted */
+CheckExpect   ::= "expect" Cond ( "else" Str )?                    /* inside a check: the first that is false gives the result; the reason is the text, else the condition as written */
 While         ::= "repeat" ( "while" | "until" ) Cond EOL Script "end" "repeat"
 RepeatWith    ::= "repeat" "with" Word "from" Expr ( "to" | "down" "to" ) Expr ( "by" Expr )? EOL Script "end" "repeat"
 
@@ -592,6 +595,33 @@ palette entry **Run task…** (a saved script), `xray run-task task.xrayanim [--
 that reason), and the MCP tool `script_run`, which accepts a task and answers with a run id (poll `script_status` for the end and the log). Worked examples are in
 [script-tasks.md](script-tasks.md).
 
+### 3.5.2 Check blocks
+
+```xraytask
+script task
+check "Doors in fire walls are rated" for each door in class IfcDoor
+  where property "Pset_WallCommon.FireRating" of the host of it is not empty
+  expect property "Pset_DoorCommon.FireRating" of it is not empty else "The door has no fire rating"
+  expect property "Pset_DoorCommon.FireRating" of it >= property "Pset_WallCommon.FireRating" of the host of it else "Rated lower than its wall"
+end check
+select failures of check "Doors in fire walls are rated"
+```
+
+A `check` block is a rule. It belongs to a task, at the top level of the script (not inside another block or a handler); a film refuses it. Each element goes through the
+lines of the body one at a time; `it` and the word after `for each` both are the element. The rule name is a text in double quotes and is the name of the rule for
+`the results of check`, so a second `check` with the same name (ignoring case) is an error.
+
+- `where <condition>`: an element for which it is false is **not applicable**: it is left out of the results and the counts.
+- `expect <condition> [else "<reason>"]`: in order; the first that is false ends the element with the result **fail** (**warning** after `as warning`) and its reason. Without `else` the
+  reason is the condition as it was written. An element that passes every `expect` is **pass**. A rule with no `expect` line gives a warning: every element passes.
+- A value the viewer cannot know (`is unknown`, section 4) read by a `where` or an `expect` makes the element **not checked**, unless the condition itself asks `is unknown`.
+- A run-time error of a line (a comparison of text with a number, a refused operator) is the result **error** of that element, with the message; the other elements go on.
+- Other statements may stand between the lines (`put the host of it into wall`); a name they set stays after the block. Every line that runs counts toward `scripts.task.maxSteps`.
+
+`the results of check "Rule"` is a list of records `{rule, globalid, name, class, result, reason, line}`; `the checks` is a list of records `{rule, severity, pass, fail, warning, notChecked, error, total}`;
+`failures of check "Rule"` is the elements with the result fail or warning, for `select`, `tint`, `isolate`, `hide`, `show`, `label`, `section box around` and `the count of`. All three
+exist once the block has ended; before that the task stops with `check.not-run`. `report.write` and `xray check` give the results to a file; see [script-checks.md](script-checks.md).
+
 ### 3.5.1 Functions for text, maths and dates
 
 Available in films and tasks; a function of the script with the same name wins. Dates are text `YYYY-MM-DD`.
@@ -613,7 +643,7 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit | ObjectValue   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit | ObjectValue | CheckData   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
 UnitNumber    ::= Number ( UnitWord )?                             /* full expressions only: "900 mm", "2.1m", "12 m2", "30 kg" are the SI number (section 4.1) */
 UnitWord      ::= "m" | "metre" | "metres" | "meter" | "meters" | "cm" | "mm" | "m2" | "m²" | "m3" | "m³" | "kg" | "kilogram" | "kilograms"   /* any case */
 MinutesOf     ::= "the" "minutes" "of" Operand                      /* the minutes of a fire rating ("EI 60", "1 h"), or empty text when the value is none (section 4.1) */
@@ -637,6 +667,7 @@ Operand       ::= Primary                                          /* an element
 CallExpr      ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
 ObjectValue   ::= ObjectWord ( String | Number | "(" Expr ")" ) | "the" "model"   /* an object you can name and ask (section 4.2): element "GlobalId", storey "Level 2", set "Fire doors", system "Heating", view "Entrance", file "arch.ifc", issue 12, the model */
 ObjectWord    ::= "element" | "storey" | "set" | "system" | "view" | "issue" | "file"
+CheckData     ::= "the" "results" "of" "check" Operand | "the" "checks" | "failures" "of" "check" Operand   /* what the check blocks that have ended found (section 3.5.2): a list of records per rule, a list of records one per rule, the elements that failed or have a warning */
 Count         ::= "the" "count" "of" ( ElementsArg | CollectionPlural | Word )   /* the elements that match, in the model at compile time; or the number of rows of a collection */
 CollectionPlural ::= QName                                          /* sets, storeys, issues, clashes, changes, activities, systems: the rows the loop over it would visit, before where and the cap. With "where" or a relation after it, the word is the set of elements (clashes, changes) again */
 
@@ -784,6 +815,7 @@ ElemBase      ::= "where" Criteria
                 | ObjectValue                                      /* a value in an element position: element "gid", storey "Level 2", system "Heating", ... (all but set "x", which stays the set above) */
                 | "the" FieldWord "of" Operand                      /* a value in an element position: the host of it, the fillers of it, the elements of storey "Level 2" */
                 | "(" Word ")"                                     /* one bare name that holds an object or a list of them */
+                | "failures" "of" "check" Operand                  /* the elements that failed or have a warning in a check block that has ended (a task, section 3.5.2) */
 ExtSet        ::= Word String?                                     /* a set an extension declares (clashing, added, deleted, ...); the pages of the extensions give them */
 Relation      ::= Within | ExtRelation
 Within        ::= "within" Length "of" ElemBase
@@ -966,7 +998,7 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 
 | Group | Words |
 | --- | --- |
-| Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `append`, `prepend`, `insert`, `delete`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `try`, `catch`, `throw`, `end` |
+| Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `append`, `prepend`, `insert`, `delete`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `try`, `catch`, `throw`, `check`, `where`, `expect`, `end` |
 | 4D words | `date`, `milestone`, `around`, `box`, `storey`, `storeys`, `radial`, `by`, `from`, `planned`, `actual`, `variance`, `active`, `completed`, `critical` |
 | Modes | `ghost`, `solid`, `radiograph`, `glow`, `cutaway`, `seethrough` (also `see-through` and `see through`) |
 | Options and connectors | `to`, `view`, `preset`, `over`, `ease`, `margin`, `fading`, `for`, `with`, `about`, `into`, `times`, `time`, `in`, `each` |

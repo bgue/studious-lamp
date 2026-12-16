@@ -69,6 +69,8 @@ export type Num = Span &
     | { k: 'inUnit'; a: Num; unit: UnitName }
     /** `a matches "D-###"`, `a matches exactly "D-###"`: a whole-text test against a simple pattern (`exact`: case counts). */
     | { k: 'matches'; a: Num; pattern: Num; exact: boolean }
+    /** `the results of check "rule"` (a list of records), `the checks` (a list of records, one per rule), `failures of check "rule"` (the elements that failed or have a warning): what the check blocks that ran so far found. */
+    | { k: 'checkData'; what: 'results' | 'checks' | 'failures'; rule?: Num }
     /** `the minutes of x`: the minutes of a fire rating ("EI 60", "1 h"), or empty when x does not read as one. */
     | { k: 'minutes'; of: Num }
     /** `there are <elements>` / `there are no <elements>`. */
@@ -256,6 +258,12 @@ export type Stmt =
   | (Base & { kind: 'try'; body: Stmt[]; catchName?: { name: string; span: Span }; handler: Stmt[] })
   /** `throw "text"` raises an error (code `script.thrown`); `throw` alone inside a `catch` raises the caught error again. */
   | (Base & { kind: 'throw'; text?: Num })
+  /** `check "rule" for each door in class IfcDoor [as warning]` ... `end check`: the body holds `where` and `expect` lines and ordinary statements; task mode only. */
+  | (Base & { kind: 'check'; rule: string; ruleSpan: Span; word: string; wordSpan: Span; target: Elements; severity: 'error' | 'warning'; body: Stmt[] })
+  /** `where <condition>` inside a check: an element that fails it is not applicable. `text` is the condition as written. */
+  | (Base & { kind: 'where'; cond: Num; text: string })
+  /** `expect <condition> [else "reason"]` inside a check: the first that fails gives the result; the reason is the `else` text, else `text`. */
+  | (Base & { kind: 'expect'; cond: Num; text: string; reason?: Str })
   /** A line that did not parse (its error is already reported). Compiled as nothing; names it would have defined are poisoned. */
   | (Base & { kind: 'error'; defines?: string[] });
 

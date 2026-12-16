@@ -1,0 +1,7 @@
+--- script
+script task
+expect the name of it is not empty
+--- host
+none
+--- expect
+error | check.outside | 2:1-7 | `expect` belongs inside a `check` block. | Write: check "Rule" for each door in class IfcDoor, then the `where` and `expect` lines, then `end check`. | 

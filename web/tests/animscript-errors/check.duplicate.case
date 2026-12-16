@@ -1,0 +1,12 @@
+--- script
+script task
+check "Doors" for each door in class IfcDoor
+  expect the name of it is not empty
+end check
+check "doors" for each door in class IfcWindow
+  expect the name of it is not empty
+end check
+--- host
+fzk-objects
+--- expect
+error | check.duplicate | 5:7-14 | There is already a check called "doors" (line 2). | Give each check its own name. | 

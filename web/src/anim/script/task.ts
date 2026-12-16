@@ -16,12 +16,14 @@ import type { Cue } from '../score';
 import { scoreEnd } from '../score';
 import { ScriptError, didYouMean, formatDiagnostic } from './diagnostics';
 import type { ScriptDiagnostic } from './diagnostics';
-import { Abort, Compiler, LoopSignal, PoisonError, ReturnSignal, TASK_MAX_STEPS, compileProgram, taskCompileLimits } from './compiler';
+import { Abort, Compiler, LoopSignal, PoisonError, RESERVED, ReturnSignal, TASK_MAX_STEPS, compileProgram, taskCompileLimits } from './compiler';
 import type { CompileOptions, LoopPlan, Val } from './compiler';
 import { opAlias } from './ext/registry';
 import { parseScript } from './parser';
 import type { Num, Stmt } from './parser';
 import { internalDiagnostic, splitSource } from './trace';
+import { summarise, summaryLine } from '../../checks/results';
+import type { CheckRow, CheckRun, CheckSeverity, CheckSummary } from '../../checks/results';
 import { jsonOfVal, jsonPath, paramOfVal, resultVal } from './values';
 
 /** The limits of a task run. The statements and the wall time are settings (`scripts.task.maxSteps`, `scripts.task.maxSeconds`), passed in by the host. */
@@ -42,6 +44,8 @@ export interface TaskIo {
   confirmOp?(op: string, label: string): Promise<boolean>;
   /** Play the cues of one film statement and resolve when they end. Absent: film statements are refused. */
   playLive?(cues: Cue[], duration: number, line: number): Promise<void>;
+  /** The check blocks that have ended so far in this run (all their rows): the viewer keeps them for the Script tab and `report.write`. */
+  publishChecks?(run: CheckRun): void;
   /** One line of the task's log (`log "text"`, and one for each operator). */
   say(line: string, line_?: number): void;
   /** Called before each statement. */
@@ -68,6 +72,9 @@ export interface TaskResult {
   ops: Array<{ op: string; ok: boolean; line: number; message?: string }>;
   /** The line the task stopped on, when it stopped on one. */
   line?: number;
+  /** The counts of each `check` block that ran, and every result (absent when no check ran). */
+  checks?: CheckSummary[];
+  results?: CheckRow[];
   /** The names of the script's own frame when it ended (absent when it did not start). */
   vars?: Map<string, Val>;
 }
@@ -84,6 +91,15 @@ class TaskStop {
     readonly why: Exclude<TaskStopReason, 'finished'>,
     readonly message?: string,
     readonly line?: number,
+  ) {}
+}
+
+/** An element is done with a check: its result is known (`where` and `expect` throw it, so nothing after them runs for the element). */
+class CheckStop {
+  constructor(
+    readonly kind: 'na' | 'fail' | 'warning' | 'not checked',
+    readonly reason: string = '',
+    readonly line: number = 0,
   ) {}
 }
 
@@ -144,8 +160,13 @@ class TaskRunner extends Compiler {
     }
   }
 
-  summary(): { steps: number; log: string[]; ops: TaskResult['ops']; diags: ScriptDiagnostic[]; line: number; vars: Map<string, Val> } {
-    return { steps: this.taskSteps, log: this.log, ops: this.opLog, diags: this.diags, line: this.lastLine, vars: new Map(this.frames[0]) };
+  summary(): { steps: number; log: string[]; ops: TaskResult['ops']; diags: ScriptDiagnostic[]; line: number; vars: Map<string, Val>; run: CheckRun } {
+    return { steps: this.taskSteps, log: this.log, ops: this.opLog, diags: this.diags, line: this.lastLine, vars: new Map(this.frames[0]), run: this.checkRun() };
+  }
+
+  /** What the check blocks found so far. */
+  checkRun(): CheckRun {
+    return { checks: this.checkSummaries(), results: [...this.checkRuns.values()].flatMap((r) => r.rows) };
   }
 
   /** A runtime error of a statement: the diagnostic names the line; the task stops. */
@@ -170,7 +191,7 @@ class TaskRunner extends Compiler {
     try {
       await this.exec1(s);
     } catch (e) {
-      if (e instanceof TaskStop || e instanceof LoopSignal || e instanceof ReturnSignal) throw e;
+      if (e instanceof TaskStop || e instanceof LoopSignal || e instanceof ReturnSignal || e instanceof CheckStop) throw e;
       if (e instanceof PoisonError) throw new TaskStop('error', 'An earlier error stopped the task.', s.line);
       if (this.tryDepth > 0 && this.catchable(e)) throw e; // a `try` part: its `catch` takes it
       if (e instanceof ScriptError) throw this.fatal(e);
@@ -232,6 +253,11 @@ class TaskRunner extends Compiler {
         }
         return;
       }
+      case 'check':
+        return this.checkTask(s);
+      case 'where':
+      case 'expect':
+        return this.checkLineTask(s);
       case 'try':
         return this.tryTask(s);
       case 'throw':
@@ -286,6 +312,83 @@ class TaskRunner extends Compiler {
       default:
         return this.film(s);
     }
+  }
+
+  // ---- check blocks
+
+  /** The check being run on an element: its severity, for the line that fails. */
+  private checkNow: { severity: CheckSeverity } | null = null;
+
+  /** `check "rule" for each door in <elements>`: every element goes through the body; its result is a row. A run-time error is the result `error` of that element only. */
+  private async checkTask(s: Extract<Stmt, { kind: 'check' }>): Promise<void> {
+    const key = s.rule.toLowerCase();
+    if (this.checkRuns.has(key)) throw this.codeErr('check.duplicate', s.ruleSpan, { name: s.rule, line: this.checkRuns.get(key)!.line });
+    const word = s.word.toLowerCase();
+    if (RESERVED.has(word)) throw this.err(`\`${s.word}\` is a word of the language and cannot be a name.`, s.wordSpan, 'Choose another name, like door or wall.');
+    const ids = this.idsOf(s.target, 'listed');
+    if (ids.length > this.lim.maxIterations) throw this.err(`These elements number ${ids.length}; a check can test at most ${this.lim.maxIterations} (the statements a task may run).`, s.target, 'Narrow the elements with `where`, or raise the setting scripts.task.maxSteps.');
+    const rows: CheckRow[] = [];
+    this.checkRuns.set(key, { name: s.rule, severity: s.severity, line: s.line, rows });
+    const savedCtx = this.ctx;
+    const savedIndex = this.own('index');
+    const savedWord = this.own(word);
+    try {
+      for (let i = 0; i < ids.length; i++) {
+        const gid = ids[i]!;
+        this.ctx = { kind: 'element', gid };
+        this.assign('index', i + 1);
+        this.assign(word, this.elemObj(gid));
+        const row = await this.checkElement(s, gid);
+        if (row) rows.push(row);
+      }
+    } finally {
+      this.ctx = savedCtx;
+      this.restore('index', savedIndex);
+      this.restore(word, savedWord);
+      this.io.publishChecks?.(this.checkRun());
+    }
+    this.say(summaryLine(summarise(s.rule, s.severity, s.line, rows)));
+  }
+
+  private async checkElement(s: Extract<Stmt, { kind: 'check' }>, gid: string): Promise<CheckRow | null> {
+    const text = (f: string): string => {
+      const v = this.opts.elementField?.(gid, f);
+      return v === null || v === undefined ? '' : String(v);
+    };
+    const row = (result: CheckRow['result'], reason: string, line: number): CheckRow => ({ rule: s.rule, globalid: gid, name: text('name'), class: text('class'), result, reason, line });
+    this.checkNow = { severity: s.severity };
+    this.tryDepth++;
+    try {
+      await this.execSeq(s.body);
+      return row('pass', '', s.line);
+    } catch (e) {
+      if (e instanceof CheckStop) return e.kind === 'na' ? null : row(e.kind, e.reason, e.line);
+      if (e instanceof ScriptError && this.catchable(e)) return row('error', e.message, e.line);
+      throw e;
+    } finally {
+      this.tryDepth--;
+      this.checkNow = null;
+    }
+  }
+
+  /** `where` (not applicable when false) and `expect` (the result when false). An unknown value read by the condition makes the element "not checked". */
+  private checkLineTask(s: Extract<Stmt, { kind: 'where' | 'expect' }>): void {
+    const cur = this.checkNow;
+    if (!cur) throw this.codeErr('check.outside', s, { word: s.kind });
+    const reads = this.unknownReads;
+    const cond = { empty: false };
+    this.checkCond = cond;
+    let ok: boolean;
+    try {
+      ok = this.bool(s.cond);
+    } finally {
+      this.checkCond = null;
+    }
+    if (this.unknownReads > reads) throw new CheckStop('not checked', `Cannot tell: ${s.text}`, s.line);
+    if (ok) return;
+    if (s.kind === 'where') throw new CheckStop('na');
+    const reason = s.reason ? this.text(s.reason).trim() || s.text : s.text;
+    throw new CheckStop(cur.severity === 'warning' ? 'warning' : 'fail', cond.empty ? `${reason} (no value)` : reason, s.line);
   }
 
   /** `try` ... `catch`: an error of the `try` part (a refused operator too) runs the `catch` part. Control flow and the limits pass through. */
@@ -484,12 +587,13 @@ export async function runTask(text: string, opts: CompileOptions, io: TaskIo, o:
   }
   const sum = runner.summary();
   const diagnostics = [...check.errors.filter((d) => d.severity !== 'error'), ...sum.diags];
+  const found = sum.run.checks.length ? { checks: sum.run.checks, results: sum.run.results } : {};
   const nOps = sum.ops.length;
   const failed = sum.ops.filter((x) => !x.ok).length;
   const tail = `${plural(sum.steps, 'step')}, ${plural(nOps, 'operator')}${failed ? `, ${failed} refused` : ''}`;
-  if (!stop) return { ok: true, stopped: 'finished', message: `The task finished: ${tail}.`, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, vars: sum.vars };
+  if (!stop) return { ok: true, stopped: 'finished', message: `The task finished: ${tail}.`, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, vars: sum.vars, ...found };
   const where = stop.line ?? sum.line;
   const ok = stop.why === 'task';
   const message = stop.why === 'task' ? `The task stopped itself on line ${where}${stop.message ? `: ${stop.message}` : ''} (${tail}).` : `The task stopped on line ${where}: ${stop.message ?? 'stopped'} (${tail}).`;
-  return { ok, stopped: stop.why, message, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, line: where, vars: sum.vars };
+  return { ok, stopped: stop.why, message, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, line: where, vars: sum.vars, ...found };
 }

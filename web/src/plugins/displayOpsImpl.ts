@@ -70,7 +70,7 @@ export const setsList: OpImpl = {
   },
 };
 
-export const setsSave: OpImpl<{ name: string; criteria?: string }> = {
+export const setsSave: OpImpl<{ name: string; criteria?: string; from?: string[] }> = {
   execute(ctx, p) {
     const sets = ctx.services.get('sets');
     if (!sets) return missing('Sets');
@@ -82,8 +82,15 @@ export const setsSave: OpImpl<{ name: string; criteria?: string }> = {
       return done(`Saved criteria set "${r.name}" (${r.members})`, { members: r.members, criteria: true });
     }
     const app = ctx.viewer!.app;
-    const ids = [...(app.controller?.selection ?? [])];
-    if (ids.length === 0) return failed('Nothing is selected.', 'poll_refused');
+    let ids: number[];
+    if (p.from) {
+      const have = ctx.model!.scene.byGlobalId;
+      ids = [...new Set(p.from.map((g) => have.get(g)).filter((i): i is number => i !== undefined))];
+      if (ids.length === 0) return failed('from: none of these elements is in the model.', 'bad_params');
+    } else {
+      ids = [...(app.controller?.selection ?? [])];
+      if (ids.length === 0) return failed('Nothing is selected.', 'poll_refused');
+    }
     const saved = sets.saveIds(name, ids);
     return saved === null ? failed('The set could not be saved.') : done(`Saved set "${saved}" (${ids.length})`, { members: ids.length, criteria: false });
   },

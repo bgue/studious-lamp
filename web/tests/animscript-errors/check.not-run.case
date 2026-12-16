@@ -1,0 +1,10 @@
+--- script
+script task
+log the count of failures of check "Doors"
+check "Doors" for each door in class IfcDoor
+  expect the name of it is not empty
+end check
+--- host
+fzk-objects
+--- expect
+error | check.not-run | 2:36-43 | The check "Doors" has not run yet at this point. | Put its `check` block above this line: the results exist once the block has ended. | 

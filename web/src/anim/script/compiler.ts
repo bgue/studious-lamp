@@ -46,6 +46,8 @@ import type { Pattern } from './units';
 import { EXTRA_FUNCTIONS, UNKNOWN, isObj, mkObj, objKindName, paramOfVal, isUnknown, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
 import type { ObjKind, VList, VObj, VRec, Val } from './values';
 import { typeKey, typeOfKey } from './objects';
+import { summarise } from '../../checks/results';
+import type { CheckRow, CheckSeverity, CheckSummary } from '../../checks/results';
 import type { ObjectSource } from './objects';
 import { compile as compileQuery } from '../../query/compile';
 import type { QueryTable } from '../../query/compile';
@@ -95,7 +97,7 @@ export const MODE_PRESETS: Readonly<Record<string, string>> = {
 export const LABEL_FIELDS = ['name', 'class', 'storey', 'material', 'globalid', 'type', 'activity', 'percent', 'finish'] as const;
 
 /** Words that cannot be a name (`put`, a handler, a function, a parameter, a loop variable): the statement words except `fade`, and the words below. */
-export const RESERVED: ReadonlySet<string> = new Set<string>([...STATEMENT_WORDS.filter((w) => w !== 'fade'), 'then', 'and', 'or', 'not', 'there', 'it', 'index', 'over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'to', 'into', 'times', 'where', 'class', 'everything', 'selection', 'true', 'false', 'on', 'off', 'yes', 'no', 'active', 'completed', 'critical', 'date', 'milestone', 'box', 'storey', 'storeys', 'radial', 'by', 'from', 'around']);
+export const RESERVED: ReadonlySet<string> = new Set<string>([...STATEMENT_WORDS.filter((w) => w !== 'fade' && w !== 'check' && w !== 'expect'), 'then', 'and', 'or', 'not', 'there', 'it', 'index', 'over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'to', 'into', 'times', 'where', 'class', 'everything', 'selection', 'true', 'false', 'on', 'off', 'yes', 'no', 'active', 'completed', 'critical', 'date', 'milestone', 'box', 'storey', 'storeys', 'radial', 'by', 'from', 'around']);
 
 /** A value given to a script parameter from outside (the Script tab, `--param`, a packed page, `window.__xrayScript.compile`). */
 export type ParamValue = string | number | boolean;
@@ -629,7 +631,104 @@ export class Compiler {
         const r = readRating(this.evaluate(n.of));
         return r ? cleanNumber(r.minutes) : '';
       }
+      case 'checkData':
+        return this.checkData(n);
     }
+  }
+
+  // ---- check blocks (docs-features/script-checks.md)
+
+  /** How many unknown values (a property the viewer cannot know) have been read: a check compares it before and after a condition. */
+  protected unknownReads = 0;
+  /** Set while a check's `where` or `expect` line is evaluated; `empty` notes that a missing value met a number there. */
+  protected checkCond: { empty: boolean } | null = null;
+  /** The checks the script declares (lower case name), found when it starts. */
+  protected readonly checkDecls = new Map<string, { name: string; line: number }>();
+  /** The checks that have run so far in a task, by lower case name, in the order they ran. */
+  protected readonly checkRuns = new Map<string, { name: string; severity: CheckSeverity; line: number; rows: CheckRow[] }>();
+
+  protected checkSummaries(): CheckSummary[] {
+    return [...this.checkRuns.values()].map((r) => summarise(r.name, r.severity, r.line, r.rows));
+  }
+
+  /** `the checks`, `the results of check "X"`, `failures of check "X"`. */
+  protected checkData(n: Extract<Num, { k: 'checkData' }>): Val {
+    if (n.what === 'checks') {
+      const out = this.checkSummaries().map((c) => new Map<string, Val>([['rule', c.rule], ['severity', c.severity], ['pass', c.pass], ['fail', c.fail], ['warning', c.warning], ['notChecked', c.notChecked], ['error', c.error], ['total', c.total]]) as VRec);
+      this.within(out, n);
+      return out;
+    }
+    const written = fmtVal(this.evaluate(n.rule!));
+    const key = written.trim().toLowerCase();
+    const decl = this.checkDecls.get(key);
+    if (!decl) {
+      const names = [...this.checkDecls.values()].map((d) => d.name);
+      throw this.codeErr('check.unknown', n.rule!, { name: written, list: names.length ? `The checks are ${listText(names.map((x) => `"${x}"`))}.` : 'This script has no `check` block.' }, { suggestions: nearest(written, names) });
+    }
+    const run = this.checkRuns.get(key);
+    if (!run) throw this.codeErr('check.not-run', n.rule!, { name: decl.name });
+    // the editor's pass has no results: the block was passed (so the name is fine) and what follows from the list is left to the run
+    if (this.mode === 'check') this.touchedUnknown = true;
+    if (n.what === 'failures') return this.elementObjs([...new Set(run.rows.filter((r) => r.result === 'fail' || r.result === 'warning').map((r) => r.globalid).filter(Boolean))], n);
+    const out = run.rows.map((r) => new Map<string, Val>([['rule', r.rule], ['globalid', r.globalid], ['name', r.name], ['class', r.class], ['result', r.result], ['reason', r.reason], ['line', r.line]]) as VRec);
+    this.within(out, n);
+    return out;
+  }
+
+  /** `class IfcWall` is that class alone, so a rule on it skips the model's IfcWallStandardCase walls without a word. A check names each such
+   *  class of the model that its list leaves out (a warning; films keep the exact class, as they always had). */
+  protected warnMissedSubclasses(target: Elements): void {
+    if (target.k !== 'query' || !this.opts.resolve) return;
+    const m = /^\s*class\s*(?:=\s*'((?:[^']|'')*)'|IN\s*\(((?:\s*'(?:[^']|'')*'\s*,?)+)\))\s*$/i.exec(this.queryText(target));
+    if (!m) return;
+    const names = m[1] !== undefined ? [m[1]] : [...m[2]!.matchAll(/'((?:[^']|'')*)'/g)].map((x) => x[1]!);
+    const listed = new Set(names.map((n) => n.replace(/''/g, "'").toLowerCase()));
+    for (const name of names.map((n) => n.replace(/''/g, "'"))) {
+      for (const suffix of ['StandardCase', 'ElementedCase']) {
+        const sub = name + suffix;
+        if (/(StandardCase|ElementedCase)$/i.test(name) || listed.has(sub.toLowerCase())) continue;
+        const n = this.opts.resolve({ query: `class = '${sub.replace(/'/g, "''")}'` })?.length ?? 0;
+        if (n > 0) this.warn(`The model also has ${n} ${sub}, which \`class ${name}\` leaves out.`, target, `Name both to check them too: class ${[...names, sub].join(', ')}.`);
+      }
+    }
+  }
+
+  /** The editor's check of a `check` block: the elements, then the lines once, for the first element. Errors that depend on one element's values are left to the run. */
+  protected checkBlockCheck(s: Extract<Stmt, { kind: 'check' }>, t: number): number {
+    const key = s.word.toLowerCase();
+    if (RESERVED.has(key)) throw this.err(`\`${s.word}\` is a word of the language and cannot be a name.`, s.wordSpan, 'Choose another name, like door or wall.');
+    const ids = this.idsOf(s.target, 'listed');
+    if (ids.length === 0) this.warn('No element matches, so the check has nothing to test.', s.target);
+    this.warnMissedSubclasses(s.target);
+    if (!s.body.some(hasExpect)) this.codeWarn('check.no-expect', s);
+    const savedCtx = this.ctx;
+    const savedName = this.own(key);
+    const gid = ids[0];
+    this.ctx = gid ? { kind: 'element', gid } : { kind: 'value', v: '' };
+    this.assign(key, gid ? this.elemObj(gid) : '');
+    this.tryDepth++;
+    try {
+      for (const b of s.body) {
+        try {
+          this.stmt(b, t);
+        } catch (e) {
+          if (!(e instanceof ScriptError && this.catchable(e))) throw e;
+        }
+      }
+    } finally {
+      this.tryDepth--;
+      this.ctx = savedCtx;
+      this.restore(key, savedName);
+    }
+    for (const b of s.body) this.taintAssigned(b);
+    this.checkRuns.set(s.rule.toLowerCase(), { name: s.rule, severity: s.severity, line: s.line, rows: [] });
+    return t;
+  }
+
+  /** The editor's check of `where` and `expect`: the condition and the reason are read once. */
+  protected checkLine(s: Extract<Stmt, { kind: 'where' | 'expect' }>): void {
+    this.bool(s.cond);
+    if (s.kind === 'expect' && s.reason) this.text(s.reason);
   }
 
   /** The patterns read so far, by text: a pattern in a loop is read once. */
@@ -651,7 +750,10 @@ export class Compiler {
 
   /** `a is empty`, `a is a number`, `a is one of x, y`. */
   protected isTest(n: Extract<Num, { k: 'isTest' }>): boolean {
+    const readsBefore = this.unknownReads;
     let a = this.evaluate(n.a);
+    // `is unknown` handles the unknown value itself: a check that tests it is not left "not checked" by that read
+    if (n.test === 'unknown') this.unknownReads = readsBefore;
     let r: boolean;
     if (n.test === 'unknown') {
       r = isUnknown(a);
@@ -912,6 +1014,11 @@ export class Compiler {
       const asNum = (v: Val): number => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
       const x = asNum(a);
       const y = asNum(b);
+      // in a check's `where` or `expect`, a missing value against a number is simply not met: the element lacks what the rule asks for
+      if (this.checkCond && ((typeof a === 'string' && a.trim() === '' && typeof b === 'number') || (typeof b === 'string' && b.trim() === '' && typeof a === 'number'))) {
+        this.checkCond.empty = true;
+        return op === '<>';
+      }
       if (Number.isNaN(x) || Number.isNaN(y)) throw this.err(`${typeName(a)[0]!.toUpperCase()}${typeName(a).slice(1)} cannot be compared with ${typeName(b)}.`, n, 'Compare numbers with numbers and text with text.');
       r = Math.abs(x - y) < 1e-9 ? 0 : x < y ? -1 : 1;
     }
@@ -1275,6 +1382,7 @@ export class Compiler {
         const objs = this.opts.objects;
         // the sets of the type object come from the full property index; without one the value is unknown
         const v = objs ? objs.typeProperty(t, field.trim()) : UNKNOWN;
+        if (isUnknown(v)) this.unknownReads++;
         return v === null ? '' : v;
       }
       case 'issue': {
@@ -1344,7 +1452,10 @@ export class Compiler {
     const v = this.opts.elementField(gid, builtin ? lower : f);
     if (v === null && f.includes('.')) this.checkNamespaceTypos({ query: f }, at, exact);
     // no value and the viewer cannot know whether the file has one (no source file, or the full property index is not there): unknown, not empty
-    if (v === null && !builtin && this.opts.propertyUnknown?.(gid, f)) return UNKNOWN;
+    if (v === null && !builtin && this.opts.propertyUnknown?.(gid, f)) {
+      this.unknownReads++;
+      return UNKNOWN;
+    }
     return v ?? '';
   }
 
@@ -1542,6 +1653,14 @@ export class Compiler {
       if (found.soft) {
         this.causes.add(key);
         this.report(makeError('name.namespace-typo', { name: full }, this.site, { suggestions: found.err.extras.suggestions ?? [] }), 'warning');
+      } else if (this.mode !== 'film') {
+        // a task (a check above all) runs on models that may lack a property set: that is what it checks, so the
+        // missing set is a warning once and the property reads as empty; a film keeps the error, where it is a typo
+        this.causes.add(key);
+        const set = full.slice(0, full.indexOf('.'));
+        const e0 = found.err;
+        const msg = `The model has no property set or extension called \`${set}\`, so \`${full}\` reads as empty.`;
+        this.report(new ScriptError(msg, e0.line, e0.col, e0.end, 'A check that needs it fails for each element; if the name is a typo, correct it.', { code: e0.extras.code ?? 'name.namespace-unknown', ...(e0.extras.suggestions?.length ? { suggestions: e0.extras.suggestions } : {}) }), 'warning');
       } else throw found.err;
     }
   }
@@ -2135,6 +2254,13 @@ export class Compiler {
         return this.handler('legend', 'legend', s)(s, this.facade(), t);
       case 'forEachIn':
         return this.forEachIn(s, t);
+      case 'check':
+        if (this.mode === 'check') return this.checkBlockCheck(s, t);
+        throw this.codeErr('check.film', { line: s.line, col: s.col, end: s.col + 5 });
+      case 'where':
+      case 'expect':
+        this.checkLine(s);
+        return t;
     }
   }
 
@@ -2686,6 +2812,13 @@ export class Compiler {
     for (const s of program.body) {
       if (s.kind !== 'useExt' || !this.opts.library?.(s.ext)) continue;
       this.codeWarn('ext.use-word-is-library', s.extSpan, { name: s.ext }, { fix: [{ line: s.extSpan.line, col: s.extSpan.col, end: s.extSpan.end, text: `"${s.ext}"` }] });
+    }
+    for (const s of program.body) {
+      if (s.kind !== 'check') continue;
+      const key = s.rule.toLowerCase();
+      const prev = this.checkDecls.get(key);
+      if (prev) this.report(this.codeErr('check.duplicate', s.ruleSpan, { name: s.rule, line: prev.line }));
+      else this.checkDecls.set(key, { name: s.rule, line: s.line });
     }
     for (const s of program.body) if (s.kind === 'param') this.declareParam(s);
     this.checkGivenParams();
@@ -3381,6 +3514,15 @@ function faultKeyword(rest: string): string {
 export function schemaPointer(path: string): string {
   const parts = path.match(/[^.[\]]+|\[\d+\]/g) ?? [];
   return parts.map((p) => (p.startsWith('[') ? '/items' : `/properties/${p}`)).join('');
+}
+
+/** Does the statement hold an `expect` line, at any depth (an `if` in a check may hold one)? */
+export function hasExpect(s: Stmt): boolean {
+  if (s.kind === 'expect') return true;
+  if (s.kind === 'if') return s.branches.some((b) => b.body.some(hasExpect)) || !!s.otherwise?.some(hasExpect);
+  if (s.kind === 'try') return s.body.some(hasExpect) || s.handler.some(hasExpect);
+  if (s.kind === 'repeat' || s.kind === 'while' || s.kind === 'repeatWith' || s.kind === 'forEach' || s.kind === 'forEachVal' || s.kind === 'forEachChunk' || s.kind === 'forEachIn' || s.kind === 'forEachIssue' || s.kind === 'together') return s.body.some(hasExpect);
+  return false;
 }
 
 /** Number as text for captions and messages: 2, 0.5, 1.25. */
