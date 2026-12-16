@@ -317,7 +317,11 @@ def test_no_new_event_makes_a_card(world: WalkWorld, web: Web, reader: str) -> N
     text = json.dumps(items)
     for word in hidden_things(world).values():
         assert word not in text or reader in MAY_READ_SECRET, (reader, word)
-    assert world.open_traveler not in text and world.open_assignment not in text
+    # the open records may still be named by the generic card of their creation (``Record.Created``
+    # is not a route or assign event); no other card names them
+    for item in items:
+        if {world.open_traveler, world.open_assignment} & set(item["record_ids"]):
+            assert re.fullmatch(r"\w+ created (a record|\d+ records)", item["summary"]), item
 
 
 # --- the commands: a hidden traveler or assignment answers as an id that never existed -----------
