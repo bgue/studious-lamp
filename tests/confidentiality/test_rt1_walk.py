@@ -586,13 +586,12 @@ def test_an_evidence_file_of_a_hidden_record_stays_out_of_the_history_of_a_trave
     )
     assert sent.status_code == 200, sent.text
     file_id = sent.json()["file_id"]
-    world.call(
-        "dora",
-        "RecordStep",
-        traveler_id=world.open_traveler,
-        step_key="embeds",
-        evidence={"file_ids": [file_id]},
-    )
+    # the recorder is a controller who can see the file; the fact would carry its id to every
+    # reader, so the handler checks the id as the lowest viewer and refuses it as a missing one
+    fields = {"traveler_id": world.open_traveler, "step_key": "embeds"}
+    hidden = refusal(world, "dora", "RecordStep", evidence={"file_ids": [file_id]}, **fields)
+    missing = refusal(world, "dora", "RecordStep", evidence={"file_ids": ["never-made"]}, **fields)
+    assert hidden == missing
     for reader in ("user", "agent"):
         history = web.get(reader, f"/records/{world.open_traveler}/history")
         events = json.dumps(scan_events(web, reader, scope="project:P123"))

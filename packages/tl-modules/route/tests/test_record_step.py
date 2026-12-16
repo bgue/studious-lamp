@@ -347,3 +347,37 @@ def test_files_and_lots_that_do_not_exist_are_refused_on_any_step(world: RtWorld
         world.step(
             "rob", traveler, "formwork", evidence={"lot_ids": ["01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"]}
         )
+
+
+def test_evidence_ids_are_checked_as_the_lowest_viewer_not_the_recorder(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ids go into ``Step.Recorded``, which every reader of the traveler sees. A file or a lot
+    only a controller can see is refused to an admin recording, as one that does not exist
+    (S4 F2); the same ids a plain reader can see are kept."""
+    from tl_core import confidentiality as cf
+    from tl_core.services.errors import UnknownFileError
+    from tl_mod_route.handlers import step as step_module
+
+    def file_only_a_controller_sees(uow: Any, scope: str, file_id: str) -> object:
+        if cf.current_viewer().level < 1 and file_id == "secret-file":
+            raise UnknownFileError(file_id)
+        return object()
+
+    def lot_only_a_controller_sees(uow: Any, scope: str, lot_id: str, types: Any = None) -> object:
+        if cf.current_viewer().level < 1 and lot_id == "secret-lot":
+            raise RecordNotFoundError(e.MSG_UNKNOWN)
+        return object()
+
+    monkeypatch.setattr(step_module, "get_file", file_only_a_controller_sees)
+    monkeypatch.setattr(step_module, "load_record", lot_only_a_controller_sees)
+    world.grant("ada", "route", "superuser")  # ada is an admin: a viewer who reads restricted
+    traveler = world.traveler()
+    events = world.count("events")
+    for evidence in ({"file_ids": ["secret-file"]}, {"lot_ids": ["secret-lot"]}):
+        with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
+            world.step("ada", traveler, "formwork", evidence=evidence)
+    assert world.count("events") == events
+    world.step("ada", traveler, "formwork", evidence={"file_ids": ["open-file"]})
+    row = world.step_rows(traveler)[("formwork", 1)]
+    assert _json(row["evidence_json"])["file_ids"] == ["open-file"]

@@ -53,8 +53,10 @@ TEXT_KEY = "feed_text"
 MAX_POLICY_TEXT = 300
 #: The only events that may carry a feed policy: the three that make a domain's card (ADR-0019
 #: section 7) and the eight awp events that make none (P2-I1: the WBS, the path of construction,
-#: the package allocation and the budget rollup carry ``feed_policy: none``). The same keys on any
-#: other event are ignored, so a payload that happens to have them cannot silence or replace a card.
+#: the package allocation and the budget rollup carry ``feed_policy: none``) and the eleven route
+#: and assign events (P2-RT1: the traveler, step and assignment events carry ``feed_policy:
+#: none``). The same keys on any other event are ignored, so a payload that happens to have them
+#: cannot silence or replace a card.
 POLICY_EVENT_TYPES: frozenset[str] = frozenset(
     {
         "Correspondence.Issued",
@@ -69,6 +71,17 @@ POLICY_EVENT_TYPES: frozenset[str] = frozenset(
         "PathOfConstruction.Defined",
         "PathOfConstruction.Resequenced",
         "CWP.AllocatedToWbs",
+        "Traveler.Created",
+        "Step.Recorded",
+        "Step.Confirmed",
+        "Step.ConfirmRefused",
+        "Step.Held",
+        "Step.HoldLifted",
+        "Assignment.Offered",
+        "Assignment.Accepted",
+        "Assignment.Done",
+        "Assignment.Confirmed",
+        "Assignment.Cancelled",
     }
 )
 

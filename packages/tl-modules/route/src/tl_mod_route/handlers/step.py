@@ -14,6 +14,7 @@ from datetime import timedelta
 from sqlalchemy import text
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
+from tl_core.confidentiality import use_viewer
 from tl_core.files.photo_window import BASE_HOURS
 from tl_core.files.queries import get_file
 from tl_core.ledger import NewEvent, iso_utc
@@ -148,16 +149,20 @@ def _checked_evidence(uow: UnitOfWork, cmd: RecordStep, step: StepDef) -> dict[s
             and (row["form"] != needed.form or int(row["version"]) != needed.version)
         ):
             raise RouteRuleError(MSG_EVIDENCE)
-    for file_id in given.file_ids:
-        try:
-            get_file(uow, cmd.scope, file_id)
-        except UnknownFileError:
-            raise RouteRuleError(MSG_EVIDENCE) from None
-    for lot_id in given.lot_ids:
-        try:
-            load_record(uow, cmd.scope, lot_id, (STOCK_LOT,))
-        except RecordNotFoundError:
-            raise RouteRuleError(MSG_EVIDENCE) from None
+    # The ids go into the ``Step.Recorded`` payload, which every reader of the traveler sees: so
+    # they are checked as the lowest viewer, not the recorder (a file or lot a plain reader cannot
+    # see answers as one that does not exist).
+    with use_viewer(confidentiality.LOWEST):
+        for file_id in given.file_ids:
+            try:
+                get_file(uow, cmd.scope, file_id)
+            except UnknownFileError:
+                raise RouteRuleError(MSG_EVIDENCE) from None
+        for lot_id in given.lot_ids:
+            try:
+                load_record(uow, cmd.scope, lot_id, (STOCK_LOT,))
+            except RecordNotFoundError:
+                raise RouteRuleError(MSG_EVIDENCE) from None
     return {
         "submission_id": given.submission_id,
         "file_ids": list(given.file_ids),
