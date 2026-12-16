@@ -26,6 +26,7 @@ from tl_mod_route.commands import (
     RecordStep,
     RefuseStep,
 )
+from tl_mod_route.credit_source import register as register_credit_source
 from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_step
 from tl_mod_route.handlers.create import handle_create_traveler
 from tl_mod_route.handlers.step import handle_hold_step, handle_lift_hold, handle_record_step
@@ -70,6 +71,7 @@ def projectors() -> list[Projector]:
 
 
 def spec() -> ModuleSpec:
+    register_credit_source()  # the traveler is a progress source of the awp engine (P2-RT1 S5)
     return ModuleSpec(
         name=MODULE,
         record_types=RECORD_TYPES,

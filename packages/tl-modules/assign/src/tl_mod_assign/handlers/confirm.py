@@ -17,6 +17,7 @@ from tl_core.ledger import Event, NewEvent, iso_utc
 from tl_core.services.commands import CommandResult
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
+from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.handlers.common import append as append_route
 from tl_mod_route.handlers.common import facts_of, load_traveler
 from tl_mod_route.handlers.confirm import check_step, complete_if_finished, confirmed_event
@@ -113,6 +114,7 @@ def handle_confirm_assignment(uow: UnitOfWork, cmd: ConfirmAssignment) -> Comman
         load_traveler(uow, cmd.scope, traveler_id)
         events += append_route(uow, cmd, traveler_id, TRAVELER, new_events).events
         events += complete_if_finished(uow, cmd, traveler_id)
+        events += recompute_for_traveler(uow, cmd, traveler_id)  # once, after every step line
     done = append(
         uow,
         cmd,

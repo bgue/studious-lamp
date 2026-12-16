@@ -47,6 +47,7 @@ from tl_mod_awp.names import (
     SCOPE_RELATION,
     SCOPE_STATE_ORDER,
 )
+from tl_mod_awp.progress import sources
 
 MSG_NO_EDITION = "the edition of the rules of credit is not adopted"
 MSG_NO_RULES = "the edition of the rules of credit holds no rules"
@@ -348,7 +349,11 @@ def compute_figure(
     out: list[ItemEarned] = []
     missing_type = False
     for item, weight in zip(items, weights, strict=True):
-        pct, names, missing = _earned_steps(conn, rules, item, held, known)
+        claimed = sources.claim(conn, item)  # a source that has the item wins over the rules
+        if claimed is not None:
+            pct, names, missing = claimed.fraction * HUNDRED, list(claimed.steps), False
+        else:
+            pct, names, missing = _earned_steps(conn, rules, item, held, known)
         missing_type = missing_type or missing
         weighted += weight * pct
         out.append(

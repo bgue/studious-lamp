@@ -8,6 +8,7 @@ dependencies = [
   "tl-core",
   "tl-schema",
   "tl-adapters",
+  "tl-mod-awp",
 ]
 
 [project.entry-points."throughline.modules"]

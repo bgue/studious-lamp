@@ -21,6 +21,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
 from tl_mod_route.commands import ConfirmStep, RefuseStep
+from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
     MSG_ASSIGNEE,
     MSG_DOER,
@@ -197,6 +198,7 @@ def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:
         ],
     )
     events = [*written.events, *complete_if_finished(uow, cmd, traveler.id)]
+    events += recompute_for_traveler(uow, cmd, traveler.id)  # credit follows confirmation
     return CommandResult(
         stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
     )
