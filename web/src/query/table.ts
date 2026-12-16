@@ -5,6 +5,7 @@
 import { FACET_IDS } from '../classify/facets/defs';
 import { CONCRETE_FACET_IDS } from '../classify/concrete/defs';
 import type { PartitionScheme, PartitionSet, SchemeKind, SchemeRole } from '../partition/types';
+import type { FullPropIndex } from '../fullprops/store';
 import type { ElementRecord, SceneModel } from '../types';
 import type { Accessor, QueryTable } from './compile';
 import type { Value } from './parser';
@@ -95,6 +96,8 @@ export function coreColumn(name: string): string | null {
 }
 
 const partitionsOf = new WeakMap<SceneModel, PartitionSet>();
+/** The full property index of a model (src/fullprops): every property of the source files, read in the background. Never serialised. */
+const fullOf = new WeakMap<SceneModel, FullPropIndex>();
 
 /** A column an extension adds (the same shape as ColumnDef of src/anim/script/ext/types.ts, which re-exports it). */
 export interface ExtColumnDef {
@@ -135,12 +138,14 @@ export class ModelTable implements QueryTable {
   /** Extension columns by lower-case key (`fourd.percent`, and `percent` when short). */
   private extKeys = new Map<string, { key: string; set: ExtColumnSet; def: ExtColumnDef }>();
   private extList: Array<{ key: string; set: ExtColumnSet; def: ExtColumnDef }> = [];
+  private full: FullPropIndex | null = null;
 
   constructor(model: SceneModel) {
     this.els = model.elements;
     this.partitions = partitionsOf.get(model) ?? null;
     this.setExtColumns(extColumnsOf.get(model) ?? null);
     this.size = model.elements.length;
+    this.full = fullOf.get(model) ?? null;
     const byId = new Map(model.storeys.map((s) => [s.id, s]));
     this.storeyName = new Array(this.size);
     this.storeyElev = new Array(this.size);
@@ -149,12 +154,32 @@ export class ModelTable implements QueryTable {
       const s = e.storey === null ? undefined : byId.get(e.storey);
       this.storeyName[i] = s ? s.name : null;
       this.storeyElev[i] = s ? s.elevation : null;
-      const p = e.props;
+    }
+    this.indexProps();
+  }
+
+  /** The property keys of the model: those of the element records, and the full index when it is attached (its values win; see `accessor`). */
+  private indexProps(): void {
+    this.propCount.clear();
+    this.propKind.clear();
+    this.propLower.clear();
+    this.propShort.clear();
+    const full = this.full;
+    for (let i = 0; i < this.size; i++) {
+      const p = this.els[i]!.props;
       if (p) {
         for (const k in p) {
+          // a key the full index holds for this element is counted with the index
+          if (full && full.get(i, k) !== undefined) continue;
           this.propCount.set(k, (this.propCount.get(k) ?? 0) + 1);
           this.propKind.set(k, merge(this.propKind.get(k) ?? 'empty', kindOf(p[k]!)));
         }
+      }
+    }
+    if (full) {
+      for (const st of full.keyStats()) {
+        this.propCount.set(st.name, (this.propCount.get(st.name) ?? 0) + st.count);
+        this.propKind.set(st.name, merge(this.propKind.get(st.name) ?? 'empty', st.kind));
       }
     }
     for (const k of this.propCount.keys()) {
@@ -171,6 +196,33 @@ export class ModelTable implements QueryTable {
       if (key !== null) continue;
       for (const k of this.propCount.keys()) if (k.startsWith('XR_Classification.') && k.slice(18).toLowerCase() === short) this.propShort.set(short, k);
     }
+  }
+
+  /** Attach the full property index (or detach with null): its keys become columns, its values win over the record's. */
+  setFull(index: FullPropIndex | null): void {
+    this.full = index;
+    this.indexProps();
+    this.columnsCache = null;
+    this.distinctCache.clear();
+  }
+
+  /** The full property index behind this table, or null. */
+  get fullIndex(): FullPropIndex | null {
+    return this.full;
+  }
+
+  /** A core, partition or extension column: always known, a missing value is empty. Every other name is a property. */
+  isPlainColumn(name: string): boolean {
+    return coreColumn(name) !== null || this.partitionColumn(name) !== null || this.extColumn(name) !== null;
+  }
+
+  /**
+   * The viewer can tell whether the element at `row` has no value for the property `name`: the full index covers its file. A name that is not a
+   * property is always known. Without a source file, while the index is building, when it is off or failed, only the kept record is there.
+   */
+  propertyKnown(row: number, name: string): boolean {
+    if (this.isPlainColumn(name)) return true;
+    return this.full?.covers(row) === true;
   }
 
   /** Attach the computed partitions (or detach with null): the partition columns appear or go. */
@@ -308,11 +360,22 @@ export class ModelTable implements QueryTable {
           const x = els[r]!.bounds;
           return (x[3] - x[0]) * (x[4] - x[1]) * (x[5] - x[2]);
         };
-      default:
+      default: {
+        const full = this.full;
+        const k = full?.keyId(col);
+        if (full && k !== undefined) {
+          return (r) => {
+            const v = full.valueAt(r, k);
+            if (v !== undefined) return v;
+            const w = els[r]!.props?.[col];
+            return w === undefined ? null : w;
+          };
+        }
         return (r) => {
           const v = els[r]!.props?.[col];
           return v === undefined ? null : v;
         };
+      }
     }
   }
 
@@ -323,6 +386,7 @@ export class ModelTable implements QueryTable {
     if (this.partitions) for (const [n] of PARTITION_COLUMNS) { const a = this.partitionColumn(n) ? this.accessor(n) : null; if (a) out[n] = a(row); }
     const p = this.els[row]!.props;
     if (p) for (const k in p) out[k] = p[k]!;
+    if (this.full) for (const e of this.full.entries(row)) out[e.key] = e.value;
     return out;
   }
 
@@ -415,6 +479,19 @@ export function registerExtColumns(model: SceneModel, ns: string, cols: Readonly
   m.set(ns, { cols, data });
   tables.get(model)?.setExtColumns(m);
 }
+
+/**
+ * Give the query table of a model the full property index (src/fullprops/host.ts calls this when it is ready, and with null when it is dropped):
+ * every property key becomes a column, so `where "Pset_X.Y" = ...`, sets, the search bar and scripts see it.
+ */
+export function setModelFullProps(model: SceneModel, index: FullPropIndex | null): void {
+  if (index) fullOf.set(model, index);
+  else fullOf.delete(model);
+  tables.get(model)?.setFull(index);
+}
+
+/** The full property index attached to a model, or null. */
+export const fullPropsIndexOf = (model: SceneModel): FullPropIndex | null => fullOf.get(model) ?? null;
 
 /** Forget the cached table of a model. Call after properties were added or changed (the classifier writes some). */
 export function resetModelTable(model: SceneModel): void {

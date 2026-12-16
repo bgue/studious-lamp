@@ -65,6 +65,8 @@ tab.remove();    // take the tab away
 
 ## Scripting
 
+The Properties tab groups all property sets once the model's full property index is read: [properties-full.md](properties-full.md).
+
 `window.__xrayRightSidebar`: `addTab(spec)`, `open(id)` (expands and switches; false for an unknown id), `close()`, `toggle()`, `tabs()` (ids in order) and `state()`
 (`{ collapsed, tab, phone }`). Actions: `panel.right` (key `]`), `panel.left` (key `[`).
 

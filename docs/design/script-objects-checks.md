@@ -1,6 +1,6 @@
 # Script objects and checks (Part 1b)
 
-Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; see `script-apps.md`.
+Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; step A (the full property index, `is unknown`) is built, see `web/docs-features/properties-full.md`; see `script-apps.md`.
 
 ## Why
 

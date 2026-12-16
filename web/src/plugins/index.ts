@@ -19,6 +19,7 @@ import { classifyPlugin } from './classify';
 import { revisionPlugin } from './revision';
 import { ifcSavePlugin } from './ifcSave';
 import { hoverInfoPlugin } from './hoverInfo';
+import { fullPropsPlugin } from './fullProps';
 import { presetsPlugin } from './presets';
 import { keymapPlugin } from './keymap';
 import { walkPlugin } from './walk';
@@ -80,4 +81,4 @@ import { selectionHintPlugin } from './selectionHint';
 // help runs after every panel-building plugin so it can see all controls; rightSidebar last so it wraps the finished panel.
 // topBar first: it creates the bar and the #xray-topbar-search host that the awesomeBar plugin mounts into, and its onModel
 // takes the factory settings hash before any other plugin changes the state.
-export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, seeThroughPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, identityPlugin, concretePlugin, ledgerPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, configurationPlugin, viewsPlugin, exportMenuPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, partitionsPlugin, fieldIssuesPlugin, photosPlugin, bcfProjectPlugin, animScriptPlugin, map4dPlugin, agentPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, selectionHintPlugin, undoPlugin];
+export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, seeThroughPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, identityPlugin, concretePlugin, ledgerPlugin, hoverInfoPlugin, fullPropsPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, configurationPlugin, viewsPlugin, exportMenuPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, partitionsPlugin, fieldIssuesPlugin, photosPlugin, bcfProjectPlugin, animScriptPlugin, map4dPlugin, agentPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, selectionHintPlugin, undoPlugin];

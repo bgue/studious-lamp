@@ -176,3 +176,10 @@ If the parser or the compiler throws something that is not a script error, that 
 | `zones.too-many` | error | There are already {max} zones at this point of the script; "{name}" would be one more. | Take some away first: remove zone "Name", or remove zones. |  |
 | `zones.unknown` | error | There is no zone called "{name}" at this point of the script. | {dym} A zone exists from its `zone` line until `remove zone`. |  |
 <!-- errors:end -->
+
+## Unknown is not an error
+
+A property the viewer cannot know (no IFC source, or the full property index is off, still being read in a film, or failed) is the third
+state `unknown`, not a message. It reads as `""`, `is empty` is false for it and `is unknown` is true. Test `is unknown` before `is empty`
+when the answer matters. The expected-value message of the parser names it: "Expected a value, `empty`, `unknown`, `a number` or `one of`
+after `is`". See [All properties](properties-full.md).

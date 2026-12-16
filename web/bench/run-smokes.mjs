@@ -57,6 +57,7 @@ const EXPECT = {
   'smoke-gizmo': 190,
   'smoke-simple-studio': 40,
   'smoke-xray-live': 30,
+  'smoke-full-props': 60, // est
 };
 
 /** The fast tier, in this order. */

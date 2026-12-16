@@ -433,7 +433,10 @@ export const ifcSavePlugin: AppPlugin = (() => {
       else next.push(src);
       attached.push(target);
     }
-    if (attached.length > 0) sourcesOf.set(app.loaded, next);
+    if (attached.length > 0) {
+      sourcesOf.set(app.loaded, next);
+      window.dispatchEvent(new Event('xray-sources-changed')); // the full property index reads the new source
+    }
     const missing = names.filter((n) => !next.some((s) => s.fileName === n));
     const message = [
       attached.length ? `Attached ${attached.join(', ')}.` : '',

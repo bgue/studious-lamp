@@ -34,12 +34,22 @@ export type PropRow = [key: string, value: string | number | boolean];
  * Where the collapsible "Properties" list gets its rows: the hover-info plugin installs a provider (it owns the
  * property filter and the `all properties in sidebar` setting). `null` means the element has no properties.
  */
-export type PropRowsProvider = (globalId: string) => { rows: PropRow[]; total: number } | null;
+export interface PropRowsResult {
+  rows: PropRow[];
+  total: number;
+  /** Rows are sorted by set: a heading shows the set name before its rows (the full property index). */
+  grouped?: boolean;
+  /** Keys whose value comes from the type object of the element. */
+  fromType?: ReadonlySet<string>;
+  /** A quiet line under the list: "Reading all properties… 40 %". */
+  note?: string;
+}
+export type PropRowsProvider = (globalId: string) => PropRowsResult | null;
 let rowsProvider: PropRowsProvider | null = null;
 const liveViews = new Set<PropsView>();
 
 /** The rows of the property list of an element (the same list the Properties tab shows), or null. */
-export function propRowsOf(globalId: string): { rows: PropRow[]; total: number } | null {
+export function propRowsOf(globalId: string): PropRowsResult | null {
   return rowsProvider ? rowsProvider(globalId) : null;
 }
 
@@ -62,7 +72,11 @@ function ensureListStyle(): void {
   st.textContent = `
     .props-list { margin-top: 6px; border-top: 1px solid var(--sb-line, #2d3748); padding-top: 4px; }
     .props-list > summary { cursor: pointer; color: var(--sb-dim, #8b9bb0); user-select: none; }
-    .props-list-rows { display: grid; grid-template-columns: minmax(60px, 40%) 1fr; gap: 1px 8px; margin: 3px 0 0; max-height: 150px; overflow-y: auto; }
+    .props-list-rows { display: grid; grid-template-columns: minmax(60px, 40%) 1fr; gap: 1px 8px; margin: 3px 0 0; max-height: 240px; overflow-y: auto; }
+    .props-list-rows .pl-set { grid-column: 1 / -1; margin-top: 4px; font-weight: 600; color: var(--sb-fg, #dfe6ee); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+    .props-list-rows .pl-set:first-child { margin-top: 0; }
+    .props-list-rows .pl-type { font-style: italic; }
+    .props-list-note { margin: 3px 0 0; color: var(--sb-dim, #8b9bb0); font-style: italic; }
     .props-list-rows dt { color: var(--sb-dim, #8b9bb0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
     .props-list-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums; }
     .props-list-rows .pl-hit { color: var(--sb-accent, #4c9aff); }
@@ -127,6 +141,7 @@ export class PropsView {
   private readonly listEl: HTMLDetailsElement;
   private readonly listSummary: HTMLElement;
   private readonly listRows: HTMLDListElement;
+  private readonly listNote: HTMLDivElement;
   private last: PropsData | null = null;
   private gid = '';
   private flash: ReturnType<typeof setTimeout> | null = null;
@@ -156,7 +171,10 @@ export class PropsView {
     this.listEl = el('details', 'props-list');
     this.listSummary = el('summary', '', {}, 'Properties');
     this.listRows = el('dl', 'props-list-rows');
-    this.listEl.append(this.listSummary, this.listRows);
+    this.listNote = el('div', 'props-list-note');
+    this.listNote.id = 'props-list-note';
+    this.listNote.hidden = true;
+    this.listEl.append(this.listSummary, this.listNote, this.listRows);
     this.listEl.style.display = 'none';
     this.listEl.open = readStored('ui.properties.listOpen') !== false;
     this.listEl.addEventListener('toggle', () => { writeStored('ui.properties.listOpen', this.listEl.open); });
@@ -232,25 +250,39 @@ export class PropsView {
       return;
     }
     this.listEl.style.display = '';
-    const key = `${this.last.globalId}|${res.total}|${res.rows.map(([k, v]) => `${k}=${String(v)}`).join('\n')}`;
+    const note = res.note ?? '';
+    const key = `${this.last.globalId}|${res.total}|${res.grouped ? 'g' : ''}|${note}|${res.rows.map(([k, v]) => `${k}=${String(v)}${res.fromType?.has(k) ? '^' : ''}`).join('\n')}`;
     if (key === this.rowsKey) return;
     this.rowsKey = key;
     this.listSummary.textContent = res.rows.length === res.total ? `Properties (${res.total})` : `Properties (${res.rows.length} of ${res.total})`;
+    this.listNote.textContent = note;
+    this.listNote.hidden = note === '';
     this.listRows.textContent = '';
     this.rowValues = [];
     this.rowRaw = res.rows.map(([k, v]) => [k, v]);
     const labelCount = new Map<string, number>();
     for (const [k] of res.rows) labelCount.set(propLabel(k), (labelCount.get(propLabel(k)) ?? 0) + 1);
+    let lastSet: string | null = null;
     res.rows.forEach(([k, v], i) => {
-      const label = labelCount.get(propLabel(k)) === 1 ? propLabel(k) : k; // the set name only where the bare name is ambiguous
+      const dot = k.indexOf('.');
+      if (res.grouped) {
+        const set = dot < 0 ? k : k.slice(0, dot);
+        if (set !== lastSet) {
+          lastSet = set;
+          this.listRows.append(el('dt', 'pl-set', { title: set }, set));
+        }
+      }
+      // grouped: the set heading says the set, so the row shows the bare name; else the set name only where the bare name is ambiguous
+      const label = res.grouped || labelCount.get(propLabel(k)) === 1 ? propLabel(k) : k;
       const text = typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
-      const dt = el('dt', '', { 'data-row': String(i), title: `${k} (click to copy the value)` }, label);
-      const dd = el('dd', '', { 'data-row': String(i), title: text });
+      const type = res.fromType?.has(k) ?? false;
+      const dt = el('dt', type ? 'pl-type' : '', { 'data-row': String(i), title: `${k}${type ? ' (from the type)' : ''} (click to copy the value)` }, label);
+      const dd = el('dd', type ? 'pl-type' : '', { 'data-row': String(i), title: text });
       dd.append(el('span', 'pv-t', {}, text), this.moreBtn(label));
       this.rowValues.push(text);
       this.listRows.append(dt, dd);
     });
-    if (res.rows.length === 0) this.listRows.append(el('dt', '', {}, 'No property matches the filter'));
+    if (res.rows.length === 0 && !note) this.listRows.append(el('dt', '', {}, 'No property matches the filter'));
   }
 
   private moreBtn(label: string): HTMLButtonElement {

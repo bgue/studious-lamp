@@ -223,6 +223,14 @@ export const animScriptPlugin: AppPlugin = {
       return acc ? acc(id!) : null;
     };
 
+    /** No value was found for a property: can the viewer tell whether the file has one? Unknown when the element has no source file or the full property index is not there (off, failed, building). */
+    const propertyUnknown = (gid: string, field: string): boolean => {
+      const model = app.controller.model;
+      const id = model.byGlobalId.get(gid);
+      if (id === undefined || !model.elements[id]) return false;
+      return !modelTable(model).propertyKnown(id, field);
+    };
+
     /** The issues of the open model, for the issue statements (window.__xrayField, installed by the field issues plugin). */
     const issueSource = (): IssueSource | null => {
       try {
@@ -255,6 +263,7 @@ export const animScriptPlugin: AppPlugin = {
         ops: opRegistry,
         resolve,
         elementField: loaded ? elementField : undefined,
+        ...(loaded ? { propertyUnknown } : {}),
         fieldNames: loaded ? () => modelTable(app.controller.model).columns().map((c) => c.name) : undefined,
         library: (name) => findScript(loadDoc(store, modelKey()), name)?.text ?? null,
         libraryNames: () => loadDoc(store, modelKey()).scripts.map((x) => x.name),
@@ -299,7 +308,7 @@ export const animScriptPlugin: AppPlugin = {
         storage: store,
         setBadge: (t) => ctx.setBadge(t),
         toast: (t, ms) => showToast(t, ms),
-        runTask: (text, r) => runTaskOnViewer(app, text, { ...withRun({ params: r.params }), name: cleanName(panel?.nameText() ?? '') || undefined }, { signal: r.signal, onProgress: r.onProgress, onLog: r.onLog }),
+        runTask: (text, r) => runTaskOnViewer(app, text, { ...withRun({ params: r.params }), name: cleanName(panel?.nameText() ?? '') || undefined }, { signal: r.signal, onProgress: r.onProgress, onLog: r.onLog, ...(r.onWait ? { onWait: r.onWait } : {}) }),
         record: (text, name, params) => {
           const rec = window.__xrayRecord;
           const r = compileScript(text, { ...compileOptions(), name, ...(params && Object.keys(params).length ? { params } : {}) });

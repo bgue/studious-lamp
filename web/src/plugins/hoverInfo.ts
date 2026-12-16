@@ -13,7 +13,9 @@ import { fileOrder } from '../model/modelSetApp';
 import { DEFAULT_PROPERTY_FILTER, HoverCard, cardRows, parsePatterns, subtitleOf } from '../ui/hoverCard';
 import type { CardContent } from '../ui/hoverCard';
 import { registerParamSection } from '../ui/params';
+import { fullPropsOf, progressText } from '../fullprops/host';
 import { refreshPropsViews, setPropRowsProvider } from '../ui/propsView';
+import type { PropRowsProvider } from '../ui/propsView';
 
 export interface HoverInfoSettings {
   showOnHover: boolean;
@@ -46,16 +48,39 @@ export function toggleHoverInfo(on?: boolean): boolean | null {
 
 type HighlightRenderer = { setHoverHighlight?: (id: number | null, color?: number | string) => void };
 
-/** Sidebar rows for an element: every property, or the ones the filter keeps. */
-function sidebarRows(app: ViewerApp, globalId: string): { rows: Array<[string, string | number | boolean]>; total: number } | null {
+/** The set of a property key: `Pset_WallCommon.IsExternal` -> `Pset_WallCommon`. */
+const setOfKey = (k: string): string => (k.indexOf('.') < 0 ? k : k.slice(0, k.indexOf('.')));
+
+/**
+ * Sidebar rows for an element. With the full property index (src/fullprops) every property of the file, grouped by set, with the kept
+ * ones (attributes, review marks) that the file does not hold; until it is ready the record's rows, every one or the ones the filter keeps.
+ */
+function sidebarRows(app: ViewerApp, globalId: string): ReturnType<PropRowsProvider> {
   const m = app.controller.model;
   const id = m.byGlobalId.get(globalId);
   const props = id === undefined ? undefined : m.elements[id]?.props;
-  if (!props) return null;
+  const st = fullPropsOf(m);
+  const note = st.status === 'building' ? progressText(m) : '';
+  if (id !== undefined && st.status === 'ready' && st.index?.covers(id)) {
+    const merged = new Map<string, string | number | boolean>();
+    const types = new Set<string>();
+    for (const e of st.index.entries(id)) {
+      merged.set(e.key, e.value);
+      if (e.source === 'type') types.add(e.key);
+    }
+    if (props) for (const [k, v] of Object.entries(props)) if (!merged.has(k)) merged.set(k, v);
+    const rows = [...merged.entries()].sort((a, b) => {
+      const sa = setOfKey(a[0]);
+      const sb = setOfKey(b[0]);
+      if (sa !== sb) return sa === 'Attr' ? -1 : sb === 'Attr' ? 1 : sa.localeCompare(sb);
+      return a[0].localeCompare(b[0]);
+    });
+    return rows.length === 0 ? null : { rows, total: rows.length, grouped: true, fromType: types };
+  }
+  if (!props || Object.keys(props).length === 0) return note ? { rows: [], total: 0, note } : null;
   const total = Object.keys(props).length;
-  if (total === 0) return null;
   const rows = hoverInfoSettings.allPropsInSidebar ? Object.entries(props) : cardRows(props, parsePatterns(hoverInfoSettings.propertyFilter), Infinity);
-  return { rows, total };
+  return { rows, total, ...(note ? { note } : {}) };
 }
 
 function contentFor(app: ViewerApp, id: number): CardContent | null {

@@ -50,7 +50,7 @@ export const STATEMENT_HELP: readonly StatementHelp[] = [
     id: 'if',
     group: 'Decisions, loops and your own commands',
     syntax: 'if <condition> then ... [else if <condition> then ...] [else ...] end if',
-    summary: 'Run the statements of the first branch whose condition is true. Decided when the script compiles, so the timeline has no branches. Conditions: = <> < > <= >= on numbers and text (text ignores case), `is` and `is not` (the same as = and <>), is empty, is a number, is one of "A", "B", and, or, not, ( ), the count of <elements>, there are <elements>.',
+    summary: 'Run the statements of the first branch whose condition is true. Decided when the script compiles, so the timeline has no branches. Conditions: = <> < > <= >= on numbers and text (text ignores case), `is` and `is not` (the same as = and <>), is empty, is unknown, is a number, is one of "A", "B", and, or, not, ( ), the count of <elements>, there are <elements>.',
     example: 'if there are class IfcPump then\n  fly to class IfcPump over 2 seconds\nelse if there are class IfcValve then\n  fly to class IfcValve over 2 seconds\nelse\n  caption "No pumps or valves"\nend if',
   },
   { id: 'ifOne', group: 'Decisions, loops and your own commands', syntax: 'if <condition> then <statement>', summary: 'The one-line form: one plain statement, no `end if`.', example: 'if the count of class IfcPump > 3 then caption "Many pumps"' },

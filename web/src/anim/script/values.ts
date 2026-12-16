@@ -2,7 +2,14 @@
 // and the text, maths and date functions. No DOM, no storage, no clock: `today()` is given its date by the caller.
 
 /** A value of the language: a number, text, a yes/no, a list (ordered, any values) or a record (text keys to values, in the order they were added). Lists and records are never changed in place: a change makes a copy. */
-export type Val = number | string | boolean | VList | VRec;
+export type Val = number | string | boolean | VList | VRec | VUnknown;
+/**
+ * A property the viewer cannot know: the element has no source file, or the full property index is off, failed or still building, and the
+ * kept record does not hold the key. It reads as empty text ("") wherever text is needed, `is empty` is false for it, `is unknown` true.
+ */
+export interface VUnknown { readonly unknown: true }
+export const UNKNOWN: VUnknown = Object.freeze({ unknown: true as const });
+export const isUnknown = (v: unknown): v is VUnknown => v === UNKNOWN;
 export type VList = readonly Val[];
 export type VRec = ReadonlyMap<string, Val>;
 
@@ -34,7 +41,7 @@ const origins = new WeakMap<object, unknown>();
 export const isFromOp = (v: Val): boolean => typeof v === 'object' && origins.has(v);
 
 /** A short name of a kind of value, for messages: `a number`, `text`, `a yes/no value`, `a list`, `a record`. */
-export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'a yes/no value' : isList(v) ? 'a list' : 'a record');
+export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'a yes/no value' : isUnknown(v) ? 'an unknown value' : isList(v) ? 'a list' : 'a record');
 
 export const tooLong = (n: number): FnError => new FnError(`A list can hold at most ${LIST_LIMITS.items} items (this one has ${n}).`, 'Work on part of it with `items 1 to 100 of`, or keep only what you need.', 'list.too-long', { max: LIST_LIMITS.items, n });
 const tooDeep = (): FnError => new FnError(`Lists and records can be nested at most ${LIST_LIMITS.depth} deep.`, 'Flatten the value: keep the inner list in its own name.', 'list.too-deep', { max: LIST_LIMITS.depth });
@@ -96,6 +103,7 @@ export function resultVal(json: unknown): Val {
 /** A value as JSON (a record is an object, a list an array); what an operator is given. A value made from an operator result gives that result back. */
 export function jsonOfVal(v: Val): unknown {
   if (typeof v !== 'object') return v;
+  if (isUnknown(v)) return '';
   if (origins.has(v)) return origins.get(v);
   if (isList(v)) return v.map(jsonOfVal);
   return Object.fromEntries([...v.entries()].map(([k, x]) => [k, jsonOfVal(x)]));
@@ -106,6 +114,7 @@ export function showVal(v: Val): string {
   if (typeof v === 'string') return v;
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return num(v);
+  if (isUnknown(v)) return '';
   if (origins.has(v)) return renderJson(origins.get(v));
   if (isList(v)) return `[${v.map(showVal).join(', ')}]`;
   return `{${[...v.entries()].map(([k, x]) => `${k}: ${showVal(x)}`).join(', ')}}`;
@@ -117,6 +126,8 @@ export const writeVal = (v: Val): string => (typeof v === 'string' ? `"${v}"` : 
 
 /** Whether two values are the same: text without regard to case, numbers by value, a number and the text of it alike, lists and records by their parts. */
 export function sameVal(a: Val, b: Val): boolean {
+  if (isUnknown(a)) a = '';
+  if (isUnknown(b)) b = '';
   if (typeof a === 'object' && origins.has(a) && typeof b === 'string') return showVal(a).toLowerCase() === b.toLowerCase();
   if (typeof b === 'object' && origins.has(b) && typeof a === 'string') return showVal(b).toLowerCase() === a.toLowerCase();
   if (isList(a) && isList(b)) return a.length === b.length && a.every((x, i) => sameVal(x, b[i]!));

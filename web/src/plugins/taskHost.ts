@@ -21,6 +21,7 @@ import { opRegistry } from '../ops/default';
 import { registerBuiltinOps } from '../ops/builtin';
 import { viewerContext } from '../ops/viewerContext';
 import type { OpParams } from '../ops/types';
+import { fullPropsOf, onFullProps, progressText, whenFullPropsDone } from '../fullprops/host';
 import { listSettings, setSetting } from '../settings';
 import { showToast } from '../ui/keymapView';
 
@@ -41,7 +42,12 @@ export interface TaskHostOptions {
   fast?: boolean;
   onProgress?(p: { line: number; what: string; step: number; ops: number }): void;
   onLog?(line: string): void;
+  /** The task waits for the full property index: the text to show ("Reading all properties… 40 %"), then null when it is over. */
+  onWait?(text: string | null): void;
 }
+
+/** Does the script read properties by name (`property "..."`, a `where` criteria, a "Set.Prop" in text, `is unknown`)? Then it waits for the full property index. */
+export const readsProperties = (text: string): boolean => /\bproperty\b|\bwhere\b|\bunknown\b|"[^"\n]*\b[A-Za-z_]\w*\.\w[^"\n]*"/i.test(text);
 
 export interface TaskHostResult extends TaskResult {
   /** The run is one step in the undo list. */
@@ -169,9 +175,24 @@ export async function runTaskOnViewer(app: ViewerApp, text: string, opts: Compil
   const seconds = o.maxSeconds ?? numberSetting(app, 'scripts.task.maxSeconds') ?? TASK_LIMITS.maxSeconds;
   try {
     const steps = o.maxSteps ?? numberSetting(app, 'scripts.task.maxSteps') ?? TASK_LIMITS.maxSteps;
+    // a script that reads properties waits for the full property index while it is still building (Stop ends the wait)
+    const model = app.loaded?.model;
+    if (model && fullPropsOf(model).status === 'building' && readsProperties(text)) {
+      const show = (): void => o.onWait?.(progressText(model) || null);
+      const off = onFullProps((m) => { if (m === model) show(); });
+      show();
+      try {
+        await whenFullPropsDone(model, signal);
+      } finally {
+        off();
+        o.onWait?.(null);
+      }
+    }
     result = await runTask(text, opts, io, { maxSeconds: seconds, maxSteps: steps });
   } catch (e) {
-    result = { ok: false, stopped: 'error', message: `The task failed: ${e instanceof Error ? e.message : 'unknown error'}.`, steps: 0, diagnostics: [], log: [], ops: [] };
+    result = e instanceof DOMException && e.name === 'AbortError'
+      ? { ok: false, stopped: 'user', message: 'The task was stopped while it waited for the properties to be read.', steps: 0, diagnostics: [], log: [], ops: [] }
+      : { ok: false, stopped: 'error', message: `The task failed: ${e instanceof Error ? e.message : 'unknown error'}.`, steps: 0, diagnostics: [], log: [], ops: [] };
   } finally {
     hooks.pushUndo = prevPush;
   }

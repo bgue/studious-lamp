@@ -56,8 +56,8 @@ export type Num = Span &
     | { k: 'count'; target: Elements }
     /** `the count of clashes` (also changes, activities, systems, issues, sets, storeys): how many rows the collection has. `collection` is `<ns>.<plural>`. */
     | { k: 'countRows'; collection: string }
-    /** `a is empty`, `a is a number`, `a is one of x, y` (and the `is not` forms): `empty` is true for "" and an empty list; `options` only for `oneOf`. */
-    | { k: 'isTest'; test: 'empty' | 'number' | 'oneOf'; not: boolean; a: Num; options?: Num[] }
+    /** `a is empty`, `a is a number`, `a is unknown`, `a is one of x, y` (and the `is not` forms): `empty` is true for "" and an empty list (never for an unknown value); `unknown` is true for a property the viewer cannot know; `options` only for `oneOf`. */
+    | { k: 'isTest'; test: 'empty' | 'number' | 'unknown' | 'oneOf'; not: boolean; a: Num; options?: Num[] }
     /** `there are <elements>` / `there are no <elements>`. */
     | { k: 'there'; target: Elements; none: boolean }
   );

@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 294 settings, 185 of them can be changed by a film.
+There are 295 settings, 185 of them can be changed by a film.
 
 ## Tree
 
@@ -61,11 +61,12 @@ There are 294 settings, 185 of them can be changed by a film.
   - `mode`
   - `snap`
   - `units`
-- `model` (22)
+- `model` (23)
   - `classStyles`
   - `cleanup` (18)
   - `identity` (1)
   - `materialAliases`
+  - `properties` (1)
   - `units` (1)
 - `penetrations` (2)
   - `markers`
@@ -453,6 +454,12 @@ What is done to the model data.
 | path | type | default | scope | film | aliases | help |
 | --- | --- | --- | --- | --- | --- | --- |
 | `model.identity.resolution` | integer 1..1000 mm | 10 | project | yes, blends | `identity.resolution` `config:identity.resolution` | The cell size of the element id, in whole millimeters. |
+
+## model.properties
+
+| path | type | default | scope | film | aliases | help |
+| --- | --- | --- | --- | --- | --- | --- |
+| `model.properties.full` | yes/no | true | user |  |  | Reads every property of the IFC file in the background, not only the 24 the model keeps. Turn it off for very large files. It takes effect when a model opens. |
 
 ## model.units
 

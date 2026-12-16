@@ -135,6 +135,8 @@ const CSS = `
 #xray-overlay .xs-seg[hidden]{display:none}
 #xray-overlay .xs-hint{flex:0 1 auto;min-width:0;max-width:46%;color:#9db4cc;font-style:italic;overflow:hidden;text-overflow:ellipsis}
 #xray-overlay .xs-hint[hidden]{display:none}
+#xray-overlay .xs-work{flex:0 1 auto;min-width:0;max-width:30%;color:#9db4cc;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#xray-overlay .xs-work[hidden]{display:none}
 #xray-overlay .xs-model:hover,#xray-overlay .xs-more:hover{background:var(--sb-hover,#1c2230)}
 #xray-overlay .xs-xray{color:var(--sb-dim,#8d99a8);flex-shrink:0}
 #xray-overlay .xs-xray.on{color:#7cc4ff}
@@ -190,6 +192,7 @@ export class StatusBar {
   private readonly msg = el('span', '');
   private readonly elem = el('span', 'xs-seg xs-elem');
   private readonly hint = el('span', 'xs-seg xs-hint');
+  private readonly work = el('span', 'xs-seg xs-work');
   private readonly frame = el('span', 'xs-seg xs-frame');
   private readonly more = el('button', 'xs-more', 'ⓘ');
   private details = '';
@@ -234,7 +237,10 @@ export class StatusBar {
     this.hint.hidden = true;
     this.hint.setAttribute('role', 'note');
     this.hint.id = 'xray-hint';
-    root.append(this.model, this.xray, this.buckets, this.msgWrap, this.elem, this.hint, this.frame, this.more);
+    this.work.hidden = true;
+    this.work.id = 'xray-busy';
+    this.work.setAttribute('role', 'note');
+    root.append(this.model, this.xray, this.buckets, this.msgWrap, this.work, this.elem, this.hint, this.frame, this.more);
     syncShowAllClass();
     // Help tooltips (src/plugins/help.ts reads data-help-key; the texts are in src/ui/helpText.ts).
     root.setAttribute('data-help-key', 'Status bar');
@@ -281,6 +287,17 @@ export class StatusBar {
     this.hint.title = text ?? '';
     this.hint.hidden = !text;
     this.root.classList.toggle('xs-hint-on', !!text);
+  }
+
+  /** A quiet note about work in the background ("Reading all properties… 40 %"); null clears it. Separate from the red message and the hint. */
+  setWork(text: string | null): void {
+    this.work.textContent = text ?? '';
+    this.work.title = text ?? '';
+    this.work.hidden = !text;
+  }
+
+  get workText(): string {
+    return this.work.hidden ? '' : (this.work.textContent ?? '');
   }
 
   get hintText(): string {

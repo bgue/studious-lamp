@@ -80,9 +80,9 @@ const INTEGER_TYPES = new Set(['ifcinteger', 'ifccountmeasure', 'ifctimestamp'])
 
 /**
  * Number from an IFC value of type `typeName` (any case): measures converted to SI with `scales`, integers kept exact,
- * reals rounded to 4 significant digits. Returns null for NaN or infinity.
+ * reals rounded to 4 significant digits (`round` false: not rounded, for the full property index). Returns null for NaN or infinity.
  */
-export function normalizeNumber(typeName: string, x: number, scales: UnitScales): number | null {
+export function normalizeNumber(typeName: string, x: number, scales: UnitScales, round = true): number | null {
   const t = typeName.toLowerCase();
   if (INTEGER_TYPES.has(t)) return Number.isFinite(x) ? x : null;
   let v = x;
@@ -90,6 +90,7 @@ export function normalizeNumber(typeName: string, x: number, scales: UnitScales)
   else if (t === 'ifcareameasure') v = x * scales.area;
   else if (t === 'ifcvolumemeasure') v = x * scales.volume;
   else if (t === 'ifcmassmeasure') v = x * scales.mass;
+  if (!round) return Number.isFinite(v) ? v : null;
   const r = roundSig(v);
   return Number.isFinite(r) ? r : null;
 }

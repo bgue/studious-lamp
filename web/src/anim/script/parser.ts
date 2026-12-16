@@ -772,7 +772,7 @@ function parseCmpImpl(c: Cursor): Num {
 }
 const parseCmp = traced('Cmp', parseCmpImpl);
 
-/** After `a`, at the word `is`: `is empty`, `is a number`, `is one of x, y`, `is not ...`, or `is <value>` (the same as `=`). `is in` is the caller's. */
+/** After `a`, at the word `is`: `is empty`, `is unknown`, `is a number`, `is one of x, y`, `is not ...`, or `is <value>` (the same as `=`). `is in` is the caller's. */
 function parseIsTail(c: Cursor, left: Num): Num | null {
   const isTok = c.peek()!;
   let k = 1;
@@ -784,6 +784,10 @@ function parseIsTail(c: Cursor, left: Num): Num | null {
     c.i += k + 1;
     return done({ k: 'isTest', test: 'empty', not, a: left, ...span(left, tspan(c.last())) });
   }
+  if (w === 'unknown') {
+    c.i += k + 1;
+    return done({ k: 'isTest', test: 'unknown', not, a: left, ...span(left, tspan(c.last())) });
+  }
   if ((w === 'a' || w === 'an') && c.word(k + 1) === 'number') {
     c.i += k + 2;
     return done({ k: 'isTest', test: 'number', not, a: left, ...span(left, tspan(c.last())) });
@@ -794,7 +798,7 @@ function parseIsTail(c: Cursor, left: Num): Num | null {
     while (c.eatPunct(',')) options.push(parseCat(c));
     return done({ k: 'isTest', test: 'oneOf', not, a: left, options, ...span(left, options[options.length - 1]!) });
   }
-  if (c.atEnd || !c.peek(k)) throw c.fail(`Expected a value, \`empty\`, \`a number\` or \`one of\` after \`${not ? 'is not' : 'is'}\`, found ${describe(c.peek(k))}.`, 'For example: if v is empty then, if v is not "A" then, if v is one of "A", "B" then.', isTok);
+  if (c.atEnd || !c.peek(k)) throw c.fail(`Expected a value, \`empty\`, \`unknown\`, \`a number\` or \`one of\` after \`${not ? 'is not' : 'is'}\`, found ${describe(c.peek(k))}.`, 'For example: if v is empty then, if v is unknown then, if v is not "A" then, if v is one of "A", "B" then.', isTok);
   c.i += k;
   const right = parseCat(c);
   const n = c.peek();

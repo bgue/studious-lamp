@@ -654,7 +654,7 @@ Cond          ::= CAnd ( "or" CAnd )*                              /* lowest pre
 CAnd          ::= CNot ( "and" CNot )*
 CNot          ::= "not" CNot | Cmp
 Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField | IsOp )?        /* at most one comparison: join two with and */
-IsOp          ::= "is" "not"? ( "empty" | "a" "number" | "one" "of" Cat ( "," Cat )* | Cat )   /* "is" Cat is "="; "is not" Cat is "<>" */
+IsOp          ::= "is" "not"? ( "empty" | "unknown" | "a" "number" | "one" "of" Cat ( "," Cat )* | Cat )   /* "is" Cat is "="; "is not" Cat is "<>"; "unknown": a property the viewer cannot know */
 HasField      ::= "has" "field" ListKey                           /* a yes/no: does the record have that key */
 TextOp        ::= "contains" | "begins" "with" | "ends" "with" | "is" "in" | "is" "not" "in"   /* without regard to case; "a is in b": b contains a */
 CmpOp         ::= "=" | "==" | "<>" | "!=" | "<" | ">" | "<=" | ">=" | "≠" | "≤" | "≥"

@@ -41,7 +41,7 @@ import { collections as allCollections, extension, extensions, findCollection, f
 import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
 import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
-import { EXTRA_FUNCTIONS, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
+import { EXTRA_FUNCTIONS, UNKNOWN, isUnknown, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
 import type { VList, VRec, Val } from './values';
 import { compile as compileQuery } from '../../query/compile';
 import type { QueryTable } from '../../query/compile';
@@ -129,6 +129,11 @@ export interface CompileOptions {
   /** A fact of an element for `the name of it`, `property "..." of it`: `field` is name, class, storey, type, material, or a property key
    *  such as Pset_WallCommon.FireRating. Null: the element or the value is not there (the script reads empty text). */
   elementField?(globalId: string, field: string): string | number | boolean | null;
+  /**
+   * Called when `elementField` found no value for a property: is it unknown (the viewer cannot tell whether the element has it: no source file,
+   * or the full property index is off, failed or still building) rather than empty? Absent: never unknown.
+   */
+  propertyUnknown?(globalId: string, field: string): boolean;
   /** The names of the columns and property keys of the open model, for the did-you-mean of an unknown field. Absent: none. */
   fieldNames?(): readonly string[];
   /** Element reference -> GlobalIds, for `repeat for each element`. Null: the reference cannot be resolved now. */
@@ -266,7 +271,7 @@ export type DefStmt = Extract<Stmt, { kind: 'def' }>;
 
 export const typeName = valTypeName;
 export const fmtVal = showVal;
-const queryLiteral = (v: Val): string => (typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(showVal(v)));
+const queryLiteral = (v: Val): string => (isUnknown(v) ? "''" : typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(showVal(v)));
 
 export class Compiler {
   readonly cues: Cue[] = [];
@@ -594,9 +599,12 @@ export class Compiler {
   protected isTest(n: Extract<Num, { k: 'isTest' }>): boolean {
     let a = this.evaluate(n.a);
     let r: boolean;
-    if (n.test === 'empty') {
+    if (n.test === 'unknown') {
+      r = isUnknown(a);
+    } else if (n.test === 'empty') {
       if (typeof a === 'object' && isFromOp(a)) a = showVal(a);
-      r = a === '' || (isList(a) && a.length === 0) || (isRec(a) && a.size === 0);
+      // an unknown value is not empty: the viewer cannot tell whether the file has a value
+      r = !isUnknown(a) && (a === '' || (isList(a) && a.length === 0) || (isRec(a) && a.size === 0));
     } else if (n.test === 'number') {
       r = typeof a === 'number' ? Number.isFinite(a) : typeof a === 'string' && a.trim() !== '' && Number.isFinite(Number(a));
     } else {
@@ -817,6 +825,9 @@ export class Compiler {
   protected compareVals(a: Val, b: Val, op: Extract<Num, { k: 'cmp' }>['op'], n: Span): boolean {
     const eq = op === '=' || op === '<>';
     let r: number; // the sign of a - b
+    // an unknown value compares as the empty text it reads as
+    if (isUnknown(a)) a = '';
+    if (isUnknown(b)) b = '';
     // an operator result compares as the text it always was; a list or record of your own, with = and <> only
     if (typeof a === 'object' && isFromOp(a)) a = showVal(a);
     if (typeof b === 'object' && isFromOp(b)) b = showVal(b);
@@ -994,6 +1005,8 @@ export class Compiler {
     if (!this.opts.elementField) throw this.err('Reading element properties needs the model, and none is loaded.', at, 'Open a model, then run the script again.');
     const v = this.opts.elementField(gid, builtin ? lower : f);
     if (v === null && f.includes('.')) this.checkNamespaceTypos({ query: f }, at, exact);
+    // no value and the viewer cannot know whether the file has one (no source file, or the full property index is not there): unknown, not empty
+    if (v === null && !builtin && this.opts.propertyUnknown?.(gid, f)) return UNKNOWN;
     return v ?? '';
   }
 
@@ -2947,7 +2960,7 @@ export class Compiler {
           if (isList(n) && n.length > 0 && n.every((x) => typeof x === 'number')) return [...n] as number[];
           throw this.err(`\`${v.text}\` is ${typeName(n)}, and a setting takes a number, text, a yes/no or a list of numbers.`, v);
         }
-        return n !== undefined ? n : v.text;
+        return n !== undefined ? (isUnknown(n) ? '' : n) : v.text;
       }
       case 'list': {
         const nums = v.items.map((n) => this.num(n));

@@ -90,6 +90,8 @@ cmpOp     := = | == | != | <> | < | <= | > | >=
 
 ### Columns
 
+With the full property index ready (see [properties-full.md](properties-full.md)) every `<Set>.<Property>` of the IFC file is a column too.
+
 | Column | Value |
 | --- | --- |
 | `class` (also `ifcClass`, `type`) | IFC class |

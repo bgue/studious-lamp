@@ -44,6 +44,8 @@ The settings are exported in the params document as section `hoverInfo` (not par
 
 ## Sidebar "Properties" list
 
+When the full property index is ready the list shows every set of the element instead of the 24 kept ones; see [properties-full.md](properties-full.md).
+
 Under the selection details, a collapsible list **Properties (n)** shows the first selected element's properties: the
 filtered ones, or all of them with `all properties in sidebar`. The title reads `Properties (k of n)` while a filter is
 hiding some. Click a row to copy its value. The open or closed state is remembered in `localStorage` (`xray.propsListOpen`).

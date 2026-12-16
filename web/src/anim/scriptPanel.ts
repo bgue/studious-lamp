@@ -50,6 +50,8 @@ export interface TaskRunRequest {
   signal: AbortSignal;
   onProgress(p: { line: number; what: string; step: number; ops: number }): void;
   onLog(line: string): void;
+  /** The task waits for the full property index: the text to show, then null. */
+  onWait?(text: string | null): void;
 }
 
 export interface TaskRunOutcome {
@@ -804,6 +806,7 @@ export class ScriptPanel {
         this.setStatus(`Line ${p.line}: ${p.what} (step ${p.step}, ${p.ops} operator${p.ops === 1 ? '' : 's'} so far)`, '');
       },
       onLog: addLog,
+      onWait: (t) => { this.setStatus(t ?? 'The task is starting...', ''); },
     }).then((res) => {
       this.taskResult = res;
       this.diags = [...compileDiags.filter((d) => d.severity !== 'error'), ...res.diagnostics];
