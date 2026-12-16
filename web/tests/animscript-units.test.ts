@@ -384,3 +384,17 @@ describe('`in <unit>` binds tighter than `&`', () => {
     expect(r.vars?.get('t')).toBe(2600);
   });
 });
+
+describe('units in text values (log, captions)', () => {
+  it('log "…" & 2.1 m + 50 cm in mm works, and a caption takes a unit too', async () => {
+    const { runTask } = await import('../src/anim/script/task');
+    const { compileScript } = await import('../src/anim/script/compiler');
+    const said: string[] = [];
+    let c = 0;
+    const io = { async runOp() { return { ok: true, value: {} }; }, say: (l: string) => said.push(l), sleep: async (ms: number) => { c += ms; }, now: () => c, signal: new AbortController().signal, async playLive() {} };
+    const r = await runTask('script task\nput 0.9 into w\nlog "sum " & 2.1 m + 50 cm in mm & ", w " & w in mm', {}, io as never);
+    expect(r.ok, r.message).toBe(true);
+    expect(said.join('\n')).toContain('sum 2600, w 900');
+    expect(compileScript('caption "Door " & 0.9 in mm & " mm"').errors.filter((e) => e.severity === 'error')).toEqual([]);
+  });
+});

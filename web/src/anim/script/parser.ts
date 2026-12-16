@@ -953,6 +953,20 @@ function parseIssueOptions(c: Cursor, allowed: IssueOpt[], usage: string): { ove
 
 // ---------------------------------------------------------------- strings
 
+/** `in <unit>` starts at token `at` from the cursor (`w in mm` inside a text). */
+const unitAfter = (c: Cursor, at: number): boolean => c.peek(at)?.type === 'word' && c.peek(at)!.text.toLowerCase() === 'in' && c.peek(at + 1)?.type === 'word' && !!unitOf(c.peek(at + 1)!.text);
+
+/** A value inside a text (`log`, a caption): units and `in <unit>` work as in a full expression (`log "w " & w in mm`). */
+function parseStrValue(c: Cursor): Num {
+  const was = c.rich;
+  c.rich = true;
+  try {
+    return parseConv(c);
+  } finally {
+    c.rich = was;
+  }
+}
+
 function parseStrImpl(c: Cursor, what: string): Str {
   const first = c.peek();
   if (!first) throw c.failEnd(`Expected ${what}.`, 'Write it in double quotes, like "Level 2".');
@@ -964,13 +978,13 @@ function parseStrImpl(c: Cursor, what: string): Str {
     if (t.type === 'string') {
       c.i++;
       parts.push({ k: 'text', v: t.text });
-    } else if (t.type === 'word' && ((c.peek(1)?.text === '(' && c.peek(1)!.col === t.end) || startsValue(c))) {
-      parts.push({ k: 'num', n: parseExpr(c) });
+    } else if (t.type === 'word' && ((c.peek(1)?.text === '(' && c.peek(1)!.col === t.end) || startsValue(c) || unitAfter(c, 1))) {
+      parts.push({ k: 'num', n: parseStrValue(c) });
     } else if (t.type === 'word') {
       c.i++;
       parts.push({ k: 'name', name: t.text, span: tspan(t) });
     } else if (t.type === 'number' || (t.type === 'punct' && (t.text === '(' || t.text === '-' || t.text === '[' || t.text === '{'))) {
-      parts.push({ k: 'num', n: parseExpr(c) });
+      parts.push({ k: 'num', n: parseStrValue(c) });
     } else {
       throw c.fail(`Expected ${what}, found ${describe(t)}.`, 'Write it in double quotes, like "Level 2".');
     }
