@@ -62,7 +62,7 @@ A diagnostic is a plain object. The fields from `severity` to `related` are the 
 
 ### Bugs in the compiler
 
-If the parser or the compiler throws something that is not a script error, that is a bug in the compiler. It is not swallowed: the line gets the error `internal.error` ("Something went wrong inside the script compiler at line N."), the other lines are still checked, and the trace carries the JavaScript error name, its message and its stack. Copy the details into a bug report. A task whose operator is refused gives the code `op.refused` ("`<operator>` did not run: ..."; it only exists while a task runs, so it has no row below), and a `catch` part reads it in `the code of the error`. A player that throws while a script starts gives the code `run.player-failed` in the `failure` of the run result, with the same kind of trace (phase `run`).
+If the parser or the compiler throws something that is not a script error, that is a bug in the compiler. It is not swallowed: the line gets the error `internal.error` ("Something went wrong inside the script compiler at line N."), the other lines are still checked, and the trace carries the JavaScript error name, its message and its stack. Copy the details into a bug report. A player that throws while a script starts gives the code `run.player-failed` in the `failure` of the run result, with the same kind of trace (phase `run`).
 
 ## All messages
 
@@ -137,6 +137,7 @@ If the parser or the compiler throws something that is not a script error, that 
 | `op.param-missing` | error | `{op}` needs the parameter `{name}`. | Give it as an argument, for example: run {op}({name} = ...).{others} |  |
 | `op.param-type` | error | `{name}` should be {want}, got {got}. | Write it like this: run {op}({name} = {sample}). |  |
 | `op.param-unknown` | error | `{name}` is not a parameter of `{op}`. | {dym} {list} | Change `{name}` to `{best}`. |
+| `pattern.bad` | error | The pattern "{pattern}" is not valid: {why}. | In a pattern # is a digit, @ a letter, ? any character, * any run, [A-C] one of a set; write \# \* \? \[ for the sign itself. |  |
 | `plant.flow-nothing` | error | The flow source matches no pipe, valve or other distribution element. | Check the name in `use plant flow from ...`, or use `select ...` to see what it matches. |  |
 | `plant.inferred` | warning | This model has no ports, so connections are worked out from ends that touch within {mm} mm ({links} links). | Check the result on a run you know. Change the distance with: use plant tolerance 50 mm. |  |
 | `plant.no-direction` | error | `{word}` needs to know which way the flow goes, and this model does not say (it has no ports with a flow direction). | Say where the flow starts, at the top: use plant flow from where name = "P-101A". `connected to` works without it. |  |
@@ -165,6 +166,8 @@ If the parser or the compiler throws something that is not a script error, that 
 | `syntax.throw-bare` | error | `throw` alone raises the caught error again, so it goes inside a `catch`. | Write `throw "text"` to raise a new error anywhere. |  |
 | `syntax.unexpected` | error | I did not expect {word} here. | {dym} {usage} | Change to `{best}`. |
 | `syntax.unknown-statement` | error | I do not know the statement `{word}`. | {dym} | Change to `{best}`. |
+| `unit.kind-mismatch` | error | {a} cannot be {how} {b}. | Use units of one kind: m, cm, mm for lengths, m2 for areas, m3 for volumes, kg for masses. |  |
+| `unit.not-here` | error | A number with a unit such as `{text}` cannot stand here. | Units work in conditions and values: if property "Pset_Door.Width" of it >= 900 mm then. Elsewhere write a plain number. |  |
 | `value.length-not-here` | error | A distance such as `{text}` cannot stand here. | Write a plain number; distances belong after `within`, `radius` and the like. |  |
 | `value.length-unit-missing` | error | A distance needs a unit: {n} what? | Write {n} mm, 2 cm or 0.02 m. |  |
 | `value.length-unit-unknown` | error | I do not know the distance unit `{unit}`. | Distances are in m, cm or mm. |  |

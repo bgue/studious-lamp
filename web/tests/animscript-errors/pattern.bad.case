@@ -1,0 +1,6 @@
+--- script
+if "D-101" matches "D-[0-9" then caption "Door"
+--- host
+none
+--- expect
+error | pattern.bad | 1:20-28 | The pattern "D-[0-9" is not valid: a `[` is never closed with `]`. | In a pattern # is a digit, @ a letter, ? any character, * any run, [A-C] one of a set; write \# \* \? \[ for the sign itself. | 

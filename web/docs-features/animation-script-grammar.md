@@ -28,11 +28,12 @@ CloseQuote    ::= '"' | '“' | '”'
 
 (* Numbers. A number may be followed directly by a time unit such as s, sec or min (any case). No other letter may follow it; that includes an
    exponent: "1e3" is an error ("Unexpected `e3` right after the number 1"). The query grammar of section 8 has exponents. *)
-Number        ::= ( Digits ( "." Digits? )? | "." Digits ) ( GluedUnit | GluedLength )?
+Number        ::= ( Digits ( "." Digits? )? | "." Digits ) ( GluedUnit | GluedLength | GluedQuantity )?
 Digits        ::= [0-9]+
 GluedUnit     ::= "s" | "sec" | "secs" | "second" | "seconds"      /* glued to the number: "2s", "2sec", "2seconds" (any case) */
                 | "min" | "mins" | "minute" | "minutes"            /* glued: "2min", "0.5minutes"; a minute is 60 seconds */
 GluedLength   ::= "mm" | "cm" | "m"                                /* glued: "2m", "20mm" (any case); checked after GluedUnit, so "2s" stays seconds */
+GluedQuantity ::= "m2" | "m²" | "m3" | "m³" | "kg"                  /* glued: "12m2", "0.5m3", "30kg"; read only in a full expression (section 4.1), an error anywhere else */
 
 (* Words. Letters, digits and underscores; segments joined by single dots (xray names, Pset_X.Prop). *)
 Word          ::= WordStart WordChar* ( "." WordChar+ )*
@@ -612,8 +613,11 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
-Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort | KeyValue | ResultValue | FieldOf | Edge    /* the text, list and element values; also usable where a number goes */
+Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+UnitNumber    ::= Number ( UnitWord )?                             /* full expressions only: "900 mm", "2.1m", "12 m2", "30 kg" are the SI number (section 4.1) */
+UnitWord      ::= "m" | "metre" | "metres" | "meter" | "meters" | "cm" | "mm" | "m2" | "m²" | "m3" | "m³" | "kg" | "kilogram" | "kilograms"   /* any case */
+MinutesOf     ::= "the" "minutes" "of" Operand                      /* the minutes of a fire rating ("EI 60", "1 h"), or empty text when the value is none (section 4.1) */
+Value         ::= Fact | Property | MinutesOf | EList | Chunk | NumberOf | Sort | KeyValue | ResultValue | FieldOf | Edge    /* the text, list and element values; also usable where a number goes */
 Fact          ::= "the" FieldWord "of" Operand                      /* name, class, storey, type, globalid, material of an element; title, status, number, priority, level of `it` in repeat for each issue */
 FieldWord     ::= QName - ( "count" | "number" | "names" | "globalids" | "classes" | "storeys" | "types" | "elapsed" | "walked" | "selection" | "first" | "last" | "keys" | "values" )   /* any field name; the compiler checks it against what the operand is (name, class, storey, type, globalid, material, title, status, priority, level, or a field of a collection row) */
 Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing. A Word is a variable that holds the key: put "Pset_WallCommon.FireRating" into key, then property key of it */
@@ -653,12 +657,14 @@ Full          ::= Cond
 Cond          ::= CAnd ( "or" CAnd )*                              /* lowest precedence */
 CAnd          ::= CNot ( "and" CNot )*
 CNot          ::= "not" CNot | Cmp
-Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField | IsOp )?        /* at most one comparison: join two with and */
+Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField | IsOp | MatchOp )?   /* at most one comparison: join two with and */
+Conv          ::= Expr ( "in" UnitWord )*                         /* "x in mm": the SI number x as a number of that unit; only when a unit word follows the "in"; tighter than "&" */
 IsOp          ::= "is" "not"? ( "empty" | "unknown" | "a" "number" | "one" "of" Cat ( "," Cat )* | Cat )   /* "is" Cat is "="; "is not" Cat is "<>"; "unknown": a property the viewer cannot know */
+MatchOp       ::= "matches" "exactly"? Cat                         /* the whole text against a pattern (below); not inside a where, which has the query language's like */
 HasField      ::= "has" "field" ListKey                           /* a yes/no: does the record have that key */
 TextOp        ::= "contains" | "begins" "with" | "ends" "with" | "is" "in" | "is" "not" "in"   /* without regard to case; "a is in b": b contains a */
 CmpOp         ::= "=" | "==" | "<>" | "!=" | "<" | ">" | "<=" | ">=" | "≠" | "≤" | "≥"
-Cat           ::= Expr ( ( "&" | "&&" ) Expr )*                    /* text: each side as text, joined; && puts one space between */
+Cat           ::= Conv ( ( "&" | "&&" ) Conv )*                    /* text: each side as text, joined; && puts one space between */
 (* In a full expression (and only there) the primary also reads FPrimary; where a number is wanted a string, a yes/no word,
    there are and a parenthesised condition are errors. *)
 FPrimary      ::= String | BoolWord | There | "(" Cond ")"
@@ -669,6 +675,32 @@ ElementsArg   ::= Elements | "(" Elements ")"                      /* the short 
 - `is` and `is not` followed by a value are `=` and `<>`. `is empty` is true for `""` and for an empty list or record whatever the type
   of the value otherwise (no type error); `is a number` is true for a number or text that reads as one; `is one of a, b, c` is true when
   the value `=` one of them (one list on the right stands for its items). `is in` and `is not in` stay the text tests above.
+- `matches "<pattern>"` tests the whole text (a number counts as its text) against a simple pattern, ignoring case; `matches exactly` takes case
+  into account. In the pattern `#` is one digit, `@` one letter, `?` one character, `*` any run of characters (also none), `[A-C]` and `[XYZ]` one
+  character of a set (a range, or the characters listed, a `-` first or last is itself) and `\#`, `\*`, `\?`, `\[`, `\\` the character itself.
+  No regular expression is built from the text: the matcher is a loop over the text and the pattern, at most (text length x pattern length) steps,
+  and a pattern is at most 200 characters. A pattern that is not valid (a `[` never closed, `[]`, a backwards range `[C-A]`, a lone `\` at
+  the end) is `pattern.bad`: while the script is checked when the pattern is written as text in the script, at run time when it comes from a name or an
+  expression. `matches` reads in conditions everywhere (`if`, `repeat while`, `put`), not in a `where` (use `like` there).
+- Units: in a full expression a number may carry a unit, glued (`2m`, `900mm`, `12m2`, `30kg`) or after a space (`2.1 m`, `900 mm`, `12 m2`, `12 m²`,
+  `0.5 m3`, `30 kg`, `2 metres`, `2 meters`, `30 kilograms`), and is then the number in SI: metres, square metres, cubic metres, kilograms (900 mm is 0.9),
+  which is also the unit of the property values. A unit follows a number written in the script; for a sum write each part with its unit
+  (`2 m + 50 cm`). Kinds are length (`m`, `cm`, `mm`), area (`m2`), volume (`m3`) and mass (`kg`). `x in mm` (also `cm`, `m`, `m2`, `m3`, `kg`) turns the
+  SI number `x` (of any expression) into a number of that unit: `2.1 m in mm` is 2100, `0.9 in cm` is 90; it binds tighter than a comparison
+  and looser than `&`. Where the kinds of both sides are written in the script (`2 m > 3 m2`, `1 m + 1 kg`, `2 m in kg`) the check refuses them with
+  `unit.kind-mismatch`; where a side comes from a name, a property or a calculation (`*` and `/` too) the kind is not known and no check is made.
+  Time (`2s`, `2 seconds`, `1min`) is not changed, and a glued or spaced unit anywhere but a full expression (`wait 2kg`) is `unit.not-here` (and `wait 2 kg` is a syntax error);
+  `2m` after `within` and the like stays a distance.
+- Fire ratings: when both sides of `<`, `<=`, `>`, `>=`, `=`, `<>`, `is`, `is not` (and `is one of`) are text or numbers that read as fire ratings, they compare by
+  minutes. A rating is: a class of one to four of the letters R E I W S M C F and a number of minutes, with or without a space or a hyphen (`EI 60`, `REI90`,
+  `E 30`, `F60`, `F 60`, also with `min` after it), a number and a duration word (`60 min`, `90 minutes`, `1 h`, `1 hr`, `2 HR`, `1.5 hours`, hours are 60
+  minutes), or a plain number (`60`, a number or text). A plain number is a rating only next to a rating with letters or a duration word: `60` against
+  `60`, or `"60"` against `"9"`, stays a number compare (text of numbers compares as before). For `>` and `>=` the left side must also have every
+  letter of the right side's class (`REI 60 >= EI 60` is true, `E 60 >= EI 60` is false); for `<` and `<=` the right side must have every letter of the left
+  side's class; a duration without letters has no class, so `1 h >= EI 60` is false while `EI 60 >= 1 h` is true. `=` needs the same minutes and the same letters
+  (`EI 60 = REI 60` is false, `EI 60 = 60` is true). Write a rating as text in quotes: `property "Pset_WallCommon.FireRating" of it >= "EI 60"`. A value
+  that does not read as a rating compares as before. `the minutes of <value>` is the number of minutes of a rating, a plain number included, and empty text when
+  the value is none.
 - Comparison: two numbers compare as numbers. Two texts compare ignoring case (`<` and `>` use natural order, so "Level 2"
   comes before "Level 10"). A number and a text that reads as a number compare as numbers; anything else is an error. Yes/no
   values compare with `=` and `<>` only.

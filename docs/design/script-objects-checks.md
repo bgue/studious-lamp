@@ -1,6 +1,6 @@
 # Script objects and checks (Part 1b)
 
-Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; step A (the full property index, `is unknown`) is built, see `web/docs-features/properties-full.md`; see `script-apps.md`.
+Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; see `script-apps.md`. Step A (the full property index, `is unknown`) is built, see `web/docs-features/properties-full.md`. Parts D (`matches`) and E (units, `in <unit>`, fire ratings) are built.
 
 ## Why
 
@@ -140,7 +140,7 @@ Case is ignored unless written `matches exactly`. Examples: `"D-###"`, `"*-EXT-*
 - `expect property "Qto_DoorBaseQuantities.Width" of it >= 900 mm` compares in metres. A bare number compares with the SI value as today.
 - `the height of it in mm` gives a number in that unit, for a reason text.
 - Units of different kinds (m against m²) are a check-time error.
-- Fire ratings compare on a scale of minutes (see Decisions, 3). Other text values compare as text unless both sides read as numbers.
+- Fire ratings compare on a scale of minutes (see Decisions, 3). As built: a plain number (`60`) is a rating only next to a rating with letters or a duration word, so `60` against `60` stays a number compare; a duration without letters (`1 h`) has no class, so it never satisfies the letters rule of a classed rating; `=` also needs the same letters. Units are spelled `m`, `cm`, `mm`, `m2`/`m²`, `m3`/`m³`, `kg` (also `metres`, `meters`, `kilograms`), glued or after a space; the kind check is made only where both sides are unit literals in the script. Other text values compare as text unless both sides read as numbers.
 
 ## IDS
 

@@ -1,0 +1,6 @@
+--- script
+if 2 m > 3 m2 then caption "Too big"
+--- host
+none
+--- expect
+error | unit.kind-mismatch | 1:4-14 | A length cannot be compared with an area. | Use units of one kind: m, cm, mm for lengths, m2 for areas, m3 for volumes, kg for masses. | 

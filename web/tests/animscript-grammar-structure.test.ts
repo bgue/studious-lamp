@@ -185,6 +185,10 @@ const EXPR_RULE: Record<string, string | string[]> = {
   edge: 'Edge',
   hasField: 'HasField',
   isTest: 'IsOp',
+  qty: 'UnitNumber',
+  inUnit: 'Conv',
+  matches: 'MatchOp',
+  minutes: 'MinutesOf',
 };
 
 /** Kinds of `Elements` -> the rule that reads them. */

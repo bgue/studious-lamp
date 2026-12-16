@@ -2,7 +2,8 @@
 //
 // The language is line based: one statement per line. A comment starts with `--` or `#` and runs to the end of the line.
 // Strings are in double quotes (curly quotes from a pasted text work too); a quote doubled inside a string stands for itself.
-// A number may carry a time unit right after it (`2s`, `2sec`, `2seconds`, `2min`) or a length unit (`2m`, `20mm`, `5cm`). A `#` followed by exactly six hex digits is a colour
+// A number may carry a time unit right after it (`2s`, `2sec`, `2seconds`, `2min`), a length unit (`2m`, `20mm`, `5cm`) or an area, volume
+// or mass unit (`12m2`, `12m²`, `0.5m3`, `30kg`). A `#` followed by exactly six hex digits is a colour
 // (`#e53935`, for `tint`); any other `#` starts a comment. Words are letters, digits and underscores, joined by dots
 // (`xray.alphaMax`, `Pset_WallCommon.IsExternal`).
 
@@ -20,6 +21,8 @@ export interface Tok {
   unit?: string;
   /** Number tokens: a length unit written right after the number (`2m`, `20mm`, `5cm`), if any. */
   length?: 'm' | 'cm' | 'mm';
+  /** Number tokens: an area, volume or mass unit written right after the number (`12m2`, `0.5m3`, `30kg`), if any. Only a full expression takes it. */
+  quantity?: 'm2' | 'm3' | 'kg';
   line: number;
   /** 1-based column of the first character. */
   col: number;
@@ -134,7 +137,7 @@ export function lexLine(text: string, line: number): Tok[] | ScriptError {
       const tok: Tok = { type: 'number', text: m[0], num: Number(m[0]), line, col: start + 1, end: i + 1 };
       // A unit glued to the number: `2s`. Other letters are a typo.
       if (i < n && isWordPart(text[i]!)) {
-        const wm = /^[A-Za-z_]+[A-Za-z0-9_]*/.exec(text.slice(i));
+        const wm = /^[A-Za-z_]+[A-Za-z0-9_]*[\u00B2\u00B3]?/.exec(text.slice(i));
         const word = wm ? wm[0] : text[i]!;
         if (['s', 'sec', 'secs', 'second', 'seconds'].includes(word.toLowerCase())) {
           tok.unit = 's';
@@ -148,6 +151,11 @@ export function lexLine(text: string, line: number): Tok[] | ScriptError {
           tok.length = word.toLowerCase() as 'm' | 'cm' | 'mm';
           i += word.length;
           tok.end = i + 1;
+        } else if (['m2', 'm\u00B2', 'm3', 'm\u00B3', 'kg'].includes(word.toLowerCase())) {
+          const w = word.toLowerCase();
+          tok.quantity = w === 'kg' ? 'kg' : w.endsWith('2') || w.endsWith('\u00B2') ? 'm2' : 'm3';
+          i += word.length;
+          tok.end = i + 1;
         } else {
           return new ScriptError(`Unexpected \`${word}\` right after the number ${m[0]}.`, line, i + 1, i + 1 + word.length, 'Durations are in seconds or minutes: write 2s, 2 seconds or 2 minutes. Write a space between a number and a word.');
         }
@@ -158,6 +166,7 @@ export function lexLine(text: string, line: number): Tok[] | ScriptError {
     if (isWordStart(c)) {
       i++;
       while (i < n && isWordPart(text[i]!)) i++;
+      if (text[i] !== undefined && /[\u00B2\u00B3]/.test(text[i]!) && text.slice(start, i).toLowerCase() === 'm') i++; // `m²`, `m³`
       while (text[i] === '.' && i + 1 < n && isWordPart(text[i + 1]!)) {
         i++;
         while (i < n && isWordPart(text[i]!)) i++;

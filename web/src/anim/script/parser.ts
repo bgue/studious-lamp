@@ -43,6 +43,8 @@
 
 import { QueryError } from '../../query/lexer';
 import { parseQuery } from '../../query/parser';
+import { KIND_NAME, compilePattern, isPatternFault, unitOf } from './units';
+import type { UnitKind } from './units';
 import { ScriptError, didYouMean, nearest, typoFix } from './diagnostics';
 import { attachTrace, internalDiagnostic, splitSource } from './trace';
 import type { ErrorExtras, ScriptDiagnostic } from './diagnostics';
@@ -250,6 +252,29 @@ function unexpected(c: Cursor, t: Tok, candidates: readonly string[], usage: str
 
 // ---------------------------------------------------------------- numbers
 
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** The kind of a number with a unit that is known from the text alone (`2 m`, `-2 m + 50 cm`), or null: a plain number, a name, a property. */
+function kindOf(n: Num): UnitKind | null {
+  switch (n.k) {
+    case 'qty':
+      return unitOf(n.unit)?.kind ?? null;
+    case 'neg':
+      return kindOf(n.a);
+    case 'bin':
+      return n.op === '+' || n.op === '-' ? (kindOf(n.a) ?? kindOf(n.b)) : null;
+    default:
+      return null;
+  }
+}
+
+/** Two numbers with units of different kinds in one comparison or sum are a mistake of the script: found before it runs. */
+function checkKinds(a: Num, b: Num, how: 'added to' | 'compared with'): void {
+  const ka = kindOf(a);
+  const kb = kindOf(b);
+  if (ka && kb && ka !== kb) throw makeError('unit.kind-mismatch', { a: cap(KIND_NAME[ka]), b: KIND_NAME[kb], how }, span(a, b));
+}
+
 function parseExprImpl(c: Cursor): Num {
   let left = parseTerm(c);
   for (;;) {
@@ -257,6 +282,7 @@ function parseExprImpl(c: Cursor): Num {
     if (t && t.type === 'punct' && (t.text === '+' || t.text === '-')) {
       c.i++;
       const right = parseTerm(c);
+      checkKinds(left, right, 'added to');
       left = { k: 'bin', op: t.text, a: left, b: right, ...span(left, right) };
     } else return left;
   }
@@ -353,7 +379,7 @@ function startsValue(c: Cursor): boolean {
   const w = lowerWord(t);
   const w1 = c.word(1);
   if (w === 'the' && (w1 === 'result' || w1 === 'error') && c.word(2) !== 'of') return true;
-  if (w === 'the' && (w1 === 'keys' || w1 === 'values') && c.word(2) === 'of') return true;
+  if (w === 'the' && (w1 === 'keys' || w1 === 'values' || w1 === 'minutes') && c.word(2) === 'of') return true;
   if ((w === 'value' || w === 'field') && kvKeyAhead(c)) return true;
   if (w === 'the') return w1 === 'count' || ((w1 === 'first' || w1 === 'last' || w1 === 'keys' || w1 === 'values') && c.word(2) === 'of') || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1) || (c.peek(1)?.type === 'word' && isFieldWord(w1))) && c.word(2) === 'of');
   if (w === 'property') {
@@ -368,8 +394,22 @@ function parsePrimaryImpl(c: Cursor): Num {
   const t = c.peek();
   if (!t) throw c.failEnd('Expected a number here.', 'Write a number such as 2, or a name you set with `put`.');
   if (t.type === 'number') {
-    if (t.length && !c.lengthOk) throw makeError('value.length-not-here', { text: `${t.text}${t.length}` }, tspan(t));
+    if (t.quantity && c.lengthOk) throw makeError('value.length-unit-unknown', { unit: t.quantity }, tspan(t));
+    if (t.quantity && !c.rich) throw makeError('unit.not-here', { text: `${t.text}${t.quantity}` }, tspan(t));
+    if (t.length && !c.lengthOk && !c.rich) throw makeError('value.length-not-here', { text: `${t.text}${t.length}` }, tspan(t));
     c.i++;
+    // a full expression: `900 mm`, `2.1m`, `12 m2`, `30kg` are numbers in SI (m, m2, m3, kg)
+    if (c.rich && !c.lengthOk && !t.unit) {
+      const glued = t.length ?? t.quantity;
+      const word = glued ? undefined : c.peek();
+      const spaced = !!word && word.type === 'word' && !!unitOf(word.text);
+      if (glued || spaced) {
+        const unit = glued ?? unitOf(word!.text)!.name;
+        if (spaced) c.i++;
+        const num: Num = { k: 'num', v: t.num!, ...tspan(t) };
+        return { k: 'qty', a: num, unit, ...span(tspan(t), spaced ? tspan(word!) : tspan(t)) };
+      }
+    }
     if (t.unit === 'min') return { k: 'bin', op: '*', a: { k: 'num', v: t.num!, ...tspan(t) }, b: { k: 'num', v: 60, ...tspan(t) }, ...tspan(t) };
     return { k: 'num', v: t.num!, ...tspan(t) };
   }
@@ -405,6 +445,11 @@ function parsePrimaryImpl(c: Cursor): Num {
       const word = c.peek(1)!;
       c.i += 2;
       return { k: 'var', name: `the ${word.text.toLowerCase()}`, ...span(tspan(t), tspan(word)) };
+    }
+    if (w === 'the' && c.word(1) === 'minutes' && c.word(2) === 'of') {
+      c.i += 3;
+      const of = parseOperand(c);
+      return { k: 'minutes', of, ...span(tspan(t), of) };
     }
     if (w === 'the' && c.word(1) === 'keys' && c.word(2) === 'of') {
       c.i += 3;
@@ -738,10 +783,38 @@ function parseNotImpl(c: Cursor): Num {
 }
 const parseNot = traced('CNot', parseNotImpl);
 
+/** `x in mm`: a number as that unit. Only when a unit word follows, so `is in`, `for each x in` and `the number of items in` read as before. */
+function parseConvImpl(c: Cursor): Num {
+  let left = parseExpr(c);
+  while (c.word() === 'in' && c.peek(1)?.type === 'word' && unitOf(c.peek(1)!.text)) {
+    c.i++;
+    const u = c.next();
+    const def = unitOf(u.text)!;
+    const ka = kindOf(left);
+    if (ka && ka !== def.kind) throw makeError('unit.kind-mismatch', { a: cap(KIND_NAME[ka]), b: KIND_NAME[def.kind], how: 'converted to' }, span(left, tspan(u)));
+    left = { k: 'inUnit', a: left, unit: def.name, ...span(left, tspan(u)) };
+  }
+  return left;
+}
+const parseConv = traced('Conv', parseConvImpl);
+
 function parseCmpImpl(c: Cursor): Num {
   const left = parseCat(c);
   const w = c.word();
   const w1 = c.word(1);
+  if (w === 'matches') {
+    c.i++;
+    const exact = !!c.eatWord('exactly');
+    if (c.atEnd) throw c.failEnd(`Expected a pattern after \`matches${exact ? ' exactly' : ''}\`.`, 'For example: name of it matches "D-###".');
+    const pattern = parseCat(c);
+    if (pattern.k === 'str') {
+      const p = compilePattern(pattern.v);
+      if (isPatternFault(p)) throw makeError('pattern.bad', { pattern: pattern.v, why: p.why }, pattern);
+    }
+    const nx = c.peek();
+    if (nx && (nx.type === 'punct' || nx.type === 'word') && CMP_OPS.has(nx.text)) throw c.fail('Two comparisons in a row.', 'Join them with `and`: x matches "A*" and y > 1.');
+    return { k: 'matches', a: left, pattern, exact, ...span(left, pattern) };
+  }
   if (w === 'has' && w1 === 'field') {
     c.i += 2;
     const k = c.peek();
@@ -768,6 +841,7 @@ function parseCmpImpl(c: Cursor): Num {
   const right = parseCat(c);
   const n = c.peek();
   if (n && (n.type === 'punct' || n.type === 'word') && CMP_OPS.has(n.text)) throw c.fail('Two comparisons in a row.', 'Join them with `and`: x > 1 and x < 5.');
+  checkKinds(left, right, 'compared with');
   return { k: 'cmp', op, a: left, b: right, ...span(left, right) };
 }
 const parseCmp = traced('Cmp', parseCmpImpl);
@@ -803,16 +877,18 @@ function parseIsTail(c: Cursor, left: Num): Num | null {
   const right = parseCat(c);
   const n = c.peek();
   if (n && (n.type === 'punct' || n.type === 'word') && CMP_OPS.has(n.text)) throw c.fail('Two comparisons in a row.', 'Join them with `and`: x > 1 and x < 5.');
+  checkKinds(left, right, 'compared with');
   return { k: 'cmp', op: not ? '<>' : '=', a: left, b: right, ...span(left, right) };
 }
 
 function parseCatImpl(c: Cursor): Num {
-  let left = parseExpr(c);
+  // `in <unit>` binds tighter than `&`: "Width " & w in mm converts w, not the joined text
+  let left = parseConv(c);
   for (;;) {
     let space = false;
     if (c.eatPunct('&&')) space = true;
     else if (!c.eatPunct('&')) return left;
-    const right = parseExpr(c);
+    const right = parseConv(c);
     left = { k: 'cat', a: left, b: right, ...(space ? { space: true } : {}), ...span(left, right) };
   }
 }
@@ -881,6 +957,20 @@ function parseIssueOptions(c: Cursor, allowed: IssueOpt[], usage: string): { ove
 
 // ---------------------------------------------------------------- strings
 
+/** `in <unit>` starts at token `at` from the cursor (`w in mm` inside a text). */
+const unitAfter = (c: Cursor, at: number): boolean => c.peek(at)?.type === 'word' && c.peek(at)!.text.toLowerCase() === 'in' && c.peek(at + 1)?.type === 'word' && !!unitOf(c.peek(at + 1)!.text);
+
+/** A value inside a text (`log`, a caption): units and `in <unit>` work as in a full expression (`log "w " & w in mm`). */
+function parseStrValue(c: Cursor): Num {
+  const was = c.rich;
+  c.rich = true;
+  try {
+    return parseConv(c);
+  } finally {
+    c.rich = was;
+  }
+}
+
 function parseStrImpl(c: Cursor, what: string): Str {
   const first = c.peek();
   if (!first) throw c.failEnd(`Expected ${what}.`, 'Write it in double quotes, like "Level 2".');
@@ -892,13 +982,13 @@ function parseStrImpl(c: Cursor, what: string): Str {
     if (t.type === 'string') {
       c.i++;
       parts.push({ k: 'text', v: t.text });
-    } else if (t.type === 'word' && ((c.peek(1)?.text === '(' && c.peek(1)!.col === t.end) || startsValue(c))) {
-      parts.push({ k: 'num', n: parseExpr(c) });
+    } else if (t.type === 'word' && ((c.peek(1)?.text === '(' && c.peek(1)!.col === t.end) || startsValue(c) || unitAfter(c, 1))) {
+      parts.push({ k: 'num', n: parseStrValue(c) });
     } else if (t.type === 'word') {
       c.i++;
       parts.push({ k: 'name', name: t.text, span: tspan(t) });
     } else if (t.type === 'number' || (t.type === 'punct' && (t.text === '(' || t.text === '-' || t.text === '[' || t.text === '{'))) {
-      parts.push({ k: 'num', n: parseExpr(c) });
+      parts.push({ k: 'num', n: parseStrValue(c) });
     } else {
       throw c.fail(`Expected ${what}, found ${describe(t)}.`, 'Write it in double quotes, like "Level 2".');
     }
