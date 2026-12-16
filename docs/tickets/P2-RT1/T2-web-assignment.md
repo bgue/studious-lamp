@@ -1,11 +1,11 @@
 # P2-RT1-T2 — web: my work today, offer, accept, done and confirm pages
 
-Status: staged (r1 2026-12-15; the section 6 check runs in the round that dispatches it, once its interface is in the tree)
+Status: staged (r1 2026-12-15, r3 note: reads through T0; the section 6 check runs in the round that dispatches it, once its interface is in the tree)
 Tier: haiku
 Kind: ticket
 Review: full
 Labels: web
-Depends on: T1 merged (same router files); S3, S4
+Depends on: T1 merged (same router files); S3, S4, T0 (gives `list_assignments`, `get_assignment`, `my_work_today` on `WebReadClient`, D22)
 Branch: `p2/rt1-t2-web-assignment`
 Worktree: `/home/user/wt/rt1-t2`
 

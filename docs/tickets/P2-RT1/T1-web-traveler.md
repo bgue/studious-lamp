@@ -1,11 +1,11 @@
 # P2-RT1-T1 — web traveler page: steps, states and recording a step
 
-Status: staged (r1 2026-12-15; the section 6 check runs in the round that dispatches it, once its interface is in the tree)
+Status: staged (r3 2026-12-16: reads go through T0's `WebReadClient` methods, D22; the section 6 check runs in the round that dispatches it, after S4 and T0 merge)
 Tier: haiku
 Kind: ticket
 Review: full
 Labels: web
-Depends on: S3, S4 merged (and the read-client method of risk R6 if the W3 check finds it needed)
+Depends on: S3, S4, T0 merged (T0 gives `WebReadClient.list_travelers` and `get_traveler`)
 Branch: `p2/rt1-t1-web-traveler`
 Worktree: `/home/user/wt/rt1-t1`
 
@@ -16,7 +16,7 @@ Items 2 (interfaces in the repo) and 3 (a test or acceptance commands) are open 
 A signed-in person opens `GET /web/p/{project}/travelers/{key}` and sees the traveler: subject, route and version, and the steps in file order with their effective state (ready, done, confirmed, held, failed), quantity against plan, the linked hold inspection and who is assigned. A step that is ready offers the step's own form (the evidence form of the route step, through `pages/forms.py`) and a plain record button for a step with none; submit runs `RecordStep` through the one command path the forms pages use. A hidden, missing or other-project traveler answers the one 404 page. A list page `GET /web/p/{project}/travelers` lists travelers (log standard of `tl_web.log`).
 
 ## Interfaces
-Pasted at the W3 check, verbatim from the tree: `tl_mod_route.views` (`traveler_list`, `traveler_detail`, `TravelerRow`, `StepRow`, `TravelerDetail`) from `docs/reports/P2-RT1/S4.md`; `RecordStep` as built in `docs/reports/P2-RT1/S3.md`; the walk harness call from S4's report; the way `pages/forms.py` binds a form to a record and `run_command` is called.
+Pasted at dispatch, verbatim from the tree: the `WebReadClient` methods of `docs/reports/P2-RT1/T0.md` and the row types of `tl_mod_route.views` (`TravelerRow`, `StepRow`, `TravelerDetail`) from `docs/reports/P2-RT1/S4.md`; `RecordStep` as built in `docs/reports/P2-RT1/S3.md`; the walk harness call from S4's report; the way `pages/forms.py` binds a form to a record and `run_command` is called.
 
 ## Context (read these, nothing else; at most 6 files besides AGENTS.md and the ticket)
 `packages/tl-web/src/tl_web/pages/{forms.py,work_orders.py}`, `routers.py`, `present.py`, `reads.py`, one existing page test, the S3 and S4 reports (abridged).
