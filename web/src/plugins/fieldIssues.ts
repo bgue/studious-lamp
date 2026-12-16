@@ -960,6 +960,13 @@ export const fieldIssuesPlugin: AppPlugin = {
           const acc = c.table.accessor(col);
           return i === undefined || !acc ? null : acc(i);
         },
+        // the elements an issue is about: the selection of its viewpoints
+        elements: (g) => {
+          const t = c.all.find((x) => x.guid === g);
+          const out: string[] = [];
+          for (const vp of t?.viewpoints ?? []) for (const comp of vp.data?.selection ?? []) if (comp.ifcGuid && !out.includes(comp.ifcGuid)) out.push(comp.ifcGuid);
+          return out;
+        },
         startElevation: () => {
           const sel = bcf.selectedTopic ? (bcf.topic(bcf.selectedTopic) as FieldTopic | undefined) : undefined;
           return sel?.field?.level?.elevation ?? null;

@@ -1,0 +1,6 @@
+--- script
+caption the elevtion of storey "Erdgeschoss"
+--- host
+fzk-objects
+--- expect
+error | object.no-fact | 1:13-21 | A storey has no `elevtion`. | Did you mean `elements` or `elevation`? A storey has name, elevation and elements. | 

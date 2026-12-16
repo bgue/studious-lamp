@@ -613,7 +613,7 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit | ObjectValue   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
 UnitNumber    ::= Number ( UnitWord )?                             /* full expressions only: "900 mm", "2.1m", "12 m2", "30 kg" are the SI number (section 4.1) */
 UnitWord      ::= "m" | "metre" | "metres" | "meter" | "meters" | "cm" | "mm" | "m2" | "m²" | "m3" | "m³" | "kg" | "kilogram" | "kilograms"   /* any case */
 MinutesOf     ::= "the" "minutes" "of" Operand                      /* the minutes of a fire rating ("EI 60", "1 h"), or empty text when the value is none (section 4.1) */
@@ -635,7 +635,9 @@ FieldOf       ::= "field" ( String | Word ) "of" Operand           /* one field 
 Edge          ::= "the" ( "first" | "last" ) "of" Operand          /* the first or last item of a list; empty text with a warning when it is empty */
 Operand       ::= Primary                                          /* an element is `it` or a GlobalId as text; a text is any primary: a name, a string, a call */
 CallExpr      ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
-Count         ::= "the" "count" "of" ( ElementsArg | CollectionPlural )   /* the elements that match, in the model at compile time; or the number of rows of a collection */
+ObjectValue   ::= ObjectWord ( String | Number | "(" Expr ")" ) | "the" "model"   /* an object you can name and ask (section 4.2): element "GlobalId", storey "Level 2", set "Fire doors", system "Heating", view "Entrance", file "arch.ifc", issue 12, the model */
+ObjectWord    ::= "element" | "storey" | "set" | "system" | "view" | "issue" | "file"
+Count         ::= "the" "count" "of" ( ElementsArg | CollectionPlural | Word )   /* the elements that match, in the model at compile time; or the number of rows of a collection */
 CollectionPlural ::= QName                                          /* sets, storeys, issues, clashes, changes, activities, systems: the rows the loop over it would visit, before where and the cap. With "where" or a relation after it, the word is the set of elements (clashes, changes) again */
 
 (* Text. Pieces are joined with &. A bare word is a name (a variable, index, or it) and must be one at compile time. *)
@@ -750,6 +752,19 @@ ElementsArg   ::= Elements | "(" Elements ")"                      /* the short 
 A `Word` in an expression is looked up as a name when the script is compiled. Names are case-insensitive. An unknown name is
 an error, and so is `it` outside `repeat for each`.
 
+### 4.2 Objects and relations
+
+An object is a value that stands for one thing of the model: an element, a storey, a type, a set, a system, a view, an issue, a file or the model.
+It is made by `ObjectValue` (above), by `the storey of it`, `the type of it`, `the file of it`, `the systems of it`, or by a relation (`the host of it`, `the fillers of it`, `the parts of it`).
+A name that is not in the model is an error when the script is checked, with the names that are (did you mean).
+
+- **Text form.** `log it`, `caption`, `&` and `json()` show an element by its name (its GlobalId when it has none), an issue by its title, the others by their name.
+- **Equality.** `=` and `is` between an object and text compare the text, ignoring case, so older scripts keep working. Between two objects they compare which thing it is.
+- **Operator parameters.** An element gives its GlobalId, an issue its guid, every other object its name.
+- **Facts** (`the <fact> of <object>`): an element has name, class, globalid, material, storey, type, file, height (size up), width (the larger horizontal size), depth (the smaller), volume and `property "X"`; a storey has name, elevation, elements; a type has name, class, property and elements; a set, system, view, file have name and elements; an issue has title, status, number, priority, level and elements. `the height of it in mm` converts as any length does.
+- **Relations of an element:** host, fillers, openings (a number), parent, parts, connected, systems. One-valued ones give empty text when there is none; many-valued ones give a list.
+- **In an element position** (select, tint, isolate, show, hide, label, section box, fly to, `the count of`): an object or a list of objects. In parentheses a value is told from criteria by its start: `the <fact> of`, an object word followed by a name, or one bare word that is not an elements word. Everything else in parentheses stays criteria.
+
 ## 5. Elements
 
 ```ebnf
@@ -766,6 +781,9 @@ ElemBase      ::= "where" Criteria
                 | "active" | "completed" | "critical"                /* 4D: states of the running schedule */
                 | ExtSet
                 | "(" Elements ")"
+                | ObjectValue                                      /* a value in an element position: element "gid", storey "Level 2", system "Heating", ... (all but set "x", which stays the set above) */
+                | "the" FieldWord "of" Operand                      /* a value in an element position: the host of it, the fillers of it, the elements of storey "Level 2" */
+                | "(" Word ")"                                     /* one bare name that holds an object or a list of them */
 ExtSet        ::= Word String?                                     /* a set an extension declares (clashing, added, deleted, ...); the pages of the extensions give them */
 Relation      ::= Within | ExtRelation
 Within        ::= "within" Length "of" ElemBase

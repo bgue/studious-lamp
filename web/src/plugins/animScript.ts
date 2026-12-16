@@ -26,6 +26,9 @@ import { runScript } from '../anim/script/runner';
 import type { RunResult } from '../anim/script/runner';
 import { ScriptPanel } from '../anim/scriptPanel';
 import type { IssueSource } from '../issues/walkMath';
+import { objectSourceOf } from '../anim/script/objects';
+import { statsOf } from '../model/modelSetApp';
+import type { SavedView } from '../views/model';
 import type { ScriptPanelState } from '../anim/scriptPanel';
 import { cleanName, findScript, loadDoc, removeScript, saveDoc, upsertScript } from '../anim/scriptStore';
 import type { ScriptStorage } from '../anim/scriptStore';
@@ -240,6 +243,30 @@ export const animScriptPlugin: AppPlugin = {
       }
     };
 
+    /** The objects of the open model for the script: storeys, types, files, systems, saved views and the relations of an element. */
+    const objectSource = (): ReturnType<typeof objectSourceOf> | null => {
+      if (!app.loaded) return null;
+      return objectSourceOf(app.controller.model, {
+        modelName: app.modelName,
+        files: () => {
+          try {
+            return statsOf(app).map((f) => ({ name: f.name, schema: f.schema }));
+          } catch {
+            return [];
+          }
+        },
+        table: modelTable(app.controller.model),
+        viewHides: (name) => {
+          try {
+            const v = (app.services.get('views')?.get(name) ?? null) as SavedView | null;
+            return v ? v.hides : null;
+          } catch {
+            return null;
+          }
+        },
+      });
+    };
+
     const compileOptions = (): CompileOptions => {
       const w = window as unknown as {
         __xrayPresets?: { list(): Array<{ id: string; name: string }> };
@@ -268,6 +295,7 @@ export const animScriptPlugin: AppPlugin = {
         library: (name) => findScript(loadDoc(store, modelKey()), name)?.text ?? null,
         libraryNames: () => loadDoc(store, modelKey()).scripts.map((x) => x.name),
         setNames: () => (loaded ? sets().map((s) => s.name) : null),
+        objects: loaded ? objectSource() : null,
         paramPaths: loaded ? paramPaths() : null,
         settings: settingsRegistry,
         issues: loaded ? issueSource() : null,

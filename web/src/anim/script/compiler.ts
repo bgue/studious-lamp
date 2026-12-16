@@ -43,8 +43,10 @@ import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
 import { cleanNumber, compareRatings, compilePattern, isPatternFault, matchPattern, readRating, unitOf } from './units';
 import type { Pattern } from './units';
-import { EXTRA_FUNCTIONS, UNKNOWN, isUnknown, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
-import type { VList, VRec, Val } from './values';
+import { EXTRA_FUNCTIONS, UNKNOWN, isObj, mkObj, objKindName, paramOfVal, isUnknown, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
+import type { ObjKind, VList, VObj, VRec, Val } from './values';
+import { typeKey, typeOfKey } from './objects';
+import type { ObjectSource } from './objects';
 import { compile as compileQuery } from '../../query/compile';
 import type { QueryTable } from '../../query/compile';
 import { columnsOf, parseQuery } from '../../query/parser';
@@ -142,6 +144,8 @@ export interface CompileOptions {
   resolve?(ref: ElementRef): string[] | null;
   /** Names of the stored selection sets: for `repeat for each set` and for checking `set "Name"`. */
   setNames?(): string[] | null;
+  /** The objects of the model (storeys, types, files, systems, saved views, the relations of an element): for `storey "Level 2"`, `the host of it`, `the elements of ...`. Absent: those forms say the model is needed (`the storey of it` and `the type of it` still give their text). */
+  objects?: ObjectSource | null;
   /** The known settings paths (params paths). Absent: not checked, with a warning. */
   paramPaths?: readonly string[] | null;
   /** The settings registry (src/settings). With it, `set` takes the canonical paths of the settings a film may change, still takes the old params paths (with a warning that names the new path), checks the value and says "did you mean" for an unknown path. Absent: `paramPaths` alone, as before. */
@@ -273,7 +277,7 @@ export type DefStmt = Extract<Stmt, { kind: 'def' }>;
 
 export const typeName = valTypeName;
 export const fmtVal = showVal;
-const queryLiteral = (v: Val): string => (isUnknown(v) ? "''" : typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(showVal(v)));
+const queryLiteral = (v: Val): string => (isUnknown(v) ? "''" : isObj(v) ? `'${v.name.replace(/'/g, "''")}'` : typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(showVal(v)));
 
 export class Compiler {
   readonly cues: Cue[] = [];
@@ -531,17 +535,34 @@ export class Compiler {
         if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'issue') {
           const f = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
           if (f.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Field.Specialty" of it.');
+          if (!n.via && f.trim().toLowerCase() === 'elements') return this.objectFact(this.issueObject(this.issueByGuid(this.ctx.guid, n)), n, f);
           return this.issueFact(this.issueByGuid(this.ctx.guid, n), f);
         }
-        if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'row') return this.rowField(this.ctx, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n);
+        if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'row') {
+          const f = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
+          const row = this.ctx;
+          if (!n.via && f.trim().toLowerCase() === 'elements' && row.def.elements && !row.def.fields.some((x) => x.name.toLowerCase() === 'elements')) return this.elementObjs(this.rowIds(row), n);
+          return this.rowField(row, f, n);
+        }
         const isIt = n.of.k === 'var' && n.of.name.toLowerCase() === 'it';
         const ofv = isIt ? undefined : this.evaluate(n.of);
         if (ofv !== undefined && isRec(ofv)) return this.fieldOf(ofv, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n, true);
-        const gid = isIt ? this.elementOf(n.of) : this.elementText(ofv!, n.of);
         const field = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
+        if (ofv !== undefined && isObj(ofv)) {
+          if (field.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Pset_WallCommon.FireRating" of it.');
+          return this.objectFact(ofv, n, field);
+        }
+        if (isIt && this.ctx?.kind === 'set') return this.objectFact(mkObj('set', this.ctx.name), n, field);
+        const gid = isIt ? this.elementOf(n.of) : this.elementText(ofv!, n.of);
         if (field.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Pset_WallCommon.FireRating" of it.');
+        if (!n.via) {
+          const special = this.elementObjectFact(gid, field.trim().toLowerCase(), n);
+          if (special !== undefined) return special;
+        }
         return this.fact(gid, field, n.fieldSpan ?? n, !!n.fieldSpan && !n.fieldNode);
       }
+      case 'obj':
+        return this.nameObject(n);
       case 'elist':
         return this.elementList(n);
       case 'chunk': {
@@ -639,6 +660,7 @@ export class Compiler {
       // an unknown value is not empty: the viewer cannot tell whether the file has a value
       r = !isUnknown(a) && (a === '' || (isList(a) && a.length === 0) || (isRec(a) && a.size === 0));
     } else if (n.test === 'number') {
+      if (isObj(a)) a = a.name;
       r = typeof a === 'number' ? Number.isFinite(a) : typeof a === 'string' && a.trim() !== '' && Number.isFinite(Number(a));
     } else {
       let options: readonly Val[] = n.options!.map((o) => this.evaluate(o));
@@ -861,6 +883,13 @@ export class Compiler {
     // an unknown value compares as the empty text it reads as
     if (isUnknown(a)) a = '';
     if (isUnknown(b)) b = '';
+    // two objects are the same when they are of one kind and have one key; an object and anything else compare as the text of the object
+    if (isObj(a) && isObj(b) && eq) return (op === '=') === (a.obj === b.obj && a.key === b.key);
+    // an element is also equal to its GlobalId as text
+    if (eq && isObj(a) && a.obj === 'element' && typeof b === 'string' && b.toLowerCase() === a.key.toLowerCase()) return op === '=';
+    if (eq && isObj(b) && b.obj === 'element' && typeof a === 'string' && a.toLowerCase() === b.key.toLowerCase()) return op === '=';
+    if (isObj(a)) a = a.name;
+    if (isObj(b)) b = b.name;
     // an operator result compares as the text it always was; a list or record of your own, with = and <> only
     if (typeof a === 'object' && isFromOp(a)) a = showVal(a);
     if (typeof b === 'object' && isFromOp(b)) b = showVal(b);
@@ -922,6 +951,11 @@ export class Compiler {
 
   /** How many elements match: needs the model, as `repeat for each element` does. */
   protected count(target: Elements): number {
+    // `the count of the fillers of it`: the items of a list of objects (one object: its elements)
+    if (target.k === 'value') {
+      const v = this.evaluate(target.value);
+      if (isList(v)) return v.length;
+    }
     return this.idsOf(target, 'counted').length;
   }
 
@@ -935,6 +969,7 @@ export class Compiler {
     }
     if (target.k === 'ext') return this.extIds(target, what);
     if (target.k === 'narrow') return this.narrowIds(target, what);
+    if (target.k === 'value') return this.elementsOfVal(this.evaluate(target.value), target);
     const ids = this.opts.resolve?.(this.ref(target));
     if (!ids) throw this.err(`${what === 'counted' ? 'Counting' : 'Listing'} elements needs the model, and none is loaded.`, target, 'Open a model, then run the script again.');
     return ids;
@@ -1021,15 +1056,282 @@ export class Compiler {
       if (this.ctx.kind === 'set') throw this.err('`it` is a selection set here, not an element.', n, 'Loop over elements (`repeat for each element in set "Name"`) to read their names and properties.');
       if (this.ctx.kind === 'issue') throw this.err('`it` is an issue here, not an element.', n, 'Read its facts with `the title of it`, `the type of it`, `the status of it`; act on it with `walk to issue it`.');
       if (this.ctx.kind === 'row') throw this.err(`\`it\` is ${article(this.ctx.def.item)} ${this.ctx.def.item} here, not an element.`, n, `Read its fields with \`the <field> of it\`.`);
-      if (this.ctx.kind === 'value') return fmtVal(this.ctx.v);
+      if (this.ctx.kind === 'value') return isObj(this.ctx.v) ? this.elementText(this.ctx.v, n) : fmtVal(this.ctx.v);
       return this.ctx.gid;
     }
     return this.elementText(this.evaluate(n), n);
   }
   protected elementText(v: Val, n: Num): string {
+    if (isObj(v)) {
+      if (v.obj !== 'element') throw this.err(`This is ${typeName(v)}, not an element.`, n, 'Give `it`, `element "GlobalId"` or an element from `the host of it`.');
+      return v.key;
+    }
     const t = typeof v === 'object' && isFromOp(v) ? showVal(v) : v;
     if (typeof t !== 'string') throw this.err(`This is ${typeName(v)}, not an element.`, n, 'Give `it` or the GlobalId of an element as text.');
     return t;
+  }
+
+  // ---- objects (docs-features/animation-script.md, "Objects and relations")
+
+  /** The facts of each kind of object, for the message of a fact it does not have. */
+  protected static readonly OBJECT_FACTS: Readonly<Record<ObjKind, readonly string[]>> = {
+    element: ['name', 'class', 'globalid', 'material', 'storey', 'type', 'file', 'height', 'width', 'depth', 'volume', 'host', 'fillers', 'openings', 'parent', 'parts', 'connected', 'systems', 'elements'],
+    storey: ['name', 'elevation', 'elements'],
+    type: ['name', 'class', 'elements'],
+    set: ['name', 'elements'],
+    system: ['name', 'elements'],
+    view: ['name', 'elements'],
+    issue: ['title', 'name', 'status', 'priority', 'number', 'type', 'level', 'elements'],
+    file: ['name', 'schema', 'elements'],
+    model: ['name', 'elements'],
+  };
+  /** The words of an element that are objects, relations or sizes, not columns: `the storey of it`, `the host of it`. */
+  protected static readonly ELEMENT_OBJECT_FACTS: ReadonlySet<string> = new Set(['storey', 'type', 'file', 'height', 'width', 'depth', 'host', 'fillers', 'openings', 'parent', 'parts', 'connected', 'systems', 'elements']);
+
+  protected needObjects(at: Span, what: string): ObjectSource {
+    const o = this.opts.objects;
+    if (!o) throw this.codeErr('object.needs-model', at, { what });
+    return o;
+  }
+
+  protected readonly elemNames = new Map<string, string>();
+  /** An element as an object: its GlobalId as key, its name (the GlobalId when it has none) as text. */
+  protected elemObj(gid: string): VObj {
+    let name = this.elemNames.get(gid);
+    if (name === undefined) {
+      const v = this.opts.elementField?.(gid, 'name');
+      name = typeof v === 'string' && v.trim() !== '' ? v.trim() : gid;
+      this.elemNames.set(gid, name);
+    }
+    return mkObj('element', gid, name);
+  }
+  /** The elements `gids` as a list of element objects (at most the limit of a list). */
+  protected elementObjs(gids: readonly string[], at: Span): VList {
+    const out = gids.map((g) => this.elemObj(g));
+    this.within(out, at);
+    return out;
+  }
+  protected rowIds(c: Extract<NonNullable<Ctx>, { kind: 'row' }>): string[] {
+    return c.ids ?? (c.ids = c.def.elements!(c.row, this.facade()));
+  }
+  protected issueObject(r: IssueRef): VObj {
+    return mkObj('issue', r.guid, r.title);
+  }
+
+  /** A canonical name out of `names` for a written one (exactly, else without regard to case); undefined when none fits. */
+  private known(names: readonly string[], written: string): string | undefined {
+    return names.find((x) => x === written) ?? names.find((x) => x.toLowerCase() === written.trim().toLowerCase());
+  }
+  private unknownObject(kind: ObjKind, written: string, names: readonly string[] | null, at: Span): ScriptError {
+    const named = kind !== 'element' && kind !== 'issue';
+    const near = names ? nearest(written, [...names]) : [];
+    const list = names && names.length > 0 ? `The ${kind === 'storey' ? 'storeys' : `${kind}s`} are ${names.slice(0, 6).map((n) => `"${n}"`).join(', ')}${names.length > 6 ? ', ...' : ''}.` : names ? `This model has no ${kind}s.` : '';
+    return this.codeErr('object.unknown', at, { kind, name: named ? `named "${written}"` : written, list }, { suggestions: near });
+  }
+
+  /** `element "GlobalId"`, `storey "Level 2"`, `set "Fire doors"`, `system "Heating"`, `view "Entrance"`, `issue 12`, `file "a.ifc"`, `the model`. */
+  protected nameObject(n: Extract<Num, { k: 'obj' }>): VObj {
+    if (n.kind === 'model') return mkObj('model', '', this.needObjects(n, 'The model').modelName());
+    const v = this.evaluate(n.of!);
+    if (isObj(v) && v.obj === n.kind) return v;
+    const written = isObj(v) ? v.name : typeof v === 'number' ? fmt(v) : fmtVal(v).trim();
+    switch (n.kind) {
+      case 'element': {
+        const objs = this.needObjects(n, 'An element');
+        if (!objs.hasElement(written)) throw this.unknownObject('element', `with the GlobalId "${written}"`, null, n);
+        return this.elemObj(written);
+      }
+      case 'storey': {
+        const names = this.needObjects(n, 'A storey').storeys().map((x) => x.name);
+        const hit = this.known(names, written);
+        if (hit === undefined) throw this.unknownObject('storey', written, names, n);
+        return mkObj('storey', hit);
+      }
+      case 'set': {
+        const names = this.opts.setNames?.();
+        if (!names) throw this.codeErr('object.needs-model', n, { what: 'A set' });
+        const hit = this.known(names, written);
+        if (hit === undefined) throw this.unknownObject('set', written, names, n);
+        return mkObj('set', hit);
+      }
+      case 'system': {
+        const names = this.needObjects(n, 'A system').systems();
+        const hit = this.known(names, written);
+        if (hit === undefined) throw this.unknownObject('system', written, names, n);
+        return mkObj('system', hit);
+      }
+      case 'view': {
+        const names = this.opts.views;
+        if (!names) return mkObj('view', written);
+        const hit = this.known(names, written);
+        if (hit === undefined) throw this.unknownObject('view', written, names, n);
+        return mkObj('view', hit);
+      }
+      case 'file': {
+        const names = this.needObjects(n, 'A file').files().map((x) => x.name);
+        const hit = this.known(names, written);
+        if (hit === undefined) throw this.unknownObject('file', written, names, n);
+        return mkObj('file', hit);
+      }
+      case 'issue': {
+        const idx = this.issueIndex(n);
+        const num = typeof v === 'number' ? v : /^#?\d+$/.test(written) ? Number(written.replace('#', '')) : NaN;
+        const r = Number.isNaN(num) ? idx.byGuid.get(written) : idx.byNumber.get(num);
+        if (!r) throw this.unknownObject('issue', Number.isNaN(num) ? `with the guid "${written}"` : `with the pin number ${fmt(num)}`, null, n);
+        return this.issueObject(r);
+      }
+    }
+    throw this.err(`I do not know how to find a ${n.kind}.`, n);
+  }
+
+  /** The first of a one-valued relation as an object, or empty text. */
+  private firstOf(gids: readonly string[]): Val {
+    return gids.length === 0 ? '' : this.elemObj(gids[0]!);
+  }
+  private bound(gid: string, col: string): number | undefined {
+    const v = this.opts.elementField?.(gid, col);
+    return typeof v === 'number' ? v : undefined;
+  }
+
+  /**
+   * `the <word> of` an element, when the word is one of the objects, relations and sizes of the language (not a column or a property):
+   * the storey, type or file as an object, the host and parent (one object or empty), the fillers, parts, connected and systems (lists),
+   * the number of openings, the height, width and depth of its bounds. Undefined for any other word.
+   */
+  protected elementObjectFact(gid: string, f: string, n: Span): Val | undefined {
+    if (!Compiler.ELEMENT_OBJECT_FACTS.has(f)) return undefined;
+    switch (f) {
+      case 'storey': {
+        const t = fmtVal(this.fact(gid, 'storey', n));
+        return t === '' ? '' : mkObj('storey', t);
+      }
+      case 'type': {
+        const t = fmtVal(this.fact(gid, 'type', n));
+        if (t === '') return '';
+        const cls = fmtVal(this.fact(gid, 'class', n));
+        return mkObj('type', typeKey({ cls, name: t }), t);
+      }
+      case 'file': {
+        if (!this.opts.objects) return undefined;
+        const name = this.opts.objects.fileOf(gid);
+        return name === null ? '' : mkObj('file', name);
+      }
+      case 'height':
+      case 'width':
+      case 'depth': {
+        if (!this.opts.elementField) throw this.err('Reading element properties needs the model, and none is loaded.', n, 'Open a model, then run the script again.');
+        const x = this.bound(gid, 'sizeX');
+        const y = this.bound(gid, 'sizeY');
+        const z = this.bound(gid, 'sizeZ');
+        if (x === undefined || y === undefined || z === undefined) return '';
+        return cleanNumber(f === 'height' ? y : f === 'width' ? Math.max(x, z) : Math.min(x, z));
+      }
+      case 'host':
+      case 'parent':
+        return this.firstOf(this.needObjects(n, `The ${f} of an element`).related(gid, f));
+      case 'fillers':
+      case 'parts':
+      case 'connected':
+        return this.elementObjs(this.needObjects(n, `The ${f} of an element`).related(gid, f), n);
+      case 'systems':
+        return this.needObjects(n, 'The systems of an element').systemsOf(gid).map((x) => mkObj('system', x));
+      case 'openings':
+        return this.needObjects(n, 'The openings of an element').openings(gid);
+      case 'elements':
+        return [this.elemObj(gid)];
+    }
+    return undefined;
+  }
+
+  /** `the <fact> of <object>` for an object that is a value: the facts of its kind, `property "X"` for an element, a type or an issue. */
+  protected objectFact(o: VObj, n: Extract<Num, { k: 'prop' }>, field: string): Val {
+    const f = field.trim().toLowerCase();
+    const bad = (): ScriptError => {
+      const facts = Compiler.OBJECT_FACTS[o.obj];
+      const near = nearest(f, [...facts]);
+      const a = objKindName(o.obj);
+      return this.codeErr('object.no-fact', n.fieldSpan ?? n, { a: a[0]!.toUpperCase() + a.slice(1), name: field.trim(), facts: listText([...facts]) }, { suggestions: near });
+    };
+    if (n.via && o.obj !== 'element' && o.obj !== 'type' && o.obj !== 'issue') throw this.codeErr('object.no-property', n.fieldSpan ?? n, { a: objKindName(o.obj)[0]!.toUpperCase() + objKindName(o.obj).slice(1) });
+    switch (o.obj) {
+      case 'element': {
+        if (!n.via) {
+          const special = this.elementObjectFact(o.key, f, n);
+          if (special !== undefined) return special;
+        }
+        return this.fact(o.key, field, n.fieldSpan ?? n, !!n.fieldSpan && !n.fieldNode);
+      }
+      case 'storey': {
+        if (f === 'name') return o.name;
+        if (f === 'elevation') return this.needObjects(n, 'The elevation of a storey').storeys().find((x) => x.name === o.key)?.elevation ?? '';
+        if (f === 'elements') return this.elementObjs(this.elementsOfObj(o, n), n);
+        throw bad();
+      }
+      case 'type': {
+        const t = typeOfKey(o.key);
+        if (!n.via && f === 'name') return o.name;
+        if (!n.via && f === 'class') return t.cls;
+        if (!n.via && f === 'elements') return this.elementObjs(this.elementsOfObj(o, n), n);
+        const objs = this.opts.objects;
+        // the sets of the type object come from the full property index; without one the value is unknown
+        const v = objs ? objs.typeProperty(t, field.trim()) : UNKNOWN;
+        return v === null ? '' : v;
+      }
+      case 'issue': {
+        if (!n.via && f === 'elements') return this.elementObjs(this.elementsOfObj(o, n), n);
+        return this.issueFact(this.issueByGuid(o.key, n), field);
+      }
+      default: {
+        if (f === 'name') return o.name;
+        if (o.obj === 'file' && f === 'schema') return this.needObjects(n, 'The schema of a file').files().find((x) => x.name === o.key)?.schema ?? '';
+        if (f === 'elements') return this.elementObjs(this.elementsOfObj(o, n), n);
+        throw bad();
+      }
+    }
+  }
+
+  /** The GlobalIds of the elements of an object: itself for an element, the members of a storey, type, set, system, view, file, issue or the whole model. */
+  protected elementsOfObj(o: VObj, at: Span): string[] {
+    switch (o.obj) {
+      case 'element':
+        return [o.key];
+      case 'set': {
+        const ids = this.opts.resolve?.({ set: o.key });
+        if (!ids) throw this.codeErr('object.needs-model', at, { what: 'The elements of a set' });
+        return ids;
+      }
+      case 'issue': {
+        const src = this.needIssues(at);
+        if (!src.elements) throw this.codeErr('object.not-available', at, { what: 'The elements of an issue', hint: 'The issue source of this build does not give them.' });
+        return src.elements(o.key);
+      }
+      default: {
+        const ids = this.needObjects(at, `The elements of ${objKindName(o.obj)}`).elements(o.obj, o.obj === 'type' ? o.key : o.obj === 'model' ? '' : o.key);
+        if (ids === null) throw this.codeErr('object.not-available', at, { what: `The elements of the ${o.obj} "${o.name}"`, hint: 'The viewer cannot tell what a saved view shows here.' });
+        return ids;
+      }
+    }
+  }
+
+  /** The GlobalIds an element position takes from a value: an element, a list of them, or any object (its elements); a list of objects gives the elements of each, once. Empty text is none. */
+  protected elementsOfVal(v: Val, at: Span): string[] {
+    if (isUnknown(v) || v === '') return [];
+    if (isObj(v)) return this.elementsOfObj(v, at);
+    if (isList(v)) {
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const x of v) {
+        for (const g of this.elementsOfVal(x, at)) {
+          if (!seen.has(g)) {
+            seen.add(g);
+            out.push(g);
+          }
+        }
+      }
+      return out;
+    }
+    if (typeof v === 'string') return this.opts.resolve?.({ globalIds: [v] }) ?? [v];
+    throw this.codeErr('object.not-elements', at, { got: typeName(v) });
   }
 
   /** One fact of an element as a value; empty text when the element or the fact is missing. */
@@ -1174,6 +1476,8 @@ export class Compiler {
       }
       case 'narrow':
         return { globalIds: this.idsOf(e, 'listed') };
+      case 'value':
+        return { globalIds: this.elementsOfVal(this.evaluate(e.value), e) };
     }
   }
 
@@ -1635,7 +1939,7 @@ export class Compiler {
         for (const a of s.args) {
           if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
           seen.add(a.name);
-          params[a.name] = jsonOfVal(this.evaluate(a.value)) as OpParams[string];
+          params[a.name] = paramOfVal(this.evaluate(a.value)) as OpParams[string];
         }
         const cat = this.opts.ops;
         // A short name an extension gives (`picture` -> `film.picture`) when the registry has no operator of that name.
@@ -2996,7 +3300,7 @@ export class Compiler {
           if (isList(n) && n.length > 0 && n.every((x) => typeof x === 'number')) return [...n] as number[];
           throw this.err(`\`${v.text}\` is ${typeName(n)}, and a setting takes a number, text, a yes/no or a list of numbers.`, v);
         }
-        return n !== undefined ? (isUnknown(n) ? '' : n) : v.text;
+        return n !== undefined ? (isUnknown(n) ? '' : isObj(n) ? n.name : n) : v.text;
       }
       case 'list': {
         const nums = v.items.map((n) => this.num(n));

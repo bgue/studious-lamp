@@ -5,6 +5,7 @@ import type { CompileOptions } from '../src/anim/script/compiler';
 import { modelTable, runQuery } from '../src/query';
 import type { ElementRef } from '../src/anim/score';
 import type { SceneModel } from '../src/types';
+import { objectSourceOf } from '../src/anim/script/objects';
 
 const file = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
@@ -171,6 +172,8 @@ export const FAKE_OPS: import('../src/anim/script/compiler').OpCatalog = (() => 
 export const HOSTS: Record<string, () => { opts: () => import('../src/anim/script/compiler').CompileOptions; list: readonly ScriptExtension[] }> = {
   none: () => ({ opts: () => ({}), list: BUILTIN_EXTENSIONS }),
   fzk: () => ({ opts: () => modelOptions(fzkModel()), list: BUILTIN_EXTENSIONS }),
+  /** The FZK-Haus model with the objects you can name (storeys, elements, relations). */
+  'fzk-objects': () => ({ opts: () => { const m = fzkModel(); return { ...modelOptions(m), objects: objectSourceOf(m, { modelName: 'FZK-Haus', table: modelTable(m) }) }; }, list: BUILTIN_EXTENSIONS }),
   /** A model in which no element matches anything (every query resolves to no element), with an operator catalog and the demo issues. */
   empty: () => ({ opts: () => ({ resolve: () => [], setNames: () => [], fieldNames: () => ['name', 'class', 'storey'], elementField: () => null }), list: BUILTIN_EXTENSIONS }),
   /** The FZK-Haus model with a small operator catalog (`run select.where(...)`). */

@@ -1,0 +1,6 @@
+--- script
+select element "abc"
+--- host
+none
+--- expect
+error | object.needs-model | 1:8-21 | An element needs the model, and none is loaded. | Open a model, then run the script again. | 

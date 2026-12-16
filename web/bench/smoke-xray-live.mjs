@@ -169,6 +169,35 @@ try {
   check('matches runs on the class of every real element', /matched true units true/.test(r5.stdout), r5.stdout.split('\n').find((l) => l.includes('matched')) ?? r5.stderr.slice(0, 200));
   check('a unit comparison and fire ratings run in a real task', /ratings ok/.test(r5.stdout), r5.stderr.slice(0, 200));
 
+  // ---- objects and relations on the real model
+  const out6 = join(tmp, 'out6');
+  const r6 = await runCli([model, '--out', out6], [
+    'put 0 into hosted',
+    'put 0 into wallHosts',
+    'put 0 into back',
+    'repeat for each element in class IfcDoor',
+    '  put the host of it into h',
+    '  if h is not empty then add 1 to hosted',
+    '  if h is not empty and the class of h begins with "IfcWall" then add 1 to wallHosts',
+    '  put the fillers of h into f',
+    '  if f contains it then add 1 to back',
+    'end repeat',
+    'log "doors " & the count of class IfcDoor & " hosted " & hosted & " walls " & wallHosts & " back " & back',
+    'repeat for each element in class IfcDoor',
+    '  put the storey of it into st',
+    '  log "storey " & the name of st & " has " & the count of st & " elements"',
+    '  log "height mm " & the height of it in mm',
+    '  exit repeat',
+    'end repeat',
+    'put the model into m',
+    'log "model " & m & " " & the count of m',
+    '',
+  ].join('\n'));
+  const line6 = r6.stdout.split('\n').find((l) => l.includes('doors ')) ?? '';
+  const nums = /doors (\d+) hosted (\d+) walls (\d+) back (\d+)/.exec(line6);
+  check('relations: the doors of the real model have host walls, and the walls list them back', !!nums && +nums[1] > 0 && +nums[2] > 0 && nums[2] === nums[3] && nums[2] === nums[4], line6 || r6.stderr.slice(0, 300));
+  check('objects: a storey object, its elements, a height in mm and the model object', /storey .+ has \d+ elements/.test(r6.stdout) && /height mm \d/.test(r6.stdout) && /model .+ \d+/.test(r6.stdout), r6.stdout.slice(-300) + r6.stderr.slice(0, 200));
+
   // ---- an emulated terminal
   const { runLive } = await import(pathToFileURL(join(root, 'tools', 'xray', 'live.mjs')).href);
   const input = new PassThrough();

@@ -1,0 +1,6 @@
+--- script
+caption property "A" of storey "Erdgeschoss"
+--- host
+fzk-objects
+--- expect
+error | object.no-property | 1:18-21 | A storey has no properties to read with `property`. | Ask it a fact, like the name of it. An element, a type and an issue have `property "..."`. | 

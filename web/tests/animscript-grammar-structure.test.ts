@@ -189,6 +189,7 @@ const EXPR_RULE: Record<string, string | string[]> = {
   inUnit: 'Conv',
   matches: 'MatchOp',
   minutes: 'MinutesOf',
+  obj: 'ObjectValue',
 };
 
 /** Kinds of `Elements` -> the rule that reads them. */
@@ -203,6 +204,7 @@ const ELEMENTS_RULE: Record<string, string | string[]> = {
   ext: 'ExtSet',
   except: 'ElemBase',
   narrow: 'Relation',
+  value: 'ElemBase',
 };
 
 describe('grammar page: every kind of the syntax tree has a rule', () => {

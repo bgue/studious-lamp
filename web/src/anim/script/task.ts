@@ -22,7 +22,7 @@ import { opAlias } from './ext/registry';
 import { parseScript } from './parser';
 import type { Num, Stmt } from './parser';
 import { internalDiagnostic, splitSource } from './trace';
-import { jsonOfVal, jsonPath, resultVal } from './values';
+import { jsonOfVal, jsonPath, paramOfVal, resultVal } from './values';
 
 /** The limits of a task run. The statements and the wall time are settings (`scripts.task.maxSteps`, `scripts.task.maxSeconds`), passed in by the host. */
 export const TASK_LIMITS = { maxSteps: TASK_MAX_STEPS, maxIterations: TASK_MAX_STEPS, maxCallDepth: 64, maxSeconds: 600 } as const;
@@ -345,7 +345,7 @@ class TaskRunner extends Compiler {
     for (const a of s.args) {
       if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
       seen.add(a.name);
-      params[a.name] = jsonOfVal(this.evaluate(a.value)) as OpParams[string];
+      params[a.name] = paramOfVal(this.evaluate(a.value)) as OpParams[string];
     }
     const cat = this.opts.ops;
     if (!cat) throw this.err('The operators are not available here, so `run` cannot work.', s.opSpan);

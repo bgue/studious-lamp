@@ -1,0 +1,6 @@
+--- script
+select view "Entrance"
+--- host
+fzk-objects
+--- expect
+error | object.not-available | 1:8-23 | The elements of the view "Entrance" is not available here. | The viewer cannot tell what a saved view shows here. | 

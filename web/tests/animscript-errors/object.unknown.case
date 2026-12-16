@@ -1,0 +1,6 @@
+--- script
+select storey "Levl 9"
+--- host
+fzk-objects
+--- expect
+error | object.unknown | 1:8-23 | There is no storey named "Levl 9". | The storeys are "Erdgeschoss", "Dachgeschoss". | 

@@ -62,6 +62,12 @@ export const CORE_DIAGNOSTICS: Record<string, DiagnosticTemplate> = {
   'block.try-no-catch': { severity: 'error', message: 'This `try` has no `catch`.', hint: 'Put `catch` on its own line after the statements that may fail, then the statements for the failure, then `end try`.' },
   'block.catch-misplaced': { severity: 'error', message: '{what}', hint: '`catch` goes once inside `try ... end try`, on its own line (or `catch name` to keep the error in a name).' },
   'syntax.throw-bare': { severity: 'error', message: '`throw` alone raises the caught error again, so it goes inside a `catch`.', hint: 'Write `throw "text"` to raise a new error anywhere.' },
+  'object.unknown': { severity: 'error', message: 'There is no {kind} {name}.', hint: '{dym} {list}' },
+  'object.needs-model': { severity: 'error', message: '{what} needs the model, and none is loaded.', hint: 'Open a model, then run the script again.' },
+  'object.no-fact': { severity: 'error', message: '{a} has no `{name}`.', hint: '{dym} {a} has {facts}.' },
+  'object.no-property': { severity: 'error', message: '{a} has no properties to read with `property`.', hint: 'Ask it a fact, like the name of it. An element, a type and an issue have `property "..."`.' },
+  'object.not-available': { severity: 'error', message: '{what} is not available here.', hint: '{hint}' },
+  'object.not-elements': { severity: 'error', message: 'This is {got}, not elements.', hint: 'Give an element, a list of elements, or an object that has elements: a storey, set, system, type, file, issue or the model.' },
   'syntax.more-errors': { severity: 'info', message: 'and {n} more.', hint: 'Fix the first ones; the rest may go with them.' },
 };
 

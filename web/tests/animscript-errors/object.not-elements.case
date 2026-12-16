@@ -1,0 +1,6 @@
+--- script
+select the elevation of storey "Erdgeschoss"
+--- host
+fzk-objects
+--- expect
+error | object.not-elements | 1:8-45 | This is a number, not elements. | Give an element, a list of elements, or an object that has elements: a storey, set, system, type, file, issue or the model. | 

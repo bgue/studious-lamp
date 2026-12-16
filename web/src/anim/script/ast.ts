@@ -8,6 +8,7 @@ export interface Span {
 }
 
 import type { UnitName } from './units';
+import type { ObjKind } from './values';
 
 export type Ease = 'linear' | 'in' | 'out' | 'inOut';
 
@@ -28,7 +29,9 @@ export type Num = Span &
     /** `a contains b`, `a is in b`, `a is not in b`, `a begins with b`, `a ends with b`: text tests, without regard to case. */
     | { k: 'textTest'; op: 'contains' | 'in' | 'notin' | 'begins' | 'ends'; a: Num; b: Num }
     /** `the name of it`, `the class of x`, `property "Pset.Prop" of it`: a fact of the element whose GlobalId `of` gives. */
-    | { k: 'prop'; field: string; fieldNode?: Num; fieldSpan?: Span; of: Num }
+    | { k: 'prop'; field: string; fieldNode?: Num; fieldSpan?: Span; of: Num; /** Written `property "X" of`: the name is a property key, never one of the facts and relations (`the height of it`). */ via?: 'property' }
+    /** `element "<GlobalId>"`, `storey "Level 2"`, `set "Fire doors"`, `system "Heating"`, `view "Entrance"`, `issue 12`, `file "a.ifc"`, `the model`: an object of the model, found by name (`of`: the name or number; none for the model). */
+    | { k: 'obj'; kind: ObjKind; of?: Num }
     /** `the names of <elements>` (also globalids, classes, storeys, types): comma-separated text. */
     | { k: 'elist'; field: 'name' | 'globalid' | 'class' | 'storey' | 'type'; target: Elements }
     /** `item 2 of x`, `char 1 to 3 of x`: a chunk of text (`to`: a range); `item 2 of L`, `item -1 of L`, `items 2 to 4 of L`: the items of a list. */
@@ -111,6 +114,8 @@ export type Elements = Span &
     | { k: 'selection' }
     | { k: 'everything' }
     | { k: 'it' }
+    /** A value that holds elements: `(the fillers of it)`, `(the host of it)`, `(doors)`: an element, a list of them, or any other object (its elements; a list: all of theirs). */
+    | { k: 'value'; value: Num }
     | { k: 'gids'; ids: string[] }
     /** 4D: the elements in this state of the running schedule (`active`, `completed`, `critical`). */
     | { k: 'schedule'; set: 'active' | 'completed' | 'critical' }

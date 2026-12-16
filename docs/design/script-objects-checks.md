@@ -1,6 +1,6 @@
 # Script objects and checks (Part 1b)
 
-Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; see `script-apps.md`. Step A (the full property index, `is unknown`) is built, see `web/docs-features/properties-full.md`. Parts D (`matches`) and E (units, `in <unit>`, fire ratings) are built.
+Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; see `script-apps.md`. Step A (the full property index, `is unknown`) is built, see `web/docs-features/properties-full.md`. Parts D (`matches`) and E (units, `in <unit>`, fire ratings) are built. Step B (objects you can name and ask, relations) is built. As built: `height`, `width` and `depth` are always the box sizes (`property "Height" of it` reads a property of that name); a type object is a class with one type text (`the type of it`); `view` elements are the visible ones from the saved view (no hide list: all elements); `file "x"` is also a form; `issue` is named by number, `#n` or guid; an object in an element position gives itself or its elements; `the count of <list>` is the number of items; a value in parentheses is told from criteria by its start; objects as operator parameters are the GlobalId (element, issue guid) or the name.
 
 ## Why
 

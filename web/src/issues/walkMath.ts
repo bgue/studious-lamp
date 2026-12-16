@@ -29,6 +29,8 @@ export interface IssueSource {
   filter?(query: string): { guids: string[]; error?: string };
   /** Another fact of an issue by column name (a property such as `Field.Specialty`); null when it has none. */
   field?(guid: string, column: string): string | number | boolean | null;
+  /** The GlobalIds of the elements an issue is about (the selection of its viewpoints), for `the elements of issue 12`. */
+  elements?(guid: string): string[];
   /** The plan point of the 3D camera (IFC metres): where a round starts. */
   start?(): [number, number] | null;
   /** The elevation of the level the viewer is on (the selected issue's), or null: a route then starts at the lowest level. */

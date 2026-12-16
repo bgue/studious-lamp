@@ -133,6 +133,12 @@ If the parser or the compiler throws something that is not a script error, that 
 | `name.namespace-typo` | warning | No column is called `{name}`, so it reads as empty for every element. | {dym} |  |
 | `name.namespace-unknown` | error | There is no extension called `{ns}`, so `{name}` is not a column. | {dym} The extensions are {list}. | Change `{ns}` to `{best}`. |
 | `name.shadows-statement` | warning | Your handler `{name}` has the same name as the statement `{usage}`; this script calls your handler. | Rename the handler to use the statement. |  |
+| `object.needs-model` | error | {what} needs the model, and none is loaded. | Open a model, then run the script again. |  |
+| `object.no-fact` | error | {a} has no `{name}`. | {dym} {a} has {facts}. |  |
+| `object.no-property` | error | {a} has no properties to read with `property`. | Ask it a fact, like the name of it. An element, a type and an issue have `property "..."`. |  |
+| `object.not-available` | error | {what} is not available here. | {hint} |  |
+| `object.not-elements` | error | This is {got}, not elements. | Give an element, a list of elements, or an object that has elements: a storey, set, system, type, file, issue or the model. |  |
+| `object.unknown` | error | There is no {kind} {name}. | {dym} {list} |  |
 | `op.param-invalid` | error | `{name}`{problem}. | The operator {op} is described in the command palette. |  |
 | `op.param-missing` | error | `{op}` needs the parameter `{name}`. | Give it as an argument, for example: run {op}({name} = ...).{others} |  |
 | `op.param-type` | error | `{name}` should be {want}, got {got}. | Write it like this: run {op}({name} = {sample}). |  |
@@ -179,10 +185,3 @@ If the parser or the compiler throws something that is not a script error, that 
 | `zones.too-many` | error | There are already {max} zones at this point of the script; "{name}" would be one more. | Take some away first: remove zone "Name", or remove zones. |  |
 | `zones.unknown` | error | There is no zone called "{name}" at this point of the script. | {dym} A zone exists from its `zone` line until `remove zone`. |  |
 <!-- errors:end -->
-
-## Unknown is not an error
-
-A property the viewer cannot know (no IFC source, or the full property index is off, still being read in a film, or failed) is the third
-state `unknown`, not a message. It reads as `""`, `is empty` is false for it and `is unknown` is true. Test `is unknown` before `is empty`
-when the answer matters. The expected-value message of the parser names it: "Expected a value, `empty`, `unknown`, `a number` or `one of`
-after `is`". See [All properties](properties-full.md).

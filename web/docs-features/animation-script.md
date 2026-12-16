@@ -199,6 +199,39 @@ Wherever a statement says `<elements>`:
 - `active`, `completed`, `critical`: 4D, the elements of the running schedule in that state at that moment.
 - `the count of` and `there are` take the short forms too: `the count of class IfcDoor`, `there are set "Pumps"`. After a `where`, put the elements in parentheses when more follows: `the count of (where class = IfcDoor and storey = "Level 1") > 3`.
 
+### Objects and relations
+
+Some things of the model can be named and asked as values. They are **objects**: an element, a storey, a type, a set, a system, a view, an issue, a file and the model.
+
+| Write | Gives |
+| --- | --- |
+| `element "2O2Fr$t4X7Zf8NOew3FLOH"` | the element with that GlobalId |
+| `storey "Level 2"`, `set "Fire doors"`, `system "Heating"`, `view "Entrance"`, `file "arch.ifc"` | that storey, set, system, saved view, file |
+| `issue 12` (also `issue "#12"` or a guid) | that issue |
+| `the model` | the model |
+| `the storey of it`, `the type of it`, `the file of it`, `the systems of it` | the object an element has (`systems` is a list) |
+
+A name the model does not have is an error before the run, with the names it has (did you mean). Names ignore case. `set "Name"` in an element position stays the stored selection set it was. Without a loaded model, naming an object is an error that says so.
+
+**Text form.** An object shows as text by its name: an element by its name (its GlobalId when it has none), an issue by its title, the others by their name. `=` and `is` between an object and text compare the text (ignoring case), so `if the storey of it = "Level 2"` still works; an element also equals its GlobalId as text, so `if the fillers of wall contains it` finds `it`. Between two objects they compare which thing it is. `json()` writes an object as a record with `kind`, `name` and `key`. Operator parameters get an element's GlobalId, an issue's guid and the name of the others. Objects are plain data: they live in variables of `xray live` between lines.
+
+**Facts** (`the <fact> of <object>`):
+
+- Element: `name`, `class`, `globalid`, `material`, `storey`, `type`, `file`, `height` (the size of its box up), `width` (the larger horizontal size), `depth` (the smaller), `volume`, and `property "Pset.Prop"`. Sizes and volume take units: `the height of it in mm`. Height, width and depth are always these box sizes; to read a property of that name write `property "Height" of it`.
+- Storey: `name`, `elevation`, `elements`. Type (a class with one type name, as `the type of it` gives): `name`, `class`, `property "..."` (from the type's own properties; unknown until the full property index has read the file) and `elements`. Set, system, view, file: `name`, `elements`. Issue: `name` (its title), the usual issue facts, `elements` (what its viewpoints select). The view's elements are those visible in it.
+
+**Relations of an element:** `host` (the wall of a door), `fillers` (the doors and windows in a wall), `openings` (a number), `parent` and `parts` (aggregates), `connected` (by ports), `systems`, and `the elements of <object>`. A one-valued relation with nothing gives empty text; a many-valued one gives a list: `repeat for each door in the fillers of it`, `the count of doors`, `the number of items in the parts of it`.
+
+**In an element position** (select, tint, isolate, show, hide, label, section box, fly to, the count of) you can give an object or a list of objects: `select the host of it`, `isolate (storey "Level 2")`, `hide the fillers of it`. An object gives itself or, if it is not an element, its elements; a list gives all of theirs; empty text gives none. In parentheses a value is told from criteria by how it starts: `the <fact> of ...`, an object word with a name (`storey "..."`), or one bare name that holds a value. Anything else in parentheses is criteria as before.
+
+```
+repeat for each door in class IfcDoor
+  put the host of door into wall
+  if the openings of wall > 3 then log "busy wall: " & the name of wall
+end repeat
+select the elements of storey "Level 2"
+```
+
 ### Decisions, loops and your own commands
 
 - **Conditions**: `=`, `<>` (also `!=`, `≠`), `<`, `>`, `<=`, `>=` on numbers and text (text ignores case), joined with `and`, `or`, `not` and

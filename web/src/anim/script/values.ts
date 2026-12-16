@@ -2,7 +2,20 @@
 // and the text, maths and date functions. No DOM, no storage, no clock: `today()` is given its date by the caller.
 
 /** A value of the language: a number, text, a yes/no, a list (ordered, any values) or a record (text keys to values, in the order they were added). Lists and records are never changed in place: a change makes a copy. */
-export type Val = number | string | boolean | VList | VRec | VUnknown;
+export type Val = number | string | boolean | VList | VRec | VUnknown | VObj;
+/**
+ * A thing of the model the script can name and ask (docs-features/animation-script.md, "Objects and relations"). Pure data: the kind, a
+ * stable `key` (the GlobalId of an element, the guid of an issue, else the name) and the `name` it reads as text, worked out when the
+ * object is made. It holds no reference to the model, so it can be kept in a name, put in a list, shown by `json()` and carried from
+ * one chunk of an `xray live` session to the next.
+ */
+export type ObjKind = 'element' | 'storey' | 'type' | 'set' | 'system' | 'view' | 'issue' | 'file' | 'model';
+export interface VObj { readonly obj: ObjKind; readonly key: string; readonly name: string }
+export const OBJ_KINDS: readonly ObjKind[] = ['element', 'storey', 'type', 'set', 'system', 'view', 'issue', 'file', 'model'];
+export const mkObj = (obj: ObjKind, key: string, name: string = key): VObj => Object.freeze({ obj, key, name });
+export const isObj = (v: unknown): v is VObj => typeof v === 'object' && v !== null && typeof (v as VObj).obj === 'string' && typeof (v as VObj).key === 'string';
+/** The text an object gives where text is expected: the name of an element (its GlobalId when it has none), the name of the others (the title of an issue). */
+export const objText = (v: VObj): string => v.name;
 /**
  * A property the viewer cannot know: the element has no source file, or the full property index is off, failed or still building, and the
  * kept record does not hold the key. It reads as empty text ("") wherever text is needed, `is empty` is false for it, `is unknown` true.
@@ -41,7 +54,9 @@ const origins = new WeakMap<object, unknown>();
 export const isFromOp = (v: Val): boolean => typeof v === 'object' && origins.has(v);
 
 /** A short name of a kind of value, for messages: `a number`, `text`, `a yes/no value`, `a list`, `a record`. */
-export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'a yes/no value' : isUnknown(v) ? 'an unknown value' : isList(v) ? 'a list' : 'a record');
+export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'a yes/no value' : isUnknown(v) ? 'an unknown value' : isObj(v) ? objKindName(v.obj) : isList(v) ? 'a list' : 'a record');
+/** `an element`, `a storey`, `the model`: the name of a kind for messages. */
+export const objKindName = (k: ObjKind): string => (k === 'model' ? 'the model' : `${/^[aeiou]/.test(k) ? 'an' : 'a'} ${k}`);
 
 export const tooLong = (n: number): FnError => new FnError(`A list can hold at most ${LIST_LIMITS.items} items (this one has ${n}).`, 'Work on part of it with `items 1 to 100 of`, or keep only what you need.', 'list.too-long', { max: LIST_LIMITS.items, n });
 const tooDeep = (): FnError => new FnError(`Lists and records can be nested at most ${LIST_LIMITS.depth} deep.`, 'Flatten the value: keep the inner list in its own name.', 'list.too-deep', { max: LIST_LIMITS.depth });
@@ -104,9 +119,22 @@ export function resultVal(json: unknown): Val {
 export function jsonOfVal(v: Val): unknown {
   if (typeof v !== 'object') return v;
   if (isUnknown(v)) return '';
+  if (isObj(v)) return { kind: v.obj, name: v.name, key: v.key };
   if (origins.has(v)) return origins.get(v);
   if (isList(v)) return v.map(jsonOfVal);
   return Object.fromEntries([...v.entries()].map(([k, x]) => [k, jsonOfVal(x)]));
+}
+
+/**
+ * A value as the parameter of an operator: like `jsonOfVal`, but an object is what operators take for it. An element is its GlobalId, an
+ * issue its guid (operators accept the guid or `#number`), the others (storey, type, set, system, view, file, model) their name.
+ */
+export function paramOfVal(v: Val): unknown {
+  if (typeof v !== 'object') return v;
+  if (isObj(v)) return v.obj === 'element' || v.obj === 'issue' ? v.key : v.name;
+  if (isUnknown(v) || origins.has(v)) return jsonOfVal(v);
+  if (isList(v)) return v.map(paramOfVal);
+  return Object.fromEntries([...v.entries()].map(([k, x]) => [k, paramOfVal(x)]));
 }
 
 /** A value as text: a list as `[a, b]`, a record as `{k: v}` (text without quotes); a list or record of an operator result as lines, as `renderJson` writes it. */
@@ -115,6 +143,7 @@ export function showVal(v: Val): string {
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return num(v);
   if (isUnknown(v)) return '';
+  if (isObj(v)) return objText(v);
   if (origins.has(v)) return renderJson(origins.get(v));
   if (isList(v)) return `[${v.map(showVal).join(', ')}]`;
   return `{${[...v.entries()].map(([k, x]) => `${k}: ${showVal(x)}`).join(', ')}}`;
@@ -122,12 +151,19 @@ export function showVal(v: Val): string {
 const fmtVal = showVal;
 
 /** A value as it would be written in a script: text in quotes. For messages. */
-export const writeVal = (v: Val): string => (typeof v === 'string' ? `"${v}"` : isList(v) ? `[${v.map(writeVal).join(', ')}]` : isRec(v) ? `{${[...v.entries()].map(([k, x]) => `${k}: ${writeVal(x)}`).join(', ')}}` : showVal(v));
+export const writeVal = (v: Val): string => (typeof v === 'string' ? `"${v}"` : isObj(v) ? (v.obj === 'model' ? 'the model' : `${v.obj} "${v.obj === 'issue' ? v.name : v.key}"`) : isList(v) ? `[${v.map(writeVal).join(', ')}]` : isRec(v) ? `{${[...v.entries()].map(([k, x]) => `${k}: ${writeVal(x)}`).join(', ')}}` : showVal(v));
 
 /** Whether two values are the same: text without regard to case, numbers by value, a number and the text of it alike, lists and records by their parts. */
 export function sameVal(a: Val, b: Val): boolean {
   if (isUnknown(a)) a = '';
   if (isUnknown(b)) b = '';
+  // two objects are the same object when they are of one kind and have one key; an object and anything else compare as the text of the object
+  if (isObj(a) && isObj(b)) return a.obj === b.obj && a.key === b.key;
+  // an element is also equal to its GlobalId as text (`it` is that text), so old comparisons and `list contains it` keep working
+  if (isObj(a) && a.obj === 'element' && typeof b === 'string' && b.toLowerCase() === a.key.toLowerCase()) return true;
+  if (isObj(b) && b.obj === 'element' && typeof a === 'string' && a.toLowerCase() === b.key.toLowerCase()) return true;
+  if (isObj(a)) a = objText(a);
+  if (isObj(b)) b = objText(b);
   if (typeof a === 'object' && origins.has(a) && typeof b === 'string') return showVal(a).toLowerCase() === b.toLowerCase();
   if (typeof b === 'object' && origins.has(b) && typeof a === 'string') return showVal(b).toLowerCase() === a.toLowerCase();
   if (isList(a) && isList(b)) return a.length === b.length && a.every((x, i) => sameVal(x, b[i]!));

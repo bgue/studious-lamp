@@ -51,6 +51,7 @@ import type { ErrorExtras, ScriptDiagnostic } from './diagnostics';
 import { lexScript, lowerWord } from './lexer';
 import type { SourceLine, Tok } from './lexer';
 import type { ChunkUnit, Ease, Elements, ExtUse, Length, Num, Place, PlaceStep, Program, QueryCol, QuerySub, Span, Stmt, Str, StrPart, Text, TintBy, Value } from './ast';
+import type { ObjKind } from './values';
 import './ext';
 import { extension, findCollection, findRelations, findSet, findStatement, isAmbiguous, makeError, relationWords, setStartWords, statementWords, userExtensions, collections as allCollections, listText } from './ext/registry';
 import type { Ambiguous } from './ext/registry';
@@ -85,6 +86,8 @@ const FIELD_WORDS = ['name', 'class', 'storey', 'type', 'globalid', 'material', 
 const LIST_WORDS = new Map<string, 'name' | 'globalid' | 'class' | 'storey' | 'type'>([['names', 'name'], ['globalids', 'globalid'], ['classes', 'class'], ['storeys', 'storey'], ['types', 'type']]);
 /** `the <word> of`: words that are not a fact (they have their own forms). Any other word is a field of the thing `of` names (C.5). */
 const NOT_FIELDS = new Set(['count', 'number', 'names', 'globalids', 'classes', 'storeys', 'types', 'elapsed', 'walked', 'selection', 'first', 'last', 'keys', 'values']);
+/** The words that name an object of the model when a name follows them: `storey "Level 2"`, `issue 12` (`the model` has none). */
+const OBJ_WORDS = new Map<string, ObjKind>([['element', 'element'], ['storey', 'storey'], ['set', 'set'], ['system', 'system'], ['view', 'view'], ['issue', 'issue'], ['file', 'file']]);
 const isFieldWord = (w: string): boolean => /^[a-z_][a-z0-9_.]*$/i.test(w) && !NOT_FIELDS.has(w.toLowerCase());
 /** The chunk words: `item 2 of x` (singular) and `the number of items in x` / `repeat for each item` (either). */
 const CHUNK_ONE = new Map<string, ChunkUnit>([['item', 'item'], ['word', 'word'], ['line', 'line'], ['char', 'char'], ['character', 'char']]);
@@ -225,7 +228,7 @@ function statementRules(toks: readonly Tok[]): string[] {
     if (w(1) === 'while' || w(1) === 'until') return ['While'];
     if (w(1) === 'with') return ['RepeatWith'];
     if (w(1) === 'for' && w(2) === 'each') {
-      const valueLoop = (w(4) === 'in' || (toks[4]?.text === ',' && w(6) === 'in')) && !CHUNK_ANY.has(w(3)) && !['element', 'elements', 'set', 'sets', 'issue', 'issues'].includes(w(3)) && !findCollection(w(3));
+      const valueLoop = (w(4) === 'in' || (toks[4]?.text === ',' && w(6) === 'in')) && ((!CHUNK_ANY.has(w(3)) && !['element', 'elements', 'set', 'sets', 'issue', 'issues'].includes(w(3)) && !findCollection(w(3))) || (w(4) === 'in' && w(5) === 'the' && w(6) !== 'selection' && w(7) === 'of' && !['element', 'elements'].includes(w(3)) && !CHUNK_ANY.has(w(3))));
       return [valueLoop ? 'ForEachValue' : w(3) === 'issue' || w(3) === 'issues' ? 'ForEachIssue' : w(3) === 'element' || w(3) === 'elements' || w(3) === 'set' || w(3) === 'sets' ? 'ForEach' : 'ForEachIn'];
     }
     return ['Repeat'];
@@ -378,6 +381,7 @@ function startsValue(c: Cursor): boolean {
   if (!t || t.type !== 'word') return false;
   const w = lowerWord(t);
   const w1 = c.word(1);
+  if (objNameAhead(c) || (w === 'the' && w1 === 'model' && c.word(2) !== 'of')) return true;
   if (w === 'the' && (w1 === 'result' || w1 === 'error') && c.word(2) !== 'of') return true;
   if (w === 'the' && (w1 === 'keys' || w1 === 'values' || w1 === 'minutes') && c.word(2) === 'of') return true;
   if ((w === 'value' || w === 'field') && kvKeyAhead(c)) return true;
@@ -388,6 +392,24 @@ function startsValue(c: Cursor): boolean {
   }
   if (w === 'sort') return bareSortAhead(c) || (['items', 'words', 'lines'].includes(w1) && c.word(2) === 'of');
   return looksLikeChunk(c);
+}
+
+/** Does the expression end after a name: nothing follows, or a sign, or a word that joins conditions? */
+function bareNameEnds(n: Tok | undefined): boolean {
+  if (!n) return true;
+  if (n.type === 'punct') return n.text !== '(' && n.text !== '[' && n.text !== '{';
+  return n.type === 'word' && ['then', 'and', 'or', 'is', 'mod', 'div', 'contains', 'begins', 'ends', 'matches', 'has', 'over', 'for', 'in', 'into', 'else'].includes(n.text.toLowerCase());
+}
+
+/** At `storey "Level 2"`, `issue 12`, `element (gid)`: an object word and the name that follows it (a quoted text, a number for an issue, or a parenthesised value). */
+function objNameAhead(c: Cursor): boolean {
+  const t = c.peek();
+  if (!t || t.type !== 'word' || !OBJ_WORDS.has(t.text.toLowerCase())) return false;
+  const n = c.peek(1);
+  if (!n) return false;
+  if (n.type === 'string') return true;
+  if (n.type === 'number') return t.text.toLowerCase() === 'issue';
+  return n.type === 'punct' && n.text === '(' && n.col > t.end;
 }
 
 function parsePrimaryImpl(c: Cursor): Num {
@@ -438,6 +460,12 @@ function parsePrimaryImpl(c: Cursor): Num {
           return { k: 'countRows', collection: `${coll.hit.ext.ns}.${coll.hit.def.plural}`, ...span(tspan(t), tspan(ct!)) };
         }
       }
+      // `the count of doors`: a name that holds a list (nothing but the end of the expression follows it)
+      if (ct && ct.type === 'word' && !ELEMENT_WORDS.includes(ct.text.toLowerCase()) && !OBJ_WORDS.has(ct.text.toLowerCase()) && !findSet(wordsAhead(c), usedNs(c)) && bareNameEnds(c.peek(1)) && (!c.state || (c.state.seen.get(ct.text.toLowerCase()) ?? 0) > 1)) {
+        c.i++;
+        const value: Num = { k: 'var', name: ct.text, ...tspan(ct) };
+        return { k: 'count', target: { k: 'value', value, ...tspan(ct) }, ...span(tspan(t), tspan(ct)) };
+      }
       const target = parseElementsArg(c);
       return { k: 'count', target, ...span(tspan(t), target) };
     }
@@ -445,6 +473,15 @@ function parsePrimaryImpl(c: Cursor): Num {
       const word = c.peek(1)!;
       c.i += 2;
       return { k: 'var', name: `the ${word.text.toLowerCase()}`, ...span(tspan(t), tspan(word)) };
+    }
+    if (w === 'the' && c.word(1) === 'model' && c.word(2) !== 'of') {
+      c.i += 2;
+      return { k: 'obj', kind: 'model', ...span(tspan(t), tspan(c.last())) };
+    }
+    if (objNameAhead(c)) {
+      c.i++;
+      const of = parseOperand(c);
+      return { k: 'obj', kind: OBJ_WORDS.get(w)!, of, ...span(tspan(t), of) };
     }
     if (w === 'the' && c.word(1) === 'minutes' && c.word(2) === 'of') {
       c.i += 3;
@@ -509,7 +546,7 @@ function parsePrimaryImpl(c: Cursor): Num {
       if (!c.eatWord('of')) throw c.fail(`Expected \`of\` and the element after the property name, found ${describe(c.peek())}.`, 'For example: property "Pset_WallCommon.FireRating" of it.');
       const of = parseOperand(c);
       const fieldNode: Num | undefined = f.type === 'word' ? { k: 'var', name: f.text, ...tspan(f) } : undefined;
-      return { k: 'prop', field: f.type === 'string' ? f.text : '', ...(fieldNode ? { fieldNode } : {}), fieldSpan: tspan(f), of, ...span(tspan(t), of) };
+      return { k: 'prop', field: f.type === 'string' ? f.text : '', ...(fieldNode ? { fieldNode } : {}), fieldSpan: tspan(f), of, via: 'property', ...span(tspan(t), of) };
     }
     if (w === 'sort' && ['items', 'words', 'lines'].includes(c.word(1)) && c.word(2) === 'of') {
       const unit = CHUNK_ANY.get(c.word(1)) as 'item' | 'word' | 'line';
@@ -723,13 +760,27 @@ function parseElementsArg1(c: Cursor): Elements {
     const ic = new Cursor(inner, c.lineNo);
     ic.state = c.state;
     skipElementsWord(ic);
-    const e = parseElements(ic);
+    const e = nameInParens(ic) ?? parseElements(ic);
     if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, 'Elements are `where <criteria>`, `class IfcDoor`, `set "Name"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = "Level 1".');
     c.i = j + 1;
     return e;
   }
   skipElementsWord(c);
   return parseElements(c);
+}
+
+/**
+ * In parentheses, one word that is no word of the elements language and no set word of an extension is a name (`select (doors)`): the value
+ * of that name, a list of objects or one object. The criteria `(class IfcSlab)` and `(late)` are read as before. Any other value is
+ * written as `the <fact> of x` or `element "id"`, which the elements language reads itself (parseElemBase).
+ */
+function nameInParens(ic: Cursor): Elements | null {
+  const t = ic.peek();
+  if (!t || t.type !== 'word' || ic.toks.length !== ic.i + 1) return null;
+  const w = t.text.toLowerCase();
+  if (ELEMENT_WORDS.includes(w) || OBJ_WORDS.has(w) || findSet(wordsAhead(ic), usedNs(ic))) return null;
+  ic.i++;
+  return { k: 'value', value: { k: 'var', name: t.text, ...tspan(t) }, ...tspan(t) };
 }
 
 /** `elements where ...`, `elements in class IfcDoor`: the word `elements` (and `in`) in front of a query is optional, so `the count of elements where ...` reads. */
@@ -1347,7 +1398,7 @@ function parseElemBaseImpl(c: Cursor, trailing: 'colour' | 'off' | false = false
     const ic = new Cursor(inner, c.lineNo);
     ic.lengthOk = c.lengthOk;
     ic.state = c.state;
-    const e = parseElements(ic);
+    const e = nameInParens(ic) ?? parseElements(ic);
     if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, 'Elements are `where <criteria>`, `class IfcDoor`, `set "Name"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = "Level 1".');
     c.i = j + 1;
     return { ...e, line: t.line, col: t.col, end: c.last().end };
@@ -1369,6 +1420,10 @@ function parseElemBaseImpl(c: Cursor, trailing: 'colour' | 'off' | false = false
       }
       c.i += sw.length;
       return { k: 'ext', ext: hit.ext.ns, set: hit.def.words.join(' '), node: undefined, ...span(tspan(t), tspan(c.last())) };
+    }
+    if (w !== 'set' && objNameAhead(c)) {
+      const value = parseOperand(c);
+      return { k: 'value', value, ...span(tspan(t), value) };
     }
     switch (w) {
       case 'where':
@@ -1415,6 +1470,11 @@ function parseElemBaseImpl(c: Cursor, trailing: 'colour' | 'off' | false = false
           c.i += 2;
           return { k: 'selection', ...span(tspan(t), tspan(c.last())) };
         }
+        // `the fillers of it`, `the host of it`: a value of objects (a fact the elements language does not know)
+        if (c.word(2) === 'of' && c.peek(1)?.type === 'word' && isFieldWord(c.word(1))) {
+          const value = parseOperand(c);
+          return { k: 'value', value, ...span(tspan(t), value) };
+        }
         break;
       case 'selection':
         c.i++;
@@ -1460,6 +1520,8 @@ const parseElemBase = traced('ElemBase', parseElemBaseImpl);
 /** Per-parse state the free functions read through the cursor (the extensions named with `use`, and the ones touched). */
 interface ParseState {
   used: ReadonlySet<string>;
+  /** How often each word occurs in the script: a name that stands alone cannot be a variable that was set elsewhere. */
+  seen: ReadonlyMap<string, number>;
   exts: Record<string, ExtUse>;
 }
 const NO_USED: ReadonlySet<string> = new Set();
@@ -1648,7 +1710,9 @@ class Parser {
   constructor(private readonly lines: SourceLine[]) {
     const used = new Set<string>();
     for (const sl of lines) if (lowerWord(sl.tokens[0]) === 'use' && sl.tokens[1]?.type === 'word' && extension(lowerWord(sl.tokens[1]))) used.add(lowerWord(sl.tokens[1]));
-    this.state = { used, exts: {} };
+    const seen = new Map<string, number>();
+    for (const sl of lines) for (const t of sl.tokens) if (t.type === 'word') seen.set(t.text.toLowerCase(), (seen.get(t.text.toLowerCase()) ?? 0) + 1);
+    this.state = { used, seen, exts: {} };
     this.hasUse = lines.some((sl) => lowerWord(sl.tokens[0]) === 'use' && sl.tokens[1]?.type === 'string');
     for (const sl of lines) {
       const f = lowerWord(sl.tokens[0]);
@@ -2420,6 +2484,8 @@ class Parser {
       if (!c.eatWord('each')) throw c.fail(`Expected \`each\` after \`repeat for\`, found ${describe(c.peek())}.`, 'For example: repeat for each element in class IfcPump.');
       const kind = c.peek();
       const kw = lowerWord(kind);
+      // `repeat for each door in the fillers of it`: the items of a list of objects, whatever the word is (a word like `system` or `issue` is no collection here)
+      const valueSrc = kind?.type === 'word' && !CHUNK_ANY.has(kw) && kw !== 'element' && kw !== 'elements' && c.word(1) === 'in' && c.word(2) === 'the' && c.word(3) !== 'selection' && c.word(4) === 'of';
       /** An optional name for the row, then `in`. */
       const nameThenIn = (what: string): Tok | null => {
         const n = c.peek();
@@ -2452,7 +2518,7 @@ class Parser {
         touch(c, extension('core')!, at);
         return ok((body) => ({ kind: 'forEachIn', item: 'element', collection: 'core.elements', ...(name ? { name: name.text, nameSpan: tspan(name) } : {}), source: target, ...(order ? { order } : {}), body, ...at }), true);
       }
-      if (kw === 'issue' || kw === 'issues') {
+      if (!valueSrc && (kw === 'issue' || kw === 'issues')) {
         const usage = 'For example: repeat for each issue in issues where status = "open" in order of nearest.';
         const issuesDef = findCollection('issues')!.hit.def;
         c.i++;
@@ -2491,7 +2557,7 @@ class Parser {
         return ok((body) => ({ kind: 'forEachIssue', ...(where ? { where } : {}), ...(criteria ? { criteria } : {}), ...(order ? { order } : {}), body, ...at }));
       }
       const unit = CHUNK_ANY.get(kw);
-      if (unit) {
+      if (unit && !valueSrc) {
         c.i++;
         const n = c.peek();
         if (!n || n.type !== 'word' || n.text.toLowerCase() === 'in') throw c.fail(`Expected a name for each ${unit} after \`repeat for each ${kind!.text}\`, found ${describe(n)}.`, `For example: repeat for each ${unit} v in list.`);
@@ -2501,7 +2567,7 @@ class Parser {
         endOfStatement(c, [], 'Nothing follows the text on a `repeat for each` line.');
         return ok((body) => ({ kind: 'forEachChunk', unit, name: n.text, nameSpan: tspan(n), list, body, ...at }));
       }
-      if (kw === 'set' || kw === 'sets') {
+      if (!valueSrc && (kw === 'set' || kw === 'sets')) {
         // the old form `repeat for each set in sets` keeps its own tree; a name or a tail makes it the generic loop
         const save = c.i;
         c.i++;
@@ -2513,7 +2579,7 @@ class Parser {
         c.i = save;
       }
       const found = kind && kind.type === 'word' ? findCollection(kind.text) : null;
-      if (found && kind) {
+      if (found && kind && !valueSrc) {
         const def = found.hit.def;
         c.i++;
         const name = nameThenIn(`\`${def.plural}\``);
