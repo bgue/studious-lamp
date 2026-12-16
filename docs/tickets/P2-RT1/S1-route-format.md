@@ -57,7 +57,7 @@ Expected: the forms fixture list and the checklist fixture list counts; the pack
 Sentinel (the acyclic check always passes: `R003` test fails) plus at most 5, reported in 3 lines: (1) unbuilt-key refusal skipped for `labour`; (2) credit sum compared with `<= 100`; (3) `gate` not counted as after every earlier step; (4) `configure_steps` includes a step whose `when` is false; (5) `route_hash` computed over the unsorted dump.
 
 ## Gate
-`just check`, then once: `just gate packages/tl-schema/tests packages/tl-core/tests/test_routes.py packages/tl-core/tests/forms packages/tl-modules/schemareg/tests` (paths as they exist; run what is named, once) and `just gate-pg packages/tl-modules/schemareg/tests/test_route_publish.py`. Run what is named, once.
+`just check`, then once: `just gate packages/tl-schema/tests packages/tl-core/tests/test_routes.py packages/tl-core/tests/test_forms_*.py packages/tl-modules/schemareg/tests` (paths as they exist; run what is named, once) and `just gate-pg packages/tl-modules/schemareg/tests/test_route_publish.py`. Run what is named, once.
 
 ## Report
 Builder return at most 15 lines; report at most 60 lines at `docs/reports/P2-RT1/S1.md`; first line deviations or none. Name the built signatures (`RouteDef`, `StepDef`, `route_hash`, `configure_steps`, `condition_problems`, `BUILT_KEYS`), the rule texts, how the awp engine reads an edition (for S3's route resolver), the pinned lists moved, three mutation lines, gate lines, candidate learnings. Commits `P2-RT1-S1: <summary>`, body says what and why, ending with the attribution trailer your harness requires; no model names in committed files. Do not merge; do not push.

@@ -1,6 +1,6 @@
 # P2-RT1 — Route and Assignment, thin slice: a concrete pour in Controlled, self-perform, web and QR
 
-Status (r1, 2026-12-15): plan written, wave W1 (S1, S2) dispatched; S3 to S5 and T1 to T5 staged. Live board: `STATE.md`.
+Status (r2, 2026-12-16): S1 and S2 merged (C1); S3 dispatched (W2); S4, S5 and T1 to T5 staged. Live board: `STATE.md`.
 Branch `p2/rt1` from the head of `p2/mod3` (`bc022cf37`). Worktree `/home/user/wt/p2-rt1`. Supervisor rounds: r1 2026-12-15.
 Contract: ADR-0040 (accepted by the owner 2026-12-15; open-question defaults RQ1 to RQ6 apply) and `docs/build-spec/specs/route-assignment.md`
 sections 1 to 5 (plan check F1 to F20 answered there; not re-run). Owner defaults in force: the traveler's subject is an AWP scope item

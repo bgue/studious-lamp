@@ -1,9 +1,9 @@
-# P2-RT1 STATE  r=1 base=bc022cf37 C=C0 ck=1 gate=n/a wt=/home/user/wt/p2-rt1
-Round 1 wrote the plan README, five piece specs and five staged tickets; W1 (S1, S2) is dispatched. Docs only: no code, no schema, no suite run.
-## BOARD   (r1: git log verified at bc022cf37; nothing merged yet)
-S1 p disp f - route format, package fixture, concrete-pour v1; W1 slot A
-S2 p disp f - schema route and assign, workflows, ten words; W1 slot B
-S3 p stg f - handlers, readiness, doer set; W2 after S1 S2 merged
+# P2-RT1 STATE  r=2 base=bc022cf37 C=C1 ck=0 gate=n/a wt=/home/user/wt/p2-rt1
+r1 wrote the plan, five piece specs, five staged tickets. r2 (docs only, no suite run): S1 and S2 merged (C1), S3 made ready and dispatched alone (W2, slot A); S4, S5, T1 to T5 stay staged.
+## BOARD   (r2: verified against git log at e6ffcd2d6; merges 6fe52d7e0 S2, 381e91a2e S1)
+S1 p mrg f 381e91a2e route format, package fixture, concrete-pour v1; ck0 g0 pg0
+S2 p mrg f 6fe52d7e0 schema route and assign, workflows, ten words; ck0 g0
+S3 p disp f - handlers, readiness, doer set; W2 slot A, r2
 S4 p stg f - read layer, subject rows, walks, harness; W3 after S3
 S5 p stg f - awp source interface, traveler source; W3 after S3
 T1 t stg f - web traveler page; after S3 S4 (R5 may add a client ticket)
@@ -26,18 +26,20 @@ D11 2026-12-15 a scope item claimed by a traveler refuses manual credit (one cre
 D12 2026-12-15 no PLANCHK in r1: plan check F1 to F20 answered in the spec; 5 pieces and 5 tickets (about 10); owner defaults RQ1 to RQ6 apply (ADR-0040 accepted 2026-12-15)
 D13 2026-12-15 conflict rule W1: S1 and S2 touch generated files and pinned lists only in common; if they conflict at merge S2 merges first, S1 regenerates (phrase 131)
 D14 2026-12-15 `when` leaf names are dotted lower-case names, not checked against the subject schema in RT-1; S1 may add two public functions to `tl_core/forms/rules.py`, nothing else
+D15 2026-12-16 ruling 1: gate lines naming a path that does not exist fixed (S1 `tests/forms` to `test_forms_*.py`; S4 drops `tl-core/tests/test_confidentiality.py`, pin is `tests/confidentiality/test_core.py`; S5 names its two created test files as pinned); checked with ls; S1, S3 to S5 specs
+D16 2026-12-16 ruling 2 and 3: a piece's gate also names the tests that enumerate what the diff touches, and the builder runs them and names them in the report; S3 gate gains the module-hook, offline, conformance, guards, role-seam tests and `NO_COMMANDS` loses assign and route; S3 to S5 specs, TRAPS
+D17 2026-12-16 Q3 settled by reading: `run_nested_command` runs `PlanInspection` (`propose_inspection`, word user) with `holder` so `quality.inspection.plan` is checked; a refusal rolls the unit back; S3 keeps its step-zero test and Blocked trigger; S3 Built facts
 ## SEC   (none yet; review at DONE over bc022cf37..<head>, first-parent, rows Sec-2, 3, 4, 6; Sec-1, Sec-5 out)
 ## OPEN
 Q1 web reads need a read-client method plus a GET route (R5): one Haiku ticket before T1, or not; decided at the W3 check needs orch raised T1
 Q2 does S3 split readiness out (S3b) if the builder returns Blocked on inspection states; decided at the S3 return needs builder raised S3
-Q3 nested `PlanInspection` through `run_nested_command` with the actor's plan word: S3 step zero; Blocked means a quality nested-only row, an orchestrator and owner gate needs orch raised S3
+Q3 closed r2 (D17): read the nested path, it runs with the plan word checked; S3 step zero re-proves it in a test, Blocked only if that test fails (needs orch + owner gate then)
 ## NEXT
-1. Orchestrator: dispatch S1 and S2 (two RT slots, builder agents, worktrees rt1-s1 and rt1-s2 from p2/rt1 at the r1 st@ commit).
-2. On return of S1 and S2: orchestrator merges P items (S2 first if they conflict), runs the 95 line items below with the owner; r2 supervisor seeded from this file.
-3. r2: paste the as-built S1 and S2 names into S3 (Built facts), remove its staged line, dispatch S3 alone in slot A (slot B free).
-4. r3 (after S3 merge): dispatch S4 and S5; paste the S3 signatures into both; W3 web batch T1, T2 when S4 merges and a slot is free; section 6 check on T1 to T4 then.
-5. r4: T3, T4 workflow; T5 (split) after everything; security review request at C3.
-6. DONE round: report <= 80 lines, learnings, README and AGENTS.md row (module `route`, `assign`), demo `dev/demos/P2-RT1.sh`.
+1. Orchestrator: dispatch S3 alone (builder, worktree /home/user/wt/rt1-s3, branch p2/rt1-s3-handlers from the r2 st@ commit); slot B free. S3 merge needs human PR approval (access and security paths), one APPROVALS line.
+2. r3 (after S3 merge, C2): paste the S3 signatures (command models, error texts, `effective_states`, `read_effective`) into S4 and S5; dispatch S4 and S5; ls-check their gate paths.
+3. r3 also: W3 check of T1, T2 (section 6), decide Q1 (read-client ticket); T1 after S4 merges.
+4. r4: T3, T4 workflow; T5 split after everything; security review request at C3.
+5. DONE round: report <= 80 lines, learnings, README and AGENTS.md row (module `route`, `assign`), demo `dev/demos/P2-RT1.sh`.
 ## REFS
 Plan `docs/tickets/P2-RT1/README.md`; specs `S1-route-format.md` to `S5-credit-source.md`; staged tickets `T1-web-traveler.md` to `T5-demo-seed.md` (all in `docs/tickets/P2-RT1/`).
 Contract: `docs/adr/0040-route-step-traveler-assignment.md`, `docs/build-spec/specs/route-assignment.md` sections 1 to 6. Models: `docs/tickets/P2-PUNCH/S1-schema-and-module.md` (new record type), `docs/tickets/P2-MOD3/S2-snapshot.md` (piece anatomy).
@@ -46,4 +48,6 @@ Held tests, stubs: none in r1 (the W1 pieces write their own tests; provided tes
 ## TRAPS
 Gate per package with named paths (L-P2-I1-2: a seven-package `just gate` is OOM-killed beside pyright); Postgres parity only on touched directories; no `just gen` by the supervisor (S1 and S2 run it); pinned-list failures from new fixtures and words are expected, rule 12.
 `just check` in this worktree exits 1 on 5795 pyright import errors (workspace packages not synced here; the commit is docs only): run `uv sync --all-packages` or the session hook in each builder worktree before its gate.
-Human gates on the 95 line at the S1 and S2 merge: see relay.
+Human gates: S1 and S2 approved and merged (APPROVALS lines in place); S3 on the 95 line.
+Gate paths: `ls` every path in a gate line before dispatch (S1 died with pytest exit 4 on a missing dir). Name every test that enumerates what the diff touches (pinned module lists, template and fixture globs): `tests/services/test_module_hooks.py`, `test_modules_offline.py`, `packages/tl-modules/forms/tests/test_template_commands.py`; the builder runs them in its gate and names them in the report.
+S1 and S2 reviews found only gate gaps; `just check` takes over two minutes (run it in the background).

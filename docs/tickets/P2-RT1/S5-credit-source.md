@@ -46,7 +46,7 @@ Credit follows confirmation and feeds progress and earned value. Earned = step w
 Sentinel (the source counts `done` steps as earned: the unconfirmed test fails) plus at most 5, 3 lines: (1) the engine ignores `sources()`; (2) denominator uses all steps, not the included ones; (3) quantity ratio not capped at 1; (4) the recompute is skipped on `ConfirmAssignment`; (5) `RecordManualProgress` allowed on a claimed item.
 
 ## Gate
-`just check`, then once: `just gate packages/tl-modules/awp/tests packages/tl-modules/route/tests packages/tl-testkit` and `just gate-pg packages/tl-modules/awp/tests/test_progress_sources.py packages/tl-modules/route/tests/test_credit_source.py`. If the awp tests are many, gate them per package (L-P2-I1-2). Run what is named, once.
+`just check`, then once: `just gate packages/tl-modules/awp/tests packages/tl-modules/route/tests packages/tl-testkit` and `just gate-pg packages/tl-modules/awp/tests/test_progress_sources.py packages/tl-modules/route/tests/test_credit_source.py` (both files are created by this piece, names pinned; ls them before the gate). If the awp tests are many, gate them per package (L-P2-I1-2). Run what is named, once. Run the pin-list tests your diff moves in this gate and name them in the report (reviews of S1 and S2 found only gate gaps).
 
 ## Report
 Builder return at most 15 lines; report at most 60 lines at `docs/reports/P2-RT1/S5.md`; first line deviations or none. Name the interface as built, the refusal text, where the recompute call sits, the pins moved, three mutation lines, gate lines, candidate learnings. Commits `P2-RT1-S5: <summary>`, ending with the attribution trailer your harness requires; no model names in committed files. Do not merge; do not push.
