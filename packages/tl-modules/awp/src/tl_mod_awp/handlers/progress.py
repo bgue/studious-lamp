@@ -41,7 +41,7 @@ from tl_mod_awp.names import (
     SCOPE_ITEM,
     SCOPE_RELATION,
 )
-from tl_mod_awp.progress import engine
+from tl_mod_awp.progress import engine, sources
 
 if TYPE_CHECKING:
     from tl_mod_awp.commands import (
@@ -58,6 +58,7 @@ MSG_NOT_MEMBER = "a record of the list is not in the scope of this package"
 MSG_NOT_MANUAL = "the step is not one that takes a hand entry"
 MSG_TOO_MANY = "a package holds at most 500 manual entries"
 MSG_CLOSED = "a closed, split or cancelled package takes no progress"
+MSG_ITEM_HAS_TRAVELER = "an item with a traveler takes its credit from the traveler"
 
 _OWNER_SQL = text(
     "SELECT r.id AS id, r.status AS status FROM cur_links l JOIN cur_core_record r "
@@ -86,6 +87,9 @@ def _owner_iwp(uow: UnitOfWork, item_id: str) -> str | None:
         if str(row.status or "Draft") not in IWP_TERMINAL:
             return str(row.id)
     return None
+
+
+owner_iwp = _owner_iwp  # public: other modules recompute the figure of the package of an item
 
 
 def record_progress(
@@ -192,6 +196,8 @@ def handle_record_manual_progress(uow: UnitOfWork, cmd: RecordManualProgress) ->
         member = members.get(entry.scope_item_id)
         if member is None:
             raise ProgressRuleError(MSG_NOT_MEMBER)
+        if sources.claim(conn, member) is not None:
+            raise ProgressRuleError(MSG_ITEM_HAS_TRAVELER)
         manual_steps = {s.name for s in rules.steps_for(member.commodity) if s.evidence == "manual"}
         if entry.step not in manual_steps:
             raise ProgressRuleError(MSG_NOT_MANUAL)
@@ -283,5 +289,6 @@ __all__ = [
     "handle_return_scope_item",
     "handle_start_iwp_work",
     "handle_verify_scope_item",
+    "owner_iwp",
     "record_progress",
 ]
