@@ -1,0 +1,314 @@
+"""Record, hold and lift: the acts on one step of a traveler.
+
+``RecordStep`` writes a fact (``Step.Recorded``): the account is stamped from the actor, never
+read from the body, and the time is the field time (``done_at``) inside the late window. The first
+fact takes the step to ``done`` and the traveler from Open to In progress (the ``start`` guard of
+the workflow, answered here first as ``MSG_BLOCKED`` so nothing is written); a second fact for the
+same attempt by another account is corroboration. Readiness is ``readiness.effective_states``.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from sqlalchemy import text
+from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
+from tl_core.files.photo_window import BASE_HOURS
+from tl_core.files.queries import get_file
+from tl_core.ledger import NewEvent, iso_utc
+from tl_core.routes import RouteDef, StepDef
+from tl_core.services.commands import CommandResult
+from tl_core.services.errors import RecordNotFoundError, UnknownFileError
+from tl_core.uow import UnitOfWork
+from tl_core.util import utcnow
+
+from tl_mod_route.commands import HoldStep, LiftHold, RecordStep
+from tl_mod_route.errors import (
+    MSG_ALREADY_RECORDED,
+    MSG_ASSIGNMENT_MISMATCH,
+    MSG_BLOCKED,
+    MSG_EVIDENCE,
+    MSG_FUTURE,
+    MSG_HELD,
+    MSG_HOLDER,
+    MSG_INSPECTION_STEP,
+    MSG_NO_QUANTITY,
+    MSG_NO_STEP,
+    MSG_NOT_HELD,
+    MSG_NOT_HOLDABLE,
+    MSG_NOT_READY,
+    MSG_QUANTITY_NEEDED,
+    MSG_TOO_LATE,
+    MSG_TRAVELER_STATE,
+    RouteRuleError,
+    RouteStateError,
+)
+from tl_mod_route.handlers.common import (
+    append,
+    correlated,
+    doer_set,
+    facts_of,
+    last_holder,
+    load_record,
+    load_traveler,
+    move,
+    require_project,
+    silent,
+)
+from tl_mod_route.names import (
+    ASSIGNMENT_ACCEPTED_STATE,
+    ASSIGNMENT_LINE_TABLE,
+    ASSIGNMENT_TABLE,
+    CLOCK_SKEW_MINUTES,
+    DONE,
+    HELD,
+    IN_PROGRESS,
+    NOT_READY,
+    OPEN,
+    READY,
+    STEP_HELD,
+    STEP_HOLD_LIFTED,
+    STEP_RECORDED,
+    STOCK_LOT,
+    SUBMISSION,
+    SUBMISSION_TABLE,
+    T_START,
+    TRAVELER,
+)
+from tl_mod_route.readiness import WHY_BLOCKED, StepView, TravelerRow, views_of
+from tl_mod_route.route_source import route_of, specs_for, step_def
+
+_ASSIGNED_SQL = text(
+    f"SELECT a.id FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
+    f"JOIN {ASSIGNMENT_LINE_TABLE} l ON l.assignment_id = a.id "
+    "WHERE a.id = :assignment AND a.scope = :scope AND a.assignee_id = :actor "
+    "AND r.status = :accepted AND l.kind = 'step' AND l.traveler_id = :traveler "
+    "AND l.step_key = :step"
+)
+_SUBMISSION_SQL = text(
+    f"SELECT s.template_version AS version, t.key AS form FROM {SUBMISSION_TABLE} s "
+    "JOIN cur_core_record t ON t.id = s.template_id WHERE s.id = :id"
+)
+
+
+def live_traveler(uow: UnitOfWork, scope: str, traveler_id: str) -> tuple[TravelerRow, RouteDef]:
+    """The traveler (one text for hidden, absent, voided and another project's) that still takes
+    steps, with the route it was made with."""
+    traveler = load_traveler(uow, scope, traveler_id)
+    if traveler.status not in (OPEN, IN_PROGRESS):
+        raise RouteStateError(MSG_TRAVELER_STATE)
+    return traveler, route_of(traveler)
+
+
+def view_of(views: list[StepView], key: str) -> StepView:
+    found = next((v for v in views if v.key == key), None)
+    if found is None:
+        raise RouteRuleError(MSG_NO_STEP)
+    return found
+
+
+def views_for(uow: UnitOfWork, traveler: TravelerRow, route: RouteDef) -> list[StepView]:
+    included = {str(s["key"]) for s in traveler.steps if s.get("included")}
+    return views_of(uow.conn(), traveler, specs_for(route, included))
+
+
+def _field_time(cmd: RecordStep) -> str:
+    """``done_at`` as the event carries it: now when not given; not before the late window and not
+    more than a few minutes ahead of the server clock (the device clock is a claim)."""
+    now = utcnow()
+    moment = now if cmd.done_at is None else cmd.done_at
+    if moment < now - timedelta(hours=BASE_HOURS):
+        raise RouteRuleError(MSG_TOO_LATE)
+    if moment > now + timedelta(minutes=CLOCK_SKEW_MINUTES):
+        raise RouteRuleError(MSG_FUTURE)
+    return iso_utc(moment)
+
+
+def _checked_evidence(uow: UnitOfWork, cmd: RecordStep, step: StepDef) -> dict[str, object] | None:
+    """What the fact is recorded with, after the checks: ids exist and are readable, the step's
+    form (template and version) and photo count are met."""
+    given = cmd.evidence
+    needed = step.evidence
+    if needed is not None and (
+        given is None or given.submission_id is None or len(given.file_ids) < needed.min_photos
+    ):
+        raise RouteRuleError(MSG_EVIDENCE)
+    if given is None:
+        return None
+    conn = uow.conn()
+    if given.submission_id is not None:
+        try:
+            load_record(uow, cmd.scope, given.submission_id, (SUBMISSION,))
+        except RecordNotFoundError:
+            raise RouteRuleError(MSG_EVIDENCE) from None
+        row = conn.execute(_SUBMISSION_SQL, {"id": given.submission_id}).mappings().first()
+        if row is None or (
+            needed is not None
+            and (row["form"] != needed.form or int(row["version"]) != needed.version)
+        ):
+            raise RouteRuleError(MSG_EVIDENCE)
+    for file_id in given.file_ids:
+        try:
+            get_file(uow, cmd.scope, file_id)
+        except UnknownFileError:
+            raise RouteRuleError(MSG_EVIDENCE) from None
+    for lot_id in given.lot_ids:
+        try:
+            load_record(uow, cmd.scope, lot_id, (STOCK_LOT,))
+        except RecordNotFoundError:
+            raise RouteRuleError(MSG_EVIDENCE) from None
+    return {
+        "submission_id": given.submission_id,
+        "file_ids": list(given.file_ids),
+        "lot_ids": list(given.lot_ids),
+    }
+
+
+def _check_assignment(uow: UnitOfWork, cmd: RecordStep) -> None:
+    """The assignment is an accepted one of the actor with a line for this step; one text."""
+    assert cmd.assignment_id is not None
+    conn = uow.conn()
+    if confidentiality.is_hidden(conn, cmd.assignment_id):
+        raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
+    found = conn.execute(
+        _ASSIGNED_SQL,
+        {
+            "assignment": cmd.assignment_id,
+            "scope": cmd.scope,
+            "actor": cmd.actor,
+            "accepted": ASSIGNMENT_ACCEPTED_STATE,
+            "traveler": cmd.traveler_id,
+            "step": cmd.step_key,
+        },
+    ).first()
+    if found is None:
+        raise RouteRuleError(MSG_ASSIGNMENT_MISMATCH)
+
+
+def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
+    """Record that a step was done. ``recorded_by`` is the actor."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    view = view_of(views_for(uow, traveler, route), cmd.step_key)
+    step = step_def(route, cmd.step_key)
+    assert step is not None
+    if step.inspection is not None:
+        raise RouteRuleError(MSG_INSPECTION_STEP)
+    if view.state == HELD:
+        raise RouteStateError(MSG_HELD)
+    if view.state == NOT_READY and view.why == WHY_BLOCKED:
+        raise RouteStateError(MSG_BLOCKED)
+    if view.state not in (READY, DONE):
+        raise RouteStateError(MSG_NOT_READY)
+    if step.quantity is not None and cmd.quantity is None:
+        raise RouteRuleError(MSG_QUANTITY_NEEDED)
+    if step.quantity is None and cmd.quantity is not None:
+        raise RouteRuleError(MSG_NO_QUANTITY)
+    done_at = _field_time(cmd)
+    evidence = _checked_evidence(uow, cmd, step)
+    if cmd.assignment_id is not None:
+        _check_assignment(uow, cmd)
+    facts = facts_of(uow.conn(), traveler.id)
+    if view.state == DONE and cmd.actor in doer_set(facts, cmd.step_key, view.attempt):
+        raise RouteStateError(MSG_ALREADY_RECORDED)
+    recorded = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=STEP_RECORDED,
+                payload=silent(
+                    {
+                        "record_id": traveler.id,
+                        "step_key": cmd.step_key,
+                        "attempt": view.attempt,
+                        "done_at": done_at,
+                        "quantity": cmd.quantity,
+                        "evidence": evidence,
+                        "assignment_id": cmd.assignment_id,
+                        "recorded_by": cmd.actor,
+                        "proposal": None,
+                    }
+                ),
+            )
+        ],
+    )
+    events = list(recorded.events)
+    version = recorded.new_version
+    if traveler.status == OPEN:
+        moved = move(uow, cmd, traveler.id, T_START)
+        events += moved.events
+        version = moved.version
+    return CommandResult(stream_id=traveler.id, key=None, version=version, events=events)
+
+
+def handle_hold_step(uow: UnitOfWork, cmd: HoldStep) -> CommandResult:
+    """Hold a step that is not confirmed: no one may record it until a controller lifts the hold."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    view = view_of(views_for(uow, traveler, route), cmd.step_key)
+    if view.state not in (NOT_READY, READY, DONE):
+        raise RouteStateError(MSG_NOT_HOLDABLE)
+    held = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=STEP_HELD,
+                payload=silent(
+                    {
+                        "record_id": traveler.id,
+                        "step_key": cmd.step_key,
+                        "attempt": view.attempt,
+                        "reason": cmd.reason,
+                        "held_by": cmd.actor,
+                    }
+                ),
+            )
+        ],
+    )
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=held.new_version, events=list(held.events)
+    )
+
+
+def handle_lift_hold(uow: UnitOfWork, cmd: LiftHold) -> CommandResult:
+    """Lift the hold of a step. The person who held it may not (read from the ledger)."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    view = view_of(views_for(uow, traveler, route), cmd.step_key)
+    if view.state != HELD:
+        raise RouteStateError(MSG_NOT_HELD)
+    if last_holder(uow.conn(), traveler.id, cmd.step_key, view.attempt) == cmd.actor:
+        raise ForbiddenError(MSG_HOLDER)
+    lifted = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=STEP_HOLD_LIFTED,
+                payload=silent(
+                    {
+                        "record_id": traveler.id,
+                        "step_key": cmd.step_key,
+                        "attempt": view.attempt,
+                        "reason": cmd.reason,
+                        "lifted_by": cmd.actor,
+                    }
+                ),
+            )
+        ],
+    )
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=lifted.new_version, events=list(lifted.events)
+    )

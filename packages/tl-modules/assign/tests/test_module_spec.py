@@ -1,4 +1,4 @@
-"""The assign module spec (P2-RT1 S2): one record type, one projector, no command yet."""
+"""The assign module spec (P2-RT1 S2, S3): one record type, one projector, five commands."""
 
 from __future__ import annotations
 
@@ -18,13 +18,19 @@ def test_spec_loads_with_one_record_type_and_one_projector() -> None:
     assert [type(p) for p in projectors()] == [AssignmentProjector]
 
 
-def test_no_command_no_proposal_no_draft_yet() -> None:
+def test_five_commands_no_proposal_no_draft() -> None:
     built = spec()
-    assert ASSIGN_COMMANDS == ()
-    assert dict(built.command_words) == {}
+    assert [c.model.__name__ for c in ASSIGN_COMMANDS] == [
+        "OfferAssignment",
+        "AcceptAssignment",
+        "MarkAssignmentDone",
+        "ConfirmAssignment",
+        "CancelAssignment",
+    ]
+    assert built.commands == "tl_mod_assign.module:ASSIGN_COMMANDS"
     assert tuple(built.proposable) == ()
     assert dict(built.offline_drafts) == {}  # offline class none: every act is online only
-    assert built.commands is None
+    assert dict(built.generic_commands) == {}
     assert not built.company_roles
 
 

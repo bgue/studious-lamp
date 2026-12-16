@@ -66,3 +66,31 @@ STEP_CONFIRM: Final = "route.step.confirm"
 STEP_WAIVE: Final = "route.step.waive"
 
 FEED_NONE: Final = "none"
+
+# --- tables and states of other modules this module only reads (no import of them) -------------
+ASSIGNMENT_TABLE: Final = "cur_assign_assignment"
+ASSIGNMENT_LINE_TABLE: Final = "cur_assign_assignment_line"
+INSPECTION_TABLE: Final = "cur_quality_inspection"
+SCOPE_ITEM: Final = "awp.ScopeItem"
+SCOPE_ITEM_TABLE: Final = "cur_awp_scope_item"
+SUBMISSION_TABLE: Final = "cur_forms_submission"
+SUBMISSION: Final = "forms.Submission"
+STOCK_LOT: Final = "materials.StockLot"
+IWP: Final = "awp.IWP"
+IWP_RELATION: Final = "belongs_to"
+
+#: Workflow states of an inspection (`tl_mod_quality.names`) and the result that passes a gate.
+INSPECTION_PLANNED: Final = "Planned"
+INSPECTION_DONE: Final = "Done"
+INSPECTION_VERIFIED: Final = "Verified"
+INSPECTION_CANCELLED: Final = "Cancelled"
+PASSING_RESULT: Final = "accept"
+#: States of an assignment (`tl_mod_assign.names`): those that still wait for someone, and two more.
+ASSIGNMENT_OPEN_STATES: Final = ("Offered", "Accepted", "Done")
+ASSIGNMENT_ACCEPTED_STATE: Final = "Accepted"
+ASSIGNMENT_CANCELLED_STATE: Final = "Cancelled"
+
+#: The phase of the constraint guard that holds the first step (ADR-0024).
+START_PHASE: Final = "start"
+#: A step time may be this far ahead of the server clock (device clocks drift; ADR-0031 d17).
+CLOCK_SKEW_MINUTES: Final = 5

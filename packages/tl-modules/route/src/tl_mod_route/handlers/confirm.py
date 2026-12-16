@@ -1,0 +1,243 @@
+"""Confirm and refuse a recorded step (ADR-0040 decision 23); the checks the assign module reuses.
+
+The doer set of an attempt is read from the ledger (every ``recorded_by`` of its ``Step.Recorded``
+events and the proposer of each), never from the body or the projection cache. A confirmer who is
+in it, or who is the assignee of a line for the step, is refused. What the confirmer saw is the
+list of fact event ids they give: a fact they did not see that disagrees with every fact they did
+(quantity, lot) refuses the confirmation; one that agrees does not. Hidden, absent, voided and
+another project's traveler answer with one text.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import Connection, text
+from tl_core.auth.errors import ForbiddenError
+from tl_core.ledger import Event, NewEvent
+from tl_core.routes import RouteDef
+from tl_core.services.commands import Command, CommandResult
+from tl_core.uow import UnitOfWork
+
+from tl_mod_route.commands import ConfirmStep, RefuseStep
+from tl_mod_route.errors import (
+    MSG_ASSIGNEE,
+    MSG_DOER,
+    MSG_FACT_CHANGED,
+    MSG_HELD,
+    MSG_INSPECTION_STEP,
+    MSG_NOT_DONE,
+    RouteStateError,
+)
+from tl_mod_route.handlers.common import (
+    Fact,
+    append,
+    attempt_facts,
+    correlated,
+    doer_set,
+    facts_of,
+    load_traveler,
+    move,
+    require_project,
+    silent,
+    version_of,
+)
+from tl_mod_route.handlers.step import live_traveler, view_of, views_for
+from tl_mod_route.names import (
+    ASSIGNMENT_CANCELLED_STATE,
+    ASSIGNMENT_LINE_TABLE,
+    ASSIGNMENT_TABLE,
+    CONFIRMED,
+    DONE,
+    HELD,
+    IN_PROGRESS,
+    STEP_CONFIRM_REFUSED,
+    STEP_CONFIRMED,
+    T_COMPLETE,
+    TRAVELER,
+)
+from tl_mod_route.readiness import StepView, TravelerRow
+from tl_mod_route.route_source import route_of, step_def
+
+_ASSIGNEE_SQL = text(
+    f"SELECT a.id FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
+    f"JOIN {ASSIGNMENT_LINE_TABLE} l ON l.assignment_id = a.id "
+    "WHERE l.kind = 'step' AND l.traveler_id = :traveler AND l.step_key = :step "
+    "AND a.assignee_id = :actor AND COALESCE(r.status, 'Offered') <> :cancelled"
+)
+
+
+def _is_assignee(conn: Connection, actor: str, traveler_id: str, step_key: str) -> bool:
+    found = conn.execute(
+        _ASSIGNEE_SQL,
+        {
+            "traveler": traveler_id,
+            "step": step_key,
+            "actor": actor,
+            "cancelled": ASSIGNMENT_CANCELLED_STATE,
+        },
+    ).first()
+    return found is not None
+
+
+def _normal(quantity: str | None) -> str | None:
+    if quantity is None:
+        return None
+    try:
+        return format(Decimal(quantity).normalize(), "f")
+    except InvalidOperation:
+        return quantity
+
+
+def check_seen(facts: Sequence[Fact], step_key: str, attempt: int, seen: Sequence[str]) -> None:
+    """``MSG_FACT_CHANGED`` unless ``seen`` are fact events of this attempt and every fact that is
+    not among them agrees (quantity and lot) with at least one that is."""
+    mine = attempt_facts(facts, step_key, attempt)
+    by_id = {f.event_id: f for f in mine}
+    saw = [by_id[i] for i in seen if i in by_id]
+    if not seen or len(saw) != len(set(seen)):
+        raise RouteStateError(MSG_FACT_CHANGED)
+    known = {(_normal(f.quantity), f.lot_ids) for f in saw}
+    for fact in mine:
+        if fact.event_id not in seen and (_normal(fact.quantity), fact.lot_ids) not in known:
+            raise RouteStateError(MSG_FACT_CHANGED)
+
+
+def check_step(
+    conn: Connection,
+    *,
+    actor: str,
+    traveler: TravelerRow,
+    route: RouteDef,
+    views: Sequence[StepView],
+    facts: Sequence[Fact],
+    step_key: str,
+    attempt: int,
+    seen: Sequence[str] | None,
+) -> StepView:
+    """Everything that must hold before ``actor`` confirms (``seen`` given) or refuses (``None``)
+    the open attempt of a step. Raises; writes nothing."""
+    view = view_of(list(views), step_key)
+    step = step_def(route, step_key)
+    if step is not None and step.inspection is not None:
+        raise RouteStateError(MSG_INSPECTION_STEP)
+    if view.state == HELD:
+        raise RouteStateError(MSG_HELD)
+    if view.state != DONE or view.attempt != attempt:
+        raise RouteStateError(MSG_NOT_DONE)
+    if actor in doer_set(facts, step_key, attempt):
+        raise ForbiddenError(MSG_DOER)
+    if _is_assignee(conn, actor, traveler.id, step_key):
+        raise ForbiddenError(MSG_ASSIGNEE)
+    if seen is not None:
+        check_seen(facts, step_key, attempt, seen)
+    return view
+
+
+def confirmed_event(
+    traveler_id: str,
+    step_key: str,
+    attempt: int,
+    seen: Sequence[str],
+    actor: str,
+    assignment_id: str | None,
+) -> NewEvent:
+    return NewEvent(
+        event_type=STEP_CONFIRMED,
+        payload=silent(
+            {
+                "record_id": traveler_id,
+                "step_key": step_key,
+                "attempt": attempt,
+                "seen_fact_event_ids": list(seen),
+                "confirmed_by": actor,
+                "assignment_id": assignment_id,
+            }
+        ),
+    )
+
+
+def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
+    """Move the traveler In progress to Complete when every included step is now confirmed."""
+    traveler = load_traveler(uow, cmd.scope, traveler_id)
+    if traveler.status != IN_PROGRESS:
+        return []
+    views = views_for(uow, traveler, route_of(traveler))
+    if not views or any(v.state != CONFIRMED for v in views):
+        return []
+    return list(move(uow, cmd, traveler_id, T_COMPLETE).events)
+
+
+def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:
+    """Confirm the open attempt of a done step as a controller who did not do it."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    check_step(
+        uow.conn(),
+        actor=cmd.actor,
+        traveler=traveler,
+        route=route,
+        views=views_for(uow, traveler, route),
+        facts=facts_of(uow.conn(), traveler.id),
+        step_key=cmd.step_key,
+        attempt=cmd.attempt,
+        seen=cmd.seen_fact_event_ids,
+    )
+    written = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            confirmed_event(
+                traveler.id, cmd.step_key, cmd.attempt, cmd.seen_fact_event_ids, cmd.actor, None
+            )
+        ],
+    )
+    events = [*written.events, *complete_if_finished(uow, cmd, traveler.id)]
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
+    )
+
+
+def handle_refuse_step(uow: UnitOfWork, cmd: RefuseStep) -> CommandResult:
+    """Refuse to confirm: the attempt fails and the next one opens."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    check_step(
+        uow.conn(),
+        actor=cmd.actor,
+        traveler=traveler,
+        route=route,
+        views=views_for(uow, traveler, route),
+        facts=facts_of(uow.conn(), traveler.id),
+        step_key=cmd.step_key,
+        attempt=cmd.attempt,
+        seen=None,
+    )
+    written = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=STEP_CONFIRM_REFUSED,
+                payload=silent(
+                    {
+                        "record_id": traveler.id,
+                        "step_key": cmd.step_key,
+                        "attempt": cmd.attempt,
+                        "reason": cmd.reason,
+                        "refused_by": cmd.actor,
+                    }
+                ),
+            )
+        ],
+    )
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=written.new_version, events=list(written.events)
+    )

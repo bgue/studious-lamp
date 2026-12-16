@@ -40,6 +40,7 @@ from tl_core.services import proposals
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import ProposalAccessError, ServiceError
 from tl_core.services.records import create_module_record
+from tl_mod_assign.module import ASSIGN_COMMANDS as ASSIGN
 from tl_mod_correspondence.commands import API_COMMANDS as CORRESPONDENCE
 from tl_mod_correspondence.handlers.triage import ConfirmTriage
 from tl_mod_cost.commands import API_COMMANDS as COST
@@ -53,6 +54,7 @@ from tl_mod_models.module import COMMANDS as MODELS
 from tl_mod_permits.module import COMMANDS as PERMITS
 from tl_mod_qr.module import COMMANDS as QR
 from tl_mod_quality.module import QUALITY_COMMANDS as QUALITY
+from tl_mod_route.module import ROUTE_COMMANDS as ROUTE
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS as SCAFFOLD
 from tl_mod_schedule.commands import API_COMMANDS as SCHEDULE
 from tl_mod_schedule.handlers.publish import PublishScheduleSnapshot
@@ -63,6 +65,7 @@ P1, P2 = "project:P1", "project:P2"
 AGENT = "agent:triage"
 OK = CommandResult(stream_id="stub", key=None, version=1, events=[])
 API_COMMANDS_OF = {
+    "assign": ASSIGN,
     "correspondence": CORRESPONDENCE,
     "cost": COST,
     "documents": DOCUMENTS,
@@ -73,6 +76,7 @@ API_COMMANDS_OF = {
     "permits": PERMITS,
     "qr": QR,
     "quality": QUALITY,
+    "route": ROUTE,
     "scaffold": SCAFFOLD,
     "schedule": SCHEDULE,
     "schemareg": SCHEMAREG,

@@ -25,8 +25,10 @@ from tl_core import intent
 from tl_core import modules as tl_modules
 from tl_core.modules import ModuleSpec, use_modules
 from tl_core.services.commands import Command
+from tl_mod_assign.module import ASSIGN_COMMANDS
 from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
+from tl_mod_route.module import ROUTE_COMMANDS
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
 from tl_testkit.api.harness import Harness
 
@@ -47,6 +49,7 @@ REQUISITION_NAMES = [
 # The scaffold module (P2-I4B) was added after the capture and is served from its hooks too.
 SCAFFOLD_NAMES = sorted(c.model.__name__ for c in SCAFFOLD_COMMANDS)
 MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
+ROUTE_NAMES = sorted(c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS))  # P2-RT1 S3
 # P2-TOOLS-SW1: the settings form asks which layers the signed-in person may write.
 SETTINGS_ROUTES = {"GET /settings/writable"}
 # P2-UX2-PA1: the grant capability and the exact-name person find.
@@ -419,7 +422,13 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     scaffold = [r for r in added if r[2] == "scaffold"]
     models = [r for r in added if r[2] == "models"]
     schedule = [r for r in added if r[2] == "schedule"]  # P2-SCH2 S2: the certify command
-    assert len(requisitions) + len(scaffold) + len(models) + len(schedule) == len(added)
+    route = [r for r in added if r[2] in ("route", "assign")]  # P2-RT1 S3: eleven commands
+    assert len(requisitions) + len(scaffold) + len(models) + len(schedule) + len(route) == len(
+        added
+    )
+    assert {(r[0], r[1]) for r in route} == {
+        (c.model.__name__, c.access) for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)
+    }
     assert schedule == [("CertifyScheduleSnapshot", "schedule.certify", "schedule", False, False)]
     assert sorted(r[0] for r in requisitions) == sorted(REQUISITION_NAMES)
     assert {(r[0], r[1]) for r in requisitions} == {
@@ -430,7 +439,12 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     }
     assert {(r[0], r[1]) for r in models} == {(c.model.__name__, c.access) for c in MODELS_COMMANDS}
     assert len(new) == (
-        len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS) + len(MODELS_COMMANDS) + len(schedule)
+        len(OLD_COMMANDS)
+        + 10
+        + len(SCAFFOLD_COMMANDS)
+        + len(MODELS_COMMANDS)
+        + len(schedule)
+        + len(route)
     )
 
 
@@ -449,6 +463,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
         | {f"POST /commands/{n}" for n in MODELS_NAMES}
         | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
+        | {f"POST /commands/{n}" for n in ROUTE_NAMES}  # P2-RT1 S3
         | SCAFFOLD_ROUTES
         | FORMS_ROUTES
         | PEOPLE_ROUTES
@@ -459,7 +474,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         MODELS_NAMES
-    ) + 1 + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(
+    ) + 1 + len(ROUTE_NAMES) + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(
         SETTINGS_ROUTES
     ) + len(PROJECT_ADMIN_ROUTES) + len(VIEWER_BYTES_ROUTES) + len(REFERRERS_ROUTES)
 

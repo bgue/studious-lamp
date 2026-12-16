@@ -28,8 +28,7 @@ from tl_core.modules import (
 from tl_core.services.commands import Command
 
 #: Installed modules that declare no API command (checked by name, so a new one fails here).
-#: `assign` and `route` have none until P2-RT1 S3 fills their command tables.
-NO_COMMANDS = {"assign", "legacy", "route"}
+NO_COMMANDS = {"legacy"}
 
 
 class Ping(Command):

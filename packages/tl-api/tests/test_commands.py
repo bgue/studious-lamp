@@ -76,6 +76,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         11,
         7,
         1,
+        11,  # the route (6) and assign (5) modules (P2-RT1 S3)
     )
     assert len(COMMANDS) == sum(counts)
 
@@ -391,6 +392,11 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "RetireScope",
             # the schedule module (P2-SCH2 S2): certifying reads as the word schedule.certify
             "CertifyScheduleSnapshot",
+            # route and assign (P2-RT1 S3): confirming, refusing and lifting a hold sign off work
+            "ConfirmStep",
+            "RefuseStep",
+            "LiftHold",
+            "ConfirmAssignment",
         )
     }
     assert {s.name for s in COMMANDS if effective_access(s) == "controller"} == {

@@ -1,4 +1,4 @@
-"""The route module spec (P2-RT1 S2): one record type, one projector, no command yet."""
+"""The route module spec (P2-RT1 S2): one record type, one projector, six commands (S3)."""
 
 from __future__ import annotations
 
@@ -18,13 +18,20 @@ def test_spec_loads_with_one_record_type_and_one_projector() -> None:
     assert [type(p) for p in projectors()] == [TravelerProjector]
 
 
-def test_no_command_no_proposal_no_draft_yet() -> None:
+def test_six_commands_no_proposal_no_draft() -> None:
     built = spec()
-    assert ROUTE_COMMANDS == ()
-    assert dict(built.command_words) == {}
+    assert [c.model.__name__ for c in ROUTE_COMMANDS] == [
+        "CreateTraveler",
+        "RecordStep",
+        "ConfirmStep",
+        "RefuseStep",
+        "LiftHold",
+        "HoldStep",
+    ]
+    assert built.commands == "tl_mod_route.module:ROUTE_COMMANDS"
     assert tuple(built.proposable) == ()
     assert dict(built.offline_drafts) == {}
-    assert built.commands is None
+    assert dict(built.generic_commands) == {}
     assert not built.company_roles
 
 

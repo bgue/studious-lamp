@@ -2,23 +2,71 @@
 
 The entry point ``throughline.modules`` / ``assign`` in this package's ``pyproject.toml`` names
 ``spec``. The platform calls it once per process. ``Assignment`` is offline class ``none``: every
-act is online only, so there are no offline drafts. No command exists in this piece:
-``ASSIGN_COMMANDS`` is empty and S3 fills it.
+act is online only, so there are no offline drafts. The ``commands`` hook names ``ASSIGN_COMMANDS``:
+five commands, none proposable (ADR-0040 decision 17). ``ConfirmAssignment`` signs off the work of
+another person (``delegation: excluded:reserved``); the others carry the same mark because no
+agent path exists in RT-1.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from tl_core.modules import ModuleSpec
 from tl_core.projection.types import Projector
+from tl_core.services.commands import Command
 
 from tl_mod_assign import MODULE
-from tl_mod_assign.names import RECORD_TYPES
+from tl_mod_assign.commands import (
+    AcceptAssignment,
+    CancelAssignment,
+    ConfirmAssignment,
+    MarkAssignmentDone,
+    OfferAssignment,
+)
+from tl_mod_assign.handlers.confirm import handle_confirm_assignment
+from tl_mod_assign.handlers.life import (
+    handle_accept_assignment,
+    handle_cancel_assignment,
+    handle_mark_assignment_done,
+)
+from tl_mod_assign.handlers.offer import handle_offer_assignment
+from tl_mod_assign.names import ACCEPT, CONFIRM, OFFER, RECORD_TYPES
 from tl_mod_assign.projectors import AssignmentProjector
 
-#: The module's commands (S3 fills it); each row is a command, its handler and its fine word.
-ASSIGN_COMMANDS: tuple[Any, ...] = ()
+#: Marks (delegation, ADR-0029 decision 7); ``reserved`` is the closest word of the closed list.
+EXCLUDED_RESERVED = "excluded:reserved"
+
+
+@dataclass(frozen=True)
+class AssignCommand:
+    """A command row: the model, its handler, its fine access word and its marks."""
+
+    model: type[Command]
+    handler: Any  # Callable[[UnitOfWork, Any], CommandResult]
+    access: str
+    meta: dict[str, str] = field(default_factory=dict[str, str])
+
+
+#: The module's commands; each row is a command, its handler and its fine word. None is proposable.
+ASSIGN_COMMANDS: tuple[AssignCommand, ...] = (
+    AssignCommand(
+        OfferAssignment, handle_offer_assignment, OFFER, {"delegation": EXCLUDED_RESERVED}
+    ),
+    AssignCommand(
+        AcceptAssignment, handle_accept_assignment, ACCEPT, {"delegation": EXCLUDED_RESERVED}
+    ),
+    AssignCommand(
+        MarkAssignmentDone, handle_mark_assignment_done, ACCEPT, {"delegation": EXCLUDED_RESERVED}
+    ),
+    AssignCommand(
+        ConfirmAssignment, handle_confirm_assignment, CONFIRM, {"delegation": EXCLUDED_RESERVED}
+    ),
+    AssignCommand(
+        CancelAssignment, handle_cancel_assignment, OFFER, {"delegation": EXCLUDED_RESERVED}
+    ),
+)
 
 
 def projectors() -> list[Projector]:
@@ -31,8 +79,10 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
-        # no commands yet, so no generic command is allowed on an assignment and none is proposable
+        # an assignment allows no generic command (its fields and state change only through the
+        # module's commands) and nothing is proposable
         proposable=(),
         command_words={c.model.__name__: c.access for c in ASSIGN_COMMANDS},
+        commands="tl_mod_assign.module:ASSIGN_COMMANDS",
         offline_drafts={},
     )
