@@ -1,6 +1,6 @@
 # Script objects and checks (Part 1b)
 
-Status: draft for the owner's review, 2026-12-16. Nothing here is built yet. Part 1 (try/catch, `is`, `is empty`, counting) is built; see `script-apps.md`.
+Status: approved by the owner, 2026-12-16 (see Decisions at the end). Being built in the order A, D and E, B, C. Part 1 (try/catch, `is`, `is empty`, counting) is built; see `script-apps.md`.
 
 ## Why
 
@@ -35,7 +35,7 @@ The original file and the STEP indexer used by IFC save (`ifcsave/stepIndex.ts`,
 - **The full property index.** When a script reads a property that is not in the element record, the viewer builds an index of the properties of the source files: every property set and quantity set, through `IfcRelDefinesByProperties`, and the property sets of the type object through `IfcRelDefinesByType`. It uses the STEP index in a worker, once per model, and keeps it while the model is open.
 - No cap, no cutting, no rounding. Values are converted to SI like the record values.
 - An instance value wins over a type value of the same name. `the source of property "X" of it` is `instance` or `type`.
-- The index reads only what scripts ask for: the first read of a key builds the map for that key's set. A check over many properties of one set costs one pass.
+- It is built in the background once the model has loaded (Decisions, 2), so the Properties panel and the queries use it too. A script that reads a property before it is ready waits for it, with progress.
 - **No source file** (a packed page, a glb with its sidecar, a model opened before this change): reads fall back to the record. A property that is not in the record is then **unknown**, not empty.
 - **Three states:** `is empty` is true when the file has no value. `is unknown` is true when the viewer cannot know (no source, or the index failed). In a check, an unknown result is "not checked", never a pass or a fail.
 - The index stays in memory only. It is never in params, share links, views, presets or packed pages, like the source itself.
@@ -140,7 +140,7 @@ Case is ignored unless written `matches exactly`. Examples: `"D-###"`, `"*-EXT-*
 - `expect property "Qto_DoorBaseQuantities.Width" of it >= 900 mm` compares in metres. A bare number compares with the SI value as today.
 - `the height of it in mm` gives a number in that unit, for a reason text.
 - Units of different kinds (m against m²) are a check-time error.
-- Fire ratings and other text values are compared as text unless both sides read as numbers. "EI 60" against "EI 30" needs a `number(...)` of the right word; the spec does not guess a rating scale.
+- Fire ratings compare on a scale of minutes (see Decisions, 3). Other text values compare as text unless both sides read as numbers.
 
 ## IDS
 
@@ -171,9 +171,9 @@ About 2,300 lines. The order A, then D and E (small), then B, then C lets each s
 - The five real models of `scratchpad/rv`: a rule set (`fixtures/checks/basic.xrayanim`) whose counts are recorded once and compared afterwards.
 - A smoke `bench/smoke-script-checks.mjs` (not in `smoke:fast`): run a check script in the studio, click a rule to select its failures, write a CSV report, and run `xray check` for its exit code.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-16: "yes to all")
 
-1. Is "unknown" as a third state right, or should a check stop with an error when it cannot know?
-2. Should the full property index also replace the 24-property record for the Properties panel and the queries (one source of truth), or stay for scripts only at first?
-3. Fire ratings: compare as text, or define a small rating scale (EI 30 < EI 60 < EI 90) that `>=` understands?
-4. Should `xray check` read IDS files directly in a later step, or only translate them into check scripts?
+1. **Unknown is a third state.** A check does not stop when it cannot know; the element is "not checked".
+2. **One source of truth.** The full property index also feeds the Properties panel and the queries (`where`, sets, the search bar), not only scripts. It is built in the background after a model with a source file loads, not on the first script read. Until it is ready, the 24-property record answers, and the Properties panel says "Reading all properties…". The index columns join the model table like the extension columns (`setExtensionColumns`). A setting `model.properties.full` (default on) turns it off for very large files.
+3. **Fire ratings have a scale.** When both sides of `<`, `<=`, `>`, `>=` or `=` read as fire ratings, they compare by minutes: `EI 60`, `REI 90`, `E 30`, `F60`, `F 60`, `60 min`, `60`, `1 h`, `1 hr`, `2 HR`. For `>=` and `>` the left side must also have every letter of the right side's class (`REI 60 >= EI 60` is true, `E 60 >= EI 60` is false). `the minutes of <rating>` gives the number. A value that does not read as a rating compares as text, as before.
+4. **IDS files will be read directly** by `xray check` and the viewer, in a later step after C. Translating an IDS file into a check script stays as a way to see and edit it.
