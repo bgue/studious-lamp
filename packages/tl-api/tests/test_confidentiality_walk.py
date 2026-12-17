@@ -98,6 +98,13 @@ def test_the_walk_finds_the_routes_and_the_seed_is_what_the_walk_assumes(
         "/projects/{project}/punch/{key}",
         "/projects/{project}/punch-counts",
     } <= paths
+    assert {  # P2-RT1 T0a: the five read routes; walked in test_routes_rt1.py
+        "/projects/{project}/travelers",
+        "/projects/{project}/travelers/{key}",
+        "/projects/{project}/assignments",
+        "/projects/{project}/assignments/{key}",
+        "/projects/{project}/my-work",
+    } <= paths
     assert {  # P2-I4B-T09b1: the scaffold reads; a seeded walk is in tests/test_api_scaffold.py
         "/projects/{project}/scaffolds",
         "/projects/{project}/scaffolds/{key}",

@@ -214,7 +214,9 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: is not mounted; navigation is off for every walked reader, so the model calls reach the
 #: navigation check and the refusal. The read itself is walked as five readers, navigation on, by
 #: ``packages/tl-api/tests/test_api_referrers.py``.
-_FULL = {"api": 1284, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-RT1-T0a: api 1284 -> 1289 (+5): the five GET read routes of travelers and assignments, one
+#: call each (``project`` and ``key`` take one candidate each; no query name triggers a variant).
+_FULL = {"api": 1289, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session

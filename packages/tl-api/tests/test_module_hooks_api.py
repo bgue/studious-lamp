@@ -73,6 +73,14 @@ FORMS_ROUTES = {
     "GET /forms/templates",
     "GET /forms/templates/{key}/versions/{version}",
 }
+# P2-RT1 T0a: the five read routes of travelers and assignments (tl_api.routes.route and assign).
+RT1_READ_ROUTES = {
+    "GET /projects/{project}/travelers",
+    "GET /projects/{project}/travelers/{key}",
+    "GET /projects/{project}/assignments",
+    "GET /projects/{project}/assignments/{key}",
+    "GET /projects/{project}/my-work",
+}
 SCAFFOLD_ROUTES = {
     "GET /projects/{project}/scaffolds",
     "GET /projects/{project}/scaffolds/{key}",
@@ -465,6 +473,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
         | {f"POST /commands/{n}" for n in ROUTE_NAMES}  # P2-RT1 S3
         | SCAFFOLD_ROUTES
+        | RT1_READ_ROUTES  # P2-RT1 T0a
         | FORMS_ROUTES
         | PEOPLE_ROUTES
         | SETTINGS_ROUTES
@@ -472,11 +481,23 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | VIEWER_BYTES_ROUTES
         | REFERRERS_ROUTES
     )
-    assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
-        MODELS_NAMES
-    ) + 1 + len(ROUTE_NAMES) + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(
-        SETTINGS_ROUTES
-    ) + len(PROJECT_ADMIN_ROUTES) + len(VIEWER_BYTES_ROUTES) + len(REFERRERS_ROUTES)
+    rt1 = len(RT1_READ_ROUTES)  # P2-RT1 T0a
+    assert len(route_lines(harness.app)) == (
+        len(old_lines())
+        + 10
+        + len(SCAFFOLD_NAMES)
+        + len(MODELS_NAMES)
+        + 1
+        + len(ROUTE_NAMES)
+        + len(SCAFFOLD_ROUTES)
+        + rt1
+        + len(FORMS_ROUTES)
+        + len(PEOPLE_ROUTES)
+        + len(SETTINGS_ROUTES)
+        + len(PROJECT_ADMIN_ROUTES)
+        + len(VIEWER_BYTES_ROUTES)
+        + len(REFERRERS_ROUTES)
+    )
 
 
 # --- 3: the requisitions commands are served ---
