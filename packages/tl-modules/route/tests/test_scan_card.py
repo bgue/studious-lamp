@@ -6,13 +6,21 @@ traveler on each, an assignment on each), built here in this file."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
+import yaml
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
+from tl_core.ledger import NewEvent
 from tl_core.qr.registry import load_scan_cards
-from tl_core.qr.types import MAX_LABEL_CHARS, MAX_LINES, MAX_VALUE_CHARS, ScanCard
+from tl_core.qr.types import MAX_BANNER_CHARS, MAX_LABEL_CHARS, MAX_LINES, MAX_VALUE_CHARS, ScanCard
+from tl_core.util import new_ulid
+from tl_mod_assign.testing import PACKAGE
+from tl_mod_assign.testing import provider as route_package
 from tl_mod_assign.walk_world import (
     MAY_READ_SECRET,
     MISSING_ID,
@@ -33,6 +41,8 @@ LINE_ORDER = ["Route", "Item", "Steps", "Next step", "Instruction", "Quantity", 
 OTHER_TYPE_ASSIGNMENT = "assign.Assignment"
 #: The readers that may not read the restricted traveler, by name.
 OUTSIDE = sorted(set(READERS) - MAY_READ_SECRET)
+#: The instruction of the first step of the fixture route (``co.acme.routes@1.0.0``).
+FORMWORK_INSTRUCTION = "Erect the formwork to the drawings, brace it and check line and level."
 
 
 @pytest.fixture
@@ -83,6 +93,34 @@ def answer_of(card: ScanCard | None) -> Answer:
 def value_of(card: ScanCard, label: str) -> str | None:
     found = [line.value for line in card.lines if line.label == label]
     return found[0] if found else None
+
+
+@contextmanager
+def formwork_as(
+    tmp: Path, *, name: str | None = None, instruction: str | None = None
+) -> Iterator[None]:
+    """The route package with the first step (formwork) given another name or instruction, as the
+    process-wide provider, for the block. A traveler made inside the block pins that package."""
+    tmp.mkdir(parents=True)
+    with route_package(tmp) as directory:
+        path = directory / f"{PACKAGE}.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        step = data["routes"][0]["steps"][0]
+        assert step["key"] == "formwork"
+        if name is not None:
+            step["name"] = name
+        if instruction is not None:
+            step["instruction"] = instruction
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        yield
+
+
+def blank_title(world: WalkWorld, record_id: str) -> None:
+    """The record has no title (the column is not null, so the title is empty)."""
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET title = '' WHERE id = :i"), {"i": record_id}
+        )
 
 
 def test_the_provider_keeps_the_scan_card_contract(world: WalkWorld) -> None:
@@ -257,3 +295,80 @@ def test_the_registry_holds_a_traveler_card_and_no_assignment_card() -> None:
     assert OTHER_TYPE_ASSIGNMENT not in providers
     assert isinstance(providers[TRAVELER], TravelerScanCard)
     assert providers[TRAVELER].view_word == "route.view"
+
+
+def test_a_long_instruction_is_cut_to_the_value_width(world: WalkWorld, tmp_path: Path) -> None:
+    instruction = "Brace the formwork to the drawings and check line and level. " * 2
+    assert len(instruction) > MAX_VALUE_CHARS and MAX_VALUE_CHARS == 80
+    with formwork_as(tmp_path / "instruction", instruction=instruction):
+        traveler = world.open_traveler_on_new_item()
+        card = card_or_fail(world, traveler)
+    value = value_of(card, "Instruction")
+    assert value is not None and len(value) == 80
+    assert value == instruction[:80]
+
+
+def test_a_long_step_name_makes_a_banner_of_forty_characters(
+    world: WalkWorld, tmp_path: Path
+) -> None:
+    name = "Formwork to the drawings, braced and checked for line and level"
+    with formwork_as(tmp_path / "name", name=name):
+        traveler = world.open_traveler_on_new_item()
+        card = card_or_fail(world, traveler)
+    assert len(card.banner) == MAX_BANNER_CHARS == 40
+    assert card.banner.startswith("NEXT: ")
+    assert card.banner == f"NEXT: {name}"[:40]
+    assert value_of(card, "Next step") == name
+
+
+def test_the_title_falls_back_to_the_subject_key_without_a_subject_title(
+    world: WalkWorld,
+) -> None:
+    blank_title(world, world.open_item)
+    card = card_or_fail(world, world.open_traveler)
+    assert card.title == world.key(world.open_item)
+
+
+def test_the_instruction_of_the_default_step_is_the_route_text(world: WalkWorld) -> None:
+    card = card_or_fail(world, world.open_traveler)
+    assert value_of(card, "Next step") == "Formwork"
+    assert value_of(card, "Instruction") == FORMWORK_INSTRUCTION
+
+
+def test_the_quantity_line_is_the_planned_amount_and_unit_of_the_next_step(
+    world: WalkWorld,
+) -> None:
+    traveler = world.open_traveler
+    for key in ("formwork", "rebar", "embeds"):
+        world.step("rob", traveler, key)
+    world.verify_gate(traveler)
+    card = card_or_fail(world, traveler)
+    assert value_of(card, "Next step") == "Pour"
+    assert value_of(card, "Quantity") == "12 m3"
+
+
+def test_no_planned_quantity_leaves_the_quantity_line_out(world: WalkWorld) -> None:
+    card = card_or_fail(world, world.open_traveler)
+    assert value_of(card, "Next step") == "Formwork"
+    assert value_of(card, "Quantity") is None
+
+
+def test_a_file_id_gives_none(world: WalkWorld) -> None:
+    file_id = new_ulid()
+    payload = {
+        "file_id": file_id, "record_id": world.open_traveler, "slot": "plan", "revision": 1,
+        "sha256": "a" * 64, "size": 7, "content_type": "text/plain", "filename": "a.txt",
+        "status": "quarantined", "deduplicated": False,
+    }  # fmt: skip
+    with open_uow(world.db) as uow:
+        uow.append(
+            stream_id=file_id,
+            stream_type="core.File",
+            scope=SCOPE,
+            expected_version=0,
+            events=[NewEvent(event_type="File.Uploaded", payload=payload)],
+            actor="user:uma",
+            source="test",
+            correlation_id=new_ulid(),
+        )
+    assert card_of(world, file_id) is None
