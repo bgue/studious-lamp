@@ -1,0 +1,335 @@
+"""Read views of assignments (P2-RT1 S4; ADR-0040 decisions 23 and 27; ADR-0016).
+
+Every read takes keyword-only ``viewer=`` (default ``confidentiality.LOWEST``) and joins the hidden
+filter before ``LIMIT`` and before counting. An assignment is hidden with its traveler (hop one) and
+so with the traveler's scope item (hop two); one with no traveler is its own subject. A hidden
+assignment is absent from lists, not counted, and ``None`` in a detail. Nothing here reads the
+clock (``my_work_today`` takes ``today``) and no call asks a question for each row: at most five
+statements a call (the assignments, their lines, and the three reads of the step states).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Final
+
+from sqlalchemy import Connection, bindparam, text
+from sqlalchemy.engine import RowMapping
+from tl_core import confidentiality
+from tl_mod_route import views as route_views
+
+from tl_mod_assign.names import (
+    ACCEPTED,
+    ASSIGNMENT_TABLE,
+    CANCELLED,
+    CONFIRMED,
+    DONE,
+    LINE_TABLE,
+    OFFERED,
+)
+
+#: The most rows one list returns.
+MAX_LIMIT: Final = 500
+MSG_STATE: Final = "unknown assignment state"
+MSG_DAY: Final = "a day is YYYY-MM-DD"
+STATES: Final = (OFFERED, ACCEPTED, DONE, CONFIRMED, CANCELLED)
+#: The states of an assignment that still waits for someone.
+OPEN_STATES: Final = (OFFERED, ACCEPTED, DONE)
+
+
+@dataclass(frozen=True)
+class AssignmentRow:
+    id: str  # the record id, for commands; no screen or line prints it
+    key: str
+    state: str
+    assignee_id: str
+    window_start: str
+    window_end: str
+    shift: str | None
+    place: str | None
+    traveler_key: str | None
+    lines_total: int
+
+
+@dataclass(frozen=True)
+class LineRow:
+    line_no: int
+    kind: str
+    traveler_key: str | None
+    step_key: str | None
+    step_name: str | None
+    step_state: str | None  # the effective state of the step (S3)
+    text: str | None
+    qty: str | None
+    unit: str | None
+
+
+@dataclass(frozen=True)
+class AssignmentDetail:
+    row: AssignmentRow
+    lines: list[LineRow]
+    offered_by: str
+    accepted_at: str | None
+    done_at: str | None
+    confirmed_by: str | None
+    confirmed_at: str | None
+    cancel_reason: str | None
+    version: int
+
+
+@dataclass(frozen=True)
+class AssignmentPage:
+    rows: list[AssignmentRow]
+    total: int
+
+
+_FROM = (
+    f"FROM {ASSIGNMENT_TABLE} a JOIN cur_core_record r ON r.id = a.id "
+    "LEFT JOIN cur_core_record tr ON tr.id = a.traveler_id AND {traveler_visible} "
+    "LEFT JOIN cur_route_traveler t ON t.id = tr.id "
+)
+_COLUMNS = (
+    "r.id, r.key, r.version, COALESCE(r.status, :offered) AS state, a.assignee_id, "
+    "a.window_start, a.window_end, a.shift, a.place, tr.key AS traveler_key, a.offered_by, "
+    "a.accepted_at, a.done_at, a.confirmed_by, a.confirmed_at, a.cancel_reason, "
+    f"(SELECT COUNT(*) FROM {LINE_TABLE} n WHERE n.assignment_id = a.id) AS lines_total, "
+    "t.id AS t_id, t.route_package, t.route_id, t.route_version, t.route_hash, t.steps_json, "
+    "t.gate_inspections_json"
+)
+_LINES_SQL = text(
+    f"SELECT assignment_id, line_no, kind, step_key, text, qty, unit FROM {LINE_TABLE} "
+    "WHERE assignment_id IN :ids ORDER BY assignment_id, line_no"
+).bindparams(bindparam("ids", expanding=True))
+
+
+def _text(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def _row(raw: RowMapping) -> AssignmentRow:
+    return AssignmentRow(
+        id=str(raw["id"]),
+        key=str(raw["key"]),
+        state=str(raw["state"]),
+        assignee_id=str(raw["assignee_id"]),
+        window_start=str(raw["window_start"]),
+        window_end=str(raw["window_end"]),
+        shift=_text(raw["shift"]),
+        place=_text(raw["place"]),
+        traveler_key=_text(raw["traveler_key"]),
+        lines_total=int(raw["lines_total"]),
+    )
+
+
+def _day(value: str) -> str:
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError(MSG_DAY) from None
+
+
+def _filtered(
+    viewer: confidentiality.Viewer, extra: Mapping[str, Any]
+) -> tuple[str, dict[str, Any]]:
+    """The join text of ``_FROM`` with the viewer's filter on the traveler key, and its parameters
+    (an assignment shows the key of its traveler only when the viewer may read it)."""
+    visible, found = confidentiality.not_hidden_each("tr.id", viewer)
+    return _FROM.format(traveler_visible=visible), {**found, **extra}
+
+
+def _details(
+    conn: Connection,
+    heads: Sequence[RowMapping],
+    *,
+    viewer: confidentiality.Viewer,
+) -> list[AssignmentDetail]:
+    """The details of already read (visible) assignment rows: the lines in one statement, the
+    step states of their travelers in three."""
+    if not heads:
+        return []
+    lines_of: dict[str, list[RowMapping]] = {}
+    for raw in conn.execute(_LINES_SQL, {"ids": [str(h["id"]) for h in heads]}).mappings():
+        lines_of.setdefault(str(raw["assignment_id"]), []).append(raw)
+    pinned = {
+        str(h["t_id"]): route_views.Pinned(
+            id=str(h["t_id"]),
+            route_package=str(h["route_package"]),
+            route_id=str(h["route_id"]),
+            route_version=int(h["route_version"]),
+            route_hash=str(h["route_hash"]),
+            steps=list(_json(h["steps_json"], [])),
+            gate_inspections=dict(_json(h["gate_inspections_json"], {})),
+        )
+        for h in heads
+        if h["t_id"] is not None
+    }
+    steps = route_views.steps_of(conn, list(pinned.values()), viewer=viewer)
+    details: list[AssignmentDetail] = []
+    for head in heads:
+        row = _row(head)
+        traveler = None if head["t_id"] is None else str(head["t_id"])
+        by_key = {} if traveler is None else {s.step_key: s for s in steps[traveler]}
+        lines: list[LineRow] = []
+        for raw in lines_of.get(row.id, []):
+            step = by_key.get(str(raw["step_key"])) if raw["step_key"] is not None else None
+            lines.append(
+                LineRow(
+                    line_no=int(raw["line_no"]),
+                    kind=str(raw["kind"]),
+                    traveler_key=row.traveler_key if raw["kind"] == "step" else None,
+                    step_key=_text(raw["step_key"]),
+                    step_name=None if step is None else step.name,
+                    step_state=None if step is None else step.state,
+                    text=_text(raw["text"]),
+                    qty=_text(raw["qty"]),
+                    unit=_text(raw["unit"]),
+                )
+            )
+        details.append(
+            AssignmentDetail(
+                row=row,
+                lines=lines,
+                offered_by=str(head["offered_by"]),
+                accepted_at=_text(head["accepted_at"]),
+                done_at=_text(head["done_at"]),
+                confirmed_by=_text(head["confirmed_by"]),
+                confirmed_at=_text(head["confirmed_at"]),
+                cancel_reason=_text(head["cancel_reason"]),
+                version=int(head["version"]),
+            )
+        )
+    return details
+
+
+def _json(value: Any, default: Any) -> Any:
+    from tl_mod_route.readiness import parse_json
+
+    return parse_json(value, default)
+
+
+def assignment_list(
+    conn: Connection,
+    scope: str,
+    *,
+    state: str | None = None,
+    assignee_id: str | None = None,
+    on: str | None = None,
+    limit: int = 200,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> AssignmentPage:
+    """Visible assignments of ``scope`` by key; ``total`` counts the visible matches before
+    ``limit`` (two statements). ``on`` is a day (``YYYY-MM-DD``) inside the window. ``ValueError``
+    for a state that is not one or a day that is not a date."""
+    if state is not None and state not in STATES:
+        raise ValueError(MSG_STATE)
+    params: dict[str, Any] = {
+        "offered": OFFERED,
+        "scope": scope,
+        "no": False,
+        "limit": max(1, min(int(limit), MAX_LIMIT)),
+    }
+    conds = ["r.scope = :scope", "r.voided = :no"]
+    if state is not None:
+        conds.append("COALESCE(r.status, :offered) = :state")
+        params["state"] = state
+    if assignee_id is not None:
+        conds.append("a.assignee_id = :assignee")
+        params["assignee"] = assignee_id
+    if on is not None:
+        conds.append("a.window_start <= :on AND a.window_end >= :on")
+        params["on"] = _day(on)
+    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    conds.append(visible)
+    params.update(extra)
+    where = " AND ".join(conds)
+    source, found = _filtered(viewer, params)
+    total = conn.execute(text(f"SELECT COUNT(*) AS n {source} WHERE {where}"), found).scalar_one()
+    raws = conn.execute(
+        text(f"SELECT {_COLUMNS} {source} WHERE {where} ORDER BY r.key, r.id LIMIT :limit"), found
+    ).mappings()
+    return AssignmentPage(rows=[_row(raw) for raw in raws], total=int(total))
+
+
+def assignment_detail(
+    conn: Connection,
+    scope: str,
+    key: str,
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> AssignmentDetail | None:
+    """One assignment with its lines; ``None`` when it is absent, in another project or hidden
+    (at most five statements)."""
+    visible, extra = confidentiality.not_hidden_each("r.id", viewer)
+    source, found = _filtered(
+        viewer, {"offered": OFFERED, "scope": scope, "key": key, "no": False, **extra}
+    )
+    raw = (
+        conn.execute(
+            text(
+                f"SELECT {_COLUMNS} {source} WHERE r.scope = :scope AND r.key = :key "
+                f"AND r.voided = :no AND {visible}"
+            ),
+            found,
+        )
+        .mappings()
+        .first()
+    )
+    if raw is None:
+        return None
+    return _details(conn, [raw], viewer=viewer)[0]
+
+
+def my_work_today(
+    conn: Connection,
+    scope: str,
+    assignee_id: str,
+    today: str,
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> list[AssignmentDetail]:
+    """The open assignments (``Offered``, ``Accepted``, ``Done``) of ``assignee_id`` whose window
+    holds ``today`` (``YYYY-MM-DD``, a parameter: nothing here reads the clock), by window start
+    then key; at most ``MAX_LIMIT`` of them, at most five statements."""
+    day = _day(today)
+    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    source, found = _filtered(
+        viewer,
+        {
+            "offered": OFFERED,
+            "scope": scope,
+            "no": False,
+            "assignee": assignee_id,
+            "day": day,
+            "limit": MAX_LIMIT,
+            **extra,
+        },
+    )
+    states = ", ".join(f"'{s}'" for s in OPEN_STATES)  # names of this module, never input
+    raws = (
+        conn.execute(
+            text(
+                f"SELECT {_COLUMNS} {source} WHERE r.scope = :scope AND r.voided = :no "
+                f"AND a.assignee_id = :assignee AND COALESCE(r.status, :offered) IN ({states}) "
+                f"AND a.window_start <= :day AND a.window_end >= :day AND {visible} "
+                "ORDER BY a.window_start, r.key, r.id LIMIT :limit"
+            ),
+            found,
+        )
+        .mappings()
+        .all()
+    )
+    return _details(conn, raws, viewer=viewer)
+
+
+__all__ = [
+    "MAX_LIMIT",
+    "AssignmentDetail",
+    "AssignmentPage",
+    "AssignmentRow",
+    "LineRow",
+    "assignment_detail",
+    "assignment_list",
+    "my_work_today",
+]

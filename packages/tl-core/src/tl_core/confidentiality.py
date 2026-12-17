@@ -207,6 +207,11 @@ SUBJECT_LINKS: Final = (
     ("models.ModelRevision", "cur_models_model_revision", "id", "model_id"),
     ("models.Scope", "cur_models_scope", "id", "model_id"),
     ("models.Viewpoint", "cur_models_viewpoint", "id", "model_id"),
+    # route and assign (P2-RT1 S4, ADR-0040 d27). A traveler is hidden with its scope item; an
+    # assignment with its traveler (hop one) and so with the traveler's scope item (hop two). An
+    # assignment with no traveler (plain work lines) is its own subject at the lowest class.
+    ("route.Traveler", "cur_route_traveler", "id", "subject_id"),
+    ("assign.Assignment", "cur_assign_assignment", "id", "traveler_id"),
 )
 _HOPS: Final = 2
 #: A second subject (P2-VP2 S4 review F1). A record of one of these types has one governing subject

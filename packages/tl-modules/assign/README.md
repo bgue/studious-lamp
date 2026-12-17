@@ -15,3 +15,25 @@ the schema, the projector and the module spec; the commands are S3's.
 ## Tables (generated; never hand-write DDL, use `ddl_for`)
 - `cur_assign_assignment` (record row): traveler, assignee, window, place, the accept, done and confirm stamps.
 - `cur_assign_assignment_line` (projection, not a record): one row per assignment and line number.
+
+## Read views (S4)
+`tl_mod_assign.views`; the same rules as the route views (keyword-only `viewer=`, filter before `LIMIT` and the count, at most
+five statements a call). An assignment is hidden with its traveler and so with the traveler's scope item (`SUBJECT_LINKS` row
+`assign.Assignment`); one with no traveler is its own subject at the lowest class.
+- `assignment_list(conn, scope, *, state=None, assignee_id=None, on=None, limit=200, viewer=LOWEST) -> AssignmentPage`
+  (`on` is a `YYYY-MM-DD` day inside the window), `assignment_detail(conn, scope, key, *, viewer=LOWEST) -> AssignmentDetail | None`,
+  `my_work_today(conn, scope, assignee_id, today, *, viewer=LOWEST) -> list[AssignmentDetail]` (`Offered`, `Accepted`, `Done`,
+  whose window holds `today`, by window start then key; `today` is a parameter, nothing reads the clock).
+
+## The walk harness (`tl_mod_assign.walk_world`)
+`WalkWorld(db)` (an `RtWorld`): `people()`, `editions()`, `build()` (two scope items, a traveler and an assignment on each, as `uma`),
+then `classify(monkeypatch)` makes the second scope item `restricted` by a test-only class source (no awp record carries a class, so
+the real `SUBJECT_LINKS` rows hide the traveler and the assignment with it). `READERS` are the five viewers (`user`, `controller`,
+`agent`, `admin`, `system`); `MAY_READ_SECRET` names those that read the restricted item. `Answer`, `answer_of_response`,
+`answer_of_error` and `assert_hidden_equals_missing(hidden, missing, swap=...)` compare two answers (status, text, count).
+
+**A surface ticket adds one walk row** to `tests/confidentiality/test_rt1_walk.py` (the web, QR and CLI tickets do): build the world
+as the `world` fixture there does, call the surface as each reader for the open record, the restricted one (`world.secret_*`) and
+`MISSING_ID`, wrap each reply in an `Answer`, and call `assert_hidden_equals_missing(hidden, missing, swap={hidden id or key: missing})`
+for the readers not in `MAY_READ_SECRET`; for those in it assert the surface does answer. A surface that prints record text adds a
+marker scan (`hidden_things`): no word of the restricted line in anything a reader outside `MAY_READ_SECRET` is given.
