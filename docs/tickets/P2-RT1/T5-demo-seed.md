@@ -1,11 +1,11 @@
 # P2-RT1-T5 — generator section, seeds and `dev/demos/P2-RT1.sh`
 
-Status: staged (r1 2026-12-15; the section 6 check runs in the round that dispatches it, once its interface is in the tree)
+Status: staged (r1 2026-12-15; r4 note: depends on T0a, T0b and T1 to T4; the section 6 check and the split into seed, script and driver run in the round that dispatches it)
 Tier: haiku
 Kind: ticket
 Review: full
 Labels: dev, demo
-Depends on: S1 to S5, T1 to T4 merged
+Depends on: S1 to S5, T0a, T0b, T1 to T4 merged
 Branch: `p2/rt1-t5-demo-seed`
 Worktree: `/home/user/wt/rt1-t5`
 
@@ -26,6 +26,9 @@ Pasted at the check: the commands as built (S3 report), the web routes as built 
 
 ## Tests to add
 The demo script is the test: clause output lines `PASS <n>`; the seed test counts the new rows.
+
+## Pins (r4; the dispatching round names the exact ones)
+The seed-count pins of `tests/tools/test_demo_project*.py` (every file in that family reads the generator's row counts; the seed ticket runs them all), `tests/tools/test_demo_p2_mod3_script.py` as the model of a demo-script test, `dev/tour/phase2.py` only if a screenshot is added. The twin walk and the module-list pins do not move here.
 
 ## Gates and approvals
 Expected to split at the section 6 check into seed, script and driver tickets (4 files, about 400 lines each at most), as P2-MOD3 T7 did.
