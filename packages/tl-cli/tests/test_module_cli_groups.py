@@ -73,6 +73,8 @@ OLD_GROUPS = [
     "intake",  # V3-F4 (tl intake, the forms module's second group by hook)
     "model",  # P2-VP2 S4 (tl model, the models module's group by hook)
     "certified",  # P2-SCH2 S2 (tl certified, the schedule module's group by hook; no verb yet)
+    "traveler",  # P2-RT1-T4 (tl traveler, the route module group by hook)
+    "assign",  # P2-RT1-T4 (tl assign, the assign module group by hook)
 ]
 
 OLD_SUBGROUPS = {

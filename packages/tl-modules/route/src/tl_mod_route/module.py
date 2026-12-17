@@ -82,4 +82,5 @@ def spec() -> ModuleSpec:
         command_words={c.model.__name__: c.access for c in ROUTE_COMMANDS},
         commands="tl_mod_route.module:ROUTE_COMMANDS",
         offline_drafts={},
+        cli_groups=("tl_mod_route.cli:traveler_app",),
     )
