@@ -105,9 +105,7 @@ def test_ls_prints_the_open_traveler_line(cli: Cli, world: WalkWorld) -> None:
     subject = key_of(world, world.open_item)
     total, lines = ls_lines(cli)
     assert total == 1
-    assert len(lines) == 1
-    assert lines[0].startswith(f"{key}  Open  0/")
-    assert lines[0].endswith(f"  concrete-pour v1  {subject}")
+    assert lines == [f"{key}  Open  0/6  concrete-pour v1  {subject}"]
 
 
 def test_ls_state_filter_and_subject_filter(cli: Cli, world: WalkWorld) -> None:
@@ -144,12 +142,33 @@ def test_show_prints_the_open_traveler(cli: Cli, world: WalkWorld) -> None:
     assert lines[2] == "route  concrete-pour v1 (co.acme.routes@1.0.0)"
     assert lines[3] == f"item  {subject}  Slab pour"
     assert lines[4] == "place  -"
-    assert re.fullmatch(r"steps  0 of \d+ confirmed", lines[5])
-    step_lines = lines[6:]
-    assert step_lines, result.stdout
-    assert all(line.startswith("  ") for line in step_lines)
-    assert any(line.startswith("  Formwork  ") for line in step_lines)
-    assert not any("held:" in line or "refused:" in line for line in step_lines)
+    assert lines[5] == "steps  0 of 6 confirmed"
+    assert lines[6:] == [
+        "  Formwork  ready  -/- -",
+        "  Reinforcement  ready  -/- -",
+        "  Embeds  ready  -/- -",
+        "  Pre-pour hold  ready  -/- -",
+        "  Pour  not_ready  -/12 m3",
+        "  Cure  not_ready  -/- -",
+    ]
+
+
+def test_show_prints_a_held_step_with_its_reason(cli: Cli, world: WalkWorld) -> None:
+    key = key_of(world, world.open_traveler)
+    world.call(
+        "dora",
+        "HoldStep",
+        traveler_id=world.open_traveler,
+        step_key="formwork",
+        reason="Check the forms",
+    )
+    result = show(cli, key, "uma")
+    assert result.exit_code == 0, result.stdout
+    assert result.stdout.splitlines()[6:8] == [
+        "  Formwork  held  -/- -  held: Check the forms",
+        "  Reinforcement  ready  -/- -",
+    ]
+    assert "refused:" not in result.stdout
 
 
 def test_show_missing_key_is_no_traveler(cli: Cli) -> None:
