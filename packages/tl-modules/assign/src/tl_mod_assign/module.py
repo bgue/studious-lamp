@@ -85,4 +85,5 @@ def spec() -> ModuleSpec:
         command_words={c.model.__name__: c.access for c in ASSIGN_COMMANDS},
         commands="tl_mod_assign.module:ASSIGN_COMMANDS",
         offline_drafts={},
+        cli_groups=("tl_mod_assign.cli:assign_app",),
     )
