@@ -370,6 +370,8 @@ AGENT_MAY_NOT = {
     "core.constraint.waive",  # P2-I5-S4b: a waived clear is a person's act (controller word)
     "awp.worker.run",  # P2-I5-S4b: the awp worker word is a controller word, never an agent's
     "requisitions.view",  # P2-I4A-T04c1: requisition and work order reads are closed to agents
+    "route.view",  # P2-RT1 T0a: reads closed to agents until RT-2a
+    "assign.view",  # P2-RT1 T0a: reads closed to agents until RT-2a
     "activity.read",  # P2-INS-S1: the activity read is closed to agents until allowed
     "insights.note_need",  # P2-INS-S2: telemetry write, closed to agents
     "admin.integration.action.define",

@@ -1,0 +1,133 @@
+"""The read routes of the assign module (P2-RT1 T0a): the assignments of a project, one assignment,
+and the caller's own open work of a day, through the S4 views of ``tl_mod_assign.views``.
+
+Thin: one call into ``tl_mod_assign.views`` per route, through the request's viewer
+(``current_viewer()``, which the API middleware sets; the views default to the lowest clearance).
+Every route first passes ``guard(VIEW_WORD)`` (authentication and the agent rules; agents hold no
+``assign.view``), then the access word ``assign.view`` the caller holds on the project, through
+``require_word``, before any lookup. A hidden, missing or other-project assignment answers the one
+404 text (the key is not echoed). ``my-work`` lists the caller's own open assignments; ``today``
+defaults to the server date. No route writes.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated, Final, Literal
+
+from fastapi import APIRouter, Depends, Query
+from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
+from tl_core.auth.types import Principal
+from tl_core.confidentiality import current_viewer
+from tl_core.services.errors import RecordNotFoundError
+from tl_mod_assign import views as assign_views
+from tl_mod_assign.views import AssignmentDetail, AssignmentPage, AssignmentRow
+
+from tl_api.auth import current_principal, guard
+from tl_api.context import ApiContext, get_ctx
+
+__all__ = [
+    "MSG_NOT_FOUND",
+    "VIEW_WORD",
+    "AssignmentDetail",
+    "AssignmentPage",
+    "AssignmentRow",
+    "router",
+    "view_reader",
+]
+
+router = APIRouter(tags=["assign"])
+
+Ctx = Annotated[ApiContext, Depends(get_ctx)]
+#: The access word every assign read checks (``schema/settings/access-words.yaml``).
+VIEW_WORD: Final = "assign.view"
+#: The module the role resolver is asked about for the word.
+ACCESS_MODULE: Final = "assign"
+#: One text for a missing and a hidden assignment: the key is not echoed.
+MSG_NOT_FOUND: Final = "no assignment"
+
+State = Literal["Offered", "Accepted", "Done", "Confirmed", "Cancelled"]
+Limit = Annotated[
+    int, Query(ge=1, le=assign_views.MAX_LIMIT, description="At most this many rows.")
+]
+
+
+def view_reader(
+    project: str,
+    ctx: Ctx,
+    actor: Annotated[str, Depends(guard(VIEW_WORD))],
+    principal: Annotated[Principal, Depends(current_principal)],
+) -> str:
+    """Authentication and the agent rules (``guard``), then the access word ``assign.view`` the
+    caller holds on the project, before any read. A refusal is the API's 403 ``forbidden``."""
+    with ctx.backend(True) as uow:
+        require_word(
+            uow.conn(),
+            holder_for_principal(principal),
+            scope=f"project:{project}",
+            module=ACCESS_MODULE,
+            word=normalise_word(VIEW_WORD),
+            what=VIEW_WORD,
+        )
+    return actor
+
+
+Reader = Annotated[str, Depends(view_reader)]
+
+
+@router.get("/projects/{project}/assignments", operation_id="list_assignments")
+def list_assignments(
+    ctx: Ctx,
+    actor: Reader,
+    project: str,
+    state: Annotated[State | None, Query(description="The workflow state.")] = None,
+    assignee: Annotated[str | None, Query(max_length=120, description="The assignee.")] = None,
+    on: Annotated[date | None, Query(description="A day inside the window (YYYY-MM-DD).")] = None,
+    limit: Limit = 200,
+) -> AssignmentPage:
+    """A project's assignments by key, filtered by state, assignee and a day of the window.
+    ``total`` counts the visible matches. Hidden assignments are left out."""
+    with ctx.backend(True) as uow:
+        return assign_views.assignment_list(
+            uow.conn(),
+            f"project:{project}",
+            state=state,
+            assignee_id=assignee,
+            on=on.isoformat() if on is not None else None,
+            limit=limit,
+            viewer=current_viewer(),
+        )
+
+
+@router.get("/projects/{project}/assignments/{key}", operation_id="get_assignment")
+def get_assignment(ctx: Ctx, actor: Reader, project: str, key: str) -> AssignmentDetail:
+    """One assignment with its lines. 404 `record_not_found` when it is missing or hidden (one
+    answer for both)."""
+    with ctx.backend(True) as uow:
+        detail = assign_views.assignment_detail(
+            uow.conn(), f"project:{project}", key, viewer=current_viewer()
+        )
+        if detail is None:
+            raise RecordNotFoundError(MSG_NOT_FOUND)
+        return detail
+
+
+@router.get("/projects/{project}/my-work", operation_id="my_work_today")
+def my_work_today(
+    ctx: Ctx,
+    actor: Reader,
+    project: str,
+    today: Annotated[
+        date | None, Query(description="The day (YYYY-MM-DD); the server date when absent.")
+    ] = None,
+) -> list[AssignmentDetail]:
+    """The caller's open work (offered, accepted or done) whose window holds ``today``."""
+    day = today if today is not None else date.today()
+    with ctx.backend(True) as uow:
+        return assign_views.my_work_today(
+            uow.conn(),
+            f"project:{project}",
+            actor,
+            day.isoformat(),
+            viewer=current_viewer(),
+        )

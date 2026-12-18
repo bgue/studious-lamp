@@ -84,6 +84,7 @@ def spec() -> ModuleSpec:
         proposable=(),
         command_words={c.model.__name__: c.access for c in ASSIGN_COMMANDS},
         commands="tl_mod_assign.module:ASSIGN_COMMANDS",
+        read_routers=("tl_mod_assign.routes:router",),
         offline_drafts={},
         cli_groups=("tl_mod_assign.cli:assign_app",),
     )
