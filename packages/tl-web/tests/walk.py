@@ -396,5 +396,27 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
     # --- P2-RT1 T1b rows (record a step): the ticket adds its entries under this line
     # --- P2-RT1 T2a rows (my work, assignment): the ticket adds its entries under this line
     # --- P2-RT1 T2b rows (accept, done, offer): the ticket adds its entries under this line
+    ("POST", "/web/p/{project}/assignments/{key}/accept"): (
+        "a write of an assignment by key: the answer is the refusal of the command or the status "
+        "line 'Accepted' (no record text); the readers, the hidden-equals-missing answer and the "
+        "closed agent answer are walked in test_web_assignment_acts.py"
+    ),
+    ("POST", "/web/p/{project}/assignments/{key}/done"): (
+        "a write of an assignment by key: the answer is the refusal of the command or the status "
+        "line 'Marked done' (no record text); the readers, the hidden-equals-missing answer and "
+        "the closed agent answer are walked in test_web_assignment_acts.py"
+    ),
+    ("GET", "/web/p/{project}/travelers/{key}/offer"): (
+        "the offer form for one traveler: the page reads the traveler first (a hidden one is the "
+        "one 404), then lists the people and the steps that can be offered; the readers, the "
+        "hidden-equals-missing answer and the closed agent answer are walked in "
+        "test_web_assignment_acts.py"
+    ),
+    ("POST", "/web/p/{project}/travelers/{key}/offer"): (
+        "an offer of a traveler's steps: the answer is the refusal of the command, the fixed "
+        "check text or the status line 'Work offered' (no record text); the readers, the "
+        "hidden-equals-missing answer and the closed agent answer are walked in "
+        "test_web_assignment_acts.py"
+    ),
     # --- P2-RT1 T2c rows (confirm): the ticket adds its entries under this line
 }
