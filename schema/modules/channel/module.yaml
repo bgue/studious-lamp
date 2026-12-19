@@ -1,0 +1,28 @@
+id: https://example.org/throughline/modules/channel
+name: tl_mod_channel
+title: "The channel module (field text and chat bindings)"
+description: >-
+  Bindings between a person's account and an address on a channel adapter (ADR-0035 to ADR-0038, P2-FIELD). A
+  `Binding` is the record that says which account a text number or chat user belongs to, whether the address is
+  proven, and whether the person agreed to receive notices and, separately, relayed thread messages. It never holds
+  the address: the address sits in the purgeable operational table `ch_address`, and every event carries only a
+  keyed hash of it (HMAC-SHA256 under a server key kept in the secret store). Message bodies are never in the
+  ledger either: the three `Channel.*` events carry ids, a direction, the adapter, a body MAC and a status.
+
+  Storage rule (ADR-0010): every record of this module is a row of `cur_core_record` and a row of the module's own
+  current-state table, joined on `id`. The operational tables of `ops.yaml` are no records; no event produces them
+  and a rebuild never clears them.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - binding
+  - ops
+  - events
+default_range: string
+annotations:
+  tl:module: channel

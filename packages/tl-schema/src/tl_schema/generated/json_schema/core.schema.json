@@ -7845,6 +7845,14 @@
                 "author": {
                     "type": "string"
                 },
+                "binding_id": {
+                    "description": "The channel binding the message came through; present only with `via`. A binding id, never an address and never a record id.",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "body": {
                     "type": "string"
                 },
@@ -7884,6 +7892,17 @@
                         "array",
                         "null"
                     ]
+                },
+                "via": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ThreadVia"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "How the message came in when it did not come from the web: `sms` or `chat` (P2-FIELD). Absent for a message written in the web, the TUI or the API. The thread never holds an address."
                 }
             },
             "required": [
@@ -8089,6 +8108,15 @@
             ],
             "title": "ThreadRow",
             "type": "object"
+        },
+        "ThreadVia": {
+            "description": "How a thread message came in when it did not come from the web (P2-FIELD).",
+            "enum": [
+                "sms",
+                "chat"
+            ],
+            "title": "ThreadVia",
+            "type": "string"
         },
         "TypeRegistrationDeprecatedPayload": {
             "additionalProperties": false,

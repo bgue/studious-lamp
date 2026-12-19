@@ -464,6 +464,23 @@ MODULE_STREAMS = (
         "IntakeItem.Received",
         ("IntakeItem.Accepted", "IntakeItem.Rejected", "IntakeItem.Purged"),
     ),
+    # channel (P2-FIELD): a binding and the message events on its stream
+    (
+        "channel.Binding",
+        "Binding.Created",
+        (
+            "Binding.Activated",
+            "Binding.OptedIn",
+            "Binding.OptedOut",
+            "Binding.NoticesOnly",
+            "Binding.RelayOptedIn",
+            "Binding.RelayOptedOut",
+            "Channel.MessageReceived",
+            "Channel.MessageSent",
+            "Channel.DeliveryUpdated",
+            "Binding.Ended",
+        ),
+    ),
 )
 
 

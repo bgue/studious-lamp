@@ -33,6 +33,14 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Assignment.Confirmed`](#assignmentconfirmed) | `tl.core.Assignment.Confirmed.v1` | A controller confirmed the assignment. |
 | [`Assignment.Done`](#assignmentdone) | `tl.core.Assignment.Done.v1` | The assignee marked the assignment done. |
 | [`Assignment.Offered`](#assignmentoffered) | `tl.core.Assignment.Offered.v1` | An assignment was offered. |
+| [`Binding.Activated`](#bindingactivated) | `tl.core.Binding.Activated.v1` | The person proved the address; the binding is active. |
+| [`Binding.Created`](#bindingcreated) | `tl.core.Binding.Created.v1` | A binding was created, pending proof of its address. |
+| [`Binding.Ended`](#bindingended) | `tl.core.Binding.Ended.v1` | The binding ended. |
+| [`Binding.NoticesOnly`](#bindingnoticesonly) | `tl.core.Binding.NoticesOnly.v1` | The binding became notices only: nothing that arrives acts as the person. |
+| [`Binding.OptedIn`](#bindingoptedin) | `tl.core.Binding.OptedIn.v1` | The person agreed to receive notices. |
+| [`Binding.OptedOut`](#bindingoptedout) | `tl.core.Binding.OptedOut.v1` | The person opted out; nothing goes out after it. |
+| [`Binding.RelayOptedIn`](#bindingrelayoptedin) | `tl.core.Binding.RelayOptedIn.v1` | The person agreed to have thread messages relayed to this address (ADR-0038 B). |
+| [`Binding.RelayOptedOut`](#bindingrelayoptedout) | `tl.core.Binding.RelayOptedOut.v1` | The person withdrew the relay opt-in. |
 | [`CWA.Defined`](#cwadefined) | `tl.core.CWA.Defined.v1` | A construction work area was defined. |
 | [`CWA.Retired`](#cwaretired) | `tl.core.CWA.Retired.v1` | An area was retired. |
 | [`CWA.Revised`](#cwarevised) | `tl.core.CWA.Revised.v1` | The name or location of an area changed. |
@@ -41,6 +49,9 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`CWP.Released`](#cwpreleased) | `tl.core.CWP.Released.v1` | A package was released for IWP development. |
 | [`CWP.Revised`](#cwprevised) | `tl.core.CWP.Revised.v1` | Fields of a construction work package changed. |
 | [`Certification.Made`](#certificationmade) | `tl.core.Certification.Made.v1` | A person certified a published snapshot as a schedule of record. |
+| [`Channel.DeliveryUpdated`](#channeldeliveryupdated) | `tl.core.Channel.DeliveryUpdated.v1` | The adapter reported a new status for a sent message. |
+| [`Channel.MessageReceived`](#channelmessagereceived) | `tl.core.Channel.MessageReceived.v1` | A message arrived from a bound address. |
+| [`Channel.MessageSent`](#channelmessagesent) | `tl.core.Channel.MessageSent.v1` | A message was handed to the adapter. |
 | [`Checklist.Created`](#checklistcreated) | `tl.core.Checklist.Created.v1` | A checklist was created. |
 | [`Checklist.Edited`](#checklistedited) | `tl.core.Checklist.Edited.v1` | A draft checklist was edited; only fields that changed are present. |
 | [`Checklist.Published`](#checklistpublished) | `tl.core.Checklist.Published.v1` | A checklist was published. |
@@ -1923,6 +1934,423 @@ An assignment was offered. Stream type `assign.Assignment`.
 }
 ```
 
+## Binding.Activated
+
+The person proved the address; the binding is active. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.Activated.v1`
+- Ledger payload class: `BindingActivatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.Activated/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.Activated.v1"
+}
+```
+
+## Binding.Created
+
+A binding was created, pending proof of its address. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.Created.v1`
+- Ledger payload class: `BindingCreatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `account` | string | yes | Actor text of the account, at most 64 characters. |
+| `adapter` | string | yes | The adapter name. |
+| `adapter_instance` | string | yes | The adapter instance. |
+| `address_hash` | string | yes | HMAC-SHA256 of kind, instance and address, 64 lower case hex digits. |
+| `address_kind` | string | yes | What the address is. |
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `hash_key_id` | integer or null | no | Which server key made `address_hash`, from 1; absent means key 1. Rotating the key writes a new id. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "account": "user:rgarcia",
+      "adapter": "fake-sms",
+      "adapter_instance": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B2",
+      "address_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "address_kind": "phone_e164",
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.Created/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.Created.v1"
+}
+```
+
+## Binding.Ended
+
+The binding ended. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.Ended.v1`
+- Ledger payload class: `BindingEndedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `reason` | string or null | no | Why it ended (a short word such as `self`, `admin` or `idle`), at most 32 characters; null when not given. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none",
+      "reason": "self"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.Ended/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.Ended.v1"
+}
+```
+
+## Binding.NoticesOnly
+
+The binding became notices only: nothing that arrives acts as the person. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.NoticesOnly.v1`
+- Ledger payload class: `BindingNoticesOnlyPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.NoticesOnly/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.NoticesOnly.v1"
+}
+```
+
+## Binding.OptedIn
+
+The person agreed to receive notices. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.OptedIn.v1`
+- Ledger payload class: `BindingOptedInPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `consent_version` | string | yes | Version of the consent text shown, at most 32 characters. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "consent_version": "v1",
+      "feed_policy": "none"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.OptedIn/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.OptedIn.v1"
+}
+```
+
+## Binding.OptedOut
+
+The person opted out; nothing goes out after it. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.OptedOut.v1`
+- Ledger payload class: `BindingOptedOutPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `reason` | string | yes | Why: `word`, `press`, `blocked` or `web`. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none",
+      "reason": "word"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.OptedOut/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.OptedOut.v1"
+}
+```
+
+## Binding.RelayOptedIn
+
+The person agreed to have thread messages relayed to this address (ADR-0038 B). Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.RelayOptedIn.v1`
+- Ledger payload class: `BindingRelayOptedInPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.RelayOptedIn/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.RelayOptedIn.v1"
+}
+```
+
+## Binding.RelayOptedOut
+
+The person withdrew the relay opt-in. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Binding.RelayOptedOut.v1`
+- Ledger payload class: `BindingRelayOptedOutPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "feed_policy": "none"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Binding.RelayOptedOut/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Binding.RelayOptedOut.v1"
+}
+```
+
 ## CWA.Defined
 
 A construction work area was defined.
@@ -2365,6 +2793,198 @@ A person certified a published snapshot as a schedule of record. Written on the 
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Certification.Made.v1"
+}
+```
+
+## Channel.DeliveryUpdated
+
+The adapter reported a new status for a sent message. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Channel.DeliveryUpdated.v1`
+- Ledger payload class: `ChannelDeliveryUpdatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `adapter` | string | yes | The adapter name. |
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `body_mac` | string | yes | MAC of the body, 64 lower case hex digits; the body is never in the ledger. |
+| `direction` | string | yes | Always `outbound`. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `message_id` | string | yes | The message. Its own id, never a record id. |
+| `status` | string | yes | The new status. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "adapter": "fake-sms",
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "body_mac": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "direction": "outbound",
+      "feed_policy": "none",
+      "message_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B3",
+      "status": "delivered"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Channel.DeliveryUpdated/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Channel.DeliveryUpdated.v1"
+}
+```
+
+## Channel.MessageReceived
+
+A message arrived from a bound address. Ids, direction, adapter, body MAC and status only. Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Channel.MessageReceived.v1`
+- Ledger payload class: `ChannelMessageReceivedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `adapter` | string | yes | The adapter name. |
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `body_mac` | string | yes | MAC of the body, 64 lower case hex digits; the body is never in the ledger. |
+| `channel_kind` | string | yes | The channel kind. |
+| `direction` | string | yes | Always `inbound`. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `message_id` | string | yes | The message. Its own id, never a record id. |
+| `status` | string | yes | `received`. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "adapter": "fake-sms",
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "body_mac": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "channel_kind": "sms",
+      "direction": "inbound",
+      "feed_policy": "none",
+      "message_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B3",
+      "status": "received"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Channel.MessageReceived/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Channel.MessageReceived.v1"
+}
+```
+
+## Channel.MessageSent
+
+A message was handed to the adapter. The template id and class say what it was; the body is never in the ledger. `relay` is true for a relayed thread message (ADR-0038 B). Stream type `channel.Binding`.
+
+- CloudEvents type: `tl.core.Channel.MessageSent.v1`
+- Ledger payload class: `ChannelMessageSentPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `adapter` | string | yes | The adapter name. |
+| `binding_id` | string | yes | The binding. It is the stream id. |
+| `body_mac` | string | yes | MAC of the body, 64 lower case hex digits; the body is never in the ledger. |
+| `channel_kind` | string | yes | The channel kind. |
+| `direction` | string | yes | Always `outbound`. |
+| `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `message_id` | string | yes | The message. Its own id, never a record id. |
+| `notice_class` | string or null | no | The class of the notice (`safety`, `blocking`, `fyi`); null for a reply or a relay. |
+| `notice_id` | string or null | no | The notice, when the message is one; null for a reply or a relay. |
+| `relay` | boolean | yes | True for a relayed thread message. |
+| `status` | string | yes | The status at send time, normally `sent`. |
+| `template_id` | string | yes | The template, from the closed set in core. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "adapter": "fake-sms",
+      "binding_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B1",
+      "body_mac": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "channel_kind": "sms",
+      "direction": "outbound",
+      "feed_policy": "none",
+      "message_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B3",
+      "notice_class": "blocking",
+      "notice_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6B4",
+      "relay": false,
+      "status": "sent",
+      "template_id": "notice.blocking"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Channel.MessageSent/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Channel.MessageSent.v1"
 }
 ```
 
@@ -18532,6 +19152,7 @@ A message was posted in a record thread. The first message of a record creates t
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `author` | string | yes |  |
+| `binding_id` | string or null | no | The channel binding the message came through; present only with `via`. A binding id, never an address and never a record id. |
 | `body` | string | yes |  |
 | `kind` | string | yes | What a message is. A person's message is `message`; the others are written by the server. |
 | `mentions` | array or null | no |  |
@@ -18539,6 +19160,7 @@ A message was posted in a record thread. The first message of a record creates t
 | `record_creator` | string or null | no | First message of the thread only; the actor that created the record. |
 | `record_id` | string | yes |  |
 | `record_refs` | array or null | no |  |
+| `via` | string or null | no | How the message came in when it did not come from the web: `sms` or `chat` (P2-FIELD). Absent for a message written in the web, the TUI or the API. The thread never holds an address. |
 
 ### Sample delivered event
 

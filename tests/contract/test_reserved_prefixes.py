@@ -32,7 +32,13 @@ from tl_testkit.api.harness import SCOPE, Harness  # noqa: E402
 ULID = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PB"
 PASSWORD = "correct horse battery"
 CORRELATION = ("ready:", "rollup:", "progress:")
-SOURCES = ("job:awp.readiness", "job:awp.rollup", "job:scaffold.inspections_due", "job:x")
+SOURCES = (
+    "job:awp.readiness",
+    "job:awp.rollup",
+    "job:scaffold.inspections_due",
+    "job:x",
+    "channel:fake-sms",
+)
 RESERVED_BODIES: list[dict[str, str]] = [
     *({"correlation_id": f"{prefix}{ULID}"} for prefix in CORRELATION),
     *({"causation_id": f"{prefix}{ULID}"} for prefix in CORRELATION),
@@ -52,9 +58,9 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Harness
 
 def test_the_phase_2_prefixes_are_the_contract_ones_and_are_in_the_public_tuples() -> None:
     assert PHASE2_CORRELATION_PREFIXES == CORRELATION
-    assert PHASE2_SOURCE_PREFIXES == ("job:",)
+    assert PHASE2_SOURCE_PREFIXES == ("job:", "channel:")
     assert set(CORRELATION) <= set(RESERVED_CORRELATION_PREFIXES)
-    assert "job:" in RESERVED_SOURCE_PREFIXES
+    assert {"job:", "channel:"} <= set(RESERVED_SOURCE_PREFIXES)
     # the earlier prefixes stay
     assert {"derive:", "load:"} <= set(RESERVED_CORRELATION_PREFIXES)
     assert {"svc:", "compensation:", "legacy:"} <= set(RESERVED_SOURCE_PREFIXES)

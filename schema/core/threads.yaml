@@ -37,6 +37,13 @@ enums:
         description: A deterministic summary of the thread posted by `/summarise`.
       reminder:
         description: Posted by the server when a `/remind` falls due.
+  ThreadVia:
+    description: How a thread message came in when it did not come from the web (P2-FIELD).
+    permissible_values:
+      sms:
+        description: A text message through a bound phone.
+      chat:
+        description: A direct message through a bound chat account.
 
 classes:
   ThreadMessage:
@@ -115,6 +122,16 @@ classes:
         ifabsent: string(message)
       record_creator:
         description: First message of the thread only; the actor that created the record.
+      via:
+        range: ThreadVia
+        description: >-
+          How the message came in when it did not come from the web: `sms` or `chat` (P2-FIELD). Absent for a
+          message written in the web, the TUI or the API. The thread never holds an address.
+      binding_id:
+        range: Ulid
+        description: >-
+          The channel binding the message came through; present only with `via`. A binding id, never an address
+          and never a record id.
     examples:
       - value: "{\"author\": \"user:rgarcia\", \"body\": \"Flanges short for W019 @lchen\", \"kind\": \"message\", \"mentions\": [\"lchen\"], \"message_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P5\", \"record_creator\": \"user:mlee\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P6\", \"record_refs\": []}"
 

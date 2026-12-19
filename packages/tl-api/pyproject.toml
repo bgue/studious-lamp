@@ -18,6 +18,7 @@ dependencies = [
   "tl-mod-models",
   "tl-mod-quality",
   "tl-mod-route",
+  "tl-mod-channel",
   "tl-mod-assign",
   "tl-mod-qr",
   "tl-mod-requisitions",

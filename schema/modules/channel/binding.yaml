@@ -1,0 +1,128 @@
+id: https://example.org/throughline/modules/channel/binding
+name: tl_mod_channel_binding
+title: Channel bindings (ADR-0035, ADR-0036)
+description: >-
+  A binding names one account, one adapter instance and one address, by a keyed hash. Its life is the `state`
+  column, moved only by the module's events (no workflow): `pending` (created, address not yet proven), `active`
+  (proven), `notices_only` (a crew phone: notices go out, nothing comes in as the person) and `ended`. Consent is
+  a second column: `none` until the person opts in, `opted_in`, `opted_out`. The relay opt-in is a flag of its
+  own (ADR-0038 d4).
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: channel
+
+enums:
+  ChannelAddressKind:
+    description: What an address is (ADR-0035 d3).
+    permissible_values:
+      phone_e164:
+        description: A phone number in E.164 form.
+      chat_user_id:
+        description: A user id on a chat service.
+  BindingState:
+    description: The state of a binding.
+    permissible_values:
+      pending:
+        description: Created; the address is not yet proven.
+      active:
+        description: Proven; the person may act by this address.
+      notices_only:
+        description: Notices go out; nothing that arrives acts as the person.
+      ended:
+        description: Ended by the person, an admin, or idleness; nothing goes out or comes in.
+  BindingConsent:
+    description: The consent state of a binding.
+    permissible_values:
+      none:
+        description: No opt-in yet.
+      opted_in:
+        description: The person agreed to receive notices (the consent text version is kept).
+      opted_out:
+        description: The person opted out (a reserved word, a press, a block, or the web).
+
+classes:
+  Binding:
+    title: Channel binding
+    description: >-
+      One binding. Record type `channel.Binding`; its key is the number the allocator gives it (`BND`). Offline
+      class `none`: a binding is made and changed online only. The address is never a column of this table (it is
+      in `ch_address`, purgeable); `address_hash` is HMAC-SHA256 of `<kind>:<instance>:<address>` under the server
+      key. Reads go through the module's own views, for an admin or the binding's own account (D15); no
+      confidentiality subject row names a binding.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "channel.Binding"
+      tl:offline: none
+      tl:table: cur_channel_binding
+      tl:ix_account: "account"
+      tl:ix_address_hash: "address_hash"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "`company`."
+      account:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of the account the binding belongs to, at most 64 characters."
+      adapter:
+        pattern: "^[a-z][a-z0-9-]{0,31}$"
+        required: true
+        description: "The adapter name, for example `fake-sms`."
+      adapter_instance:
+        range: Ulid
+        required: true
+        description: "The adapter instance (a row of `ch_instance`)."
+      address_kind:
+        range: ChannelAddressKind
+        required: true
+        description: "What the address is."
+      address_hash:
+        pattern: "^[0-9a-f]{64}$"
+        required: true
+        description: "HMAC-SHA256 of `<kind>:<instance>:<address>`, 64 lower case hex digits."
+      hash_key_id:
+        range: integer
+        required: true
+        ifabsent: int(1)
+        minimum_value: 1
+        maximum_value: 999
+        description: "Which server key made `address_hash`, from 1 (default 1); lets the key be rotated."
+      state:
+        range: BindingState
+        required: true
+        ifabsent: string(pending)
+        description: "One of `BindingState`."
+      consent:
+        range: BindingConsent
+        required: true
+        ifabsent: string(none)
+        description: "One of `BindingConsent`."
+      consent_version:
+        pattern: "^.{1,32}$"
+        description: "Version of the consent text the person agreed to; null until opted in."
+      opt_out_reason:
+        pattern: "^(word|press|blocked|web)$"
+        description: "Why the person opted out; null unless opted out."
+      relay_opt_in:
+        range: boolean
+        required: true
+        ifabsent: false
+        description: "True when the person agreed to have thread messages relayed (ADR-0038 B)."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."

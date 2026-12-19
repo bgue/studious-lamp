@@ -1,6 +1,7 @@
 # part seconds: whole-suite baseline on p2/tools (2026-11-30, local 16 GB box, sqlite, contended runs; tl-schema is an estimate (300) until its rerun lands: two runs died of memory before the SchemaView fix was merged)
 mod-assign 40.65
 mod-awp 284.43
+mod-channel 10.00
 mod-correspondence 167.44
 mod-cost 7.64
 mod-documents 527.22
