@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v56 - 2026-12-19
 
 - **One import list can hold several systems.** A `xray-issue-import/2` file may declare `sources` (each with its own `recordUrl` and `complete`) and give each issue a `source`; a CSV with version 2 headers takes a `source` column. Each issue keeps its own source for dedupe, its default property set, its record link and not-in-source flagging. Sample: `fzk-mixed.json`.
 - **A map of part of a level.** `issues.overhead` and batch jobs take `bbox` (`x0,y0,x1,y1` in IFC metres; in a job also four numbers) on top of the region: `--param region=level:Grade --param bbox=0,0,30,30` maps that corner of that level, and with `splitBy=level` each level page is cut to the area. With `near` the plan is where the two overlap.
