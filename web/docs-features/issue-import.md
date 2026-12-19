@@ -143,7 +143,7 @@ xray run issues.validateImport --param file=rfi.json
 `issues.validateImport` needs no model and imports nothing. It prints each problem with its JSON pointer (a CSV: row and column) and exits non-zero when the file would be refused or an issue would be left out. It never prints a value of the file. Example for a bad file:
 
 ```
-rfi.json: xray-issue-import/2, 3 issues, 3 problems. 2 issues would be left out.
+xray: bad_params: rfi.json: xray-issue-import/2, 3 issues, 3 problems. 2 issues would be left out.
   row 2, /issues/0/links/1/url: the link has a secret in its query (a token, key or signature): link to the page, not to a signed download
   row 4, /issues/2/properties/1: repeats the set and name of /issues/2/properties/0; one issue has each property once
   row 4, /issues/2/links/0/url: the link must start with https:, http: or mailto:

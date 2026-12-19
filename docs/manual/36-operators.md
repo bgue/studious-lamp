@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-224 operators, 51 of them run without the viewer.
+225 operators, 52 of them run without the viewer.
 
 ### 4D
 
@@ -247,6 +247,7 @@ Needs: viewer.
 | `issues.importSchema` | read | yes | palette, cli, mcp, script |
 | `issues.loadSample` | write | no | palette, mcp |
 | `issues.summary` | read | yes | palette, cli, mcp, script |
+| `issues.validateImport` | read | yes | palette, cli, mcp, script |
 
 **`bcf.clear`**: BCF: clear viewpoint. Undoes what the applied viewpoint changed: hides, colours and clip planes.
 
@@ -287,9 +288,10 @@ Needs nothing but itself.
 
 Needs: model.
 
-**`issues.importSchema`**: Issues: import format and schema. The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.
+**`issues.importSchema`**: Issues: import format and schema. The published format of the issue import, xray-issue-import/1 (version 2 with --param version=2, typed properties and links): the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.
 
 - `format` (string, `json-schema` / `csv-template` / `markdown`, default `"json-schema"`): Which text.
+- `version` (integer, `1` / `2`, default `1`): The version of the format: 1 (xray-issue-import/1) or 2 (typed properties and links).
 - `write` (boolean, default `true`): Write the text as a file (--out on the command line). Off: only the result holds it.
 
 Needs nothing but itself.
@@ -305,6 +307,13 @@ Needs: model, viewer.
 - No parameters.
 
 Needs: issues.
+
+**`issues.validateImport`**: Issues: check an import file. Check an issue import file (.json or .csv, format 1 or 2) without a model and without importing. Lists each problem with its JSON pointer or its row and column, and fails when the file would be refused or an issue would be left out. This is the converter test. Values of the file are never printed.
+
+- `file` (object, a file, required): The list, .csv or .json.
+- `keepPeople` (boolean, default `false`): Check as if "Keep people's names" were ticked (person values are then read, not skipped).
+
+Needs nothing but itself.
 
 ### Clashes
 
@@ -894,6 +903,7 @@ Needs: model.
 - `nearbyMode` (boolean, default `true`): html: the Nearby row.
 - `nearby` (number, 5..500, default `25`): html: the radius Nearby starts with.
 - `photos` (boolean, default `false`): html: embed the photos.
+- `links` (boolean, default `true`): html and pdf: the links of each issue (format 2: the record in its own system, documents; https, http and mailto only). false leaves them out.
 - `progress` (boolean, default `false`): html: site progress capture (needs a 4D plan).
 - `pictures` (string, `none` / `area` / `issues` / `both`, default `"both"`): html: the 3D pictures the viewer draws into the page. area: one 3D overview of the region. issues: a picture per issue, shown when its pin is clicked and in the properties panel (the first 60 of a page). both: the two. none: a page with the plan only.
 - `look` (string, `cutaway` / `current` / `solid` / `ghost` / `xray` / `glow` / `seethrough`, default `"cutaway"`): html (and the 3D pictures of the pdf): how the plan and the 3D pictures are drawn. cutaway: only what starts below a cut just above the highest issue, so roofs and upper decks do not hide the rooms. seethrough: the outside of the building (outer walls, or the shell) faded and grey, the inside and the elements of the issues solid. current: as the viewer shows it.
@@ -954,6 +964,7 @@ Needs: viewer.
 - `progress` (boolean, default `false`): html: field progress capture for the 4D schedule. The page lists, for the selected pin, the activities of the 4D plan whose elements stand nearest, and lets the person on site mark one Started, Installed or N % with today's date and a note. The marks stay in the page (localStorage), work offline, and leave only as a .progress.json the person saves (activity codes, states, dates, notes: no position, no name). The viewer reads that file (4D tab, Site progress). Needs the plan of the 4D tab or progressPlan. Activity level, not element level. Default false.
 - `progressPlan` (object, a file, optional): With progress: a 4D plan file (.4d.json from xray-4d plan) to take the activities from. Implies progress. The plan of the 4D tab when absent.
 - `photos` (boolean, default `false`): html with the panel: embed the photos of each issue in the page (the Picture group shows thumbnails, a tap opens a larger one): the flattened pictures with their captions, downsized to 1024 px JPEG data. Default false: nothing of a photo is read or embedded. Photos are never in the SVG. On the command line only pictures of 1024 px or less can be embedded.
+- `links` (boolean, default `true`): html with the panel: show the links of each issue (format 2: the record in its own system, documents; https, http and mailto only) in the Links group. false leaves them out.
 
 Needs: model.
 
@@ -969,6 +980,7 @@ Needs: model.
 - `panes` (string, `both` / `plan` / `3d`, optional): The default of panes for the jobs that do not set it (both). See issues.overhead.
 - `panel` (string, `open` / `closed` / `none`, optional): The default of panel for the jobs that do not set it (closed). See issues.overhead.
 - `photos` (boolean, optional): The default of photos for the jobs that do not set it (false). See issues.overhead.
+- `links` (boolean, optional): The default of links for the jobs (true). See issues.overhead.
 - `progress` (boolean, optional): The default of progress (field progress capture) for the jobs that do not set it (false). See issues.overhead.
 - `progressPlan` (object, a file, optional): A 4D plan file for the progress of every job. See issues.overhead.
 - `nearPin` (integer, 1.., optional): The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.
@@ -1048,6 +1060,7 @@ Needs: model, issues.
 - `summary` (boolean, default `true`): A summary page first.
 - `page` (string, `A4` / `Letter`, default `"A4"`): Page size.
 - `photos` (boolean, default `true`): The photos of each issue.
+- `links` (boolean, default `true`): The links of each issue (format 2: the record in its own system, documents) as clickable lines.
 - `sitePlan` (boolean, default `false`): A small plan of the pins around each issue.
 - `modelViews` (boolean, default `true`): An issue with no stored snapshot gets a 3D picture of the model, drawn by the viewer: its saved view, else its element, else its pin.
 - `look` (string, `cutaway` / `seethrough`, default `"cutaway"`): How the 3D pictures and the small plans are drawn: cutaway (roofs and upper floors off) or seethrough (the outside of the building faded, the inside and the issue elements solid).

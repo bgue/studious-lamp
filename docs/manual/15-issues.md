@@ -251,7 +251,46 @@ Each issue is placed by the first of these that works: its `globalId`; its `tag`
 - CSV: UTF-8 (a byte order mark is fine), separator `,` or `;`. A tab separated file or Windows-1252 text is not read right: save as UTF-8 CSV.
 - Frame (IFC project or viewer coordinates) and unit (m, mm, ft) are one setting for the whole file: in JSON the keys `frame` and `units`, in CSV the dialog.
 - A column or key the format does not name becomes a property of the set `Field`.
-- Version 1 has no per-issue unit or frame, and no templates or private flags in the file.
+- Version 1 has no per-issue unit or frame, and no templates or private flags in the file. Version 2 (below) adds typed properties with a private flag.
+
+**Version 2: properties and links from any system.** The format `xray-issue-import/2` is version 1 plus any number of typed properties and hyperlinks on each issue, for exports of an RFI log, a punch or quality system, work orders or inspections. The viewer does not know those systems: your converter writes the file. A version 1 file is read exactly as before.
+
+```json
+{
+  "format": "xray-issue-import/2",
+  "source": { "name": "rfi", "recordUrl": "https://rfi.example.com/items/{externalId}", "complete": true },
+  "issues": [
+    { "externalId": "RFI-0042", "title": "Door D-12 fire rating", "type": "RFI", "globalId": "1qc5HjZvrCsga38tqxQ3VC",
+      "properties": [
+        { "set": "RFI", "name": "Cost impact", "value": 1200, "unit": "EUR" },
+        { "name": "Internal note", "value": "Ask the client first", "private": true }
+      ],
+      "links": [
+        { "url": "https://docs.example.com/drawings/A-201.pdf", "label": "A-201", "kind": "document" },
+        { "issue": { "source": "punch", "externalId": "P-0012" }, "label": "Raised punch item" }
+      ] }
+  ]
+}
+```
+
+In a CSV the headers say the same: `rfi.Cost impact [number EUR]`, `rfi.Internal note [private]`, `link.A-201 [document]` and `issue.Raised punch item` (the cell is `punch:P-0012`). Types are number, date, yes/no, url, person and text.
+
+- A **record link** is made from `source.recordUrl` (the dialog has a box for it): `{externalId}` is replaced. The link shows in Properties under **Links**.
+- Links open in a new tab; only `https:`, `http:` and `mailto:` are links, and a link with a secret in its query (a token, key or signature) is refused. A link to another issue selects that issue, also when it comes from another list.
+- **Private** properties and person properties stay in the viewer. They are not written to BCF, field pages, PDFs or reports. Person values are dropped unless **Keep people's names** is ticked.
+- A second import of the same source replaces what the first import wrote and keeps what you added by hand. Tick **The file lists every issue of the source** (or set `source.complete`) to flag the issues the file no longer lists with the label `not-in-source`; **Close what the file no longer lists** closes them.
+- Two more anchors: `upstreamId` (the id in the source tree of the model) and `space` (a room name; the model must have geometry for the room).
+- The export dialog has a **Links** box (on) for field pages and PDFs.
+
+From the command line, for a converter author:
+
+```
+xray run issues.importSchema --param version=2 --param format=json-schema --out schema.json
+xray run issues.importSchema --param version=2 --param format=csv-template --out template.csv
+xray run issues.validateImport --param file=rfi.json
+```
+
+`issues.validateImport` imports nothing and needs no model. It prints each problem with its row and JSON pointer (a CSV: row and column) and exits with 1 when the file would be refused or an issue would be left out. The sample lists **FZK-Haus: RFI log**, **punch list** and **work orders** are three such files that link to each other. The details are in `docs-features/issue-import.md`.
 
 ## 15.4 Reports: PDF and CSV for a meeting
 
