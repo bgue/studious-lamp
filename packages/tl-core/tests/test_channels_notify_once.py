@@ -30,9 +30,10 @@ from test_channels_notify_world import (  # noqa: E402
 )
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.notify import feed, send  # noqa: E402
+from tl_core.channels.notify.classes import Route
 from tl_core.channels.notify.meter import used  # noqa: E402
 from tl_core.channels.notify.send import DEFAULT_ZONE, notice_id_for  # noqa: E402
-from tl_core.channels.notify.templates import TemplateError  # noqa: E402
+from tl_core.channels.notify.templates import TemplateError, render  # noqa: E402
 from tl_core.channels.service import held_notices, release  # noqa: E402
 from tl_core.channels.types import Blocked  # noqa: E402
 from ulid import ULID  # noqa: E402
@@ -129,7 +130,7 @@ def test_a_run_that_stopped_after_the_send_leaves_a_row_the_next_run_closes(
     with monkeypatch.context() as patched:
         patched.setattr(send, "settle", gone)
         patched.setattr(
-            send, "_close", lambda *a, **k: send.Route("x", "feed_only")
+            send, "_close", lambda *a, **k: Route("x", "feed_only")
         )  # nor could it write the failure
         lab.run()
     assert states(lab) == ["queued"] and len(lab.sms.outbox) == 1 and meter_units(lab) == 1
@@ -177,7 +178,7 @@ def test_a_template_fault_fails_that_notice_and_not_the_line(
     lab.bind("pnair", lab.chat)
     lab.punch("user:rgarcia")
     lab.punch("user:pnair")
-    real = send.render
+    real = render
     seen: list[int] = []
 
     def sometimes(*a: Any, **k: Any) -> str:
@@ -206,7 +207,7 @@ def test_a_fault_on_the_release_path_fails_that_held_notice_and_the_rest_go(
     lab.run()
     assert states(lab) == ["held", "held"]
     lab.clock.set(at(6, 0, day=4))
-    real = send.render
+    real = render
     seen: list[int] = []
 
     def sometimes(*a: Any, **k: Any) -> str:
