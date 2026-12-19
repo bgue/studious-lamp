@@ -45,7 +45,7 @@ CASES = [
 
 @pytest.mark.parametrize(("text", "kind", "target"), CASES)
 def test_parse(text: str, kind: str, target: str | None) -> None:
-    assert parse_line(text) == Parsed(kind, target)
+    assert parse_line(text) == Parsed(kind, target)  # pyright: ignore[reportArgumentType]
 
 
 def test_an_adapter_word_is_an_opt_out_and_a_confirm_word_is_refused() -> None:
