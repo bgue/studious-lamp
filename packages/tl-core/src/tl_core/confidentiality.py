@@ -259,7 +259,7 @@ _TEMPLATE_CLASS: Final = "answer_class"
 class _Chain:
     """How a part reads the record whose class governs each record. ``source`` is the FROM item
     whose rows are the records under test (alias ``hr``; the other aliases of the chain are
-    ``_cf_``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
+    ``_c``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
     of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
     record). ``shared`` (the whole-ledger form) reads the chain from one ``WITH`` table, its
     ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``, read once); otherwise
@@ -274,15 +274,17 @@ class _Chain:
 
 
 def _hop_alias(hop: int, number: int) -> str:
-    """The alias of ``SUBJECT_LINKS`` row ``number`` at ``hop``: ``_cf_`` (never an outer alias),
-    the hop as one digit, the row as a base-36 numeral. Each alias is written about ``len(links)``
-    times in each hop's ``COALESCE``, so its length is the statement's size (P2-RT1 S8)."""
+    """The alias of ``SUBJECT_LINKS`` row ``number`` at ``hop``: ``_c`` (the reserved
+    prefix, never an outer alias; ``_cf_k`` and the other names have ``f`` after it, a hop alias a
+    digit), the hop as one digit, the row as a base-36 numeral. Each alias is written about
+    ``len(links)`` times in each hop's ``COALESCE``, so its length is the statement's size
+    (P2-RT1 S8, HSQL-S1)."""
     digits = "0123456789abcdefghijklmnopqrstuvwxyz"
     row = digits[number % 36]
     while number >= 36:
         number //= 36
         row = digits[number % 36] + row
-    return f"_cf_{hop}{row}"
+    return f"_c{hop}{row}"
 
 
 def _chain_sql() -> tuple[str, str]:
