@@ -198,3 +198,24 @@ def test_reset_clears_the_binding_rows_and_leaves_the_operational_tables(engine:
     with engine.connect() as conn:
         assert conn.execute(text(f"SELECT COUNT(*) FROM {BINDING_TABLE}")).scalar_one() == 0
         assert conn.execute(text("SELECT seq FROM ch_cursor")).scalar_one() == 7
+
+
+def _created_with(feed: Feed, **extra: Any) -> list[Event]:
+    first, second = feed.created()
+    second.payload.update(extra)
+    return [first, second]
+
+
+def test_hash_key_id_defaults_to_one_when_absent(engine: Engine) -> None:
+    apply(engine, *Feed().created())
+    assert row(engine)["hash_key_id"] == 1
+
+
+def test_a_null_hash_key_id_reads_as_key_one(engine: Engine) -> None:
+    apply(engine, *_created_with(Feed(), hash_key_id=None))
+    assert row(engine)["hash_key_id"] == 1
+
+
+def test_hash_key_id_is_stored_when_present(engine: Engine) -> None:
+    apply(engine, *_created_with(Feed(), hash_key_id=2))
+    assert row(engine)["hash_key_id"] == 2

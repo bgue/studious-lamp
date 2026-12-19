@@ -18,6 +18,7 @@ SELECT
   t.adapter_instance AS adapter_instance,
   t.address_kind AS address_kind,
   t.address_hash AS address_hash,
+  t.hash_key_id AS hash_key_id,
   t.state AS state,
   t.consent AS consent,
   t.consent_version AS consent_version,

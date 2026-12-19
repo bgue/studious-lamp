@@ -53,6 +53,15 @@
               "const": "none",
               "description": "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card).",
               "type": "string"
+            },
+            "hash_key_id": {
+              "description": "Which server key made `address_hash`, from 1; absent means key 1. Rotating the key writes a new id.",
+              "maximum": 999,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           },
           "required": [

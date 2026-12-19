@@ -94,6 +94,13 @@ classes:
         pattern: "^[0-9a-f]{64}$"
         required: true
         description: "HMAC-SHA256 of `<kind>:<instance>:<address>`, 64 lower case hex digits."
+      hash_key_id:
+        range: integer
+        required: true
+        ifabsent: int(1)
+        minimum_value: 1
+        maximum_value: 999
+        description: "Which server key made `address_hash`, from 1 (default 1); lets the key be rotated."
       state:
         range: BindingState
         required: true

@@ -17,6 +17,7 @@ BINDING_COLUMNS = [
     "adapter_instance",
     "address_kind",
     "address_hash",
+    "hash_key_id",
     "state",
     "consent",
     "consent_version",

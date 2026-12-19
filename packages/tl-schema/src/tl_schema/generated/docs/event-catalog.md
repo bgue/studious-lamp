@@ -2003,6 +2003,7 @@ A binding was created, pending proof of its address. Stream type `channel.Bindin
 | `address_kind` | string | yes | What the address is. |
 | `binding_id` | string | yes | The binding. It is the stream id. |
 | `feed_policy` | string | yes | Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card). |
+| `hash_key_id` | integer or null | no | Which server key made `address_hash`, from 1; absent means key 1. Rotating the key writes a new id. |
 
 ### Sample delivered event
 

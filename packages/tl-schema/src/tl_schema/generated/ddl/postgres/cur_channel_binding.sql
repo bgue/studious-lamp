@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS cur_channel_binding (
   adapter_instance TEXT COLLATE "C" NOT NULL,
   address_kind TEXT COLLATE "C" NOT NULL,
   address_hash TEXT COLLATE "C" NOT NULL,
+  hash_key_id BIGINT NOT NULL DEFAULT 1,
   state TEXT COLLATE "C" NOT NULL DEFAULT 'pending',
   consent TEXT COLLATE "C" NOT NULL DEFAULT 'none',
   consent_version TEXT COLLATE "C",

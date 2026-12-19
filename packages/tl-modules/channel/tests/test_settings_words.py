@@ -49,6 +49,42 @@ D6: dict[str, tuple[str, Any]] = {
 }
 
 
+PLATFORM = ["platform"]
+COMPANY = ["platform", "company"]
+PROJECT = ["platform", "company", "project"]
+#: key -> (scopes, lockable): where a value may be set, and whether the company may lock it.
+SCOPES: dict[str, tuple[list[str], bool]] = {
+    "channel.kill_switch": (PROJECT, True),
+    "channel.countries": (COMPANY, True),
+    "channel.retention_days": (COMPANY, True),
+    "channel.reply_max_hours": (COMPANY, True),
+    "channel.inbound_dedupe_hours": (PLATFORM, False),
+    "channel.binding_idle_days": (COMPANY, True),
+    "channel.rebind_cooloff_hours": (COMPANY, True),
+    "channel.notices.per_person_per_day": (PROJECT, True),
+    "channel.notices.safety_per_person_per_day": (PROJECT, True),
+    "channel.notices.record_window_minutes": (PROJECT, True),
+    "channel.quiet_hours": (PROJECT, True),
+    "channel.spend.monthly_cap_usd": (PROJECT, True),
+    "channel.spend.alert_percent": (PROJECT, True),
+    "channel.spend.price_per_unit": (COMPANY, True),
+    "channel.volume.monthly_cap_units": (PROJECT, True),
+    "channel.relay.enabled": (PROJECT, True),
+    "channel.relay.max_segments": (PROJECT, True),
+    "channel.proof.code_digits": (PLATFORM, False),
+    "channel.proof.ttl_minutes": (PLATFORM, False),
+    "channel.proof.max_attempts": (PLATFORM, False),
+    "channel.proof.sends_per_hour": (PLATFORM, False),
+}
+
+
+def test_every_channel_setting_has_its_scopes_and_lockable_flag() -> None:
+    defs = {k: d for k, d in registry.definitions().items() if k.startswith("channel.")}
+    assert set(SCOPES) == set(D6) == set(defs)
+    for key, (scopes, lockable) in SCOPES.items():
+        assert (defs[key].scopes, defs[key].lockable) == (scopes, lockable), key
+
+
 def test_the_channel_settings_are_exactly_the_d6_list_with_its_defaults() -> None:
     defs = {k: d for k, d in registry.definitions().items() if k.startswith("channel.")}
     assert set(defs) == set(D6)

@@ -159,3 +159,20 @@ def _find(schema: dict[str, Any], name: str) -> dict[str, Any]:
     """The property schema called ``name`` of the payload (``data.detail``) in an envelope."""
     detail = schema["properties"]["data"]["properties"]["detail"]
     return detail["properties"][name]
+
+
+def test_hash_key_id_is_optional_a_small_int_and_rejects_junk() -> None:
+    validator = Draft202012Validator(_find_detail(catalog.envelope_schema("Binding.Created")))
+    sample = catalog.sample("Binding.Created")["payload"]
+    assert "hash_key_id" not in sample  # absent means key 1
+    assert not list(validator.iter_errors(sample))
+    assert not list(validator.iter_errors({**sample, "hash_key_id": 2}))
+    assert not list(validator.iter_errors({**sample, "hash_key_id": None}))  # null reads as absent
+    for junk in (0, -1, 1000, "1", 1.5):
+        assert list(validator.iter_errors({**sample, "hash_key_id": junk})), junk
+    assert "hash_key_id" not in payload_classes()["Binding.Activated"]
+    assert "hash_key_id" in payload_classes()["Binding.Created"]
+
+
+def _find_detail(schema: dict[str, Any]) -> dict[str, Any]:
+    return schema["properties"]["data"]["properties"]["detail"]

@@ -53,9 +53,9 @@ _TOUCH_SQL = text(
 )
 _INSERT = text(
     f"INSERT INTO {BINDING_TABLE} (id, scope, account, adapter, adapter_instance, address_kind, "
-    "address_hash, state, consent, relay_opt_in, last_seq) VALUES (:id, :scope, :account, "
-    ":adapter, :adapter_instance, :address_kind, :address_hash, :state, :consent, :relay, "
-    ":last_seq)"
+    "address_hash, hash_key_id, state, consent, relay_opt_in, last_seq) VALUES (:id, :scope, "
+    ":account, :adapter, :adapter_instance, :address_kind, :address_hash, :hash_key_id, :state, "
+    ":consent, :relay, :last_seq)"
 )
 _STATE = text(f"UPDATE {BINDING_TABLE} SET state = :state, last_seq = :last_seq WHERE id = :id")
 _OPT_IN = text(
@@ -119,6 +119,7 @@ class BindingProjector:
                     "adapter_instance": payload["adapter_instance"],
                     "address_kind": payload["address_kind"],
                     "address_hash": payload["address_hash"],
+                    "hash_key_id": int(payload.get("hash_key_id") or 1),
                     "state": PENDING,
                     "consent": CONSENT_NONE,
                     "relay": False,
