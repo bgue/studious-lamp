@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import uuid
+import itertools
+import re
 from collections.abc import Callable
 from typing import cast
 
@@ -25,6 +26,8 @@ from tl_testkit.channels.conformance import (
 from tl_testkit.channels.fake_chat import FakeChat
 from tl_testkit.channels.fake_sms import FakeSms
 from tl_testkit.channels.harness import ScriptedAdapter
+
+_FRESH_IDS = itertools.count(1)
 
 
 class BadNameSms(FakeSms):
@@ -59,7 +62,7 @@ class FreshIdSms(FakeSms):
     def parse_inbound(self, request: ChannelRequest) -> InboundMessage | InboundInteraction | None:
         parsed = super().parse_inbound(request)
         if isinstance(parsed, InboundMessage):
-            return parsed.model_copy(update={"provider_message_id": uuid.uuid4().hex})
+            return parsed.model_copy(update={"provider_message_id": f"fresh-{next(_FRESH_IDS)}"})
         return parsed
 
 
@@ -161,22 +164,30 @@ def test_registry_refuses_fakes_without_the_dev_flag() -> None:
         load_channels(allow_fakes=False)
 
 
-BROKEN: list[tuple[str, type[ScriptedAdapter]]] = [
-    ("protocol", BadNameSms),
-    ("address_kind", WrongKindSms),
-    ("bounds", NoLengthCheckSms),
-    ("rooms_threads", DropsRoomChat),
-    ("redelivery", FreshIdSms),
-    ("bot_flag", AlwaysHumanChat),
-    ("parse_none", RaisesOnEmptySms),
-    ("send_errors", BlockIgnoredSms),
-    ("edit", EditNewIdChat),
-    ("actions", PressIsReactionChat),
-    ("optout", DropsFirstWordSms),
+# Each broken variant, its rule, and a fragment of the check it must fail. The fragment is unique
+# to that check, so a violation from an unrelated call does not pass the test.
+BROKEN: list[tuple[str, type[ScriptedAdapter], str]] = [
+    ("protocol", BadNameSms, "name does not match"),
+    ("address_kind", WrongKindSms, "the sender kind differs"),
+    ("bounds", NoLengthCheckSms, "over max_body_chars was accepted"),
+    ("rooms_threads", DropsRoomChat, "did not keep its room id"),
+    ("redelivery", FreshIdSms, "parsed twice gave two ids"),
+    ("bot_flag", AlwaysHumanChat, "did not parse as a bot"),
+    ("parse_none", RaisesOnEmptySms, "parse_inbound on 0 bytes at"),
+    ("send_errors", BlockIgnoredSms, "a blocked address was accepted"),
+    ("edit", EditNewIdChat, "changed the provider message id"),
+    ("actions", PressIsReactionChat, "a button press did not parse"),
+    ("optout", DropsFirstWordSms, "changed the text of a message"),
 ]
 
 
-@pytest.mark.parametrize(("rule", "broken"), BROKEN, ids=[rule for rule, _ in BROKEN])
-def test_each_rule_rejects_its_broken_adapter(rule: str, broken: type[ScriptedAdapter]) -> None:
-    with pytest.raises(ChannelConformanceViolation, match=rule):
+@pytest.mark.parametrize(
+    ("rule", "broken", "fragment"), BROKEN, ids=[rule for rule, _, _ in BROKEN]
+)
+def test_each_rule_rejects_its_broken_adapter(
+    rule: str, broken: type[ScriptedAdapter], fragment: str
+) -> None:
+    with pytest.raises(ChannelConformanceViolation, match=re.escape(fragment)) as caught:
         check_rule(lambda: broken(), rule)
+    assert str(caught.value).startswith("channel adapter ")
+    assert f": {rule}: " in str(caught.value)

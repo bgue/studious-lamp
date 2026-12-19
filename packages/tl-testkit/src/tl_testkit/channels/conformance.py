@@ -5,8 +5,9 @@
 checking the negative (for example, a chat-only helper must raise ``ValueError`` on an SMS adapter).
 
 It imports no test framework: a broken rule raises :class:`ChannelConformanceViolation` (an
-``AssertionError``), and the message is ``channel adapter <name>: <rule>: <what>``. No network, no
-wall clock: the adapters under test answer from their scripts.
+``AssertionError``), and the message is ``channel adapter <name>: <rule>: <what>``, where ``what``
+names the failed check and the call that raised, if one did. No network, no wall clock: the
+adapters under test answer from their scripts.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from tl_core.channels import (
     ChannelCapabilities,
     ChannelRequest,
     DeliveryStatus,
+    InboundAttachment,
     InboundInteraction,
     InboundMessage,
     OutboundMessage,
@@ -36,7 +38,13 @@ from tl_core.channels import (
     reserved_set,
     supports_edit,
 )
-from tl_core.channels.types import ADAPTER_NAME_PATTERN, MAX_BODY_CHARS, MAX_REQUEST_BYTES
+from tl_core.channels.types import (
+    ADAPTER_NAME_PATTERN,
+    MAX_ATTACHMENTS,
+    MAX_BODY_CHARS,
+    MAX_INBOUND_CHARS,
+    MAX_REQUEST_BYTES,
+)
 
 from tl_testkit.channels.harness import ScriptedAdapter
 
@@ -64,11 +72,13 @@ _ROOM_ID = "room-1"
 _THREAD_ID = "thread-1"
 _UNOWNED_PATH = "/conformance/unowned"
 _CORE_OPT_OUTS = ("STOP", "QUIT", "ARRET")
+_CONFIRM_OR_HALT = ("Y", "YES", "NO", "HALT")
 _ACTIONS = (
     ChannelAction(id="yes", label="Yes"),
     ChannelAction(id="no", label="No"),
     ChannelAction(id="later", label="Later"),
 )
+_PARSED_TYPES = (InboundMessage, InboundInteraction, DeliveryStatus)
 _CHAT_METHODS = ("request_for_press", "request_for_reaction", "request_for_leave")
 _HARNESS_METHODS = (
     "reset",
@@ -99,6 +109,13 @@ class _Rule:
     def ensure(self, condition: bool, what: str) -> None:
         if not condition:
             self.fail(what)
+
+    def call(self, label: str, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        """Call an adapter method; an exception becomes a violation that names ``label``."""
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:
+            self.fail(f"{label} raised {type(exc).__name__}")
 
 
 def _sample(kind: Any, index: int = 0) -> Address:
@@ -137,6 +154,24 @@ def _expect_error(
     rule.fail(f"{what} was accepted, expected {expected.__name__}")
 
 
+def _expect_none(r: _Rule, label: str, fn: Callable[..., Any], request: ChannelRequest) -> None:
+    result = r.call(label, fn, request)
+    r.ensure(result is None, f"{label} answered a result for a request that is not its own")
+
+
+def _expect_bounded(r: _Rule, label: str, fn: Callable[..., Any], request: ChannelRequest) -> None:
+    """A hostile body: None, or a parsed model within its bounds. Never an exception."""
+    result = r.call(label, fn, request)
+    if result is None:
+        return
+    r.ensure(type(result) in _PARSED_TYPES, f"{label} answered {type(result).__name__}")
+    if type(result) is InboundMessage:
+        r.ensure(
+            len(result.text) <= MAX_INBOUND_CHARS and len(result.attachments) <= MAX_ATTACHMENTS,
+            f"{label} answered a message over its bounds",
+        )
+
+
 def _rule_protocol(r: _Rule) -> None:
     adapter = r.adapter
     r.ensure(isinstance(adapter, ChannelAdapter), "it is not a ChannelAdapter")
@@ -167,7 +202,8 @@ def _rule_protocol(r: _Rule) -> None:
 def _rule_address_kind(r: _Rule) -> None:
     adapter = r.adapter
     kind = adapter.capabilities.address_kind
-    parsed = adapter.parse_inbound(adapter.request_for_message(_sample(kind), "hello"))
+    request = r.call("request_for_message", adapter.request_for_message, _sample(kind), "hello")
+    parsed = r.call("parse_inbound", adapter.parse_inbound, request)
     r.ensure(
         type(parsed) is InboundMessage,
         f"a message from a {kind} address parsed as {type(parsed).__name__}",
@@ -175,10 +211,6 @@ def _rule_address_kind(r: _Rule) -> None:
     r.ensure(parsed.sender.kind == kind, "the sender kind differs from address_kind")
     r.ensure(parsed.address_kind == kind, "address_kind differs from the capability")
     r.ensure(parsed.adapter == r.name, "the adapter field is not the adapter name")
-    r.ensure(
-        set(parsed.model_dump()) == set(InboundMessage.model_fields),
-        "the parsed message has a field outside the contract",
-    )
 
 
 def _rule_bounds(r: _Rule) -> None:
@@ -186,7 +218,7 @@ def _rule_bounds(r: _Rule) -> None:
     caps = adapter.capabilities
     to = _sample(caps.address_kind)
     limit = caps.max_body_chars
-    receipt = adapter.send(OutboundMessage(to=to, body="a" * limit))
+    receipt = r.call("send", adapter.send, OutboundMessage(to=to, body="a" * limit))
     r.ensure(receipt.adapter == r.name, "the receipt adapter is not the adapter name")
     r.ensure(receipt.units >= 1, "the receipt holds no billable unit")
     r.ensure(receipt.at.utcoffset() is not None, "the receipt time is not aware")
@@ -213,7 +245,8 @@ def _rule_rooms_threads(r: _Rule) -> None:
     caps = adapter.capabilities
     sender = _sample(caps.address_kind)
     if "room" in caps.rooms:
-        parsed = adapter.parse_inbound(adapter.request_for_message(sender, "hi", room_id=_ROOM_ID))
+        request = adapter.request_for_message(sender, "hi", room_id=_ROOM_ID)
+        parsed = r.call("parse_inbound", adapter.parse_inbound, request)
         r.ensure(
             type(parsed) is InboundMessage
             and parsed.room_kind == "room"
@@ -228,9 +261,8 @@ def _rule_rooms_threads(r: _Rule) -> None:
             "a room id on an adapter without rooms",
         )
     if caps.threads:
-        parsed = adapter.parse_inbound(
-            adapter.request_for_message(sender, "hi", thread_id=_THREAD_ID)
-        )
+        request = adapter.request_for_message(sender, "hi", thread_id=_THREAD_ID)
+        parsed = r.call("parse_inbound", adapter.parse_inbound, request)
         r.ensure(
             type(parsed) is InboundMessage and parsed.thread_id == _THREAD_ID,
             "a message in a thread did not keep its thread id",
@@ -248,12 +280,21 @@ def _rule_redelivery(r: _Rule) -> None:
     adapter = r.adapter
     sender = _sample(adapter.capabilities.address_kind)
     request = adapter.request_for_message(sender, "hi")
-    first = _message_id(adapter.parse_inbound(request))
-    second = _message_id(adapter.parse_inbound(request))
+    first = _message_id(r.call("parse_inbound", adapter.parse_inbound, request))
+    second = _message_id(r.call("parse_inbound", adapter.parse_inbound, request))
     r.ensure(first is not None and first == second, "one request parsed twice gave two ids")
-    one = _message_id(adapter.parse_inbound(adapter.request_for_message(sender, "hi")))
-    two = _message_id(adapter.parse_inbound(adapter.request_for_message(sender, "hi")))
+    one = _message_id(
+        r.call("parse_inbound", adapter.parse_inbound, adapter.request_for_message(sender, "hi"))
+    )
+    two = _message_id(
+        r.call("parse_inbound", adapter.parse_inbound, adapter.request_for_message(sender, "hi"))
+    )
     r.ensure(one is not None and two is not None and one != two, "two requests gave one id")
+    explicit = adapter.request_for_message(sender, "hi", provider_message_id="explicit-000001")
+    r.ensure(
+        _message_id(r.call("parse_inbound", adapter.parse_inbound, explicit)) == "explicit-000001",
+        "an explicit provider message id did not survive the parse",
+    )
     replay_id(r.name, str(first))
 
 
@@ -261,13 +302,16 @@ def _rule_bot_flag(r: _Rule) -> None:
     adapter = r.adapter
     caps = adapter.capabilities
     sender = _sample(caps.address_kind)
-    default = adapter.parse_inbound(adapter.request_for_message(sender, "hi"))
+    default = r.call(
+        "parse_inbound", adapter.parse_inbound, adapter.request_for_message(sender, "hi")
+    )
     r.ensure(
         type(default) is InboundMessage and default.sender_is_bot is False,
         "a message with no bot flag is not a human sender",
     )
     if caps.reports_bot_flag:
-        bot = adapter.parse_inbound(adapter.request_for_message(sender, "hi", sender_is_bot=True))
+        request = adapter.request_for_message(sender, "hi", sender_is_bot=True)
+        bot = r.call("parse_inbound", adapter.parse_inbound, request)
         r.ensure(
             type(bot) is InboundMessage and bot.sender_is_bot is True,
             "a bot sender did not parse as a bot",
@@ -286,25 +330,62 @@ def _rule_parse_none(r: _Rule) -> None:
     sender = _sample(adapter.capabilities.address_kind)
     message_request = adapter.request_for_message(sender, "hi")
     status_request = adapter.request_for_status("conf-000001", "delivered")
-    status = adapter.parse_status(status_request)
+    status = r.call("parse_status", adapter.parse_status, status_request)
     r.ensure(
         type(status) is DeliveryStatus and status.state == "delivered",
         "a status request did not parse to a delivered DeliveryStatus",
     )
-    r.ensure(adapter.parse_inbound(status_request) is None, "a status request parsed as a message")
-    r.ensure(adapter.parse_status(message_request) is None, "a message request parsed as a status")
-    paths = {message_request.path, status_request.path, _UNOWNED_PATH}
-    bodies = (b"", b"[]", b"\xff", b"x" * MAX_REQUEST_BYTES)
-    for body in bodies:
-        for path in sorted(paths):
+    failed_request = adapter.request_for_status("conf-000002", "failed", error_code="carrier_down")
+    failed = r.call("parse_status", adapter.parse_status, failed_request)
+    r.ensure(
+        type(failed) is DeliveryStatus
+        and failed.state == "failed"
+        and failed.error_code == "carrier_down"
+        and failed.provider_message_id == "conf-000002"
+        and failed.adapter == r.name,
+        "a failed status did not keep its state, error code, id and adapter",
+    )
+    message_path, status_path = message_request.path, status_request.path
+    # A valid body on the wrong path, and no-path bodies, are none of the adapter's requests.
+    crossed = (
+        (status_path, message_request.body),
+        (_UNOWNED_PATH, message_request.body),
+        (message_path, status_request.body),
+        (_UNOWNED_PATH, status_request.body),
+    )
+    for path, body in crossed:
+        request = ChannelRequest(method="POST", path=path, headers=(), body=body)
+        _expect_none(r, f"parse_inbound on {path}", adapter.parse_inbound, request)
+        _expect_none(r, f"parse_status on {path}", adapter.parse_status, request)
+    garbage = (b"", b"[]", b"\xff", b"x" * MAX_REQUEST_BYTES)
+    for path in (message_path, status_path, _UNOWNED_PATH):
+        for body in garbage:
             request = ChannelRequest(method="POST", path=path, headers=(), body=body)
-            r.ensure(
-                adapter.parse_inbound(request) is None,
-                f"parse_inbound did not answer None for a {len(body)}-byte body on {path}",
+            _expect_none(
+                r, f"parse_inbound on {len(body)} bytes at {path}", adapter.parse_inbound, request
             )
-            r.ensure(
-                adapter.parse_status(request) is None,
-                f"parse_status did not answer None for a {len(body)}-byte body on {path}",
+            _expect_none(
+                r, f"parse_status on {len(body)} bytes at {path}", adapter.parse_status, request
+            )
+    # Hostile but well-formed-looking bodies: None, or a bounded model, never an exception.
+    too_long = adapter.request_for_message(sender, "x" * (MAX_INBOUND_CHARS + 1)).body
+    many = adapter.request_for_message(
+        sender,
+        "hi",
+        attachments=tuple(
+            InboundAttachment(kind="image", ref=f"ref-{n}", size_bytes=1, media_type="image/png")
+            for n in range(MAX_ATTACHMENTS + 1)
+        ),
+    ).body
+    hostile = (b"{}", b"null", b'{"id": "trunc', too_long, many)
+    for path in (message_path, status_path):
+        for body in hostile:
+            request = ChannelRequest(method="POST", path=path, headers=(), body=body)
+            _expect_bounded(
+                r, f"parse_inbound of a hostile body on {path}", adapter.parse_inbound, request
+            )
+            _expect_bounded(
+                r, f"parse_status of a hostile body on {path}", adapter.parse_status, request
             )
 
 
@@ -323,36 +404,44 @@ def _rule_send_errors(r: _Rule) -> None:
     limited = _expect_error(r, lambda: adapter.send(message), RateLimited, "a rate limit")
     r.ensure(limited.retry_after_s == 7, "the rate limit lost its retry_after_s")
     r.ensure(len(adapter.outbox) == baseline, "a rate-limited send left an outbox entry")
-    adapter.send(message)
+    r.call("send", adapter.send, message)
     r.ensure(len(adapter.outbox) == baseline + 1, "the send after a rate limit did not pass")
 
     adapter.block(sender)
     _expect_error(r, lambda: adapter.send(message), Blocked, "a blocked address")
     r.ensure(len(adapter.outbox) == baseline + 1, "a blocked send left an outbox entry")
     other = _sample(sender.kind, 1)
-    adapter.send(OutboundMessage(to=other, body="hi"))
+    r.call("send", adapter.send, OutboundMessage(to=other, body="hi"))
     r.ensure(len(adapter.outbox) == baseline + 2, "a block reached another address")
 
 
 def _rule_edit(r: _Rule) -> None:
     adapter = r.adapter
-    sender = _sample(adapter.capabilities.address_kind)
-    if not adapter.capabilities.edit:
+    caps = adapter.capabilities
+    sender = _sample(caps.address_kind)
+    if not caps.edit:
         r.ensure(not hasattr(adapter, "edit"), "an adapter without edit has an edit attribute")
         return
     r.ensure(callable(getattr(adapter, "edit", None)), "capabilities.edit is true but no edit")
-    sent = adapter.send(OutboundMessage(to=sender, body="v1"))
+    sent = r.call("send", adapter.send, OutboundMessage(to=sender, body="v1"))
     later = OutboundMessage(to=sender, body="v2")
-    edited = adapter.edit(sent, later)
+    before = len(adapter.outbox)
+    edited = r.call("edit", adapter.edit, sent, later)
     r.ensure(
         edited.provider_message_id == sent.provider_message_id,
         "an edit changed the provider message id",
     )
+    r.ensure(edited.adapter == r.name, "the edit receipt adapter is not the adapter name")
+    r.ensure(len(adapter.outbox) == before, "an edit added an outbox entry")
     entry = _entry_for(adapter, sent)
+    r.ensure(entry is not None, "the edited message is not in the outbox")
+    r.ensure(entry.message.body == "v1", "an edit changed the first message on the outbox entry")
     r.ensure(
-        entry is not None and bool(entry.edits) and entry.edits[-1] == later,
-        "an edit did not reach the outbox entry",
+        bool(entry.edits) and entry.edits[-1] == later, "an edit did not reach the outbox entry"
     )
+    if caps.max_body_chars < MAX_BODY_CHARS:
+        too_long = OutboundMessage(to=sender, body="a" * (caps.max_body_chars + 1))
+        _expect_error(r, lambda: adapter.edit(sent, too_long), SendFailed, "an over-long edit")
     ghost = SendReceipt(
         adapter=sent.adapter,
         provider_message_id="ghost-000001",
@@ -369,21 +458,33 @@ def _rule_actions(r: _Rule) -> None:
     chat = _is_chat(adapter)
     if "buttons" in caps.actions:
         r.ensure(chat, "buttons are declared but the adapter has no press helper")
-        sent = adapter.send(OutboundMessage(to=sender, body="pick", actions=_ACTIONS))
+        sent = r.call(
+            "send", adapter.send, OutboundMessage(to=sender, body="pick", actions=_ACTIONS)
+        )
         entry = _entry_for(adapter, sent)
         r.ensure(
             entry is not None and entry.message.actions == _ACTIONS,
             "a message with three actions lost one on the outbox entry",
         )
-        press = adapter.parse_inbound(
-            adapter.request_for_press(sender, sent.provider_message_id, "yes")
+        ref = sent.provider_message_id
+        press_request = adapter.request_for_press(
+            sender, ref, "yes", provider_message_id="press-000001"
         )
+        press = r.call("parse_inbound", adapter.parse_inbound, press_request)
         r.ensure(
             type(press) is InboundInteraction
             and press.kind == "button"
             and press.action_id == "yes"
-            and press.message_ref == sent.provider_message_id,
+            and press.message_ref == ref
+            and press.sender == sender
+            and press.adapter == r.name,
             "a button press did not parse to its interaction",
+        )
+        again = r.call("parse_inbound", adapter.parse_inbound, press_request)
+        r.ensure(
+            press.provider_message_id == "press-000001"
+            and again.provider_message_id == press.provider_message_id,
+            "a press parsed twice did not keep one provider message id",
         )
     else:
         _expect_error(
@@ -394,24 +495,29 @@ def _rule_actions(r: _Rule) -> None:
         )
     if "reactions" in caps.actions:
         r.ensure(chat, "reactions are declared but the adapter has no reaction helper")
-        sent = adapter.send(OutboundMessage(to=sender, body="react"))
-        reaction = adapter.parse_inbound(
-            adapter.request_for_reaction(sender, sent.provider_message_id, "thumbs_up")
-        )
+        sent = r.call("send", adapter.send, OutboundMessage(to=sender, body="react"))
+        request = adapter.request_for_reaction(sender, sent.provider_message_id, "thumbs_up")
+        reaction = r.call("parse_inbound", adapter.parse_inbound, request)
         r.ensure(
             type(reaction) is InboundInteraction
             and reaction.kind == "reaction"
-            and reaction.message_ref == sent.provider_message_id,
+            and reaction.action_id == "thumbs_up"
+            and reaction.message_ref == sent.provider_message_id
+            and reaction.sender == sender
+            and reaction.adapter == r.name,
             "a reaction did not parse to its interaction",
         )
     if chat and "room" in caps.rooms:
-        left = adapter.parse_inbound(adapter.request_for_leave(sender, _ROOM_ID))
+        request = adapter.request_for_leave(sender, _ROOM_ID)
+        left = r.call("parse_inbound", adapter.parse_inbound, request)
         r.ensure(
             type(left) is InboundInteraction
             and left.kind == "left"
             and left.action_id is None
-            and left.message_ref is None,
-            "a departure did not parse to a left interaction with no action",
+            and left.message_ref is None
+            and left.room_id == _ROOM_ID
+            and left.room_kind == "room",
+            "a departure did not parse to a left interaction in its room with no action",
         )
 
 
@@ -427,12 +533,22 @@ def _rule_optout(r: _Rule) -> None:
     r.ensure(not is_opt_out("HALT crane zone B", declared), "HALT is read as an opt-out")
     for word in ("Y", "YES", "NO"):
         r.ensure(not is_opt_out(word), f"{word} is read as an opt-out")
+    for word in _CONFIRM_OR_HALT:
+        _expect_error(
+            r,
+            lambda w=word: reserved_set((w,)),
+            ReservedWordError,
+            f"an adapter that declares {word}",
+        )
     sender = _sample(adapter.capabilities.address_kind)
-    parsed = adapter.parse_inbound(adapter.request_for_message(sender, "STOP crane zone B"))
-    r.ensure(
-        type(parsed) is InboundMessage and parsed.text == "STOP crane zone B",
-        "the adapter changed the text of a message",
-    )
+    for word in (*declared, *_CORE_OPT_OUTS, "HALT"):
+        text = f"{word} crane zone B"
+        request = adapter.request_for_message(sender, text)
+        parsed = r.call("parse_inbound", adapter.parse_inbound, request)
+        r.ensure(
+            type(parsed) is InboundMessage and parsed.text == text,
+            "the adapter changed the text of a message",
+        )
 
 
 _RULE_FUNCS: dict[str, Callable[[_Rule], None]] = {
@@ -453,8 +569,8 @@ _RULE_FUNCS: dict[str, Callable[[_Rule], None]] = {
 def check_rule(factory: Callable[[], ScriptedAdapter], rule: str) -> None:
     """Run one rule on a fresh adapter from ``factory``; raise the violation if it breaks.
 
-    An unknown rule word raises ``ValueError``. Any exception an adapter raises where the rule did
-    not expect one is reported as a violation of that rule.
+    An unknown rule word raises ``ValueError``. Any exception an adapter raises outside a named
+    call is reported as a violation of that rule.
     """
     if rule not in _RULE_FUNCS:
         raise ValueError(f"unknown conformance rule {rule!r}; the rules are {', '.join(RULES)}")
