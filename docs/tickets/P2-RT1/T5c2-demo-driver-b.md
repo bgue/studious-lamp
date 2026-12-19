@@ -38,7 +38,7 @@ If a CLI call cannot be made in-process by this recipe in one attempt, report it
 `dev/demos/p2_rt1_demo.py` (T5c1, whole), `dev/demos/p2_w0_demo.py` (lines 40 to 135, abridged), `dev/seed/demo_project/quality.py` (lines 414 to 440, 606 to 650), `packages/tl-modules/assign/src/tl_mod_assign/walk_world.py` (lines 170 to 200), `packages/tl-cli/tests/test_traveler_cli.py` (the CLI call), `docs/reports/P2-RT1/T2c.md` (abridged).
 
 ## Allowed paths
-`dev/demos/p2_rt1_demo_b.py` (create), `docs/reports/P2-RT1/T5c2.md`.
+`dev/demos/p2_rt1_demo_b.py` (create: clauses 5 and 6 and any shared helper), `dev/demos/p2_rt1_demo_c.py` (create: clauses 7 and 8), `dev/demos/p2_rt1_demo.py` (edit allowed only to resolve modes 5 to 8 to the modules b and c; keep clauses 1 to 4 and the contract unchanged), `docs/reports/P2-RT1/T5c2.md`.
 
 ## Acceptance
 ```
@@ -58,3 +58,8 @@ D35, D40 (STATE.md); Q8 and Q9 answers recorded by the dispatching round.
 
 ## Decision (D43, D42)
 T5c1 now keeps the shared contract in `dev/demos/p2_rt1_world.py`; import `World`, `Api`, `Work` and the helpers from `p2_rt1_world`, not from `p2_rt1_demo`. Q9: answered (a), the in-process app. Q8: S7 (D42) adds the optional `code` on `forms.Template`; publish the form template with `code: concrete-pour-record` and do not rename the key (replace the Q8 line above by this; the DEFERRED row for the rename is not needed). T5c2 is dispatched after S7 and T5c1 merge.
+
+## Decision (D44, orchestrator, 2026-12-19, on the implementer's block)
+Q2 size: accepted. Split as 5 and 6 in `p2_rt1_demo_b.py`, 7 and 8 in `p2_rt1_demo_c.py`; each file stops at 330 lines; the shared helpers for 5 to 8 go to `p2_rt1_world.py` only if you must (then say so in the report; a small addition there is allowed, the T5c1 contract names stay). `dev/demos/P2-RT1.sh` is unchanged: it calls the modes by name and the dispatcher resolves them.
+Q1 photo: the route evidence takes `file_ids` (and the submission), not a photo answer from the form draft, so the file must exist as a core file the traveler's project can read. First look for the precedent: how `RtWorld` in `packages/tl-modules/assign/src/tl_mod_assign/testing.py` and `packages/tl-modules/route/tests/test_record_step.py` make a readable file for `evidence.file_ids`, and how the forms module takes a photo answer (`packages/tl-modules/forms`, fixture `schema/fixtures/forms/templates/concrete-pour-record.yaml`), and which API or web route stores a file for a project (search `packages/tl-api/src/tl_api/routes` for file upload routes). Use an HTTP upload route if one stores a file that RecordStep accepts and the form accepts as the photo answer. If none does, accepted fallback: make the file in-process through the core file service on the same ledger (the clause 8 mechanism), name the helper in the report, and add a DEFERRED row text in the report for the orchestrator (a real photo upload on a form draft is a product gap). Do not weaken the evidence refusal check: the same RecordStep without evidence must still be refused.
+A fresh attempt starts from the committed draft on the branch (clauses 6 and 8 verified by hand; clause 5 and 7 unrun).
