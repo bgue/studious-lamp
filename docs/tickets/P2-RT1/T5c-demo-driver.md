@@ -1,6 +1,6 @@
 # P2-RT1-T5c — `dev/demos/p2_rt1_demo.py`: the clause driver
 
-Status: staged (r5 2026-12-19; split from T5; dispatch after T5b and the whole web batch merge; the section 6 check is re-run by the round that dispatches it, and that round splits the driver in two modules, clauses 1 to 4 and 5 to 8, if the interface read shows more than about 400 lines)
+Status: split at r6 (D40) into `T5c1-demo-driver-a.md` (World, helpers, dispatcher, clauses 1 to 4) and `T5c2-demo-driver-b.md` (clauses 5 to 8). This file keeps the clause list below as the source of the two tickets; do not dispatch it.
 Tier: haiku
 Kind: ticket
 Review: full

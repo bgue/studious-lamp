@@ -1,6 +1,6 @@
 # P2-RT1 — Route and Assignment, thin slice: a concrete pour in Controlled, self-perform, web and QR
 
-Status (r5, 2026-12-19): S1 to S5, T0a, T3, T4 merged; T0b running; the web batch is T1a, T1b, T2a (workflow 1) then T2b, T2c (workflow 2), all ready after T0b merges; T5 is split in T5a, T5b, T5c (staged). Live board: `STATE.md`.
+Status (r6, 2026-12-19): S1 to S6, T0a, T0b, T1a, T1b, T2a, T2b, T2c, T3, T4, T5a, T5b merged; T5c is cut in T5c1 (clauses 1 to 4, ready) and T5c2 (clauses 5 to 8, after T5c1 and two answers); then the DONE round. Live board: `STATE.md`.
 Branch `p2/rt1` from the head of `p2/mod3` (`bc022cf37`). Worktree `/home/user/wt/p2-rt1`. Supervisor rounds: r1 2026-12-15.
 Contract: ADR-0040 (accepted by the owner 2026-12-15; open-question defaults RQ1 to RQ6 apply) and `docs/build-spec/specs/route-assignment.md`
 sections 1 to 5 (plan check F1 to F20 answered there; not re-run). Owner defaults in force: the traveler's subject is an AWP scope item
@@ -48,7 +48,8 @@ Pieces total about 8.2 points; with the five tickets about 9.7 (plan row 9.5). S
 | T4 `T4-cli-reads.md` | `tl traveler` and `tl assign` read groups (code in the module packages, D26) | S4 | full (D30) | ready (r4) |
 | T5a `T5a-demo-seed.md` | generator section `route` (package, two travelers, one accepted assignment) | S1 to S5 | full | staged (r5) |
 | T5b `T5b-demo-script.md` | `dev/demos/P2-RT1.sh` and its text test | T5a | lite | staged (r5) |
-| T5c `T5c-demo-driver.md` | `dev/demos/p2_rt1_demo.py`, eight clauses | T5a, T5b, all web | full | staged (r5); may split in two at its check |
+| T5c1 `T5c1-demo-driver-a.md` | `dev/demos/p2_rt1_demo.py`: World, helpers, dispatcher, clauses 1 to 4 (publish create offer record) | T5a, T5b, all web | full | ready (r6) |
+| T5c2 `T5c2-demo-driver-b.md` | `dev/demos/p2_rt1_demo_b.py`: clauses 5 to 8 (hold confirm credit hidden) | T5c1, Q8, Q9 | full | staged (r6; D40) |
 Tickets after the section 6 checks: 13 (T0 in two at r4; T1 in two and T2 in three at r5 because item 4 failed on the pages, each with its test; T5 in three). Web pages are one module per ticket with a stub and its `PAGE_MODULES` lines committed by the supervisor at r5, so the five web tickets share no file but `walk.py`, where each has its own marked line (D33). T0a adds the five GET routes to the OpenAPI file (additions only); the QR and CLI tickets add none; a web page route is a gate 8 line on the `95` line at its merge (T1, T2).
 
 ## Order of work (at most 2 RT slots of the 3; a supervisor round is not an RT slot but is a heavy agent, rule 6)
@@ -59,7 +60,7 @@ Tickets after the section 6 checks: 13 (T0 in two at r4; T1 in two and T2 in thr
 | W3 | S4 read layer, confidentiality (merged) | S5 credit (merged) | done (C2b, r4) |
 | W3b | T0a (one workflow), then T0b from the merged head | T3 and T4 (one workflow; disjoint paths) | S4, S5 merged: now (r4). T0a and T4 each add one line to the two `module.py` files, kept two lines apart |
 | W4 | web batch 1: T1a, T1b, T2a (one workflow) | web batch 2: T2b, T2c (one workflow); T5a beside it when a slot is free | T0b merged |
-| W5 | T5b, then T5c (after the web batches merge) | the security review (Sec-2, 3, 4, 6) over the merged head | everything merged; `gate-pg` and the demo by the orchestrator |
+| W5 | T5b, then T5c1, T5c2 (after the web batches merge) | the security review (Sec-2, 3, 4, 6) over the merged head | everything merged; `gate-pg` and the demo by the orchestrator |
 Checkpoints: C1 S1 and S2 merged (schema and spec); C2 S3 merged (commands registered); C3 all pieces and tickets merged; C4 DONE (the orchestrator's whole-suite gate, `gate-pg` on touched directories, `just demo P2-RT1`, security review).
 
 ## Security rows (one fresh review at DONE over `bc022cf37..<head>`, first-parent; Sec-2, 3, 4, 6 of the plan; Sec-1 and Sec-5 are out)
