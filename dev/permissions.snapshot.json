@@ -310,6 +310,11 @@
    "module": "assign",
    "word": "assign.confirm"
   },
+  "ConfirmBinding": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.bind"
+  },
   "ConfirmStep": {
    "delegation": "excluded:reserved",
    "module": "route",
@@ -505,6 +510,11 @@
    "module": null,
    "word": "admin"
   },
+  "EndBinding": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.bind"
+  },
   "EndContact": {
    "delegation": "excluded:reserved",
    "module": "correspondence",
@@ -694,6 +704,16 @@
    "delegation": "excluded:reserved",
    "module": "awp",
    "word": "awp.week.plan"
+  },
+  "OptIn": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.bind"
+  },
+  "OptOut": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.bind"
   },
   "OverrideReviewOutcome": {
    "delegation": "excluded:reserved",
@@ -1360,6 +1380,11 @@
    "module": null,
    "word": "admin"
   },
+  "SetNoticesOnly": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.bind"
+  },
   "SetPsetValues": {
    "delegation": "unmarked (closed to agents)",
    "module": null,
@@ -1374,6 +1399,11 @@
    "delegation": "excluded:reserved",
    "module": "awp",
    "word": "awp.iwp.edit"
+  },
+  "StartBinding": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.bind"
   },
   "StartClock": {
    "delegation": "excluded:reserved",

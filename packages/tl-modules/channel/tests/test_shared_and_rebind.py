@@ -49,7 +49,10 @@ def test_at_most_one_active_binding_per_address_hash(
     run("pnair", "ConfirmBinding", code=code_of(sms))
     start(run, "lchen")
     run("lchen", "ConfirmBinding", code=code_of(sms))
-    live = sql("SELECT address_hash, COUNT(*) AS n FROM cur_channel_binding WHERE state = 'active'")
+    live = sql(
+        "SELECT address_hash, COUNT(*) AS n FROM cur_channel_binding WHERE state = 'active' "
+        "GROUP BY address_hash"
+    )
     assert [r.n for r in live] == [1]
     assert len(sql("SELECT id FROM cur_channel_binding WHERE state = 'notices_only'")) == 2
 
