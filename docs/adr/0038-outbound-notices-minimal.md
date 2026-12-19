@@ -2,11 +2,12 @@
 
 Status: proposed
 Date: 2026-12-11
+Amended 2026-12-19 (owner decisions 1 and 2: stop wins over the safety class; chat notices and per-kind caps)
 Deciders: owner (decides; approver of every gate); orchestrator (draft). New settings and outbound text to people:
 a human gate (§25.5, schema merge for the settings and events; security review of the templates' content rule).
 Brief sections: §1, §16, §18 (rules and actions), §25.5, §30. Builds on ADR-0017 §6 (rules), ADR-0035, ADR-0036.
 Spec: `build-spec/specs/field-channel.md` (slate row ADR-H4; plan check F8 and F11 bind this draft). Owner answer
-2026-12-11: FQ5 default agreed (quiet hours 19:00 to 06:00 local, safety always sent).
+2026-12-11: FQ5 default agreed (quiet hours 19:00 to 06:00 local, safety always sent; since 2026-12-19 read as "to everyone who has not opted out", d6).
 
 ## Context
 Slice F1 (notices first, owner-confirmed) builds a notifier with caps, so a minimal H4 is needed before F1 (plan
@@ -21,19 +22,43 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
    `Throughline: punch item PI-311 needs you. https://tl.example/r/PI-311`. The memo's examples are rewritten to
    this form when the memo is revised.
 2. **No agent tool sends a message.** Templates are filled by the notifier; the interpreter (ADR-0037) cannot reach it.
-3. **Three classes.** `safety` (stop-work, permit suspension): always sent, no quiet hours, exempt from the spend hard
-   stop (ADR-0037 d13). `blocking` (the person holds the next step): sent within caps and outside quiet hours.
+3. **Three classes.** `safety` (stop-work, permit suspension): sent to every recipient who has not opted out (d6),
+   no quiet hours, exempt from the spend and volume hard stops (ADR-0037 d13, d16). `blocking` (the person holds the next step): sent within caps and outside quiet hours.
    `fyi`: in the pilot, web feed only (the digest comes in F4).
-4. **Per-person caps.** `channel.notices.per_person_per_day` (all classes counted; `safety` still capped, at a
-   separate higher `channel.notices.safety_per_person_per_day`); one `blocking` notice per record per person per
-   `channel.notices.record_window_minutes`; extra notices go to the web feed.
-5. **Quiet hours.** `channel.quiet_hours` per project with a person override, default 19:00 to 06:00 in the project's
-   local time zone. `blocking` notices held during quiet hours are sent at the end of them, within the cap.
-6. **STOP and opt-out.** Handled in core before any routing (ADR-0036 d4): an opted-out binding gets nothing, `safety`
-   included, and the web feed carries the notice. `HELP` returns one fixed line.
+4. **Per-person caps, per channel kind.** `channel.notices.per_person_per_day` (all classes counted; `safety` still
+   capped, at a separate higher `channel.notices.safety_per_person_per_day`); one `blocking` notice per record per
+   person per `channel.notices.record_window_minutes`; extra notices go to the web feed. Caps are counted
+   **per channel kind** (`sms`, `chat_direct`, `chat_room`, d10), so a busy chat room does not use up a person's text
+   allowance and the reverse. A non-safety notice goes to one route, the person's preferred active kind (default
+   order: chat direct, then SMS), not to both; a `safety` notice goes to every active kind of an opted-in person.
+5. **Quiet hours, per channel kind.** `channel.quiet_hours` per project and channel kind with a person override,
+   default 19:00 to 06:00 in the project's local time zone for every kind. `blocking` notices held during quiet hours
+   are sent at the end of them, within the cap. A person may set different hours for chat and for text.
+6. **STOP and opt-out: stop wins** (owner decision 1, 2026-12-19). Handled in core before any routing (ADR-0036 d4,
+   d14): an opted-out binding gets nothing by text or chat, **`safety` included**, and the web feed carries the
+   notice. This settles the conflict between this decision and d3 of the draft of 2026-12-11: there is no safety
+   override of an opt-out. The one line sent at opt-out says so, in a fixed template: it names `START` and tells the
+   person that safety notices will then reach them only in the web feed. `HELP` returns one fixed line.
 7. **Every notice is also in the web feed**, so a cap, quiet hours, an opt-out, a failed send or the spend stop never
    leaves a person uninformed.
 8. **Recipient resolution** uses the resolver of ADR-0036 d8; no match means web feed only.
+9. **A safety notice is never silent** (consequence of d6). A `safety` notice is addressed to a set of recipients,
+   each judged on their own: the resolved person of the record (d8), the **area supervisor**, the **permit
+   authority**, and any other recipient the raising rule names. For each, the notifier records one route:
+   `sms`, `chat` or `feed_only` with the reason (`opted_out`, `no_binding`, `safety_cap`, `send_failed`).
+   - An opted-in recipient gets it by every active kind (d4). An opted-out recipient gets the feed entry only.
+   - The notice does not wait for the originator: it is sent when the act is received, before any confirm (ADR-0037 d9).
+   - If the area supervisor or the permit authority ends as `feed_only`, the notifier raises a feed alert to the
+     project admins naming the role and the reason ("permit authority reached by feed only: opted out"), so a
+     person can call them. A notice whose every text and chat route failed is flagged the same way.
+   - The web feed entry is created in the same transaction as the safety act, whatever any route does.
+10. **Chat notices use the same fixed templates** (d1). A chat message carries the template text, the key and the
+    link; buttons, where the adapter has them, are limited to "Open" (the link) and "Stop notices" (ADR-0036 d14).
+    No embed, no preview text, no mention of a person and no record content beyond d1. Channel kinds: `sms`,
+    `chat_direct` (a direct message to a bound user id) and `chat_room` (a room explicitly bound for notices,
+    ADR-0036 d12). A `chat_room` post may carry `blocking` and `safety` notices of that project only, in the same
+    template, because every reader of the room is already a reader of the project; `fyi` never goes to a room.
+    A send refused because the person blocked the bot is an opt-out (ADR-0036 d14), not a failure to retry.
 
 ## Options considered
 | Option | For | Against |
@@ -43,12 +68,12 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
 | **Classes, per-person caps, quiet hours with safety override, STOP; digests later (recommended)** | Smallest set that is safe for F1 | Some `fyi` value waits for F4 |
 
 ## Consequences
-- Contracts changed: template set in core; settings `channel.notices.*`, `channel.quiet_hours`; `Channel.MessageSent`
-  carries the template id and class.
+- Contracts changed: template set in core (including the opt-out line of d6); settings `channel.notices.*`, `channel.quiet_hours` (per channel kind); `Channel.MessageSent`
+  carries the template id, class and channel kind; a safety notice also records its recipient routes (d9).
 - Gates affected: schema merge (settings); review of the template set against the content rule (d1).
 
 ## Size and dependencies
-- Size: about 3 points (templates and classes 1, caps and quiet hours 1, feed fallback 1).
+- Size: about 4 points (templates and classes 1, caps and quiet hours per kind 1, feed fallback 1, safety fan-out and admin alert 1). Up 1 from the draft of 2026-12-11.
 - Depends on: ADR-0035, ADR-0036; rules of ADR-0017 (built). Digests depend on this.
 
 ## Sec rows
@@ -57,9 +82,27 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
 | Record content leaks through an insecure channel | Key, kind and link only; `internal` cap (d1) |
 | Injection into outbound text | Fixed templates; no agent path (d1, d2) |
 | Overload and cost | Per-person caps, record window, quiet hours (d4, d5); spend stop (ADR-0037 d13) |
-| Messages after opt-out | Core STOP before routing (d6) |
+| Messages after opt-out, safety class included | Core STOP before routing; no override (d6) |
+| A stop-work nobody hears because the worker opted out | Other recipients by their own routes; admin alert when the supervisor or permit authority is feed-only (d9) |
+| Chat room leaks content to people outside the record's audience | Same fixed templates, project-bound room only, `fyi` never to a room (d10) |
 
 ## Not decided here
 - Digests, coalescing beyond the record window, the escalation ladder (slice F4).
 - Cap values (set at the increment plan; the quiet-hours default is the owner's FQ5).
 - Notices to second parties without accounts (Phase 3).
+
+## Consequences of "stop wins", in plain words
+1. A worker who sent `STOP` gets no stop-work text and no other text, chat or safety notice, until `START`. The web feed
+   shows it, and the opt-out line told them so. This is the owner's decision; it is a safety trade, not an oversight.
+2. The area supervisor, the permit authority and other opted-in recipients still get the stop-work by their own routes
+   (d9). A stop-work does not depend on the worker who opted out.
+3. When the supervisor or the permit authority are themselves opted out or unbound, nothing is silent: the admin
+   alert of d9 says so and a person can phone.
+4. A chat block or leave has the same effect as `STOP` (ADR-0036 d14), so a person who blocks the bot also stops
+   safety notices by chat. The fixed notice at welcome says this.
+5. Crews are told at binding time that opting out of texts or chat is opting out of the stop-work message too.
+
+## Owner decisions 2026-12-19
+- **Stop wins** over the safety class: d3, d6, d9 and every example here now agree. No safety override of an opt-out.
+- **Chat is first class:** chat notices use the same fixed templates, and caps and quiet hours apply per channel kind
+  (d4, d5, d10). Status stays `proposed`; the owner has not yet formally accepted this ADR.

@@ -2,6 +2,7 @@
 
 Status: proposed
 Date: 2026-12-11
+Amended 2026-12-19 (owner decisions 1 and 2: stop wins; confirm, media and cost over chat)
 Deciders: owner (decides; approver of every gate); orchestrator (draft). Security-sensitive code (confirm code,
 act as a person), a new agent identity and its grants, and spend: a human gate (§25.5), plus a schema merge.
 Brief sections: §1, §16, §18.12 (agents propose), §20 (file slots), §22, §25.5, §30 (settings). Builds on ADR-0018
@@ -27,7 +28,10 @@ it (plan check F5). A code derived from the plan token alone is computable by an
 1. **Session row.** `ch_session` (operational, not ledgered): binding, record in focus, the pending plan or proposal
    id, nonce, attempts, expiry 10 minutes. A text posts into `thread:<record id>` with `via: sms|chat` and the binding.
 2. **Deterministic grammar first** (no agent): record keys, `YES <code>`, `NO`, `EDIT`, `STOP <key or area>`,
-   `CLEAR <key>`, `HELP`, `START`. Free text goes to the interpreter.
+   `CLEAR <key>`, `HELP`, `START`. Free text goes to the interpreter. A message that is only `STOP` (or `LEAVE`) is
+   the opt-out of ADR-0036 d4 and d14, handled in core before this grammar; `STOP` followed by a key or an area is
+   the stop-work act of d9. Carriers may read the first word only (unverified, ADR-0039); if the chosen SMS
+   provider does, the stop-work verb is renamed at the increment plan, an owner question (ADR-0039).
 3. **The interpreter is `agent:field-interpreter`.** It reads under the bound person's viewer capped at `internal`,
    picks only from the binding's closed command list, and files a proposal, never a write: a record-hosted act by
    `propose_dispatch` (ADR-0018 d9); a raise through a `propose_command` row (ADR-0027 d4). Intent `why` is the
@@ -50,8 +54,11 @@ it (plan check F5). A code derived from the plan token alone is computable by an
    hash stored) to a signed-in confirm page (FQ3); no PIN in the pilot. **C**, never over text: money, access,
    schema, settings, workflow definitions, confidentiality class, outgoing correspondence, delegation policies.
 9. **Stop-work `Y` is allowed explicitly as a tightening act** (FQ8, plan check F15). `STOP` plans `SuspendPermit`
-   for the named permits as the person; the echo lists the keys; a bare `Y` confirms with no code. The area supervisor
-   and permit authority are told on receipt, before the `Y`. Only acts that suspend or stop qualify; resume never does.
+   for the named permits as the person; the echo lists the keys; a bare `Y` (or one press of the "Suspend" button
+   in chat, d14) confirms with no code. The area supervisor and permit authority are told on receipt, before the
+   `Y`, by their own routes (ADR-0038 d9). Only acts that suspend or stop qualify; resume never does. A person who
+   has opted out cannot start this act by text or chat (their inbound runs nothing but `START`, ADR-0036 d4); the
+   web does the same act, and the answer to their message is the single fixed opt-out line at most.
 10. **Late and out-of-order replies.** A fact is accepted late with its receipt time; an act on a target that moved is
     refused and re-asked (ADR-0031 d10); past `channel.reply_max_hours` a reply gets one refusal line.
 11. **Media quarantine.** Photos land in a quarantine table (the `PendingUploads` pattern), size and type capped,
@@ -67,7 +74,46 @@ it (plan check F5). A code derived from the plan token alone is computable by an
     stop, still counted, still under the per-person daily cap. Both directions count. Metering: a segment is 160
     characters, or 70 when the text holds any character outside the basic SMS alphabet (emoji, curly quotes); a photo
     message counts as `channel.spend.media_weight` text segments; cost is segments times the per-segment price
-    setting of the chosen provider (ADR-0039), reconciled monthly against provider receipts.
+    setting of the chosen provider (ADR-0039), reconciled monthly against provider receipts. A zero-cost adapter
+    (chat) follows d16.
+14. **Confirm by press over chat** (amended 2026-12-19). Where `capabilities.actions` allows, the echo carries
+    buttons ("Yes", "Edit", "No"; stop-work: "Suspend") instead of a typed code.
+    - **Buttons.** The button's opaque id is the keyed code of d5 at full length (not typed by a human, so 64 bits
+      from the same HMAC input, new nonce per echo, single use). A press arrives as an `InboundInteraction` (ADR-0035
+      d12) whose sender is the user id of a verified event; it counts only from the bound person's user id, on
+      the echo message the session recorded. It then follows d4: re-plan as the person, compare the token, run. A press on a
+      used, expired or stale echo answers "that changed" with a new echo; the old echo is edited to remove its
+      buttons (`capabilities.edit`) so a stale press cannot happen twice. Wrong-sender presses count as wrong
+      attempts, with the caps of d5.
+    - **Reactions** are weaker (any reader may react; no nonce rides on an emoji). A reaction confirms only in a
+      direct message, from the bound user id, on the recorded echo message, once, and never for tier B or a
+      stop-work act. Where the adapter has neither buttons nor reactions, the typed `YES <code>` of d4 and d5 is the
+      fallback, as for SMS.
+    - **Tiers unchanged.** Tier A may be confirmed by a press. Tier B still needs the signed-in link (d8); a button
+      may carry the link but never confirms the sign-off itself. Tier C never crosses the channel. The attempt caps
+      and the 10-per-binding-per-day lock of d5 apply to presses as to typed codes.
+    - **Rooms.** In a room, only an explicitly bound room (ADR-0036 d12) may show a tier A confirm, with an echo held
+      to the notice form; every other confirm happens in a direct message.
+15. **Chat attachments** go through the quarantine of d11 and then some. An attachment on a chat platform is a
+    URL to the platform's file host, not bytes in the message. The adapter declares the hosts it may fetch from;
+    the fetch runs under the egress check of ADR-0017, only for the bound person's message inside a live session,
+    never from a room message of someone else. Size is read from the metadata and enforced again while streaming; the
+    type is sniffed, not trusted from the name; only image types on the pilot list are kept; links, link previews,
+    embeds, stickers and custom emoji are ignored. The bytes are re-encoded with metadata stripped, then follow d11 and d12 exactly
+    (attached on confirm, purged at session expiry, 30 days).
+16. **A zero-cost adapter and the spend setting** (amended 2026-12-19). Chat costs nothing per message
+    (`channel.spend.price_per_unit` is 0 for a chat adapter; a self-hosted platform's hosting is outside Throughline's
+    meter). The rules:
+    - Chat sends are **still metered**, as units (one per message, `media_weight` for a file), so reports show
+      volume per project and person; cost is 0.
+    - The monthly dollar cap of d13 therefore **never trips on chat alone**, and the 80 percent alert never fires
+      from chat spend. A dollar cap is no brake on chat.
+    - The brakes for chat are the per-person caps, the record window and quiet hours of ADR-0038, the platform's own
+      rate limits (ADR-0035 d14), the kill switch (ADR-0035 d10), and a **volume cap**,
+      `channel.volume.monthly_cap_units` (platform, company, project; ledgered like d13; value set at the increment
+      plan), which applies to every adapter, zero-cost or not, with the same 80 percent alert and the same hard stop:
+      non-safety sends cease and fall back to the web feed. Safety-class notices are exempt, still counted.
+    - A mixed project (SMS and chat) is capped by dollars on the SMS side and by units on both.
 
 ## Options considered
 | Option | For | Against |
@@ -79,11 +125,11 @@ it (plan check F5). A code derived from the plan token alone is computable by an
 
 ## Consequences
 - Contracts changed: `ch_session` and quarantine tables; agent account and grants; settings `channel.retention_days`,
-  `channel.reply_max_hours`, `channel.spend.*`; `propose_command` must be built (ADR-0027) before raises.
+  `channel.reply_max_hours`, `channel.spend.*`, `channel.volume.monthly_cap_units`; `propose_command` must be built (ADR-0027) before raises.
 - Gates affected: security review (d5, d8, d9), schema merge, spend (d13).
 
 ## Size and dependencies
-- Size: about 6 points (grammar 1, interpreter and proposals 2, confirm code and tiers 1, media 1, retention and spend 1).
+- Size: about 7 points (grammar 1, interpreter and proposals 2, confirm code, presses and tiers 2, media 1, retention and spend 1). Up 1 from the draft of 2026-12-11.
 - Depends on: ADR-0035, ADR-0036; ADR-0018, ADR-0029 (built); ADR-0027 d4 (designed). Needed by ADR-0038.
 
 ## Sec rows
@@ -93,7 +139,20 @@ it (plan check F5). A code derived from the plan token alone is computable by an
 | Prompt injection | Closed command list, proposal only, re-plan as the person, exclusions grammar-only (d3, d4) |
 | Hostile media | Quarantine, re-encode, strip, attach on confirm only (d11) |
 | Cost runaway or fraud | Hard stop at the cap with safety exempt, per-person caps, kill switch (d13; ADR-0035 d10) |
+| Chat flood with a dollar cap that never trips | Volume cap in units for every adapter, per-person caps, platform rate limits (d16) |
+| Reaction or button from a bystander confirms | Press counts only from the bound user id on the recorded echo; reactions DM-only, tier A only; used echoes edited (d14) |
+| Hostile or tracking attachment URL | Declared fetch hosts, egress check, no room fetches, size and type enforced, re-encode (d15) |
 
 ## Not decided here
-- `channel.spend.media_weight` and the per-segment price: set from the chosen provider's price list (ADR-0039).
+- `channel.spend.media_weight` and the per-segment price: set from the chosen provider's price list (ADR-0039). The value of `channel.volume.monthly_cap_units` (increment plan).
 - The pilot's closed command list per binding (increment plan). Auto-accept of text plans (ADR-0029, row 9).
+
+## Owner decisions 2026-12-19
+- **Stop wins.** A person who opted out cannot start a stop-work by text or chat and gets no confirm echo (d9); the
+  web does the same act. The notice of the stop-work reaches the area supervisor and permit authority by their own
+  routes (ADR-0038 d9).
+- **Chat is first class.** Confirm by button, with reactions as a weaker direct-message fallback and the typed code
+  as the last fallback (d14); chat attachments through the same quarantine, fetched only from declared hosts (d15);
+  a zero-cost adapter is metered in units and capped by volume, since a dollar cap cannot trip on it (d16). Tests
+  and demos of all three run on the fake chat adapter (ADR-0035 d13). Status stays `proposed`; the owner has not yet
+  formally accepted this ADR.
