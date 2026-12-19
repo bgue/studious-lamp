@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Fix: private properties of an imported list stayed off command-line pages only in the viewer.** Since v55, pages made on the command line from a JSON or CSV list (`xray run issues.overhead`, `xray batch`) showed properties the list marked `private` (and person-typed ones). They are now left out as in the viewer. Pages made with v55 to v57 from such lists may hold them; make them again before sending them on. The changed-issue mark may fire once for those issues.
+- **Issue pages carry their data for other apps.** Every issue page and SVG has a public block `xray-issues` (format `xray-issues-page/1`, schema in `public/schemas/`): each issue with its source and external id, numeric position, element GlobalIds, typed properties with units, links and its pictures; rows and pins carry `data-issue-key`. Only what the page shows is in it. `xray extract page.html --out dir/` writes `issues.json` and the pictures ([issue-pages-data.md](web/docs-features/issue-pages-data.md)).
 - **What is new since the last pack.** `xray batch` writes `issues-state.json` with the pages; the next run with `--since <last pack>` marks new issues with a solid ring and changed ones with a dashed ring (a change is anything the crew would see on that page: status, fields, place, description, due date, properties, links), adds a Since column and a "New and changed only" checkbox, lists the issues no longer listed, and counts all three on index.html. Issues are matched by source and external id, so lists re-imported every week still match. `--changed-only` makes pages of the new and changed issues alone.
 ## v57 - 2026-12-19
 
