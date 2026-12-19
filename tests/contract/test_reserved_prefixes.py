@@ -31,7 +31,7 @@ from tl_testkit.api.harness import SCOPE, Harness  # noqa: E402
 
 ULID = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PB"
 PASSWORD = "correct horse battery"
-CORRELATION = ("ready:", "rollup:", "progress:")
+CORRELATION = ("ready:", "rollup:", "progress:", "channel:")
 SOURCES = (
     "job:awp.readiness",
     "job:awp.rollup",
@@ -83,7 +83,7 @@ def test_the_refusal_names_the_new_prefixes() -> None:
     with pytest.raises(ReservedIdentifierError) as caught:
         refuse_reserved_fields(correlation_id="ready:1")
     assert "'ready:'" in str(caught.value) and "'rollup:'" in str(caught.value)
-    assert "'progress:'" in str(caught.value)
+    assert "'progress:'" in str(caught.value) and "'channel:'" in str(caught.value)
     with pytest.raises(ReservedIdentifierError) as caught:
         refuse_reserved_fields(source="job:x")
     assert "'job:'" in str(caught.value)
@@ -101,10 +101,26 @@ def test_the_refusal_names_the_new_prefixes() -> None:
         {"source": "jobs:x"},
         {"source": "x-job:y"},
         {"source": "tui"},
+        {"correlation_id": "channel"},  # no colon: not the prefix
+        {"causation_id": "xchannel:1"},
+        {"correlation_id": "Channel:1"},
     ],
 )
 def test_ordinary_and_near_miss_identifiers_pass(fields: dict[str, str]) -> None:
     refuse_reserved_fields(**fields)
+
+
+def test_a_client_command_with_a_channel_correlation_or_source_is_refused() -> None:
+    for fields in (
+        {"correlation_id": "channel:m-1"},
+        {"causation_id": "channel:m-1"},
+        {"source": f"channel:{ULID}"},
+    ):
+        base: dict[str, Any] = {"actor": "user:u", "source": "test", "scope": SCOPE, **fields}
+        with pytest.raises(ReservedIdentifierError):
+            refuse_reserved(Command(**base))
+    # the server's own run from a text (``act_as_person``) is tested in
+    # packages/tl-core/tests/test_channels_act.py: it sets both ids and is not refused
 
 
 def test_a_command_carrying_one_is_refused() -> None:
