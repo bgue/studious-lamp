@@ -28,6 +28,7 @@ ORDER = (
     "scaffold",
     "weekly",
     "progress",
+    "route",
     "forms",
     "models",
 )
