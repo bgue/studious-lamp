@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **A map of part of a level.** `issues.overhead` and batch jobs take `bbox` (`x0,y0,x1,y1` in IFC metres; in a job also four numbers) on top of the region: `--param region=level:Grade --param bbox=0,0,30,30` maps that corner of that level, and with `splitBy=level` each level page is cut to the area. With `near` the plan is where the two overlap.
 - **One pipeline run takes lists from several systems.** `--issues` can be given once per list on `xray batch` and `xray run` (`--issues rfi.json --issues punch.json --issues workorders.csv`); each list keeps the source of its own file, so one run makes crew maps across RFI, punch and work-order exports. Only CSV and JSON lists combine. With `--json` the import report no longer goes to standard output, so the output parses as JSON.
 
 ## v55 - 2026-12-19

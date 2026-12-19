@@ -78,6 +78,8 @@ export interface OverheadOptions {
   region: RegionSpec;
   /** A rectangle dragged in the view, plan frame, on top of the region. */
   rect?: Rect | null;
+  /** How the label names `rect` (default "selected area"; the `bbox` parameter gives "area x0, y0 to x1, y1 m"). */
+  rectLabel?: string;
   filter: boolean;
   grid?: boolean;
   units?: boolean;
@@ -247,7 +249,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   const shift = src.scene.originShift ?? [0, 0, 0];
   const prep = plan ?? prepareFootprints(src.scene.elements, shift);
   let region: Region = resolveRegion(o.region, { scene: src.scene, partition: src.partition, box: src.box }, prep);
-  if (o.rect) region = withRect(region, o.rect, prep);
+  if (o.rect) region = withRect(region, o.rect, prep, o.rectLabel);
   const set = src.issues(o.filter);
 
   // the issues of the region that have a pin and show

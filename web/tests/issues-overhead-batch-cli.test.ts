@@ -82,6 +82,44 @@ describe('field packs from the command line (Process-Plant, sample punch list)',
     expect(rows(html)).toBe(r.json.value.issues);
   });
 
+  it('bbox on top of a level: part of one level; on split pages; with near; refusals', async () => {
+    const lvl = await cli(['run', 'issues.overhead', '--param', 'region=level:Grade', '--param', 'format=html', '--issues', list, '--json', '--out', join(dir, 'grade.html'), model]);
+    const area = await cli(['run', 'issues.overhead', '--param', 'region=bbox:0,0,30,30', '--param', 'format=html', '--issues', list, '--json', '--out', join(dir, 'area.html'), model]);
+    const both = await cli(['run', 'issues.overhead', '--param', 'region=level:Grade', '--param', 'bbox=0,0,30,30', '--param', 'format=html', '--issues', list, '--json', '--out', join(dir, 'grade-area.html'), model]);
+    expect([lvl.code, area.code, both.code]).toEqual([0, 0, 0]);
+    expect(both.json.value.region).toBe('level:Grade+area');
+    expect(both.json.value.file).toMatch(/-level-Grade.*-area\.html$/);
+    expect(both.json.summary).toContain('area 0, 0 to 30, 30 m');
+    expect(both.json.value.issues).toBeGreaterThan(0);
+    expect(both.json.value.issues).toBeLessThan(Math.min(lvl.json.value.issues, area.json.value.issues));
+    expect(both.json.value.shapes).toBeLessThan(lvl.json.value.shapes);
+    expect(rows(readFileSync(join(dir, 'grade-area.html'), 'utf8'))).toBe(both.json.value.issues);
+    // a job: the area as four numbers, one page per level cut to it
+    const jobs = join(dir, 'area-jobs.json');
+    writeFileSync(jobs, JSON.stringify([{ name: 'sw', bbox: [0, 0, 30, 30], splitBy: 'level', format: 'svg' }]));
+    const split = await cli(['batch', jobs, '--issues', list, '--out', join(dir, 'area-split/'), model]);
+    expect(split.code).toBe(0);
+    const pages = (split.json.value.files as Array<{ file: string; issues: number }>);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.reduce((n, f) => n + f.issues, 0)).toBeLessThanOrEqual(area.json.value.issues);
+    // near inside the area: the plan is where both overlap
+    const near = await cli(['run', 'issues.overhead', '--param', 'bbox=0,0,30,30', '--param', 'near=15,15', '--param', 'radius=5', '--issues', list, '--json', '--out', join(dir, 'near-area.svg'), model]);
+    expect(near.code).toBe(0);
+    expect(near.json.summary).toContain('near 15,15');
+    const outside = await cli(['run', 'issues.overhead', '--param', 'bbox=0,0,30,30', '--param', 'near=100,100', '--param', 'radius=5', '--issues', list, '--json', model]);
+    expect(outside.code).toBe(1);
+    expect(outside.out).toMatch(/outside the area/);
+    const twice = await cli(['run', 'issues.overhead', '--param', 'region=bbox:0,0,5,5', '--param', 'bbox=0,0,1,1', '--issues', list, '--json', model]);
+    expect(twice.code).toBe(1);
+    expect(twice.out).toMatch(/already a bbox/);
+    const three = await cli(['run', 'issues.overhead', '--param', 'bbox=0,0,1', '--issues', list, '--json', model]);
+    expect(three.code).toBe(1);
+    expect(three.out).toMatch(/four numbers.*such as 0,0,40,25/);
+    writeFileSync(jobs, JSON.stringify([{ bbox: [0, 0] }]));
+    const badJob = await cli(['batch', jobs, '--issues', list, '--out', join(dir, 'x/'), model]);
+    expect(badJob.code).toBe(1);
+  });
+
   it('xray batch jobs.json: one load, many files, an index, each job named and checked', async () => {
     const jobs = join(dir, 'jobs.json');
     writeFileSync(jobs, JSON.stringify({ defaults: { format: 'html', look: 'ghost' }, jobs: [

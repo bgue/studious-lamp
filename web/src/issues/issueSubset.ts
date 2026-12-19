@@ -203,6 +203,8 @@ export interface Job {
   ids?: string[];
   where?: string;
   region?: string;
+  /** A plan rectangle on top of the region, IFC metres: "x0,y0,x1,y1" or four numbers. */
+  bbox?: string | number[];
   near?: string;
   radius?: number;
   sameLevel?: boolean;
@@ -236,8 +238,8 @@ export interface Job {
   nearPin?: number;
 }
 
-const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings'> = {
-  name: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
+const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings' | 'bbox'> = {
+  name: 'string', bbox: 'bbox', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', area: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
   panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number', model3d: 'string', model3dRadius: 'number',
@@ -275,8 +277,8 @@ export function parseJobs(text: string | unknown): Job[] {
     for (const [k, v] of Object.entries(merged)) {
       const kind = JOB_KEYS[k];
       if (!kind) throw new SubsetError(`jobs[${i}].${k}: unknown job field; the fields are ${Object.keys(JOB_KEYS).join(', ')}`);
-      const ok = kind === 'strings' ? Array.isArray(v) && v.every((x) => typeof x === 'string') : typeof v === kind && (kind !== 'number' || Number.isFinite(v));
-      if (!ok) throw new SubsetError(`jobs[${i}].${k}: expected ${kind === 'strings' ? 'a list of texts' : kind}`);
+      const ok = kind === 'bbox' ? typeof v === 'string' || (Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === 'number')) : kind === 'strings' ? Array.isArray(v) && v.every((x) => typeof x === 'string') : typeof v === kind && (kind !== 'number' || Number.isFinite(v));
+      if (!ok) throw new SubsetError(`jobs[${i}].${k}: expected ${kind === 'strings' ? 'a list of texts' : kind === 'bbox' ? '"x0,y0,x1,y1" or four numbers' : kind}`);
       job[k] = v;
     }
     if (job['format'] !== undefined && job['format'] !== 'svg' && job['format'] !== 'html') throw new SubsetError(`jobs[${i}].format: svg or html`);

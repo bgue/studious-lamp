@@ -266,10 +266,11 @@ dates of the plan, and no more of the schedule. `xray-4d plan --progress file` r
 | `near`, `radius` | the issues within `radius` metres, in plan, of an issue (`#12`, `ABC-123`), an element (tag, name, GlobalId) or a point `x,y,z` | `near=P-101A radius=15` |
 | `sameLevel` | with `near`: only the level of the reference | `near=#12 radius=20 sameLevel=true` |
 | `region` | the part of the plan: `model`, `level:<storey>`, `cell:<scheme>/<key>`, `bbox:x0,y0,x1,y1` (IFC metres) | `region=bbox:0,0,40,25` |
+| `bbox` | a rectangle on top of the region, `x0,y0,x1,y1` (IFC metres): part of one level, or each level page of `splitBy=level` cut to it. In a job also `[x0, y0, x1, y1]` | `region=level:Grade bbox=0,0,30,30` |
 | `splitBy` | one file per value of `level`, `unit`, `part`, `type`, `priority`, `status` or a property such as `Field.Area` | `splitBy=priority` |
 | `title`, `fileName` | the title of the page; a name template `{model} {region} {group} {look} {job} {n}` | `fileName="{model}-{group}-open"` |
 
-`where` and `near` combine (both must hold), on top of the region. With `near` the plan shows the square around the point. A property that a
+`where` and `near` combine (both must hold), on top of the region. With `near` the plan shows the square around the point; with `bbox` too, where the square and the area overlap. A property that a
 template marks private (a person) is refused as a `splitBy` and its name is left out of the title block. The files hold no person names and no keys.
 
 More recipes:
@@ -281,6 +282,9 @@ node tools/xray.mjs run issues.overhead --param format=html --param near=P-101A 
 
 # an area cut from the plan (x0,y0,x1,y1), as SVG, with a title
 node tools/xray.mjs run issues.overhead --param region=bbox:0,0,40,25 --param title="Pump bay" --issues punch.bcfzip --out bay.svg models/Process-Plant.ifc
+
+# part of one level: the Grade level, cut to an area
+node tools/xray.mjs run issues.overhead --param region=level:Grade --param bbox=0,0,30,30 --param format=html --issues punch.json --out grade-sw.html models/Process-Plant.ifc
 
 # one HTML per contractor-area value
 node tools/xray.mjs run issues.overhead --param format=html --param splitBy=Field.Area --issues punch.json --out areas/ models/Process-Plant.ifc

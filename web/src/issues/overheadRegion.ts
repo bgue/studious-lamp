@@ -27,19 +27,31 @@ export function regionText(r: RegionSpec): string {
   return r.kind === 'level' ? `level:${r.name}` : r.kind === 'cell' ? `cell:${r.scheme}/${r.key}` : r.kind === 'bbox' ? `bbox:${r.rect.map((n) => Math.round(n * 100) / 100).join(',')}` : r.kind;
 }
 
+/**
+ * A plan rectangle from `x0,y0,x1,y1` (or four numbers), IFC metres, any corner order. Throws an Error with the sentence to show;
+ * `what` starts it (`region: a bbox is bbox:x0,y0,x1,y1`, `bbox: an area is x0,y0,x1,y1`).
+ */
+export function parseBbox(v: string | readonly unknown[], what = 'bbox: an area is x0,y0,x1,y1', name = 'bbox'): Rect {
+  const n = (typeof v === 'string' ? v.split(/[,\s]+/).filter(Boolean) : [...v]).map((x) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() ? Number(x) : NaN));
+  if (n.length !== 4 || n.some((x) => !Number.isFinite(x))) throw new Error(`${what}, four numbers in metres (IFC x and y), such as ${name === 'region' ? 'bbox:' : ''}0,0,40,25`);
+  const r: Rect = [Math.min(n[0]!, n[2]!), Math.min(n[1]!, n[3]!), Math.max(n[0]!, n[2]!), Math.max(n[1]!, n[3]!)];
+  if (!(r[2] > r[0] && r[3] > r[1])) throw new Error(`${name === 'region' ? 'region: the bbox' : 'bbox: the area'} has no size (x0 = x1 or y0 = y1)`);
+  return r;
+}
+
+/** The text of a plan rectangle for a label: `area 0, 0 to 40, 25 m`. */
+export function rectText(r: Rect): string {
+  const f = (n: number): number => Math.round(n * 10) / 10;
+  return `area ${f(r[0])}, ${f(r[1])} to ${f(r[2])}, ${f(r[3])} m`;
+}
+
 /** Parse `model`, `level:<name>`, `cell:<scheme>/<key>`, `bbox:x0,y0,x1,y1` or `box`. Throws an Error with the sentence to show. */
 export function parseRegion(text: string): RegionSpec {
   const s = (text ?? '').trim();
   if (!s || s.toLowerCase() === 'model') return { kind: 'model' };
   if (s.toLowerCase() === 'box') return { kind: 'box' };
   const bb = /^bbox:(.*)$/i.exec(s);
-  if (bb) {
-    const n = bb[1]!.split(/[,\s]+/).filter(Boolean).map(Number);
-    if (n.length !== 4 || n.some((x) => !Number.isFinite(x))) throw new Error('region: a bbox is bbox:x0,y0,x1,y1, four numbers in metres (IFC x and y), such as bbox:0,0,40,25');
-    const r: Rect = [Math.min(n[0]!, n[2]!), Math.min(n[1]!, n[3]!), Math.max(n[0]!, n[2]!), Math.max(n[1]!, n[3]!)];
-    if (!(r[2] > r[0] && r[3] > r[1])) throw new Error('region: the bbox has no area (x0 = x1 or y0 = y1)');
-    return { kind: 'bbox', rect: r };
-  }
+  if (bb) return { kind: 'bbox', rect: parseBbox(bb[1]!, 'region: a bbox is bbox:x0,y0,x1,y1', 'region') };
   const m = /^(level|cell):(.*)$/i.exec(s);
   if (m) {
     const rest = m[2]!.trim();
@@ -224,11 +236,11 @@ export function resolveRegion(spec: RegionSpec, cx: RegionContext, plan?: Prepar
 }
 
 /** Apply a dragged rectangle on top of a region: elements and issues must also be inside it. */
-export function withRect(base: Region, rect: Rect, plan: PreparedPlan): Region {
+export function withRect(base: Region, rect: Rect, plan: PreparedPlan, label = 'selected area'): Region {
   const norm: Rect = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
   return {
     ...base,
-    label: `${base.label}, selected area`,
+    label: `${base.label}, ${label}`,
     slug: `${base.slug}-area`,
     footprint: norm,
     element: (i) => base.element(i) && plan.rect[i * 4 + 2]! >= norm[0] && plan.rect[i * 4]! <= norm[2] && plan.rect[i * 4 + 3]! >= norm[1] && plan.rect[i * 4 + 1]! <= norm[3],

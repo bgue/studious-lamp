@@ -383,7 +383,7 @@ cutaway, seethrough; `radiograph` is x-ray) and, for the cutaway, `--param cut=4
 
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF (or of a CSV or JSON list given as `--issues list.json`, imported on
-the fly), coloured by type. For a **subset** add `--param where="Priority = 'High'"`, `--param near=#12 --param radius=15`, `--param region=bbox:0,0,40,25`, and
+the fly), coloured by type. For a **subset** add `--param where="Priority = 'High'"`, `--param near=#12 --param radius=15`, `--param region=bbox:0,0,40,25` (or part of one level: `--param region=level:Grade --param bbox=0,0,40,25`), and
 `--param splitBy=level` for one file per level with an `index.html`; `xray batch jobs.json` makes many such files from one load. Lists from separate systems go in one run by giving `--issues` once per
 list (`--issues rfi.json --issues punch.json --issues workorders.csv`, CSV or JSON only); each keeps the source of its own file. The recipes are in
 chapter 32.4a. In a script, `export issues.overhead(...)` downloads the same files (23A.3).
