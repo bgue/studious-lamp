@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from typing import Any
 from unittest import mock
 
@@ -42,6 +43,8 @@ ABSENT = frozenset(
         "get_materials_lot",
         "get_materials_receipt",
         "get_materials_mto_line",
+        "get_traveler",
+        "get_assignment",
     }
 )
 
@@ -76,7 +79,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 63, (
+    assert len(MIRRORS) == 68, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -214,6 +217,11 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "list_models": ((P,), {}, {"project": P}),
         "get_model": ((P, "MOD-NOT-A-MODEL"), {}, {"project": P, "model_id": "MOD-NOT-A-MODEL"}),
         "locations": ((w.ids["open"],), {}, {"record_id": w.ids["open"]}),
+        "list_travelers": ((P,), {}, {"project": P}),
+        "get_traveler": ((P, "P123-TRV-9999"), {}, {"project": P, "key": "P123-TRV-9999"}),
+        "list_assignments": ((P,), {}, {"project": P}),
+        "get_assignment": ((P, "P123-ASG-9999"), {}, {"project": P, "key": "P123-ASG-9999"}),
+        "my_work_today": ((P,), {}, {"project": P}),
     }
 
 
@@ -373,6 +381,13 @@ def test_the_renderers_run_over_the_seeded_records_with_no_unsupported_read(worl
             assert len(rows) > 0, key
             assert not any(r.label == details.NOTE_LABEL for r in rows), f"{key}: renderer failed"
     assert not raised, f"UnsupportedRead raised for {raised}"
+
+
+def test_my_work_today_with_a_day_equals_the_json_route_for_boss(world: Any) -> None:
+    sent = world.api("boss").get(f"/projects/{P}/my-work", params={"today": "2026-12-02"})
+    assert sent.status_code == 200, sent.text[:200]
+    got = world.reads("boss").my_work_today(P, today=date(2026, 12, 2))
+    assert as_json(got) == dropping_none(sent.json())
 
 
 # --- the requisition and work order reads (P2-VP1-S1), over a world that holds some ---------------

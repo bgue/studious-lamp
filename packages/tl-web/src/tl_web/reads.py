@@ -36,6 +36,7 @@ from tl_api.context import ApiContext
 from tl_api.errors import body_for
 from tl_api.routes import actions as actions_routes
 from tl_api.routes import admin as admin_routes
+from tl_api.routes import assign as assign_routes
 from tl_api.routes import auth as auth_routes
 from tl_api.routes import awp as awp_routes
 from tl_api.routes import constraints as constraint_routes
@@ -49,6 +50,7 @@ from tl_api.routes import materials as materials_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
 from tl_api.routes import requisitions as requisitions_routes
+from tl_api.routes import route as route_routes
 from tl_api.routes import settings as settings_routes
 from tl_api.routes import threads as threads_routes
 from tl_core.auth.types import Principal
@@ -57,6 +59,7 @@ from tl_mod_models import routes as models_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
+    from tl_api.routes.assign import AssignmentDetail, AssignmentPage
     from tl_api.routes.locations import LocationsBody, ReferrersBody
     from tl_api.routes.requisitions import (
         RequisitionDetailBody,
@@ -64,6 +67,7 @@ if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as
         WorkOrderDetailBody,
         WorkOrderList,
     )
+    from tl_api.routes.route import TravelerDetail, TravelerPage
     from tl_core.services.link_trace import TraceNode
     from tl_mod_correspondence import reports_technical
     from tl_mod_correspondence import views as correspondence_views
@@ -139,6 +143,11 @@ MIRRORS: dict[str, str] = {
     "get_model": "models_get",
     "locations": "get_record_locations",
     "referrers": "get_referrers",
+    "list_travelers": "list_travelers",
+    "get_traveler": "get_traveler",
+    "list_assignments": "list_assignments",
+    "get_assignment": "get_assignment",
+    "my_work_today": "my_work_today",
 }
 
 
@@ -705,6 +714,100 @@ class WebReadClient:
         """One work order with the key of its requisition."""
         found: WorkOrderDetailBody = self._call_requisitions(
             requisitions_routes.get_work_order, project=project, key=key
+        )
+        return found
+
+    # --- the route and assign modules (P2-RT1): travelers, assignments and my work today -------
+
+    def _call_view(
+        self, route: Callable[..., Any], reader: Callable[..., str], word: str, **params: Any
+    ) -> Any:
+        """A route read of a module (``route.view``, ``assign.view``): its ``guard(VIEW_WORD)``
+        runs first, in the request's context. The route's ``Reader`` nests that guard, so
+        ``guard_action`` cannot see it: this runs the same authorizer checks and then the route
+        module's own access-word check (its public ``view_reader``)."""
+        principal = self._principal
+
+        def run() -> Any:
+            self._ctx.authorizer.authorize(principal, word, self._path)
+            self._ctx.authorize(principal.actor, word, self._path)
+            actor = reader(params["project"], self._ctx, principal.actor, principal)
+            return route(ctx=self._ctx, actor=actor, **params)
+
+        return self._request_context.copy().run(run)
+
+    def list_travelers(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        subject_key: str | None = None,
+        limit: int = 200,
+    ) -> TravelerPage:
+        """The travelers a viewer may read, by key; hidden ones are left out."""
+        found: TravelerPage = self._call_view(
+            route_routes.list_travelers,
+            route_routes.view_reader,
+            route_routes.VIEW_WORD,
+            project=project,
+            state=state,
+            subject_key=subject_key,
+            limit=limit,
+        )
+        return found
+
+    def get_traveler(self, project: str, key: str) -> TravelerDetail:
+        """One traveler with its steps; a hidden or missing one raises the route's 404."""
+        found: TravelerDetail = self._call_view(
+            route_routes.get_traveler,
+            route_routes.view_reader,
+            route_routes.VIEW_WORD,
+            project=project,
+            key=key,
+        )
+        return found
+
+    def list_assignments(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        assignee: str | None = None,
+        on: date | None = None,
+        limit: int = 200,
+    ) -> AssignmentPage:
+        """The assignments a viewer may read, by key; hidden ones are left out."""
+        found: AssignmentPage = self._call_view(
+            assign_routes.list_assignments,
+            assign_routes.view_reader,
+            assign_routes.VIEW_WORD,
+            project=project,
+            state=state,
+            assignee=assignee,
+            on=on,
+            limit=limit,
+        )
+        return found
+
+    def get_assignment(self, project: str, key: str) -> AssignmentDetail:
+        """One assignment with its lines; a hidden or missing one raises the route's 404."""
+        found: AssignmentDetail = self._call_view(
+            assign_routes.get_assignment,
+            assign_routes.view_reader,
+            assign_routes.VIEW_WORD,
+            project=project,
+            key=key,
+        )
+        return found
+
+    def my_work_today(self, project: str, *, today: date | None = None) -> list[AssignmentDetail]:
+        """The caller's open work whose window holds ``today`` (the server date when absent)."""
+        found: list[AssignmentDetail] = self._call_view(
+            assign_routes.my_work_today,
+            assign_routes.view_reader,
+            assign_routes.VIEW_WORD,
+            project=project,
+            today=today,
         )
         return found
 
