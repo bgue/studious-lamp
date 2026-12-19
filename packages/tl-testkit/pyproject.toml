@@ -11,3 +11,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tl_testkit"]
+
+[project.entry-points."throughline.channels"]
+fake-sms = "tl_testkit.channels.fake_sms:provider"
+fake-chat = "tl_testkit.channels.fake_chat:provider"

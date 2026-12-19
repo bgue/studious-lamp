@@ -9,7 +9,8 @@ dependency group and in no package's `dependencies`, and `dev/release` does not 
 - Groups: `tui` (fake client, Textual pilot helpers), `materials` (ported acceptance scripts `acc_*`), `awp`,
   `forms`, `permits`, `qr`, `quality`, `requisitions`, `scaffold` (module worlds), `api` (HTTP harness),
   `mcp` (MCP harness), `auth`, `settings`, `webhooks`, `contract` (contract checks and scan-card harness),
-  `accept` (worlds of acceptance scripts), `ext_demo` (loader of the ext_demo fixture module).
+  `accept` (worlds of acceptance scripts), `ext_demo` (loader of the ext_demo fixture module),
+  `channels` (fake SMS and chat adapters, dev flag `TL_CHANNEL_FAKES=1`, registered under `throughline.channels`).
 - Same-directory helpers stay beside their tests (`Path(__file__).parent` on `sys.path` is fine).
 - Files that locate the repository do it from `Path(__file__).resolve().parents[5]` (group package depth).
 - Keep the gate keys in mind: `packages/tl-testkit/src` is non-test code, so it is in every gate part's key.
