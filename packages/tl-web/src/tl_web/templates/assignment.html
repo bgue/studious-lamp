@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Assignment - Throughline{% endblock %}
+{% block content %}
+<h1>Assignment {{ card.key }}</h1>
+<p id="log-status"></p>
+<section class="tl-assignment">
+<p>{{ card.window }}{% if card.shift %}, {{ card.shift }}{% endif %}{% if card.place %}, {{ card.place }}{% endif %}, {{ card.state }}</p>
+<ul>
+{% for line in card.lines %}<li>{% if line.step %}{{ line.name }}, {{ line.state }}{% if line.href %} <a href="{{ line.href }}">{{ line.traveler }}</a>{% endif %}{% else %}{{ line.text }} {{ line.qty }} {{ line.unit }}{% endif %}</li>
+{% endfor %}
+</ul>
+<dl>
+{% for label, value in history %}<dt>{{ label }}</dt><dd>{{ value }}</dd>
+{% endfor %}
+</dl>
+{% with acts = card.acts %}{% include "assignment_acts.html" %}{% endwith %}
+</section>
+{% endblock %}
