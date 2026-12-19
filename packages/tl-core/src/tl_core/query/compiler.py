@@ -74,6 +74,7 @@ from tl_core.query.temporal import (
     parse_literal,
     relative_day,
 )
+from tl_core.unlisted import UNLISTED_RECORD_TYPES
 
 MAX_NODES = 300
 MAX_DEPTH = 40
@@ -152,6 +153,8 @@ def compile_query(
         clauses.append(f"r.type = {builder.bind(spec.record_type)}")
     if not spec.include_voided:
         clauses.append(f"r.voided = {builder.bind(False)}")
+    for unlisted in sorted(UNLISTED_RECORD_TYPES):  # a channel binding is never a result (F3)
+        clauses.append(f"r.type <> {builder.bind(unlisted)}")
     if spec.where is not None:
         clauses.append(builder.expr(spec.where, "r", 0))
     if visibility != "none":  # a record the viewer may not read is not a result

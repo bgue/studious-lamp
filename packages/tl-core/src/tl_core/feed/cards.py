@@ -45,6 +45,7 @@ from typing import Literal
 from tl_core.changefeed.filters import is_shadow_proposal
 from tl_core.feed.types import CARD_WINDOW_SECONDS
 from tl_core.ledger import Event
+from tl_core.unlisted import UNLISTED_RECORD_TYPES
 
 Disposition = Literal["ignore", "close", "extend", "start"]
 FeedPolicy = Literal["full", "minimal", "none"]
@@ -172,6 +173,8 @@ def is_transparent(event_type: str) -> bool:
 def is_draft_plumbing(event: Event) -> bool:
     """True for an event of a forms submission that is a draft's life or the record plumbing
     around it: no card (a discard is the move to ``Discarded``)."""
+    if event.stream_type in UNLISTED_RECORD_TYPES and event.event_type.startswith("Record."):
+        return True  # the envelope of a channel binding is no news (F3)
     if event.stream_type != FORMS_SUBMISSION_STREAM:
         return False
     if event.event_type in _FORMS_PLUMBING or event.event_type.startswith("Submission.Draft"):
