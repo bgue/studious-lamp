@@ -164,6 +164,7 @@ class PlanRun {
   /** Format 2: properties and links are read, and an import replaces what an earlier import of the source wrote. */
   private readonly v2: boolean;
   private defAdds: Array<{ set: string; def: import('./fieldTypes').FieldPropDef; makePrivate: boolean }> = [];
+  private spaceNoGeometry = new Set<string>();
   private spaceCache = new Map<string, { position: Vec3; ambiguous: boolean } | null>();
 
   constructor(private readonly parsed: ParsedImport, private readonly o: ImportOptions, private readonly scan: TagScan | null, private readonly ctx: PlanCtx) {
@@ -442,6 +443,7 @@ class PlanRun {
         found = { position: [p[0], p[1], p[2] + ONE_METRE_ABOVE], ambiguous: hits.length > 1 };
       }
     }
+    if (!found && hits.length) this.spaceNoGeometry.add(key);
     this.spaceCache.set(key, found);
     return found;
   }
@@ -540,7 +542,7 @@ class PlanRun {
         c.byXyz++;
         return { anchor, position: sp.position, reason: sp.ambiguous ? 'room name matches several spaces: the first is used' : reason };
       }
-      reason = reason || 'room not found in the model';
+      reason = reason || (this.spaceNoGeometry.has(spaceText.trim().toLowerCase()) ? 'the room has no geometry in the model: add x, y, z or a tag' : 'room not found in the model');
     }
     // 3. x, y, z
     if (point) {

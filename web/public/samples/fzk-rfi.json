@@ -1,0 +1,166 @@
+{
+  "$schema": "urn:xray:schema:issue-import:2",
+  "format": "xray-issue-import/2",
+  "source": {
+    "name": "fzk-rfi",
+    "system": "Sample RFI log",
+    "exported": "2026-12-19T08:00:00Z",
+    "recordUrl": "https://rfi.example.com/items/{externalId}"
+  },
+  "frame": "ifc",
+  "units": "m",
+  "issues": [
+    {
+      "externalId": "RFI-001",
+      "title": "Innentuer-3 width",
+      "type": "RFI",
+      "status": "Resolved",
+      "priority": "Low",
+      "due": "2026-12-22",
+      "level": "Erdgeschoss",
+      "globalId": "2qiPPF3FrF8OIqfrKiSUqm",
+      "description": "Is 0.80 m enough for the bathroom door? Plan shows 0.875 m.",
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Architect"
+        },
+        {
+          "name": "Cost impact",
+          "value": 0,
+          "unit": "EUR"
+        },
+        {
+          "name": "Answered",
+          "value": "2026-12-15",
+          "type": "date"
+        },
+        {
+          "name": "Needs drawing change",
+          "value": false,
+          "type": "boolean"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://docs.example.com/fzk/A-201.pdf",
+          "label": "Plan A-201",
+          "kind": "document"
+        }
+      ]
+    },
+    {
+      "externalId": "RFI-002",
+      "title": "Wand-Int-ERDG-3 fire rating",
+      "type": "RFI",
+      "status": "Open",
+      "priority": "Critical",
+      "due": "2027-01-06",
+      "level": "Erdgeschoss",
+      "globalId": "3jjW3rL656ex34Gws22EfM",
+      "description": "Does the wall to the technical room need a fire rating?",
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Fire engineer"
+        },
+        {
+          "name": "Cost impact",
+          "value": 1200,
+          "unit": "EUR"
+        },
+        {
+          "name": "Asked",
+          "value": "2026-12-10",
+          "type": "date"
+        },
+        {
+          "name": "Internal note",
+          "value": "Ask the client before the answer goes out",
+          "private": true
+        },
+        {
+          "name": "Spec section",
+          "value": "09 21 16"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://docs.example.com/fzk/fire-concept.pdf",
+          "label": "Fire concept",
+          "kind": "document"
+        },
+        {
+          "issue": {
+            "source": "fzk-punch",
+            "externalId": "FZ-P-003"
+          },
+          "label": "Raised punch item"
+        }
+      ]
+    },
+    {
+      "externalId": "RFI-003",
+      "title": "Slab-033 opening",
+      "type": "RFI",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-28",
+      "level": "Dachgeschoss",
+      "globalId": "2RGlQk4xH47RHK93zcTzUL",
+      "description": "Where does the chimney pass the upper floor slab? No opening shown.",
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Architect"
+        },
+        {
+          "name": "Cost impact",
+          "value": 800,
+          "unit": "EUR"
+        },
+        {
+          "name": "Asked",
+          "value": "2026-12-12",
+          "type": "date"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://docs.example.com/fzk/S-310.pdf",
+          "label": "Slab plan S-310",
+          "kind": "document"
+        }
+      ]
+    },
+    {
+      "externalId": "RFI-004",
+      "title": "Meter cabinet position",
+      "type": "RFI",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-31",
+      "x": 1.45,
+      "y": 4.5,
+      "z": 1.0,
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Electrician"
+        },
+        {
+          "name": "Cost impact",
+          "value": 300,
+          "unit": "EUR"
+        }
+      ],
+      "links": [
+        {
+          "url": "mailto:rfi@example.com",
+          "label": "Mail the RFI desk",
+          "kind": "other"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+ID,Title,Type,Status,Priority,Due,GlobalId,Level,wo.Hours [number h],wo.Cost [number EUR],wo.Crew,wo.Internal rate [private],link.Work order [document],issue.Closes
+WO-101,Fit fire-rated lining on Wand-Int-ERDG-3,Work order,Open,High,2027-01-22,3jjW3rL656ex34Gws22EfM,Erdgeschoss,14,950,Drywall crew,68,https://docs.example.com/fzk/wo-101.pdf,fzk-punch:FZ-P-003
+WO-102,Oil the Wendeltreppe handrail,Work order,Open,Low,2027-03-06,38a9vdh9bF5Qg28GWyHhlr,Erdgeschoss,3,90,Joiner,55,https://docs.example.com/fzk/wo-102.pdf,
+WO-103,Insulate under First,Work order,In progress,Medium,2027-02-13,20bTaetQDApP5w8egFxj13,Dachgeschoss,6,240,Roofing crew,62,https://docs.example.com/fzk/wo-103.pdf,
+WO-104,Clean EG-Fenster-8,Work order,Open,Low,2027-03-02,13aSY79zb8fP4HApEJ0z_e,Erdgeschoss,1,25,Cleaning crew,40,,

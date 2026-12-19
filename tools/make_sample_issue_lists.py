@@ -276,6 +276,71 @@ def write_json_haus(path: Path, issues: list[dict]) -> None:
     print(f"{path.relative_to(ROOT)}: {len(issues)} issues")
 
 
+def v2_samples(model: dict) -> None:
+    """Three lists of three separate systems on the FZK-Haus in format 2 (typed and private properties, record and document links, links between the lists):
+    fzk-rfi.json and fzk-punch.json (JSON) and fzk-workorders.csv (CSV headers of format 2). fzk-punch.json is `complete`, and lacks FZ-P-004 on purpose."""
+    by = {e["name"]: e for e in model["elements"] if e["name"]}
+    G = lambda n: by[n]["globalId"]
+    DOCS = "https://docs.example.com/fzk/"
+    MX, MY, MZ = ifc_point(model, "Haustuer", 1.2, -0.5, 0.0)
+    rfi = [
+        {"externalId": "RFI-001", "title": "Innentuer-3 width", "type": "RFI", "status": "Resolved", "priority": "Low", "due": "2026-12-22", "level": "Erdgeschoss",
+         "globalId": G("Innentuer-3"), "description": "Is 0.80 m enough for the bathroom door? Plan shows 0.875 m.",
+         "properties": [{"name": "Question to", "value": "Architect"}, {"name": "Cost impact", "value": 0, "unit": "EUR"},
+                        {"name": "Answered", "value": "2026-12-15", "type": "date"}, {"name": "Needs drawing change", "value": False, "type": "boolean"}],
+         "links": [{"url": DOCS + "A-201.pdf", "label": "Plan A-201", "kind": "document"}]},
+        {"externalId": "RFI-002", "title": "Wand-Int-ERDG-3 fire rating", "type": "RFI", "status": "Open", "priority": "Critical", "due": "2027-01-06", "level": "Erdgeschoss",
+         "globalId": G("Wand-Int-ERDG-3"), "description": "Does the wall to the technical room need a fire rating?",
+         "properties": [{"name": "Question to", "value": "Fire engineer"}, {"name": "Cost impact", "value": 1200, "unit": "EUR"},
+                        {"name": "Asked", "value": "2026-12-10", "type": "date"}, {"name": "Internal note", "value": "Ask the client before the answer goes out", "private": True},
+                        {"name": "Spec section", "value": "09 21 16"}],
+         "links": [{"url": DOCS + "fire-concept.pdf", "label": "Fire concept", "kind": "document"},
+                   {"issue": {"source": "fzk-punch", "externalId": "FZ-P-003"}, "label": "Raised punch item"}]},
+        {"externalId": "RFI-003", "title": "Slab-033 opening", "type": "RFI", "status": "Open", "priority": "Medium", "due": "2027-01-28", "level": "Dachgeschoss",
+         "globalId": G("Slab-033"), "description": "Where does the chimney pass the upper floor slab? No opening shown.",
+         "properties": [{"name": "Question to", "value": "Architect"}, {"name": "Cost impact", "value": 800, "unit": "EUR"}, {"name": "Asked", "value": "2026-12-12", "type": "date"}],
+         "links": [{"url": DOCS + "S-310.pdf", "label": "Slab plan S-310", "kind": "document"}]},
+        {"externalId": "RFI-004", "title": "Meter cabinet position", "type": "RFI", "status": "Open", "priority": "Medium", "due": "2027-01-31", "x": MX, "y": MY, "z": MZ,
+         "properties": [{"name": "Question to", "value": "Electrician"}, {"name": "Cost impact", "value": 300, "unit": "EUR"}],
+         "links": [{"url": "mailto:rfi@example.com", "label": "Mail the RFI desk", "kind": "other"}]},
+    ]
+    punch = [
+        {"externalId": "FZ-P-001", "title": "Haustuer closer does not latch", "type": "Punch", "status": "Open", "priority": "High", "due": "2027-01-12", "level": "Erdgeschoss",
+         "globalId": G("Haustuer"), "properties": [{"name": "Trade", "value": "Joiner"}, {"name": "Cost", "value": 180, "unit": "EUR"}, {"name": "Inspected", "value": "2026-12-14", "type": "date"}]},
+        {"externalId": "FZ-P-002", "title": "EG-Fenster-1 sill sealant", "type": "Punch", "status": "Open", "priority": "Medium", "due": "2027-01-30", "level": "Erdgeschoss",
+         "globalId": G("EG-Fenster-1"), "properties": [{"name": "Trade", "value": "Glazier"}, {"name": "Cost", "value": 60, "unit": "EUR"}, {"name": "Warranty claim", "value": True, "type": "boolean"}]},
+        {"externalId": "FZ-P-003", "title": "Fire rating missing on Wand-Int-ERDG-3", "type": "Punch", "status": "Open", "priority": "High", "due": "2027-01-20", "level": "Erdgeschoss",
+         "globalId": G("Wand-Int-ERDG-3"), "properties": [{"name": "Trade", "value": "Drywall"}, {"name": "Cost", "value": 950, "unit": "EUR"},
+                                                       {"name": "Internal note", "value": "Contractor disputes the scope", "private": True}],
+         "links": [{"issue": {"source": "fzk-rfi", "externalId": "RFI-002"}, "label": "Raised by RFI-002"},
+                   {"issue": {"source": "fzk-workorders", "externalId": "WO-101"}, "label": "Closed by work order"}]},
+        {"externalId": "FZ-P-004", "title": "Wand-Int-ERDG-5 paint", "type": "Punch", "status": "Open", "priority": "Low", "due": "2027-02-27", "level": "Erdgeschoss",
+         "globalId": G("Wand-Int-ERDG-5"), "properties": [{"name": "Trade", "value": "Painting"}, {"name": "Cost", "value": 120, "unit": "EUR"}]},
+        {"externalId": "FZ-P-005", "title": "Dach-1 tile gap", "type": "Punch", "status": "Closed", "priority": "Medium", "due": "2026-12-19", "level": "Dachgeschoss",
+         "globalId": G("Dach-1"), "properties": [{"name": "Trade", "value": "Roofing"}, {"name": "Cost", "value": 400, "unit": "EUR"}]},
+    ]
+
+    def doc(name, system, template, issues, complete=False):
+        src = {"name": name, "system": system, "exported": "2026-12-19T08:00:00Z", "recordUrl": template}
+        if complete:
+            src["complete"] = True
+        return {"$schema": "urn:xray:schema:issue-import:2", "format": "xray-issue-import/2", "source": src, "frame": "ifc", "units": "m", "issues": issues}
+
+    for fname, d in (("fzk-rfi.json", doc("fzk-rfi", "Sample RFI log", "https://rfi.example.com/items/{externalId}", rfi)),
+                     ("fzk-punch.json", doc("fzk-punch", "Sample quality system", "https://quality.example.com/punch/{externalId}", punch, True))):
+        (OUT / fname).write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"web/public/samples/{fname}: {len(d['issues'])} issues")
+    header = ["ID", "Title", "Type", "Status", "Priority", "Due", "GlobalId", "Level", "wo.Hours [number h]", "wo.Cost [number EUR]", "wo.Crew", "wo.Internal rate [private]",
+              "link.Work order [document]", "issue.Closes"]
+    rows = [
+        ["WO-101", "Fit fire-rated lining on Wand-Int-ERDG-3", "Work order", "Open", "High", "2027-01-22", G("Wand-Int-ERDG-3"), "Erdgeschoss", 14, 950, "Drywall crew", "68", DOCS + "wo-101.pdf", "fzk-punch:FZ-P-003"],
+        ["WO-102", "Oil the Wendeltreppe handrail", "Work order", "Open", "Low", "2027-03-06", G("Wendeltreppe"), "Erdgeschoss", 3, 90, "Joiner", "55", DOCS + "wo-102.pdf", ""],
+        ["WO-103", "Insulate under First", "Work order", "In progress", "Medium", "2027-02-13", G("First"), "Dachgeschoss", 6, 240, "Roofing crew", "62", DOCS + "wo-103.pdf", ""],
+        ["WO-104", "Clean EG-Fenster-8", "Work order", "Open", "Low", "2027-03-02", G("EG-Fenster-8"), "Erdgeschoss", 1, 25, "Cleaning crew", "40", "", ""],
+    ]
+    write(OUT / "fzk-workorders.csv", header, rows)
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     plant_header = ["ID", "Type", "Title", "Description", "Status", "Priority", "Due", "Discipline", "Area", "Level", "Tag", "X", "Y", "Z", "Assigned to"]
@@ -283,6 +348,7 @@ def main() -> int:
     write(OUT / "process-plant-punch.csv", plant_header, plant_rows)
     write_json_plant(OUT / "process-plant-punch.json", plant_header, plant_rows)
     write_json_haus(OUT / "fzk-haus-punch.json", haus(load("fzk-haus")))
+    v2_samples(load("fzk-haus"))
     write(OUT / "bridge-inspection.csv",
           ["ID", "Type", "Title", "Description", "Status", "Priority", "Due", "Chainage", "Part", "Element", "Discipline", "Assigned to"],
           bridge(load("linear-bridge")))

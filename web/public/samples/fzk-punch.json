@@ -1,0 +1,151 @@
+{
+  "$schema": "urn:xray:schema:issue-import:2",
+  "format": "xray-issue-import/2",
+  "source": {
+    "name": "fzk-punch",
+    "system": "Sample quality system",
+    "exported": "2026-12-19T08:00:00Z",
+    "recordUrl": "https://quality.example.com/punch/{externalId}",
+    "complete": true
+  },
+  "frame": "ifc",
+  "units": "m",
+  "issues": [
+    {
+      "externalId": "FZ-P-001",
+      "title": "Haustuer closer does not latch",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-12",
+      "level": "Erdgeschoss",
+      "globalId": "2jTRqchjf7oB0yhQ6462T0",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Joiner"
+        },
+        {
+          "name": "Cost",
+          "value": 180,
+          "unit": "EUR"
+        },
+        {
+          "name": "Inspected",
+          "value": "2026-12-14",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "externalId": "FZ-P-002",
+      "title": "EG-Fenster-1 sill sealant",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-30",
+      "level": "Erdgeschoss",
+      "globalId": "1TAI4ouKX4Xx4lBDZIu5qM",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Glazier"
+        },
+        {
+          "name": "Cost",
+          "value": 60,
+          "unit": "EUR"
+        },
+        {
+          "name": "Warranty claim",
+          "value": true,
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "externalId": "FZ-P-003",
+      "title": "Fire rating missing on Wand-Int-ERDG-3",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-20",
+      "level": "Erdgeschoss",
+      "globalId": "3jjW3rL656ex34Gws22EfM",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Drywall"
+        },
+        {
+          "name": "Cost",
+          "value": 950,
+          "unit": "EUR"
+        },
+        {
+          "name": "Internal note",
+          "value": "Contractor disputes the scope",
+          "private": true
+        }
+      ],
+      "links": [
+        {
+          "issue": {
+            "source": "fzk-rfi",
+            "externalId": "RFI-002"
+          },
+          "label": "Raised by RFI-002"
+        },
+        {
+          "issue": {
+            "source": "fzk-workorders",
+            "externalId": "WO-101"
+          },
+          "label": "Closed by work order"
+        }
+      ]
+    },
+    {
+      "externalId": "FZ-P-004",
+      "title": "Wand-Int-ERDG-5 paint",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-27",
+      "level": "Erdgeschoss",
+      "globalId": "1$wmdwWPjDYuku_ghVkynE",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Painting"
+        },
+        {
+          "name": "Cost",
+          "value": 120,
+          "unit": "EUR"
+        }
+      ]
+    },
+    {
+      "externalId": "FZ-P-005",
+      "title": "Dach-1 tile gap",
+      "type": "Punch",
+      "status": "Closed",
+      "priority": "Medium",
+      "due": "2026-12-19",
+      "level": "Dachgeschoss",
+      "globalId": "07Enbsqm9C7AQC9iyBwfSD",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Roofing"
+        },
+        {
+          "name": "Cost",
+          "value": 400,
+          "unit": "EUR"
+        }
+      ]
+    }
+  ]
+}
