@@ -18,32 +18,48 @@ Amend ADR-0040 as follows.
 1. **Subject types are a registry.** A module declares the record types a traveler may follow and a pure reader of
    the subject's `when` values (`ModuleSpec` entry, read by `route`): `awp.ScopeItem` (the RT-1 reader) and
    `quality.Issue` (its fields `issue_type`, `severity`, `category`, `area`, `system`). `CreateTraveler` refuses a
-   type no module declares. Why: route must not import quality; the reader keeps `when` evaluated once at creation.
-2. **`applies_to.subtype` is turned on** (listed in ADR-0040 d4). It matches the subject's declared subtype field
+   type no module declares, and a subject that is itself a traveler. Why: route must not import quality; the reader
+   keeps `when` evaluated once at creation. Built in piece U0 of P2-QUAL, merged first; the technical register
+   consumes it and declares its item types only (an item, never a traveler, may be the subject of a traveler or of
+   an issue: an issue on a traveler would stop the chain at a classless record).
+2. **`applies_to.subtype` is turned on** (listed in ADR-0040 d4; piece U0). It matches the subject's declared subtype field
    (`issue_type` for issues). A route names either `commodity` or `subtype`, not both.
 3. **`sign` is turned on for module words only.** A step's `sign` may name an existing word of
    `schema/settings/access-words.yaml` owned by the module of the route's subject type and of table word
    `controller`. Confirming (and refusing) that step needs `route.step.confirm` **and** the sign word. Fine
-   `route.sign.*` words stay refused until row 9. Why: the route, not code, says who may sign each issue step.
+   `route.sign.*` words stay refused until row 9, and so does any `sign` on a route whose subject is an
+   `awp.ScopeItem` (no awp word qualifies). Why: the route, not code, says who may sign each issue step.
 4. **Ready blockers.** A module may register, per subject type, a pure read that returns step keys not ready with a
    fixed reason (`ReadyBlocker`, an entry point group read by `route`). `effective_states` and `ConfirmStep` both
-   apply it. Quality registers one: an issue's `close` step is blocked while an issue linked by `addresses` or
-   `escalated_from` is open. Why: closure guards stay data-light and visible on every surface that shows readiness.
+   apply it. A list read calls it once for all travelers on the page (RT-1 D24), never per row. Quality registers
+   one: an issue's `close` step is blocked while an issue linked by `addresses` or `escalated_from` is open. Why:
+   closure guards stay data-light and visible on every surface that shows readiness.
 5. **Gate inspection subject.** The inspection a gate step plans names the traveler as subject when the traveler's
-   subject names no subject, and the traveler's subject otherwise (an issue traveler: the issue). The traveler keeps
-   the inspection in `gate_inspections`. Why: inspection, issue, root is two hops; inspection, traveler, issue, root
-   would be three.
-6. **No assignment line on a traveler whose subject names a subject.** `OfferAssignment` refuses such a line (fixed
-   text) until the confidentiality engine follows more hops (ADR-0041 option C). Why: assignment, traveler, issue,
-   root is three hops.
-7. **Evidence subject.** `RecordStep` refuses a form submission whose subject is neither the traveler nor the
-   traveler's subject.
+   subject names no subject (scope items, unchanged), and otherwise the **root** of the traveler's subject (an issue
+   traveler: the issue's root). The traveler keeps the inspection in `gate_inspections`. Why: inspection, root is
+   one hop, and a code on that inspection is two; naming the issue would make a code three.
+6. **No assignment line and no scan code on a traveler whose subject names a subject.** `OfferAssignment` refuses
+   such a line and `qr.issue` refuses such a traveler (fixed texts) until the confidentiality engine follows more hops
+   (ADR-0041 option C). Why: assignment or code, traveler, issue, root is three hops.
+7. **Evidence subject.** On a traveler whose subject names a subject, `RecordStep` refuses a form submission whose
+   subject is not the traveler's subject (the issue). Scope-item travelers keep the RT-1 rule. Why: submission,
+   traveler, issue, root would be three hops.
 8. **Commands turned on now:** `WaiveStep` (`route.step.waive`, reason; refused in Strict), `AddStep` (an extra
    attempt of an existing step or a step of the pinned route version, with a cause reference; `route.step.confirm`),
    `VoidTraveler` (new word `route.traveler.void`, controller; Void is already a traveler state). All acts, online
    only, never proposable, `delegation: excluded:reserved`.
 9. **ITP read.** `itp_of(route)` is a pure function of the route package (no ledger): one row per step with an
    `inspection` key. It is part of the route package reader, so any surface may show it without a subject.
+
+10. **Internal acts for issue travelers.** `RaiseIssue` creates its traveler and plans its gate inspections, and
+   `VoidIssue` voids its traveler, as internal parts of the quality command, checked against the quality word only
+   (not `route.traveler.create`, `quality.inspection.plan` or `route.traveler.void`). Route commands sent directly
+   cannot create or void a traveler whose subject is an issue. Only a `sign` step needs two words (d3).
+
+Additive versus changed: d1, d2, d4, d8, d9 and d10 add to the RT-1 engine and leave scope-item travelers as they
+are. d3 turns on a key RT-1 refuses, and d5 to d7 change RT-1 rules (`create.py` loads only `SCOPE_ITEM`;
+`RouteAppliesTo` has no `subtype`), but only for travelers whose subject names a subject. A pin test proves the RT-1
+route hashes, the `co.acme.routes@1.0.0` fixture and the RT-1 traveler fixtures are unchanged.
 
 ## Consequences
 - Contracts changed: route format (`subtype`, `sign` built); `ModuleSpec` or entry-point groups for traveler subjects

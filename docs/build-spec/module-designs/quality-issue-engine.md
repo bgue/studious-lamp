@@ -19,12 +19,13 @@ Traveler), ADR-0016 (hidden equals missing), ADR-0034 (no legacy before first de
    fields that apply.
 3. **The issue stores its root subject.** Whatever an issue is raised against, the handler stores the record that
    governs visibility (the root of that record's chain) as `subject_id`, and the record it was raised against as
-   `about_id`. A CAR copies its NCR's root. So every issue is one hop from its root, and its traveler, gate
-   inspections and evidence forms stay within the two hops the confidentiality engine follows. One new
-   `SUBJECT_LINKS` row is added and the punch row is removed: net zero rows once the punch fold lands.
+   `about_id`. A CAR copies its NCR's root. So every issue is one hop from its root; its traveler is two; its
+   gate inspections name the root (one hop) and its evidence forms name the issue (two). A record whose chain is
+   longer, or that carries a second subject or its own class, cannot be raised against (3.6). One new
+   `SUBJECT_LINKS` row replaces the punch row in the same trunk merge: the row count stays level.
 4. **The punch item becomes issue type `punch` in place.** Its keys (`P123-PUN-0001`), CLI verbs, API paths, MCP
    tool, terminal log and `d` key stay; the record type, events, table and words change once (ADR-0034, nothing is
-   deployed). What is touched is listed in section 3.8.
+   deployed). It is staged in four pieces on a staging branch so the punch demo keeps working (3.8).
 5. **ITPs are a generated read of a route version; inspections stay the existing record.** An ITP is the list of a
    route's inspection steps (point, checklist, party, who may sign). ITP compliance is planned against done per
    traveler or work package, read from the traveler steps and the linked inspections. No ITP record, no template.
@@ -35,12 +36,12 @@ Traveler), ADR-0016 (hidden equals missing), ADR-0034 (no legacy before first de
 |---|---|---|
 | `quality.PunchItem`, 6 commands, 6 events, `cur_quality_punch_item`, words `quality.punch.*` | Built (P2-PUNCH) | Issue type `punch`; record type, events, table and words replaced; surfaces kept by name |
 | `quality.Inspection`, `quality.Checklist`, 11 commands | Built (P2-INSP) | Kept. `Inspection.ResultRecorded` gains `instrument_ids`; `Inspection.Planned` gains its missing `record_id`; a failed question raises a deficiency (owner question OQ2) |
-| Route gate step plans an inspection | Built (RT-1 `tl_mod_route/handlers/create.py`): every included step with an `inspection` key runs a nested `PlanInspection` (subject = the traveler, `for_iwp_id`, `point`) in the traveler's unit, refused unless the actor also holds `quality.inspection.plan` (ADR-0040 d11) | Kept; the subject rule gains a depth rule (ADR-0051 d5) |
-| `Inspection.Planned` payload | Defect: the handler (`handlers/inspection.py` `_plan`) writes no `record_id` though `events.yaml` requires it; the card names no record (DEFERRED, S9) | Fixed in unit U1 (a handler fix, no schema change); then the webhook scenario uses the real commands |
-| Route engine: `CreateTraveler`, `RecordStep`, `ConfirmStep`, `RefuseStep`, `HoldStep`, `LiftHold`; `effective_states`; doer set | Built (RT-1); subject must be an `awp.ScopeItem` | Subject types become a registry; `WaiveStep`, `AddStep`, `VoidTraveler` are built (ADR-0040 d12 already names the first two) |
+| Route gate step plans an inspection | Built (RT-1 `tl_mod_route/handlers/create.py`): every included step with an `inspection` key runs a nested `PlanInspection` (subject = the traveler, `for_iwp_id`, `point`) in the traveler's unit, refused unless the actor also holds `quality.inspection.plan` (ADR-0040 d11) | Kept for scope items; for an issue traveler the inspection names the issue's root and is planned internally (ADR-0051 d5) |
+| `Inspection.Planned` payload | Defect: the handler (`handlers/inspection.py` `_plan`) writes no `record_id` though `events.yaml` requires it; the card names no record (DEFERRED, S9) | Fixed by ticket t1 (a handler fix, no schema change); then the webhook scenario uses the real commands |
+| Route engine: `CreateTraveler`, `RecordStep`, `ConfirmStep`, `RefuseStep`, `HoldStep`, `LiftHold`; `effective_states`; doer set | Built (RT-1); subject must be an `awp.ScopeItem` | Piece U0 (merged first, also consumed by the technical register design): subject types become a registry, `applies_to.subtype`, `WaiveStep`, `AddStep`, `VoidTraveler` (ADR-0040 d12 already names the first two). Existing RT-1 route hashes and traveler fixtures stay byte-identical (a pin test) |
 | Route keys `sign`, `tools`, `on_reject` | In `UNBUILT_KEYS`; publish refuses them | `sign` turned on for module words (ADR-0051 d3); `tools` and `on_reject` stay off |
 | Instruments, calibration, NCR, CAR, QSR, deficiency | Not built | New (sections 3 and 4) |
-| Midnight flake `test_punch_commands.py::test_valid_time_is_not_in_the_future_nor_before_the_raise_day` | Fails 00:00 to 01:00 UTC (DEFERRED) | Fixed with a fixed clock in U1; the test is rewritten in U3 anyway |
+| Midnight flake `test_punch_commands.py::test_valid_time_is_not_in_the_future_nor_before_the_raise_day` | Fails 00:00 to 01:00 UTC (DEFERRED) | Fixed with a fixed clock in ticket t1; the test is rewritten in U3a anyway |
 
 ## 3. The Issue engine
 
@@ -148,7 +149,11 @@ Evidence is the step's `evidence` key: a form template by its form code and vers
 minimum photo count, files. The evidence form is filled with the issue as its subject (3.6). The doer set and the
 "seen facts" refusals are RT-1's (ADR-0040 d23): a person who recorded any fact of a step attempt, proposed it or
 sent it from a channel can never confirm it. A step with `sign` needs `route.step.confirm` **and** the named word
-(ADR-0051 d3), so the disposition of an NCR needs `quality.ncr.disposition` and its close `quality.issue.close`.
+(ADR-0051 d3), so the disposition of an NCR needs `quality.ncr.disposition` and its close `quality.issue.close`. Only
+`sign` steps need two words: the traveler that `RaiseIssue` creates and the void that `VoidIssue` writes are internal
+acts of those quality commands, checked against the quality word alone (ADR-0051 d10). The punch `close` step and the
+deficiency `verify` step name no `sign`: `route.step.confirm` confirms them (today `quality.punch.verify`, also
+controller). Evidence forms on issue steps must name the issue itself as their subject (ADR-0051 d7).
 Disposition shown in the register is the `disposition` answer of the form on the last confirmed `disposition` step,
 read through the form submission's own class filter (`OWN_CLASS_TYPES`, L-P2-MOD3-4: a copied text is re-checked for
 each reader).
@@ -156,27 +161,50 @@ each reader).
 ### 3.6 Confidentiality: the root subject rule
 
 The engine follows at most two hops (`_HOPS = 2`); the record reached on the last hop governs, and a traveler or an
-issue has no class of its own. A chain of three would let a traveler govern and leak a restricted root. So:
+issue has no class of its own. A chain of three would stop at a classless record and leak a restricted root. So:
+
+**Root resolution (`RaiseIssue`).** The actor must read `about_id` (else the missing-record text). The handler follows
+`SUBJECT_LINKS` from `about_id`: `about_id` itself when it names no subject, else its subject, else that record's
+subject. If the record reached after two steps **still names a subject**, the raise is refused with a fixed text
+("raise this against <the parent record>"): it never stores a non-root. It also refuses an `about_id` whose type is
+in `ALSO_SUBJECT_LINKS` (`models.Scope`, `models.Viewpoint`: a second governing record an issue would not carry) or
+in `OWN_CLASS_TYPES` (`forms.Submission`: its own answer class would not carry). Those are raised against their
+parent (the model, the submission's subject). `EditIssue` never changes `subject_id`, `about_id`, `from_issue_id` or
+`issue_type` (its body has no such fields; `extra="forbid"`). The `raised_against`, `affects` and `addresses` links
+are shown per viewer: a link whose other end the reader cannot read is left out, counts after the filter.
 
 | Record | Names | Hops to the root | Row |
 |---|---|---|---|
-| `quality.Issue` | `subject_id` = root of `about_id` (the handler walks up at most two hops; the actor must read `about_id`) | 1 | **new** `("quality.Issue", "cur_quality_issue", "id", "subject_id")` |
+| `quality.Issue` | `subject_id` = the root found above | 1 | **new** `("quality.Issue", "cur_quality_issue", "id", "subject_id")` |
 | CAR, escalated NCR | the root copied from the issue it comes from | 1 | same row |
 | `route.Traveler` on an issue | the issue | 2 | existing |
-| `quality.Inspection` planned by an issue's gate step | the issue, not the traveler (ADR-0051 d5) | 2 | existing |
-| `forms.Submission` as issue evidence | the issue (`RecordStep` refuses evidence whose subject is not the traveler's subject or the traveler) | 2 | existing |
+| `quality.Inspection` planned by an issue's gate step | the issue's **root** (ADR-0051 d5); the traveler keeps it in `gate_inspections` | 1 | existing |
+| `forms.Submission` as issue evidence | the issue only; `RecordStep` refuses any other subject (ADR-0051 d7) | 2 | existing |
 | `qr.ScanCode` of an issue | the issue | 2 | existing |
-| `quality.Instrument` | nothing: its own subject, lowest class | 0 | none |
+| `qr.ScanCode` of an issue's gate inspection | the inspection, then the root | 2 | existing |
+| `qr.ScanCode` of an issue traveler | traveler, issue, root: 3 | refused: `qr.issue` refuses a traveler whose subject names a subject (ADR-0051 d6) | none |
 | `assign.Assignment` line on an issue traveler | traveler, issue, root: 3 | refused (ADR-0051 d6) | none |
+| `quality.Instrument` | nothing: its own subject, lowest class | 0 | none |
 | `quality.PunchItem` | removed with the punch fold | | **removed** |
 
-Net `SUBJECT_LINKS` rows: +1 at U1, -1 at U3, so 0 at DONE. **The build depends on ADR-0041 HSQL-S1 (option A) being
-merged first:** the statement has about 347 bytes of headroom (unverified, ADR-0041 context), a row costs about 900, and
-U1 adds its row before U3 removes the punch row; two new module record types also lengthen the type lists. If HSQL-S1
-slips, U1 and U3 merge as one unit, and the cap test must still show the spare before merge.
+**Depth test (security row Q9).** One test walks every record type that can hang on an issue (issue, CAR, traveler,
+gate inspection, evidence submission, issue QR code, inspection QR code, LinkAffected target, calibration issue) over
+a world whose root is restricted, and proves for each that the governing record is the root, and that the refused
+shapes (a three-chain `about_id`, a Scope or Viewpoint, a Submission, a traveler code, an assignment line) are refused.
+The same test runs in the technical register increment for its item types.
+
+**Headroom.** The Issue row and the removal of the PunchItem row reach trunk in **one merge** (`p2/qual` goes to trunk
+once, at DONE), so trunk keeps 22 rows. On `p2/qual` the row is +1 between U1 and U3a: this needs ADR-0041 HSQL-S1
+merged first (spare about 1.6 KB after it, unverified; a row about 1 KB). The orchestrator owns the spare: every unit
+report prints the `test_hidden_sql_size` spare, and the technical register adds no source part or subject row until
+quality's DONE merge has reached trunk or the register measures the spare first. HSQL-S2 (option C) comes before OQ9.
 
 ### 3.7 Cost and schedule impact hooks
 
+**Visibility:** the four impact fields are shown only to a reader who holds `quality.issue.impact`; for anyone else
+they are absent (not empty) on every surface. They are never in the CSV or JSONL export, `tl report quality`, an MCP
+tool, an agent read or a feed card. A walk row (security row Q3b) proves a plain reader and an agent token see no
+impact field and the same export bytes as a ledger without impacts.
 `SetIssueImpact` (controller word `quality.issue.impact`, delegation `excluded:money`) sets `cost_impact` (an estimate
 in project currency, not a value line), `cost_code`, `schedule_impact_days`, `activity_ref`. Two read hooks, no writes
 into other modules: `issue_impacts(conn, scope, viewer)` for the cost module (rework by cost code) and an "open issue on
@@ -190,9 +218,17 @@ Nothing is deployed (ADR-0034), so the fold rewrites once: no upcaster, no dual 
 |---|---|---|
 | Keys `P123-PUN-nnnn`; `tl punch raise|clear|verify|reopen|void|ls|show|export`; `/punch` read routes and their body shapes; MCP `list_punch_items`, `get_punch_item`; TUI `punch_text.py`, `widgets/punch_log.py`, the `d` key; CREATE_UI row and web create form; models `CreateFromFragment` target; `tl report quality` punch rows; seed and `dev/demos/P2-PUNCH.sh` texts | Commands `RaisePunchItem` and the rest become thin type-fixed commands over the engine (`RaisePunchItem` = `RaiseIssue` with `issue_type=punch`; clear = `RecordStep(fix)`; verify = `ConfirmStep(close)`; reopen before verify = `RefuseStep`, after = `AddStep`; void = `VoidIssue`); `propose_punch_item` becomes `propose_issue` with a type; events `PunchItem.*` become `Issue.*` plus route step events; table `cur_quality_punch_item` becomes a view filter on `cur_quality_issue`; words (section 8); inspection reject raises `deficiency` (OQ2) | Schema `punch_item.yaml`, the six `PunchItem*Payload` classes, `quality-punch-item` workflow file, the `quality.PunchItem` `SUBJECT_LINKS` row, the six `quality.punch.*` words |
 
-About 180 files mention punch (33 in the module, 20 TUI tests, 14 API tests, 12 models, 10 MCP tests). Most only read
-the punch view or call the punch commands, which keep their names. The tests that assert `PunchItem.*` event types,
-the punch workflow or `cur_quality_punch_item` are rewritten in U3; none is skipped.
+About 262 code, test and schema files over 9 packages mention punch (167 name `PunchItem`), and `tl_testkit`
+`punch_world` feeds route, assign, qr and models tests. So the fold is four pieces on a staging branch
+`p2/qual-u3`, cut from `p2/qual`; `p2/qual` keeps the old punch until the stage is whole-suite green and merges in
+one step. No test is skipped at any step.
+
+| Piece | Scope | What keeps the punch demo working |
+|---|---|---|
+| U3a engine swap | quality only: schema, handlers, projector, the punch view functions (same signatures and row shapes), the `SUBJECT_LINKS` swap, words, `issue-punch` and `issue-deficiency` routes, `tl_testkit` `punch_world` rebuilt on `RaiseIssue` with the same return shape | Punch commands and views keep their names and shapes, so CLI, API, MCP and TUI still call them; `P2-PUNCH.sh` runs on the stage after U3a |
+| U3b terminal | `tl_tui` punch text, log, `d` key, create row; their tests | Screen texts unchanged; snapshot tests re-recorded only where event names show |
+| U3c API and MCP | `/punch` routes, `punch_tools`, `propose_issue` rename, proposable and delegation lists, their tests, `openapi.json` | Paths and bodies unchanged; the MCP tool rename is the one visible change |
+| U3d models, qr, testkit | models `xref_locator` type list and `CreateFromFragment` target, qr types and conftest provider, forms `photo_window` `WINDOWED`, `tl_testkit` remaining users | The fragment create and the punch QR card answer as before |
 
 ## 4. Inspections, ITPs, deficiencies, calibration
 
@@ -201,8 +237,8 @@ the punch workflow or `cur_quality_punch_item` are rewritten in U3; none is skip
 RT-1 plans one `quality.Inspection` per included step with an `inspection` key when the traveler is created, in one
 unit, and refuses the traveler when the actor lacks `quality.inspection.plan`. The step's state follows the
 inspection: a hold step is ready to pass only when its inspection is accepted and verified. This design keeps that and
-adds two rules: the inspection's subject is the traveler's subject when the traveler's subject itself names a subject
-(issue travelers; ADR-0051 d5), and `Inspection.Planned` carries `record_id` (U1).
+adds two rules: on an issue traveler the inspection's subject is the issue's root and it is planned internally under
+`quality.issue.raise` (ADR-0051 d5, d10); scope-item travelers are unchanged. `Inspection.Planned` carries `record_id`.
 
 ### 4.2 ITPs as generated views
 
@@ -226,7 +262,7 @@ adds two rules: the inspection's subject is the traveler's subject when the trav
 | Event | Kind | Word |
 |---|---|---|
 | `Instrument.Registered`, `Instrument.Edited` | act | `quality.instrument.edit` (user) |
-| `Instrument.Calibrated` (`calibrated_on` valid time, `due_on`, certificate file id, lab) | fact | `quality.instrument.edit` |
+| `Instrument.Calibrated` (`calibrated_on` valid time, `due_on`, certificate file id, lab) | fact; clears the `hard` block, so a controller act | `quality.instrument.calibrate` (controller) |
 | `Instrument.CalibrationFailed` (`failed_on`, reason, `issue_id`) | act; raises a `calibration` issue about the instrument in the same unit | `quality.instrument.fail` (controller) |
 | `Instrument.Retired` | act | `quality.instrument.fail` |
 
@@ -266,15 +302,16 @@ projector from `Issue.*` and from the step and traveler events of travelers whos
 
 | Command | Word (table word) | Delegation | Proposable | Offline |
 |---|---|---|---|---|
-| `RaiseIssue` (nested `CreateTraveler`; actor needs `route.traveler.create` and, with a gate step, `quality.inspection.plan`) | `quality.issue.raise` (user) | `eligible` | `propose_issue` | draft |
+| `RaiseIssue` (creates the traveler and any gate inspection internally, ADR-0051 d10) | `quality.issue.raise` (user) | `eligible` | `propose_issue` | draft |
 | `EditIssue` | `quality.issue.edit` (user) | `excluded:reserved` | no | central |
 | `SetIssueImpact` | `quality.issue.impact` (controller) | `excluded:money` | no | central |
 | `LinkAffected` | `quality.issue.edit` (user) | `excluded:reserved` | no | central |
-| `VoidIssue` (nested `VoidTraveler`) | `quality.issue.void` (controller) + `route.traveler.void` | `excluded:reserved` | no | central |
+| `VoidIssue` (voids the traveler internally) | `quality.issue.void` (controller) | `excluded:reserved` | no | central |
 | `RecordStep`, `HoldStep` on an issue traveler | `route.step.record`, `route.step.hold` (user) | as RT-1 | `RecordStep` later (RT-2a) | facts only |
 | `ConfirmStep`, `RefuseStep`, `WaiveStep`, `AddStep`, `LiftHold` | `route.step.confirm` / `route.step.waive` (controller) + the step's `sign` word | `excluded:reserved` | never | central |
 | `VoidTraveler` | `route.traveler.void` (controller) | `excluded:reserved` | never | central |
-| `RegisterInstrument`, `EditInstrument`, `RecordCalibration` | `quality.instrument.edit` (user) | `excluded:reserved` | no | central |
+| `RegisterInstrument`, `EditInstrument` | `quality.instrument.edit` (user) | `excluded:reserved` | no | central |
+| `RecordCalibration` | `quality.instrument.calibrate` (controller) | `excluded:reserved` | never | central |
 | `FailCalibration`, `RetireInstrument` | `quality.instrument.fail` (controller) | `excluded:reserved` | never | central |
 | `RaisePunchItem` ... `VoidPunchItem` (kept names, 3.8) | the issue and route words above | as the command they wrap | `propose_issue` | as today |
 
@@ -284,7 +321,9 @@ projector from `Issue.*` and from the step and traveler events of travelers whos
 links, affected records), `issue_export`, `open_issues` (completions), `issue_impacts` (cost),
 `itp_of(route)`, `itp_compliance(conn, scope, viewer, traveler|iwp)`, `instruments`, `instrument`, `calibration_due(
 today)`, `calibration_impact(instrument)`. A list or record read is at most 5 statements (RT-1 D24); hidden and
-unknown keys answer the same text; totals are taken after the filter.
+unknown keys answer the same text; totals are taken after the filter. Impact fields are filled only for holders of
+`quality.issue.impact` (3.7). The ready blocker is read once per list for all travelers on the page (RT-1 D24), never
+per row.
 
 ## 6. Demo clauses (`dev/demos/P2-QUAL.sh`, both adapters, full demo project)
 
@@ -299,7 +338,7 @@ unknown keys answer the same text; totals are taken after the filter.
 | 7 | ITP of `co.acme.routes/concrete-pour@1` and of `issue-ncr@1`; ITP compliance of the demo IWP | Rows Step, Point, Checklist, Party, Signs; compliance counts planned 1, done 1, verified 1 after the RT-1 driver run |
 | 8 | Hidden equals missing: an NCR and its CAR on a restricted scope item, read by a plain user over CLI, API, MCP, QR card, feed, export and `tl report quality` | Each answer equals the answer for a key that never existed; register totals and ITP counts unchanged |
 | 9 | An agent proposes an NCR and a deficiency | Both pending until a person accepts; no agent tool records a disposition, confirms, closes, waives or fails a calibration |
-| 10 | Report: `tl report quality --format csv` | One row per issue (type, key, stage, status, severity, category, due, owner, impacts); same rows and order as `tl issue ls --all` |
+| 10 | Report: `tl report quality --format csv`; then `tl issue show` of the NCR as a plain user and as a holder of `quality.issue.impact` | One row per issue (type, key, stage, status, severity, category, due, owner), no impact column; same rows and order as `tl issue ls --all`. The impact section shows for the holder only; for the plain user it is absent |
 
 ## 7. Pins and surfaces
 
@@ -314,7 +353,12 @@ CAL INST`); `cards.py` `POLICY_EVENT_TYPES` for every `feed_policy: none` event;
 `Issue.*`, `Instrument.*`, route waive/add/void; `PunchItem.*` removed); `AGENT_MAY_NOT` rows for the new reads;
 `test_module_hooks_api` route set; `docs/reference/openapi.json` (regenerated, the baseline never refreshed by a unit);
 `tl_web` mirror count, `PAGE_MODULES` (both lists), `walk.py` `NO_RECORD_TEXT`; `OLD_GROUPS` (+`issue`, `instrument`,
-`itp`); twin walk `_FULL` counts; the route package fixture checks (`sign`, `subtype` moving from unbuilt to built).
+`itp`); twin walk `_FULL` counts; the route package fixture checks (`sign`, `subtype` moving from unbuilt to built);
+`packages/tl-schema/compat/event-schemas.json` (six `PunchItem*` entries removed: an intended break, to the
+orchestrator); `tests/tools/valid_time_baseline.toml` (`Instrument.Calibrated`); generated type labels;
+`offline_classes`; qr record types and the qr conftest provider; forms `photo_window` `WINDOWED`; models
+`xref_locator` type list; a new pin that the RT-1 route hashes and traveler fixtures are unchanged. The durations
+baseline is refreshed at phase exit, not by units.
 
 ### 7.2 What a manifest generator could produce (module-accel idea 1; not a dependency)
 
@@ -336,10 +380,14 @@ U6 starts, U6 is hand-written tickets as in RT-1.
 | OQ4 | An issue has no class of its own; it is as visible as its root subject. A commercially sensitive NCR on an open record would be visible to every `quality.view` reader | Yes for now; an own class costs a source row and bytes (after ADR-0041 option C) |
 | OQ5 | Past-due or failed instrument: refuse (`hard`) or warn (`soft`)? (P3-Q6) | `hard` |
 | OQ6 | Does an open category-A deficiency block mechanical completion like punch A? | Yes |
-| OQ7 | Cost impact: an estimate visible to every quality reader, set by a controller | Yes; no value lines, no money export |
+| OQ7 | Cost impact: an estimate set by a controller, visible only to holders of `quality.issue.impact`, never exported (3.7) | Yes; no value lines, no money export. Decided with OQ4: no own class per issue |
 | OQ8 | Agents may propose issues and (from RT-2a) step facts; no auto-accept in this increment | Yes |
 | OQ9 | Assigning issue steps through `assign` (field loop F2: punch by QR with a text) needs a third hop. Wait for ADR-0041 option C? | Yes; the issue's owner field names who acts meanwhile |
 | OQ10 | Should the verifier of a CAR's effectiveness differ from the NCR's closer? | No extra rule; doer-never-confirms per step is enough |
+| OQ11 | Recording and confirming issue steps uses `route.step.record` (user) and `route.step.confirm` (controller), which also act on every other traveler. Grant them in the quality roles that today hold `quality.punch.clear` and `.verify`? | Yes; a per-module split of the route words waits for row 9 |
+| OQ12 | An issue cannot be raised against a record whose chain is three long, a model scope or viewpoint, or a form submission; the person raises it against the parent. Acceptable? | Yes, until ADR-0041 option C |
+| OQ13 | The punch fold lands on a staging branch and reaches `p2/qual` in one merge, so `p2/qual` shows the old punch until then. Acceptable? | Yes |
+| OQ14 | Recording a calibration clears the hard block, so it becomes a controller word (`quality.instrument.calibrate`). Acceptable, or a calibration coordinator role? | Controller word; a role later if wanted |
 
 **Access words** (the owner reviews access system-wide afterwards; ADR-0050 and ADR-0051 consequences):
 
@@ -351,11 +399,13 @@ U6 starts, U6 is hand-written tickets as in RT-1.
 | `quality.issue.void` | controller | `VoidIssue`, `VoidPunchItem` | new |
 | `quality.issue.close` | controller | sign word on `close` steps | new |
 | `quality.ncr.disposition` | controller | sign word on the NCR `disposition` step | new |
-| `quality.instrument.edit` | user | `RegisterInstrument`, `EditInstrument`, `RecordCalibration` | new |
+| `quality.instrument.edit` | user | `RegisterInstrument`, `EditInstrument` | new |
+| `quality.instrument.calibrate` | controller | `RecordCalibration` | new |
 | `quality.instrument.fail` | controller | `FailCalibration`, `RetireInstrument` | new |
-| `route.traveler.void` | controller | `VoidTraveler` (also needed by `VoidIssue`) | new (route) |
+| `route.traveler.void` | controller | `VoidTraveler` on a scope-item traveler (`VoidIssue` voids its traveler internally) | new (route, piece U0) |
 | `route.step.waive` | controller | `WaiveStep` | kept (in the table since RT-1; command new) |
-| `route.step.record`, `route.step.hold`, `route.step.confirm`, `route.traveler.create` | user, user, controller, user | issue step facts and acts, `AddStep` (confirm) | kept |
+| `route.step.record`, `route.step.hold`, `route.step.confirm` | user, user, controller | issue step facts and acts, `AddStep` (confirm); OQ11 | kept |
+| `route.traveler.create` | user | not needed to raise an issue (internal traveler) | kept |
 | `quality.view`, `quality.inspection.*`, `quality.checklist.*` | as today | as today | kept |
 | `quality.punch.raise`, `.edit`, `.clear`, `.verify`, `.reopen`, `.void` | | replaced by the issue and route words | retired |
 
@@ -363,11 +413,12 @@ U6 starts, U6 is hand-written tickets as in RT-1.
 
 | Risk | Mitigation |
 |---|---|
-| Hidden-SQL cap: U1 adds a row into about 347 bytes of headroom | HSQL-S1 first; else U1 and U3 merge as one; the cap test's spare in every unit report |
+| Hidden-SQL cap: U1 adds a row on `p2/qual` | HSQL-S1 first; one trunk merge swaps the rows; spare printed in every report; the register waits or measures |
 | A chain of three hops through an issue traveler | Root subject rule, inspection subject rule, assignment refusal, evidence subject check; walk rows for each in U2 |
 | Cross-module projection: `cur_quality_issue.stage` from route events | Deterministic in ledger order; a rebuild-equality test; the ready blocker reads on demand, not the projection |
-| Two words for some acts (`quality.issue.void` and `route.traveler.void`; `sign` plus `route.step.confirm`) confuse grants | Stated beside each word in `access-words.yaml`; a walk proves one word alone is refused; demo people get explicit grants |
-| Punch fold touches about 180 files | Command and surface names kept; U3 is a builder piece with a whole-module gate and the P2-PUNCH demo as acceptance |
+| Two words for `sign` steps (`sign` word plus `route.step.confirm`) confuse grants | Only `sign` steps; stated beside each word in `access-words.yaml`; a walk proves one word alone is refused; OQ11 |
+| Clash with the technical register design (both need the subject registry and `subtype`) | Piece U0 owns ADR-0051 d1, d2, d8 and merges first; the register consumes it and allows an item, never a traveler, as an issue's or traveler's subject |
+| Punch fold touches about 262 files in 9 packages | Four staged pieces on `p2/qual-u3` (3.8); names and shapes kept; whole suite before the stage merges |
 | Speed: one traveler per punch item doubles events and joins | `stage` and `status` on the issue row; lists never compute steps per row; speed budget at release |
 
 Not now: Audit records; the correspondence response clock and the Quality correspondence domain (P3-I1 T05; a later
