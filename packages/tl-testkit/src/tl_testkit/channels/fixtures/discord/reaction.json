@@ -1,0 +1,13 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "t": "MESSAGE_REACTION_ADD",
+  "d": {
+    "user_id": "330000000000000001",
+    "channel_id": "220000000000000001",
+    "message_id": "110000000000000009",
+    "emoji": {
+      "id": "440000000000000001",
+      "name": "approve"
+    }
+  }
+}

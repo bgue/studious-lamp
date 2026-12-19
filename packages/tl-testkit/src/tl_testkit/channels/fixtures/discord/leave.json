@@ -1,0 +1,10 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "t": "GUILD_MEMBER_REMOVE",
+  "d": {
+    "guild_id": "550000000000000001",
+    "user": {
+      "id": "330000000000000001"
+    }
+  }
+}
