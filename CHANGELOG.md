@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Maps by grid lines.** `issues.overhead` and batch jobs take `grid`: `--param grid=C-E/2-4` maps the bays between axes C and E and 2 and 4, `grid=C-E` the whole length the other way, `grid="Main grid:C-E/2-4"` when the model has several grids. It works on top of a level and on split pages; a turned grid gives a turned area. It needs IfcGrid in the file (export grids from Revit).
 ## v56 - 2026-12-19
 
 - **One import list can hold several systems.** A `xray-issue-import/2` file may declare `sources` (each with its own `recordUrl` and `complete`) and give each issue a `source`; a CSV with version 2 headers takes a `source` column. Each issue keeps its own source for dedupe, its default property set, its record link and not-in-source flagging. Sample: `fzk-mixed.json`.

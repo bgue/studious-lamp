@@ -13,6 +13,8 @@ import type { FieldTopic } from './fieldTypes';
 import type { PreparedPlan, Rect } from './overheadFootprints';
 import { prepareFootprints } from './overheadFootprints';
 import { mainBody } from '../cleanup/mainBody';
+import { inQuad, quadBounds, rectHitsQuad } from './overheadGrid';
+import type { GridArea } from './overheadGrid';
 
 export type RegionSpec =
   | { kind: 'model' }
@@ -245,6 +247,21 @@ export function withRect(base: Region, rect: Rect, plan: PreparedPlan, label = '
     footprint: norm,
     element: (i) => base.element(i) && plan.rect[i * 4 + 2]! >= norm[0] && plan.rect[i * 4]! <= norm[2] && plan.rect[i * 4 + 3]! >= norm[1] && plan.rect[i * 4 + 1]! <= norm[3],
     issue: (t) => base.issue(t) && !!t.pin && inRect(norm, t.pin.position[0], t.pin.position[1]),
+  };
+}
+
+/** Apply an area between grid lines on top of a region (overheadGrid.ts): elements that overlap it, issues inside it or on its edge. */
+export function withQuad(base: Region, area: GridArea, plan: PreparedPlan): Region {
+  const q = area.quad;
+  const fp = quadBounds(q);
+  return {
+    ...base,
+    label: `${base.label}, ${area.label}`,
+    slug: `${base.slug}-${area.slug}`,
+    footprint: fp,
+    element: (i) => base.element(i) && rectHitsQuad([plan.rect[i * 4]!, plan.rect[i * 4 + 1]!, plan.rect[i * 4 + 2]!, plan.rect[i * 4 + 3]!], q),
+    issue: (t) => base.issue(t) && !!t.pin && inQuad(q, t.pin.position[0], t.pin.position[1]),
+    point: (x, y, z) => base.point(x, y, z) && inQuad(q, x, y),
   };
 }
 

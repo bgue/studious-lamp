@@ -17,6 +17,8 @@ import type { Job } from './issueSubset';
 import { buildIndexHtml } from './overheadIndex';
 import type { IndexRow } from './overheadIndex';
 import { parseBbox, parseRegion, rectText, regionText } from './overheadRegion';
+import { gridArea } from './overheadGrid';
+import type { GridArea } from './overheadGrid';
 import type { RegionSpec } from './overheadRegion';
 import { lookOfMode, parseLook, resolveLook } from './overheadLook';
 import type { Look } from './overheadLook';
@@ -91,7 +93,7 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
 
 
 export type IssuesOverheadParams = {
-  region?: string; /** A plan rectangle on top of the region: "x0,y0,x1,y1" (IFC metres) or four numbers (a job). */ bbox?: string | number[]; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number;
+  region?: string; /** A plan rectangle on top of the region: "x0,y0,x1,y1" (IFC metres) or four numbers (a job). */ bbox?: string | number[]; /** An area between grid lines: "A-C/1-4", "A-C", "<grid>:A-C/1-4". */ grid?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number;
   where?: string; near?: string; radius?: number; sameLevel?: boolean; splitBy?: string; title?: string; fileName?: string;
   /** The 3D pictures in the HTML: the viewer draws them with its own renderer, the command line (--render, tools/xray/render.mjs) with a headless browser, which also writes the PNG files next to each file. */
   render?: boolean; /** With render: the overview picture of the region in the HTML (default true). */ area?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
@@ -200,6 +202,11 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (region.kind === 'bbox') return fail('bad_params', 'bbox: the region is already a bbox; give the area once (region=level:<name> with bbox=x0,y0,x1,y1 for part of a level)');
     try { area = parseBbox(p.bbox); } catch (e) { return asError(e); }
   }
+  let gArea: GridArea | undefined;
+  if (p.grid !== undefined && String(p.grid).trim()) {
+    if (area || region.kind === 'bbox') return fail('bad_params', 'grid: give the area once, by grid lines or by bbox, not both');
+    try { gArea = gridArea(src.scene.spatial?.grids ?? [], String(p.grid)); } catch (e) { return asError(e); }
+  }
   const format = p.format ?? 'svg';
   if (format !== 'svg' && format !== 'html') return fail('bad_params', 'format: svg or html');
   let choice;
@@ -270,7 +277,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
     const text = [subsetText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    const opt = { region: rg, ...(gArea ? { gridArea: gArea } : {}), ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model

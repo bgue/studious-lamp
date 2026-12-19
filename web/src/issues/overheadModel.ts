@@ -17,7 +17,8 @@ import type { FootStats, PreparedPlan, Rect } from './overheadFootprints';
 import { buildShapes, shapeNote } from './overheadShapes';
 import type { ShapeSet } from './overheadShapes';
 import type { PlanHulls } from './overheadHull';
-import { cellExtents, placeText, regionText, resolveRegion, withRect } from './overheadRegion';
+import { cellExtents, placeText, regionText, resolveRegion, withQuad, withRect } from './overheadRegion';
+import type { GridArea } from './overheadGrid';
 import type { Region, RegionSpec } from './overheadRegion';
 import { pinStyle } from './fieldStyle';
 import { geoOf, planToLatLon } from './overheadGps';
@@ -80,6 +81,8 @@ export interface OverheadOptions {
   rect?: Rect | null;
   /** How the label names `rect` (default "selected area"; the `bbox` parameter gives "area x0, y0 to x1, y1 m"). */
   rectLabel?: string;
+  /** An area between grid lines (the `grid` parameter), applied on top of the region before `rect`. */
+  gridArea?: GridArea;
   filter: boolean;
   grid?: boolean;
   units?: boolean;
@@ -249,6 +252,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   const shift = src.scene.originShift ?? [0, 0, 0];
   const prep = plan ?? prepareFootprints(src.scene.elements, shift);
   let region: Region = resolveRegion(o.region, { scene: src.scene, partition: src.partition, box: src.box }, prep);
+  if (o.gridArea) region = withQuad(region, o.gridArea, prep);
   if (o.rect) region = withRect(region, o.rect, prep, o.rectLabel);
   const set = src.issues(o.filter);
 
@@ -437,7 +441,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     modelName: displayModelName(src.modelName),
     regionLabel: region.label,
     regionSlug: region.slug,
-    regionText: `${regionText(o.region)}${o.rect ? '+area' : ''}`,
+    regionText: `${regionText(o.region)}${o.gridArea ? `+${o.gridArea.slug}` : ''}${o.rect ? '+area' : ''}`,
     filterText: set.filterText,
     filtered: o.filter,
     date: o.date ?? new Date(),
