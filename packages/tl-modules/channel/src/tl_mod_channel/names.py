@@ -9,7 +9,7 @@ from typing import Final
 
 BINDING: Final = "channel.Binding"
 RECORD_TYPES: Final = frozenset({BINDING})
-#: The numbering type code of a binding key (``P123-BND-0001``); its pattern row comes with S2b.
+#: The numbering type code of a binding key (``BND-0001``); its pattern is in the fixtures.
 NUMBERING_CODE: Final = "BND"
 
 BINDING_TABLE: Final = "cur_channel_binding"

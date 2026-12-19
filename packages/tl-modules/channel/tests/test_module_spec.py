@@ -49,3 +49,15 @@ def test_a_binding_has_no_confidentiality_row_and_no_scanned_stream() -> None:
         BINDING not in row and "cur_channel_binding" not in row
         for row in confidentiality.SUBJECT_LINKS
     )
+
+
+def test_a_binding_is_numbered_bnd_once_for_the_company() -> None:
+    from pathlib import Path
+
+    from tl_core.numbering.config import load_numbering
+    from tl_mod_channel.names import NUMBERING_CODE
+
+    path = Path(__file__).resolve().parents[4] / "schema/fixtures/numbering/patterns.yaml"
+    pattern = load_numbering(path).find("company", BINDING)
+    assert pattern is not None and pattern.type_code == NUMBERING_CODE == "BND"
+    assert pattern.gap_free and pattern.template == "{type}-{seq:4}"

@@ -3,10 +3,10 @@
 Branch `p2/field-s2a-channel-schema` (from `p2/field` at `f9e3216ea`). Status: done, gates green, over the size cap (below).
 
 ## Deviations (first)
-1. **Size.** The hand-written diff is about 2,300 lines (about 7,600 more are `just gen` output), over the ~1,500 stop line of the spec. I noticed it after the work was done and green, so I did not split. About 1,000 lines are YAML (events 373, ops 320, settings 287); about 700 are tests. The cut for S2a1 and S2a2 is clean by path if the supervisor wants it (STATE Q3): schema, settings and words | tables, rows, projector.
+1. **Size, accepted.** The hand-written diff is about 2,300 lines (about 7,600 more are `just gen` output), over the ~1,500 stop line. The orchestrator ruled it accepted, no split (Q1). About 1,000 lines are YAML (events, ops, settings) and about 700 are tests.
 2. **Pin files outside the spec's allowed list but named in its Pins section**: `tests/services/test_modules.py`, `test_modules_offline.py` (module count 19, `channel` in the list), `packages/tl-core/tests/auth/test_access_words.py` (118 words, `CHANNEL` dict), `tests/contract/test_reserved_prefixes.py`, `packages/tl-testkit/src/tl_testkit/webhooks/scenario.py` (`MODULE_STREAMS` row; the pins tool refuses to write it), the tui module-roles snapshot (written by `just pins-update`), `tests/pins/manifest.json` (written by `just gen`: settings 68 to 89, members 30 to 31).
-3. **Not done, outside allowed paths** (S2b or the supervisor): the numbering pattern row `BND` in `schema/fixtures/numbering/patterns.yaml` (the spec fixes the code; S2b cannot allocate a key without it); the `tl-mod-channel` dependency lines in `packages/{tl-api,tl-cli,tl-mcp,tl-tui}/pyproject.toml` that every other module has (the spec said mirror the grep, the allowed paths say root and `uv.lock` only; I added the root `[tool.uv.sources]` line and the `uv.lock` block, for this package only; entry-point discovery works under `uv sync --all-packages`).
-4. `just pins-update` also rewrote the event-schema compat baseline `packages/tl-schema/compat/event-schemas.json` (additive). I reverted it. `python -m tl_schema.compat --check` passes ("additive over the baseline, stale"); no baseline refresh was asked for.
+3. **Added after the orchestrator's rulings (Q2, Q3), outside the spec's allowed list**: the numbering block `channel.Binding` in `schema/fixtures/numbering/patterns.yaml` (scope `company`, template `{type}-{seq:4}`, code `BND`, gap-free, as `forms.Template`: a binding belongs to a person, so the key is `BND-0001`, not per project); `"tl-mod-channel"` after `"tl-mod-route"` in the pyprojects of tl-api, tl-cli, tl-mcp and tl-tui (4 pyprojects, 8 lines in `uv.lock`, no other dependency). A test checks the pattern. `just pins-update --delta-only` after it: 0 pin files changed.
+4. `just pins-update` (first run) also rewrote the event-schema compat baseline `packages/tl-schema/compat/event-schemas.json` (additive). I reverted it. `python -m tl_schema.compat --check` passes ("additive over the baseline, stale"); no baseline refresh was asked for.
 
 ## Decisions (D?)
 - D? Channel kinds `sms`, `chat_direct`; `Channel.*` events sit on the binding's stream (stream type `channel.Binding`); the projector moves only the envelope version and `last_seq` for them, so the record version follows the stream.
@@ -25,14 +25,14 @@ PERMISSION DELTA `just pins-update` prints for this piece (a person runs it; aga
 sentinel killed (`record_id` added to `Binding.Activated`: the field scan fails); 5/5 killed: (1) kill switch default true, (2) `Channel.DeliveryUpdated` missing from `POLICY_EVENT_TYPES`, (3) `via` required, (4) projector ignores `OptedOut`, (5) `channel:` dropped. No test added. One slip: my first M1 sed flipped three older defaults; found by the first gate (9 feed-settings failures), restored, M1 re-run properly, gate re-run green.
 
 ## Gates
-- `just check`: green.
-- `just gate` (channel tests, hidden-sql, tests/contract, tests/services, module roles log, tl-core auth, ci shards, tests/pins): `.gate/summary.txt` PASS, 1175 passed.
-- `just gate-pg` (channel tests, webhooks parity): PASS, 127 passed (the first run caught the SQLAlchemy inspector failing on Postgres collations; the table test now reads `information_schema`).
-- Confidentiality, once on sqlite (the diff touches `POLICY_EVENT_TYPES`; `tests/confidentiality` and `test_feed_cards.py`): PASS, 585 passed, 4 xfailed.
+- `just check`: green (re-run after the Q2 and Q3 edits).
+- `just gate` (channel tests, hidden-sql, tests/contract, tests/services, module roles log, tl-core auth, ci shards, tests/pins): `.gate/summary.txt` PASS, 1209 passed (re-run, with `test_numbering_config.py` added).
+- `just gate-pg` (channel tests, webhooks parity): PASS, 127 passed; channel tests re-run on both adapters after the edits, 108 passed (the first run caught the SQLAlchemy inspector failing on Postgres collations; the table test now reads `information_schema`).
+- Confidentiality, once on sqlite (the diff touches `POLICY_EVENT_TYPES`; `tests/confidentiality` and `test_feed_cards.py`): PASS, 585 passed, 4 xfailed (re-run after the Q2 and Q3 edits).
 - `just pins`: PASS, 19 entries, 241 passed, headroom 347 (WARN under 2500, as before).
 
 ## Open questions
-Q1 accept the 2,300-line piece or split (STATE Q3). Q2 add the `BND` numbering row (one block in `patterns.yaml`) to S2b's allowed paths. Q3 mirror the `tl-mod-channel` dependency line in the four packages' pyprojects (a `uv.lock` edit in each) or leave modules to `--all-packages`. Q4 owner review at G2a of the 21 setting values, especially the json shapes.
+Q4 (owner at G2a): the 21 setting values, especially the two json shapes (kept by the orchestrator's ruling). Q1 to Q3 are answered above.
 
 ## Candidate learnings
 A `sed` range with `n;n;n` is not a one-line mutant; use a script that finds the key. `ruff format` plus a `# fmt: skip` on a long list breaks E501.

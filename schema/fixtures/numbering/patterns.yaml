@@ -177,6 +177,13 @@ patterns:
     template: "{project}-{type}-{seq:4}"
     type_code: FRM
     gap_free: true
+  # Channel bindings (P2-FIELD): a binding belongs to a person, not a project; one company count, BND-0001.
+  - id: channel.Binding
+    record_type: channel.Binding
+    scope: company
+    template: "{type}-{seq:4}"
+    type_code: BND
+    gap_free: true
   # Scaffolds (brief 9 M9): one gap-free counter per project, P123-SCF-0001; an inspection has its own, P123-SCI-0001.
   - id: scaffold.Scaffold
     record_type: scaffold.Scaffold
