@@ -461,10 +461,9 @@ def step_durations(measured_file: Path | None) -> Step:
     if new == text:
         return Step("durations", "unchanged", ["every gate part has a baseline row"])
     path.write_text(new, encoding="utf-8")
+    guess = ["a PLACEHOLDER row is a guess: replace it after the next whole-suite run"]
     return Step(
-        "durations",
-        "wrote",
-        [*notes, "a PLACEHOLDER row is a guess: replace it after the next whole-suite run"],
+        "durations", "wrote", [*notes, *(guess if any("PLACEHOLDER" in n for n in notes) else [])]
     )
 
 
