@@ -21,11 +21,27 @@ _DIGITS = re.compile(r"[0-9]{4,10}")
 _ADAPTER = r"^[a-z][a-z0-9-]{1,31}$"
 
 
+#: The one text of a refused idempotency key: a replay of a start or a confirm would answer with
+#: the first answer instead of sending or checking again, so these two take no key.
+NO_KEY = "this command takes no idempotency key"
+
+
 class _Strict(Command):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
-class StartBinding(_Strict):
+class _NoKey(_Strict):
+    """A command whose repeat must run again (a resend, a retry of a code): no idempotency key."""
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def _no_key(cls, value: str | None) -> str | None:
+        if value is not None:
+            raise ValueError(NO_KEY)
+        return value
+
+
+class StartBinding(_NoKey):
     """Start proving an address of the actor's own: a one-time code goes to it through the adapter.
 
     ``adapter_instance`` names the adapter (``throughline.channels``); its instance id is kept by
@@ -42,7 +58,7 @@ class StartBinding(_Strict):
         return clean_text(value).strip()
 
 
-class ConfirmBinding(_Strict):
+class ConfirmBinding(_NoKey):
     """The code, typed back. It proves the actor's one pending address."""
 
     code: str = Field(min_length=4, max_length=10)

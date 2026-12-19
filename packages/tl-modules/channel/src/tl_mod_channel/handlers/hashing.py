@@ -3,9 +3,10 @@
 One server key per key id lives in the secret store (``int_secret``, kind ``action``, owner id the
 key id as 26 digits; ``tl_core.integration.secrets``): the schema has no owner kind of its own, so
 the owner ids of this module are all zeros and the id, which no real definition ever has. Key 1 is
-made on first use. Each purpose derives its own key from the server key with a label
-(``HMAC(server key, label)``), so a hash of one purpose is never a hash of another: the address
-hash of ``<kind>:<instance>:<address>`` (ADR-0036 d3) cannot be used to guess a code or a body MAC.
+made on first use. Back the key up with the ledger (``docs/runbooks/channel-hash-key.md``). Each
+purpose derives its own key from the server key with a label (``HMAC(server key, label)``), so a
+hash of one purpose is never a hash of another: the address hash of
+``<kind>:<instance>:<address>`` (ADR-0036 d3) cannot be used to guess a code or a body MAC.
 
 A ``Hasher`` is made once per call; nothing here logs a key, an address or a code.
 """
@@ -30,6 +31,11 @@ def _owner(key_id: int) -> str:
 
 
 def _server_key(conn: Connection, key_id: int, now: datetime) -> bytes:
+    """The live server key ``key_id``; key 1 is issued on first use.
+
+    The get-or-create is race-safe without a lock row of its own: it runs in a write unit of work,
+    and both adapters serialise write transactions on the ledger (SQLite's write lock, Postgres's
+    advisory lock), so two first uses cannot both find the key missing."""
     found = live_secrets(conn, "action", _owner(key_id), now=now)
     if not found and key_id == CURRENT_KEY_ID:
         issue_secret(conn, "action", _owner(key_id), now=now)

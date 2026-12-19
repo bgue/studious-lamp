@@ -116,8 +116,9 @@ def test_a_wrong_code_a_missing_proof_and_an_unknown_person_read_the_same(
     wrong = run("rgarcia", "ConfirmBinding", code="000000")
     nothing = run("pnair", "ConfirmBinding", code="000000")  # no binding at all
     assert wrong.events == nothing.events == []
-    assert texts.UNKNOWN_ADDRESS_REPLY == texts.MSG_BAD_CODE
-    assert len(texts.UNKNOWN_ADDRESS_REPLY) == len(texts.MSG_BAD_CODE)
+    # one shape for every cause: the result names no binding, so it tells a stranger nothing
+    assert (wrong.stream_id, wrong.key, wrong.version) == (nothing.stream_id, nothing.key, 0)
+    assert wrong.stream_id == ""
 
 
 def test_one_live_code_per_account(run: Run, sms: FakeSms) -> None:

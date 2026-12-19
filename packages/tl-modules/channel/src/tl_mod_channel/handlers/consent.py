@@ -71,6 +71,8 @@ def handle_opt_out(uow: UnitOfWork, cmd: OptOut) -> CommandResult:
     require_company(cmd)
     own_holder(conn, cmd)
     rows = _own(conn, cmd, cmd.binding_id)
+    if cmd.binding_id is not None and not rows[0].live:
+        raise refuse_state()  # the person named an ended binding: one fixed refusal
     events: list[Any] = []
     for row in rows:
         events += apply_opt_out(uow, row.id, cmd.reason, cmd).events

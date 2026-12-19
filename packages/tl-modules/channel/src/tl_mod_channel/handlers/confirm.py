@@ -44,6 +44,7 @@ from tl_mod_channel.names import (
     BINDING_ENDED,
     BINDING_NOTICES_ONLY,
     BINDING_OPTED_IN,
+    CONSENT_OPTED_OUT,
     NOTICES_ONLY,
     PENDING,
 )
@@ -51,21 +52,10 @@ from tl_mod_channel.names import (
 _PROOF = text("SELECT code_hash, attempts, expires_at FROM ch_proof WHERE binding_id = :b")
 
 
-def _refused(conn: Connection, row: Row | None) -> CommandResult:
-    """The answer to a code that did not work: no event, the one text is the caller's."""
-    version = 0
-    if row is not None:
-        version = int(
-            conn.execute(
-                text("SELECT version FROM cur_core_record WHERE id = :i"), {"i": row.id}
-            ).scalar_one()
-        )
-    return CommandResult(
-        stream_id="" if row is None else row.id,
-        key=None if row is None else row.key,
-        version=version,
-        events=[],
-    )
+def _refused() -> CommandResult:
+    """The answer to a code that did not work: no event, and one shape whatever the cause (no
+    pending binding, a wrong code, an expired one), so the result tells a stranger nothing."""
+    return CommandResult(stream_id="", key=None, version=0, events=[])
 
 
 def _holder_elsewhere(conn: Connection, row: Row) -> bool:
@@ -90,7 +80,7 @@ def handle_confirm_binding(uow: UnitOfWork, cmd: ConfirmBinding) -> CommandResul
         if proof is not None
     ]
     if not waiting:
-        return _refused(conn, None)
+        return _refused()
     row, proof = waiting[-1]  # one live code per account: the newest
     hasher = Hasher(conn, sv.key_id, now)
     attempts = int(proof.attempts)
@@ -107,7 +97,7 @@ def handle_confirm_binding(uow: UnitOfWork, cmd: ConfirmBinding) -> CommandResul
                 text("UPDATE ch_proof SET attempts = :a WHERE binding_id = :b"),
                 {"a": attempts, "b": row.id},
             )
-        return _refused(conn, row)
+        return _refused()
     # proved
     guard(row, BINDING_ACTIVATED)
     shared = _holder_elsewhere(conn, row)
@@ -126,15 +116,12 @@ def handle_confirm_binding(uow: UnitOfWork, cmd: ConfirmBinding) -> CommandResul
     move = BINDING_NOTICES_ONLY if shared else BINDING_ACTIVATED
     if shared:
         guard(row, BINDING_NOTICES_ONLY)
-    result = append(
-        uow,
-        cmd,
-        row.id,
-        [
-            event(move, now, binding_id=row.id),
-            event(BINDING_OPTED_IN, now, binding_id=row.id, consent_version=texts.CONSENT_VERSION),
-        ],
-    )
+    moved = [event(move, now, binding_id=row.id)]
+    if row.consent != CONSENT_OPTED_OUT:  # a STOP that came before the proof is not undone by it
+        moved.append(
+            event(BINDING_OPTED_IN, now, binding_id=row.id, consent_version=texts.CONSENT_VERSION)
+        )
+    result = append(uow, cmd, row.id, moved)
     return CommandResult(
         stream_id=row.id, key=row.key, version=result.new_version, events=[*events, *result.events]
     )

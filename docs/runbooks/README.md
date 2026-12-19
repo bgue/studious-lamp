@@ -2,6 +2,7 @@
 
 Operational procedures, one file per alert or recovery path (§24.6). Template: `docs/templates/runbook.md`.
 
+- `channel-hash-key.md` — back up and restore the channel hash key with the ledger; what a lost key costs (P2-FIELD).
 - `lake-sync.md` — run, check and repair the DuckLake copy; handle a refused `lake_query` or a stale lake.
 - `dev-mcp.md` — run the dev MCP server for coding agents: tools, resources, what it refuses (P0-I8).
 - `api-and-mcp-dev.md` — run the REST API, the SSE stream and the MCP server on the dev ledger.

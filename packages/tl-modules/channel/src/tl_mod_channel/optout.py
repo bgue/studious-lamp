@@ -4,9 +4,9 @@
 reason ``web``; the inbound path of a later piece calls it with ``word``, ``press`` or ``blocked``.
 It has no command wrapper. It is idempotent: a binding already opted out answers
 ``changed=False`` and writes nothing, so a repeated STOP or a redelivered press is one event. An
-ended binding takes neither an opt-out nor an opt-in (one fixed refusal, nothing written); only a
-proved binding takes an opt-in. Opting out moves no state: the binding stays, silent, until
-``START`` or a signed-in re-opt-in.
+ended binding answers an opt-out the same way (a late STOP is not an error) and refuses an opt-in
+with one fixed text; only a proved binding takes an opt-in. Opting out moves no state: the binding
+stays, silent, until ``START`` or a signed-in re-opt-in.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from tl_mod_channel.names import (
     BINDING_OPTED_OUT,
     CONSENT_OPTED_IN,
     CONSENT_OPTED_OUT,
+    ENDED,
     OPT_OUT_REASONS,
 )
 
@@ -61,6 +62,8 @@ def apply_opt_out(uow: UnitOfWork, binding_id: str, reason: str, by: Acting) -> 
     row = load_row(uow.conn(), binding_id)
     if row is None:
         raise refuse_unknown()
+    if row.state == ENDED:  # a STOP that arrives after the end: nothing to silence, nothing written
+        return _result(row, row.consent, [])
     guard(row, BINDING_OPTED_OUT)
     if row.consent == CONSENT_OPTED_OUT:
         return _result(row, CONSENT_OPTED_OUT, [])

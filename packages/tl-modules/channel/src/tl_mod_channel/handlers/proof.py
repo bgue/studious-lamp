@@ -33,12 +33,14 @@ from tl_mod_channel.handlers.common import (
 from tl_mod_channel.handlers.hashing import Hasher
 from tl_mod_channel.names import ACTIVE, MESSAGE_SENT, NOTICES_ONLY
 
-#: How many sent messages of one binding or one address are read to count the last hour.
+#: How many proof sends of one account or address are read to count the last hour; the other
+#: messages (a told change, any later inbound or notice) are filtered out before this limit.
 _WINDOW_ROWS = 200
 _SENDS_SQL = text(
     "SELECT e.payload, e.effective_at, b.id AS binding_id, b.account, b.address_hash "
     "FROM events e JOIN cur_channel_binding b ON b.id = e.stream_id "
-    "WHERE e.event_type = :kind AND (b.address_hash = :hash OR b.account = :account) "
+    "WHERE e.event_type = :kind AND e.payload LIKE :template "
+    "AND (b.address_hash = :hash OR b.account = :account) "
     "ORDER BY e.seq DESC LIMIT :limit"
 )
 KIND_OF = {"phone_e164": "sms", "chat_user_id": "chat_direct"}
@@ -65,7 +67,13 @@ def sends_in_hour(
     by_binding = by_account = by_hash = 0
     rows = conn.execute(
         _SENDS_SQL,
-        {"kind": MESSAGE_SENT, "hash": address_hash, "account": account, "limit": _WINDOW_ROWS},
+        {
+            "kind": MESSAGE_SENT,
+            "template": f"%{texts.TEMPLATE_PROOF}%",  # a pre-filter; the exact test is below
+            "hash": address_hash,
+            "account": account,
+            "limit": _WINDOW_ROWS,
+        },
     )
     for row in rows:
         if parse_payload(row.payload).get("template_id") != texts.TEMPLATE_PROOF:
