@@ -10,7 +10,7 @@
 <table class="tl-confirm-lines">
 <thead><tr><th>Step</th><th>Traveler</th><th>State</th><th>Quantity</th><th>Recorded</th><th>Done at</th></tr></thead>
 <tbody>
-{% for line in lines %}<tr><td>{{ line.name }}{% if line.disagrees %} <em>the facts disagree</em>{% endif %}</td><td>{{ line.traveler }}</td><td>{{ line.state }}</td><td>{{ line.qty }}{% if line.unit %} {{ line.unit }}{% endif %}</td><td>done by {{ line.recorders }}</td><td>{{ line.done_at or "" }}</td></tr>
+{% for line in lines %}<tr><td>{{ line.name }}{% if line.disagrees %} <em>the facts disagree</em>{% endif %}</td><td>{{ line.traveler }}</td><td>{{ line.state }}</td><td>{{ line.qty or "" }}{% if line.qty and line.unit %} {{ line.unit }}{% endif %}</td><td>done by {{ line.recorders }}</td><td>{{ line.done_at or "" }}</td></tr>
 {% endfor %}
 </tbody>
 </table>

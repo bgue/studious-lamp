@@ -52,6 +52,10 @@ NO_ACCESS_WORD = (
 CONFIRMED = "Confirmed"
 NOT_WAITING = "This assignment is not waiting for confirmation."
 FACT_LINE = re.compile(r'<input type="hidden" name="([a-z_0-9]+)" value="([^"]*)">')
+#: One body row of the confirm table: name, traveler, state, quantity, recorded, done at.
+CELL_ROW = re.compile(
+    r"<tr><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>"
+)
 
 
 def expected_csrf(session_token: str, secret: str = SECRET) -> str:
@@ -159,6 +163,10 @@ def hidden(text: str) -> dict[str, str]:
     return dict(FACT_LINE.findall(text))
 
 
+def rows(text: str) -> list[tuple[str, ...]]:
+    return CELL_ROW.findall(text)
+
+
 def refused(text: str, message: str) -> bool:
     """The status line of a refusal is ``! <message>`` (htmx puts it in ``#log-status``)."""
     return f"! {message}" in text
@@ -221,6 +229,21 @@ def test_the_controller_sees_each_step_line_and_confirms_what_was_seen(site: Sit
     page = dora.get(f"{P}/assignments/{key}/confirm")
     assert page.status_code == 200
     assert page.text.count("done by 1") == 2
+    table = rows(page.text)
+    by_name = {r[0]: r for r in table}
+    lines = [line for line in site.read("dora", key).lines if line.kind == "step"]
+    assert len(table) == 2
+    # the step names are the read's step names (the rebar step is named "reinforcement")
+    assert set(by_name) == {line.step_name for line in lines}
+    assert {n.lower() for n in by_name} == {"formwork", "reinforcement"}
+    for line in lines:
+        name, traveler, state, qty, recorded, done_at = by_name[line.step_name]
+        assert traveler == line.traveler_key  # the traveler key, as the read gives it
+        assert state == line.step_state  # the step state, as the read gives it
+        assert qty == ""  # formwork and rebar carry no quantity
+        assert recorded == "done by 1"
+        assert done_at  # the done_at cell is filled
+    assert "None" not in page.text
     fields = hidden(page.text)
     numbers = sorted(int(n) for n in re.findall(r'name="seen_(\d+)"', page.text))
     assert len(numbers) == 2
@@ -324,7 +347,12 @@ def test_a_stale_view_is_refused_and_a_fresh_one_confirms(site: Site) -> None:
     _traveler, assignment = pour_done(w)
     key = w.key(assignment)
     dora = site.who("dora")
-    old = hidden(dora.get(f"{P}/assignments/{key}/confirm").text)
+    old_page = dora.get(f"{P}/assignments/{key}/confirm").text
+    old = hidden(old_page)
+    # the recorded quantity of the pour line is on the page; no cell reads None
+    pour_rows = [r for r in rows(old_page) if r[3].startswith("12")]
+    assert len(pour_rows) == 1
+    assert "None" not in old_page
     # A fact that disagrees (another quantity) after the view. An agreeing fact would not make the
     # view stale: ``check_seen`` refuses only a fact that differs from every one that was seen.
     w.step("uma", _traveler, "pour", quantity="7")
