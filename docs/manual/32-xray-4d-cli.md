@@ -297,7 +297,7 @@ node tools/xray.mjs run issues.overhead --param format=html --param splitBy=Fiel
 ### Many files from one load: a job file
 
 When a weekly pack has many parts, write them down once. A job file is a JSON list of jobs, or `{ "defaults": {...}, "jobs": [...] }` where each job takes
-the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props`, `cut`, `panes`, `panel`, `nearby` and `nearPin` (and, with `--render`, `render`, `png`, `width`, `height`, `scale`, `shots`, `shotLimit`):
+the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props`, `cut`, `panes`, `panel`, `nearby`, `nearPin` and `changedOnly` (and, with `--render`, `render`, `png`, `width`, `height`, `scale`, `shots`, `shotLimit`):
 
 ```
 { "defaults": { "format": "html", "look": "ghost" },
@@ -317,6 +317,29 @@ node tools/xray.mjs batch jobs.json --issues punch.json --out packs/ models/Proc
 files (`<model>-<job>-<look>.html`, with the group between job and look for a `splitBy`), and one `index.html` lists everything with the counts.
 A fault in the job file is named by its position (`jobs[1].radius: expected number`) and the exit code is 1. In the viewer, the same operator is in
 the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
+
+### What is new since the last pack: `--since`
+
+A crew that gets a pack every week wants to see what changed since the one it has. Every `batch` writes `issues-state.json` next to `index.html`
+(inside the zip in the viewer): for each issue its key, number, title, type, status, a hash of what the page shows of it, and the page files it is on. Nothing else:
+no private property, no person, no link, no token. Keep the folder of last week's pack, and name it next week:
+
+```
+node tools/xray.mjs batch jobs.json --issues punch-week2.json --since packs-week1/ --out packs-week2/ models/Process-Plant.ifc
+```
+
+`--since` takes the `issues-state.json` or its folder, on `batch` and on `run issues.overhead`. Issues are matched by their source and external id
+(a list that is imported again has new GUIDs; without an external id the GUID is the key), so a re-imported list compares correctly. Each page then shows
+
+- a ring round the pin: solid for **new**, dashed for **changed** (what the page shows of it is not what it showed: the status, the title, the place, a
+  property column, the position by more than 0.1 m); the table has a sortable **Since** column (`New`, `Changed`, `Changed (was Open)`);
+- the line `Since 2026-12-01: 3 new · 2 changed · 1 no longer listed` in the title block, and a checkbox **New and changed only** that hides the rest;
+- under the table the issues **no longer listed** on that page (number, title, last status);
+- in `index.html` the counts New, Changed and Gone for each file, and in the result `value.since` with the totals.
+
+`--changed-only` (or `"changedOnly": true` in a job) keeps only the new and changed issues on the page; it needs `--since`. Compare like with like: a page
+with other property columns or no properties panel shows other things, so keep the job file between weeks (the same file names are compared with each
+other). A file that is not an `issues-state.json` is refused; a different model name is only noted. Without `--since` the pages are as before.
 
 ### 3D pictures and PNG files: `--render`
 

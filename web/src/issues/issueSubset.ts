@@ -238,13 +238,15 @@ export interface Job {
   nearby?: number;
   /** HTML with gps: the pin number the page starts in Nearby on, see issues.overhead. */
   nearPin?: number;
+  /** With since: only the new and changed issues on the page, see issues.overhead. */
+  changedOnly?: boolean;
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings' | 'bbox'> = {
   name: 'string', bbox: 'bbox', grid: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', area: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
-  panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number', model3d: 'string', model3dRadius: 'number',
+  panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number', changedOnly: 'boolean', model3d: 'string', model3dRadius: 'number',
 };
 
 export const MAX_JOBS = 200;

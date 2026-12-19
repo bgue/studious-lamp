@@ -27,6 +27,8 @@ import { bytesOfDataUrl, buildSplitHtml, pngNames, renderJobOf, renderSettings }
 import type { RenderResult } from './overheadRender';
 import { hasShots } from './overheadShotsPage';
 import { parseLayout } from './overheadDetail';
+import { STATE_FILE, buildState, compare, issueKey, pageEntries, parseState, sinceText, stateText, totals } from './overheadSince';
+import type { IssuesState, PageEntry, SinceInfo } from './overheadSince';
 import { NEARBY_MAX, NEARBY_MIN, parseNearPin, parseNearby } from './overheadNearby';
 import type { LayoutOptions } from './overheadDetail';
 import { hullsOfScene } from './overheadHull';
@@ -111,6 +113,10 @@ export type IssuesOverheadParams = {
   nearby?: number;
   /** HTML with gps: the pin number the page starts in Nearby on. */
   nearPin?: number;
+  /** An earlier `issues-state.json` (written by issues.overheadBatch): the pages mark what is new and changed since it and list what is no longer listed. */
+  since?: { $file: string };
+  /** With since: keep only the new and changed issues on each page. */
+  changedOnly?: boolean;
   /** Only these issues (pin numbers, #12, external ids or guids). */
   ids?: string[];
   /** Captions next to the pins: number, id, tags, title or a property (issueCaption.ts). */
@@ -122,11 +128,11 @@ export type IssuesOverheadParams = {
   /** HTML with gps: the interactive 3D model (`near`: the parts within `model3dRadius` metres of each pin, on its level, packed into the page; the viewer only). Default none. */
   model3d?: 'none' | 'near'; model3dRadius?: number;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; since?: { $file: string }; changedOnly?: boolean; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
-type OutFile = { name: string; text: string; row: IndexRow; data: OverheadData; format: string; gps: boolean; look: Look; extras: Extra[] };
+type OutFile = { name: string; text: string; row: IndexRow; data: OverheadData; format: string; gps: boolean; look: Look; extras: Extra[]; entries: PageEntry[] };
 
 /** Everything the jobs of one run share: the source, the prepared plan, the names taken and the files made so far. */
 interface Run {
@@ -151,6 +157,10 @@ interface Run {
   progress?: boolean;
   progressPlan?: { $file: string };
   progressPlanData?: import('../schedule/types').FourDPlan | null;
+  /** The baseline (`since`) and the keys of every issue of the source now; `changedOnly` of the run when a job does not say. */
+  since?: IssuesState;
+  listed?: Set<string>;
+  changedOnly?: boolean;
   /** `nearby` and `nearPin` of the run when a job does not say (batch). */
   nearby?: number;
   nearPin?: number;
@@ -232,6 +242,8 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   const pinIn = p.nearPin ?? run.nearPin;
   const nearPin = pinIn === undefined ? undefined : parseNearPin(pinIn);
   if (pinIn !== undefined && nearPin === null) return fail('bad_params', `nearPin: a pin number, a whole number from 1 (got ${JSON.stringify(pinIn)}); the issue a GPS page starts in Nearby on`);
+  const changedOnly = p.changedOnly ?? run.changedOnly ?? false;
+  if (changedOnly && !run.since) return fail('bad_params', 'changedOnly: needs since, the issues-state.json of an earlier pack to compare with (on the command line --since FILE|DIR)');
   // ---- the 3D pictures (command line, --render)
   const wantRender = p.render ?? run.render;
   const renderKeys = (['area', 'png', 'width', 'height', 'scale', 'shots', 'shotLimit'] as const).filter((k) => p[k] !== undefined);
@@ -271,7 +283,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 
   for (const g of groups) {
     const keep = g ? new Set(g.topics.map((t) => t.guid)) : new Set(subset.topics.map((t) => t.guid));
-    const view: OverheadSource = { ...src, issues: (f) => { const s = src.issues(f); return { ...s, topics: s.topics.filter((t) => keep.has(t.guid)) }; } };
+    let view: OverheadSource = { ...src, issues: (f) => { const s = src.issues(f); return { ...s, topics: s.topics.filter((t) => keep.has(t.guid)) }; } };
     // splitBy=level on the whole model draws the level's own plan
     let rg = region;
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
@@ -282,6 +294,23 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
       if (rg !== region) { try { data = buildOverhead(view, { ...opt, region }, run.plan); } catch (e2) { return asError(e2); } } else return asError(e);
+    }
+    let name;
+    try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
+    name = uniqueName(name, run.taken);
+    // since: what is new, changed and no longer listed compared with the earlier pack; changedOnly drops the rest from the page (the state file keeps them)
+    const entries: PageEntry[] = pageEntries(data, new Map(base.topics.map((t) => [t.guid, t])));
+    if (run.since) {
+      const info = compare(run.since, entries, name, run.listed ?? new Set());
+      if (changedOnly) {
+        const only = new Set(entries.filter((e) => info.marks[e.n]).map((e) => e.guid));
+        const was = view;
+        view = { ...was, issues: (f) => { const s = was.issues(f); return { ...s, topics: s.topics.filter((t) => only.has(t.guid)) }; } };
+        try { data = buildOverhead(view, opt, run.plan); } catch (e) {
+          if (rg !== region) { try { data = buildOverhead(view, { ...opt, region }, run.plan); } catch (e2) { return asError(e2); } } else return asError(e);
+        }
+      }
+      data.since = info;
     }
     // the photos: only when asked for, on an HTML page with the panel; the source reads and downsizes them
     const wantPhotos = p.photos ?? run.photos ?? false;
@@ -319,9 +348,6 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     }
     if (gps && nearPin && !data.pins.some((x) => x.n === nearPin)) ctx.log?.(`[overhead] ${p.name ?? data.regionLabel}: nearPin=${nearPin}: no issue #${nearPin} with a pin on this page, so it starts without an anchor`);
     if (gps && !data.geo) return fail('bad_params', 'The model has no location (no IfcMapConversion in a UTM system and no IfcSite latitude and longitude), so gps is not possible. In the viewer, set a map location (Settings > Map > Align manually) and export from there.');
-    let name;
-    try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
-    name = uniqueName(name, run.taken);
     // the interactive 3D model (viewer, live page only): built before the pictures
     let m3d: Model3dPart | undefined;
     const want3d = (p.model3d ?? run.model3d ?? 'none') === 'near';
@@ -367,8 +393,8 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       } catch (e) { return fail('failed', `${name}: the PNG files could not be made: ${e instanceof Error ? e.message : String(e)}`); }
       ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s, PNG files ${extras.length} in ${((Date.now() - t1) / 1000).toFixed(1)} s${rs.shots ? `, ${Object.keys(rr.shotPngs).length} shots` : ''}`);
     } else if (rr) ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s`);
-    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · '), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras });
-    ctx.log?.(`[overhead] ${name}: ${data.regionLabel}${g ? `, ${g.label}` : ''}, ${data.pins.length} issues, ${(out.length / 1024).toFixed(0)} KB. ${data.footNote}`);
+    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · '), ...(data.since ? { since: data.since.counts } : {}), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras, entries });
+    ctx.log?.(`[overhead] ${name}: ${data.regionLabel}${g ? `, ${g.label}` : ''}, ${data.pins.length} issues, ${(out.length / 1024).toFixed(0)} KB. ${data.footNote}${data.since ? ` ${sinceText(data.since)}.` : ''}`);
     if (data.droppedProps.length) ctx.log?.(`[overhead] properties left out (private or on no issue): ${data.droppedProps.join(', ')}`);
   }
   if (!groups.length) ctx.log?.(`[overhead] nothing to write: no issue passes ${subsetText || 'the filter'}${splitBy ? `, so there is nothing to split by ${splitBy}` : ''}`);
@@ -384,14 +410,16 @@ async function startRun(ctx: OpContext, filter: boolean, render = false, layout:
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */
-async function finishRun(run: Run, label: string, multi: boolean, zipName?: string): Promise<OpOutcome> {
+async function finishRun(run: Run, label: string, multi: boolean, zipName?: string, batch = false): Promise<OpOutcome> {
   const { ctx, src, files } = run;
   if (!files.length) return { ok: true, value: { files: [], count: 0, issues: 0, bytes: 0 }, summary: 'Nothing to write: no issue passes the subset', facts: { files: 0, issues: 0, bytes: 0 } };
   const total = files.reduce((a, f) => a + f.text.length, 0);
   const issues = files.reduce((a, f) => a + f.row.issues, 0);
-  const list = files.map((f) => ({ file: f.name, label: f.row.label, issues: f.row.issues, bytes: f.text.length, ...(f.extras.length ? { images: f.extras.map((e) => e.name) } : {}) }));
+  const sinceTotals = run.since ? totals(run.since, files.map((f) => ({ entries: f.entries, since: f.data.since! }))) : null;
+  const sinceLine = sinceTotals ? `; since ${sinceTotals.date}: ${sinceTotals.new} new, ${sinceTotals.changed} changed, ${sinceTotals.gone} no longer listed` : '';
+  const list = files.map((f) => ({ file: f.name, label: f.row.label, issues: f.row.issues, bytes: f.text.length, ...(f.row.since ? { since: f.row.since } : {}), ...(f.extras.length ? { images: f.extras.map((e) => e.name) } : {}) }));
   const images = files.reduce((a, f) => a + f.extras.length, 0);
-  const mimeOf = (n: string): string => (n.endsWith('.png') ? 'image/png' : n.endsWith('.html') ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
+  const mimeOf = (n: string): string => (n.endsWith('.png') ? 'image/png' : n.endsWith('.json') ? 'application/json' : n.endsWith('.html') ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
   const writeFile = async (f: OutFile): Promise<void> => {
     await ctx.io.write(f.name, f.text, mimeOf(f.name));
     for (const e of f.extras) await ctx.io.write(e.name, e.data, 'image/png');
@@ -402,39 +430,58 @@ async function finishRun(run: Run, label: string, multi: boolean, zipName?: stri
     const d = f.data;
     return {
       ok: true,
-      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(images ? { images: f.extras.map((e) => e.name) } : {}) },
-      summary: `Wrote ${f.name}${images ? ` and ${images} PNG file${images === 1 ? '' : 's'}` : ''}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${d.regionLabel}, ${(f.text.length / 1024).toFixed(0)} KB`,
+      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(images ? { images: f.extras.map((e) => e.name) } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
+      summary: `Wrote ${f.name}${images ? ` and ${images} PNG file${images === 1 ? '' : 's'}` : ''}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${d.regionLabel}, ${(f.text.length / 1024).toFixed(0)} KB${sinceLine}`,
       facts: { issues: d.pins.length, bytes: f.text.length, shapes: d.footStats.drawn, format: f.format, gps: f.gps, look: f.look },
     };
   }
-  const index = buildIndexHtml({ title: `${src.modelName} · issues overhead views`, modelName: src.modelName, date: run.date, rows: files.map((f) => f.row) });
+  const index = buildIndexHtml({ title: `${src.modelName} · issues overhead views`, modelName: src.modelName, date: run.date, rows: files.map((f) => f.row), ...(run.since ? { sinceDate: run.since.made.slice(0, 10) } : {}) });
   const enc = new TextEncoder();
+  // the baseline of the next pack: what these pages show of each issue (batch only)
+  const state = batch ? stateText(buildState(files.map((f) => ({ file: f.name, entries: f.entries })), src.modelName, run.date)) : null;
   let where: string;
   if (ctx.host === 'viewer') {
     // several files in the viewer: one zip, one download
     const { writeZip } = await import('../bcf/zip');
-    const zip = await writeZip([...files.map((f) => ({ name: f.name, data: enc.encode(f.text) })), { name: 'index.html', data: enc.encode(index) }]);
+    const zip = await writeZip([...files.map((f) => ({ name: f.name, data: enc.encode(f.text) })), { name: 'index.html', data: enc.encode(index) }, ...(state ? [{ name: STATE_FILE, data: enc.encode(state) }] : [])]);
     where = zipName ? `${slugBase(zipName)}.zip` : `${slugBase(src.modelName)}-issues-${slugBase(label)}.zip`;
     await ctx.io.write(where, zip, 'application/zip');
   } else {
     for (const f of files) await writeFile(f);
     await ctx.io.write('index.html', index, 'text/html;charset=utf-8');
+    if (state) await ctx.io.write(STATE_FILE, state, 'application/json');
     where = 'index.html';
   }
   return {
     ok: true,
-    value: { file: where, index: 'index.html', files: list, count: files.length, issues, bytes: total, ...(images ? { images } : {}) },
-    summary: `Wrote ${files.length} files${images ? `, ${images} PNG files` : ''} and index.html: ${issues} issue${issues === 1 ? '' : 's'} in all, ${(total / 1024).toFixed(0)} KB${ctx.host === 'viewer' ? ` (one zip, ${where})` : ''}`,
+    value: { file: where, index: 'index.html', files: list, count: files.length, issues, bytes: total, ...(images ? { images } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
+    summary: `Wrote ${files.length} files${images ? `, ${images} PNG files` : ''} and index.html${state ? ` and ${STATE_FILE}` : ''}: ${issues} issue${issues === 1 ? '' : 's'} in all, ${(total / 1024).toFixed(0)} KB${ctx.host === 'viewer' ? ` (one zip, ${where})` : ''}${sinceLine}`,
     facts: { files: files.length, issues, bytes: total },
   };
 }
 
 const slugBase = (s: string): string => s.replace(/\.[a-z0-9]+$/i, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'model';
 
+/** Read the baseline of `since` into the run. Returns an outcome only on failure. */
+async function attachSince(run: Run, ref: { $file: string } | undefined, changedOnly: boolean | undefined): Promise<OpOutcome | null> {
+  if (changedOnly && !ref) return fail('bad_params', 'changedOnly: needs since, the issues-state.json of an earlier pack to compare with (on the command line --since FILE|DIR)');
+  if (changedOnly !== undefined) run.changedOnly = changedOnly;
+  if (!ref) return null;
+  let f;
+  try { f = await run.ctx.io.read(ref); } catch (e) { return fail('bad_params', `since: could not read the earlier issues-state.json: ${e instanceof Error ? e.message : 'error'}`); }
+  try { run.since = parseState(new TextDecoder('utf-8').decode(f.bytes)); } catch (e) { return asError(e); }
+  run.listed = new Set(run.src.issues(run.filter).topics.map((t) => issueKey(t)));
+  if (run.since.model && run.since.model !== run.src.modelName) run.ctx.log?.(`[overhead] since: the earlier pack was made from ${run.since.model}, this one from ${run.src.modelName}; comparing the issues anyway`);
+  return null;
+}
+
 export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
   async execute(ctx, p): Promise<OpOutcome> {
+    if (p.changedOnly && !p.since) return fail('bad_params', 'changedOnly: needs since, the issues-state.json of an earlier pack to compare with (on the command line --since FILE|DIR)');
     const run = await startRun(ctx, p.filter !== false);
     if (!('files' in run)) return run;
+    const sb = await attachSince(run, p.since, undefined);
+    if (sb) return sb;
     const bad = await renderJob(run, p);
     if (bad) return bad;
     return finishRun(run, p.splitBy ?? p.region ?? 'model', !!(p.splitBy ?? '').trim());
@@ -453,13 +500,16 @@ export const issuesOverheadBatch: OpImpl<IssuesOverheadBatchParams> = {
       } else if (p.jobs) jobs = parseJobs(p.jobs);
       else return fail('bad_params', 'jobs: give the list of jobs, or --param jobsFile=jobs.json');
     } catch (e) { return asError(e); }
+    if (p.changedOnly && !p.since) return fail('bad_params', 'changedOnly: needs since, the issues-state.json of an earlier pack to compare with (on the command line --since FILE|DIR)');
     const run = await startRun(ctx, p.filter !== false, p.render === true, p);
     if (!('files' in run)) return run;
+    const sb = await attachSince(run, p.since, p.changedOnly);
+    if (sb) return sb;
     for (const [i, job] of jobs.entries()) {
       const bad = await renderJob(run, { ...job, name: job.name ?? `job${i + 1}` });
       if (bad) return bad.ok ? bad : { ok: false, error: { ...bad.error, message: `jobs[${i}]${job.name ? ` (${job.name})` : ''}: ${bad.error.message}` } };
     }
-    return finishRun(run, 'batch', true, p.zipName);
+    return finishRun(run, 'batch', true, p.zipName, true);
   },
 };
 

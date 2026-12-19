@@ -5,6 +5,7 @@
 //   (issues.overhead and batch also take --panes both|plan|3d and --panel open|closed|none: the starting layout of an HTML page, = --param panes=... --param panel=...; --nearby M, the radius in metres the Nearby mode of a GPS page starts with, = --param nearby=M; and --near-pin N, the issue number it starts anchored on, = --param nearPin=N)
 //   and --photos (embed the issue photos in an HTML page's panel, = --param photos=true), --progress (field progress capture in the HTML page, = --param progress=true)
 //   with --progress-plan build.4d.json (the 4D plan the activities come from, = --param progressPlan=build.4d.json)
+//   and --since FILE|DIR (an earlier pack's issues-state.json, or its folder: mark what is new and changed since it, = --param since=FILE; --changed-only keeps only those)
 //   xray batch <jobs.json> [--issues FILE ...] [--out DIR] [--json] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json)
 //   (run and batch: --issues may be given once per CSV or JSON list, one per system; each list keeps the source of its own file)
 
@@ -19,8 +20,8 @@ export type CliCommand =
   | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] }
   | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--answer']);
-const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--since', '--answer']);
+const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress', '--changed-only']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
   return (opt.get('--issues-param') ?? []).map((kv): [string, string] => {
@@ -33,7 +34,7 @@ function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
 /** `--panes`, `--panel`, `--nearby` and `--near-pin` as parameters (the starting layout of the HTML pages and the radius of Nearby), before the `--param` pairs so that those win. */
 function layoutParams(opt: Map<string, string[]>): Array<[string, string]> {
   const out: Array<[string, string]> = [];
-  for (const [flag, name] of [['--panes', 'panes'], ['--panel', 'panel'], ['--nearby', 'nearby'], ['--near-pin', 'nearPin'], ['--progress-plan', 'progressPlan']] as const) {
+  for (const [flag, name] of [['--panes', 'panes'], ['--panel', 'panel'], ['--nearby', 'nearby'], ['--near-pin', 'nearPin'], ['--progress-plan', 'progressPlan'], ['--since', 'since']] as const) {
     const l = opt.get(flag);
     if (l && l.length > 1) throw new CliArgError(`${flag} given more than once`);
     if (l) out.push([name, l[0]!]);
@@ -92,7 +93,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'batch') {
     const jobs = pos[0];
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
-    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
+    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...(flag.has('--changed-only') ? [['changedOnly', 'true'] as [string, string]] : []), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
     for (const [k, key] of [['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     issueFiles(c as Record<string, unknown>);
     return c;
@@ -112,7 +113,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'run') {
     const op = pos[0];
     if (!op) throw new CliArgError('run needs an operator id: xray run <op> [--param k=v ...] model.ifc');
-    const params = [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...layoutParams(opt), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
+    const params = [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...(flag.has('--changed-only') ? [['changedOnly', 'true'] as [string, string]] : []), ...layoutParams(opt), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
       const eq = kv.indexOf('=');
       if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
       return [kv.slice(0, eq), kv.slice(eq + 1)] as [string, string];

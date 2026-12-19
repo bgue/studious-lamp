@@ -254,6 +254,18 @@ back. Code: `splitMath.ts` (layout state, camera glyph, framing, look from here,
   needs a located model: on the command line FZK-Haus (IfcSite) and Process-Plant (IfcMapConversion, IfcSite) work (`xray run issues.overhead
   --param format=html --param gps=true --issues x.bcfzip --out plan.html models/Process-Plant.ifc`). The `basemap` parameter is gone. With `gps` the page has a Nearby mode (flip through the issues within a radius of you or of an issue, nearest first, wrapping, by buttons, swipe or keys); `nearby` (metres, 5 to 500, default 25) is the radius it starts with, also `--nearby` on the command line and a job key. `nearPin` (a pin number, also `--near-pin` and a job key) starts the page in Nearby locked on that issue; on the page a long-press or right-click on a pin ("Work near this") or the Near # field does the same, and the Issue tab has a What's nearby button. Nearby needs no GPS: a selected pin's panel (viewer or any exported page with the panel) offers What's nearby, lists the five nearest by plan distance, and re-anchors only on Re-centre here.
 
+### What is new since the last pack
+
+`issues.overheadBatch` always writes `issues-state.json` (format `xray-issues-state/1`: key, number, title, type, status, a 16-hex hash and the page files of each
+issue; sorted by key, so two runs on the same input differ only in `made`; in the viewer it is in the zip). The key is `<source>:<externalId>` (lower case; the dedupe key
+of `importPlan.ts`, so a list imported again with new GUIDs still matches), else `guid:<guid>`. The hash (`pinHash` in `overheadSince.ts`, plain JavaScript, no crypto) is made of what
+the page shows: title, type, status, priority, level, place, assignee (only with the people opt-in), the property cells, x and y to 0.1 m and the links when the panel shows them. The file holds nothing
+the pages leave out (`tests/issues-since.test.ts` checks a private property and a person property). The `since` parameter of `issues.overhead` and `issues.overheadBatch`
+(`--since FILE|DIR`) compares each page with such a file: `new`, `changed` (with the old status for "was Open") and, per page file, `gone`. The page gets a solid or dashed ring on the pin
+(`overheadSincePage.ts`), a Since column, the line `Since <date>: n new · n changed · n no longer listed`, a "New and changed only" checkbox (a class on `body`, pure CSS) and the
+list of the issues no longer listed; `changedOnly` (`--changed-only`) drops the others from the page. Without `since` the pages are byte for byte as before. The viewer's export dialog does not
+offer the comparison yet (the operator in the palette does, with a file picker for `since`).
+
 ### Issue rounds from a script
 
 The animation script (`animation-script-grammar.md` section 3.3) can walk an inspector round the issues: `repeat for each issue`, `walk to issue`,
