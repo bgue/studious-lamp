@@ -55,8 +55,16 @@ Sentinel (a template includes the record title) plus at most 5: opt-out skipped 
 ## Report / Escalation
 As S2a. Blocked if: the worker needs a ledger hook the outbox lacks; a template needs a record title; a `SUBJECT_LINKS` row seems needed; the meter needs a schema change (S2a owns tables); two failed gates.
 
+## r4 continuation (2026-12-19; binding; the builder's checkpoint report is `docs/reports/P2-FIELD/S3.md` on the branch)
+The builder stopped at about 2,590 diff lines (1,380 source, 1,185 tests) with the code green on SQLite and nothing gated. Rulings:
+1. **No split.** S3a and S3b stay one piece and one review (the S2b precedent: the owner accepted about 2,900 lines). Size is shown to the owner at G3, owner review pending. The reviewer may read the diff in the order S3a then S3b.
+2. **What is left (the whole of the continuation, no new feature):** `just check`; the gate below once; `just gate-pg` on the notify tests; the sentinel and the 5 mutants (the report lists them); confirm the walk rows `::notice`, `::feed`, `::events` are in `tests/confidentiality/test_field_walk.py` (commit `69cd6a1dc` says they are; report item 7 says not: reconcile in the final report); the report brought to 60 lines; PERMISSION DELTA (none expected). A builder that is still alive does this itself; otherwise the orchestrator starts a continuation builder on the branch.
+3. **The four open questions, answered:** project zone: the default `America/Toronto` stands, a project-zone setting is a DEFERRED row. Admin alerts reach every reader of the project feed (a post has no addressee): accepted for this slice, a role-addressed item is a DEFERRED row, shown at G3 (the alert text holds role, reason and actor text only; the content test pins it). Safety fan-out sends one notice per permit per party: kept (each key stays addressable, the safety day cap is 20); T13 and S6b count it so. `ch_notice` has no reason column: kept, reasons live in the feed line and the returned `Route`.
+4. **The seams other pieces read (frozen unless the review changes them):** `tl_core.channels.service` exports `NoticeEnv`, `NoticeRequest`, `Bound`, `send_notice`, `attempt`, `held_notices`, `release`; `notify.fanout.safety(uow, env, permit_ids, actor)`; `notify.templates.render` and ids `NOTICE_BLOCKING`, `NOTICE_SAFETY`, `OPTOUT_CONFIRM`, `HELP`, `UNKNOWN_KEY`. S4 adds `notify/reply.py` and S6b adds template rows; S5 may promote private names. A review fix that renames any of these is announced in the report so STATE can tell the other specs.
+5. The send path is not reachable from a reply to an unknown number or about no record (`send_notice` is record-bound): that is S4's `reply.py`, not a change here.
+
 ## Blocked
 (builder writes here)
 
 ## Decision
-D7, D13, D14 (plan).
+D7, D13, D14 (plan); D23 (r4, STATE).

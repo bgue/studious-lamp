@@ -1,68 +1,70 @@
-# P2-FIELD STATE  r=3 base=5bfa60ed5 head=cde75137b C=C0 ck=0 gate=n/a wt=/home/user/wt/p2-field
-r1 plan; r1b plan check answered; r2 S1 verified, six tickets written; r3 board verified against git log (S1 T01 T02a T03 T04a T04b T02b merged), T05 T08 T09 written (checklist run), S2a review notes folded into S2b and S3. Docs only; no code of mine except the held T09 test.
+# P2-FIELD STATE  r=4 base=5bfa60ed5 head=6cb0707e1 C=C1 ck=0 gate=n/a wt=/home/user/wt/p2-field
+r1 plan; r1b plan check answered; r2 S1 verified, six tickets; r3 T05 T08 T09, S2a notes folded; r4 board verified against git log (13 items merged), S2b, S6a and S3-checkpoint reports folded into specs, S5 S6b S7 specs and tickets T06 T07a T07b T10 T11 T12 T13 T14 written (checklist run), two `tl-web` package lines added. Docs only; no code of mine.
 ## BOARD
-S1 p mrg f 6ffa72b0f types, registry, reserved; reviewed, fixes in
-T01 t mrg l fefbd95da demo script and red stub driver
-T02a t mrg l cb26497e4 harness protocol, ScriptedBase
+S1 p mrg f 6ffa72b0f types, registry, reserved
+T01 t mrg l fefbd95da demo script, red stub driver
+T02a t mrg l cb26497e4 harness base
+T02b t mrg f 1c603693a conformance, both fakes pass
 T03 t mrg l 397c6444f fake SMS
-T04a t mrg l 92d380a3c fake chat, dialect hook
-T04b t mrg l 75f223ec1 12 fixtures, Discord and Revolt parsers
-T02b t mrg f 1c603693a conformance suite; both fakes pass (G1 condition met)
-S2a p rvfix f - full review done; F1 test fix, F4 optional hash_key_id being added; branch p2/field-s2a-channel-schema (wt field-s2a, head 5c86b06b1); merges next
-S2b p todo f - binding commands; spec r3 (F3 F5 F9 hash_key_id folded); orch dispatches after S2a merges
-S3 p todo f - notifier, caps, quiet, fan-out, meters; spec r3 (F2 F3 folded); needs T05 T08
-S4 p todo f - inbound, dedupe, session, thread post; stacks on S6a; needs T09
-S5 p todo f - relay B, opt-in, entry; spec at r4
-S6a p todo f - act_as_person gated; spec ready; stacks on S2b
-S6b p todo f - HALT plan, Y or press; spec at r4
-T05 t stg f - resolver, pure; p2/field-t05-resolver; test specified (D20)
-T08 t stg l - segments, cap_state, quiet window, price parse; p2/field-t08-limits
-T09 t stg f - grammar parse; p2/field-t09-grammar; provided test in provided/
-T06 l seed (channel section); T07 f web bind page, relay button; T10 f thread badge; T11 f tl channel reads
-T12 T13 T14 l driver clauses (a: 1-3, b: 4-6, c: 7-10); T15 l docs (cut at their round)
-## GATES
-G1 packet (S1 with T02b green on both fakes) can go to the owner now. G2a (S2a: schema merge, setting values, five words, package and lock lines, thread fields) is batched with G1 once S2a merges. Then G2b after S2b, G3 template set at S3, G4 at S4, G6a at S6a. Owner answers to the G0 questions (Q1) still pending: defaults hold.
+T04a t mrg l 92d380a3c fake chat
+T04b t mrg l 75f223ec1 12 fixtures, dialects
+T05 t mrg f 722fb0f1c resolver
+T08 t mrg l 1b94e6571 limits helpers
+T09 t mrg f fda76bbe2 grammar parse
+S2a p mrg f c6586439d module channel, schema, rows (G2a)
+S2b p mrg f 378b28f6d six binding commands, Binding unlisted (G2b)
+S6a p mrg f dbed7ffc1 act_as_person (G6a named reviewer)
+S3 p blk f 77fe4d56e checkpoint over size cap, not gated; continuation, D23
+S7 p todo f - thread via column, kind system; no deps
+S4 p todo f - inbound; after S7 merged, on S3 head or merge
+S5 p todo f - relay B; needs S3, S7, T11 merged
+S6b p todo f - HALT plan, Y or press; needs S3, S4
+T06 t todo l - seed section channel; ready
+T07a t todo f - web bind page; ready
+T11 t todo f - tl channel bindings, status; ready
+T10 t todo f - thread via badge; needs S7
+T07b t todo f - relay toggle, send-as-text button; draft, needs S5 S7 T07a
+T12 t todo l - driver world, clauses 1-3; draft, needs S3 S4 T06 T07a
+T13 t todo l - clauses 4-6; draft, needs T12 S4 S5 S6b S7 T10
+T14 t todo l - clauses 7-10; draft, needs T12 S3 S4
+T15 t todo l - docs; written at its round (all merged)
 ## DEC
-D1 fakes in tl-testkit, `fake-*` refused without dev flag, AST: no src imports tl_testkit (F6)
-D2 no route, verifier, listener this slice; receive() sole boundary; ADR-0035 note, DEFERRED row at DONE (F4)
-D3 `left` kind, optional ids, Blocked error; only if S1 merges to p2/field (F5)
-D4 events carry notice id only; record id in ch_notice; no stream type; no SUBJECT_LINKS (F2)
-D5 all registry rows in S2a; pins table per piece in README (F11)
-D6 setting values set in plan (cap 6/day, window 60 min, 2000 units, 100 USD, 24 h)
-D7 notice source: closed table, worker like RulesWorker; D8 only HALT Y or press confirms; ARRET reserved (F7)
-D9 DM only; D10 author retraction only; D11 en only
-D12 self-service bind only, admin may end not bind, agent and sim refused (F14); orch default, owner pending
-D13 notified parties = permit issued_by + holders of permits.suspend; area exact match (F3); orch default, owner pending
-D14 injected clock (F13); D15 channel.view admin or own (F12); D16 relay entry in S5 (F8); D17 one security review after W4 + DONE (F14)
-D18 2026-12-19 T2 split T02a/T02b, T4 split T04a/T04b (checklist item 4); numbering kept
-D19 2026-12-19 fakes: process-wide instance from provider(), tests build FakeX() and reset(); deterministic clock and ids; demo driver module split a/b/c with CLAUSES dict
-D20 2026-12-19 r3 ticket ids are zero-padded (T05 T08 T09), README keeps T5 T8 T9; T05 keeps `t` (pure over an injected list, README F9) with review full; its test is specified in the ticket, not provided (supervisor line budget); T09 has the provided test
-D21 2026-12-19 r3 files: resolver.py (T05), limits.py (T08: segments, cap_state, allows, alert_crossed, window_open, quiet window, parse_price), grammar.py (T09); no re-export in channels/__init__.py; S3 and S4 import by path
-D22 2026-12-19 r3 S2a review notes: F2 json settings validated on read, fallback DEFAULT_QUIET and price 0 (S3); F3 no generic list, search or feed card shows channel.Binding, exclude by type, walk written not run (S2b, S3); F5 proof-send cap per address_hash, one active binding per hash, transition guards (S2b); F9 own binding ended with channel.bind, others with channel.end; hash_key_id optional, absent is 1, on events with address_hash (S2b)
-Waived: event-schema baseline refresh (tranche release); S6a separate 450k review folded into W4 review; 8 pieces not 7 (S2 split)
+D1-D22 as in the plan README and r1 to r3 (unchanged; D22 list: S2a review notes, all folded and built).
+D23 2026-12-19 S3 stopped at ~2,590 lines, gates and mutants not run: no split, one piece, one review; continuation runs gates and mutants only; its four open questions answered (zone default, admin alert is a feed line every reader sees, one safety notice per permit per party, no reason column); owner size review pending at G3. Recorded in S3 spec "r4 continuation".
+D24 reply path: S3's `send_notice` is record-bound, so S4 adds `notify/reply.py` (replies to bound people metered as blocking; to an unknown sender only the fixed `unknown_key` line, metered under scope company; per-address reply limit is a DEFERRED row, no route exists, D2); S4 may promote `_append` and `_write_notice` to public (rename only); S6b and S5 send through it.
+D25 core imports no module: `ReceiveEnv` carries the module's `apply_opt_out` and `apply_opt_in`, a runner, the adapters, the clock, and the S6b handlers behind a seam (None answers `help`). `START` runs outside `act_as_person` (S6a refuses an opted-out binding). Thread dedupe is by message id in the same unit; every refusal answers the one `unknown_key` line, never the reason; tier is exactly "A"; the inbound hash match tries each live key id. S6a conditions and S2b notes (`changed=False` on an ended binding, `events == []` confirm failures) are in S4.
+D26 new piece S7 (core, schema additive): `via` and `binding_id` columns on `cur_thread_message`, `MessageRow.via`, `ThreadMessageView.via` (no binding id in a view), and `ThreadMessageKind.system` for echo and result lines. Found when T10 failed checklist items 2, 5, 6 and S4's "system line" had no kind. Nine pieces now (waiver below).
+D27 T7 split by checklist item 2: T07a (bind page, now) and T07b (relay toggle and "send as text" button, after S5). T11 creates the `tl channel` group (S5 adds `relay`, so T11 merges first) and `tl channel status` stands for `tl report channel` (the report hook has no actor to check `channel.view`).
+D28 S5 defaults (orchestrator default, owner review pending): only the author relays own `user:` message; recipients active, relay opted in, readers, class at most internal; whole text with link at most 2 segments; no hold in quiet hours (not sent, feed line); counts toward the day cap; label `fyi` with `relay: true`.
+D29 S6b defaults (orchestrator default, owner review pending): HALT area matched across the projects the sender may read, `Active` or `Lapsed` permits only; one fan-out per plan, a second HALT replaces the plan without telling again; confirm runs one `SuspendPermit` per permit in one unit, all or nothing; wording rows added to the template set (G6b reads them).
+D30 demo drivers run in one process with both fakes, the app on a TestClient and an injected clock (the fake outbox is process-local, Q5 answered): world `dev/demos/p2_field_world.py` (T12), clauses a T12, b T13, c T14; T06 roster as T01. The README clause 1 "own signed-in page" is the T07a page driven through that client.
+D31 owner questions Q1 stand at their defaults ("Use defaults"); written as decided with "owner review pending" where owner-class: D12, D13, D2, D3, D6, D17, D23, D28, D29.
+Waived: event-schema baseline refresh (tranche release); S6a separate 450k review folded into W4; 9 pieces not 7 (S2 split, S7); plan check not repeated: 8 new tickets (T06 T07a T07b T10 T11 T12 T13 T14), not over 10.
+Package lines (r4, supervisor): `tl-mod-channel` added to `packages/tl-web/pyproject.toml` and `uv.lock` (3 lines; `uv lock --check` passes) so T07a imports it declared; run `uv sync` before T07a.
 ## SEC
-none yet; Sec-1 to Sec-16 in README; reviews: W4 (3 4 5 8 10 11 12 16), DONE (rest) over 5bfa60ed5..head
+none yet; Sec-1 to Sec-16 in README; reviews: W4 (3 4 5 8 10 11 12 16), DONE (rest) over 5bfa60ed5..head. S6a F1-F8 fixed in its merge.
 ## OPEN
-Q1 owner at G0: who may bind (D12), notified parties (D13), D2 deferral, D3 delta, S6 split, D6 values; needs owner; README
-Q2 plan re-check of answers: orchestrator's call; raised README
-Q3 S2a size over 1500 lines: split S2a1, S2a2; needs supervisor if S2a returns Blocked
-Q4 notifier worker may need an outbox hook (D7); needs orch if Blocked; S3
-Q5 fake outbox is in-process: notifier and driver clauses 2-10 run in one process (not `tl serve`); needs builder S3 to confirm; raised T01
-Q6 setting shapes read from the S2a branch: quiet_hours {kind: {start, end}}, price_per_unit {adapter: number}; T08 parses exactly these; confirm at the S2a merge; needs orch; raised T08
-Q7 T08 `segments` and the fake SMS count differ for accented letters (fake: ASCII vs not; core: GSM alphabet); S3 meters by core; matters only if a conformance case compares units; raised T08
+Q1 owner at G0: bind, parties, D2, D3, split, values: defaults hold, review pending; README
+Q2 plan re-check of answers: orchestrator's call; README
+Q8 G2b owner: key custody and owner kind of the hash key (int_secret kind action), a unique index on active `address_hash`, `Binding.Created` (account, keyed hash) served by record_history, /events, SSE, webhooks to any company reader: accept or add a ConfidentialSource; needs owner; S2b
+Q9 G3 owner: admin alert is a feed line every project reader sees; S3 size ~2,600 lines; project zone default America/Toronto; one safety notice per permit per party; needs owner; S3
+Q10 S6a cool-off has no stored start: tier B hook refused without it (fail closed); tier B not built, DEFERRED row; needs owner at DONE; S6a
+Q11 `get_record`, `get_record_by_id`, `link_trace` still return a Binding row (UI only); DEFERRED row; S2b
+Q12 SMS accent counting: core `segments` is the meter, the fake counts on its own; S3 pins the core count; no action; T08 (was Q7)
+Q13 T12 to T14 interface names come from specs: re-run their checklist when S3, S4, S5, S6b merge; needs supervisor next round
 ## NEXT
-1. Orchestrator: dispatch T05, T09, T08 as one workflow (disjoint new files, on the p2/field head, no S2a dependency); merge each when it passes.
-2. Orchestrator: merge S2a when its review fixes land; then dispatch S2b (builder) and put G1 and G2a to the owner.
-3. r4 after S2b: S6a with S3 (needs T05 T08 merged); S4 needs T09 and S6a; write S5 and S6b specs; tickets T06 T07 T10 T11 once S2b and S3 views exist.
-4. At DONE only: DEFERRED rows for D2, D8, D9, D10, D11, D13, deferred confidentiality runs, pre-live checklist.
+1. Orchestrator: dispatch S7, T06, T07a, T11 now (disjoint files; T07a needs `uv sync` first); S3 continuation on its branch (gates, mutants).
+2. After S7 merged and S3 green: S4 (stack on S3 head, or after S3 merges); T10 after S7.
+3. After S3 and S4 merged: S6b; S5 after S3, S7, T11 merged (beside S4 or S6b); C2 whole suite once S2b S3 S4 S6a S7 merged.
+4. r5: re-run checklist on T07b, T12, T13, T14 against merged code; write T15 once S5 S6b merged; W4 security review brief.
+5. At DONE only: DEFERRED rows for D2, D8, D9, D10, D11, D13, D24 reply limit, Q10, Q11, tier B, CLI thread text, project zone setting, role-addressed alert, relay of a colleague's message; deferred confidentiality runs; pre-live checklist.
 ## REFS
-Plan `docs/tickets/P2-FIELD/README.md`; tickets `T01-demo-script.md`, `T02a-channel-harness-base.md`, `T02b-conformance.md`, `T03-fake-sms.md`, `T04a-fake-chat.md`, `T04b-chat-fixtures.md`, `T05-resolver.md`, `T08-limits-helpers.md`, `T09-grammar-parse.md`; provided test `provided/test_channels_grammar.py.txt` (copy to `packages/tl-core/tests/test_channels_grammar.py`); S1 report `docs/reports/P2-FIELD/S1.md`; specs `S1`, `S2a`, `S2b`, `S3`, `S4`, `S6a` (`S<n>-*.md`); ADR notes at the end of 0035 to 0038; process-v3; patterns `tl_core/qr/`, `integration/rules/engine.py` RulesWorker, route module `tl_mod_route`.
+Plan `README.md`; specs `S1`, `S2a`, `S2b`, `S3` (r4 continuation), `S4` (r4), `S5`, `S6a`, `S6b`, `S7`; tickets `T01` to `T14` (`T07a`, `T07b`); reports `docs/reports/P2-FIELD/{S1,S2a,S2b,S6a,T01..T09}.md`; S3 checkpoint report on branch `p2/field-s3-notifier` (`/home/user/wt/field-s3`, `docs/reports/P2-FIELD/S3.md`); provided test `provided/test_channels_grammar.py.txt`; S3 head seams: `tl_core/channels/service.py`, `notify/{templates,fanout,send}.py` (`notify/reply.py` is S4's); ADR notes at the end of 0035 to 0038.
 ## TRAPS
-Entry points come from installed metadata: `uv sync` after editing tl-testkit pyproject (T02b runs it first).
-New test dirs nested in tl-core tests fall outside a gate part: top-level `test_channels_*.py` only. A new command moves the agent-command count and needs a proposable_exclusions row.
-`feed_policy: none` events need a POLICY_EVENT_TYPES row; `channel:` prefix in services/reserved.py (S2a). `mkdir -p .gate` before tee. Whole suite at C2 finishes before W4 gates (2 heavy runs).
-Two assign src files already import tl_testkit (listed in the AST test). Thread tests are `tests/threads`.
-Fake outbox is process-local: a clause that reads it cannot run the notifier in `tl serve`. T04b hints `_channel_type`, `_restricted` are fixture-only. The channel seed section is not in ORDER yet (T6): the T01 script is red at the generator on purpose.
-`tl_core.auth` is heavy to import: T05 must not import it (AST test). `first_word` splits at a hyphen (`STOP-work` opts out; `PI-311` is read by the key token, not the first word).
+Entry points come from installed metadata: `uv sync` after editing a pyproject (T07a and T02b run it first). New test dirs nested in tl-core tests fall outside a gate part: top-level `test_channels_*.py` only. A new command moves the agent-command count and needs a proposable_exclusions row (S5: +3).
+`feed_policy: none` events need a POLICY_EVENT_TYPES row. `mkdir -p .gate` before tee. Whole suite at C2 finishes before W4 gates (2 heavy runs).
+`tl_core.auth` is heavy to import (T05 AST test). `first_word` splits at a hyphen (`STOP-work` opts out). Core cannot import a module: the module's functions are passed in (D25). `pins-update` rewrites `event-schemas.json`: revert it, no baseline (S2b, S7).
+A refusal that must persist a counter cannot raise (the unit rolls back); a command that raises after writing rolls back the caller's unit (S6a): catch inside the unit before commit.
+Fake outbox is process-local (D30). The S3 branch worktree is `/home/user/wt/field-s3`; its report says walk rows are not written, its commit `69cd6a1dc` says they are: the continuation reconciles.
 ## METRICS
-wall-to-demo-green n/a; owner-wait n/a; AUTO 0 OWNER 0; blocks per run n/a; gate attempts n/a; pins at piece gate vs whole suite n/a; hidden-SQL headroom 347 bytes
+wall-to-demo-green n/a; owner-wait n/a; AUTO 0 OWNER 0; blocks per run 1 (S3 size cap); gate attempts n/a; hidden-SQL headroom 347 bytes; piece sizes S2b about 2,900, S3 about 2,600 lines

@@ -6,6 +6,7 @@ dependencies = [
   "tl-api",
   "tl-tui",
   "tl-mod-qr",
+  "tl-mod-channel",
   "tl-mod-forms",
   "tl-mod-requisitions",
   "tl-mod-models",
