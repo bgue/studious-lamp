@@ -90,11 +90,15 @@ def act_as_person(
 ) -> CommandResult:
     """Run ``command`` as the person of binding ``binding_id``; raise :class:`ActAsPersonRefused`.
 
-    The command's ``actor``, ``source`` and ``correlation_id`` are replaced, and its idempotency
-    key dropped: whatever the caller put there is never run. ``clock`` is read only for the tier B
+    ``uow`` is a write unit (the command writes in it). The command's ``actor``, ``source`` and
+    ``correlation_id`` are replaced, and its causation id, intent and idempotency key dropped:
+    whatever the caller put there is never run. ``tier`` is exactly ``"A"`` or ``"B"``; any other
+    value is refused as ``cooloff``. ``clock`` is read only for the tier B
     cool-off. Anything the command itself raises (its access check, a stale state) propagates; the
     caller's unit of work rolls back.
     """
+    if tier not in ("A", "B"):  # a tier nobody defined waits like the strictest one: refused
+        raise ActAsPersonRefused("cooloff")
     if type(command) not in allowed:  # exact type: a subclass of an allowed command is not allowed
         raise ActAsPersonRefused("not_allowed")
     if not _message_id_ok(message_id):
@@ -130,7 +134,9 @@ def act_as_person(
             "actor": actor,
             "source": f"channel:{binding_id}",
             "correlation_id": f"channel:{message_id}",
+            "causation_id": None,  # the caller's own chain is not the person's
             "idempotency_key": None,
+            "intent": None,
         }
     )
     return runner.run(uow, run_as)

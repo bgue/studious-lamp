@@ -35,7 +35,8 @@ from tl_core.services.errors import ReservedIdentifierError, RoleClaimError
 DERIVE_CORRELATION_PREFIX = "derive:"
 #: Phase 2 (contracts section 7): readiness evaluations (``ready:``), allocation and progress
 #: rollups (``rollup:``) and exports (``progress:``) stamp their events with these correlation ids.
-PHASE2_CORRELATION_PREFIXES = ("ready:", "rollup:", "progress:")
+#: P2-FIELD adds ``channel:``, the correlation id of a command run from a text (``act_as_person``).
+PHASE2_CORRELATION_PREFIXES = ("ready:", "rollup:", "progress:", "channel:")
 #: Phase 2 job kinds write ``job:<kind>`` (``job:awp.readiness``, ``job:awp.rollup``,
 #: ``job:scaffold.inspections_due``) as the source of their events. P2-FIELD adds ``channel:``, the
 #: source of the events the channel module writes for a message that came in over an adapter.

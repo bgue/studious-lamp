@@ -28,7 +28,10 @@ from tl_core.channels import act as act_module
 from tl_core.channels.act import REFUSALS, ActAsPersonRefused, act_as_person
 from tl_core.integration.errors import CommandAccessError
 from tl_core.integration.rules.service import CreateRule
+from tl_core.intent import Intent
 from tl_core.services.commands import Command, CreateRecord, UpdateRecord
+from tl_core.services.errors import ReservedIdentifierError
+from tl_core.services.reserved import refuse_reserved
 from tl_mod_channel.handlers.common import use_services
 from tl_mod_channel.module import CHANNEL_COMMANDS
 from tl_mod_channel.optout import apply_opt_out
@@ -156,22 +159,28 @@ def create(**over: Any) -> CreateRecord:
     return CreateRecord(**{**base, **over})
 
 
-def act(db: DbTarget, binding: str, cmd: Command | None = None, **over: Any) -> Any:
+def act_in(uow: Any, binding: str, cmd: Command | None = None, **over: Any) -> Any:
     kwargs: dict[str, Any] = {
         "message_id": "m-1",
         "clock": lambda: NOW,
         "runner": RUNNER,
         "allowed": ALLOWED,
     }
+    return act_as_person(uow, binding, cmd or create(), **{**kwargs, **over})
+
+
+def act(db: DbTarget, binding: str, cmd: Command | None = None, **over: Any) -> Any:
     with open_uow(db) as uow:
-        return act_as_person(uow, binding, cmd or create(), **{**kwargs, **over})
+        return act_in(uow, binding, cmd, **over)
 
 
 def refused(db: DbTarget, binding: str, reason: str, **over: Any) -> None:
-    """The act is refused with ``reason`` and the ledger (length and hash) is unchanged."""
+    """The act is refused with ``reason``; the unit then COMMITS (the refusal is caught inside the
+    block), and the ledger (length and hash) is as it was: a refusal wrote nothing."""
     before = fingerprint(db)
-    with pytest.raises(ActAsPersonRefused) as raised:
-        act(db, binding, **over)
+    with open_uow(db) as uow:
+        with pytest.raises(ActAsPersonRefused) as raised:
+            act_in(uow, binding, **over)
     assert raised.value.reason == reason
     assert str(raised.value) == REFUSALS[raised.value.reason]  # type: ignore[index]
     assert fingerprint(db) == before
@@ -216,6 +225,47 @@ def test_what_the_caller_put_on_the_command_is_never_run(
     with open_uow(db, readonly=True) as uow:
         keys = uow.conn().execute(text("SELECT count(*) FROM events WHERE actor = 'user:ada'"))
         assert keys.scalar_one() == 0
+
+
+def test_the_callers_causation_intent_and_key_are_dropped_and_a_text_may_set_channel_ids(
+    db: DbTarget, bind: Callable[..., str]
+) -> None:
+    binding = bind("rgarcia")
+    sent = create(causation_id="chain-of-the-caller", intent=Intent(why="the caller's reason"))
+    done = act(db, binding, sent)
+    with open_uow(db, readonly=True) as uow:
+        row = (
+            uow.conn()
+            .execute(
+                text(
+                    "SELECT causation_id, intent FROM events "
+                    "WHERE stream_id = :s AND event_type = 'Record.Created'"
+                ),
+                {"s": done.stream_id},
+            )
+            .one()
+        )
+    assert row.causation_id is None
+    # the runner never reads ``intent`` (the API door does), so look at what it is handed
+    seen: list[Command] = []
+
+    class Spy:
+        def run(self, uow: Any, command: Command) -> Any:
+            seen.append(command)
+            return RUNNER.run(uow, command)
+
+    act(db, binding, create(causation_id="c", intent=Intent(why="r")), runner=Spy())
+    (handed,) = seen
+    assert (handed.causation_id, handed.intent, handed.idempotency_key) == (None, None, None)
+    # F1: a client may not carry the channel correlation or source; the text's own run may
+    for client in (create(correlation_id="channel:m-1"), create(source=f"channel:{binding}")):
+        with pytest.raises(ReservedIdentifierError):
+            refuse_reserved(client)
+    with open_uow(db, readonly=True) as uow:
+        made = uow.conn().execute(
+            text("SELECT correlation_id FROM events WHERE stream_id = :s"), {"s": done.stream_id}
+        )
+        assert {str(r.correlation_id) for r in made} == {"channel:m-1"}  # it ran, and was allowed
 
 
 def test_a_person_without_the_command_access_is_refused_by_the_command(
@@ -362,6 +412,15 @@ def test_tier_a_never_waits_and_tier_b_waits_out_the_cooloff(
     assert act(db, binding, tier="B", cooloff_ends=lambda uow, b: None).stream_id
 
 
+@pytest.mark.parametrize("tier", ["C", "b", "a", "", None, "AB", 1])
+def test_any_tier_but_exactly_a_or_b_is_refused_as_cooloff(
+    db: DbTarget, bind: Callable[..., str], tier: Any
+) -> None:
+    binding = bind("rgarcia")
+    refused(db, binding, "cooloff", tier=tier)
+    refused(db, binding, "cooloff", tier=tier, cooloff_ends=lambda uow, b: None)
+
+
 def test_tier_b_with_no_cooloff_rule_is_refused(db: DbTarget, bind: Callable[..., str]) -> None:
     refused(db, bind("rgarcia"), "cooloff", tier="B")
 
@@ -416,10 +475,11 @@ def test_two_units_racing_an_opt_out_agree_on_one_order(
 
     def acting() -> None:
         go.wait()
-        try:
-            outcome["act"] = act(db, binding).stream_id
-        except ActAsPersonRefused as exc:
-            outcome["act"] = exc.reason
+        with open_uow(db) as uow:
+            try:
+                outcome["act"] = act_in(uow, binding).stream_id
+            except ActAsPersonRefused as exc:
+                outcome["act"] = exc.reason
 
     def opting_out() -> None:
         go.wait()
@@ -476,8 +536,9 @@ def test_every_refusal_text_is_fixed_and_holds_no_address_code_or_id(
         (binding, {"allowed": frozenset()}),
     ]
     for bound, over in cases:
-        with pytest.raises(ActAsPersonRefused) as raised:
-            act(db, bound, **over)
+        with open_uow(db) as uow:
+            with pytest.raises(ActAsPersonRefused) as raised:
+                act_in(uow, bound, **over)
         seen.append(raised.value)
     for exc in seen:
         shown = f"{exc} {exc!r} {exc.args}"
@@ -516,28 +577,103 @@ def test_the_module_imports_no_entry_point_and_no_adapter() -> None:
     assert "tl_core.integration.contract" in found  # the runner is a protocol it is handed
 
 
+_DYNAMIC = {"import_module", "__import__", "getattr", "vars", "find_spec", "import_string"}
+_NAMING = {"act", "channels", "tl_core.channels", "tl_core.channels.act", "act_as_person"}
+
+
+def flagged_lines(source: str) -> list[int]:
+    """Lines that name ``act_as_person`` or the module ``tl_core.channels.act``, however spelled:
+    an import (absolute or relative, the module or the name from the package), an attribute path
+    ``channels.act``, a string, or a dynamic lookup (``importlib``, ``__import__``, ``getattr``,
+    ``vars``) given a constant that names the package, the module or the function."""
+    hits: list[int] = []
+    for node in ast.walk(ast.parse(source)):
+        names: list[str] = []
+        if isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            names = [mod, *(a.name for a in node.names)]
+            package = mod == "tl_core.channels" or (node.level > 0 and mod.endswith("channels"))
+            if package and any(a.name == "act" for a in node.names):
+                names.append("tl_core.channels.act")
+            if node.level > 0 and mod.endswith("channels.act"):
+                names.append("tl_core.channels.act")
+        elif isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.Attribute):
+            names = [node.attr]
+            inner = node.value
+            if node.attr == "act" and (
+                (isinstance(inner, ast.Name) and inner.id == "channels")
+                or (isinstance(inner, ast.Attribute) and inner.attr == "channels")
+            ):
+                names.append("tl_core.channels.act")
+        elif isinstance(node, ast.Name):
+            names = [node.id]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            names = [node.value]
+        elif isinstance(node, ast.Call):
+            func = node.func
+            called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+            if called in _DYNAMIC:
+                consts = [a.value for a in node.args if isinstance(a, ast.Constant)]
+                if any(isinstance(c, str) and c in _NAMING for c in consts):
+                    names.append("tl_core.channels.act")
+        if any(
+            "act_as_person" in n
+            or n == "tl_core.channels.act"
+            or n.startswith("tl_core.channels.act.")
+            for n in names
+        ):
+            hits.append(getattr(node, "lineno", 0))
+    return hits
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from tl_core.channels.act import act_as_person",
+        "from tl_core.channels import act",
+        "from tl_core.channels import act as a",
+        "from ..channels import act",
+        "from ..channels.act import ActAsPersonRefused",
+        "import tl_core.channels.act",
+        "import tl_core.channels.act as a",
+        "import tl_core.channels\ntl_core.channels.act",
+        "from tl_core import channels\nchannels.act.go()",
+        "x = f.act_as_person",
+        "importlib.import_module('tl_core.channels.act')",
+        "importlib.import_module('tl_core.channels').act",
+        "getattr(channels, 'act_as_person')",
+        "__import__('tl_core.channels', fromlist=['act'])",
+        "vars(m)['act_as_person']",
+        "REF = 'tl_core.channels.act:act_as_person'",
+    ],
+)
+def test_the_scan_catches_each_way_to_name_the_function(source: str) -> None:
+    assert flagged_lines(source) != [], source
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["from tl_core.channels import grammar", "import tl_core.channels.types", "x = action.act"],
+)
+def test_the_scan_leaves_unrelated_code_alone(source: str) -> None:
+    assert flagged_lines(source) == []
+
+
 def test_only_the_channel_package_of_core_names_act_as_person() -> None:
-    """Sec-1 and Sec-8: no other package source and no other core module can reach the function."""
+    """Sec-1 and Sec-8: no other package source, no other core module and nothing under ``dev``
+    names the function. A convention fence, not a sandbox: code can still be built at run time from
+    pieces. It stops the honest slip and the obvious spellings; the review reads the rest."""
     allowed_dir = ROOT / "packages/tl-core/src/tl_core/channels"
-    offenders: list[str] = []
-    for path in sorted(ROOT.glob("packages/**/src/**/*.py")):
-        if allowed_dir in path.parents:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            names: list[str] = []
-            if isinstance(node, ast.ImportFrom):
-                names = [node.module or "", *(a.name for a in node.names)]
-            elif isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.Attribute):
-                names = [node.attr]
-            elif isinstance(node, ast.Name):
-                names = [node.id]
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                names = [node.value]  # a string import (importlib, a lazy ref)
-            if any("act_as_person" in n or n == "tl_core.channels.act" for n in names):
-                offenders.append(f"{path.relative_to(ROOT)}:{getattr(node, 'lineno', 0)}")
+    scanned = [*ROOT.glob("packages/**/src/**/*.py"), *ROOT.glob("dev/**/*.py")]
+    assert len(scanned) > 500
+    offenders = [
+        f"{path.relative_to(ROOT)}:{line}"
+        for path in sorted(scanned)
+        if allowed_dir not in path.parents
+        for line in flagged_lines(path.read_text(encoding="utf-8"))
+    ]
     assert offenders == []
     assert (allowed_dir / "act.py").exists()
 
@@ -546,3 +682,21 @@ def test_the_package_init_does_not_re_export_it() -> None:
     from tl_core import channels
 
     assert not hasattr(channels, "act_as_person")
+
+
+# --- the read of a module table by name is pinned ------------------------------------------------
+
+
+def test_the_binding_read_matches_the_modules_table_columns_and_words(db: DbTarget) -> None:
+    """Core reads ``cur_channel_binding`` by name; a rename in the module fails here, loudly."""
+    from tl_mod_channel import names
+
+    assert names.BINDING_TABLE == "cur_channel_binding"
+    assert act_module._ACTIVE == names.ACTIVE  # pyright: ignore[reportPrivateUsage]
+    assert act_module._OPTED_IN == names.CONSENT_OPTED_IN  # pyright: ignore[reportPrivateUsage]
+    assert names.BINDING_TABLE in act_module._BINDING  # pyright: ignore[reportPrivateUsage]
+    with open_uow(db, readonly=True) as uow:
+        columns = uow.conn().execute(
+            text("SELECT id, account, state, consent FROM cur_channel_binding WHERE 1 = 0")
+        )
+        assert list(columns.keys()) == ["id", "account", "state", "consent"]
