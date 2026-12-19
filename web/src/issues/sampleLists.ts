@@ -40,6 +40,10 @@ export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
     description: 'Five punch items of a sample quality system, with cost and warranty properties and links to the RFI and the work order. The file lists every item of its source: import it twice to see an item flagged not-in-source.',
   },
   {
+    id: 'fzk-mixed', label: 'FZK-Haus: RFI, punch and inspection in one list (xray-issue-import/2)', model: 'fzk-haus', file: 'fzk-mixed.json', rows: 12,
+    description: 'Twelve issues from three systems in one file: each issue names its source, the RFI source has a record link template and the punch source lists every item (complete).',
+  },
+  {
     id: 'fzk-workorders', label: 'FZK-Haus: work orders (CSV with typed headers)', model: 'fzk-haus', file: 'fzk-workorders.csv', rows: 4,
     description: 'Four work orders as a CSV: wo.Hours [number h], wo.Cost [number EUR], a private rate, a document link and issue.Closes to a punch item.',
   },
