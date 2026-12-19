@@ -1,8 +1,9 @@
 """Driver for dev/demos/P2-RT1.sh: demo clauses 1 to 4 (ticket P2-RT1-T5c1).
 
-Modes: ``publish`` (clause 1), ``create`` (2), ``offer`` (3), ``record`` (4). Modes ``hold``,
-``confirm``, ``credit``, ``hidden`` (clauses 5 to 8) are ``CLAUSES`` of ``p2_rt1_demo_b.py``
-(ticket P2-RT1-T5c2). The shared contract (``World``, ``Api``, ...) is ``p2_rt1_world.py``.
+Modes: ``publish`` (clause 1), ``create`` (2), ``offer`` (3), ``record`` (4). Modes ``hold``
+and ``confirm`` (clauses 5, 6) are ``CLAUSES`` of ``p2_rt1_demo_b.py``, ``credit`` and ``hidden``
+(7, 8) of ``p2_rt1_demo_c.py`` (ticket P2-RT1-T5c2). The shared contract (``World``, ``Api``, ...)
+is ``p2_rt1_world.py``.
 Each mode prints ``ok <what>`` lines and a final ``RESULT <line>``; a miss prints ``FAIL``.
 """
 
@@ -10,7 +11,6 @@ from __future__ import annotations
 
 import copy
 import importlib
-import importlib.util
 import json
 import sys
 from collections.abc import Callable
@@ -268,20 +268,19 @@ CLAUSES: dict[str, Callable[[World], str]] = {
     "offer": offer,
     "record": record,
 }
-DEFERRED = ("hold", "confirm", "credit", "hidden")
+LATER = {
+    "hold": "p2_rt1_demo_b",
+    "confirm": "p2_rt1_demo_b",
+    "credit": "p2_rt1_demo_c",
+    "hidden": "p2_rt1_demo_c",
+}
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) == 2 else ""
     if mode in CLAUSES:
         run_clause(mode, CLAUSES)
-    elif mode in DEFERRED:
-        if importlib.util.find_spec("p2_rt1_demo_b") is None:
-            print(
-                "clauses 5 to 8 come with ticket P2-RT1-T5c2: p2_rt1_demo_b.py is not in the tree",
-                file=sys.stderr,
-            )
-            raise SystemExit(2)
-        run_clause(mode, importlib.import_module("p2_rt1_demo_b").CLAUSES)
+    elif mode in LATER:
+        run_clause(mode, importlib.import_module(LATER[mode]).CLAUSES)
     else:
         print(
             "usage: p2_rt1_demo.py {publish|create|offer|record|hold|confirm|credit|hidden}",
