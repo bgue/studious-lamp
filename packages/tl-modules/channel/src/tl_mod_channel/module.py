@@ -77,5 +77,6 @@ def spec() -> ModuleSpec:
         proposable=(),
         command_words={c.model.__name__: c.access for c in CHANNEL_COMMANDS},
         commands="tl_mod_channel.module:CHANNEL_COMMANDS",
+        cli_groups=("tl_mod_channel.cli:channel_app",),
         offline_drafts={},
     )
