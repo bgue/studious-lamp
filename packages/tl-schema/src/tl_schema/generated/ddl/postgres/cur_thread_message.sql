@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS cur_thread_message (
   edit_count BIGINT NOT NULL DEFAULT 0,
   retracted BOOLEAN NOT NULL DEFAULT FALSE,
   retract_reason TEXT COLLATE "C",
-  dispatch_json JSONB
+  dispatch_json JSONB,
+  via TEXT COLLATE "C",
+  binding_id TEXT COLLATE "C"
 );
 
 CREATE INDEX IF NOT EXISTS ix_cur_thread_message_record_id ON cur_thread_message (record_id);

@@ -7729,6 +7729,14 @@
                     "description": "Actor that wrote it (`user:<id>`, `agent:<id>` or `svc:threads`).",
                     "type": "string"
                 },
+                "binding_id": {
+                    "description": "The channel binding the message came through, for audit; present only with `via`. Never shown in a read view.",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "body": {
                     "description": "Text of the message.",
                     "type": "string"
@@ -7766,6 +7774,17 @@
                         "array",
                         "null"
                     ]
+                },
+                "via": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ThreadVia"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "How the message came in when it did not come from the web (`sms` or `chat`); null for every other message. A retracted message keeps it."
                 }
             },
             "required": [
@@ -7830,7 +7849,8 @@
                 "message",
                 "dispatch",
                 "summary",
-                "reminder"
+                "reminder",
+                "system"
             ],
             "title": "ThreadMessageKind",
             "type": "string"
@@ -7950,6 +7970,14 @@
                 "author": {
                     "type": "string"
                 },
+                "binding_id": {
+                    "description": "The channel binding the message came through, for audit; present only with `via`. Never shown in a read view.",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "body": {
                     "description": "Text of the message; empty once retracted.",
                     "type": "string"
@@ -8006,6 +8034,17 @@
                 "seq": {
                     "description": "`seq` of `Thread.MessagePosted`; orders the thread.",
                     "type": "integer"
+                },
+                "via": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ThreadVia"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "How the message came in when it did not come from the web (`sms` or `chat`); null for every other message. A retracted message keeps it."
                 }
             },
             "required": [

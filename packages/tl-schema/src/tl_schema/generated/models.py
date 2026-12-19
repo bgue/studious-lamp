@@ -231,6 +231,10 @@ class ThreadMessageKind(str, Enum):
     """
     Posted by the server when a `/remind` falls due.
     """
+    system = "system"
+    """
+    A line the channel wrote about a text act: the echo of a grammar act and its result. Written by the server, never by a person's command (P2-FIELD).
+    """
 
 
 class ThreadVia(str, Enum):
@@ -6120,6 +6124,12 @@ class ThreadMessage(ConfiguredBaseModel):
                        'JobQueue',
                        'PendingUpload'],
          'ifabsent': 'string(message)'} })
+    via: Optional[ThreadVia] = Field(default=None, description="""How the message came in when it did not come from the web (`sms` or `chat`); null for every other message. A retracted message keeps it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow']} })
+    binding_id: Optional[str] = Field(default=None, description="""The channel binding the message came through, for audit; present only with `via`. Never shown in a read view.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow']} })
 
 
 class ThreadDispatchResult(ConfiguredBaseModel):
@@ -6255,8 +6265,12 @@ class ThreadMessagePostedPayload(EventPayload):
                        'PendingUpload'],
          'ifabsent': 'string(message)'} })
     record_creator: Optional[str] = Field(default=None, description="""First message of the thread only; the actor that created the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
-    via: Optional[ThreadVia] = Field(default=None, description="""How the message came in when it did not come from the web: `sms` or `chat` (P2-FIELD). Absent for a message written in the web, the TUI or the API. The thread never holds an address.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
-    binding_id: Optional[str] = Field(default=None, description="""The channel binding the message came through; present only with `via`. A binding id, never an address and never a record id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
+    via: Optional[ThreadVia] = Field(default=None, description="""How the message came in when it did not come from the web: `sms` or `chat` (P2-FIELD). Absent for a message written in the web, the TUI or the API. The thread never holds an address.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow']} })
+    binding_id: Optional[str] = Field(default=None, description="""The channel binding the message came through; present only with `via`. A binding id, never an address and never a record id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow']} })
 
 
 class ThreadMessageEditedPayload(EventPayload):
@@ -6736,6 +6750,12 @@ class ThreadMessageRow(ConfiguredBaseModel):
     retract_reason: Optional[str] = Field(default=None, description="""Reason given with `Thread.MessageRetracted`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['FeedItemRow', 'ThreadMessageRow']} })
     dispatch: Optional[Any] = Field(default=None, description="""The `DispatchOutcome` of a dispatch message; null for the others.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:json': {'tag': 'tl:json', 'value': True}},
          'domain_of': ['ThreadMessageRow']} })
+    via: Optional[ThreadVia] = Field(default=None, description="""How the message came in when it did not come from the web (`sms` or `chat`); null for every other message. A retracted message keeps it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow']} })
+    binding_id: Optional[str] = Field(default=None, description="""The channel binding the message came through, for audit; present only with `via`. Never shown in a read view.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow']} })
 
 
 class ThreadParticipantRow(ConfiguredBaseModel):

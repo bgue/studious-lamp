@@ -47,8 +47,8 @@ MAX_REASON_CHARS = 1_000
 
 _THREAD_VERSION_SQL = text("SELECT version FROM cur_thread WHERE record_id = :record_id")
 _MESSAGE_SQL = text(
-    "SELECT message_id, record_id, scope, author, kind, body, retracted FROM cur_thread_message "
-    "WHERE message_id = :message_id"
+    "SELECT message_id, record_id, scope, author, kind, body, retracted, via, binding_id "
+    "FROM cur_thread_message WHERE message_id = :message_id"
 )
 
 
@@ -119,6 +119,8 @@ class MessageRow:
     kind: str
     body: str
     retracted: bool
+    via: str | None = None
+    binding_id: str | None = None
 
 
 def thread_version(uow: UnitOfWork, record_id: str) -> int:
@@ -142,6 +144,8 @@ def load_message(uow: UnitOfWork, record_id: str, message_id: str, scope: str) -
         kind=row.kind,
         body=row.body,
         retracted=bool(row.retracted),
+        via=row.via,
+        binding_id=row.binding_id,
     )
 
 

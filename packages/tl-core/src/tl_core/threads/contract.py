@@ -381,6 +381,8 @@ class ThreadMessageView(BaseModel):
     mentions: list[str] = Field(default_factory=list[str])
     record_refs: list[str] = Field(default_factory=list[str])
     dispatch: DispatchOutcome | None = None
+    #: How it came in when not from the web (P2-FIELD); never the binding id.
+    via: Literal["sms", "chat"] | None = None
 
 
 @runtime_checkable

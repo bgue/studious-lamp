@@ -52591,6 +52591,21 @@
             "default": false,
             "title": "Retracted",
             "type": "boolean"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sms",
+                  "chat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
           }
         },
         "required": [

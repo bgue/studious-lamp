@@ -35,7 +35,8 @@
                 "message",
                 "dispatch",
                 "summary",
-                "reminder"
+                "reminder",
+                "system"
               ],
               "title": "ThreadMessageKind",
               "type": "string"

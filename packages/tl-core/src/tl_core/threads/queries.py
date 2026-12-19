@@ -29,7 +29,7 @@ from tl_core.webhooks.rows import as_list, as_object, load_json
 
 _MESSAGES = (
     "SELECT message_id, record_id, author, kind, body, mentions_json, record_refs_json, "
-    "posted_at, edit_count, retracted, dispatch_json, seq FROM cur_thread_message "
+    "posted_at, edit_count, retracted, dispatch_json, seq, via FROM cur_thread_message "
     "WHERE record_id = :record_id"
 )
 _NEWEST_SQL = text(_MESSAGES + " ORDER BY seq DESC LIMIT :limit")
@@ -58,7 +58,7 @@ class ThreadPage(BaseModel):
     next_before: int | None = None
     #: Sequence numbers of ``messages``, in the same order (the cursor for ``before``).
     seqs: list[int] = Field(default_factory=list[int])
-    #: Kinds of ``messages`` (`message`, `dispatch`, `summary`, `reminder`), in the same order.
+    #: Kinds of ``messages`` (`message`, `dispatch`, `summary`, `reminder`, `system`), same order.
     kinds: list[str] = Field(default_factory=list[str])
 
 
@@ -76,6 +76,7 @@ def _view_of(row: Any) -> ThreadMessageView:
         mentions=[str(m) for m in as_list(load_json(row.mentions_json))],
         record_refs=[str(r) for r in as_list(load_json(row.record_refs_json))],
         dispatch=DispatchOutcome.model_validate(dispatch) if dispatch else None,
+        via=row.via,
     )
 
 
