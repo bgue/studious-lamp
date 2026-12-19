@@ -19,6 +19,7 @@ SELECT
   t.field_count AS field_count,
   t.content_hash AS content_hash,
   t.supersedes_id AS supersedes_id,
+  t.form_code AS form_code,
   t.bound_record_type AS bound_record_type,
   t.answer_class AS answer_class,
   t.intake AS intake,

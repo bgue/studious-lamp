@@ -52,6 +52,14 @@
               "description": "Number of fields.",
               "type": "integer"
             },
+            "form_code": {
+              "description": "The code a route step names the form by, or null.",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "form_fields": {},
             "format_version": {
               "description": "Document format, 1 or 2.",

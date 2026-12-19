@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS cur_forms_template (
   field_count INTEGER,
   content_hash TEXT,
   supersedes_id TEXT,
+  form_code TEXT,
   bound_record_type TEXT,
   answer_class TEXT,
   intake TEXT,

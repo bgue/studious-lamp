@@ -20,6 +20,7 @@ from tl_core.services.workflow import TransitionWorkflow, handle_transition_work
 from tl_core.util import new_ulid
 from tl_mod_forms.commands import DraftFormTemplate
 from tl_mod_forms.errors import (
+    MSG_FORM_CODE_TAKEN,
     MSG_INTAKE_FIELDS,
     MSG_NOTHING,
     MSG_ONE_DRAFT,
@@ -331,6 +332,67 @@ def test_bounds_of_the_draft_command() -> None:
         {"fields": [{"id": "a", "text": "bad‮text"}]},
         {"fields": [{}] * 121},
         {"unknown": 1},
+        {"form_code": "Pour"},
+        {"form_code": "1pour"},
+        {"form_code": "a" * 41},
+        {"form_code": ""},
+        {"form_code": "TPL-0001"},
     ):
         with pytest.raises(ValidationError):
             DraftFormTemplate(**{"title": "ok", "fields": [], **base, **bad})  # type: ignore[arg-type]
+
+
+# --- the form code a route step names a form by (P2-RT1 S7) --------------------------------------
+
+
+def test_a_form_code_is_stored_and_edited_on_a_draft_and_cleared_with_null(world: World) -> None:
+    tpl = world.template(publish=False, form_code="pour-record")
+    assert world.template_row(tpl)["form_code"] == "pour-record"
+    assert world.events(tpl, "Template.Created")[0]["payload"]["form_code"] == "pour-record"
+    world.call("uma", "EditFormTemplate", template_id=tpl, form_code="pour-log")
+    assert world.template_row(tpl)["form_code"] == "pour-log"
+    edited = world.events(tpl, "Template.Edited")[-1]["payload"]["changes"]
+    assert edited["form_code"] == ["pour-record", "pour-log"]
+    world.call("uma", "EditFormTemplate", template_id=tpl, form_code=None)
+    assert world.template_row(tpl)["form_code"] is None
+    assert world.template(publish=False)  # a template with no code is still made
+    assert world.template_row(world.template())["form_code"] is None
+
+
+def test_a_form_code_belongs_to_one_lineage_of_the_company(world: World) -> None:
+    first = world.template(form_code="pour-record")
+    before = world.count()
+    text = raises(
+        FormRuleError, world, "uma", "DraftFormTemplate",
+        title="Another", fields=two_fields(), form_code="pour-record",
+    )  # fmt: skip
+    assert text == MSG_FORM_CODE_TAKEN and world.count() == before
+    other = world.template(publish=False, form_code="other-form")
+    text = raises(
+        FormRuleError, world, "uma", "EditFormTemplate", template_id=other, form_code="pour-record"
+    )
+    assert text == MSG_FORM_CODE_TAKEN and world.template_row(other)["form_code"] == "other-form"
+    world.call("ada", "RetireFormTemplate", template_id=first)  # a retired template keeps its code
+    assert (
+        raises(
+            FormRuleError,
+            world,
+            "uma",
+            "DraftFormTemplate",
+            title="Again",
+            fields=two_fields(),
+            form_code="pour-record",
+        )  # fmt: skip
+        == MSG_FORM_CODE_TAKEN
+    )
+
+
+def test_a_revision_keeps_the_code_and_may_be_edited_with_it(world: World) -> None:
+    v1 = world.template(form_code="pour-record")
+    v2 = world.call("uma", "ReviseFormTemplate", template_id=v1).stream_id
+    assert world.template_row(v2)["form_code"] == "pour-record"
+    assert world.events(v2, "Template.Created")[0]["payload"]["form_code"] == "pour-record"
+    # the lineage holds its own code: taking it back in an edit of the draft is not a clash
+    world.call("uma", "EditFormTemplate", template_id=v2, form_code="pour-log")
+    world.call("uma", "EditFormTemplate", template_id=v2, form_code="pour-record")
+    assert world.template_row(v2)["form_code"] == "pour-record"

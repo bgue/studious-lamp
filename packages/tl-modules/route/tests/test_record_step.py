@@ -300,17 +300,17 @@ def test_evidence_the_step_asks_for_is_checked(world: RtWorld, schema_dir: Path)
     from tl_testkit.forms.forms_world import World as Forms
 
     forms = Forms(world.db)
-    template = forms.template()
-    # the route names a template by a lower case code: the record key, set here by hand
-    world.rename(template, "pour-record")
+    # the route names the template by its form code, set through the real draft and publish path
+    template = forms.template(form_code="pour-record")
     version = world.scalar(
         "SELECT template_version FROM cur_forms_template WHERE id = :i", i=template
     )
     write_package(schema_dir, {"form": "pour-record", "version": int(version), "min_photos": 0})
     traveler = world.traveler()
     world.verify_gate(traveler)
-    other = forms.template()  # a template that is not the step's
+    other = forms.template(form_code="another-form")  # a template with another code
     wrong = str(forms.submit("rob", other).stream_id)
+    uncoded = str(forms.submit("rob", forms.template()).stream_id)  # a template with no code
     events = world.count("events")
     with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
         world.step("rob", traveler, "pour", quantity="12")
@@ -322,13 +322,56 @@ def test_evidence_the_step_asks_for_is_checked(world: RtWorld, schema_dir: Path)
             quantity="12",
             evidence={"submission_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"},
         )
-    with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
-        world.step("rob", traveler, "pour", quantity="12", evidence={"submission_id": wrong})
+    for refused in (wrong, uncoded):
+        with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
+            world.step("rob", traveler, "pour", quantity="12", evidence={"submission_id": refused})
     assert world.count("events") == events
     made = str(forms.submit("rob", template).stream_id)
     world.step("rob", traveler, "pour", quantity="12", evidence={"submission_id": made})
     row = world.step_rows(traveler)[("pour", 1)]
     assert _json(row["evidence_json"])["submission_id"] == made
+
+
+def test_a_form_key_is_not_a_form_code(world: RtWorld, schema_dir: Path) -> None:
+    """The generated ``TPL-<n>`` key no longer stands for the code: a step that names a code the
+    key could spell (lower case) is not met by the template that holds that key."""
+    from tl_testkit.forms.forms_world import World as Forms
+
+    forms = Forms(world.db)
+    template = forms.template()
+    key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=template))
+    version = world.scalar(
+        "SELECT template_version FROM cur_forms_template WHERE id = :i", i=template
+    )
+    write_package(schema_dir, {"form": key.lower(), "version": int(version), "min_photos": 0})
+    traveler = world.traveler()
+    world.verify_gate(traveler)
+    made = str(forms.submit("rob", template).stream_id)
+    with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
+        world.step("rob", traveler, "pour", quantity="12", evidence={"submission_id": made})
+
+
+def test_the_version_of_the_step_is_checked_with_the_code(world: RtWorld, schema_dir: Path) -> None:
+    """A revised template keeps its code; a submission of version 1 does not meet a step that
+    pins version 2 (and the revised version, submitted, does)."""
+    from tl_testkit.forms.forms_world import World as Forms
+
+    forms = Forms(world.db)
+    first = forms.template(form_code="pour-record")
+    old = str(forms.submit("rob", first).stream_id)
+    revised = str(forms.call("ada", "ReviseFormTemplate", template_id=first).stream_id)
+    forms.call("ada", "PublishFormTemplate", template_id=revised)
+    assert world.scalar("SELECT form_code FROM cur_forms_template WHERE id = :i", i=revised) == (
+        "pour-record"
+    )
+    new = str(forms.submit("rob", revised).stream_id)
+    write_package(schema_dir, {"form": "pour-record", "version": 2, "min_photos": 0})
+    traveler = world.traveler()
+    world.verify_gate(traveler)
+    with pytest.raises(e.RouteRuleError, match=e.MSG_EVIDENCE):
+        world.step("rob", traveler, "pour", quantity="12", evidence={"submission_id": old})
+    world.step("rob", traveler, "pour", quantity="12", evidence={"submission_id": new})
+    assert _json(world.step_rows(traveler)[("pour", 1)]["evidence_json"])["submission_id"] == new
 
 
 def test_photos_the_step_needs_must_exist(world: RtWorld, schema_dir: Path) -> None:

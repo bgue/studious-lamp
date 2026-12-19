@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS cur_forms_template (
   field_count BIGINT,
   content_hash TEXT COLLATE "C",
   supersedes_id TEXT COLLATE "C",
+  form_code TEXT COLLATE "C",
   bound_record_type TEXT COLLATE "C",
   answer_class TEXT COLLATE "C",
   intake TEXT COLLATE "C",

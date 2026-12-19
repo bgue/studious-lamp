@@ -34,15 +34,16 @@ EDITABLE: dict[str, str] = {
     "purpose": "purpose",
     "accepts_as": "accepts_as_json",
     "supersedes_id": "supersedes_id",
+    "form_code": "form_code",
 }
 _JSON = frozenset({"form_fields", "accepts_as"})
 
 _INSERT = text(
     f"INSERT INTO {TEMPLATE_TABLE} (id, scope, template_version, format_version, form_fields_json, "
-    "field_count, supersedes_id, bound_record_type, answer_class, intake, purpose, "
+    "field_count, supersedes_id, form_code, bound_record_type, answer_class, intake, purpose, "
     "accepts_as_json, last_seq) VALUES (:id, :scope, :template_version, :format_version, "
-    ":form_fields_json, :field_count, :supersedes_id, :bound_record_type, :answer_class, "
-    ":intake, :purpose, :accepts_as_json, :last_seq)"
+    ":form_fields_json, :field_count, :supersedes_id, :form_code, :bound_record_type, "
+    ":answer_class, :intake, :purpose, :accepts_as_json, :last_seq)"
 )
 _PUBLISH = text(
     f"UPDATE {TEMPLATE_TABLE} SET published_on = :on, content_hash = :content_hash, "
@@ -74,6 +75,7 @@ class TemplateProjector:
                     "form_fields_json": dump_json(fields),
                     "field_count": len(fields) if count is None else count,
                     "supersedes_id": payload.get("supersedes_id"),
+                    "form_code": payload.get("form_code"),
                     "bound_record_type": payload.get("bound_record_type"),
                     "answer_class": payload.get("answer_class"),
                     "intake": payload.get("intake"),

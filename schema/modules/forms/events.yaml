@@ -58,6 +58,9 @@ classes:
         required: true
       supersedes_id:
         description: "The template it replaces, or null."
+      form_code:
+        description: "The code a route step names the form by, or null."
+        pattern: "^[a-z][a-z0-9_-]{0,39}$"
       bound_record_type:
         description: "Record type it is bound to, or null."
       answer_class:
@@ -79,7 +82,7 @@ classes:
         description: "Always `none`: no feed card."
         required: true
     examples:
-      - value: "{\"accepts_as\": null, \"answer_class\": null, \"bound_record_type\": null, \"feed_policy\": \"none\", \"field_count\": 1, \"form_fields\": [{\"choices\": null, \"fails_when\": null, \"id\": \"q1\", \"kind\": \"yes_no_na\", \"max\": null, \"min\": null, \"required\": true, \"text\": \"Guard fitted?\", \"unit\": null}], \"format_version\": 2, \"intake\": null, \"purpose\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"supersedes_id\": null, \"version\": 1}"
+      - value: "{\"accepts_as\": null, \"answer_class\": null, \"bound_record_type\": null, \"feed_policy\": \"none\", \"field_count\": 1, \"form_code\": null, \"form_fields\": [{\"choices\": null, \"fails_when\": null, \"id\": \"q1\", \"kind\": \"yes_no_na\", \"max\": null, \"min\": null, \"required\": true, \"text\": \"Guard fitted?\", \"unit\": null}], \"format_version\": 2, \"intake\": null, \"purpose\": null, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"supersedes_id\": null, \"version\": 1}"
   TemplateEditedPayload:
     is_a: EventPayload
     description: >-

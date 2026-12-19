@@ -18164,6 +18164,7 @@ A form template was created as a draft. Stream type `forms.Template`.
 | `bound_record_type` | string or null | no | Record type it is bound to, or null. |
 | `feed_policy` | string | yes | Always `none`: no feed card. |
 | `field_count` | integer | yes | Number of fields. |
+| `form_code` | string or null | no | The code a route step names the form by, or null. |
 | `form_fields` | any | yes |  |
 | `format_version` | integer | yes | Document format, 1 or 2. |
 | `intake` | string or null | no | public, or null. |
@@ -18184,6 +18185,7 @@ A form template was created as a draft. Stream type `forms.Template`.
       "bound_record_type": null,
       "feed_policy": "none",
       "field_count": 1,
+      "form_code": null,
       "form_fields": [
         {
           "choices": null,

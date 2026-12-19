@@ -153,6 +153,7 @@ class Template:
     accepts_as: list[str] | None
     supersedes_id: str | None
     content_hash: str | None
+    form_code: str | None = None
 
 
 def load_template(uow: UnitOfWork, template_id: str) -> Template:
@@ -178,6 +179,7 @@ def load_template(uow: UnitOfWork, template_id: str) -> Template:
         accepts_as=jsonl(row["accepts_as_json"], None),
         supersedes_id=row["supersedes_id"],
         content_hash=row["content_hash"],
+        form_code=row["form_code"],
     )
 
 
