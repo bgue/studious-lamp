@@ -7,6 +7,8 @@ import { ISSUE_IMPORT_FORMAT } from './importSchema';
 import { ISSUE_IMPORT_FORMAT_2 } from './importSchema2';
 import { declaredFormat, validateImportDocument, validateImportDocumentV2, versionOfFormat } from './importValidate';
 import { v2Headers } from './importHeaders';
+import { declaredSources, findSource } from './importSources';
+import type { DeclaredSources } from './importSources';
 import type { V2Header } from './importHeaders';
 import type { FieldValue, ImportError, ImportFormat, ImportMeta, LengthUnit, ParsedImport, RawLink, RawProp, RawRow } from './fieldTypes';
 
@@ -140,6 +142,8 @@ interface JsonRead {
   skip: ReadonlySet<number>;
   /** 2 when the document declares format 2: `properties` and `links` are read. */
   version: 1 | 2;
+  /** Format 2: the declared sources, to give each issue its source. */
+  declared?: DeclaredSources;
 }
 
 const NO_SKIP: ReadonlySet<number> = new Set();
@@ -158,6 +162,7 @@ function jsonItems(text: string): JsonRead {
   const errors: ImportError[] = [];
   let skip = NO_SKIP;
   let version: 1 | 2 = 1;
+  let decl: DeclaredSources | undefined;
   if (declared !== undefined) {
     const ver = declared === null ? null : versionOfFormat(declared);
     if (ver === null) throw new ImportLimitError(`The file declares the format ${declared === null ? 'in a form this viewer cannot read' : `"${declared}"`}; this viewer reads ${ISSUE_IMPORT_FORMAT} and ${ISSUE_IMPORT_FORMAT_2}. Nothing was imported.`);
@@ -169,22 +174,28 @@ function jsonItems(text: string): JsonRead {
     }
     for (const p of v.problems) errors.push({ row: p.row, column: p.pointer, problem: p.problem });
     skip = v.invalid;
-    const d = doc as { source?: { name?: string; recordUrl?: string; complete?: boolean; system?: string; exported?: string }; frame?: 'ifc' | 'viewer'; units?: LengthUnit };
+    const d = doc as { frame?: 'ifc' | 'viewer'; units?: LengthUnit };
+    decl = ver === 2 ? declaredSources(doc) : undefined;
+    // version 1: `source`; version 2: `source`, or the only entry of `sources`; with several, each source keeps its own record link and `complete`
+    const top = ver === 2 ? decl!.fallback : (doc as { source?: { name?: string } }).source;
+    const several = ver === 2 && decl!.all.length > 1;
+    const one = top as { name?: string; recordUrl?: string; complete?: boolean; system?: string; exported?: string } | undefined;
     meta = {
-      declared: true, format: declared!, validation: v.summary, ...(d.source?.name ? { sourceName: d.source.name } : {}), ...(d.frame ? { frame: d.frame } : {}), ...(d.units ? { units: d.units } : {}),
+      declared: true, format: declared!, validation: v.summary, ...(one?.name ? { sourceName: one.name } : {}), ...(d.frame ? { frame: d.frame } : {}), ...(d.units ? { units: d.units } : {}),
       ...(ver === 2 ? {
         version: 2 as const,
-        ...(typeof d.source?.recordUrl === 'string' && d.source.recordUrl ? { recordUrl: d.source.recordUrl } : {}),
-        ...(d.source?.complete === true ? { complete: true } : {}),
-        ...(typeof d.source?.system === 'string' ? { system: d.source.system } : {}),
-        ...(typeof d.source?.exported === 'string' ? { exported: d.source.exported } : {}),
+        ...(!several && typeof one?.recordUrl === 'string' && one.recordUrl ? { recordUrl: one.recordUrl } : {}),
+        ...(!several && one?.complete === true ? { complete: true } : {}),
+        ...(typeof one?.system === 'string' ? { system: one.system } : {}),
+        ...(typeof one?.exported === 'string' ? { exported: one.exported } : {}),
+        ...(several ? { sources: decl!.all.map((e) => ({ ...e })) } : {}),
       } : {}),
     };
   }
   const list = Array.isArray(doc) ? doc : doc && typeof doc === 'object' && Array.isArray((doc as { issues?: unknown }).issues) ? (doc as { issues: unknown[] }).issues : null;
   if (!list) throw new ImportLimitError('The JSON must be an array of objects or { "issues": [...] }.');
   if (list.length > IMPORT_LIMITS.maxRows) checkCounts(0, list.length);
-  return { items: list, ...(meta ? { meta } : {}), errors, skip, version };
+  return { items: list, ...(meta ? { meta } : {}), errors, skip, version, ...(decl ? { declared: decl } : {}) };
 }
 
 const rawValue = (v: unknown): FieldValue | null => (typeof v === 'string' ? cut(v, IMPORT_LIMITS_V2.valueChars) : typeof v === 'number' || typeof v === 'boolean' ? v : null);
@@ -223,7 +234,7 @@ function v2Parts(it: Record<string, unknown>, index: number): { props: RawProp[]
   return { props, links };
 }
 
-function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<string, true>, errors: ImportError[], out: RawRow[], skip: ReadonlySet<number> = NO_SKIP, version: 1 | 2 = 1): void {
+function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<string, true>, errors: ImportError[], out: RawRow[], skip: ReadonlySet<number> = NO_SKIP, version: 1 | 2 = 1, declared?: DeclaredSources): void {
   for (let i = from; i < to; i++) {
     if (skip.has(i)) continue;
     const it = items[i];
@@ -235,12 +246,17 @@ function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<strin
     flatten(it, '', flat);
     const cells: Record<string, string> = {};
     for (const [k, v] of Object.entries(flat)) {
+      if (version === 2 && k === 'source') continue;
       if (!order.has(k)) order.set(k, true);
       cells[k] = cut(v.trim(), capOf(k));
     }
     if (version === 2) {
       const { props, links } = v2Parts(it as Record<string, unknown>, i);
-      out.push({ row: i + 2, cells, ...(props.length ? { props } : {}), ...(links.length ? { links } : {}) });
+      // the `source` of an issue is read here, not kept as a column (the schema check made sure it names a declared source)
+      const named = (it as Record<string, unknown>)['source'];
+      const src = typeof named === 'string' && declared ? findSource(declared, named)?.name : undefined;
+      delete cells['source'];
+      out.push({ row: i + 2, cells, ...(src ? { source: src } : {}), ...(props.length ? { props } : {}), ...(links.length ? { links } : {}) });
     } else out.push({ row: i + 2, cells });
   }
 }
@@ -251,7 +267,7 @@ export function parseIssueJson(text: string): ParsedImport {
   const order = new Map<string, true>();
   const rows: RawRow[] = [];
   const errors: ImportError[] = [...read.errors];
-  jsonRowsOf(read.items, 0, read.items.length, order, errors, rows, read.skip, read.version);
+  jsonRowsOf(read.items, 0, read.items.length, order, errors, rows, read.skip, read.version, read.declared);
   return finishJson(order, rows, errors, read.meta);
 }
 
@@ -280,7 +296,7 @@ export async function parseIssueListAsync(format: ImportFormat, text: string, on
   errors.push(...read.errors);
   const order = new Map<string, true>();
   for (let i = 0; i < items.length; i += step) {
-    jsonRowsOf(items, i, Math.min(items.length, i + step), order, errors, rows, read.skip, read.version);
+    jsonRowsOf(items, i, Math.min(items.length, i + step), order, errors, rows, read.skip, read.version, read.declared);
     onProgress?.(Math.min(items.length, i + step), items.length);
     await yielder();
   }

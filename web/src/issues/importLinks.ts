@@ -80,7 +80,7 @@ export function expandRecordUrl(template: string, fields: Readonly<Record<string
 }
 
 /** The names a record URL may use (a person is not one: a name must not go into an address). */
-export const RECORD_FIELDS: readonly string[] = ['externalId', 'title', 'type', 'status', 'priority', 'description', 'due', 'level', 'tag', 'globalId', 'upstreamId', 'space', 'x', 'y', 'z', 'lat', 'lon', 'elevation', 'labels'];
+export const RECORD_FIELDS: readonly string[] = ['externalId', 'title', 'type', 'status', 'priority', 'description', 'due', 'level', 'tag', 'globalId', 'upstreamId', 'space', 'source', 'x', 'y', 'z', 'lat', 'lon', 'elevation', 'labels'];
 
 /** A stored link, as a plain object with only the known keys, or null when it is not a usable link. */
 export function cleanLink(v: unknown): IssueLink | null {

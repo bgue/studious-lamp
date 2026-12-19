@@ -275,10 +275,11 @@ Each issue is placed by the first of these that works: its `globalId`; its `tag`
 
 In a CSV the headers say the same: `rfi.Cost impact [number EUR]`, `rfi.Internal note [private]`, `link.A-201 [document]` and `issue.Raised punch item` (the cell is `punch:P-0012`). Types are number, date, yes/no, url, person and text.
 
-- A **record link** is made from `source.recordUrl` (the dialog has a box for it): `{externalId}` is replaced. The link shows in Properties under **Links**.
+- A **record link** is made from `source.recordUrl` (the dialog has a box for it): `{externalId}` and `{source}` are replaced. The link shows in Properties under **Links**.
 - Links open in a new tab; only `https:`, `http:` and `mailto:` are links, and a link with a secret in its query (a token, key or signature) is refused. A link to another issue selects that issue, also when it comes from another list.
 - **Private** properties and person properties stay in the viewer. They are not written to BCF, field pages, PDFs or reports. Person values are dropped unless **Keep people's names** is ticked.
 - A second import of the same source replaces what the first import wrote and keeps what you added by hand. Tick **The file lists every issue of the source** (or set `source.complete`) to flag the issues the file no longer lists with the label `not-in-source`; **Close what the file no longer lists** closes them.
+- **Several sources in one list.** One file can hold RFIs, punch items, work orders and inspections from different systems: list them in `sources` and give each issue its `source` (a CSV with typed headers has a `source` column). Each source has its own dedupe key, record link and `complete`. The dialog shows the sources and their counts, and the Source box becomes **Default source**, used by rows that name none.
 - Two more anchors: `upstreamId` (the id in the source tree of the model) and `space` (a room name; the model must have geometry for the room).
 - The export dialog has a **Links** box (on) for field pages and PDFs.
 

@@ -7,7 +7,7 @@ export const CHECK_BELOW = 0.6;
 export const SAMPLE = 50;
 export const DEFAULT_SET = 'Field';
 
-type Singular = Exclude<ImportTarget, 'ignore' | 'person' | 'upstreamId' | 'space' | { pset: string; prop: string }>;
+type Singular = Exclude<ImportTarget, 'ignore' | 'person' | 'upstreamId' | 'space' | 'source' | { pset: string; prop: string }>;
 
 /** Header words per target, punctuation and case ignored; multi-word entries are written joined (`assignedto`). */
 export const SYNONYMS: Readonly<Record<Singular, readonly string[]>> = {
@@ -36,7 +36,7 @@ export const CANONICAL: Readonly<Record<string, Singular | 'person'>> = {
   globalId: 'globalId', x: 'x', y: 'y', z: 'z', lat: 'lat', lon: 'lon', elevation: 'elevation', assignee: 'person', labels: 'labels',
 };
 /** Format 2 adds two anchors to the canonical names. */
-export const CANONICAL_V2: Readonly<Record<string, Singular | 'person' | 'upstreamId' | 'space'>> = { ...CANONICAL, upstreamId: 'upstreamId', space: 'space' };
+export const CANONICAL_V2: Readonly<Record<string, Singular | 'person' | 'upstreamId' | 'space' | 'source'>> = { ...CANONICAL, upstreamId: 'upstreamId', space: 'space' };
 /** `Set.Prop`, `props.Set.Prop` and `psets.Set.Prop` name a property of a set. The prefixes `props.` and `psets.` are not part of the set name. */
 export const PROP_PREFIX = /^(?:psets?|props)\./i;
 const SET_PROP = /^([^.\s]+)\.([^.\s].*)$/;
@@ -137,17 +137,18 @@ export function detectMapping(parsed: ParsedImport, ctx: MapContext): ColumnMapp
   interface Cand { column: string; target: Singular | 'person'; conf: number; rank: number }
   const cands: Cand[] = [];
   // a file that declares the format uses the canonical names: taken as they are
-  const canonical = new Map<string, Singular | 'person' | 'upstreamId' | 'space'>();
+  const canonical = new Map<string, Singular | 'person' | 'upstreamId' | 'space' | 'source'>();
   if (parsed.meta?.declared) {
     const names = parsed.meta.version === 2 ? CANONICAL_V2 : CANONICAL;
     for (const c of parsed.columns) if (Object.hasOwn(names, c)) canonical.set(c, names[c]!);
   }
-  // format 2 anchors in a CSV: the header `upstreamId` always (version 1 had no such anchor); `space` only in a file with typed or link headers
+  // format 2 anchors in a CSV: the header `upstreamId` always (version 1 had no such anchor); `space` and `source` only in a file with typed or link headers
   if (!parsed.meta?.declared) {
     for (const c of parsed.columns) {
       const j = joined(c);
       if (j === 'upstreamid') canonical.set(c, 'upstreamId');
       else if (j === 'space' && parsed.meta?.version === 2) canonical.set(c, 'space');
+      else if (j === 'source' && parsed.meta?.version === 2) canonical.set(c, 'source');
     }
   }
   for (const column of parsed.columns) {
@@ -167,7 +168,7 @@ export function detectMapping(parsed: ParsedImport, ctx: MapContext): ColumnMapp
   const byColumn = new Map<string, ColumnMapping>();
   const taken = new Set<string>();
   for (const [column, target] of canonical) {
-    if (target !== 'person' && target !== 'upstreamId' && target !== 'space') taken.add(target);
+    if (target !== 'person' && target !== 'upstreamId' && target !== 'space' && target !== 'source') taken.add(target);
     byColumn.set(column, { column, target, confidence: 1 });
   }
   for (const c of cands) {

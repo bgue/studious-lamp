@@ -4,6 +4,7 @@
 
 import type { ImportError, ImportFormat, ImportReport, ImportValidation, LevelSource, PlacedHow, TagTier } from './fieldTypes';
 import type { ImportPlanX } from './importPlan';
+import { sourcesLine } from './importSources';
 
 export const LOG_ROW_CAP = 200;
 
@@ -40,6 +41,7 @@ export function reportOf(plan: ImportPlanX, meta: ReportMeta): ImportReportX {
     file: meta.file,
     format: meta.format,
     source: meta.source,
+    ...(plan.sources && plan.sources.length > 1 ? { sources: plan.sources.map((x) => ({ ...x })) } : {}),
     counts: { ...plan.counts },
     tagProperties: [...props].map(([property, matched]) => ({ property, matched })).sort((a, b) => b.matched - a.matched || a.property.localeCompare(b.property)),
     tiers,
@@ -67,6 +69,7 @@ export function logImport(r: ImportReportX, c: LogConsole): void {
   const k = r.counts;
   c.group(`[field-import] ${r.file}: ${k.rows} rows, ${k.created} created, ${k.updated} updated, ${k.errors} errors (${total(r.ms)} ms)`);
   c.log(`source "${r.source}", format ${r.format}`);
+  if (r.sources && r.sources.length > 1) c.log(`sources: ${sourcesLine(r.sources)}`);
   if (r.validation) c.log(`schema ${r.validation.format}: ${r.validation.issues} issues checked, ${r.validation.invalid} with problems (not imported), ${r.validation.errors} problems`);
   const anchored = k.byTag + k.byTagXyz;
   const props = r.tagProperties.map((p) => `${p.property} ${p.matched}`).join(', ');
@@ -97,6 +100,7 @@ export function ledgerData(r: ImportReport): Record<string, unknown> {
   const k = r.counts;
   return {
     source: r.source,
+    ...(r.sources && r.sources.length > 1 ? { sources: r.sources.map((x) => ({ name: x.name, rows: x.rows })) } : {}),
     format: r.format,
     rows: k.rows,
     created: k.created,

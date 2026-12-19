@@ -8,6 +8,7 @@ import { ISSUE_IMPORT_FORMAT, buildSchema } from './importSchema';
 import { ISSUE_IMPORT_FORMAT_2, buildSchema2 } from './importSchema2';
 import { RECORD_FIELDS, checkLinkUrl } from './importLinks';
 import { PERSON_SYNONYMS, cleanName, numOf } from './importMap';
+import { declaredSources, issueSource } from './importSources';
 
 type Schema = Record<string, unknown>;
 export interface SchemaProblem {
@@ -64,6 +65,14 @@ export function validateValue(value: unknown, schema: Schema, root: Schema, poin
   } else if (value !== null && typeof value === 'object') {
     const o = value as Record<string, unknown>;
     for (const k of (schema.required as string[] | undefined) ?? []) if (!(k in o) || o[k] === undefined) out.push({ pointer: `${pointer}/${esc(k)}`, problem: 'is required' });
+    if (Array.isArray(schema.anyOf)) {
+      const branches = schema.anyOf as Schema[];
+      const ok = branches.some((b) => { const t: Array<{ pointer: string; problem: string }> = []; validateValue(value, b, root, pointer, t); return t.length === 0; });
+      if (!ok) {
+        const keys = branches.flatMap((b) => (Array.isArray(b.required) ? (b.required as string[]) : []));
+        add(keys.length ? `needs ${keys.join(' or ')}` : 'matches none of the allowed forms');
+      }
+    }
     const props = (schema.properties ?? {}) as Record<string, Schema>;
     const extra = schema.additionalProperties;
     for (const [k, v] of Object.entries(o)) {
@@ -146,12 +155,16 @@ export function valueProblem(value: unknown, type: string | undefined): string |
   return null;
 }
 
-/** The source name of a document, cleaned as the planner does (the default set of `properties`). */
-const defaultSet = (doc: Record<string, unknown>): string => {
-  const src = doc['source'];
-  const n = src && typeof src === 'object' ? (src as { name?: unknown }).name : undefined;
-  return cleanName(typeof n === 'string' ? n : '', 80);
-};
+/** The record URL of a source (the top level one or an entry of `sources`): placeholders, link rules, https or http. */
+function recordUrlProblem(ru: string): string | null {
+  let bad: string | null = null;
+  const probe = ru.replace(/\{([^{}]*)\}/g, (_m, name: string) => { if (!RECORD_FIELDS.includes(name)) bad = `uses {${name}}, which is not a field of an issue`; return 'x'; });
+  if (bad) return bad;
+  if (/[{}]/.test(probe)) return 'has a brace that is not a {field}';
+  const c = checkLinkUrl(probe);
+  if (!c.ok) return c.problem;
+  return /^https?:/i.test(probe) ? null : 'must be an https: or http: address';
+}
 
 function semanticProblems(doc: unknown, out: Array<{ pointer: string; problem: string }>): void {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return;
@@ -159,25 +172,41 @@ function semanticProblems(doc: unknown, out: Array<{ pointer: string; problem: s
   const src = d['source'];
   if (src && typeof src === 'object' && !Array.isArray(src)) {
     const ru = (src as Record<string, unknown>)['recordUrl'];
-    if (typeof ru === 'string' && ru) {
-      let bad: string | null = null;
-      const probe = ru.replace(/\{([^{}]*)\}/g, (_m, name: string) => { if (!RECORD_FIELDS.includes(name)) bad = `uses {${name}}, which is not a field of an issue`; return 'x'; });
-      if (bad) out.push({ pointer: '/source/recordUrl', problem: bad });
-      else if (/[{}]/.test(probe)) out.push({ pointer: '/source/recordUrl', problem: 'has a brace that is not a {field}' });
-      else {
-        const c = checkLinkUrl(probe);
-        if (!c.ok) out.push({ pointer: '/source/recordUrl', problem: c.problem });
-        else if (!/^https?:/i.test(probe)) out.push({ pointer: '/source/recordUrl', problem: 'must be an https: or http: address' });
-      }
-    }
+    if (typeof ru === 'string' && ru) { const p = recordUrlProblem(ru); if (p) out.push({ pointer: '/source/recordUrl', problem: p }); }
   }
+  const srcs = d['sources'];
+  if (Array.isArray(srcs)) {
+    const first = new Map<string, string>();
+    const topName = src && typeof src === 'object' && !Array.isArray(src) && typeof (src as { name?: unknown }).name === 'string' ? (src as { name: string }).name.trim().toLowerCase() : '';
+    if (topName) first.set(topName, '/source/name');
+    srcs.forEach((e, i) => {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) return;
+      const o = e as Record<string, unknown>;
+      const at = `/sources/${i}`;
+      if (typeof o['name'] === 'string' && o['name'].trim()) {
+        const k = o['name'].trim().toLowerCase();
+        const was = first.get(k);
+        if (was) out.push({ pointer: `${at}/name`, problem: `repeats the name of ${was}; a source name is unique, letter case does not count` });
+        else first.set(k, `${at}/name`);
+        if (/[\u0000-\u001f]/.test(o['name'])) out.push({ pointer: `${at}/name`, problem: 'has a control character' });
+      }
+      const ru = o['recordUrl'];
+      if (typeof ru === 'string' && ru) { const p = recordUrlProblem(ru); if (p) out.push({ pointer: `${at}/recordUrl`, problem: p }); }
+    });
+  }
+  const decl = declaredSources(doc);
   const list = d['issues'];
   if (!Array.isArray(list)) return;
-  const dset = defaultSet(d);
   list.forEach((issue, i) => {
     if (!issue || typeof issue !== 'object' || Array.isArray(issue)) return;
     const it = issue as Record<string, unknown>;
     const base = `/issues/${i}`;
+    const is = issueSource(it, decl);
+    if (is.problem) {
+      // a malformed source (not a string) is already a schema problem at the same pointer
+      if (it['source'] === undefined || (typeof it['source'] === 'string' && it['source'])) out.push({ pointer: `${base}/source`, problem: is.problem });
+    }
+    const dset = cleanName(is.name ?? decl.fallback?.name ?? '', 80);
     const props = it['properties'];
     if (Array.isArray(props)) {
       const seen = new Map<string, number>();

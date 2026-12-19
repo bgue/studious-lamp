@@ -32,7 +32,7 @@ export type IssuesImportParams = {
 const fail = (code: 'bad_params' | 'failed' | 'cancelled', message: string): OpOutcome => ({ ok: false, error: { code, message } });
 const noYield = (): Promise<void> => Promise.resolve();
 
-const TARGETS: ReadonlySet<string> = new Set(['ignore', 'externalId', 'title', 'description', 'type', 'status', 'priority', 'dueDate', 'labels', 'level', 'tag', 'globalId', 'x', 'y', 'z', 'lat', 'lon', 'elevation', 'person']);
+const TARGETS: ReadonlySet<string> = new Set(['ignore', 'externalId', 'title', 'description', 'type', 'status', 'priority', 'dueDate', 'labels', 'level', 'tag', 'globalId', 'source', 'x', 'y', 'z', 'lat', 'lon', 'elevation', 'person']);
 
 /** The console of the import, as lines: `group` and `table` print flat so a terminal reads them. */
 export function lineConsole(write: (line: string) => void): LogConsole {
@@ -103,7 +103,8 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
     // a document that declares frame or units gives them when the parameter was left at its default
     const frame = p.frame === 'ifc' && parsed.meta?.frame ? parsed.meta.frame : p.frame;
     const unit = p.unit === 'm' && parsed.meta?.units ? parsed.meta.units : p.unit;
-    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false, ...(parsed.meta?.recordUrl ? { recordUrl: parsed.meta.recordUrl } : {}), ...(parsed.meta?.complete ? { complete: true } : {}) };
+    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false, ...(parsed.meta?.recordUrl ? { recordUrl: parsed.meta.recordUrl } : {}), ...(parsed.meta?.complete ? { complete: true } : {}),
+      ...(parsed.meta?.sources ? { sources: parsed.meta.sources.map((e) => ({ name: e.name, ...(e.recordUrl ? { recordUrl: e.recordUrl } : {}), ...(e.complete ? { complete: true } : {}) })) } : {}) };
     // ---- the tag property
     let scan: TagScan | null = null;
     let scanMs = 0;
@@ -167,6 +168,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
     const k = report.counts;
     const value = {
       format: report.format,
+      ...(report.sources ? { sources: report.sources.map((x) => ({ ...x })) } : {}),
       counts: { ...k },
       tagProperties: report.tagProperties.map((x) => ({ ...x })),
       levels: { ...report.levels },

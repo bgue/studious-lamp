@@ -148,7 +148,7 @@ describe('validation of a document', () => {
   });
 
   it('checks source: a name, and a recordUrl that is an allowed link with known fields', () => {
-    expect(validateImportDocumentV2(JSON.parse(JSON.stringify({ format: ISSUE_IMPORT_FORMAT_2, issues: [] }))).documentProblems.map((x) => x.pointer)).toEqual(['/source']);
+    expect(validateImportDocumentV2(JSON.parse(JSON.stringify({ format: ISSUE_IMPORT_FORMAT_2, issues: [] }))).documentProblems.map((x) => x.problem)).toEqual(['needs source or sources']);
     const ru = (s: string): string[] => problems([], { name: 'x', recordUrl: s }).map((x) => x.problem);
     expect(ru('https://r.example.com/{externalId}')).toEqual([]);
     expect(ru('https://r.example.com/{nope}')[0]).toContain('{nope}');

@@ -1,0 +1,382 @@
+{
+  "$schema": "urn:xray:schema:issue-import:2",
+  "format": "xray-issue-import/2",
+  "sources": [
+    {
+      "name": "fzk-rfi",
+      "system": "Sample RFI log",
+      "exported": "2026-12-19T08:00:00Z",
+      "recordUrl": "https://rfi.example.com/items/{externalId}"
+    },
+    {
+      "name": "fzk-punch",
+      "system": "Sample quality system",
+      "exported": "2026-12-19T08:00:00Z",
+      "recordUrl": "https://quality.example.com/punch/{externalId}",
+      "complete": true
+    },
+    {
+      "name": "fzk-inspection",
+      "system": "Sample inspection app",
+      "exported": "2026-12-19T08:00:00Z"
+    }
+  ],
+  "frame": "ifc",
+  "units": "m",
+  "issues": [
+    {
+      "source": "fzk-rfi",
+      "externalId": "RFI-001",
+      "title": "Innentuer-3 width",
+      "type": "RFI",
+      "status": "Resolved",
+      "priority": "Low",
+      "due": "2026-12-22",
+      "level": "Erdgeschoss",
+      "globalId": "2qiPPF3FrF8OIqfrKiSUqm",
+      "description": "Is 0.80 m enough for the bathroom door? Plan shows 0.875 m.",
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Architect"
+        },
+        {
+          "name": "Cost impact",
+          "value": 0,
+          "unit": "EUR"
+        },
+        {
+          "name": "Answered",
+          "value": "2026-12-15",
+          "type": "date"
+        },
+        {
+          "name": "Needs drawing change",
+          "value": false,
+          "type": "boolean"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://docs.example.com/fzk/A-201.pdf",
+          "label": "Plan A-201",
+          "kind": "document"
+        }
+      ]
+    },
+    {
+      "source": "fzk-rfi",
+      "externalId": "RFI-002",
+      "title": "Wand-Int-ERDG-3 fire rating",
+      "type": "RFI",
+      "status": "Open",
+      "priority": "Critical",
+      "due": "2027-01-06",
+      "level": "Erdgeschoss",
+      "globalId": "3jjW3rL656ex34Gws22EfM",
+      "description": "Does the wall to the technical room need a fire rating?",
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Fire engineer"
+        },
+        {
+          "name": "Cost impact",
+          "value": 1200,
+          "unit": "EUR"
+        },
+        {
+          "name": "Asked",
+          "value": "2026-12-10",
+          "type": "date"
+        },
+        {
+          "name": "Internal note",
+          "value": "Ask the client before the answer goes out",
+          "private": true
+        },
+        {
+          "name": "Spec section",
+          "value": "09 21 16"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://docs.example.com/fzk/fire-concept.pdf",
+          "label": "Fire concept",
+          "kind": "document"
+        },
+        {
+          "issue": {
+            "source": "fzk-punch",
+            "externalId": "FZ-P-003"
+          },
+          "label": "Raised punch item"
+        }
+      ]
+    },
+    {
+      "source": "fzk-rfi",
+      "externalId": "RFI-003",
+      "title": "Slab-033 opening",
+      "type": "RFI",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-28",
+      "level": "Dachgeschoss",
+      "globalId": "2RGlQk4xH47RHK93zcTzUL",
+      "description": "Where does the chimney pass the upper floor slab? No opening shown.",
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Architect"
+        },
+        {
+          "name": "Cost impact",
+          "value": 800,
+          "unit": "EUR"
+        },
+        {
+          "name": "Asked",
+          "value": "2026-12-12",
+          "type": "date"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://docs.example.com/fzk/S-310.pdf",
+          "label": "Slab plan S-310",
+          "kind": "document"
+        }
+      ]
+    },
+    {
+      "source": "fzk-rfi",
+      "externalId": "RFI-004",
+      "title": "Meter cabinet position",
+      "type": "RFI",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-31",
+      "x": 1.45,
+      "y": 4.5,
+      "z": 1.0,
+      "properties": [
+        {
+          "name": "Question to",
+          "value": "Electrician"
+        },
+        {
+          "name": "Cost impact",
+          "value": 300,
+          "unit": "EUR"
+        }
+      ],
+      "links": [
+        {
+          "url": "mailto:rfi@example.com",
+          "label": "Mail the RFI desk",
+          "kind": "other"
+        }
+      ]
+    },
+    {
+      "source": "fzk-punch",
+      "externalId": "FZ-P-001",
+      "title": "Haustuer closer does not latch",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-12",
+      "level": "Erdgeschoss",
+      "globalId": "2jTRqchjf7oB0yhQ6462T0",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Joiner"
+        },
+        {
+          "name": "Cost",
+          "value": 180,
+          "unit": "EUR"
+        },
+        {
+          "name": "Inspected",
+          "value": "2026-12-14",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "source": "fzk-punch",
+      "externalId": "FZ-P-002",
+      "title": "EG-Fenster-1 sill sealant",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-30",
+      "level": "Erdgeschoss",
+      "globalId": "1TAI4ouKX4Xx4lBDZIu5qM",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Glazier"
+        },
+        {
+          "name": "Cost",
+          "value": 60,
+          "unit": "EUR"
+        },
+        {
+          "name": "Warranty claim",
+          "value": true,
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "source": "fzk-punch",
+      "externalId": "FZ-P-003",
+      "title": "Fire rating missing on Wand-Int-ERDG-3",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-20",
+      "level": "Erdgeschoss",
+      "globalId": "3jjW3rL656ex34Gws22EfM",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Drywall"
+        },
+        {
+          "name": "Cost",
+          "value": 950,
+          "unit": "EUR"
+        },
+        {
+          "name": "Internal note",
+          "value": "Contractor disputes the scope",
+          "private": true
+        }
+      ],
+      "links": [
+        {
+          "issue": {
+            "source": "fzk-rfi",
+            "externalId": "RFI-002"
+          },
+          "label": "Raised by RFI-002"
+        },
+        {
+          "issue": {
+            "source": "fzk-workorders",
+            "externalId": "WO-101"
+          },
+          "label": "Closed by work order"
+        }
+      ]
+    },
+    {
+      "source": "fzk-punch",
+      "externalId": "FZ-P-004",
+      "title": "Wand-Int-ERDG-5 paint",
+      "type": "Punch",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-27",
+      "level": "Erdgeschoss",
+      "globalId": "1$wmdwWPjDYuku_ghVkynE",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Painting"
+        },
+        {
+          "name": "Cost",
+          "value": 120,
+          "unit": "EUR"
+        }
+      ]
+    },
+    {
+      "source": "fzk-punch",
+      "externalId": "FZ-P-005",
+      "title": "Dach-1 tile gap",
+      "type": "Punch",
+      "status": "Closed",
+      "priority": "Medium",
+      "due": "2026-12-19",
+      "level": "Dachgeschoss",
+      "globalId": "07Enbsqm9C7AQC9iyBwfSD",
+      "properties": [
+        {
+          "name": "Trade",
+          "value": "Roofing"
+        },
+        {
+          "name": "Cost",
+          "value": 400,
+          "unit": "EUR"
+        }
+      ]
+    },
+    {
+      "source": "fzk-inspection",
+      "type": "Inspection",
+      "title": "Innentuer-1 clearance",
+      "description": "Door leaf rubs on the floor covering.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-02-03",
+      "level": "Erdgeschoss",
+      "globalId": "1Oms875aH3Wg$9l65H2ZGw",
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "Innentuer-1"
+        }
+      },
+      "externalId": "INS-003"
+    },
+    {
+      "source": "fzk-inspection",
+      "type": "Inspection",
+      "title": "EG-Fenster-3 casement hinge",
+      "description": "The hinge is stiff; the casement does not close flush.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-15",
+      "level": "Erdgeschoss",
+      "globalId": "1DiYqhfzH9xxuJdVHwXCNa",
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "EG-Fenster-3"
+        }
+      },
+      "externalId": "INS-007"
+    },
+    {
+      "source": "fzk-inspection",
+      "type": "Inspection",
+      "title": "Wand-Ext-ERDG-2 crack",
+      "description": "Hairline crack above the window EG-Fenster-2.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-10",
+      "level": "Erdgeschoss",
+      "globalId": "1bzfVsJqn8De5PukCrqylz",
+      "assignee": "Structural engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Structure",
+          "Element": "Wand-Ext-ERDG-2"
+        }
+      },
+      "externalId": "INS-010"
+    }
+  ]
+}
