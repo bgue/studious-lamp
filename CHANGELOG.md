@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v56 - 2026-12-19
 
 - **One import list can hold several systems.** A `xray-issue-import/2` file may declare `sources` (each with its own `recordUrl` and `complete`) and give each issue a `source`; a CSV with version 2 headers takes a `source` column. Each issue keeps its own source for dedupe, its default property set, its record link and not-in-source flagging. Sample: `fzk-mixed.json`.
