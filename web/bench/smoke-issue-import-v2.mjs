@@ -118,14 +118,18 @@ try {
   await fp.goto('file://' + htmlFile);
   await fp.waitForSelector('#xo-pp');
   const found = await fp.evaluate(() => {
+    // the panel data is { pins: { <n>: detail }, nb }: one detail per placed pin
     const data = JSON.parse(document.getElementById('xo-pp-data').textContent);
-    const list = Array.isArray(data) ? data : Object.values(data);
-    const withLink = list.findIndex((d) => JSON.stringify(d).includes('rfi.example.com/items/RFI-002'));
-    return { n: list.length, withLink };
+    const pins = data.pins ?? {};
+    const n = Object.keys(pins).find((k) => JSON.stringify(pins[k]).includes('rfi.example.com/items/RFI-002'));
+    return { pins: Object.keys(pins).length, n: n ?? null };
   });
-  check('the page data has an entry with the RFI-002 record link', found.withLink >= 0, JSON.stringify(found));
-  await fp.evaluate((i) => { document.getElementById('xo-pp-tab').click(); const rows = document.querySelectorAll('[id^=xo-r]'); rows[i]?.click(); }, found.withLink);
+  const placed = await page.evaluate(() => window.__xrayBcf.currentTopics.filter((t) => t.pin).length);
+  check('the page holds one pin detail per placed issue', found.pins === placed && placed >= 12, JSON.stringify({ ...found, placed }));
+  check('the page data has the pin with the RFI-002 record link', found.n !== null, JSON.stringify(found));
+  await fp.evaluate((n) => { document.getElementById('xo-pp-tab').click(); document.getElementById('xo-r' + n)?.click(); }, found.n);
   const anchors = await fp.evaluate(() => [...document.querySelectorAll('#xo-pp-c a')].map((a) => ({ href: a.href, rel: a.rel, rp: a.referrerPolicy, t: a.target })));
+  check('field page panel: the RFI-002 pin shows its record link', anchors.some((a) => a.href === 'https://rfi.example.com/items/RFI-002'), JSON.stringify(anchors));
   check('field page panel: links are anchors with noopener, noreferrer and no referrer', anchors.length >= 1 && anchors.every((a) => a.t === '_blank' && /noopener/.test(a.rel) && a.rp === 'no-referrer'), JSON.stringify(anchors));
   check('opening the page made no network request', pageReq.length === 0, pageReq.join());
   await pctx.close();

@@ -5,6 +5,7 @@
 //   and the whole import stays under its time budget; fails on any console error.
 // Usage: SMOKE_PORT=5915 node bench/smoke-field-import.mjs
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -133,8 +134,10 @@ try {
   const sample = await page.evaluate(async () => (await fetch('/samples/process-plant-punch.json')).text());
   const ok = await importJson('process-plant-punch.json', sample);
   check('JSON sample: source name from the file, format row and help in the dialog', ok.ui.src === 'process-plant-punch' && ok.ui.buttons.every(Boolean) && ok.help.shown && ok.help.text.includes('xray-issue-import/1'), JSON.stringify(ok.ui));
-  check('JSON sample validates: 60 issues checked, none invalid', ok.report.format === 'json' && ok.report.validation?.issues === 60 && ok.report.validation.invalid === 0 && ok.report.counts.rows === 60, JSON.stringify(ok.report.validation));
-  check('the console summary has the schema line', logs.some((l) => /^schema xray-issue-import\/1: 60 issues checked, 0 with problems/.test(l)));
+  // the count of the sample file itself (it grew from 60 to 81 issues with the process plant rework)
+  const nSample = JSON.parse(readFileSync(new URL('../public/samples/process-plant-punch.json', import.meta.url), 'utf8')).issues.length;
+  check(`JSON sample validates: ${nSample} issues checked, none invalid`, ok.report.format === 'json' && ok.report.validation?.issues === nSample && ok.report.validation.invalid === 0 && ok.report.counts.rows === nSample, JSON.stringify(ok.report.validation));
+  check('the console summary has the schema line', logs.some((l) => new RegExp(`^schema xray-issue-import/1: ${nSample} issues checked, 0 with problems`).test(l)));
   const bad = JSON.stringify({ format: 'xray-issue-import/1', source: { name: 'bad-list' }, issues: [{ externalId: 'B-1', title: 'Fine', x: 12, y: 12, z: 1 }, { externalId: 'B-2', title: 'Bad latitude', lat: 120 }, { externalId: 'B-3' }] });
   const nope = await importJson('bad-list.json', bad);
   const cols = nope.report.errors.map((e) => `${e.row} ${e.column}`);

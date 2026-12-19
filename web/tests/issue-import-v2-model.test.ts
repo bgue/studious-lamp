@@ -18,7 +18,10 @@ import { buildPlan, defaultChoice } from '../src/issues/fieldExport';
 import { setViews } from '../src/issues/propsModel';
 import { linksSection } from '../src/issues/linkDom';
 import { recordHost, resolveIssueLink, linksFromReferences } from '../src/issues/importLinks';
-import { parseIssueJson } from '../src/issues/importParse';
+import { parseIssueCsv, parseIssueJson } from '../src/issues/importParse';
+import { issueTable } from '../src/issues/issueTable';
+import { filterRows } from '../src/query';
+import { readFileSync } from 'node:fs';
 import { planImport } from '../src/issues/importPlan';
 import { ISSUE_IMPORT_FORMAT_2 } from '../src/issues/importSchema2';
 import { ctxOf, optionsFor, sceneOf } from './field-helpers';
@@ -208,5 +211,38 @@ describe('anchors', () => {
     expect(p.create[0]!.field!.anchor).toMatchObject({ how: 'xyz', property: 'space' });
     expect(run({ space: '101' }, {}).counts.unplaced).toBe(0);
     expect(run({ space: 'Nowhere' }, {}).rows[0]!.reason).toBe('room not found in the model');
+  });
+});
+
+describe('typed property columns in the issue table', () => {
+  // the sample files themselves, through the parser and the planner, then queries over the issue table
+  const m = sceneOf([{ name: 'Wall', ifcClass: 'IfcWall', at: [5, 5, 1] }]);
+  const imported = (file: string, source: string): FieldTopic[] => {
+    const text = readFileSync(new URL(`../public/samples/${file}`, import.meta.url), 'utf8');
+    const parsed = file.endsWith('.csv') ? parseIssueCsv(text) : parseIssueJson(text);
+    return planImport(parsed, optionsFor(parsed, m, { source, tagProperties: [] }), null, ctxOf(m, {})).create as FieldTopic[];
+  };
+  const rows = (topics: FieldTopic[], q: string): string[] => {
+    const t = issueTable(topics, m);
+    return filterRows(q, t).map((r) => topics[r]!.field!.externalId!);
+  };
+
+  it('a number from a CSV [number] header compares as a number', () => {
+    const wo = imported('fzk-workorders.csv', 'fzk-workorders');
+    const costs = wo.map((t) => t.field!.psets!.wo!.Cost);
+    expect(costs.every((c) => typeof c === 'number')).toBe(true);
+    const over = wo.filter((t) => (t.field!.psets!.wo!.Cost as number) > 900).map((t) => t.field!.externalId);
+    expect(over.length).toBeGreaterThan(0);
+    expect(rows(wo, '"wo.Cost" > 900').sort()).toEqual(over.sort());
+    // as text, "950" > "1200" would hold; as numbers it does not
+    expect(rows(wo, '"wo.Cost" > 1200').every((id) => (wo.find((t) => t.field!.externalId === id)!.field!.psets!.wo!.Cost as number) > 1200)).toBe(true);
+  });
+
+  it('a JSON number and a date compare by value', () => {
+    const rfi = imported('fzk-rfi.json', 'fzk-rfi');
+    const set = Object.keys(rfi[0]!.field!.psets!)[0]!;
+    const answered = rfi.filter((t) => typeof t.field!.psets![set]?.Answered === 'string' && (t.field!.psets![set]!.Answered as string) >= '2026-12-01').map((t) => t.field!.externalId);
+    expect(rows(rfi, `"${set}.Answered" >= '2026-12-01'`).sort()).toEqual(answered.sort());
+    expect(rows(rfi, `"${set}.Cost impact" >= 0`).length).toBe(rfi.filter((t) => typeof t.field!.psets![set]?.['Cost impact'] === 'number').length);
   });
 });
