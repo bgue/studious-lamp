@@ -1,0 +1,71 @@
+"""The closed set of outbound lines (ADR-0038 d1, d6, d11, d12).
+
+A line is filled with the record key, the record kind (a word from the closed ``KIND_WORDS``) and a
+link, and nothing else: no title, place, name, amount or free text. ``render`` takes exactly those
+three values and refuses any other shape, so a caller cannot put record text into a line. English
+only, keyed by language (D11).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from typing import Final
+
+DEFAULT_LANGUAGE: Final = "en"
+#: The kind words a line may name (a word from the schema, never a title).
+KIND_WORDS: Final = frozenset({"punch item", "permit", "record"})
+
+NOTICE_BLOCKING: Final = "notice.blocking"
+NOTICE_SAFETY: Final = "notice.safety"
+OPTOUT_CONFIRM: Final = "optout.confirm"
+HELP: Final = "help"
+UNKNOWN_KEY: Final = "unknown_key"
+
+_TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
+    "en": {
+        NOTICE_BLOCKING: "Throughline: {kind} {key} needs you.{link}",
+        NOTICE_SAFETY: "Throughline SAFETY: {kind} {key}. Act now.{link}",
+        # One opt-out line: it names START and says where safety notices go (ADR-0038 d6).
+        OPTOUT_CONFIRM: (
+            "Throughline: no more texts or chat messages. Reply START to turn them on again. "
+            "Safety notices will then reach you only in the web feed."
+        ),
+        HELP: "Throughline: reply STOP to stop messages, START to resume. Details are on the web.",
+        # The one line of a key nobody may read, one that does not exist and an unknown number.
+        UNKNOWN_KEY: "Throughline: no record was found for that key.",
+    }
+}
+#: Every template id of the set, English.
+TEMPLATE_IDS: Final = frozenset(_TEXTS[DEFAULT_LANGUAGE])
+
+_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+_URL = re.compile(r"https?://[^\s{}]{1,300}")
+
+
+class TemplateError(ValueError):
+    """A template id or a value that the closed set does not take."""
+
+
+def render(
+    template_id: str,
+    *,
+    key: str = "",
+    kind: str = "",
+    url: str = "",
+    language: str = DEFAULT_LANGUAGE,
+) -> str:
+    """The line of ``template_id``: ``key``, ``kind`` and ``url`` are its only fillings."""
+    texts = _TEXTS.get(language)
+    if texts is None or template_id not in texts:
+        raise TemplateError("no such template")
+    line = texts[template_id]
+    if "{key}" not in line:  # a fixed line takes no filling
+        return line
+    if _KEY.fullmatch(key) is None:
+        raise TemplateError("the key is not a record key")
+    if kind not in KIND_WORDS:
+        raise TemplateError("the kind is not a known kind word")
+    if url and _URL.fullmatch(url) is None:
+        raise TemplateError("the link is not a web address")
+    return line.format(kind=kind, key=key, link=f" {url}" if url else "")
