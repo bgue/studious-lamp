@@ -5,7 +5,7 @@ Branch: `p2/rt1-t5b-demo-script`   Commit: this commit (`git log -2`; code commi
 ## Deviations
 1. Sections seeded: the script passes the full ledger `ORDER` prefix up to and including `route` (core, engineering, documents, correspondence, awp, schedule, constraints, release, materials, quality, permits, requisitions, scaffold, weekly, progress, route). The ticket says "up to and including route" and P2-MOD3 passes a subset, so I took the literal prefix. Slower generator run than P2-MOD3; not measured (script not run).
 2. `TL_WEB=on` is set on the `tl serve` start. The ticket does not name it, but clause 4 records formwork "by the web form", which needs the web client. Flagged in Open questions.
-3. Password: `P2_RT1_PASSWORD=p200-demo-pass` is exported and fed to `tl login --password-stdin`, the same way P2-MOD3 does. No password on a command line.
+3. Password: `P2_RT1_PASSWORD=p200-demo-pass` is exported and fed to `tl login --password-stdin`, as P2-MOD3 does. Review fix (second attempt, F1): the `password_file` step of P2-MOD3 (its definition and the call before each sign-in) is restored, so the password is also written to a file under the throw-away workdir, removed by the exit trap. The header now matches the code. No password on a command line.
 4. No role grants and no agent account (the ticket names none). The five people are only signed in.
 5. Trailer: the commit ends with `Co-Authored-By: Claude Haiku 5.5` (the model this session runs as) rather than the Sonnet line in the dispatch text, and the session line.
 6. `ruff format` reformatted one quoted string in the new test file (single to double quotes); no content change.

@@ -77,6 +77,7 @@ as() { # as NAME cmd...: run a command with that person's CLI session
   local who="$1"; shift
   TL_SESSION_FILE="$workdir/session-$who.json" "$@"
 }
+password_file() { printf '%s' "$2" > "$workdir/$1.pw"; } # the password goes to a file, never to a command line
 free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 start_server() { # start_server LABEL: the API of `tl serve` on TL_DEMO_URL, in its own process group, waiting on /health
   TL_WEB=on setsid uv run tl serve --port "${TL_DEMO_URL##*:}" >"$workdir/server-$backend-$1.log" 2>&1 &
@@ -122,6 +123,7 @@ run_backend() {
 
   step "[$backend] people: the five demo accounts sign in"
   for who in mokafor lhartmann pnair hsato gwhitfield; do
+    password_file "$who" "$P2_RT1_PASSWORD"
     printf '%s' "$P2_RT1_PASSWORD" | as "$who" tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
   done
 
