@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Travelers - Throughline{% endblock %}
+{% block content %}
+<h1>Travelers</h1>
+{% if rows %}
+<table>
+<thead>
+<tr><th>Key</th><th>Subject</th><th>Title</th><th>Route</th><th>Version</th><th>State</th><th>Steps</th></tr>
+</thead>
+<tbody>
+{% for row in rows %}
+<tr><td><a href="{{ row.href }}">{{ row.key }}</a></td><td>{{ row.subject_key }}</td><td>{{ row.subject_title }}</td><td>{{ row.route }}</td><td>{{ row.version }}</td><td>{{ row.state }}</td><td>{{ row.steps }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if capped %}<p class="tl-note">Showing the first 200 travelers.</p>{% endif %}
+{% else %}
+<p class="tl-note">No travelers.</p>
+{% endif %}
+{% endblock %}

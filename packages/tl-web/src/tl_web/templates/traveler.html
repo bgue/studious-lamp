@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Traveler {{ key }} - Throughline{% endblock %}
+{% block content %}
+<h1>Traveler {{ key }}</h1>
+<p>Subject {{ subject_key }}{% if subject_title %} {{ subject_title }}{% endif %}</p>
+<p>Route {{ route }}, version {{ version }}, state {{ state }}.</p>
+{% if offer %}<p><a href="{{ offer }}">Offer work</a></p>{% endif %}
+<p id="log-status"></p>
+{% for step in steps %}
+<section class="tl-step">
+<h2>{{ step.name }}</h2>
+<p>{{ step.instruction }}</p>
+<p>State: {{ step.state }}{% if step.quantity %}; quantity {{ step.quantity }}{% endif %}{% if step.done_at %}; done {{ step.done_at }}{% endif %}</p>
+{% if step.recorders %}<p class="tl-note">done by {{ step.recorders }}</p>{% endif %}
+{% if step.disagrees %}<p class="tl-note">the facts disagree</p>{% endif %}
+{% if step.held_reason %}<p>Held: {{ step.held_reason }}</p>{% endif %}
+{% if step.refused_reason %}<p>Refused: {{ step.refused_reason }}</p>{% endif %}
+{% if step.inspection_key %}<p>Inspection {{ step.inspection_key }}</p>{% endif %}
+{% if step.assignment_key %}<p>Assignment {{ step.assignment_key }}</p>{% endif %}
+{% if step.record_form %}
+<form class="tl-form" method="post" action="{{ step.action }}" hx-post="{{ step.action }}" hx-target="#log-status" hx-swap="outerHTML">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if step.unit %}<p><label for="q-{{ loop.index }}">Quantity ({{ step.unit }})</label><input type="text" inputmode="decimal" id="q-{{ loop.index }}" name="quantity"></p>
+{% endif %}{% if step.my_assignment %}<p><input type="checkbox" id="a-{{ loop.index }}" name="assignment" value="{{ step.my_assignment }}" checked> <label for="a-{{ loop.index }}">Record under {{ step.my_assignment }}</label></p>
+{% endif %}<p><button type="submit">Record</button></p>
+</form>
+{% endif %}
+</section>
+{% endfor %}
+{% endblock %}
