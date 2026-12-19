@@ -19,7 +19,7 @@ disagreement with the roadmap, and it is stated plainly in section 5.
 
 | Manufacturing | Construction equivalent | In Throughline today | Fit |
 |---|---|---|---|
-| Item master | The uniquely identified technical item: weld, spool, cable, termination, steel member, also a drawing or a submittal | Engineering tags and tag classes built; the technical data app (roadmap row 6) designed, not built | Good, with one change: nearly every item is a one-off, engineered to order |
+| Item master | The uniquely identified technical item: weld, spool, cable, termination, steel member, also a drawing or a submittal | Engineering tags and tag classes built; the technical register (roadmap row 6) designed, not built | Good, with one change: nearly every item is a one-off, engineered to order |
 | Bill of material | Material take-off per drawing or spool; the item list of a work package | `materials` MTO, items, PO lines built | Good. It is per drawing, not per product |
 | Routing and operations | The steps a type of item goes through: fit-up, weld, visual, NDE, heat treatment, test | No single home. Fragments in three places (below) | The gap |
 | Work center | A shop station in a fab facility; on site, a crew at a workface | AWP work areas and work packages built | Fits offsite. Breaks on site: the work center moves to the work |
@@ -203,7 +203,7 @@ hold point, then pour, then cure. Five or six steps. It uses only built parts pl
 
 Out of the slice: the Strict position, material lot consumption, text messages, offline queueing, fragnet export
 and agent drafting. Each is a later addition to the same record, not a redesign. The second slice should be the
-piping pack of the technical data app with a weld route, because that is where Strict and genealogy prove
+piping pack of the technical register with a weld route, because that is where Strict and genealogy prove
 themselves and where an offsite spool shop becomes a customer.
 
 ### Decisions that need the owner
@@ -246,7 +246,7 @@ field channel design. The route uses each of them as it stands.
    binding" half of the planned row 4 ADR into it.
 3. **Build the thin slice**: the pour route on a work package scope item, Controlled position, web and QR, with
    the hold point as a linked inspection and credit feeding work package progress.
-4. **Re-cut the technical data app design (row 6) around routes**, with the piping pack and a weld route as the
+4. **Re-cut the technical register design (row 6) around routes**, with the piping pack and a weld route as the
    second slice, adding lot genealogy and the Strict position for a fab shop.
 5. **Then connect outward, in this order**: the phone outbox and text confirm for one-line steps; activity
    percent complete to the schedule update; ITP generation and the first selective sign-off grant (row 9);

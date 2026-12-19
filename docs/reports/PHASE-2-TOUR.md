@@ -250,7 +250,7 @@ A locator is the address of an external model (section 12.2); a fragment is a pl
 ## What Phase 2 has not done yet
 
 - **The web shows only some of these logs.** Waves 2 to 4 were built for the terminal first. IWPs, constraints, readiness, requisitions, work orders, external packages, forms and Models have web pages; the punch list, scaffolds, inspections, permits, schedules and the weekly cycle have none (a punch create form exists). The web screens for all of them, and for section 12, are the next pass of this tour.
-- **No Phase 3 work.** Quality issues (NCR, CAR), ITPs, calibration, technical data (piping and the rest), completions, stock fulfilment, the field loop with SMS and the phone outbox are Phase 3 (see [PHASE-3-TOUR.md](PHASE-3-TOUR.md)).
+- **No Phase 3 work.** Quality issues (NCR, CAR), ITPs, calibration, the technical register (piping and the rest), completions, stock fulfilment, the field loop with SMS and the phone outbox are Phase 3 (see [PHASE-3-TOUR.md](PHASE-3-TOUR.md)).
 - **The model thread is not finished.** Opening a model from a record, creating a record from a fragment and the byte route for stored models are MOD-2 and MOD-3.
 - **The constraints screen shows account strings in its owner column** (section 2), and shot 23 is not made (section 11).
 - **The tour ran on SQLite.** The demos named in each section run on SQLite and Postgres.

@@ -1,7 +1,8 @@
 # M7 — Pressure testing
 
 Brief §9 M7, §12, §16 Phase 3 exit ("weld → NDE → test package → certificate"). Plan `09-phase3-plan.md` I4.
-Status: design v0.1.
+Status: design v0.1; the test package becomes a later item type of the piping pack in `technical-register.md`
+(2026-12-19, proposed; section 1.7 there).
 
 ## Users and stories
 Test coordinator or test engineer, QC, piping superintendent, bolting crew (reinstatement), client witness,

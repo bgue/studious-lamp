@@ -324,7 +324,7 @@ and the consequence. The revision of 2026-12-13 answers the plan check under `##
     the inspection result for the client. **Changed 2026-12-13 (plan check F16).**
 
 ## What this ADR does not decide
-- The technical data app and its discipline packs (row 6): item identity, numbering, import, model-object mapping.
+- The technical register (named the technical data app until 2026-12-19) and its discipline packs (row 6): item identity, numbering, import, model-object mapping.
   Routes are what a pack will declare; the pack design is its own ADR.
 - Quote, invoice, payment, pay applications, tax.
 - Per-step visibility, external party accounts and party-scoped clearance.
