@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Confirm assignment - Throughline{% endblock %}
+{% block content %}
+<div class="tl-card tl-confirm">
+<h1>Confirm assignment</h1>
+<p class="tl-confirm-key">{{ key }}</p>
+{% if not waiting %}
+<p>This assignment is not waiting for confirmation.</p>
+{% else %}
+<table class="tl-confirm-lines">
+<thead><tr><th>Step</th><th>Traveler</th><th>State</th><th>Quantity</th><th>Recorded</th><th>Done at</th></tr></thead>
+<tbody>
+{% for line in lines %}<tr><td>{{ line.name }}{% if line.disagrees %} <em>the facts disagree</em>{% endif %}</td><td>{{ line.traveler }}</td><td>{{ line.state }}</td><td>{{ line.qty }}{% if line.unit %} {{ line.unit }}{% endif %}</td><td>done by {{ line.recorders }}</td><td>{{ line.done_at or "" }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<form class="tl-form tl-confirm-form" method="post" action="/web/p/{{ project }}/assignments/{{ key }}/confirm" hx-post="/web/p/{{ project }}/assignments/{{ key }}/confirm" hx-target="#log-status" hx-swap="outerHTML">
+{% for line in lines %}<input type="hidden" name="attempt_{{ line.no }}" value="{{ line.attempt }}">
+<input type="hidden" name="seen_{{ line.no }}" value="{{ line.seen }}">
+{% endfor %}<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><button type="submit">Confirm all lines</button></p>
+</form>
+<p id="log-status"></p>
+{% endif %}
+</div>
+{% endblock %}
