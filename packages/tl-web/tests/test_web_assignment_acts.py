@@ -9,6 +9,7 @@ write goes through the commands; a refusal is the handler's own text as a status
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -151,6 +152,18 @@ def count(world: WalkWorld, event: str) -> int:
     return int(world.scalar("SELECT count(*) FROM events WHERE event_type = :e", e=event))
 
 
+def offered(world: WalkWorld) -> dict[str, dict[str, Any]]:
+    """The ``Assignment.Offered`` events by stream id (the assignment), each with its payload."""
+    rows = world.rows(
+        "SELECT stream_id, payload FROM events WHERE event_type = 'Assignment.Offered'"
+    )
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        value = row["payload"]
+        out[str(row["stream_id"])] = json.loads(value) if isinstance(value, str) else value
+    return out
+
+
 def offer_fields(traveler_key_step: str, **more: str) -> dict[str, str]:
     base = {
         "assignee": "user:rob",
@@ -236,11 +249,21 @@ def test_uma_offers_embeds_and_the_offer_is_one_event_with_one_line(
     web: Web, world: WalkWorld
 ) -> None:
     before = count(world, "Assignment.Offered")
+    known = set(offered(world))
     sent = web.post("uma", offer_path(world, world.open_traveler), offer_fields("embeds"))
     assert sent.status_code == 200 and sent.text.strip().endswith("Work offered</div>")
     assert "! " not in sent.text
-    assert sent.headers["HX-Redirect"].startswith(f"/web/p/{PROJECT}/assignments/")
     assert count(world, "Assignment.Offered") == before + 1
+
+    new = set(offered(world)) - known
+    assert len(new) == 1
+    (assignment,) = new
+    event = offered(world)[assignment]
+    assert event["lines"] == [
+        {"kind": "step", "traveler_id": world.open_traveler, "step_key": "embeds"}
+    ]
+    assert event["offered_by"] == "user:uma"
+    assert sent.headers["HX-Redirect"] == f"/web/p/{PROJECT}/assignments/{world.key(assignment)}"
 
 
 def test_the_offer_refusals_are_status_lines_and_change_nothing(web: Web, world: WalkWorld) -> None:
@@ -268,9 +291,14 @@ def test_a_forged_field_changes_nothing_and_a_bad_token_is_refused(
 ) -> None:
     path = offer_path(world, world.open_traveler)
     before = count(world, "Assignment.Offered")
+    known = set(offered(world))
     forged = web.post("uma", path, offer_fields("embeds", offered_by="user:dora"))
     assert "Work offered" in forged.text
     assert count(world, "Assignment.Offered") == before + 1
+    new = set(offered(world)) - known
+    assert len(new) == 1
+    (assignment,) = new
+    assert offered(world)[assignment]["offered_by"] == "user:uma"
 
     for token in (None, "not-the-token"):
         sent = web.post("uma", path, offer_fields("embeds"), token=token)
