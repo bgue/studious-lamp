@@ -1,12 +1,12 @@
 # P2-FIELD-S2b: binding commands: proof, consent, opt-out, self-service only
 
-Branch `p2/field-s2b-binding-commands` (from `p2/field` at `0d88a7115`). Status: **blocked** (F3 below), code complete and verified.
+Branch `p2/field-s2b-binding-commands` (from `p2/field` at `0d88a7115`). Status: complete; the F3 core fix and the review fixes F1-F11 are in (commits after `1f8863a69`).
 
 ## Deviations (first)
-1. **Blocked, F3.** A binding made by `StartBinding` shows in two generic surfaces, and the exclusion is in `tl_core` (not allowed): (a) `tl_core.services.queries.list_records(scope="company")` (the generic record list) returns `BND-0001`, title "Channel binding"; (b) `tl_core.services.feed_queries.list_feed(scope="company")` returns the card "<actor> created a record" about it (the `Record.Created` envelope; labels name `BND-0001`). Probed, not guessed. Search not probed (same table). Proposed fix, owner call (core): list and search leave out type `channel.Binding`; the feed projector treats `Record.Created` of stream type `channel.Binding` as plumbing, as `FORMS_SUBMISSION_STREAM` does in `feed/cards.py`. The F3 test is not in the tree (it would fail and may not be skipped); its text for the fix piece: create a binding, then assert `list_records`, `list_feed` and the search compiler return no `channel.Binding` row or card.
-2. **Size.** Hand-written diff about 2,900 lines (src 1,431, tests 1,471; `openapi.json` and `just gen`-style output not counted), over the 2,000 stop line. I noticed late and finished verification so the decision is on a verified tree. Split if wanted: S2b-1 start, confirm, proof, hashing, phones, purge, texts, `common.py`, two commands, tests `proof`, `who_may_bind`, `privacy` (about 1,900); S2b-2 `consent.py`, `optout.py`, `views.py`, four commands, tests `consent_and_end`, `views`, walk row (about 1,000).
+1. **F3, fixed in core (owner-authorised).** A binding showed in `list_records` and as a feed card. New `tl_core/unlisted.py` (`UNLISTED_RECORD_TYPES`, `not_unlisted()`); `list_records`, the query compiler (`run_query`, search) and `search_linkable` (`link_queries.py`, a fourth read path beyond the named files) leave `channel.Binding` out; `feed/cards.py` treats its `Record.*` events as plumbing. `list_feed` needed no edit. Test `test_not_listed.py`: red (2 failed) before, green after. Hidden-SQL statement, `SUBJECT_LINKS`, `confidentiality.py`, `POLICY_EVENT_TYPES` untouched; headroom 347 unchanged.
+2. **Size.** Hand-written diff about 2,900 lines before the fixes; the owner accepted it, no split.
 3. **Files outside Allowed paths, all named by Pins or forced by a gate:** `docs/reference/openapi.json` (regenerated; `just check` demands it), `dev/permissions.snapshot.json` (`just pins-update`), `tests/services/test_module_role_seams.py` and `packages/tl-api/tests/test_module_hooks_api.py` (pin tests, six rows), `packages/tl-api/tests/test_commands.py` (count term; the second count term is in `test_api_proposals.py`), `tests/confidentiality/test_field_walk.py` (walk row `::report`: collected, NOT run). `pins-update` also rewrote `packages/tl-schema/compat/event-schemas.json`; reverted. No baseline, no `compat-update`.
-4. S2a's `test_module_spec.py` changed from "no command" to "six commands".
+4. `test_settings_definitions.py::test_the_platform_file_defines_the_keys_of_decision_d2` failed on the base (S2a added 22 `channel.*` keys without listing them); I listed them. S2a's `test_module_spec.py` changed from "no command" to "six commands".
 
 ## Decisions (D?)
 - `StartBinding.adapter_instance` is the adapter's name (`fake-sms`); the instance Ulid is kept in `ch_instance`.
@@ -25,16 +25,26 @@ Six commands under `channel.bind`, none proposable, each `excluded:reserved` wit
 commands +6 (`StartBinding`, `ConfirmBinding`, `OptOut`, `OptIn`, `EndBinding`, `SetNoticesOnly`; module channel, word `channel.bind` = user, `excluded:reserved`); exclusions +6; access words +0 (S2a's five); events +0; modules +0. Against `origin/main` the tool also lists the older RT-1 and MOD rows. Moved: agent-command count (+6, two tests), exclusions, snapshot, openapi, `test_module_hooks_api`, `test_module_role_seams`. Hidden-SQL headroom 347 bytes, unchanged.
 
 ## Mutation
-sentinel killed (`codes_match` true for anything); 5/5 killed: attempts not counted; hourly cap by binding only; agent and sim accepted at bind; address hash without label separation; transition guards off. No test added. Not mutated: opt-out persistence, address in an event (tests exist).
+sentinel killed (`codes_match` true for anything); 5/5 killed: attempts not counted; hourly cap by binding only; agent and sim accepted at bind; address hash without label separation; transition guards off. F10, both run and killed: opt-out not persisted (`test_an_opt_out_writes_one_event...`); the address in `Binding.Created` (`test_no_event_holds_the_address...`). No test added for mutation.
 
-## Gates
-`just check` green (last run after all edits); `just gate` (channel tests, `test_module_hooks`, `test_no_sqlite_imports`) PASS 217; `just gate-pg` channel tests PASS 300 (first run failed on a Postgres GROUP BY in my own test; fixed); `just pins` PASS, 19 entries, 243 passed (first run: 4 pin tests, fixed above). Confidentiality not run: the diff touches no `confidentiality.py`, `SUBJECT_LINKS`, hidden SQL or `POLICY_EVENT_TYPES`.
+## Review fixes (F1-F11)
+- F1 `StartBinding` and `ConfirmBinding` refuse any `idempotency_key` with one fixed text (`NO_KEY`); +t.
+- F2 `docs/runbooks/channel-hash-key.md` (+ README line): back the `int_secret` channel keys up with the ledger; a restore without them means every binding re-proves and opt-out matching is lost until it does. First-use key issue is race-safe with no new row: it runs in a write unit and both adapters serialise writers (SQLite lock, Postgres advisory lock); +t one key row. Owner question stays for G2b.
+- F3 `ConfirmBinding` writes no `OptedIn` over a prior `opted_out`; `Activated` or `NoticesOnly` alone; +t (two).
+- F4 no lock row needed: the same writer serialisation covers one address; +t sequential path and a two-thread confirm (one `active`, one `notices_only`). Owner question for G2b: add a unique index on active `address_hash`?
+- F5 the cap query filters `LIKE` template before `LIMIT 200` (exact test kept in Python); +t with 230 unrelated sends (red before).
+- F6 note for S4 and the rotation spec: `hash_key_id` is on each binding and `Hasher` takes a key id, but nothing re-hashes yet; a rotation must re-prove or re-hash every row, and S4's inbound match must try each live key id.
+- F7 accepted as reviewed; no change.
+- F8 deleted the tautology; `ConfirmBinding` failures now return one result shape (`stream_id ""`, no key, version 0); +t. S4 owns the unknown-number check on the inbound path.
+- F9 `apply_opt_out` on an ended binding returns `changed=False`, writes nothing; the `OptOut` command still refuses a named ended binding; +t.
+- F10 above. F11 note: `purge_due` is S3's to schedule; this piece only provides it.
+
+## Gates (final tree)
+`just check` green; `just gate` (core tests, channel, `tests/query`, `tests/services`) PASS 4,645; `just gate-pg` (channel, `test_hidden_sql_size`) PASS 326; `just pins` PASS, 19 entries, PERMISSION DELTA unchanged by the fixes. Confidentiality not run (no `confidentiality.py`, `SUBJECT_LINKS`, hidden SQL or `POLICY_EVENT_TYPES` change; the compiler clause is separate from the hidden-record statement). No baseline, no `compat-update`.
 
 ## Open questions
-4 F3 exclusion in core (above). 4 `channel_*` error codes in `tl_api/errors.py`? 4 a dedicated secret owner kind for the key (schema). 4 the web-feed notice of a binding change is not here (S3 owns the feed card); the old address is told. 4 split or accept the size.
+4 unique index on active `address_hash` (G2b). 4 key custody and owner kind (G2b). 4 the web-feed notice of a binding change is S3's; the old address is told.
+DEFERRED: `channel_*` error codes in `tl_api/errors.py`. DEFERRED: a dedicated secret owner kind for the key (schema).
 
 ## Candidate learnings
 A refusal that must persist a counter cannot raise: the unit of work rolls back. Count a window from `effective_at` when the clock is injected.
-
-## Blocked
-F3 (deviation 1). Nothing else.
