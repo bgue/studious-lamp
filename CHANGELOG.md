@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v55 - 2026-12-19
 
 - **Issue import takes any properties and links.** The new format `xray-issue-import/2` (and CSV headers like `rfi.Cost impact [number EUR]`, `link.A-201 [document]`, `issue.Raised punch item`) brings typed, unit and private properties and hyperlinks onto each issue, from RFI, punch, work order or inspection exports. A record link is made from a template, links between issues select the target, links are listed in Properties and printed on field pages and PDFs, a complete list flags issues it no longer has, and `upstreamId` and `space` anchor an issue. `xray run issues.validateImport --param file=...` checks a file and lists its problems with row and JSON pointer. Version 1 files import as before. Three FZK-Haus sample lists show it.
