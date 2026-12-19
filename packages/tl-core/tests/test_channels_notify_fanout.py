@@ -170,3 +170,24 @@ def test_a_party_who_cannot_read_the_record_is_not_told(plab: Lab) -> None:
         "user:pam": ("none", "hidden"),
     }
     assert plab.chat.outbox == [] and len(plab.sms.outbox) == 1
+
+
+def test_admin_alerts_and_entries_hold_no_address_body_or_name_beyond_actor_text(plab: Lab) -> None:
+    plab.command("pam", "OptOut")
+    plab.sms.fail_next("down", 3)  # dora's send fails too
+    result = fan(plab, [plab.world.active()])
+    lines = plab.feed() + list(result.alerts)
+    bodies = [e.message.body for e in plab.sms.outbox + plab.chat.outbox]
+    assert len(lines) >= 3
+    for line in lines:
+        for private in (
+            "416",
+            "555",
+            "u-1001",
+            "Pam",
+            "Sue",
+            "Dora",
+            "Throughline SAFETY",
+            *bodies,
+        ):
+            assert private not in line

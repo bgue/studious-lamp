@@ -1,12 +1,15 @@
 """The web feed entries of the notifier: a post by the notifier's service actor, tagging the record.
 
-Every notice has one line in the project feed, and a failure, a cap, an opt-out or a stop says why
-there. The line is a feed post (``Feed.Posted``, stream ``core.ActivityPost``) written in the unit
-of work of the act, so a rollback takes it too. It names the record by key, so the feed's own filter
-hides it with the record (ADR-0016) and no link is suggested (the post is written without the
-``SuggestLink`` step). A post cannot be addressed to a role: an admin alert is a line that starts
-``Alert for admins`` and reaches every reader of the project feed; it holds a role, a reason and a
-person's actor text, never a record's title.
+Every notice has one line in the project feed, and a failure, a cap, an opt-out or a stop says
+why there. The line is a feed post (``Feed.Posted``, stream ``core.ActivityPost``) written in the
+unit of work of the act, so a rollback takes it too. It names the record as a ``#key`` tag, so
+the feed's own filter hides it with the record (ADR-0016). The tags are resolved as the system: a
+record the viewer cannot read would not resolve, and its key would sit in an untagged line. No
+link is suggested (the post is written without the ``SuggestLink`` step).
+
+A post cannot be addressed to a role: an admin alert is a line that starts ``Alert for admins``
+and reaches every reader of the project feed; it holds a role, a reason and a person's actor
+text, never a record's title, an address or a message body.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from typing import Any
 
 from sqlalchemy import text
 
+from tl_core.confidentiality import system_view
 from tl_core.feed.tags import record_ids_of, tags_to_payload
 from tl_core.feed.types import FEED_POSTED
 from tl_core.ledger import NewEvent
@@ -32,11 +36,17 @@ _EXISTS = text(
 )
 
 
+def ref(kind_word: str, key: str) -> str:
+    """``punch item #PI-311``: the key as a record tag, so the line is hidden with the record."""
+    return f"{kind_word} #{key}"
+
+
 def post(uow: UnitOfWork, scope: str, body: str) -> None:
     """One line in the feed of the project ``scope`` (nothing for a scope that is not a project)."""
     if not scope.startswith("project:"):
         return
-    tags = parse_post(uow, scope, body)
+    with system_view():  # chips resolve whatever the viewer: a hidden record's key must be tagged
+        tags = parse_post(uow, scope, body)
     post_id = new_ulid()
     payload: dict[str, Any] = {
         "post_id": post_id,

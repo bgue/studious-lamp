@@ -164,3 +164,19 @@ def test_no_card_list_search_or_feed_shows_a_binding_after_a_notice(lab: Lab) ->
         assert all(binding not in item.record_ids for item in page.items)
         assert all("BND-" not in item.summary for item in page.items)
     assert [i.actor for i in pages[0].items].count("svc:channel-notifier") == 1  # the line is there
+
+
+def test_a_feed_line_about_a_record_the_reader_may_not_see_is_tagged_to_it(lab: Lab) -> None:
+    """The key is a record tag even when the viewer of the unit of work cannot read the record,
+    so the feed hides the line with the record (an untagged line would leak the key)."""
+    secret = lab.world.hidden_record()
+    item = str(
+        lab.world.call(
+            "dora", "RaisePunchItem", subject="S", assignee="user:dora", from_record_id=secret
+        ).stream_id
+    )
+    lab.run()
+    (payload,) = [
+        r.payload for r in lab.rows("SELECT payload FROM events WHERE event_type = 'Feed.Posted'")
+    ]
+    assert json.loads(payload)["record_ids"] == [item]

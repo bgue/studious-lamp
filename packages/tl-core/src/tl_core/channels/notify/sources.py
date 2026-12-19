@@ -1,7 +1,8 @@
 """The closed table of notice sources (README D7): event type to class, template and recipient.
 
 The record a notice is about is the event's stream (``row.stream_id``): the stored payload of an
-event does not repeat it. A row is added here, in core, by a change a person reviews; no rule, setting or agent adds one.
+event does not repeat it. A row is added here, in core,
+by a reviewed change; no rule, setting or agent adds one.
 The first row is ``PunchItem.Raised``: a punch item raised with an assignee puts one ``blocking``
 line on that person.
 """

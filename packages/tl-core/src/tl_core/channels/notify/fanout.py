@@ -115,14 +115,14 @@ def safety(uow: UnitOfWork, env: NoticeEnv, permit_ids: list[str], actor: str) -
 
 
 def _entry(req: NoticeRequest, routes: list[Route]) -> str:
-    head = f"Safety notice about {req.kind_word} {req.record_key}: "
+    head = f"Safety notice about {feed.ref(req.kind_word, req.record_key)}: "
     if not routes:
         return head + "no one was named to tell."
     return head + "; ".join(_says(r) for r in routes) + "."
 
 
 def _alerts(req: NoticeRequest, routes: list[Route]) -> list[str]:
-    about = f"{req.kind_word} {req.record_key}"
+    about = feed.ref(req.kind_word, req.record_key)
     if not routes:
         return [
             f"safety notice about {about} had no one to tell: no {AUTHORITY} and no {SUPERVISOR}."

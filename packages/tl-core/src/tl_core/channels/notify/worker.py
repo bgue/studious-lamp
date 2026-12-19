@@ -183,7 +183,8 @@ def raise_notices(uow: UnitOfWork, env: NoticeEnv, source: Source, row: OutboxRo
             feed.post(
                 uow,
                 req.scope,
-                f"{req.klass.capitalize()} notice about {req.kind_word} {req.record_key} was not "
+                f"{req.klass.capitalize()} notice about "
+                f"{feed.ref(req.kind_word, req.record_key)} was not "
                 "sent: the assignee did not match one account.",
             )
             continue

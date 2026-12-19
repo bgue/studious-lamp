@@ -241,7 +241,7 @@ def test_a_punch_item_for_a_bound_assignee_sends_one_fixed_line_and_a_feed_line(
         "notice.blocking",
         1,
     )
-    assert lab.feed() == [f"Blocking notice about punch item {key} sent to user:rgarcia by sms."]
+    assert lab.feed() == [f"Blocking notice about punch item #{key} sent to user:rgarcia by sms."]
     assert lab.chat.outbox == []
 
 

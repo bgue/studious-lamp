@@ -238,7 +238,7 @@ def _write_notice(
     units: int,
     now: datetime,
 ) -> None:
-    """Set the notice's row (made on the first write, moved on a later one; it then counts from now)."""
+    """Set the notice's row: made on the first write, moved by a later one (it counts from then)."""
     done = conn.execute(
         text("UPDATE ch_notice SET state = :s, units = :u, created_at = :at WHERE notice_id = :n"),
         {"s": state, "u": units, "n": notice_id, "at": iso_z(now)},
@@ -377,7 +377,7 @@ def attempt(
 
 def line_of(req: NoticeRequest, route: Route) -> str:
     """The feed line of a notice: who, what, and how it went."""
-    about = f"{req.kind_word} {req.record_key}"
+    about = feed.ref(req.kind_word, req.record_key)
     who = route.recipient
     if route.route == "held":
         return f"{req.klass.capitalize()} notice about {about} for {who} is held for quiet hours."

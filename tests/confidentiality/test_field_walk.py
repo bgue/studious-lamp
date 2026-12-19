@@ -107,3 +107,93 @@ def test_report_the_owner_and_the_admin_see_it_and_never_the_address(
     assert mine == seen and mine.masked_tail == "…01" and NUMBER not in repr(mine)
     with open_uow(worlds["empty"], readonly=True) as uow:
         assert views.all_bindings(uow.conn(), "user:ada") == []
+
+
+# --- S3 (notifier): ``::notice``, ``::feed``, ``::events``. Written, not run in a gate. -----------
+
+
+def _lab_world() -> Any:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
+    import test_channels_notify_world as w  # pyright: ignore[reportMissingImports]
+
+    return w
+
+
+def test_notice_a_record_a_person_may_not_read_is_never_sent_and_leaves_no_row(
+    new_db: Callable[[], DbTarget],
+) -> None:
+    """``::notice``: a notice about a hidden record for a bound assignee sends nothing; the world
+    with the hidden record and the world without it look the same to the fakes and the table."""
+    w = _lab_world()
+    seen: list[tuple[int, int]] = []
+    for hidden in (True, False):
+        lab = _make_lab(w, new_db)
+        lab.bind("rgarcia", lab.sms)
+        secret = lab.world.hidden_record() if hidden else None
+        lab.world.call(
+            "dora", "RaisePunchItem", subject="S", assignee="user:rgarcia", from_record_id=secret
+        )
+        lab.run()
+        seen.append((len(lab.sms.outbox), len(lab.notices())))
+    assert seen == [(0, 0), (1, 1)]  # hidden: nothing at all; visible: the one notice
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_feed_a_reader_sees_no_notifier_line_about_a_record_hidden_from_them(
+    new_db: Callable[[], DbTarget], reader: str
+) -> None:
+    """``::feed``: the line a notice leaves is hidden with its record, for five kinds of reader."""
+    from tl_core import confidentiality as cf
+    from tl_core.services.feed_queries import list_feed
+
+    w = _lab_world()
+    lab = _make_lab(w, new_db)
+    secret = lab.world.hidden_record()
+    lab.world.call(
+        "dora", "RaisePunchItem", subject="S", assignee="user:dora", from_record_id=secret
+    )
+    lab.run()  # dora may read it and is unbound: the feed line is the only trace
+    assert lab.feed() != []
+    with open_uow(lab.db, readonly=True) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), reader)):
+            page = list_feed(uow, "project:P123")
+    is_controller = reader == "user:dora"
+    assert is_controller or all(i.actor != "svc:channel-notifier" for i in page.items)
+
+
+def test_events_no_channel_payload_holds_the_id_of_a_record(new_db: Callable[[], DbTarget]) -> None:
+    """``::events``: a ULID scan of every channel payload finds no record id."""
+    w = _lab_world()
+    lab = _make_lab(w, new_db)
+    lab.bind("rgarcia", lab.sms)
+    item = lab.punch("user:rgarcia")
+    lab.run()
+    ids = {
+        str(r.id)
+        for r in lab.rows("SELECT id FROM cur_core_record WHERE type <> 'channel.Binding'")
+    }
+    assert item in ids
+    for row in lab.rows(
+        "SELECT payload FROM events "
+        "WHERE event_type LIKE 'Channel.%' OR event_type LIKE 'Binding.%'"
+    ):
+        assert not any(i in str(row.payload) for i in ids)
+
+
+def _make_lab(w: Any, new_db: Callable[[], DbTarget]) -> Any:
+    from tl_core.settings import resolver  # noqa: F401
+    from tl_testkit.channels.fake_chat import FakeChat
+    from tl_testkit.quality.punch_world import World
+
+    clock = w.Clock()
+    target = new_db()
+    create_schema(target)
+    world = World(target)
+    world.people()
+    world.person("rgarcia", ("user",))
+    lab = w.Lab(target, world, clock, FakeSms(clock=clock), FakeChat(clock=clock))
+    lab.base = ""  # api.public_base_url is a platform default only: no link in these lines
+    return lab

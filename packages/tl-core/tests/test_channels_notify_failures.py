@@ -25,7 +25,7 @@ def test_a_send_that_fails_after_its_budget_goes_to_the_feed(lab: Lab) -> None:
     assert lab.sms.outbox == [] and [n.state for n in lab.notices()] == ["failed"]
     assert lab.waits == [1.0, 2.0]  # three tries, a back-off between them, on the injected wait
     assert lab.feed() == [
-        f"Blocking notice about punch item {key_of(lab, item)} for user:rgarcia "
+        f"Blocking notice about punch item #{key_of(lab, item)} for user:rgarcia "
         "was not sent: the send failed."
     ]
     assert events(lab, "Channel.MessageSent") == 1  # the proof code only: a failure writes none
@@ -71,7 +71,7 @@ def test_blocked_is_an_opt_out_and_not_a_retry(lab: Lab) -> None:
         "SELECT consent, opt_out_reason FROM cur_channel_binding WHERE id = :i", i=binding
     )
     assert (row[0].consent, row[0].opt_out_reason) == ("opted_out", "blocked")
-    assert f"punch item {key_of(lab, first)}" in lab.feed()[0]
+    assert f"punch item #{key_of(lab, first)}" in lab.feed()[0]
     assert "the address blocked messages" in lab.feed()[0]
     lab.punch("user:rgarcia")
     lab.run()

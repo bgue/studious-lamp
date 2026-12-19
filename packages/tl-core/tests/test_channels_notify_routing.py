@@ -53,7 +53,7 @@ def test_an_opt_out_sends_nothing_says_so_in_the_feed_and_start_reverses_it(lab:
     lab.run()
     assert lab.sms.outbox == [] and lab.notices() == []
     assert lab.feed() == [
-        f"Blocking notice about punch item {key_of(lab, first)} for user:rgarcia "
+        f"Blocking notice about punch item #{key_of(lab, first)} for user:rgarcia "
         "was not sent: opted out."
     ]
     lab.command("rgarcia", "OptIn")
@@ -67,7 +67,7 @@ def test_an_unbound_assignee_is_feed_only(lab: Lab) -> None:
     lab.run()
     assert lab.sms.outbox == [] and lab.chat.outbox == [] and lab.notices() == []
     assert lab.feed() == [
-        f"Blocking notice about punch item {key_of(lab, item)} for user:rgarcia "
+        f"Blocking notice about punch item #{key_of(lab, item)} for user:rgarcia "
         "was not sent: no bound address."
     ]
 
