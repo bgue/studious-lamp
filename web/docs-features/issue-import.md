@@ -248,6 +248,10 @@ The same file as rows; the version 1 columns are unchanged and up to 1,000 colum
 
 The properties and links of an issue that came from its source are replaced as a whole by the next import (each property and link carries its origin, `import` or `user`); those the user added in the viewer stay.
 
+## Several lists in one run
+
+On the command line `--issues` can be given once per list, so the exports of separate systems go into one run: `xray batch jobs.json --issues rfi.json --issues punch.json --issues workorders.csv --out maps/ model.ifc`. Each list is imported in turn and keeps the source of its own file (`source.name`, else the file name), so a job can pick one system with `where` or split by `Type`. Only CSV and JSON lists combine; a bcfzip stays alone, and `--issues-param source=` is refused with more than one list. With `--json` the import reports are dropped so the output stays JSON; without it each list prints a `[issues] <file>: ...` line on standard error.
+
 ## Samples (version 2)
 
 `public/samples/fzk-rfi.json`, `fzk-punch.json` and `fzk-workorders.csv` (`tools/make_sample_issue_lists.py`): typed and private properties, record links, document links, links between the files (an RFI that raised a punch item, a punch item closed by a work order), and one `complete` file with an issue missing on purpose. They are in the Sample lists picker.

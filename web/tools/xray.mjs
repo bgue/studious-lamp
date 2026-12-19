@@ -95,7 +95,7 @@ Usage:
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
-  xray batch <jobs.json> [--issues FILE] --out DIR [--json] [--render] [model.ifc ...]
+  xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [model.ifc ...]
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
   xray check <rules.xrayanim> <model.ifc> [more.ifc ...] [--report out.csv|out.json|out.bcf] [--json] [--param name=value ...] [--viewer FILE|URL] [--size 1280x720] [--tree FILE.tree.json ...]
@@ -120,6 +120,7 @@ Options of run:
   --issues FILE  the issues of a .bcf / .bcfzip (alias --bcf), for the operators that read or write issues; or a .json / .csv issue
                  list (the import formats), imported on the fly into an empty list (summary on standard error), so
                  "load a list, render subsets" is one command. --issues-param k=v sets issues.import parameters (tagProp, unit, mapping...).
+                 Lists from separate systems: give --issues once per list (CSV or JSON); each keeps the source of its own file.
   --out PATH     where results go. A directory (existing, or ending in /): result.json, selection.json and any file the
                  operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
   --yes          confirm a destructive operator
@@ -327,11 +328,17 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
   const files = cmd.files.map((p) => readFileArg(p, 'model'));
   let issues;
   let issueList;
+  let moreIssueLists;
   if (cmd.issues) {
     const f = readFileArg(cmd.issues, 'issues file');
     if (/\.(json|csv)$/i.test(f.name)) {
       const importOp = lib.opRegistry.get('issues.import');
       issueList = { name: f.name, bytes: f.bytes, ...(cmd.issuesParams?.length ? { import: lib.coerceParams(importOp.params, cmd.issuesParams) } : {}) };
+      // --issues given again: one list per system, each imported under the source of its own file
+      for (const more of cmd.moreIssues ?? []) {
+        const m = readFileArg(more, 'issues file');
+        (moreIssueLists ??= []).push({ name: m.name, bytes: m.bytes, ...(issueList.import ? { import: issueList.import } : {}) });
+      }
     } else issues = f.bytes;
   } else if (cmd.issuesParams?.length) throw bad('--issues-param needs --issues LIST.json');
   // outputs are held until the run is over: writes only under --out, and only if the run gave a result
@@ -347,7 +354,7 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
   try {
     hc = await lib.createHeadlessContext({
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256,
-      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}), ...(renderer ? { render: renderer } : {}),
+      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}), ...(moreIssueLists ? { moreIssueLists } : {}), ...(renderer ? { render: renderer } : {}),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       // console output of an operator (the import summary): standard error, unless --json asked for the result only
       ...(cmd.json ? {} : { log: (line) => io.err(line) }),

@@ -41,6 +41,15 @@ describe('xray CLI argument parsing', () => {
     expect(() => parseCli(['frobnicate'])).toThrow(/unknown command/);
     expect(parseCli(['--help'])).toEqual({ cmd: 'help' });
   });
+  it('--issues repeats for CSV and JSON lists, one per system; a bcfzip stays alone and a shared source is refused', () => {
+    expect(parseCli(['run', 'issues.summary', '--issues', 'rfi.json', '--issues', 'wo.csv', 'm.ifc'])).toMatchObject({ issues: 'rfi.json', moreIssues: ['wo.csv'] });
+    expect(parseCli(['batch', 'jobs.json', '--issues', 'a.json', '--issues', 'b.json', '--issues', 'c.csv', 'm.ifc'])).toMatchObject({ issues: 'a.json', moreIssues: ['b.json', 'c.csv'] });
+    const single = parseCli(['run', 'issues.summary', '--issues', 'one.bcfzip', 'm.ifc']);
+    expect(single).toMatchObject({ issues: 'one.bcfzip' });
+    expect('moreIssues' in single).toBe(false);
+    expect(() => parseCli(['run', 'issues.summary', '--issues', 'a.bcfzip', '--issues', 'b.csv', 'm.ifc'])).toThrow(/more than once.*a\.bcfzip/);
+    expect(() => parseCli(['run', 'issues.summary', '--issues', 'a.json', '--issues', 'b.csv', '--issues-param', 'source=x', 'm.ifc'])).toThrow(/source/);
+  });
   it('values are JSON when they parse, else text; a string property keeps its text; a file property takes a path', () => {
     const schema = { type: 'object', properties: { n: { type: 'integer' }, s: { type: 'string' }, f: { type: 'object', format: 'file' }, flag: { type: 'boolean' } } } as never;
     expect(coerceParams(schema, [['n', '3'], ['s', '12'], ['f', 'a.csv'], ['flag', 'true']])).toEqual({ n: 3, s: '12', f: { $file: 'a.csv' }, flag: true });
@@ -157,6 +166,17 @@ describe('xray CLI on FZK-Haus', () => {
     const noOut = await cli(['run', 'bcf.export', '--issues', p('in.bcfzip'), '--json']);
     expect(noOut.code).toBe(1);
     expect(noOut.err).toMatch(/--out/);
+  });
+
+  it('two lists from separate systems import into one run, each under its own source; --json output stays pure JSON', async () => {
+    const samples = join(__dirname, '../public/samples');
+    const r = await cli(['run', 'issues.summary', '--issues', join(samples, 'fzk-rfi.json'), '--issues', join(samples, 'fzk-workorders.csv'), FZK_PATH, '--json']);
+    expect(r.code).toBe(0);
+    expect(r.json.value).toMatchObject({ total: 8, byType: { RFI: 4, 'Work order': 4 } });
+    const t = await cli(['run', 'issues.summary', '--issues', join(samples, 'fzk-rfi.json'), '--issues', join(samples, 'fzk-workorders.csv'), FZK_PATH]);
+    expect(t.code).toBe(0);
+    expect(t.err).toMatch(/\[issues\] fzk-rfi\.json/);
+    expect(t.err).toMatch(/\[issues\] fzk-workorders\.csv/);
   });
 
   it('the result holds no private fields and no paths', async () => {

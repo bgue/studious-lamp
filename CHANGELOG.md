@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **One pipeline run takes lists from several systems.** `--issues` can be given once per list on `xray batch` and `xray run` (`--issues rfi.json --issues punch.json --issues workorders.csv`); each list keeps the source of its own file, so one run makes crew maps across RFI, punch and work-order exports. Only CSV and JSON lists combine. With `--json` the import report no longer goes to standard output, so the output parses as JSON.
+
 ## v55 - 2026-12-19
 
 - **Issue import takes any properties and links.** The new format `xray-issue-import/2` (and CSV headers like `rfi.Cost impact [number EUR]`, `link.A-201 [document]`, `issue.Raised punch item`) brings typed, unit and private properties and hyperlinks onto each issue, from RFI, punch, work order or inspection exports. A record link is made from a template, links between issues select the target, links are listed in Properties and printed on field pages and PDFs, a complete list flags issues it no longer has, and `upstreamId` and `space` anchor an issue. `xray run issues.validateImport --param file=...` checks a file and lists its problems with row and JSON pointer. Version 1 files import as before. Three FZK-Haus sample lists show it.

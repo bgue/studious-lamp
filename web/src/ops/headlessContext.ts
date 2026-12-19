@@ -36,6 +36,8 @@ export interface HeadlessOptions {
    * when the context is made, the summary goes to `log`. `import` are the parameters of `issues.import` (tagProp, mapping, unit, frame...).
    */
   issueList?: { name: string; bytes: Uint8Array; import?: Record<string, unknown> };
+  /** More lists after `issueList` (one per system, `--issues` given again), imported in order into the same list, each under the source of its own file. */
+  moreIssueLists?: Array<{ name: string; bytes: Uint8Array; import?: Record<string, unknown> }>;
   io: IoPort;
   via?: OpVia;
   signal?: AbortSignal;
@@ -157,15 +159,18 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     ...(o.render ? { render: o.render } : {}),
   };
   if (o.issueList) {
-    // the list is imported the way `xray run issues.import` does, into the empty list of this run; nothing is written
+    // each list is imported the way `xray run issues.import` does, into the list of this run, in order; nothing is written. Several lists
+    // (one per system) keep apart by their source, which each takes from its own file (source.name, else the file name).
     const { issuesImport } = await import('../issues/opsImpl');
-    const list = o.issueList;
-    const quiet: IoPort = { read: async () => ({ name: list.name, bytes: list.bytes }), write: async () => undefined };
-    const params = { tagProp: 'auto', unit: 'm', frame: 'ifc', defaultType: 'Punch', updateStatus: false, dryRun: false, file: { $file: list.name }, ...(list.import ?? {}) };
-    const r = await issuesImport.execute({ ...ctx, io: quiet }, params as never);
-    if (!r.ok) throw new Error(`could not import ${list.name}: ${r.error.message}`);
-    o.log?.(`[issues] ${list.name}: ${r.summary ?? 'imported'}`);
-  }
+    for (const list of [o.issueList, ...(o.moreIssueLists ?? [])]) {
+      const quiet: IoPort = { read: async () => ({ name: list.name, bytes: list.bytes }), write: async () => undefined };
+      const params = { tagProp: 'auto', unit: 'm', frame: 'ifc', defaultType: 'Punch', updateStatus: false, dryRun: false, file: { $file: list.name }, ...(list.import ?? {}) };
+      // without a log (--json) the report is dropped, never printed to standard output where it would break the JSON
+      const r = await issuesImport.execute({ ...ctx, io: quiet, log: o.log ?? (() => undefined) }, params as never);
+      if (!r.ok) throw new Error(`could not import ${list.name}: ${r.error.message}`);
+      o.log?.(`[issues] ${list.name}: ${r.summary ?? 'imported'}`);
+    }
+  } else if (o.moreIssueLists?.length) throw new Error('--issues: the further lists need a first list');
   return { ctx, selection: () => selection.get(), project: () => project };
 }
 

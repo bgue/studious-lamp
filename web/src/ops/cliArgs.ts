@@ -5,7 +5,8 @@
 //   (issues.overhead and batch also take --panes both|plan|3d and --panel open|closed|none: the starting layout of an HTML page, = --param panes=... --param panel=...; --nearby M, the radius in metres the Nearby mode of a GPS page starts with, = --param nearby=M; and --near-pin N, the issue number it starts anchored on, = --param nearPin=N)
 //   and --photos (embed the issue photos in an HTML page's panel, = --param photos=true), --progress (field progress capture in the HTML page, = --param progress=true)
 //   with --progress-plan build.4d.json (the 4D plan the activities come from, = --param progressPlan=build.4d.json)
-//   xray batch <jobs.json> [--issues FILE] [--out DIR] [--json] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json)
+//   xray batch <jobs.json> [--issues FILE ...] [--out DIR] [--json] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json)
+//   (run and batch: --issues may be given once per CSV or JSON list, one per system; each list keeps the source of its own file)
 
 import type { OpParams, OpSchema, OpValue } from './types';
 
@@ -16,7 +17,7 @@ export type CliCommand =
   | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
   | { cmd: 'show'; id: string; json: boolean }
   | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] }
-  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
+  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
 
 const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--answer']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress']);
@@ -63,6 +64,18 @@ export function parseCli(argv: readonly string[]): CliCommand {
   }
   if (flag.has('--help')) return { cmd: 'help' };
   const one = (n: string): string | undefined => { const l = opt.get(n); if (l && l.length > 1) throw new CliArgError(`${n} given more than once`); return l?.[0]; };
+  /** `--issues` of run and batch: one bcfzip, or one or more CSV / JSON lists (one per system). */
+  const issueFiles = (c: Record<string, unknown>): void => {
+    const l = [...(opt.get('--issues') ?? []), ...(opt.get('--bcf') ?? [])];
+    if (l.length === 0) return;
+    if (l.length > 1) {
+      const notList = l.find((f) => !/\.(json|csv)$/i.test(f));
+      if (notList) throw new CliArgError(`--issues given more than once: only CSV or JSON lists can be combined (one per system); ${notList} is not one`);
+      if ((opt.get('--issues-param') ?? []).some((kv) => /^source=/i.test(kv))) throw new CliArgError('--issues-param source= names one source; with several lists each takes its source from its own file');
+      c.moreIssues = l.slice(1);
+    }
+    c.issues = l[0];
+  };
   if (head === 'ops') {
     const sub = pos[0];
     if (sub === 'list') {
@@ -80,7 +93,8 @@ export function parseCli(argv: readonly string[]): CliCommand {
     const jobs = pos[0];
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
     const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
-    for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, key] of [['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    issueFiles(c as Record<string, unknown>);
     return c;
   }
   if (head === 'run-task') {
@@ -104,7 +118,8 @@ export function parseCli(argv: readonly string[]): CliCommand {
       return [kv.slice(0, eq), kv.slice(eq + 1)] as [string, string];
     })];
     const c: CliCommand = { cmd: 'run', op, params, issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
-    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    issueFiles(c as Record<string, unknown>);
     return c;
   }
   throw new CliArgError(`unknown command "${head}"; try xray --help`);
