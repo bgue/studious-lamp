@@ -167,3 +167,7 @@ about the body. The relay is a notifier-piece feature; it never uses the safety 
   owner, 2026-12-19; ADR-0037 d17). The owner then asked for more on thread-to-text and chose **option B** ("Sure
   let's do B"): the message relay above is accepted, off by default, person-authored only; A stays the rule for
   every message not relayed, and C is rejected.
+
+## Plan notes 2026-12-19 (P2-FIELD plan check; orchestrator default, owner review pending)
+- **d9 (recipients, first slice).** No data names an "area supervisor" or "permit authority" yet. For this slice the notified parties of a stop-work on named permits are the `issued_by` of each permit (standing in for the permit authority) and every project holder of the existing word `permits.suspend` (standing in for the area supervisor), less the sender. `HALT <area>` matches the permit `area` text exactly after normalising (NFKC, case-fold, collapsed spaces); no match means the echo says no permits. The admin alert (d9) fires when an `issued_by` party, or every `permits.suspend` holder, is feed-only. A supervisor and authority per area is a DEFERRED row.
+- **Message relay (entry points).** "Send as text" is the command `RelayThreadMessage` with `tl channel relay` and a web button; the relay opt-in is its own command and event; a message that carries `via` (it came in by text or chat) or whose kind is not `message` cannot be relayed.

@@ -158,3 +158,8 @@ Owner words: "the chat platform (discord / revolt) has to be first class or mock
 - A real chat adapter for Discord or Revolt is a first-class target (ADR-0039). Whichever is chosen must be
   buildable and demoable without outside services where the sandbox bars them, so the fakes carry tests and demos.
 - Consequence for the plan: the contract does not freeze (d11) until both fakes pass the conformance suite.
+
+## Plan notes 2026-12-19 (P2-FIELD plan check; orchestrator default, owner review pending)
+- **d4, d5 (slice amendment).** The first build slice (P2-FIELD) receives inbound only in process, through `receive(adapter, request)`, on the two fakes. The HTTP callback route, the provider signature verifiers and the chat listener scheme are built with the first real adapter, not before; until then `receive()` is the only trust boundary and nothing may call it from `tl_api`, `tl_web`, `tl_mcp`, `tl_cli` or a module. No real inbound before route, verifier and listener are merged and reviewed (pre-live gate). DEFERRED row at DONE. The replay row (d6) of the slice uses an endpoint id per adapter instance and its own prune by `channel.inbound_dedupe_hours`.
+- **d12 (contract delta).** `InboundInteraction.kind` also takes `left` (a user left a room or server), for which `action_id` and `message_ref` are optional; a `left` does not opt out a direct binding. A closed `Blocked` send error reports a blocked bot or closed direct messages (ADR-0036 d14). Taken only if the S1 piece merges to the integration branch; reopenable until DONE.
+- **d9, d13 (fakes in production).** The fakes live in `tl-testkit`; `load_channels` refuses any adapter named `fake-*` unless a dev flag is on (default off), and no package source imports `tl_testkit`.
