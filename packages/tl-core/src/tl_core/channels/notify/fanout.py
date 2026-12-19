@@ -21,8 +21,8 @@ from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_wo
 from tl_core.auth.names import actor_for
 from tl_core.channels.notify import feed
 from tl_core.channels.notify.classes import REASON_TEXT, Route
+from tl_core.channels.notify.send import KIND_BY_TYPE, NoticeEnv, NoticeRequest, send_notice
 from tl_core.channels.notify.templates import NOTICE_SAFETY
-from tl_core.channels.service import KIND_BY_TYPE, NoticeEnv, NoticeRequest, send_notice
 from tl_core.uow import UnitOfWork
 
 AUTHORITY: Final = "permit authority"

@@ -18,7 +18,7 @@ from sqlalchemy import Connection, text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.module_roles import require_command_access
-from tl_core.channels import service
+from tl_core.channels.notify import send as service
 from tl_core.channels.notify.worker import NoticeStats, NoticeWorker
 from tl_core.channels.service import NoticeEnv
 from tl_core.settings import resolver
@@ -200,7 +200,7 @@ def lab(
         # api.public_base_url is a platform default only: the lab holds the value the line reads
         return made.base if key == service.KEY_PUBLIC_BASE_URL else real(conn, key, **kwargs)
 
-    monkeypatch.setattr("tl_core.channels.service.value_of", value_of)
+    monkeypatch.setattr("tl_core.channels.notify.send.value_of", value_of)
     return made
 
 

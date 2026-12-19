@@ -23,9 +23,7 @@ from sqlalchemy import Connection, text
 from tl_core.auth.names import actor_for
 from tl_core.auth.queries import list_accounts
 from tl_core.channels.notify import caps, feed
-from tl_core.channels.notify.sources import SOURCES, Source
-from tl_core.channels.resolver import AccountRef, resolve_assignee
-from tl_core.channels.service import (
+from tl_core.channels.notify.send import (
     KIND_BY_TYPE,
     NoticeEnv,
     NoticeRequest,
@@ -33,6 +31,8 @@ from tl_core.channels.service import (
     release,
     send_notice,
 )
+from tl_core.channels.notify.sources import SOURCES, Source
+from tl_core.channels.resolver import AccountRef, resolve_assignee
 from tl_core.integration.killswitch import kill_switch_on
 from tl_core.integration.rules.engine import read_outbox
 from tl_core.services.errors import RetryableTransactionError

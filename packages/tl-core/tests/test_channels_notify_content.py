@@ -15,9 +15,9 @@ from hypothesis import strategies as st  # noqa: E402
 from test_channels_notify_world import Lab, chat, clock, db, key_of, lab, sms  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.notify import templates  # noqa: E402
+from tl_core.channels.notify.send import LABEL_BODY, body_mac  # noqa: E402
 from tl_core.channels.notify.sources import SOURCES  # noqa: E402
 from tl_core.channels.notify.templates import TEMPLATE_IDS, TemplateError, render  # noqa: E402
-from tl_core.channels.service import LABEL_BODY, body_mac  # noqa: E402
 from tl_core.query.api import QuerySpec, run_query  # noqa: E402
 from tl_core.services.feed_queries import list_feed  # noqa: E402
 from tl_core.services.link_queries import search_linkable  # noqa: E402
