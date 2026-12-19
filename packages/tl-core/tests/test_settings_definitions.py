@@ -126,6 +126,27 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "schedule.certification_kinds",  # P2-SCH2 S1
         "viewer.bytes_ttl_seconds",  # P2-MOD2 S4
         "viewer.bytes_max_size",
+        "channel.kill_switch",  # P2-FIELD S2a
+        "channel.countries",
+        "channel.retention_days",
+        "channel.reply_max_hours",
+        "channel.inbound_dedupe_hours",
+        "channel.binding_idle_days",
+        "channel.rebind_cooloff_hours",
+        "channel.notices.per_person_per_day",
+        "channel.notices.safety_per_person_per_day",
+        "channel.notices.record_window_minutes",
+        "channel.quiet_hours",
+        "channel.spend.monthly_cap_usd",
+        "channel.spend.alert_percent",
+        "channel.spend.price_per_unit",
+        "channel.volume.monthly_cap_units",
+        "channel.relay.enabled",
+        "channel.relay.max_segments",
+        "channel.proof.code_digits",
+        "channel.proof.ttl_minutes",
+        "channel.proof.max_attempts",
+        "channel.proof.sends_per_hour",
     }
 
 

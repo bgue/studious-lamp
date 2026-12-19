@@ -41,6 +41,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import ProposalAccessError, ServiceError
 from tl_core.services.records import create_module_record
 from tl_mod_assign.module import ASSIGN_COMMANDS as ASSIGN
+from tl_mod_channel.module import CHANNEL_COMMANDS as CHANNEL
 from tl_mod_correspondence.commands import API_COMMANDS as CORRESPONDENCE
 from tl_mod_correspondence.handlers.triage import ConfirmTriage
 from tl_mod_cost.commands import API_COMMANDS as COST
@@ -66,6 +67,7 @@ AGENT = "agent:triage"
 OK = CommandResult(stream_id="stub", key=None, version=1, events=[])
 API_COMMANDS_OF = {
     "assign": ASSIGN,
+    "channel": CHANNEL,
     "correspondence": CORRESPONDENCE,
     "cost": COST,
     "documents": DOCUMENTS,

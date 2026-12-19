@@ -257,10 +257,12 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 7
         + 1
         + 11
+        + 6
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
     # the schedule module's certify command (P2-SCH2 S2: 1)
     # P2-RT1: the route and assign modules' eleven commands (excluded:reserved), refused to agents
+    # P2-FIELD S2b: the channel module's six binding commands (excluded:reserved), refused to agents
     # P2-I4A: the requisitions module's ten rows (REQUISITIONS_COMMANDS), all refused to agents
     # and the scaffold module's nine (P2-I4B S1)
     # incl. P1-I5, P1-I7 WS-A, RFIs, Commercial (P1-I6: 19), the registry (P1-I8: 14), awp (25),

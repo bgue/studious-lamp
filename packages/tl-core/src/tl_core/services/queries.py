@@ -15,6 +15,7 @@ from sqlalchemy.engine import RowMapping
 from tl_core import confidentiality
 from tl_core.intent import redact_for_viewer
 from tl_core.ledger import Event
+from tl_core.unlisted import not_unlisted
 from tl_core.uow import UnitOfWork
 
 _SELECT = (
@@ -125,6 +126,9 @@ def list_records(
         raise ValueError(f"offset must not be negative, got {offset}")
     clauses: list[str] = ["scope = :scope"]
     params: dict[str, Any] = {"scope": scope}
+    unlisted, unlisted_params = not_unlisted("type")  # a channel binding is never listed (F3)
+    clauses.append(unlisted)
+    params.update(unlisted_params)
     first_page = limit is not None and offset == 0  # its hidden rows are looked up, not listed
     if not first_page:
         visible, visible_params = confidentiality.not_hidden("id")

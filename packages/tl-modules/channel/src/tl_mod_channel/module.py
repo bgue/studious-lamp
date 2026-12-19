@@ -1,24 +1,66 @@
 """What the channel module gives the platform (``tl_core.modules``; ADR-0010).
 
 The entry point ``throughline.modules`` / ``channel`` in this package's ``pyproject.toml`` names
-``spec``. The platform calls it once per process. S2a declares the registry rows of the whole
-increment and no command: ``CHANNEL_COMMANDS`` is empty and S2b fills it. ``Binding`` is a record
-type of offline class ``none`` with no generic command and nothing proposable.
+``spec``. The platform calls it once per process. ``Binding`` is a record type of offline class
+``none`` with no generic command. The six binding commands (P2-FIELD S2b) are self-service: each is
+the actor's own, none is proposable, and each carries ``delegation: excluded:reserved`` (no agent
+acts for a person on their own address; no delegation policy may name them).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from tl_core.modules import ModuleSpec
 from tl_core.projection.types import Projector
+from tl_core.services.commands import Command
 
 from tl_mod_channel import MODULE
-from tl_mod_channel.names import RECORD_TYPES
+from tl_mod_channel.commands import (
+    ConfirmBinding,
+    EndBinding,
+    OptIn,
+    OptOut,
+    SetNoticesOnly,
+    StartBinding,
+)
+from tl_mod_channel.handlers.confirm import handle_confirm_binding
+from tl_mod_channel.handlers.consent import (
+    handle_end_binding,
+    handle_opt_in,
+    handle_opt_out,
+    handle_set_notices_only,
+)
+from tl_mod_channel.handlers.start import handle_start_binding
+from tl_mod_channel.names import BIND, RECORD_TYPES
 from tl_mod_channel.projectors import BindingProjector
 
-#: The module's commands (S2b fills it); each row is a command, its handler and its fine word.
-CHANNEL_COMMANDS: tuple[Any, ...] = ()
+EXCLUDED_RESERVED = "excluded:reserved"
+
+
+@dataclass(frozen=True)
+class ChannelCommand:
+    """A command row: the model, its handler, its fine access word and its marks."""
+
+    model: type[Command]
+    handler: Any  # Callable[[UnitOfWork, Any], CommandResult]
+    access: str
+    meta: dict[str, str] = field(default_factory=dict[str, str])
+
+
+#: The module's commands. All six sit under ``channel.bind``; ending another account's binding
+#: also needs ``channel.end``, which the handler asks for.
+CHANNEL_COMMANDS: tuple[ChannelCommand, ...] = (
+    ChannelCommand(StartBinding, handle_start_binding, BIND, {"delegation": EXCLUDED_RESERVED}),
+    ChannelCommand(ConfirmBinding, handle_confirm_binding, BIND, {"delegation": EXCLUDED_RESERVED}),
+    ChannelCommand(OptOut, handle_opt_out, BIND, {"delegation": EXCLUDED_RESERVED}),
+    ChannelCommand(OptIn, handle_opt_in, BIND, {"delegation": EXCLUDED_RESERVED}),
+    ChannelCommand(EndBinding, handle_end_binding, BIND, {"delegation": EXCLUDED_RESERVED}),
+    ChannelCommand(
+        SetNoticesOnly, handle_set_notices_only, BIND, {"delegation": EXCLUDED_RESERVED}
+    ),
+)
 
 
 def projectors() -> list[Projector]:
@@ -31,7 +73,7 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
-        # no commands yet: no generic command is allowed on a binding and none is proposable
+        # no generic command is allowed on a binding and none of the six commands is proposable
         proposable=(),
         command_words={c.model.__name__: c.access for c in CHANNEL_COMMANDS},
         commands="tl_mod_channel.module:CHANNEL_COMMANDS",

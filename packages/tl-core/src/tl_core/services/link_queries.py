@@ -16,6 +16,7 @@ from sqlalchemy import bindparam, text
 from tl_core import confidentiality
 from tl_core.links.provider import get_vocabulary
 from tl_core.services.errors import RecordNotFoundError, UnknownRelationError
+from tl_core.unlisted import not_unlisted
 from tl_core.uow import UnitOfWork
 
 Direction = Literal["out", "in"]
@@ -231,6 +232,9 @@ def search_linkable(
     visible, visible_params = confidentiality.not_hidden("r.id")
     clauses.append(visible)
     params.update(visible_params)
+    unlisted, unlisted_params = not_unlisted("r.type")  # a channel binding is never a target (F3)
+    clauses.append(unlisted)
+    params.update(unlisted_params)
     if record_type is not None:
         clauses.append("r.type = :record_type")
         params["record_type"] = record_type
