@@ -3,12 +3,13 @@
 //
 // Privacy. A detail carries only what the panel shows: number, title, type, status, priority, level, area, position, description, stage,
 // the dates, and the property sets of the issue as key : value tables (the grouping of the issue details, propsModel.setViews). Never labels,
-// links, comments, viewpoints or the guid. A person (the assignee, who created or changed the issue) only with `people`, the export's opt-in;
+// comments, viewpoints or the guid; the links (https, http, mailto; label, kind, address) unless the export clears "Links". A person (the assignee, who created or changed the issue) only with `people`, the export's opt-in;
 // without it also no property whose key names a person (personField.ts), no e-mail address in a value and, whatever the opt-in, no property
 // that a template marks private and none whose key names a token, key or password.
 
 import type { FieldTopic } from './fieldTypes';
 import { mayShowProp } from './personField';
+import { labelOfLink, safeHref } from './importLinks';
 import { setViews } from './propsModel';
 import { issuePath } from '../partition/path';
 
@@ -31,6 +32,8 @@ export interface PinDetail {
   mb?: string;
   /** The property sets: [set, [[key, value], ...]]. */
   ps?: Array<[string, Array<[string, string]>]>;
+  /** The links of the issue (format 2): [label, kind, address]. Only url links that pass the link checks; unless the export clears "Links". */
+  lk?: Array<[string, string, string]>;
   /** Only with `photos`: the issue's pictures (overheadPhotos.ts). */
   ph?: Array<{ s: string; w: number; h: number; c?: string; t?: string; g?: [number, number] }>;
 }
@@ -40,6 +43,7 @@ export const MAX_SETS = 16;
 export const MAX_PROPS = 40;
 export const MAX_VALUE = 300;
 export const MAX_DESC = 2000;
+export const MAX_LINKS = 20;
 
 const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const day = (s: string | undefined): string | undefined => {
@@ -51,7 +55,7 @@ const num = (v: number): string => (Math.round(v * 100) / 100).toFixed(2).replac
 const text = (v: string | number | boolean): string => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : cut(String(v), MAX_VALUE));
 
 /** The detail of one issue for the panel. `isPrivate`: the template rule; `people`: the export's opt-in. */
-export function pinDetail(t: FieldTopic, people: boolean, isPrivate: (set: string, prop: string) => boolean): PinDetail {
+export function pinDetail(t: FieldTopic, people: boolean, isPrivate: (set: string, prop: string) => boolean, links = true): PinDetail {
   const p = t.pin?.position;
   const path = issuePath(undefined, t.field?.location);
   const out: PinDetail = { pos: p ? `x ${num(p[0])}  y ${num(p[1])}  z ${num(p[2])} m` : '' };
@@ -80,6 +84,15 @@ export function pinDetail(t: FieldTopic, people: boolean, isPrivate: (set: strin
     if (rows.length) sets.push([cut(v.name, 120), rows]);
   }
   if (sets.length) out.ps = sets;
+  if (links) {
+    const lk: Array<[string, string, string]> = [];
+    for (const l of t.field?.links ?? []) {
+      const href = safeHref(l.url);
+      if (!href || lk.length >= MAX_LINKS) continue;
+      lk.push([cut(labelOfLink(l), 200), cut(l.kind, 40), href]);
+    }
+    if (lk.length) out.lk = lk;
+  }
   return out;
 }
 

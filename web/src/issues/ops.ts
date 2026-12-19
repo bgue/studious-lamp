@@ -44,17 +44,34 @@ export const ISSUE_OPS: AnyOp[] = [
   {
     id: 'issues.importSchema', label: 'Issues: import format and schema', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
-    description: 'The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',
+    description: 'The published format of the issue import, xray-issue-import/1 (version 2 with --param version=2, typed properties and links): the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',
     params: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['json-schema', 'csv-template', 'markdown'], default: 'json-schema', description: 'Which text.' },
+        version: { type: 'integer', enum: [1, 2], default: 1, description: 'The version of the format: 1 (xray-issue-import/1) or 2 (typed properties and links).' },
         write: { type: 'boolean', default: true, description: 'Write the text as a file (--out on the command line). Off: only the result holds it.' },
       },
       additionalProperties: false,
     },
     result: { type: 'object', properties: { format: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' }, bytes: { type: 'integer' } } },
     load: () => import('./importSchemaOp').then((m) => m.issuesImportSchema),
+  },
+  {
+    id: 'issues.validateImport', label: 'Issues: check an import file', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
+    description: 'Check an issue import file (.json or .csv, format 1 or 2) without a model and without importing. Lists each problem with its JSON pointer or its row and column, and fails when the file would be refused or an issue would be left out. This is the converter test. Values of the file are never printed.',
+    params: {
+      type: 'object',
+      properties: {
+        file: { type: 'object', format: 'file', description: 'The list, .csv or .json.' },
+        keepPeople: { type: 'boolean', default: false, description: 'Check as if "Keep people\'s names" were ticked (person values are then read, not skipped).' },
+      },
+      required: ['file'],
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { format: { type: 'string' }, rows: { type: 'integer' }, problems: { type: 'array' } } },
+    load: () => import('./importValidateOp').then((m) => m.issuesValidateImport),
   },
   {
     id: 'issues.createOn', label: 'Issues: create on elements', group: 'Issues', version: 1, effect: 'write', needs: ['model'], undo: 'none',
@@ -136,6 +153,7 @@ export const ISSUE_OPS: AnyOp[] = [
         progress: { type: 'boolean', default: false, description: 'html: field progress capture for the 4D schedule. The page lists, for the selected pin, the activities of the 4D plan whose elements stand nearest, and lets the person on site mark one Started, Installed or N % with today\'s date and a note. The marks stay in the page (localStorage), work offline, and leave only as a .progress.json the person saves (activity codes, states, dates, notes: no position, no name). The viewer reads that file (4D tab, Site progress). Needs the plan of the 4D tab or progressPlan. Activity level, not element level. Default false.' },
         progressPlan: { type: 'object', format: 'file', description: 'With progress: a 4D plan file (.4d.json from xray-4d plan) to take the activities from. Implies progress. The plan of the 4D tab when absent.' },
         photos: { type: 'boolean', default: false, description: 'html with the panel: embed the photos of each issue in the page (the Picture group shows thumbnails, a tap opens a larger one): the flattened pictures with their captions, downsized to 1024 px JPEG data. Default false: nothing of a photo is read or embedded. Photos are never in the SVG. On the command line only pictures of 1024 px or less can be embedded.' },
+        links: { type: 'boolean', default: true, description: 'html with the panel: show the links of each issue (format 2: the record in its own system, documents; https, http and mailto only) in the Links group. false leaves them out.' },
       },
       additionalProperties: false,
     },
@@ -159,6 +177,7 @@ export const ISSUE_OPS: AnyOp[] = [
         panes: { type: 'string', enum: ['both', 'plan', '3d'], description: 'The default of panes for the jobs that do not set it (both). See issues.overhead.' },
         panel: { type: 'string', enum: ['open', 'closed', 'none'], description: 'The default of panel for the jobs that do not set it (closed). See issues.overhead.' },
         photos: { type: 'boolean', description: 'The default of photos for the jobs that do not set it (false). See issues.overhead.' },
+        links: { type: 'boolean', description: 'The default of links for the jobs (true). See issues.overhead.' },
         progress: { type: 'boolean', description: 'The default of progress (field progress capture) for the jobs that do not set it (false). See issues.overhead.' },
         progressPlan: { type: 'object', format: 'file', description: 'A 4D plan file for the progress of every job. See issues.overhead.' },
         nearPin: { type: 'integer', minimum: 1, description: 'The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.' },

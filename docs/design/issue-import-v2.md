@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-12-19, being built. Asked for by the owner: one import format that exports from separate line-of-business systems (RFI, punch and quality, work orders, inspections) can be converted into, with an arbitrary list of properties and hyperlinks on any issue. The owner writes the converters; the viewer does not need to know the systems.
 
+Built 2026-12-19, all six steps. As built, different from the text below: names are cut at 80 characters, not 100 (the existing property name check caps there); the hover card shows only the record host as text ("Record: host") because the card does not take clicks, the clickable links are in Properties; links to other issues are not written to field pages or PDFs (only url links are); `upstreamId` is reported as an anchor `tag` on property `source.key`, `space` as `xyz` on property `space`, and a room without geometry in the model is unplaced with that reason (the FZK-Haus rooms have none); `date` values are stored as `YYYY-MM-DD`; private and person properties get private template entries on import; `issues.import` has no new parameters (it reads `recordUrl` and `complete` from the file); a CSV `space` header is recognised only in a file with version 2 headers; editing an imported property by hand does not change its origin, the next import replaces it. The one v1 test changed is the one that expected `xray-issue-import/2` to be refused (now `/3`).
+
 ## What v1 has, and what it lacks
 
 `xray-issue-import/1` (`web/docs-features/issue-import.md`, `src/issues/import*.ts`) reads CSV and JSON. It has:

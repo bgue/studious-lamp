@@ -42,6 +42,8 @@ export interface ReportOptions {
   look?: 'cutaway' | 'seethrough';
   /** The caption text of each issue by guid (issueCaption.ts), printed on its sheet. */
   captions?: ReadonlyMap<string, string>;
+  /** Print the links of each issue (format 2). Default true. */
+  links?: boolean;
 }
 
 export interface ReportResult {
@@ -383,7 +385,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
     }
   }
   say('Writing the PDF', topics.length, topics.length);
-  const bytes = buildIssueReport(model, images, { page: o.page, author: c.markup.author.trim(), ...(o.summary === false ? { summary: false } : {}), ...(o.title ? { title: o.title } : {}), ...(o.captions ? { captions: o.captions } : {}) });
+  const bytes = buildIssueReport(model, images, { page: o.page, author: c.markup.author.trim(), ...(o.summary === false ? { summary: false } : {}), ...(o.title ? { title: o.title } : {}), ...(o.captions ? { captions: o.captions } : {}), ...(o.links === false ? { links: false } : {}) });
   return { name: o.fileName ? `${o.fileName}.pdf` : reportFileName(model.modelName, model.date, 'pdf'), bytes, issues: topics.length, pages: pageCountOf(bytes), images: count, ms: Math.round(performance.now() - t0) };
 }
 

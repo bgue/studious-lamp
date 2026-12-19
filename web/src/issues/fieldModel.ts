@@ -6,7 +6,8 @@
 
 import { issuePath, locationLabel } from '../partition/path';
 import { cleanLocation } from './fieldLocation';
-import type { FieldPropDef, FieldTemplate, FieldValue, IssueAnchor, IssueField, IssueLevel, IssuePsets, LevelSource, PlacedHow, SeedIssueType, TagTier } from './fieldTypes';
+import { cleanLink } from './importLinks';
+import type { FieldPropDef, FieldTemplate, FieldValue, IssueAnchor, IssueField, IssueLevel, IssuePropMeta, IssuePsets, LevelSource, PlacedHow, PropMeta, PropMetaType, SeedIssueType, TagTier } from './fieldTypes';
 
 export const SEED_TYPES: readonly SeedIssueType[] = ['RFI', 'Punch', 'Inspection', 'Work order'];
 
@@ -27,7 +28,7 @@ export const BUILTIN_TEMPLATES: readonly FieldTemplate[] = [
 export const LEVEL_LABEL = 'Level';
 const MAX_TEXT = 2000;
 const MAX_NAME = 80;
-const MAX_PROPS = 200;
+const MAX_PROPS = 500;
 const MAX_CANDIDATES = 8;
 
 /** Set and property names: non-empty, no dot, no quote, no control character, at most 80 characters. */
@@ -73,6 +74,15 @@ export function cloneField(f: IssueField): IssueField {
     out.psets = {};
     for (const [s, p] of Object.entries(f.psets)) out.psets[s] = { ...p };
   }
+  if (f.propMeta) {
+    out.propMeta = {};
+    for (const [s, p] of Object.entries(f.propMeta)) {
+      out.propMeta[s] = {};
+      for (const [k, m] of Object.entries(p)) out.propMeta[s]![k] = { ...m };
+    }
+  }
+  if (f.links) out.links = f.links.map((l) => ({ ...l, ...(l.issue ? { issue: { ...l.issue } } : {}) }));
+  if (f.notInSource !== undefined) out.notInSource = f.notInSource;
   if (f.source !== undefined) out.source = f.source;
   if (f.externalId !== undefined) out.externalId = f.externalId;
   if (f.anchor) out.anchor = { ...f.anchor, ...(f.anchor.candidates ? { candidates: [...f.anchor.candidates] } : {}) };
@@ -91,6 +101,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const text = (v: unknown, max = 200): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, max) : undefined);
 const LEVEL_SOURCES: readonly LevelSource[] = ['element', 'z', 'import', 'manual'];
 const HOWS: readonly PlacedHow[] = ['tag', 'tag+xyz', 'xyz', 'latlon', 'manual', 'none'];
+const META_TYPES: readonly PropMetaType[] = ['text', 'number', 'boolean', 'date', 'url', 'person'];
 const TIERS: readonly TagTier[] = ['exact', 'loose', 'zeros', 'token'];
 
 /** A stored or imported field block, cleaned: unknown keys dropped, bad parts dropped. Returns undefined when nothing usable is left. */
@@ -125,6 +136,29 @@ export function cleanField(v: unknown): IssueField | undefined {
     }
     if (Object.keys(psets).length) out.psets = psets;
   }
+  const pm = v['propMeta'];
+  if (isObj(pm) && out.psets) {
+    const meta: IssuePropMeta = {};
+    for (const [s, props] of Object.entries(pm)) {
+      if (!isObj(props) || !out.psets[s]) continue;
+      for (const [k, m] of Object.entries(props)) {
+        if (!isObj(m) || out.psets[s]![k] === undefined) continue;
+        const x: PropMeta = { origin: m['origin'] === 'import' ? 'import' : 'user' };
+        const t = META_TYPES.find((y) => y === m['type']);
+        if (t) x.type = t;
+        const u = text(m['unit'], 20);
+        if (u) x.unit = u;
+        (meta[s] ??= {})[k] = x;
+      }
+    }
+    if (Object.keys(meta).length) out.propMeta = meta;
+  }
+  if (Array.isArray(v['links'])) {
+    const links = v['links'].map(cleanLink).filter((l): l is NonNullable<typeof l> => l !== null).slice(0, 50);
+    if (links.length) out.links = links;
+  }
+  const nis = text(v['notInSource'], 10);
+  if (nis && /^\d{4}-\d{2}-\d{2}$/.test(nis)) out.notInSource = nis;
   const source = text(v['source']);
   if (source) out.source = source;
   const ext = text(v['externalId']);
@@ -172,10 +206,16 @@ export function exportField(f: IssueField | undefined, templates: readonly Field
   const out = cloneField(f);
   if (!includePrivate && out.psets) {
     for (const s of Object.keys(out.psets)) {
-      for (const p of Object.keys(out.psets[s]!)) if (isPrivateProp(templates, s, p)) delete out.psets[s]![p];
+      for (const p of Object.keys(out.psets[s]!)) {
+        if (!isPrivateProp(templates, s, p)) continue;
+        delete out.psets[s]![p];
+        if (out.propMeta?.[s]) delete out.propMeta[s]![p];
+      }
       if (!Object.keys(out.psets[s]!).length) delete out.psets[s];
+      if (out.propMeta?.[s] && !Object.keys(out.propMeta[s]!).length) delete out.propMeta[s];
     }
     if (!Object.keys(out.psets).length) delete out.psets;
+    if (out.propMeta && !Object.keys(out.propMeta).length) delete out.propMeta;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -262,5 +302,5 @@ export function fieldFromLabels(labels: readonly string[], templates: readonly F
 
 /** True when the block holds nothing worth a side file entry. */
 export function isEmptyField(f: IssueField | undefined): boolean {
-  return !f || (!f.level && !f.psets && !f.source && !f.externalId && !f.anchor && !f.location);
+  return !f || (!f.level && !f.psets && !f.source && !f.externalId && !f.anchor && !f.location && !f.links?.length && !f.notInSource);
 }

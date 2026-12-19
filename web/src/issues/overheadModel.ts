@@ -98,6 +98,8 @@ export interface OverheadOptions {
   subsetText?: string;
   /** Also what the properties panel of an HTML page shows of each pin (`OverheadData.details`). Off: the data holds no description, dates or property sets. */
   detail?: boolean;
+  /** With `detail`: the links of each issue (format 2) in the panel. Default true. */
+  links?: boolean;
   /** What the caption next to each pin says (issueCaption.ts); absent or null: no captions. */
   captions?: import('./issueCaption').CaptionSpec | null;
 }
@@ -463,7 +465,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     ...(geo ? { geo } : {}),
     ...(o.title ? { title: o.title } : {}),
     ...(o.subsetText ? { subsetText: o.subsetText } : {}),
-    ...(o.detail ? { details: Object.fromEntries(placed.map((t) => [src.numberOf(t), pinDetail(t, src.people, src.isPrivate)])) } : {}),
+    ...(o.detail ? { details: Object.fromEntries(placed.map((t) => [src.numberOf(t), pinDetail(t, src.people, src.isPrivate, o.links !== false)])) } : {}),
   };
 }
 

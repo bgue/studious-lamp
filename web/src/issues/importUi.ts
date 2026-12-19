@@ -13,6 +13,7 @@ import { DEFAULT_TIERS, modelTagSource, scanTags } from './tagIndex';
 import type { TagScanX } from './tagIndex';
 import { loadSampleIssueList, pickerLists } from './sampleLists';
 import { importSchemaText, referenceMarkdown } from './importSchema';
+import { importSchemaText2, referenceMarkdown2 } from './importSchema2';
 import type { ImportSchemaFormat } from './importSchema';
 import { stepExtra } from './stepTagSource';
 import type { StepSourceFile, StepTagStats } from './stepTagSource';
@@ -29,12 +30,14 @@ export interface ImportDialogExtras {
   modelName?: () => string;
   /** Where the dialog goes. Default: document.body. */
   parent?: HTMLElement;
+  /** The source tree of the loaded model, for the `upstreamId` anchor. */
+  sourceIndex?: () => import('./importPlan').PlanCtx['sourceIndex'];
 }
 
 const TARGET_LABEL: Array<[Exclude<ImportTarget, { pset: string; prop: string }>, string]> = [
   ['ignore', 'Ignore'], ['externalId', 'External id'], ['title', 'Title'], ['description', 'Description'], ['type', 'Type'], ['status', 'Status'], ['priority', 'Priority'],
   ['dueDate', 'Due date'], ['labels', 'Labels'], ['level', 'Level'], ['tag', 'Tag (element)'], ['globalId', 'GlobalId'], ['x', 'X'], ['y', 'Y'], ['z', 'Z'], ['lat', 'Latitude'],
-  ['lon', 'Longitude'], ['elevation', 'Elevation'], ['person', 'Person (dropped unless kept)'],
+  ['upstreamId', 'Upstream id (source tree)'], ['space', 'Room (IfcSpace name or number)'], ['lon', 'Longitude'], ['elevation', 'Elevation'], ['person', 'Person (dropped unless kept)'],
 ];
 const PSET_PREFIX = 'pset:';
 const encode = (t: ImportTarget): string => (typeof t === 'string' ? t : `${PSET_PREFIX}${t.pset}\u0000${t.prop}`);
@@ -45,8 +48,8 @@ const decode = (v: string): ImportTarget => {
 };
 
 /** Hand a generated text to the browser as a file. */
-function downloadText(format: ImportSchemaFormat): void {
-  const { text, name, mime } = importSchemaText(format);
+function downloadText(format: ImportSchemaFormat, version: 1 | 2 = 1): void {
+  const { text, name, mime } = version === 2 ? importSchemaText2(format) : importSchemaText(format);
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const a = el('a', undefined, { href: url, download: name });
   document.body.appendChild(a);
@@ -61,14 +64,18 @@ function formatRow(): HTMLElement {
   const help = el('button', undefined, { 'data-act': 'import-format', type: 'button' }, 'Format and schema...');
   const schema = el('button', undefined, { 'data-act': 'import-schema', type: 'button' }, 'Download schema');
   const csv = el('button', undefined, { 'data-act': 'import-template', type: 'button' }, 'Download CSV template');
+  const schema2 = el('button', undefined, { 'data-act': 'import-schema-2', type: 'button' }, 'Download schema (version 2)');
+  const csv2 = el('button', undefined, { 'data-act': 'import-template-2', type: 'button' }, 'Download CSV template (version 2)');
   const panel = el('pre', 'xt-note', { 'data-import': 'format-help', style: 'display:none;white-space:pre-wrap;max-height:40vh;overflow:auto;margin:6px 0 0' });
   help.addEventListener('click', () => {
-    if (!panel.textContent) panel.textContent = `${referenceMarkdown()}\nFull guide: docs-features/issue-import.md, manual section 15.3a.`;
+    if (!panel.textContent) panel.textContent = `${referenceMarkdown()}\n---\n${referenceMarkdown2()}\nFull guide: docs-features/issue-import.md, manual section 15.3a.`;
     panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
   });
   schema.addEventListener('click', () => downloadText('json-schema'));
   csv.addEventListener('click', () => downloadText('csv-template'));
-  wrap.append(help, ' ', schema, ' ', csv, panel);
+  schema2.addEventListener('click', () => downloadText('json-schema', 2));
+  csv2.addEventListener('click', () => downloadText('csv-template', 2));
+  wrap.append(help, ' ', schema, ' ', csv, ' ', schema2, ' ', csv2, panel);
   return wrap;
 }
 
@@ -165,7 +172,8 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
           let scanMs = 0;
           let chosen: string[] = [];
 
-          status.textContent = `${parsed.rows.length} rows, ${parsed.columns.length} columns${parsed.errors.length ? `, ${parsed.errors.length} rows could not be read` : ''}.`;
+          const nProps = parsed.rows.reduce((n, r) => n + (r.props?.length ?? 0), 0), nLinks = parsed.rows.reduce((n, r) => n + (r.links?.length ?? 0), 0);
+          status.textContent = `${parsed.rows.length} rows, ${parsed.columns.length} columns${parsed.errors.length ? `, ${parsed.errors.length} rows could not be read` : ''}${nProps || nLinks ? `; ${nProps} typed properties and ${nLinks} links read` : ''}.`;
 
           // options
           const form = el('div', 'xt-import-options');
@@ -194,6 +202,21 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
             field(label, c);
           };
           checkBox('Update status from file', (v) => { o.updateStatus = v; }, 'updateStatus');
+          // format 2: the link template and the complete list
+          const recIn = el('input', undefined, { type: 'text', value: parsed.meta?.recordUrl ?? '', placeholder: 'https://system.example.com/items/{externalId}', 'data-import': 'recordUrl', style: 'min-width:260px' });
+          recIn.addEventListener('change', () => { o.recordUrl = recIn.value.trim() || undefined; });
+          if (parsed.meta?.recordUrl) o.recordUrl = parsed.meta.recordUrl;
+          field('Record link', recIn);
+          const closeLabel = el('label', undefined, { style: 'display:none;margin:0 12px 6px 0' }, 'Close what the file no longer lists ');
+          const closeBox = el('input', undefined, { type: 'checkbox', 'data-import': 'closeMissing' });
+          closeBox.addEventListener('change', () => { o.closeMissing = closeBox.checked; });
+          closeLabel.appendChild(closeBox);
+          const completeBox = el('input', undefined, { type: 'checkbox', 'data-import': 'complete' });
+          completeBox.checked = parsed.meta?.complete === true;
+          if (completeBox.checked) { o.complete = true; closeLabel.style.display = 'inline-block'; }
+          completeBox.addEventListener('change', () => { o.complete = completeBox.checked || undefined; closeLabel.style.display = completeBox.checked ? 'inline-block' : 'none'; if (!completeBox.checked) { o.closeMissing = undefined; closeBox.checked = false; } });
+          field('The file lists every issue of the source', completeBox);
+          form.appendChild(closeLabel);
           checkBox("Keep people's names", (v) => { o.keepPeople = v; }, 'keepPeople');
           box.appendChild(form);
 
@@ -315,11 +338,13 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
               topics: host.topics(), model, georef: host.georef(), level: extras.level ? extras.level(model) : levelFn(model), author: host.author(), now: host.now(),
               newGuid: () => host.newGuid(), nextPinNumber: () => host.nextPinNumber(), templates: host.templates(),
               ...(locator ? { locator } : {}),
+              ...(extras.sourceIndex ? { sourceIndex: extras.sourceIndex() } : {}),
             };
             const plan = await planImportAsync(parsed, o, scan, ctx, { signal, onProgress: (d, n) => { status.textContent = `Planning rows ${d} of ${n}...`; } });
             if (!plan || signal.cancelled) return;
             const planMs = performance.now() - tp;
             const ta = performance.now();
+            if (plan.templates) host.setTemplates?.(plan.templates);
             host.adopt(plan.create, plan.update);
             const adoptMs = performance.now() - ta;
             const report = reportOf(plan, { file: file.name, format: parsed.format, source: o.source, ms: { parse: parseMs, scan: scanMs, plan: planMs, adopt: adoptMs }, ...(parsed.meta?.validation ? { validation: parsed.meta.validation } : {}) });

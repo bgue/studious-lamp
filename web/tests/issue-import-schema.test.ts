@@ -160,7 +160,7 @@ describe('the validator', () => {
     expect(() => parseIssueJson(JSON.stringify({ format: ISSUE_IMPORT_FORMAT }))).toThrow(/\/issues is required/);
     expect(() => parseIssueJson(JSON.stringify({ format: ISSUE_IMPORT_FORMAT, issues: [], units: 'km' }))).toThrow(/\/units must be one of "m", "mm", "ft"/);
     expect(() => parseIssueJson(JSON.stringify({ format: ISSUE_IMPORT_FORMAT, issues: [], source: {} }))).toThrow(/\/source\/name is required/);
-    expect(() => parseIssueJson(JSON.stringify({ format: 'xray-issue-import/2', issues: [] }))).toThrow(/"xray-issue-import\/2".*xray-issue-import\/1/);
+    expect(() => parseIssueJson(JSON.stringify({ format: 'xray-issue-import/3', issues: [] }))).toThrow(/"xray-issue-import\/3".*xray-issue-import\/1/);
     expect(() => parseIssueJson(JSON.stringify({ format: 7, issues: [] }))).toThrow(ImportLimitError);
   });
 

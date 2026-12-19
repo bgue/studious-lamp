@@ -63,6 +63,15 @@ function applyMapping(detected: ColumnMapping[], given: Record<string, string> |
   return { mapping, unknown };
 }
 
+/** The source tree of a model when it is loaded in this process (a viewer); the command line has none. */
+async function sourceIndexCtx(scene: import('../types').SceneModel, viewer: boolean): Promise<{ sourceIndex?: import('./importPlan').PlanCtx['sourceIndex'] }> {
+  if (!viewer) return {};
+  try {
+    const idx = (await import('../sourcetree/host')).sourceIndexOf(scene);
+    return idx ? { sourceIndex: idx } : {};
+  } catch { return {}; }
+}
+
 const percent = (x: number): string => `${Math.round(x * 100)}%`;
 
 export const issuesImport: OpImpl<IssuesImportParams> = {
@@ -94,7 +103,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
     // a document that declares frame or units gives them when the parameter was left at its default
     const frame = p.frame === 'ifc' && parsed.meta?.frame ? parsed.meta.frame : p.frame;
     const unit = p.unit === 'm' && parsed.meta?.units ? parsed.meta.units : p.unit;
-    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false };
+    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false, ...(parsed.meta?.recordUrl ? { recordUrl: parsed.meta.recordUrl } : {}), ...(parsed.meta?.complete ? { complete: true } : {}) };
     // ---- the tag property
     let scan: TagScan | null = null;
     let scanMs = 0;
@@ -127,6 +136,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
       topics: existing, model: scene, georef: field ? field.georef() : null, level: levelFn(scene), author: field ? field.author() : 'unknown', now: new Date(),
       newGuid: () => (field ? field.newGuid() : crypto.randomUUID()), nextPinNumber: () => (field ? field.nextPinNumber() : pin++), templates,
       ...(locator ? { locator } : {}),
+      ...(await sourceIndexCtx(scene, !!ctx.viewer)),
     };
     const t2 = Date.now();
     const plan = await planImportAsync(parsed, options, scan, planCtx, { yielder: noYield, signal: { cancelled: false } });
@@ -137,6 +147,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
     // ---- adopt (or not)
     let written = 0;
     if (!p.dryRun) {
+      if (plan.templates) field?.setTemplates?.(plan.templates);
       if (field) field.adopt(plan.create, plan.update);
       else if (ctx.issues) ctx.issues.adopt([...plan.create, ...plan.update] as BcfTopic[]);
       if (!ctx.viewer) {
@@ -144,7 +155,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
         const { emptyProject } = await import('../bcf/model');
         const { writeBcf } = await import('../bcf/write');
         const { headlessProjectData } = await import('../bcf/projectFile');
-        const pd = headlessProjectData(ctx.issues, ctx.partitions as { stored?(): never } | null, templates);
+        const pd = headlessProjectData(ctx.issues, ctx.partitions as { stored?(): never } | null, plan.templates ?? templates);
         const bytes = await writeBcf({ ...emptyProject('2.1'), topics: topics as BcfTopic[] }, '2.1', { templates: pd.templates, project: pd });
         await ctx.io.write('issues.bcfzip', bytes, 'application/octet-stream');
         written = topics.length;

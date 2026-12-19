@@ -71,6 +71,9 @@ export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-item
 .xo-g dl{display:grid;grid-template-columns:minmax(64px,36%) 1fr;gap:3px 8px;margin:0 0 8px;font-size:12.5px}
 .xo-g dt{color:var(--mu)}
 .xo-g dd{margin:0;overflow-wrap:anywhere}
+.xo-lk{display:flex;flex-direction:column;gap:3px;margin:0 0 8px;font-size:12.5px;overflow-wrap:anywhere}
+.xo-lk-k{color:var(--mu);font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.xo-lk a{color:var(--ac)}
 .xo-g p{margin:0 0 8px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
 .xo-g img{display:block;width:100%;height:auto;margin:0 0 8px;border-radius:4px}
 .xo-th{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
@@ -191,6 +194,11 @@ if(p.de){var d=el('details','xo-g');d.open=!S.g.Description;d.appendChild(el('su
 group(c,'Dates',[['Due',p.du],['Created',p.cr],['Changed',p.mo]]);
 group(c,'People',[['Assigned to',p.as],['Created by',p.cb],['Changed by',p.mb]]);
 (p.ps||[]).forEach(function(s){group(c,s[0],s[1],'set:'+s[0])});
+(function(){var L=p.lk||[],g,w,n=0;if(!L.length)return;g=el('details','xo-g');g.open=!S.g.Links;g.appendChild(el('summary','','Links'));w=el('div','xo-lk');
+L.forEach(function(x){var U=URL,u,a,r;try{u=new U(x[2])}catch(e){return}if(!/^(https?|mailto):$/.test(u.protocol))return;
+a=document.createElement('a');a.setAttribute('href',u.href);a.setAttribute('target','_blank');a.setAttribute('rel','noopener noreferrer');a.setAttribute('referrerpolicy','no-referrer');a.textContent=x[0];
+r=el('div','xo-lr');r.appendChild(el('span','xo-lk-k',x[1]+' '));r.appendChild(a);w.appendChild(r);n++});
+if(!n)return;g.appendChild(w);c.appendChild(g);g.addEventListener('toggle',function(){if(g.open)delete S.g.Links;else S.g.Links=1;save()})})();
 var sh=has3?shot(cur):null,ph=p.ph||[];if(sh||ph.length){var g=el('details','xo-g'),im;g.open=!S.g.Picture;g.appendChild(el('summary','','Picture'));
 if(sh){im=el('img');im.setAttribute('src',window.XO_IMG?window.XO_IMG(cur):sh.src);im.alt='3D picture of issue #'+cur;g.appendChild(im)}
 if(ph.length){var row=el('div','xo-th');ph.forEach(function(x,i){var b=el('button','xo-tb'),t=el('img');b.type='button';b.setAttribute('aria-label','Open photo '+(i+1)+(x.c?': '+x.c:''));t.setAttribute('src',x.s);t.alt=x.c||('Photo '+(i+1)+' of issue #'+cur);b.appendChild(t);b.addEventListener('click',function(){big(ph,i)});row.appendChild(b)});g.appendChild(row)}

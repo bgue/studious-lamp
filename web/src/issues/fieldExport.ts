@@ -75,6 +75,8 @@ export interface FieldChoice {
   captions: { on: boolean; words: string[] };
   /** One file per level (a zip with an index). */
   perLevel: boolean;
+  /** The links of each issue (format 2) on the pages and sheets. Default true. */
+  links: boolean;
 }
 
 export const defaultChoice = (): FieldChoice => ({
@@ -83,6 +85,7 @@ export const defaultChoice = (): FieldChoice => ({
   pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
   captions: { on: true, words: ['number'] },
   perLevel: false,
+  links: true,
 });
 
 /** What the dialog knows of an issue: enough to count, preview and build the parameters. */
@@ -280,6 +283,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
       format: 'html', filter: false, title: name, fileName: base,
       panes, panel: c.html.panel, ...render, ...model, look: c.html.look,
       ...(c.html.photos ? { photos: true } : {}),
+      ...(c.links ? {} : { links: false }),
       ...(c.html.progress ? { progress: true } : {}),
       ...cap,
     };
@@ -294,7 +298,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
             jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, fileName: `${base}-${slugLevel(g.level)}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
             zipName: wantPdf ? `${base}-pages.zip` : `${base}.zip`,
             panes, panel: c.html.panel, ...render, ...model,
-            ...(c.html.photos ? { photos: true } : {}), ...(c.html.progress ? { progress: true } : {}),
+            ...(c.html.photos ? { photos: true } : {}), ...(c.links ? {} : { links: false }), ...(c.html.progress ? { progress: true } : {}),
             ...(gps ? { nearby: c.html.nearbyRadius } : {}),
           },
         };
@@ -312,7 +316,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
     pdf = {
       op: 'issues.report',
       params: {
-        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, fileName: base, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...(c.html.look === 'seethrough' ? { look: 'seethrough' } : {}), ...cap,
+        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, fileName: base, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...(c.links ? {} : { links: false }), ...(c.html.look === 'seethrough' ? { look: 'seethrough' } : {}), ...cap,
       },
     };
   }
@@ -382,7 +386,7 @@ export const CHOICE_PATH = 'issues.fieldExport.choice';
 export function storable(c: FieldChoice): Record<string, unknown> {
   return {
     which: c.which === 'near' ? 'near' : undefined, radius: c.radius, sameLevel: c.sameLevel, format: c.format,
-    html: c.html, pdf: c.pdf, captions: { on: c.captions.on, words: c.captions.words.filter((w) => /^[\w .-]{1,80}$/.test(w)) }, perLevel: c.perLevel,
+    html: c.html, pdf: c.pdf, captions: { on: c.captions.on, words: c.captions.words.filter((w) => /^[\w .-]{1,80}$/.test(w)) }, perLevel: c.perLevel, links: c.links,
   };
 }
 
@@ -427,6 +431,7 @@ export function restoreChoice(raw: unknown): FieldChoice {
     radius: numIn(raw['radius'], 1, 1000, d.radius),
     sameLevel: bool(raw['sameLevel'], d.sameLevel),
     perLevel: bool(raw['perLevel'], d.perLevel),
+    links: bool(raw['links'], d.links),
     html: {
       panes: oneOf(h['panes'], ['both', 'plan', '3d'] as const, d.html.panes),
       panel: oneOf(h['panel'], ['open', 'closed', 'none'] as const, d.html.panel),

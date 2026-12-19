@@ -32,6 +32,18 @@ export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
     description: 'Doors, windows, walls, the spiral stair, slabs and the roof, anchored by GlobalId, on the ground floor and the upper floor with attic; four rows have only x, y, z.',
   },
   {
+    id: 'fzk-rfi', label: 'FZK-Haus: RFI log (xray-issue-import/2)', model: 'fzk-haus', file: 'fzk-rfi.json', rows: 4,
+    description: 'Four RFIs of a sample RFI system: typed, unit and private properties, record and drawing links, a link to a punch item. Import with fzk-punch.json and fzk-workorders.csv to follow the links.',
+  },
+  {
+    id: 'fzk-punch', label: 'FZK-Haus: punch list (xray-issue-import/2)', model: 'fzk-haus', file: 'fzk-punch.json', rows: 5,
+    description: 'Five punch items of a sample quality system, with cost and warranty properties and links to the RFI and the work order. The file lists every item of its source: import it twice to see an item flagged not-in-source.',
+  },
+  {
+    id: 'fzk-workorders', label: 'FZK-Haus: work orders (CSV with typed headers)', model: 'fzk-haus', file: 'fzk-workorders.csv', rows: 4,
+    description: 'Four work orders as a CSV: wo.Hours [number h], wo.Cost [number EUR], a private rate, a document link and issue.Closes to a punch item.',
+  },
+  {
     id: 'bridge-inspection', label: 'Bridge: inspection list by chainage and part', model: 'linear-bridge', file: 'bridge-inspection.csv', rows: 20,
     description: 'Twenty findings with chainage, bridge part and the girder, pier or slab they are on.',
   },

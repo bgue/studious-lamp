@@ -89,7 +89,7 @@ export const issuesSelection: OpImpl<Record<string, never>> = {
 
 // ---------------------------------------------------------------- issues.report
 
-export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; look?: 'cutaway' | 'seethrough'; title?: string; fileName?: string; captions?: string[] };
+export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; links?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; look?: 'cutaway' | 'seethrough'; title?: string; fileName?: string; captions?: string[] };
 
 export const issuesReport: OpImpl<ReportParams> = {
   async execute(ctx, p): Promise<OpOutcome> {
@@ -110,7 +110,7 @@ export const issuesReport: OpImpl<ReportParams> = {
     const r = await makeIssueReport(ctl, {
       page: p.page ?? 'A4', planSection: p.planSection ?? false,
       ...(guids ? { guids } : {}), ...(p.summary !== undefined ? { summary: p.summary } : {}), ...(p.title ? { title: p.title } : {}), ...(p.fileName ? { fileName: p.fileName } : {}),
-      ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(p.look === 'seethrough' ? { look: 'seethrough' as const } : {}), ...(captions ? { captions } : {}),
+      ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.links === false ? { links: false } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(p.look === 'seethrough' ? { look: 'seethrough' as const } : {}), ...(captions ? { captions } : {}),
       onProgress: (text, done, total) => ctx.progress(done, total, text), signal: ctx.signal,
     }).catch((e: unknown) => { if (ctx.signal.aborted) return null; throw e; });
     if (!r) return fail('cancelled', 'Stopped.');
@@ -127,6 +127,7 @@ export const issuesReport: OpImpl<ReportParams> = {
 // ---------------------------------------------------------------- issues.exportField
 
 export type ExportFieldParams = {
+  links?: boolean;
   name?: string;
   which?: 'selection' | 'filter' | 'open' | 'all';
   ids?: string[]; near?: string; radius?: number; sameLevel?: boolean; where?: string;
@@ -184,6 +185,7 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
     format: p.format ?? 'html',
     name: p.name?.trim() || d.name,
     perLevel: p.perLevel ?? false,
+    links: p.links ?? true,
     html: {
       panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, marks: p.marks ?? d.html.marks, headingUp: p.headingUp ?? false,
       nearby: p.nearbyMode ?? true, nearbyRadius: p.nearby ?? d.html.nearbyRadius, photos: p.photos ?? false, progress: p.progress ?? false,

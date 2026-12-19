@@ -37,6 +37,20 @@ describe('sample issue lists', () => {
     expect(c).toMatchObject({ rows: 20, errors: 0, byTag: 20, unplaced: 0 });
   });
 
+  it('the format 2 samples validate, and import on the FZK-Haus with links between the lists', async () => {
+    for (const f of ['fzk-rfi.json', 'fzk-punch.json', 'fzk-workorders.csv']) {
+      let out = '';
+      const code = (await run(['run', 'issues.validateImport', '--param', `file=${join(samples, f)}`], { out: (s: string) => (out += s + '\n'), err: (s: string) => (out += s + '\n') })) as number;
+      expect(code, `${f}: ${out}`).toBe(0);
+    }
+    const rfi = await dry('AC20-FZK-Haus.ifc', 'fzk-rfi.json');
+    expect(rfi).toMatchObject({ rows: 4, errors: 0 });
+    expect(rfi.props).toBeGreaterThan(10);
+    expect(rfi.links).toBeGreaterThan(4);
+    const wo = await dry('AC20-FZK-Haus.ifc', 'fzk-workorders.csv');
+    expect(wo).toMatchObject({ rows: 4, errors: 0, unplaced: 0 });
+  });
+
   it('loadSampleIssueList fetches the file, and answers null for an unknown id or a failed fetch', async () => {
     const f = (async (u: string) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(u).buffer })) as unknown as typeof fetch;
     const r = await loadSampleIssueList('bridge-inspection', f);
