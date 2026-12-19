@@ -206,10 +206,16 @@ def baseline_rows(text: str) -> dict[str, float]:
     return rows
 
 
+def family(part: str) -> str:
+    """A part's chunk family: `tl-api-5` and `tl-api` are one. `dev/ci-shards.sh` shares the seconds
+    of a re-chunked directory evenly, so a part whose family has a row needs none."""
+    return re.sub(r"-\d+$", "", part)
+
+
 def add_duration_rows(
     text: str, parts: Sequence[str], measured: Mapping[str, float]
 ) -> tuple[str, list[str]]:
-    """Add a row for each part with none, in name order; never change an existing row.
+    """Add a row for each part whose chunk family has none, in name order; never change a row.
 
     A measured part gets its seconds; any other gets a PLACEHOLDER row (the median of the existing
     rows of its kind, `mod-*` against `mod-*`, else all rows) that `dev/ci-shards.sh` and the shard
@@ -219,7 +225,7 @@ def add_duration_rows(
     lines = text.splitlines()
     notes: list[str] = []
     for part in parts:
-        if part in rows:
+        if part in rows or family(part) in {family(r) for r in rows}:
             continue
         if part in measured:
             row = f"{part} {measured[part]:.2f}"
@@ -356,7 +362,7 @@ def fingerprint() -> dict[str, str]:
         path = REPO / rel
         files = [p for p in sorted(path.rglob("*")) if p.is_file()] if path.is_dir() else [path]
         for f in files:
-            if f.is_file():
+            if f.is_file() and "__pycache__" not in f.parts:
                 out[f.relative_to(REPO).as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
     return out
 

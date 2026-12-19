@@ -154,6 +154,16 @@ def test_an_existing_row_is_never_changed_and_a_full_baseline_is_unchanged() -> 
     assert text == BASELINE and notes == []
 
 
+def test_a_part_whose_chunk_family_has_a_row_needs_none() -> None:
+    # tl-api was 4 chunks and is 8: ci-shards shares the baseline seconds, so no row is added
+    text, notes = pu.add_duration_rows(
+        "tl-api-1 10\ntl-api-2 10\ntl-cli 40\n", ["tl-api-5", "tl-cli-3"], {}
+    )
+    assert notes == [] and text == "tl-api-1 10\ntl-api-2 10\ntl-cli 40\n"
+    assert pu.family("tests-confidentiality-3") == "tests-confidentiality"
+    assert pu.family("tests-confidentiality-paths") == "tests-confidentiality-paths"
+
+
 def test_measured_seconds_read_the_green_parts_of_a_gate_summary() -> None:
     summary = (
         "part mod-x: exit 0, 56 passed in 40.65s\n"
