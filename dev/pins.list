@@ -1,0 +1,34 @@
+# The pin list (P2-PROCESS-V3-S1): the tests that new modules, commands, events, words and rows move and that a piece
+# gate missed in RT-1 (found only by the whole-suite gate; S8, S9). One test path or node id per line; `#` starts a
+# comment. `just pins` runs these in one session (dev/pins.sh); `just pins-update` regenerates what it can derive.
+# Add a line when a new count, snapshot or timing row is pinned in a test. A path must exist (dev/tests/test_pins_run.py).
+
+# --- the five files RT-1 moved and no piece gate ran ---
+# the agent-command count: a literal sum, one term per module (pins-update appends a term)
+packages/tl-api/tests/test_api_proposals.py::test_an_agent_token_cannot_run_any_record_changing_command
+# the CI shard plan reads docs/reports/P2-TOOLS/durations-baseline.txt: every gate part needs a row
+dev/tests/test_ci_shards.py
+# the tl-tui module roles snapshots (the log lists every module)
+packages/tl-tui/tests/test_module_roles_log.py
+# the webhook scenario rows (MODULE_STREAMS): every event type of the catalog is delivered, contract and parity
+tests/contract/test_webhook_catalog_contract.py
+tests/parity/test_webhooks_parity.py
+# the hidden-SQL byte size under STATEMENT_CAP (the headroom is printed by `just pins` as well)
+packages/tl-core/tests/test_hidden_sql_size.py
+
+# --- counts and lists that every new module, command, word or event also moves ---
+tests/pins/test_manifest.py
+dev/tests/test_check_pins.py
+tests/services/test_modules_offline.py
+tests/services/test_modules.py
+tests/services/test_module_role_seams.py
+tests/services/test_module_conformance.py
+tests/services/test_module_hooks.py
+packages/tl-core/tests/auth/test_access_words.py
+packages/tl-api/tests/test_commands.py
+packages/tl-api/tests/test_module_hooks_api.py
+packages/tl-api/tests/test_openapi_baseline.py
+packages/tl-cli/tests/test_module_cli_groups.py
+packages/tl-schema/tests/test_generate.py
+packages/tl-schema/tests/test_ddl.py
+packages/tl-schema/tests/test_offline_classes.py

@@ -73,9 +73,17 @@ sqlite354 *args:
 train *args:
     bash dev/merge-train.sh {{args}}
 
-# Fast gate for the changed files: ruff, pyright, commit check, the touched tests (dev/gate-changed.sh; `--dry-run` prints the plan)
+# Piece gate, 2 of 3 (`just check`, this, `just pins`): ruff, pyright, commit check, the touched tests (dev/gate-changed.sh; `--dry-run` prints the plan)
 gate-changed *args:
     bash dev/gate-changed.sh {{args}}
+
+# Piece gate, 3 of 3, after `just check` and `just gate-changed`: the pin-list tests only (dev/pins.list) in one session, then the hidden-SQL headroom (WARN under 1500 bytes)
+pins *args:
+    bash dev/pins.sh {{args}}
+
+# Regenerate the derivable pins and print the PERMISSION DELTA; a person runs it, never a gate (`--delta-only` writes nothing, `--base REF`; refuses the SQL cap, exclusions, scenario rows)
+pins-update *args:
+    uv run python dev/tools/pins_update.py {{args}}
 
 # Synthetic project into the dev ledger, written through the API by the simulator (xs, s or m)
 seed scale="xs" *args:
