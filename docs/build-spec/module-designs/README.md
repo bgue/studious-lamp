@@ -22,6 +22,7 @@ snapshots; threads, integration layer, schema registry, legacy loads, lake marts
 | `quality.md` | M5 Quality (Issue engine, ITPs, inspections, deficiencies, calibration) | §9 M5 | 3 (I1, I2) | NCR/CAR/QSR, checklists, inspections with calibrated instruments, punch from any record |
 | `piping.md` | M6 Piping (welds, NDE, bolted joints) | §9 M6 | 3 (I3, I4) | Weld log, NDE selection and results, welder continuity, boltup with calibrated tools |
 | `pressure-testing.md` | M7 Pressure testing | §9 M7 | 3 (I4) | Test packages with live readiness, test execution, signed certificate, reinstatement |
+| `technical-register.md` | Technical register (roadmap row 6; replaces the M6 and M7 records as written) | §9 M2, M6, M7 | Phase 3 (P2-REGISTER plan) | One engine of keyed technical items with a pack per discipline; piping first, with a weld route (proposed 2026-12-19) |
 | `models.md` | M12 Models (3D) | §23 | 3 (I6, I7) | IFC as versioned documents, object mapping, slices, web model workspace, model context on any record |
 | `external-parties.md` | External parties and portal | §18.11 | 3 (I8) | Subcontractor, client and inspector access by scoped accounts and guest links; the portal page |
 | `systems-completion.md` | M8 Systems completion and turnover | §9 M8 | 4 (I1, I2) | Subsystems, ITRs, punch, certificates with snapshot, handover dossiers |

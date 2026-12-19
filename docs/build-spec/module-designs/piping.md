@@ -1,7 +1,9 @@
 # M6 — Piping: lines, isos, spools, welds, NDE, bolted joints
 
 Brief §9 M6, §10.5 (weld daily log, boltup entry), §12, §16 Phase 3. Plan `09-phase3-plan.md` I3 (lines, isos,
-spools, welds, NDE, qualifications) and I4 (bolted joints, boltup). Status: design v0.1.
+spools, welds, NDE, qualifications) and I4 (bolted joints, boltup). Status: design v0.1; records and states superseded in part by `technical-register.md`
+(2026-12-19, proposed): lines, isos, spools, welds and joints become item types of the piping pack, their states become
+routes (section 1.7 there).
 
 ## Users and stories
 Piping superintendent, welding foreman, weld log clerk, QC welding inspector, welding engineer (WPS,
