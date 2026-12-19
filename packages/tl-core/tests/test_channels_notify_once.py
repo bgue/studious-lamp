@@ -401,3 +401,19 @@ def test_a_line_whose_record_tag_did_not_resolve_has_no_key_in_it(
     assert all(
         line in (feed.WITHHELD, feed.ALERT + feed.WITHHELD) or " #" not in line for line in lines
     )
+
+
+def test_on_release_an_opt_out_is_judged_before_the_caps(lab: Lab) -> None:
+    lab.bind("rgarcia", lab.sms)
+    lab.clock.set(at(22))
+    lab.punch("user:rgarcia")
+    lab.punch("user:rgarcia")
+    lab.run()
+    assert states(lab) == ["held", "held"]
+    lab.command("rgarcia", "OptOut")
+    lab.set("channel.notices.per_person_per_day", 1)  # each held notice now sees the other: over
+    lab.clock.set(at(6, 0, day=4))
+    lab.run()
+    assert lab.sms.outbox == [] and states(lab) == ["feed_only", "feed_only"]
+    assert all(line.endswith("was not sent: opted out.") for line in lab.feed()[-2:])  # stop wins
+    assert meter_units(lab) == 0
