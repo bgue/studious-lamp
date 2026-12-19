@@ -273,6 +273,18 @@ class _Chain:
     shared: bool = False
 
 
+def _hop_alias(hop: int, number: int) -> str:
+    """The alias of ``SUBJECT_LINKS`` row ``number`` at ``hop``: ``_cf_`` (never an outer alias),
+    the hop as one digit, the row as a base-36 numeral. Each alias is written about ``len(links)``
+    times in each hop's ``COALESCE``, so its length is the statement's size (P2-RT1 S8)."""
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    row = digits[number % 36]
+    while number >= 36:
+        number //= 36
+        row = digits[number % 36] + row
+    return f"_cf_{hop}{row}"
+
+
 def _chain_sql() -> tuple[str, str]:
     """``(joins, id expression)``: the constraint row and the hops from ``hr`` (a flat LEFT JOIN
     to each ``SUBJECT_LINKS`` table on its primary key, the planner then knows each table's key
@@ -287,7 +299,7 @@ def _chain_sql() -> tuple[str, str]:
         current = f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
         hopped: list[str] = []
         for number, (_, table, id_column, subject_column) in enumerate(links):
-            alias = f"_cf_q{hop}{number}"
+            alias = _hop_alias(hop, number)
             joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
             hopped.append(f"{alias}.{subject_column}")
         found = [*hopped, *found]
@@ -313,7 +325,7 @@ def _staged_chain_sql() -> tuple[str, str, str]:
         current = f"COALESCE({', '.join([*found, key, 'hr.id'])})"
         hopped: list[str] = []
         for number, (_, table, id_column, subject_column) in enumerate(links):
-            alias = f"_cf_q{hop}{number}"
+            alias = _hop_alias(hop, number)
             joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
             hopped.append(f"{alias}.{subject_column}")
         found = [*hopped, *found]
