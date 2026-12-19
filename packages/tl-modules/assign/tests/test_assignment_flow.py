@@ -311,6 +311,27 @@ def test_an_assignment_that_is_hidden_missing_or_in_another_project_answers_alik
     assert answers == {ae.MSG_UNKNOWN}
 
 
+@pytest.mark.parametrize("bad", ["\x1b[2Jevil\u202e", "a\nb", "a\u2028b", "\u202eabc", "\x7f"])
+def test_an_offer_with_a_control_or_direction_character_in_its_location_is_refused(
+    world: RtWorld, bad: str
+) -> None:
+    traveler = world.traveler()
+    events = world.count("events")
+    with pytest.raises(ValidationError) as seen:
+        world.call(
+            "uma",
+            "OfferAssignment",
+            assignee_id="user:rob",
+            window_start="2026-12-02",
+            window_end="2026-12-03",
+            location_ref=bad,
+            lines=[{"kind": "step", "traveler_id": traveler, "step_key": "formwork"}],
+        )
+    assert "evil" not in str(seen.value)
+    assert world.count("events") == events
+    assert world.count("cur_assign_assignment") == 0
+
+
 def test_a_body_cannot_name_a_stamp() -> None:
     for field in ("offered_by", "accepted_by", "confirmed_by", "actor_roles", "recorded_by"):
         with pytest.raises(ValidationError):
