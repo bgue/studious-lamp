@@ -38,6 +38,7 @@ Options:
   --plan FILE       a 4D plan (.4d.json)
   --issues FILE     the issues (.bcf, .bcfzip, .json, .csv)
   --cloud FILE      a point cloud (.e57, .las, .laz, .ply)
+  --tree FILE       a source tree (.tree.json) to link to the model (repeatable); scripts read it as "node ..."
   --viewer FILE|URL the viewer page to use (default: a current dist-single build, else a dev server)
 Exit codes: 0 done; 1 bad input; 2 script errors; 3 recording failed; 5 Chromium is missing.`;
 
@@ -49,7 +50,7 @@ export class FilmError extends Error {
 }
 export const input = (m) => new FilmError(m, FILM_INPUT);
 
-const VALUE = new Set(['out', 'size', 'fps', 'format', 'hud', 'param', 'use-dir', 'earlier', 'plan', 'issues', 'cloud', 'viewer']);
+const VALUE = new Set(['out', 'size', 'fps', 'format', 'hud', 'param', 'use-dir', 'earlier', 'plan', 'issues', 'cloud', 'viewer', 'tree']);
 const FLAG = new Set(['stills-only', 'check', 'json', 'verbose']);
 
 export function parseFilmArgs(argv) {
@@ -64,6 +65,7 @@ export function parseFilmArgs(argv) {
     const v = eq > 0 ? t.slice(eq + 1) : argv[++i];
     if (v === undefined) throw input(`--${k} needs a value`);
     if (k === 'param') a.param.push(v);
+    else if (k === 'tree') (a.tree ??= []).push(v);
     else a[k] = v;
   }
   return a;
@@ -150,6 +152,24 @@ export async function openModel(page, modelPath, log) {
 
 export const fmtDiag = (d) => `${d.severity} ${d.line}:${d.col}${d.code ? ` [${d.code}]` : ''} ${d.message}${d.hint ? ` (${d.hint})` : ''}`;
 
+/**
+ * Load source trees (*.tree.json) into the open model, the way a drop on the viewer does, and wait until they are linked.
+ * Returns the lines of the panel header (what was found); refuses when a file is not a tree the viewer can read.
+ */
+export async function openTrees(page, trees, log) {
+  if (!trees || trees.length === 0) return [];
+  await page.setInputFiles('#xray-open-file-input', trees);
+  const st = await page.waitForFunction(() => {
+    const s = window.__xraySourceTree?.state();
+    if (!s) return false;
+    if (s.status === 'ready' || (s.problems.length > 0 && s.trees === 0 && s.status !== 'waiting')) return { status: s.status, trees: s.trees, lines: s.lines, problems: s.problems };
+    return false;
+  }, null, { timeout: 600000, polling: 200 }).then((h) => h.jsonValue());
+  if (st.status !== 'ready') throw input(`the source tree could not be read: ${st.problems.join(' ')}`);
+  for (const l of st.lines) log(l);
+  return st.lines;
+}
+
 /** Hand the 4D plan and the extra input files (--earlier, --issues, --cloud) to the page: window.__xrayFilmInputs = { earlier: { name, base64 }, issues, cloud }. */
 export async function applyInputs(page, planPath, inputs) {
   if (planPath) {
@@ -211,6 +231,7 @@ export async function runFilm(argv, io) {
     const inputs = {};
     for (const k of ['earlier', 'issues', 'cloud']) if (a[k]) inputs[k] = mustExist(a[k], `--${k} file`);
     const planPath = a.plan ? mustExist(a.plan, 'the plan') : null;
+    const trees = (a.tree ?? []).map((t) => mustExist(t, '--tree file'));
     const name = basename(scriptPath, extname(scriptPath));
     const log = (s) => { if (!a.json) io.err(s); };
 
@@ -221,6 +242,7 @@ export async function runFilm(argv, io) {
     const v = await openViewer(pw, a.viewer, log);
     try {
       await openModel(v.page, modelPath, log);
+      await openTrees(v.page, trees, log);
       await applyInputs(v.page, planPath, inputs);
       // the model finishes loading its names and properties after the elements appear: compile until the diagnostics stop changing
       let lastSig = null;

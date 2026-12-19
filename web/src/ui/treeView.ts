@@ -24,6 +24,8 @@ export interface TreeHost {
   hover(id: ElementId | null): void;
   /** Classification tree: "Save as set" on a group row. */
   saveSet?(node: TreeNode): void;
+  /** A double-click on a row: frame its elements. */
+  frame?(ids: ElementId[]): void;
   /**
    * The context menu of a row: right-click, a long press on touch, the ContextMenu key or Shift+F10. The tree has made the row active and
    * selected it when it was not (a row of a selection keeps the selection). `at` is a viewport point; focus goes back to `returnFocus`.
@@ -95,6 +97,7 @@ export class TreeView {
     });
     this.win.addEventListener('click', (e) => this.onClick(e));
     this.win.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    this.win.addEventListener('dblclick', (e) => this.onDblClick(e));
     this.win.addEventListener('pointerdown', (e) => this.onPressDown(e));
     this.win.addEventListener('pointermove', (e) => this.onPressMove(e));
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) this.win.addEventListener(t, () => this.cancelPress());
@@ -123,7 +126,7 @@ export class TreeView {
    * Show a ready-made tree (the classification tree) instead of the model tree; null returns to the model tree. `expand` replaces
    * the expansion (a new grouping); without it the expansion and the active row stay (the same grouping, new values).
    */
-  setRoots(roots: TreeNode[] | null, expand?: Set<string>): void {
+  setRoots(roots: TreeNode[] | null, expand?: Set<string>, label = 'Classification tree'): void {
     if (!this.model) return;
     if (roots) {
       if (!this.custom) {
@@ -131,12 +134,13 @@ export class TreeView {
         this.custom = true;
         this.activeKey = null;
         this.expanded = expand ?? new Set();
-        this.scroller.setAttribute('aria-label', 'Classification tree');
+        this.scroller.setAttribute('aria-label', label);
         this.scroller.scrollTop = 0;
       } else if (expand) {
         this.expanded = expand;
         this.scroller.scrollTop = 0;
       }
+      this.scroller.setAttribute('aria-label', label);
       this.roots = roots;
     } else if (this.custom) {
       this.custom = false;
@@ -217,7 +221,9 @@ export class TreeView {
     const path: string[] = [];
     const find = (n: TreeNode): string | null => {
       if (n.elementId === id) return n.key;
-      if (n.children.length === 0 || !n.ids.includes(id)) return null;
+      // a source tree leaf holds several elements: it is the row of each of them
+      if (n.children.length === 0) return n.kind === 'source' && n.ids.includes(id) ? n.key : null;
+      if (!n.ids.includes(id)) return null;
       path.push(n.key);
       for (const c of n.children) {
         const k = find(c);
@@ -478,12 +484,13 @@ export class TreeView {
       if (n.elementId === null) cnt = `<span class="rv" title="${n.review} of ${n.count} need review">${pct}%</span>${cnt}`;
       else cnt = '<span class="rv" title="Needs review">!</span>';
     }
-    const save = this.custom && n.elementId === null && this.host.saveSet ? '<span class="sv" data-act="save" title="Save as set">+set</span>' : '';
+    const save = this.custom && n.elementId === null && n.kind !== 'source' && n.kind !== 'srcgroup' && this.host.saveSet ? '<span class="sv" data-act="save" title="Save as set">+set</span>' : '';
+    const tag = n.tag ? `<span class="kd">${esc(n.tag)}</span>` : '';
     const attrs = row.hasChildren ? ` aria-expanded="${row.expanded}"` : '';
     return (
       `<div class="tr k-${n.kind}${selected ? ' sel' : ''}${hiddenAll ? ' hid' : ''}${active ? ' act' : ''}" role="treeitem" id="${this.uid}-${i}" aria-selected="${selected}" aria-level="${row.depth + 1}" data-i="${i}" data-key="${esc(n.key)}"${attrs}` +
       ` style="padding-left:${4 + row.depth * 14}px" title="${esc(n.title)}">` +
-      `${caret}<span class="lbl">${esc(n.label)}</span>${cnt}${save}` +
+      `${caret}<span class="lbl">${esc(n.label)}</span>${tag}${cnt}${save}` +
       `<span class="eye${eyeCls}" data-act="eye" title="${hiddenAll ? 'Show' : 'Hide'}">${hiddenAll ? EYE_OFF : EYE}</span>${dot}</div>`
     );
   }
@@ -595,6 +602,12 @@ export class TreeView {
     } else {
       this.host.select(n.ids, e.shiftKey);
     }
+  }
+
+  private onDblClick(e: MouseEvent): void {
+    const hit = this.rowOf(e.target);
+    if (!hit || hit.act || !this.host.frame) return;
+    if (hit.row.node.ids.length > 0) this.host.frame(hit.row.node.ids);
   }
 
   private toggle(key: string): void {

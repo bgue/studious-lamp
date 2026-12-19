@@ -1,6 +1,6 @@
 // `xray live`: an interactive interpreter for xrayanim scripts. One headless (or visible) Chromium runs the viewer, the model stays loaded, and every
 // chunk of script you type is compiled and run against it. See docs-features/xray-live.md.
-//   xray live [model.ifc ...] [--out DIR] [--show] [--size WxH] [--viewer FILE|URL] [--issues FILE] [--plan FILE] [--cloud FILE] [--earlier FILE] [--use-dir DIR]
+//   xray live [model.ifc ...] [--tree FILE.tree.json]... [--out DIR] [--show] [--size WxH] [--viewer FILE|URL] [--issues FILE] [--plan FILE] [--cloud FILE] [--earlier FILE] [--use-dir DIR]
 // The viewer page, the model, the compile and the recorder are the ones of `xray film` (tools/xray/film.mjs). Stills are taken by the recorder
 // (the same code as `xray film --stills-only`) and written as soon as each is taken; the state the chunk leaves in the viewer stays.
 // Exit codes: 0 done; 1 bad input; 2 a chunk had compile errors (piped input only); 3 a run failed (piped input only); 5 Chromium is missing.
@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import readline from 'node:readline';
-import { FILM_FAILED, FILM_NO_CHROMIUM, FILM_OK, FILM_SCRIPT, FilmError, applyInputs, fmtDiag, input, mustExist, openModel, openViewer, readLibraries } from './film.mjs';
+import { FILM_FAILED, FILM_NO_CHROMIUM, FILM_OK, FILM_SCRIPT, FilmError, applyInputs, fmtDiag, input, mustExist, openModel, openTrees, openViewer, readLibraries } from './film.mjs';
 import { Prelude, stripLine, blockDepth, chunkLine, compactJson, complete, isBlank, isIncomplete, loadHistory, paramText, parseDot, parseKv, parseOnOff, parseSize, pushHistory, saveHistory } from './live-lib.mjs';
 import { loadPlaywright } from './render.mjs';
 
@@ -27,6 +27,7 @@ Options:
   --plan FILE        a 4D plan (.4d.json)
   --cloud FILE       a point cloud (.e57, .las, .laz, .ply)
   --earlier FILE     the earlier model for revision (an IFC file)
+  --tree FILE        a source tree (.tree.json) linked to the model (repeatable): scripts read it as "node ..."; a .tree.json among the files works too
   --use-dir DIR      the *.xrayanim files that "use" may name
 Piped input (no terminal): no prompts, chunks run as they complete, exit at the end of input.
 Exit codes: 0 done; 1 bad input; 2 a chunk had compile errors; 3 a run failed (2 and 3 for piped input); 5 Chromium is missing.`;
@@ -37,7 +38,7 @@ Commands:
   .help                    this list
   .load FILE               run a .xrayanim file as one chunk
   .check FILE|on|off       compile a file and print the diagnostics; on: chunks are only compiled, not run
-  .open FILE...            open another set of models
+  .open FILE...            open another set of models; a .tree.json among them is linked as a source tree
   .shot [name] [WxH]       a still of the current view (default name shot-N)
   .camera                  print the camera (the operator camera.get)
   .ops [text]              list the operators (all, or those matching text)
@@ -56,7 +57,7 @@ What stays: the viewer state, and handlers, functions, "use" and "param" lines o
 /** The arguments of `xray live`. */
 export function parseLiveArgs(argv) {
   const a = { _: [] };
-  const VALUE = new Set(['out', 'size', 'viewer', 'issues', 'plan', 'cloud', 'earlier', 'use-dir']);
+  const VALUE = new Set(['out', 'size', 'viewer', 'issues', 'plan', 'cloud', 'earlier', 'use-dir', 'tree']);
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (!t.startsWith('--')) { a._.push(t); continue; }
@@ -66,7 +67,8 @@ export function parseLiveArgs(argv) {
     if (!VALUE.has(k)) throw input(`unknown option --${k}; xray live --help lists them`);
     const v = eq > 0 ? t.slice(eq + 1) : argv[++i];
     if (v === undefined) throw input(`--${k} needs a value`);
-    a[k] = v;
+    if (k === 'tree') (a.tree ??= []).push(v);
+    else a[k] = v;
   }
   return a;
 }
@@ -100,7 +102,9 @@ export async function runLive(argv, io = {}) {
   try {
     const a = parseLiveArgs(argv);
     if (a.help || argv.includes('-h')) { out(LIVE_HELP); return FILM_OK; }
-    const models = a._.map((p) => mustExist(p, 'the model'));
+    const isTree = (f) => /\.tree\.json$/i.test(f);
+    const models = a._.filter((f) => !isTree(f)).map((p) => mustExist(p, 'the model'));
+    const trees = [...(a.tree ?? []), ...a._.filter(isTree)].map((p) => mustExist(p, 'the source tree'));
     const size = a.size ?? '1600x1000';
     if (!parseSize(size)) throw input(`--size needs WIDTHxHEIGHT like 1600x1000, got "${size}"`);
     const inputs = {};
@@ -117,6 +121,7 @@ export async function runLive(argv, io = {}) {
     v = await openViewer(pw, a.viewer, () => undefined, { show: !!a.show });
     await s.attach(v);
     if (models.length) await s.openModels(models);
+    if (trees.length) await s.openTrees(trees);
     await applyInputs(v.page, planPath, inputs);
     await s.banner(models);
     return await s.loop(src);
@@ -229,6 +234,11 @@ class Session {
     this.openedAt = Date.now();
     await openModel(this.page, models, () => undefined);
     this.models = models;
+  }
+
+  async openTrees(trees) {
+    const lines = await openTrees(this.page, trees, () => undefined);
+    for (const l of lines) this.out(l);
   }
 
   async elementCount() {
@@ -461,9 +471,12 @@ class Session {
         }
         case '.open': {
           need(1, 'a model file');
-          const files = args.map((p) => mustExist(p, 'the model'));
-          await this.openModels(files);
-          this.out(`opened ${files.map((f) => basename(f)).join(', ')}, ${await this.elementCount()} elements`);
+          const all = args.map((p) => mustExist(p, 'the model'));
+          const files = all.filter((f) => !/\.tree\.json$/i.test(f));
+          const trees = all.filter((f) => /\.tree\.json$/i.test(f));
+          if (files.length) await this.openModels(files);
+          if (trees.length) await this.openTrees(trees);
+          this.out(`opened ${all.map((f) => basename(f)).join(', ')}, ${await this.elementCount()} elements`);
           break;
         }
         case '.shot': {

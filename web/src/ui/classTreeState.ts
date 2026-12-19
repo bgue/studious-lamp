@@ -4,7 +4,7 @@
 import { LEVEL_CHOICES, MAX_LEVELS, PRESETS, levelLabel } from '../classify/classTree';
 
 export interface ClassTreeState {
-  mode: 'model' | 'class';
+  mode: 'model' | 'class' | 'source';
   /** A preset id, or 'custom' when the levels match no preset (stored as before; the UI shows no chip selected). */
   preset: string;
   levels: string[];
@@ -24,7 +24,7 @@ export function normalizeState(v: unknown): ClassTreeState {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<ClassTreeState>;
   const levels = Array.isArray(o.levels) ? o.levels.filter((x): x is string => typeof x === 'string' && x !== '').slice(0, MAX_LEVELS) : [];
   return {
-    mode: o.mode === 'class' ? 'class' : 'model',
+    mode: o.mode === 'class' || o.mode === 'source' ? o.mode : 'model',
     preset: typeof o.preset === 'string' ? o.preset : DEFAULT_STATE.preset,
     levels: levels.length > 0 ? levels : DEFAULT_STATE.levels.slice(),
   };

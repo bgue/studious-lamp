@@ -193,6 +193,7 @@ const EXPR_RULE: Record<string, string | string[]> = {
   matches: 'MatchOp',
   minutes: 'MinutesOf',
   obj: 'ObjectValue',
+  nodes: 'NodeList',
   checkData: 'CheckData',
 };
 

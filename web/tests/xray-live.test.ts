@@ -153,6 +153,7 @@ describe('completion and output', () => {
   });
   it('reads the command line', () => {
     expect(parseLiveArgs(['a.ifc', '--out', 'o', '--show', '--size=800x600'])).toEqual({ _: ['a.ifc'], out: 'o', show: true, size: '800x600' });
+    expect(parseLiveArgs(['a.ifc', '--tree', 'a.tree.json', '--tree=b.tree.json'])).toEqual({ _: ['a.ifc'], tree: ['a.tree.json', 'b.tree.json'] });
     expect(() => parseLiveArgs(['--nope'])).toThrow(/unknown option/);
     expect(() => parseLiveArgs(['--out'])).toThrow(/needs a value/);
   });

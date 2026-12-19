@@ -1,6 +1,15 @@
 # Source tree: the upstream model's tree beside the IFC
 
-Status: proposed, 2026-12-17. The owner asked for it and chose both exporters (Revit and Navisworks). Nothing is built yet except the two exporters in `tools/tree-export/`, which are untested: neither tool runs in our build environment.
+Status: built, 2026-12-19 (steps 1 to 4; user page `web/docs-features/source-tree.md`). The two exporters in `tools/tree-export/` are still untested here. As built, against this spec:
+
+- **Added by the owner:** search and sets by the upstream id. The `source.*` query columns (`source.key`, `source.id`, `source.name`, `source.kind`, `source.path`, `source.file`, `source.<prop>`), "Save as search set" on a node, and the plain note "needs the source tree: drop its .tree.json" when a query or set uses them with no tree. A set keeps its members while the tree is missing.
+- **Header:** per root, "FZK.rvt: linked by Attr.Tag: 75 of 78 found in AC20-FZK-Haus.ifc (found by the viewer)." plus a line for the two leftover groups. The panel does not offer the other candidate fields as buttons (no fix buttons); when nothing matched, a problem line names the fields that came closest and the setting `model.sourceTree.linkField`.
+- **`Attr.Tag`** is read from the element record (attributes are kept first within the 24-property cap), so no read of the retained IFC source was needed. If the setting that switches properties off entirely is used, `Attr.Tag` is absent and only `ifc` GlobalIds link.
+- **Properties panel:** the Source section is on the element side only (an element shows `source.path`, kind, key, id and the upstream props of its first node). Selecting a node selects elements; it has no properties page of its own. No Models list entry.
+- **Duplicate tags:** several IFC elements with one Tag all belong to the one node; the generator collapses duplicate Tags into one instance node.
+- **Names in the `source` namespace:** an upstream property named like a fixed column (`name`, `key`...) is `source.prop.<name>`; at most 400 property columns are made.
+- **Scripts:** a node's object key is internal; it shows as its path. Check rows of a node: `name` is the path, `globalid` the key, `class` the kind. `the nodes` is also a check head (`for each n in the nodes [where ...]`, with `kind`, `name`, `id`, `key`, `path` as bare names).
+- **Worker:** files under 1 MB are read on the main thread.
 
 ## Why
 

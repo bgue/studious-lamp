@@ -2,6 +2,7 @@
 // query again), rename, duplicate, delete and import. Pure: the panel and the sets operators both call this, so a set changed by an
 // operator is the same as one changed by hand. Tested in tests/ops-stores.test.ts.
 
+import { splitUnknown } from './query/unknown';
 import { runQuery } from './query';
 import { duplicateSet, globalIdsToIds, idsToGlobalIds, isCriteria, mergeImported, parseImport, removeSet, renameSet, setQuery, updateSet } from './selectionSets';
 import type { SelectionSet } from './selectionSets';
@@ -26,6 +27,7 @@ export function evaluateSet(model: SceneModel, s: SelectionSet): SelectionSet {
   if (!isCriteria(s)) return s;
   const r = runQuery(model, s.query);
   if (r.error) return s;
+  if (splitUnknown(model, r.unknown).needsTree) return s; // `source.*` without the source tree: the members stay
   const gids = idsToGlobalIds(model, r.ids);
   return gids.length === s.globalIds.length && gids.every((g, i) => g === s.globalIds[i]) ? s : { ...s, globalIds: gids };
 }

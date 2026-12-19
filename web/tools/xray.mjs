@@ -96,10 +96,10 @@ Usage:
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
   xray batch <jobs.json> [--issues FILE] --out DIR [--json] [--render] [model.ifc ...]
-  xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose]
+  xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
-  xray check <rules.xrayanim> <model.ifc> [more.ifc ...] [--report out.csv|out.json|out.bcf] [--json] [--param name=value ...] [--viewer FILE|URL] [--size 1280x720]
-  xray live [model.ifc ...] [--out DIR] [--show] [--size 1600x1000] [--viewer FILE|URL] [--issues FILE] [--plan build.4d.json] [--cloud FILE] [--earlier old.ifc] [--use-dir DIR]
+  xray check <rules.xrayanim> <model.ifc> [more.ifc ...] [--report out.csv|out.json|out.bcf] [--json] [--param name=value ...] [--viewer FILE|URL] [--size 1280x720] [--tree FILE.tree.json ...]
+  xray live [model.ifc ...] [--tree FILE.tree.json ...] [--out DIR] [--show] [--size 1600x1000] [--viewer FILE|URL] [--issues FILE] [--plan build.4d.json] [--cloud FILE] [--earlier old.ifc] [--use-dir DIR]
 
 Commands:
   run-task     run a task script (its first line is "script task") one statement after another; --answer gives the answers of ask, answer and

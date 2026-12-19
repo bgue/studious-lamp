@@ -31,7 +31,9 @@ export type Num = Span &
     /** `the name of it`, `the class of x`, `property "Pset.Prop" of it`: a fact of the element whose GlobalId `of` gives. */
     | { k: 'prop'; field: string; fieldNode?: Num; fieldSpan?: Span; of: Num; /** Written `property "X" of`: the name is a property key, never one of the facts and relations (`the height of it`). */ via?: 'property' }
     /** `element "<GlobalId>"`, `storey "Level 2"`, `set "Fire doors"`, `system "Heating"`, `view "Entrance"`, `issue 12`, `file "a.ifc"`, `the model`: an object of the model, found by name (`of`: the name or number; none for the model). */
-    | { k: 'obj'; kind: ObjKind; of?: Num }
+    | { k: 'obj'; kind: ObjKind; of?: Num; /** `node key "367888"`: `of` is the key, not the path. */ by?: 'key' }
+    /** `the nodes`: every node of the linked source trees, as a list. */
+    | { k: 'nodes' }
     /** `the names of <elements>` (also globalids, classes, storeys, types): comma-separated text. */
     | { k: 'elist'; field: 'name' | 'globalid' | 'class' | 'storey' | 'type'; target: Elements }
     /** `item 2 of x`, `char 1 to 3 of x`: a chunk of text (`to`: a range); `item 2 of L`, `item -1 of L`, `items 2 to 4 of L`: the items of a list. */
@@ -259,7 +261,7 @@ export type Stmt =
   /** `throw "text"` raises an error (code `script.thrown`); `throw` alone inside a `catch` raises the caught error again. */
   | (Base & { kind: 'throw'; text?: Num })
   /** `check "rule" for each door in class IfcDoor [as warning]` ... `end check`: the body holds `where` and `expect` lines and ordinary statements; task mode only. */
-  | (Base & { kind: 'check'; rule: string; ruleSpan: Span; word: string; wordSpan: Span; target: Elements; severity: 'error' | 'warning'; body: Stmt[] })
+  | (Base & { kind: 'check'; rule: string; ruleSpan: Span; word: string; wordSpan: Span; target: Elements; severity: 'error' | 'warning'; body: Stmt[]; /** `for each n in the nodes [where ...]`: the check runs over the nodes of the source trees (`target` is then unused). */ nodes?: { where?: Num } })
   /** `where <condition>` inside a check: an element that fails it is not applicable. `text` is the condition as written. */
   | (Base & { kind: 'where'; cond: Num; text: string })
   /** `expect <condition> [else "reason"]` inside a check: the first that fails gives the result; the reason is the `else` text, else `text`. */

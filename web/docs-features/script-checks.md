@@ -19,6 +19,19 @@ end check
 - Other statements may stand between the lines, for example `put the host of it into wall`. A rule with no `expect` line gets a warning, because every element would pass.
 - A `check` stands at the top level of a task: not inside `repeat`, `if`, `try` or a handler.
 
+## Check the source tree
+
+With a source tree loaded (see source-tree.md), a rule may run over its nodes: `check "<rule>" for each n in the nodes [where <condition>] [as warning]`. The condition on the head reads `kind`, `name`, `id`, `key` and `path` of the node as plain names; the lines below read it as `n` or `it`.
+
+```
+script task
+check "Every upstream door reached the IFC" for each n in the nodes where kind = "instance" and the name of the parent of the parent of n = "Doors"
+  expect the count of the elements of n > 0 else "Not exported"
+end check
+```
+
+A result row of a node has the node's path where an element row has a name, its key where an element row has a GlobalId and its kind where an element row has a class. Without a tree the rule is an error that says it needs the source tree. A rule over elements can read the tree too: `the node of it` and `property "Fire Rating" of the node of it`.
+
 The words `check` and `expect` are still free as names of your own values.
 
 ## The five results

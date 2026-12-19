@@ -9,9 +9,9 @@ export type Val = number | string | boolean | VList | VRec | VUnknown | VObj;
  * object is made. It holds no reference to the model, so it can be kept in a name, put in a list, shown by `json()` and carried from
  * one chunk of an `xray live` session to the next.
  */
-export type ObjKind = 'element' | 'storey' | 'type' | 'set' | 'system' | 'view' | 'issue' | 'file' | 'model';
+export type ObjKind = 'element' | 'storey' | 'type' | 'set' | 'system' | 'view' | 'issue' | 'file' | 'model' | 'node';
 export interface VObj { readonly obj: ObjKind; readonly key: string; readonly name: string }
-export const OBJ_KINDS: readonly ObjKind[] = ['element', 'storey', 'type', 'set', 'system', 'view', 'issue', 'file', 'model'];
+export const OBJ_KINDS: readonly ObjKind[] = ['element', 'storey', 'type', 'set', 'system', 'view', 'issue', 'file', 'model', 'node'];
 export const mkObj = (obj: ObjKind, key: string, name: string = key): VObj => Object.freeze({ obj, key, name });
 export const isObj = (v: unknown): v is VObj => typeof v === 'object' && v !== null && typeof (v as VObj).obj === 'string' && typeof (v as VObj).key === 'string';
 /** The text an object gives where text is expected: the name of an element (its GlobalId when it has none), the name of the others (the title of an issue). */

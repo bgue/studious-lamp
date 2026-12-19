@@ -21,6 +21,7 @@ import { note, section } from '../tools/ui';
 import { el } from '../ui/dom';
 import { installDropZone } from '../ui/dropZone';
 import { detectScheduleFormat } from '../schedule/read';
+import { addTreeFiles, relink } from '../sourcetree/host';
 
 /** Above this total size the loader warns (and carries on). */
 export const LARGE_INPUT_BYTES = 100 * 1024 * 1024;
@@ -37,6 +38,9 @@ export type OpenPlan<T extends FileLike> =
   | { kind: 'ifc'; ifc: T[]; ignored: string[]; name: string; totalBytes: number }
   | { kind: 'glb'; glb: T; sidecars: T[]; ignored: string[]; name: string; totalBytes: number }
   | { kind: 'error'; message: string };
+
+/** A source tree file: `Clinic.tree.json`. */
+const TREE_FILE = /\.tree\.json$/i;
 
 const extOf = (name: string): string => {
   const i = name.lastIndexOf('.');
@@ -378,6 +382,16 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       files = files.filter((f) => !sched.includes(f));
       if (files.length === 0) return;
     }
+    // a source tree (.tree.json) is read after the model is up: it links to the elements of the model
+    const treeFiles = files.filter((f) => TREE_FILE.test(f.name));
+    if (treeFiles.length > 0) {
+      files = files.filter((f) => !treeFiles.includes(f));
+      if (files.length === 0) {
+        if (loading) { outcome = { ok: false, text: 'Still loading; press Cancel load first' }; setStatus('Still loading; press Cancel load first'); return; }
+        await openTrees(treeFiles);
+        return;
+      }
+    }
     if (loading) {
       outcome = { ok: false, text: 'Still loading; press Cancel load first' };
       setStatus('Still loading; press Cancel load first');
@@ -395,6 +409,16 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       if (cur && cur.length > 0) existing = cur;
     }
     await runLoad(plan, existing);
+    if (treeFiles.length > 0 && outcome?.ok) await openTrees(treeFiles);
+  }
+
+  /** Read source trees (`*.tree.json`) and link them to the open model (src/sourcetree). */
+  async function openTrees(treeFiles: File[]): Promise<void> {
+    if (!app) return;
+    if (!app.loaded) { fail('Open the IFC model first, then drop its source tree (.tree.json)'); return; }
+    const r = await addTreeFiles(treeFiles);
+    await relink(app.loaded.model);
+    if (r.ok) { setStatus(r.text); outcome = { ok: true, text: r.text }; } else fail(r.text);
   }
 
   /** Re-federate the open sources without the one called `name` (the Models list). */
@@ -648,7 +672,7 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       addInput.type = 'file';
       addInput.id = 'xray-add-file-input';
       addInput.multiple = true;
-      addInput.accept = '.ifc,.ifczip';
+      addInput.accept = '.ifc,.ifczip,.json';
       addInput.style.display = 'none';
       addInput.addEventListener('change', () => {
         const files = addInput ? Array.from(addInput.files ?? []) : [];
@@ -706,7 +730,8 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       installDropZone({
         text: 'Drop IFC or glb files to open',
         onFiles: (files, e) => {
-          const ifcOnly = files.length > 0 && files.every((f) => /\.(ifc|ifczip)$/i.test(f.name));
+          const models = files.filter((f) => !TREE_FILE.test(f.name));
+          const ifcOnly = models.length > 0 && models.every((f) => /\.(ifc|ifczip)$/i.test(f.name));
           const open = a.loaded ? sourcesOf.get(a.loaded) : undefined;
           if (!ifcOnly || !open || open.length === 0) void openFiles(files);
           else if (e?.shiftKey) void openFiles(files, 'add');
