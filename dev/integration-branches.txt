@@ -1,0 +1,6 @@
+# Branches dev/approval-class.sh may classify against, read from the BASE branch as committed (a branch cannot list itself).
+# integration <branch>: an increment's integration branch. default <branch>: the repository's default branch (a merge there
+# is always the owner's). main, master, origin/HEAD and git config tl.mainbranch are always default. Edits here are OWNER.
+default claude/wizardly-allen-m2v96s
+integration p2/rt1
+integration p2/process-v3

@@ -1,137 +1,167 @@
-# Process v3: demo first, fewer handoffs (pilot on P2-FORMS)
+# Process v3: demo first, stack do not wait, one fast gate
 
-Owner asked 2026-11-17 ("analyze the process ... extremely bureaucratic and slow"; "write the plan and pilot it
-on forms"). Where this file and `.claude/skills/subagent-throughput-process/SKILL.md` disagree, this file wins
-**for the pilot branch `p2/v3-forms` only**. After the pilot the owner decides: adopt, adjust or drop.
+Status: **adopted pending plan check**, 2026-12-19. Owner, 2026-12-19: adopt v3 built from the RT-1 retro changes, mitigate its two
+risks (approval matrix; hidden-SQL byte cap), and say whether CI shards can replace the local whole-suite gate (section 6).
+History: owner asked 2026-11-17 ("extremely bureaucratic and slow"); piloted on P2-FORMS; the pilot report
+`docs/reports/P2-FORMS/V3-PILOT.md` recorded no owner decision. RT-1 ran a v2 and v3 hybrid.
 
-## 1. What went wrong (P2-IP: permits, inspections, QR)
+**Which file wins.** This file wins over `.claude/skills/subagent-throughput-process/SKILL.md`, `01-tiers.md`, `02-task-protocol.md`,
+`04-gates.md` and `KICKOFF.md` wherever they disagree, for every increment cut after the plan check is answered (the branch
+`p2/v3-forms` pilot rule is retired). It does not relax `AGENTS.md` "Never" or the owner gates; for approvals
+`docs/build-spec/approval-matrix.md` wins over `KICKOFF.md`. Section 8 lists the edits that remove each disagreement; until they
+land, read this file first.
 
-| Symptom | Evidence |
+## 1. Evidence
+
+| Source | What it showed |
 |---|---|
-| Paperwork outweighs code | PTW 24 tickets, 1,881 ticket lines for 5,576 source lines; IP 52 tickets, 25 reports |
-| Handoffs, each a round trip | PTW demo: 4 dispatches, last block a one-line ruling (generator clock) |
-| Problems found last | 85 s list read on the full demo project found only by the screenshot tour; gastest TypeError found only by the demo |
-| Each module hand-wired 7+ times | CLI read, CLI write, API routes, API client, MCP tools, embedded client, TUI screens, fakes, walk pins, offline row, subject rows; each a ticket |
-| Every module taxes every read | the per-row hidden-record check is a 105 KB statement (16 subject rows, two hops, forms draft chain) |
-| Four branch levels | ticket, increment, ip-r3, ip-int, trunk, main |
-| Gates longer than the box allows | full suite > 2 h on 4 cores; 30-min background cap; reruns for timeouts, restarts, clobbered logs |
+| P2-IP (permits, inspections, QR) | Paperwork over code (1,881 ticket lines for 5,576 source lines); problems found last (85 s list read, a TypeError, both found by the demo or the tour); every module re-declared on 7+ surfaces; gates over 2 h |
+| P2-FORMS pilot | 14 units, 493 spec and 178 report lines, 0 late surprises, demo clauses 1-11 green on both databases, hidden-record statement 106,585 to 11,066 bytes, 28 module reports. Cost: `gate-changed` never ran start to finish in 6 units (stale wheel-count pin, base-red tests, OOM), one cross-module leak found only by the wave review (N1) |
+| RT-1 retro (`process-retro.md`, scratch) | 94.4 h wall, 67.6 h (72%) waiting on four owner merge approvals, all six asked items approved; the whole-suite gate found 9 pin failures after the work (S8, S9, 4.9 h); 7 of 17 workflow runs blocked on facts a grep could give; the demo driver last, so gaps (Q8, Q9, photo path) surfaced late; false gate-red from the 10-minute workflow cliff |
 
-Root causes: the process minimised tokens per call, not time to a working demo; assurance is per ticket
-(gate + review + report) while realistic data, speed and the demo come last; the platform makes each module
-re-declare itself on every surface.
+Where the pilot and the retro disagree: the retro treats `just gate-changed` as ready to wire; the pilot shows it never completed.
+The retro's stale wheel-count pin is already derived (`dev/tests/test_check_wheels.py` reads `pin("workspace_members")`;
+not run here). The retro's "no per-part timeout" is half true: `dev/gate.sh` has a 3,600 s part cap and a 300 s test timeout
+already; what is missing is a cap per part from measured time (rule 8).
 
-## 2. The rules for the pilot
+## 2. Rules that survived the pilot (unchanged in intent)
 
-1. **Demo first.** A module's first unit is a thin vertical slice on the full demo project: the generator
-   section, one write, one list, one record screen, and the module's demo script with timings. The demo script
-   is the acceptance test of every later unit (each adds clauses; none may break one).
-2. **Units, not tickets.** A unit is what one builder can finish in one sitting: 5 to 8 per module. Spec at
-   most one page: goal, demo clause(s) it must make green, the area it may touch, the tests it adds. No context
-   packs; the builder reads the code. The builder may change fixtures, the demo generator and demo scripts of
-   its own module without asking.
-3. **Tier by unit.** Builder tier by default; the cheapest tier only for mechanical units (docs, registrations,
-   small scripts). The orchestrator writes specs; no supervisor rounds in the pilot.
-4. **One review per unit**, fresh context, tiered by risk (owner, 2026-12-03): a full review for anything that
-   touches access, SQL, confidentiality, walk files, conftest or shared test setup; the middle tier for other
-   test-only and CI units; for a test-only fix of at most 30 lines the orchestrator's diff read is the review. A
-   security review only for units that touch confidentiality, access, or a public route; one wave review at DONE.
-5. **Speed budget is a gate.** Every list read and every report of the module returns in under 1 s (median of
-   5, as the restricted viewer `user:treyes` and a full viewer) on the full demo project (SQLite) —
-   `tests/perf/test_budget.py` on a full demo ledger cached by the hash of the generator and the schema, built
-   under a file lock with an atomic rename. It also caps the size of the hidden-record statement. A unit that
-   breaks the budget is gate-red. Run at release only (owner, 2026-12-03), not per unit and not in CI.
-6. **Every module ships a basic report** (owner, 2026-11-17: "a basic report per module that provides that
-   module's line-level data (e.g. RFIs or inspections)"): `tl report <module>` writes the module's line-level data (one row per
-   record: RFIs, letters, documents, IWPs, constraints, requisitions, work orders, punch items, scaffolds,
-   inspections, permits, QR codes, form submissions ...) as CSV or JSONL, columns = the module's log columns plus
-   its key dates. Hidden records are left out exactly like missing ones. Part of every module's definition of done.
-7. **Fast gate per unit:** `just gate-changed` = ruff and pyright on changed files, the tests of the touched
-   packages, the confidentiality walk files (`tests/confidentiality/test_*walk*.py`, the twin channels and the
-   hidden-equality tests), the module's demo on SQLite. A diff that touches adapters,
-   `confidentiality.py` or a projection also runs `just gate-pg tests/confidentiality` with a per-test timeout. The whole suite runs
-   in CI shards; never two heavy runs at once.
-7a. **Release proof** (owner, 2026-12-03): the CI shards (whole suite, SQLite and Postgres) green on the exact
-   release commit, plus locally on that commit: `tests/confidentiality` on both databases, the speed budget and
-   the module demos. The full local suite runs in idle time and does not block a release. Builders run named test
-   files only; runs over about 10 minutes go to CI or the orchestrator. Hand-back = a pushed report file plus five
-   lines naming its commit.
-8. **Less ceremony.** Unit report at most 15 lines (what, demo output, deviations). A commit check
-   (`dev/commit-check.sh`, also run by the gate) refuses model names outside trailers; reviewers do not flag
-   formatting of commit subjects. The orchestrator makes fixes of at most 30 lines itself (rulings, renumbering,
-   report fixes) and says so in the commit; never in confidentiality, access, routes or schema files, and the
-   unit's reviewer (or the next unit's) reads each such diff. One board in `docs/tickets/P2-FORMS/STATE.md`, at most 60 lines.
-9. **One integration branch.** Unit branches merge into `p2/v3-forms` (cut from `p2/ip-int`); it goes to trunk
-   at DONE together with IP. No intermediate branches.
-10. Kept unchanged: APPROVALS lines for schema and core-interface changes, hidden looks exactly like missing,
-    additive events only, no paid model calls, trailers, DEFERRED rows, TL92 between agents, at most 3 heavy
-    agents and 2 heavy test runs.
+1. **Demo first.** A module's first unit is a thin vertical slice on the full demo project (generator section, one write, one
+   list, one record screen, the module's demo script with timings). The demo script is the acceptance test of every later unit.
+2. **Units and one-page specs.** A unit is what one builder finishes in one sitting (5 to 8 per module); spec at most one page:
+   goal, demo clauses it makes green, allowed area, tests it adds. Cheapest-tier tickets only for mechanical work that passes the
+   `01-tiers.md` section 6 checklist. Size by coherence and by the reference lines the ticket cites, not by a flat line cap.
+3. **No supervisor round that only merges or fixes a gate path.** The orchestrator writes specs and tickets from the template;
+   a planner-tier pass only for plans over 10 items; STATE.md is capped in bytes (6 KB), decisions older than a round are archived to the report.
+4. **One review per unit, by risk.** Full for access, SQL, confidentiality, routes, walk files, conftest; middle tier for test-only
+   and CI units; lite for docs, fixtures, demos, dev tooling; the orchestrator's diff read for a test-only fix of at most 30
+   lines. Security review once per wave at DONE for the plan's `Sec` rows.
+5. **Speed budget at release** (`tests/perf/test_budget.py`, each list read under 1 s on the full demo ledger), not per unit.
+6. **Every module ships `tl report <module>`.** Hidden records are left out exactly like missing ones.
+7. **Less ceremony.** Unit report at most 15 lines; `dev/commit-check.sh` refuses model names outside trailers; the orchestrator
+   fixes at most 30 lines itself (never in access, routes, schema, confidentiality); one board; one integration branch per increment.
+8. **Restart rules.** Push after every green step; reviewers write the verdict file incrementally; a restarted agent reads its
+   report, `git log <base>..<branch>` and STATE.md first.
+9. **Kept unchanged:** hidden looks exactly like missing, additive events only, owner gates for schema, access words and core
+   interfaces, no paid model calls, trailers, DEFERRED rows, Code 92 between agents, 3 heavy agents and 2 heavy test runs.
 
-## 3. Pilot units
+## 3. New in v3 (from the RT-1 retro)
 
-Platform units first (they serve every module), then forms. Base `p2/v3-forms` (cut from `p2/ip-int`, with
-PERF1 merged; the IP release goes to trunk from this branch). Demo clauses keep the forms README numbering: 1 publish a template,
-2 fill and submit from the CLI, 3 fill through the runner model, 4 draft resume, 5 a controller accepts and the
-submitter is refused, 6 an inspection filled through its form binding, 7 hidden looks missing on every forms read,
-8 a draft is invisible; added here: 9 web fill, 10 intake (signed-in), 11 the TUI log and runner screen.
+**3a. Approval matrix, stack do not wait.** `docs/build-spec/approval-matrix.md` defines AUTO and OWNER, and
+`dev/approval-class.sh <integration-branch> <branch> [<logged-sha>]` decides (the base is always the integration branch, the
+merge is of the logged sha). Product code of tl-core, tl-api and tl-mcp is OWNER unless a glob names it. OWNER items go in one batched owner question per checkpoint. While a question is
+open the orchestrator dispatches dependents onto the unmerged branch (`dev/merge-train.sh` exists), at most two deep, and rebases
+on approval. A refusal discards the stack above the refused item; 0 of 6 RT-1 asks were refused. Each AUTO line in
+`docs/reports/APPROVALS.md` names its class and the script's verdict; at 8 first-parent commits (every merge is `--no-ff`) or 7 days since the last
+`owner-review` sha (`dev/approval-class.sh --tripwire`, exit 1) the orchestrator stops merging AUTO items and sends the owner a digest.
 
-| Wave | Unit | What | Tier | Review | Sec rows |
-|---|---|---|---|---|---|
-| 1 | P1 speed | Per-row hidden-record check made index-friendly, building on PERF1 (same rows for every viewer: differential test); `tests/perf/test_budget.py` on a cached full demo ledger | builder | full + security | hidden == missing; author exemption; two-hop chain |
-| 1 | P0 report | `tl report <module>` + `reports` module hook (core interface: APPROVALS); forms, RFIs, correspondence, documents, and the existing awp/materials/scaffold exports wrapped | builder | full + security | export carries record text: hidden records absent, low-viewer output identical to a ledger without them |
-| 1 | P2 tools | `just gate-changed` (with a lock for its heavy parts) and `dev/commit-check.sh` | cheapest | full (it chooses which tests run) | — |
-| 2 | F1a slice | Forms generator section (T09), read routes (T04), `tl form` CLI (T05), forms report registration, every forms/intake client method and hook row (owns `tl_tui/client.py`, `embedded.py`, forms hooks, `MCP_ACTIONS` for the pilot), five-reader walk for its routes; demo clauses 1–3, 5, 7, 8 | builder | full | walk proves 7 and 8 |
-| 2 | P0b reports | `tl report` registrations for the remaining modules (tags, IWPs, CWPs, constraints, activities, requisitions, work orders, punch, inspections, permits, isolations, QR codes) | cheapest | lite | same test pattern as P0 |
-| 3 | F1b TUI | Forms log and runner screen (T07) with its walk; demo clause 11 | builder | full | walk |
-| 3 | F1s sources | Form sources for quality and permits (S3s): an inspection or a permit check filled through a form binding; demo clause 6 | builder | full + security | two modules; access words |
-| 4 | F2 agents | MCP tools (T06), draft resume (T08), walks for both (T10); demo clause 4 and the MCP leg of 7 | builder | full | walk |
-| 4 | F3 web | Web fill page (W2) and cards (B2–B4), walk for `/web/forms`; demo clause 9 | builder | full | walk |
-| 4 | F4 intake | `tl intake` code issue/revoke, signed-in routes, ls/show/accept/reject/purge, TUI log (I01, I03r, I04, I05); demo clause 10, signed-in only | builder | full + security | no code hash, body or salt in any read |
-| 5 | F5 done | Docs, runbook, tour shots, highlights page | cheapest | lite | — |
+**3b. `just pins`.** Runs only the tests that enumerate registries: a list file `tests/pins/pins.txt` (one test path per line;
+seeded from the test files RT-1 S8 and S9 changed and the MOD2 and MOD3 pin-fix commits). The piece gate calls it when the diff
+adds or changes a module, a command, an event, a settings key, a role or a `SUBJECT_LINKS` row (path triggers in `dev/gate-changed.sh`).
+A failure prints which row to add. A whole-suite red outside the list prints "add to pins.txt: <test>". Runtime is printed
+and must stay under 15 minutes. It is not `dev/check-pins.sh` (the `just check` guard that refuses hand-written count pins).
+**Headroom rule:** `just pins` also prints each size-capped statement against its cap (today the hidden-record statement,
+`test_hidden_sql_size.py`: 20,000 bytes, 347 spare) and warns when headroom is under 2,500 bytes, so the next
+`SUBJECT_LINKS` row is planned as a piece, not discovered by a red gate (a row costs about 1,000 bytes by an unverified measurement and rising; 2,500 is about two rows). Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
 
-F2, F3 and F4 merge one after another (never in one round), because F1a owns the shared files they touch.
-The owner-gated public route (S6), its anonymous walk (I06), the no-login demo (I07) and the poster label (I08)
-stay out of the pilot (DEFERRED row). Wave review at DONE over `316c5a02..<p2/v3-forms head>` with the Sec rows
-above. At most 3 heavy agents and 2 heavy test runs at once, as before.
+**3c. Detached gate.** `just gate-bg [PATHS]` starts `dev/gate.sh` detached, writes `.gate/status.json`
+(`id, mode, state=running|pass|fail|env, part, done, total, red[], updated`) and returns in under 2 s; `just gate-wait` prints the
+file; the orchestrator watches with a monitor, never a sleep loop. Parts run likely-red first: pins, `dev/tests`, contract,
+parity, TUI snapshots, confidentiality, then the rest by baseline seconds, descending. `--fail-fast` stops after the first red
+part. Per-part timeout = the larger of 600 s and 4 times the part's seconds in `docs/reports/P2-TOOLS/durations-baseline.txt`,
+at most the existing 3,600 s cap. The workflow ends after implement; the orchestrator starts the gate; a second workflow runs the
+reviews. `gate-changed` is the piece gate: `just check`, `just gate-changed`, `just pins` when triggered (one heavy slot, lock as built).
+Precondition before it is wired into dispatch: one clean `gate-changed` run on the base (the pilot's red items ruled or fixed).
 
-Old forms tickets T04–T12, I01, I03r, I04, I05, W2, B2–B4, S3s are folded into these units; their files stay as
-reference for the builders (excerpts, not context packs).
+**3d. Decision envelopes and pre-flight.** A ticket lists non-gate questions as `D? question, default X, options A|B`; the
+implementer takes the default, records `D<n>` in the report, the reviewer checks it (extends skill rule 12 beyond pins). Stop and
+ask stays exactly for schema semantics, permissions, numbering, merge policy and confidentiality (AGENTS.md rule 8). Before
+dispatch the orchestrator runs `dev/ticket-lint.sh <ticket>` (every cited path, symbol, test name and command exists on the base;
+reference lines counted for a size estimate; the `01-tiers.md` section 6 checklist applied mechanically; at most 30 output lines)
+and the ticket carries a **fact block**: ids, columns, classes, existing seeds, command words, redirects, page source, expected size.
 
-## 4. What we measure (pilot report, `docs/reports/P2-FORMS/V3-PILOT.md`)
+**3e. Demo-first driver stub.** At the first checkpoint (C1, schema and spec merged) the demo script and its driver stub exist with
+every expected clause written and run red; `tl new module` emits them. Each unit turns clauses green. Run clauses in process where
+possible (a `tl` call costs about 6 s of start-up).
 
-Wall-clock from first dispatch to demo green; handoffs (dispatches + re-dispatches + rulings); tokens from the
-workflow usage lines; late surprises (a defect found after its unit merged); lines of spec and report per line
-of code. Compared with P2-PTW (24 tickets, 4 demo dispatches).
+**3f. Whole-suite gate at the second checkpoint.** When commands and registrations merge (C2) the orchestrator starts the whole
+suite on the integration branch in one heavy slot (local `gate-bg`, or CI shards when section 6 holds), while surface tickets use
+the other slot; pin failures are fixed in parallel. DONE then needs: C2 head green, `just check`, `gate-changed` and `just pins`
+over everything after C2, and the release proof of section 4. A diff after C2 that touches a conftest, `pyproject.toml`
+or `uv.lock` re-runs the whole suite (the gate's ok-keys already do this).
 
-## 5. Restart rules (P2-TOOLS-T7)
+## 4. Release and gate summary
 
-A box or session restart loses at most one green step.
+| Step | Command | When |
+|---|---|---|
+| Piece gate | `just check`, `just gate-changed`, `just pins` (triggered) | every unit, before review |
+| Parity | `just gate-pg tests/confidentiality` | diff touches adapters, `confidentiality.py` or a projection |
+| Whole suite | `just gate-bg` or CI shards | C2, and again after a conftest or lock change |
+| Release proof | CI shards green on the exact commit, plus locally `tests/confidentiality` on both databases, the speed budget, the module demos | before trunk; the full local run is idle-time work and does not block (rule 7a of the pilot, owner 2026-12-03) |
 
-1. **Push after every green step.** A builder pushes its `p2/*` branch after each green step: `git push origin <branch>`.
-   The orchestrator pushes to trunk and to the integration branch; a builder never does.
-2. **The verdict file grows.** A reviewer writes `docs/reports/<INC>/<unit>-review.md` incrementally: the header first,
-   one finding per append, the `verdict:` line last. A restart resumes from the file.
-3. **Read before acting.** A restarted agent reads its report, its branch log (`git log <base>..<branch>`) and
-   `STATE.md` before it acts on anything else.
+## 5. What we measure next
 
-## Plan check
+Wall clock to demo green; owner-wait hours (target under 4 per wait); AUTO and OWNER counts and tripwire resets; blocks per
+workflow run (RT-1: 7 of 17; target 10%); gate attempts to green per unit; pins found at the piece gate versus the whole suite;
+hidden-SQL headroom per module. Record them in each increment's STATE.md `METRICS` line (the pilot could not compare for lack of it).
 
-Planner-tier pass 2026-11-17, 12 findings; answers:
-- F1 HI S3s needs a builder and security review -> accepted: unit F1s, wave 3, before F2/F3.
-- F2 HI clauses 7 and 8 dropped -> accepted: kept in F1a; web = 9, intake = 10.
-- F3 HI record text with only a full review -> accepted in part: a five-reader walk in the same unit as each
-  surface (F1a, F1b, F2, F3, F4); security review added for P0 and kept for P1, F1s, F4; F1a–F3 rely on their
-  walks, the full review and the wave review.
-- F4 HI gate-changed drops gate-pg -> accepted: rule 7 runs gate-pg on confidentiality/adapter/projection diffs
-  with a per-test timeout; walk files listed; P2 gets a full review.
-- F5 HI P1 approval and PERF1 -> accepted: PERF1 is merged into `p2/v3-forms` with an APPROVALS line; P1 builds
-  on it; the IP release goes to trunk from `p2/v3-forms`, so no separate landing on `p2/ip-int`; P1 adds its
-  own APPROVALS line (owner asked for the pilot 2026-11-17) after its security review.
-- F6 MD flaky budget and cache race -> accepted (rule 5).
-- F7 MD shared files -> accepted: F1a owns them; F2/F3/F4 merge one after another.
-- F8 MD waves and slots -> accepted: waves 1–5 in the table.
-- F9 MD rule 6 has no owner citation; P0 too big -> accepted: owner quote in rule 6; P0 split into P0 and P0b.
-- F10 MD orchestrator fixes unreviewed -> accepted (rule 8).
-- F11 MD S6 blocks I06–I08; Q7; wave range -> accepted: out of the pilot, DEFERRED row; wave range set. Q7
-  (clearance class for forms) goes to the owner; until answered the pilot keeps CR1's current rule.
-- F12 LO cost; F1 too big -> accepted: F1 split into F1a and F1b; the full ledger is built once per generator
-  hash, not per unit.
+## 6. Can CI shards replace the local whole-suite gate?
+
+**Answer: yes in principle, not yet in fact.** The owner said yes on 2026-12-19; the conditions below are what makes it safe.
+The workflow and the shard script are `gates-and-rules` files: changing them is the owner's.
+
+What the files show (read, not run):
+- `dev/ci-shards.sh` builds the matrix from `dev/gate.sh --list-parts` with no second list. Today it prints **41 shards** (40 in the 2026-12-09 run below; the extra shard is a part added since, unchecked; parts
+  grouped first-fit within a 25-minute estimate; hosted-runner estimate = 3.4 x baseline seconds + 60 s per part). The plan's own
+  estimates are 69,626 s in total and 5,160 s for the longest shard (`tests-confidentiality-twin`, job timeout 100 min).
+- `docs/reports/P2-TOOLS/durations-baseline.txt`: 63 part rows, 19,136 s (5.3 h) summed, local, sqlite, contended, with
+  `tl-schema` an estimate. That is the order of the 4.8 h local figure; it is a sum of sequential parts.
+- `.github/workflows/ci.yml`: the `suite` job runs `dev/gate.sh --postgres --part NAME` per part with a `postgres:16` service and
+  `TL_REQUIRE_POSTGRES=1`, so **Postgres parity is in CI on every part**, wider than the local `gate-pg` on touched
+  directories. Matrix `max-parallel` 16. Python is pinned to 3.12.13 (SQLite 3.53.1) because 3.54 refuses the confidential list queries.
+  Push runs only on `main, p2/v3-forms, p2/tools, p2/ux1, p2/ux2` (and pull requests, nightly, dispatch).
+- `dev/tests/test_ci_shards.py` checks structure only (every part in exactly one shard, estimates within budget, ids unique).
+- `docs/reports/P2-TOOLS/T2b.md` says "NOT RUN ON GITHUB" for the box; it cites run 46363967792 as the evidence.
+
+What I could verify from this sandbox, by reading the GitHub API with `gh api` (read only, nothing pushed): CI has run. Of the 100
+latest runs, 22 push runs succeeded, 33 failed, 27 were cancelled; all 18 scheduled (nightly) runs failed (cause not examined; the
+repository's default branch is not `main`, so the schedule may be running a stale workflow). Run 48298690606 (`main` at
+3ea8c31e, 2026-12-09) had **40 suite shard jobs, all green**, longest 2,171 s (36 min), 28,774 s of job time in total, **47 min
+wall**, against 4.8 h local. Runs 47225193660 (`p2/ux2`) and 46716487054 (`p2/tools`) also show 40 green suite shards. The newest
+`main` run (570ad3aa, 2026-12-09) failed on one shard, `tl-tui-2`; I did not read its log. **Unverified:** that CI ran on any RT-1
+code (`p2/rt1` is not in the push list and has no runs); that a green shard set equals the local suite's test count; CI behaviour
+for the RT-1 additions (the larger confidentiality twin, the new walks); and I cannot run Actions or push from here.
+
+Before the local whole-suite gate can be dropped (all must hold; each is checkable):
+1. The integration branch is in `on.push.branches` (or has a pull request) and a run on its exact head is green in every shard
+   (`gh api repos/<o>/<r>/commits/<sha>/check-runs`), counted against `dev/gate.sh --list-parts`. Owner: workflow edit.
+2. `main` is green again, or the `tl-tui-2` failure is explained as base-red, and the nightly failure is explained or retired.
+3. One RT-1 run is compared with the local result on the same commit, shard for shard (counts and failures equal).
+4. The release proof still runs locally for what CI does not run: `tests/perf` budget, module demos, `tests/confidentiality` on
+   both databases (CI has the last; keep it local until step 3 passes).
+5. Shard time stays inside the 100-minute timeout with the RT-1 parts; if not, re-chunk (a `dev/gate.sh` change).
+Until then: keep the local whole-suite run at C2 (rule 3f) and treat CI as a second witness.
+
+## 7. Plan check
+
+Pilot plan check, 2026-11-17: 12 findings, all answered (see the file's history). Adoption plan check, 2026-12-19: verdict go after
+fixes; findings F1 to F12 are in `docs/tickets/P2-PROCESS-V3/README.md` and answered in `docs/reports/P2-PROCESS-V3/S2.md`.
+
+## 8. Edits other files need (nothing outside `docs/` is edited by the author of this file)
+
+| File | Section | Edit |
+|---|---|---|
+| `.claude/skills/subagent-throughput-process/SKILL.md` | rule 3 | Piece gate is `just check`, `just gate-changed`, `just pins` (triggered); whole suite moves from DONE to C2 and runs through `gate-bg`; the gate-runner starts it and returns the status path |
+| same | rule 7 | Orchestrator merges only AUTO items per `approval-matrix.md`; stack do not wait; tripwire at 8 |
+| same | rules 5, 10, 12 | Lite review for dev tooling and demos; STATE.md at most 6 KB; decision envelopes; size by estimate |
+| same | rule 9 and Appendix | Add `pins`, `gate-bg`, `gate-wait`, `gate-changed`, `merge-train`, `ticket-lint`, `approval-class`; mark A1 to A3 present |
+| same | STATE format | Add `METRICS` line; checkpoints note C1 stub and C2 whole suite |
+| `AGENTS.md` | Commands | Add `just gate-changed`, `just pins`, `just gate-bg`, `just gate-wait`; ground rule 8: envelope exception; Never: no merge outside the matrix |
+| `.claude/agents/gate-runner.md` | body | Run `just check` and `just gate-changed`; start long gates with `just gate-bg`, return the status path, never wait past 8 minutes |
+| `.claude/agents/orchestrator.md` | body | Matrix, batched owner question template, stacking rule, tripwire, ticket lint before dispatch |
+| `.claude/agents/builder.md`, `implementer.md` | body | Envelope defaults; run `just pins` when the diff adds a registry row; fact block is read, not searched |
+| `.claude/workflows/ticket-batch-v2.js` | gate step | End the workflow after implement; lint step first; no in-workflow gate over 8 minutes |
+| `docs/build-spec/04-gates.md` | section 1 and 2 | Whole-suite row moves to C2; human gates table points to the matrix |
+| `docs/build-spec/KICKOFF.md` | delegated approvals | Replace the open delegation with the matrix; schema merges are OWNER |
+| ticket template in `docs/templates/`, `docs/runbooks/new-module.md` | template | Fact block, envelope section, demo stub, `just pins` |
+| `.github/workflows/ci.yml` | `on.push.branches` | Add the integration branch (owner; section 6 step 1) |
