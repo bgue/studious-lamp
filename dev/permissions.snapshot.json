@@ -1,0 +1,1655 @@
+{
+ "commands": {
+  "AcceptAssignment": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.accept"
+  },
+  "AcceptEnrichment": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "AcceptFormSubmission": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.review"
+  },
+  "AcceptIntakeItem": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.intake.review"
+  },
+  "AcceptLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "AcceptReceipt": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.receipt.decide"
+  },
+  "AddCodeValue": {
+   "delegation": "excluded:reserved",
+   "module": "engineering",
+   "word": "company"
+  },
+  "AddContact": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "AddIwpScope": {
+   "delegation": "eligible",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "AddLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "AddModelRevision": {
+   "delegation": "excluded:access",
+   "module": "models",
+   "word": "models.register"
+  },
+  "AddScope": {
+   "delegation": "excluded:access",
+   "module": "models",
+   "word": "models.register"
+  },
+  "AdjustStock": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.adjust"
+  },
+  "AdminFlagLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "AdminRetractLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "AdoptItem": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.item.adopt"
+  },
+  "AdoptSchemaPackage": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "AdoptSchemaSet": {
+   "delegation": "excluded:schema",
+   "module": "schemareg",
+   "word": "controller"
+  },
+  "AllocateCwpToWbs": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "AnalyseSchemaPackage": {
+   "delegation": "excluded:schema",
+   "module": "schemareg",
+   "word": "user"
+  },
+  "AnswerTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ApplyIsolation": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.isolation.apply"
+  },
+  "ApprovePermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.approve"
+  },
+  "ApproveRequisition": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.approve"
+  },
+  "ApproveSchemaPackage": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "ApproveWaiver": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "AssessCommercial": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "AssignConstraint": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "core.constraint.edit"
+  },
+  "AssignMtoLines": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.mto.assign"
+  },
+  "AssignThread": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "AssignWorkOrder": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.assign"
+  },
+  "AttachRendition": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "AttachView": {
+   "delegation": "excluded:access",
+   "module": "models",
+   "word": "models.annotate"
+  },
+  "CancelAssignment": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.offer"
+  },
+  "CancelClock": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "CancelInspection": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.inspection.cancel"
+  },
+  "CancelIwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.void"
+  },
+  "CancelJob": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "CancelPermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.close"
+  },
+  "CancelRequisition": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.cancel"
+  },
+  "CertifyScheduleSnapshot": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "schedule.certify"
+  },
+  "ChangeSetting": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "ClearConstraint": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "core.constraint.edit"
+  },
+  "ClearPunchItem": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.punch.clear"
+  },
+  "CloseCodeValue": {
+   "delegation": "excluded:reserved",
+   "module": "engineering",
+   "word": "company"
+  },
+  "CloseCommercial": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "CloseCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "CloseCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.close"
+  },
+  "ClosePermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.close"
+  },
+  "CloseReviewCycle": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "CloseStandard": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "CloseTagClass": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "CloseTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "CloseTransmittal": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "CloseWeek": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.week.close"
+  },
+  "CloseWorkOrder": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.close"
+  },
+  "CommitIwpToWeek": {
+   "delegation": "eligible",
+   "module": "awp",
+   "word": "awp.week.commit"
+  },
+  "CompensatePublication": {
+   "delegation": "excluded:admin",
+   "module": "documents",
+   "word": "admin"
+  },
+  "CompleteCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "CompleteIwpField": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "CompleteWorkOrder": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.complete"
+  },
+  "ConfirmAssignment": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.confirm"
+  },
+  "ConfirmStep": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.confirm"
+  },
+  "ConfirmTriage": {
+   "delegation": "eligible",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "CreateChecklist": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.checklist.edit"
+  },
+  "CreateCwp": {
+   "delegation": "eligible",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "CreateFromFragment": {
+   "delegation": "excluded:access",
+   "module": "models",
+   "word": "models.annotate"
+  },
+  "CreateIwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "CreateReceipt": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.receive"
+  },
+  "CreateRecord": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "CreateRevision": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "CreateRule": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "CreateScopeItem": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "CreateTag": {
+   "delegation": "excluded:reserved",
+   "module": "engineering",
+   "word": "user"
+  },
+  "CreateTransmittal": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "CreateTraveler": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.traveler.create"
+  },
+  "DeclineLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "DefineClause": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "DefineCwa": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwa.edit"
+  },
+  "DefineItem": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.library.edit"
+  },
+  "DefineLocation": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.location.configure"
+  },
+  "DefinePathOfConstruction": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.path.configure"
+  },
+  "DefineSchedule": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "controller"
+  },
+  "DefineTagClass": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "DefineWbsNode": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.wbs.configure"
+  },
+  "DeprecateSchemaPackage": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "DesignScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.design"
+  },
+  "DisableRule": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "DiscardFormDraft": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.submit"
+  },
+  "DismantleScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.dismantle"
+  },
+  "DraftCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "DraftFormTemplate": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.template.edit"
+  },
+  "DraftSchemaPackage": {
+   "delegation": "excluded:schema",
+   "module": "schemareg",
+   "word": "user"
+  },
+  "EditChecklist": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.checklist.edit"
+  },
+  "EditFormTemplate": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.template.edit"
+  },
+  "EditPost": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "EditPunchItem": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.punch.edit"
+  },
+  "EditRecord": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "EditRequisition": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.edit"
+  },
+  "EditThreadMessage": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "EnableRule": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "EndContact": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "ErectScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.erect"
+  },
+  "EscalateTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "FlagLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "GrantClearance": {
+   "delegation": "excluded:access",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "HandBackPermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.handback"
+  },
+  "HoldIwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.hold"
+  },
+  "HoldStep": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.hold"
+  },
+  "ImportCostSnapshot": {
+   "delegation": "excluded:money",
+   "module": "cost",
+   "word": "admin"
+  },
+  "InspectReceipt": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.receive"
+  },
+  "InspectScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.inspect"
+  },
+  "InstallScopeItem": {
+   "delegation": "eligible",
+   "module": "awp",
+   "word": "awp.progress.record"
+  },
+  "InvokeAction": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "IssueCommercial": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "IssueCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "IssueIntakeCode": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.intake.issue"
+  },
+  "IssueIwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.issue"
+  },
+  "IssuePermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.issue"
+  },
+  "IssueRevision": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "IssueScanCode": {
+   "delegation": "excluded:access",
+   "module": "qr",
+   "word": "qr.issue"
+  },
+  "IssueStock": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.move"
+  },
+  "IssueTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "IssueTransmittal": {
+   "delegation": "excluded:external",
+   "module": "documents",
+   "word": "controller"
+  },
+  "LiftHold": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.confirm"
+  },
+  "LinkActivity": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "user"
+  },
+  "LinkIsolation": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.isolation.apply"
+  },
+  "LinkToDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "MapWbsToCostCodes": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.wbs.configure"
+  },
+  "MarkAssignmentDone": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.accept"
+  },
+  "MeetClock": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "MergeTags": {
+   "delegation": "excluded:reserved",
+   "module": "engineering",
+   "word": "user"
+  },
+  "ModifyScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.modify"
+  },
+  "MoveCwaInPath": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.path.configure"
+  },
+  "OfferAssignment": {
+   "delegation": "excluded:reserved",
+   "module": "assign",
+   "word": "assign.offer"
+  },
+  "OpenDerivedDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "OpenReviewCycle": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "OpenScheduleSnapshot": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "user"
+  },
+  "OpenWeeklyPlan": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.week.plan"
+  },
+  "OverrideReviewOutcome": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "PauseClock": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "PinIwpDocument": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "PlanInspection": {
+   "delegation": "eligible",
+   "module": "quality",
+   "word": "quality.inspection.plan"
+  },
+  "PostThreadMessage": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "PostToFeed": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "PublishChecklist": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.checklist.publish"
+  },
+  "PublishDerivedDocuments": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "PublishDerivedMto": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.mto.publish"
+  },
+  "PublishDerivedTags": {
+   "delegation": "excluded:admin",
+   "module": "documents",
+   "word": "admin"
+  },
+  "PublishFormTemplate": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.template.publish"
+  },
+  "PublishScheduleSnapshot": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "controller"
+  },
+  "PublishSchemaPackage": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "RaiseCommercial": {
+   "delegation": "excluded:money",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "RaiseConstraint": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "core.constraint.edit"
+  },
+  "RaisePunchItem": {
+   "delegation": "eligible",
+   "module": "quality",
+   "word": "quality.punch.raise"
+  },
+  "RaiseRequisition": {
+   "delegation": "eligible",
+   "module": "requisitions",
+   "word": "requisitions.raise"
+  },
+  "RaiseTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ReactToPost": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "ReceiveCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ReclassifyCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ReclassifyTag": {
+   "delegation": "excluded:reserved",
+   "module": "engineering",
+   "word": "user"
+  },
+  "RecordExternalPackage": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.package.edit"
+  },
+  "RecordGasTest": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.gastest.record"
+  },
+  "RecordInspectionResult": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.inspection.record"
+  },
+  "RecordManualProgress": {
+   "delegation": "eligible",
+   "module": "awp",
+   "word": "awp.progress.record"
+  },
+  "RecordPoLine": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.po.edit"
+  },
+  "RecordResponse": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "RecordReviewOutcome": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "RecordReviewOutcomeOnBehalf": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "RecordStep": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.record"
+  },
+  "RecordTag": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "RecordTransmittalResponse": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "RecordWeekOutcome": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.week.commit"
+  },
+  "ReferCommercialToLegal": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "RefuseStep": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.confirm"
+  },
+  "RegisterCodeList": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "RegisterDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "RegisterDocumentSchema": {
+   "delegation": "excluded:admin",
+   "module": "documents",
+   "word": "admin"
+  },
+  "RegisterEnricher": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "RegisterIntegrationApp": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "RegisterMnemonic": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "RegisterModel": {
+   "delegation": "excluded:access",
+   "module": "models",
+   "word": "models.register"
+  },
+  "RegisterNumberingPattern": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "RegisterParty": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "RegisterScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.register"
+  },
+  "RegisterSignedRendition": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "ReinspectInspection": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.inspection.plan"
+  },
+  "ReinstateWbsNode": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.wbs.configure"
+  },
+  "ReissueTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "RejectEnrichment": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "RejectIntakeItem": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.intake.review"
+  },
+  "RejectPermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.approve"
+  },
+  "RejectReceipt": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.receipt.decide"
+  },
+  "RejectRequisition": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.reject"
+  },
+  "ReleaseCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.release"
+  },
+  "ReleaseHold": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.hold"
+  },
+  "ReleaseScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.release"
+  },
+  "RemoveIsolation": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.isolation.apply"
+  },
+  "RemoveIwpScope": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "RemoveScaffold": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.remove"
+  },
+  "RenameTag": {
+   "delegation": "excluded:reserved",
+   "module": "engineering",
+   "word": "user"
+  },
+  "ReopenCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.close"
+  },
+  "ReopenPunchItem": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.punch.reopen"
+  },
+  "RepinDocumentLink": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "RepinLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "ReplaceSignedRendition": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "RequestPermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.request"
+  },
+  "RequestRollup": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "RequestSchemaChanges": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "RequestWaiver": {
+   "delegation": "excluded:schema",
+   "module": "schemareg",
+   "word": "user"
+  },
+  "ReserveStock": {
+   "delegation": "eligible",
+   "module": "materials",
+   "word": "materials.reserve"
+  },
+  "RestartClock": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ResumeAgent": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ResumeClock": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ResumePermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.resume"
+  },
+  "RetireAction": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "RetireChecklist": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.checklist.publish"
+  },
+  "RetireClause": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "RetireCwa": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.wbs.configure"
+  },
+  "RetireDocumentSchema": {
+   "delegation": "excluded:admin",
+   "module": "documents",
+   "word": "admin"
+  },
+  "RetireFormTemplate": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.template.publish"
+  },
+  "RetireItem": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.library.edit"
+  },
+  "RetireLocation": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.location.configure"
+  },
+  "RetireModel": {
+   "delegation": "excluded:reserved",
+   "module": "models",
+   "word": "models.retire"
+  },
+  "RetireParty": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "RetireSchemaPackage": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "RetireScope": {
+   "delegation": "excluded:reserved",
+   "module": "models",
+   "word": "models.retire"
+  },
+  "RetireWbsNode": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.wbs.configure"
+  },
+  "RetractLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "RetractPost": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "RetractThreadMessage": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "RetryInboundDelivery": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ReturnCommercial": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "ReturnCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.release"
+  },
+  "ReturnFormSubmission": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.review"
+  },
+  "ReturnIwpToDevelopment": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "ReturnScopeItem": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.progress.record"
+  },
+  "ReturnStock": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.move"
+  },
+  "ReturnTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "RevalidatePermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.revalidate"
+  },
+  "ReviewCommercial": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "ReviewTechnicalAnswer": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ReviseAction": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ReviseChecklist": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.checklist.publish"
+  },
+  "ReviseCwa": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwa.edit"
+  },
+  "ReviseCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "ReviseEnricher": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ReviseFormTemplate": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.template.edit"
+  },
+  "ReviseInboundEndpoint": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ReviseIntegrationApp": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ReviseItem": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.library.edit"
+  },
+  "ReviseLocation": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.location.configure"
+  },
+  "ReviseReceipt": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.receive"
+  },
+  "ReviseRule": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "ReviseSchemaPackage": {
+   "delegation": "excluded:schema",
+   "module": "schemareg",
+   "word": "user"
+  },
+  "ReviseTagClass": {
+   "delegation": "excluded:admin",
+   "module": "engineering",
+   "word": "admin"
+  },
+  "ReviseWbsNode": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.wbs.configure"
+  },
+  "RevokeIntakeCode": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.intake.issue"
+  },
+  "RevokeScanCode": {
+   "delegation": "excluded:reserved",
+   "module": "qr",
+   "word": "qr.revoke"
+  },
+  "RevokeWaiver": {
+   "delegation": "excluded:admin",
+   "module": "schemareg",
+   "word": "admin"
+  },
+  "RotateScanCode": {
+   "delegation": "excluded:access",
+   "module": "qr",
+   "word": "qr.issue"
+  },
+  "RunEnricher": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "SaveFormDraft": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.submit"
+  },
+  "ScheduleInspection": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.inspection.plan"
+  },
+  "ScheduleWorkOrder": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.schedule"
+  },
+  "ScrapStock": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.adjust"
+  },
+  "SendIwpToConstraintCheck": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "SetCorrespondenceConfidentiality": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "SetDocumentConfidentiality": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "SetEnricherEnabled": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "SetInboundEndpointEnabled": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "SetIntegrationAppEnabled": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "SetPsetValues": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "SignOffIwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.signoff"
+  },
+  "SplitIwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "StartClock": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "StartCwpDevelopment": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "StartCwpExecution": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.cwp.edit"
+  },
+  "StartExtraction": {
+   "delegation": "eligible",
+   "module": "documents",
+   "word": "user"
+  },
+  "StartIwpDevelopment": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "StartIwpWork": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.iwp.edit"
+  },
+  "StartScheduleSnapshot": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "user"
+  },
+  "StartWorkOrder": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.start"
+  },
+  "StopAgent": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "admin"
+  },
+  "SubmitCommercial": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "SubmitForm": {
+   "delegation": "eligible",
+   "module": "forms",
+   "word": "forms.submit"
+  },
+  "SubmitSchemaPackage": {
+   "delegation": "excluded:schema",
+   "module": "schemareg",
+   "word": "user"
+  },
+  "SubmitTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "SuggestLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "SupersedeCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "SupersedeDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "SupersedeRevision": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "SuspendPermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.suspend"
+  },
+  "SweepClocks": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "TagScaffoldGreen": {
+   "delegation": "excluded:reserved",
+   "module": "scaffold",
+   "word": "scaffold.tag.green"
+  },
+  "TransferStock": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.move"
+  },
+  "TransitionWorkflow": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "UnlinkIsolation": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.isolation.apply"
+  },
+  "UnreserveStock": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.reserve"
+  },
+  "UpdateCommercial": {
+   "delegation": "excluded:money",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "UpdateCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "UpdateDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "UpdateExternalPackage": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.package.edit"
+  },
+  "UpdatePoLine": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.po.edit"
+  },
+  "UpdateRecord": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "UpdateTechnical": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "ValidateDerived": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "VerifyInspection": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.inspection.verify"
+  },
+  "VerifyIsolation": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.isolation.verify"
+  },
+  "VerifyLink": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "user"
+  },
+  "VerifyPunchItem": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.punch.verify"
+  },
+  "VerifyScopeItem": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.progress.record"
+  },
+  "VoidCorrespondence": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "VoidCwp": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.void"
+  },
+  "VoidDerivedDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "VoidDocument": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "controller"
+  },
+  "VoidDraft": {
+   "delegation": "excluded:reserved",
+   "module": "correspondence",
+   "word": "user"
+  },
+  "VoidExternalPackage": {
+   "delegation": "excluded:reserved",
+   "module": "awp",
+   "word": "awp.void"
+  },
+  "VoidFormSubmission": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.void"
+  },
+  "VoidPunchItem": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.punch.void"
+  },
+  "VoidReceipt": {
+   "delegation": "excluded:reserved",
+   "module": "materials",
+   "word": "materials.void"
+  },
+  "VoidRevision": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "VoidScheduleSnapshot": {
+   "delegation": "excluded:reserved",
+   "module": "schedule",
+   "word": "controller"
+  },
+  "VoidTransmittal": {
+   "delegation": "excluded:reserved",
+   "module": "documents",
+   "word": "user"
+  },
+  "WithdrawClearance": {
+   "delegation": "excluded:access",
+   "module": "correspondence",
+   "word": "controller"
+  },
+  "WithdrawConstraint": {
+   "delegation": "unmarked (closed to agents)",
+   "module": null,
+   "word": "core.constraint.edit"
+  }
+ },
+ "proposable": {
+  "AddIwpScope": "user",
+  "CommitIwpToWeek": "user",
+  "ConfirmTriage": "user",
+  "CreateCwp": "user",
+  "CreateFromFragment": "user",
+  "EscalateTechnical": "controller",
+  "InstallScopeItem": "user",
+  "PlanInspection": "user",
+  "PublishDerivedDocuments": "controller",
+  "PublishDerivedTags": "admin",
+  "PublishScheduleSnapshot": "controller",
+  "RaisePunchItem": "user",
+  "RaiseRequisition": "user",
+  "RaiseTechnical": "user",
+  "RecordManualProgress": "user",
+  "RequestPermit": "user",
+  "ReserveStock": "user",
+  "StartExtraction": "user",
+  "SubmitForm": "user"
+ }
+}
