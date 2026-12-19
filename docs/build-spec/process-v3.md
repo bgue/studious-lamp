@@ -48,11 +48,12 @@ already; what is missing is a cap per part from measured time (rule 8).
 ## 3. New in v3 (from the RT-1 retro)
 
 **3a. Approval matrix, stack do not wait.** `docs/build-spec/approval-matrix.md` defines AUTO and OWNER, and
-`dev/approval-class.sh <base> <branch>` decides. OWNER items go in one batched owner question per checkpoint. While a question is
+`dev/approval-class.sh <integration-branch> <branch> [<logged-sha>]` decides (the base is always the integration branch, the
+merge is of the logged sha). Product code of tl-core, tl-api and tl-mcp is OWNER unless a glob names it. OWNER items go in one batched owner question per checkpoint. While a question is
 open the orchestrator dispatches dependents onto the unmerged branch (`dev/merge-train.sh` exists), at most two deep, and rebases
 on approval. A refusal discards the stack above the refused item; 0 of 6 RT-1 asks were refused. Each AUTO line in
-`docs/reports/APPROVALS.md` names its class and the script's verdict; at 8 AUTO merges since the last owner review the orchestrator
-stops merging AUTO items and sends the owner a digest.
+`docs/reports/APPROVALS.md` names its class and the script's verdict; at 8 first-parent merges or 7 days since the last
+`owner-review` sha (`dev/approval-class.sh --tripwire`, exit 1) the orchestrator stops merging AUTO items and sends the owner a digest.
 
 **3b. `just pins`.** Runs only the tests that enumerate registries: a list file `tests/pins/pins.txt` (one test path per line;
 seeded from the test files RT-1 S8 and S9 changed and the MOD2 and MOD3 pin-fix commits). The piece gate calls it when the diff
@@ -60,8 +61,8 @@ adds or changes a module, a command, an event, a settings key, a role or a `SUBJ
 A failure prints which row to add. A whole-suite red outside the list prints "add to pins.txt: <test>". Runtime is printed
 and must stay under 15 minutes. It is not `dev/check-pins.sh` (the `just check` guard that refuses hand-written count pins).
 **Headroom rule:** `just pins` also prints each size-capped statement against its cap (today the hidden-record statement,
-`test_hidden_sql_size.py`: 20,000 bytes, 347 spare) and warns when headroom is under 1,500 bytes, so the next
-`SUBJECT_LINKS` row is planned as a piece, not discovered by a red gate. Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
+`test_hidden_sql_size.py`: 20,000 bytes, 347 spare) and warns when headroom is under 2,500 bytes, so the next
+`SUBJECT_LINKS` row is planned as a piece, not discovered by a red gate (a row costs about 1,072 bytes and rising; 2,500 is two rows). Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
 
 **3c. Detached gate.** `just gate-bg [PATHS]` starts `dev/gate.sh` detached, writes `.gate/status.json`
 (`id, mode, state=running|pass|fail|env, part, done, total, red[], updated`) and returns in under 2 s; `just gate-wait` prints the
@@ -143,8 +144,8 @@ Until then: keep the local whole-suite run at C2 (rule 3f) and treat CI as a sec
 
 ## 7. Plan check
 
-Pilot plan check, 2026-11-17: 12 findings, all answered (see the file's history). Adoption plan check: **pending** (planner-tier
-pass over this file, the matrix, ADR-0041 and `docs/tickets/P2-PROCESS-V3/README.md`; findings go here as `F<n>`).
+Pilot plan check, 2026-11-17: 12 findings, all answered (see the file's history). Adoption plan check, 2026-12-19: verdict go after
+fixes; findings F1 to F12 are in `docs/tickets/P2-PROCESS-V3/README.md` and answered in `docs/reports/P2-PROCESS-V3/S2.md`.
 
 ## 8. Edits other files need (nothing outside `docs/` is edited by the author of this file)
 

@@ -1,0 +1,4 @@
+# Globs (case patterns, `*` crosses `/`) of product code in tl-core, tl-api and tl-mcp that may classify AUTO, read from the
+# BASE branch as committed. Every other path in those three packages is OWNER (class core-product), because a route, a tool,
+# a role or a signing file there can widen who may do what. Each glob must start `packages/tl-`. Edits here are OWNER.
+packages/tl-api/src/tl_api/client/*
