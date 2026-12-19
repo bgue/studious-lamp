@@ -41,6 +41,7 @@ D30 demo drivers run in one process with both fakes, the app on a TestClient and
 D31 owner questions Q1 stand at their defaults ("Use defaults"); written as decided with "owner review pending" where owner-class: D12, D13, D2, D3, D6, D17, D23, D28, D29.
 Waived: event-schema baseline refresh (tranche release); S6a separate 450k review folded into W4; 9 pieces not 7 (S2 split, S7); plan check not repeated: 8 new tickets (T06 T07a T07b T10 T11 T12 T13 T14), not over 10.
 Package lines (r4, supervisor): `tl-mod-channel` added to `packages/tl-web/pyproject.toml` and `uv.lock` (3 lines; `uv lock --check` passes) so T07a imports it declared; run `uv sync` before T07a.
+D32 2026-12-19 S3 merged (review round 1 and re-check pass). Requirement for S6b: call `fanout.safety` last in its transaction or in its own unit after the act commits (a rollback after its send repeats it; safety sends sleep inside the caller's transaction). Deferred LO: send.py release `feed_only` write lacks `AND state='held'`; meter.py docstring still says `project:<id>`; ch_notice and ch_meter purge; purge_due wired by S4 or a worker-registration piece.
 ## SEC
 none yet; Sec-1 to Sec-16 in README; reviews: W4 (3 4 5 8 10 11 12 16), DONE (rest) over 5bfa60ed5..head. S6a F1-F8 fixed in its merge.
 ## OPEN
