@@ -138,7 +138,7 @@ def test_no_channel_event_holds_a_record_id_a_key_a_title_a_body_or_an_address(l
     assert len(payloads) >= 4
     body = lab.sms.outbox[0].message.body
     for payload in payloads:
-        for private in (item, key, "Zebra", body, "4165550101", "416"):
+        for private in (item, key, "Zebra", body, "4165550101", "+1416"):  # ids are random text
             assert private not in payload
     (notice,) = lab.notices()
     assert (notice.record_id, notice.record_key) == (item, key)  # they live in the table only
