@@ -233,6 +233,20 @@ class ThreadMessageKind(str, Enum):
     """
 
 
+class ThreadVia(str, Enum):
+    """
+    How a thread message came in when it did not come from the web (P2-FIELD).
+    """
+    sms = "sms"
+    """
+    A text message through a bound phone.
+    """
+    chat = "chat"
+    """
+    A direct message through a bound chat account.
+    """
+
+
 class ProposalStatus(str, Enum):
     """
     Where a proposal is in its life.
@@ -6241,6 +6255,8 @@ class ThreadMessagePostedPayload(EventPayload):
                        'PendingUpload'],
          'ifabsent': 'string(message)'} })
     record_creator: Optional[str] = Field(default=None, description="""First message of the thread only; the actor that created the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
+    via: Optional[ThreadVia] = Field(default=None, description="""How the message came in when it did not come from the web: `sms` or `chat` (P2-FIELD). Absent for a message written in the web, the TUI or the API. The thread never holds an address.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
+    binding_id: Optional[str] = Field(default=None, description="""The channel binding the message came through; present only with `via`. A binding id, never an address and never a record id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
 
 
 class ThreadMessageEditedPayload(EventPayload):

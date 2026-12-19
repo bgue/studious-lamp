@@ -244,6 +244,78 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Binding.Activated.v1",
+      "event_type": "Binding.Activated",
+      "payload_class": "BindingActivatedPayload",
+      "sample": "samples/Binding.Activated.v1.json",
+      "schema": "schemas/Binding.Activated.v1.json",
+      "title": "The person proved the address; the binding is active.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.Created.v1",
+      "event_type": "Binding.Created",
+      "payload_class": "BindingCreatedPayload",
+      "sample": "samples/Binding.Created.v1.json",
+      "schema": "schemas/Binding.Created.v1.json",
+      "title": "A binding was created, pending proof of its address.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.Ended.v1",
+      "event_type": "Binding.Ended",
+      "payload_class": "BindingEndedPayload",
+      "sample": "samples/Binding.Ended.v1.json",
+      "schema": "schemas/Binding.Ended.v1.json",
+      "title": "The binding ended.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.NoticesOnly.v1",
+      "event_type": "Binding.NoticesOnly",
+      "payload_class": "BindingNoticesOnlyPayload",
+      "sample": "samples/Binding.NoticesOnly.v1.json",
+      "schema": "schemas/Binding.NoticesOnly.v1.json",
+      "title": "The binding became notices only: nothing that arrives acts as the person.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.OptedIn.v1",
+      "event_type": "Binding.OptedIn",
+      "payload_class": "BindingOptedInPayload",
+      "sample": "samples/Binding.OptedIn.v1.json",
+      "schema": "schemas/Binding.OptedIn.v1.json",
+      "title": "The person agreed to receive notices.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.OptedOut.v1",
+      "event_type": "Binding.OptedOut",
+      "payload_class": "BindingOptedOutPayload",
+      "sample": "samples/Binding.OptedOut.v1.json",
+      "schema": "schemas/Binding.OptedOut.v1.json",
+      "title": "The person opted out; nothing goes out after it.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.RelayOptedIn.v1",
+      "event_type": "Binding.RelayOptedIn",
+      "payload_class": "BindingRelayOptedInPayload",
+      "sample": "samples/Binding.RelayOptedIn.v1.json",
+      "schema": "schemas/Binding.RelayOptedIn.v1.json",
+      "title": "The person agreed to have thread messages relayed to this address (ADR-0038 B).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Binding.RelayOptedOut.v1",
+      "event_type": "Binding.RelayOptedOut",
+      "payload_class": "BindingRelayOptedOutPayload",
+      "sample": "samples/Binding.RelayOptedOut.v1.json",
+      "schema": "schemas/Binding.RelayOptedOut.v1.json",
+      "title": "The person withdrew the relay opt-in.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.CWA.Defined.v1",
       "event_type": "CWA.Defined",
       "payload_class": "CWADefinedPayload",
@@ -313,6 +385,33 @@
       "sample": "samples/Certification.Made.v1.json",
       "schema": "schemas/Certification.Made.v1.json",
       "title": "A person certified a published snapshot as a schedule of record.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Channel.DeliveryUpdated.v1",
+      "event_type": "Channel.DeliveryUpdated",
+      "payload_class": "ChannelDeliveryUpdatedPayload",
+      "sample": "samples/Channel.DeliveryUpdated.v1.json",
+      "schema": "schemas/Channel.DeliveryUpdated.v1.json",
+      "title": "The adapter reported a new status for a sent message.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Channel.MessageReceived.v1",
+      "event_type": "Channel.MessageReceived",
+      "payload_class": "ChannelMessageReceivedPayload",
+      "sample": "samples/Channel.MessageReceived.v1.json",
+      "schema": "schemas/Channel.MessageReceived.v1.json",
+      "title": "A message arrived from a bound address.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Channel.MessageSent.v1",
+      "event_type": "Channel.MessageSent",
+      "payload_class": "ChannelMessageSentPayload",
+      "sample": "samples/Channel.MessageSent.v1.json",
+      "schema": "schemas/Channel.MessageSent.v1.json",
+      "title": "A message was handed to the adapter.",
       "version": 1
     },
     {

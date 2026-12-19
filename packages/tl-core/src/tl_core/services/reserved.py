@@ -37,8 +37,9 @@ DERIVE_CORRELATION_PREFIX = "derive:"
 #: rollups (``rollup:``) and exports (``progress:``) stamp their events with these correlation ids.
 PHASE2_CORRELATION_PREFIXES = ("ready:", "rollup:", "progress:")
 #: Phase 2 job kinds write ``job:<kind>`` (``job:awp.readiness``, ``job:awp.rollup``,
-#: ``job:scaffold.inspections_due``) as the source of their events.
-PHASE2_SOURCE_PREFIXES = ("job:",)
+#: ``job:scaffold.inspections_due``) as the source of their events. P2-FIELD adds ``channel:``, the
+#: source of the events the channel module writes for a message that came in over an adapter.
+PHASE2_SOURCE_PREFIXES = ("job:", "channel:")
 #: Correlation and causation ids a client may not set: the derivation pipeline's and automation's.
 #: ``load:`` is the legacy loaders' (P1-I8): a load and its compensation carry one.
 RESERVED_CORRELATION_PREFIXES = (

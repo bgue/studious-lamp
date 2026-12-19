@@ -142,3 +142,11 @@ words:
   # keep their coarse words in `tl_mod_schedule.commands`)
   schedule.view: read
   schedule.certify: controller
+  # channel: text and chat bindings (P2-FIELD, ADR-0035 to ADR-0038; README D12, D15). `channel.view` is answered to an
+  # admin or the binding's own account only (the module's views check it; no generic read shows a binding); a person
+  # binds and relays for their own account only (`user`), an admin may end a binding (`controller`).
+  channel.view: controller
+  channel.bind: user
+  channel.end: controller
+  channel.relay.send: user
+  channel.relay.optin: user

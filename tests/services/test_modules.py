@@ -146,6 +146,7 @@ def test_the_installed_modules_are_found_through_their_entry_points() -> None:
     assert [m.name for m in found] == [
         "assign",
         "awp",
+        "channel",
         "correspondence",
         "cost",
         "documents",

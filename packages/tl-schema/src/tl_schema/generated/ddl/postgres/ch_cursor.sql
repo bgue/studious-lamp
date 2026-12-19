@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS ch_cursor (
+  name TEXT COLLATE "C" NOT NULL,
+  seq BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ch_cursor_name ON ch_cursor (name);

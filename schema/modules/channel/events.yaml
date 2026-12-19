@@ -1,0 +1,373 @@
+id: https://example.org/throughline/modules/channel/events
+name: tl_mod_channel_events
+title: Channel module events
+description: >-
+  The ledger events of the channel module (brief 18.3), in the same form as `schema/core/events.yaml`. A binding
+  is created by `Record.Created` followed in the same append by `Binding.Created`. Every event carries
+  `feed_policy: none` and a row in `POLICY_EVENT_TYPES`.
+
+  No payload holds an address, a message body, a record id or a record key (README D4, Sec-12, Sec-14). The
+  address is in `ch_address`; a record a notice is about is in `ch_notice`. A payload names the binding by
+  `binding_id` (the stream id), the adapter by name, and a message or notice by its own id. `address_hash` is
+  HMAC-SHA256 of `<kind>:<instance>:<address>` under the server key; `body_mac` is a MAC of a body, never the
+  body. The `Channel.*` events are on the binding's stream (stream type `channel.Binding`).
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - ../../core/events
+  - binding
+  - ops
+default_range: string
+annotations:
+  tl:module: channel
+
+enums:
+  ChannelOptOutReason:
+    description: Why a binding opted out (ADR-0036 d14).
+    permissible_values:
+      word:
+        description: A reserved opt-out word (STOP and its kin).
+      press:
+        description: A press of "Stop notices".
+      blocked:
+        description: The adapter reported the address blocked the sender.
+      web:
+        description: The person opted out on the web.
+  ChannelDirection:
+    description: The direction of a message.
+    permissible_values:
+      inbound:
+        description: From the person to the platform.
+      outbound:
+        description: From the platform to the person.
+  ChannelDeliveryStatus:
+    description: The status of a delivery (the adapter's closed set).
+    permissible_values:
+      received:
+        description: An inbound message was accepted.
+      queued:
+        description: Waiting to be sent.
+      sent:
+        description: Handed to the provider.
+      delivered:
+        description: The provider reported delivery.
+      failed:
+        description: The send failed.
+
+classes:
+  BindingCreatedPayload:
+    is_a: EventPayload
+    description: >-
+      A binding was created, pending proof of its address. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.Created
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      account:
+        pattern: "^.{1,64}$"
+        description: "Actor text of the account, at most 64 characters."
+        required: true
+      adapter:
+        pattern: "^[a-z][a-z0-9-]{0,31}$"
+        description: "The adapter name."
+        required: true
+      adapter_instance:
+        range: Ulid
+        description: "The adapter instance."
+        required: true
+      address_kind:
+        range: ChannelAddressKind
+        description: "What the address is."
+        required: true
+      address_hash:
+        pattern: "^[0-9a-f]{64}$"
+        description: "HMAC-SHA256 of kind, instance and address, 64 lower case hex digits."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"account\": \"user:rgarcia\", \"adapter\": \"fake-sms\", \"adapter_instance\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B2\", \"address_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"address_kind\": \"phone_e164\", \"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\"}"
+  BindingActivatedPayload:
+    is_a: EventPayload
+    description: >-
+      The person proved the address; the binding is active. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.Activated
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\"}"
+  BindingOptedInPayload:
+    is_a: EventPayload
+    description: >-
+      The person agreed to receive notices. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.OptedIn
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      consent_version:
+        pattern: "^.{1,32}$"
+        description: "Version of the consent text shown, at most 32 characters."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"consent_version\": \"v1\", \"feed_policy\": \"none\"}"
+  BindingOptedOutPayload:
+    is_a: EventPayload
+    description: >-
+      The person opted out; nothing goes out after it. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.OptedOut
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      reason:
+        range: ChannelOptOutReason
+        description: "Why: `word`, `press`, `blocked` or `web`."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\", \"reason\": \"word\"}"
+  BindingEndedPayload:
+    is_a: EventPayload
+    description: >-
+      The binding ended. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.Ended
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      reason:
+        pattern: "^[a-z][a-z0-9_-]{0,31}$"
+        description: "Why it ended (a short word such as `self`, `admin` or `idle`), at most 32 characters; null when not given."
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\", \"reason\": \"self\"}"
+  BindingNoticesOnlyPayload:
+    is_a: EventPayload
+    description: >-
+      The binding became notices only: nothing that arrives acts as the person. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.NoticesOnly
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\"}"
+  BindingRelayOptedInPayload:
+    is_a: EventPayload
+    description: >-
+      The person agreed to have thread messages relayed to this address (ADR-0038 B). Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.RelayOptedIn
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\"}"
+  BindingRelayOptedOutPayload:
+    is_a: EventPayload
+    description: >-
+      The person withdrew the relay opt-in. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Binding.RelayOptedOut
+      tl:event_version: "1"
+    attributes:
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"feed_policy\": \"none\"}"
+  ChannelMessageReceivedPayload:
+    is_a: EventPayload
+    description: >-
+      A message arrived from a bound address. Ids, direction, adapter, body MAC and status only. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Channel.MessageReceived
+      tl:event_version: "1"
+    attributes:
+      message_id:
+        range: Ulid
+        description: "The message. Its own id, never a record id."
+        required: true
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      adapter:
+        pattern: "^[a-z][a-z0-9-]{0,31}$"
+        description: "The adapter name."
+        required: true
+      direction:
+        range: ChannelDirection
+        description: "Always `inbound`."
+        required: true
+      body_mac:
+        pattern: "^[0-9a-f]{64}$"
+        description: "MAC of the body, 64 lower case hex digits; the body is never in the ledger."
+        required: true
+      status:
+        range: ChannelDeliveryStatus
+        description: "`received`."
+        required: true
+      channel_kind:
+        range: ChannelKind
+        description: "The channel kind."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"adapter\": \"fake-sms\", \"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"body_mac\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"channel_kind\": \"sms\", \"direction\": \"inbound\", \"feed_policy\": \"none\", \"message_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B3\", \"status\": \"received\"}"
+  ChannelMessageSentPayload:
+    is_a: EventPayload
+    description: >-
+      A message was handed to the adapter. The template id and class say what it was; the body is never in the ledger. `relay` is true for a relayed thread message (ADR-0038 B). Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Channel.MessageSent
+      tl:event_version: "1"
+    attributes:
+      message_id:
+        range: Ulid
+        description: "The message. Its own id, never a record id."
+        required: true
+      notice_id:
+        range: Ulid
+        description: "The notice, when the message is one; null for a reply or a relay."
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      adapter:
+        pattern: "^[a-z][a-z0-9-]{0,31}$"
+        description: "The adapter name."
+        required: true
+      direction:
+        range: ChannelDirection
+        description: "Always `outbound`."
+        required: true
+      template_id:
+        pattern: "^[a-z][a-z0-9_.-]{0,63}$"
+        description: "The template, from the closed set in core."
+        required: true
+      notice_class:
+        range: ChannelNoticeClass
+        description: "The class of the notice (`safety`, `blocking`, `fyi`); null for a reply or a relay."
+      channel_kind:
+        range: ChannelKind
+        description: "The channel kind."
+        required: true
+      relay:
+        range: boolean
+        description: "True for a relayed thread message."
+        required: true
+      body_mac:
+        pattern: "^[0-9a-f]{64}$"
+        description: "MAC of the body, 64 lower case hex digits; the body is never in the ledger."
+        required: true
+      status:
+        range: ChannelDeliveryStatus
+        description: "The status at send time, normally `sent`."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"adapter\": \"fake-sms\", \"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"body_mac\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"channel_kind\": \"sms\", \"direction\": \"outbound\", \"feed_policy\": \"none\", \"message_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B3\", \"notice_class\": \"blocking\", \"notice_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B4\", \"relay\": false, \"status\": \"sent\", \"template_id\": \"notice.blocking\"}"
+  ChannelDeliveryUpdatedPayload:
+    is_a: EventPayload
+    description: >-
+      The adapter reported a new status for a sent message. Stream type `channel.Binding`.
+    annotations:
+      tl:event_type: Channel.DeliveryUpdated
+      tl:event_version: "1"
+    attributes:
+      message_id:
+        range: Ulid
+        description: "The message. Its own id, never a record id."
+        required: true
+      binding_id:
+        range: Ulid
+        description: "The binding. It is the stream id."
+        required: true
+      adapter:
+        pattern: "^[a-z][a-z0-9-]{0,31}$"
+        description: "The adapter name."
+        required: true
+      direction:
+        range: ChannelDirection
+        description: "Always `outbound`."
+        required: true
+      body_mac:
+        pattern: "^[0-9a-f]{64}$"
+        description: "MAC of the body, 64 lower case hex digits; the body is never in the ledger."
+        required: true
+      status:
+        range: ChannelDeliveryStatus
+        description: "The new status."
+        required: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a channel event makes no feed card (the notice feed fallback is the notifier's own card)."
+        required: true
+    examples:
+      - value: "{\"adapter\": \"fake-sms\", \"binding_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B1\", \"body_mac\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"direction\": \"outbound\", \"feed_policy\": \"none\", \"message_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6B3\", \"status\": \"delivered\"}"

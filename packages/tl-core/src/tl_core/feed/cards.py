@@ -56,9 +56,11 @@ MAX_POLICY_TEXT = 300
 #: the package allocation and the budget rollup carry ``feed_policy: none``) and the eleven route
 #: and assign events (P2-RT1: the traveler, step and assignment events carry ``feed_policy:
 #: none``) and the five inspection events (P2-RT1 S6: an untagged "planned an inspection" card
-#: named no record, so no class filter could hide the gate of a hidden traveler). The same keys on
-#: any other event are ignored, so a payload that happens to have them cannot silence or replace a
-#: card.
+#: named no record, so no class filter could hide the gate of a hidden traveler) and the eleven
+#: channel events (P2-FIELD S2a: the binding lifecycle, the relay opt-in and the three ``Channel.*``
+#: message events carry ``feed_policy: none``; a notice's feed card is the notifier's own). The same
+#: keys on any other event are ignored, so a payload that happens to have them cannot silence or
+#: replace a card.
 POLICY_EVENT_TYPES: frozenset[str] = frozenset(
     {
         "Correspondence.Issued",
@@ -89,6 +91,17 @@ POLICY_EVENT_TYPES: frozenset[str] = frozenset(
         "Inspection.ResultRecorded",
         "Inspection.Verified",
         "Inspection.Cancelled",
+        "Binding.Created",
+        "Binding.Activated",
+        "Binding.OptedIn",
+        "Binding.OptedOut",
+        "Binding.Ended",
+        "Binding.NoticesOnly",
+        "Binding.RelayOptedIn",
+        "Binding.RelayOptedOut",
+        "Channel.MessageReceived",
+        "Channel.MessageSent",
+        "Channel.DeliveryUpdated",
     }
 )
 

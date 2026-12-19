@@ -55,6 +55,7 @@ tl-mod-quality = { workspace = true }
 tl-mod-route = { workspace = true }
 tl-mod-assign = { workspace = true }
 tl-mod-qr = { workspace = true }
+tl-mod-channel = { workspace = true }
 tl-mod-forms = { workspace = true }
 tl-mod-permits = { workspace = true }
 tl-mod-awp = { workspace = true }

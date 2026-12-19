@@ -176,9 +176,16 @@ ASSIGN = {
     "assign.accept": "user",
     "assign.confirm": "controller",
 }
+CHANNEL = {
+    "channel.view": "controller",
+    "channel.bind": "user",
+    "channel.end": "controller",
+    "channel.relay.send": "user",
+    "channel.relay.optin": "user",
+}
 
 
-def test_the_shipped_table_loads_113_words() -> None:
+def test_the_shipped_table_loads_118_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -197,8 +204,9 @@ def test_the_shipped_table_loads_113_words() -> None:
         + len(CORRESPONDENCE)
         + len(ROUTE)
         + len(ASSIGN)
+        + len(CHANNEL)
     )
-    assert len(words) == 113 == expected
+    assert len(words) == 118 == expected
     assert words["correspondence.view"] == "read"
     assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words
@@ -223,6 +231,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **CORRESPONDENCE,
         **ROUTE,
         **ASSIGN,
+        **CHANNEL,
     }.items():
         assert words.get(word) == table, word
 

@@ -18,6 +18,7 @@ members = [
     "tl-mcp",
     "tl-mod-assign",
     "tl-mod-awp",
+    "tl-mod-channel",
     "tl-mod-correspondence",
     "tl-mod-cost",
     "tl-mod-documents",
@@ -3104,6 +3105,27 @@ requires-dist = [
     { name = "tl-schema", editable = "packages/tl-schema" },
 ]
 provides-extras = ["pack"]
+
+[[package]]
+name = "tl-mod-channel"
+version = "0.1.0"
+source = { editable = "packages/tl-modules/channel" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-schema" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+]
 
 [[package]]
 name = "tl-mod-correspondence"

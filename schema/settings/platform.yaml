@@ -924,3 +924,290 @@ settings:
       maximum: 8589934592
     effect: live
     since: "0.1.0"
+
+  # P2-FIELD S2a: the channel module (ADR-0035 to ADR-0038; README D6). Values are the plan's defaults; the owner
+  # reviews them at gate G2a.
+  - key: channel.kill_switch
+    type: bool
+    default: false
+    description: Stops every text and chat message, in and out.
+    docs: >-
+      When on, the notifier sends nothing and `receive()` drops what arrives, and records it as killed (a killed
+      notice is not replayed when the switch goes off; the web feed still carries it). Records, people and bindings
+      are not affected. Read before every batch, so a running notifier obeys a change at once. Set it at the platform
+      or company layer to stop all projects, or at a project layer to stop one.
+    scopes: [platform, company, project]
+    lockable: true
+    risk: advanced
+    since: "0.1.0"
+
+  - key: channel.countries
+    type: list
+    default: [CA, US]
+    description: The countries whose phone numbers may be bound.
+    docs: >-
+      Two-letter upper-case country codes. A number outside these countries is refused at bind. Changing it does
+      not end bindings that already exist.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      pattern: "^[A-Z]{2}$"
+    since: "0.1.0"
+
+  - key: channel.retention_days
+    type: int
+    default: 30
+    description: How many days an address, a proof, a session and a notice row are kept after they are done with.
+    docs: >-
+      The operational tables of the channel module (`ch_address`, `ch_proof`, `ch_session`, `ch_notice`) are purged
+      this long after their last use. The ledger keeps only hashes and ids, so it is not purged. Backups that hold
+      the tables are kept no longer.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 365
+    since: "0.1.0"
+
+  - key: channel.reply_max_hours
+    type: int
+    default: 24
+    description: How many hours after a person's last message the platform may answer them with a reply.
+    docs: >-
+      A reply (a help line, an echo, a confirmation) is sent only inside this window. A notice is not a reply and
+      does not use it.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 168
+    since: "0.1.0"
+
+  - key: channel.inbound_dedupe_hours
+    type: int
+    default: 72
+    description: How many hours a provider's message id is remembered to drop a redelivery.
+    docs: >-
+      An inbound message whose provider id was seen inside this window writes nothing a second time. A shorter
+      window saves space; a longer one tolerates a provider that redelivers late.
+    scopes: [platform]
+    lockable: false
+    validation:
+      minimum: 1
+      maximum: 720
+    since: "0.1.0"
+
+  - key: channel.binding_idle_days
+    type: int
+    default: 90
+    description: How many days a binding may be unused before it ends.
+    docs: >-
+      A binding with no message in or out for this long ends (`Binding.Ended`, reason `idle`). The person binds
+      again; the re-bind cool-off applies.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 7
+      maximum: 730
+    since: "0.1.0"
+
+  - key: channel.rebind_cooloff_hours
+    type: int
+    default: 24
+    description: How many hours after a binding ends the same address may be bound again.
+    docs: >-
+      Stops a number that was reassigned, or an address that was just ended, from being bound again at once.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 0
+      maximum: 720
+    since: "0.1.0"
+
+  - key: channel.notices.per_person_per_day
+    type: int
+    default: 6
+    description: How many notices one person may be sent in a day on one channel kind, all classes counted.
+    docs: >-
+      A further notice goes to the web feed only. The day is the person's local day. `safety` notices are counted
+      here too but are capped by `channel.notices.safety_per_person_per_day`.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 100
+    since: "0.1.0"
+
+  - key: channel.notices.safety_per_person_per_day
+    type: int
+    default: 20
+    description: How many safety notices one person may be sent in a day on one channel kind.
+    docs: >-
+      The higher cap of the `safety` class (ADR-0038 d4). A further safety notice goes to the web feed, and the
+      project admins are alerted.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 200
+    since: "0.1.0"
+
+  - key: channel.notices.record_window_minutes
+    type: int
+    default: 60
+    description: How many minutes a second notice about the same record to the same person is held back.
+    docs: >-
+      One `blocking` notice per record per person inside this window; a further one goes to the web feed.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 0
+      maximum: 1440
+    since: "0.1.0"
+
+  - key: channel.quiet_hours
+    type: json
+    default:
+      sms: {start: "19:00", end: "06:00"}
+      chat_direct: {start: "19:00", end: "06:00"}
+    description: When `blocking` notices are held, per channel kind, in the project's local time.
+    docs: >-
+      An object of channel kind (`sms`, `chat_direct`) to `{start, end}`, each `HH:MM` on 24 hours. A `blocking`
+      notice raised between start and end waits until end, within the caps; `safety` notices ignore quiet hours.
+      Set it at a project layer for one project. A kind that is missing has no quiet hours.
+    scopes: [platform, company, project]
+    lockable: true
+    since: "0.1.0"
+
+  - key: channel.spend.monthly_cap_usd
+    type: decimal
+    default: 100
+    description: The most, in US dollars, that sends may cost one project in a month.
+    docs: >-
+      At the cap the notifier stops sending `blocking` and `fyi` notices for the project; they go to the web feed.
+      `safety` notices are exempt (ADR-0037 d13).
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 0
+      maximum: 100000
+    risk: advanced
+    since: "0.1.0"
+
+  - key: channel.spend.alert_percent
+    type: int
+    default: 80
+    description: At what percent of the monthly spend cap the project admins are alerted.
+    docs: >-
+      One alert a month when the month's cost first reaches this percent of `channel.spend.monthly_cap_usd`.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 100
+    since: "0.1.0"
+
+  - key: channel.spend.price_per_unit
+    type: json
+    default:
+      fake-sms: 0
+      fake-chat: 0
+    description: What one unit costs, in US dollars, by adapter name.
+    docs: >-
+      An object of adapter name to a non-negative number. An adapter that is missing costs nothing. Both fakes
+      cost nothing; a real adapter's price is set here before it is installed.
+    scopes: [platform, company]
+    lockable: true
+    risk: advanced
+    since: "0.1.0"
+
+  - key: channel.volume.monthly_cap_units
+    type: int
+    default: 2000
+    description: The most units (segments or messages) one project may send in a month.
+    docs: >-
+      At the cap the notifier stops sending `blocking` and `fyi` notices for the project. `safety` notices are
+      exempt (ADR-0037 d16).
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 0
+      maximum: 10000000
+    since: "0.1.0"
+
+  - key: channel.relay.enabled
+    type: bool
+    default: false
+    description: Whether a person may send a thread message as a text or chat message to people who opted in.
+    docs: >-
+      Off until a project decides to use it (ADR-0038 B). Turning it off does not remove a person's relay opt-in;
+      it stops every relay.
+    scopes: [platform, company, project]
+    lockable: true
+    risk: advanced
+    since: "0.1.0"
+
+  - key: channel.relay.max_segments
+    type: int
+    default: 2
+    description: The most text segments a relayed message may take.
+    docs: >-
+      A longer message is refused before sending, with the count it would take.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 10
+    since: "0.1.0"
+
+  - key: channel.proof.code_digits
+    type: int
+    default: 6
+    description: How many digits the code that proves an address has.
+    docs: >-
+      The code is sent to the address and typed back on the person's own signed-in page.
+    scopes: [platform]
+    lockable: false
+    validation:
+      minimum: 4
+      maximum: 10
+    since: "0.1.0"
+
+  - key: channel.proof.ttl_minutes
+    type: int
+    default: 10
+    description: How many minutes a proof code works.
+    docs: >-
+      After this the code is dead and a new one must be sent.
+    scopes: [platform]
+    lockable: false
+    validation:
+      minimum: 1
+      maximum: 60
+    since: "0.1.0"
+
+  - key: channel.proof.max_attempts
+    type: int
+    default: 3
+    description: How many wrong tries a proof code allows before it is voided.
+    docs: >-
+      The third wrong code voids the proof; the person asks for a new one (within the hourly send limit).
+    scopes: [platform]
+    lockable: false
+    validation:
+      minimum: 1
+      maximum: 10
+    since: "0.1.0"
+
+  - key: channel.proof.sends_per_hour
+    type: int
+    default: 3
+    description: How many proof codes may be sent to one address in an hour.
+    docs: >-
+      A further request inside the hour is refused.
+    scopes: [platform]
+    lockable: false
+    validation:
+      minimum: 1
+      maximum: 20
+    since: "0.1.0"
