@@ -67,9 +67,9 @@ def _delta(**over: object) -> list[str]:
 def test_the_delta_lists_added_and_removed_commands_with_their_delegation_class() -> None:
     lines = _delta()
     assert lines[0] == "PERMISSION DELTA (against base)"
-    assert "commands: +1 -1" in lines
+    assert "commands: +1 -1 ~0" in lines
     assert "  + New  module=n  word=n.sign  delegation=excluded:reserved" in lines
-    assert "  - Gone" in lines
+    assert any(ln.startswith("  - Gone  (base class from the data files:") for ln in lines)
 
 
 def test_the_delta_lists_words_added_removed_and_changed() -> None:
@@ -86,19 +86,106 @@ def test_the_delta_lists_events_and_modules() -> None:
     assert "modules: +1 -0" in lines and "  + n" in lines
 
 
-def test_an_unchanged_registry_prints_four_zero_lines() -> None:
+SNAP = {
+    "Old": {"module": "m", "word": "m.view", "delegation": "eligible"},
+    "Gone": {"module": "g", "word": "g.sign", "delegation": "excluded:reserved"},
+}
+
+
+def test_an_unchanged_registry_prints_zero_lines_and_no_note_with_a_snapshot() -> None:
     same = _delta(
         base_commands={"Old", "New"},
         base_words=pu.words_of(WORDS_NEW),
         base_events={"A.Done v1", "B.Made v1"},
         base_modules={"m", "n"},
+        base_perm={
+            "Old": {"module": "m", "word": "m.view", "delegation": "eligible"},
+            "New": {"module": "n", "word": "n.sign", "delegation": "excluded:reserved"},
+        },
+        base_proposable={},
+        live_proposable={},
     )
     assert same[1:] == [
-        "commands: +0 -0",
+        "commands: +0 -0 ~0",
         "access words: +0 -0 changed 0",
+        "exclusions: +0 -0 ~0",
+        "delegation marks: +0 -0 ~0",
+        "proposable rows: +0 -0 ~0",
         "events: +0 -0",
         "modules: +0 -0",
     ]
+
+
+def test_without_a_snapshot_at_the_base_the_delta_says_what_it_cannot_show() -> None:
+    lines = _delta()
+    assert any(ln.startswith("  note: no permissions snapshot") for ln in lines)
+    assert not any(ln.startswith("proposable rows") for ln in lines)
+
+
+def test_a_changed_word_of_an_existing_command_prints() -> None:
+    live = [{"name": "Old", "module": "m", "word": "m.sign", "delegation": "eligible"}]
+    lines = _delta(live_commands=live, base_commands={"Old"}, base_perm=SNAP)
+    assert "commands: +0 -0 ~1" in lines
+    assert "  ~ Old: word m.view -> m.sign" in lines
+
+
+def test_a_changed_delegation_class_of_an_existing_command_prints() -> None:
+    live = [{"name": "Old", "module": "m", "word": "m.view", "delegation": "excluded:reserved"}]
+    lines = _delta(live_commands=live, base_commands={"Old"}, base_perm=SNAP)
+    assert "  ~ Old: class eligible -> excluded:reserved" in lines
+
+
+def test_a_removed_command_prints_its_base_word_and_class() -> None:
+    lines = _delta(base_perm=SNAP)
+    assert "  - Gone  (base: word=g.sign  delegation=excluded:reserved)" in lines
+
+
+def test_a_removed_command_without_a_snapshot_prints_its_class_from_the_data_files() -> None:
+    lines = _delta(base_marks={"Gone": "excluded:reserved"}, base_exclusions={})
+    assert (
+        "  - Gone  (base class from the data files: excluded:reserved; word not recorded)" in lines
+    )
+    lines = _delta(base_marks={}, base_exclusions={"Gone": "act"})
+    assert any("excluded (proposable_exclusions)" in ln for ln in lines if "- Gone" in ln)
+
+
+def test_exclusion_rows_added_removed_and_reworded_print_with_their_reason() -> None:
+    lines = _delta(
+        base_exclusions={"A": "old reason", "B": "kept", "C": "gone"},
+        live_exclusions={"A": "new reason", "B": "kept", "D": "fresh"},
+    )
+    assert "exclusions: +1 -1 ~1" in lines
+    assert "  exclusion + D (fresh)" in lines
+    assert "  exclusion - C (gone)" in lines
+    assert "  exclusion ~ A: old reason -> new reason" in lines
+
+
+def test_delegation_marks_added_removed_and_moved_print() -> None:
+    lines = _delta(
+        base_marks={"A": "eligible", "B": "excluded:reserved", "C": "eligible"},
+        live_marks={"A": "excluded:reserved", "B": "excluded:reserved", "D": "eligible"},
+    )
+    assert "delegation marks: +1 -1 ~1" in lines
+    assert "  mark ~ A: eligible -> excluded:reserved" in lines
+    assert "  mark + D (eligible)" in lines and "  mark - C (eligible)" in lines
+
+
+def test_proposable_rows_added_removed_and_re_worded_print() -> None:
+    lines = _delta(
+        base_perm=SNAP,
+        base_proposable={"P": "user", "Q": "user", "R": "controller"},
+        live_proposable={"P": "user", "Q": "controller", "S": "user"},
+    )
+    assert "proposable rows: +1 -1 ~1" in lines
+    assert "  proposable + S (user)" in lines and "  proposable - R (controller)" in lines
+    assert "  proposable ~ Q: user -> controller" in lines
+
+
+def test_marks_and_exclusions_are_read_from_their_toml_files() -> None:
+    marks = '[eligible]\nA = "x"\n\n[excluded]\nB = "reserved"\n'
+    assert pu.mark_classes(marks) == {"A": "eligible", "B": "excluded:reserved"}
+    assert pu.mark_classes(None) == {}
+    assert pu.toml_table('[commands]\nZ = "why"\n', "commands") == {"Z": "why"}
 
 
 def test_the_delegation_class_prefers_the_rows_own_mark() -> None:
@@ -297,36 +384,39 @@ def test_the_refusals_say_what_is_not_derived_and_why() -> None:
     assert (
         ex.status == "refused"
         and ex.needs_hand
-        and "B" in ex.lines[-1]
-        and "A," not in ex.lines[-1]
+        and "B" in ex.lines[-2]
+        and "A," not in ex.lines[-2]
     )
+    assert "a person must decide" in ex.lines[-1] and "exit 1 until the row exists" in ex.lines[-1]
     clear = {s.name: s for s in pu.step_refusals(live, ["A"])}
     assert clear["exclusions"].status == "note" and not clear["exclusions"].needs_hand
 
 
 def test_the_scenario_step_names_new_event_types_with_no_literal() -> None:
     step = pu.step_scenario(["Zed.Unlisted v1", "Document.Defined v1"])
-    assert step.name == "webhook scenario" and step.status == "note"
+    assert step.name == "webhook scenario" and step.status == "refused" and step.needs_hand
     text = "\n".join(step.lines)
     assert "REFUSED to write MODULE_STREAMS" in text
     assert "Zed.Unlisted" in text and "Document.Defined" not in text  # that one has a literal
-    assert "no new event type lacks" in "\n".join(pu.step_scenario(["Document.Defined v1"]).lines)
+    clear = pu.step_scenario(["Document.Defined v1"])
+    assert clear.status == "note" and not clear.needs_hand
+    assert "no new event type lacks" in "\n".join(clear.lines)
 
 
 # --- the headroom ---------------------------------------------------------------------------------
 
 
-def test_headroom_is_the_cap_minus_the_largest_statement_and_warns_under_1500() -> None:
+def test_headroom_is_the_cap_minus_the_largest_statement_and_warns_under_2500() -> None:
     lines = hr.report(20_000, {("", 0): 18_000, ("u", 1): 19_653})
     assert lines == [
         "hidden-sql headroom: 347 bytes (cap 20000, largest statement 19653)",
-        "WARN headroom 347 < 1500",
+        "WARN headroom 347 < 2500",
     ]
-    assert hr.report(20_000, {("", 0): 18_500}) == [
-        "hidden-sql headroom: 1500 bytes (cap 20000, largest statement 18500)"
+    assert hr.report(20_000, {("", 0): 17_500}) == [
+        "hidden-sql headroom: 2500 bytes (cap 20000, largest statement 17500)"
     ]
-    assert hr.report(20_000, {("", 0): 18_501})[1] == "WARN headroom 1499 < 1500"
-    assert hr.report(20_000, {("", 0): 20_100})[1] == "WARN headroom -100 < 1500"
+    assert hr.report(20_000, {("", 0): 17_501})[1] == "WARN headroom 2499 < 2500"
+    assert hr.report(20_000, {("", 0): 20_100})[1] == "WARN headroom -100 < 2500"
 
 
 def test_the_cap_is_read_from_the_size_test_not_copied() -> None:
@@ -335,3 +425,16 @@ def test_the_cap_is_read_from_the_size_test_not_copied() -> None:
     assert str(cap) not in (REPO / "dev" / "tools" / "hidden_sql_headroom.py").read_text(
         encoding="utf-8"
     )
+
+
+def test_the_permissions_snapshot_is_current() -> None:
+    """A new command, word or class moves the committed snapshot: run `just pins-update`."""
+    done = subprocess.run(
+        [sys.executable, str(REPO / "dev" / "tools" / "pins_update.py"), "--live-json"],
+        cwd=REPO,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    live = json.loads(done.stdout.splitlines()[-1])
+    assert (REPO / pu.SNAPSHOT).read_text(encoding="utf-8") == pu.snapshot_text(live)

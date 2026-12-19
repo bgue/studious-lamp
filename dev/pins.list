@@ -19,6 +19,7 @@ packages/tl-core/tests/test_hidden_sql_size.py
 # --- counts and lists that every new module, command, word or event also moves ---
 tests/pins/test_manifest.py
 dev/tests/test_check_pins.py
+dev/tests/test_pins_update.py::test_the_permissions_snapshot_is_current
 tests/services/test_modules_offline.py
 tests/services/test_modules.py
 tests/services/test_module_role_seams.py
@@ -32,4 +33,5 @@ packages/tl-cli/tests/test_module_cli_groups.py
 
 # Left out on purpose (slow, and `just check` already runs them as drift guards): tl-schema test_generate, test_ddl,
 # test_offline_classes (the generated files), tl-api test_openapi_baseline (openapi --check), the whole tl-api test_commands.py
-# (its 326 per-command cases took 7 minutes; the two count tests above are named by node id).
+# (its 326 per-command cases took 7 minutes; the two count tests above are named by node id). A piece that adds commands
+# adds `packages/tl-api/tests/test_commands.py -k "<its command names>"` to its own piece gate.

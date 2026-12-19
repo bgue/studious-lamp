@@ -73,7 +73,7 @@ def tree(tmp_path: Path) -> Path:
     uv = bin_dir / "uv"
     uv.write_text(
         '#!/usr/bin/env bash\necho "hidden-sql headroom: 5 bytes (cap 20000, largest 19995)"\n'
-        'echo "WARN headroom 5 < 1500"\n',
+        'echo "WARN headroom 5 < 2500"\n',
         encoding="utf-8",
     )
     for f in (gate, uv):
@@ -114,14 +114,14 @@ def test_the_entries_go_to_one_gate_call_and_the_headroom_follows(tree: Path) ->
     lines = done.stdout.splitlines()
     assert lines[0].startswith("pins: 2 entries,") and lines[0].endswith("exit 0")
     assert lines[1].startswith("hidden-sql headroom: 5 bytes")
-    assert lines[2] == "WARN headroom 5 < 1500"
+    assert lines[2] == "WARN headroom 5 < 2500"
 
 
 def test_a_red_gate_is_the_exit_code_and_the_headroom_is_still_printed(tree: Path) -> None:
     done = run_pins(tree, STUB_RC="1")
     assert done.returncode == 1
     assert "pins: 2 entries," in done.stdout and "exit 1" in done.stdout
-    assert "WARN headroom 5 < 1500" in done.stdout
+    assert "WARN headroom 5 < 2500" in done.stdout
 
 
 def test_a_warn_never_changes_the_exit_code_and_the_headroom_can_be_left_out(tree: Path) -> None:

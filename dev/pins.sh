@@ -3,8 +3,8 @@
 #
 # The list is dev/pins.list (one test path or node id per line, `#` comments, blank lines ignored). The tests run through
 # `dev/gate.sh PATHS` (one session, a heavy slot, the memory cap, .gate/part-1.log), so the exit code and the summary line
-# are the gate's. Afterwards `dev/tools/hidden_sql_headroom.py` prints `hidden-sql headroom: <n> bytes` and, under 1500,
-# `WARN headroom <n> < 1500` (information only: it never changes the exit code; the cap and the SQL are not touched).
+# are the gate's. Afterwards `dev/tools/hidden_sql_headroom.py` prints `hidden-sql headroom: <n> bytes` and, under 2500,
+# `WARN headroom <n> < 2500` (information only: it never changes the exit code; the cap and the SQL are not touched).
 #
 # Usage: dev/pins.sh [--list]
 #   --list   print the paths that would run and exit

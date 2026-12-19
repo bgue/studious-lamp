@@ -59,6 +59,7 @@ WORDS = "schema/settings/access-words.yaml"
 OPENAPI = "docs/reference/openapi.json"
 CATALOG_INDEX = "packages/tl-schema/src/tl_schema/generated/catalog/index.json"
 CAP_TEST = "packages/tl-core/tests/test_hidden_sql_size.py"
+SNAPSHOT = "dev/permissions.snapshot.json"
 
 #: Paths whose change the run reports as "pin files" (a fingerprint before and after).
 PIN_PATHS = (
@@ -71,6 +72,7 @@ PIN_PATHS = (
     "packages/tl-tui/tests/__snapshots__/test_module_roles_log",
     SCENARIO,
     EXCLUSIONS,
+    SNAPSHOT,
 )
 
 
@@ -135,6 +137,24 @@ def delegation_class(
     return "unmarked (closed to agents)"
 
 
+def toml_table(text: str | None, table: str) -> dict[str, str]:
+    """Name to text of one table of a marks or exclusions file (`eligible`, `commands`...)."""
+    if not text:
+        return {}
+    return {str(k): str(v) for k, v in (tomllib.loads(text).get(table) or {}).items()}
+
+
+def mark_classes(text: str | None) -> dict[str, str]:
+    """Name to mark of the delegation marks file: `eligible`, or `excluded:<reason>`."""
+    out = {n: "eligible" for n in toml_table(text, "eligible")}
+    out.update({n: f"excluded:{r}" for n, r in toml_table(text, "excluded").items()})
+    return out
+
+
+def _section(title: str, added: list[str], removed: list[str], changed: list[str]) -> str:
+    return f"{title}: +{len(added)} -{len(removed)} ~{len(changed)}"
+
+
 def permission_delta(
     *,
     base_label: str,
@@ -146,11 +166,37 @@ def permission_delta(
     live_events: set[str],
     base_modules: set[str],
     live_modules: set[str],
+    base_perm: Mapping[str, Mapping[str, str]] | None = None,
+    base_proposable: Mapping[str, str] | None = None,
+    live_proposable: Mapping[str, str] | None = None,
+    base_marks: Mapping[str, str] | None = None,
+    live_marks: Mapping[str, str] | None = None,
+    base_exclusions: Mapping[str, str] | None = None,
+    live_exclusions: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """The PERMISSION DELTA section, one line per item, in a fixed order (names sorted)."""
+    """The PERMISSION DELTA section, one line per item, in a fixed order (names sorted).
+
+    Every permission change prints: commands added (word, delegation class), removed (their base
+    class) and changed (`~ Name: word a -> b`, `~ Name: class a -> b`, read from the permissions
+    snapshot at the base); access words; exclusion rows; delegation marks; proposable rows; events;
+    modules. Without a snapshot at the base the per-command word and class changes and the
+    proposable rows cannot be shown, and the section says so; marks and exclusions edits are read
+    from their files and always show.
+    """
     live_by_name = {str(c["name"]): c for c in live_commands}
     added = sorted(set(live_by_name) - base_commands)
     removed = sorted(base_commands - set(live_by_name))
+    both = sorted(set(live_by_name) & base_commands)
+    changed: list[str] = []
+    if base_perm is not None:
+        for name in both:
+            old, new = base_perm.get(name), live_by_name[name]
+            if old is None:
+                continue
+            if old.get("word") != new["word"]:
+                changed.append(f"  ~ {name}: word {old.get('word')} -> {new['word']}")
+            if old.get("delegation") != new["delegation"]:
+                changed.append(f"  ~ {name}: class {old.get('delegation')} -> {new['delegation']}")
     w_added = sorted(set(live_words) - set(base_words))
     w_removed = sorted(set(base_words) - set(live_words))
     w_changed = sorted(
@@ -161,17 +207,64 @@ def permission_delta(
     m_added = sorted(live_modules - base_modules)
     m_removed = sorted(base_modules - live_modules)
     out = [f"PERMISSION DELTA (against {base_label})"]
-    out.append(f"commands: +{len(added)} -{len(removed)}")
+    out.append(f"commands: +{len(added)} -{len(removed)} ~{len(changed)}")
     for name in added:
         c = live_by_name[name]
         out.append(
             f"  + {name}  module={c['module']}  word={c['word']}  delegation={c['delegation']}"
         )
-    out += [f"  - {name}" for name in removed]
+    for name in removed:
+        was = (base_perm or {}).get(name)
+        if was is not None:
+            out.append(
+                f"  - {name}  (base: word={was.get('word')}  delegation={was.get('delegation')})"
+            )
+        else:
+            data_class = delegation_class(
+                name,
+                {},
+                {
+                    "eligible": {n: "" for n, c in (base_marks or {}).items() if c == "eligible"},
+                    "excluded": {
+                        n: c.removeprefix("excluded:")
+                        for n, c in (base_marks or {}).items()
+                        if c.startswith("excluded:")
+                    },
+                },
+                base_exclusions or {},
+                base_proposable or {},
+            )
+            out.append(
+                f"  - {name}  (base class from the data files: {data_class}; word not recorded)"
+            )
+    out += changed
+    if base_perm is None:
+        out.append(
+            f"  note: no permissions snapshot ({SNAPSHOT}) at the base: word and class changes of "
+            "existing commands and proposable rows before it cannot be shown"
+        )
     out.append(f"access words: +{len(w_added)} -{len(w_removed)} changed {len(w_changed)}")
     out += [f"  + {w} = {live_words[w]}" for w in w_added]
     out += [f"  - {w} = {base_words[w]}" for w in w_removed]
     out += [f"  ~ {w}: {base_words[w]} -> {live_words[w]}" for w in w_changed]
+
+    def table(
+        title: str, label: str, base: Mapping[str, str] | None, live: Mapping[str, str] | None
+    ) -> list[str]:
+        base, live = base or {}, live or {}
+        add = sorted(set(live) - set(base))
+        rem = sorted(set(base) - set(live))
+        chg = sorted(n for n in set(live) & set(base) if live[n] != base[n])
+        rows = [_section(title, add, rem, chg)]
+        rows += [f"  {label} + {n} ({live[n]})" for n in add]
+        rows += [f"  {label} - {n} ({base[n]})" for n in rem]
+        rows += [f"  {label} ~ {n}: {base[n]} -> {live[n]}" for n in chg]
+        return rows
+
+    out += table("exclusions", "exclusion", base_exclusions, live_exclusions)
+    out += table("delegation marks", "mark", base_marks, live_marks)
+    if base_proposable is not None or base_perm is not None:
+        out += table("proposable rows", "proposable", base_proposable, live_proposable)
     out.append(f"events: +{len(e_added)} -{len(e_removed)}")
     out += [f"  + {e}" for e in e_added]
     out += [f"  - {e}" for e in e_removed]
@@ -389,7 +482,37 @@ def live_json() -> dict[str, Any]:
         }
         for c in COMMANDS
     ]
-    return {"commands": commands, "modules": sorted(s.name for s in specs)}
+    rows = {p.model.__name__: str(p.access) for s in specs for p in s.proposable}
+    return {
+        "commands": commands,
+        "modules": sorted(s.name for s in specs),
+        "proposable": dict(sorted(rows.items())),
+    }
+
+
+def snapshot_text(live: Mapping[str, Any]) -> str:
+    """The permissions snapshot: per command its module, word and class, and the proposable rows."""
+    data = {
+        "commands": {
+            c["name"]: {"module": c["module"], "word": c["word"], "delegation": c["delegation"]}
+            for c in sorted(live["commands"], key=lambda c: c["name"])
+        },
+        "proposable": dict(sorted(live["proposable"].items())),
+    }
+    return json.dumps(data, indent=1, sort_keys=True) + "\n"
+
+
+def step_permissions_snapshot(live: Mapping[str, Any]) -> Step:
+    path = REPO / SNAPSHOT
+    new = snapshot_text(live)
+    if path.is_file() and path.read_text(encoding="utf-8") == new:
+        return Step("permissions snapshot", "unchanged", [f"{SNAPSHOT} is current"])
+    path.write_text(new, encoding="utf-8")
+    return Step(
+        "permissions snapshot",
+        "wrote",
+        [f"{SNAPSHOT} written: the base of the next permission delta"],
+    )
 
 
 def live_registries() -> dict[str, Any]:
@@ -548,7 +671,8 @@ def step_refusals(live: Mapping[str, Any], added: Sequence[str]) -> list[Step]:
             + (
                 [
                     f"needs a row (or a proposable row) for {len(open_names)} added command(s): "
-                    + ", ".join(open_names)
+                    + ", ".join(open_names),
+                    "a person must decide each one; this run stays exit 1 until the row exists.",
                 ]
                 if open_names
                 else ["no added command lacks a row or a proposable entry"]
@@ -578,7 +702,7 @@ def step_scenario(added_events: Sequence[str]) -> Step:
         )
     else:
         lines.append("no new event type lacks a literal in the scenario")
-    return Step("webhook scenario", "note", lines)
+    return Step("webhook scenario", "refused" if missing else "note", lines)
 
 
 # --- main -----------------------------------------------------------------------------------------
@@ -640,6 +764,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     base_cmds = commands_of_openapi(git("show", f"{base}:{OPENAPI}"))
     base_words = words_of(git("show", f"{base}:{WORDS}"))
     base_events = events_of_index(git("show", f"{base}:{CATALOG_INDEX}"))
+    base_snap_text = git("show", f"{base}:{SNAPSHOT}")
+    base_snap = json.loads(base_snap_text) if base_snap_text else None
+    base_marks_text = git("show", f"{base}:{MARKS}")
+    base_excl_text = git("show", f"{base}:{EXCLUSIONS}")
     tree = git("ls-tree", "--name-only", f"{base}:packages/tl-modules") or ""
     base_modules = {m for m in tree.split() if m}
 
@@ -661,6 +789,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         steps.append(step_durations(args.measured))
         steps.append(step_count(len(live["commands"]), added_modules))
         steps.append(step_snapshot())
+        steps.append(step_permissions_snapshot(live))
         steps += step_refusals(live, added)
         steps.append(step_scenario(sorted(live_events - base_events)))
     after = fingerprint()
@@ -680,6 +809,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         live_events=live_events,
         base_modules=base_modules,
         live_modules=set(live["modules"]),
+        base_perm=base_snap["commands"] if base_snap else None,
+        base_proposable=base_snap["proposable"] if base_snap else None,
+        live_proposable=live["proposable"],
+        base_marks=mark_classes(base_marks_text),
+        live_marks=mark_classes((REPO / MARKS).read_text(encoding="utf-8")),
+        base_exclusions=toml_table(base_excl_text, "commands"),
+        live_exclusions=toml_table((REPO / EXCLUSIONS).read_text(encoding="utf-8"), "commands"),
     )
     hand = sum(1 for s in steps if s.needs_hand)
     print(render(steps, changed, delta, hand))

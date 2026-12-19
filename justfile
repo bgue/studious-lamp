@@ -77,7 +77,7 @@ train *args:
 gate-changed *args:
     bash dev/gate-changed.sh {{args}}
 
-# Piece gate, 3 of 3, after `just check` and `just gate-changed`: the pin-list tests only (dev/pins.list) in one session, then the hidden-SQL headroom (WARN under 1500 bytes)
+# Piece gate, 3 of 3, after `just check` and `just gate-changed`: the pin-list tests only (dev/pins.list) in one session, then the hidden-SQL headroom (WARN under 2500 bytes). The per-command tests it omits: add `packages/tl-api/tests/test_commands.py -k "<new module's command names>"` to the piece gate
 pins *args:
     bash dev/pins.sh {{args}}
 

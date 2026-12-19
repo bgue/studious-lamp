@@ -4,7 +4,7 @@
 
 Builds the statement for the four viewer cases of `packages/tl-core/tests/test_hidden_sql_size.py`
 (account `''` and `user:treyes`, level 0 and 1), reads the cap from that test (`STATEMENT_CAP`,
-never copied here) and prints one line and, below the warn limit (default 1500 bytes), a WARN
+never copied here) and prints one line and, below the warn limit (default 2500 bytes), a WARN
 line. It reads the cap and the builder; it changes neither, and a WARN never changes the exit code.
 """
 
@@ -17,7 +17,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 TEST = REPO / "packages" / "tl-core" / "tests" / "test_hidden_sql_size.py"
-WARN_BELOW = 1500
+WARN_BELOW = 2500
 CASES = tuple((account, level) for account in ("", "user:treyes") for level in (0, 1))
 
 
