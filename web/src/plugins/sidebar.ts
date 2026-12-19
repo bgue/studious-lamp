@@ -11,6 +11,9 @@
 // removed from userPins, as hideSelected() does), then calls controller.refreshOverrides() (Algorithm 7) and
 // app.runSightlinesNow() (applies hidden flags and reruns Algorithm 2). This avoids touching the selection.
 
+import { pathQuery } from '../sourcetree/queries';
+import { buildSourceRows } from '../sourcetree/rows';
+import { onSourceTree, sourceState } from '../sourcetree/host';
 import type { AppPlugin, ViewerApp } from '../app';
 import type { ElementId } from '../types';
 import { isAddMode } from '../input/addMode';
@@ -279,9 +282,18 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
     },
     isGlobalKey: (e) => (window.__keymap?.lookup(e) ?? []).some((a) => !a.enabled || a.enabled(app)),
     saveSet: (n) => ui?.classTree.save(n),
+    frame: (ids) => frameIds(app, ids),
     rowMenu: (req) => {
       const target = targetOf(req.node, app.selection);
-      if (target) openElementMenu({ app, target, at: req.at, returnFocus: req.returnFocus, select: (ids) => selectFromUi(ui!, ids, false) });
+      const n = req.node;
+      // a source tree node: save its elements as a plain set, or its path as a search set
+      const extra = n.kind === 'source' && ui?.classTree.sourceActive && n.srcPath
+        ? [
+            { label: 'Save as set', title: 'A plain set of the elements of this node, as they are now', run: () => void ui!.sets.saveIds(n.label, n.ids) },
+            { label: 'Save as search set', title: `A criteria set: source.path is ${n.srcPath} or below it. It needs the source tree loaded.`, run: () => ui!.classTree.saveSearch(n) },
+          ]
+        : undefined;
+      if (target) openElementMenu({ app, target, at: req.at, returnFocus: req.returnFocus, select: (ids) => selectFromUi(ui!, ids, false), ...(extra ? { extra } : {}) });
     },
   });
   const classTree = createClassTreePanel(tree, {
@@ -293,7 +305,26 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
       if (!ui) return;
       ui.filter.value = '';
       ui.filterInfo.textContent = '';
-      ui.filter.setAttribute('aria-label', classTree.active ? 'Filter classification tree' : 'Filter model tree');
+      const label = classTree.sourceActive ? 'Filter source tree' : classTree.active ? 'Filter classification tree' : 'Filter model tree';
+      ui.filter.setAttribute('aria-label', label);
+      ui.filter.placeholder = classTree.sourceActive ? 'Filter by node name or upstream id' : 'Filter by name, GlobalId or class';
+    },
+    sourceTree: {
+      available: () => sourceState().trees > 0,
+      rows: (q) => {
+        const idx = sourceState().index;
+        const m = app.loaded?.model;
+        if (!idx || !m) return null;
+        const r = buildSourceRows(idx, m, q);
+        return { roots: r.roots, expand: r.expand };
+      },
+      header: () => {
+        const s = sourceState();
+        return { lines: s.lines, problems: s.problems, waiting: s.waiting };
+      },
+      saveSearch: (n) => {
+        if (n.srcPath) void openCriteriaSetEditor(pathQuery(n.srcPath), n.label);
+      },
     },
   });
   modelPane.append(classTree.root, filterRow, tree.root);
@@ -370,7 +401,8 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
 
   (window as unknown as { __xrayClassTree?: unknown }).__xrayClassTree = {
     state: () => classTree.state(),
-    setMode: (m: 'model' | 'class') => classTree.setMode(m),
+    setMode: (m: 'model' | 'class' | 'source') => classTree.setMode(m),
+    mode: () => classTree.mode,
     setLevels: (l: string[]) => classTree.setLevels(l),
     roots: () => classTree.roots(),
   };
@@ -381,6 +413,11 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
     saveCriteria: (name, query) => sets.addCriteriaSetNow(name, query),
     manage: (edit) => sets.manage(edit),
     restore: (list) => sets.restore(list),
+  });
+  // The source tree was read, linked or dropped: the third mode of the Model tab follows, and criteria sets that read source.* are evaluated again.
+  onSourceTree(() => {
+    ui?.classTree.refresh();
+    ui?.sets.reevaluate();
   });
   // A new classification (or a facet edit) refreshes the By classification tree.
   window.addEventListener('xray-classification', debounce(() => ui?.classTree.refresh(), 250));

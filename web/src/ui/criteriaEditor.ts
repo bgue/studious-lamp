@@ -2,6 +2,7 @@
 // box for hand-written queries, a live match count with inline errors, Preview, Save and Cancel.
 // The query language lives in ../query; this module only builds the DOM and keeps the two views in step.
 
+import { splitUnknown } from '../query/unknown';
 import {
   BUILDER_OPS,
   NO_VALUE_OPS,
@@ -378,8 +379,10 @@ export class CriteriaEditor {
     const n = r.ids.length;
     const b = el('b', '', {}, n.toLocaleString('en-US'));
     this.status.append(b, document.createTextNode(` match${n === 1 ? '' : 'es'} of ${model.elements.length.toLocaleString('en-US')} elements`));
-    if (r.unknown.length) {
-      this.status.append(el('span', 'ce-warn', {}, `No element has ${r.unknown.map((u) => `"${u}"`).join(', ')}: it reads as NULL.`));
+    const u = splitUnknown(model, r.unknown);
+    if (u.other.length) {
+      this.status.append(el('span', 'ce-warn', {}, `No element has ${u.other.map((x) => `"${x}"`).join(', ')}: it reads as NULL.`));
     }
+    if (u.source) this.status.append(el('span', 'ce-warn', { 'data-role': 'source-note' }, u.source));
   }
 }

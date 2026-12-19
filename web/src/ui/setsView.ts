@@ -6,6 +6,7 @@
 // Update or Re-evaluate, Rename, Edit criteria, Duplicate, Delete with a second click to confirm).
 // Keyboard: Up/Down/Home/End move between rows, Enter/Space on ⋯ opens the menu, Escape closes it.
 
+import { mentionsSource, splitUnknown } from '../query/unknown';
 import type { ElementId, SceneModel } from '../types';
 import {
   addCriteriaSet,
@@ -352,9 +353,35 @@ export class SetsView {
     if (!isCriteria(s) || !this.model) return s;
     const r = runQuery(this.model, s.query);
     if (r.error) return s;
+    // without the source tree a `source.*` query finds nothing: the members it had stay until the tree is there
+    if (splitUnknown(this.model, r.unknown).needsTree) return s;
     const gids = idsToGlobalIds(this.model, r.ids);
     if (gids.length === s.globalIds.length && gids.every((g, i) => g === s.globalIds[i])) return s;
     return { ...s, globalIds: gids };
+  }
+
+  /** The source tree was linked or dropped: criteria sets that read `source.*` are evaluated again. */
+  reevaluate(): void {
+    if (!this.model) return;
+    let changed = false;
+    const next = this.sets.map((s) => {
+      if (!isCriteria(s) || !mentionsSource(s.query)) return s;
+      const e = this.evaluated(s);
+      if (e !== s) changed = true;
+      return e;
+    });
+    if (!changed) return;
+    this.sets = next;
+    saveSets(this.storage, this.modelName, next);
+    this.render();
+  }
+
+  /** The sentence for a set that needs the source tree and it is not loaded; '' otherwise. */
+  private needsTreeNote(s: SelectionSet): string {
+    if (!isCriteria(s) || !this.model || !mentionsSource(s.query)) return '';
+    const r = runQuery(this.model, s.query);
+    const u = splitUnknown(this.model, r.unknown);
+    return u.needsTree ? `"${s.name}" needs the source tree: drop its .tree.json. Its members are as they were when it was last evaluated.` : '';
   }
 
   private commit(next: SelectionSet[]): void {
@@ -514,10 +541,11 @@ export class SetsView {
           if (s !== set) this.commit(this.sets.map((x, k) => (k === i ? s : x)));
         }
         const ids = globalIdsToIds(this.model, s.globalIds);
-        if (ids.length === 0) return this.say(`"${s.name}" has no elements in this model.`);
+        const needs = this.needsTreeNote(s);
+        if (ids.length === 0) return this.say(needs || `"${s.name}" has no elements in this model.`);
         this.host.select(ids, act === 'add' || shift);
         this.host.frame(ids);
-        this.say(act === 'add' || shift ? `Added "${s.name}" (${ids.length}).` : '');
+        this.say(needs || (act === 'add' || shift ? `Added "${s.name}" (${ids.length}).` : ''));
         if (s !== set) this.focusSet(i, act);
         break;
       }
@@ -528,7 +556,7 @@ export class SetsView {
         if (isCriteria(set)) {
           const s = this.evaluated(set);
           if (s !== set) this.commit(this.sets.map((x, k) => (k === i ? s : x)));
-          this.say(`Re-evaluated "${set.name}": ${s.globalIds.length} element${s.globalIds.length === 1 ? '' : 's'}.`);
+          this.say(this.needsTreeNote(set) || `Re-evaluated "${set.name}": ${s.globalIds.length} element${s.globalIds.length === 1 ? '' : 's'}.`);
           this.focusSet(i, 'menu');
           break;
         }

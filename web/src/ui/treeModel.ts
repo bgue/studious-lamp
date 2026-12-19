@@ -3,7 +3,7 @@
 
 import type { ElementId, ElementRecord, SceneModel } from '../types';
 
-export type TreeKind = 'storey' | 'class' | 'element' | 'systems' | 'system' | 'group';
+export type TreeKind = 'storey' | 'class' | 'element' | 'systems' | 'system' | 'group' | 'source' | 'srcgroup';
 
 export interface TreeNode {
   /** Unique within the tree. Element keys include their parent path, so an element in two branches has two keys. */
@@ -23,6 +23,10 @@ export interface TreeNode {
   review?: number;
   /** Classification tree only: the query of the node ("Save as set"), or null when it has none. */
   query?: string | null;
+  /** Source tree only: a small label after the name, the kind of the upstream node (level, category, family, ...). */
+  tag?: string;
+  /** Source tree only: the path of the node (names joined by /), for "Save as search set" and the Properties panel. */
+  srcPath?: string;
 }
 
 export interface FlatRow {

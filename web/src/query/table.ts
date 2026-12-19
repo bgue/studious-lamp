@@ -480,6 +480,18 @@ export function registerExtColumns(model: SceneModel, ns: string, cols: Readonly
   tables.get(model)?.setExtColumns(m);
 }
 
+/** Remove the columns of an extension namespace from the query table of a model (`registerExtColumns` adds them). */
+export function clearExtColumns(model: SceneModel, ns: string): void {
+  const m = extColumnsOf.get(model);
+  if (!m || !m.delete(ns)) return;
+  tables.get(model)?.setExtColumns(m);
+}
+
+/** True when the query table of a model has the columns of an extension namespace (`source`, `fourd`, ...). */
+export function hasExtColumns(model: SceneModel, ns: string): boolean {
+  return extColumnsOf.get(model)?.has(ns) === true;
+}
+
 /**
  * Give the query table of a model the full property index (src/fullprops/host.ts calls this when it is ready, and with null when it is dropped):
  * every property key becomes a column, so `where "Pset_X.Y" = ...`, sets, the search bar and scripts see it.

@@ -5230,6 +5230,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button after a run. Pick a grouping below it.',
     'Report: Limitations and extensions, classification',
   ),
+  'Sidebar/Source tree view': h(
+    'The button shows the tree of the upstream model, as Revit or Navisworks has it. It appears when you drop a source tree file.',
+    'The left side lists files, levels, categories, families and types. The extra containers of the export stay out of it.',
+    'Click the button after you drop a tree file. A click on a row selects its elements. A double click frames them.',
+    'Report: Limitations and extensions, source tree',
+  ),
   'Sidebar/Group by': h(
     'The button shows the order of steps that shapes the tree, as a path such as Phase, Trade, IFC class.',
     'A panel opens with ready choices and the list of steps. The tree changes at once and your choice stays.',

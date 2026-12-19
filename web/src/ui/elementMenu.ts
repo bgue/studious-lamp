@@ -19,6 +19,8 @@ export interface ElementMenuRequest {
   returnFocus?: HTMLElement | null;
   /** Select the target's elements first (a right-click on an unselected row or element). */
   select?: (ids: ElementId[]) => void;
+  /** More items after the usual ones (the source tree's "Save as set" and "Save as search set"). */
+  extra?: Array<{ label: string; title?: string; run(): void }>;
 }
 
 /** Open the menu. Returns the menu element, or null when nothing is loaded. */
@@ -39,12 +41,17 @@ export function openElementMenu(req: ElementMenuRequest): HTMLDivElement | null 
     allHidden: target.ids.every((id) => hides.has(id)),
     ...(tag ? { tag } : {}),
   });
-  const pick = (act: string): void => void run(req, act, guids, tag);
+  const extra = req.extra ?? [];
+  const items = [...built.items, ...extra.map((x, i) => ({ label: x.label, act: `x:${i}`, ...(x.title ? { title: x.title } : {}), ...(i === 0 ? { sepBefore: true } : {}) }))];
+  const pick = (act: string): void => {
+    if (act.startsWith('x:')) extra[Number(act.slice(2))]?.run();
+    else void run(req, act, guids, tag);
+  };
   return openMenu({
     at: req.at,
     heading: built.heading,
     label: target.kind === 'element' ? 'Element menu' : target.kind === 'group' ? 'Group menu' : 'Selection menu',
-    items: built.items,
+    items,
     onPick: pick,
     returnFocus: req.returnFocus ?? null,
   });

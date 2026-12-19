@@ -36,5 +36,6 @@ export const MODEL_DEFS: SettingDef[] = [
   S('model.identity.resolution', 'integer', 'p:identity.resolution', 10, 'Element id resolution', 'The cell size of the element id, in whole millimeters.', { min: 1, max: 1000, unit: 'mm', scope: 'project', aliases: ['config:identity.resolution'] }),
 
   S('model.properties.full', 'boolean', { kind: 'storage' }, true, 'Read all properties', 'Reads every property of the IFC file in the background, not only the 24 the model keeps. Turn it off for very large files. It takes effect when a model opens.', { scope: 'user' }),
+  S('model.sourceTree.linkField', 'text', { kind: 'storage' }, '', 'Source tree link field', 'The IFC field that holds the upstream id of a source tree node, such as Attr.Tag or Pset_X.Prop. Empty: the tree file names it, else the viewer finds it. It takes effect when a tree is linked.', { scope: 'user', maxLength: 120 }),
   S('model.units.length', 'enum', CLEANUP_UNIT, 'm', 'Length unit', 'The unit the cleanup thresholds are shown in.', { values: ['mm', 'cm', 'm'], scope: 'user', aliases: ['xray.cleanup.lengthUnit'] }),
 ];

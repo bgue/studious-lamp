@@ -5,6 +5,8 @@
 // DOM: .ab-root > .ab-icon (phone: the collapsed form) + .ab-field > input (role combobox). The result list
 // (.ab-pop > ul role listbox) hangs off document.body and is positioned under the input, so a thin top bar cannot clip it.
 
+import { splitUnknown } from '../query/unknown';
+import type { SceneModel } from '../types';
 import type { ViewerApp } from '../app';
 import { SearchSources, selectAndFrame } from '../search/sources';
 import type { Row } from '../search/sources';
@@ -415,7 +417,7 @@ export class AwesomeBar {
       };
       items.push({ type: 'head', title: 'Summary' });
       items.push({ type: 'row', row, recent: false });
-      if (s.unknown.length > 0) items.push({ type: 'note', text: `No element has a property named ${s.unknown.map((u) => `"${u}"`).join(', ')}. It reads as empty.` });
+      for (const t of unknownNotes(this.app.controller.model, s.unknown)) items.push({ type: 'note', text: t });
       return items;
     }
 
@@ -452,7 +454,7 @@ export class AwesomeBar {
         };
         items.push({ type: 'head', title: SECTION_TITLES.query });
         items.push({ type: 'row', row, recent: false });
-        if (live.unknown.length > 0) items.push({ type: 'note', text: `No element has a property named ${live.unknown.map((u) => `"${u}"`).join(', ')}. It reads as empty.` });
+        for (const t of unknownNotes(this.app.controller.model, live.unknown)) items.push({ type: 'note', text: t });
         return items;
       }
     } else {
@@ -670,4 +672,13 @@ export class AwesomeBar {
     r.setHoverHighlight?.(id);
     r.markDirty?.();
   }
+}
+
+/** The notes about columns no element has: the usual sentence, and the source tree's own when a `source.*` name is among them. */
+function unknownNotes(model: SceneModel, unknown: readonly string[]): string[] {
+  const u = splitUnknown(model, unknown);
+  const out: string[] = [];
+  if (u.other.length > 0) out.push(`No element has a property named ${u.other.map((n) => `"${n}"`).join(', ')}. It reads as empty.`);
+  if (u.source) out.push(u.source);
+  return out;
 }

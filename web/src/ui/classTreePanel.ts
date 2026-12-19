@@ -89,7 +89,21 @@ function writeState(s: ClassTreeState): void {
   }
 }
 
+/** The Source tree mode (src/sourcetree): the upstream model's tree beside the IFC. */
+export interface SourceTreePort {
+  /** A tree is held (linked or being linked): the third button shows. */
+  available(): boolean;
+  /** The rows for the filter text (lower case). */
+  rows(q: string): { roots: TreeNode[]; expand: Set<string> } | null;
+  /** The header: what was linked, in plain words with the technical detail alongside, and what went wrong. */
+  header(): { lines: string[]; problems: string[]; waiting: string };
+  /** "Save as search set" of a node: opens the criteria-set editor with the query of its path. */
+  saveSearch(node: TreeNode): void;
+}
+
 export interface ClassTreeHost {
+  /** The Source tree mode; absent: the mode is not offered. */
+  sourceTree?: SourceTreePort;
   source(): ClassSource | null;
   model(): SceneModel | null;
   /** Open the criteria-set editor with this query. */
@@ -107,7 +121,13 @@ export interface ClassTreePanel {
   readonly root: HTMLElement;
   readonly active: boolean;
   state(): ClassTreeState;
-  setMode(mode: 'model' | 'class'): void;
+  setMode(mode: 'model' | 'class' | 'source'): void;
+  /** The mode on screen: 'source' falls back to 'model' while no tree is held. */
+  readonly mode: 'model' | 'class' | 'source';
+  /** The Source tree mode is on screen. */
+  readonly sourceActive: boolean;
+  /** "Save as search set" for a source tree node. */
+  saveSearch(node: TreeNode): void;
   setLevels(levels: string[]): void;
   /** Recompute after a new model, a new classification or a new filter. */
   refresh(opts?: { reset?: boolean }): void;
@@ -124,7 +144,10 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   const seg = el('div', 'ct-seg', { role: 'group', 'aria-label': 'Model tab view' });
   const bModel = el('button', 'ct-seg-btn', { type: 'button', 'data-mode': 'model', 'data-help-key': 'Sidebar/Model tree view', 'data-help-title': 'Model tree' }, 'Model tree');
   const bClass = el('button', 'ct-seg-btn', { type: 'button', 'data-mode': 'class', 'data-help-key': 'Sidebar/By classification view', 'data-help-title': 'By classification' }, 'By classification');
-  seg.append(bModel, bClass);
+  const bSource = el('button', 'ct-seg-btn', { type: 'button', 'data-mode': 'source', 'data-help-key': 'Sidebar/Source tree view', 'data-help-title': 'Source tree', hidden: '' }, 'Source tree');
+  seg.append(bModel, bClass, bSource);
+  const srcBox = el('div', 'ct-src', { 'data-role': 'source-header', role: 'status' });
+  srcBox.style.display = 'none';
 
   const controls = el('div', 'ct-ctl', { 'data-role': 'class-controls' });
   const groupRow = el('div', 'ct-row');
@@ -161,8 +184,10 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   groupRow.style.position = 'relative';
   controls.append(groupRow, note, empty);
   groupRow.append(pop);
-  root.append(seg, controls, backdrop);
+  root.append(seg, srcBox, controls, backdrop);
 
+  /** The mode on screen: the stored one, except that `source` needs a held tree. */
+  const eff = (): 'model' | 'class' | 'source' => (st.mode === 'source' && !host.sourceTree?.available() ? 'model' : st.mode);
   let allInfos: ClassInfo[] = [];
   let shown: TreeNode[] = [];
   let filterQ = '';
@@ -207,11 +232,16 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   };
 
   const syncControls = (): void => {
-    bModel.setAttribute('aria-pressed', String(st.mode === 'model'));
-    bClass.setAttribute('aria-pressed', String(st.mode === 'class'));
-    bModel.classList.toggle('on', st.mode === 'model');
-    bClass.classList.toggle('on', st.mode === 'class');
-    controls.style.display = st.mode === 'class' ? '' : 'none';
+    const mode = eff();
+    bSource.hidden = !host.sourceTree?.available();
+    bModel.setAttribute('aria-pressed', String(mode === 'model'));
+    bClass.setAttribute('aria-pressed', String(mode === 'class'));
+    bSource.setAttribute('aria-pressed', String(mode === 'source'));
+    bModel.classList.toggle('on', mode === 'model');
+    bClass.classList.toggle('on', mode === 'class');
+    bSource.classList.toggle('on', mode === 'source');
+    controls.style.display = mode === 'class' ? '' : 'none';
+    paintSource();
     const text = breadcrumb(st.levels);
     crumbText.textContent = text;
     crumb.title = `Group by ${text}`;
@@ -251,6 +281,10 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   };
 
   const doSave = (n: TreeNode): void => {
+    if (n.kind === 'source') {
+      host.sourceTree?.saveSearch(n);
+      return;
+    }
     const name = savedName(n.key);
     if (n.query) host.saveQuery(n.query, name);
     else {
@@ -272,7 +306,35 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
     note.textContent = withData === 0 ? '' : `${withData} of ${allInfos.length} elements classified, ${rv} need review.`;
   };
 
+  /** The header of the Source tree mode: plain lines, problems in the warning colour. */
+  const paintSource = (): void => {
+    const on = eff() === 'source';
+    srcBox.style.display = on ? '' : 'none';
+    srcBox.textContent = '';
+    if (!on || !host.sourceTree) return;
+    const h = host.sourceTree.header();
+    if (h.waiting) srcBox.append(el('div', 'ct-src-l', { 'data-role': 'source-waiting' }, h.waiting));
+    for (const l of h.lines) srcBox.append(el('div', 'ct-src-l', { 'data-role': 'source-line' }, l));
+    for (const p of h.problems) srcBox.append(el('div', 'ct-src-p', { 'data-role': 'source-problem' }, p));
+  };
+
+  const rebuildSource = (reset: boolean): void => {
+    const rows = host.sourceTree?.rows(filterQ.trim().toLowerCase()) ?? null;
+    if (!rows) {
+      tree.setRoots([], new Set(), 'Source tree');
+      shown = [];
+      return;
+    }
+    shown = rows.roots;
+    // a new tree or a filter opens the way to the nodes; a refresh keeps what the person opened
+    tree.setRoots(rows.roots, reset || !tree.showsClassification ? rows.expand : undefined, 'Source tree');
+  };
+
   const rebuild = (reset: boolean): void => {
+    if (eff() === 'source') {
+      rebuildSource(reset);
+      return;
+    }
     if (st.mode !== 'class') return;
     const m = host.model();
     if (!m) return;
@@ -306,14 +368,18 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
     allInfos = m ? collectClassInfos(m, host.source()) : [];
   };
 
-  const setMode = (mode: 'model' | 'class'): void => {
-    if (st.mode === mode) return;
+  const setMode = (mode: 'model' | 'class' | 'source'): void => {
+    if (mode === 'source' && !host.sourceTree?.available()) return;
+    if (eff() === mode) return;
     st.mode = mode;
     if (mode !== 'class') closePop(false);
     writeState(st);
     syncControls();
     if (mode === 'class') {
       collect();
+      rebuild(true);
+    } else if (mode === 'source') {
+      filterQ = '';
       rebuild(true);
     } else {
       tree.setRoots(null);
@@ -467,6 +533,7 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   
   bModel.addEventListener('click', () => setMode('model'));
   bClass.addEventListener('click', () => setMode('class'));
+  bSource.addEventListener('click', () => setMode('source'));
   mapBtn.addEventListener('click', () => mapFile.click());
   mapFile.addEventListener('change', () => {
     const f = mapFile.files?.[0];
@@ -510,13 +577,33 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   return {
     root,
     get active() {
-      return st.mode === 'class';
+      return eff() !== 'model';
     },
+    get mode() {
+      return eff();
+    },
+    get sourceActive() {
+      return eff() === 'source';
+    },
+    saveSearch: (n) => host.sourceTree?.saveSearch(n),
     state: () => ({ ...st, levels: st.levels.slice() }),
     setMode,
     setLevels,
     refresh(o) {
       if (o?.reset) filterQ = '';
+      const was = bSource.hidden;
+      syncControls();
+      if (st.mode === 'source' && was !== bSource.hidden) {
+        // the tree came or went under a stored Source tree mode: the sidebar re-routes its filter box and the rows follow
+        if (!bSource.hidden) rebuild(true);
+        else tree.setRoots(null);
+        host.modeChanged();
+        return;
+      }
+      if (eff() === 'source') {
+        rebuild(o?.reset === true);
+        return;
+      }
       if (st.mode !== 'class') return;
       collect();
       rebuild(o?.reset === true);

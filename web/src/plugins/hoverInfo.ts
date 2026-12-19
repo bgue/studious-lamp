@@ -14,6 +14,8 @@ import { DEFAULT_PROPERTY_FILTER, HoverCard, cardRows, parsePatterns, subtitleOf
 import type { CardContent } from '../ui/hoverCard';
 import { registerParamSection } from '../ui/params';
 import { fullPropsOf, progressText } from '../fullprops/host';
+import { sourceIndexOf } from '../sourcetree/host';
+import type { SceneModel } from '../types';
 import { refreshPropsViews, setPropRowsProvider } from '../ui/propsView';
 import type { PropRowsProvider } from '../ui/propsView';
 
@@ -55,7 +57,29 @@ const setOfKey = (k: string): string => (k.indexOf('.') < 0 ? k : k.slice(0, k.i
  * Sidebar rows for an element. With the full property index (src/fullprops) every property of the file, grouped by set, with the kept
  * ones (attributes, review marks) that the file does not hold; until it is ready the record's rows, every one or the ones the filter keeps.
  */
+/** The rows of the source tree node an element links to (`source.path`, `source.kind`, ...): the same names the query columns have. */
+function sourceRows(m: SceneModel, id: number): Array<[string, string | number]> {
+  const idx = sourceIndexOf(m);
+  const ref = idx ? idx.nodeOfElement(id) : -1;
+  if (!idx || ref < 0) return [];
+  const out: Array<[string, string | number]> = [['source.path', idx.path(ref)], ['source.kind', idx.kind(ref)], ['source.key', idx.key(ref) ?? ''], ['source.id', idx.id(ref)]];
+  const t = idx.tree(ref);
+  const p = t.props[idx.nodeOf(ref)];
+  if (p) for (const k of Object.keys(p)) out.push([`source.${k}`, p[k]!]);
+  return out.filter(([, v]) => v !== '');
+}
+
 function sidebarRows(app: ViewerApp, globalId: string): ReturnType<PropRowsProvider> {
+  const rows = sidebarRows1(app, globalId);
+  const m = app.controller.model;
+  const id = m.byGlobalId.get(globalId);
+  const src = id === undefined ? [] : sourceRows(m, id);
+  if (src.length === 0) return rows;
+  if (!rows) return { rows: src, total: src.length, grouped: true };
+  return { ...rows, rows: [...rows.rows, ...src], total: rows.total + src.length };
+}
+
+function sidebarRows1(app: ViewerApp, globalId: string): ReturnType<PropRowsProvider> {
   const m = app.controller.model;
   const id = m.byGlobalId.get(globalId);
   const props = id === undefined ? undefined : m.elements[id]?.props;

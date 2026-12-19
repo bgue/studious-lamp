@@ -32,6 +32,7 @@ function ifcRuntimeVariant(): Plugin {
       if (/(^|\/)pdfRuntime$/.test(source) && source.startsWith('.') && resolve(dirname(importer), source) === resolve(here, 'src/sheets/pdfRuntime')) return resolve(here, 'src/sheets/pdfRuntime.single.ts');
       if (/(^|\/)runtime$/.test(source) && importer.includes('/ifcsave/')) return resolve(here, 'src/ifcsave/runtime.single.ts');
       if (/(^|\/)runtime$/.test(source) && importer.includes('/fullprops/')) return resolve(here, 'src/fullprops/runtime.single.ts');
+      if (/(^|\/)runtime$/.test(source) && importer.includes('/sourcetree/')) return resolve(here, 'src/sourcetree/runtime.single.ts');
       if (/(^|\/)diffRuntime$/.test(source) && importer.includes('/revision/')) return resolve(here, 'src/revision/diffRuntime.single.ts');
       if (!/(^|\/)ifcRuntime$/.test(source)) return null;
       return target;
