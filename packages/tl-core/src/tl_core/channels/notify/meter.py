@@ -93,3 +93,16 @@ def record(
             params,
         )
     return crossed
+
+
+def unrecord(
+    conn: Connection, project: str, month: str, kind: str, *, units: int, usd_micro: int
+) -> None:
+    """Take back a count whose send did not go out (it was counted before the send, F1)."""
+    conn.execute(
+        text(
+            "UPDATE ch_meter SET units = units - :u, usd_micro = usd_micro - :c "
+            "WHERE project = :p AND month = :m AND kind = :k"
+        ),
+        {"p": project, "m": month, "k": kind, "u": units, "c": usd_micro},
+    )

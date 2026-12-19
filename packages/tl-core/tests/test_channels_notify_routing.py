@@ -149,7 +149,7 @@ def test_a_second_run_finds_nothing_new(lab: Lab) -> None:
     assert lab.run().read == 0
 
 
-def test_the_purge_hook_runs_with_the_injected_clock_and_not_under_the_kill_switch(
+def test_the_purge_hook_runs_with_the_injected_clock_and_the_kill_switch_does_not_stop_it(
     lab: Lab, clock: Clock
 ) -> None:
     seen: list[object] = []
@@ -161,7 +161,7 @@ def test_the_purge_hook_runs_with_the_injected_clock_and_not_under_the_kill_swit
     worker = lab.worker(purge=purge)  # type: ignore[arg-type]
     assert worker.run_once().purged == 3 and seen == [clock.now]
     lab.set("channel.kill_switch", True)
-    assert worker.run_once().purged == 0 and len(seen) == 1
+    assert worker.run_once().purged == 3 and len(seen) == 2  # retention is not a send (F7)
 
 
 def test_a_notice_runs_for_the_clock_it_is_given(lab: Lab, clock: Clock) -> None:

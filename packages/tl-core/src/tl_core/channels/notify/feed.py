@@ -10,6 +10,10 @@ link is suggested (the post is written without the ``SuggestLink`` step).
 A post cannot be addressed to a role: an admin alert is a line that starts ``Alert for admins``
 and reaches every reader of the project feed; it holds a role, a reason and a person's actor
 text, never a record's title, an address or a message body.
+
+A line about a record is posted only when its ``#key`` tag resolved to that record's id (F9). A tag
+that did not (a key the system cannot read, a voided record) would leave the key as plain text that
+the feed's filter could not hide, so a fixed line without the key is posted instead.
 """
 
 from __future__ import annotations
@@ -29,6 +33,8 @@ from tl_core.util import new_ulid
 ACTOR = "svc:channel-notifier"
 SOURCE = "svc:channel-notifier"
 ALERT = "Alert for admins: "
+#: The line posted in place of one whose record tag did not resolve: no key, no title.
+WITHHELD = "A notice line about a record is withheld here."
 
 _EXISTS = text(
     "SELECT 1 FROM cur_feed_items WHERE item_type = 'post' AND scope = :scope "
@@ -41,12 +47,18 @@ def ref(kind_word: str, key: str) -> str:
     return f"{kind_word} #{key}"
 
 
-def post(uow: UnitOfWork, scope: str, body: str) -> None:
-    """One line in the feed of the project ``scope`` (nothing for a scope that is not a project)."""
+def post(uow: UnitOfWork, scope: str, body: str, *, record_id: str | None = None) -> None:
+    """One line in the feed of the project ``scope`` (nothing for a scope that is not a project).
+
+    ``record_id`` is the record the line is about: it is posted only if its tag resolved to it.
+    """
     if not scope.startswith("project:"):
         return
     with system_view():  # chips resolve whatever the viewer: a hidden record's key must be tagged
         tags = parse_post(uow, scope, body)
+    if record_id is not None and record_id not in record_ids_of(tags):
+        body = (ALERT if body.startswith(ALERT) else "") + WITHHELD
+        tags = []
     post_id = new_ulid()
     payload: dict[str, Any] = {
         "post_id": post_id,
@@ -69,15 +81,17 @@ def post(uow: UnitOfWork, scope: str, body: str) -> None:
     )
 
 
-def post_once(uow: UnitOfWork, scope: str, body: str) -> bool:
+def post_once(uow: UnitOfWork, scope: str, body: str, *, record_id: str | None = None) -> bool:
     """Like :func:`post`, but not again while the same line is in the feed (a day's alert)."""
     found = uow.conn().execute(_EXISTS, {"scope": scope, "actor": ACTOR, "body": body}).first()
     if found is not None:
         return False
-    post(uow, scope, body)
+    post(uow, scope, body, record_id=record_id)
     return True
 
 
-def alert(uow: UnitOfWork, scope: str, body: str, *, once: bool = False) -> None:
+def alert(
+    uow: UnitOfWork, scope: str, body: str, *, once: bool = False, record_id: str | None = None
+) -> None:
     """A line for the project admins (see the module text)."""
-    (post_once if once else post)(uow, scope, ALERT + body)
+    (post_once if once else post)(uow, scope, ALERT + body, record_id=record_id)

@@ -9,8 +9,9 @@ NoticeClass = Literal["safety", "blocking", "fyi"]
 ChannelKind = Literal["sms", "chat_direct"]
 #: What a recipient was reached by: ``sms`` or ``chat``; ``held`` waits for the end of quiet hours;
 #: ``feed_only`` was not sent (``reason`` says why); ``none`` is a recipient who may not read the
-#: record (nothing is written for them).
-RouteName = Literal["sms", "chat", "held", "feed_only", "none"]
+#: record, or whose notice was handled before (nothing is written for them). ``queued`` is a notice
+#: counted and recorded whose send is still to come (the worker sends it outside the transaction).
+RouteName = Literal["sms", "chat", "held", "queued", "feed_only", "none"]
 
 #: The address kind of a binding to the channel kind its caps and meters are counted under.
 KIND_OF_ADDRESS: Final = {"phone_e164": "sms", "chat_user_id": "chat_direct"}
@@ -37,6 +38,9 @@ REASONS: Final = frozenset(
         "no_match",
         "hidden",
         "no_key",
+        "error",
+        "unknown",
+        "done",
     }
 )
 #: Words for the feed line of each reason.
@@ -55,6 +59,9 @@ REASON_TEXT: Final = {
     "no_match": "the assignee did not match one account",
     "hidden": "the person may not read the record",
     "no_key": "the message key is not available",
+    "error": "a fault stopped it",
+    "unknown": "the outcome is not known, so it is not sent again",
+    "done": "it was handled before",
 }
 
 

@@ -105,11 +105,10 @@ def safety(uow: UnitOfWork, env: NoticeEnv, permit_ids: list[str], actor: str) -
             send_notice(uow, env, req, name, role=role, post=False) for name, role in who.items()
         ]
         routes.extend(mine)
-        feed.post(
-            uow, scope, _entry(req, mine)
-        )  # in the act's own transaction, whatever a route did
+        # in the act's own transaction, whatever a route did
+        feed.post(uow, scope, _entry(req, mine), record_id=req.record_id)
         for alert in _alerts(req, mine):
-            feed.alert(uow, scope, alert)
+            feed.alert(uow, scope, alert, record_id=req.record_id)
             alerts.append(alert)
     return FanoutResult(tuple(routes), tuple(alerts))
 

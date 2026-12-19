@@ -191,3 +191,20 @@ def test_admin_alerts_and_entries_hold_no_address_body_or_name_beyond_actor_text
             *bodies,
         ):
             assert private not in line
+
+
+def test_a_fanout_line_or_alert_whose_record_tag_did_not_resolve_has_no_key(
+    plab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tl_core.channels.notify import feed
+
+    permit = plab.world.active()
+    key = str(plab.rows("SELECT key FROM cur_core_record WHERE id = :i", i=permit)[0].key)
+    plab.command("pam", "OptOut")  # an admin alert is raised too
+    with monkeypatch.context() as patched:
+        patched.setattr(feed, "parse_post", lambda *a, **k: [])
+        result = fan(plab, [permit])
+    lines = plab.feed()
+    assert result.alerts and len(lines) >= 2
+    assert all(key not in line and " #" not in line for line in lines)
+    assert feed.WITHHELD in lines and feed.ALERT + feed.WITHHELD in lines

@@ -29,7 +29,9 @@ def test_a_send_that_fails_after_its_budget_goes_to_the_feed(lab: Lab) -> None:
         "was not sent: the send failed."
     ]
     assert events(lab, "Channel.MessageSent") == 1  # the proof code only: a failure writes none
-    assert lab.rows("SELECT 1 FROM ch_meter") == []  # and costs nothing
+    assert (
+        lab.rows("SELECT 1 FROM ch_meter WHERE units <> 0 OR usd_micro <> 0") == []
+    )  # costs nothing
 
 
 def test_a_send_that_fails_once_is_retried_and_not_duplicated(lab: Lab) -> None:

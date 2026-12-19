@@ -46,7 +46,7 @@ def test_the_seventh_notice_of_a_day_goes_to_the_feed(lab: Lab) -> None:
         lab.punch("user:rgarcia")
     lab.run()
     assert len(lab.sms.outbox) == 6
-    assert [n.state for n in lab.notices()] == ["sent"] * 6 + ["feed_only"]
+    assert sorted(n.state for n in lab.notices()) == ["feed_only"] + ["sent"] * 6
     assert "the cap of the day is used" in lab.feed()[-1]
     lab.clock.advance(days=1)  # 10:00 the next local day: the count starts again
     lab.punch("user:rgarcia")

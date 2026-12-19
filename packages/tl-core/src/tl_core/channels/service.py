@@ -10,10 +10,12 @@ from tl_core.channels.notify.send import (
     Held,
     NoticeEnv,
     NoticeRequest,
+    Pending,
     attempt,
     held_notices,
     release,
     send_notice,
+    send_pending,
 )
 
 __all__ = [
@@ -22,8 +24,10 @@ __all__ = [
     "Held",
     "NoticeEnv",
     "NoticeRequest",
+    "Pending",
     "attempt",
     "held_notices",
     "release",
     "send_notice",
+    "send_pending",
 ]
