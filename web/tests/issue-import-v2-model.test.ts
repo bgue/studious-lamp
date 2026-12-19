@@ -22,6 +22,7 @@ import { parseIssueCsv, parseIssueJson } from '../src/issues/importParse';
 import { issueTable } from '../src/issues/issueTable';
 import { filterRows } from '../src/query';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { planImport } from '../src/issues/importPlan';
 import { ISSUE_IMPORT_FORMAT_2 } from '../src/issues/importSchema2';
 import { ctxOf, optionsFor, sceneOf } from './field-helpers';
@@ -218,7 +219,7 @@ describe('typed property columns in the issue table', () => {
   // the sample files themselves, through the parser and the planner, then queries over the issue table
   const m = sceneOf([{ name: 'Wall', ifcClass: 'IfcWall', at: [5, 5, 1] }]);
   const imported = (file: string, source: string): FieldTopic[] => {
-    const text = readFileSync(new URL(`../public/samples/${file}`, import.meta.url), 'utf8');
+    const text = readFileSync(fileURLToPath(new URL(`../public/samples/${file}`, import.meta.url)), 'utf8');
     const parsed = file.endsWith('.csv') ? parseIssueCsv(text) : parseIssueJson(text);
     return planImport(parsed, optionsFor(parsed, m, { source, tagProperties: [] }), null, ctxOf(m, {})).create as FieldTopic[];
   };
