@@ -1,6 +1,6 @@
 # P2-RT1 — Route and Assignment, thin slice: a concrete pour in Controlled, self-perform, web and QR
 
-Status (r6, 2026-12-19): S1 to S6, T0a, T0b, T1a, T1b, T2a, T2b, T2c, T3, T4, T5a, T5b merged; T5c is cut in T5c1 (clauses 1 to 4, ready) and T5c2 (clauses 5 to 8, after T5c1 and two answers); then the DONE round. Live board: `STATE.md`.
+Status (DONE, 2026-12-19): all 9 pieces (S1 to S9) and 13 tickets merged on `p2/rt1` (head `e97d07705`); C4 done; report `docs/reports/P2-RT1.md`; the merge to main waits for the tranche release. Live board: `STATE.md`.
 Branch `p2/rt1` from the head of `p2/mod3` (`bc022cf37`). Worktree `/home/user/wt/p2-rt1`. Supervisor rounds: r1 2026-12-15.
 Contract: ADR-0040 (accepted by the owner 2026-12-15; open-question defaults RQ1 to RQ6 apply) and `docs/build-spec/specs/route-assignment.md`
 sections 1 to 5 (plan check F1 to F20 answered there; not re-run). Owner defaults in force: the traveler's subject is an AWP scope item
@@ -24,7 +24,7 @@ agent tools, no crew, no party reader.
 7. IWP earned percent moves by the weights of the confirmed steps only; a recorded but unconfirmed step moves nothing.
 8. Hidden equals missing: a reader who may not read the scope item reads no traveler, assignment, card or feed line, and the refusal matches a missing id.
 
-## Pieces (builder, `kind: piece`, review full; branches `p2/rt1-s<n>-<slug>`, worktrees `/home/user/wt/rt1-s<n>`)
+## Pieces (builder, `kind: piece`, review full; all merged: S1 to S5 as planned, S6 interim security fixes, S7 `form_code`, S8 and S9 pin fixes (no spec files for S6 to S9, reports in `docs/reports/P2-RT1/`); branches `p2/rt1-s<n>-<slug>`, worktrees `/home/user/wt/rt1-s<n>`)
 | # | Piece | Content | Needs | Pts | Gate |
 |---|---|---|---|---|---|
 | S1 | `S1-route-format.md` | `routes` section of the schema package, closed keys, publish checks, `when` over the forms grammar, pure `tl_core.routes`; package `co.acme.routes@1.0.0` route `concrete-pour` v1; the pour form template and the gate checklist fixtures | trunk | 1.5 | format freeze |
@@ -35,21 +35,21 @@ agent tools, no crew, no party reader.
 Pieces total about 8.2 points; with the five tickets about 9.7 (plan row 9.5). S4 absorbs the read layer (plan check F3 put the five-reader walks on the "RT-1 surfaces"; the walk needs the views, and the web, QR and CLI tickets read through them): decision D3.
 
 ## Tickets (Haiku; the section 6 check runs in the round that writes each, when its interface is in the tree)
-| Id | What | Needs | review | Checklist status |
+| Id | What | Needs | review | Final status |
 |---|---|---|---|---|
-| T0a `T0a-read-routes-api.md` | five GET read routes of travelers and assignments (code in `tl_api`, hook ref in the module package, D26; reads closed to agents, D27; gate 8) | S4 S5 | full | ready (r4); split from T0 at the check: item 4 |
-| T0b `T0b-web-read-client.md` | five `WebReadClient` methods and mirror rows over the T0a routes (D22) | T0a | full | ready after T0a merges |
-| T1a `T1a-web-traveler-pages.md` | web traveler list and detail pages (plain pages, D32); the record form markup posts to T1b's fixed path | T0b | full | ready after T0b (r5) |
-| T1b `T1b-web-record-step.md` | `POST .../travelers/{key}/steps/{step_key}/record` through `run_command`; no evidence capture on the web (D32, DEFERRED) | T0b | full | ready after T0b (r5) |
-| T2a `T2a-web-my-work.md` | `my-work` and the assignment page; accept, done and confirm forms and links point at fixed paths | T0b | full | ready after T0b (r5) |
-| T2b `T2b-web-offer-accept-done.md` | accept and done POSTs, the offer page and POST | T0b | full | ready after T0b (r5) |
-| T2c `T2c-web-confirm.md` | confirm page and POST with the seen fact ids read from `WebReadClient.history` (Q7, D34) | T0b | full | ready after T0b (r5) |
-| T3 `T3-qr-cards.md` | `ScanCardProvider` for the traveler only (D28): next ready step, no state on labels (ADR-0030 d8); the assignment card waits on the hop depth (DEFERRED) | S4 | full | ready (r4) |
-| T4 `T4-cli-reads.md` | `tl traveler` and `tl assign` read groups (code in the module packages, D26) | S4 | full (D30) | ready (r4) |
-| T5a `T5a-demo-seed.md` | generator section `route` (package, two travelers, one accepted assignment) | S1 to S5 | full | staged (r5) |
-| T5b `T5b-demo-script.md` | `dev/demos/P2-RT1.sh` and its text test | T5a | lite | staged (r5) |
-| T5c1 `T5c1-demo-driver-a.md` | `dev/demos/p2_rt1_demo.py`: World, helpers, dispatcher, clauses 1 to 4 (publish create offer record) | T5a, T5b, all web | full | ready (r6) |
-| T5c2 `T5c2-demo-driver-b.md` | `dev/demos/p2_rt1_demo_b.py`: clauses 5 to 8 (hold confirm credit hidden) | T5c1, Q8, Q9 | full | staged (r6; D40) |
+| T0a `T0a-read-routes-api.md` | five GET read routes of travelers and assignments (code in `tl_api`, hook ref in the module package, D26; reads closed to agents, D27; gate 8) | S4 S5 | full | merged |
+| T0b `T0b-web-read-client.md` | five `WebReadClient` methods and mirror rows over the T0a routes (D22) | T0a | full | merged |
+| T1a `T1a-web-traveler-pages.md` | web traveler list and detail pages (plain pages, D32); the record form markup posts to T1b's fixed path | T0b | full | merged |
+| T1b `T1b-web-record-step.md` | `POST .../travelers/{key}/steps/{step_key}/record` through `run_command`; no evidence capture on the web (D32, DEFERRED) | T0b | full | merged |
+| T2a `T2a-web-my-work.md` | `my-work` and the assignment page; accept, done and confirm forms and links point at fixed paths | T0b | full | merged |
+| T2b `T2b-web-offer-accept-done.md` | accept and done POSTs, the offer page and POST | T0b | full | merged |
+| T2c `T2c-web-confirm.md` | confirm page and POST with the seen fact ids read from `WebReadClient.history` (Q7, D34) | T0b | full | merged |
+| T3 `T3-qr-cards.md` | `ScanCardProvider` for the traveler only (D28): next ready step, no state on labels (ADR-0030 d8); the assignment card waits on the hop depth (DEFERRED) | S4 | full | merged |
+| T4 `T4-cli-reads.md` | `tl traveler` and `tl assign` read groups (code in the module packages, D26) | S4 | full (D30) | merged |
+| T5a `T5a-demo-seed.md` | generator section `route` (package, two travelers, one accepted assignment) | S1 to S5 | full | merged |
+| T5b `T5b-demo-script.md` | `dev/demos/P2-RT1.sh` and its text test | T5a | lite | merged |
+| T5c1 `T5c1-demo-driver-a.md` | `dev/demos/p2_rt1_demo.py`: World, helpers, dispatcher, clauses 1 to 4 (publish create offer record) | T5a, T5b, all web | full | merged |
+| T5c2 `T5c2-demo-driver-b.md` | `dev/demos/p2_rt1_demo_b.py`: clauses 5 to 8 (hold confirm credit hidden) | T5c1, Q8, Q9 | full | merged |
 Tickets after the section 6 checks: 13 (T0 in two at r4; T1 in two and T2 in three at r5 because item 4 failed on the pages, each with its test; T5 in three). Web pages are one module per ticket with a stub and its `PAGE_MODULES` lines committed by the supervisor at r5, so the five web tickets share no file but `walk.py`, where each has its own marked line (D33). T0a adds the five GET routes to the OpenAPI file (additions only); the QR and CLI tickets add none; a web page route is a gate 8 line on the `95` line at its merge (T1, T2).
 
 ## Order of work (at most 2 RT slots of the 3; a supervisor round is not an RT slot but is a heavy agent, rule 6)

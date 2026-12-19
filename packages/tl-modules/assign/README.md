@@ -1,14 +1,22 @@
 # tl-mod-assign
 
 Purpose: assignments of work to people (ADR-0040, P2-RT1). One record type, `assign.Assignment` (`P123-ASG-0001`): an offer of
-lines (steps of one traveler, or plain work) to one person for a window, accepted, done and confirmed. This piece (S2) holds
-the schema, the projector and the module spec; the commands are S3's.
+lines (steps of one traveler, or plain work) to one person for a window, accepted, done and confirmed.
+
+## Commands (hook `commands` = `tl_mod_assign.module:ASSIGN_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
+| Command | Word | Purpose |
+|---|---|---|
+| `OfferAssignment`, `CancelAssignment` | `assign.offer` | offer lines to a person for a window; cancel an offer |
+| `AcceptAssignment`, `MarkAssignmentDone` | `assign.accept` | the assignee accepts, then marks the work done (every line needs a fact) |
+| `ConfirmAssignment` | `assign.confirm` | confirm every line in one unit or none; needs `route.step.confirm` too; never the doer or the assignee |
 
 ## Files
 - Schema: `schema/modules/assign/` (`module.yaml`, `assignment.yaml`, `events.yaml`); workflow
   `schema/fixtures/workflows/assign-assignment.yaml`; numbering block `ASG` in `schema/fixtures/numbering/patterns.yaml`;
   the four `assign.*` words in `schema/settings/access-words.yaml`.
-- `tl_mod_assign.module:spec` (entry point `throughline.modules`): `ASSIGN_COMMANDS = ()` (S3 fills it), `projectors()`.
+- `tl_mod_assign.module:spec` (entry point `throughline.modules`): `ASSIGN_COMMANDS`, `projectors()`, hooks `read_routers` (`routes.py`, a shim
+  over `tl_api.routes.assign`) and `cli_groups` (`cli.py`, `tl assign`).
+- `handlers/` (offer, accept, done, confirm, cancel), `testing.py` (`RtWorld`, shared test world).
 - `projectors/__init__.py`: `AssignmentProjector` (handles `Assignment.*`).
 - `names.py`: type, table, event, state and word constants.
 
@@ -37,3 +45,19 @@ as the `world` fixture there does, call the surface as each reader for the open 
 `MISSING_ID`, wrap each reply in an `Answer`, and call `assert_hidden_equals_missing(hidden, missing, swap={hidden id or key: missing})`
 for the readers not in `MAY_READ_SECRET`; for those in it assert the surface does answer. A surface that prints record text adds a
 marker scan (`hidden_things`): no word of the restricted line in anything a reader outside `MAY_READ_SECRET` is given.
+
+## Surfaces
+- API: the read routes are shared with `route` (`tl_api/routes/assign.py`); closed to agents (`assign.view`).
+- Web (`tl_web/pages/`): `assignments` (my work today, the assignment page), `assignment_acts` (offer, accept, done), `assignment_confirm`.
+- CLI: `tl assign ls`, `show` and `today`. No scan card for an assignment yet (three hops; DEFERRED). Demo: `dev/demos/P2-RT1.sh`.
+
+## Depends on / used by
+Depends on: `tl-core`, `tl-mod-route` (the confirm runs the route checks). Used by: `tl-api`, `tl-web`, the demo project seed.
+
+## Commands to run
+```
+just gate packages/tl-modules/assign/tests
+```
+
+## Status
+Introduced in P2-RT1 (ADR-0040). Last interface change: P2-RT1 T5c1 (none; reads and walk harness from S4).

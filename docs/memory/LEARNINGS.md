@@ -437,3 +437,35 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-MOD3-7** · 2026-12-15 · tags: process, docs
   A docs ticket must not name files owned by tickets not yet merged: T7c's `AGENTS.md` row named the two demo drivers (T7b1, T7b2) and the implementer stopped, correctly. Run the "named paths exist" check against the merge order when writing the ticket, or order the docs ticket last.
   Evidence: docs/reports/P2-MOD3/M3T7C.md (Blocked). Status: active
+
+- **L-P2-RT1-1** · 2026-12-19 · tags: env, tooling
+  The gate-runner agent is cut at 10 minutes, and a whole-suite or multi-part gate runs 30 minutes or more. Run a long gate detached (background, read `.gate/summary.txt` after exit); a killed `dev/gate.sh` leaves that file empty, read `.gate/summary-live.txt`. An outer `timeout 900` kills `just gate <paths>` at 15 minutes.
+  Evidence: S4, T1a, T1b reports; S8 (one run, 30 min 29 s). Status: active
+
+- **L-P2-RT1-2** · 2026-12-19 · tags: tests, process
+  A new module, command, event or `SUBJECT_LINKS` row moves pinned tests outside its ticket: the agent command count (`test_api_proposals.py`, +11), CI shard timing rows (`durations-baseline.txt`), the module roles log snapshot, the webhook scenario rows (`MODULE_STREAMS`), the hidden-SQL size cap. Run `just pins` once it exists and name these paths in the gate line; only the whole-suite gate before DONE finds the rest.
+  Evidence: docs/reports/P2-RT1/S8.md, S9.md (nine failures). Status: active
+
+- **L-P2-RT1-3** · 2026-12-19 · tags: tests, schema
+  A command that makes a `feed_policy: none` event needs a row in `tl_core/feed/cards.py` `POLICY_EVENT_TYPES`, or the policy is not read and a card for a hidden record leaks. A forms slot named `code` is barred by `test_forms_schema.py`; S7 used `form_code`.
+  Evidence: S4 and S6 reports (F1 MD), S7 deviation 1. Status: active
+
+- **L-P2-RT1-4** · 2026-12-19 · tags: tooling
+  `ruff format` rewrites the marker-comment blocks that tickets add to `packages/tl-web/tests/walk.py` (one marked block per ticket, so parallel tickets do not conflict). Run `just check` after each merge there; the orchestrator reformatted the file once after T0b.
+  Evidence: commit 1eb221d66 (format walk.py markers); D33. Status: active
+
+- **L-P2-RT1-5** · 2026-12-19 · tags: tests
+  `quality/tests/test_punch_commands.py::test_valid_time_is_not_in_the_future_nor_before_the_raise_day` fails between 00:00 and 01:00 UTC (it clears now minus one hour). A red gate in that window with this test alone is the clock, not the change: rerun after 01:00 UTC. A fixed clock is a DEFERRED row.
+  Evidence: S6 deviation 4 (run at 00:35, green after 01:00). Status: active
+
+- **L-P2-RT1-6** · 2026-12-19 · tags: process, docs
+  A docs-only ticket has no test directory in its diff, so its gate needs explicit test paths; name each path and `ls` it first (a path that does not exist makes the gate fail or run nothing). The same holds for pin-list paths in any piece spec.
+  Evidence: D15 (S1, S4, S5 gate lines fixed); T5c2 gate (`.gate/` missing made the run exit 1 after PASS: `mkdir -p .gate`). Status: active
+
+- **L-P2-RT1-7** · 2026-12-19 · tags: schema, tests
+  Evidence a step requires must match a form by a stable code, never by the generated record key (`TPL-<n>`): S7 added `forms.Template.form_code` after the demo found that no real pour could be recorded. A driver for a feature must reach the same state as users do; test-only helpers (`RtWorld.rename`) hide such gaps.
+  Evidence: S7 report; Q8 (STATE r6). Status: active
+
+- **L-P2-RT1-8** · 2026-12-19 · tags: process, env
+  The whole-suite gate before DONE found nine pin-list failures (S8, S9); a part can hit the 3600 s part cap when it runs beside other heavy runs. Raise `TL_GATE_PART_CAP` and split the part by directory; the ok-key resume skips passed parts on a rerun.
+  Evidence: S8 (3832 passed, 1830 s alone); L-P2-MOD3-6. Status: active

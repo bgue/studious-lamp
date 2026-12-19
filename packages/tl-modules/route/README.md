@@ -1,13 +1,26 @@
 # tl-mod-route
 
-Purpose: travelers (ADR-0040, P2-RT1). One record type, `route.Traveler` (`P123-TRV-0001`): one subject carried through the
-steps of a pinned route. This piece (S2) holds the schema, the projector and the module spec; the commands are S3's.
+Purpose: travelers (ADR-0040, P2-RT1; brief §14 work packaging). One record type, `route.Traveler` (`P123-TRV-0001`): one scope item
+carried through the steps of a pinned route; a step is recorded as a fact and confirmed by a person who did not do it, and the confirm
+moves the IWP's earned percent. Online only, a person assignee only.
+
+## Commands (hook `commands` = `tl_mod_route.module:ROUTE_COMMANDS`; none proposable, all `delegation: excluded:reserved`)
+| Command | Word | Purpose |
+|---|---|---|
+| `CreateTraveler` | `route.traveler.create` | pin a route, plan and link the gate inspections in one unit |
+| `RecordStep` | `route.step.record` | record a step as a fact (quantity, evidence by form code and photo) |
+| `HoldStep` | `route.step.hold` | hold a step |
+| `ConfirmStep`, `RefuseStep`, `LiftHold` | `route.step.confirm` | sign off, refuse, lift a hold; never the doer or the assignee |
+`assign.confirm` also confirms a step, and only when the actor holds both words (see `tl_mod_assign`).
 
 ## Files
 - Schema: `schema/modules/route/` (`module.yaml`, `traveler.yaml`, `events.yaml`); workflow
   `schema/fixtures/workflows/route-traveler.yaml`; numbering block `TRV` in `schema/fixtures/numbering/patterns.yaml`;
   the six `route.*` words in `schema/settings/access-words.yaml`.
-- `tl_mod_route.module:spec` (entry point `throughline.modules`): `ROUTE_COMMANDS = ()` (S3 fills it), `projectors()`.
+- `tl_mod_route.module:spec` (entry point `throughline.modules`): `ROUTE_COMMANDS`, `projectors()`, hooks `read_routers` (`routes.py`, a shim over
+  `tl_api.routes.route`) and `cli_groups` (`cli.py`, `tl traveler`).
+- `handlers/` (create, step, confirm, common), `readiness.py` (a step's `ready` is computed on read), `credit_source.py` (the traveler as an
+  `awp` progress source, confirmed steps only), `route_source.py` (route from the schema package), `scan_card.py` (QR card of a traveler).
 - `projectors/__init__.py`: `TravelerProjector` (handles `Traveler.Created` and `Step.*`).
 - `names.py`: type, table, event, state and word constants.
 
@@ -26,3 +39,20 @@ steps of a pinned route. This piece (S2) holds the schema, the projector and the
   travelers). A step's name, instruction and unit come from the route the traveler pinned (its hash must still match); a traveler
   whose package is gone still reads, with the stored states and the step key for a name.
 - A traveler is hidden with its scope item (`SUBJECT_LINKS` row `route.Traveler`): absent from lists, uncounted, `None` in a detail.
+
+## Surfaces
+- API: five GET read routes of travelers and assignments (`tl_api/routes/route.py`, `assign.py`); closed to agents (`route.view`).
+- Web (`tl_web/pages/`): `travelers`, `steps`, `assignments`, `assignment_acts`, `assignment_confirm`; reads through `WebReadClient`.
+- CLI: `tl traveler ls` and `tl traveler show`. QR: the traveler card shows the next ready step. Demo: `dev/demos/P2-RT1.sh`, 8 clauses.
+
+## Depends on / used by
+Depends on: `tl-core`, `tl-schema`, `tl-adapters`, `tl-mod-awp` (credit source). It reads the quality inspection and forms tables for gates
+and evidence (by `form_code`) and gives the QR layer a card provider. Used by: `tl-mod-assign`, `tl-api` (read routes), `tl-web`, the demo project seed.
+
+## Commands to run
+```
+just gate packages/tl-modules/route/tests
+```
+
+## Status
+Introduced in P2-RT1 (ADR-0040). Last interface change: P2-RT1 S7 (evidence matches a form by `form_code`).
