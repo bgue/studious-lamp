@@ -803,7 +803,7 @@ A name that is not in the model is an error when the script is checked, with the
 (* Where a statement says elements. *)
 Elements      ::= ElemBase Relation* | Relation+                   /* the base narrowed by each relation in turn; no base: everything */
 ElemBase      ::= "where" Criteria
-                | ( "class" | "classes" ) ClassName ( "," ClassName )*
+                | ( "class" | "classes" ) ClassName ( "," ClassName )*   /* each class with its IFC subtypes that the model has */
                 | "set" String
                 | "the" "selection"
                 | "selection"

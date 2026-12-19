@@ -259,7 +259,7 @@ describe('handlers', () => {
     const q = s.cues.map((c) => (c.kind === 'visibility' && c.hide && 'query' in c.hide ? c.hide.query : ''));
     expect(q).toEqual(["storey = 'Level 3'", "storey = 'Level4'"]);
     const t = ok('on kind c\n  show class c\nend kind\nkind "IfcWall"');
-    expect(t.cues[0]).toMatchObject({ show: { query: "class = 'IfcWall'" } });
+    expect(t.cues[0]).toMatchObject({ show: { query: "class IN ('IfcWall', 'IfcWallElementedCase', 'IfcWallStandardCase')" } });
     const u = ok('put 4 into n\nhide where level = n');
     expect(u.cues[0]).toMatchObject({ hide: { query: 'level = 4' } });
   });

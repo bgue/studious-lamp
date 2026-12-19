@@ -1482,7 +1482,7 @@ function parseElemBaseImpl(c: Cursor, trailing: 'colour' | 'off' | false = false
           from = at + piece.length;
           if (n.type === 'word') subs.push({ at, len: piece.length, name: n.text });
         }
-        return { k: 'query', query, ...(subs.length ? { subs } : {}), ...span(tspan(t), tspan(names[names.length - 1]!)) };
+        return { k: 'query', query, subtypes: true, ...(subs.length ? { subs } : {}), ...span(tspan(t), tspan(names[names.length - 1]!)) };
       }
       case 'set': {
         c.i++;

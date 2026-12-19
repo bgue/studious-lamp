@@ -48,7 +48,7 @@ The viewer never guesses: an element with an unknown value is not counted as a p
 
 A property set that the model does not have at all (a rule set written for many models, run on one without `Qto_DoorBaseQuantities`) is a warning once, with the set named, and its properties read as empty. In a film the same name is an error, as it is most likely a typo.
 
-`class IfcWall` is that class alone: IFC files often put most walls in `IfcWallStandardCase` (slabs, beams, columns and others have `StandardCase` and `ElementedCase` subclasses too). When the model has elements of such a subclass that the rule's list leaves out, the check warns with the count, for example `The model also has 282 IfcWallStandardCase, which class IfcWall leaves out.` Name both to check them: `for each wall in class IfcWall, IfcWallStandardCase`.
+`class IfcWall` takes the IFC subtypes the model has: IFC files often put most walls in `IfcWallStandardCase` (slabs, beams, columns and others have `StandardCase` and `ElementedCase` subtypes too), and a rule on `class IfcWall` checks them all. An abstract class works the same way: `class IfcBuildingElement` is every wall, slab, door, window and the rest (IFC2X3, IFC4 and IFC4X3 names). A criteria written out, `where class = "IfcWall"`, is that class alone; when the model has elements of a subtype it leaves out, the check warns with the count, for example `The model also has 282 IfcWallStandardCase, which where class leaves out.`
 
 ## Read the results in the script
 

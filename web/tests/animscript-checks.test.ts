@@ -163,11 +163,21 @@ describe('classes a rule leaves out', () => {
     return o;
   };
   const warnings = (text: string) => compileScript(`script task\n${text}`, withSub()).errors.filter((e) => e.severity === 'warning').map((e) => e.message);
-  it('warns when the model has IfcWallStandardCase and the rule names IfcWall alone', () => {
-    expect(warnings('check "W" for each wall in class IfcWall\n  expect 1 = 1\nend check\n')).toContain('The model also has 2 IfcWallStandardCase, which `class IfcWall` leaves out.');
+  it('class IfcWall takes the IfcWallStandardCase walls of the model; a criteria written out warns that it leaves them out', async () => {
+    expect(warnings('check "W" for each wall in class IfcWall\n  expect 1 = 1\nend check\n').join()).not.toMatch(/leaves out/);
+    // a model that has two IfcWallStandardCase: `class IfcWall` becomes the query of both classes
+    const o = withSub();
+    const resolve = o.resolve!;
+    const field = o.elementField!;
+    o.resolve = (ref) => ('all' in ref ? [...resolve(ref)!, 'S1', 'S2'] : resolve(ref));
+    o.elementField = (g, f) => (/^S\d$/.test(g) && f === 'class' ? 'IfcWallStandardCase' : field(g, f));
+    const film = compileScript('show class IfcWall', o);
+    expect(film.errors).toEqual([]);
+    expect(film.score!.cues[0]).toMatchObject({ show: { query: "class IN ('IfcWall', 'IfcWallStandardCase')" } });
+    expect(warnings('check "W" for each wall in where class = "IfcWall"\n  expect 1 = 1\nend check\n')).toContain('The model also has 2 IfcWallStandardCase, which `where class` leaves out.');
   });
   it('is quiet when the rule names both, or the model has none', () => {
-    expect(warnings('check "W" for each wall in class IfcWall, IfcWallStandardCase\n  expect 1 = 1\nend check\n').join()).not.toMatch(/leaves out/);
+    expect(warnings('check "W" for each wall in where class = "IfcWall" or class = "IfcWallStandardCase"\n  expect 1 = 1\nend check\n').join()).not.toMatch(/leaves out/);
     expect(warnings(DOORS('  expect 1 = 1')).join()).not.toMatch(/leaves out/);
   });
 });

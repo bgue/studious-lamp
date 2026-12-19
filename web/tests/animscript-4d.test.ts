@@ -163,7 +163,7 @@ describe('4D compiler', () => {
 
   it('tint: colour names and #rrggbb, fading, off', () => {
     const c = cues('tint class IfcWall red fading over 1.5 seconds\ntint critical #E53935\ntint active off\ntint everything "blue"');
-    expect(c[0]).toMatchObject({ kind: 'tint', at: 0, dur: 1.5, elements: { query: "class = 'IfcWall'" }, colour: '#e53935' });
+    expect(c[0]).toMatchObject({ kind: 'tint', at: 0, dur: 1.5, elements: { query: "class IN ('IfcWall', 'IfcWallElementedCase', 'IfcWallStandardCase')" }, colour: '#e53935' });
     expect(c[1]).toMatchObject({ at: 1.5, dur: 0, elements: { schedule: 'critical' }, colour: '#e53935' });
     expect(c[2]).toMatchObject({ elements: { schedule: 'active' }, colour: null });
     expect(c[3]).toMatchObject({ colour: '#1e88e5' });

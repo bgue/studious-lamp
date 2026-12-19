@@ -101,7 +101,7 @@ describe('compiler: every statement', () => {
     expect(cue(ok('apply preset "Anything"'))).toMatchObject({ id: 'Anything' });
   });
   it('show, hide, isolate: instant or fading', () => {
-    expect(cue(ok('hide class IfcSlab'))).toMatchObject({ kind: 'visibility', dur: 0, hide: { query: "class = 'IfcSlab'" } });
+    expect(cue(ok('hide class IfcSlab'))).toMatchObject({ kind: 'visibility', dur: 0, hide: { query: "class IN ('IfcSlab', 'IfcSlabElementedCase', 'IfcSlabStandardCase')" } });
     expect(cue(ok('hide class IfcSlab fading over 2 seconds'))).toMatchObject({ dur: 2 });
     expect(cue(ok('show set "Pumps" fading 1'))).toMatchObject({ dur: 1, show: { set: 'Pumps' } });
     expect(cue(ok('isolate class IfcPump'))).toMatchObject({ isolate: { query: "class = 'IfcPump'" } });

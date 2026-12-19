@@ -61,6 +61,21 @@ import type { FourDPlan } from '../../schedule/types';
 import { WALK_SPEED, isClosed, orderIssues, planDistance, walkTime } from '../../issues/walkMath';
 import { planRoute } from '../../issues/walkRoute';
 import type { IssueRef, IssueSource, RoundOrder } from '../../issues/walkMath';
+import { withSubtypes } from '../../model/ifcSubtypes';
+
+/**
+ * `class IfcWall` made into a query: `class = 'IfcWall'` or `class IN (...)` takes the IFC subtypes of each name (IfcWallStandardCase...).
+ * `present`: the classes of the open model (lower case); only those subtypes are added, so the query stays as short as the model allows.
+ */
+export function classWithSubtypes(q: string, present?: ReadonlySet<string> | null): string {
+  const m = /^\s*class\s*(?:=\s*'((?:[^']|'')*)'|IN\s*\(((?:\s*'(?:[^']|'')*'\s*,?)+)\))\s*$/i.exec(q);
+  if (!m) return q;
+  const names = (m[1] !== undefined ? [m[1]] : [...m[2]!.matchAll(/'((?:[^']|'')*)'/g)].map((x) => x[1]!)).map((n) => n.replace(/''/g, "'"));
+  const given = new Set(names.map((n) => n.toLowerCase()));
+  const all = withSubtypes(names).filter((n) => given.has(n.toLowerCase()) || !present || present.has(n.toLowerCase()));
+  if (all.length === names.length) return q;
+  return `class IN (${all.map((n) => `'${n.replace(/'/g, "''")}'`).join(', ')})`;
+}
 
 export interface Limits {
   /** One loop runs at most this many times. */
@@ -679,10 +694,10 @@ export class Compiler {
     return out;
   }
 
-  /** `class IfcWall` is that class alone, so a rule on it skips the model's IfcWallStandardCase walls without a word. A check names each such
-   *  class of the model that its list leaves out (a warning; films keep the exact class, as they always had). */
+  /** `class IfcWall` takes its subtypes, but a criteria written out (`where class = 'IfcWall'`) is that class alone, so a rule on it would
+   *  skip the model's IfcWallStandardCase walls without a word. A check names each such class of the model that its list leaves out. */
   protected warnMissedSubclasses(target: Elements): void {
-    if (target.k !== 'query' || !this.opts.resolve) return;
+    if (target.k !== 'query' || target.subtypes || !this.opts.resolve) return;
     const m = /^\s*class\s*(?:=\s*'((?:[^']|'')*)'|IN\s*\(((?:\s*'(?:[^']|'')*'\s*,?)+)\))\s*$/i.exec(this.queryText(target));
     if (!m) return;
     const names = m[1] !== undefined ? [m[1]] : [...m[2]!.matchAll(/'((?:[^']|'')*)'/g)].map((x) => x[1]!);
@@ -692,7 +707,7 @@ export class Compiler {
         const sub = name + suffix;
         if (/(StandardCase|ElementedCase)$/i.test(name) || listed.has(sub.toLowerCase())) continue;
         const n = this.opts.resolve({ query: `class = '${sub.replace(/'/g, "''")}'` })?.length ?? 0;
-        if (n > 0) this.warn(`The model also has ${n} ${sub}, which \`class ${name}\` leaves out.`, target, `Name both to check them too: class ${[...names, sub].join(', ')}.`);
+        if (n > 0) this.warn(`The model also has ${n} ${sub}, which \`where class\` leaves out.`, target, `Write \`class ${names.join(', ')}\` instead: it takes the subtypes too.`);
       }
     }
   }
@@ -1713,7 +1728,24 @@ export class Compiler {
   }
 
   /** The query of a `where`, with the bare words that name a variable replaced by its value. */
-  protected queryText(e: { query: string; subs?: QuerySub[] }): string {
+  protected queryText(e: { query: string; subs?: QuerySub[]; subtypes?: true }): string {
+    const q = this.querySubst(e);
+    return e.subtypes ? classWithSubtypes(q, this.modelClasses()) : q;
+  }
+
+  private classSet: Set<string> | null | undefined;
+  /** The classes of the open model, lower case, read once; null when there is no model to ask. */
+  private modelClasses(): Set<string> | null {
+    if (this.classSet !== undefined) return this.classSet;
+    const gids = this.opts.resolve?.({ all: true }) ?? null;
+    if (!gids) return (this.classSet = null);
+    const out = new Set<string>();
+    if (!this.opts.elementField) return (this.classSet = null);
+    for (const g of gids) { const c = this.opts.elementField(g, 'class'); if (typeof c === 'string' && c) out.add(c.toLowerCase()); }
+    return (this.classSet = out);
+  }
+
+  private querySubst(e: { query: string; subs?: QuerySub[] }): string {
     if (!e.subs) return e.query;
     let q = e.query;
     for (const sub of [...e.subs].sort((a, b) => b.at - a.at)) {

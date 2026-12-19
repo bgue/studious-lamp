@@ -195,7 +195,7 @@ Wherever a statement says `<elements>`:
   end the criteria; in a `tint` so does a colour at the end of the line (or before `fading`), as in `tint where class = IfcWall red`.
   `where name contains "xd"` finds the names with that text in them (any case); the text is a value, so quotes are optional
   when it has no spaces. In a condition, `the name of it contains "xd"` is the text test of expressions, not this operator.
-- `class IfcPump` or `class IfcPump, IfcValve`: shorthand for the elements of those classes.
+- `class IfcPump` or `class IfcPump, IfcValve`: shorthand for the elements of those classes and their IFC subtypes: `class IfcWall` also takes IfcWallStandardCase and IfcWallElementedCase, `class IfcBuildingElement` every wall, slab, door and the rest. `where class = "IfcWall"` is that class alone.
 - `set "Name"`: the members of a stored selection set ([sets-query.md](sets-query.md)).
 - `the selection`, `everything`, `it`, `elements "gid1", "gid2"` (by GlobalId).
 - `everything except <elements>`: all the elements but those, as in `hide everything except class IfcSlab`.

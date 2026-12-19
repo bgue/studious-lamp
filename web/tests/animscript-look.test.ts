@@ -113,7 +113,8 @@ describe('the cues of the statements', () => {
     const c = cuesOf('ghost class IfcWall by 60 percent fading over 2 seconds', 'look');
     expect(c).toHaveLength(1);
     expect(c[0]).toMatchObject({ at: 0, dur: 2, ghost: 0.6 });
-    expect(c[0]!.elements).toEqual({ query: "class = 'IfcWall'" });
+    // the model has IfcWallStandardCase walls: `class IfcWall` takes them, and only the subtypes the model has
+    expect(c[0]!.elements).toEqual({ query: "class IN ('IfcWall', 'IfcWallStandardCase')" });
   });
   it('defaults: ghost 85 percent, desaturate fully, highlight yellow, all instant', () => {
     expect(cuesOf('ghost class IfcWall', 'look')[0]).toMatchObject({ dur: 0, ghost: 0.85 });

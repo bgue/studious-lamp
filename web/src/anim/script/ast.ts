@@ -113,7 +113,7 @@ export type Length = Span & { v: Num; unit: 'm' | 'cm' | 'mm' };
 export type Elements = Span &
   (
     /** `subs`: bare words of the query in value position (`storey = name`): a variable of that name gives its value when the script compiles. */
-    | { k: 'query'; query: string; subs?: QuerySub[]; cols?: QueryCol[] }
+    | { k: 'query'; query: string; subs?: QuerySub[]; cols?: QueryCol[]; /** `class X`: the names take their IFC subtypes when the query is made. */ subtypes?: true }
     | { k: 'set'; name: string }
     | { k: 'selection' }
     | { k: 'everything' }
