@@ -394,7 +394,25 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
     ),
     # --- P2-RT1 T1a rows (traveler pages): the ticket adds its entries under this line
     # --- P2-RT1 T1b rows (record a step): the ticket adds its entries under this line
+    ("POST", "/web/p/{project}/travelers/{key}/steps/{step_key}/record"): (
+        "the record-step route: a traveler key and a step key select it, the form's quantity and "
+        "assignment are checked by the command; the one 404 for a hidden or missing traveler, the "
+        "status line for a refusal and the closed agent answer are walked in "
+        "test_web_record_step.py"
+    ),
     # --- P2-RT1 T2a rows (my work, assignment): the ticket adds its entries under this line
+    ("GET", "/web/p/{project}/my-work"): (
+        "the caller's own open assignments whose window holds the day (the rows come from the "
+        "route's my-work list, which is the caller's own work only): each a key link, window, "
+        "shift, place, state and lines (a traveler key as a link), no record id; the readers, the "
+        "empty answer and the closed agent answer are walked in test_web_assignment.py"
+    ),
+    ("GET", "/web/p/{project}/assignments/{key}"): (
+        "an assignment key selects one assignment; the page shows its window, shift, place, "
+        "state, step and work lines (a traveler key as a link), people by display name and the "
+        "acts by state, and no record id; the readers, the one 404 and the closed agent answer are "
+        "walked in test_web_assignment.py"
+    ),
     # --- P2-RT1 T2b rows (accept, done, offer): the ticket adds its entries under this line
     ("POST", "/web/p/{project}/assignments/{key}/accept"): (
         "a write of an assignment by key: the answer is the refusal of the command or the status "
@@ -419,4 +437,16 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "test_web_assignment_acts.py"
     ),
     # --- P2-RT1 T2c rows (confirm): the ticket adds its entries under this line
+    ("GET", "/web/p/{project}/assignments/{key}/confirm"): (
+        "the confirm page shows the step lines of one assignment: the step names, the traveler "
+        "keys, the state, the quantity and the count of recorders; the fact event ids it carries "
+        "are in hidden inputs only and are not record text; the readers, the one 404 and the "
+        "closed agent answer are walked in test_web_assignment_confirm.py"
+    ),
+    ("POST", "/web/p/{project}/assignments/{key}/confirm"): (
+        "the confirm POST answers the one refusal of the command or the status line 'Confirmed'; "
+        "it names no record text, and the traveler and step come from the server's read; the "
+        "readers, the one 404 and the closed agent answer are walked in "
+        "test_web_assignment_confirm.py"
+    ),
 }

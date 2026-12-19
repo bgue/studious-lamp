@@ -65,4 +65,5 @@ Stop and report *Blocked* if: a T0b method or a row type differs from the above;
 (implementer writes here)
 
 ## Decision
+D38 (orchestrator, 2026-12-19, on the implementer's block): the assignment checkbox source is the viewer's own assignment line, read with `WebReadClient.my_work_today(project)` (merged, bounded, returns only the caller's lines): show the checkbox on a step when one of the viewer's assignment lines names this traveler key and step key, and its state is one the record command accepts (check `tl_mod_route` RecordStep through the T1b ticket and its merged route, which already posts `assignment_key`). `StepRow.assignment_key` stays as a display fact only. Test 3 keeps its expectation (the checkbox for rob's line on formwork); if rob's line is only Offered and the command needs Accepted, make the test accept the offer first and say so in the report. One extra client call per detail page is accepted.
 D22, D26, D29, D32, D33 (STATE.md).
