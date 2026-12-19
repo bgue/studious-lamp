@@ -62,14 +62,21 @@ class CreateTraveler(_Strict):
     activity_ref: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
     location_ref: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
 
+    @field_validator("activity_ref", "location_ref")
+    @classmethod
+    def _refs(cls, value: str | None) -> str | None:
+        return None if value is None else _one_line(value)
+
     @field_validator("inputs")
     @classmethod
     def _inputs(cls, value: dict[str, str | int | bool]) -> dict[str, str | int | bool]:
         for key, item in value.items():
             if _INPUT_KEY.fullmatch(key) is None:
                 raise ValueError("an input name is a lower case name")
-            if isinstance(item, str) and len(item) > MAX_INPUT_TEXT:
-                raise ValueError("an input text is at most 200 characters")
+            if isinstance(item, str):
+                if len(item) > MAX_INPUT_TEXT:
+                    raise ValueError("an input text is at most 200 characters")
+                clean_text(item)  # an empty text is allowed; a control or direction mark is not
         return value
 
 

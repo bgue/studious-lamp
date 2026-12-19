@@ -7,6 +7,7 @@ sources is process-wide: the fixture saves it and restores it.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterator
 from decimal import Decimal
 from fractions import Fraction
@@ -258,6 +259,35 @@ def test_a_route_that_can_no_longer_be_resolved_leaves_the_item_to_the_rules(
 
 def test_manual_progress_on_an_item_with_a_traveler_is_refused(world: RtWorld) -> None:
     iwp, item, traveler = _pour(world)
+    events = _ledger(world)
+    with pytest.raises(errors.ProgressRuleError, match=MSG_ITEM_HAS_TRAVELER):
+        world.call(
+            "uma",
+            "RecordManualProgress",
+            iwp_id=iwp,
+            steps=[{"scope_item_id": item, "step": "Material received", "done": True}],
+            expected_version=world.version(iwp),
+        )
+    assert _ledger(world) == events
+
+
+def test_manual_progress_stays_refused_when_a_second_route_is_refused(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    """F4: a second live traveler by another route is refused, so the item stays the traveler's
+    and the manual rules of credit cannot be used on it."""
+    path = schema_dir / f"{PACKAGE}.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    other = copy.deepcopy(data["routes"][0])
+    other["id"] = "concrete-pour-b"
+    data["routes"].append(other)
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    iwp, item, traveler = _pour(world)
+    with pytest.raises(e.RouteStateError, match=e.MSG_LIVE_OTHER):
+        world.traveler(item=item, route_id="concrete-pour-b")
+    assert _figure(world, iwp).items[0].pct == Decimal(
+        "0.0"
+    )  # still the traveler's: nothing confirmed
     events = _ledger(world)
     with pytest.raises(errors.ProgressRuleError, match=MSG_ITEM_HAS_TRAVELER):
         world.call(

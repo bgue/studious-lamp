@@ -1,9 +1,9 @@
 """CreateTraveler: a traveler for a scope item, with the inspection of each gate planned and linked.
 
 The unit of work does, in order: read the item as the actor (hidden equals missing), resolve the
-published route, refuse a second live traveler for the item and route, configure the steps from the
-item's fields, its property values and the inputs, make the traveler record, plan one inspection
-per included gate step through ``run_nested_command`` as the actor (the actor's own
+published route, refuse a second live traveler for the item (whatever its route), configure the
+steps from the item's fields, its property values and the inputs, make the traveler record, plan
+one inspection per included gate step through ``run_nested_command`` as the actor (the actor's own
 ``quality.inspection.plan`` word is checked there: a refusal rolls the whole unit back), then
 append ``Traveler.Created`` with the inspection ids. The record is made before its inspections
 because an inspection names the traveler as its subject; ``Traveler.Created`` is a second append of
@@ -32,6 +32,7 @@ from tl_mod_route.errors import (
     MSG_COMMODITY,
     MSG_EXISTS,
     MSG_INPUTS,
+    MSG_LIVE_OTHER,
     MSG_NOT_FOR_SUBJECT,
     MSG_UNKNOWN,
     RouteRuleError,
@@ -59,10 +60,13 @@ from tl_mod_route.route_source import resolve_route
 
 _ITEM_SQL = text(f"SELECT commodity, qty, uom FROM {SCOPE_ITEM_TABLE} WHERE id = :id")
 _PSETS_SQL = text("SELECT psets_json FROM cur_core_record WHERE id = :id")
+#: Every live traveler of the item, whatever its route: the credit source claims an item only when
+#: it has exactly one (``credit_source.TravelerSource``), so a second one would free it for the
+#: manual rules of credit.
 _LIVE_SQL = text(
-    f"SELECT t.id FROM {TRAVELER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
-    "WHERE t.subject_id = :subject AND t.route_id = :route AND r.voided = :voided "
-    "AND COALESCE(r.status, 'Open') <> :void"
+    f"SELECT t.id, t.route_id FROM {TRAVELER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
+    "WHERE t.subject_id = :subject AND r.voided = :voided "
+    "AND COALESCE(r.status, 'Open') <> :void ORDER BY t.id"
 )
 _IWP_SQL = text(
     "SELECT l.to_id FROM cur_links l JOIN cur_core_record r ON r.id = l.to_id "
@@ -126,16 +130,16 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
         route.applies_to.commodity
     ):
         raise RouteRuleError(MSG_COMMODITY)
-    live = conn.execute(
-        _LIVE_SQL,
-        {"subject": subject.id, "route": route.id, "voided": False, "void": VOID},
-    ).scalars()
-    found = [str(i) for i in live]
-    if found:
-        # a live traveler the actor may not read answers as an id that never existed (D20)
-        if all(confidentiality.is_hidden(conn, i) for i in found):
-            raise RecordNotFoundError(MSG_UNKNOWN)
-        raise RouteStateError(MSG_EXISTS)
+    live = conn.execute(_LIVE_SQL, {"subject": subject.id, "voided": False, "void": VOID}).all()
+    # a live traveler the actor may not read answers as an id that never existed (D20): only the
+    # ones the actor reads are told of, whatever their route
+    seen = [(str(r.id), str(r.route_id)) for r in live if not confidentiality.is_hidden(conn, r.id)]
+    if live and not seen:
+        raise RecordNotFoundError(MSG_UNKNOWN)
+    if seen:
+        raise RouteStateError(
+            MSG_EXISTS if any(route_id == route.id for _, route_id in seen) else MSG_LIVE_OTHER
+        )
     inputs = _checked_inputs(cmd.inputs)
     configured = configure_steps(route, {**inputs, **fields})
     steps: list[dict[str, Any]] = []

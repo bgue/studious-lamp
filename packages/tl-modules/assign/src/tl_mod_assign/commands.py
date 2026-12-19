@@ -96,7 +96,7 @@ class OfferAssignment(_Strict):
     def _days(cls, value: str) -> str:
         return _day(value)
 
-    @field_validator("shift", "place")
+    @field_validator("shift", "place", "location_ref")
     @classmethod
     def _words(cls, value: str | None) -> str | None:
         return None if value is None else _one_line(value)
