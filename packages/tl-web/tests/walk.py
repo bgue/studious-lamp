@@ -392,4 +392,14 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "sees a row); the readers, the one refusal and the closed agent answer are walked in "
         "test_viewer_records.py"
     ),
+
+    # --- P2-RT1 T1a rows (traveler pages): the ticket adds its entries under this line
+
+    # --- P2-RT1 T1b rows (record a step): the ticket adds its entries under this line
+
+    # --- P2-RT1 T2a rows (my work, assignment): the ticket adds its entries under this line
+
+    # --- P2-RT1 T2b rows (accept, done, offer): the ticket adds its entries under this line
+
+    # --- P2-RT1 T2c rows (confirm): the ticket adds its entries under this line
 }
