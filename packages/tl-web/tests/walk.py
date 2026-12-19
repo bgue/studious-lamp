@@ -401,6 +401,18 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "test_web_record_step.py"
     ),
     # --- P2-RT1 T2a rows (my work, assignment): the ticket adds its entries under this line
+    ("GET", "/web/p/{project}/my-work"): (
+        "the caller's own open assignments whose window holds the day (the rows come from the "
+        "route's my-work list, which is the caller's own work only): each a key link, window, "
+        "shift, place, state and lines (a traveler key as a link), no record id; the readers, the "
+        "empty answer and the closed agent answer are walked in test_web_assignment.py"
+    ),
+    ("GET", "/web/p/{project}/assignments/{key}"): (
+        "an assignment key selects one assignment; the page shows its window, shift, place, "
+        "state, step and work lines (a traveler key as a link), people by display name and the "
+        "acts by state, and no record id; the readers, the one 404 and the closed agent answer are "
+        "walked in test_web_assignment.py"
+    ),
     # --- P2-RT1 T2b rows (accept, done, offer): the ticket adds its entries under this line
     # --- P2-RT1 T2c rows (confirm): the ticket adds its entries under this line
 }
