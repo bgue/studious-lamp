@@ -11,15 +11,19 @@
 # Classify output: one line per protected file `OWNER <class> <path>` (at most 20, then `+n more`), then
 # `approval-class: AUTO|OWNER classes=<c1,c2,...> files=<n> tip=<40-hex>`. Exit 0 AUTO, 1 OWNER, 2 usage.
 # Merge exactly the `tip=` sha, log it in full, and pass it as <logged-sha> at merge time: a moved tip is OWNER.
-# <base> must be a branch listed in dev/integration-branches.txt AS COMMITTED ON <base> (a branch cannot list
-# itself): a stack parent as <base> hides the child inside the parent's approval, so it is OWNER `integration-base`.
+# <base> must be a branch listed in dev/integration-branches.txt AS COMMITTED ON THE TRUST REF, and its tip must be the
+# listed branch's tip. The trust ref is `git config tl.trustref` if set, else the default branch (origin/HEAD, main,
+# origin/main, master): a ref no branch under review can move, so a stack parent cannot list itself. A stack parent as
+# <base> hides the child inside the parent's approval, so it is OWNER `integration-base`. With no trust ref
+# holding the lists, every base is OWNER (the owner merges the lists to the default branch, or sets tl.trustref).
 # A <base> at the tip of a default branch (main, master, origin/HEAD, `default` lines of that file, git config
 # tl.mainbranch) is OWNER `main-merge`: tip equality, not the name `main`.
-# Tripwire: exit 1 at 8 first-parent merges or 7 days after the last `- <date> · owner-review · <sha>` line of
-# docs/reports/APPROVALS.md on <integration-branch>, and when that line is missing or its sha is not an ancestor.
+# Tripwire: exit 1 at 8 first-parent commits (merges, and fast-forwarded commits: merge with --no-ff) or 7 days
+# after the last `- <date> · owner-review · <sha>` line of docs/reports/APPROVALS.md on <integration-branch>, counted from
+# the commit that added the line, and when that line is missing or its sha is not an ancestor. Any git failure is exit 2.
 # Protected classes: schema migration baseline words core-interface money access security allow-list permission-pin
 # dependency gates-and-rules unlisted test-weakening main-merge integration-base core-product symlink mode-change
-# tip-moved approvals-log. Safe classes: docs tests dev src.
+# tip-moved approvals-log empty-diff config. Safe classes: docs tests dev src.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
@@ -33,7 +37,7 @@ rev() { git rev-parse --verify -q "$1^{commit}" 2>/dev/null || true; }
 
 # ---------------------------------------------------------------------------------------------- tripwire
 tripwire() {
-  local ref="$1" log line sha ts now merges days verdict=OK why=""
+  local ref="$1" log line sha anchor ts now commits days verdict=OK why=""
   [ -n "$(rev "$ref")" ] || {
     echo "approval-class: unknown ref: $ref" >&2
     exit 2
@@ -49,19 +53,22 @@ tripwire() {
     echo "tripwire: HIT owner-review sha $sha is not a commit on $ref"
     exit 1
   fi
-  merges="$(git rev-list --first-parent --merges --count "$sha..$ref")"
+  # count from the commit that added the line (the line cannot name its own commit), else from the sha
+  anchor="$(git log --first-parent -S"$line" --format=%H -n 1 "$ref" -- docs/reports/APPROVALS.md)" || exit 2
+  [ -n "$anchor" ] || anchor="$sha"
+  commits="$(git rev-list --first-parent --count "$anchor..$ref")" || exit 2
   ts="$(git show -s --format=%ct "$sha")"
   now="$(date +%s)"
   days=$(((now - ts) / 86400))
-  if [ "$merges" -ge 8 ]; then
+  if [ "$commits" -ge 8 ]; then
     verdict=HIT
-    why=" (8 merges: stop merging AUTO items, send the owner the digest)"
+    why=" (8 commits: stop merging AUTO items, send the owner the digest)"
   fi
   if [ "$((now - ts))" -ge $((7 * 86400)) ]; then
     verdict=HIT
     why="$why (7 days since the owner review)"
   fi
-  echo "tripwire: $verdict merges=$merges/8 days=$days/7 since=${sha:0:7} ref=$ref$why"
+  echo "tripwire: $verdict commits=$commits/8 days=$days/7 since=${sha:0:7} ref=$ref$why"
   [ "$verdict" = OK ]
 }
 
@@ -91,8 +98,14 @@ if ! mb="$(git merge-base "$basesha" "$tip" 2>/dev/null)"; then
   exit 2
 fi
 
-# lists are read from <base> as committed, so the branch under review cannot extend them for itself
-base_file() { git show "$basesha:$1" 2>/dev/null || true; }
+# lists are read from the trust ref as committed, so neither the branch under review nor a stack parent can extend them
+trust="$(git config --get tl.trustref 2>/dev/null || true)"
+trustsha=""
+for c in ${trust:+"$trust"} origin/HEAD main origin/main master origin/master; do
+  trustsha="$(rev "$c")"
+  [ -z "$trustsha" ] || break
+done
+base_file() { [ -z "$trustsha" ] || git show "$trustsha:$1" 2>/dev/null || true; }
 integ_text="$(base_file dev/integration-branches.txt)"
 auto_text="$(base_file dev/approval-auto-paths.txt)"
 
@@ -145,11 +158,35 @@ auto_listed() {
 # path_class <path>: prints the protected class of one path, or nothing (first match wins)
 path_class() {
   local p="$1"
+  # config and instruction files: git attributes (they can hide a patch), dotfiles and tool config in any package
+  case "$p" in
+    .gitattributes | */.gitattributes | .claude/* | */.claude/* | .github/*) echo gates-and-rules; return ;;
+    .* | */.[!/]* | */justfile* | */CLAUDE.md | uv.toml | */uv.toml | *ruff.toml | pyrightconfig* | */pyrightconfig* | \
+      setup.py | */setup.py | Pipfile* | */Pipfile* | environment*.yml | */environment*.yml | Makefile | */Makefile | \
+      MANIFEST.in | */MANIFEST.in | *.pth | */sitecustomize.py | */usercustomize.py)
+      echo config; return ;;
+  esac
+  # a toml or json file at the top of a package or of a module package is tool or build config
+  if [[ "$p" =~ ^packages/(tl-modules/)?[^/]+/[^/]+\.(toml|json)$ && ! "$p" =~ /(pyproject\.toml|package(-lock)?\.json)$ ]]; then
+    echo config
+    return
+  fi
+  # data files of the permission pins: anything in tests/tools that is not a test
+  case "$p" in
+    tests/tools/test_*.py) ;;
+    tests/tools/*) case "$p" in *baseline*) ;; *) echo permission-pin; return ;; esac ;;
+  esac
+  # a demo, seed or tour file is per-module work, unless it is named like a security file (checked first)
+  case "$p" in
+    dev/demos/* | dev/seed/* | dev/tour/*)
+      case "$p" in *confidential* | *walk* | *conftest* | *secret* | *pytest.ini | *tox.ini | *setup.cfg) ;; *) return ;; esac
+      ;;
+  esac
   case "$p" in
     # the rules and the gates themselves: a change here is never the orchestrator's to approve
     .claude/* | .github/* | AGENTS.md | CLAUDE.md | */AGENTS.md | justfile | */justfile) echo gates-and-rules; return ;;
     docs/reference/openapi.baseline.json) echo baseline; return ;;
-    docs/reference/access-words.md) echo words; return ;;
+    docs/reference/access-words*) echo words; return ;;
     # process docs, decisions, the brief and the templates are the rules (matrix section 2)
     docs/build-spec/DEFERRED.md) return ;; # a log: removed lines are caught below
     docs/build-spec/* | docs/brief-*.md | docs/adr/* | docs/templates/*) echo gates-and-rules; return ;;
@@ -166,9 +203,8 @@ path_class() {
       package-lock.json | */package-lock.json | */package*.json | requirements*.txt | */requirements*.txt | \
       */constraints*.txt | *docker-compose* | *Dockerfile*) echo dependency; return ;;
     schema/* | packages/tl-schema/src/tl_schema/generated/*) echo schema; return ;;
-    *migration* | *upcast* | *backfill*) echo migration; return ;;
-    # demo scripts, the seed generator and the tour are per-module work; every other dev path is shared tooling
-    dev/demos/* | dev/seed/* | dev/tour/*) ;;
+    packages/tl-lake/*.sql) ;;
+    *migration* | *upcast* | *backfill* | *.sql) echo migration; return ;;
     # shared dev tooling and the gates' own tests
     dev/tools/scan_secrets.py) echo security; return ;;
     dev/tests/* | dev/*.sh | dev/lib/* | dev/tools/* | dev/integration-branches.txt | dev/approval-auto-paths.txt)
@@ -234,7 +270,15 @@ img_has() { git show "$1:$2" 2>/dev/null | grep -E -e "$3" >/dev/null; }
 img_count() { { git show "$1:$2" 2>/dev/null | grep -Ec -e "$3"; } || true; }
 
 # the files, from `git diff --raw -z`: names are never parsed out of patch text, so a spoofed `+++ b/` line cannot move a hit
-mapfile -d '' -t raw < <(git diff --raw -z --no-renames --no-abbrev --no-ext-diff --no-textconv "$mb" "$tip")
+# a failed git (a missing object) is exit 2, never an empty list: mapfile on a process substitution would hide it.
+# --text: a branch-added `.gitattributes` (`* -diff`) must not turn a patch into "Binary files differ".
+rawfile="$(mktemp)"
+trap 'rm -f "$rawfile"' EXIT
+git diff --raw -z --no-renames --no-abbrev --no-ext-diff --no-textconv --text "$mb" "$tip" >"$rawfile" || {
+  echo "approval-class: git diff failed for $base and $branch" >&2
+  exit 2
+}
+mapfile -d '' -t raw <"$rawfile"
 for ((i = 0; i + 1 < ${#raw[@]}; i += 2)); do
   meta="${raw[i]}"
   f="${raw[i + 1]}"
@@ -254,7 +298,11 @@ for ((i = 0; i + 1 < ${#raw[@]}; i += 2)); do
   fi
 
   # this file's own patch body (hunk lines only: the header and its `+++ b/` line are dropped)
-  patch="$(git diff -U0 --no-renames --no-ext-diff --no-textconv "$mb" "$tip" -- ":(literal)$f" | sed -n '/^@@/,$p')"
+  patch="$(git diff -U0 --no-renames --no-ext-diff --no-textconv --text "$mb" "$tip" -- ":(literal)$f")" || {
+    echo "approval-class: git diff failed for $f" >&2
+    exit 2
+  }
+  patch="$(sed -n '/^@@/,$p' <<<"$patch")"
   added="$(grep -E '^\+' <<<"$patch" | cut -c2- || true)"
   gone="$(grep -E '^-' <<<"$patch" | cut -c2- || true)"
   protected="$(path_class "$f" | head -n 1)"
@@ -321,6 +369,9 @@ for ((i = 0; i + 1 < ${#raw[@]}; i += 2)); do
   seen[$c]=1
   [ "$c" != unlisted ] || add_hit unlisted "$f"
 done
+
+# a range that changes no file is not a safe diff: it is what a failed read looks like
+if [ "$nfiles" -eq 0 ]; then add_hit empty-diff "$branch"; fi
 
 # the merge target
 if is_default_tip; then

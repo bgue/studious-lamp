@@ -15,7 +15,7 @@ templates, runbook, tests) only if the script says so at merge, else the owner. 
 | HSQL-S1 | ADR-0041 option A (2-character reserved prefix, no-clash test); outline in the ADR | `p`, full plus Sec | W1 | none | owner (confidentiality code) |
 | T3 | `dev/ticket-lint.sh` and the fact block template | `t`, lite | W1 | none | owner (`dev/*.sh`, templates) |
 | T4 | Demo-stub hook in `tl new module` (template over the ADR-0029 hook; tests exist) | `t`, full (CLI) | W1 | none | orchestrator if AUTO |
-| T7 | `dev/approval-run.sh` behind `just approval-class <base> <branch>`: `--tripwire` first, then classify, AUTO needs both exit 0; `just approvals-count`; fixture test | `t`, lite | W1 | STUB, S2 | owner |
+| T7 | `dev/approval-run.sh` behind `just approval-class <base> <branch>`: `--tripwire` first, then classify, AUTO needs both exit 0; `just approvals-count`; fixture test; the owner-review line must be made in a commit the owner authors (open point: the script cannot check authorship) | `t`, lite | W1 | STUB, S2 | owner |
 | T1' | Wiring after S1: `dev/gate-changed.sh` calls `just pins` on registry triggers, `dev/pins-headroom.py` warns under 2,500 bytes, `docs/runbooks/new-module.md` | `t`, lite | W2 | S1 | owner |
 | T5a | Docs wiring: `.claude/skills/subagent-throughput-process`, `AGENTS.md` (Commands, rule 8 envelope, no merge outside the matrix) | `t`, lite | W2 | S1, T2, T3 | owner |
 | T5b | Docs wiring: `.claude/agents/{orchestrator,builder,implementer}.md` (not `gate-runner.md`) | `t`, lite | W2 | T5a | owner |

@@ -52,7 +52,7 @@ already; what is missing is a cap per part from measured time (rule 8).
 merge is of the logged sha). Product code of tl-core, tl-api and tl-mcp is OWNER unless a glob names it. OWNER items go in one batched owner question per checkpoint. While a question is
 open the orchestrator dispatches dependents onto the unmerged branch (`dev/merge-train.sh` exists), at most two deep, and rebases
 on approval. A refusal discards the stack above the refused item; 0 of 6 RT-1 asks were refused. Each AUTO line in
-`docs/reports/APPROVALS.md` names its class and the script's verdict; at 8 first-parent merges or 7 days since the last
+`docs/reports/APPROVALS.md` names its class and the script's verdict; at 8 first-parent commits (every merge is `--no-ff`) or 7 days since the last
 `owner-review` sha (`dev/approval-class.sh --tripwire`, exit 1) the orchestrator stops merging AUTO items and sends the owner a digest.
 
 **3b. `just pins`.** Runs only the tests that enumerate registries: a list file `tests/pins/pins.txt` (one test path per line;
@@ -62,7 +62,7 @@ A failure prints which row to add. A whole-suite red outside the list prints "ad
 and must stay under 15 minutes. It is not `dev/check-pins.sh` (the `just check` guard that refuses hand-written count pins).
 **Headroom rule:** `just pins` also prints each size-capped statement against its cap (today the hidden-record statement,
 `test_hidden_sql_size.py`: 20,000 bytes, 347 spare) and warns when headroom is under 2,500 bytes, so the next
-`SUBJECT_LINKS` row is planned as a piece, not discovered by a red gate (a row costs about 1,072 bytes and rising; 2,500 is two rows). Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
+`SUBJECT_LINKS` row is planned as a piece, not discovered by a red gate (a row costs about 1,000 bytes by an unverified measurement and rising; 2,500 is about two rows). Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
 
 **3c. Detached gate.** `just gate-bg [PATHS]` starts `dev/gate.sh` detached, writes `.gate/status.json`
 (`id, mode, state=running|pass|fail|env, part, done, total, red[], updated`) and returns in under 2 s; `just gate-wait` prints the

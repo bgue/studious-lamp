@@ -10,7 +10,7 @@ Brief sections: §25.5 (human gates); ADR-0016 (class filters); ADR-0034 (no mig
 caps it at `STATEMENT_CAP = 20_000` bytes. After P2-RT1-S8 the worst case (`user:treyes`, level 1) is reported as 19,653 bytes:
 347 spare (`docs/reports/P2-RT1/S8.md`; DEFERRED row "before the next `SUBJECT_LINKS` row"). **Unverified base figure:** the plan
 check could not reproduce 19,653 (nor the 18,685 below); a bare checkout measures 15,253. Only the cap's own test, run on the
-RT-1 branch, gives the real number, and HSQL-S1 must record it first. `SUBJECT_LINKS` has 22 rows. The next module that
+RT-1 branch, gives the real number, and HSQL-S1 must record it first. `SUBJECT_LINKS` has 22 rows (counted from the code at `75343c8ac`). The next module that
 adds a subject row breaks the cap and forces an unplanned piece, as RT-1 S8 did.
 
 Why a row is expensive (read from `_chain_sql`, `_hop_alias`; `_HOPS = 2`). Each hop is one flat `LEFT JOIN` per row. Hop 2 joins on
@@ -24,7 +24,7 @@ environment, not 18,685; the size ratios below reproduce, the absolute bytes do 
 | Fact | Bytes |
 |---|---|
 | 14, 16, 18, 20, 22 rows | 11,379, 13,053, 14,795, 16,609, 18,685 |
-| Average cost of a row, 14 to 22 | 913 (the 22nd row alone: 1,072) |
+| Average cost of a row, 14 to 22 | 913 (the 22nd row alone: 1,072; both from the unverified measurement above) |
 | Join text (`_chain_sql` joins) of the 22-row statement | 13,662 of 18,685 (73%) |
 | Same statement with alias prefix `_cf_` shortened to `c` | 16,837 (saves 1,848: reproduces, 616 alias uses; 22 x 22 + 6 x 22 x 3 characters) |
 | Same, keeping a 2-character reserved prefix (`_c`) | saves 1,232 (616 uses x 2 characters); this is the figure to plan with |
@@ -33,14 +33,14 @@ At the pilot (P2-FORMS V3-P1) the statement was 11,066 bytes (the plan named 16 
 worse again. The cap is not to be raised (owner, 2026-12-19: no change to the cap, the test or confidentiality code outside a piece).
 
 ## Decision
-Proposed, for the owner: **A now, then C**. A is a stopgap that restores about 1.2 KB (one and a half rows) with no change of meaning. C
+Proposed, for the owner: **A now, then C**. A is a stopgap that restores about 1.2 KB (about one row) with no change of meaning. C
 removes the cost of a row for good. B is the fallback if C is refused.
 
 ## Options
 **A. Shorter aliases and a leaner chain.** Shorten the alias prefix to **two characters, kept reserved** (`_c`), and spell the final
 `COALESCE` once. Do not drop the prefix: `_cf_` is what stops an outer alias being captured (`confidentiality.py:262`), so a
-one-letter `c0a` could collide with a caller's alias. Corrected saving **about 1,232 bytes** (not 1,848), about one and a half
-rows; the spare becomes about 1,579 bytes if the unverified base figure holds, so the 18,000 target is not claimed. Required test: no
+one-letter `c0a` could collide with a caller's alias. Corrected saving **about 1,232 bytes** (not 1,848), about one
+row; the spare becomes about 1,579 bytes if the unverified base figure holds, so the 18,000 target is not claimed. Required test: no
 caller alias that matches the reserved prefix can be captured, and a caller alias `c0a` still works (a no-clash test). Leave
 `_cf_k` and `_cf_rr` as they are. Cost XS, one core file, filter unchanged (the equality tests must pass). It does not change the
 n-squared growth: it buys one row, then the next piece is forced again.
@@ -79,8 +79,8 @@ Both are `p` pieces with full review plus a security review; neither is a `t` ti
    row is added (new test); old and new chains equal for every record of the full demo ledger and every viewer class;
    `rebuild-projections` reproduces `subject_id`; speed budget under 1 s; Postgres parity; `just pins` headroom line green.
    Review: full plus security review; walk files not loosened.
-3. **Standing rule (process).** `just pins` prints a warning when headroom under the cap is below **2,500** bytes (two rows at
-   about 1,072 each and rising; 1,500 would fire after one row and stays on today), so the next row is planned (see
+3. **Standing rule (process).** `just pins` prints a warning when headroom under the cap is below **2,500** bytes (about two rows at
+   roughly 1,000 each by the unverified measurement, and rising; 1,500 would fire after one row and stays on today), so the next row is planned (see
    `docs/build-spec/process-v3.md`).
 
 ## Consequences

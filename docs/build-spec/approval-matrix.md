@@ -8,8 +8,11 @@ make "less" mechanical, not to widen the delegation.
 ## 1. Two verdicts, three routes
 
 `bash dev/approval-class.sh <base> <branch> [<logged-sha>]` classifies the diff and exits 0 with `AUTO` or 1 with `OWNER`.
-`<base>` is always the **integration branch** (a branch named in `dev/integration-branches.txt` as committed on `<base>`),
-never a stack parent: a stack parent hides the child inside the parent's approval, so it is OWNER `integration-base`. The
+`<base>` is always the **integration branch**: a branch named in `dev/integration-branches.txt` as committed on the **trust ref**
+(`git config tl.trustref`, else the default branch) with its tip equal to `<base>`. Never a stack parent: a parent that lists itself
+is not read, and a stack parent hides the child inside the parent's approval, so it is OWNER `integration-base`. With no list on
+the trust ref every base is OWNER; the owner merges the lists to the default branch, or the orchestrator sets `tl.trustref`.
+Any failed `git` call is exit 2, never AUTO, and a range that changes no file is OWNER `empty-diff`. The
 script prints the full tip sha; the orchestrator merges exactly that sha and passes it as `<logged-sha>` at merge time (a
 moved tip is OWNER `tip-moved`). It reads paths, modes, whole files and changed lines; it needs no network and no database.
 
@@ -37,6 +40,8 @@ moved tip is OWNER `tip-moved`). It reads paths, modes, whole files and changed 
 | test-weakening | in a test: `xfail`, any `skip`, `collect_ignore`, `deselect`, `addopts`, a module-level def written twice, a test removed or a test file deleted | AGENTS.md "Never skip" |
 | approvals-log | a removed line in `APPROVALS.md` or `DEFERRED.md`, or an added `owner-review` line | only the owner resets the tripwire |
 | symlink, mode-change | a symlink or submodule anywhere; a changed file mode | a link can point a safe path at a protected one |
+| config | any `.gitattributes` (class gates-and-rules: it can hide a patch), dotfiles, nested `.claude/`, `CLAUDE.md`, `justfile*`, `uv.toml`, `*ruff.toml`, `pyrightconfig*`, `setup.py`, `Pipfile*`, `environment*.yml`, `Makefile`, `MANIFEST.in`, `*.pth`, `sitecustomize.py`, and any `.toml` or `.json` at the top of a package | tool and instruction files change what runs and what agents read |
+| migration | also `*.sql` outside `tl-lake` | schema or migration files |
 | main-merge | `<base>` is at the tip of a default branch: `main`, `master`, `origin/HEAD`, a `default` line of `dev/integration-branches.txt`, `git config tl.mainbranch` | main-branch merges |
 | integration-base, tip-moved | `<base>` is not a listed integration branch; the tip is not the logged sha | stack parents and late pushes are not approved |
 | unlisted | a path no rule names (fails closed) | unknown means ask |
@@ -65,10 +70,12 @@ writes AUTO when the script said OWNER, and never splits a diff to get AUTO (the
 
 ## 4. Tripwire
 
-The owner's review is a line `- <date> · owner-review · <sha> · <what>` where `<sha>` is a commit of the integration branch. Only
-the owner adds one (the script calls any other branch's addition OWNER). `bash dev/approval-class.sh --tripwire <integration-branch>`
-counts the **first-parent merges** after that sha and the days since its commit, prints both, and exits 1 at **8 merges** or **7
-days**, and when the line is missing or its sha is not on the branch. `just approval-class` runs it before every classify; an AUTO
+Every merge into an integration branch is `git merge --no-ff`, so each is one first-parent commit. The owner's review is a line
+`- <date> · owner-review · <sha> · <what>` where `<sha>` is a commit of the integration branch. Only the owner adds one: the script
+calls any branch's addition OWNER, but it cannot tell WHO authored the commit, so the owner makes that commit themselves (open
+point, not enforced by code). `bash dev/approval-class.sh --tripwire <integration-branch>` counts the **first-parent commits**
+after the commit that added that line (a fast-forwarded merge counts too) and the days since the sha's commit, prints both, and
+exits 1 at **8 commits** or **7 days**, and when the line is missing or its sha is not on the branch. `just approval-class` runs it before every classify; an AUTO
 verdict needs both exits 0.
 
 At a hit the orchestrator stops merging AUTO items (work continues on stacked branches), sends the owner a plain-English digest

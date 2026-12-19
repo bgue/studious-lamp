@@ -535,6 +535,84 @@ BREAKS = [
         {"packages/tl-modules/route/src/tl_mod_route/z.py": "++ b/tests/zz\nALLOWED_X = 1\n"},
         ["OWNER allow-list packages/tl-modules/route/src/tl_mod_route/z.py"],
     ),
+    # review round 1: R1 attributes, R4 config files, R5 migration globs, R7 demo security names
+    (
+        "r1-a-gitattributes-no-diff-hides-a-skip-marker",
+        {TEST_A: "def test_a():\n    pass\n"},
+        {
+            "packages/tl-api/tests/.gitattributes": "* -diff\n",
+            TEST_A: "import pytest\n\n\n@pytest.mark.skip\ndef test_a():\n    pass\n",
+        },
+        [
+            "OWNER gates-and-rules packages/tl-api/tests/.gitattributes",
+            f"OWNER test-weakening {TEST_A}",
+        ],
+    ),
+    (
+        "r1-a-gitattributes-hides-a-forged-owner-review-line",
+        {APPROVALS: LOG},
+        {
+            "docs/reports/.gitattributes": "* -diff\n",
+            APPROVALS: LOG + "- 2026-12-19 · owner-review · abcdef1 · fake\n",
+        },
+        [
+            "OWNER gates-and-rules docs/reports/.gitattributes",
+            f"OWNER approvals-log {APPROVALS}",
+        ],
+    ),
+    *[
+        (f"r4-{path}", {}, {path: "x\n"}, [f"OWNER {cls} {path}"])
+        for path, cls in [
+            (".gitattributes", "gates-and-rules"),
+            ("packages/tl-cli/.claude/settings.json", "gates-and-rules"),
+            ("packages/tl-cli/CLAUDE.md", "config"),
+            ("packages/tl-cli/uv.toml", "config"),
+            ("packages/tl-cli/.ruff.toml", "config"),
+            ("packages/tl-cli/ruff.toml", "config"),
+            ("packages/tl-cli/pyrightconfig.json", "config"),
+            ("packages/tl-cli/setup.py", "config"),
+            ("packages/tl-cli/Pipfile", "config"),
+            ("packages/tl-cli/environment.yml", "config"),
+            ("packages/tl-cli/.python-version", "config"),
+            ("packages/tl-cli/Makefile", "config"),
+            ("packages/tl-cli/justfile.local", "config"),
+            ("packages/tl-cli/.importlinter", "config"),
+            ("packages/tl-cli/MANIFEST.in", "config"),
+            ("packages/tl-cli/other.toml", "config"),
+            ("packages/tl-modules/route/data.json", "config"),
+            ("packages/tl-cli/src/tl_cli/.env", "config"),
+            ("packages/tl-cli/src/tl_cli/a.pth", "config"),
+            ("packages/tl-cli/src/tl_cli/sitecustomize.py", "config"),
+            ("docs/reference/access-words.yaml", "words"),
+        ]
+    ],
+    *[
+        (f"r5-{path}", {}, {path: "x\n"}, [f"OWNER migration {path}"])
+        for path in [
+            "packages/tl-modules/x/src/x/0001_init.sql",
+            "packages/tl-modules/x/src/x/run_migration.py",
+            "packages/tl-modules/x/src/x/upcast_v1.py",
+            "packages/tl-modules/x/src/x/backfill_rows.py",
+        ]
+    ],
+    (
+        "r7-a-conftest-under-demos",
+        {},
+        {"dev/demos/conftest.py": "X = 1\n"},
+        ["OWNER security dev/demos/conftest.py"],
+    ),
+    (
+        "r7-a-walk-or-secret-name-under-seed",
+        {},
+        {"dev/seed/secret_walk.py": "X = 1\n"},
+        ["OWNER security dev/seed/secret_walk.py"],
+    ),
+    (
+        "r7-a-non-test-file-in-tests-tools",
+        {},
+        {"tests/tools/anything.txt": "x\n"},
+        ["OWNER permission-pin tests/tools/anything.txt"],
+    ),
     (
         "f5-the-same-spoof-hides-nothing-in-a-test",
         {},
@@ -594,6 +672,24 @@ AUTO_CASES = [
         "the-proposals-test-edited-without-the-count",
         {PROPOSALS: "def test_a():\n    pass\n"},
         {PROPOSALS: "def test_a():\n    pass\n\n\ndef test_b():\n    pass\n"},
+        "tests",
+    ),
+    (
+        "a-nested-data-file-in-a-source-tree",
+        {},
+        {"packages/tl-cli/src/tl_cli/data.json": "{}\n"},
+        "src",
+    ),
+    (
+        "sql-inside-the-lake-package",
+        {},
+        {"packages/tl-lake/src/tl_lake/q.sql": "select 1\n"},
+        "src",
+    ),
+    (
+        "a-new-test-in-tests-tools",
+        {},
+        {"tests/tools/test_x.py": "def test_a():\n    pass\n"},
         "tests",
     ),
     (
@@ -709,14 +805,14 @@ def test_seven_merges_in_six_days_do_not_trip(tmp_path: Path) -> None:
     repo = _tripwire_repo(tmp_path, 7, timedelta(days=6, hours=23))
     done = _classify(repo, "--tripwire", "trunk")
     assert done.returncode == 0, done.stdout
-    assert done.stdout.startswith("tripwire: OK merges=7/8 days=6/7 since=")
+    assert done.stdout.startswith("tripwire: OK commits=7/8 days=6/7 since=")
 
 
 def test_eight_merges_trip(tmp_path: Path) -> None:
     repo = _tripwire_repo(tmp_path, 8, timedelta(days=1))
     done = _classify(repo, "--tripwire", "trunk")
     assert done.returncode == 1
-    assert done.stdout.startswith("tripwire: HIT merges=8/8 days=1/7 since=")
+    assert done.stdout.startswith("tripwire: HIT commits=8/8 days=1/7 since=")
 
 
 def test_seven_days_trip_with_no_merge(tmp_path: Path) -> None:
@@ -755,3 +851,62 @@ def test_a_mode_change_of_an_existing_file_is_owner(tmp_path: Path) -> None:
     _git(repo, "commit", "-q", "-m", "chmod")
     done = _classify(repo, "trunk", "work")
     assert (done.returncode, "OWNER mode-change docs/run.md" in done.stdout) == (1, True)
+
+
+# review round 1: R2 failed git never AUTO, R3 lists from a ref no branch moves, R6 ff commits
+
+
+def test_a_failed_git_diff_is_exit_2_never_auto(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {})
+    _write(repo, {"docs/a.md": "a\n"})
+    tree = _git(repo, "rev-parse", "work^{tree}")
+    obj = repo / ".git" / "objects" / tree[:2] / tree[2:]
+    obj.chmod(0o644)
+    obj.unlink()  # the tip's tree object is gone: git diff cannot read it
+    done = _classify(repo, "trunk", "work")
+    assert done.returncode == 2, done.stdout
+    assert "AUTO" not in done.stdout
+
+
+def test_a_range_that_changes_no_file_is_owner_not_auto(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {})
+    done = _classify(repo, "trunk", "work")  # nothing on work at all
+    assert (done.returncode, "OWNER empty-diff work" in done.stdout) == (1, True)
+    _write(repo, {"docs/a.md": "a\n"})
+    _write(repo, {"docs/a.md": None})  # added then removed: no net change
+    done = _classify(repo, "trunk", "work")
+    assert (done.returncode, "OWNER empty-diff work" in done.stdout) == (1, True)
+
+
+def test_a_stack_parent_that_listed_itself_is_still_owner(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {})
+    _write(repo, {"dev/integration-branches.txt": "integration work\ndefault release\n"})
+    _git(repo, "checkout", "-q", "-b", "child")
+    _write(repo, {"docs/child.md": "c\n"})
+    done = _classify(
+        repo, "work", "child"
+    )  # the parent's own list is not read: the trust ref is main
+    assert done.returncode == 1
+    assert "OWNER integration-base work" in done.stdout.splitlines()
+
+
+def test_with_no_list_on_the_trust_ref_every_base_is_owner(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {})
+    _write(repo, {"docs/a.md": "a\n"})
+    empty = _git(repo, "hash-object", "-t", "tree", "-w", "--stdin")  # the empty tree
+    bare = _git(repo, "commit-tree", "-m", "bare", empty)
+    _git(repo, "branch", "bare", bare)
+    assert _classify(repo, "trunk", "work").returncode == 0
+    _git(repo, "config", "tl.trustref", "bare")
+    done = _classify(repo, "trunk", "work")
+    assert (done.returncode, "OWNER integration-base trunk" in done.stdout) == (1, True)
+
+
+def test_fast_forwarded_commits_count_like_merges(tmp_path: Path) -> None:
+    repo = _tripwire_repo(tmp_path, 0, timedelta(days=1))
+    for n in range(7):
+        _write(repo, {f"docs/ff{n}.md": "x\n"})
+    assert _classify(repo, "--tripwire", "trunk").returncode == 0
+    _write(repo, {"docs/ff7.md": "x\n"})
+    done = _classify(repo, "--tripwire", "trunk")
+    assert done.returncode == 1 and "commits=8/8" in done.stdout
