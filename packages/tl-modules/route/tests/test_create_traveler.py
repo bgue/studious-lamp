@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import copy
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from pydantic import ValidationError
+from sqlalchemy import text
+from tl_adapters.db import open_uow
+from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.routes import route_hash
 from tl_core.services.errors import ProposalAccessError, RecordNotFoundError
@@ -125,6 +131,75 @@ def test_a_second_live_traveler_for_the_item_and_route_is_refused(world: RtWorld
         world.traveler(item=item)
 
 
+def _second_route(schema_dir: Path) -> None:
+    """The package with a second route (``concrete-pour-b``) for the same record type."""
+    path = schema_dir / f"{PACKAGE}.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    other = copy.deepcopy(data["routes"][0])
+    other["id"] = "concrete-pour-b"
+    data["routes"].append(other)
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+def test_a_second_live_traveler_on_the_item_by_another_route_is_refused(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    """The credit source claims an item only with exactly one live traveler: a second one, by
+    whatever route, would hand the item back to the manual rules of credit (F4)."""
+    _second_route(schema_dir)
+    item = world.scope_item()
+    first = world.traveler(item=item)
+    events = world.count("events")
+    travelers = world.count("cur_route_traveler")
+    with pytest.raises(e.RouteStateError, match=e.MSG_LIVE_OTHER):
+        world.traveler(item=item, route_id="concrete-pour-b")
+    assert world.count("events") == events
+    assert world.count("cur_route_traveler") == travelers
+    assert world.count("cur_quality_inspection") == 1  # the first one's gate, none for the second
+    other_item = world.scope_item()  # the route itself is usable on an item with no traveler
+    assert world.traveler(item=other_item, route_id="concrete-pour-b")
+    assert world.traveler_row(first)["route_id"] == "concrete-pour"
+
+
+def test_a_void_traveler_does_not_stop_a_new_one_by_another_route(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    _second_route(schema_dir)
+    item = world.scope_item()
+    first = world.traveler(item=item)
+    with open_uow(
+        world.db
+    ) as uow:  # a test-only edit of the projection: no command voids a traveler
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET status = 'Void' WHERE id = :i"), {"i": first}
+        )
+    assert world.traveler(item=item, route_id="concrete-pour-b")
+
+
+def test_a_hidden_live_traveler_of_another_route_answers_as_a_missing_id(
+    world: RtWorld, schema_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The creator may read the item and not its live traveler (the real filter hides the two
+    together, so this one is hidden by hand): the refusal must not say a traveler exists (ADR-0016)
+    and reads as the refusal for an id that was never made, whatever the route asked."""
+    _second_route(schema_dir)
+    item = world.scope_item()
+    first = world.traveler(item=item)
+    real = cf.is_hidden
+    monkeypatch.setattr(
+        cf, "is_hidden", lambda conn, rid, viewer=None: rid == first or real(conn, rid, viewer)
+    )
+    answers = set()
+    for route_id in ("concrete-pour", "concrete-pour-b"):
+        with pytest.raises(RecordNotFoundError) as hidden:
+            world.traveler(item=item, route_id=route_id)
+        answers.add(str(hidden.value))
+    with pytest.raises(RecordNotFoundError) as missing:
+        world.traveler(item="01J9Z6Q4W3X2Y1V0T9S8R7Q6P9", route_id="concrete-pour-b")
+    answers.add(str(missing.value))
+    assert answers == {e.MSG_UNKNOWN}
+
+
 def test_an_unknown_route_and_a_company_scope_are_refused(world: RtWorld) -> None:
     item = world.scope_item()
     with pytest.raises(e.RouteRuleError, match=e.MSG_ROUTE_UNKNOWN):
@@ -165,6 +240,49 @@ def test_inputs_may_not_shadow_the_item_and_stay_scalar(world: RtWorld) -> None:
             route_version=1,
             inputs={f"k{i}": 1 for i in range(21)},
         )
+
+
+EVIL = "\x1b[2Jevil\u202e"
+
+
+@pytest.mark.parametrize("field", ["location_ref", "activity_ref"])
+@pytest.mark.parametrize("bad", [EVIL, "a\nb", "a\x00b", "a\u2028b", "\u202eabc", " "])
+def test_a_reference_with_a_control_or_direction_character_is_refused_and_nothing_is_stored(
+    world: RtWorld, field: str, bad: str
+) -> None:
+    item = world.scope_item()
+    events = world.count("events")
+    travelers = world.count("cur_route_traveler")
+    with pytest.raises(ValidationError) as seen:
+        world.traveler(item=item, **{field: bad})
+    assert "\x1b" not in str(seen.value) and "evil" not in str(seen.value)  # never echoed
+    assert world.count("events") == events
+    assert world.count("cur_route_traveler") == travelers
+    assert world.count("cur_quality_inspection") == 0
+    ok = world.traveler(item=item, **{field: "Area 5-B"})  # a clean one still goes through
+    assert world.traveler_row(ok)[field] == "Area 5-B"
+
+
+def test_the_issue_example_create_is_refused_whole(world: RtWorld) -> None:
+    item = world.scope_item()
+    events = world.count("events")
+    with pytest.raises(ValidationError):
+        world.traveler(item=item, location_ref=EVIL)
+    assert world.count("events") == events
+
+
+@pytest.mark.parametrize("bad", [EVIL, "a\nb", "\u202e", "\x7f", "x\u0085y"])
+def test_a_text_value_of_inputs_with_a_control_or_direction_character_is_refused(
+    world: RtWorld, bad: str
+) -> None:
+    item = world.scope_item()
+    events = world.count("events")
+    with pytest.raises(ValidationError):
+        world.traveler(item=item, inputs={"crew": bad})
+    assert world.count("events") == events
+    assert world.count("cur_route_traveler") == 0
+    ok = world.traveler(item=item, inputs={"crew": "A", "shift": 2, "night": True, "note": ""})
+    assert _json(world.traveler_row(ok)["inputs_json"])["crew"] == "A"
 
 
 def test_a_body_cannot_name_a_stamp(world: RtWorld) -> None:

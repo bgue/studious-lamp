@@ -330,6 +330,43 @@ def test_no_new_event_makes_a_card(world: WalkWorld, web: Web, reader: str) -> N
         assert len(json.loads(plain.body)["items"]) == len(items), reader
 
 
+def feed_items(web: Web, reader: str) -> list[dict[str, Any]]:
+    page = web.get(reader, "/feed", scope="project:P123", limit=200)
+    assert page.status == 200, page
+    return list(json.loads(page.body)["items"])
+
+
+@pytest.mark.parametrize("reader", sorted(OTHERS))
+def test_a_reader_below_the_restricted_line_holds_the_cards_it_may_see_and_no_gate_card(
+    world: WalkWorld, web: Web, reader: str
+) -> None:
+    """The ``Inspection.Planned`` card of every gate ``CreateTraveler`` plans said "uma planned an
+    inspection" with no record id, so no class filter could hide it from a reader of a hidden
+    traveler (F1 of the RT-1 interim security review). The events say ``feed_policy: none`` and
+    make no card. A reader's cards are the controller's cards less those that name a record the
+    real filter hides from it, and no card of it names an inspection."""
+    secret = {
+        world.secret_item,
+        world.secret_traveler,
+        world.secret_assignment,
+        *world.traveler_gates(world.secret_traveler).values(),
+    }
+    assert world.traveler_gates(world.secret_traveler), "the world plans a gate inspection"
+    full = feed_items(web, "controller")
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        expected = [
+            i
+            for i in full
+            if not any(cf.is_hidden(conn, rid, READERS[reader]) for rid in i["record_ids"])
+        ]
+    mine = feed_items(web, reader)
+    assert len(mine) == len(expected), (reader, [i["summary"] for i in mine])
+    assert not [i for i in mine if re.search(r"inspection", i["summary"])], mine
+    assert not [i for i in full if re.search(r"inspection", i["summary"])], full
+    assert not secret & {rid for i in mine for rid in i["record_ids"]}, reader
+
+
 # --- the commands: a hidden traveler or assignment answers as an id that never existed -----------
 
 

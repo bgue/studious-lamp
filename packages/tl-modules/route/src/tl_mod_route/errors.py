@@ -48,6 +48,7 @@ MSG_SEEN: Final = "say which facts you saw for each step"
 
 # --- states (``RouteStateError``) --------------------------------------------------------------
 MSG_EXISTS: Final = "that record already has a traveler for that route"
+MSG_LIVE_OTHER: Final = "that record already has a traveler for another route"
 MSG_TRAVELER_STATE: Final = "that traveler takes no more steps"
 MSG_NOT_READY: Final = "that step is not ready"
 MSG_BLOCKED: Final = "that step is blocked"
