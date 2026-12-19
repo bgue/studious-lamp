@@ -7,30 +7,18 @@ rewrite are fed text.
 from __future__ import annotations
 
 import ast
-import importlib.util
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from types import ModuleType
 
 import pytest
 
+from dev.tools import hidden_sql_headroom as hr
+from dev.tools import pins_update as pu
+
 REPO = Path(__file__).resolve().parents[2]
-
-
-def _load(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, REPO / "dev" / "tools" / f"{name}.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-pu = _load("pins_update")
-hr = _load("hidden_sql_headroom")
 
 
 # --- the delta ------------------------------------------------------------------------------------
