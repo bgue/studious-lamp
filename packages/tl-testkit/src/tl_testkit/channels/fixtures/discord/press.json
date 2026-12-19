@@ -1,0 +1,19 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "t": "INTERACTION_CREATE",
+  "d": {
+    "id": "110000000000000001",
+    "type": 3,
+    "channel_id": "220000000000000001",
+    "user": {
+      "id": "330000000000000001"
+    },
+    "message": {
+      "id": "110000000000000009"
+    },
+    "data": {
+      "custom_id": "halt-confirm",
+      "component_type": 2
+    }
+  }
+}

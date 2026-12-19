@@ -1,0 +1,7 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "type": "ServerMemberLeave",
+  "id": "01HQ0000000000000000000060",
+  "user": "01HQ0000000000000000000020",
+  "reason": "Leave"
+}

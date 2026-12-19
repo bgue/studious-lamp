@@ -1,0 +1,6 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "message": "You are being rate limited.",
+  "retry_after": 1.5,
+  "global": false
+}

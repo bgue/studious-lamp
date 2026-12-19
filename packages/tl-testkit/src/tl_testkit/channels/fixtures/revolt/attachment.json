@@ -1,0 +1,25 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "type": "Message",
+  "_id": "01HQ0000000000000000000001",
+  "channel": "01HQ0000000000000000000010",
+  "author": "01HQ0000000000000000000020",
+  "content": "PI-311 handrail fixed",
+  "user": {
+    "_id": "01HQ0000000000000000000020",
+    "bot": null
+  },
+  "_channel_type": "DirectMessage",
+  "attachments": [
+    {
+      "_id": "01HQ0000000000000000000070",
+      "tag": "attachments",
+      "filename": "photo.jpg",
+      "content_type": "image/jpeg",
+      "size": 482113,
+      "metadata": {
+        "type": "Image"
+      }
+    }
+  ]
+}

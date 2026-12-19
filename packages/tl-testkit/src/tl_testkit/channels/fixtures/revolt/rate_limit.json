@@ -1,0 +1,5 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "retry_after": 1500,
+  "_unit": "ms"
+}

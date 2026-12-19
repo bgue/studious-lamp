@@ -1,0 +1,9 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "type": "MessageReact",
+  "id": "01HQ0000000000000000000009",
+  "channel_id": "01HQ0000000000000000000010",
+  "user_id": "01HQ0000000000000000000020",
+  "emoji_id": "01HQ0000000000000000000050",
+  "_restricted": true
+}

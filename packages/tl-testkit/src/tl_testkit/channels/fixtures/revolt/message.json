@@ -1,0 +1,13 @@
+{
+  "_unverified": "Written from public knowledge; unverified (ADR-0039), replace with a captured payload.",
+  "type": "Message",
+  "_id": "01HQ0000000000000000000001",
+  "channel": "01HQ0000000000000000000010",
+  "author": "01HQ0000000000000000000020",
+  "content": "PI-311 handrail fixed",
+  "user": {
+    "_id": "01HQ0000000000000000000020",
+    "bot": null
+  },
+  "_channel_type": "DirectMessage"
+}
