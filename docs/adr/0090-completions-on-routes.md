@@ -1,0 +1,93 @@
+# ADR-0090 — Completions on routes: one system record, ITRs as tag traveler steps, certificates as signed steps with an attestation
+
+Status: proposed
+Date: 2026-12-19
+Deciders: completions design session (drafts); the owner decides (schema, route module interface, access words, link
+vocabulary, confidentiality)
+Brief sections: §9 M8, §12, §18.10, §24.4, §25.5; ADR-0040, ADR-0050, ADR-0051, ADR-0043, ADR-0019 d8, ADR-0016, ADR-0041
+
+## Context
+Roadmap row 8 (completions) was designed in `module-designs/systems-completion.md` v0.1 with six record types, each with
+a hand-written state list (System, Subsystem, ITRTemplate, ITR, Certificate, HandoverDossier) and a readiness-engine
+subject for certificates. Since then ADR-0040 made a Route the home of step lists, ADR-0050 and ADR-0051 put issues on
+travelers with sign words, ready blockers and a subject registry, and ADR-0043 made the technical register a pack
+engine. The owner wants the fastest module build (process v3) with confidentiality designed in and no new
+`SUBJECT_LINKS` row where avoidable (about one row of hidden-statement headroom after ADR-0041 option A). The design is
+`docs/build-spec/module-designs/completions.md`; the plan is `docs/tickets/P2-COMPLETIONS/README.md`.
+
+## Decision
+1. **One record type.** `completions.System` with `kind` `system` or `subsystem` (one level of parent), key the client's
+   number (rule `external`, pattern-checked, never allocated), offline class `none`, events `System.Created`,
+   `System.Edited`, `System.Voided`. There is no ITR, certificate, template or dossier record type.
+2. **An ITR is a step of the tag's traveler.** Completions declares `engineering.Tag` in the route subject registry
+   (ADR-0051 d1) with subtype field `class_code` and a pure `when` reader (`class_code`, `area`, `mnemonic`, `psets.*`),
+   and declares `completions.System` with subtype field `kind`. A module may declare a subject type it does not own;
+   each type has at most one declarer (load refuses a second). At most one live traveler per tag. The ITR check sheet
+   is the step's `evidence` form by code and version; the doer records, another person confirms (ADR-0040 d23). The
+   `sign` rule of ADR-0051 d3 is unchanged: ITR steps carry no sign word (a sign word owned by the declaring module
+   would need an amendment of d3, not made here).
+3. **A `completions` package section** beside the routes holds `phases` (key, label, the turnover step it feeds),
+   `itr_steps` (route id to step key to phase) and `holds` (turnover step to the checks of design section 3.6). Publish
+   refuses an ITR route step with no phase, a phase naming no turnover step, or an unknown hold check. The route format
+   itself is unchanged (no `phase` key).
+4. **Membership is a `belongs_to` link from member to subsystem with link source `module`**, a new value of the core
+   `LinkSource` enum, written only by module commands (`AssignMembers` here; the register's member link of ADR-0043
+   section 1.4 uses the same value). The core `AddLink` refuses source `module`. A member belongs to at most one
+   subsystem per scope. Slice 1 members are tags; register items are a later unit.
+5. **Certificates are `sign` steps of a turnover traveler on the system** (route `subsystem-turnover`: `mc`, optional
+   client hold, `rfc`, `rfsu`; route `system-handover`: `handover`; chosen by subtype `kind`), signed with
+   `completions.cert.sign` or `completions.handover.sign` (module words of the subject's declaring and owning module,
+   so ADR-0051 d3 holds as written). Prerequisites are one completions ready blocker (ADR-0051 d4) over the members'
+   ITR steps by phase, open punch and deficiency issues whose subject is the system or a member (quality
+   `open_issues` with a `subjects` filter), subsystem stages (system level) and `test_packages` (`n_a` until built).
+   A re-certification is `AddStep` and a new attempt; the earlier confirmed attempt reads as superseded.
+6. **Attestation at confirm (route amendment).** The route module reads an entry point group of `Attestor`s per
+   subject type: a pure read returning `{hash, counts}` for a step key it names, or nothing. `ConfirmStep` takes an
+   optional `attest_hash`. For a step an attestor names, the hash is required; in the unit, after the ready blocker,
+   the route recomputes it under the confirmer's viewer, refuses with a fixed text when it differs or when the
+   confirmer cannot read every record of the support set (the coverage text), and stores `{hash, counts}` (at most
+   2 KB, counts only) in a new optional field `Step.Confirmed.attest`. Travelers whose subject type has no attestor are
+   unchanged, and the RT-1 route hashes and traveler fixtures stay byte-identical (pin test).
+7. **Certificate pages and dossiers are generated reads** of route, quality, forms and document data. The dossier
+   export is a CLI bulk export under a new controller word `completions.dossier.export` with the ADR-0019 d8 rules
+   (classes named, default `internal`, never `privileged`, the exporter's viewer, formula cells quoted), refused
+   unless the exporter covers every record of the dossier; its index states the class limit and no count of what was
+   left out. No HTTP or MCP route.
+8. **Consumer requests on P2-QUAL.** `open_issues` accepts a `subjects` filter (record ids), and issues raised on a
+   tag traveler resolve their root to the tag (already the ADR-0050 rule). No other quality change.
+9. **Confidentiality: zero new `SUBJECT_LINKS` rows and zero new source parts.** A system and a tag name no subject and
+   are at the lowest class; every completions chain is at most two hops (design section 6.1). Percents and certificate
+   counts are shown only to a viewer whose clearance covers every member and counted issue, else `n/a` (the owner's
+   R16 answer of 2026-12-19); signing and export use the coverage text.
+10. **Internal acts.** `CreateSystem` creates the turnover traveler and `VoidSystem` voids it, as internal parts of the
+   completions command checked against the completions word only (ADR-0051 d10 pattern). Route commands sent directly
+   cannot create or void a traveler whose subject is a `completions.System`.
+11. **Words and agents.** New words `completions.view` (read), `completions.system.edit` (user),
+   `completions.system.void`, `completions.cert.sign`, `completions.handover.sign`, `completions.dossier.export`
+   (controller). Every completions command is `delegation: excluded:reserved`; `CreateSystem` and `AssignMembers` are
+   proposable (`propose_system`, `propose_members`); confirm, refuse, waive, add, void, sign and export never are.
+   Reads are open to agent tokens at the lowest class.
+
+## Consequences
+- Contracts changed: new module `completions` (record type, table `cur_completions_system`, generated
+  `cur_completions_itr_step`, three events); route subject registry gains two declarations; route `ConfirmStep` input
+  `attest_hash`, event field `Step.Confirmed.attest`, entry point group for attestors; core `LinkSource` value `module`
+  and the `AddLink` refusal; quality `open_issues` `subjects` filter; package section `completions`.
+- Supersedes the record and state lists of `systems-completion.md` v0.1 (that file keeps its users and screens).
+- Tickets re-issued: none built. The register's member link (ADR-0043 1.4) should use link source `module` (relayed by
+  the orchestrator).
+- Gates affected (owner, APPROVALS lines): schema merge of `completions`, of the route event field and of `LinkSource`;
+  record type `completions.System`; numbering pattern for system keys; the six words; the route module interface
+  (attestor group, core interface review); the `completions` section freeze; forms and checklist fixtures (schema
+  label); MCP allow lines; security review of rows C1 to C7 (design 6.4).
+
+## Alternatives considered
+| Option | Why not |
+|---|---|
+| ITR as its own record type with a state list | Duplicates the doer rule, evidence, holds, attempts, history, web pages, QR card and text replies that steps have; ADR-0051 rejected two doors to one step |
+| One traveler per ITR (several travelers per tag) | Breaks the one-live-traveler rule and the register's precedent; phases become routes and certificate holds would match by route lists |
+| A `phase` key in the route format | A route format change (ADR-0040 d4) for one module's grouping; the package section carries it without touching the format |
+| Certificate as a record with the readiness engine | A second state machine and a readiness subject; the turnover traveler already gives sign words, doer rule, holds and attempts |
+| Snapshot recomputed from the ledger as of the confirm event | Needs an as-of read of every supporting table; a stored hash with counts is cheap and lets drift show on read |
+| Membership as completions events naming member ids | The system's history would name hidden members' ids to every reader; links are filtered per viewer |
+| Systems as confidentiality sources | A source part costs hidden-statement bytes (ADR-0041) for no current need |
