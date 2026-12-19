@@ -393,6 +393,15 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "test_viewer_records.py"
     ),
     # --- P2-RT1 T1a rows (traveler pages): the ticket adds its entries under this line
+    ("GET", "/web/p/{project}/travelers"): (
+        "the list holds a traveler key, a subject key and route text, never a record id; the "
+        "readers' rows and the filters are walked in test_web_traveler.py"
+    ),
+    ("GET", "/web/p/{project}/travelers/{key}"): (
+        "a traveler key selects one traveler; the answer shows its route text, step names and "
+        "instructions and the step states, and no record id; the readers, the hidden and the "
+        "missing key are walked in test_web_traveler.py"
+    ),
     # --- P2-RT1 T1b rows (record a step): the ticket adds its entries under this line
     # --- P2-RT1 T2a rows (my work, assignment): the ticket adds its entries under this line
     # --- P2-RT1 T2b rows (accept, done, offer): the ticket adds its entries under this line
