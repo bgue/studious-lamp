@@ -34,6 +34,8 @@ import { pinDetail } from './overheadDetail';
 import { contextGroup, needsContext, shapesExtent } from './overheadContext';
 import { tidyOutlines } from './overheadLabels';
 import type { PinDetail } from './overheadDetail';
+import { payloadOf } from './overheadPayload';
+import type { PagePayload } from './overheadPayload';
 
 export interface OverheadIssueSet {
   /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
@@ -49,6 +51,8 @@ export interface OverheadIssueSet {
 
 export interface OverheadSource {
   modelName: string;
+  /** The names of the model files (the public payload lists them); absent: the model name alone. */
+  modelFiles?: readonly string[];
   scene: SceneModel;
   partition: PartitionSet | null;
   /** The section box in the viewer frame, when one is on. */
@@ -107,6 +111,8 @@ export interface OverheadOptions {
   links?: boolean;
   /** What the caption next to each pin says (issueCaption.ts); absent or null: no captions. */
   captions?: import('./issueCaption').CaptionSpec | null;
+  /** Also the per-issue part of the public payload of the page (`OverheadData.payload`, overheadPayload.ts). Off: the pages carry no `xray-issues` block. */
+  payload?: boolean;
 }
 
 export interface OverheadPin {
@@ -205,6 +211,8 @@ export interface OverheadData {
   progress?: import('./overheadProgress').PageProgress;
   /** Only with `since`: what is new, changed and no longer listed compared with an earlier pack (overheadSince.ts). Without it the pages are as they always were. */
   since?: import('./overheadSince').SinceInfo;
+  /** Only with the `payload` option: what the public block `xray-issues` of the page says of each issue (overheadPayload.ts). */
+  payload?: PagePayload;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */
@@ -474,7 +482,21 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     ...(o.title ? { title: o.title } : {}),
     ...(o.subsetText ? { subsetText: o.subsetText } : {}),
     ...(o.detail ? { details: Object.fromEntries(placed.map((t) => [src.numberOf(t), pinDetail(t, src.people, src.isPrivate, o.links !== false)])) } : {}),
+    ...(o.payload ? { payload: payloadSet(src, o, placed, pins, propNames) } : {}),
   };
+}
+
+/** The per-issue part of the public payload: the topics of the pins, under the same filters as the page (privacy: overheadPayload.ts). */
+function payloadSet(src: OverheadSource, o: OverheadOptions, placed: readonly FieldTopic[], pins: readonly OverheadPin[], propNames: readonly string[]): PagePayload {
+  const issues: PagePayload['issues'] = {};
+  const byGuid = new Map(placed.map((t) => [t.guid, t]));
+  for (const p of pins) {
+    const t = byGuid.get(p.guid);
+    if (!t) continue;
+    const det = o.detail ? pinDetail(t, src.people, src.isPrivate, o.links !== false) : undefined;
+    issues[p.n] = payloadOf(t, p, det, { people: src.people, isPrivate: src.isPrivate, propNames, links: o.links !== false });
+  }
+  return { issues, files: [...(src.modelFiles?.length ? src.modelFiles : [displayModelName(src.modelName)])] };
 }
 
 /** The issue set of a source that has no filter of its own (the command line): every issue, coloured by type. */

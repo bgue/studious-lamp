@@ -77,7 +77,7 @@ export function shotsMarkup(s: ShotsData, d: OverheadData): string {
  * JSON and does not decode as an image until the page puts it in the picture, so a page of 20 pictures opens with one decoded.
  */
 export function shotsBlocks(s: ShotsData): string {
-  const one = (key: string, im: ShotImage): string => `<script type="text/plain" id="xo-im-${key}">${im.src}</script>`;
+  const one = (key: string, im: ShotImage): string => `<script type="text/plain" id="xo-im-${key}" data-image-kind="${key === 'a' ? 'overview' : 'shot'}"${key === 'a' ? '' : ` data-issue="${key}"`}>${im.src}</script>`;
   return (s.area ? one('a', s.area) : '') + Object.entries(s.shots ?? {}).map(([n, im]) => one(n, im)).join('');
 }
 
@@ -121,7 +121,7 @@ scale();mark()}
 function mark(){var i,q=svg.querySelectorAll('.xo-q'),n=selN,h=document.querySelector('.xo-pin.hl'),hn=h?Number(h.getAttribute('data-n')):null;
 var an=window.XO_NBA;for(i=0;i<q.length;i++){var k=Number(q[i].getAttribute('data-n'));q[i].classList[k===an&&k!==n?'add':'remove']('nba');q[i].classList[k===n?'add':'remove']('sel');q[i].classList[k===hn&&k!==n?'add':'remove']('hl')}
 var s=svg.querySelector('.xo-q.sel');if(s)s.parentNode.appendChild(s);caps()}
-function show(im,key,t){if(cur===im){mark();return}cur=im;img.src=IMG(key);title.textContent=t;draw(im)}
+function show(im,key,t){if(cur===im){mark();return}cur=im;img.src=IMG(key);img.setAttribute('data-image-kind',key==='a'?'overview':'shot');if(key==='a')img.removeAttribute('data-issue');else img.setAttribute('data-issue',key);title.textContent=t;draw(im)}
 function sync(){var p=document.querySelector('.xo-pin.sel'),n=p?Number(p.getAttribute('data-n')):null,changed=n!==selN;selN=n;if(changed)wantArea=false;
 var pc=n===null?null:D.pc[n],shot=n===null?null:D.shots[n];
 if(shot&&!wantArea){show(shot,String(n),'#'+n+' '+(pc?pc[1]:''));if(back)back.hidden=!D.area}

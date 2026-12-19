@@ -21,6 +21,7 @@ import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotCaptionScript, shotsJson, shotsM
 import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 import { progressPart } from './overheadProgress';
+import { issueAttrs, payloadMetadata, payloadScript } from './overheadPayload';
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
 import type { Mark } from './overheadSince';
@@ -185,7 +186,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 
@@ -311,7 +312,7 @@ export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
   const head = o.inline ? '' : '<?xml version="1.0" encoding="UTF-8"?>\n';
   const ns = o.inline ? '' : ' xmlns="http://www.w3.org/2000/svg"';
   return `${head}<svg${ns} viewBox="0 0 ${W} ${f2(H)}" width="${W}" height="${f2(H)}" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}"${o.inline ? ' style="max-width:100%;height:auto"' : ''}>`
-    + `<title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(d.look ?? 'solid')}</style>`
+    + `<title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title>${o.inline ? '' : payloadMetadata(d, { panel: false, gps: false })}<style>${styleFor(d.look ?? 'solid')}</style>`
     + `<rect class="xo-bg" width="${W}" height="${f2(H)}"/>`
     + `<g transform="translate(${M} ${M})">${hd.svg}</g>`
     + `<g transform="translate(${M} ${mapY})">${frame}`
@@ -405,7 +406,7 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     cols.push({ h: 'Distance', num: true, cell: () => '' }, { h: 'Directions', cell: () => '' });
   }
   const head = cols.map((c) => `<th scope="col"${c.num ? ' data-num="1"' : ''}><button type="button">${xml(c.h)}</button></th>`).join('');
-  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
+  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${issueAttrs(d, p)}${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
     if (live && i === cols.length - 2) return '<td class="xg-d" data-v="1000000000"></td>';
     if (live && i === cols.length - 1) return `<td class="xg-l" data-v=""><a class="xg-dir" data-n="${p.n}" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat ?? 0},${p.lon ?? 0}&amp;travelmode=walking">Directions</a></td>`;
     const v = c.cell(p);
@@ -440,6 +441,6 @@ ${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.leng
 ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
 <p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main>${payloadScript(d, { panel: !!lay?.data, gps: false, shots })}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

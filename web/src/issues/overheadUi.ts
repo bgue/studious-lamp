@@ -1352,7 +1352,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     exportData(o) {
       const src = host.source();
       if (!src) return null;
-      try { return buildOverhead(src, { ...optionsOf(st.rect), date: new Date(), ...(o?.detail ? { detail: true } : {}) }); } catch { return null; }
+      try { return buildOverhead(src, { ...optionsOf(st.rect), date: new Date(), payload: true, ...(o?.detail ? { detail: true } : {}) }); } catch { return null; }
     },
     workNear(guid) {
       if (!api.isOpen) { nbPending = guid; api.open(); } else if (!data) { nbPending = guid; } else { const p = data?.pins.find((q) => q.guid === guid); if (!p) return false; if (nbAnchorTo(p.n)) nbCentreOn(p.n); return true; }
@@ -1363,8 +1363,9 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       const d = api.exportData(format === 'html' ? { detail: st.panel !== 'none' } : undefined);
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = format === 'html' && !!d.geo;
-      const text = format === 'html' ? buildOverheadHtml(d, { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } }) : buildOverheadSvg(d);
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, format);
+      if (d.payload) d.payload.file = name;
+      const text = format === 'html' ? buildOverheadHtml(d, { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } }) : buildOverheadSvg(d);
       if (download) downloadData(name, text, format === 'html' ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
       host.say(`${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB`);
       if (ui) ui.status.textContent = `Saved ${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB. ${d.footNote}`;
@@ -1452,6 +1453,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       const d = api.exportData({ detail: st.panel !== 'none' });
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = !!d.geo;
+      const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
+      if (d.payload) d.payload.file = name;
       const opt = { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } };
       let shots: import('./overheadShotsPage').ShotsData | undefined;
       let report: ShotReport | null = null;
@@ -1490,7 +1493,6 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         }
       }
       const text = buildOverheadHtml(d, { ...opt, ...(shots ? { shots } : {}) });
-      const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
       if (download) downloadData(name, text, 'text/html;charset=utf-8');
       const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB` : ''}` : '';
       const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}${photoNote}${progNote}`;

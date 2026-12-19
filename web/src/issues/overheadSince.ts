@@ -49,7 +49,7 @@ export interface SinceInfo {
   /** By pin number: the status the baseline had, for a changed issue whose status differs. */
   was: Record<number, string>;
   /** In the baseline and not on the page now. */
-  gone: Array<{ n: number; title: string; status: string }>;
+  gone: Array<{ key: string; n: number; title: string; status: string }>;
 }
 
 /** The key of a topic. */
@@ -158,7 +158,7 @@ export function compare(base: IssuesState, entries: readonly PageEntry[], file: 
   const pageKnown = base.issues.some((i) => i.files.includes(file));
   const gone = base.issues
     .filter((i) => !here.has(i.key) && (pageKnown ? i.files.includes(file) : !listed.has(i.key)))
-    .map((i) => ({ n: i.n, title: i.title, status: i.status }))
+    .map((i) => ({ key: i.key, n: i.n, title: i.title, status: i.status }))
     .sort((a, b) => a.n - b.n);
   return { date: base.made.slice(0, 10), counts: { new: nNew, changed: nChanged, gone: gone.length }, marks, was, gone };
 }

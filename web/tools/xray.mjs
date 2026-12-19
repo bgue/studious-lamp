@@ -5,6 +5,7 @@
 //   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip|list.json|list.csv] [--out PATH] [--yes] [--json] [model.ifc ...]
 //   node tools/xray.mjs run-task task.xrayanim [--param k=v ...] [--answer TEXT ...] [--yes] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
 //   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [--render] [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
+//   node tools/xray.mjs extract page.html|page.svg --out DIR                                      the public data block of an issue page as issues.json and its pictures (tools/xray/extract.mjs)
 //   node tools/xray.mjs film script.xrayanim model.ifc --out DIR [--stills-only] [--check] ...     a script as a film with subtitles, chapters, stills (tools/xray/film.mjs)
 //   node tools/xray.mjs check rules.xrayanim model.ifc [more.ifc] [--report out.csv|json|bcf] [--json] [--param k=v]   run the check blocks of a task and report them (tools/xray/check.mjs)
 //   node tools/xray.mjs live [model.ifc ...] [--out DIR] [--show] [--size WxH]                    an interactive interpreter for xrayanim scripts (tools/xray/live.mjs)
@@ -96,6 +97,7 @@ Usage:
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
   xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [model.ifc ...]
+  xray extract <page.html|page.svg> --out DIR
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
   xray check <rules.xrayanim> <model.ifc> [more.ifc ...] [--report out.csv|out.json|out.bcf] [--json] [--param name=value ...] [--viewer FILE|URL] [--size 1280x720] [--tree FILE.tree.json ...]
@@ -108,6 +110,8 @@ Commands:
   ops show     one operator with its parameters
   run          run one operator on the model files given
   batch        run the overhead jobs of a job file (issues.overheadBatch) on one load of the model and the issues
+  extract      read the public data block (xray-issues-page/1) of an exported issue page, HTML or SVG: DIR/issues.json (guid, key, position, typed
+               properties, links) and DIR/images/<issue>-<id>.jpg (the pictures); no browser needed; exit 1 when the page has no block; xray extract --help
   film         record a script as a film: video, subtitles and chapters (.vtt), stills (.png) and film.json; xray film --help
   check        run the check blocks of a task script on the models and print one line for each rule with its counts; exit 0 all passed (warnings are fine), 4 some element failed,
                2 script errors, 3 the run failed, 5 no Chromium; --report writes the results as csv, json or bcf; xray check --help
@@ -153,6 +157,7 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
   try {
     if (argv[0] === 'live') return (await import('./xray/live.mjs')).runLive(argv.slice(1), { out: io.out, err: io.err });
     if (argv[0] === 'check') return (await import('./xray/check.mjs')).runCheck(argv.slice(1), io);
+    if (argv[0] === 'extract') return (await import('./xray/extract.mjs')).runExtract(argv.slice(1), io);
     if (argv[0] === 'film') return (await import('./xray/film.mjs')).runFilm(argv.slice(1), io);
     if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
       io.out(HELP);

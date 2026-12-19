@@ -23,6 +23,7 @@ import { DEFAULT_LAYOUT } from './overheadDetail';
 import type { LayoutOptions } from './overheadDetail';
 import { pageLayout } from './overheadPanel';
 import { progressPart } from './overheadProgress';
+import { payloadScript } from './overheadPayload';
 import { CAPTION_JS } from './issueCaption';
 import { FIELD_RUNTIME_JS } from '../field/runtime.gen';
 import { FIELD_CSS } from '../field/css';
@@ -552,6 +553,6 @@ ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main>${payloadScript(d, { panel: !!lay?.data, gps: true, shots })}<script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

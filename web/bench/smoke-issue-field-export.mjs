@@ -205,7 +205,7 @@ try {
   check('captions are in the page data (number and title)', g.pins.every((p) => /^#\d+ · Check/.test(p.cap ?? '')), JSON.stringify(g.pins.map((p) => p.cap)));
   // ---- the 3D pictures in the page
   const sj = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
-  const block = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? '';
+  const block = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}"[^>]*>([\\s\\S]*?)</script>`).exec(html)?.[1] ?? '';
   const areaSrc = block('a');
   check('the pictures are not in the xo-shots JSON: each is a block of its own', !/data:image/.test(JSON.stringify(sj)) && /^data:image\//.test(areaSrc), JSON.stringify(sj).length + ' chars of JSON');
   const rs1 = await roofShare(areaSrc);
@@ -431,7 +431,7 @@ try {
   const j4 = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(h4)[1]);
   const g4 = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(h4)[1]);
   const nOf = (title) => g4.pins.find((p) => p.t === title)?.n;
-  const b4 = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}">([\\s\\S]*?)</script>`).exec(h4)?.[1] ?? '';
+  const b4 = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}"[^>]*>([\\s\\S]*?)</script>`).exec(h4)?.[1] ?? '';
   const rn = nOf('Roof check'), gn = nOf('Ground check');
   check('both new issues have a picture of their own', !!j4.shots?.[rn] && !!j4.shots?.[gn], `${rn}, ${gn}`);
   const share = { area: await roofShare(b4('a')), roof: await roofShare(b4(rn)), ground: await roofShare(b4(gn)) };
