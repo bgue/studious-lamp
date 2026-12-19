@@ -3,6 +3,7 @@
 # an accepted item becomes. The claim_* ids hold what the sender says about themselves; they are never verified.
 title: "Scaffold request"
 format_version: 2
+form_code: null
 bound_record_type: null
 answer_class: "internal"
 intake: "public"

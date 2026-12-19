@@ -299,13 +299,6 @@ class RtWorld(World):
         )
         return str(made.stream_id)
 
-    def rename(self, record: str, key: str) -> None:
-        """Set the key of a record by hand (a projection write; a test needs a lower case code)."""
-        with open_uow(self.db) as uow:
-            uow.conn().execute(
-                text("UPDATE cur_core_record SET key = :k WHERE id = :i"), {"k": key, "i": record}
-            )
-
     def pour_values(self) -> dict[str, Any]:
         return {"quantity": "12", "done_at": now()}
 

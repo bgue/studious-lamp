@@ -34,7 +34,9 @@ MAX_COMMAND_ARGS_BYTES = 64 * 1024
 CODE_HASH_PATTERN = r"^[0-9a-f]{64}$"
 
 AnswerClass = Literal["internal", "restricted", "privileged"]
-EDIT_FIELDS = ("title", "fields", "answer_class", "intake", "purpose", "accepts_as")
+EDIT_FIELDS = ("title", "fields", "form_code", "answer_class", "intake", "purpose", "accepts_as")
+#: The code a route step names a form by: the route code of ADR-0040 (``ROUTE_CODE_PATTERN``).
+FORM_CODE_PATTERN = r"^[a-z][a-z0-9_-]{0,39}$"
 
 
 def _text(value: str) -> str:
@@ -77,6 +79,7 @@ class DraftFormTemplate(_Strict):
     title: str = Field(min_length=1, max_length=MAX_TITLE)
     format_version: Literal[1, 2] = 2
     fields: list[dict[str, Any]] = Field(max_length=MAX_FIELD_LIST)
+    form_code: str | None = Field(default=None, pattern=FORM_CODE_PATTERN)
     bound_record_type: str | None = Field(default=None, min_length=1, max_length=MAX_TYPE)
     answer_class: AnswerClass | None = None
     intake: Literal["public"] | None = None
@@ -113,6 +116,7 @@ class EditFormTemplate(_OnTemplate):
 
     title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE)
     fields: list[dict[str, Any]] | None = Field(default=None, max_length=MAX_FIELD_LIST)
+    form_code: str | None = Field(default=None, pattern=FORM_CODE_PATTERN)
     answer_class: AnswerClass | None = None
     intake: Literal["public"] | None = None
     purpose: Literal["request", "sign_on"] | None = None

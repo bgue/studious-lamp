@@ -76,6 +76,7 @@ from tl_mod_route.names import (
     SUBMISSION,
     SUBMISSION_TABLE,
     T_START,
+    TEMPLATE_TABLE,
     TRAVELER,
 )
 from tl_mod_route.readiness import WHY_BLOCKED, StepView, TravelerRow, views_of
@@ -89,8 +90,8 @@ _ASSIGNED_SQL = text(
     "AND l.step_key = :step"
 )
 _SUBMISSION_SQL = text(
-    f"SELECT s.template_version AS version, t.key AS form FROM {SUBMISSION_TABLE} s "
-    "JOIN cur_core_record t ON t.id = s.template_id WHERE s.id = :id"
+    f"SELECT s.template_version AS version, t.form_code AS form FROM {SUBMISSION_TABLE} s "
+    f"JOIN {TEMPLATE_TABLE} t ON t.id = s.template_id WHERE s.id = :id"
 )
 
 

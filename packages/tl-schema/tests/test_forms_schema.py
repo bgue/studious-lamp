@@ -50,6 +50,7 @@ COLUMNS = {
         "field_count",
         "content_hash",
         "supersedes_id",
+        "form_code",
         "bound_record_type",
         "answer_class",
         "intake",
@@ -127,6 +128,7 @@ EVENTS: dict[str, tuple[str, set[str]]] = {
             "field_count",
             "version",
             "supersedes_id",
+            "form_code",
             "bound_record_type",
             "answer_class",
             "intake",
@@ -499,6 +501,7 @@ KINDS = {"yes_no_na", "number", "text", "choice", "multi", "date", "photo"}
 DOC_KEYS = {
     "title",
     "format_version",
+    "form_code",
     "bound_record_type",
     "answer_class",
     "intake",

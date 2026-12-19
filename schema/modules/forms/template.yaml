@@ -104,6 +104,12 @@ classes:
       supersedes_id:
         range: Ulid
         description: "The template this one replaces; null when none."
+      form_code:
+        pattern: "^[a-z][a-z0-9_-]{0,39}$"
+        description: >-
+          The code a route step names the form by (ADR-0040), a lower case code, at most 40 characters; null when the
+          template has none. Every version of a lineage carries the same code and no other lineage of the company may
+          hold it (the commands check). Not named `code`: the forms module keeps that word for the intake code.
       bound_record_type:
         pattern: "^.{1,64}$"
         description: "Record type the form is bound to, at most 64 characters; null for a general form."

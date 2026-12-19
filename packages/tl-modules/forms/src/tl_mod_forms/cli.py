@@ -388,6 +388,7 @@ def form_publish(
             "title",
             "format_version",
             "fields",
+            "form_code",
             "bound_record_type",
             "answer_class",
             "intake",

@@ -18,6 +18,7 @@ from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 
 from tl_mod_forms.errors import (
+    MSG_FORM_CODE_TAKEN,
     MSG_INTAKE_FIELDS,
     MSG_NOTHING,
     MSG_ONE_DRAFT,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
 
 _BACK_SQL = text(f"SELECT supersedes_id FROM {TEMPLATE_TABLE} WHERE id = :id")
 _FORWARD_SQL = text(f"SELECT id FROM {TEMPLATE_TABLE} WHERE supersedes_id = :id")
+_CODE_SQL = text(f"SELECT id FROM {TEMPLATE_TABLE} WHERE form_code = :code")
 _MAX_LINEAGE = 1000
 _EDIT_COLUMN = {"fields": "form_fields"}
 
@@ -83,6 +85,16 @@ def _problems(template_like: dict[str, Any], fmt: int) -> list[str]:
     return found
 
 
+def _check_code(uow: UnitOfWork, code: str | None, own: list[str]) -> None:
+    """The form code is held by no template outside ``own`` (the lineage of the template that takes
+    it; empty for a new one). A retired template keeps its code: a route may still name it."""
+    if code is None:
+        return
+    rows = uow.conn().execute(_CODE_SQL, {"code": code}).scalars().all()
+    if any(str(found) not in own for found in rows):
+        raise FormRuleError(MSG_FORM_CODE_TAKEN)
+
+
 def _created_event(version: int, supersedes: str | None, body: dict[str, Any]) -> NewEvent:
     fields = body["fields"]
     return NewEvent(
@@ -94,6 +106,7 @@ def _created_event(version: int, supersedes: str | None, body: dict[str, Any]) -
                 "field_count": len(fields),
                 "version": version,
                 "supersedes_id": supersedes,
+                "form_code": body["form_code"],
                 "bound_record_type": body["bound_record_type"],
                 "answer_class": body["answer_class"],
                 "intake": body["intake"],
@@ -111,6 +124,7 @@ def handle_draft_form_template(uow: UnitOfWork, cmd: DraftFormTemplate) -> Comma
     body: dict[str, Any] = {
         "format_version": cmd.format_version,
         "fields": cmd.fields,
+        "form_code": cmd.form_code,
         "bound_record_type": cmd.bound_record_type,
         "answer_class": cmd.answer_class,
         "intake": cmd.intake,
@@ -120,6 +134,7 @@ def handle_draft_form_template(uow: UnitOfWork, cmd: DraftFormTemplate) -> Comma
     problems = _problems(body, cmd.format_version)
     if problems:
         raise FormTemplateError(tuple(problems))
+    _check_code(uow, cmd.form_code, [])
     return create_module_record(
         uow,
         cmd,
@@ -140,6 +155,7 @@ def handle_edit_form_template(uow: UnitOfWork, cmd: EditFormTemplate) -> Command
     current: dict[str, Any] = {
         "title": template.title,
         "fields": template.fields,
+        "form_code": template.form_code,
         "answer_class": template.answer_class,
         "intake": template.intake,
         "purpose": template.purpose,
@@ -158,6 +174,8 @@ def handle_edit_form_template(uow: UnitOfWork, cmd: EditFormTemplate) -> Command
     problems = _problems(result, template.format_version)
     if problems:
         raise FormTemplateError(tuple(problems))
+    if "form_code" in changes:
+        _check_code(uow, result["form_code"], _lineage(uow, template.id))
     events: list[NewEvent] = []
     if "title" in changes:
         events.append(
@@ -248,6 +266,7 @@ def handle_revise_form_template(uow: UnitOfWork, cmd: ReviseFormTemplate) -> Com
     body: dict[str, Any] = {
         "format_version": template.format_version,
         "fields": template.fields,
+        "form_code": template.form_code,
         "bound_record_type": template.bound_record_type,
         "answer_class": template.answer_class,
         "intake": template.intake,

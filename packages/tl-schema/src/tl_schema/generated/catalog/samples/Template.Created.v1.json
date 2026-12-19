@@ -8,6 +8,7 @@
         "bound_record_type": null,
         "feed_policy": "none",
         "field_count": 1,
+        "form_code": null,
         "form_fields": [
           {
             "choices": null,
@@ -57,6 +58,7 @@
     "bound_record_type": null,
     "feed_policy": "none",
     "field_count": 1,
+    "form_code": null,
     "form_fields": [
       {
         "choices": null,

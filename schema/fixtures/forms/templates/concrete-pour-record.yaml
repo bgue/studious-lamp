@@ -1,8 +1,9 @@
 # Sample form template (P2-RT1 S1): the pour record of the `concrete-pour` route (schema/fixtures/packages/co.acme.routes@1.0.0.yaml).
-# Plain data {title, format_version, bound_record_type, answer_class, intake, purpose, accepts_as, fields}; fields are format 2;
-# a null key is written out. The route's `pour` step names this template by id (the file name) and version 1.
+# Plain data {title, format_version, form_code, bound_record_type, answer_class, intake, purpose, accepts_as, fields}; fields are format 2;
+# a null key is written out. The route's `pour` step names this template by its `form_code` (also the file name) and version 1.
 title: "Concrete pour record"
 format_version: 2
+form_code: concrete-pour-record
 bound_record_type: null
 answer_class: null
 intake: null

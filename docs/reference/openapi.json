@@ -15937,6 +15937,18 @@
             "title": "Fields",
             "type": "array"
           },
+          "form_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Code"
+          },
           "format_version": {
             "default": 2,
             "enum": [
@@ -16580,6 +16592,18 @@
               }
             ],
             "title": "Fields"
+          },
+          "form_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Code"
           },
           "idempotency_key": {
             "anyOf": [
