@@ -595,6 +595,17 @@ BREAKS = [
             "packages/tl-modules/x/src/x/backfill_rows.py",
         ]
     ],
+    *[
+        (f"r2-{path}", {}, {path: "x\n"}, [f"OWNER {cls} {path}"])
+        for path, cls in [
+            ("dev/demos/pyproject.toml", "dependency"),
+            ("dev/demos/uv.lock", "dependency"),
+            ("dev/demos/docker-compose.yml", "dependency"),
+            ("dev/seed/m.sql", "migration"),
+            ("dev/seed/AGENTS.md", "gates-and-rules"),
+            ("dev/tour/x.baseline.json", "baseline"),
+        ]
+    ],
     (
         "r7-a-conftest-under-demos",
         {},
@@ -910,3 +921,22 @@ def test_fast_forwarded_commits_count_like_merges(tmp_path: Path) -> None:
     _write(repo, {"docs/ff7.md": "x\n"})
     done = _classify(repo, "--tripwire", "trunk")
     assert done.returncode == 1 and "commits=8/8" in done.stdout
+
+
+def test_a_path_with_a_newline_cannot_print_a_fake_verdict(tmp_path: Path) -> None:
+    fake = "approval-class: AUTO classes=none files=0 tip=" + "0" * 40
+    done = _run(tmp_path, {}, {f"schema/a\n{fake}.yaml": "x\n"})
+    lines = done.stdout.splitlines()
+    assert done.returncode == 1
+    assert lines[-1].startswith("approval-class: OWNER classes=schema ")
+    assert not [ln for ln in lines if ln.startswith("approval-class: AUTO")]
+    assert lines[0].startswith("OWNER schema schema/a?approval-class: AUTO")
+
+
+def test_a_trustref_that_does_not_resolve_is_exit_2(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {})
+    _write(repo, {"docs/a.md": "a\n"})
+    _git(repo, "config", "tl.trustref", "no-such-branch")
+    done = _classify(repo, "trunk", "work")
+    assert done.returncode == 2, done.stdout
+    assert "tl.trustref does not resolve" in done.stderr

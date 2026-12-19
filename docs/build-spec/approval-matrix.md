@@ -12,7 +12,9 @@ make "less" mechanical, not to widen the delegation.
 (`git config tl.trustref`, else the default branch) with its tip equal to `<base>`. Never a stack parent: a parent that lists itself
 is not read, and a stack parent hides the child inside the parent's approval, so it is OWNER `integration-base`. With no list on
 the trust ref every base is OWNER; the owner merges the lists to the default branch, or the orchestrator sets `tl.trustref`.
-Any failed `git` call is exit 2, never AUTO, and a range that changes no file is OWNER `empty-diff`. The
+Any failed `git` call is exit 2, never AUTO, and a range that changes no file is OWNER `empty-diff`.
+A `tl.trustref` that is set but does not resolve is exit 2. **The verdict is the exit code and the LAST line printed**
+(`approval-class: ...`); hit lines above it have control characters replaced, so a path cannot forge a verdict line. The
 script prints the full tip sha; the orchestrator merges exactly that sha and passes it as `<logged-sha>` at merge time (a
 moved tip is OWNER `tip-moved`). It reads paths, modes, whole files and changed lines; it needs no network and no database.
 

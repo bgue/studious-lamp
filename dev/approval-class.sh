@@ -101,6 +101,10 @@ fi
 # lists are read from the trust ref as committed, so neither the branch under review nor a stack parent can extend them
 trust="$(git config --get tl.trustref 2>/dev/null || true)"
 trustsha=""
+if [ -n "$trust" ] && [ -z "$(rev "$trust")" ]; then
+  echo "approval-class: tl.trustref does not resolve: $trust" >&2
+  exit 2
+fi
 for c in ${trust:+"$trust"} origin/HEAD main origin/main master origin/master; do
   trustsha="$(rev "$c")"
   [ -z "$trustsha" ] || break
@@ -176,12 +180,6 @@ path_class() {
     tests/tools/test_*.py) ;;
     tests/tools/*) case "$p" in *baseline*) ;; *) echo permission-pin; return ;; esac ;;
   esac
-  # a demo, seed or tour file is per-module work, unless it is named like a security file (checked first)
-  case "$p" in
-    dev/demos/* | dev/seed/* | dev/tour/*)
-      case "$p" in *confidential* | *walk* | *conftest* | *secret* | *pytest.ini | *tox.ini | *setup.cfg) ;; *) return ;; esac
-      ;;
-  esac
   case "$p" in
     # the rules and the gates themselves: a change here is never the orchestrator's to approve
     .claude/* | .github/* | AGENTS.md | CLAUDE.md | */AGENTS.md | justfile | */justfile) echo gates-and-rules; return ;;
@@ -205,10 +203,6 @@ path_class() {
     schema/* | packages/tl-schema/src/tl_schema/generated/*) echo schema; return ;;
     packages/tl-lake/*.sql) ;;
     *migration* | *upcast* | *backfill* | *.sql) echo migration; return ;;
-    # shared dev tooling and the gates' own tests
-    dev/tools/scan_secrets.py) echo security; return ;;
-    dev/tests/* | dev/*.sh | dev/lib/* | dev/tools/* | dev/integration-branches.txt | dev/approval-auto-paths.txt)
-      echo gates-and-rules; return ;;
     packages/tl-core/src/tl_core/links/vocabulary.py | packages/tl-tui/src/tl_tui/*_text.py | \
       packages/tl-web/src/tl_web/*words* | packages/tl-web/src/tl_web/*text*.py) echo words; return ;;
     packages/tl-core/src/tl_core/auth/* | *access_words* | *agent_scope* | *module_grants* | \
@@ -235,6 +229,13 @@ path_class() {
       packages/tl-api/src/tl_api/openapi.py) echo core-interface; return ;;
     packages/tl-modules/cost/* | packages/*/src/*money* | packages/*/src/*currency* | packages/*/src/*price* | \
       packages/*/src/*invoice* | packages/*/src/*payment*) echo money; return ;;
+    # Structural rule: every protected-NAME rule above runs first; the safe roots come last, so a demo, seed or
+    # tour path can never shadow a dependency, migration, baseline, instruction or security rule.
+    dev/demos/* | dev/seed/* | dev/tour/*) ;;
+    # shared dev tooling and the gates' own tests
+    dev/tools/scan_secrets.py) echo security; return ;;
+    dev/tests/* | dev/*.sh | dev/lib/* | dev/tools/* | dev/integration-branches.txt | dev/approval-auto-paths.txt)
+      echo gates-and-rules; return ;;
   esac
 }
 
@@ -389,7 +390,7 @@ for ((i = 0; i < ${#hits[@]}; i++)); do
   h="${hits[i]}"
   [ -z "${once[$h]:-}" ] || continue
   once[$h]=1
-  if [ "$shown" -lt 20 ]; then echo "${h:0:160}"; fi
+  if [ "$shown" -lt 20 ]; then h="${h//[[:cntrl:]]/?}"; echo "${h:0:160}"; fi
   shown=$((shown + 1))
 done
 if [ "$shown" -gt 20 ]; then echo "+$((shown - 20)) more"; fi
