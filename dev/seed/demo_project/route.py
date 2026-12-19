@@ -6,9 +6,10 @@ refuses the author. No scope adopts the package. For the first two ``concrete`` 
 in key order, ``lhartmann`` creates a traveler on the route ``concrete-pour`` version 1. On the
 first traveler, ``lhartmann`` offers the formwork, rebar and embeds steps to ``pnair`` for the two
 days from TODAY, and ``pnair`` accepts. The second traveler stays Open with no assignment. Nothing
-is recorded or confirmed here: the demo script does that. With no concrete scope items the section
-says so in one line and builds nothing. Draws: none; every event falls on its day through
-``world.on(day)``, never after TODAY.
+is recorded or confirmed here: the demo script does that. When P200 has fewer than two concrete
+scope items, the section first creates them through the scope-item command (decision D37). If no
+concrete item is found after that, the section says so in one line and builds nothing. Draws:
+none; every event falls on its day through ``world.on(day)``, never after TODAY.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from tl_core.services.commands import Command
 from tl_mod_assign.commands import AcceptAssignment, Line, OfferAssignment
 from tl_mod_assign.handlers.life import handle_accept_assignment
 from tl_mod_assign.handlers.offer import handle_offer_assignment
+from tl_mod_awp.commands import CreateScopeItem
+from tl_mod_awp.handlers.scope import handle_create_scope_item
 from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.handlers.create import handle_create_traveler
 from tl_mod_schemareg.handlers.packages import (
@@ -63,6 +66,11 @@ TRAVELER_DAY = TODAY - timedelta(days=10)  # the first traveler; the second foll
 OFFER_DAY = TODAY - timedelta(days=9)
 ACCEPT_DAY = TODAY - timedelta(days=8)
 NO_ITEMS_NOTE = "route: no concrete scope items of P200"
+#: D37: the section creates the concrete items it needs when P200 has fewer than TRAVELERS of them
+SCOPE_DAY = TODAY - timedelta(days=14)
+SCOPE_QTY = "12"
+SCOPE_UOM = "m3"
+SCOPE_HOURS = "8.0"
 _ITEMS_SQL = (
     "SELECT r.id AS id, r.key AS key FROM cur_core_record r "
     "JOIN cur_awp_scope_item s ON s.id = r.id "
@@ -138,8 +146,36 @@ def _publish(world: World) -> None:
     )
 
 
+def _concrete_items(world: World) -> list[dict[str, Any]]:
+    return world.rows(_ITEMS_SQL, s=PROJECT, c=COMMODITY, v=False)
+
+
+def _create_items(world: World, count: int) -> list[str]:
+    """``count`` concrete scope items of P200 through the scope-item command (D37), by the field
+    engineer on ``SCOPE_DAY``; the fixed values draw no random numbers."""
+    made: list[str] = []
+    for number in range(1, count + 1):
+        result = _run(
+            world,
+            FIELD,
+            SCOPE_DAY,
+            handle_create_scope_item,
+            CreateScopeItem,
+            commodity=COMMODITY,
+            description=f"Slab pour line {number:02d}",
+            qty=SCOPE_QTY,
+            uom=SCOPE_UOM,
+            est_hours=SCOPE_HOURS,
+        )
+        made.append(str(result.stream_id))
+    return made
+
+
 def build(world: World, rng: random.Random) -> None:
-    items = world.rows(_ITEMS_SQL, s=PROJECT, c=COMMODITY, v=False)
+    items = _concrete_items(world)
+    if len(items) < TRAVELERS:
+        _create_items(world, TRAVELERS - len(items))
+        items = _concrete_items(world)
     if not items:
         print(NO_ITEMS_NOTE)
         return
