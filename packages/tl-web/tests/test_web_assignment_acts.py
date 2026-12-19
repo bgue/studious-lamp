@@ -220,9 +220,13 @@ def test_the_offer_page_lists_the_steps_that_can_be_offered_and_no_actor_id_as_t
     for actor in IDS.values():
         assert page.text.count(actor) == page.text.count(f'value="{actor}"')
 
+    # D39: the traveler read does not show steps on an open line, so all ready steps are listed;
+    # the command refuses the duplicate on POST.
     open_page = web.get("uma", offer_path(world, world.open_traveler))
-    assert STEP_BOX.findall(open_page.text) == ["embeds"]
+    assert sorted(STEP_BOX.findall(open_page.text)) == ["embeds", "formwork", "rebar"]
     assert "user:rob" not in re.sub(r'value="[^"]*"', "", open_page.text)
+    refused = web.post("uma", offer_path(world, world.open_traveler), offer_fields("formwork"))
+    assert f"! {MSG_STEP_ON_ASSIGNMENT}" in refused.text
 
 
 # --- offer ---------------------------------------------------------------------------------

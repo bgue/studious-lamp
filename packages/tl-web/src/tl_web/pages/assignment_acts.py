@@ -80,7 +80,7 @@ def offer_page(request: Request, project: str, key: str, _actor: Reader) -> Resp
     steps = [
         {"key": step.step_key, "name": step.name}
         for step in detail.steps
-        if step.state == "ready" and step.inspection_key is None and step.assignment_key is None
+        if step.state == "ready" and step.inspection_key is None
     ]
     return render(request, "offer.html", project=project, key=key, people=people, steps=steps)
 

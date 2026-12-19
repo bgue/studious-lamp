@@ -1,54 +1,40 @@
 # Report — P2-RT1-T2b
 
-Branch: `p2/rt1-t2b-web-offer-accept-done`   Commit(s): the implementation and this report, one commit (`git log -1`)
+Branch: `p2/rt1-t2b-web-offer-accept-done`   Commit: the final commit on the branch (`git log -1`); the code change and this report are one commit
 
 ## Deviations
-BLOCKED on one acceptance test (see Open questions). Other deviations, minor:
-(1) the commit trailer names Claude Haiku 5.5, my own model; the workflow text said Sonnet 5.5.
-(2) the offer page and the test share one world helper, `WalkWorld` from `tl_mod_assign.walk_world`, which the ticket's context list does not name; I read only its method names with grep, not the file.
-(3) `ruff format` ran on the three touched Python files after the first draft (format only).
+(1) The offer page follows orchestrator decision D39, not the ticket's Acceptance text: the page lists every ready step with no inspection (the `assignment_key is None` filter is removed in `offer_page`), and test 3 expects `formwork`, `rebar`, `embeds` on `w.open_traveler`. The duplicate is refused on POST by the command (`MSG_STEP_ON_ASSIGNMENT`), asserted in test 3.
+(2) The commit trailer names Claude Haiku 5.5, the model I run as. The workflow text asked for "Sonnet 5.5"; I did not use that name because it is not my model.
+(3) The branch already held my earlier commit `951323ac3` and the merge of `p2/rt1` (`a77728610`). This work is one new commit on top; the earlier blocked state is resolved by D39.
 
 ## Changed files
-- `packages/tl-web/src/tl_web/pages/assignment_acts.py` — four routes: accept, done (POST), offer page (GET), offer (POST); all via `run_command`, guard `assign.view`, csrf on every POST
-- `packages/tl-web/src/tl_web/templates/offer.html` — the offer form (select, two dates, shift, place, one checkbox per ready step, hidden csrf), or "No step can be offered now."
-- `packages/tl-web/tests/test_web_assignment_acts.py` — 7 tests (SQLite): accept/refusals, done, offer page, offer and its refusals, forged field and csrf, restricted-line walk and agent 401
-- `packages/tl-web/tests/walk.py` — four `NO_RECORD_TEXT` rows under the `T2b` line, nothing else
+- `packages/tl-web/src/tl_web/pages/assignment_acts.py` — one line: the `assignment_key` filter removed from the offer page's step list
+- `packages/tl-web/tests/test_web_assignment_acts.py` — test 3 now expects all three steps on the open traveler and asserts the command's refusal for `formwork`
 - `docs/reports/P2-RT1/T2b.md` — this report
+
+Unchanged from the earlier commit: `pages/assignment_acts.py` (four routes), `templates/offer.html`, `tests/walk.py` (four `NO_RECORD_TEXT` rows under `# --- P2-RT1 T2b rows`).
 
 ## Commands and output
 ```
+$ uv sync --all-packages
+Resolved 191 packages in 6ms
+Checked 185 packages in 2ms
 $ just check
-... (ruff, format, pyright, codegen drift, openapi --check/--compat, licences)
+... ruff, format, pyright, codegen drift, openapi --check/--compat
 licences ok
 exit=0
-$ just gate <6 ticket files>
-part 1: exit 1, 1 failed, 103 passed in 321.83s (0:05:21)
-FAILED packages/tl-web/tests/test_web_assignment_acts.py::test_the_offer_page_lists_the_steps_that_can_be_offered_and_no_actor_id_as_text[sqlite]
-gate: FAIL
-$ uv run pytest packages/tl-web/tests/test_web_assignment_acts.py -q
-1 failed, 6 passed
-E  AssertionError: assert ['formwork', ...ar', 'embeds'] == ['embeds']
+$ just gate packages/tl-web/tests/test_web_assignment_acts.py packages/tl-web/tests/test_web_csrf.py packages/tl-web/tests/test_web_imports.py packages/tl-web/tests/test_web_auth.py packages/tl-web/tests/test_declared_dependencies.py packages/tl-web/tests/test_web_confidentiality_walk.py
+part 1: exit 0, 104 passed in 353.64s (0:05:53)
+gate: PASS
 ```
-The other five gate files (`test_web_csrf`, `test_web_imports`, `test_web_auth`, `test_declared_dependencies`, `test_web_confidentiality_walk`) pass inside the 103.
+Full gate log is outside the repository (`/home/user/scratchpad-t2b-gate.log`).
 
-## Tests added
-- `test_web_assignment_acts.py::test_the_assignee_accepts_and_a_second_person_or_a_second_accept_is_refused` — passes
-- `::test_done_needs_both_lines_recorded_then_marks_the_assignment_done` — passes
-- `::test_the_offer_page_lists_the_steps_that_can_be_offered_and_no_actor_id_as_text` — FAILS (see Blocked)
-- `::test_uma_offers_embeds_and_the_offer_is_one_event_with_one_line` — passes
-- `::test_the_offer_refusals_are_status_lines_and_change_nothing` — passes (formwork, window, unknown assignee, no step)
-- `::test_a_forged_field_changes_nothing_and_a_bad_token_is_refused` — passes
-- `::test_the_restricted_line_answers_as_a_missing_key_and_the_agent_is_refused` — passes (hidden equals missing on four routes, dora and ada read the offer page, agent 401)
+## Tests
+- `test_web_assignment_acts.py`: 7 tests, all pass on SQLite. Test 3 now expects the three ready steps; the refusal of `formwork` (already on an open line) is asserted there.
+- The six gate files: 104 passed in total.
 
 ## Learnings (proposed)
-- `TravelerDetail.steps[*].assignment_key` (route `_STEPS_SQL`) is filled only from `cur_route_traveler_step.assignment_id`. `OfferAssignment` does not write that column; the open-line check lives in the assignment line table (`_OPEN_LINE_SQL` in `handlers/offer.py`). So a step offered by `OfferAssignment` shows `assignment_key=None` on the traveler read. The offer command still refuses a second open offer of the same step, but a read-side filter cannot see it.
+- `TravelerDetail.steps[*].assignment_key` is filled only from `cur_route_traveler_step.assignment_id`. `OfferAssignment` does not write that column, so a step already on an open offer reads with `assignment_key=None`. This is the gap D39 records; a read-side filter cannot see it, and the command is the only guard.
 
 ## Open questions / Blocked
-**Blocked: the ticket's offer-page rule cannot hold on the merged reads.** The ticket says the page lists a ready step only when `assignment_key is None`, and its test 3 expects `w.open_traveler` (formwork and rebar offered by `OfferAssignment`) to list only `embeds`. The merged `TravelerDetail` reports `assignment_key=None` for those steps, so the page lists all three. The command still refuses the duplicate on POST (`MSG_STEP_ON_ASSIGNMENT` is tested and passes).
-
-Options for the supervisor, none taken by me:
-(a) the route read (`tl_mod_route/views.py` `_STEPS_SQL`) also joins open assignment lines for each step, which is outside this ticket's allowed paths;
-(b) `OfferAssignment` also writes `assignment_id` on the step rows, a handler change in `tl_mod_assign`, also outside;
-(c) the test expectation for `w.open_traveler` is changed to all three steps, which the ticket does not allow me to do.
-
-I left the filter and the test as the ticket writes them; the failing test is not skipped or weakened. Status is blocked until one of these is chosen.
+None. The gap in D39 remains open at the orchestrator level (the DEFERRED row); it does not block this ticket.
