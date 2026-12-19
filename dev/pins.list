@@ -25,10 +25,11 @@ tests/services/test_module_role_seams.py
 tests/services/test_module_conformance.py
 tests/services/test_module_hooks.py
 packages/tl-core/tests/auth/test_access_words.py
-packages/tl-api/tests/test_commands.py
+packages/tl-api/tests/test_commands.py::test_every_command_in_the_table_has_a_route
+packages/tl-api/tests/test_commands.py::test_the_controller_actions_are_exactly_the_commands_marked_controller
 packages/tl-api/tests/test_module_hooks_api.py
-packages/tl-api/tests/test_openapi_baseline.py
 packages/tl-cli/tests/test_module_cli_groups.py
-packages/tl-schema/tests/test_generate.py
-packages/tl-schema/tests/test_ddl.py
-packages/tl-schema/tests/test_offline_classes.py
+
+# Left out on purpose (slow, and `just check` already runs them as drift guards): tl-schema test_generate, test_ddl,
+# test_offline_classes (the generated files), tl-api test_openapi_baseline (openapi --check), the whole tl-api test_commands.py
+# (its 326 per-command cases took 7 minutes; the two count tests above are named by node id).
