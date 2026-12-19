@@ -75,10 +75,15 @@ export function hash16(s: string): string {
 
 const r1 = (v: number): number => Math.round(v * 10) / 10 + 0;
 
-/** The hash of what the page shows of a pin: its cells, its place to 0.1 m and, when the page shows them, its links. */
+/**
+ * The hash of what the page shows of a pin: its cells, its place to 0.1 m and, when the page has the properties panel, what the panel
+ * shows (description, due date, stage, people when shown, property sets, links). Left out: the position text (the place is in already)
+ * and the created and last-changed dates, which a re-import may move without anything a crew would see.
+ */
 export function pinHash(p: OverheadPin, d: OverheadData): string {
-  const lk = d.details?.[p.n]?.lk ?? null;
-  return hash16(JSON.stringify([p.title, p.type, p.status, p.priority, p.level ?? '', p.levelAt ?? '', p.place, p.assignee, p.props, r1(p.x), r1(p.y), lk]));
+  const det = d.details?.[p.n];
+  const shown = det ? Object.entries(det).filter(([k]) => k !== 'pos' && k !== 'cr' && k !== 'mo').sort((a, b) => (a[0] < b[0] ? -1 : 1)) : null;
+  return hash16(JSON.stringify([p.title, p.type, p.status, p.priority, p.level ?? '', p.levelAt ?? '', p.place, p.assignee, p.props, r1(p.x), r1(p.y), shown]));
 }
 
 /** The entries of the pins of a page. `topics`: the topic of each pin by guid. */

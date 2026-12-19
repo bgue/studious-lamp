@@ -187,6 +187,23 @@ describe('xray batch --since (AC20-FZK-Haus, sample RFI list)', () => {
     expect(readFileSync(join(third, all.file), 'utf8')).not.toContain('class="xo-gone"');
   });
 
+  it('a description or due date edit is a change on a page with the panel, not on the SVG without one; a re-import alone is no change', async () => {
+    const same = await cli(['batch', jobs, '--issues', rfi, '--since', first, '--out', `${join(dir, 'same')}/`, model]);
+    expect(same.code).toBe(0);
+    expect(same.json.value.since).toMatchObject({ new: 0, changed: 0, gone: 0 });
+    const d = JSON.parse(readFileSync(rfi, 'utf8'));
+    const it1 = d.issues.find((i: { externalId: string }) => i.externalId === 'RFI-001');
+    it1.description = `${it1.description ?? ''} Updated after site visit.`;
+    it1.due = '2027-02-01';
+    const list3 = join(dir, 'rfi-desc.json');
+    writeFileSync(list3, JSON.stringify(d));
+    const r = await cli(['batch', jobs, '--issues', list3, '--since', first, '--out', `${join(dir, 'desc')}/`, model]);
+    expect(r.code).toBe(0);
+    const files = r.json.value.files as Array<{ file: string; since?: { changed: number } }>;
+    expect(files.find((f) => f.file.endsWith('.html'))!.since!.changed).toBe(1);
+    for (const f of files.filter((x) => x.file.endsWith('.svg'))) expect(f.since!.changed).toBe(0);
+  });
+
   it('changedOnly keeps the new and changed issues; the state still lists all', async () => {
     const out = join(dir, 'changed');
     const r = await cli(['batch', jobs, '--issues', list2, '--since', join(first, 'issues-state.json'), '--changed-only', '--out', `${out}/`, model]);

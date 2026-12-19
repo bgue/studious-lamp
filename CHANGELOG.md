@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **What is new since the last pack.** `xray batch` writes `issues-state.json` with the pages; the next run with `--since <last pack>` marks new issues with a solid ring and changed ones with a dashed ring (a change is anything the crew would see on that page: status, fields, place, description, due date, properties, links), adds a Since column and a "New and changed only" checkbox, lists the issues no longer listed, and counts all three on index.html. Issues are matched by source and external id, so lists re-imported every week still match. `--changed-only` makes pages of the new and changed issues alone.
 ## v57 - 2026-12-19
 
 - **`class IfcWall` takes its subtypes.** In scripts, `class IfcWall` now also means IfcWallStandardCase and IfcWallElementedCase, and an abstract class such as `class IfcBuildingElement` or `class IfcFlowTerminal` means all of its kinds (IFC2X3, IFC4 and IFC4X3). Only the subtypes the model has are added, so the query stays short. `where class = "IfcWall"` stays exact and warns when it misses a subtype.
