@@ -28,7 +28,8 @@ def test_six_commands_no_proposal_no_draft_no_generic_command() -> None:
     assert dict(built.offline_drafts) == {}
     assert dict(built.generic_commands) == {}
     assert not built.company_roles
-    assert not built.read_routers and not built.tools and not built.cli_groups
+    assert not built.read_routers and not built.tools
+    assert built.cli_groups == ("tl_mod_channel.cli:channel_app",)
 
 
 def test_the_platform_discovers_the_module_through_its_entry_point() -> None:

@@ -76,4 +76,5 @@ def test_the_views_are_the_only_readers_of_a_binding() -> None:
     from tl_core.modules import load_modules
 
     spec = next(m for m in load_modules() if m.name == "channel")
-    assert not spec.read_routers and not spec.tools and not spec.cli_groups
+    assert not spec.read_routers and not spec.tools
+    assert spec.cli_groups == ("tl_mod_channel.cli:channel_app",)
