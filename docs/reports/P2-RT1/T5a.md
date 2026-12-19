@@ -1,45 +1,47 @@
 # Report — P2-RT1-T5a
 
-Branch: `p2/rt1-t5a-demo-seed`   Commit(s): see `git log -2` (code, then this report)
+Branch: `p2/rt1-t5a-demo-seed`   Commit(s): `7fe609f9f` (code and tests, D37), then this report commit (`git log -2`)
 
 ## Deviations
-BLOCKED before tests were written: P200 never has concrete scope items, so the route section builds nothing in the standard run and the ticket's two-traveler expectation cannot be met inside Allowed paths (see Open questions). Also, outside the ticket text: (1) route resolution reads the provider's registry, so `route.py` attaches a `LedgerRegistrySource` to a section-local `DirectorySchemaProvider` (the demo's own provider is unchanged); (2) the package is drafted, analysed and submitted by `ipetrov` because `ApproveSchemaPackage` refuses the author; `mokafor` approves and publishes; (3) the seed calls handlers through `World.run`, which skips `require_command_access`, so the words the ticket lists are assumed, not checked, in the seed.
+(1) Blocked on `just check`: its `ruff format --check .` step fails on `packages/tl-web/tests/walk.py` line 395 (P2-RT1 marker comments). That file is identical to `p2/rt1` and outside Allowed paths, so it is untouched. Ruff lint, pyright, codegen drift and the pin manifest pass.
+(2) D37 applied: the section creates its two concrete scope items (commodity `concrete`, unit `m3`, qty 12, 8.0 h, by `lhartmann`, on TODAY - 14) when P200 has fewer than two. The no-item line is then unreachable in a real run; its test uses a stub world with the creator patched out.
+(3) The ticket's "a run without awp concrete items" test became that stub test (follows from (2)).
+(4) The ledger-hash test skips `core.%` and `engineering.%` streams: they carry wall-clock `recorded_at` from sections before this one and differ between identical runs (pre-existing). Route, assign, awp, quality and schemareg events match across runs.
+(5) Trailer: the ticket text names Sonnet 5.5; this session's model is Haiku 5.5, so the trailer names Haiku. Earlier commit `226cff639` carries a Sonnet line from the previous attempt; left as is.
+(6) No count pin moved; all family files pass unchanged.
 
 ## Changed files
-- `dev/seed/demo_project/route.py` (new) — section `route`: publish, two travelers, one offer and accept; prints one line and builds nothing without concrete items
-- `dev/seed/demo_project/registry.py` — `"route"` added to `ORDER` after `"progress"`, before `"forms"` (one line)
-- `dev/seed/demo_project/__init__.py` — `route` added to the import list (one line)
+- `dev/seed/demo_project/route.py` — section; this step adds `_concrete_items`, `_create_items` (D37) and the top-up in `build`
+- `tests/tools/test_demo_project_route.py` (new) — 9 tests
+- `dev/seed/demo_project/registry.py`, `__init__.py` — one line each (from `226cff639`, unchanged here)
+- `docs/reports/P2-RT1/T5a.md` — this report
 
 ## Commands and output
 ```
-$ uv sync --all-packages
- + ... (synced; warning only: UV_NATIVE_TLS deprecated)
-$ uv run python -m dev.seed.demo_project --db <scratch>/r1.db --objects <scratch>/o1 --sections core,engineering,awp,constraints,requisitions,route
-route: no concrete scope items of P200
-route: 0 records, 0 events, 0.0s
-$ uv run ruff check dev/seed/demo_project/route.py
-All checks passed!
-$ uv run ruff format --check dev/seed/demo_project/
-28 files already formatted
-$ uv run python -c "ORDER.index('route'), ORDER.index('progress'), ORDER.index('forms'), ORDER[-1]"
-15 14 16 models
+$ uv run python -m dev.seed.demo_project --db <scratch>/a.db --sections core,engineering,awp,constraints,requisitions,route
+route                  8       32      0.8     (2 scope items, package, 2 travelers, 2 inspections, 1 assignment)
+$ just gate tests/tools/test_demo_project_route.py tests/tools/test_demo_project.py tests/tools/test_demo_project_models.py tests/tools/test_demo_project_progress.py tests/tools/test_demo_project_inspections.py tests/tools/test_demo_project_scaffold.py
+part 1: exit 0, 47 passed in 719.76s (0:11:59)
+gate: PASS
+$ just gate tests/tools/test_demo_project_{anchors,awp,constraints,forms,materials,permits,quality,release,requisitions,schedule,weekly}.py
+part 1: exit 0, 84 passed in 938.10s (0:15:38)
+gate: PASS
+$ just check
+ruff check .                  All checks passed!
+ruff format --check .         1 file would be reformatted: packages/tl-web/tests/walk.py:395 (pre-existing, not touched)
+pyright                       0 errors, 0 warnings, 0 informations
+tl_schema.generate --check    generated files are up to date (1167 files)
+gen_pin_manifest.py --check   exit 0
 ```
-Scratch check, not committed: the same sections with `scope.COMMODITIES` and `scope.UNIT_OF` patched in memory to add `concrete` (m3):
-```
-route: 6 records, 26 events, 0.7s
-ledger: route.Traveler x2 (concrete-pour v1, steps included; cold-weather-protection excluded by its when),
-        quality.Inspection x2 (client-hold), assign.Assignment x1 status Accepted (3 step lines: formwork, rebar, embeds),
-        schemareg.SchemaPackage x1 Published; events Traveler.Created x2, Assignment.Offered x1, Assignment.Accepted x1; no Step.* events
-```
-Not run: `just check`, `just gate ...` and the pin family. The test file was not written.
+`just check` exits 1 only at the `walk.py` format step (deviation 1). Earlier E501 in the route docstring was fixed before the final run.
 
 ## Tests added
-none (blocked; `tests/tools/test_demo_project_route.py` not created)
+- `tests/tools/test_demo_project_route.py` — package published; two travelers on the two lowest-key concrete items; six route steps and a hold inspection each; one Accepted assignment for `user:pnair` with lines `embeds`, `formwork`, `rebar`; second traveler has none; no `Step.*` event; same-run hash (deviation 4); `ORDER` position; no-item line through a stub world
 
 ## Learnings (proposed)
-- The demo P200 scope generator (`dev/seed/demo_project/scope.py`, `UNIT_OF`) has no `concrete` commodity, so any section that needs concrete items sees none in the standard run.
-- Publishing a company package does not make it resolvable to route code: `resolve_route` reads `provider.registry()`, which includes ledger packages only when a `LedgerRegistrySource` is attached. The demo's `use_provider(DirectorySchemaProvider(...))` has none.
-- `ApproveSchemaPackage` refuses the package's author; the ticket's "administrator publishes" needs a second person for the draft.
+- Wall-clock `recorded_at` in `core` accounts and `engineering` codes means a demo whole-ledger hash must exclude those streams.
+- `ruff format --check .` fails on `packages/tl-web/tests/walk.py` at the marker comments; any ticket adding rows under those markers meets it.
 
 ## Open questions / Blocked
-Blocked: the ticket expects two travelers on the first two `concrete` scope items of P200, but no section creates a concrete scope item (`scope.py` `UNIT_OF` lists piping, structural-steel, insulation, electrical, mechanical-equipment). Fixing this needs one of: (a) add `concrete` to `UNIT_OF` in `dev/seed/demo_project/scope.py` (outside Allowed paths; it moves the awp and constraints draws and the pins that count rows); (b) the route section creates its own concrete scope item (new content, outside the ticket); (c) the ticket accepts the zero-traveler outcome for the standard run and the test checks the no-item line instead. Which one? The code in `route.py` follows the ticket; with a concrete item present it builds the expected ledger (verified in the scratch run above).
+Blocked: `just check` cannot pass without reformatting `packages/tl-web/tests/walk.py`, which is outside Allowed paths and already fails on `p2/rt1`. Fix by a separate ticket, or allow this one to touch that file?
+Also: under D37 the no-item line is reachable only through the stub test. Accept that, or should the route skip creating items when the awp section did not run?
