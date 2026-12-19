@@ -2,8 +2,7 @@
 
 Modes: ``publish`` (clause 1), ``create`` (2), ``offer`` (3), ``record`` (4). Modes ``hold``,
 ``confirm``, ``credit``, ``hidden`` (clauses 5 to 8) are ``CLAUSES`` of ``p2_rt1_demo_b.py``
-(ticket P2-RT1-T5c2). The web of the running ``tl serve`` at TL_DEMO_URL, the JSON API as the
-demo people, and the ledger in TL_DB read directly. The driver never imports ``dev.seed``.
+(ticket P2-RT1-T5c2). The shared contract (``World``, ``Api``, ...) is ``p2_rt1_world.py``.
 Each mode prints ``ok <what>`` lines and a final ``RESULT <line>``; a miss prints ``FAIL``.
 """
 
@@ -13,217 +12,36 @@ import copy
 import importlib
 import importlib.util
 import json
-import os
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import yaml
-from sqlalchemy import text
-from tl_adapters.backend import open_backend
-from tl_adapters.db import as_target
-from tl_core import confidentiality as cf
-from tl_mod_qr import service
-from tl_mod_qr.commands import IssueScanCode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from p2_mod3_demo import Web, check, miss, ok  # noqa: E402
-
-# Copied from dev/seed/demo_project/route.py (T5a pins them); the driver does not import the seed.
-PROJECT = "P200"
-SCOPE = f"project:{PROJECT}"
-PACKAGE = "co.acme.routes@1.0.0"
-ROUTE_ID = "concrete-pour"
-WORK_ITEM = "Driver pour slab"  # the scope item clause 2 makes
-OFFERED = ("formwork", "rebar", "embeds")
-STEP_NAMES = ("Formwork", "Reinforcement", "Embeds")
-TODAY = datetime.now(UTC).date()
-REPO = Path(__file__).resolve().parents[2]
-PACKAGE_FILE = REPO / "schema" / "fixtures" / "packages" / "co.acme.routes@1.0.0.yaml"
-PLATFORM_FILE = REPO / "schema" / "settings" / "platform.yaml"
-BASE_ADDRESS = '  - key: api.public_base_url\n    type: string\n    default: ""\n'
-ITEM_SQL = (
-    "SELECT id FROM cur_core_record WHERE type = 'awp.ScopeItem' AND scope = :s "
-    "AND title = :t AND NOT voided"
+from p2_mod3_demo import Web, check, ok  # noqa: E402
+from p2_rt1_world import (  # noqa: E402
+    ITEM_SQL,
+    OFFERED,
+    PACKAGE,
+    PROJECT,
+    ROUTE_ID,
+    SCOPE,
+    STEP_NAMES,
+    TODAY,
+    WORK_ITEM,
+    World,
+    assignment_key,
+    ensure_iwp,
+    issue_code,
+    json_of,
+    steps_of,
 )
 
-
-class World:
-    """The ledger in TL_DB, the server at TL_DEMO_URL, the demo people's password."""
-
-    def __init__(self) -> None:
-        self.backend = open_backend(as_target(os.environ["TL_DB"]))
-        self.url = os.environ["TL_DEMO_URL"]
-        self.password = os.environ["P2_RT1_PASSWORD"]
-        self._apis: dict[str, Api] = {}
-
-    def rows(self, sql: str, **params: Any) -> list[dict[str, Any]]:
-        with self.backend(True) as uow:
-            return [dict(r._mapping) for r in uow.conn().execute(text(sql), params).all()]
-
-    def one(self, sql: str, **params: Any) -> dict[str, Any]:
-        found = self.rows(sql, **params)
-        if not found:
-            miss(f"no row for {sql} {params}")
-        return found[0]
-
-    def scalar(self, sql: str, **params: Any) -> Any:
-        return next(iter(self.one(sql, **params).values()))
-
-    def events(self) -> int:
-        return int(self.scalar("SELECT COUNT(*) AS n FROM events"))
-
-    def api(self, who: str) -> Api:
-        if who not in self._apis:
-            body = json.dumps({"username": who, "password": self.password}).encode()
-            status, got = Api(self.url, "").raw("POST", "/auth/sign-in", body, "application/json")
-            check(status == 200 and isinstance(got, dict), f"the {who} API sign-in: {status}")
-            self._apis[who] = Api(self.url, got["token"])
-        return self._apis[who]
-
-    def web(self, who: str) -> Web:
-        """A browser signed in as ``who``; the CSRF token is read from the my-work page."""
-        web = Web(self.url)
-        body = urllib.parse.urlencode({"username": who, "password": self.password}).encode()
-        status, _, _ = web.send(
-            "POST", "/web/sign-in", body, "application/x-www-form-urlencoded", {"Origin": web.base}
-        )
-        check(status == 303, f"the {who} sign-in: expected 303, got {status}")
-        web.get(f"/web/p/{PROJECT}/my-work")
-        check(web.csrf() != "", f"no CSRF token on my-work for {who}")
-        return web
-
-    def work(self) -> Work:
-        items = self.rows(ITEM_SQL, s=SCOPE, t=WORK_ITEM)
-        check(items, "run clause 2 (create) first")
-        item_id = str(items[0]["id"])
-        found = self.rows(
-            "SELECT r.id AS id, r.key AS key FROM cur_route_traveler t "
-            "JOIN cur_core_record r ON r.id = t.id WHERE t.subject_id = :i",
-            i=item_id,
-        )
-        check(found, "run clause 2 (create) first")
-        iwp = self.iwp_of(item_id)
-        check(iwp is not None, "run clause 2 (create) first")
-        return Work(str(found[0]["key"]), str(found[0]["id"]), item_id, str(iwp))
-
-    def iwp_of(self, item_id: str) -> str | None:
-        sql = (
-            "SELECT l.from_id AS id FROM cur_links l JOIN cur_awp_iwp i ON i.id = l.from_id "
-            "WHERE l.to_id = :i AND l.status = 'active'"
-        )
-        rows = self.rows(sql, i=item_id)
-        return str(rows[0]["id"]) if rows else None
-
-    def close(self) -> None:
-        self.backend.close()
-
-
-@dataclass(frozen=True)
-class Work:
-    """The working traveler: its key and id, the scope item it is on, and the IWP holding it."""
-
-    key: str
-    id: str
-    item_id: str
-    iwp_id: str
-
-
-class Api:
-    """The JSON API as one person (a bearer token); bodies answer as JSON when they can."""
-
-    def __init__(self, base: str, token: str) -> None:
-        self.base = base.rstrip("/")
-        self.token = token
-
-    def raw(
-        self,
-        method: str,
-        path: str,
-        body: bytes | None = None,
-        ctype: str | None = None,
-        **query: Any,
-    ) -> tuple[int, Any]:
-        url = self.base + path + ("?" + urllib.parse.urlencode(query) if query else "")
-        req = urllib.request.Request(url, data=body, method=method)
-        req.add_header("Authorization", f"Bearer {self.token}")
-        if ctype is not None:
-            req.add_header("Content-Type", ctype)
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                status, data = resp.status, resp.read()
-        except urllib.error.HTTPError as err:
-            status, data = err.code, err.read()
-        if not data:
-            return status, None
-        try:
-            return status, json.loads(data)
-        except ValueError:
-            return status, data.decode("utf-8", "replace")
-
-    def get(self, path: str, **query: Any) -> tuple[int, Any]:
-        return self.raw("GET", path, **query)
-
-    def command(self, name: str, **fields: Any) -> tuple[int, Any]:
-        body = json.dumps({"scope": SCOPE, **fields}).encode()
-        return self.raw("POST", f"/commands/{name}", body, "application/json")
-
-    def ok(self, name: str, **fields: Any) -> Any:
-        status, got = self.command(name, **fields)
-        if status != 200:
-            detail = got.get("message") if isinstance(got, dict) else got
-            miss(f"{name}: {status} {detail}")
-        return got
-
-
-def refused(body: bytes | str, text_: str) -> bool:
-    """The status line ``! <text>`` is in the body (a web refusal)."""
-    shown = body.decode("utf-8", "replace") if isinstance(body, bytes) else body
-    return f"! {text_}" in shown
-
-
-def json_of(value: Any) -> Any:
-    return json.loads(value) if isinstance(value, str) else value
-
-
-def ensure_iwp(world: World, item_id: str) -> str:
-    """The IWP holding the item; the field engineer makes one (and adds the item) when none."""
-    found = world.iwp_of(item_id)
-    if found is not None:
-        return found
-    api = world.api("lhartmann")
-    made = api.ok(
-        "CreateIwp",
-        discipline="PIP",
-        title="Driver pour package",
-        planned_start=TODAY.isoformat(),
-        foreman="user:lhartmann",
-    )
-    iwp = str(made["stream_id"])
-    api.ok("AddIwpScope", iwp=iwp, items=[item_id])
-    return iwp
-
-
-def assignment_key(world: World, traveler_id: str, step_key: str) -> str | None:
-    sql = (
-        "SELECT r.key AS key FROM cur_assign_assignment_line l "
-        "JOIN cur_core_record r ON r.id = l.assignment_id "
-        "WHERE l.traveler_id = :t AND l.step_key = :k AND l.kind = 'step' ORDER BY r.key"
-    )
-    rows = world.rows(sql, t=traveler_id, k=step_key)
-    return str(rows[0]["key"]) if rows else None
-
-
-def steps_of(world: World, key: str) -> dict[str, dict[str, Any]]:
-    status, body = world.api("lhartmann").get(f"/projects/{PROJECT}/travelers/{key}")
-    check(status == 200, f"the traveler {key} answered {status}")
-    return {step["step_key"]: step for step in body["steps"]}
+REPO = Path(__file__).resolve().parents[2]
+PACKAGE_FILE = REPO / "schema" / "fixtures" / "packages" / "co.acme.routes@1.0.0.yaml"
 
 
 def run_clause(name: str, table: dict[str, Callable[[World], str]]) -> None:
@@ -276,7 +94,11 @@ def publish(world: World) -> str:
     ok(f"{PACKAGE} is Published")
     author = world.api("ipetrov")
     base = yaml.safe_load(PACKAGE_FILE.read_text(encoding="utf-8"))
-    for number, (label, mutate, expect) in enumerate(VARIANTS, start=1):
+    taken = world.rows(
+        "SELECT key FROM cur_core_record WHERE key LIKE :k", k="co.acme.routes@1.0.%"
+    )
+    first = len(taken)  # the shipped 1.0.0 counts; a second run drafts the next five versions
+    for number, (label, mutate, expect) in enumerate(VARIANTS, start=first):
         spec = copy.deepcopy(base)
         spec["version"] = f"1.0.{number}"
         mutate({step["key"]: step for step in spec["routes"][0]["steps"]})
@@ -314,7 +136,7 @@ def configuration(world: World, traveler_id: str) -> None:
     )
     check("client-hold" in gates, "no hold inspection named for client-hold")
     insp = world.one(
-        "SELECT r.key AS key, s.state AS state FROM cur_core_record r "
+        "SELECT r.key AS key, COALESCE(s.state, 'Planned') AS state FROM cur_core_record r "
         "LEFT JOIN cur_workflow_state s ON s.record_id = r.id WHERE r.id = :i",
         i=gates["client-hold"],
     )
@@ -385,11 +207,11 @@ def offer(world: World) -> str:
     ok(f"offered {len(OFFERED)} steps as assignment {akey[:12]}")
     pn = world.web("pnair")
     state = world.one("SELECT r.status AS s FROM cur_core_record r WHERE r.key = :k", k=akey)
-    if state["s"] != "Accepted":
+    if state["s"] not in ("Accepted", "Done"):  # a second run finds it Done
         status, _, _ = pn.post(f"/web/p/{PROJECT}/assignments/{akey}/accept", [("csrf", pn.csrf())])
         check(status == 200, f"the accept answered {status}")
         state = world.one("SELECT r.status AS s FROM cur_core_record r WHERE r.key = :k", k=akey)
-    check(state["s"] == "Accepted", f"the assignment is {state['s']}, not Accepted")
+    check(state["s"] in ("Accepted", "Done"), f"the assignment is {state['s']}, not Accepted")
     status, page = pn.get(f"/web/p/{PROJECT}/my-work")
     shown = page.decode("utf-8", "replace")
     check(status == 200, f"my work answered {status}")
@@ -412,25 +234,6 @@ def record_step(world: World, web: Web, key: str, step: str, akey: str, via: str
     ok(f"{step} recorded {via}")
 
 
-def issue_code(world: World, target_id: str) -> str:
-    """A scan code for the traveler; the base address is a scratch copy of the platform settings."""
-    shipped = PLATFORM_FILE.read_text(encoding="utf-8")
-    check(shipped.count(BASE_ADDRESS) == 1, "the base-address entry is not where the demo expects")
-    url = "https://tl.demo.example"
-    scratch = Path(os.environ["P2_RT1_WORKDIR"]) / "platform-web.yaml"
-    scratch.write_text(
-        shipped.replace(BASE_ADDRESS, BASE_ADDRESS.replace('default: ""', f'default: "{url}"')),
-        "utf-8",
-    )
-    os.environ["TL_SETTINGS_PLATFORM_FILE"] = str(scratch)
-    cmd = IssueScanCode(actor="user:lhartmann", source="demo", scope=SCOPE, target_id=target_id)
-    with world.backend(False) as uow:
-        viewer = cf.viewer_for_actor(uow.conn(), "user:lhartmann")
-        with cf.use_viewer(viewer):
-            issued = service.issue(uow, cmd)
-    return str(issued.code)
-
-
 def record(world: World) -> str:
     work = world.work()
     akey = assignment_key(world, work.id, OFFERED[0])
@@ -446,8 +249,11 @@ def record(world: World) -> str:
     check(status == 200 and work.key in shown and href in shown, f"the QR card answered {status}")
     ok("the QR card shows the traveler and its Open record link")
     record_step(world, pn, work.key, "rebar", akey, "from the QR card")
-    status, _, _ = pn.post(f"/web/p/{PROJECT}/assignments/{akey}/done", [("csrf", pn.csrf())])
-    check(status == 200, f"marking the assignment done answered {status}")
+    state = world.one("SELECT status AS s FROM cur_core_record WHERE key = :k", k=akey)["s"]
+    if state != "Done":
+        done = f"/web/p/{PROJECT}/assignments/{akey}/done"
+        status, _, _ = pn.post(done, [("csrf", pn.csrf())])
+        check(status == 200, f"marking the assignment done answered {status}")
     steps = steps_of(world, work.key)
     for step in OFFERED:
         check(steps[step]["state"] == "done", f"{step} is {steps[step]['state']}, not done")
