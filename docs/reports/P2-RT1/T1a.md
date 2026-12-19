@@ -1,43 +1,43 @@
 # Report — P2-RT1-T1a
 
-Branch: `p2/rt1-t1a-web-traveler-pages`   Commit(s): see the commit that adds this file (`git log -1`)
+Branch: `p2/rt1-t1a-web-traveler-pages`   Commit: the `P2-RT1-T1a` commit on top of `eb02e6f25` (the first, blocked attempt)
 
 ## Deviations
-1. BLOCKED, see below: the step checkbox rule contradicts the data, so one test case fails and the ticket is not done.
-2. Walk: `packages/tl-web/tests/walk.py` needed a second entry, `("GET", "/web/p/{project}/travelers")`, under the T1a line. The parameter-route test names the list route too (it has a `{project}` parameter, as `/models` does). Same pattern as the models entry.
-3. `StepRow` is not re-exported by `tl_api.routes.route` (only `TravelerDetail`, `TravelerPage`, `TravelerRow` are). I did not import it from `tl_mod_route` (forbidden in `tl_web`); the step dict is built from the detail's steps without naming the class.
-4. Trailer: the `Co-Authored-By` line names the implementer model the session reports, not the model name in the task text (same as T0a).
-5. Worktree: `/home/user/wt/t1a` (harness path), not the ticket's `/home/user/wt/rt1-t1a`.
+1. Resumed from the first attempt (`eb02e6f25`, blocked). Applied D38: the record form's assignment checkbox now comes from `WebReadClient.my_work_today(project)` (the viewer's own accepted line naming this traveler and step), not from `StepRow.assignment_key`, which stays a display line.
+2. Test 3 (form): `rob`'s `open_assignment` is only Offered, and the record command takes Accepted only, so the page shows no checkbox for it (asserted). The checkbox check uses a fresh traveler on a new scope item, with a line offered to `rob` and accepted, whose window is today +/- 1 day. Reason: `my_work_today` uses `date.today()`, and the walk world's window (2026-12-02) never holds the real date. Pinning the clock by monkeypatching `tl_api.routes.assign.date` broke FastAPI's lazy route build, so that was dropped.
+3. Trailer: the Co-Authored-By line names Claude Haiku 5.5 (the model this session runs as), not "Sonnet 5.5" as the task text said.
+4. Worktree: `/home/user/wt/t1a` (harness path), not the ticket's `/home/user/wt/rt1-t1a`.
+5. `walk.py`: two entries under the T1a line, the `{key}` route (as ticketed) and the list route `("GET", "/web/p/{project}/travelers")`. The list route has a `{project}` parameter, so `test_every_parameter_route_is_walked_or_named` needs it, as it does for `/models`. Both were already in `eb02e6f25`; nothing else in the file changed.
+6. `StepRow` is not re-exported by `tl_api.routes.route`, so it is not imported; the step dict is built without naming the class.
 
-## Changed files
-- `packages/tl-web/src/tl_web/pages/travelers.py` — the two GET routes; `state` validated by hand, `subject` narrows; record action path built from key and step key only.
-- `packages/tl-web/src/tl_web/templates/travelers.html` — the list (cap note, "No travelers.").
-- `packages/tl-web/src/tl_web/templates/traveler.html` — the detail: heading, route line, "Offer work" link for Open or In progress, steps in file order, record form for `ready` steps with no inspection, `<p id="log-status">`.
-- `packages/tl-web/tests/test_web_traveler.py` — 6 tests (see below).
-- `packages/tl-web/tests/walk.py` — two entries under the `# --- P2-RT1 T1a rows` line.
+## Changed files (this commit)
+- `packages/tl-web/src/tl_web/pages/travelers.py` — `_my_assignment` (accepted line, traveler key and step key); `traveler_page` calls `my_work_today` once; the step dict gets `my_assignment`.
+- `packages/tl-web/src/tl_web/templates/traveler.html` — the checkbox uses `step.my_assignment`.
+- `packages/tl-web/tests/test_web_traveler.py` — test 3 reworked as in deviation 2; the offered-only case asserts no checkbox.
 - `docs/reports/P2-RT1/T1a.md` — this report.
+Consequential pins: none moved.
 
 ## Commands and output
 ```
-$ uv sync --all-packages                 ok
-$ just check                             CHECK EXIT 0 (ends "licences ok")
-$ just gate <the 7 acceptance paths>     part 1: exit 1, 1 failed, 115 passed in 311.17s
-                                         FAILED test_web_traveler.py::test_the_form_carries_csrf_and_the_assignment_and_quantity_only_with_a_unit[sqlite]
-                                         gate: FAIL
+$ uv sync --all-packages                       ok ("Checked 185 packages")
+$ uv run pytest packages/tl-web/tests/test_web_traveler.py -q
+6 passed in 21.96s
+$ just check                                   CHECK EXIT 0 (ends "licences ok")
+$ just gate <the 7 acceptance paths>           part 1: exit 0, 116 passed in 343.04s
+gate: PASS
 ```
-Other files of the gate (imports, auth, csrf, declared dependencies, confidentiality walk, models page) pass; the walk test passes after the list entry.
 
-## Tests added
-- `test_the_list_holds_the_open_traveler_for_rob` — one row for rob; `state=Complete` empty; `state=nonsense` equals no filter; `subject=` narrows. PASS
-- `test_the_detail_shows_the_steps_in_file_order_with_their_states` — order, `State: ready` / `not ready`, form actions for formwork and rebar only, `done` and `done by 1` after rob records formwork. PASS
-- `test_the_form_carries_csrf_and_the_assignment_and_quantity_only_with_a_unit` — csrf, no quantity for formwork, `m3` quantity for pour after the gate is verified. FAIL on the assignment checkbox line (see Blocked); the pour lines pass when the checkbox lines are bypassed (probe run, file removed).
-- `test_no_id_of_the_traveler_the_subject_or_the_assignment_is_printed` — PASS
-- `test_each_reader_gets_the_same_answer_for_a_hidden_and_a_missing_key` — hidden equals missing for rob via `assert_hidden_equals_missing`; no `SECRETSLAB`, restricted key or subject in rob's answers; rows: rob 1, dora 2, ada 2; agent 401. PASS
-- `test_signed_out_is_the_sign_in_bounce` — 303 to `/web/sign-in`. PASS
+## Tests (`packages/tl-web/tests/test_web_traveler.py`, 6)
+- list holds rob's open traveler; `state=Complete` empty; `state=nonsense` no filter; `subject=` narrows.
+- detail: file order, `ready`/`not ready`, form actions for formwork and rebar only, `done` and "done by 1" after the step.
+- form: csrf; no checkbox for an offered line; checkbox for an accepted line; no quantity for formwork; `m3` quantity input for pour.
+- no traveler, subject or assignment id in the list or detail HTML.
+- hidden equals missing for rob; no `SECRET_WORD` or restricted key in rob's answers; list counts 1 / 2 / 2; agent 401.
+- signed out: 303 to `/web/sign-in`.
 
 ## Learnings (proposed)
-- A step's `assignment_key` (the T0a/T0b row) is set only once a step has been recorded under an assignment (`cur_route_traveler_step.assignment_id`). An offered but unrecorded line shows no key, so a page cannot offer "Record under <key>" for it from the row alone. The ticket's test 3 assumes it can.
-- `tl_api.routes.route` does not re-export `StepRow`; the ticket lists it.
+- `my_work_today` reads `date.today()`; a page test that needs an assignment to show must build its window around the server date, since the walk world's fixed December 2026 window never matches.
+- Monkeypatching `date` in a route module breaks FastAPI's route build (the annotation is resolved lazily at the first request).
 
 ## Open questions / Blocked
-BLOCKED. The ticket says the record form's assignment checkbox appears "only when `assignment_key` is not None", and test 3 requires the checkbox for rob's offered line on formwork, which is `ready` and not yet recorded. On the world as built, formwork's `assignment_key` is None until a record is made under the assignment, so the rule and the test cannot both hold with the T0a/T0b row. Question for the supervisor: should the checkbox use a different source (the viewer's accepted assignment line for that step, which needs a read the ticket does not name), or should the rule and test 3 change? I did not guess; the failing test stays in place, unweakened.
+none. Open for the reviewer: a viewer who can read travelers but lacks `assign.view` would get a 403 from the detail page, since it now calls `my_work_today`. The grant set makes this unlikely for `user`; no test covers it.

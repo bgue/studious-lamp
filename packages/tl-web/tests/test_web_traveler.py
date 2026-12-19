@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -143,7 +143,25 @@ def test_the_form_carries_csrf_and_the_assignment_and_quantity_only_with_a_unit(
     key = world.key(world.open_traveler)
     body = web.get("user", detail(key)).text
     assert 'name="csrf"' in body
-    assignment = world.key(world.open_assignment)
+    # An offer is not an accepted line: the record command refuses it, so no checkbox (D38).
+    assert 'name="assignment"' not in body
+    # The my-work read keeps the lines whose window holds the server date, so the accepted line
+    # is offered for today (the walk world's own window is in December 2026, not today).
+    today = date.today()
+    fresh = world.open_traveler_on_new_item()
+    offered = str(
+        world.call(
+            "uma",
+            "OfferAssignment",
+            assignee_id="user:rob",
+            window_start=(today - timedelta(days=1)).isoformat(),
+            window_end=(today + timedelta(days=1)).isoformat(),
+            lines=[{"kind": "step", "traveler_id": fresh, "step_key": "formwork"}],
+        ).stream_id
+    )
+    world.call("rob", "AcceptAssignment", assignment_id=offered)
+    body = web.get("user", detail(world.key(fresh))).text
+    assignment = world.key(offered)
     assert f'name="assignment" value="{assignment}"' in body and "checked" in body
     assert f"Record under {assignment}" in body
     assert 'name="quantity"' not in body

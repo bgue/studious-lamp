@@ -24,6 +24,7 @@ from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
 if TYPE_CHECKING:
+    from tl_api.routes.assign import AssignmentDetail
     from tl_api.routes.route import TravelerRow
 
 router = web_router()
@@ -31,6 +32,8 @@ router = web_router()
 LIMIT = 200
 TRAVELER_STATES = frozenset({"Open", "In progress", "Complete", "Closed", "Void"})
 OPEN_STATES = frozenset({"Open", "In progress"})
+#: The assignment state the record command accepts (``RecordStep`` checks an accepted line).
+ACCEPTED = "Accepted"
 
 
 def _path(project: str, key: str) -> str:
@@ -57,7 +60,19 @@ def _quantity_text(quantity: str | None, planned: str | None, unit: str | None) 
     return " ".join(part for part in (have, "of", planned, unit or "") if part)
 
 
-def _step_dict(project: str, key: str, step: Any) -> dict[str, Any]:
+def _my_assignment(mine: list[AssignmentDetail], key: str, step_key: str) -> str | None:
+    """The key of the viewer's accepted assignment with a line for this step of this traveler, if
+    any. The record form offers it (D38): ``StepRow.assignment_key`` is a display fact only."""
+    for detail in mine:
+        if detail.row.state != ACCEPTED:
+            continue
+        for line in detail.lines:
+            if line.traveler_key == key and line.step_key == step_key:
+                return detail.row.key
+    return None
+
+
+def _step_dict(project: str, key: str, step: Any, mine: str | None) -> dict[str, Any]:
     """One step of the detail page; ``step`` is a ``StepRow`` (its class is not re-exported)."""
     return {
         "name": step.name,
@@ -70,6 +85,7 @@ def _step_dict(project: str, key: str, step: Any) -> dict[str, Any]:
         "held_reason": step.held_reason or "",
         "refused_reason": step.refused_reason or "",
         "assignment_key": step.assignment_key,
+        "my_assignment": mine,
         "inspection_key": step.inspection_key or "",
         "unit": step.unit,
         "record_form": step.state == "ready" and step.inspection_key is None,
@@ -102,6 +118,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
     detail = client.get_traveler(project, key)
+    mine = client.my_work_today(project)
     row = detail.row
     return render(
         request,
@@ -113,5 +130,8 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         version=row.route_version,
         state=row.state,
         offer=f"{_path(project, row.key)}/offer" if row.state in OPEN_STATES else None,
-        steps=[_step_dict(project, row.key, step) for step in detail.steps],
+        steps=[
+            _step_dict(project, row.key, step, _my_assignment(mine, row.key, step.step_key))
+            for step in detail.steps
+        ],
     )
