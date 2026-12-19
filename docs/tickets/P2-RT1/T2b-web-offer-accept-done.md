@@ -61,4 +61,5 @@ Stop and report *Blocked* if: a command or client method differs from the above;
 (implementer writes here)
 
 ## Decision
+D39 (orchestrator, 2026-12-19, on the implementer's block): option (c), narrowed. The merged `StepRow.assignment_key` is set only once a fact is recorded under the assignment, so the offer page cannot know which ready steps are already on an open line. RT-1 accepts that: the offer page lists every ready step of the traveler (no `assignment_key` filter), and the duplicate is refused on POST by the command (`MSG_STEP_ON_ASSIGNMENT`, keep its test, it passes). Change test 3 to expect all three steps (`formwork`, `rebar`, `embeds`) on `w.open_traveler` and add one assertion that offering a step already on an offered line shows the command's refusal text. Do not edit `tl_mod_route` or `tl_mod_assign`. A DEFERRED row records the gap (orchestrator adds it).
 D22, D26, D29, D32, D33 (STATE.md).
