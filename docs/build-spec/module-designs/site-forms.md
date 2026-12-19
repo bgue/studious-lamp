@@ -1,7 +1,7 @@
 # Site forms — define on one side, publish to the field on the other (web on a phone and by message)
 
 This design answers the owner request of 2026-12-19: "We should have a generic forms module for permits and other site
-forms - define on one side, publish (including mobile / message completion) on the other." Status: design v0.1,
+forms - define on one side, publish (including mobile / message completion) on the other." Status: design v0.2 (plan check F1 to F18 applied),
 2026-12-19, nothing built. Contract: ADR-0080 (forms format 3, package forms, distributions, completion by message;
 proposed) and ADR-0081 (permit kinds as data; proposed). Plan: `docs/tickets/P2-SITEFORMS/README.md`.
 Read with ADR-0031 (forms engine), ADR-0032 (public intake), `forms-eval.md`, `forms-store-and-forward.md`,
@@ -230,7 +230,8 @@ about a record is filled from that record (4.1), so its subject is set by a bind
 
 `my_forms(conn, viewer, today)`: the union of (a) distributions whose audience holds the viewer, due today and not yet
 submitted by them in the period; (b) the viewer's open Assignments' step evidence forms; (c) permits where a stage
-form waits for the viewer (sign-on due on an Active permit the viewer holds or works on; hand-back for the holder);
+form waits for the viewer as holder (sign-on not yet given this shift, hand-back); a permit has no crew list, so
+other crew reach sign-on by key;
 (d) the viewer's own drafts. Each row: form code, heading or record key, due time, surface links. Read under the viewer,
 filtered before any limit and count; takes `today`, reads no clock (L-P1-UX-3). Closed to agents in v1.
 
@@ -255,8 +256,10 @@ changes. No agent reads or writes anything in a fill: the free-text interpreter 
 
 A template may list `message` in `channels` only if: at most `forms.message.max_fields` fields (default 15,
 counted before conditions hide any); every question text at most 160 characters; `answer_class` null (`internal`); no required `photo` or
-`signature`; every `choice` at most 8 options; no `multi` over 8. Otherwise it is web-only and a message `FILL` answers
-with the web link.
+`signature`; every `choice` at most 8 options; no `multi` over 8; at most `forms.message.max_text_fields` (5) `text`
+questions; no choice label, help text or question text whose first word, normalised as for opt-outs, is a reserved
+word (`STOP`, `CANCEL`, `END`, `QUIT`, `ARRET` and the rest) or a grammar verb. Otherwise it is web-only and a message
+`FILL` answers with the web link.
 
 ### 5.3 Grammar (deterministic; added to ADR-0037 d2; none collides with a reserved word, tested)
 
@@ -270,8 +273,9 @@ with the web link.
 | `YES <code>` or the "Send" button | confirm after the review line |
 
 Reserved words always win (ADR-0037 d2): a message whose first word is `STOP`, `CANCEL`, `END`, `QUIT`, `ARRET` and the
-rest is an opt-out even inside a fill; the fill is discarded and its answers purged. The first text question of every
-fill carries one help line: "Reply NO to stop this form. A reply that starts with STOP ends all texts." `HALT`
+rest is an opt-out even inside a fill; the fill is discarded and its answers purged. Every text question carries one help line: "Reply NO to stop this form. A reply that starts with STOP ends all texts." The opt-out
+confirmation sent during a fill is a variant of the fixed line that adds "Your form was not sent and its answers are
+deleted." `HALT`
 interrupts a fill: the stop-work plan takes the session's plan slot and the fill waits, unchanged, until its idle
 limit.
 
@@ -324,9 +328,10 @@ The closed list lives in core beside the reserved words (`MESSAGE_FILL_COMMANDS`
   sms` and the resulting key. For a general form with no record, the line goes to the new submission's own thread.
 - The question and answer messages are control, not discussion: they are not posted to the thread (as `YES` and `HALT`
   are not). The answers live in the typed event, which is the record.
-- Notices (ADR-0038 fixed templates, class `blocking`): `Throughline: form <code> due <time>. Reply FILL to start.
-  <link>` for a message distribution; `Throughline: permit <key> needs your sign-on. Reply FILL to start. <link>`.
-  Quiet hours, caps and the record window apply. Answers never relay (ADR-0038 relay B is for thread messages only).
+- One notice (ADR-0038 fixed template, class `blocking`): `Throughline: form <code> due <time>. Reply FILL to start.
+  <link>` for a message distribution, from one notice source row and a due-time job on an injected clock. No notice
+  goes to an approver (they work from the web permit list) or to a permit's crew (a permit has no crew list); a crew
+  member is told the key on site and texts `FILL ptw-sign-on <key>`. Quiet hours, caps and the record window apply. Answers never relay (ADR-0038 relay B is for thread messages only).
 
 ### 5.8 Offline and store-and-forward
 
@@ -381,7 +386,8 @@ No command is added for the message fill itself: it ends in one of the commands 
 
 ### 6.4 Settings (new; project scope, ledgered)
 
-`forms.message.enabled` (false), `forms.message.max_fields` (15), `forms.message.idle_minutes` (30),
+`forms.message.enabled` (false), `forms.message.max_fields` (15), `forms.message.max_text_fields` (5),
+`forms.message.idle_minutes` (30),
 `forms.message.review_segments` (2). No permit setting changes.
 
 ## 7. Confidentiality (designed in; test runs wait for the pre-live checklist, owner 2026-12-19)
@@ -395,7 +401,7 @@ adds **zero** `SUBJECT_LINKS` rows and changes no hidden statement.
 | My forms (b) step evidence | assignments, travelers | the existing assign and route views under the viewer | 2 (assignment to traveler to item) | row absent |
 | My forms (c) permit stages | permits | the existing permit view under the viewer | 1 (permit to IWP) | row absent |
 | A submission about a permit stage | submission to permit to IWP | existing rows | 2 | absent |
-| A submission whose subject would need 3 hops (a gas test, an assignment, an intake item) | n/a | refused at `SaveFormDraft` and `SubmitForm` by a depth check over the `SUBJECT_LINKS` table, after the readable check | n/a | refused with `MSG_UNKNOWN` if unreadable, else a fixed `that record cannot be a form's subject` |
+| A submission whose subject would need 3 hops (a gas test, an assignment, an intake item) | n/a | refused at `SaveFormDraft` and `SubmitForm` by a depth check that reads the `SUBJECT_LINKS` table (changes nothing in it), after the readable check; a test shows no existing form source, seed or demo flow is refused | n/a | refused with `MSG_UNKNOWN` if unreadable, else a fixed `that record cannot be a form's subject` |
 | `record` lookup answer | target record | submitter's viewer, then the lowest reader of the submission | 0 extra | refused as an unknown key; display shows `not available` |
 | Message `FILL <code> <key>` | record by typed key | bound person's viewer (lowest class if none) | 0 | `unknown_key` line; no fill row, no event |
 | Message review line | the fill row | own answers only, `internal` templates only | 0 | n/a |
@@ -427,7 +433,7 @@ form fixtures move into package sections. No upcaster, no dual read, no compatib
 
 | # | Risk | Answer |
 |---|---|---|
-| R1 | A worker answers a text question starting with "stop" and opts out of all texts | Stop wins by law and owner decision; the help line on the first text question; the opt-out confirmation names `START`; the web form still works |
+| R1 | A worker answers a text question starting with "stop" and opts out of all texts | Stop wins by law and owner decision; publish refuses labels and hints that start with a reserved word; the help line on every text question; the opt-out confirmation names `START`; the web form still works |
 | R2 | Pack data drives safety (a kind with no gas test for hot work) | Kinds are published through the registry by a controller, reviewed; the shipped pack is reviewed at gate G2; flags are a closed list; the authority still issues by hand |
 | R3 | Inner platform: kinds or forms grow a workflow | No state, guard or stage beyond the closed lists; a new one is code and an ADR (ADR-0081) |
 | R4 | A lookup leaks a hidden record | Stores ids only; checked as the lowest reader; refusals use the unknown-key text; display re-checks per reader |
@@ -462,5 +468,5 @@ form fixtures move into package sections. No upcaster, no dual read, no compatib
 | OQ4 | May a holder revalidate a permit by message? | No in v1 (it extends validity); web only |
 | OQ5 | Per-form numbering codes (`P123-JHA-0001`)? | Yes, with type codes refused |
 | OQ6 | Who may distribute a form? | A controller (`forms.distribute`) |
-| OQ7 | Message limits: 15 fields, 160 characters per question, 30 minutes idle, review in 2 segments | As listed |
+| OQ7 | Message limits: 15 fields, at most 5 text questions, 160 characters per question, 30 minutes idle, review in 2 segments | As listed |
 | OQ8 | May the review line echo the person's own answers by SMS for `internal` templates? | Yes, within 2 segments; else a link |

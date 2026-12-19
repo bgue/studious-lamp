@@ -44,10 +44,13 @@ any way to fill a form by text or chat. The field channel (ADR-0035 to ADR-0038)
    question text of a Published template whose `channels` holds `message`, the question's position, and the reply
    words; plus the record key and link as in every template. A template may hold `message` only if it passes
    `message_problems` at publish: at most `forms.message.max_fields` fields, each text at most 160 characters,
-   `answer_class` `internal`, no required photo or signature, choices at most 8.
+   `answer_class` `internal`, no required photo or signature, choices at most 8, at most
+   `forms.message.max_text_fields` text questions, and no choice label, help or question text whose first word is a
+   reserved word or a grammar verb. Every text question carries a help line about `NO` and `STOP`.
 8. **A message fill is the pure runner of `tl_core/forms/runner.py` driven by deterministic grammar** (amends ADR-0037
    decision 2): verbs `FORMS`, `FILL`, `BACK`, `SKIP`, `SAVE`, `NO`, and `YES <code>`. No agent reads or writes a fill.
-   Reserved opt-out words win inside a fill and discard it; `HALT` interrupts it. Fill state is one operational row per
+   Reserved opt-out words win inside a fill and discard it, and the opt-out line says the
+   form was not sent and its answers are deleted; `HALT` interrupts it. Fill state is one operational row per
    binding (`ch_form_fill`), never in the ledger, purged at idle (`forms.message.idle_minutes`), discard, opt-out and
    confirm, and never kept past `channel.retention_days`.
 9. **Confirm before write uses the keyed code of ADR-0037 decision 5 over a form plan.** The code is HMAC over the
@@ -58,7 +61,9 @@ any way to fill a form by text or chat. The field channel (ADR-0035 to ADR-0038)
    fill: `SubmitForm`, `SaveFormDraft`, `RequestPermit`, `SignOnPermit`, `HandBackPermit`. Sign-offs and every
    controller act stay off the channel (ADR-0037 decision 8, tiers B and C).
 10. **The thread is the log.** A confirmed fill posts one system line in the record's thread (ADR-0037 decision 17);
-    questions and answers are control and are not posted; the answers are in the typed event. Answers never relay.
+    questions and answers are control and are not posted; the answers are in the typed event. Answers never relay. One notice
+    template is added ("form due" for a message distribution, one source row and a due-time job); no notice goes to an
+    approver or to a permit's crew.
 11. **The review line may echo the person's own answers** for an `internal` template within
     `forms.message.review_segments`; otherwise it sends a count and a one-use signed-in link.
 12. **Offline is the carrier's queue.** Receipt time governs (ADR-0031 decision 17). No outbox is added here; the
@@ -69,11 +74,11 @@ any way to fill a form by text or chat. The field channel (ADR-0035 to ADR-0038)
   `forms`: `Template` columns `numbering_code`, `channels`, `package_id`, `package_version`; record type
   `forms.Distribution` with events `Distribution.Issued` and `.Withdrawn`; numbering pattern rows for `forms.Submission`
   with `{form}` and for `forms.Distribution` (`FDS`); word `forms.distribute` (controller); settings
-  `forms.message.enabled` (off), `.max_fields` (15), `.idle_minutes` (30), `.review_segments` (2); the schema package
+  `forms.message.enabled` (off), `.max_fields` (15), `.max_text_fields` (5), `.idle_minutes` (30), `.review_segments` (2); the schema package
   section `forms` and its loader; channel: table `ch_form_fill`, grammar verbs, the prompt template class, the keyed
   confirm over a form plan, `MESSAGE_FILL_COMMANDS`. No `SUBJECT_LINKS`, `ALSO_SUBJECT_LINKS` or `OWN_CLASS_TYPES` change.
 - Amends: ADR-0031 decision 3 (format), ADR-0037 decision 2 (verbs) and decision 5 (a form plan), ADR-0038 decision 1
-  (the prompt class). Each gets a dated amendment line when this ADR is accepted.
+  (the prompt class). The orchestrator writes a dated amendment line in each in the G0 acceptance commit.
 - Offline classes: `forms.Distribution` `none`.
 - Gates: core interface (format 3); schema merge (forms, package sections); words and settings; numbering; the
   template class against the content rule; security review of the fill path, the confirm code and the lookup check;
