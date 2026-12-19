@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xray:schema:issues-page:1",
+  "title": "X-ray issue page payload, version 1",
+  "description": "The public data block of every exported issue page (HTML and SVG): <script type=\"application/json\" id=\"xray-issues\" data-format=\"xray-issues-page/1\"> in HTML, <metadata id=\"xray-issues\" data-format=\"xray-issues-page/1\"> in SVG. It holds exactly what the page shows of each issue. Readers ignore keys they do not know: a later change that only adds keys keeps xray-issues-page/1. See docs-features/issue-pages-data.md.",
+  "type": "object",
+  "required": ["format", "made", "model", "page", "frame", "issues"],
+  "properties": {
+    "format": { "const": "xray-issues-page/1" },
+    "made": { "type": "string", "description": "ISO 8601 time the page was made." },
+    "generator": { "type": "string", "description": "\"X-ray viewer\" and, when the build knows it, the release number." },
+    "model": {
+      "type": "object",
+      "required": ["name", "files"],
+      "properties": {
+        "name": { "type": "string" },
+        "files": { "type": "array", "items": { "type": "string" }, "description": "The model files the issues are placed on." }
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": ["title", "region", "regionText", "filter"],
+      "properties": {
+        "title": { "type": "string" },
+        "region": { "type": "string", "description": "The region the page covers, in words." },
+        "regionText": { "type": "string", "description": "The region as the region parameter says it (model, level:Name, bbox:x0,y0,x1,y1...)." },
+        "filter": { "type": "string", "description": "The issue filter in words, or \"Not applied\"." },
+        "subset": { "type": "string", "description": "The subset (where, near, group) in words, when the page is one." },
+        "file": { "type": "string", "description": "The page's own file name, when it is known (a pack, a download)." },
+        "since": {
+          "type": "object",
+          "description": "Only on a page made with --since: the counts of what is new, changed and no longer listed compared with the earlier pack of that date.",
+          "required": ["date", "new", "changed", "gone"],
+          "properties": {
+            "date": { "type": "string" },
+            "new": { "type": "integer", "minimum": 0 },
+            "changed": { "type": "integer", "minimum": 0 },
+            "gone": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "required": ["units", "crs"],
+      "properties": {
+        "units": { "const": "m" },
+        "crs": { "const": "ifc-project", "description": "Positions are in the IFC project frame, metres, Z up." },
+        "georef": {
+          "type": "object",
+          "description": "Only on a GPS page: where the model is on Earth, the same numbers the page maps with. The origin lat, lon is the IFC point `shift`.",
+          "required": ["lat", "lon", "rotation", "scale", "shift", "source"],
+          "properties": {
+            "lat": { "type": "number" },
+            "lon": { "type": "number" },
+            "rotation": { "type": "number", "description": "Degrees clockwise: the bearing of the plan's +Y from true north." },
+            "scale": { "type": "number" },
+            "shift": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+            "source": { "type": "string" }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "array",
+      "description": "Pictures of the whole page (the 3D overview of the area).",
+      "items": { "$ref": "#/$defs/image" }
+    },
+    "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+    "gone": {
+      "type": "array",
+      "description": "Only on a page made with --since: issues of the earlier pack that are no longer listed.",
+      "items": {
+        "type": "object",
+        "required": ["key", "n", "title", "status"],
+        "properties": { "key": { "type": "string" }, "n": { "type": "integer" }, "title": { "type": "string" }, "status": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "required": ["n", "guid", "key", "title", "type", "status", "position"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1, "description": "The pin number on this page (the id of the table row is xo-r<n>)." },
+        "guid": { "type": "string", "description": "The issue's GUID (BCF topic guid)." },
+        "key": { "type": "string", "description": "The identity that survives a re-import: <source>:<externalId> in lower case, else guid:<guid>." },
+        "source": { "type": "string", "description": "The list or system the issue was imported from." },
+        "externalId": { "type": "string", "description": "The issue's id in that system." },
+        "title": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string" },
+        "priority": { "type": "string" },
+        "due": { "type": "string", "description": "YYYY-MM-DD. Only on a page with the properties panel." },
+        "created": { "type": "string", "description": "YYYY-MM-DD. Only on a page with the properties panel." },
+        "level": { "type": "string" },
+        "place": { "type": "string", "description": "The level and the other places, as the table's Level / location column says it." },
+        "stage": { "type": "string", "description": "Only on a page with the properties panel." },
+        "description": { "type": "string", "description": "Only on a page with the properties panel." },
+        "assignee": { "type": "string", "description": "Only when the export opted in to people and the page shows them." },
+        "position": {
+          "type": "object",
+          "required": ["x", "y", "z"],
+          "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "z": { "type": "number" } },
+          "description": "The pin, IFC project frame, metres."
+        },
+        "lat": { "type": "number", "description": "Only on a GPS page." },
+        "lon": { "type": "number", "description": "Only on a GPS page." },
+        "elements": { "type": "array", "items": { "type": "string" }, "description": "GlobalIds of the elements the issue is anchored to." },
+        "properties": { "type": "array", "items": { "$ref": "#/$defs/property" } },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "kind", "url"],
+            "properties": { "label": { "type": "string" }, "kind": { "type": "string" }, "url": { "type": "string" } }
+          }
+        },
+        "images": { "type": "array", "items": { "$ref": "#/$defs/image" } },
+        "since": { "enum": ["new", "changed"], "description": "Only on a page made with --since." },
+        "was": { "type": "string", "description": "The status the earlier pack had, for a changed issue whose status differs." }
+      }
+    },
+    "property": {
+      "type": "object",
+      "required": ["set", "name", "value"],
+      "properties": {
+        "set": { "type": "string" },
+        "name": { "type": "string" },
+        "value": { "type": ["string", "number", "boolean"], "description": "Typed as the issue model has it: a number is a number, a yes/no is a boolean, a date is text YYYY-MM-DD with type date." },
+        "type": { "enum": ["text", "number", "boolean", "date", "url", "person"] },
+        "unit": { "type": "string" }
+      }
+    },
+    "image": {
+      "type": "object",
+      "required": ["id", "kind", "ref", "mime", "width", "height"],
+      "properties": {
+        "id": { "type": "string", "description": "Unique within the issue (p1, p2... for photos, shot for the issue's 3D picture) or within the page (area)." },
+        "kind": { "enum": ["photo", "shot", "overview"] },
+        "ref": { "type": "string", "description": "#<element id> of the element that holds the bytes as a data URI; for a JSON block, followed by /<JSON pointer into it>. The bytes are not repeated here." },
+        "mime": { "type": "string" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "takenAt": { "type": "string" },
+        "lat": { "type": "number", "description": "Where the photo was taken (the photo's own position, never a device position)." },
+        "lon": { "type": "number" },
+        "caption": { "type": "string" }
+      }
+    }
+  }
+}

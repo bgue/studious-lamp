@@ -279,8 +279,8 @@ describe('the page with 3D pictures', () => {
     const json = /<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!;
     expect(json).not.toContain('data:image');
     expect(JSON.parse(json).shots['2'].own).toBe(2);
-    expect(html).toContain(`<script type="text/plain" id="xo-im-a">${IMG}</script>`);
-    expect(html).toContain(`<script type="text/plain" id="xo-im-2">${IMG}AAAA</script>`);
+    expect(html).toContain(`<script type="text/plain" id="xo-im-a" data-image-kind="overview">${IMG}</script>`);
+    expect(html).toContain(`<script type="text/plain" id="xo-im-2" data-image-kind="shot" data-issue="2">${IMG}AAAA</script>`);
     expect(html).not.toMatch(/<img[^>]+src="data:/); // the page sets the picture; none is decoded before
     expect(html).toContain('window.XO_IMG=IMG');
   });

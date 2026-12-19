@@ -7,7 +7,7 @@
 // without it also no property whose key names a person (personField.ts), no e-mail address in a value and, whatever the opt-in, no property
 // that a template marks private and none whose key names a token, key or password.
 
-import type { FieldTopic } from './fieldTypes';
+import type { FieldTopic, FieldValue } from './fieldTypes';
 import { mayShowProp } from './personField';
 import { labelOfLink, safeHref } from './importLinks';
 import { setViews } from './propsModel';
@@ -54,6 +54,29 @@ const day = (s: string | undefined): string | undefined => {
 const num = (v: number): string => (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
 const text = (v: string | number | boolean): string => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : cut(String(v), MAX_VALUE));
 
+/** One property the page shows, with its value as the issue model has it (a number stays a number). */
+export interface ShownProp { name: string; value: FieldValue; type: string; unit?: string }
+
+/**
+ * The property sets of an issue that a page may show: the one rule for the panel (`pinDetail`) and for the public payload (overheadPayload.ts).
+ * No private property, no person (unless `people`), no secret, no empty value; at most MAX_SETS sets and MAX_PROPS properties each.
+ */
+export function shownSets(t: FieldTopic, people: boolean, isPrivate: (set: string, prop: string) => boolean): Array<{ set: string; rows: ShownProp[] }> {
+  const sets: Array<{ set: string; rows: ShownProp[] }> = [];
+  for (const v of setViews(t.field, [], [], false)) {
+    if (sets.length >= MAX_SETS) break;
+    const rows: ShownProp[] = [];
+    for (const r of v.rows) {
+      if (r.value === undefined || r.value === '' || rows.length >= MAX_PROPS) continue;
+      if (!mayShowProp(v.name, r.key, r.value, people, isPrivate)) continue;
+      if (!people && r.meta?.type === 'person') continue;
+      rows.push({ name: r.key, value: r.value, type: r.meta?.type ?? r.type, ...(r.meta?.unit ? { unit: r.meta.unit } : {}) });
+    }
+    if (rows.length) sets.push({ set: v.name, rows });
+  }
+  return sets;
+}
+
 /** The detail of one issue for the panel. `isPrivate`: the template rule; `people`: the export's opt-in. */
 export function pinDetail(t: FieldTopic, people: boolean, isPrivate: (set: string, prop: string) => boolean, links = true): PinDetail {
   const p = t.pin?.position;
@@ -73,16 +96,7 @@ export function pinDetail(t: FieldTopic, people: boolean, isPrivate: (set: strin
     if (t.modifiedAuthor?.trim()) out.mb = cut(t.modifiedAuthor.trim(), 120);
   }
   const sets: NonNullable<PinDetail['ps']> = [];
-  for (const v of setViews(t.field, [], [], false)) {
-    if (sets.length >= MAX_SETS) break;
-    const rows: Array<[string, string]> = [];
-    for (const r of v.rows) {
-      if (r.value === undefined || r.value === '' || rows.length >= MAX_PROPS) continue;
-      if (!mayShowProp(v.name, r.key, r.value, people, isPrivate)) continue;
-      rows.push([cut(r.key, 120), text(r.value)]);
-    }
-    if (rows.length) sets.push([cut(v.name, 120), rows]);
-  }
+  for (const v of shownSets(t, people, isPrivate)) sets.push([cut(v.set, 120), v.rows.map((r) => [cut(r.name, 120), text(r.value)] as [string, string])]);
   if (sets.length) out.ps = sets;
   if (links) {
     const lk: Array<[string, string, string]> = [];

@@ -43,7 +43,7 @@ describe('compare', () => {
     expect(c.marks).toEqual({ 12: 'changed', 19: 'new' });
     expect(c.was).toEqual({ 12: 'Open' });
     expect(c.counts).toEqual({ new: 1, changed: 1, gone: 1 });
-    expect(c.gone).toEqual([{ n: 3, title: 'Title s:3', status: 'Open' }]);
+    expect(c.gone).toEqual([{ key: 's:3', n: 3, title: 'Title s:3', status: 'Open' }]);
     expect(c.date).toBe('2026-12-01');
   });
   it('a change that is not the status has no "was"', () => {

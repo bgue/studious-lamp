@@ -155,13 +155,13 @@ try {
     check(`${look}: the issues' elements were the focus while drawing`, r.renders[0].sel > 0 && r.renders.filter((x) => x.sel > 0).length >= r.renders.length * 0.7, JSON.stringify(r.renders.map((x) => x.sel).slice(0, 5)));
     check(`${look}: mode, settings, selection and camera are restored`, r.after.mode === before.mode && r.after.preset === before.preset && r.after.sel === before.sel && r.after.cam === before.cam && r.after.target === before.target && diffKeys(before.params, r.after.params).length === 0,
       JSON.stringify(['mode', 'preset', 'sel', 'cam', 'target'].filter((k) => r.after[k] !== before[k]).concat(diffKeys(before.params, r.after.params))));
-    check(`${look}: the page has the area picture${per ? ' and per-issue pictures' : ''}`, /<script type="text\/plain" id="xo-im-a">data:image\//.test(r.text) && (!per || r.report.shots > 5), `${r.report?.areaBytes} B area, ${r.report?.shots} shots`);
+    check(`${look}: the page has the area picture${per ? ' and per-issue pictures' : ''}`, /<script type="text\/plain" id="xo-im-a"[^>]*>data:image\//.test(r.text) && (!per || r.report.shots > 5), `${r.report?.areaBytes} B area, ${r.report?.shots} shots`);
     check(`${look}: the page is self-contained and carries the look`, !/(https?:)(?!\/\/www\.w3\.org)/.test(r.text.replace(/xmlns="[^"]*"/g, '')) && r.text.includes(look === 'ghost' ? 'xo-f-a' : look === 'solid' ? '.xo-bg{fill:#fff}' : '.xo-bg{fill:#0b1118}'), `${(r.text.length / 1024).toFixed(0)} KB`);
   }
   // ---- pixels of the pictures: the dark looks are dark, glow has bright halos, the per-issue shots follow, the pins sit on the model
   const stats = (text, solidText) => page.evaluate(async ([html, solidHtml]) => {
     const j = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)[1]);
-    const blk = (t, k) => new RegExp(`<script type="text/plain" id="xo-im-${k}">([\\s\\S]*?)</script>`).exec(t)?.[1] ?? '';
+    const blk = (t, k) => new RegExp(`<script type="text/plain" id="xo-im-${k}"[^>]*>([\\s\\S]*?)</script>`).exec(t)?.[1] ?? '';
     const load = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
     const px = async (src) => { const im = await load(src); const c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * im.height / im.width); const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height }; };
     const lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
@@ -197,7 +197,7 @@ try {
     check(`${l}: the model fills the picture (width 85..98 %)`, mw > 0.85 && mw < 0.98, `${(mw * 100).toFixed(0)} %`);
   }
   check('glow adds the blur filter to the plan of the page', results.glow.text.includes('feGaussianBlur') && !results.xray.text.includes('feGaussianBlur'));
-  const area = (t) => /<script type="text\/plain" id="xo-im-a">(data:image\/[^<]+)<\/script>/.exec(t)?.[1] ?? '';
+  const area = (t) => /<script type="text\/plain" id="xo-im-a"[^>]*>(data:image\/[^<]+)<\/script>/.exec(t)?.[1] ?? '';
   check('the pictures differ between the looks', area(results.glow.text) !== area(results.xray.text) && area(results.xray.text) !== area(results.ghost.text) && area(results.glow.text) !== area(results.ghost.text) && area(results.glow.text) !== '', `glow/xray ${area(results.glow.text) !== area(results.xray.text)}, xray/ghost ${area(results.xray.text) !== area(results.ghost.text)}, glow/ghost ${area(results.glow.text) !== area(results.ghost.text)}`);
 
   // current: nothing is switched

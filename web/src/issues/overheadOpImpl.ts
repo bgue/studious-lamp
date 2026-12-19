@@ -63,6 +63,7 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
     georef: loc.georef,
     geoStatus: loc.status,
     modelName: m.files.map((f) => f.name).join(', ') || 'model',
+    modelFiles: m.files.map((f) => f.name),
     scene: m.scene,
     partition: ctx.partitions?.current() ?? null,
     box: null,
@@ -289,7 +290,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
     const text = [subsetText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, ...(gArea ? { gridArea: gArea } : {}), ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    const opt = { region: rg, payload: true, ...(gArea ? { gridArea: gArea } : {}), ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
@@ -312,6 +313,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       }
       data.since = info;
     }
+    if (data.payload) data.payload.file = name;
     // the photos: only when asked for, on an HTML page with the panel; the source reads and downsizes them
     const wantPhotos = p.photos ?? run.photos ?? false;
     if (wantPhotos && format !== 'html') return fail('bad_params', 'photos is for format html');
