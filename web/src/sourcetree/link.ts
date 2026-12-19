@@ -244,6 +244,28 @@ export function linkTree(tree: SourceTree, env: LinkEnv, opts: LinkOptions = {})
     }
     if (rl.found === 0 && !rl.note) rl.note = rl.field ? `No node of ${rl.rootName} matched an element by ${rl.field}.` : `No field of the elements matches the ids of ${rl.rootName}.`;
   }
+  // an upstream object with no geometry of its own in the IFC (a curtain wall, a stair, a railing: the IFC keeps only their parts) is found
+  // when a node below it reached elements, so it is not "Not in the IFC"
+  if (notInIfc.length > 0) {
+    const below = new Uint8Array(tree.count);
+    for (let n = 0; n < tree.count; n++) {
+      if (!nodeEls[n]) continue;
+      for (let p = tree.parent[n]!; p >= 0 && !below[p]; p = tree.parent[p]!) below[p] = 1;
+    }
+    const byRoot = new Map(roots.map((r) => [r.root, r]));
+    let w = 0;
+    for (const n of notInIfc) {
+      if (!below[n]) {
+        notInIfc[w++] = n;
+        continue;
+      }
+      let r = n;
+      while (tree.parent[r]! >= 0) r = tree.parent[r]!;
+      const rl = byRoot.get(r);
+      if (rl) rl.found++;
+    }
+    notInIfc.length = w;
+  }
   // elements of the linked files that no node reached
   const linkedFiles = new Set(roots.filter((r) => r.found > 0).map((r) => r.ifcFile ?? ''));
   const onlyInIfc: number[] = [];

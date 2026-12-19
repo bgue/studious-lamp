@@ -63,9 +63,11 @@ export function readIfcProducts(text) {
   const re = /#(\d+)\s*=\s*(IFC[A-Z0-9]+)\s*\(([\s\S]*?)\)\s*;/g;
   let m;
   const rels = [];
+  const aggs = [];
   while ((m = re.exec(text))) {
     const cls = m[2];
     if (cls === 'IFCRELCONTAINEDINSPATIALSTRUCTURE') rels.push(m[3]);
+    else if (cls === 'IFCRELAGGREGATES') aggs.push(m[3]);
     else if (cls === 'IFCBUILDINGSTOREY' || cls === 'IFCBUILDING' || cls === 'IFCSITE') ents.set(Number(m[1]), { cls, args: m[3] });
     else if (/^IFC(WALL|DOOR|WINDOW|SLAB|COLUMN|BEAM|ROOF|STAIR|RAILING|COVERING|FURNISH|MEMBER|PLATE|FLOW|DISTRIBUTION|BUILDINGELEMENT|OPENING|FOOTING|CURTAIN|SPACE|TRANSPORT|ENERGY|FASTENER|PILE|RAMP|CHIMNEY|SANITARY|LIGHT|ELECTRIC|CABLE|AIR|PIPE|DUCT|VALVE|PUMP|TANK|FAN|BOILER|CHILLER|SENSOR|ACTUATOR|CONTROLLER|ALARM|FIRE|PROXY|GEOGRAPHIC|CIVIL|REINFORCING|TENDON|MECHANICAL|DISCRETE)/.test(cls)) {
       ents.set(Number(m[1]), { cls, args: m[3] });
@@ -83,9 +85,33 @@ export function readIfcProducts(text) {
       if (!e) continue;
       const x = parseArgs(e.args);
       out.push({
-        globalId: x[0], ifcClass: e.cls, name: typeof x[2] === 'string' && x[2] !== '$' ? x[2] : '',
+        expressId: Number(String(ref).slice(1)), globalId: x[0], ifcClass: e.cls, name: typeof x[2] === 'string' && x[2] !== '$' ? x[2] : '',
         tag: typeof x[7] === 'string' && x[7] !== '$' ? x[7] : '', storey: storey === '$' ? '' : storey,
       });
+    }
+  }
+  // the parts of a product (curtain wall plates and members, railing parts, stair flights) are aggregated, not contained: they follow
+  // their owner, with `parent` = the owner's GlobalId, as the Revit exporter nests panels and mullions under their wall
+  const byExpress = new Map(out.map((p) => [p.expressId, p]));
+  const parsedAggs = aggs.map((a) => parseArgs(a)).filter((a) => Array.isArray(a[5]));
+  for (let added = true; added;) {
+    added = false;
+    for (const a of parsedAggs) {
+      const owner = byExpress.get(Number(String(a[4]).slice(1)));
+      if (!owner) continue;
+      for (const ref of a[5]) {
+        const id = Number(String(ref).slice(1));
+        const e = ents.get(id);
+        if (!e || byExpress.has(id) || /^IFC(SITE|BUILDING|BUILDINGSTOREY|SPACE)$/.test(e.cls)) continue;
+        const x = parseArgs(e.args);
+        const part = {
+          expressId: id, globalId: x[0], ifcClass: e.cls, name: typeof x[2] === 'string' && x[2] !== '$' ? x[2] : '',
+          tag: typeof x[7] === 'string' && x[7] !== '$' ? x[7] : '', storey: owner.storey, parent: owner.globalId,
+        };
+        out.push(part);
+        byExpress.set(id, part);
+        added = true;
+      }
     }
   }
   return out;
@@ -122,11 +148,21 @@ export function makeTree(products, o = {}) {
     return node.id;
   };
   const kept = [];
+  const instOf = new Map(); // GlobalId -> the instance node id of a kept product
   let n = 0;
   for (const p of products) {
     if (!p.tag) continue;
     if ((o.dropShare ?? 0) > 0 && rand() < o.dropShare) continue;
     kept.push(p);
+    const owner = p.parent ? instOf.get(p.parent) : undefined;
+    if (owner) {
+      // a part under its owner's instance (its owner was kept)
+      const parts = (p.name || p.ifcClass).split(':');
+      const id = add({ id: `inst:${p.tag}`, parent: owner, name: `${parts[0] || p.ifcClass} [${p.tag}]`, kind: 'instance', key: p.tag });
+      instOf.set(p.globalId, id);
+      n++;
+      continue;
+    }
     const level = add({ id: `level:${p.storey || 'none'}`, parent: nodes[0].id, name: p.storey || 'No level', kind: 'level' });
     const cat = categoryOf(p.ifcClass);
     const catId = add({ id: `cat:${cat}@${level}`, parent: level, name: cat, kind: 'category' });
@@ -137,7 +173,7 @@ export function makeTree(products, o = {}) {
     const typeId = add({ id: `type:${type}@${famId}`, parent: famId, name: type, kind: 'type' });
     const inst = { id: `inst:${p.tag}`, parent: typeId, name: `${family} [${p.tag}]`, kind: 'instance', key: p.tag };
     if (o.props) inst.props = { Mark: `M-${n}`, 'Fire Rating': n % 3 === 0 ? 'EI 30' : 'EI 60' };
-    add(inst);
+    instOf.set(p.globalId, add(inst));
     n++;
   }
   const extra = o.extra ?? 0;

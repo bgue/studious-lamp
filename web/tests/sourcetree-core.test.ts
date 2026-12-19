@@ -103,6 +103,23 @@ describe('linking the FZK-Haus', () => {
     expect(idx.nodesOfElement(2)).toEqual([refOf(0, 2), refOf(0, 3)]);
     expect(idx.elementsBelow(refOf(0, 0))).toEqual([0, 1, 2]);
   });
+  it('an upstream object whose parts are linked below it (a curtain wall) is found, not "Not in the IFC"', () => {
+    const model = modelOfProducts([
+      { globalId: 'P1', ifcClass: 'IFCPLATE', name: 'Panel:a:1', tag: '501', storey: 'L1' },
+      { globalId: 'P2', ifcClass: 'IFCMEMBER', name: 'Mullion:a:2', tag: '502', storey: 'L1' },
+    ]);
+    const tree = treeOf(small([
+      { id: 'f', name: 'F', kind: 'file' },
+      { id: 'cw', parent: 'f', name: 'Curtain Wall [500]', key: '500' },
+      { id: 'p1', parent: 'cw', name: 'Panel [501]', key: '501' },
+      { id: 'p2', parent: 'cw', name: 'Mullion [502]', key: '502' },
+      { id: 'gone', parent: 'f', name: 'Not exported [600]', key: '600' },
+    ]));
+    const link = linkTree(tree, envOfModel(model, null), { linkField: 'Attr.Tag' });
+    expect(link.notInIfc).toEqual([4]);
+    expect(link.roots[0]!.found).toBe(3);
+    expect(link.roots[0]!.keyed).toBe(4);
+  });
   it('finds the number at the end of a Revit name when Tag has no match', () => {
     const model = modelOfProducts([
       { globalId: 'G1', ifcClass: 'IFCDOOR', name: 'M_Door:1730 x 2134mm:1730 x 2134mm:367888', tag: '', storey: 'L1' },
