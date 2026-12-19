@@ -469,3 +469,9 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-RT1-8** · 2026-12-19 · tags: process, env
   The whole-suite gate before DONE found nine pin-list failures (S8, S9); a part can hit the 3600 s part cap when it runs beside other heavy runs. Raise `TL_GATE_PART_CAP` and split the part by directory; the ok-key resume skips passed parts on a rerun.
   Evidence: S8 (3832 passed, 1830 s alone); L-P2-MOD3-6. Status: active
+
+- **L-P2-RT1-9** · 2026-12-19 · tags: process, env, confidentiality
+  The Postgres run of `tests/confidentiality` took over an hour and hit the 3600 s part cap twice (`just gate-pg`, with and
+  without other parts; no result). The owner deferred confidentiality test runs to the pre-live checklist (`DEFERRED.md`);
+  gates run the sqlite suite only when a piece changes confidentiality code. Do not retry the Postgres run before then.
+  Evidence: `.gate/summary-pg.txt`, `summary-pg-b.txt`; owner words 2026-12-19. Status: active

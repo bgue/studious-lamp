@@ -165,3 +165,19 @@ fixes; findings F1 to F12 are in `docs/tickets/P2-PROCESS-V3/README.md` and answ
 | `docs/build-spec/KICKOFF.md` | delegated approvals | Replace the open delegation with the matrix; schema merges are OWNER |
 | ticket template in `docs/templates/`, `docs/runbooks/new-module.md` | template | Fact block, envelope section, demo stub, `just pins` |
 | `.github/workflows/ci.yml` | `on.push.branches` | Add the integration branch (owner; section 6 step 1) |
+
+## 9. Confidentiality test runs deferred (owner, 2026-12-19)
+
+Owner words: "Accept all. The confidentiality tests can all be deferred - it's enough to be designed in. We're not live for
+months." Reading by the orchestrator: gates no longer run the heavy confidentiality tests unless the piece changes
+confidentiality code. The pre-live rows are in `DEFERRED.md` ("Before the first deployment (pre-live checklist)").
+
+- Piece gate paths and the DONE gate no longer include `tests/confidentiality` or the per-module hidden-equals-missing walk
+  suites. The section 4 "Parity" row (`just gate-pg tests/confidentiality`) and the confidentiality part of the "Release proof"
+  row wait for the checklist.
+- A piece that changes confidentiality code (`tl_core/confidentiality.py`, `SUBJECT_LINKS`, the hidden-SQL statement, ADR-0016
+  or ADR-0041 work) still runs the existing confidentiality tests once on sqlite. The hidden-SQL size pin stays in `just pins`.
+  The whole-suite gate runs whatever the normal suite already includes.
+- Designed in, not deferred: every plan keeps its hop-rule table, hidden-equals-missing wording, depth lint and security review
+  rows; plan checks and the one security review per wave stay; walk tests are still written with the piece.
+- No approval class changes; see `approval-matrix.md` section 6.

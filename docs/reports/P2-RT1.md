@@ -28,7 +28,7 @@ QR card), and a controller who did not do it confirms it. The confirm moves the 
   hidden SQL size), fixed by S8 and S9. Re-run of those parts: 3282 passed, 4 skipped.
 - Demo, all 8 clauses PASS: sqlite 225 s, Postgres 1692 s.
 - `gate-pg` route and assign: 445 passed. `gate-pg` forms and awp progress: 500 passed.
-- `gate-pg tests/confidentiality`: pending (orchestrator adds the result)
+- `gate-pg tests/confidentiality`: not run (owner deferred confidentiality test runs to the pre-live checklist, 2026-12-19; the sqlite run of the same suite is inside the whole-suite gate: all five `tests/confidentiality` parts passed there on the pre-fix head (116, 122, 208, 85 and 10 passed, 4 xfailed), that gate failed only on the nine pin-list tests, and S8 re-ran `tests/confidentiality` on sqlite after its hidden-SQL alias change: 3832 passed). The two Postgres attempts at the suite hit the 3600 s part cap and gave no result (`.gate/summary-pg.txt`, `summary-pg-b.txt`).
 - Mutation (S3, S5 to S9 reported): sentinel plus targeted mutants, no survivor (S3 5/5, S5 5/5, S6 5/5, S7 sentinel and 4, S8 4/4, S9 3/3).
 
 ## Security

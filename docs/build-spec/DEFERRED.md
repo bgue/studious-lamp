@@ -269,3 +269,15 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | Quality `Inspection.Planned` (every `PlanInspection`) writes no `record_id` though `schema/modules/quality/events.yaml` requires it (S9); the card therefore names no record and the feed could not hide it (silenced by S6 via `feed_policy`). Fix the payload, then the webhook scenario can use the real route and assign commands. | Quality module change, own ticket. | next quality ticket |
 | `dev/tools/pins_update.py` skips silently an existing command that is missing from a stale base snapshot; it should print "not in the base snapshot" (found at P2-RT1 DONE) | A tooling gap, no wrong pin results; the gap shows only as a missing line | next tooling ticket |
 | `packages/tl-schema/compat/event-schemas.json` lacks the S7 `form_code` property (`Template.Created`, `Template.Edited`); regenerate with `just compat-update` at the tranche release. It is a baseline and the owner holds baseline refreshes | `just check` passes ("additive over the baseline"); only the stale-baseline hint prints | the tranche release |
+
+## Before the first deployment (pre-live checklist)
+Owner decision 2026-12-19: "Accept all. The confidentiality tests can all be deferred - it's enough to be designed in. We're
+not live for months." Confidentiality stays designed in (hop-rule table, hidden-equals-missing wording, depth lint, security
+review rows); these RUNS wait until before the first deployment. Gate wording: `process-v3.md` section 9.
+
+| Item | Why deferred | Phase |
+|---|---|---|
+| Run `tests/confidentiality` in full on Postgres and on sqlite (`just gate-pg tests/confidentiality`; the two 2026-12-19 attempts hit the 3600 s part cap, L-P2-RT1-9). Owner decision 2026-12-19 | Over an hour on Postgres; not live for months | Before the first deployment |
+| Run every module's hidden-equals-missing walk suite (the five-reader walks) on both adapters. Owner decision 2026-12-19 | Costs more than a few minutes per gate; the walks are written with each piece | Before the first deployment |
+| Run the hidden-SQL size and depth lints over the whole tree (the cheap size pin stays in `just pins`). Owner decision 2026-12-19 | Pins already catch drift per piece; the full lint run waits | Before the first deployment |
+| Refresh the baselines: OpenAPI and `packages/tl-schema/compat/event-schemas.json` (`just compat-update`; it lacks the S7 `form_code` property). Owner decision 2026-12-19 | The owner holds baseline refreshes; nothing is live to break | Before the first deployment |

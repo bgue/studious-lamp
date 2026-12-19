@@ -90,3 +90,11 @@ The check is by path, mode, whole file and changed lines, and it fails closed. I
 module spec outside `names.py`, or a wrong value in an allowed file. It fails closed on unknown paths, and the security
 review still runs on every access or confidentiality diff. The classes are lists to grow: a missed protected path is a bug in
 this file, fixed in `dev/approval-class.sh` and `dev/tests/test_approval_class.py` (a gates-and-rules change: owner).
+
+## 6. Confidentiality test runs deferred (owner, 2026-12-19)
+
+The gate rules changed, not the classes. Per `process-v3.md` section 9, a piece gate or DONE gate no longer includes
+`tests/confidentiality` or the module walk suites unless the piece changes confidentiality code; those runs are on the pre-live
+checklist (`DEFERRED.md`). No class in section 2 changes, no AUTO or OWNER verdict changes, and the security review still runs on
+every access or confidentiality diff (section 5). A diff to `tl_core/confidentiality.py`, `SUBJECT_LINKS` or the hidden-SQL
+statement stays OWNER and still runs the existing confidentiality tests once on sqlite.
