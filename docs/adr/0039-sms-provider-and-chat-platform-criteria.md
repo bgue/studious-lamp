@@ -2,7 +2,8 @@
 
 Status: proposed
 Date: 2026-12-11
-Amended 2026-12-19 (owner decision 2: chat is first class, so "chat second" is replaced; adds the Discord and Revolt
+Amended 2026-12-19, again the same day with the owner's answers: providers deferred, pilot country Canada and the
+United States, weights left as drafted (owner decision 2: chat is first class, so "chat second" is replaced; adds the Discord and Revolt
 comparison, three demo paths, the build order and the open owner questions)
 Deciders: owner (decides the SMS provider, the chat platform and the demo path; approver of every gate);
 orchestrator (draft). Spend, a licence or terms of service, and a new connector: a human gate (§25.5, integration
@@ -30,7 +31,9 @@ documentation for machines that have one), so anything that needs a container or
    set by the owner's picks (d8). The earlier "one SMS adapter first, chat second after the SMS pilot" is withdrawn.
 2. **The owner selects** the SMS option and the chat platform from shortlists scored on the criteria below, before the
    matching real adapter is built. The choice, the score and the terms are recorded as an amendment to this ADR. The
-   chat platform is **not picked here**.
+   chat platform is **not picked here**. **Deferred, not blocking** (owner, 2026-12-19: "We'll configure sms and chat
+   platforms later"): the build proceeds on the two fakes only, and the scored comparison below is kept as
+   reference for when the owner configures a provider.
 3. **Must-haves for SMS (a fail on any excludes an option):** signed callbacks the core verifier can check (ADR-0035
    d5); delivery receipts by callback; a sandbox or test mode with no real sends; sender registration and consent
    features for each pilot country; a data-processing agreement and a stated data region; API terms that allow use
@@ -42,15 +45,15 @@ documentation for machines that have one), so anything that needs a container or
    instance); terms that allow a bot of this kind and a licence that passes ADR-0006.
 5. **The sandbox test is the gate.** A staging test against the provider sandbox (§25.5) runs before any real send;
    for chat the sandbox is a test server or the self-hosted instance. The conformance suite of ADR-0035 d13 runs first.
-6. **Region and consent.** Destination country allowlist `channel.countries` for SMS (default: the pilot project's
-   country only); no send to an unbound number except proof codes (ADR-0036 d2); consent rules per country checked by
+6. **Region and consent.** Destination country allowlist `channel.countries` for SMS, **default `CA` and `US`**
+   (owner, 2026-12-19: pilot country "Canada/us"); no send to an unbound number except proof codes (ADR-0036 d2); consent rules per country checked by
    a legal review before the pilot. For chat, a workspace allowlist `channel.chat.workspaces` (server or instance
    ids): the bot ignores and leaves any other, and sends only to bound user ids and bound rooms.
 7. **Chat reach is weighed with the owner's own words.** If the pilot crews already use a platform, that counts in
    the owner's pick (the intent of FQ2); the scored table below shows what it costs to pick otherwise.
-8. **Order of real adapters** follows the owner's picks and the demo path (d9). The contract, both fakes and the
-   conformance suite always come first.
-9. **Demo path.** Three options, below; recommendation after them.
+8. **Order of real adapters:** none is scheduled. When the owner configures a provider, the order follows that pick
+   and the demo path (d9). The contract, both fakes and the conformance suite always come first.
+9. **Demo path: A, fakes only** (the owner's deferral of 2026-12-19 selects it). B and C below stay as reference.
 
 ### Scored comparison: Discord and Revolt
 All provider facts are (U). Scores are the orchestrator's draft, 0 (poor) to 5 (strong); weights 3 (core), 2 (high),
@@ -100,12 +103,11 @@ the owner's to set. The table is not a recommendation of a platform.
 | Main risks | The fixtures disagree with the real platforms; nothing real is shown to anyone | Revolt API shape and version drift (U); several services to keep running; few people can try it | Vendor terms and bot limits change (U); the demo depends on the network; direct messages need a shared server (U); a secret to protect |
 | Meets owner decision 2 | Yes: "mocked to build and demo" | Yes: "first class", buildable and demoable without outside services | Yes: "first class", but demoable only with outside services |
 
-**Recommendation (the platform pick stays with the owner).** Take **A now, in every case**: it is the work F1 and F2
-need and it satisfies "mocked to build and demo". Then, for the first real chat adapter, **B is the path that most
-closely meets the owner's condition** (buildable and demoable without outside services, data kept local, nothing to
-sign up for), so plan B unless the owner names Discord or a platform the pilot crews already use, in which case take C
-and keep B as an optional later adapter. The contract is the same for both (ADR-0035 d12, d13), so the choice can be
-made late and changed without rework in core.
+**Decision of 2026-12-19: path A.** The original recommendation was A now in every case, then B for the first real
+chat adapter unless the owner named Discord or a crew platform (then C). The owner has deferred the provider and
+platform choice ("We'll configure sms and chat platforms later"), so the build is **A: two fakes only**, which is
+the work F1 and F2 need and satisfies "mocked to build and demo". B and C stay as reference for when a platform is
+configured. The contract is the same for both (ADR-0035 d12, d13), so the choice can be made late with no rework in core.
 
 ### Build order this implies
 1. The contract, the conformance suite, the fake SMS adapter and the fake chat adapter with both fixture sets
@@ -114,12 +116,12 @@ made late and changed without rework in core.
    stop wins and the safety fan-out (ADR-0035 d5; ADR-0038).
 3. Bindings: signed-in people, code proof (number or chat user id), consent and opt-out in both kinds, shared-room
    rules (ADR-0036). Demo F1 over both fakes: scan, raise a punch, the fake SMS outbox and the fake chat outbox each
-   hold one line with key and link; `STOP` or a block silences it; a stop-work reaches the supervisor and permit
+   hold one line with key and link; `STOP` or a block opts out with one confirmation and then silence; a `HALT` stop-work reaches the supervisor and permit
    authority and not the opted-out worker.
 4. Confirm: grammar, typed code or button press, tier A, quarantine, volume cap (ADR-0037). Demo F2 over both fakes.
 5. The act-as-person piece, the interpreter and the tier B link (ADR-0036 d9; ADR-0037 d3, d8), still on the fakes.
-6. Real adapters, in the order of the owner's picks and the demo path: the real chat adapter (B or C) and the real SMS
-   adapter in a sandbox, each passing the conformance suite and the staging test (d5); then the pilot.
+6. **Later, when the owner configures providers:** the real chat adapter (B or C) and the real SMS adapter in a
+   sandbox, each passing the conformance suite and the staging test (d5); then the pilot. Not scheduled.
 
 ## Consequences
 - Contracts changed: none beyond ADR-0035 (adapters sit on the frozen contract); settings `channel.countries`,
@@ -149,24 +151,48 @@ made late and changed without rework in core.
 - Which SMS provider and which chat platform (the owner picks both).
 - Per-segment and per-unit price, photo weight and the volume cap value (from the chosen options).
 - Whether a SIM-swap signal is used (only if the chosen SMS provider offers one).
-- The stop-work verb, if the chosen SMS provider treats the first word as the opt-out keyword (ADR-0037 d2).
+- The stop-work verb is settled: `HALT`, and no stop-work grammar starts with an opt-out word (ADR-0037 d2).
+
+## Legal review questions for the pilot countries (Canada and the United States)
+Questions for a legal review before the pilot; this is not legal advice, and every fact here is (U).
+| # | Question | Why it matters |
+|---|---|---|
+| L1 | What do Canadian anti-spam consent rules require for a work notice: express or implied consent, how consent is recorded, sender identification, and an unsubscribe route? | Sets what `Binding.OptedIn` must record (text version, time, who) and the content of the opt-out line (ADR-0036 d4, ADR-0038 d6) |
+| L2 | What do US carrier registration and consent rules require for the number or sender we use (brand and campaign registration, toll-free verification, opt-in proof, opt-out keywords)? | Decides the sender type, the reserved opt-out and help words (ADR-0037 d2) and the pre-pilot lead time |
+| L3 | Are bilingual notices required or advisable for Quebec? | Needs a French template set (ADR-0038 d12). **Open item**, no answer assumed |
+| L4 | Do any province or state calling or texting hours apply beyond the project's quiet hours? | Quiet hours stay per project, in the project's local time zone (ADR-0038 d5); the review may add a floor |
+| L5 | Do bindings, chat user ids and thread messages need residency in one country? | Interacts with the retention rule of ADR-0037 d17 and the data region criterion of d3 |
+| L6 | **Pre-pilot item:** how long does SMS number or sender registration take in each country, and who applies? | A lead time of weeks (U) can set the pilot date; start the application before the pilot slice, when a provider is configured |
+| L7 | If the owner picks the message relay of ADR-0038 (option B), does relay need its own consent and its own sender registration campaign in each country? | A relay is not a notice; consent and registration may differ |
 
 ## Questions that remain for the owner
-| # | Question | Default |
+| # | Question | Status |
 |---|---|---|
-| 1 | Which SMS provider and region (FQ1)? Needed before the real SMS adapter and the pilot | Criteria table of d3 applied to a shortlist the owner names |
-| 2 | Which chat platform: Discord, Revolt, or the one the pilot crews already use? Needed before the first real chat adapter | None; the owner picks. Plan path A, then B |
-| 3 | Which demo path: A, B or C? | A now; B for the first real chat adapter |
-| 4 | Pilot country, for sender registration, consent rules and the `channel.countries` allowlist | The pilot project's country |
-| 5 | Formal acceptance of ADR-0035, 0036, 0037 and 0038 as amended on 2026-12-19; they stay `proposed` until then | Review the amended drafts, then accept or amend |
-| 6 | Weights for the Discord and Revolt scores, if the owner wants to settle by the table | The two weightings above |
+| 1 | SMS provider and region (FQ1) | **Deferred, not blocking.** The owner configures it later; the build uses the fake SMS adapter |
+| 2 | Real chat platform: Discord, Revolt, or the one the crews use | **Deferred, not blocking.** Configured later; the build uses the fake chat adapter |
+| 3 | Demo path | **Answered:** A, fakes only |
+| 4 | Pilot country | **Answered:** Canada and the United States (`channel.countries` default `CA`, `US`); legal review questions L1 to L7 above |
+| 5 | Formal acceptance of ADR-0035 to ADR-0038 | **Answered:** accepted 2026-12-19; human gates stay at each build piece |
+| 6 | Score weights | **Answered:** "whatever"; the default weights stay |
+| 7 | Quebec: are bilingual notices needed? | Open, part of the legal review (L3) |
+| 8 | Discussion log: is the record thread the log, and may a thread message ever be sent out as text beyond a fixed notice? | **Answered:** yes the thread is the log; no, never beyond a fixed notice (ADR-0037 d17) |
+| 9 | Message relay: option A (fixed notices only, current), B (person-chosen, off by default, recommended) or C (full body relay, advised against) | **Open, pending the owner's pick** (ADR-0038, "Proposed relaxation: message relay"). Not blocking: A is in force |
 
 ## Owner decisions 2026-12-19
 - **Chat is first class** (owner words: "the chat platform (discord / revolt) has to be first class or mocked to build
   and demo this thing"). "Chat second, after SMS" is replaced by two fakes first and a real chat adapter as a
-  first-class target (d1, d4, d8). FQ2 is superseded. Status stays `proposed`.
+  first-class target (d1, d4, d8). FQ2 is superseded. This ADR stays `proposed`.
+- **Providers deferred:** "We'll configure sms and chat platforms later." Not blocking; the build is demo path A, two
+  fakes only. The scored comparison stays as reference.
+- **Pilot country:** "Canada/us". `channel.countries` defaults to `CA` and `US`; consent regime and registration
+  questions are in the legal review table above (not legal advice). Quebec bilingual notices are an open item.
+- **Weights:** "whatever". The default weights stay.
+- **Accepted:** ADR-0035 to ADR-0038 are accepted (2026-12-19), with human gates at each build piece. This ADR is not
+  among them.
+- **Stop-work keyword:** `HALT`; `STOP` is only an opt-out (ADR-0037 d2).
+- **Discussion log:** the record thread is the log; SMS and chat are transports into it; never sent out beyond a
+  fixed notice (ADR-0037 d17). A message relay is proposed in ADR-0038 and pending the owner's pick.
 - **Stop wins** (ADR-0038 d6): a worker who sent `STOP` gets no stop-work text by SMS or chat; the area supervisor and
   permit authority are reached by their own routes (ADR-0038 d9). Any provider shortlist must support a reliable
   block and leave signal (d4), because those are opt-outs.
-- The platform pick, the SMS provider, the pilot country and the formal acceptance of ADR-0035 to 0038 are open and
-  listed above. Nothing in this ADR picks a vendor.
+- Nothing in this ADR picks a vendor.

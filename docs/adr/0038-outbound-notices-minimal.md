@@ -1,6 +1,7 @@
 # ADR-0038 — Outbound notices and anti-overload, minimal: fixed templates, safety class, caps, quiet hours, STOP
 
-Status: proposed
+Status: accepted
+Accepted: 2026-12-19 by the owner (the amended draft). Each build piece of this ADR still passes its human gate at merge: schema merge, security review and spend, as named under Deciders.
 Date: 2026-12-11
 Amended 2026-12-19 (owner decisions 1 and 2: stop wins over the safety class; chat notices and per-kind caps)
 Deciders: owner (decides; approver of every gate); orchestrator (draft). New settings and outbound text to people:
@@ -36,7 +37,7 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
    are sent at the end of them, within the cap. A person may set different hours for chat and for text.
 6. **STOP and opt-out: stop wins** (owner decision 1, 2026-12-19). Handled in core before any routing (ADR-0036 d4,
    d14): an opted-out binding gets nothing by text or chat, **`safety` included**, and the web feed carries the
-   notice. This settles the conflict between this decision and d3 of the draft of 2026-12-11: there is no safety
+   notice. A reserved opt-out word is only an opt-out: exactly one confirmation, then nothing (ADR-0037 d2). This settles the conflict between this decision and d3 of the draft of 2026-12-11: there is no safety
    override of an opt-out. The one line sent at opt-out says so, in a fixed template: it names `START` and tells the
    person that safety notices will then reach them only in the web feed. `HELP` returns one fixed line.
 7. **Every notice is also in the web feed**, so a cap, quiet hours, an opt-out, a failed send or the spend stop never
@@ -58,6 +59,13 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
     `chat_direct` (a direct message to a bound user id) and `chat_room` (a room explicitly bound for notices,
     ADR-0036 d12). A `chat_room` post may carry `blocking` and `safety` notices of that project only, in the same
     template, because every reader of the room is already a reader of the project; `fyi` never goes to a room.
+11. **A thread message is announced, never sent** (ADR-0037 d17; owner, 2026-12-19; the current decision). When a
+    message is posted to a record thread, the only text or chat that can follow is one fixed template ("record key,
+    new message, link"), class `fyi` (web feed only in the pilot) unless a rule raises it as `blocking`. The body of
+    the message never goes into a template. A relaxation is proposed below and is not decided.
+12. **Language.** The template set has a language dimension. The pilot sets are English and French, French being
+    needed for Quebec (an open item, ADR-0039 legal review questions); a person's language setting picks the set and
+    the opt-out confirmation follows it.
     A send refused because the person blocked the bot is an opt-out (ADR-0036 d14), not a failure to retry.
 
 ## Options considered
@@ -88,7 +96,10 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
 
 ## Not decided here
 - Digests, coalescing beyond the record window, the escalation ladder (slice F4).
-- Cap values (set at the increment plan; the quiet-hours default is the owner's FQ5).
+- Cap values (set at the increment plan; the quiet-hours default is the owner's FQ5; quiet hours stay in each
+  project's local time zone, 2026-12-19).
+- The French template set and whether Quebec needs both languages in one message (ADR-0039).
+- Which option of "message relay" below (pending the owner's pick; option A is in force).
 - Notices to second parties without accounts (Phase 3).
 
 ## Consequences of "stop wins", in plain words
@@ -102,7 +113,49 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
    safety notices by chat. The fixed notice at welcome says this.
 5. Crews are told at binding time that opting out of texts or chat is opting out of the stop-work message too.
 
+## Proposed relaxation: message relay (PROPOSED, status pending owner pick; not decided)
+Why it is here: the owner answered that a thread message is never sent out as text beyond a fixed notice (d11), then
+asked why there is not more on sending a thread message out to SMS ("Seems like we'll need it"). Option A below is the
+current decision and stays in force. Option B is recommended for the owner to consider. **B is not decided.**
+
+| | A: fixed notices only (current) | B: person-chosen message relay, off by default (recommended, not decided) | C: full body relay to everyone on the thread (advised against) |
+|---|---|---|---|
+| What happens | A thread message is announced by a fixed template and a link (d11); the body is read on the web | Off by default. A **person** (never an agent) chooses "send as text" on a thread message. Each recipient must be a **current reader** of the thread at send time and must have **opted in to message relay** (a separate opt-in from notices; STOP still wins). Only records at `internal` class or below relay; restricted, privileged and hidden-from-recipient records never relay. The text is the body truncated to one or two segments plus a link to the thread. No attachments, no phone numbers, no addresses. Metered, capped and counted against the spend cap and the volume cap (ADR-0037 d13, d16). Logged as `Channel.MessageSent` with ids only. Chat adapters may carry more (no per-message cost, edits possible), within the same reader, class and consent rules | Every message on a thread goes, in full, to everyone on it, as text or chat |
+| Recall | Nothing to recall: the web thread holds the body and a retraction works (ADR-0037 d17) | A text cannot be recalled. A retraction hides the thread message but cannot unsend the text, so the person choosing "send as text" accepts that; truncation and the class limit shrink the harm. In chat, an edit may replace the relayed text | Every message is unrecallable on every phone |
+| Confidentiality | The text carries no record content (d1); access checks stay at the web | The text leaves the access checks the moment it is sent, so it is limited to `internal`, to current readers, to a short body and a link, and refused for any record a recipient could not read | Whole bodies leave the access checks, over an insecure channel, for everyone including people whose access changes later |
+| Authorship | Not an issue: only a template is sent | A person chooses each relay and is the sender of record; a message written by an agent, or pasted in from outside, cannot be relayed | Agent-drafted and pasted text could be sent to many phones with no person choosing it |
+| Consent (Canada and the United States) | Notices consent only (ADR-0039 legal review L1, L2) | Relay is a different kind of message from a notice, so it needs its own opt-in and its own place in the legal review (anti-spam consent in Canada; carrier campaign registration and consent in the US); this is a question for the review, not a finding | Same questions, for every message and every recipient, with no per-message choice to point to |
+| Cost | Zero beyond the notices | One or two segments per recipient per relay, metered and capped; chat costs nothing per message but the volume cap and rate limits apply (ADR-0037 d16) | Cost grows with every message times every reader; cap hits sooner and safety exempt notices compete with it |
+
+Reading: B keeps the thread as the log and the person as the sender, and gives the field the text-out path the owner
+expects to need, while keeping the limits that made A safe. C is advised against because texts cannot be recalled or
+redacted, they leave the access checks, and agent-drafted or pasted text could be sent. If the owner picks B, the
+settings are `channel.relay.enabled` (project, default off), the person's relay opt-in, and the segment cap.
+
+**Test requirements if B is chosen** (core, with the conformance suite of ADR-0035 d13, on both fakes):
+1. A hidden, restricted or privileged record never relays, and a recipient who cannot read the record gets nothing.
+2. A reader who loses access between the choice and the send gets nothing, and the check is made at send time.
+3. An opted-out recipient gets nothing (STOP wins, d6); a recipient without the relay opt-in gets nothing.
+4. The length cap holds: at most two segments plus the link; a longer body is cut, never split into more texts.
+5. A message authored by an agent, or marked as pasted from outside, cannot be relayed; an agent has no tool that
+   relays.
+6. The relayed text carries no attachment, phone number, address or chat user id.
+7. A retracted message cannot be chosen for relay, and a relay already sent is recorded as sent.
+8. Each relay is metered, counted against the spend and volume caps, and a hard stop stops it (safety exempt does not
+   apply to relay).
+9. `Channel.MessageSent` for a relay holds ids only, never the body, and the relay is off in a project that has not
+   enabled it.
+
 ## Owner decisions 2026-12-19
 - **Stop wins** over the safety class: d3, d6, d9 and every example here now agree. No safety override of an opt-out.
 - **Chat is first class:** chat notices use the same fixed templates, and caps and quiet hours apply per channel kind
-  (d4, d5, d10). Status stays `proposed`; the owner has not yet formally accepted this ADR.
+  (d4, d5, d10).
+- **Accepted 2026-12-19** by the owner. The human gates stay for each build piece at merge: schema merge for the
+  settings and events, and review of the template set against the content rule (d1).
+- **STOP is only an opt-out** ("Just confirm on reception of STOP"): one confirmation, then nothing (d6). Stop-work
+  is `HALT` (ADR-0037 d2); no example in this ADR starts a stop-work with `STOP`.
+- **Quiet hours** stay per project, in the project's local time zone (d5). A project in Canada or the United States may
+  span zones; the project's zone governs.
+- **Discussion log:** a thread message is announced by a fixed template and link only, never sent as text (d11;
+  owner, 2026-12-19; ADR-0037 d17). The owner then asked for more on thread-to-text; the message relay above is a
+  proposal with three options, pending his pick, and option A is in force.

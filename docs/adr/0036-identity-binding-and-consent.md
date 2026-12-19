@@ -1,6 +1,7 @@
 # ADR-0036 — Identity binding and consent for the pilot: signed-in people only, code proof, hashed numbers
 
-Status: proposed
+Status: accepted
+Accepted: 2026-12-19 by the owner (the amended draft). Each build piece of this ADR still passes its human gate at merge: schema merge, security review and spend, as named under Deciders.
 Date: 2026-12-11
 Amended 2026-12-19 (owner decisions 1 and 2: stop wins; chat is first class, so a binding may be a chat user id)
 Deciders: owner (decides; approver of every gate); orchestrator (draft). A new way to act as a person and a change
@@ -38,7 +39,10 @@ no phone. The purgeable-body pattern is `forms_intake_body` (`schema/modules/for
    the secret store. Purge deletes the row; the ledger keeps nothing reversible. Retention: while bound plus 30
    days (FQ6), the same for both kinds.
 4. **Consent is an event before any non-verification send.** `Binding.OptedIn` on activation. `STOP`, `HELP` and
-   `START` are handled in core whatever the adapter does; after `STOP` only one confirmation of the opt-out is sent.
+   `START` are handled in core whatever the adapter does. A message whose first word is a reserved opt-out word
+   (`STOP`, `STOPALL`, `UNSUBSCRIBE`, `CANCEL`, `END`, `QUIT`; ADR-0037 d2) is **only** an opt-out: core sends exactly
+   one confirmation of the opt-out and then nothing, and nothing else in the message is read or run. No stop-work
+   grammar starts with an opt-out word (stop-work is `HALT`, ADR-0037 d9).
    **Stop wins** (owner decision 1, 2026-12-19): from the opt-out event on, the binding receives nothing by text or
    chat, the safety class included (ADR-0038 d6); only `START` or a signed-in re-opt-in reverses it. Chat has its own
    forms of the same act (d14); each ends in the same `Binding.OptedOut` event.
@@ -82,7 +86,7 @@ no phone. The purgeable-body pattern is `forms_intake_body` (`schema/modules/for
 13. **Bots and webhooks never bind or act.** An inbound with `sender_is_bot` (ADR-0035 d12), or a webhook author,
     is dropped before routing; an `agent:` account never holds a chat binding.
 14. **Opt-out in chat.** Each of these writes `Binding.OptedOut` and has the same effect as `STOP` (d4):
-    - the person types `STOP` (or `LEAVE`) in the direct message, or presses the "Stop notices" button that every
+    - the person types a reserved opt-out word or `LEAVE` in the direct message, or presses the "Stop notices" button that every
       welcome and notice carries where the adapter has buttons;
     - the person blocks the bot, or closes direct messages from it: the adapter reports the send refusal and core
       treats it as an opt-out with reason `blocked`, not as a retryable failure;
@@ -145,4 +149,13 @@ no phone. The purgeable-body pattern is `forms_intake_body` (`schema/modules/for
   source of the opt-out event; ADR-0038 d6 sets what routing does with it.
 - **Chat is first class.** A binding may be a chat user id, proved by a code, ended by a leave command, an opt-out or a
   block, and held in the same purgeable table with a keyed hash in events (d1, d3, d11, d14, d15). Shared rooms
-  follow d12. Status stays `proposed`; the owner has not yet formally accepted this ADR.
+  follow d12.
+- **Accepted 2026-12-19** by the owner. The human gates stay for each build piece at merge: schema merge, and
+  security review for d9, d15 and the address hashing (d3).
+- **STOP is only an opt-out** (owner: "Just confirm on reception of STOP and change the stop work keywords"): one
+  confirmation, then nothing (d4). The stop-work keyword is `HALT` (ADR-0037 d2, d9).
+- **Pilot countries Canada and the United States:** a phone binding is allowed only for numbers in CA and US
+  (`channel.countries`, ADR-0039 d6). The consent evidence per binding is the `Binding.OptedIn` event with the consent
+  text version and the time; it is the input to the legal review questions of ADR-0039.
+- **Discussion log:** a bound, opted-in person's addressed message is appended to the record thread (ADR-0037 d17).
+  The thread never receives an address or a phone number; only the binding id and `via`.

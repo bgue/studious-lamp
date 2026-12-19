@@ -1,6 +1,7 @@
 # ADR-0035 — Channel contract and adapter registry: one frozen interface, adapters as connectors, a fake first
 
-Status: proposed
+Status: accepted
+Accepted: 2026-12-19 by the owner (the amended draft). Each build piece of this ADR still passes its human gate at merge: schema merge, security review and spend, as named under Deciders.
 Date: 2026-12-11
 Amended 2026-12-19 (owner decision 2: chat is first class; the contract is proven by two fake adapters, SMS and chat)
 Deciders: owner (decides; approver of every gate); orchestrator (draft). New core interface, new entry-point group,
@@ -79,6 +80,7 @@ dedupe a provider's redelivery of one message (plan check F7).
     | `rate_limit` | per number, per second | per route and per bot, with `retry_after` | A limit is data the notifier reads, never a failure (d14) |
     | `max_attachments`, media kinds | MMS photo | files, images; fetched from named hosts only | Quarantine (ADR-0037 d11) |
     | `sender_is_bot` flag on inbound | no | yes | Bots and webhooks never act as a person (ADR-0036 d13) |
+    | `reserved_optout_words` | the carrier set | the platform's leave and block words | The adapter declares its own opt-out words; core adds them to the reserved set that no stop-work keyword may touch (ADR-0037 d2) |
 
     `OutboundMessage` gains `actions` (at most 3 labelled buttons with opaque ids), `reply_to` and `thread`.
     `InboundMessage` gains `address_kind`, `room_kind` (`direct` or `room`), an opaque `room_id`, `thread_id` and
@@ -98,7 +100,7 @@ dedupe a provider's redelivery of one message (plan check F7).
       shapes before either is chosen.
     - **A conformance suite** in core tests that every adapter, fake or real, must pass: bounds, no provider field,
       address kinds, room and thread handling, edit, action events, rate limit, opt-out signals, redelivery dedupe
-      (d6). The SMS fake and the chat fake both pass it, and the real adapters run the same suite.
+      (d6), and the reserved-word test of ADR-0037 d2 run against the words the adapter declares. The SMS fake and the chat fake both pass it, and the real adapters run the same suite.
     - **Tests and the demo run on the fakes.** `dev/demos/P2-FIELD1.sh` and the F2 demo (ADR-0039 build order)
       run once per fake, with no outside service.
 14. **Rate limits are data.** A send answered "slow down" raises one closed error type carrying `retry_after`. The
@@ -143,7 +145,16 @@ dedupe a provider's redelivery of one message (plan check F7).
 ## Owner decisions 2026-12-19
 Owner words: "the chat platform (discord / revolt) has to be first class or mocked to build and demo this thing".
 - Chat is no longer second after SMS. The contract is proven by two adapters from the start: a fake SMS adapter and
-  a fake chat adapter (d9, d12, d13). Status stays `proposed`; the owner has not yet formally accepted this ADR.
+  a fake chat adapter (d9, d12, d13).
+- **Accepted 2026-12-19** by the owner. Each build piece (contract, verifier, fakes) still passes its human gate at
+  merge: schema merge, security review of the verifier, core interface review.
+- **Providers deferred** (owner: "We'll configure sms and chat platforms later"): the build proceeds on the two
+  fakes only (ADR-0039 demo path A); no real adapter is built until the owner configures one.
+- **Discussion log** (owner: "SMS into our chat platform will be the discussion log"; confirmed by the owner
+  2026-12-19: yes, the record thread is the log, and a thread message is never sent out as text or chat beyond a
+  fixed notice). SMS and external chat are transports into Throughline's own record thread, not separate logs
+  (ADR-0037 d17). The contract is unchanged by this: an `InboundMessage` is parsed and checked as before, and ADR-0037
+  d17 decides what is appended to a thread. A proposed relaxation, a person-chosen message relay (off by default), is pending the owner's pick in ADR-0038 (section "Proposed relaxation: message relay"); it is not decided.
 - A real chat adapter for Discord or Revolt is a first-class target (ADR-0039). Whichever is chosen must be
   buildable and demoable without outside services where the sandbox bars them, so the fakes carry tests and demos.
 - Consequence for the plan: the contract does not freeze (d11) until both fakes pass the conformance suite.
