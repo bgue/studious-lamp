@@ -225,7 +225,7 @@ def add_duration_rows(
     lines = text.splitlines()
     notes: list[str] = []
     for part in parts:
-        if part in rows or family(part) in {family(r) for r in rows}:
+        if family(part) in {family(r) for r in rows}:
             continue
         if part in measured:
             row = f"{part} {measured[part]:.2f}"
