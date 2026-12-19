@@ -44,17 +44,34 @@ export const ISSUE_OPS: AnyOp[] = [
   {
     id: 'issues.importSchema', label: 'Issues: import format and schema', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
-    description: 'The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',
+    description: 'The published format of the issue import, xray-issue-import/1 (version 2 with --param version=2, typed properties and links): the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',
     params: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['json-schema', 'csv-template', 'markdown'], default: 'json-schema', description: 'Which text.' },
+        version: { type: 'integer', enum: [1, 2], default: 1, description: 'The version of the format: 1 (xray-issue-import/1) or 2 (typed properties and links).' },
         write: { type: 'boolean', default: true, description: 'Write the text as a file (--out on the command line). Off: only the result holds it.' },
       },
       additionalProperties: false,
     },
     result: { type: 'object', properties: { format: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' }, bytes: { type: 'integer' } } },
     load: () => import('./importSchemaOp').then((m) => m.issuesImportSchema),
+  },
+  {
+    id: 'issues.validateImport', label: 'Issues: check an import file', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
+    description: 'Check an issue import file (.json or .csv, format 1 or 2) without a model and without importing. Lists each problem with its JSON pointer or its row and column, and fails when the file would be refused or an issue would be left out. This is the converter test. Values of the file are never printed.',
+    params: {
+      type: 'object',
+      properties: {
+        file: { type: 'object', format: 'file', description: 'The list, .csv or .json.' },
+        keepPeople: { type: 'boolean', default: false, description: 'Check as if "Keep people\'s names" were ticked (person values are then read, not skipped).' },
+      },
+      required: ['file'],
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { format: { type: 'string' }, rows: { type: 'integer' }, problems: { type: 'array' } } },
+    load: () => import('./importValidateOp').then((m) => m.issuesValidateImport),
   },
   {
     id: 'issues.createOn', label: 'Issues: create on elements', group: 'Issues', version: 1, effect: 'write', needs: ['model'], undo: 'none',

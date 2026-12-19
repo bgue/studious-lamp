@@ -1,0 +1,382 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xray:schema:issue-import:2",
+  "title": "X-ray issue import, version 2",
+  "description": "A list of issues (punch, RFI, inspection, work order) with typed properties and hyperlinks for the Import issues dialog and the issues.import operator. A superset of version 1: every field of version 1 keeps its meaning. The document is an object with \"format\": \"xray-issue-import/2\" and a source name. At most 20,000 issues and 10 MB. An issue with a key this schema does not name keeps its value as a property of the set \"Field\". Links are checked beyond this schema: only https, http and mailto, no user name or password, no secret in the query; check a file with issues.validateImport.",
+  "$ref": "#/$defs/document",
+  "examples": [
+    {
+      "$schema": "urn:xray:schema:issue-import:2",
+      "format": "xray-issue-import/2",
+      "source": {
+        "name": "rfi",
+        "system": "RFI log",
+        "exported": "2026-12-19T08:00:00Z",
+        "recordUrl": "https://rfi.example.com/items/{externalId}",
+        "complete": true
+      },
+      "issues": [
+        {
+          "externalId": "RFI-0042",
+          "title": "Door D-12 fire rating",
+          "type": "RFI",
+          "status": "Open",
+          "globalId": "1qc5HjZvrCsga38tqxQ3VC",
+          "properties": [
+            {
+              "set": "RFI",
+              "name": "Question",
+              "value": "Is EI 30 enough for D-12?"
+            },
+            {
+              "set": "RFI",
+              "name": "Cost impact",
+              "value": 1200,
+              "unit": "EUR"
+            },
+            {
+              "set": "RFI",
+              "name": "Answered",
+              "value": "2027-01-10",
+              "type": "date"
+            },
+            {
+              "set": "RFI",
+              "name": "Internal note",
+              "value": "Ask the client first",
+              "private": true
+            },
+            {
+              "name": "Spec section",
+              "value": "08 71 00"
+            }
+          ],
+          "links": [
+            {
+              "url": "https://docs.example.com/drawings/A-201.pdf",
+              "label": "A-201",
+              "kind": "document"
+            },
+            {
+              "issue": {
+                "source": "punch",
+                "externalId": "P-0012"
+              },
+              "label": "Raised punch item",
+              "kind": "related"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "$defs": {
+    "document": {
+      "type": "object",
+      "required": [
+        "format",
+        "source",
+        "issues"
+      ],
+      "properties": {
+        "$schema": {
+          "type": "string",
+          "description": "The id of this schema; informative."
+        },
+        "format": {
+          "const": "xray-issue-import/2",
+          "description": "Declares the format. A document with this key is checked against this schema before it is imported."
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The source of every issue of the file: the first half of the dedupe key, and the default set of properties."
+            },
+            "system": {
+              "type": "string",
+              "description": "The system that wrote the file; informative, shown in the import report."
+            },
+            "exported": {
+              "type": "string",
+              "description": "When the file was written, ISO 8601; informative."
+            },
+            "recordUrl": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "A link template. Each issue gets a record link made from it, unless it has one. {externalId} and {<field>} of any core field are replaced, URL-encoded."
+            },
+            "complete": {
+              "type": "boolean",
+              "description": "true: the file lists every issue of the source. Issues of this source imported before and missing from the file are flagged not-in-source. Default false."
+            }
+          },
+          "additionalProperties": true,
+          "description": "Where the list comes from."
+        },
+        "frame": {
+          "enum": [
+            "ifc",
+            "viewer"
+          ],
+          "description": "Frame of x, y, z: IFC project coordinates (default) or the viewer frame."
+        },
+        "units": {
+          "enum": [
+            "m",
+            "mm",
+            "ft"
+          ],
+          "description": "Unit of x, y, z and elevation (default m)."
+        },
+        "issues": {
+          "$ref": "#/$defs/issues"
+        }
+      },
+      "additionalProperties": true
+    },
+    "issues": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/issue"
+      },
+      "description": "The issues."
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "externalId": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "minLength": 1,
+          "description": "Your own id of the issue. With the source name it is the dedupe key: a second import updates the issue instead of adding one. Without it every import adds the issue again."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The title (cut at 200 characters). Required in JSON; without one the issue is titled from its type and id."
+        },
+        "type": {
+          "type": "string",
+          "description": "RFI, Punch, Inspection, Work order or any type of your project. Empty: the default type of the import (Punch)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Open, In progress, Closed or a status of your project. Empty: Open. An issue that exists already keeps its status unless \"Update status from file\" is ticked."
+        },
+        "priority": {
+          "type": "string",
+          "description": "For example Low, Medium, High."
+        },
+        "description": {
+          "type": "string",
+          "description": "Longer text (cut at 2,000 characters)."
+        },
+        "due": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ].*)?$",
+          "description": "Due date, ISO 8601: 2027-01-15 or 2027-01-15T08:00:00Z. A CSV also takes 15.01.2027 (day first with dots) and 1/15/2027 (month first with slashes)."
+        },
+        "level": {
+          "type": "string",
+          "description": "Storey name or number: Level 02, LVL2, L2, 2 all mean the same. Empty: taken from the element, else from z."
+        },
+        "tag": {
+          "type": "string",
+          "description": "The tag of the element (P-101A, a KKS code, a line number). Found in the model through the property you confirm in the dialog."
+        },
+        "globalId": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z_$]{22}$",
+          "description": "The 22 character IFC GlobalId of the element. The strongest anchor."
+        },
+        "x": {
+          "type": "number",
+          "description": "Easting of the pin in the unit and frame of the document (or of the dialog)."
+        },
+        "y": {
+          "type": "number",
+          "description": "Northing of the pin."
+        },
+        "z": {
+          "type": "number",
+          "description": "Height of the pin. Without z the level, then the elevation, then the middle of the model gives it."
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "Latitude in degrees (WGS 84). Needs a georeferenced model and lon."
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Longitude in degrees (WGS 84)."
+        },
+        "elevation": {
+          "type": "number",
+          "description": "Height for a row that has x and y or lat and lon but no z, in the unit of the document."
+        },
+        "assignee": {
+          "type": "string",
+          "description": "A person. Dropped on import unless \"Keep people's names\" is ticked; never written to the log."
+        },
+        "labels": {
+          "type": [
+            "array",
+            "string"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Labels. In JSON a list, or one text with ; , or | between the labels. In CSV one cell with ; , or | between them."
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "description": "Properties in sets: { \"Field\": { \"Specialty\": \"Mechanical\", \"Cost\": 120.5 } }. In CSV one column per property named Set.Prop. Values are text unless the set's template says number, yes/no or date."
+        },
+        "upstreamId": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "minLength": 1,
+          "description": "The upstream id of the element (a Revit element id): matched to `source.key` of the source tree. Needs the tree loaded; without it the issue is unplaced and the reason says so. Anchor order: globalId, upstreamId, tag, space, x/y/z, lat/lon."
+        },
+        "space": {
+          "type": "string",
+          "description": "A room: the IfcSpace whose name, number or long name is this text. The pin goes at the centre of the room, 1 m above its floor."
+        },
+        "properties": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "The property name, up to 80 characters (a dot or a quote in it becomes a space)."
+              },
+              "set": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "The set it belongs to. Default: source.name, so the properties of different systems never mix."
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ],
+                "maxLength": 2000,
+                "description": "Text (up to 2,000 characters), a number or yes/no. null or \"\": the property is left out."
+              },
+              "type": {
+                "enum": [
+                  "text",
+                  "number",
+                  "boolean",
+                  "date",
+                  "url",
+                  "person"
+                ],
+                "description": "text, number, boolean, date (ISO 8601), url (shown as a link) or person. Default: from the JSON type of the value."
+              },
+              "unit": {
+                "type": "string",
+                "maxLength": 20,
+                "description": "Shown after a number (1,200 EUR). Not converted."
+              },
+              "private": {
+                "type": "boolean",
+                "description": "true: kept in the viewer, never in the console, the ledger, labels or an exported file unless the user opts in."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Typed properties: { \"name\", \"value\", \"set\", \"type\", \"unit\", \"private\" }. Up to 500 per issue. In CSV one column per property: Set.Name [number EUR, private]."
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "https:, http: or mailto:, up to 2,000 characters. No user name or password, no secret in the query (token, access_token, key, apikey, sig, signature, password, auth, code)."
+              },
+              "issue": {
+                "type": "object",
+                "required": [
+                  "source",
+                  "externalId"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "externalId": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Instead of url: another issue by its dedupe key. It may come from another file or a later import."
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "Up to 200 characters. Default: the host and the last part of the path, or the target's title."
+              },
+              "kind": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "record (the issue in its own system), document, photo, related or any other word. Default related for an issue link, else other."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Hyperlinks: { \"url\" or \"issue\", \"label\", \"kind\" }. Only https, http and mailto. Up to 50 per issue. In CSV: link, link.<Label> [kind], issue.<Label> (source:externalId)."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

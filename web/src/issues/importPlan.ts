@@ -8,7 +8,7 @@ import { ifcToViewer, viewerToIfc } from '../bcf/model';
 import type { Vec3 } from '../bcf/model';
 import type { ElementId, SceneModel } from '../types';
 import type {
-  FieldTemplate, FieldTopic, FieldValue, ImportCounts, ImportError, ImportOptions, ImportPlan, ImportTarget, IssueAnchor, IssueField, IssueLevel,
+  FieldTemplate, FieldTopic, IssueLink, IssuePropMeta, FieldValue, ImportCounts, ImportError, ImportOptions, ImportPlan, ImportTarget, IssueAnchor, IssueField, IssueLevel,
   IssuePsets, LengthUnit, LevelSource, ParsedImport, PlannedRow, RawRow, TagScan, TagSource,
 } from './fieldTypes';
 import { IMPORT_LIMITS, yieldToUi } from './importParse';
@@ -17,6 +17,10 @@ import { locationOfTopic, refreshedLocation } from './fieldLocation';
 import type { IssueLocator } from './fieldLocation';
 import { levelOfElement, levelOfText, levelOfZ } from './fieldLevel';
 import { modelTagSource, normaliseTag } from './tagIndex';
+import { RECORD_FIELDS, checkLinkUrl, expandRecordUrl, linkOfRaw, sameTarget } from './importLinks';
+import { IMPORT_LIMITS_V2 } from './importLimits';
+import { planProps, withDefs } from './importProps';
+import type { SourceIndex } from '../sourcetree/store';
 import type { TagScanX } from './tagIndex';
 
 export const UNIT_TO_METRE: Readonly<Record<LengthUnit, number>> = { m: 1, mm: 0.001, ft: 0.3048 };
@@ -70,6 +74,8 @@ export interface PlanCtx {
   tags?: TagSource;
   /** The computed partitions: every created or updated issue gets `field.location` (the level stays the storey authority). */
   locator?: IssueLocator;
+  /** The source tree of the model (for `upstreamId`); absent or empty: such rows are unplaced and the reason says so. */
+  sourceIndex?: Pick<SourceIndex, 'empty' | 'byKey' | 'ownElements' | 'elementsBelow'> | null;
 }
 
 export interface ImportPlanX extends ImportPlan {
@@ -77,7 +83,11 @@ export interface ImportPlanX extends ImportPlan {
   levelNotInModel: number;
   /** Level source of every created or updated topic. */
   levels: Record<LevelSource | 'none', number>;
+  /** Format 2: the templates with the definitions that make private and person properties private; absent when nothing changes. */
+  templates?: FieldTemplate[];
 }
+
+const NOT_IN_SOURCE = 'not-in-source';
 
 // ---------------------------------------------------------------- tags of the import
 
@@ -151,6 +161,10 @@ class PlanRun {
   private readonly factor: number;
   private pin: number;
   private readonly srcKey: string;
+  /** Format 2: properties and links are read, and an import replaces what an earlier import of the source wrote. */
+  private readonly v2: boolean;
+  private defAdds: Array<{ set: string; def: import('./fieldTypes').FieldPropDef; makePrivate: boolean }> = [];
+  private spaceCache = new Map<string, { position: Vec3; ambiguous: boolean } | null>();
 
   constructor(private readonly parsed: ParsedImport, private readonly o: ImportOptions, private readonly scan: TagScan | null, private readonly ctx: PlanCtx) {
     for (const m of o.mapping) {
@@ -161,6 +175,7 @@ class PlanRun {
       else if (!(m.target in this.col)) this.col[m.target] = m.column;
     }
     for (const t of ctx.templates) for (const p of t.props) this.defs.set(`${t.name}\u0000${p.name}`, p.kind);
+    this.v2 = parsed.meta?.version === 2;
     this.srcKey = o.source.trim().toLowerCase();
     for (const t of ctx.topics) {
       const f = t.field;
@@ -265,6 +280,19 @@ class PlanRun {
       if ('error' in t) { this.error(r.row, pc.column, t.error); continue; }
       (psets[set] ??= {})[prop] = t.value;
     }
+    // format 2: typed properties and links of the row
+    let meta: IssuePropMeta = {};
+    let links: IssueLink[] = [];
+    if (this.v2) {
+      const pp = planProps(r.props ?? [], o.source, o.keepPeople, this.ctx.templates, r.row);
+      for (const e of pp.errors) this.error(e.row, e.column, e.problem);
+      for (const [s2, vals] of Object.entries(pp.psets)) psets[s2] = { ...(psets[s2] ?? {}), ...vals };
+      meta = pp.meta;
+      this.defAdds.push(...pp.defs);
+      if (pp.count) this.counts.props = (this.counts.props ?? 0) + pp.count;
+      if (pp.dropped) this.counts.propsDropped = (this.counts.propsDropped ?? 0) + pp.dropped;
+      links = this.linksOf(r, externalId);
+    }
     const title = this.cell(r, 'title') || `${this.cell(r, 'type') || o.defaultType}${externalId ? ` ${externalId}` : ` row ${r.row}`}`;
     const description = this.cell(r, 'description').slice(0, IMPORT_LIMITS.descriptionChars);
     const type = this.cell(r, 'type');
@@ -284,17 +312,39 @@ class PlanRun {
       const keepPin = prior.field?.anchor?.how === 'manual';
       if (!keepPin) f.anchor = a.anchor;
       if (level) f.level = level;
-      if (Object.keys(psets).length) {
+      if (this.v2) {
+        // what an earlier import of this source wrote is replaced as a whole; what the user added stays
+        const oldMeta = prior.field?.propMeta ?? {};
+        const merged: IssuePsets = {};
+        const keptMeta: IssuePropMeta = {};
+        for (const [s, p] of Object.entries(prior.field?.psets ?? {})) {
+          for (const [k, v] of Object.entries(p)) {
+            const m = oldMeta[s]?.[k];
+            if (m?.origin === 'import') continue;
+            (merged[s] ??= {})[k] = v;
+            if (m) (keptMeta[s] ??= {})[k] = { ...m };
+          }
+        }
+        for (const [s, p] of Object.entries(psets)) merged[s] = { ...(merged[s] ?? {}), ...p };
+        for (const [s, p] of Object.entries(meta)) keptMeta[s] = { ...(keptMeta[s] ?? {}), ...p };
+        if (Object.keys(merged).length) f.psets = merged; else delete f.psets;
+        if (Object.keys(keptMeta).length) f.propMeta = keptMeta; else delete f.propMeta;
+        const userLinks = (prior.field?.links ?? []).filter((l) => l.origin !== 'import');
+        const all = [...userLinks, ...links.filter((l) => !userLinks.some((u) => sameTarget(u, l)))];
+        if (all.length) f.links = all; else delete f.links;
+      } else if (Object.keys(psets).length) {
         const merged: IssuePsets = {};
         for (const [s, p] of Object.entries(prior.field?.psets ?? {})) merged[s] = { ...p };
         for (const [s, p] of Object.entries(psets)) merged[s] = { ...(merged[s] ?? {}), ...p };
         f.psets = merged;
       }
+      delete f.notInSource;
       topic = { ...prior, title, topicType: type || prior.topicType, modifiedDate: iso, modifiedAuthor: this.ctx.author, field: f };
       if (description) topic.description = description;
       if (priority) topic.priority = priority;
       if (due) topic.dueDate = due;
       if (labels.length) topic.labels = [...new Set([...prior.labels, ...labels])];
+      if (topic.labels.includes(NOT_IN_SOURCE)) topic.labels = topic.labels.filter((l) => l !== NOT_IN_SOURCE);
       if (statusRaw && o.updateStatus) topic.topicStatus = statusRaw;
       if (person) topic.assignedTo = person;
       if (!keepPin) {
@@ -309,6 +359,8 @@ class PlanRun {
       if (externalId) f.externalId = externalId;
       if (level) f.level = level;
       if (Object.keys(psets).length) f.psets = psets;
+      if (Object.keys(meta).length) f.propMeta = meta;
+      if (links.length) f.links = links;
       const guid = this.ctx.newGuid();
       topic = {
         guid, topicType: type || o.defaultType, topicStatus: statusRaw || 'Open', title, labels, referenceLinks: [], creationDate: iso, creationAuthor: this.ctx.author || 'unknown',
@@ -328,6 +380,70 @@ class PlanRun {
     if (a.position) pr.position = a.position;
     if (a.reason) pr.reason = a.reason;
     this.rows.push(pr);
+  }
+
+  /** The links of a row: the file's own (refused ones are errors), then the record link made from `recordUrl` unless the row has one. */
+  private linksOf(r: RawRow, externalId: string): IssueLink[] {
+    const out: IssueLink[] = [];
+    for (const raw of r.links ?? []) {
+      if (out.length >= IMPORT_LIMITS_V2.linksPerIssue) { this.error(r.row, raw.at, `more than ${IMPORT_LIMITS_V2.linksPerIssue} links: the rest are left out`); break; }
+      const l = linkOfRaw(raw);
+      if ('problem' in l) { this.error(r.row, raw.at, l.problem); continue; }
+      if (!out.some((x) => sameTarget(x, l.link))) out.push(l.link);
+    }
+    const tpl = this.o.recordUrl?.trim();
+    if (tpl && out.length < IMPORT_LIMITS_V2.linksPerIssue && !out.some((l) => l.kind === 'record')) {
+      const fields: Record<string, string | undefined> = { externalId };
+      for (const k of RECORD_FIELDS) if (k !== 'externalId') fields[k] = this.cell(r, (k === 'due' ? 'dueDate' : k) as keyof PlanRun['col']);
+      const url = expandRecordUrl(tpl, fields);
+      const c = url ? checkLinkUrl(url) : null;
+      if (c?.ok) {
+        const rec: IssueLink = { url: c.href, label: `Record in ${this.o.source}`.slice(0, 200), kind: 'record', origin: 'import' };
+        if (!out.some((x) => sameTarget(x, rec))) out.push(rec);
+      } else if (url) this.error(r.row, undefined, 'the record link made from source.recordUrl is not allowed (check the template)');
+    }
+    if (out.length) this.counts.links = (this.counts.links ?? 0) + out.length;
+    return out;
+  }
+
+  /** A room by the text of its name, number or long name: where the pin goes (1 m above the floor at the centre), or null. */
+  private spaceAt(text: string): { position: Vec3; ambiguous: boolean } | null {
+    const key = text.trim().toLowerCase();
+    if (this.spaceCache.has(key)) return this.spaceCache.get(key)!;
+    const model = this.ctx.model;
+    let found: { position: Vec3; ambiguous: boolean } | null = null;
+    const nodes = model?.spatial?.nodes ?? [];
+    const hits: number[] = [];
+    nodes.forEach((n, i) => {
+      if (!/^ifcspace$/i.test(n.ifcClass)) return;
+      const name = n.name.trim().toLowerCase(), long = (n.longName ?? '').trim().toLowerCase();
+      if (name === key || (long && (long === key || `${name} ${long}` === key || `${name} - ${long}` === key))) hits.push(i);
+    });
+    if (model && hits.length) {
+      const shift = this.shift;
+      const first = nodes[hits[0]!]!;
+      let b: number[] | null = null;
+      const eid = model.byGlobalId.get(first.guid);
+      if (eid !== undefined) b = (model.elements.find((e) => e.id === eid) ?? model.elements[eid])?.bounds ?? null;
+      if (!b) {
+        // the room has no geometry of its own: the elements it contains
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const [guid, c] of model.spatial?.containers ?? []) {
+          if (c.node !== hits[0]) continue;
+          const id = model.byGlobalId.get(guid);
+          const e = id === undefined ? undefined : (model.elements.find((x) => x.id === id) ?? model.elements[id]);
+          if (!e) continue;
+          for (let k = 0; k < 3; k++) { if (e.bounds[k]! < lo[k]!) lo[k] = e.bounds[k]!; if (e.bounds[k + 3]! > hi[k]!) hi[k] = e.bounds[k + 3]!; }
+        }
+        if (Number.isFinite(lo[0]!)) b = [lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!];
+      }
+      if (b) {
+        const p = viewerToIfc([(b[0]! + b[3]!) / 2, b[1]!, (b[2]! + b[5]!) / 2], shift);
+        found = { position: [p[0], p[1], p[2] + ONE_METRE_ABOVE], ambiguous: hits.length > 1 };
+      }
+    }
+    this.spaceCache.set(key, found);
+    return found;
   }
 
   /** `field.location` of a planned topic: by its element, its point or its tag text (a row without any anchor still gets its unit from the tag). */
@@ -371,6 +487,20 @@ class PlanRun {
       if (id !== undefined) return place(id, 'tag', 'GlobalId', 'exact');
       reason = 'GlobalId not in model';
     }
+    // 1b. the upstream id, through the source tree
+    const up = this.cell(r, 'upstreamId');
+    if (up && src) {
+      const idx = this.ctx.sourceIndex;
+      if (!idx || idx.empty) reason = reason || 'upstreamId needs the source tree (drop its .tree.json)';
+      else {
+        const refs = idx.byKey(up);
+        const els: number[] = [];
+        for (const ref of refs) for (const id of Array.from(idx.ownElements(ref))) if (!els.includes(id)) els.push(id);
+        if (!els.length) for (const ref of refs) for (const id of idx.elementsBelow(ref)) if (!els.includes(id)) els.push(id);
+        if (els.length) return place(Math.min(...els), 'tag', 'source.key', 'exact');
+        reason = reason || (refs.length ? 'upstreamId has no element in the model' : 'upstreamId not in the source tree');
+      }
+    } else if (up && !reason) reason = 'no element source';
     // 2. the tag
     if (tag && src && this.scan && this.o.tagProperties.length) {
       const key = normaliseTag(tag);
@@ -400,6 +530,18 @@ class PlanRun {
       } else reason = 'tag not found in model';
     } else if (tag && !reason) reason = this.o.tagProperties.length ? 'no element source' : 'tag property not confirmed';
 
+    // 2b. a room
+    const spaceText = this.cell(r, 'space');
+    if (spaceText) {
+      const sp = this.spaceAt(spaceText);
+      if (sp) {
+        anchor.how = 'xyz';
+        anchor.property = 'space';
+        c.byXyz++;
+        return { anchor, position: sp.position, reason: sp.ambiguous ? 'room name matches several spaces: the first is used' : reason };
+      }
+      reason = reason || 'room not found in the model';
+    }
     // 3. x, y, z
     if (point) {
       const h = Number.isFinite(point[2]) ? point[2] : this.heightFor(elev, r);
@@ -438,6 +580,27 @@ class PlanRun {
     return this.midZ();
   }
 
+  /** `source.complete`: an issue of this source that the file no longer lists gets the label `not-in-source` and a note with the date; its status stays unless asked. */
+  private flagMissing(): void {
+    const day = this.ctx.now.toISOString().slice(0, 10);
+    const iso = this.ctx.now.toISOString();
+    let flagged = 0, closed = 0;
+    for (const [k, t] of this.existing) {
+      if (this.seen.has(k)) continue;
+      const f: IssueField = { ...(t.field ?? {}) };
+      const already = t.labels.includes(NOT_IN_SOURCE);
+      const wantClose = this.o.closeMissing === true && !/^(closed|done|resolved)$/i.test(t.topicStatus);
+      if (already && !wantClose) continue;
+      if (!already) f.notInSource = day;
+      const next: FieldTopic = { ...t, field: f, labels: already ? t.labels : [...t.labels, NOT_IN_SOURCE], modifiedDate: iso, modifiedAuthor: this.ctx.author };
+      if (wantClose) { next.topicStatus = 'Closed'; closed++; }
+      this.update.push(next);
+      if (!already) flagged++;
+    }
+    if (flagged) this.counts.flagged = flagged;
+    if (closed) this.counts.closed = closed;
+  }
+
   finish(): ImportPlanX {
     const levels: Record<LevelSource | 'none', number> = { element: 0, z: 0, import: 0, manual: 0, none: 0 };
     for (const t of [...this.create, ...this.update]) levels[t.field?.level?.source ?? 'none']++;
@@ -445,7 +608,9 @@ class PlanRun {
     let notInFile = 0;
     for (const k of this.existing.keys()) if (!inFile.has(k)) notInFile++;
     this.counts.notInFile = notInFile;
-    return { rows: this.rows, create: this.create, update: this.update, errors: this.errors, counts: this.counts, levelNotInModel: this.levelNotInModel, levels };
+    if (this.v2 && this.o.complete) this.flagMissing();
+    const templates = withDefs(this.ctx.templates, this.defAdds) ?? undefined;
+    return { rows: this.rows, create: this.create, update: this.update, errors: this.errors, counts: this.counts, levelNotInModel: this.levelNotInModel, levels, ...(templates ? { templates } : {}) };
   }
 }
 

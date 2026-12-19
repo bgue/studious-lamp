@@ -73,6 +73,7 @@ import type { IssueField, ColourBy, FieldHost, FieldImportPort, FieldTemplate, F
 import type { ElementId } from '../types';
 import { runOp } from '../ops/actionBridge';
 import { sampleSetFor } from '../issues/sampleLists';
+import { sourceIndexOf } from '../sourcetree/host';
 
 // ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
 
@@ -255,6 +256,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
       record: (kind, data) => record({ kind, data: scrub(data) }),
       templates: () => templates,
+      setTemplates: (t) => actions.setTemplates(t),
       // the partitions are computed here, on first use, in slices; never on load
       locator: async () => {
         const rt = app.services.get('partitions')?.runtime();
@@ -295,7 +297,7 @@ export const fieldIssuesPlugin: AppPlugin = {
     const ensureImport = async (): Promise<FieldImportPort> => {
       if (!importPort) {
         const m = await loadImportUi();
-        importPort = m.createImportDialog(host, { modelName: () => app.modelName, ifcSources: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []) });
+        importPort = m.createImportDialog(host, { modelName: () => app.modelName, sourceIndex: () => sourceIndexOf(app.loaded?.model), ifcSources: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []) });
       }
       return importPort;
     };

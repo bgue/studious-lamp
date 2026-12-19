@@ -77,6 +77,9 @@ export function logImport(r: ImportReportX, c: LogConsole): void {
   c.log(`placed by lat/lon: ${k.byLatLon}`);
   c.log(`unplaced: ${k.unplaced}`);
   c.log(`duplicates updated: ${k.updated}, duplicates in file: ${k.duplicatesInFile}, not in file: ${k.notInFile}`);
+  if (k.props !== undefined || k.links !== undefined || k.propsDropped !== undefined || k.flagged !== undefined) {
+    c.log(`properties: ${k.props ?? 0}, links: ${k.links ?? 0}, people left out: ${k.propsDropped ?? 0}, flagged not-in-source: ${k.flagged ?? 0}, closed: ${k.closed ?? 0}`);
+  }
   c.log(`level: ${LEVEL_ORDER.map(([key, label]) => `${label} ${r.levels[key]}`).join(', ')}`);
   if (r.levelNotInModel) c.log(`level not in model: ${r.levelNotInModel}`);
   c.log(`time: parse ${Math.round(r.ms.parse)} ms, scan ${Math.round(r.ms.scan)} ms, plan ${Math.round(r.ms.plan)} ms, adopt ${Math.round(r.ms.adopt)} ms`);
@@ -106,5 +109,10 @@ export function ledgerData(r: ImportReport): Record<string, unknown> {
     placedByLatLon: k.byLatLon,
     unplaced: k.unplaced,
     tagProperties: r.tagProperties.map((p) => p.property),
+    ...(k.props !== undefined ? { properties: k.props } : {}),
+    ...(k.links !== undefined ? { links: k.links } : {}),
+    ...(k.propsDropped !== undefined ? { peopleLeftOut: k.propsDropped } : {}),
+    ...(k.flagged !== undefined ? { flagged: k.flagged } : {}),
+    ...(k.closed !== undefined ? { closedNotInSource: k.closed } : {}),
   };
 }

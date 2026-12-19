@@ -5,6 +5,9 @@
 
 import type { ImportValidation } from './fieldTypes';
 import { ISSUE_IMPORT_FORMAT, buildSchema } from './importSchema';
+import { ISSUE_IMPORT_FORMAT_2, buildSchema2 } from './importSchema2';
+import { RECORD_FIELDS, checkLinkUrl } from './importLinks';
+import { PERSON_SYNONYMS, cleanName, numOf } from './importMap';
 
 type Schema = Record<string, unknown>;
 export interface SchemaProblem {
@@ -48,6 +51,7 @@ export function validateValue(value: unknown, schema: Schema, root: Schema, poin
   }
   if (typeof value === 'string') {
     if (typeof schema.minLength === 'number' && value.length < schema.minLength) add('must not be empty');
+    if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) add(`is longer than ${schema.maxLength} characters`);
     if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern).test(value)) add('has the wrong form');
   } else if (typeof value === 'number') {
     if (typeof schema.minimum === 'number' && value < schema.minimum) add(`must be at least ${schema.minimum}`);
@@ -113,4 +117,125 @@ export function validateImportDocument(doc: unknown): ImportValidationResult {
     problems, invalid, documentProblems,
     summary: { format: isArr ? 'bare array' : ISSUE_IMPORT_FORMAT, issues: Array.isArray(list) ? list.length : 0, invalid: invalid.size, errors: problems.length },
   };
+}
+
+
+// ---------------------------------------------------------------- format 2
+
+const SCHEMA2 = buildSchema2();
+const wordOf = (h: string): string => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A property whose name is one of the person words of version 1 is a person unless the item gives another type. */
+export const isPersonName = (name: string): boolean => PERSON_SYNONYMS.includes(wordOf(name));
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ].*)?$/;
+export const isIsoDate = (s: string): boolean => ISO_DATE.test(s.trim()) && !Number.isNaN(new Date(s.trim().length === 10 ? `${s.trim()}T00:00:00Z` : s.trim().replace(' ', 'T')).getTime());
+const YES = /^(true|yes|ja|y|x|1|false|no|nein|n|0)$/i;
+
+/** What a `value` of this declared type must be; null when fine. Phrases are fixed. */
+export function valueProblem(value: unknown, type: string | undefined): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const t = type ?? (typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'text');
+  if (t === 'number') return typeof value === 'number' || (typeof value === 'string' && Number.isFinite(numOf(value))) ? null : 'is not a number';
+  if (t === 'boolean') return typeof value === 'boolean' || (typeof value === 'string' && YES.test(value.trim())) ? null : 'is not yes or no';
+  if (t === 'date') return typeof value === 'string' && isIsoDate(value) ? null : 'is not an ISO 8601 date (2027-01-15)';
+  if (t === 'url') {
+    if (typeof value !== 'string') return 'is not a link';
+    const c = checkLinkUrl(value);
+    return c.ok ? null : c.problem;
+  }
+  return null;
+}
+
+/** The source name of a document, cleaned as the planner does (the default set of `properties`). */
+const defaultSet = (doc: Record<string, unknown>): string => {
+  const src = doc['source'];
+  const n = src && typeof src === 'object' ? (src as { name?: unknown }).name : undefined;
+  return cleanName(typeof n === 'string' ? n : '', 80);
+};
+
+function semanticProblems(doc: unknown, out: Array<{ pointer: string; problem: string }>): void {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return;
+  const d = doc as Record<string, unknown>;
+  const src = d['source'];
+  if (src && typeof src === 'object' && !Array.isArray(src)) {
+    const ru = (src as Record<string, unknown>)['recordUrl'];
+    if (typeof ru === 'string' && ru) {
+      let bad: string | null = null;
+      const probe = ru.replace(/\{([^{}]*)\}/g, (_m, name: string) => { if (!RECORD_FIELDS.includes(name)) bad = `uses {${name}}, which is not a field of an issue`; return 'x'; });
+      if (bad) out.push({ pointer: '/source/recordUrl', problem: bad });
+      else if (/[{}]/.test(probe)) out.push({ pointer: '/source/recordUrl', problem: 'has a brace that is not a {field}' });
+      else {
+        const c = checkLinkUrl(probe);
+        if (!c.ok) out.push({ pointer: '/source/recordUrl', problem: c.problem });
+        else if (!/^https?:/i.test(probe)) out.push({ pointer: '/source/recordUrl', problem: 'must be an https: or http: address' });
+      }
+    }
+  }
+  const list = d['issues'];
+  if (!Array.isArray(list)) return;
+  const dset = defaultSet(d);
+  list.forEach((issue, i) => {
+    if (!issue || typeof issue !== 'object' || Array.isArray(issue)) return;
+    const it = issue as Record<string, unknown>;
+    const base = `/issues/${i}`;
+    const props = it['properties'];
+    if (Array.isArray(props)) {
+      const seen = new Map<string, number>();
+      props.forEach((p, j) => {
+        if (!p || typeof p !== 'object' || Array.isArray(p)) return;
+        const o = p as Record<string, unknown>;
+        const at = `${base}/properties/${j}`;
+        if (typeof o['name'] === 'string') {
+          if (/[\u0000-\u001f]/.test(o['name'])) out.push({ pointer: `${at}/name`, problem: 'has a control character' });
+          if (!cleanName(o['name'], 80)) out.push({ pointer: `${at}/name`, problem: 'has no letter or digit' });
+        }
+        const t = o['type'];
+        const vp = valueProblem(o['value'], typeof t === 'string' ? t : undefined);
+        if (vp) out.push({ pointer: `${at}/value`, problem: vp });
+        if (typeof o['name'] === 'string') {
+          const set = cleanName(typeof o['set'] === 'string' ? o['set'] : '', 80) || dset;
+          const key = `${set}\u0000${cleanName(o['name'], 80)}`;
+          const first = seen.get(key);
+          if (first !== undefined) out.push({ pointer: at, problem: `repeats the set and name of /issues/${i}/properties/${first}; one issue has each property once` });
+          else seen.set(key, j);
+        }
+      });
+    }
+    const links = it['links'];
+    if (Array.isArray(links)) {
+      links.forEach((l, j) => {
+        if (!l || typeof l !== 'object' || Array.isArray(l)) return;
+        const o = l as Record<string, unknown>;
+        const at = `${base}/links/${j}`;
+        const hasUrl = o['url'] !== undefined, hasIssue = o['issue'] !== undefined;
+        if (hasUrl === hasIssue) { out.push({ pointer: at, problem: 'needs exactly one of url and issue' }); return; }
+        if (hasUrl && typeof o['url'] === 'string') {
+          const c = checkLinkUrl(o['url']);
+          if (!c.ok) out.push({ pointer: `${at}/url`, problem: c.problem });
+        }
+      });
+    }
+  });
+}
+
+/** Validate a format 2 document: the schema, then what a schema cannot say (links, value types, repeated properties, the record URL). */
+export function validateImportDocumentV2(doc: unknown): ImportValidationResult {
+  const raw: Array<{ pointer: string; problem: string }> = [];
+  validateValue(doc, defOf2('document'), SCHEMA2, '', raw);
+  semanticProblems(doc, raw);
+  const problems = raw.map((p): SchemaProblem => ({ ...p, row: rowOfPointer(p.pointer) }));
+  const invalid = new Set<number>();
+  const documentProblems: SchemaProblem[] = [];
+  for (const p of problems) {
+    const m = /^\/issues\/(\d+)(?:\/|$)/.exec(p.pointer);
+    if (m) invalid.add(Number(m[1])); else documentProblems.push(p);
+  }
+  const list = (doc as { issues?: unknown } | null)?.issues;
+  return { problems, invalid, documentProblems, summary: { format: ISSUE_IMPORT_FORMAT_2, issues: Array.isArray(list) ? list.length : 0, invalid: invalid.size, errors: problems.length } };
+}
+function defOf2(name: string): Schema { return (SCHEMA2.$defs as Record<string, Schema>)[name]!; }
+
+/** The version a declared format names: 1, 2, or null when this viewer does not read it. */
+export function versionOfFormat(declared: string): 1 | 2 | null {
+  return declared === ISSUE_IMPORT_FORMAT ? 1 : declared === ISSUE_IMPORT_FORMAT_2 ? 2 : null;
 }

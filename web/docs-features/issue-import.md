@@ -121,8 +121,137 @@ The Sample lists picker of the dialog offers the process plant punch list twice 
 
 ## Not in version 1
 
-Per issue `frame` and `units`; the people of a file are dropped unless "Keep people's names" is ticked; templates and private property flags are not carried by the file (use the templates editor). A later version gets its own `format` value (`xray-issue-import/2`); this viewer refuses a version it does not know instead of guessing.
+Per issue `frame` and `units`; the people of a file are dropped unless "Keep people's names" is ticked; templates and private property flags are not carried by the file (use the templates editor). Version 2 (below) adds typed properties, links and two anchors. This viewer reads versions 1 and 2 and refuses a version it does not know instead of guessing.
 
 ## Keeping it true
 
 `tests/issue-import-schema.test.ts` fails when the schema file, the parser's keys (`CANONICAL` and the synonyms in `importMap.ts`), the field table above or the operator output drift apart. After a change: `UPDATE_ISSUE_IMPORT=1 npx vitest run tests/issue-import-schema.test.ts` rewrites the schema file and the table.
+
+# Version 2: xray-issue-import/2
+
+A superset of version 1 for converters of line-of-business exports (RFI log, punch and quality, work orders, inspections): any number of typed properties and hyperlinks on any issue. Every field of version 1 keeps its meaning and a version 1 file is read exactly as before. The viewer does not know the systems: the converter writes this format. Schema: `public/schemas/xray-issue-import-2.schema.json` (`$id` `urn:xray:schema:issue-import:2`). Design: `docs/design/issue-import-v2.md`. Code: `importSchema2.ts` (the field table), `importValidate.ts` (`validateImportDocumentV2`), `importHeaders.ts`, `importLinks.ts`, `importProps.ts`, `importValidateOp.ts`.
+
+## For a converter author
+
+```
+xray run issues.importSchema --param version=2 --param format=json-schema --out schema.json
+xray run issues.importSchema --param version=2 --param format=csv-template --out template.csv
+xray run issues.importSchema --param version=2 --param format=markdown --out format.md
+xray run issues.validateImport --param file=rfi.json
+```
+
+`issues.validateImport` needs no model and imports nothing. It prints each problem with its JSON pointer (a CSV: row and column) and exits non-zero when the file would be refused or an issue would be left out. It never prints a value of the file. Example for a bad file:
+
+```
+rfi.json: xray-issue-import/2, 3 issues, 3 problems. 2 issues would be left out.
+  row 2, /issues/0/links/1/url: the link has a secret in its query (a token, key or signature): link to the page, not to a signed download
+  row 4, /issues/2/properties/1: repeats the set and name of /issues/2/properties/0; one issue has each property once
+  row 4, /issues/2/links/0/url: the link must start with https:, http: or mailto:
+```
+
+## The document
+
+```json
+{
+  "format": "xray-issue-import/2",
+  "source": { "name": "rfi", "system": "RFI log", "exported": "2026-12-19T08:00:00Z", "recordUrl": "https://rfi.example.com/items/{externalId}", "complete": true },
+  "issues": [
+    { "externalId": "RFI-0042", "title": "Door D-12 fire rating", "type": "RFI", "status": "Open", "globalId": "1qc5HjZvrCsga38tqxQ3VC",
+      "properties": [
+        { "set": "RFI", "name": "Cost impact", "value": 1200, "unit": "EUR" },
+        { "set": "RFI", "name": "Answered", "value": "2027-01-10", "type": "date" },
+        { "set": "RFI", "name": "Internal note", "value": "Ask the client first", "private": true },
+        { "name": "Spec section", "value": "08 71 00" }
+      ],
+      "links": [
+        { "url": "https://docs.example.com/drawings/A-201.pdf", "label": "A-201", "kind": "document" },
+        { "issue": { "source": "punch", "externalId": "P-0012" }, "label": "Raised punch item" }
+      ] }
+  ]
+}
+```
+
+<!-- fields2:start -->
+| Field | Type | Meaning | Other header words accepted |
+| --- | --- | --- | --- |
+| `externalId` | text or integer | Your own id of the issue. With the source name it is the dedupe key: a second import updates the issue instead of adding one. Without it every import adds the issue again. | `id` `no` `number` `ref` `item` `wo` `rfino` `rfinumber` `issueid` `issueno` `itemno` `itemid` `workorder` `workorderno` `punchno` `reference` `externalid` |
+| `title` | text | The title (cut at 200 characters). Required in JSON; without one the issue is titled from its type and id. | `title` `subject` `summary` `name` `issue` `heading` |
+| `type` | text | RFI, Punch, Inspection, Work order or any type of your project. Empty: the default type of the import (Punch). | `type` `category` `kind` `issuetype` |
+| `status` | text | Open, In progress, Closed or a status of your project. Empty: Open. An issue that exists already keeps its status unless "Update status from file" is ticked. | `status` `state` |
+| `priority` | text | For example Low, Medium, High. | `priority` `prio` `severity` `urgency` |
+| `description` | text | Longer text (cut at 2,000 characters). | `description` `desc` `details` `detail` `remarks` `remark` `notes` `note` `comment` `comments` `text` |
+| `due` | date | Due date, ISO 8601: 2027-01-15 or 2027-01-15T08:00:00Z. A CSV also takes 15.01.2027 (day first with dots) and 1/15/2027 (month first with slashes). | `due` `duedate` `deadline` `targetdate` `duedatum` |
+| `level` | text | Storey name or number: Level 02, LVL2, L2, 2 all mean the same. Empty: taken from the element, else from z. | `level` `storey` `story` `floor` `lvl` `geschoss` `etage` |
+| `tag` | text | The tag of the element (P-101A, a KKS code, a line number). Found in the model through the property you confirm in the dialog. | `tag` `equipment` `asset` `mark` `element` `component` `kks` `lineno` `equipmenttag` `assettag` `tagno` `tagnumber` `equipmentno` `equipmentid` `assetid` `mark` `kennzeichen` |
+| `globalId` | IFC GlobalId | The 22 character IFC GlobalId of the element. The strongest anchor. | `guid` `globalid` `ifcguid` `ifcglobalid` `elementguid` |
+| `x` | number | Easting of the pin in the unit and frame of the document (or of the dialog). | `x` `easting` `east` `xcoord` `xcoordinate` `positionx` `locationx` `coordx` `pointx` `pinx` |
+| `y` | number | Northing of the pin. | `y` `northing` `north` `ycoord` `ycoordinate` `positiony` `locationy` `coordy` `pointy` `piny` |
+| `z` | number | Height of the pin. Without z the level, then the elevation, then the middle of the model gives it. | `z` `elev` `zcoord` `zcoordinate` `positionz` `locationz` `coordz` `pointz` `pinz` `height` |
+| `lat` | number | Latitude in degrees (WGS 84). Needs a georeferenced model and lon. | `lat` `latitude` `breite` |
+| `lon` | number | Longitude in degrees (WGS 84). | `lon` `lng` `long` `longitude` `laenge` |
+| `elevation` | number | Height for a row that has x and y or lat and lon but no z, in the unit of the document. | `elevation` `alt` `altitude` `ele` |
+| `assignee` | text | A person. Dropped on import unless "Keep people's names" is ticked; never written to the log. | `assignee` `assignedto` `owner` `inspector` `raisedby` `author` `reporter` `responsible` `createdby` `zustaendig` |
+| `labels` | list of text | Labels. In JSON a list, or one text with ; , or | between the labels. In CSV one cell with ; , or | between them. | `labels` `label` `tags` `keywords` |
+| `props` | object | Properties in sets: { "Field": { "Specialty": "Mechanical", "Cost": 120.5 } }. In CSV one column per property named Set.Prop. Values are text unless the set's template says number, yes/no or date. | none |
+| `upstreamId` | text or integer | The upstream id of the element (a Revit element id): matched to `source.key` of the source tree. Needs the tree loaded; without it the issue is unplaced and the reason says so. Anchor order: globalId, upstreamId, tag, space, x/y/z, lat/lon. | none |
+| `space` | text | A room: the IfcSpace whose name, number or long name is this text. The pin goes at the centre of the room, 1 m above its floor. | none |
+| `properties` | list of objects | Typed properties: { "name", "value", "set", "type", "unit", "private" }. Up to 500 per issue. In CSV one column per property: Set.Name [number EUR, private]. | none |
+| `links` | list of objects | Hyperlinks: { "url" or "issue", "label", "kind" }. Only https, http and mailto. Up to 50 per issue. In CSV: link, link.<Label> [kind], issue.<Label> (source:externalId). | none |
+<!-- fields2:end -->
+
+### source
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required. The source of every issue of the file: the first half of the dedupe key, and the default set of `properties`, so the properties of different systems never mix (`rfi.Question`, `punch.Trade`). |
+| `system`, `exported` | Informative; shown in the import dialog. |
+| `recordUrl` | Link template. Each issue gets a `record` link made from it unless it has one. `{externalId}` and `{<field>}` of any core field except `assignee` are replaced, URL-encoded; an issue without a value for a placeholder gets no record link. The dialog has a box for it (also for a CSV). |
+| `complete` | `true`: the file lists every issue of the source. Issues of this source imported before and missing now get the label `not-in-source` and the note "Not in the import of <date>"; their status stays unless "Close what the file no longer lists" is ticked. An issue that comes back loses the label. Default `false`; the dialog has a box. |
+
+### properties
+
+`name` (required, up to 80 characters; a dot or quote becomes a space), `value` (required: text up to 2,000 characters, a number or yes/no; `null` or `""` leaves the property out), `set` (default: `source.name`), `type` (`text`, `number`, `boolean`, `date` ISO 8601, `url`, `person`; default from the JSON type), `unit` (shown after a number, not converted), `private`.
+
+- A `person` property is dropped on import unless "Keep people's names" is ticked, and never logged. A property named like a person word of version 1 (`inspector`, `raisedby`, `responsible`, `author`...) is a `person` unless the item gives another `type`. Kept person and `private` properties get a private definition in the templates, so they follow the one existing rule: kept in the viewer, never in the console, the ledger, labels, BCF, field pages, PDFs or reports unless the user opts in.
+- A template for the set wins over `type`; its private flags apply, and a private item is never made public.
+- A date is stored as `YYYY-MM-DD`, a url is checked like a link.
+- Each property is a column of the issue table and filter as `Set.Name`, number and date typed.
+- Version 1 `props` are still read; on the same set and name `properties` wins.
+- Limits: 500 properties per issue. The same set and name twice in one issue is an error of that issue, with both JSON pointers.
+
+### links
+
+`url` or `issue` (exactly one), `label` (up to 200 characters; default the host and the last part of the path, or the target's `#n title`), `kind` (`record`, `document`, `photo`, `related`, or any word up to 40 characters; default `related` for an issue link, else `other`). At most 50 per issue.
+
+- Only `https:`, `http:` and `mailto:`. Refused: other schemes, a user name or password in the URL, and query parameters (or fragment parameters) named `token`, `access_token`, `key`, `apikey`, `sig`, `signature`, `password`, `auth`, `code` in any case. The error says: link to the page, not to a signed download. Secrets are refused, never stripped.
+- `issue` is another issue by its dedupe key (`source`, `externalId`), from this file or another one, imported earlier or later; until then it shows "not imported yet". Clicking it selects and frames the target.
+- Shown in the Properties panel, the pin hover card (the record link), and the issue cards of field pages and PDFs unless the export dialog's "Links" box is cleared (ticked by default). They open in a new tab with `rel="noopener noreferrer"` and no referrer. Field pages keep `default-src 'none'` and make no request for a link.
+- BCF: a `url` link is written as a `ReferenceLink`, a `document` link also as an external `DocumentReference`; labels and kinds are in the viewer's side file. A BCF `ReferenceLink` is read as a link of kind `other` (the same checks apply).
+
+### Anchors added in version 2
+
+`upstreamId` (matched to `source.key` of the source tree; needs the tree loaded, else the issue is unplaced and the reason says so) and `space` (an `IfcSpace` by name or long name, the pin at the centre of the room 1 m above its floor). Order: `globalId`, `upstreamId`, `tag`, `space`, `x`/`y`/`z`, `lat`/`lon`.
+
+### CSV
+
+The same file as rows; the version 1 columns are unchanged and up to 1,000 columns are read when a header uses the forms below (else 200 columns).
+
+| Header | Meaning |
+| --- | --- |
+| `Set.Name` | A property (text), as in version 1. |
+| `Set.Name [number]`, `[date]`, `[yes/no]`, `[url]`, `[person]`, `[private]` | A typed property. Words combine: `[number, private]`; a unit: `[number EUR]`. Without a set the property goes to the set of the source. |
+| `link`, `link.<Label>` | A link; `link.A-201 [document]` gives the kind. |
+| `issue.<Label>` | A link to another issue; the cell is `source:externalId`. |
+| `upstreamId`, `space` | The two anchors (`space` in a file with such headers). |
+
+## Re-import
+
+The properties and links of an issue that came from its source are replaced as a whole by the next import (each property and link carries its origin, `import` or `user`); those the user added in the viewer stay.
+
+## Samples (version 2)
+
+`public/samples/fzk-rfi.json`, `fzk-punch.json` and `fzk-workorders.csv` (`tools/make_sample_issue_lists.py`): typed and private properties, record links, document links, links between the files (an RFI that raised a punch item, a punch item closed by a work order), and one `complete` file with an issue missing on purpose. They are in the Sample lists picker.
+
+## Keeping it true (version 2)
+
+`tests/issue-import-schema-v2.test.ts` keeps the schema file and the table above in step with the code: `UPDATE_ISSUE_IMPORT=1 npx vitest run tests/issue-import-schema-v2.test.ts`.

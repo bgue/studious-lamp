@@ -46,8 +46,38 @@ export interface IssueAnchor {
   candidates?: string[];
 }
 
+/** Where a property or a link came from: an import (replaced as a whole by the next import of its source) or the user (stays). */
+export type FieldOrigin = 'import' | 'user';
+/** How the value of an imported property is shown (`url` is text shown as a link). */
+export type PropMetaType = 'text' | 'number' | 'boolean' | 'date' | 'url' | 'person';
+/** What an import knows of a property beside its value. Absent for a property the user made. */
+export interface PropMeta {
+  origin: FieldOrigin;
+  type?: PropMetaType;
+  /** Shown after a number; not converted. */
+  unit?: string;
+}
+/** Property metadata of an issue: set name -> property name -> meta. */
+export type IssuePropMeta = Record<string, Record<string, PropMeta>>;
+
+/** A hyperlink of an issue: an https, http or mailto URL, or another issue by its dedupe key. Shown as a link only after the URL is parsed again (importLinks.safeHref). */
+export interface IssueLink {
+  /** Exactly one of `url` and `issue`. */
+  url?: string;
+  issue?: { source: string; externalId: string };
+  label?: string;
+  /** `record`, `document`, `photo`, `related`, `other` or any word. */
+  kind: string;
+  origin: FieldOrigin;
+}
+
 /** The viewer-only block of a topic (side file `field`, see section 2 of the design). */
 export interface IssueField {
+  /** Imported properties: unit, type and origin (v2 import). */
+  propMeta?: IssuePropMeta;
+  links?: IssueLink[];
+  /** Set by a `complete` import when the issue is no longer in its source: the date of that import (ISO). */
+  notInSource?: string;
   level?: IssueLevel;
   psets?: IssuePsets;
   /** Dedupe key of an import: `source` names the list (file or system), `externalId` the row in it. */
@@ -150,6 +180,27 @@ export type ImportFormat = 'csv' | 'json';
 export interface RawRow {
   row: number;
   cells: Record<string, string>;
+  /** Format 2: the properties and links of the row (a JSON `properties` and `links`, or the typed and link columns of a CSV). */
+  props?: RawProp[];
+  links?: RawLink[];
+}
+/** A property as the file gave it. `set` absent: the source name. */
+export interface RawProp {
+  set?: string;
+  name: string;
+  value: FieldValue;
+  type?: PropMetaType;
+  unit?: string;
+  private?: boolean;
+  /** Where in the file: the JSON pointer or the CSV column, for the report. */
+  at: string;
+}
+export interface RawLink {
+  url?: string;
+  issue?: { source: string; externalId: string };
+  label?: string;
+  kind?: string;
+  at: string;
 }
 export interface ParsedImport {
   format: ImportFormat;
@@ -169,6 +220,12 @@ export interface ImportMeta {
   frame?: 'ifc' | 'viewer';
   units?: LengthUnit;
   validation?: ImportValidation;
+  /** Format 2: `source.recordUrl` and `source.complete`, and the informative `system` and `exported`. */
+  version?: 1 | 2;
+  recordUrl?: string;
+  complete?: boolean;
+  system?: string;
+  exported?: string;
 }
 export interface ImportValidation {
   format: string;
@@ -180,7 +237,7 @@ export interface ImportValidation {
 
 export type ImportTarget =
   | 'ignore' | 'externalId' | 'title' | 'description' | 'type' | 'status' | 'priority' | 'dueDate' | 'labels'
-  | 'level' | 'tag' | 'globalId' | 'x' | 'y' | 'z' | 'lat' | 'lon' | 'elevation' | 'person'
+  | 'level' | 'tag' | 'globalId' | 'upstreamId' | 'space' | 'x' | 'y' | 'z' | 'lat' | 'lon' | 'elevation' | 'person'
   | { pset: string; prop: string };
 export interface ColumnMapping {
   column: string;
@@ -205,6 +262,12 @@ export interface ImportOptions {
   updateStatus: boolean;
   /** Keep columns mapped to `person` (assignedTo). Default false: they are dropped. */
   keepPeople: boolean;
+  /** Format 2: the link template of `source.recordUrl`; the dialog starts with the file's. */
+  recordUrl?: string;
+  /** Format 2: the file lists every issue of the source: the missing ones are flagged. */
+  complete?: boolean;
+  /** Format 2: with `complete`, close what the file no longer lists (default false: only flag). */
+  closeMissing?: boolean;
 }
 export interface ImportError {
   row: number;
@@ -279,6 +342,12 @@ export interface ImportCounts {
   unplaced: number;
   /** Existing issues of the same source that the file no longer has (never deleted). */
   notInFile: number;
+  /** Format 2: properties and links read, properties dropped (a person without the opt-in), links refused, issues flagged `not-in-source`, issues closed for it. */
+  props?: number;
+  links?: number;
+  propsDropped?: number;
+  flagged?: number;
+  closed?: number;
 }
 export interface ImportPlan {
   rows: PlannedRow[];
@@ -325,6 +394,8 @@ export interface FieldHost {
   /** One ledger event (`issue.import`, `issue.bulkCreate`): counts and property names only. */
   record(kind: 'issue.import' | 'issue.bulkCreate', data: Record<string, unknown>): void;
   templates(): FieldTemplate[];
+  /** Replace the templates (an import of private or person properties adds their definitions). Absent: the import cannot add any. */
+  setTemplates?(templates: FieldTemplate[]): void;
   /** The partitions for `IssueField.location`, computed on first use (in slices); null when they are not available. */
   locator?(): Promise<IssueLocator | null>;
 }
