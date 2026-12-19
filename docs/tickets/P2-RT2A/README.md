@@ -113,11 +113,12 @@ C3 all merged; C4 DONE (`just check`, `gate-changed` and `just pins` after C2, d
 | File (`packages/tl-modules/route/src/tl_mod_route/`) | Order of the branches that edit it |
 |---|---|
 | `handlers/step.py` | QUAL U0, QUAL U2a, RT-2a U5, RT-2a U1b |
-| `handlers/confirm.py` | QUAL U0, QUAL U2a, RT-2a U1b |
+| `handlers/confirm.py` | QUAL U0, QUAL U2a, RT-2a U1b, COMPLETIONS C4a |
 | `handlers/create.py` | QUAL U0, register U3a, RT-2a U3b, RT-2a U3a |
-| `module.py`, `names.py`, `commands.py` | QUAL U0, QUAL U2a, RT-2a U1b, register U3a, RT-2a U3b, RT-2a U4 (marks only), RT-2a U3a |
+| `module.py`, `names.py`, `commands.py` | QUAL U0, QUAL U2a, RT-2a U1b, COMPLETIONS C4a, register U3a, RT-2a U3b, RT-2a U4 (marks only), RT-2a U3a |
 | `views.py`, `readiness.py` | QUAL U2a, RT-2a U5, register U3a, RT-2a U3b |
 | `route_source.py` | RT-2a U3a only |
+| `errors.py`, new `attest.py`, `schema/modules/route/events.yaml` (`Step.Confirmed.attest`) | COMPLETIONS C4a (after RT-2a U1b on `errors.py`; added 2026-12-19 by the P2-COMPLETIONS plan check F5) |
 `photo_window.WINDOWED` is edited by U5 and by QUAL U3d: the later one rebases.
 
 ## Security rows (one review at DONE over `<p2/rt2a base>..<head>`, first-parent; walks written per unit, runs deferred)
