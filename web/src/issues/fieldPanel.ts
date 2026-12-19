@@ -133,6 +133,12 @@ const CSS = `
 .fi-pval .is-in { min-width: 0; width: 100%; }
 .fi-ppriv { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--is-dim); }
 .fi-prow .fi-btn { min-height: 26px; padding: 0 8px; }
+.fi-links { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.fi-link-row { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.fi-link-kind { color: var(--is-dim); font-size: 10px; text-transform: uppercase; }
+.fi-link { color: var(--is-accent, #6cb2ff); text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+.fi-link-missing { color: var(--is-dim); }
+.fi-unit { color: var(--is-dim); }
 .fi-picked { background: rgba(59,156,255,.14); }
 .fi-crow.fi-picked, .is-item.fi-picked { box-shadow: inset 3px 0 0 var(--is-accent); }
 .fi-pinsrow { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--is-line); border-radius: 6px; padding: 5px 6px; }
@@ -256,6 +262,8 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     rerender,
     values: (col) => state.compute().table.values(col, 30).map((v) => String(v.value)),
     keys: (set) => state.compute().table.columns().filter((c) => c.source === 'pset' && c.name.startsWith(`${set}.`)).map((c) => c.name.slice(set.length + 1)),
+    topics: () => host.topics(),
+    openIssue: (g) => actions.select(g),
   });
 
   // ---------------------------------------------------------------- templates and property inputs

@@ -14,6 +14,7 @@ import { esc, num } from './xml';
 import { IFC_GUID_RE, GUID_RE, newGuid, nowIso } from './model';
 import { SIDECAR_NAME, annotationGuids, baseSnapshotName, needsBurn, sidecarJson } from './sidecar';
 import { BUILTIN_TEMPLATES, mirrorLabels } from '../issues/fieldModel';
+import { bcfLinksOf } from '../issues/importLinks';
 import type { FieldTemplate } from '../issues/fieldTypes';
 import { PROJECT_FILE, buildProjectFile } from './projectFile';
 import { withPhotos } from './photoBcf';
@@ -231,7 +232,8 @@ export function writeMarkup(topic: BcfTopic, version: BcfVersion): string {
   topicAttrs['TopicStatus'] = !blank(topic.topicStatus) ? topic.topicStatus : v3 ? 'Open' : undefined;
   w.open('Topic', topicAttrs);
 
-  const links = topic.referenceLinks.filter((l) => !blank(l));
+  const fromField = bcfLinksOf(topic.field?.links);
+  const links = [...new Set([...topic.referenceLinks.filter((l) => !blank(l)), ...fromField.references])];
   if (v3) {
     if (links.length) {
       w.open('ReferenceLinks');
@@ -265,7 +267,8 @@ export function writeMarkup(topic: BcfTopic, version: BcfVersion): string {
     w.leaf('Reference', sn.reference).leaf('ReferenceSchema', sn.referenceSchema).close();
   }
 
-  const docs = topic.documentReferences.filter((d) => !blank(d.target));
+  const docs = [...topic.documentReferences.filter((d) => !blank(d.target))];
+  for (const d of fromField.documents) if (!docs.some((x) => x.target === d.url)) docs.push({ target: d.url, external: true, ...(d.label ? { description: d.label } : {}) });
   if (v3) {
     if (docs.length) {
       w.open('DocumentReferences');

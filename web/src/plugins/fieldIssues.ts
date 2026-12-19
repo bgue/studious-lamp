@@ -74,6 +74,7 @@ import type { ElementId } from '../types';
 import { runOp } from '../ops/actionBridge';
 import { sampleSetFor } from '../issues/sampleLists';
 import { sourceIndexOf } from '../sourcetree/host';
+import { recordHost } from '../issues/importLinks';
 
 // ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
 
@@ -636,6 +637,15 @@ export const fieldIssuesPlugin: AppPlugin = {
       }
       const t = bcf.topic(guid);
       tip.textContent = t ? `${bcf.pinNumber(t)}. ${t.title}` : guid;
+      // the record of the issue in its own system: the host only (this card is not clickable; the link is in the Properties panel)
+      const rec = recordHost((t as FieldTopic | undefined)?.field?.links);
+      if (rec) {
+        const d = document.createElement('div');
+        d.setAttribute('data-record-tip', '');
+        d.style.cssText = 'font-size:11px;opacity:.75';
+        d.textContent = `Record: ${rec}`;
+        tip.appendChild(d);
+      }
       // the first photo of the issue, when it has one (plugins/photos.ts)
       const photoSvc = t?.photos?.length ? app.services.get('photos') : undefined;
       if (t && photoSvc) {

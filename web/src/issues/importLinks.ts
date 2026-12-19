@@ -3,7 +3,7 @@
 // Allowed: https, http and mailto. Refused: every other scheme, a user name or password in the URL, and query parameters named like a secret.
 // The problems are fixed phrases; they never carry the URL (a signed URL is a secret).
 
-import type { IssueLink, RawLink } from './fieldTypes';
+import type { FieldTopic, IssueLink, RawLink } from './fieldTypes';
 
 export const LINK_LIMITS = { urlChars: 2000, labelChars: 200, perIssue: 50, kindChars: 40 } as const;
 
@@ -122,3 +122,55 @@ export function linkOfRaw(l: RawLink): { link: IssueLink } | { problem: string }
 /** Two links are the same when they point at the same place. */
 export const sameTarget = (a: IssueLink, b: IssueLink): boolean =>
   a.url !== undefined ? a.url === b.url : !!b.issue && a.issue!.source.trim().toLowerCase() === b.issue.source.trim().toLowerCase() && a.issue!.externalId.trim().toLowerCase() === b.issue.externalId.trim().toLowerCase();
+
+/** The links a BCF topic gets from its `ReferenceLink`s: those that pass the checks and are not links of the side file yet, kind `other`. */
+export function linksFromReferences(refs: readonly string[], have: readonly IssueLink[] | undefined): IssueLink[] {
+  const out: IssueLink[] = [...(have ?? [])];
+  const added: IssueLink[] = [];
+  for (const r of refs) {
+    const c = checkLinkUrl(r);
+    if (!c.ok) continue;
+    const l: IssueLink = { url: c.href, kind: 'other', origin: 'import' };
+    if (out.some((x) => sameTarget(x, l)) || added.some((x) => sameTarget(x, l))) continue;
+    added.push(l);
+  }
+  return added.length ? [...out, ...added].slice(0, LINK_LIMITS.perIssue) : out;
+}
+
+/** What a BCF export writes for the links of an issue: `ReferenceLink` texts for every url link, and `DocumentReference`s (external, the label as description) for `document` links. */
+export function bcfLinksOf(links: readonly IssueLink[] | undefined): { references: string[]; documents: Array<{ url: string; label?: string }> } {
+  const references: string[] = [];
+  const documents: Array<{ url: string; label?: string }> = [];
+  for (const l of links ?? []) {
+    const href = safeHref(l.url);
+    if (!href) continue;
+    if (!references.includes(href)) references.push(href);
+    if (l.kind === 'document' && !documents.some((d) => d.url === href)) documents.push({ url: href, ...(l.label ? { label: l.label } : {}) });
+  }
+  return { references, documents };
+}
+
+/** The issue an issue link points at, by its dedupe key (source and externalId, trimmed and case-folded), or undefined: not imported yet. */
+export function resolveIssueLink(l: IssueLink, topics: readonly FieldTopic[]): FieldTopic | undefined {
+  if (!l.issue) return undefined;
+  const s = l.issue.source.trim().toLowerCase(), e = l.issue.externalId.trim().toLowerCase();
+  return topics.find((t) => t.field?.externalId !== undefined && t.field.source?.trim().toLowerCase() === s && t.field.externalId.trim().toLowerCase() === e);
+}
+
+/** The label of a link: its own, else the host and last path part of a URL, else the target's `#n title` (or its id while it is not imported). */
+export function labelOfLink(l: IssueLink, target?: FieldTopic): string {
+  if (l.label) return l.label;
+  if (l.url) return defaultLabel(l.url) || 'link';
+  if (target) return `${target.pinNumber !== undefined ? `#${target.pinNumber} ` : ''}${target.title}`.slice(0, LINK_LIMITS.labelChars);
+  return l.issue ? `${l.issue.source}:${l.issue.externalId}`.slice(0, LINK_LIMITS.labelChars) : 'link';
+}
+
+/** The host of the `record` link of an issue (the hover card names it; the link itself is in the Properties panel), or null. */
+export function recordHost(links: readonly IssueLink[] | undefined): string | null {
+  for (const l of links ?? []) {
+    if (l.kind !== 'record') continue;
+    const h = safeHref(l.url);
+    if (h) { try { return new URL(h).host || null; } catch { /* next */ } }
+  }
+  return null;
+}

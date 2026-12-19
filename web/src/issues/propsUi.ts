@@ -8,6 +8,7 @@ import { el } from '../ui/dom';
 import { editProp, addProp, deleteSet, fromTemplate, parseTyped, PROP_TYPES, renameSet, setViews, withPrivate } from './propsModel';
 import type { PropRow, PropType } from './propsModel';
 import type { FieldTemplate, FieldTopic, FieldValue, IssueField } from './fieldTypes';
+import { linkAnchor, linksSection } from './linkDom';
 
 export interface PropsDeps {
   templates(): FieldTemplate[];
@@ -20,6 +21,9 @@ export interface PropsDeps {
   values(column: string): string[];
   /** Property keys that issues have for a set. */
   keys(set: string): string[];
+  /** The issues (for issue links) and a way to select and frame one. Absent: issue links are shown as text. */
+  topics?(): readonly FieldTopic[];
+  openIssue?(guid: string): void;
 }
 
 interface AddDraft { key: string; type: PropType; value: string; private: boolean }
@@ -122,6 +126,11 @@ export function createPropsUi(deps: PropsDeps): PropsUi {
     const opts = row.def?.kind === 'choice' ? new Set<string>([...(row.def.options ?? []), ...deps.values(key)]) : null;
     const input = valueIn(`prop-${key}`, row.type, row.value === undefined ? (row.def?.default === undefined ? '' : String(row.def.default)) : String(row.value), commit, { label: `${row.key} of ${set}`, ...(opts?.size ? { list: listId } : {}) });
     cell.appendChild(input);
+    if (row.meta?.unit && row.type === 'number') cell.appendChild(el('span', 'fi-unit', { 'data-unit': row.meta.unit }, ` ${row.meta.unit}`));
+    if (row.meta?.type === 'url' && typeof row.value === 'string') {
+      const a = linkAnchor({ url: row.value, kind: 'other', origin: 'import' }, 'open');
+      if (a) { cell.appendChild(document.createTextNode(' ')); cell.appendChild(a); }
+    }
     if (opts?.size) cell.appendChild(datalist(listId, [...opts]));
     r.appendChild(cell);
     const pv = el('input', undefined, { type: 'checkbox', 'data-field': `fi-private-${key}`, 'aria-label': `${row.key} is private`, title: 'Private: never in the console, the ledger, a label or an export' });
@@ -262,6 +271,8 @@ export function createPropsUi(deps: PropsDeps): PropsUi {
     root.appendChild(el('div', 'is-h', undefined, 'Properties'));
     const views = setViews(t.field, deps.templates(), pendingOf(t.guid));
     for (const v of views) root.appendChild(setEl(t, v.name, v.rows, v.template));
+    const links = linksSection(t, { topics: () => deps.topics?.() ?? [], openIssue: (g) => deps.openIssue?.(g) });
+    if (links) root.appendChild(links);
     if (newSet.has(t.guid)) root.appendChild(newSetForm(t));
     else root.appendChild(el('div', 'fi-row')).appendChild(btn('+ Property set', () => { newSet.set(t.guid, { name: '', template: '' }); deps.rerender(); }, { act: 'set-add', title: 'Add a property set: blank, or from a template' }));
     return root;

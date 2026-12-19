@@ -7,7 +7,7 @@
 // making it private writes a definition into the template of its set (`withPrivate`), so the one existing rule keeps working.
 
 import { cloneField, findDef, isPrivateProp, setProp, validName } from './fieldModel';
-import type { FieldPropDef, FieldTemplate, FieldValue, IssueField } from './fieldTypes';
+import type { FieldPropDef, FieldTemplate, FieldValue, IssueField, PropMeta } from './fieldTypes';
 
 export type PropType = 'text' | 'number' | 'boolean' | 'date';
 export const PROP_TYPES: readonly PropType[] = ['text', 'number', 'boolean', 'date'];
@@ -53,6 +53,8 @@ export interface PropRow {
   private: boolean;
   /** The template definition, when there is one. */
   def?: FieldPropDef;
+  /** What an import knows of it: unit, type (`url` shows a link), origin. */
+  meta?: PropMeta;
 }
 export interface SetView {
   name: string;
@@ -76,11 +78,11 @@ export function setViews(f: IssueField | undefined, templates: readonly FieldTem
     const tpl = templates.find((t) => t.name === name);
     const vals = psets[name] ?? {};
     const rows: PropRow[] = [];
-    for (const d of tpl?.props ?? []) rows.push({ key: d.name, value: vals[d.name], type: typeOf(vals[d.name], d), private: isPrivateProp(templates, name, d.name), def: d });
+    for (const d of tpl?.props ?? []) rows.push({ key: d.name, value: vals[d.name], type: typeOf(vals[d.name], d), private: isPrivateProp(templates, name, d.name), def: d, ...(f?.propMeta?.[name]?.[d.name] ? { meta: f.propMeta[name]![d.name]! } : {}) });
     for (const [key, value] of Object.entries(vals)) {
       if (tpl?.props.some((d) => d.name === key)) continue;
       const def = findDef(templates, name, key);
-      rows.push({ key, value, type: typeOf(value, def), private: isPrivateProp(templates, name, key), ...(def ? { def } : {}) });
+      rows.push({ key, value, type: typeOf(value, def), private: isPrivateProp(templates, name, key), ...(def ? { def } : {}), ...(f?.propMeta?.[name]?.[key] ? { meta: f.propMeta[name]![key]! } : {}) });
     }
     return { name, template: !!tpl, rows };
   });

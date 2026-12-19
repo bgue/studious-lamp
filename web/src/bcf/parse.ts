@@ -13,6 +13,7 @@ import { readTopicPhotos } from './photoBcf';
 import type { SidecarPhoto } from './photoBcf';
 import { PROJECT_FILE, PROJECT_FILE_MAX, mergeTemplates, parseProjectFile } from './projectFile';
 import { BUILTIN_TEMPLATES, fieldFromLabels, mirrorLabels } from '../issues/fieldModel';
+import { linksFromReferences } from '../issues/importLinks';
 import type { FieldTemplate } from '../issues/fieldTypes';
 import type {
   BcfCamera, BcfClippingPlane, BcfColoring, BcfComment, BcfComponent, BcfDocument, BcfDocumentReference, BcfHeaderFile,
@@ -522,6 +523,11 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
             topic.labels = r.rest;
           }
         }
+      }
+      // Links: `ReferenceLink`s that pass the link checks (https, http, mailto; no userinfo, no secret) become links of kind `other`.
+      if (topic.referenceLinks.length) {
+        const links = linksFromReferences(topic.referenceLinks, topic.field?.links);
+        if (links.length > (topic.field?.links?.length ?? 0)) topic.field = { ...(topic.field ?? {}), links };
       }
       // Photos: ours from the side file, pictures of other tools as photos too.
       await readTopicPhotos(project, topic, sidePhotos, {
