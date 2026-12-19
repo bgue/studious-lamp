@@ -415,4 +415,16 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
     ),
     # --- P2-RT1 T2b rows (accept, done, offer): the ticket adds its entries under this line
     # --- P2-RT1 T2c rows (confirm): the ticket adds its entries under this line
+    ("GET", "/web/p/{project}/assignments/{key}/confirm"): (
+        "the confirm page shows the step lines of one assignment: the step names, the traveler "
+        "keys, the state, the quantity and the count of recorders; the fact event ids it carries "
+        "are in hidden inputs only and are not record text; the readers, the one 404 and the "
+        "closed agent answer are walked in test_web_assignment_confirm.py"
+    ),
+    ("POST", "/web/p/{project}/assignments/{key}/confirm"): (
+        "the confirm POST answers the one refusal of the command or the status line 'Confirmed'; "
+        "it names no record text, and the traveler and step come from the server's read; the "
+        "readers, the one 404 and the closed agent answer are walked in "
+        "test_web_assignment_confirm.py"
+    ),
 }
