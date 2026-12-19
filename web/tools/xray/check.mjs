@@ -5,7 +5,7 @@
 // Exit codes: 0 every rule passed (warnings are fine); 1 bad input; 2 script errors; 3 the run failed; 4 some element failed a rule or had an error in an error rule; 5 Chromium is missing.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, resolve } from 'node:path';
-import { fmtDiag, FilmError, input, mustExist, openModel, openViewer, paramValue, readLibraries, FILM_FAILED, FILM_NO_CHROMIUM } from './film.mjs';
+import { fmtDiag, FilmError, input, mustExist, openModel, openTrees, openViewer, paramValue, readLibraries, FILM_FAILED, FILM_NO_CHROMIUM } from './film.mjs';
 import { loadPlaywright } from './render.mjs';
 
 export const CHECK_OK = 0;
@@ -24,12 +24,13 @@ Options:
   --report FILE     write the results: .csv (rule, severity, result, reason, globalid, name, class, line), .json ({checks, results}) or .bcf (one topic for each failed or warned element)
   --json            print {checks, results} as JSON on standard output (no summary lines)
   --param k=v       a script parameter (repeatable)
+  --tree FILE       a source tree (.tree.json) to link to the model (repeatable); rules read it as "node ...", or check over "the nodes"
   --use-dir DIR     the *.xrayanim files that "use" may name
   --viewer FILE|URL the viewer page to use (default: a current dist-single build, else a dev server)
   --size WxH        the size of the browser window, default 1280x720
 Exit codes: 0 all passed (warnings are fine); 1 bad input; 2 script errors; 3 the run failed; 4 some element failed (or had an error in a rule that is not a warning); 5 Chromium is missing.`;
 
-const VALUE = new Set(['report', 'param', 'viewer', 'size', 'use-dir']);
+const VALUE = new Set(['report', 'param', 'viewer', 'size', 'use-dir', 'tree']);
 const FLAG = new Set(['json']);
 
 export function parseCheckArgs(argv) {
@@ -44,6 +45,7 @@ export function parseCheckArgs(argv) {
     const v = eq > 0 ? t.slice(eq + 1) : argv[++i];
     if (v === undefined) throw input(`--${k} needs a value`);
     if (k === 'param') a.param.push(v);
+    else if (k === 'tree') (a.tree ??= []).push(v);
     else a[k] = v;
   }
   return a;
@@ -69,7 +71,10 @@ export async function runCheck(argv, io) {
     const a = parseCheckArgs(argv);
     if (a._.length < 2) throw input('xray check needs rules and a model: xray check rules.xrayanim model.ifc');
     const rulesPath = mustExist(a._[0], 'the rules script');
-    const models = a._.slice(1).map((m) => mustExist(m, 'the model'));
+    const isTree = (f) => /\.tree\.json$/i.test(f);
+    const models = a._.slice(1).filter((f) => !isTree(f)).map((m) => mustExist(m, 'the model'));
+    const trees = [...(a.tree ?? []), ...a._.slice(1).filter(isTree)].map((t) => mustExist(t, 'the source tree'));
+    if (models.length === 0) throw input('xray check needs a model file as well as the rules');
     let viewport;
     if (a.size !== undefined) {
       const m = /^(\d{2,5})x(\d{2,5})$/.exec(a.size);
@@ -98,6 +103,7 @@ export async function runCheck(argv, io) {
     const v = await openViewer(pw, a.viewer, log, { ...(viewport ? { viewport } : {}), needs: '!!window.__xrayScript' });
     try {
       await openModel(v.page, models, log);
+      await openTrees(v.page, trees, log);
       // the viewer reads every property of the files in the background: the rules compile against names it knows only when that is over
       await v.page.waitForFunction(() => { const f = window.__xrayFullProps; if (!f) return true; const st = f.state().status; return st !== 'building' && st !== 'idle' && st !== 'pending'; }, null, { timeout: 1800000, polling: 500 });
       // the model finishes loading its names and properties after the elements appear: compile until the diagnostics stop changing

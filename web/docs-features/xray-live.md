@@ -7,12 +7,14 @@ stills (plan, elevation, 3D at any angle, with looks and settings) without a scr
 ```
 node web/tools/xray.mjs live [model.ifc ...] [--out DIR] [--show] [--size WxH] [--viewer FILE|URL]
                              [--issues FILE] [--plan FILE] [--cloud FILE] [--earlier FILE] [--use-dir DIR]
+                             [--tree FILE.tree.json ...]
 ```
 
 - `--out DIR` is where pictures and exports go (default `./xray-out`). Nothing else is written, apart from the history file `~/.xray_history`.
 - `--show` opens a visible Chromium window and plays at real speed, so you can watch. Without it the browser is headless and everything jumps to its end.
 - `--size WxH` is the size of pictures that give none in film mode and for `.shot` (default 1600x1000).
 - `--viewer`, `--issues`, `--plan`, `--cloud`, `--earlier` and `--use-dir` are the options of `xray film` ([animation-script-ext-film.md](animation-script-ext-film.md)); the viewer is a current `dist-single` build, else a dev server that is stopped when you leave.
+- `--tree FILE` (repeatable) links a source tree to the model, so scripts can read `node "..."`; a `.tree.json` among the model files, or in `.open`, does the same ([source-tree.md](source-tree.md)).
 - No network is used beyond what `xray film` does (a local file or a local dev server).
 
 ## A session
