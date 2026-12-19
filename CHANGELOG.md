@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v57 - 2026-12-19
 
 - **`class IfcWall` takes its subtypes.** In scripts, `class IfcWall` now also means IfcWallStandardCase and IfcWallElementedCase, and an abstract class such as `class IfcBuildingElement` or `class IfcFlowTerminal` means all of its kinds (IFC2X3, IFC4 and IFC4X3). Only the subtypes the model has are added, so the query stays short. `where class = "IfcWall"` stays exact and warns when it misses a subtype.
 - **Maps by grid lines.** `issues.overhead` and batch jobs take `grid`: `--param grid=C-E/2-4` maps the bays between axes C and E and 2 and 4, `grid=C-E` the whole length the other way, `grid="Main grid:C-E/2-4"` when the model has several grids. It works on top of a level and on split pages; a turned grid gives a turned area. It needs IfcGrid in the file (export grids from Revit).
