@@ -37,6 +37,10 @@ enums:
         description: A deterministic summary of the thread posted by `/summarise`.
       reminder:
         description: Posted by the server when a `/remind` falls due.
+      system:
+        description: >-
+          A line the channel wrote about a text act: the echo of a grammar act and its result. Written by the
+          server, never by a person's command (P2-FIELD).
   ThreadVia:
     description: How a thread message came in when it did not come from the web (P2-FIELD).
     permissible_values:
@@ -77,6 +81,16 @@ classes:
         range: ThreadMessageKind
         required: true
         ifabsent: string(message)
+      via:
+        range: ThreadVia
+        description: >-
+          How the message came in when it did not come from the web (`sms` or `chat`); null for every other
+          message. A retracted message keeps it.
+      binding_id:
+        range: Ulid
+        description: >-
+          The channel binding the message came through, for audit; present only with `via`. Never shown in a
+          read view.
 
   ThreadDispatchResult:
     description: One command a confirmed dispatch ran, as carried in `Thread.Dispatched`.
@@ -314,6 +328,16 @@ classes:
         description: The `DispatchOutcome` of a dispatch message; null for the others.
         annotations:
           tl:json: true
+      via:
+        range: ThreadVia
+        description: >-
+          How the message came in when it did not come from the web (`sms` or `chat`); null for every other
+          message. A retracted message keeps it.
+      binding_id:
+        range: Ulid
+        description: >-
+          The channel binding the message came through, for audit; present only with `via`. Never shown in a
+          read view.
 
   ThreadParticipantRow:
     description: >-

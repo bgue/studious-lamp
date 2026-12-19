@@ -38,8 +38,9 @@ _TOUCH_THREAD = text(
 )
 _INSERT_MESSAGE = text(
     "INSERT INTO cur_thread_message (message_id, record_id, scope, seq, author, kind, body, "
-    "mentions_json, record_refs_json, posted_at, edit_count, retracted) VALUES (:message_id, "
-    ":record_id, :scope, :seq, :author, :kind, :body, :mentions, :record_refs, :at, 0, :no)"
+    "mentions_json, record_refs_json, posted_at, edit_count, retracted, via, binding_id) "
+    "VALUES (:message_id, :record_id, :scope, :seq, :author, :kind, :body, :mentions, "
+    ":record_refs, :at, 0, :no, :via, :binding_id)"
 )
 _EDIT_MESSAGE = text(
     "UPDATE cur_thread_message SET body = :body, mentions_json = :mentions, "
@@ -168,6 +169,8 @@ class ThreadProjector:
                 "record_refs": dumps(as_list(p.get("record_refs"))),
                 "at": at,
                 "no": False,
+                "via": p.get("via"),
+                "binding_id": p.get("binding_id"),
             },
         )
         creator = p.get("record_creator")

@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS cur_thread_message (
   edit_count INTEGER NOT NULL DEFAULT 0,
   retracted INTEGER NOT NULL DEFAULT 0,
   retract_reason TEXT,
-  dispatch_json TEXT
+  dispatch_json TEXT,
+  via TEXT,
+  binding_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS ix_cur_thread_message_record_id ON cur_thread_message (record_id);
