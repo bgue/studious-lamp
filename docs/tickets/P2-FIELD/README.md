@@ -35,7 +35,7 @@ Fixture people: worker `rgarcia` (SMS), worker `pnair` (chat), supervisor `lchen
 ## Units (8): builder pieces versus tickets (`01-tiers.md` section 3 table and section 6 checklist; tickets are cut and checked at their round)
 | Unit | Pieces (builder, review full) | Tickets |
 |---|---|---|
-| U1 Contract and fakes | **S1** types, registry (dev flag for `fake-*`), reserved-word set | T2 conformance functions and suite; T3 fake SMS; T4 fake chat and the 12 fixtures (stacked on S1, merged with it at G1) |
+| U1 Contract and fakes | **S1** types, registry (dev flag for `fake-*`), reserved-word set | T02a harness and scripted base; T02b conformance functions and suite; T03 fake SMS; T04a fake chat; T04b the 12 fixtures and dialects (r2: T2 and T4 split by the checklist; stacked on S1, merged with it at G1) |
 | U2 Module and binding | **S2a** module `channel`: schema, settings, events, access words, tables, registry rows, `Thread.MessagePosted` fields, `channel:` prefix, package and lock lines; **S2b** binding commands: proof, consent, opt-out, self-service only | T5 resolver (pure function over an injected account list); T7 web profile binding page and relay toggle |
 | U3 Notifier | **S3** templates (en), classes, per-kind caps, quiet hours, safety fan-out and admin alert, feed fallback, kill switch, meter writes, punch-raise source, injected clock | T8 pure helpers `segments`, `cap_state`, quiet window |
 | U4 Inbound and log | **S4** in-process `receive()`, dedupe, bot drop, STOP/HELP/START in core, session row, thread post (stacks on S6a) | T9 grammar parse (pure, provided test); T10 web thread `via` badge and feed card text |
