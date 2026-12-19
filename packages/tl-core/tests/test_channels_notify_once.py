@@ -17,7 +17,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_notify_world import Lab, at, chat, clock, db, key_of, lab, sms  # noqa: E402
+from test_channels_notify_world import (  # noqa: E402
+    Lab,
+    at,
+    chat,
+    clock,
+    db,
+    key_of,
+    lab,
+    notify,
+    sms,
+)
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.notify import feed, send  # noqa: E402
 from tl_core.channels.notify.meter import used  # noqa: E402
@@ -404,16 +414,11 @@ def test_a_line_whose_record_tag_did_not_resolve_has_no_key_in_it(
 
 
 def test_on_release_an_opt_out_is_judged_before_the_caps(lab: Lab) -> None:
-    lab.bind("rgarcia", lab.sms)
-    lab.clock.set(at(22))
-    lab.punch("user:rgarcia")
-    lab.punch("user:rgarcia")
-    lab.run()
-    assert states(lab) == ["held", "held"]
+    item = hold_one(lab)
+    lab.set("channel.notices.per_person_per_day", 1)
+    assert notify(lab, item, "user:rgarcia", "safety").route == "sms"  # the day's one is used
     lab.command("rgarcia", "OptOut")
-    lab.set("channel.notices.per_person_per_day", 1)  # each held notice now sees the other: over
-    lab.clock.set(at(6, 0, day=4))
+    lab.sms.outbox.clear()
     lab.run()
-    assert lab.sms.outbox == [] and states(lab) == ["feed_only", "feed_only"]
-    assert all(line.endswith("was not sent: opted out.") for line in lab.feed()[-2:])  # stop wins
-    assert meter_units(lab) == 0
+    assert lab.sms.outbox == [] and sorted(states(lab)) == ["feed_only", "sent"]
+    assert lab.feed()[-1].endswith("was not sent: opted out.")  # stop wins, not "the cap"
