@@ -142,7 +142,7 @@ If            ::= "if" Cond "then" Simple                          /* one-line f
                   "end" "if"
 Try           ::= "try" EOL Script "catch" Word? EOL Script "end" "try"   /* the catch part runs on a run-time error of the try part (below) */
 Throw         ::= "throw" Full?                                    /* with text: raises script.thrown; alone, only inside a catch: raises the caught error again */
-Check         ::= "check" String "for" "each" Word "in" Elements ( "as" ( "warning" | "error" ) )? EOL Script "end" "check"   /* a task only, at the top level; each element goes through the lines (section 3.5.2) */
+Check         ::= "check" String "for" "each" Word "in" ( Elements | NodeList ) ( "as" ( "warning" | "error" ) )? EOL Script "end" "check"   /* a task only, at the top level; each element goes through the lines (section 3.5.2) */
 CheckWhere    ::= "where" Cond                                     /* inside a check: an element for which it is false is not applicable and is not counted */
 CheckExpect   ::= "expect" Cond ( "else" Str )?                    /* inside a check: the first that is false gives the result; the reason is the text, else the condition as written */
 While         ::= "repeat" ( "while" | "until" ) Cond EOL Script "end" "repeat"
@@ -643,7 +643,7 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit | ObjectValue | CheckData   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+Primary       ::= UnitNumber | Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit | ObjectValue | NodeList | CheckData   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
 UnitNumber    ::= Number ( UnitWord )?                             /* full expressions only: "900 mm", "2.1m", "12 m2", "30 kg" are the SI number (section 4.1) */
 UnitWord      ::= "m" | "metre" | "metres" | "meter" | "meters" | "cm" | "mm" | "m2" | "m²" | "m3" | "m³" | "kg" | "kilogram" | "kilograms"   /* any case */
 MinutesOf     ::= "the" "minutes" "of" Operand                      /* the minutes of a fire rating ("EI 60", "1 h"), or empty text when the value is none (section 4.1) */
@@ -665,8 +665,9 @@ FieldOf       ::= "field" ( String | Word ) "of" Operand           /* one field 
 Edge          ::= "the" ( "first" | "last" ) "of" Operand          /* the first or last item of a list; empty text with a warning when it is empty */
 Operand       ::= Primary                                          /* an element is `it` or a GlobalId as text; a text is any primary: a name, a string, a call */
 CallExpr      ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
-ObjectValue   ::= ObjectWord ( String | Number | "(" Expr ")" ) | "the" "model"   /* an object you can name and ask (section 4.2): element "GlobalId", storey "Level 2", set "Fire doors", system "Heating", view "Entrance", file "arch.ifc", issue 12, the model */
-ObjectWord    ::= "element" | "storey" | "set" | "system" | "view" | "issue" | "file"
+ObjectValue   ::= ObjectWord ( String | Number | "(" Expr ")" ) | "node" "key" ( String | "(" Expr ")" ) | "the" "model"   /* an object you can name and ask (section 4.2): element "GlobalId", storey "Level 2", set "Fire doors", system "Heating", view "Entrance", file "arch.ifc", issue 12, node "Clinic.rvt/Level 1", node key "367888", the model */
+ObjectWord    ::= "element" | "storey" | "set" | "system" | "view" | "issue" | "file" | "node"
+NodeList      ::= "the" "nodes" ( "where" Cond )?                    /* every node of the source trees, as a list (a source tree is loaded from its .tree.json); in a check line the where reads kind, name, id, key and path as names */
 CheckData     ::= "the" "results" "of" "check" Operand | "the" "checks" | "failures" "of" "check" Operand   /* what the check blocks that have ended found (section 3.5.2): a list of records per rule, a list of records one per rule, the elements that failed or have a warning */
 Count         ::= "the" "count" "of" ( ElementsArg | CollectionPlural | Word )   /* the elements that match, in the model at compile time; or the number of rows of a collection */
 CollectionPlural ::= QName                                          /* sets, storeys, issues, clashes, changes, activities, systems: the rows the loop over it would visit, before where and the cap. With "where" or a relation after it, the word is the set of elements (clashes, changes) again */
@@ -785,7 +786,7 @@ an error, and so is `it` outside `repeat for each`.
 
 ### 4.2 Objects and relations
 
-An object is a value that stands for one thing of the model: an element, a storey, a type, a set, a system, a view, an issue, a file or the model.
+An object is a value that stands for one thing of the model: an element, a storey, a type, a set, a system, a view, an issue, a file, a node of the source tree or the model.
 It is made by `ObjectValue` (above), by `the storey of it`, `the type of it`, `the file of it`, `the systems of it`, or by a relation (`the host of it`, `the fillers of it`, `the parts of it`).
 A name that is not in the model is an error when the script is checked, with the names that are (did you mean).
 

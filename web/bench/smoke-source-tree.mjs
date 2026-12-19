@@ -207,6 +207,24 @@ try {
   await page.waitForTimeout(300);
   console.log('after the second drop:', JSON.stringify(await page.evaluate(() => ({ s: window.__xraySourceTree.state(), hidden: document.querySelector('.ct-seg-btn[data-mode="source"]').hidden, mode: window.__xrayClassTree.mode() }))));
   check('a tree dropped alone links to the open model, and the stored switch position brings Source tree back', (await modeBtn('source').isVisible()) && (await modeBtn('source').getAttribute('aria-pressed')) === 'true' && (await rows())[0]?.label === 'FZK.rvt');
+  // ---- scripts: nodes, `the node of it`, a check over nodes
+  const SCRIPT = [
+    'script task',
+    'check "Every upstream instance reached the IFC" for each n in the nodes where kind = "instance"',
+    '  expect the count of the elements of n > 0 else "Not exported"',
+    'end check',
+    'check "Doors know their node" for each door in class IfcDoor',
+    '  where the node of door is not empty',
+    '  expect the file of the node of door = "FZK.rvt" else "Wrong file"',
+    'end check',
+  ].join('\n');
+  await page.evaluate(() => window.__xrayScript.open());
+  await page.waitForSelector('[data-script-panel]');
+  await page.evaluate((t) => window.__xrayScript.setText(t), SCRIPT);
+  await page.click('[data-act=run]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-script-checks] li').length >= 2, null, { timeout: 120000 });
+  const lines = await page.evaluate(() => [...document.querySelectorAll('[data-script-checks] li')].map((l) => l.textContent));
+  check('a check over the nodes and one over elements that read the node run', lines.length === 2 && /Every upstream instance reached the IFC/.test(lines[0]) && /[1-9]\d* failed/.test(lines[0]) && /Doors know their node/.test(lines[1]) && !/[1-9]\d* (failed|error)/.test(lines[1]), JSON.stringify(lines));
   const stored = await page.evaluate(() => {
     const dump = [];
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); dump.push(`${k}=${localStorage.getItem(k)}`); }

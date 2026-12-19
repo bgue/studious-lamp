@@ -16,7 +16,7 @@ import type { Cue } from '../score';
 import { scoreEnd } from '../score';
 import { ScriptError, didYouMean, formatDiagnostic } from './diagnostics';
 import type { ScriptDiagnostic } from './diagnostics';
-import { Abort, Compiler, LoopSignal, PoisonError, RESERVED, ReturnSignal, TASK_MAX_STEPS, compileProgram, taskCompileLimits } from './compiler';
+import { Abort, Compiler, LoopSignal, NODE_BARE, PoisonError, RESERVED, ReturnSignal, TASK_MAX_STEPS, compileProgram, taskCompileLimits } from './compiler';
 import type { CompileOptions, LoopPlan, Val } from './compiler';
 import { opAlias } from './ext/registry';
 import { parseScript } from './parser';
@@ -325,6 +325,7 @@ class TaskRunner extends Compiler {
     if (this.checkRuns.has(key)) throw this.codeErr('check.duplicate', s.ruleSpan, { name: s.rule, line: this.checkRuns.get(key)!.line });
     const word = s.word.toLowerCase();
     if (RESERVED.has(word)) throw this.err(`\`${s.word}\` is a word of the language and cannot be a name.`, s.wordSpan, 'Choose another name, like door or wall.');
+    if (s.nodes) return this.checkNodesTask(s);
     const ids = this.idsOf(s.target, 'listed');
     if (ids.length > this.lim.maxIterations) throw this.err(`These elements number ${ids.length}; a check can test at most ${this.lim.maxIterations} (the statements a task may run).`, s.target, 'Narrow the elements with `where`, or raise the setting scripts.task.maxSteps.');
     const rows: CheckRow[] = [];
@@ -350,11 +351,49 @@ class TaskRunner extends Compiler {
     this.say(summaryLine(summarise(s.rule, s.severity, s.line, rows)));
   }
 
-  private async checkElement(s: Extract<Stmt, { kind: 'check' }>, gid: string): Promise<CheckRow | null> {
+  /** `check "rule" for each n in the nodes [where ...]`: every node of the source trees goes through the body. A row has the path of the node where an element row has a name, its key where an element row has a GlobalId and its kind where an element row has a class. */
+  private async checkNodesTask(s: Extract<Stmt, { kind: 'check' }>): Promise<void> {
+    const key = s.rule.toLowerCase();
+    const word = s.word.toLowerCase();
+    if (RESERVED.has(word)) throw this.err(`\`${s.word}\` is a word of the language and cannot be a name.`, s.wordSpan, 'Choose another name, like door or wall.');
+    const src = this.sourceNodes(s.target);
+    const refs = src.all();
+    if (refs.length > this.lim.maxIterations) throw this.err(`The source trees have ${refs.length} nodes; a check can test at most ${this.lim.maxIterations} (the statements a task may run).`, s.target, 'Narrow the nodes with `where`, or raise the setting scripts.task.maxSteps.');
+    const rows: CheckRow[] = [];
+    this.checkRuns.set(key, { name: s.rule, severity: s.severity, line: s.line, rows });
+    const savedCtx = this.ctx;
+    const savedIndex = this.own('index');
+    const savedWord = this.own(word);
+    const bare = NODE_BARE.map((b) => [b, this.own(b)] as const);
+    try {
+      let i = 0;
+      for (const ref of refs) {
+        const obj = this.nodeObj(src, ref);
+        this.ctx = { kind: 'value', v: obj };
+        this.assignNodeBare(src, ref);
+        if (s.nodes!.where && !this.bool(s.nodes!.where)) continue;
+        this.assign('index', ++i);
+        this.assign(word, obj);
+        const row = await this.checkElement(s, { globalid: src.key(ref) ?? '', name: src.path(ref), class: src.kind(ref) });
+        if (row) rows.push(row);
+      }
+    } finally {
+      this.ctx = savedCtx;
+      this.restore('index', savedIndex);
+      this.restore(word, savedWord);
+      for (const [b, v] of bare) this.restore(b, v);
+      this.io.publishChecks?.(this.checkRun());
+    }
+    this.say(summaryLine(summarise(s.rule, s.severity, s.line, rows)));
+  }
+
+  private async checkElement(s: Extract<Stmt, { kind: 'check' }>, who: string | { globalid: string; name: string; class: string }): Promise<CheckRow | null> {
     const text = (f: string): string => {
-      const v = this.opts.elementField?.(gid, f);
+      if (typeof who !== 'string') return who[f as 'name' | 'class'] ?? '';
+      const v = this.opts.elementField?.(who, f);
       return v === null || v === undefined ? '' : String(v);
     };
+    const gid = typeof who === 'string' ? who : who.globalid;
     const row = (result: CheckRow['result'], reason: string, line: number): CheckRow => ({ rule: s.rule, globalid: gid, name: text('name'), class: text('class'), result, reason, line });
     this.checkNow = { severity: s.severity };
     this.tryDepth++;

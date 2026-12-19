@@ -27,6 +27,8 @@ import type { RunResult } from '../anim/script/runner';
 import { ScriptPanel } from '../anim/scriptPanel';
 import type { IssueSource } from '../issues/walkMath';
 import { objectSourceOf } from '../anim/script/objects';
+import { sourceIndexOf } from '../sourcetree/host';
+import { nodeSourceOf } from '../sourcetree/nodes';
 import { statsOf } from '../model/modelSetApp';
 import type { SavedView } from '../views/model';
 import type { ScriptPanelState } from '../anim/scriptPanel';
@@ -260,6 +262,10 @@ export const animScriptPlugin: AppPlugin = {
           } catch {
             return [];
           }
+        },
+        nodes: () => {
+          const idx = sourceIndexOf(app.controller.model);
+          return idx && !idx.empty ? nodeSourceOf(idx, app.controller.model) : null;
         },
         table: modelTable(app.controller.model),
         viewHides: (name) => {

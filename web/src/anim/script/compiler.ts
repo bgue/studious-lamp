@@ -48,7 +48,7 @@ import type { ObjKind, VList, VObj, VRec, Val } from './values';
 import { typeKey, typeOfKey } from './objects';
 import { summarise } from '../../checks/results';
 import type { CheckRow, CheckSeverity, CheckSummary } from '../../checks/results';
-import type { ObjectSource } from './objects';
+import type { NodeSource, ObjectSource } from './objects';
 import { compile as compileQuery } from '../../query/compile';
 import type { QueryTable } from '../../query/compile';
 import { columnsOf, parseQuery } from '../../query/parser';
@@ -94,6 +94,8 @@ export const MODE_PRESETS: Readonly<Record<string, string>> = {
 };
 
 /** Label fields that need no property set. */
+/** The names a `check ... for each n in the nodes` condition may read bare. */
+export const NODE_BARE = ['kind', 'name', 'id', 'key', 'path'] as const;
 export const LABEL_FIELDS = ['name', 'class', 'storey', 'material', 'globalid', 'type', 'activity', 'percent', 'finish'] as const;
 
 /** Words that cannot be a name (`put`, a handler, a function, a parameter, a loop variable): the statement words except `fade`, and the words below. */
@@ -565,6 +567,8 @@ export class Compiler {
       }
       case 'obj':
         return this.nameObject(n);
+      case 'nodes':
+        return this.allNodes(n);
       case 'elist':
         return this.elementList(n);
       case 'chunk': {
@@ -697,15 +701,28 @@ export class Compiler {
   protected checkBlockCheck(s: Extract<Stmt, { kind: 'check' }>, t: number): number {
     const key = s.word.toLowerCase();
     if (RESERVED.has(key)) throw this.err(`\`${s.word}\` is a word of the language and cannot be a name.`, s.wordSpan, 'Choose another name, like door or wall.');
-    const ids = this.idsOf(s.target, 'listed');
-    if (ids.length === 0) this.warn('No element matches, so the check has nothing to test.', s.target);
-    this.warnMissedSubclasses(s.target);
+    const nodeSrc = s.nodes ? this.sourceNodes(s.target) : null;
+    const ids = nodeSrc ? [] : this.idsOf(s.target, 'listed');
+    if (!nodeSrc) {
+      if (ids.length === 0) this.warn('No element matches, so the check has nothing to test.', s.target);
+      this.warnMissedSubclasses(s.target);
+    }
     if (!s.body.some(hasExpect)) this.codeWarn('check.no-expect', s);
     const savedCtx = this.ctx;
     const savedName = this.own(key);
     const gid = ids[0];
-    this.ctx = gid ? { kind: 'element', gid } : { kind: 'value', v: '' };
-    this.assign(key, gid ? this.elemObj(gid) : '');
+    const firstNode = nodeSrc ? nodeSrc.all()[0] : undefined;
+    const bare = nodeSrc ? NODE_BARE.map((b) => [b, this.own(b)] as const) : [];
+    if (nodeSrc && firstNode !== undefined) {
+      const obj = this.nodeObj(nodeSrc, firstNode);
+      this.ctx = { kind: 'value', v: obj };
+      this.assign(key, obj);
+      this.assignNodeBare(nodeSrc, firstNode);
+      if (s.nodes!.where) this.bool(s.nodes!.where);
+    } else {
+      this.ctx = gid ? { kind: 'element', gid } : { kind: 'value', v: '' };
+      this.assign(key, gid ? this.elemObj(gid) : '');
+    }
     this.tryDepth++;
     try {
       for (const b of s.body) {
@@ -719,6 +736,7 @@ export class Compiler {
       this.tryDepth--;
       this.ctx = savedCtx;
       this.restore(key, savedName);
+      for (const [b, v] of bare) this.restore(b, v);
     }
     for (const b of s.body) this.taintAssigned(b);
     this.checkRuns.set(s.rule.toLowerCase(), { name: s.rule, severity: s.severity, line: s.line, rows: [] });
@@ -1182,7 +1200,7 @@ export class Compiler {
 
   /** The facts of each kind of object, for the message of a fact it does not have. */
   protected static readonly OBJECT_FACTS: Readonly<Record<ObjKind, readonly string[]>> = {
-    element: ['name', 'class', 'globalid', 'material', 'storey', 'type', 'file', 'height', 'width', 'depth', 'volume', 'host', 'fillers', 'openings', 'parent', 'parts', 'connected', 'systems', 'elements'],
+    element: ['name', 'class', 'globalid', 'material', 'storey', 'type', 'file', 'height', 'width', 'depth', 'volume', 'host', 'fillers', 'openings', 'parent', 'parts', 'connected', 'systems', 'elements', 'node'],
     storey: ['name', 'elevation', 'elements'],
     type: ['name', 'class', 'elements'],
     set: ['name', 'elements'],
@@ -1191,9 +1209,10 @@ export class Compiler {
     issue: ['title', 'name', 'status', 'priority', 'number', 'type', 'level', 'elements'],
     file: ['name', 'schema', 'elements'],
     model: ['name', 'elements'],
+    node: ['name', 'kind', 'id', 'key', 'path', 'file', 'parent', 'children', 'elements'],
   };
   /** The words of an element that are objects, relations or sizes, not columns: `the storey of it`, `the host of it`. */
-  protected static readonly ELEMENT_OBJECT_FACTS: ReadonlySet<string> = new Set(['storey', 'type', 'file', 'height', 'width', 'depth', 'host', 'fillers', 'openings', 'parent', 'parts', 'connected', 'systems', 'elements']);
+  protected static readonly ELEMENT_OBJECT_FACTS: ReadonlySet<string> = new Set(['storey', 'type', 'file', 'height', 'width', 'depth', 'host', 'fillers', 'openings', 'parent', 'parts', 'connected', 'systems', 'elements', 'node']);
 
   protected needObjects(at: Span, what: string): ObjectSource {
     const o = this.opts.objects;
@@ -1280,6 +1299,8 @@ export class Compiler {
         if (hit === undefined) throw this.unknownObject('file', written, names, n);
         return mkObj('file', hit);
       }
+      case 'node':
+        return this.findNode(n, written);
       case 'issue': {
         const idx = this.issueIndex(n);
         const num = typeof v === 'number' ? v : /^#?\d+$/.test(written) ? Number(written.replace('#', '')) : NaN;
@@ -1289,6 +1310,94 @@ export class Compiler {
       }
     }
     throw this.err(`I do not know how to find a ${n.kind}.`, n);
+  }
+
+  // ---- nodes of the source tree (docs-features/source-tree.md)
+
+  /** Bare names a check over nodes can read: the facts of the node under test. */
+  protected assignNodeBare(src: NodeSource, ref: number): void {
+    this.assign('kind', src.kind(ref));
+    this.assign('name', src.name(ref));
+    this.assign('id', src.id(ref));
+    this.assign('key', src.key(ref) ?? '');
+    this.assign('path', src.path(ref));
+  }
+
+  protected sourceNodes(at: Span): NodeSource {
+    const src = this.opts.objects?.nodes();
+    if (!src || src.all().length === 0) throw this.err('This needs the source tree: drop its .tree.json on the viewer.', at, 'The nodes come from the file an export of Revit or Navisworks makes. Until it is loaded there are no nodes.');
+    return src;
+  }
+  /** A node as an object: its ref as key, its path as text. */
+  protected nodeObj(src: NodeSource, ref: number): VObj {
+    return mkObj('node', String(ref), src.path(ref));
+  }
+  protected allNodes(at: Span): VList {
+    const src = this.sourceNodes(at);
+    const out = src.all().map((r) => this.nodeObj(src, r));
+    this.within(out, at);
+    return out;
+  }
+  /** `node "Clinic.rvt/Level 1"`, `node "Doors"`, `node key "367888"`. */
+  protected findNode(n: Extract<Num, { k: 'obj' }>, written: string): VObj {
+    const src = this.sourceNodes(n);
+    if (n.by === 'key') {
+      const hit = src.byKey(written);
+      if (hit.length === 0) throw this.codeErr('object.unknown', n, { kind: 'node', name: `with the key "${written}"`, list: '' });
+      return this.nodeObj(src, hit[0]!);
+    }
+    let hit = src.byPath(written);
+    if (hit.length === 0) hit = src.byName(written);
+    if (hit.length === 0) {
+      const near = nearest(written, src.all().slice(0, 5000).map((r) => src.path(r)));
+      throw this.codeErr('object.unknown', n, { kind: 'node', name: `with the path or name "${written}"`, list: 'A path has the names from the file down, joined by /.' }, { suggestions: near });
+    }
+    if (hit.length > 1) {
+      const paths = hit.slice(0, 5).map((r) => `"${src.path(r)}"`).join(', ');
+      throw this.err(`${hit.length} nodes are called "${written}".`, n, `Give the path of one: ${paths}${hit.length > 5 ? ', ...' : ''}.`);
+    }
+    return this.nodeObj(src, hit[0]!);
+  }
+  /** `the name of n`, `the children of n`, `property "Fire Rating" of n`. */
+  protected nodeFact(o: VObj, n: Extract<Num, { k: 'prop' }>, field: string, f: string, bad: () => ScriptError): Val {
+    const src = this.sourceNodes(n);
+    const ref = Number(o.key);
+    if (n.via) {
+      const v = src.prop(ref, field.trim());
+      return v === null ? '' : v;
+    }
+    switch (f) {
+      case 'name':
+        return src.name(ref);
+      case 'kind':
+        return src.kind(ref);
+      case 'id':
+        return src.id(ref);
+      case 'key':
+        return src.key(ref) ?? '';
+      case 'path':
+        return src.path(ref);
+      case 'file': {
+        const p = src.path(ref);
+        const i = p.indexOf('/');
+        return i < 0 ? p : p.slice(0, i);
+      }
+      case 'parent': {
+        const p = src.parent(ref);
+        return p < 0 ? '' : this.nodeObj(src, p);
+      }
+      case 'children': {
+        const out = src.children(ref).map((r) => this.nodeObj(src, r));
+        this.within(out, n);
+        return out;
+      }
+      case 'elements':
+        return this.elementObjs(src.elements(ref), n);
+    }
+    // a prop of the node by its own name, as for an element's property
+    const v = src.prop(ref, field.trim());
+    if (v !== null) return v;
+    throw bad();
   }
 
   /** The first of a one-valued relation as an object, or empty text. */
@@ -1340,6 +1449,11 @@ export class Compiler {
       case 'parts':
       case 'connected':
         return this.elementObjs(this.needObjects(n, `The ${f} of an element`).related(gid, f), n);
+      case 'node': {
+        const src = this.sourceNodes(n);
+        const ref = src.nodeOf(gid);
+        return ref < 0 ? '' : this.nodeObj(src, ref);
+      }
       case 'systems':
         return this.needObjects(n, 'The systems of an element').systemsOf(gid).map((x) => mkObj('system', x));
       case 'openings':
@@ -1359,7 +1473,7 @@ export class Compiler {
       const a = objKindName(o.obj);
       return this.codeErr('object.no-fact', n.fieldSpan ?? n, { a: a[0]!.toUpperCase() + a.slice(1), name: field.trim(), facts: listText([...facts]) }, { suggestions: near });
     };
-    if (n.via && o.obj !== 'element' && o.obj !== 'type' && o.obj !== 'issue') throw this.codeErr('object.no-property', n.fieldSpan ?? n, { a: objKindName(o.obj)[0]!.toUpperCase() + objKindName(o.obj).slice(1) });
+    if (n.via && o.obj !== 'element' && o.obj !== 'type' && o.obj !== 'issue' && o.obj !== 'node') throw this.codeErr('object.no-property', n.fieldSpan ?? n, { a: objKindName(o.obj)[0]!.toUpperCase() + objKindName(o.obj).slice(1) });
     switch (o.obj) {
       case 'element': {
         if (!n.via) {
@@ -1389,6 +1503,8 @@ export class Compiler {
         if (!n.via && f === 'elements') return this.elementObjs(this.elementsOfObj(o, n), n);
         return this.issueFact(this.issueByGuid(o.key, n), field);
       }
+      case 'node':
+        return this.nodeFact(o, n, field, f, bad);
       default: {
         if (f === 'name') return o.name;
         if (o.obj === 'file' && f === 'schema') return this.needObjects(n, 'The schema of a file').files().find((x) => x.name === o.key)?.schema ?? '';
@@ -1413,8 +1529,12 @@ export class Compiler {
         if (!src.elements) throw this.codeErr('object.not-available', at, { what: 'The elements of an issue', hint: 'The issue source of this build does not give them.' });
         return src.elements(o.key);
       }
+      case 'node': {
+        const src = this.sourceNodes(at);
+        return src.elements(Number(o.key));
+      }
       default: {
-        const ids = this.needObjects(at, `The elements of ${objKindName(o.obj)}`).elements(o.obj, o.obj === 'type' ? o.key : o.obj === 'model' ? '' : o.key);
+        const ids = this.needObjects(at, `The elements of ${objKindName(o.obj as Exclude<ObjKind, 'node'>)}`).elements(o.obj as Exclude<ObjKind, 'node' | 'element' | 'set' | 'issue'>, o.obj === 'type' ? o.key : o.obj === 'model' ? '' : o.key);
         if (ids === null) throw this.codeErr('object.not-available', at, { what: `The elements of the ${o.obj} "${o.name}"`, hint: 'The viewer cannot tell what a saved view shows here.' });
         return ids;
       }

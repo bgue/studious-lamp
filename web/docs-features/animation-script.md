@@ -164,6 +164,7 @@ Expressions (`put`, `if`, captions, arguments) can read the model and work on te
 - `element "<GlobalId>" | storey "<name>" | set "<name>" | system "<name>" | view "<name>" | file "<name>" | issue <number> | the model`: An object of the model that you can name and ask. A name the model does not have is an error, with the names it has. As text it shows its name; `=` against text compares the text, between two objects it compares which thing it is.
 - `the name|class|globalid|material|storey|type|file|height|width|depth|volume of <element> | the name|elevation|elements of <storey>`: Facts of an object. Height, width and depth are the sizes of its box and take a unit (`the height of it in mm`). A storey, type, set, system, view, file and issue also give `the elements of` them.
 - `the host|fillers|openings|parent|parts|connected|systems of <element>`: Relations of an element: the wall that holds a door (host), the doors and windows in a wall (fillers), how many openings it has, the aggregate it belongs to and the parts of one, what is connected to it, its systems. One-valued ones are empty when there is none; many-valued ones are lists, for `repeat for each door in the fillers of it`.
+- `node "<path or name>" | node key "<key>" | the nodes | the node of <element>`: Source tree: a node of the upstream tree that is loaded from its .tree.json. Its facts are name, kind, id, key, path, file, parent, children and elements (the elements of it and everything below); `property "Fire Rating" of n` reads an upstream property. Without the tree each of these says it needs the source tree.
 - `the results of check "<rule>" | the checks`: What check blocks found, once the block has ended. The results of a rule are a list of records (rule, globalid, name, class, result, reason, line); the checks are a list of records, one per rule (rule, severity, pass, fail, warning, notChecked, error, total).
 - `the names|globalids|classes|storeys|types of <elements>`: The values of many elements as comma-separated text (empty ones left out), at most 500. Use it with `repeat for each item`.
 - `<a> contains|begins with|ends with <b> | <a> is [not] in <b>`: Text tests for conditions, without regard to case. `a is in b` is true when b contains a.
@@ -206,13 +207,15 @@ Wherever a statement says `<elements>`:
 
 ### Objects and relations
 
-Some things of the model can be named and asked as values. They are **objects**: an element, a storey, a type, a set, a system, a view, an issue, a file and the model.
+Some things of the model can be named and asked as values. They are **objects**: an element, a storey, a type, a set, a system, a view, an issue, a file, a node of the source tree and the model.
 
 | Write | Gives |
 | --- | --- |
 | `element "2O2Fr$t4X7Zf8NOew3FLOH"` | the element with that GlobalId |
 | `storey "Level 2"`, `set "Fire doors"`, `system "Heating"`, `view "Entrance"`, `file "arch.ifc"` | that storey, set, system, saved view, file |
 | `issue 12` (also `issue "#12"` or a guid) | that issue |
+| `node "Clinic.rvt/Level 1/Doors"`, `node "Doors"`, `node key "367888"` | that node of the source tree: by path, by name when only one has it, by its upstream key |
+| `the nodes`, `the node of it` | every node (a list); the first node an element is linked from, empty when none |
 | `the model` | the model |
 | `the storey of it`, `the type of it`, `the file of it`, `the systems of it` | the object an element has (`systems` is a list) |
 
@@ -223,6 +226,7 @@ A name the model does not have is an error before the run, with the names it has
 **Facts** (`the <fact> of <object>`):
 
 - Element: `name`, `class`, `globalid`, `material`, `storey`, `type`, `file`, `height` (the size of its box up), `width` (the larger horizontal size), `depth` (the smaller), `volume`, and `property "Pset.Prop"`. Sizes and volume take units: `the height of it in mm`. Height, width and depth are always these box sizes; to read a property of that name write `property "Height" of it`.
+- Node: `name`, `kind`, `id`, `key`, `path` (names joined by `/`), `file` (the root), `parent`, `children`, `elements` (its own and everything below), and `property "Fire Rating" of n`. A tree is loaded from its `.tree.json` (see source-tree.md); without it each node form is an error that says it needs the source tree.
 - Storey: `name`, `elevation`, `elements`. Type (a class with one type name, as `the type of it` gives): `name`, `class`, `property "..."` (from the type's own properties; unknown until the full property index has read the file) and `elements`. Set, system, view, file: `name`, `elements`. Issue: `name` (its title), the usual issue facts, `elements` (what its viewpoints select). The view's elements are those visible in it.
 
 **Relations of an element:** `host` (the wall of a door), `fillers` (the doors and windows in a wall), `openings` (a number), `parent` and `parts` (aggregates), `connected` (by ports), `systems`, and `the elements of <object>`. A one-valued relation with nothing gives empty text; a many-valued one gives a list: `repeat for each door in the fillers of it`, `the count of doors`, `the number of items in the parts of it`.

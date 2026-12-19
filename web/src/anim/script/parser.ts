@@ -87,7 +87,7 @@ const LIST_WORDS = new Map<string, 'name' | 'globalid' | 'class' | 'storey' | 't
 /** `the <word> of`: words that are not a fact (they have their own forms). Any other word is a field of the thing `of` names (C.5). */
 const NOT_FIELDS = new Set(['count', 'number', 'names', 'globalids', 'classes', 'storeys', 'types', 'elapsed', 'walked', 'selection', 'first', 'last', 'keys', 'values']);
 /** The words that name an object of the model when a name follows them: `storey "Level 2"`, `issue 12` (`the model` has none). */
-const OBJ_WORDS = new Map<string, ObjKind>([['element', 'element'], ['storey', 'storey'], ['set', 'set'], ['system', 'system'], ['view', 'view'], ['issue', 'issue'], ['file', 'file']]);
+const OBJ_WORDS = new Map<string, ObjKind>([['element', 'element'], ['storey', 'storey'], ['set', 'set'], ['system', 'system'], ['view', 'view'], ['issue', 'issue'], ['file', 'file'], ['node', 'node']]);
 const isFieldWord = (w: string): boolean => /^[a-z_][a-z0-9_.]*$/i.test(w) && !NOT_FIELDS.has(w.toLowerCase());
 /** The chunk words: `item 2 of x` (singular) and `the number of items in x` / `repeat for each item` (either). */
 const CHUNK_ONE = new Map<string, ChunkUnit>([['item', 'item'], ['word', 'word'], ['line', 'line'], ['char', 'char'], ['character', 'char']]);
@@ -381,7 +381,7 @@ function startsValue(c: Cursor): boolean {
   if (!t || t.type !== 'word') return false;
   const w = lowerWord(t);
   const w1 = c.word(1);
-  if (objNameAhead(c) || (w === 'the' && w1 === 'model' && c.word(2) !== 'of')) return true;
+  if (objNameAhead(c) || (w === 'the' && (w1 === 'model' || w1 === 'nodes') && c.word(2) !== 'of')) return true;
   if (checkRefAhead(c) || (w === 'the' && w1 === 'checks' && c.word(2) !== 'of')) return true;
   if (w === 'the' && (w1 === 'result' || w1 === 'error') && c.word(2) !== 'of') return true;
   if (w === 'the' && (w1 === 'keys' || w1 === 'values' || w1 === 'minutes') && c.word(2) === 'of') return true;
@@ -412,10 +412,13 @@ function checkRefAhead(c: Cursor): boolean {
 function objNameAhead(c: Cursor): boolean {
   const t = c.peek();
   if (!t || t.type !== 'word' || !OBJ_WORDS.has(t.text.toLowerCase())) return false;
-  const n = c.peek(1);
+  let n = c.peek(1);
+  if (!n) return false;
+  // `node key "367888"`: the key of a node
+  if (t.text.toLowerCase() === 'node' && n.type === 'word' && n.text.toLowerCase() === 'key') n = c.peek(2);
   if (!n) return false;
   if (n.type === 'string') return true;
-  if (n.type === 'number') return t.text.toLowerCase() === 'issue';
+  if (n.type === 'number') return t.text.toLowerCase() === 'issue' || (t.text.toLowerCase() === 'node' && c.word(1) === 'key');
   return n.type === 'punct' && n.text === '(' && n.col > t.end;
 }
 
@@ -485,10 +488,16 @@ function parsePrimaryImpl(c: Cursor): Num {
       c.i += 2;
       return { k: 'obj', kind: 'model', ...span(tspan(t), tspan(c.last())) };
     }
+    if (w === 'the' && c.word(1) === 'nodes' && c.word(2) !== 'of') {
+      c.i += 2;
+      return { k: 'nodes', ...span(tspan(t), tspan(c.last())) };
+    }
     if (objNameAhead(c)) {
       c.i++;
+      const byKey = w === 'node' && c.word() === 'key';
+      if (byKey) c.i++;
       const of = parseOperand(c);
-      return { k: 'obj', kind: OBJ_WORDS.get(w)!, of, ...span(tspan(t), of) };
+      return { k: 'obj', kind: OBJ_WORDS.get(w)!, of, ...(byKey ? { by: 'key' as const } : {}), ...span(tspan(t), of) };
     }
     if (w === 'the' && c.word(1) === 'checks' && c.word(2) !== 'of') {
       c.i += 2;
@@ -2914,7 +2923,7 @@ class Parser {
   private parseCheck(c: Cursor, sl: SourceLine, t0: Tok, depth: number): Stmt | null {
     if (depth >= MAX_NESTING) throw new ScriptError(`Blocks are nested more than ${MAX_NESTING} deep.`, sl.line, t0.col, t0.end, 'Flatten the script.');
     const lineSpan = (): Span => span(tspan(t0), tspan(sl.tokens[sl.tokens.length - 1]!));
-    let head: { rule: string; ruleSpan: Span; word: string; wordSpan: Span; target: Elements; severity: 'error' | 'warning' } | null = null;
+    let head: { rule: string; ruleSpan: Span; word: string; wordSpan: Span; target: Elements; severity: 'error' | 'warning'; nodes?: { where?: Num } } | null = null;
     try {
       if (depth > 0 || this.defKind || this.inCheck) throw makeError('check.not-top-level', {}, tspan(t0));
       const nameTok = c.peek();
@@ -2937,9 +2946,23 @@ class Parser {
         ic.i = c.i;
         ic.state = c.state;
       }
-      const target = parseElements(ic);
-      endOfStatement(ic, ['as'], 'Nothing follows the elements on a `check` line, except `as warning`.');
-      head = { rule: nameTok.text.trim(), ruleSpan: tspan(nameTok), word: wordTok.text, wordSpan: tspan(wordTok), target, severity };
+      if (ic.word() === 'the' && ic.word(1) === 'nodes' && ic.word(2) !== 'of') {
+        // `for each n in the nodes [where <condition>]`: the nodes of the source trees; the condition reads kind, name, id, key and path as bare names
+        const first = ic.peek()!;
+        ic.i += 2;
+        const target: Elements = { k: 'everything', ...span(tspan(first), tspan(ic.last())) };
+        let where: Num | undefined;
+        if (ic.eatWord('where')) {
+          if (ic.atEnd) throw ic.failEnd('Expected a condition after `where`.', 'For example: where kind = "instance".');
+          where = parseFull(ic);
+        }
+        endOfStatement(ic, ['as'], 'Nothing follows the nodes on a `check` line, except `where` and `as warning`.');
+        head = { rule: nameTok.text.trim(), ruleSpan: tspan(nameTok), word: wordTok.text, wordSpan: tspan(wordTok), target, severity, nodes: where ? { where } : {} };
+      } else {
+        const target = parseElements(ic);
+        endOfStatement(ic, ['as'], 'Nothing follows the elements on a `check` line, except `as warning`.');
+        head = { rule: nameTok.text.trim(), ruleSpan: tspan(nameTok), word: wordTok.text, wordSpan: tspan(wordTok), target, severity };
+      }
     } catch (e) {
       if (!(e instanceof ScriptError)) throw e;
       this.addError(e);

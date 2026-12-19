@@ -30,6 +30,9 @@ export function typeOfKey(key: string): TypeRef {
 export type ElementRelation = 'host' | 'fillers' | 'parent' | 'parts' | 'connected';
 export type GroupKind = 'storey' | 'type' | 'system' | 'file' | 'view' | 'model';
 
+export type { NodeSource } from '../../sourcetree/nodeSource';
+import type { NodeSource } from '../../sourcetree/nodeSource';
+
 /** What the compiler asks of the model to name objects and follow relations. */
 export interface ObjectSource {
   /** The name of the open model. */
@@ -55,6 +58,8 @@ export interface ObjectSource {
   related(gid: string, rel: ElementRelation): string[];
   /** How many openings void the element. */
   openings(gid: string): number;
+  /** The linked source trees; null when none is loaded. */
+  nodes(): NodeSource | null;
 }
 
 /** The hides a saved view stores (src/views/model.ts ViewHides): the hidden ids, or in `show` mode the only visible ones. */
@@ -71,6 +76,8 @@ export interface ObjectSourceOptions {
   viewHides?(name: string): ViewHidesLike | undefined | null;
   /** The query table of the model, for the full property index behind `property "X" of the type of it`. Absent: type properties are unknown. */
   table?: ModelTable | null;
+  /** The linked source trees (absent or returning null: none loaded). */
+  nodes?: () => NodeSource | null;
 }
 
 const bump = (m: Map<ElementId, ElementId[]>, k: ElementId, v: ElementId): void => {
@@ -282,6 +289,7 @@ export function objectSourceOf(model: SceneModel, o: ObjectSourceOptions = {}): 
       if (id === undefined) return [];
       return toGids(index()[r].get(id));
     },
+    nodes: () => o.nodes?.() ?? null,
     openings: (gid) => {
       const id = idOf(gid);
       return id === undefined ? 0 : (index().openings.get(id) ?? 0);
