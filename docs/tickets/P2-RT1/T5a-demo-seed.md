@@ -50,4 +50,5 @@ Stop and report *Blocked* if: the publish command or a handler differs from the 
 (implementer writes here)
 
 ## Decision
+D37 (orchestrator, 2026-12-19, on the implementer's block): option (b). The route section creates its own two concrete scope items in P200 (commodity `concrete`, unit `m3`) through the existing scope-item command, inside `dev/seed/demo_project/route.py`; it does not touch `scope.py`, `UNIT_OF` or any other section's draws. The section must still pass the pins that count rows of other sections unchanged (it runs after `progress`). The no-item line stays as the fallback and gets one test. Also accepted: the section-local provider with `LedgerRegistrySource`, the package drafted by `ipetrov` and approved by `mokafor`, and handlers run through `World.run` (the words are asserted in the test, not checked in the seed).
 D35 (STATE.md): T5 split in three at r5.
