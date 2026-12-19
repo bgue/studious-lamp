@@ -99,6 +99,8 @@ export type IssuesOverheadParams = {
   panes?: string; panel?: string;
   /** HTML: embed the photos of the issues (flattened, 1024 px). Default false: nothing of a photo is read or written. */
   photos?: boolean;
+  /** HTML with the panel: the links of each issue in the panel. Default true. */
+  links?: boolean;
   /** HTML: field progress capture (the activities near each pin, marks saved as a .progress.json). Default false. */
   progress?: boolean;
   /** A 4D plan file (xray-4d plan) the progress activities come from; the plan of the 4D tab when absent. Implies progress. */
@@ -118,7 +120,7 @@ export type IssuesOverheadParams = {
   /** HTML with gps: the interactive 3D model (`near`: the parts within `model3dRadius` metres of each pin, on its level, packed into the page; the viewer only). Default none. */
   model3d?: 'none' | 'near'; model3dRadius?: number;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -141,6 +143,8 @@ interface Run {
   panel?: string;
   /** `photos` of the run when a job does not say (batch). */
   photos?: boolean;
+  /** `links` of the run when a job does not say (batch). */
+  links?: boolean;
   /** `progress` and `progressPlan` of the run, and the plan once read. */
   progress?: boolean;
   progressPlan?: { $file: string };
@@ -255,7 +259,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
     const text = [subsetText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, ...(rect ? { rect } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    const opt = { region: rg, ...(rect ? { rect } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
@@ -354,11 +358,11 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const src = overheadSourceOf(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.area !== undefined || layout.shots !== undefined || layout.shotLimit !== undefined ? { pictures: { ...(layout.area !== undefined ? { area: layout.area } : {}), ...(layout.shots !== undefined ? { shots: layout.shots } : {}), ...(layout.shotLimit !== undefined ? { shotLimit: layout.shotLimit } : {}) } } : {}), ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}), ...(layout.model3d !== undefined ? { model3d: layout.model3d } : {}), ...(layout.model3dRadius !== undefined ? { model3dRadius: layout.model3dRadius } : {}) };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.area !== undefined || layout.shots !== undefined || layout.shotLimit !== undefined ? { pictures: { ...(layout.area !== undefined ? { area: layout.area } : {}), ...(layout.shots !== undefined ? { shots: layout.shots } : {}), ...(layout.shotLimit !== undefined ? { shotLimit: layout.shotLimit } : {}) } } : {}), ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.links !== undefined ? { links: layout.links } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}), ...(layout.model3d !== undefined ? { model3d: layout.model3d } : {}), ...(layout.model3dRadius !== undefined ? { model3dRadius: layout.model3dRadius } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */

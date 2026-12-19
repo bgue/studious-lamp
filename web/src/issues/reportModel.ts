@@ -8,6 +8,8 @@
 import { displayModelName } from './modelTitle';
 import { annotationGuids } from '../bcf/sidecar';
 import type { BcfTopic } from '../bcf/model';
+import type { IssueField } from './fieldTypes';
+import { labelOfLink, safeHref } from './importLinks';
 import { toCsv } from '../tools/csv';
 import type { CsvCell } from '../tools/csv';
 
@@ -51,6 +53,8 @@ export interface ReportIssue {
   sheet: { name: string; docName: string; page: number } | null;
   /** The check an issue was raised from, when it was. */
   clash: { check: string; missing: boolean } | null;
+  /** The links of the issue (format 2): url links that pass the link checks. Absent when it has none. */
+  links?: Array<{ label: string; kind: string; url: string }>;
 }
 
 export interface ReportModel {
@@ -101,6 +105,16 @@ export function byLevel<T extends Pick<BcfTopic, 'field'>>(topics: readonly T[],
   return topics.map((t, i) => [t, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((e) => e[0]);
 }
 
+/** The url links of an issue for the sheet; undefined when it has none (an issue link has no address to print). */
+function reportLinks(t: BcfTopic): Array<{ label: string; kind: string; url: string }> | undefined {
+  const out: Array<{ label: string; kind: string; url: string }> = [];
+  for (const l of (t as { field?: IssueField }).field?.links ?? []) {
+    const url = safeHref(l.url);
+    if (url && out.length < 20) out.push({ label: labelOfLink(l).slice(0, 200), kind: l.kind, url });
+  }
+  return out.length ? out : undefined;
+}
+
 export function buildReportModel(src: ReportSource): ReportModel {
   const issues: ReportIssue[] = byLevel(src.topics, src.levelOf).map((t, i) => {
     const sheetVp = t.viewpoints.find((v) => v.sheet);
@@ -129,6 +143,7 @@ export function buildReportModel(src: ReportSource): ReportModel {
       tied: !sheetVp && src.tied(t),
       sheet: sheetVp?.sheet ? { name: sheetVp.sheet.name, docName: sheetVp.sheet.docName, page: sheetVp.sheet.page } : null,
       clash: t.clash ? { check: t.clash.check, missing: !!t.clash.missing } : null,
+      ...(reportLinks(t) ? { links: reportLinks(t)! } : {}),
     };
   });
   const by = new Map<string, { status: string; count: number; open: boolean }>();

@@ -315,6 +315,8 @@ export function openFieldExport(o: FieldExportOpen): void {
   gpsRow.append(gate(['gps'], 'GPS: You are here and walking directions', () => choice.html.gps, (v) => { choice.html.gps = v; }, 'html-gps'));
   const pics = gate([], '3D pictures', () => (choice.format === 'pdf' ? choice.pdf.modelViews : choice.html.area || choice.html.perIssue), (v) => { choice.html.area = v; choice.html.perIssue = v; choice.pdf.modelViews = v; }, 'pictures');
   const photos = gate(['photos', 'pdfPhotos'], 'Photos', () => choice.html.photos && choice.pdf.photos, (v) => { choice.html.photos = v; choice.pdf.photos = v; }, 'photos');
+  const links = opt('Links', check(choice.links, (v) => { choice.links = v; }, 'links'));
+  links.title = 'The links of each issue (the record in its own system, documents): clickable on the page and the sheets. Only https, http and mailto links are ever kept.';
   const capSel = select<CapMode>([['none', 'None'], ['number', 'Number'], ['numtitle', 'Number and title'], ['custom', 'Custom...']], capMode, (v) => { capMode = v; setCaptions(); }, 'captions', 'Captions next to the pins');
   const capBox = el('div'); capBox.hidden = capMode !== 'custom';
   const words = new Set(choice.captions.words);
@@ -345,7 +347,7 @@ export function openFieldExport(o: FieldExportOpen): void {
       for (const w of ['number', 'id', 'tags', 'title']) { const c = capBox.querySelector<HTMLInputElement>(`[data-fx=caption-${w}]`); if (c) c.checked = words.has(w); }
     }
   };
-  const showsBox = el('div'); showsBox.append(el('div', 'fx-h', undefined, 'What it shows'), pics, gpsRow, photos, labelled('Captions next to the pins', capSel), capBox);
+  const showsBox = el('div'); showsBox.append(el('div', 'fx-h', undefined, 'What it shows'), pics, gpsRow, photos, links, labelled('Captions next to the pins', capSel), capBox);
   main.append(showsBox);
 
   // ---- the thumbnail

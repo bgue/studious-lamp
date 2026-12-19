@@ -39,6 +39,8 @@ export interface ReportPdfOptions {
   title?: string;
   /** The pin caption of each issue by guid (issueCaption.ts), printed under the title of its sheet. */
   captions?: ReadonlyMap<string, string>;
+  /** Print the links of each issue (format 2) as clickable lines. Default true. */
+  links?: boolean;
   /** Print the "On site" box (tick boxes, notes, date, initials) on each sheet. Default true. */
   onSite?: boolean;
 }
@@ -280,6 +282,17 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
     if (issue.description.trim()) {
       heading('Description');
       paragraph(issue.description);
+      flow.y -= 4;
+    }
+    if (o.links !== false && issue.links?.length) {
+      heading('Links');
+      for (const l of issue.links) {
+        const t = ellipsize(`${l.kind}: ${l.label}`, width - 8, 10, false);
+        flow.need(16);
+        flow.page.text(left, flow.y - 10, t, { size: 10, color: LINK });
+        flow.page.link(left, flow.y - 12, Math.min(width, textWidth(t, 10)), 14, l.url);
+        flow.y -= 15;
+      }
       flow.y -= 4;
     }
 
