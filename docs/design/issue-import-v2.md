@@ -4,6 +4,9 @@ Status: proposed, 2026-12-19, being built. Asked for by the owner: one import fo
 
 Built 2026-12-19, all six steps. As built, different from the text below: names are cut at 80 characters, not 100 (the existing property name check caps there); the hover card shows only the record host as text ("Record: host") because the card does not take clicks, the clickable links are in Properties; links to other issues are not written to field pages or PDFs (only url links are); `upstreamId` is reported as an anchor `tag` on property `source.key`, `space` as `xyz` on property `space`, and a room without geometry in the model is unplaced with that reason (the FZK-Haus rooms have none); `date` values are stored as `YYYY-MM-DD`; private and person properties get private template entries on import; `issues.import` has no new parameters (it reads `recordUrl` and `complete` from the file); a CSV `space` header is recognised only in a file with version 2 headers; editing an imported property by hand does not change its origin, the next import replaces it. The one v1 test changed is the one that expected `xray-issue-import/2` to be refused (now `/3`).
 
+Added later, several sources in one list: the file may carry `sources` (a list of `{ name, system, exported, recordUrl, complete }`, names unique case-insensitively, at most 50) beside or instead of `source`, and each issue may name its `source`. As built: the name must be declared in `source` or `sources`, otherwise that issue is invalid at `/issues/<i>/source` (the problem text names the undeclared source, up to 80 characters, and the declared ones); an issue with no `source` takes `source.name`, else the only entry of `sources`, else it is invalid. Each source has its own dedupe key, default property set, record link and `complete` flagging. A CSV `source` column is read only in a file with version 2 headers (as `space`); an empty cell is the default source (dialog, `issues.import` param `source`, file name). `source` is a record URL field, so `{source}` works in a template. The schema asks for `source` or `sources` (`anyOf`), so a file with neither is refused at the document (it was a required `source`). The report and ledger name the sources with row counts only when there are several. See `web/docs-features/issue-import.md`.
+
+
 ## What v1 has, and what it lacks
 
 `xray-issue-import/1` (`web/docs-features/issue-import.md`, `src/issues/import*.ts`) reads CSV and JSON. It has:
@@ -64,7 +67,7 @@ A superset of v1: every v1 field keeps its meaning, and a v1 file is still read.
 
 | Field | Meaning |
 |---|---|
-| `name` | The source of every issue of the file: the first half of the dedupe key, and the default set of `properties`. Required in v2. |
+| `name` | The source of the issues of the file that name none: the first half of the dedupe key, and the default set of `properties`. Required in `source`; a file needs `source` or `sources`. |
 | `system`, `exported` | Informative, shown in the import report. |
 | `recordUrl` | A link template. Each issue gets a `record` link made from it, unless it has one. `{externalId}` and `{<field>}` of any core field are replaced, URL-encoded. |
 | `complete` | `true`: the file lists every issue of the source. Issues of this source that were imported before and are missing from the file are flagged (Re-import). Default `false`. |

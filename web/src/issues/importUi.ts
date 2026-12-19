@@ -6,6 +6,7 @@ import type { ColumnMapping, FieldHost, FieldImportPort, ImportOptions, ImportRe
 import { ImportLimitError, formatOfName, parseIssueListAsync } from './importParse';
 import { CHECK_BELOW, DEFAULT_SET, cleanName, detectMapping, recallMapping, rememberMapping, samplesOf, sourceNameOf } from './importMap';
 import { levelFn, planImportAsync, tagsOf } from './importPlan';
+import { countSources, sourcesLine } from './importSources';
 import type { LevelFn } from './importPlan';
 import { ledgerData, logCancelled, logImport, reportOf } from './importLog';
 import type { LogConsole } from './importLog';
@@ -37,7 +38,7 @@ export interface ImportDialogExtras {
 const TARGET_LABEL: Array<[Exclude<ImportTarget, { pset: string; prop: string }>, string]> = [
   ['ignore', 'Ignore'], ['externalId', 'External id'], ['title', 'Title'], ['description', 'Description'], ['type', 'Type'], ['status', 'Status'], ['priority', 'Priority'],
   ['dueDate', 'Due date'], ['labels', 'Labels'], ['level', 'Level'], ['tag', 'Tag (element)'], ['globalId', 'GlobalId'], ['x', 'X'], ['y', 'Y'], ['z', 'Z'], ['lat', 'Latitude'],
-  ['upstreamId', 'Upstream id (source tree)'], ['space', 'Room (IfcSpace name or number)'], ['lon', 'Longitude'], ['elevation', 'Elevation'], ['person', 'Person (dropped unless kept)'],
+  ['source', 'Source (system of the issue)'], ['upstreamId', 'Upstream id (source tree)'], ['space', 'Room (IfcSpace name or number)'], ['lon', 'Longitude'], ['elevation', 'Elevation'], ['person', 'Person (dropped unless kept)'],
 ];
 const PSET_PREFIX = 'pset:';
 const encode = (t: ImportTarget): string => (typeof t === 'string' ? t : `${PSET_PREFIX}${t.pset}\u0000${t.prop}`);
@@ -167,7 +168,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
           const storeys = (model?.storeys ?? []).map((s) => s.name);
           let source = parsed.meta?.sourceName ?? sourceNameOf(file.name);
           let mapping: ColumnMapping[] = recallMapping(storage ?? null, source, detectMapping(parsed, { storeys, templates: host.templates() }));
-          const o: ImportOptions = { source, mapping, frame: parsed.meta?.frame ?? 'ifc', unit: parsed.meta?.units ?? 'm', defaultType: 'Punch', tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: false, keepPeople: false };
+          const o: ImportOptions = { ...(parsed.meta?.sources ? { sources: parsed.meta.sources.map((e) => ({ name: e.name, ...(e.recordUrl ? { recordUrl: e.recordUrl } : {}), ...(e.complete ? { complete: true } : {}) })) } : {}), source, mapping, frame: parsed.meta?.frame ?? 'ifc', unit: parsed.meta?.units ?? 'm', defaultType: 'Punch', tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: false, keepPeople: false };
           let scan: TagScanX | null = null;
           let scanMs = 0;
           let chosen: string[] = [];
@@ -183,11 +184,22 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
             form.appendChild(l);
           };
           const srcIn = el('input', undefined, { type: 'text', value: source, 'data-import': 'source' });
-          srcIn.addEventListener('change', () => { source = srcIn.value.trim() || source; o.source = source; });
-          field('Source', srcIn);
+          srcIn.addEventListener('change', () => { source = srcIn.value.trim() || source; o.source = source; showSources(); });
+          const srcLabel = el('label', undefined, { style: 'display:inline-block;margin:0 12px 6px 0' }, 'Source ');
+          srcLabel.appendChild(srcIn);
+          form.appendChild(srcLabel);
+          // several sources in one file: listed read-only with their rows (text only); the name box is then the default for rows naming none
+          const srcList = el('div', 'xt-note', { 'data-import': 'sources' });
+          const showSources = (): void => {
+            const col = mapping.find((m) => m.target === 'source')?.column;
+            const list = parsed.meta?.sources || col ? countSources(parsed.rows, (r) => r.source ?? (col ? (r.cells[col] ?? '') : ''), srcIn.value.trim() || source) : [];
+            srcList.textContent = list.length > 1 ? `Sources in this file: ${sourcesLine(list)}` : '';
+            srcLabel.firstChild!.textContent = list.length > 1 ? 'Default source ' : 'Source ';
+          };
           const typeIn = el('input', undefined, { type: 'text', value: o.defaultType, 'data-import': 'type' });
           typeIn.addEventListener('change', () => { o.defaultType = typeIn.value.trim() || o.defaultType; });
           field('Default type', typeIn);
+          form.appendChild(srcList);
           const frameSel = el('select', undefined, { 'data-import': 'frame' });
           frameSel.append(opt('ifc', 'IFC project coordinates', o.frame === 'ifc'), opt('viewer', 'Viewer coordinates', o.frame === 'viewer'));
           frameSel.addEventListener('change', () => { o.frame = frameSel.value as 'ifc' | 'viewer'; });
@@ -203,7 +215,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
           };
           checkBox('Update status from file', (v) => { o.updateStatus = v; }, 'updateStatus');
           // format 2: the link template and the complete list
-          const recIn = el('input', undefined, { type: 'text', value: parsed.meta?.recordUrl ?? '', placeholder: 'https://system.example.com/items/{externalId}', 'data-import': 'recordUrl', style: 'min-width:260px' });
+          const recIn = el('input', undefined, { type: 'text', value: parsed.meta?.recordUrl ?? '', placeholder: 'https://system.example.com/items/{externalId}', 'data-import': 'recordUrl', title: 'Applies to every row; {source} is the source of the row.', style: 'min-width:260px' });
           recIn.addEventListener('change', () => { o.recordUrl = recIn.value.trim() || undefined; });
           if (parsed.meta?.recordUrl) o.recordUrl = parsed.meta.recordUrl;
           field('Record link', recIn);
@@ -230,6 +242,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
             const hasId = mapping.some((m) => m.target === 'externalId');
             warn.textContent = hasId ? '' : 'No external id column: a second import of this file will double the list.';
             tagBtn.disabled = !mapping.some((m) => m.target === 'tag');
+            showSources();
           };
           mapping.forEach((m, idx) => {
             const tr = body.appendChild(el('tr', undefined, { 'data-col': m.column }));

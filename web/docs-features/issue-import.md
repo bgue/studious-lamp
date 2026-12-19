@@ -195,6 +195,7 @@ xray: bad_params: rfi.json: xray-issue-import/2, 3 issues, 3 problems. 2 issues 
 | `props` | object | Properties in sets: { "Field": { "Specialty": "Mechanical", "Cost": 120.5 } }. In CSV one column per property named Set.Prop. Values are text unless the set's template says number, yes/no or date. | none |
 | `upstreamId` | text or integer | The upstream id of the element (a Revit element id): matched to `source.key` of the source tree. Needs the tree loaded; without it the issue is unplaced and the reason says so. Anchor order: globalId, upstreamId, tag, space, x/y/z, lat/lon. | none |
 | `space` | text | A room: the IfcSpace whose name, number or long name is this text. The pin goes at the centre of the room, 1 m above its floor. | none |
+| `source` | text | The source of this issue: a `name` declared in `source` or `sources` (any letter case). It is the first half of the dedupe key, the default set of the properties and the owner of the record link. Default: `source.name`, or the only entry of `sources`. In CSV: a `source` column of a file with typed or link headers; an empty cell takes the source of the dialog or of the `source` parameter. | none |
 | `properties` | list of objects | Typed properties: { "name", "value", "set", "type", "unit", "private" }. Up to 500 per issue. In CSV one column per property: Set.Name [number EUR, private]. | none |
 | `links` | list of objects | Hyperlinks: { "url" or "issue", "label", "kind" }. Only https, http and mailto. Up to 50 per issue. In CSV: link, link.<Label> [kind], issue.<Label> (source:externalId). | none |
 <!-- fields2:end -->
@@ -203,10 +204,36 @@ xray: bad_params: rfi.json: xray-issue-import/2, 3 issues, 3 problems. 2 issues 
 
 | Field | Meaning |
 | --- | --- |
-| `name` | Required. The source of every issue of the file: the first half of the dedupe key, and the default set of `properties`, so the properties of different systems never mix (`rfi.Question`, `punch.Trade`). |
+| `name` | Required in `source`. The source of every issue of the file that names none: the first half of the dedupe key, and the default set of `properties`, so the properties of different systems never mix (`rfi.Question`, `punch.Trade`). |
 | `system`, `exported` | Informative; shown in the import dialog. |
 | `recordUrl` | Link template. Each issue gets a `record` link made from it unless it has one. `{externalId}` and `{<field>}` of any core field except `assignee` are replaced, URL-encoded; an issue without a value for a placeholder gets no record link. The dialog has a box for it (also for a CSV). |
 | `complete` | `true`: the file lists every issue of the source. Issues of this source imported before and missing now get the label `not-in-source` and the note "Not in the import of <date>"; their status stays unless "Close what the file no longer lists" is ticked. An issue that comes back loses the label. Default `false`; the dialog has a box. |
+
+### Several sources in one list
+
+One file can hold issues of several systems (RFI, punch, work order, inspection). Declare them in `sources`, and let each issue name its own:
+
+```json
+{
+  "format": "xray-issue-import/2",
+  "sources": [
+    { "name": "rfi", "recordUrl": "https://rfi.example.com/items/{externalId}" },
+    { "name": "punch", "complete": true }
+  ],
+  "issues": [
+    { "source": "rfi", "externalId": "RFI-001", "title": "Door width", "type": "RFI" },
+    { "source": "punch", "externalId": "FZ-P-001", "title": "Closer does not latch", "type": "Punch" }
+  ]
+}
+```
+
+- `sources` is a list of `{ name, system, exported, recordUrl, complete }`. `name` is required (1 to 80 characters) and unique, letter case does not count. At most 50. The file needs `source` or `sources`.
+- An issue's `source` must be a declared name (`source.name` counts). Another name makes that issue invalid, at `/issues/<i>/source`, and it is not imported.
+- An issue with no `source` takes `source.name`. With no `source` and one entry in `sources`, it takes that entry. With several entries and no `source`, the issue is invalid.
+- Each source has its own dedupe key, default set of properties, record link (`{source}` is a field a template may use) and `complete`. `complete` flags only the issues of its own source; the others stay as they are.
+- In a CSV with typed or link headers, a `source` column gives each row its source. An empty cell takes the source of the dialog or of the `source` parameter. In a CSV with plain headers `source` stays a property of the set `Field`.
+- The dialog lists the sources and their row counts (read-only) and calls the name box "Default source". Its record link and Complete box apply to every source that has no own value. The console shows `sources: rfi 4, punch 5`.
+- `issues.import` with `--param source=` names the default source for rows that name none. The sample is `public/samples/fzk-mixed.json`.
 
 ### properties
 
@@ -253,6 +280,8 @@ The properties and links of an issue that came from its source are replaced as a
 On the command line `--issues` can be given once per list, so the exports of separate systems go into one run: `xray batch jobs.json --issues rfi.json --issues punch.json --issues workorders.csv --out maps/ model.ifc`. Each list is imported in turn and keeps the source of its own file (`source.name`, else the file name), so a job can pick one system with `where` or split by `Type`. Only CSV and JSON lists combine; a bcfzip stays alone, and `--issues-param source=` is refused with more than one list. With `--json` the import reports are dropped so the output stays JSON; without it each list prints a `[issues] <file>: ...` line on standard error.
 
 ## Samples (version 2)
+
+`public/samples/fzk-mixed.json` holds twelve RFI, punch and inspection issues of three sources in one file.
 
 `public/samples/fzk-rfi.json`, `fzk-punch.json` and `fzk-workorders.csv` (`tools/make_sample_issue_lists.py`): typed and private properties, record links, document links, links between the files (an RFI that raised a punch item, a punch item closed by a work order), and one `complete` file with an issue missing on purpose. They are in the Sample lists picker.
 

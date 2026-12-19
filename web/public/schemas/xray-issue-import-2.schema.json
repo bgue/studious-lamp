@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:xray:schema:issue-import:2",
   "title": "X-ray issue import, version 2",
-  "description": "A list of issues (punch, RFI, inspection, work order) with typed properties and hyperlinks for the Import issues dialog and the issues.import operator. A superset of version 1: every field of version 1 keeps its meaning. The document is an object with \"format\": \"xray-issue-import/2\" and a source name. At most 20,000 issues and 10 MB. An issue with a key this schema does not name keeps its value as a property of the set \"Field\". Links are checked beyond this schema: only https, http and mailto, no user name or password, no secret in the query; check a file with issues.validateImport.",
+  "description": "A list of issues (punch, RFI, inspection, work order) with typed properties and hyperlinks for the Import issues dialog and the issues.import operator. A superset of version 1: every field of version 1 keeps its meaning. The document is an object with \"format\": \"xray-issue-import/2\" and a source name (`source`, or `sources` for several systems in one list). At most 20,000 issues and 10 MB. An issue with a key this schema does not name keeps its value as a property of the set \"Field\". Links are checked beyond this schema: only https, http and mailto, no user name or password, no secret in the query; check a file with issues.validateImport.",
   "$ref": "#/$defs/document",
   "examples": [
     {
@@ -75,8 +75,19 @@
       "type": "object",
       "required": [
         "format",
-        "source",
         "issues"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "required": [
+            "sources"
+          ]
+        }
       ],
       "properties": {
         "$schema": {
@@ -96,7 +107,7 @@
             "name": {
               "type": "string",
               "minLength": 1,
-              "description": "The source of every issue of the file: the first half of the dedupe key, and the default set of properties."
+              "description": "The source of the issues of the file that name none: the first half of the dedupe key, and the default set of properties."
             },
             "system": {
               "type": "string",
@@ -118,6 +129,43 @@
           },
           "additionalProperties": true,
           "description": "Where the list comes from."
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "The name of this source, up to 80 characters, unique in the file (letter case does not count). An issue names it in its `source`."
+              },
+              "system": {
+                "type": "string",
+                "description": "The system this source is; informative, shown in the import report."
+              },
+              "exported": {
+                "type": "string",
+                "description": "When this source was exported, ISO 8601; informative."
+              },
+              "recordUrl": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The link template of the issues of this source (as source.recordUrl)."
+              },
+              "complete": {
+                "type": "boolean",
+                "description": "true: the file lists every issue of this source. The issues of this source imported before and missing from the file are flagged not-in-source; other sources are not touched."
+              }
+            },
+            "additionalProperties": true
+          },
+          "description": "Several sources in one file (RFI, punch, work order, inspection mixed). Up to 50. Each issue names its source in `source`. Needed when the file has no `source`; with both, `source` is the default of an issue that names none. A file with several sources and no `source` needs a `source` on every issue."
         },
         "frame": {
           "enum": [
@@ -268,6 +316,12 @@
         "space": {
           "type": "string",
           "description": "A room: the IfcSpace whose name, number or long name is this text. The pin goes at the centre of the room, 1 m above its floor."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The source of this issue: a `name` declared in `source` or `sources` (any letter case). It is the first half of the dedupe key, the default set of the properties and the owner of the record link. Default: `source.name`, or the only entry of `sources`. In CSV: a `source` column of a file with typed or link headers; an empty cell takes the source of the dialog or of the `source` parameter."
         },
         "properties": {
           "type": "array",

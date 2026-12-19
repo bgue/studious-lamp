@@ -8,6 +8,7 @@ import { ISSUE_FIELDS } from './importSchema';
 import type { ImportFieldDoc } from './importSchema';
 import { IMPORT_LIMITS, IMPORT_LIMITS_V2 } from './importLimits';
 import { LINK_LIMITS, SECRET_PARAMS } from './importLinks';
+import { SOURCE_LIMITS } from './importSources';
 
 export const ISSUE_IMPORT_FORMAT_2 = 'xray-issue-import/2';
 export const ISSUE_IMPORT_SCHEMA_ID_2 = 'urn:xray:schema:issue-import:2';
@@ -60,6 +61,7 @@ export const ISSUE_FIELDS_V2: readonly ImportFieldDoc[] = [
   ...ISSUE_FIELDS,
   { key: 'upstreamId', type: 'text or integer', schema: { type: ['string', 'integer'], minLength: 1 }, summary: 'The upstream id of the element (a Revit element id): matched to `source.key` of the source tree. Needs the tree loaded; without it the issue is unplaced and the reason says so. Anchor order: globalId, upstreamId, tag, space, x/y/z, lat/lon.', synonyms: [] },
   { key: 'space', type: 'text', schema: str, summary: 'A room: the IfcSpace whose name, number or long name is this text. The pin goes at the centre of the room, 1 m above its floor.', synonyms: [] },
+  { key: 'source', type: 'text', schema: { type: 'string', minLength: 1, maxLength: SOURCE_LIMITS.nameChars }, summary: `The source of this issue: a \`name\` declared in \`source\` or \`sources\` (any letter case). It is the first half of the dedupe key, the default set of the properties and the owner of the record link. Default: \`source.name\`, or the only entry of \`sources\`. In CSV: a \`source\` column of a file with typed or link headers; an empty cell takes the source of the dialog or of the \`source\` parameter.`, synonyms: [] },
   { key: 'properties', type: 'list of objects', schema: PROPERTIES_SCHEMA, summary: `Typed properties: { "name", "value", "set", "type", "unit", "private" }. Up to ${IMPORT_LIMITS_V2.propsPerIssue} per issue. In CSV one column per property: Set.Name [number EUR, private].`, synonyms: [] },
   { key: 'links', type: 'list of objects', schema: LINKS_SCHEMA, summary: `Hyperlinks: { "url" or "issue", "label", "kind" }. Only https, http and mailto. Up to ${IMPORT_LIMITS_V2.linksPerIssue} per issue. In CSV: link, link.<Label> [kind], issue.<Label> (source:externalId).`, synonyms: [] },
 ];
@@ -102,13 +104,14 @@ export function buildSchema2(): Record<string, unknown> {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: ISSUE_IMPORT_SCHEMA_ID_2,
     title: 'X-ray issue import, version 2',
-    description: `A list of issues (punch, RFI, inspection, work order) with typed properties and hyperlinks for the Import issues dialog and the issues.import operator. A superset of version 1: every field of version 1 keeps its meaning. The document is an object with "format": "${ISSUE_IMPORT_FORMAT_2}" and a source name. At most ${IMPORT_LIMITS.maxRows.toLocaleString('en-US')} issues and ${IMPORT_LIMITS.maxBytes / 1024 / 1024} MB. An issue with a key this schema does not name keeps its value as a property of the set "Field". Links are checked beyond this schema: only https, http and mailto, no user name or password, no secret in the query; check a file with issues.validateImport.`,
+    description: `A list of issues (punch, RFI, inspection, work order) with typed properties and hyperlinks for the Import issues dialog and the issues.import operator. A superset of version 1: every field of version 1 keeps its meaning. The document is an object with "format": "${ISSUE_IMPORT_FORMAT_2}" and a source name (\`source\`, or \`sources\` for several systems in one list). At most ${IMPORT_LIMITS.maxRows.toLocaleString('en-US')} issues and ${IMPORT_LIMITS.maxBytes / 1024 / 1024} MB. An issue with a key this schema does not name keeps its value as a property of the set "Field". Links are checked beyond this schema: only https, http and mailto, no user name or password, no secret in the query; check a file with issues.validateImport.`,
     $ref: '#/$defs/document',
     examples: [example],
     $defs: {
       document: {
         type: 'object',
-        required: ['format', 'source', 'issues'],
+        required: ['format', 'issues'],
+        anyOf: [{ required: ['source'] }, { required: ['sources'] }],
         properties: {
           $schema: { type: 'string', description: 'The id of this schema; informative.' },
           format: { const: ISSUE_IMPORT_FORMAT_2, description: 'Declares the format. A document with this key is checked against this schema before it is imported.' },
@@ -116,7 +119,7 @@ export function buildSchema2(): Record<string, unknown> {
             type: 'object',
             required: ['name'],
             properties: {
-              name: { type: 'string', minLength: 1, description: 'The source of every issue of the file: the first half of the dedupe key, and the default set of properties.' },
+              name: { type: 'string', minLength: 1, description: 'The source of the issues of the file that name none: the first half of the dedupe key, and the default set of properties.' },
               system: { type: 'string', description: 'The system that wrote the file; informative, shown in the import report.' },
               exported: { type: 'string', description: 'When the file was written, ISO 8601; informative.' },
               recordUrl: { type: 'string', maxLength: LINK_LIMITS.urlChars, description: 'A link template. Each issue gets a record link made from it, unless it has one. {externalId} and {<field>} of any core field are replaced, URL-encoded.' },
@@ -124,6 +127,23 @@ export function buildSchema2(): Record<string, unknown> {
             },
             additionalProperties: true,
             description: 'Where the list comes from.',
+          },
+          sources: {
+            type: 'array',
+            maxItems: SOURCE_LIMITS.maxSources,
+            items: {
+              type: 'object',
+              required: ['name'],
+              properties: {
+                name: { type: 'string', minLength: 1, maxLength: SOURCE_LIMITS.nameChars, description: `The name of this source, up to ${SOURCE_LIMITS.nameChars} characters, unique in the file (letter case does not count). An issue names it in its \`source\`.` },
+                system: { type: 'string', description: 'The system this source is; informative, shown in the import report.' },
+                exported: { type: 'string', description: 'When this source was exported, ISO 8601; informative.' },
+                recordUrl: { type: 'string', maxLength: LINK_LIMITS.urlChars, description: 'The link template of the issues of this source (as source.recordUrl).' },
+                complete: { type: 'boolean', description: 'true: the file lists every issue of this source. The issues of this source imported before and missing from the file are flagged not-in-source; other sources are not touched.' },
+              },
+              additionalProperties: true,
+            },
+            description: `Several sources in one file (RFI, punch, work order, inspection mixed). Up to ${SOURCE_LIMITS.maxSources}. Each issue names its source in \`source\`. Needed when the file has no \`source\`; with both, \`source\` is the default of an issue that names none. A file with several sources and no \`source\` needs a \`source\` on every issue.`,
           },
           frame: { enum: ['ifc', 'viewer'], description: 'Frame of x, y, z: IFC project coordinates (default) or the viewer frame.' },
           units: { enum: ['m', 'mm', 'ft'], description: 'Unit of x, y, z and elevation (default m).' },
@@ -150,7 +170,8 @@ export function referenceMarkdown2(): string {
     '',
     fieldTable2(),
     '',
-    'Source: `name` (required; dedupe key and default set), `system`, `exported`, `recordUrl` (link template, `{externalId}`), `complete` (the file lists every issue of the source).',
+    'Source: `name` (required; dedupe key and default set), `system`, `exported`, `recordUrl` (link template, `{externalId}`, `{source}`), `complete` (the file lists every issue of the source).',
+    'Several sources in one file: `sources` lists them, each issue names its `source`; an issue that names none takes `source.name`. Each source has its own dedupe key, default set, record link and `complete`.',
     'CSV headers: `Set.Name` (text), `Set.Name [number EUR, date, yes/no, url, person, private]` (typed; words combine), `link`, `link.<Label> [kind]`, `issue.<Label>` (cell `source:externalId`).',
     'Links: https, http and mailto only; no user name or password; no query parameter named like a secret (token, access_token, key, apikey, sig, signature, password, auth, code). At most 50 per issue.',
     'Placing: GlobalId, upstreamId, tag, space, x, y, z, then lat and lon, else the issue stays unplaced.',

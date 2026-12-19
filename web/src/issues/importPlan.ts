@@ -31,6 +31,7 @@ export const NEAR_METRES = 5;
 const MAX_CANDIDATES = 8;
 const ONE_METRE_ABOVE = 1;
 
+const lowerOf = (s: string): string => s.trim().toLowerCase();
 export const dedupeKey = (source: string, externalId: string): string => `${source.trim().toLowerCase()}\u0000${externalId.trim().toLowerCase()}`;
 export const toViewerPoint = (ifc: Vec3, shift: Vec3): Vec3 => ifcToViewer(ifc, shift);
 
@@ -85,6 +86,8 @@ export interface ImportPlanX extends ImportPlan {
   levels: Record<LevelSource | 'none', number>;
   /** Format 2: the templates with the definitions that make private and person properties private; absent when nothing changes. */
   templates?: FieldTemplate[];
+  /** Rows per source, when the file holds more than one source. */
+  sources?: Array<{ name: string; rows: number }>;
 }
 
 const NOT_IN_SOURCE = 'not-in-source';
@@ -160,7 +163,10 @@ class PlanRun {
   private readonly hi: Vec3 | null;
   private readonly factor: number;
   private pin: number;
-  private readonly srcKey: string;
+  /** Several sources in one file: the declared spelling of each name, and the rows per source. */
+  private readonly spelling = new Map<string, string>();
+  private readonly perSource = new Map<string, { name: string; rows: number }>();
+  private readonly srcOpts = new Map<string, { recordUrl?: string; complete?: boolean }>();
   /** Format 2: properties and links are read, and an import replaces what an earlier import of the source wrote. */
   private readonly v2: boolean;
   private defAdds: Array<{ set: string; def: import('./fieldTypes').FieldPropDef; makePrivate: boolean }> = [];
@@ -177,10 +183,15 @@ class PlanRun {
     }
     for (const t of ctx.templates) for (const p of t.props) this.defs.set(`${t.name}\u0000${p.name}`, p.kind);
     this.v2 = parsed.meta?.version === 2;
-    this.srcKey = o.source.trim().toLowerCase();
+    for (const e of o.sources ?? []) { this.spelling.set(lowerOf(e.name), e.name); this.srcOpts.set(lowerOf(e.name), e); }
+    // the sources of the file: those the rows name (a row naming none has the default source) and those declared complete
+    const wanted = new Set<string>();
+    for (const r of parsed.rows) { const n = this.srcOf(r); wanted.add(lowerOf(n)); const c = this.perSource.get(lowerOf(n)); if (c) c.rows++; else this.perSource.set(lowerOf(n), { name: n, rows: 1 }); }
+    if (!parsed.rows.length) wanted.add(lowerOf(o.source));
+    for (const e of o.sources ?? []) if (e.complete === true) wanted.add(lowerOf(e.name));
     for (const t of ctx.topics) {
       const f = t.field;
-      if (f?.source && f.externalId && f.source.trim().toLowerCase() === this.srcKey) this.existing.set(dedupeKey(f.source, f.externalId), t);
+      if (f?.source && f.externalId && wanted.has(lowerOf(f.source))) this.existing.set(dedupeKey(f.source, f.externalId), t);
     }
     this.src = ctx.tags ?? (ctx.model ? modelTagSource(ctx.model) : null);
     this.shift = (ctx.model?.originShift as Vec3 | undefined) ?? [0, 0, 0];
@@ -204,6 +215,14 @@ class PlanRun {
   private error(row: number, column: string | undefined, problem: string): void {
     this.errors.push({ row, ...(column ? { column } : {}), problem });
     this.counts.errors++;
+  }
+
+  /** The source of a row: the one it names (JSON `source`, or the cell of the `source` column), else the default; the spelling of its first use wins. */
+  private srcOf(r: RawRow): string {
+    const c = this.col.source ? (r.cells[this.col.source] ?? '').trim() : '';
+    const n = (r.source ?? c).trim().slice(0, 200) || this.o.source.trim();
+    const k = lowerOf(n);
+    return this.spelling.get(k) ?? (this.spelling.set(k, n), n);
   }
 
   private cell(r: RawRow, key: keyof PlanRun['col']): string {
@@ -232,8 +251,9 @@ class PlanRun {
 
   private row(r: RawRow): void {
     const o = this.o;
+    const source = this.srcOf(r);
     const externalId = this.cell(r, 'externalId');
-    const key = externalId ? dedupeKey(o.source, externalId) : '';
+    const key = externalId ? dedupeKey(source, externalId) : '';
     if (key) {
       if (this.seen.has(key)) {
         this.counts.duplicatesInFile++;
@@ -285,14 +305,14 @@ class PlanRun {
     let meta: IssuePropMeta = {};
     let links: IssueLink[] = [];
     if (this.v2) {
-      const pp = planProps(r.props ?? [], o.source, o.keepPeople, this.ctx.templates, r.row);
+      const pp = planProps(r.props ?? [], source, o.keepPeople, this.ctx.templates, r.row);
       for (const e of pp.errors) this.error(e.row, e.column, e.problem);
       for (const [s2, vals] of Object.entries(pp.psets)) psets[s2] = { ...(psets[s2] ?? {}), ...vals };
       meta = pp.meta;
       this.defAdds.push(...pp.defs);
       if (pp.count) this.counts.props = (this.counts.props ?? 0) + pp.count;
       if (pp.dropped) this.counts.propsDropped = (this.counts.propsDropped ?? 0) + pp.dropped;
-      links = this.linksOf(r, externalId);
+      links = this.linksOf(r, externalId, source);
     }
     const title = this.cell(r, 'title') || `${this.cell(r, 'type') || o.defaultType}${externalId ? ` ${externalId}` : ` row ${r.row}`}`;
     const description = this.cell(r, 'description').slice(0, IMPORT_LIMITS.descriptionChars);
@@ -309,7 +329,7 @@ class PlanRun {
     const iso = this.ctx.now.toISOString();
     let topic: FieldTopic;
     if (prior) {
-      const f: IssueField = { ...prior.field, source: o.source, externalId };
+      const f: IssueField = { ...prior.field, source, externalId };
       const keepPin = prior.field?.anchor?.how === 'manual';
       if (!keepPin) f.anchor = a.anchor;
       if (level) f.level = level;
@@ -356,7 +376,7 @@ class PlanRun {
       this.update.push(topic);
       this.counts.updated++;
     } else {
-      const f: IssueField = { source: o.source, anchor: a.anchor };
+      const f: IssueField = { source, anchor: a.anchor };
       if (externalId) f.externalId = externalId;
       if (level) f.level = level;
       if (Object.keys(psets).length) f.psets = psets;
@@ -384,7 +404,7 @@ class PlanRun {
   }
 
   /** The links of a row: the file's own (refused ones are errors), then the record link made from `recordUrl` unless the row has one. */
-  private linksOf(r: RawRow, externalId: string): IssueLink[] {
+  private linksOf(r: RawRow, externalId: string, source: string): IssueLink[] {
     const out: IssueLink[] = [];
     for (const raw of r.links ?? []) {
       if (out.length >= IMPORT_LIMITS_V2.linksPerIssue) { this.error(r.row, raw.at, `more than ${IMPORT_LIMITS_V2.linksPerIssue} links: the rest are left out`); break; }
@@ -392,14 +412,15 @@ class PlanRun {
       if ('problem' in l) { this.error(r.row, raw.at, l.problem); continue; }
       if (!out.some((x) => sameTarget(x, l.link))) out.push(l.link);
     }
-    const tpl = this.o.recordUrl?.trim();
+    const tpl = (this.srcOpts.get(lowerOf(source))?.recordUrl ?? this.o.recordUrl)?.trim();
     if (tpl && out.length < IMPORT_LIMITS_V2.linksPerIssue && !out.some((l) => l.kind === 'record')) {
       const fields: Record<string, string | undefined> = { externalId };
       for (const k of RECORD_FIELDS) if (k !== 'externalId') fields[k] = this.cell(r, (k === 'due' ? 'dueDate' : k) as keyof PlanRun['col']);
+      fields['source'] = source;
       const url = expandRecordUrl(tpl, fields);
       const c = url ? checkLinkUrl(url) : null;
       if (c?.ok) {
-        const rec: IssueLink = { url: c.href, label: `Record in ${this.o.source}`.slice(0, 200), kind: 'record', origin: 'import' };
+        const rec: IssueLink = { url: c.href, label: `Record in ${source}`.slice(0, 200), kind: 'record', origin: 'import' };
         if (!out.some((x) => sameTarget(x, rec))) out.push(rec);
       } else if (url) this.error(r.row, undefined, 'the record link made from source.recordUrl is not allowed (check the template)');
     }
@@ -582,13 +603,20 @@ class PlanRun {
     return this.midZ();
   }
 
+  /** Does `complete` hold for this source: its own entry says so, or the dialog or file box does. A source with no row in the file counts only when declared complete (or when the file is empty). */
+  private completeFor(source: string): boolean {
+    const k = lowerOf(source);
+    const own = this.srcOpts.get(k)?.complete === true;
+    return own || (this.o.complete === true && (this.perSource.has(k) || this.perSource.size === 0));
+  }
+
   /** `source.complete`: an issue of this source that the file no longer lists gets the label `not-in-source` and a note with the date; its status stays unless asked. */
   private flagMissing(): void {
     const day = this.ctx.now.toISOString().slice(0, 10);
     const iso = this.ctx.now.toISOString();
     let flagged = 0, closed = 0;
     for (const [k, t] of this.existing) {
-      if (this.seen.has(k)) continue;
+      if (this.seen.has(k) || !this.completeFor(t.field?.source ?? '')) continue;
       const f: IssueField = { ...(t.field ?? {}) };
       const already = t.labels.includes(NOT_IN_SOURCE);
       const wantClose = this.o.closeMissing === true && !/^(closed|done|resolved)$/i.test(t.topicStatus);
@@ -610,9 +638,10 @@ class PlanRun {
     let notInFile = 0;
     for (const k of this.existing.keys()) if (!inFile.has(k)) notInFile++;
     this.counts.notInFile = notInFile;
-    if (this.v2 && this.o.complete) this.flagMissing();
+    if (this.v2 && (this.o.complete || (this.o.sources ?? []).some((e) => e.complete === true))) this.flagMissing();
     const templates = withDefs(this.ctx.templates, this.defAdds) ?? undefined;
-    return { rows: this.rows, create: this.create, update: this.update, errors: this.errors, counts: this.counts, levelNotInModel: this.levelNotInModel, levels, ...(templates ? { templates } : {}) };
+    const sources = [...this.perSource.values()];
+    return { rows: this.rows, create: this.create, update: this.update, errors: this.errors, counts: this.counts, levelNotInModel: this.levelNotInModel, levels, ...(templates ? { templates } : {}), ...(sources.length > 1 ? { sources } : {}) };
   }
 }
 

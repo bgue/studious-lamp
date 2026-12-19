@@ -183,6 +183,8 @@ export interface RawRow {
   /** Format 2: the properties and links of the row (a JSON `properties` and `links`, or the typed and link columns of a CSV). */
   props?: RawProp[];
   links?: RawLink[];
+  /** Format 2 JSON: the declared source this issue names (declared spelling). Absent: the default source. A CSV row gives its source in the cell of the `source` column. */
+  source?: string;
 }
 /** A property as the file gave it. `set` absent: the source name. */
 export interface RawProp {
@@ -226,6 +228,16 @@ export interface ImportMeta {
   complete?: boolean;
   system?: string;
   exported?: string;
+  /** Format 2: every declared source (`source`, then `sources`), only when the file declares more than one. Then `recordUrl` and `complete` above are not set: each source has its own. */
+  sources?: SourceEntry[];
+}
+/** One declared source of a format 2 file. */
+export interface SourceEntry {
+  name: string;
+  system?: string;
+  exported?: string;
+  recordUrl?: string;
+  complete?: boolean;
 }
 export interface ImportValidation {
   format: string;
@@ -237,7 +249,7 @@ export interface ImportValidation {
 
 export type ImportTarget =
   | 'ignore' | 'externalId' | 'title' | 'description' | 'type' | 'status' | 'priority' | 'dueDate' | 'labels'
-  | 'level' | 'tag' | 'globalId' | 'upstreamId' | 'space' | 'x' | 'y' | 'z' | 'lat' | 'lon' | 'elevation' | 'person'
+  | 'level' | 'tag' | 'globalId' | 'upstreamId' | 'space' | 'source' | 'x' | 'y' | 'z' | 'lat' | 'lon' | 'elevation' | 'person'
   | { pset: string; prop: string };
 export interface ColumnMapping {
   column: string;
@@ -268,6 +280,8 @@ export interface ImportOptions {
   complete?: boolean;
   /** Format 2: with `complete`, close what the file no longer lists (default false: only flag). */
   closeMissing?: boolean;
+  /** Format 2, several sources in one file: the record link and `complete` of each declared source. A source not named here uses `recordUrl` and `complete` above. */
+  sources?: Array<{ name: string; recordUrl?: string; complete?: boolean }>;
 }
 export interface ImportError {
   row: number;
@@ -362,6 +376,8 @@ export interface ImportReport {
   file: string;
   format: ImportFormat;
   source: string;
+  /** Rows per source, when the file holds more than one source. */
+  sources?: Array<{ name: string; rows: number }>;
   counts: ImportCounts;
   /** Matched tags per property and per tier. */
   tagProperties: Array<{ property: string; matched: number }>;
