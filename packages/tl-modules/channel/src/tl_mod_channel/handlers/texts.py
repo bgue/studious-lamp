@@ -27,6 +27,7 @@ MSG_COOLOFF: Final = "that address was ended a short time ago; try again later"
 MSG_LIVE: Final = "finish proving the address you started before you start another"
 MSG_BOUND: Final = "that address is already bound to your account"
 MSG_STATE: Final = "that binding does not take this now"
+MSG_KEY_LOST: Final = "bindings cannot be used until the channel key is restored"
 
 # --- the one reply of a code that does not work, and of an address nobody knows ----------------
 MSG_BAD_CODE: Final = "That code did not work. Ask for a new one."

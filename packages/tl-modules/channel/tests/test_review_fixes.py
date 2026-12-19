@@ -10,7 +10,10 @@ from typing import Any
 import pytest
 from channel_support import SMS_A, Clock
 from pydantic import ValidationError
+from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
+from tl_core.services import idempotency
+from tl_core.services.commands import CommandResult
 from tl_core.services.errors import InvalidStateError
 from tl_mod_channel import optout
 from tl_mod_channel.commands import NO_KEY, ConfirmBinding, OptOut, StartBinding
@@ -175,3 +178,38 @@ def test_the_server_key_is_made_once(db: DbTarget, clock: Clock, sql: Rows) -> N
             keys.append(Hasher(uow.conn(), 1, clock()).address("phone_e164", "i", "+14165550101"))
     assert len(set(keys)) == 1
     assert len(sql("SELECT 1 FROM int_secret WHERE owner_kind = 'action'")) == 1
+
+
+# --- a key lost in a restore is never issued again over bindings that were hashed under it ------
+
+
+def test_a_missing_key_is_not_reissued_over_existing_hashes(
+    run: Run, db: DbTarget, sms: FakeSms, bind: Bind, sql: Rows
+) -> None:
+    bind("rgarcia", sms)
+    with open_uow(db) as uow:  # a restore that lost the secret store
+        uow.conn().execute(text("DELETE FROM int_secret WHERE owner_kind = 'action'"))
+    with pytest.raises(InvalidStateError) as raised:
+        start(run, "pnair", address="+1 604 555 0103")
+    assert str(raised.value) == texts.MSG_KEY_LOST
+    assert sql("SELECT 1 FROM int_secret WHERE owner_kind = 'action'") == []  # nothing issued
+    assert len(sms.outbox) == 1
+
+
+def test_a_clean_ledger_issues_the_key_on_first_use(run: Run, sms: FakeSms, sql: Rows) -> None:
+    assert sql("SELECT 1 FROM int_secret WHERE owner_kind = 'action'") == []
+    start(run)
+    assert len(sql("SELECT 1 FROM int_secret WHERE owner_kind = 'action'")) == 1
+
+
+# --- the eventless result of a failed confirm passes the command door --------------------------
+
+
+def test_the_result_of_a_failed_confirm_is_a_valid_command_result(run: Run, db: DbTarget) -> None:
+    start(run)
+    failed = run("rgarcia", "ConfirmBinding", code="000000")
+    again = CommandResult.model_validate(failed.model_dump(mode="json"))
+    assert (again.stream_id, again.key, again.version, again.events) == ("", None, 0, [])
+    assert idempotency.result_ids_of(failed) == [""]
+    with open_uow(db) as uow:  # no key is allowed, so nothing is recorded for it
+        idempotency.record(uow.conn(), "user:rgarcia", None, idempotency.result_ids_of(failed))

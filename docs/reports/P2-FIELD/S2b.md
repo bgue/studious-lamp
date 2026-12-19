@@ -29,22 +29,24 @@ sentinel killed (`codes_match` true for anything); 5/5 killed: attempts not coun
 
 ## Review fixes (F1-F11)
 - F1 `StartBinding` and `ConfirmBinding` refuse any `idempotency_key` with one fixed text (`NO_KEY`); +t.
-- F2 `docs/runbooks/channel-hash-key.md` (+ README line): back the `int_secret` channel keys up with the ledger; a restore without them means every binding re-proves and opt-out matching is lost until it does. First-use key issue is race-safe with no new row: it runs in a write unit and both adapters serialise writers (SQLite lock, Postgres advisory lock); +t one key row. Owner question stays for G2b.
+- F2 `docs/runbooks/channel-hash-key.md` (+ README line): back the `int_secret` channel keys up with the ledger; a restore without them means every binding re-proves and opt-out matching is lost until it does. First-use key issue is race-safe with no new row: it runs in a write unit and both adapters serialise writers (SQLite lock, Postgres advisory lock); +t one key row. `_server_key` now refuses (`InvalidStateError`, fixed text, nothing issued) to make key N when a binding already carries `hash_key_id` N and the secret row is gone; a clean ledger still issues; +t both ways. Runbook Verify says so. Owner question stays for G2b.
 - F3 `ConfirmBinding` writes no `OptedIn` over a prior `opted_out`; `Activated` or `NoticesOnly` alone; +t (two).
-- F4 no lock row needed: the same writer serialisation covers one address; +t sequential path and a two-thread confirm (one `active`, one `notices_only`). Owner question for G2b: add a unique index on active `address_hash`?
+- F4 no lock row needed: the same writer serialisation covers one address; +t sequential path and a two-thread confirm (one `active`, one `notices_only`; a smoke test, not proof: the proof is the ledger's writer lock). Owner question for G2b: add a unique index on active `address_hash`?
 - F5 the cap query filters `LIKE` template before `LIMIT 200` (exact test kept in Python); +t with 230 unrelated sends (red before).
 - F6 note for S4 and the rotation spec: `hash_key_id` is on each binding and `Hasher` takes a key id, but nothing re-hashes yet; a rotation must re-prove or re-hash every row, and S4's inbound match must try each live key id.
 - F7 accepted as reviewed; no change.
 - F8 deleted the tautology; `ConfirmBinding` failures now return one result shape (`stream_id ""`, no key, version 0); +t. S4 owns the unknown-number check on the inbound path.
 - F9 `apply_opt_out` on an ended binding returns `changed=False`, writes nothing; the `OptOut` command still refuses a named ended binding; +t.
+- Re-check: the REST door returns a handler's result unchanged and `idempotency.record` is a no-op without a key (none is allowed here); no audit hook reads the result; an eventless confirm result (`stream_id ""`, version 0) is a valid `CommandResult`; no gap, +t.
 - F10 above. F11 note: `purge_due` is S3's to schedule; this piece only provides it.
 
 ## Gates (final tree)
 `just check` green; `just gate` (core tests, channel, `tests/query`, `tests/services`) PASS 4,645; `just gate-pg` (channel, `test_hidden_sql_size`) PASS 326; `just pins` PASS, 19 entries, PERMISSION DELTA unchanged by the fixes. Confidentiality not run (no `confidentiality.py`, `SUBJECT_LINKS`, hidden SQL or `POLICY_EVENT_TYPES` change; the compiler clause is separate from the hidden-record statement). No baseline, no `compat-update`.
 
 ## Open questions
-4 unique index on active `address_hash` (G2b). 4 key custody and owner kind (G2b). 4 the web-feed notice of a binding change is S3's; the old address is told.
+4 G2b: `Binding.Created` (account, keyed `address_hash`) is served by `record_history`, `/events`, SSE and webhooks to any company reader; README D4 and D15 overclaimed (D15 reworded): accept, or add a `ConfidentialSource`? 4 unique index on active `address_hash` (G2b). 4 key custody and owner kind (G2b). 4 the web-feed notice of a binding change is S3's; the old address is told.
 DEFERRED: `channel_*` error codes in `tl_api/errors.py`. DEFERRED: a dedicated secret owner kind for the key (schema).
 
 ## Candidate learnings
 A refusal that must persist a counter cannot raise: the unit of work rolls back. Count a window from `effective_at` when the clock is injected.
+DEFERRED: `get_record`, `get_record_by_id` and `link_trace` still return a BND row (UI only; the list, search and feed are fixed).

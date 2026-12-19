@@ -17,8 +17,12 @@ import hashlib
 import hmac
 from datetime import datetime
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 from tl_core.integration.secrets import issue_secret, live_secrets
+from tl_core.services.errors import InvalidStateError
+
+from tl_mod_channel.handlers import texts
+from tl_mod_channel.names import BINDING_TABLE
 
 CURRENT_KEY_ID = 1
 LABEL_ADDRESS = b"tl-channel-address-v1"
@@ -30,14 +34,28 @@ def _owner(key_id: int) -> str:
     return f"{key_id:026d}"
 
 
+def _hashed_under(conn: Connection, key_id: int) -> bool:
+    """Whether a binding already carries a hash made under ``key_id``."""
+    found = conn.execute(
+        text(f"SELECT 1 FROM {BINDING_TABLE} WHERE hash_key_id = :k LIMIT 1"), {"k": key_id}
+    ).first()
+    return found is not None
+
+
 def _server_key(conn: Connection, key_id: int, now: datetime) -> bytes:
-    """The live server key ``key_id``; key 1 is issued on first use.
+    """The live server key ``key_id``; key 1 is issued on first use of a clean ledger.
+
+    A key is never issued when a binding already carries a hash under its id and the secret row is
+    gone (a restore without the secret store): a new key would hash every address differently and
+    silently orphan every opt-out. That is one fixed refusal; nothing is issued or written.
 
     The get-or-create is race-safe without a lock row of its own: it runs in a write unit of work,
     and both adapters serialise write transactions on the ledger (SQLite's write lock, Postgres's
     advisory lock), so two first uses cannot both find the key missing."""
     found = live_secrets(conn, "action", _owner(key_id), now=now)
     if not found and key_id == CURRENT_KEY_ID:
+        if _hashed_under(conn, key_id):  # a restore lost the key: a new one would orphan the hashes
+            raise InvalidStateError(texts.MSG_KEY_LOST)
         issue_secret(conn, "action", _owner(key_id), now=now)
         found = live_secrets(conn, "action", _owner(key_id), now=now)
     if not found:

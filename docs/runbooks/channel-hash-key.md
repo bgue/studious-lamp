@@ -14,7 +14,7 @@ Purpose: keep the server key that makes the channel module's address, code and b
 2. Check after a restore: a binding opted in before the restore can still be matched to its address hash. Start an address that was bound; it is refused as already bound to your account.
 
 ## Verify
-- The restored database has the key row. A missing row is not made again for an existing hash: key 1 is issued fresh on first use, and a new key hashes every address differently.
+- The restored database has the key row (`int_secret`, kind `action`). Key 1 is issued fresh on first use only on a clean ledger, one with no binding hashed under it. When a binding already carries `hash_key_id` 1 and the key row is missing, the module refuses (`bindings cannot be used until the channel key is restored`) and issues nothing: restore the secret rows rather than start a new key, which would hash every address differently.
 
 ## Roll back
 - Restore the secret rows from the backup that holds them. Without them, after a restore every binding must prove its address again, and an opt-out is no longer matched to an inbound STOP of that address until it has proved again (the old hash cannot be recomputed). Until then treat every restored binding as silent.
