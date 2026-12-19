@@ -151,10 +151,10 @@ Owner words: "the chat platform (discord / revolt) has to be first class or mock
 - **Providers deferred** (owner: "We'll configure sms and chat platforms later"): the build proceeds on the two
   fakes only (ADR-0039 demo path A); no real adapter is built until the owner configures one.
 - **Discussion log** (owner: "SMS into our chat platform will be the discussion log"; confirmed by the owner
-  2026-12-19: yes, the record thread is the log, and a thread message is never sent out as text or chat beyond a
-  fixed notice). SMS and external chat are transports into Throughline's own record thread, not separate logs
+  2026-12-19: yes, the record thread is the log; a thread message goes out as text or chat only under the message
+  relay rules of ADR-0038, otherwise as a fixed notice). SMS and external chat are transports into Throughline's own record thread, not separate logs
   (ADR-0037 d17). The contract is unchanged by this: an `InboundMessage` is parsed and checked as before, and ADR-0037
-  d17 decides what is appended to a thread. A proposed relaxation, a person-chosen message relay (off by default), is pending the owner's pick in ADR-0038 (section "Proposed relaxation: message relay"); it is not decided.
+  d17 decides what is appended to a thread. The message relay (option B, accepted 2026-12-19, "Sure let's do B") is a person-chosen, off-by-default send of a thread message, defined in ADR-0038; the contract needs nothing new for it, since a relay is an ordinary `OutboundMessage` to a bound address.
 - A real chat adapter for Discord or Revolt is a first-class target (ADR-0039). Whichever is chosen must be
   buildable and demoable without outside services where the sandbox bars them, so the fakes carry tests and demos.
 - Consequence for the plan: the contract does not freeze (d11) until both fakes pass the conformance suite.

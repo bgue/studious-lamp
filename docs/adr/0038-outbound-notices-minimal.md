@@ -59,10 +59,11 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
     `chat_direct` (a direct message to a bound user id) and `chat_room` (a room explicitly bound for notices,
     ADR-0036 d12). A `chat_room` post may carry `blocking` and `safety` notices of that project only, in the same
     template, because every reader of the room is already a reader of the project; `fyi` never goes to a room.
-11. **A thread message is announced, never sent** (ADR-0037 d17; owner, 2026-12-19; the current decision). When a
-    message is posted to a record thread, the only text or chat that can follow is one fixed template ("record key,
-    new message, link"), class `fyi` (web feed only in the pilot) unless a rule raises it as `blocking`. The body of
-    the message never goes into a template. A relaxation is proposed below and is not decided.
+11. **A thread message is announced, or relayed only under the message relay rules** (ADR-0037 d17; owner,
+    2026-12-19). When a message is posted to a record thread, the text or chat that follows by default is one fixed
+    template ("record key, new message, link"), class `fyi` (web feed only in the pilot) unless a rule raises it as
+    `blocking`. The body of the message never goes into a template. A person may additionally send a thread message
+    as text under the relay rules in "Message relay" below (accepted, option B).
 12. **Language.** The template set has a language dimension. The pilot sets are English and French, French being
     needed for Quebec (an open item, ADR-0039 legal review questions); a person's language setting picks the set and
     the opt-out confirmation follows it.
@@ -99,7 +100,7 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
 - Cap values (set at the increment plan; the quiet-hours default is the owner's FQ5; quiet hours stay in each
   project's local time zone, 2026-12-19).
 - The French template set and whether Quebec needs both languages in one message (ADR-0039).
-- Which option of "message relay" below (pending the owner's pick; option A is in force).
+- Relay consent text and registration per country (ADR-0039, L7), and the segment cap value (increment plan).
 - Notices to second parties without accounts (Phase 3).
 
 ## Consequences of "stop wins", in plain words
@@ -113,12 +114,16 @@ raise notices exist (`tl_core/integration/rules/`, built); sending rides actions
    safety notices by chat. The fixed notice at welcome says this.
 5. Crews are told at binding time that opting out of texts or chat is opting out of the stop-work message too.
 
-## Proposed relaxation: message relay (PROPOSED, status pending owner pick; not decided)
-Why it is here: the owner answered that a thread message is never sent out as text beyond a fixed notice (d11), then
-asked why there is not more on sending a thread message out to SMS ("Seems like we'll need it"). Option A below is the
-current decision and stays in force. Option B is recommended for the owner to consider. **B is not decided.**
+## Message relay (ACCEPTED 2026-12-19 as option B)
+Owner decision, 2026-12-19: "Sure let's do B". The owner first answered that a thread message is never sent out as
+text beyond a fixed notice, then asked why there is not more on sending a thread message out to SMS ("Seems like
+we'll need it"). Option B, as written below, is accepted: it is the only way a thread message body goes out as text or
+chat. Option A (fixed notices only) remains the rule for every message that is not relayed. Option C is rejected.
+Build gates for the relay piece, at merge: schema merge (the settings and the relay opt-in), security review of the
+relay path, and spend (ADR-0037 d13, d16). It is built with the notifier, and its nine tests below are required tests
+of that piece.
 
-| | A: fixed notices only (current) | B: person-chosen message relay, off by default (recommended, not decided) | C: full body relay to everyone on the thread (advised against) |
+| | A: fixed notices only (the rule for every message not relayed) | B: person-chosen message relay, off by default (**ACCEPTED**) | C: full body relay to everyone on the thread (rejected) |
 |---|---|---|---|
 | What happens | A thread message is announced by a fixed template and a link (d11); the body is read on the web | Off by default. A **person** (never an agent) chooses "send as text" on a thread message. Each recipient must be a **current reader** of the thread at send time and must have **opted in to message relay** (a separate opt-in from notices; STOP still wins). Only records at `internal` class or below relay; restricted, privileged and hidden-from-recipient records never relay. The text is the body truncated to one or two segments plus a link to the thread. No attachments, no phone numbers, no addresses. Metered, capped and counted against the spend cap and the volume cap (ADR-0037 d13, d16). Logged as `Channel.MessageSent` with ids only. Chat adapters may carry more (no per-message cost, edits possible), within the same reader, class and consent rules | Every message on a thread goes, in full, to everyone on it, as text or chat |
 | Recall | Nothing to recall: the web thread holds the body and a retraction works (ADR-0037 d17) | A text cannot be recalled. A retraction hides the thread message but cannot unsend the text, so the person choosing "send as text" accepts that; truncation and the class limit shrink the harm. In chat, an edit may replace the relayed text | Every message is unrecallable on every phone |
@@ -128,11 +133,13 @@ current decision and stays in force. Option B is recommended for the owner to co
 | Cost | Zero beyond the notices | One or two segments per recipient per relay, metered and capped; chat costs nothing per message but the volume cap and rate limits apply (ADR-0037 d16) | Cost grows with every message times every reader; cap hits sooner and safety exempt notices compete with it |
 
 Reading: B keeps the thread as the log and the person as the sender, and gives the field the text-out path the owner
-expects to need, while keeping the limits that made A safe. C is advised against because texts cannot be recalled or
-redacted, they leave the access checks, and agent-drafted or pasted text could be sent. If the owner picks B, the
-settings are `channel.relay.enabled` (project, default off), the person's relay opt-in, and the segment cap.
+expects to need, while keeping the limits that made A safe. C is rejected because texts cannot be recalled or
+redacted, they leave the access checks, and agent-drafted or pasted text could be sent. The settings are
+`channel.relay.enabled` (project, default off), the person's relay opt-in (a binding consent, separate from notices),
+and the segment cap. `Channel.MessageSent` carries a `relay` flag beside the template id and class, and nothing else
+about the body. The relay is a notifier-piece feature; it never uses the safety class.
 
-**Test requirements if B is chosen** (core, with the conformance suite of ADR-0035 d13, on both fakes):
+**Required tests for B** (core, part of the notifier piece, run in the conformance suite of ADR-0035 d13 on both fakes; the piece does not merge without them):
 1. A hidden, restricted or privileged record never relays, and a recipient who cannot read the record gets nothing.
 2. A reader who loses access between the choice and the send gets nothing, and the check is made at send time.
 3. An opted-out recipient gets nothing (STOP wins, d6); a recipient without the relay opt-in gets nothing.
@@ -156,6 +163,7 @@ settings are `channel.relay.enabled` (project, default off), the person's relay 
   is `HALT` (ADR-0037 d2); no example in this ADR starts a stop-work with `STOP`.
 - **Quiet hours** stay per project, in the project's local time zone (d5). A project in Canada or the United States may
   span zones; the project's zone governs.
-- **Discussion log:** a thread message is announced by a fixed template and link only, never sent as text (d11;
-  owner, 2026-12-19; ADR-0037 d17). The owner then asked for more on thread-to-text; the message relay above is a
-  proposal with three options, pending his pick, and option A is in force.
+- **Discussion log:** a thread message is announced by a fixed template and link, and goes out as text only under the relay rules (d11;
+  owner, 2026-12-19; ADR-0037 d17). The owner then asked for more on thread-to-text and chose **option B** ("Sure
+  let's do B"): the message relay above is accepted, off by default, person-authored only; A stays the rule for
+  every message not relayed, and C is rejected.

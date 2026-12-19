@@ -142,12 +142,12 @@ it (plan check F5). A code derived from the plan token alone is computable by an
       `notices_only`, ended or unbound sender is never posted. A message in a bound room (ADR-0036 d12) is posted only
       from a bound user id.
     - **The web thread is the system of record.** What people read is the thread, not the phone or the chat room.
-    - **Out (current decision).** A thread message is announced by a fixed template plus a link (ADR-0038 d1, d10,
-      d11): "record key, new message, link". Its body never goes into a text or chat message. **Owner decision
-      2026-12-19: a thread message is never sent out as text beyond a fixed notice.** The owner then asked whether
-      more is needed ("Seems like we'll need it"); a proposed relaxation, a person-chosen message relay off by
-      default, is pending the owner's pick in ADR-0038 (section "Proposed relaxation: message relay"). It is not
-      decided, and this decision stands until the owner picks.
+    - **Out.** By default a thread message is announced by a fixed template plus a link (ADR-0038 d1, d10, d11):
+      "record key, new message, link", and its body does not go into a text or chat message. **Owner decision
+      2026-12-19, amended the same day ("Sure let's do B"): a thread message goes out as text or chat only under the
+      message relay rules of ADR-0038 (a person's explicit "send as text", current readers who opted in to relay,
+      `internal` class or lower, one or two segments plus a link, no attachments or addresses, metered and capped,
+      STOP wins); otherwise fixed notices only.** An agent never relays.
     - **The tension: retention.** FQ6 and d12 say message bodies that did not become a record are purged after
       30 days. A message posted to a thread is part of the record, so the rule is: a **posted thread message
       stays with the thread** under the thread's ledger rules and the record's retention, not the 30-day bound;
@@ -166,8 +166,8 @@ it (plan check F5). A code derived from the plan token alone is computable by an
          30 days; a signed-in controller may accept it, which posts it as a message from the controller.
       6. A person who opts out or is unbound later keeps their earlier posted messages in the thread; retraction
          (3) is the only removal.
-    - **Owner decisions, 2026-12-19:** (a) yes, the discussion thread is the log; (b) no, a thread message is never
-      sent out as text or chat beyond a fixed notice (current; see the pending relaxation above).
+    - **Owner decisions, 2026-12-19:** (a) yes, the discussion thread is the log; (b) a thread message
+      goes out as text or chat only under the ADR-0038 relay rules, otherwise fixed notices only.
 
 ## Options considered
 | Option | For | Against |
@@ -217,5 +217,6 @@ it (plan check F5). A code derived from the plan token alone is computable by an
 - **Providers are deferred** ("We'll configure sms and chat platforms later"): spend values in d13 and d16 are set
   when a real adapter is configured; until then the fakes meter at zero price.
 - **Discussion log** (d17): yes, the record thread is the log and SMS and chat are transports into it; a thread
-  message is never sent out as text or chat beyond a fixed notice (owner, 2026-12-19, both questions answered). The
-  message relay in ADR-0038 is a proposal pending the owner's pick, not decided.
+  message goes out as text or chat only under the message relay rules of ADR-0038 (option B, accepted), else as a
+  fixed notice (owner, 2026-12-19, both questions answered). The relay build piece has its own security review and
+  spend gate (ADR-0038).

@@ -12,9 +12,9 @@ F1 and F2 are demoable over both fakes). Where this memo says "chat second", rea
 ADR-0039 carry the detail. Also decided 2026-12-19: a bare `STOP` (and the other opt-out words) is only an opt-out and
 gets one confirmation; the stop-work keyword is `HALT`; the SMS provider and chat platform are configured later and the
 build proceeds on the two fakes; the pilot country is Canada and the United States; and **the record thread is the
-discussion log**, SMS and chat being transports into it, with a thread message never sent out as text beyond a fixed
-notice (ADR-0037 d17). A person-chosen message relay, off by default, is proposed in ADR-0038 and pending the owner's
-pick; it is not decided.
+discussion log**, SMS and chat being transports into it, and a thread message going out as text only under the
+message relay rules of ADR-0038 (option B, accepted: a person's explicit "send as text", off by default), otherwise as
+a fixed notice (ADR-0037 d17).
 
 ## 1. Thesis
 1. Every person on a site carries a phone that takes texts; few will install an app or sign in with gloves on.
@@ -89,8 +89,9 @@ table (`ch_address`, the `forms_intake_body` pattern) so it can be purged.
 **The discussion log** (owner, 2026-12-19). The record thread is the log. A message from a bound, opted-in person
 that is addressed to a record is appended to the thread with `via: sms|chat` and the binding, after the identity and
 hidden-equals-missing checks, and shows in the web discussion. Outbound stays fixed templates plus a link: a thread
-message is announced, its body is never sent out as text (current decision; a person-chosen message relay is proposed
-in ADR-0038, pending the owner's pick). A posted message stays with the thread, not the 30-day purge; phone numbers
+message is announced, and its body goes out as text only under the message relay of ADR-0038 (a person's explicit
+"send as text", current readers who opted in to relay, `internal` class or lower, one or two segments plus a link; off
+by default). A posted message stays with the thread, not the 30-day purge; phone numbers
 and chat ids are never copied into it; a retraction is a redaction event (ADR-0037 d17).
 
 **Conversation state.** The record conversation is the existing record thread (`thread:<record id>`, ADR-0018):
@@ -174,7 +175,7 @@ with its receipt time, an act whose target moved is refused and re-asked, nothin
 | Slice | What | Demo |
 |---|---|---|
 | F0 | ADR-H1, H2, H3, H5 drafted; planner-tier plan check; owner answers section 8 | None (documents) |
-| F1 notices | Contract, **both fake adapters (SMS and chat)**, bindings for signed-in people, consent and `STOP`, notifier with caps; first loop: a punch raised by QR form texts the responsible person | `dev/demos/P2-FIELD1.sh`, **run over the fake SMS adapter and the fake chat adapter**: scan, raise punch, each fake outbox shows a 1-line message with key and link; `STOP` (or a block in chat) opts out with one confirmation and then silence, and a stop-work still reaches the supervisor and permit authority |
+| F1 notices | Contract, **both fake adapters (SMS and chat)**, bindings for signed-in people, consent and `STOP`, notifier with caps and the message relay (ADR-0038, nine required tests); first loop: a punch raised by QR form texts the responsible person | `dev/demos/P2-FIELD1.sh`, **run over the fake SMS adapter and the fake chat adapter**: scan, raise punch, each fake outbox shows a 1-line message with key and link; `STOP` (or a block in chat) opts out with one confirmation and then silence, and a stop-work still reaches the supervisor and permit authority |
 | F2 replies | Inbound endpoint, deterministic grammar, confirm code or button press, tier A, photos to upload slots | **Over both fakes:** foreman texts or messages `CLEARED PI-311` with a photo, confirms (code, or a button press in chat), punch cleared, photo in the slot, thread shows both |
 | F3 agent | Free-text interpreter, RFI draft, delivery receipt, scaffold tag by tier B link | The three free-text exchanges of section 1 on both fake adapters; a forged sender is refused |
 | F4 overload | Digests, quiet hours, coalescing, escalation | 30 events to one person become one digest; a stop-work goes through at 02:00 |

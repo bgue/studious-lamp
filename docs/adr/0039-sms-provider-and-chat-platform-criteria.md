@@ -113,7 +113,7 @@ configured. The contract is the same for both (ADR-0035 d12, d13), so the choice
 1. The contract, the conformance suite, the fake SMS adapter and the fake chat adapter with both fixture sets
    (ADR-0035 d1, d9, d12, d13). The contract freezes after both fakes pass.
 2. The inbound verifier piece and the notifier: fixed templates, classes, caps and quiet hours per channel kind,
-   stop wins and the safety fan-out (ADR-0035 d5; ADR-0038).
+   stop wins and the safety fan-out, and the message relay with its nine required tests (ADR-0035 d5; ADR-0038).
 3. Bindings: signed-in people, code proof (number or chat user id), consent and opt-out in both kinds, shared-room
    rules (ADR-0036). Demo F1 over both fakes: scan, raise a punch, the fake SMS outbox and the fake chat outbox each
    hold one line with key and link; `STOP` or a block opts out with one confirmation and then silence; a `HALT` stop-work reaches the supervisor and permit
@@ -163,7 +163,7 @@ Questions for a legal review before the pilot; this is not legal advice, and eve
 | L4 | Do any province or state calling or texting hours apply beyond the project's quiet hours? | Quiet hours stay per project, in the project's local time zone (ADR-0038 d5); the review may add a floor |
 | L5 | Do bindings, chat user ids and thread messages need residency in one country? | Interacts with the retention rule of ADR-0037 d17 and the data region criterion of d3 |
 | L6 | **Pre-pilot item:** how long does SMS number or sender registration take in each country, and who applies? | A lead time of weeks (U) can set the pilot date; start the application before the pilot slice, when a provider is configured |
-| L7 | If the owner picks the message relay of ADR-0038 (option B), does relay need its own consent and its own sender registration campaign in each country? | A relay is not a notice; consent and registration may differ |
+| L7 | Because the message relay of ADR-0038 (option B, accepted) is not a notice, does relay need its own consent and its own sender registration campaign in each country? | A relay is not a notice; consent and registration may differ |
 
 ## Questions that remain for the owner
 | # | Question | Status |
@@ -175,8 +175,8 @@ Questions for a legal review before the pilot; this is not legal advice, and eve
 | 5 | Formal acceptance of ADR-0035 to ADR-0038 | **Answered:** accepted 2026-12-19; human gates stay at each build piece |
 | 6 | Score weights | **Answered:** "whatever"; the default weights stay |
 | 7 | Quebec: are bilingual notices needed? | Open, part of the legal review (L3) |
-| 8 | Discussion log: is the record thread the log, and may a thread message ever be sent out as text beyond a fixed notice? | **Answered:** yes the thread is the log; no, never beyond a fixed notice (ADR-0037 d17) |
-| 9 | Message relay: option A (fixed notices only, current), B (person-chosen, off by default, recommended) or C (full body relay, advised against) | **Open, pending the owner's pick** (ADR-0038, "Proposed relaxation: message relay"). Not blocking: A is in force |
+| 8 | Discussion log: is the record thread the log, and may a thread message ever be sent out as text beyond a fixed notice? | **Answered:** yes the thread is the log; a thread message goes out as text only under the ADR-0038 relay rules, otherwise fixed notices (ADR-0037 d17) |
+| 9 | Message relay: option A (fixed notices only), B (person-chosen, off by default) or C (full body relay) | **Answered:** B, "Sure let's do B" (ADR-0038, "Message relay"); its consent and registration are legal review item L7 |
 
 ## Owner decisions 2026-12-19
 - **Chat is first class** (owner words: "the chat platform (discord / revolt) has to be first class or mocked to build
@@ -190,8 +190,8 @@ Questions for a legal review before the pilot; this is not legal advice, and eve
 - **Accepted:** ADR-0035 to ADR-0038 are accepted (2026-12-19), with human gates at each build piece. This ADR is not
   among them.
 - **Stop-work keyword:** `HALT`; `STOP` is only an opt-out (ADR-0037 d2).
-- **Discussion log:** the record thread is the log; SMS and chat are transports into it; never sent out beyond a
-  fixed notice (ADR-0037 d17). A message relay is proposed in ADR-0038 and pending the owner's pick.
+- **Discussion log:** the record thread is the log; SMS and chat are transports into it; goes out as text only under
+  the ADR-0038 relay rules (option B, accepted: "Sure let's do B"), otherwise as a fixed notice (ADR-0037 d17).
 - **Stop wins** (ADR-0038 d6): a worker who sent `STOP` gets no stop-work text by SMS or chat; the area supervisor and
   permit authority are reached by their own routes (ADR-0038 d9). Any provider shortlist must support a reliable
   block and leave signal (d4), because those are opt-outs.
