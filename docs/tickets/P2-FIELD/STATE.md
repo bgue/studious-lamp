@@ -1,51 +1,47 @@
-# P2-FIELD STATE  r=1 base=5bfa60ed5 C=C0 ck=0 gate=n/a wt=/home/user/wt/p2-field
-r1 plan only (round 1 done): README, S1 spec, this file. Plan check pending (rule 8; 6 pieces, 10 tickets). Nothing dispatched.
+# P2-FIELD STATE  r=1b base=5bfa60ed5 C=C0 ck=0 gate=n/a wt=/home/user/wt/p2-field
+r1 plan; r1b plan check F1 to F14 answered (README `## Plan check`, answers table). Specs written: S1 S2a S2b S3 S4 S6a. Nothing dispatched.
 ## BOARD
-S1 p todo f - contract, registry, fakes, conformance; spec written
-S2 p todo f - module channel, binding, settings, events; spec at r2
-S3 p todo f - notifier, caps, quiet hours, safety fan-out; r3
-S4 p todo f - inbound, grammar, thread post; r3
-S5 p todo f - meters, caps, relay B (nine tests); r4
-S6 p todo f - run-as-person, HALT, Y or press; r4
-T1 t todo l - demo script and red stub (ten clauses); r2
-T2 t todo f - resolver, provided test; after S2
-T3 t todo l - seed section channel; after S2
-T4 t todo f - web profile binding page; after S2
-T5 t todo f - tl channel reads, tl report channel; after S4
-T6 t todo f - web thread via badge, feed card text; after S4
-T7 t todo l - driver clauses 1 to 3; after S4
-T8 t todo l - driver clauses 4 to 6; after S5 S6
-T9 t todo l - driver clauses 7 to 10; after S5
-T10 t todo l - runbooks, pre-live checklist, README; last
+S1 p todo f - types, registry (fake dev flag), reserved; spec ready
+S2a p todo f - module schema, settings, events, tables, rows; spec ready, stacks on S1
+S2b p todo f - binding commands, self-service; spec ready
+S3 p todo f - notifier, caps, quiet, fan-out, meters; spec ready
+S4 p todo f - inbound, dedupe, session, thread post; spec ready, stacks on S6a
+S5 p todo f - relay B, opt-in, entry; spec at r4
+S6a p todo f - act_as_person gated; spec ready
+S6b p todo f - HALT plan, Y or press; spec at r4
+T1 t todo l - demo script, red stub (W1); T2 f conformance; T3 l fake SMS; T4 l fake chat, 12 fixtures
+T5 f resolver; T6 l seed; T7 f web bind page, relay button; T8 l segments, cap_state, quiet; T9 f grammar parse
+T10 f thread badge; T11 f tl channel reads; T12 T13 T14 l driver clauses; T15 l docs (tickets cut at their round)
 ## DEC
-D1 2026-12-19 fakes in tl-testkit (dev-only), entry points in its pyproject; README, S1
-D2 2026-12-19 no HTTP route, provider verifier or listener in this slice; inbound in process; DEFERRED row at DONE; README
-D3 2026-12-19 contract delta for owner at G1: interaction kind `left`, closed `Blocked` error; README, S1
-D4 2026-12-19 no SUBJECT_LINKS row, no hidden-SQL change (347 bytes spare); README
-D5 2026-12-19 all registry rows declared in S2; later pieces move only the agent-command count; README
-D6 2026-12-19 setting values set in the plan (cap 6 per day, window 60 min, 2000 units, 100 USD, 24 h cool-off); owner may change at G2; README
-D7 2026-12-19 notice source is a closed table read by a changefeed consumer; rule-raised notices wait for F4; README
-D8 2026-12-19 only HALT Y or button is a tier-A confirm; no YES code, interpreter, media, tier B; README
-D9 2026-12-19 direct messages only; rooms wait; D10 author retraction only, admin retraction DEFERRED; D11 en templates only
-## SEC   (none yet; 13 rows planned in README Sec-1 to Sec-13; one wave review at DONE over 5bfa60ed5..head)
+D1 fakes in tl-testkit, `fake-*` refused without dev flag, AST: no src imports tl_testkit (F6)
+D2 no route, verifier, listener this slice; receive() sole boundary; ADR-0035 note, DEFERRED row at DONE (F4)
+D3 `left` kind, optional ids, Blocked error; only if S1 merges to p2/field (F5)
+D4 events carry notice id only; record id in ch_notice; no stream type; no SUBJECT_LINKS (F2)
+D5 all registry rows in S2a; pins table per piece in README (F11)
+D6 setting values set in plan (cap 6/day, window 60 min, 2000 units, 100 USD, 24 h)
+D7 notice source: closed table, worker like RulesWorker; D8 only HALT Y or press confirms; ARRET reserved (F7)
+D9 DM only; D10 author retraction only; D11 en only
+D12 self-service bind only, admin may end not bind, agent and sim refused (F14); orch default, owner pending
+D13 notified parties = permit issued_by + holders of permits.suspend; area exact match (F3); orch default, owner pending
+D14 injected clock (F13); D15 channel.view admin or own (F12); D16 relay entry in S5 (F8); D17 one security review after W4 + DONE (F14)
+Waived: event-schema baseline refresh (tranche release); S6a separate 450k review folded into W4 review; 8 pieces not 7 (S2 split)
+## SEC   none yet; Sec-1 to Sec-16 in README; reviews: W4 (3 4 5 8 10 11 12 16), DONE (rest) over 5bfa60ed5..head
 ## OPEN
-Q1 plan check: fakes in tl-testkit instead of a connector package (D1) needs plan-check ack; raised README
-Q2 plan check: moving the HTTP route and verifiers out of this slice (D2) against accepted ADR-0035 d4 d5; needs owner via plan check; README
-Q3 owner at G1: the interaction kind `left` and the `Blocked` error (D3); needs owner; S1
-Q4 who may bind whom (access words of channel.Binding): permission model, stop and ask; needs owner at G2; S2 (r2)
-Q5 S2 size: split S2a schema and settings, S2b binding commands if over about 1500 lines; needs supervisor r2
-Q6 notifier trigger: changefeed consumer may lack a hook (D7); needs orch if Blocked; S3 (r3)
+Q1 owner at G0: who may bind (D12), notified parties (D13), D2 deferral, D3 delta, S6 split, D6 values; needs owner; README
+Q2 plan re-check of answers: orchestrator's call; raised README
+Q3 S2a size over 1500 lines: split S2a1, S2a2; needs supervisor r2
+Q4 notifier worker may need an outbox hook (D7); needs orch if Blocked; S3
 ## NEXT
-1. Orchestrator: relay 4 PLANCHK on `docs/tickets/P2-FIELD/README.md`; findings go under `## Plan check`; answer each or waive in the file.
-2. After the plan check: merge the plan commit into `p2/field`; owner G0 line for `integration p2/field` in `dev/integration-branches.txt`; dispatch S1 (branch p2/field-s1-channel-contract, worktree /home/user/wt/field-s1).
-3. r2: verify S1 against git log; write S2 (all registry rows, D5), T1 stub ticket; run the section 6 check on T1 to T3.
-4. At DONE (not before): DEFERRED rows for D2, D8, D9, D10, D11, the deferred confidentiality test runs and the pre-live checklist.
+1. Orchestrator: commit is on p2/fc-plan; add `integration p2/field` (owner), merge plan into p2/field, ask the G0 questions (README).
+2. Dispatch W1: S1 (p2/field-s1-channel-contract) and T1 (ticket cut in r2 from the clause list); stack S2a on the S1 commit in W2.
+3. r2: write T1 to T4 tickets (checklist run), verify S1 against git log; r3 S5 S6b specs by r4.
+4. At DONE only: DEFERRED rows for D2, D8, D9, D10, D11, D13, deferred confidentiality runs, pre-live checklist.
 ## REFS
-Plan `docs/tickets/P2-FIELD/README.md`; S1 `docs/tickets/P2-FIELD/S1-channel-contract-and-fakes.md`; ADRs 0035 to 0038 (accepted), 0039 (proposed); memo `docs/build-spec/specs/field-channel.md`; process `docs/build-spec/process-v3.md`; precedent `tl_core/qr/{types,registry}.py`, `tests/test_qr_contract.py`; pin list `dev/pins.list`; learnings L-P2-RT1-1 to -8, L-P2-MOD3-1.
+Plan `docs/tickets/P2-FIELD/README.md`; specs `S1-channel-contract-and-fakes.md`, `S2a-channel-schema-and-module.md`, `S2b-binding-commands.md`, `S3-notifier.md`, `S4-inbound-and-thread-log.md`, `S6a-act-as-person.md`; ADR notes at the end of 0035 to 0038; process-v3; patterns `tl_core/qr/`, `integration/rules/engine.py` RulesWorker, route module `tl_mod_route`; L-P2-RT1-1 to -8, L-P2-MOD3-1.
 ## TRAPS
-Entry points come from installed metadata: `uv sync` after editing tl-testkit pyproject or the installed-group test is red (gate environment, not code).
-New test dirs nested in `packages/tl-core/tests` fall outside a gate part: use top-level `test_channels_*.py` (dev/tests/test_gate_coverage.py).
-A new command moves the agent-command count in `test_api_proposals.py` (L-P2-RT1-2); `feed_policy: none` events need a `POLICY_EVENT_TYPES` row (L-P2-RT1-3); `channel:` source prefix goes in `services/reserved.py` (S2).
-A docs-only or new-file gate must `ls` every named path; `mkdir -p .gate` before `tee` (L-P2-RT1-6); long gates run detached (L-P2-RT1-1).
+Entry points come from installed metadata: `uv sync` after editing tl-testkit pyproject; the installed group fails to load until T3 and T4 merge (S1 tests inject entry points).
+New test dirs nested in tl-core tests fall outside a gate part: top-level `test_channels_*.py` only. A new command moves the agent-command count and needs a proposable_exclusions row.
+`feed_policy: none` events need a POLICY_EVENT_TYPES row; `channel:` prefix in services/reserved.py (S2a). `mkdir -p .gate` before tee. Whole suite at C2 finishes before W4 gates (2 heavy runs).
+Two assign src files already import tl_testkit (listed in the AST test). Thread tests are `tests/threads`.
 ## METRICS
 wall-to-demo-green n/a; owner-wait n/a; AUTO 0 OWNER 0; blocks per run n/a; gate attempts n/a; pins at piece gate vs whole suite n/a; hidden-SQL headroom 347 bytes

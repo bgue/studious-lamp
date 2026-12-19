@@ -220,3 +220,8 @@ it (plan check F5). A code derived from the plan token alone is computable by an
   message goes out as text or chat only under the message relay rules of ADR-0038 (option B, accepted), else as a
   fixed notice (owner, 2026-12-19, both questions answered). The relay build piece has its own security review and
   spend gate (ADR-0038).
+
+## Plan notes 2026-12-19 (P2-FIELD plan check; orchestrator default, owner review pending)
+- **d2.** The reserved set gains `ARRET` (French opt-out word on Canadian carriers). `Y`, `YES` and `NO` are the confirm words and are not reserved; a test pins both.
+- **d9 (the bare `Y`).** A bare `Y` has no nonce, so it confirms only the one pending stop-work plan of the same binding, once, within 10 minutes, and never any other plan kind. An opt-out between the echo and the `Y`, an expired or consumed session, a redelivered `Y` and a `Y` from another binding all change nothing. In the first slice it is the only tier-A confirm; the keyed `YES <code>` is not built.
+- **d1, d6 (channel events).** `Channel.*` and `Binding.*` event payloads carry the notice id and binding id only; the record id and key stay in the operational `ch_notice` table.

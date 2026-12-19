@@ -159,3 +159,7 @@ no phone. The purgeable-body pattern is `forms_intake_body` (`schema/modules/for
   text version and the time; it is the input to the legal review questions of ADR-0039.
 - **Discussion log:** a bound, opted-in person's addressed message is appended to the record thread (ADR-0037 d17).
   The thread never receives an address or a phone number; only the binding id and `via`.
+
+## Plan notes 2026-12-19 (P2-FIELD plan check; orchestrator default, owner review pending)
+- **d1, d5, d9 (who may bind).** For the first slice a signed-in person binds only their own account; a project admin may end a binding but may not bind for another person; a crew phone is bound `notices_only` by its own account holder. Accounts of kind `agent` and `sim` are refused at bind (not only in the run-as-person path). The run-as-person path (`act_as_person`) is its own gated piece (S6a), built before the inbound piece posts to a thread.
+- **d4.** `ARRET` joins the reserved opt-out words (ADR-0037 d2).
