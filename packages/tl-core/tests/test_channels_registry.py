@@ -47,8 +47,10 @@ class Entry:
     def __init__(self, name: str, factory: Callable[[], Any]) -> None:
         self.name = name
         self._factory = factory
+        self.loads = 0
 
     def load(self) -> Callable[[], Any]:
+        self.loads += 1
         return self._factory
 
 
@@ -140,9 +142,15 @@ def test_a_fake_adapter_is_not_even_loaded_without_the_flag(
         touched.append("loaded")
         return Adapter("fake-x")
 
+    fake = Entry("fake-x", factory)
     with pytest.raises(ChannelLoadError):
-        load(Entry("fake-x", factory))
+        load(fake)
+    with pytest.raises(ChannelLoadError):
+        load(fake, allow_fakes=False)
+    assert fake.loads == 0  # entry.load() imports the plugin module: never without the flag
     assert touched == []
+    assert "fake-x" in load(fake, allow_fakes=True)
+    assert fake.loads == 1 and touched == ["loaded"]
 
 
 def test_a_fake_adapter_loads_with_allow_fakes_true(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,3 +194,86 @@ def test_the_default_group_is_read_from_the_entry_points_without_the_flag(
         assert isinstance(load_channels(), dict)
     except ChannelLoadError as exc:
         assert "dev flag" in str(exc)
+
+
+# F1: every read of the plugin is inside the one error type
+class RaisingName(Adapter):
+    @property  # type: ignore[override]
+    def name(self) -> str:
+        raise RuntimeError("secret name detail")
+
+    @name.setter
+    def name(self, value: str) -> None:
+        pass
+
+
+class RaisingCapabilities(Adapter):
+    @property  # type: ignore[override]
+    def capabilities(self) -> ChannelCapabilities:
+        raise RuntimeError("secret caps detail")
+
+    @capabilities.setter
+    def capabilities(self, value: ChannelCapabilities) -> None:
+        pass
+
+
+class RaisingEdit(Adapter):
+    @property
+    def edit(self) -> Any:
+        raise RuntimeError("secret edit detail")
+
+
+class RaisingSend(Adapter):
+    @property  # type: ignore[override]
+    def send(self) -> Any:  # pyright: ignore[reportIncompatibleMethodOverride]
+        raise RuntimeError("secret send detail")
+
+
+@pytest.mark.parametrize("cls", [RaisingName, RaisingCapabilities, RaisingEdit, RaisingSend])
+def test_a_property_that_raises_is_one_load_error_without_its_text(cls: type[Adapter]) -> None:
+    with pytest.raises(ChannelLoadError) as info:
+        load(Entry("alpha", lambda: cls("alpha")))
+    assert "RuntimeError" in str(info.value) and "secret" not in str(info.value)
+
+
+@pytest.mark.parametrize("method", ["send", "parse_inbound", "parse_status"])
+@pytest.mark.parametrize("bad", [1, "send", object()])
+def test_a_protocol_method_that_is_not_callable_is_refused(method: str, bad: Any) -> None:
+    broken = Adapter("alpha")
+    setattr(broken, method, bad)
+    with pytest.raises(ChannelLoadError, match=f"{method} must be callable"):
+        load(Entry("alpha", lambda: broken))
+
+
+def test_a_protocol_method_set_to_none_is_refused() -> None:
+    broken = Adapter("alpha")
+    broken.send = None  # type: ignore[assignment,method-assign]
+    with pytest.raises(ChannelLoadError):
+        load(Entry("alpha", lambda: broken))
+
+
+def test_a_callable_object_is_an_acceptable_method() -> None:
+    ok = Adapter("alpha")
+    ok.send = lambda message: None  # type: ignore[assignment,method-assign,misc,return-value]
+    assert "alpha" in load(Entry("alpha", lambda: ok))
+
+
+# F4: an adapter may not declare a confirm word or the stop-work verb
+@pytest.mark.parametrize("word", ["Y", "YES", "NO", "HALT", "halt", "yes", "ＹＥＳ"])
+def test_an_adapter_declaring_a_confirm_word_or_halt_is_refused(word: str) -> None:
+    bad = Adapter("alpha")
+    bad.capabilities = ChannelCapabilities(
+        address_kind="chat_user_id", rooms=("direct",), max_body_chars=160,
+        reserved_optout_words=("LEAVE", word),
+    )  # fmt: skip
+    with pytest.raises(ChannelLoadError, match="reserved_optout_words"):
+        load(Entry("alpha", lambda: bad))
+
+
+def test_an_adapter_declaring_its_own_words_loads() -> None:
+    ok = Adapter("alpha")
+    ok.capabilities = ChannelCapabilities(
+        address_kind="chat_user_id", rooms=("direct",), max_body_chars=160,
+        reserved_optout_words=("LEAVE", "ABANDON"),
+    )  # fmt: skip
+    assert "alpha" in load(Entry("alpha", lambda: ok))

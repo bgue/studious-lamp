@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Literal, Protocol, TypeGuard, runtime_checkable
+from typing import Annotated, Literal, Protocol, TypeGuard, cast, runtime_checkable
 
 from pydantic import (
     BaseModel,
@@ -53,10 +53,13 @@ ADAPTER_NAME_PATTERN = r"^[a-z][a-z0-9-]{1,31}$"
 PHONE_E164_PATTERN = r"^\+[1-9][0-9]{7,14}$"
 CHAT_ID_PATTERN = r"^[A-Za-z0-9:_-]{1,64}$"
 
-#: Headers a request may carry (name and value pairs).
+#: Headers a request may carry (name and value pairs), and the length of each name and value.
 MAX_REQUEST_HEADERS = 32
-#: Longest reason a :class:`SendFailed` keeps.
-MAX_REASON_CHARS = 128
+MAX_HEADER_NAME_CHARS = 128
+MAX_HEADER_VALUE_CHARS = 4096
+#: The reason of a :class:`SendFailed` is a code of this shape (the ``ErrorCode`` pattern).
+MAX_REASON_CHARS = 64
+REASON_PATTERN = r"^[A-Za-z0-9._:-]{1,64}$"
 
 AddressKind = Literal["phone_e164", "chat_user_id"]
 RoomKind = Literal["direct", "room"]
@@ -80,15 +83,20 @@ MediaType = Annotated[
 Host = Annotated[
     str, StringConstraints(max_length=253, pattern=r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 ]
-ErrorCode = Annotated[
-    str, StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
-]
+ErrorCode = Annotated[str, StringConstraints(pattern=REASON_PATTERN)]
 ReservedWord = Annotated[str, StringConstraints(min_length=1, max_length=32, pattern=r"^\S+$")]
 
 _PHONE = re.compile(PHONE_E164_PATTERN)
 _CHAT = re.compile(CHAT_ID_PATTERN)
+_REASON = re.compile(REASON_PATTERN)
 
 _FROZEN = ConfigDict(extra="forbid", frozen=True)
+
+
+def _room_matches_kind(room_kind: str, room_id: str | None) -> None:
+    """``room_id`` is present exactly when ``room_kind`` is ``room``."""
+    if (room_kind == "room") != (room_id is not None):
+        raise ValueError("room_id is required when room_kind is room, and refused otherwise")
 
 
 def _aware(value: datetime) -> datetime:
@@ -206,6 +214,11 @@ class InboundMessage(BaseModel):
     def _received_is_aware(cls, value: datetime) -> datetime:
         return _aware(value)
 
+    @model_validator(mode="after")
+    def _room_fields_agree(self) -> InboundMessage:
+        _room_matches_kind(self.room_kind, self.room_id)
+        return self
+
     @property
     def address_kind(self) -> AddressKind:
         """The kind of the sender's address."""
@@ -240,6 +253,7 @@ class InboundInteraction(BaseModel):
     def _press_names_its_target(self) -> InboundInteraction:
         if self.kind != "left" and (self.action_id is None or self.message_ref is None):
             raise ValueError("a button or reaction needs action_id and message_ref")
+        _room_matches_kind(self.room_kind, self.room_id)
         return self
 
 
@@ -293,6 +307,44 @@ class ChannelCapabilities(BaseModel):
         default=(), max_length=MAX_RESERVED_WORDS
     )
 
+    @model_validator(mode="after")
+    def _coherent(self) -> ChannelCapabilities:
+        for size in (self.segment_chars, self.unicode_segment_chars):
+            if size is not None and size > self.max_body_chars:
+                raise ValueError("a segment cannot be longer than max_body_chars")
+        if self.max_attachments > 0 and not self.media_kinds:
+            raise ValueError("max_attachments above 0 needs at least one media kind")
+        if len(set(self.rooms)) != len(self.rooms):
+            raise ValueError("rooms holds no duplicate")
+        return self
+
+
+def _is_header(pair: object) -> bool:
+    if not isinstance(pair, tuple):
+        return False
+    items = cast("tuple[object, ...]", pair)
+    if len(items) != 2:
+        return False
+    name, value = items
+    return (
+        isinstance(name, str)
+        and isinstance(value, str)
+        and 1 <= len(name) <= MAX_HEADER_NAME_CHARS
+        and len(value) <= MAX_HEADER_VALUE_CHARS
+    )
+
+
+def _is_headers(value: object) -> bool:
+    return (
+        isinstance(value, tuple)
+        and len(cast("tuple[object, ...]", value)) <= MAX_REQUEST_HEADERS
+        and all(_is_header(pair) for pair in cast("tuple[object, ...]", value))
+    )
+
+
+def _is_bytes(value: object) -> bool:
+    return isinstance(value, bytes)
+
 
 @dataclass(frozen=True)
 class ChannelRequest:
@@ -308,8 +360,14 @@ class ChannelRequest:
             raise ValueError("method must be 1 to 16 characters")
         if not self.path or len(self.path) > MAX_REF_CHARS:
             raise ValueError(f"path must be 1 to {MAX_REF_CHARS} characters")
-        if len(self.headers) > MAX_REQUEST_HEADERS:
-            raise ValueError(f"at most {MAX_REQUEST_HEADERS} headers")
+        if not _is_headers(self.headers):
+            raise ValueError(
+                f"headers are a tuple of at most {MAX_REQUEST_HEADERS} pairs of text, a name of "
+                f"1 to {MAX_HEADER_NAME_CHARS} and a value of up to {MAX_HEADER_VALUE_CHARS} "
+                "characters"
+            )
+        if not _is_bytes(self.body):
+            raise ValueError("body must be bytes")
         if len(self.body) > MAX_REQUEST_BYTES:
             raise ValueError(f"body is over {MAX_REQUEST_BYTES} bytes")
 
@@ -318,11 +376,21 @@ class ChannelError(Exception):
     """Base of the closed error set of a send."""
 
 
+def _is_reason(value: object) -> bool:
+    return isinstance(value, str) and _REASON.fullmatch(value) is not None
+
+
 class SendFailed(ChannelError):
-    """The platform did not accept the message. ``reason`` is a short code, never provider text."""
+    """The platform did not accept the message. ``reason`` is a short code, never provider text.
+
+    A reason outside the ``ErrorCode`` shape (letters, digits and ``._:-``, 1 to 64) is refused
+    with ``ValueError``, so free text from a provider cannot ride in an error.
+    """
 
     def __init__(self, reason: str) -> None:
-        self.reason = reason[:MAX_REASON_CHARS]
+        if not _is_reason(reason):
+            raise ValueError(f"reason must be a code of 1 to {MAX_REASON_CHARS} of A-Za-z0-9._:-")
+        self.reason = reason
         super().__init__(f"send failed: {self.reason}")
 
 

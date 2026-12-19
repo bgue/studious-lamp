@@ -15,6 +15,7 @@ import re
 from collections.abc import Iterable
 from importlib.metadata import EntryPoint, entry_points
 
+from tl_core.channels.reserved import ReservedWordError, reserved_set
 from tl_core.channels.types import (
     ADAPTER_NAME_PATTERN,
     CHANNEL_ENTRY_POINT,
@@ -38,6 +39,34 @@ class ChannelLoadError(Exception):
 
 def _is_capabilities(value: object) -> bool:
     return isinstance(value, ChannelCapabilities)
+
+
+def _refuse(name: str, why: str) -> ChannelLoadError:
+    return ChannelLoadError(f"channel adapter {name!r}: {why}")
+
+
+def _check(name: str, produced: object) -> None:
+    """Raise :class:`ChannelLoadError` unless ``produced`` is a well-formed adapter.
+
+    Every read of the plugin's attributes happens here, so a property that raises is caught by the
+    caller and reported as one load error (the exception type only).
+    """
+    if not isinstance(produced, ChannelAdapter):
+        raise _refuse(name, "its entry point must return a ChannelAdapter")
+    for method in ("send", "parse_inbound", "parse_status"):
+        if not callable(getattr(produced, method)):
+            raise _refuse(name, f"{method} must be callable")
+    if produced.name != name:
+        raise _refuse(name, "its name must equal its entry-point name")
+    capabilities = produced.capabilities
+    if not _is_capabilities(capabilities):
+        raise _refuse(name, "capabilities must be a ChannelCapabilities")
+    if callable(getattr(produced, "edit", None)) != capabilities.edit:
+        raise _refuse(name, "edit must exist exactly when capabilities.edit")
+    try:
+        reserved_set(capabilities.reserved_optout_words)
+    except ReservedWordError as exc:
+        raise _refuse(name, f"reserved_optout_words: {exc}") from exc
 
 
 def fakes_allowed() -> bool:
@@ -72,28 +101,14 @@ def load_channels(
             )
         try:
             produced = entry.load()()
+            _check(entry.name, produced)
+        except ChannelLoadError:
+            raise
         except Exception as exc:
             log.warning("channel adapter %r cannot be loaded: %s", entry.name, exc, exc_info=True)
             raise ChannelLoadError(
                 f"channel adapter {entry.name!r} cannot be loaded: {type(exc).__name__}"
             ) from exc
-        if not isinstance(produced, ChannelAdapter):
-            raise ChannelLoadError(
-                f"channel adapter {entry.name!r}: its entry point must return a ChannelAdapter"
-            )
-        if produced.name != entry.name:
-            raise ChannelLoadError(
-                f"channel adapter {entry.name!r}: its name must equal its entry-point name"
-            )
-        if not _is_capabilities(produced.capabilities):
-            raise ChannelLoadError(
-                f"channel adapter {entry.name!r}: capabilities must be a ChannelCapabilities"
-            )
-        has_edit = callable(getattr(produced, "edit", None))
-        if has_edit != produced.capabilities.edit:
-            raise ChannelLoadError(
-                f"channel adapter {entry.name!r}: edit must exist exactly when capabilities.edit"
-            )
         if entry.name in found:
             raise ChannelLoadError(f"channel adapter {entry.name!r} is declared twice")
         found[entry.name] = produced

@@ -5,8 +5,11 @@ from __future__ import annotations
 import pytest
 from tl_core.channels.reserved import (
     CHAT_OPT_OUT_WORDS,
+    CONFIRM_WORDS,
     CORE_WORDS,
+    FORBIDDEN_EXTRA_WORDS,
     OPT_OUT_WORDS,
+    STOP_WORK_VERBS,
     ReservedWordError,
     check_grammar_verbs,
     first_word,
@@ -139,8 +142,6 @@ def test_an_adapter_word_joins_the_set_and_is_rechecked() -> None:
         check_grammar_verbs(["LEAVE"], CHAT)
     with pytest.raises(ReservedWordError):
         check_grammar_verbs(["LEAVEHOME"], CHAT)
-    with pytest.raises(ReservedWordError):
-        check_grammar_verbs(["HALT"], ["halt"])
     check_grammar_verbs(GRAMMAR, ["ABANDON"])
 
 
@@ -157,3 +158,63 @@ def test_normalise_word_folds_width_case_accents_spaces_and_punctuation() -> Non
     assert normalise_word("a   b") == "A B"
     assert normalise_word("...") == ""
     assert normalise_word("end.") == "END"
+
+
+# F4: an adapter may not declare a confirm word or the stop-work verb
+@pytest.mark.parametrize(
+    "word",
+    ["Y", "y", "YES", "yes", "NO", "No.", "HALT", "halt", " Halt! ", "ＹＥＳ", "ｈａｌｔ", "Ｙ"],
+)
+def test_an_adapter_may_not_declare_a_confirm_word_or_the_stop_work_verb(word: str) -> None:
+    for call in (
+        lambda: reserved_set([word]),
+        lambda: is_opt_out("Y", [word]),
+        lambda: check_grammar_verbs(GRAMMAR, [word]),
+    ):
+        with pytest.raises(ReservedWordError, match="may not declare"):
+            call()
+    with pytest.raises(ReservedWordError):
+        reserved_set(["LEAVE", word])
+
+
+def test_the_forbidden_declared_words_are_the_confirm_words_and_halt() -> None:
+    assert FORBIDDEN_EXTRA_WORDS == {"Y", "YES", "NO", "HALT"}
+    assert CONFIRM_WORDS == ("Y", "YES", "NO") and STOP_WORK_VERBS == ("HALT",)
+    # nothing else is refused: near words are fine
+    assert "YESTERDAY" in reserved_set(["YESTERDAY"])
+    assert "NOPE" in reserved_set(["nope"])
+    assert not is_opt_out("Y", ["LEAVE"])
+
+
+# F7: format characters and fullwidth letters do not hide an opt-out
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ST\u200bOP", "\u200bSTOP", "STOP\u200b", "S\u200cT\u200dO\u2060P", "\ufeffSTOP now",
+        "ST\u00adOP", "\u202eSTOP", "ＳＴ\u200bＯＰ", "ＳＴＯＰ", "\u200bｓｔｏｐ please",
+        "ARR\u200bÊT",
+    ],
+)  # fmt: skip
+def test_zero_width_and_fullwidth_stop_is_an_opt_out(text: str) -> None:
+    assert is_opt_out(text)
+    assert first_word(text) in OPT_OUT_WORDS
+
+
+def test_a_format_character_is_stripped_from_a_verb_too() -> None:
+    assert normalise_word("ST\u200bOP") == "STOP"
+    with pytest.raises(ReservedWordError):
+        check_grammar_verbs(["ST\u200bOP"])
+    with pytest.raises(ReservedWordError):
+        check_grammar_verbs(["\u200bCANCELLED"])
+    check_grammar_verbs(["H\u200bALT"])
+
+
+def test_the_known_gap_a_lookalike_letter_from_another_script_is_not_folded() -> None:
+    # Cyrillic С, Т, О, Р look like Latin letters; not folded (recorded gap, S1 report).
+    assert not is_opt_out("\u0421\u0422\u041e\u0420")
+
+
+def test_stop_work_is_an_opt_out_by_design() -> None:
+    # The first word is the first run of letters and digits (kept on purpose, S1 report).
+    for text in ("Stop-work", "End-of-shift", "Cancel-all"):
+        assert is_opt_out(text)

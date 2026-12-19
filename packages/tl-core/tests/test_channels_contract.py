@@ -21,8 +21,11 @@ from tl_core.channels.types import (
     MAX_ATTACHMENTS,
     MAX_BODY_CHARS,
     MAX_FETCH_HOSTS,
+    MAX_HEADER_NAME_CHARS,
+    MAX_HEADER_VALUE_CHARS,
     MAX_ID_CHARS,
     MAX_INBOUND_CHARS,
+    MAX_REASON_CHARS,
     MAX_REF_CHARS,
     MAX_REQUEST_BYTES,
     MAX_RESERVED_WORDS,
@@ -109,6 +112,7 @@ def test_the_constants_are_the_frozen_numbers() -> None:
     assert (MAX_ATTACHMENTS, MAX_REF_CHARS, MAX_RESERVED_WORDS) == (4, 512, 16)
     assert (MAX_FETCH_HOSTS, MAX_REQUEST_BYTES, MAX_RETRY_AFTER_S) == (8, 65536, 3600)
     assert ADAPTER_NAME_PATTERN == r"^[a-z][a-z0-9-]{1,31}$"
+    assert (MAX_HEADER_NAME_CHARS, MAX_HEADER_VALUE_CHARS, MAX_REASON_CHARS) == (128, 4096, 64)
 
 
 def test_the_field_list_of_every_model_is_pinned() -> None:
@@ -232,7 +236,18 @@ def test_address_kinds_are_not_interchangeable() -> None:
         Address(kind="email", value="a@b.example")  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("value", ["+1415555", "14155550101", "+04155550101", "+1415555010123456"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "+1415555", "14155550101", "+04155550101", "+1415555010123456",
+        "+14155550101\n",  # a trailing newline slips past `match` and `$`
+        "+14155550101 ",
+        " +14155550101",
+        "+\u0661\u0664\u0661\u0665\u0665\u0665\u0660\u0665\u0660\u0661",  # Arabic-Indic digits
+        "+1415555010\u0661",  # one non-ASCII digit
+        "+\uff11\uff14\uff11\uff15\uff15\uff15\uff10\uff11\uff10\uff11",  # full-width digits
+    ],
+)  # fmt: skip
 def test_a_phone_outside_e164_is_refused(value: str) -> None:
     with pytest.raises(ValidationError):
         Address(kind="phone_e164", value=value)
@@ -249,14 +264,17 @@ def test_phone_digit_bounds_are_8_to_15() -> None:
 
 def test_a_chat_id_is_bounded_and_in_its_charset() -> None:
     Address(kind="chat_user_id", value="a" * MAX_ADDRESS_CHARS)
-    for bad in ("a" * (MAX_ADDRESS_CHARS + 1), "has space", "a.b", ""):
+    for bad in (
+        "a" * (MAX_ADDRESS_CHARS + 1), "has space", "a.b", "",
+        "u_1\n", "u_1 ", " u_1", "\nu_1", "u_\u0661", "u_\uff11", "u_\u00e9",
+    ):  # fmt: skip
         with pytest.raises(ValidationError):
             Address(kind="chat_user_id", value=bad)
 
 
 def test_an_instance_uses_the_chat_charset() -> None:
     assert Address(**CHAT, instance="srv:1_a-b").instance == "srv:1_a-b"
-    for bad in ("", "a b", "a" * 65, "é"):
+    for bad in ("", "a b", "a" * 65, "é", "u_1\n", "u_1 ", "u_\u0661", "u_\uff11"):
         with pytest.raises(ValidationError):
             Address(**CHAT, instance=bad)
 
@@ -343,11 +361,15 @@ def test_inbound_attachments_are_bounded() -> None:
 
 
 def test_ids_and_adapter_names_are_bounded() -> None:
-    InboundMessage(**inbound(provider_message_id="m" * MAX_ID_CHARS, room_id="r" * MAX_ID_CHARS))
+    InboundMessage(
+        **inbound(
+            provider_message_id="m" * MAX_ID_CHARS, room_kind="room", room_id="r" * MAX_ID_CHARS
+        )
+    )
     for bad in (
         {"provider_message_id": "m" * (MAX_ID_CHARS + 1)},
         {"provider_message_id": ""},
-        {"room_id": "r" * (MAX_ID_CHARS + 1)},
+        {"room_kind": "room", "room_id": "r" * (MAX_ID_CHARS + 1)},
         {"thread_id": "t" * (MAX_ID_CHARS + 1)},
         {"adapter": "x"},
         {"adapter": "Fake-sms"},
@@ -391,6 +413,25 @@ def test_an_interaction_needs_its_ids_unless_the_user_left() -> None:
         InboundInteraction(**interaction(kind="muted"))
 
 
+def test_room_id_is_present_exactly_when_the_room_kind_is_room() -> None:
+    InboundMessage(**inbound())
+    InboundMessage(**inbound(room_kind="room", room_id="r1"))
+    InboundInteraction(**interaction())
+    InboundInteraction(**interaction(room_kind="room", room_id="r1"))
+    for over in (
+        {"room_kind": "room"},
+        {"room_kind": "direct", "room_id": "r1"},
+        {"room_id": "r1"},
+    ):
+        with pytest.raises(ValidationError):
+            InboundMessage(**inbound(**over))
+        for kind in ("button", "reaction"):
+            with pytest.raises(ValidationError):
+                InboundInteraction(**interaction(kind=kind, **over))
+        with pytest.raises(ValidationError):
+            InboundInteraction(**interaction(kind="left", action_id=None, message_ref=None, **over))
+
+
 # --- status, receipt, limits, capabilities -----------------------------------------------------
 
 
@@ -422,6 +463,13 @@ def test_a_receipt_has_between_one_and_a_hundred_units() -> None:
             SendReceipt(adapter="fake-sms", provider_message_id="m", units=units, at=NOW)
 
 
+def test_capabilities_are_coherent() -> None:
+    ChannelCapabilities(**caps(max_body_chars=160, segment_chars=160, unicode_segment_chars=70))
+    ChannelCapabilities(**caps(max_attachments=1, media_kinds=["file"]))
+    ChannelCapabilities(**caps(rooms=["room", "direct"]))
+    ChannelCapabilities(**caps(media_kinds=["image"]))
+
+
 def test_capabilities_bounds() -> None:
     c = ChannelCapabilities(**caps())
     assert (c.threads, c.edit, c.actions, c.reserved_optout_words) == (False, False, (), ())
@@ -451,6 +499,12 @@ def test_capabilities_bounds() -> None:
         {"reserved_optout_words": ["TWO WORDS"]},
         {"reserved_optout_words": [""]},
         {"segment_chars": 0},
+        {"max_body_chars": 160, "segment_chars": 161},
+        {"max_body_chars": 70, "unicode_segment_chars": 71},
+        {"max_attachments": 1},
+        {"max_attachments": 1, "media_kinds": []},
+        {"rooms": ["direct", "direct"]},
+        {"rooms": ["room", "room"]},
         {"rate_limit": {"per": "bot", "max_per_second": 1}},
         {"rate_limit": {"per": "route", "max_per_second": 0}},
         {"address_kind": "email"},
@@ -464,16 +518,31 @@ def test_capabilities_bounds() -> None:
 
 def test_a_request_is_bounded() -> None:
     ChannelRequest("POST", "/x", tuple(("h", "v") for _ in range(32)), b"b" * MAX_REQUEST_BYTES)
-    for method, path, headers, body in (
+    cases: list[tuple[str, str, Any, Any]] = [
         ("POST", "/x", tuple(("h", "v") for _ in range(33)), b""),
         ("POST", "/x", (), b"b" * (MAX_REQUEST_BYTES + 1)),
         ("", "/x", (), b""),
         ("M" * 17, "/x", (), b""),
         ("POST", "", (), b""),
         ("POST", "p" * (MAX_REF_CHARS + 1), (), b""),
-    ):
+        ("POST", "/x", (("n" * (MAX_HEADER_NAME_CHARS + 1), "v"),), b""),
+        ("POST", "/x", (("", "v"),), b""),
+        ("POST", "/x", (("h", "v" * (MAX_HEADER_VALUE_CHARS + 1)),), b""),
+        ("POST", "/x", (("h", 1),), b""),
+        ("POST", "/x", ((b"h", "v"),), b""),
+        ("POST", "/x", (("h",),), b""),
+        ("POST", "/x", (("h", "v", "w"),), b""),
+        ("POST", "/x", ["h"], b""),
+        ("POST", "/x", (), "text"),
+        ("POST", "/x", (), None),
+        ("POST", "/x", (), bytearray(b"x")),
+    ]
+    for method, path, headers, body in cases:
         with pytest.raises(ValueError):
             ChannelRequest(method, path, headers, body)
+    ChannelRequest(
+        "POST", "/x", (("n" * MAX_HEADER_NAME_CHARS, "v" * MAX_HEADER_VALUE_CHARS), ("h", "")), b""
+    )
     with pytest.raises(dataclasses.FrozenInstanceError):
         ChannelRequest("POST", "/x", (), b"").body = b"x"  # type: ignore[misc]
 
@@ -487,8 +556,30 @@ def test_the_error_set_is_closed_and_rooted() -> None:
     subclasses = {c.__name__ for c in ChannelError.__subclasses__()}
     assert subclasses == {"SendFailed", "RateLimited", "Blocked"}
     assert SendFailed("carrier_down").reason == "carrier_down"
-    assert len(SendFailed("x" * 1000).reason) <= MAX_ID_CHARS
+    assert SendFailed("a" * MAX_REASON_CHARS).reason == "a" * MAX_REASON_CHARS
     assert isinstance(Blocked(), ChannelError)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "", "a" * (MAX_REASON_CHARS + 1), "carrier down", "Invalid number: +14155550101 is ok?",
+        "line\nbreak", "code\n", "caf\u00e9", "\u0661", "<html>", "a/b",
+    ],
+)  # fmt: skip
+def test_a_send_failed_reason_is_a_code_never_free_text(reason: str) -> None:
+    with pytest.raises(ValueError):
+        SendFailed(reason)
+    with pytest.raises(ValueError):
+        SendFailed(None)  # type: ignore[arg-type]
+
+
+def test_a_send_failed_reason_takes_the_error_code_shape() -> None:
+    for ok in ("carrier_down", "E.30007", "err:21211", "a-b"):
+        assert SendFailed(ok).reason == ok
+        DeliveryStatus(
+            adapter="fake-sms", provider_message_id="m", state="failed", at=NOW, error_code=ok
+        )
 
 
 def test_rate_limited_carries_retry_after_between_one_and_the_bound() -> None:
