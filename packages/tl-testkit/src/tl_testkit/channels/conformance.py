@@ -209,6 +209,8 @@ def _rule_address_kind(r: _Rule) -> None:
         f"a message from a {kind} address parsed as {type(parsed).__name__}",
     )
     r.ensure(parsed.sender.kind == kind, "the sender kind differs from address_kind")
+    r.ensure(parsed.sender == _sample(kind), "the sender is not the sample address")
+    r.ensure(parsed.text == "hello", "the text is not the text that was sent")
     r.ensure(parsed.address_kind == kind, "address_kind differs from the capability")
     r.ensure(parsed.adapter == r.name, "the adapter field is not the adapter name")
 
@@ -347,13 +349,17 @@ def _rule_parse_none(r: _Rule) -> None:
     )
     message_path, status_path = message_request.path, status_request.path
     # A valid body on the wrong path, and no-path bodies, are none of the adapter's requests.
+    # A crossed body is probed on every path except its own: a real adapter with one webhook path
+    # answers its own requests on that path, so the same path is not a crossed pair.
     crossed = (
-        (status_path, message_request.body),
-        (_UNOWNED_PATH, message_request.body),
-        (message_path, status_request.body),
-        (_UNOWNED_PATH, status_request.body),
+        (status_path, message_request.body, message_path),
+        (_UNOWNED_PATH, message_request.body, message_path),
+        (message_path, status_request.body, status_path),
+        (_UNOWNED_PATH, status_request.body, status_path),
     )
-    for path, body in crossed:
+    for path, body, own_path in crossed:
+        if path == own_path:
+            continue
         request = ChannelRequest(method="POST", path=path, headers=(), body=body)
         _expect_none(r, f"parse_inbound on {path}", adapter.parse_inbound, request)
         _expect_none(r, f"parse_status on {path}", adapter.parse_status, request)
@@ -368,16 +374,20 @@ def _rule_parse_none(r: _Rule) -> None:
                 r, f"parse_status on {len(body)} bytes at {path}", adapter.parse_status, request
             )
     # Hostile but well-formed-looking bodies: None, or a bounded model, never an exception.
-    too_long = adapter.request_for_message(sender, "x" * (MAX_INBOUND_CHARS + 1)).body
-    many = adapter.request_for_message(
-        sender,
-        "hi",
-        attachments=tuple(
+    # A body the adapter refuses to build is not a probe: skip it, never a violation.
+    hostile: list[bytes] = [b"{}", b"null", b'{"id": "trunc']
+    try:
+        hostile.append(adapter.request_for_message(sender, "x" * (MAX_INBOUND_CHARS + 1)).body)
+    except ValueError:
+        pass
+    try:
+        many = tuple(
             InboundAttachment(kind="image", ref=f"ref-{n}", size_bytes=1, media_type="image/png")
             for n in range(MAX_ATTACHMENTS + 1)
-        ),
-    ).body
-    hostile = (b"{}", b"null", b'{"id": "trunc', too_long, many)
+        )
+        hostile.append(adapter.request_for_message(sender, "hi", attachments=many).body)
+    except ValueError:
+        pass
     for path in (message_path, status_path):
         for body in hostile:
             request = ChannelRequest(method="POST", path=path, headers=(), body=body)

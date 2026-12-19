@@ -44,6 +44,16 @@ class WrongKindSms(FakeSms):
         return parsed
 
 
+class SwappedSenderSms(FakeSms):
+    def parse_inbound(self, request: ChannelRequest) -> InboundMessage | InboundInteraction | None:
+        parsed = super().parse_inbound(request)
+        if isinstance(parsed, InboundMessage):
+            return parsed.model_copy(
+                update={"sender": Address(kind="phone_e164", value="+14165550102")}
+            )
+        return parsed
+
+
 class NoLengthCheckSms(FakeSms):
     def send(self, message: OutboundMessage) -> SendReceipt:
         self.check_send(message)
@@ -169,6 +179,7 @@ def test_registry_refuses_fakes_without_the_dev_flag() -> None:
 BROKEN: list[tuple[str, type[ScriptedAdapter], str]] = [
     ("protocol", BadNameSms, "name does not match"),
     ("address_kind", WrongKindSms, "the sender kind differs"),
+    ("address_kind", SwappedSenderSms, "the sender is not the sample address"),
     ("bounds", NoLengthCheckSms, "over max_body_chars was accepted"),
     ("rooms_threads", DropsRoomChat, "did not keep its room id"),
     ("redelivery", FreshIdSms, "parsed twice gave two ids"),
@@ -182,7 +193,9 @@ BROKEN: list[tuple[str, type[ScriptedAdapter], str]] = [
 
 
 @pytest.mark.parametrize(
-    ("rule", "broken", "fragment"), BROKEN, ids=[rule for rule, _, _ in BROKEN]
+    ("rule", "broken", "fragment"),
+    BROKEN,
+    ids=[f"{rule}-{cls.__name__}" for rule, cls, _ in BROKEN],
 )
 def test_each_rule_rejects_its_broken_adapter(
     rule: str, broken: type[ScriptedAdapter], fragment: str
