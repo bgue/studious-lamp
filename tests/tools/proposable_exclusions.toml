@@ -144,3 +144,10 @@ ConfirmStep = "act: confirming signs off the work of another person (decision 17
 RefuseStep = "act: refusing a confirmation is the controller's decision (decision 17)"
 LiftHold = "act: lifting a hold is the controller's decision (decision 17)"
 ConfirmAssignment = "act: confirming an assignment signs off the work of another person (decision 17)"
+# P2-FIELD S2b channel bindings (self-service: the actor binds, confirms, opts and ends their own address; no agent acts for a person on their own address)
+StartBinding = "a person proves an address of their own on their signed-in page; D12: nobody binds for another person"
+ConfirmBinding = "a person types the code back; proof of possession is the person's own act"
+OptOut = "a person stops notices to their own address"
+OptIn = "a person re-opts in to notices on their own address"
+EndBinding = "a person ends their own binding; ending another account's needs channel.end"
+SetNoticesOnly = "a person makes their own binding notices only (a crew phone)"

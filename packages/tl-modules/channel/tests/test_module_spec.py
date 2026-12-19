@@ -1,4 +1,4 @@
-"""The channel module spec (P2-FIELD S2a): one record type, one projector, no command."""
+"""The channel module spec (P2-FIELD S2a, S2b): one record type, one projector, six commands."""
 
 from __future__ import annotations
 
@@ -19,11 +19,11 @@ def test_spec_loads_with_one_record_type_and_one_projector() -> None:
     assert [type(p) for p in projectors()] == [BindingProjector]
 
 
-def test_no_command_no_proposal_no_draft_no_generic_command() -> None:
+def test_six_commands_no_proposal_no_draft_no_generic_command() -> None:
     built = spec()
-    assert CHANNEL_COMMANDS == ()
+    assert len(CHANNEL_COMMANDS) == 6
     assert built.commands == "tl_mod_channel.module:CHANNEL_COMMANDS"
-    assert dict(built.command_words) == {}
+    assert set(built.command_words) == {c.model.__name__ for c in CHANNEL_COMMANDS}
     assert tuple(built.proposable) == ()
     assert dict(built.offline_drafts) == {}
     assert dict(built.generic_commands) == {}
