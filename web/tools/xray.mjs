@@ -134,6 +134,9 @@ Options of run:
   --photos       issues.overhead and batch, HTML: embed the photos of the issues (flattened, captioned) in the panel's Picture group; only pictures of 1024 px or less
   --progress     issues.overhead and batch, HTML: field progress capture for 4D: pick a pin, mark the activities near it Started, Installed or N %, save a .progress.json (needs --progress-plan)
   --progress-plan F  the 4D plan (xray-4d plan -o build.4d.json) the activities come from; implies --progress
+  --since F      issues.overhead and batch: compare with an earlier pack: F is its issues-state.json (every batch writes one next to index.html) or its folder.
+                 Pages mark what is new (solid ring) and changed (dashed ring), list what is no longer listed, and the index counts them;
+                 --changed-only keeps only the new and changed issues (needs --since)
   --near-pin N   issues.overhead and batch, HTML with gps: the issue number the page starts in Nearby on (anchored on it)
   --nearby M     issues.overhead and batch, HTML with gps: the radius in metres (5 to 500, default 25) the Nearby mode of the page starts with
   --viewer FILE  with --render: the viewer page to draw with (default: xray-viewer.html when it has the render hook, else a dev server)
@@ -247,6 +250,8 @@ async function runOp(lib, cmd, io) {
     if (!base || typeof base !== 'object' || Array.isArray(base)) throw bad(`${cmd.paramsFile} must hold a JSON object`);
   }
   const params = lib.coerceParams(op.params, cmd.params, base);
+  // --since DIR: the issues-state.json of that folder
+  if (params.since?.$file && existsSync(resolve(params.since.$file)) && statSync(resolve(params.since.$file)).isDirectory()) params.since = { $file: join(params.since.$file, 'issues-state.json') };
   // --render: a headless browser draws the 3D pictures (issues.overhead). Playwright is looked for first, so a missing one stops the run before the model is read.
   const wantsRender = params.render === true || (op.id === 'issues.overheadBatch' && params.render !== false && jobsWantRender(lib, params));
   let renderer = null;

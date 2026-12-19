@@ -16,6 +16,7 @@ import { mapContent, northArrow, styleFor, xml } from './overheadSvg';
 import { lookNote, themeOf } from './overheadLook';
 import { GPS_MATH_JS } from './overheadGps';
 import { priorityRank } from './overheadNearby';
+import { metaText, ringLegend } from './overheadSincePage';
 
 export const PANEL_MIN = 240;
 export const PANEL_MAX = 480;
@@ -283,8 +284,8 @@ export function planPaneHtml(d: OverheadData): string {
   const sp = (k: string, v: string): string => `<span><i>${xml(k)}</i>${xml(v)}</span>`;
   const note = lookNote(look, d.cutZ ?? null);
   const count = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
-  const strip = `<div class="xo-strip"><b>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</b>${sp('Region', d.regionLabel)}${sp('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? sp('Subset', d.subsetText) : ''}${sp('Date', d.date.toISOString().slice(0, 10))}${sp('Count', count)}${note ? sp('Look', note) : ''}`
-    + `<div aria-label="Pins by ${xml(d.legendBy)}">${d.legend.map((e) => `<span><u style="background:${e.colour}"></u>${xml(`${e.label} ${e.count}`)}</span>`).join('')}</div>${d.droppedProps.length ? `<div><span>Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</span></div>` : ''}</div>`;
+  const strip = `<div class="xo-strip"><b>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</b>${sp('Region', d.regionLabel)}${sp('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? sp('Subset', d.subsetText) : ''}${sp('Date', d.date.toISOString().slice(0, 10))}${sp('Count', count)}${note ? sp('Look', note) : ''}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}`
+    + `<div aria-label="Pins by ${xml(d.legendBy)}">${d.legend.map((e) => `<span><u style="background:${e.colour}"></u>${xml(`${e.label} ${e.count}`)}</span>`).join('')}${ringLegend(d)}</div>${d.droppedProps.length ? `<div><span>Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</span></div>` : ''}</div>`;
   const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
   const svg = `<svg class="xo-psvg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}" style="--u:${Number(upx.toPrecision(4))}"><title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(look)}</style>${mapContent(d, upx, true)}</svg>`;
   return `<div class="plan xo-planp">${strip}<div class="xo-pmap" id="xo-pmap" data-bw="${f2(bw)}" data-bh="${f2(bh)}" data-cx="${f2((d.bounds[0] + d.bounds[2]) / 2)}" data-cy="${f2(-(d.bounds[1] + d.bounds[3]) / 2)}">${svg}${d.pins.some((p) => p.caption) ? '<div id="xo-pcaps" aria-hidden="true"></div>' : ''}<div class="xo-psb" id="xo-psb" aria-hidden="true"></div><svg class="xo-pn" width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</svg></div></div>`;

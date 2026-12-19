@@ -203,6 +203,8 @@ export interface OverheadData {
   details?: Record<number, PinDetail>;
   /** Only with the `progress` export: the activities of the 4D plan and the ones near each pin (overheadProgress.ts). */
   progress?: import('./overheadProgress').PageProgress;
+  /** Only with `since`: what is new, changed and no longer listed compared with an earlier pack (overheadSince.ts). Without it the pages are as they always were. */
+  since?: import('./overheadSince').SinceInfo;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */

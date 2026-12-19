@@ -22,6 +22,8 @@ import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 import { progressPart } from './overheadProgress';
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
+import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
+import type { Mark } from './overheadSince';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -70,11 +72,11 @@ function fixed(x: number, y: number, upx: number, dynamic: boolean, inner: strin
     : `<g transform="translate(${f2(x)} ${f2(-y)}) scale(${Number(upx.toPrecision(5))})"${attrs}>${inner}</g>`;
 }
 
-function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boolean): string {
+function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boolean, mark?: Mark): string {
   const s = String(p.n);
   const fs = s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5;
   const tip = `${p.n}. ${p.title} (${p.type}, ${p.status})`;
-  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${PIN_R + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${PIN_R + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/><circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
+  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${PIN_R + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${PIN_R + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/>${pinRing(mark, PIN_R + 5.5)}<circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
 }
 
 /** Pins at one place fan out in pixels (a sunflower) so that none hides another. */
@@ -183,7 +185,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow'), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 
@@ -225,6 +227,7 @@ function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number
   meta('Filter', d.filtered ? d.filterText : 'Not applied: every issue in the region');
   if (d.subsetText) meta('Subset', d.subsetText);
   meta('Date', date);
+  if (d.since) { y += 20; s.push(`<text class="xo-meta" x="0" y="${y}">${xml(metaText(d))}</text>`); }
   const counts = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
   meta('Count', counts);
   const note = lookNote(d.look ?? 'solid', d.cutZ ?? null);
@@ -251,6 +254,13 @@ function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number
     const ew = 22 + label.length * 6.6 + 14;
     if (lx + ew > w && lx > 0) { lx = 0; y += 20; }
     s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="6" fill="${e.colour}" stroke="${th.pinStroke}" stroke-width="1"/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
+    lx += ew;
+  }
+  for (const m of ringKinds(d)) {
+    const label = ringLabel(m);
+    const ew = 22 + label.length * 6.6 + 14;
+    if (lx + ew > w && lx > 0) { lx = 0; y += 20; }
+    s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="5" fill="none" stroke="#ff9f0a" stroke-width="2"${m === 'changed' ? ' stroke-dasharray="3 2"' : ''}/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
     lx += ew;
   }
   if (!d.legend.length) s.push(`<text class="xo-small" x="0" y="${y}">No pins</text>`);
@@ -387,6 +397,7 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     { h: 'Priority', cell: (p) => p.priority },
     { h: 'Title', cell: (p) => p.title, chip: (p) => (levels.size > 1 ? p.levelAt ?? p.level ?? '' : '') },
     { h: 'Level / location', cell: (p) => p.place },
+    ...(d.since ? [{ h: 'Since', cell: (p: OverheadPin) => sinceCell(d.since!, p.n) }] : []),
     ...(d.people ? [{ h: 'Assignee', cell: (p: OverheadPin) => p.assignee }] : []),
     ...d.propNames.map((k, i) => ({ h: k, cell: (p: OverheadPin) => p.props[i] ?? '' })),
   ];
@@ -394,7 +405,7 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     cols.push({ h: 'Distance', num: true, cell: () => '' }, { h: 'Directions', cell: () => '' });
   }
   const head = cols.map((c) => `<th scope="col"${c.num ? ' data-num="1"' : ''}><button type="button">${xml(c.h)}</button></th>`).join('');
-  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}">${cols.map((c, i) => {
+  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
     if (live && i === cols.length - 2) return '<td class="xg-d" data-v="1000000000"></td>';
     if (live && i === cols.length - 1) return `<td class="xg-l" data-v=""><a class="xg-dir" data-n="${p.n}" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat ?? 0},${p.lon ?? 0}&amp;travelmode=walking">Directions</a></td>`;
     const v = c.cell(p);
@@ -422,13 +433,13 @@ export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string 
   const lay = pageLayout(d, layout, plan, shots ? shotsMarkup(shots, d) : null);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}</style></head><body><main>
+<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${sincePart(d, 'css')}</style></head><body><main>
 ${lay ? `${lay.bar}\n${lay.body}` : plan}
-${progressPart(d.progress, 'block')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
+${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
-</tbody></table></div>
+</tbody></table></div>${sincePart(d, 'gone')}
 <p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

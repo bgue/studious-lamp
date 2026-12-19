@@ -11,6 +11,7 @@
 // issue's place, never yours, and only go anywhere when tapped.
 
 import { sunTags } from './overheadSun';
+import { metaText, ringLegend, sincePart } from './overheadSincePage';
 import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, styleFor, lookPageCss } from './overheadSvg';
 import { themeOf } from './overheadLook';
 import { GPS_MATH_JS, contentSecurityPolicy, isOpenIssue } from './overheadGps';
@@ -533,24 +534,24 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
   const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div>${hasCap ? '<div id="xo-caps" aria-hidden="true"></div>' : ''}</div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
   const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null, false);
-  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}\n${FIELD_CSS}`;
+  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${sincePart(d, 'css')}\n${FIELD_CSS}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg${wantCmp ? '' : ' xg-nocmp'}${wantNb ? '' : ' xg-nonb'}">
 <h1>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</h1>
-<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}</p>
-<div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}</div>
+<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}</p>
+<div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}${ringLegend(d)}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
 <ul class="xg-msg" id="xo-gps-msg" role="status" aria-live="polite"></ul>
 ${nbBox}
 ${lay ? `${lay.bar}\n${lay.body}` : mapHtml}
 ${navBox}
-${progressPart(d.progress, 'block')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
+${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
-</tbody></table></div>
+</tbody></table></div>${sincePart(d, 'gone')}
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }
