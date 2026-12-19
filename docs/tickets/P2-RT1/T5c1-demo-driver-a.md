@@ -63,7 +63,7 @@ Each clause may be run twice in a row: look before you make (traveler, item, IWP
 `dev/demos/p2_mod3_demo.py` (abridged: `Web`, `check`, `miss`, `ok`, `World` init and `one`), `dev/demos/p2_forms_web_demo.py` (lines 30 to 36, 90 to 135), `dev/demos/P2-RT1.sh` (the header and `driver`), `dev/seed/demo_project/route.py` (constants, `_create_items`), `schema/fixtures/packages/co.acme.routes@1.0.0.yaml`, `docs/reports/P2-RT1/T2b.md` (abridged).
 
 ## Allowed paths
-`dev/demos/p2_rt1_demo.py` (create), `docs/reports/P2-RT1/T5c1.md`.
+`dev/demos/p2_rt1_world.py` (create: `World`, `Api`, `Work`, `refused`, `ensure_iwp`, `assignment_key` and the HTTP helpers), `dev/demos/p2_rt1_demo.py` (create: dispatcher, `run_clause`, `CLAUSES`, clauses 1 to 4; imports from `p2_rt1_world`), `docs/reports/P2-RT1/T5c1.md`.
 
 ## Acceptance
 ```
@@ -82,3 +82,6 @@ Stop and report *Blocked* if: a pasted interface and the tree disagree; the firs
 
 ## Decision
 D35, D40 (STATE.md).
+
+## Decision (D43, orchestrator, 2026-12-19, on the implementer's block)
+The first attempt wrote 484 lines in one file, never run. Option (b) with (c) accepted: the shared contract (`World`, `Api`, `Work`, `refused`, `ensure_iwp`, `assignment_key`, HTTP helpers) moves to `dev/demos/p2_rt1_world.py` (about 250 lines) and `dev/demos/p2_rt1_demo.py` keeps the dispatcher, `run_clause`, `CLAUSES` and clauses 1 to 4 (about 230 lines); each file stops at 300 lines. T5c2 imports from `p2_rt1_world`. `done` falls in clause 4 after the rebar line, as the implementer read it. This item is now a piece (`kind: piece`, builder) because the clauses must be run against a live demo server and debugged; the existing commit on the branch is the starting point. The time and the status pins stay as written above.
