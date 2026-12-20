@@ -17,7 +17,7 @@
 {% endif %}{% for button in b.buttons %}<form method="post" action="/web/me/channels/{{ button.path }}" class="tl-form">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <input type="hidden" name="binding_id" value="{{ b.binding_id }}">
-<button type="submit">{{ button.label }}</button>
+<button type="submit" aria-label="{{ button.aria }}">{{ button.label }}</button>
 </form>
 {% endfor %}</section>
 {% endfor %}

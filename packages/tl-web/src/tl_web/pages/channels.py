@@ -75,7 +75,11 @@ def _buttons(view: BindingView) -> list[dict[str, str]]:
         paths = ["opt-in", "end"]
     else:
         paths = ["opt-out"] + (["notices-only"] if view.state == ACTIVE else []) + ["end"]
-    return [{"path": path, "label": LABELS[path]} for path in paths]
+    key = view.key or ""
+    return [
+        {"path": path, "label": LABELS[path], "aria": f"{LABELS[path]} {key}".strip()}
+        for path in paths
+    ]
 
 
 def _block(view: BindingView) -> dict[str, Any]:

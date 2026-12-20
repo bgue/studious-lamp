@@ -243,3 +243,88 @@ def test_an_adapter_that_does_not_load_offers_none_and_the_loader_text_is_not_sh
         assert "No text or chat service is set up." in out.text
         assert "test double" not in out.text
         assert start(bob, SMS).status_code == 422
+
+
+def _active_binding(fresh_world: Any, k: Any, sms: FakeSms, name: str, address: str) -> str:
+    """Start and confirm one binding of ``name``; return its id, as the page's buttons carry it."""
+    client = person(fresh_world, k, name)
+    start(client, address)
+    post(client, "/confirm", code=code_of(sms))
+    ids = binding_ids(client.get(URL).text)
+    assert ids
+    return ids[0]
+
+
+def test_a_wrong_code_after_three_wrong_ones_is_refused_the_voided_way(
+    fresh_world: Any, k: Any, sms: FakeSms
+) -> None:
+    bob = person(fresh_world, k, "bob")
+    start(bob)
+    real = code_of(sms)
+    for _ in range(3):
+        post(bob, "/confirm", code=wrong_code_for(sms))
+    out = post(bob, "/confirm", code=real)  # the right code, after the void
+    assert out.status_code == 422
+    assert "! " + texts.MSG_BAD_CODE in out.text
+    assert "State: active" not in bob.get(URL).text
+
+
+@pytest.mark.parametrize("path", ["/opt-out", "/opt-in", "/end", "/notices-only"])
+def test_a_foreign_binding_id_answers_as_a_made_up_one(
+    fresh_world: Any, k: Any, sms: FakeSms, path: str
+) -> None:
+    amy_id = _active_binding(fresh_world, k, sms, "amy", SMS_OTHER)
+    bob = person(fresh_world, k, "bob")
+    amy = person(fresh_world, k, "amy")
+    before = amy.get(URL).text
+    foreign = post(bob, path, binding_id=amy_id)
+    made_up = post(bob, path, binding_id="BND-9999-NOT-A-BINDING")
+    assert foreign.status_code == made_up.status_code
+    assert foreign.text == made_up.text
+    assert amy.get(URL).text == before  # amy's state did not move
+
+
+def test_a_company_admin_holding_channel_end_may_end_another_binding_by_design(
+    fresh_world: Any, k: Any, sms: FakeSms
+) -> None:
+    """Accepted, by design (D12): ending another account's binding needs ``channel.end``, which the
+    controller word holds; an admin with that word may end it from this page."""
+    amy_id = _active_binding(fresh_world, k, sms, "amy", SMS_OTHER)
+    boss = person(fresh_world, k, "boss")
+    out = post(boss, "/end", binding_id=amy_id)
+    assert out.status_code == 303
+    amy = person(fresh_world, k, "amy")
+    assert "State: ended" in amy.get(URL).text
+
+
+@pytest.mark.parametrize(
+    "path,fields",
+    [
+        ("/start", {"adapter": "fake-sms", "address": SMS}),
+        ("/confirm", {"code": "123456"}),
+        ("/opt-out", {}),
+        ("/opt-in", {}),
+        ("/end", {"binding_id": "BND-0001"}),
+        ("/notices-only", {"binding_id": "BND-0001"}),
+    ],
+)
+def test_every_post_route_refuses_a_missing_csrf_token(
+    fresh_world: Any, k: Any, sms: FakeSms, path: str, fields: dict[str, str]
+) -> None:
+    bob = person(fresh_world, k, "bob")
+    out = bob.post(f"{URL}{path}", data=fields, headers={"Origin": OWN})
+    assert out.status_code == 403
+    assert not sms.outbox
+
+
+def test_repeated_buttons_carry_the_reference_key_in_their_label_and_no_address(
+    fresh_world: Any, k: Any, sms: FakeSms
+) -> None:
+    _active_binding(fresh_world, k, sms, "amy", SMS_OTHER)
+    amy = person(fresh_world, k, "amy")
+    page = amy.get(URL).text
+    key = re.search(r"Reference: ([^<\s]+)", page)
+    assert key is not None and key.group(1)
+    assert f'aria-label="End {key.group(1)}"' in page
+    assert f'aria-label="Stop notices {key.group(1)}"' in page
+    assert "555 0102" not in page
