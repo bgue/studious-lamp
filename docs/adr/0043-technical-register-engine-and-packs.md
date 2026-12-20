@@ -1,6 +1,6 @@
 # ADR-0043 — Technical register: one engine of items, discipline packs, items as their own confidentiality source
 
-Status: proposed (plan check F1 to F17 applied 2026-12-19)
+Status: accepted (owner defaults, 2026-12-20; plan check F1 to F17 applied 2026-12-19)
 Date: 2026-12-19
 Deciders: design session for roadmap row 6 (drafts); the owner decides (schema, new record type, access words,
 confidentiality, core interfaces of `route` and `awp`)

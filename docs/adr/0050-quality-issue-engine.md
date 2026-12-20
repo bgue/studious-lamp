@@ -1,6 +1,6 @@
 # ADR-0050 — Quality Issue engine: one record for NCR, CAR, QSR, punch, deficiency and calibration findings, its states from a Route
 
-Status: proposed
+Status: accepted (owner defaults, 2026-12-20)
 Date: 2026-12-19
 Deciders: quality design session (drafts); the owner decides (schema, access words, confidentiality rows, numbering)
 Brief sections: §9 M5, §10.5, §12, §25.5 (human gates); ADR-0016, ADR-0034, ADR-0040, ADR-0041

@@ -1,6 +1,6 @@
 # ADR-0051 — Route amendments for quality: other subjects, subtype, module sign words, ready blockers, the hop rules
 
-Status: proposed
+Status: accepted (owner defaults, 2026-12-20)
 Date: 2026-12-19
 Deciders: quality design session (drafts); the owner decides (route format freeze, route module interface, confidentiality)
 Brief sections: §5.2, §25.5; ADR-0040 (amended here), ADR-0016, ADR-0041, ADR-0050

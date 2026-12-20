@@ -1,6 +1,6 @@
 # ADR-0044 — Technical register: import, revisions, duplicates and numbering
 
-Status: proposed (plan check F2, F4, F14, F17 applied 2026-12-19)
+Status: accepted (owner defaults, 2026-12-20; plan check F2, F4, F14, F17 applied 2026-12-19)
 Date: 2026-12-19
 Deciders: design session for roadmap row 6 (drafts); the owner decides (numbering, schema, access)
 Brief sections: §9 M1 (derivation pipeline), §9 M2 (bulk import, provenance), §24.5 (compensation), §25.5; ADR-0014,

@@ -1,6 +1,6 @@
 # ADR-0080 — Site forms: format 3, package forms, distributions, and completion by message
 
-Status: proposed
+Status: accepted (owner defaults, 2026-12-20)
 Date: 2026-12-19
 Deciders: orchestrator (draft by the site-forms design); the owner decides. A change to the frozen forms contract
 (`tl_core/forms/types.py`), a schema change (module `forms`, two package sections), new access words and settings, a

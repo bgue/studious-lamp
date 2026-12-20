@@ -1,6 +1,6 @@
 # ADR-0081 — Permit kinds are package data; the permit lifecycle stays one typed state machine
 
-Status: proposed
+Status: accepted (owner defaults, 2026-12-20)
 Date: 2026-12-19
 Deciders: orchestrator (draft by the site-forms design); the owner decides. A safety module's schema is rewritten (an
 enum becomes a code with a package pin), a new package section, a new command, event and access word: human gates

@@ -1,6 +1,6 @@
 # ADR-0090 — Completions on routes: one system record, ITRs as tag traveler steps, certificates as signed steps with an attestation
 
-Status: proposed
+Status: accepted (owner defaults, 2026-12-20)
 Date: 2026-12-19
 Deciders: completions design session (drafts); the owner decides (schema, route module interface, access words, link
 vocabulary, confidentiality)
