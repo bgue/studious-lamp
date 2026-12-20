@@ -147,6 +147,22 @@ def test_reports_tickets_and_memory_edits_change_no_key(tmp_path: Path) -> None:
     assert "part tl-a: skip (ok)" in lines and "part tl-b: skip (ok)" in lines
 
 
+def test_ci_durations_edits_change_no_key(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    before = _run_and_keys(fx)
+    fx.write("docs/reports/P/ci-durations.txt", "tl-a 100 h\n")
+    _git(fx.repo, "add", "-A")
+    _git(fx.repo, "commit", "-q", "-m", "durations")
+    assert _run_and_keys(fx) == before
+    rc, lines = fx.gate()
+    assert rc == 0
+    assert "part tl-a: skip (ok)" in lines and "part tl-b: skip (ok)" in lines
+    fx.write("docs/reports/P/ci-durations.csv", "part,sec\n")  # not excluded: every key changes
+    after = _run_and_keys(fx)
+    assert after["tl-a"] != before["tl-a"]
+    assert after["tl-b"] != before["tl-b"]
+
+
 def test_tickets_stay_in_the_key_and_split_directories_share_a_key(tmp_path: Path) -> None:
     fx = Fixture(tmp_path)
     for i in range(1, 17):
