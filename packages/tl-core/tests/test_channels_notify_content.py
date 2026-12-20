@@ -36,10 +36,20 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         "optout.confirm",
         "help",
         "unknown_key",
+        # the stop-work lines of S6b (tests/test_channels_stopwork_templates.py holds their texts)
+        "halt.which",
+        "halt.none",
+        "halt.toomany",
+        "halt.echo",
+        "halt.done",
+        "halt.partial",
+        "halt.nothing",
+        "halt.refused",
+        "halt.cancelled",
     }
     for line in templates._TEXTS["en"].values():  # pyright: ignore[reportPrivateUsage]
         fields = {f for _, f, _, _ in string.Formatter().parse(line) if f}
-        assert fields <= {"kind", "key", "link"}
+        assert fields <= {"kind", "key", "link", "keys", "skipped"}
     assert "START" in render("optout.confirm") and "STOP" in render("help")
     assert render("unknown_key") == "Throughline: no record was found for that key."
 

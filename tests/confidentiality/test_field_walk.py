@@ -270,6 +270,105 @@ def test_thread_a_post_is_made_only_for_a_record_the_bound_account_may_read(
     assert box.posts() == [] and box.count("cur_thread_message") == 0
 
 
+# --- S6b (HALT plan): ``::halt``. Written, not run in a gate. -------------------------------------
+
+#: anonymous (no account, so the lowest viewer), internal, internal holding the read word only, and
+#: a controller cleared for restricted records (the positive control).
+HALT_READERS = (
+    ("ghost", "+1 416 555 0171"),
+    ("uma", "+1 416 555 0172"),
+    ("vera", "+1 416 555 0173"),
+    ("dora", "+1 416 555 0174"),
+)
+
+
+@pytest.mark.parametrize("who,address", HALT_READERS)
+def test_halt_a_permit_the_sender_cannot_read_is_omitted_like_a_missing_key(
+    new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch, who: str, address: str
+) -> None:
+    """``::halt``: for each reader without the right, ``HALT`` of a hidden permit's key and of its
+    area gives the same line, length and counts as ``HALT`` of a key that does not exist, plans
+    nothing, and tells no party; the cleared controller is the positive control and gets a plan."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
+    import test_channels_stopwork_world as sw  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels.fake_chat import FakeChat
+
+    clock = sw.Clock()
+    target = new_db()
+    create_schema(target)
+    box = sw.build_field(
+        target, clock, FakeSms(clock=clock), FakeChat(clock=clock), monkeypatch, bind=False
+    )
+    lab = box.lab
+    for name, number in (("pam", "+1 416 555 0102"), ("sue", "+1 416 555 0103")):
+        lab.bind(name, lab.sms, number)  # parties, so that a notice would show
+    hidden_key = box.key(box.hidden_permit())
+    if who != "ghost":
+        lab.bind(who, lab.sms, address)
+    lab.sms.outbox.clear()
+    sender = address.replace(" ", "")
+    seen: list[Any] = []
+    for typed in (hidden_key, "secret area", "P123-PTW-9999"):
+        lab.sms.outbox.clear()
+        before = (box.count("events"), box.count("ch_notice"), box.count("ch_session"))
+        box.text(f"HALT {typed}", sender=sender)
+        after = (box.count("events"), box.count("ch_notice"), box.count("ch_session"))
+        lines = [m.message.body for m in lab.sms.outbox]
+        counts = [a - b for a, b in zip(after, before, strict=True)]
+        seen.append((lines, [len(x) for x in lines], counts))
+    if who == "dora":  # the positive control: she reads it, so it is planned and the parties told
+        assert seen[0] != seen[2] and seen[1] != seen[2]
+    else:
+        assert seen[0] == seen[1] == seen[2]
+        assert box.safety() == [] and lab.feed() == []
+
+
+@pytest.mark.parametrize("who,address", (("vera", "+1 416 555 0173"), ("uma", "+1 416 555 0172")))
+def test_halt_a_sender_who_may_read_but_not_suspend_gets_the_answer_of_a_missing_key(
+    new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch, who: str, address: str
+) -> None:
+    """``::halt``: a viewer (holds ``permits.view``, not ``permits.suspend``) who names a readable
+    permit by key or area gets the line, length and counts of a missing key, and no ``ch_session``
+    row, no safety notice and no feed line; the ordinary person (uma) is the positive control."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
+    import test_channels_stopwork_world as sw  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels.fake_chat import FakeChat
+
+    clock = sw.Clock()
+    target = new_db()
+    create_schema(target)
+    box = sw.build_field(
+        target, clock, FakeSms(clock=clock), FakeChat(clock=clock), monkeypatch, bind=False
+    )
+    lab = box.lab
+    for name, number in (("pam", "+1 416 555 0102"), ("sue", "+1 416 555 0103")):
+        lab.bind(name, lab.sms, number)  # parties, so that a notice would show
+    lab.bind(who, lab.sms, address)
+    permit = box.permit(area="open area")
+    sender = address.replace(" ", "")
+    seen: list[Any] = []
+    for typed in (box.key(permit), "open area", "P123-PTW-9999"):
+        lab.sms.outbox.clear()
+        before = (box.count("events"), box.count("ch_notice"))
+        box.text(f"HALT {typed}", sender=sender)
+        after = (box.count("events"), box.count("ch_notice"))
+        lines = [m.message.body for m in lab.sms.outbox]
+        seen.append(
+            (lines, [len(x) for x in lines], [a - b for a, b in zip(after, before, strict=True)])
+        )
+    if who == "uma":
+        assert seen[0] != seen[2] and seen[1] != seen[2]
+    else:
+        assert seen[0] == seen[1] == seen[2]
+        assert box.count("ch_session") == 0 and box.safety() == [] and lab.feed() == []
+
+
 # --- S5 (relay): ``::relay``. Written, not run in a gate. ----------------------------------------
 
 

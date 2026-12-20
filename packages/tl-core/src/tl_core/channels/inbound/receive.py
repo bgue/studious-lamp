@@ -25,6 +25,7 @@ posts nothing and runs nothing.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Final
@@ -248,6 +249,8 @@ def _text(
         _say(uow, ctx, HELP)
         return Received.HELPED
     if parsed.kind in ("halt", "confirm", "decline"):
+        if parsed.kind == "halt":  # the area is matched on the typed words, not the folded parse
+            ctx = replace(ctx, text=item.text)
         handler = getattr(ctx.env, parsed.kind)
         return _handled(uow, ctx, handler, parsed)
     if first_word(item.text) in CONTROL_WORDS:  # grammar of the later slices: control, not text
