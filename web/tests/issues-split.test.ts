@@ -241,7 +241,7 @@ const el = (id: number, ifcClass: string, b: [number, number, number, number, nu
 const sc = { schema: 'xray-model/1', units: 'm', originShift: [0, 0, 0], storeys: [{ id: 0, name: 'Grade', elevation: 0 }], elements: [el(0, 'IfcSlab', [0, 0, -10, 20, 0.3, 0]), el(1, 'IfcPump', [4, 0.3, -4, 6, 2, -2])], relations: { voids: [], fills: [], hosts: [], ports: [], systems: [] }, byGlobalId: new Map() } as unknown as SceneModel;
 const topics = [1, 2, 3].map((n) => topic({ pinNumber: n, title: `Issue ${n}`, topicType: 'Punch', pin: { position: [3 + n, 3, 1] } }));
 const src: OverheadSource = { modelName: 'Plant.ifc', scene: sc, partition: null, box: null, issues: () => plainIssueSet(topics as FieldTopic[], sc), isPrivate: () => false, people: false, numberOf: (t) => t.pinNumber ?? 0 };
-const data = buildOverhead(src, { region: { kind: 'model' }, filter: true, grid: false, date: new Date('2026-01-02T00:00:00Z') });
+const data = buildOverhead(src, { region: { kind: 'model' }, filter: true, grid: false, payload: true, date: new Date('2026-01-02T00:00:00Z') });
 const IMG = 'data:image/webp;base64,UklGRg==';
 
 describe('overhead data for the pictures', () => {
@@ -268,7 +268,14 @@ describe('the page with 3D pictures', () => {
     expect(html).toContain('id="xo-shots"');
     const json = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!);
     expect(json.area.pins).toHaveLength(3);
-    expect(json.pc['1'][1]).toBe('Issue 1');
+    // the title of a pin is in the public block, its colour on the pin of the plan; the size of a picture is in the block's image entry
+    expect(json.pc).toBeUndefined();
+    expect(json.area.w).toBeUndefined();
+    const block = JSON.parse(/<script type="application\/json" id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!);
+    expect(block.issues[0].title).toBe('Issue 1');
+    expect(block.images).toEqual([expect.objectContaining({ id: 'area', kind: 'overview', ref: '#xo-im-a', width: 1280, height: 800 })]);
+    expect(block.issues[1].images).toEqual([expect.objectContaining({ id: 'shot', kind: 'shot', ref: '#xo-im-2', width: 640, height: 400 })]);
+    expect(html).toMatch(/id="xo-p1"[^>]*data-c="#[0-9a-fA-F]{6}"/);
     // the plan and the picture are cells of one layout row, stacked on a phone
     expect(html).toContain('id="xo-c-plan"');
     expect(html).toContain('id="xo-c-3d"');
@@ -293,7 +300,7 @@ describe('the page with 3D pictures', () => {
     expect(html).not.toMatch(/<img[^>]+src="https?:/i);
     expect(html).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
     expect(html).toContain("img-src data:");
-    expect(html).not.toMatch(/assignee/i);
+    expect(html).not.toMatch(/"assignee"/); // no person in the data (the word is in the script, which reads the field when the page has one)
     expect(html).not.toContain('id="xo-pp-data"'); // no details in this data: no panel, nothing of the issues beyond the table
   });
   it('also works on the live map page', () => {
@@ -308,14 +315,15 @@ describe('the page with 3D pictures', () => {
     const cap = { ...data, pins: data.pins.map((p) => ({ ...p, caption: `#${p.n} ${p.title}`, capRank: p.n })) };
     const html = buildOverheadHtml(cap, { shots });
     expect(html).toContain('id="xo-3dcaps"');
-    const json = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!);
-    expect(json.cap['2']).toEqual(['#2 Issue 2', 2]);
+    // the caption and its rank are on the pin of the plan, where the plan's own script reads them too
+    expect(html).toMatch(/id="xo-p2"[^>]*data-cap="#2 Issue 2" data-cr="2"/);
+    expect(JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!).cap).toBeUndefined();
     expect(html).toContain('var XCAP=');
     expect(html.indexOf('var XCAP=')).toBeLessThan(html.indexOf("getElementById('xo-shots')"));
     for (const sc of [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(sc)).not.toThrow();
     const plain = buildOverheadHtml(data, { shots });
     expect(plain).not.toContain('id="xo-3dcaps"');
-    expect(JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(plain)![1]!).cap).toEqual({});
+    expect(plain).not.toContain('data-cap=');
   });
   it('the picture script is plain JavaScript that parses', () => {
     const html = buildOverheadHtml(data, { shots });

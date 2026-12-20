@@ -21,7 +21,7 @@ import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotCaptionScript, shotsJson, shotsM
 import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 import { progressPart } from './overheadProgress';
-import { issueAttrs, payloadMetadata, payloadScript } from './overheadPayload';
+import { issueAttrs, payloadMetadata, payloadScript, readerScript } from './overheadPayload';
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
 import type { Mark } from './overheadSince';
@@ -186,7 +186,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic ? ` data-c="${xml(p.colour)}"${!p.level && p.levelAt ? ` data-ls="${xml(p.levelAt)}"` : ''}` : ''}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 
@@ -440,7 +440,7 @@ ${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.leng
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
-<p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${payloadScript(d, { panel: !!lay?.data, gps: false, shots })}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+<p class="note">Hover a row to mark its pin; ${lay?.hasPanel ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
+</main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: false, shots })}${readerScript(!!lay || !!shots)}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

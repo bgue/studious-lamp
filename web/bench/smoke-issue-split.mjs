@@ -458,7 +458,7 @@ try {
   await epp.close();
 
   // ---- the properties panel and the layout of the exported page (shared checks); the screenshots of the desktop and phone pages
-  check('the panel data of the page holds only what the panel shows: no person', !/"(as|cb|mb)":/.test(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(withShots.text)?.[1] ?? ''));
+  check('the panel data of the page (the public block) holds only what the panel shows: no person', !/"(assignee|createdBy|modifiedBy)":/.test(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(withShots.text)?.[1] ?? ''));
   await htmlPanelChecks({ browser, file: withShots.file, check, errors: pageErrors, has3d: true, shotsDir: shots, desktopShot: 'html-panel-desktop.png', phoneShot: 'html-panel-phone.png', label: 'split page' });
   await htmlNearbyChecks({ browser, file: withShots.file, check, errors: pageErrors, has3d: true, shotsDir: shots, shot: 'split-nearby-page.png', label: 'split page' });
   // the export options in the gear: the page starts with the plan only and the panel open

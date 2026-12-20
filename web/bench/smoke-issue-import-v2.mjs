@@ -118,11 +118,9 @@ try {
   await fp.goto('file://' + htmlFile);
   await fp.waitForSelector('#xo-pp');
   const found = await fp.evaluate(() => {
-    // the panel data is { pins: { <n>: detail }, nb }: one detail per placed pin
-    const data = JSON.parse(document.getElementById('xo-pp-data').textContent);
-    const pins = data.pins ?? {};
-    const n = Object.keys(pins).find((k) => JSON.stringify(pins[k]).includes('rfi.example.com/items/RFI-002'));
-    return { pins: Object.keys(pins).length, n: n ?? null };
+    // the panel reads the public block: one entry per placed pin, with its links
+    const n = XP.list.find((i) => JSON.stringify(i.links ?? []).includes('rfi.example.com/items/RFI-002'))?.n;
+    return { pins: XP.list.length, n: n === undefined ? null : String(n) };
   });
   const placed = await page.evaluate(() => window.__xrayBcf.currentTopics.filter((t) => t.pin).length);
   check('the page holds one pin detail per placed issue', found.pins === placed && placed >= 12, JSON.stringify({ ...found, placed }));

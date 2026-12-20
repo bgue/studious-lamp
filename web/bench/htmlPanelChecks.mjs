@@ -7,6 +7,7 @@
 
 import { join } from 'node:path';
 import { nbOption } from './overheadGear.mjs';
+import { blockOf, priorityRank } from './pageData.mjs';
 
 export async function htmlPanelChecks({ browser, file, check, errors, has3d, shotsDir, desktopShot, phoneShot, label = 'page' }) {
   const L = (s) => `${label}: ${s}`;
@@ -220,8 +221,9 @@ export async function htmlNearbyChecks({ browser, file, check, errors, has3d, sh
   const L = (s) => `${label}: ${s}`;
   const { readFileSync } = await import('node:fs');
   const text = readFileSync(file, 'utf8');
-  const nb = JSON.parse(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(text)[1]).nb;
-  const pins = Object.entries(nb.pins).map(([n, v]) => ({ n: Number(n), x: v[0], y: v[1], rank: v[2], lv: v[3] }));
+  // the Nearby of the page takes the places from the public block and the scale from the layout
+  const nb = { sc: Number(/id="xo-lay"[^>]*data-sc="([^"]+)"/.exec(text)?.[1] ?? 1) };
+  const pins = blockOf(text).issues.map((i) => ({ n: i.n, x: i.position.x, y: i.position.y, rank: priorityRank(i.priority), lv: i.level ?? '' }));
   const distOf = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * nb.sc;
   const expected = (a, r, same) => pins.filter((q) => q.n !== a.n && distOf(a, q) <= r && !(same && a.lv && q.lv !== a.lv)).map((q) => ({ n: q.n, d: distOf(a, q) })).sort((u, v) => u.d - v.d || pins.find((q) => q.n === u.n).rank - pins.find((q) => q.n === v.n).rank || u.n - v.n);
   // an anchor with several neighbours within 50 m on its level, and a pin farther than 50 m from it

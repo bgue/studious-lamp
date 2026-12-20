@@ -15,7 +15,7 @@ import { CAPTION_JS } from './issueCaption';
 import { mapContent, northArrow, styleFor, xml } from './overheadSvg';
 import { lookNote, themeOf } from './overheadLook';
 import { GPS_MATH_JS } from './overheadGps';
-import { priorityRank } from './overheadNearby';
+import { safeJson } from './overheadPayload';
 import { metaText, ringLegend } from './overheadSincePage';
 
 export const PANEL_MIN = 240;
@@ -121,16 +121,25 @@ body{padding-bottom:48px}
 }
 @media print{.xo-hd,.xo-pp,.xo-dv{display:none}}`;
 
-/** The panel's script, plain ES5. PANEL_SCRIPT reads the JSON block `xo-pp-data` and the layout attributes of `#xo-lay`. */
+/** The panel's script, plain ES5. PANEL_SCRIPT reads the public block (`XP`, overheadPayload.ts), the photo bytes in the JSON block `xo-pp-data` and the layout attributes of `#xo-lay`. */
 export const PANEL_SCRIPT = `(function(){
 var L=document.getElementById('xo-lay');if(!L)return;
 function $(i){return document.getElementById(i)}
 var P=$('xo-pp'),cp=$('xo-c-plan'),c3=$('xo-c-3d'),d1=$('xo-dv1'),d2=$('xo-dv2'),tb=document.querySelector('#xo-table tbody'),B=$('xo-pp-data'),
-D=B?JSON.parse(B.textContent).pins:{},has3=!!c3,hasP=!!P,pa=L.getAttribute('data-panes'),
+PH={},DC={},has3=!!c3,hasP=!!P,pa=L.getAttribute('data-panes'),
 S={pl:pa==='3d'&&has3?0:1,d3:has3&&pa!=='plan'?1:0,pp:hasP&&L.getAttribute('data-panel')==='open'?1:0,w:${PANEL_DEFAULT},r:.5,g:{}},
 NBD=null,NB={on:false,r:25,same:false,touched:false,anchor:null,list:[],all:false,dist:{}},S0=JSON.stringify(S),key='xo-layout/'+pa+'/'+L.getAttribute('data-panel')+'/'+(has3?3:2),cur=null,SH=null;
-try{NBD=JSON.parse(B.textContent).nb||null}catch(e){}
-var hasNb=!!NBD&&typeof XG!=='undefined'&&!window.XO_GPS;
+try{PH=B?JSON.parse(B.textContent).pins||{}:{}}catch(e){}
+var hasNb=XP.list.length>0&&typeof XG!=='undefined'&&!window.XO_GPS;
+if(hasNb){NBD={sc:Number(L.getAttribute('data-sc'))||1,north:Number(L.getAttribute('data-north'))||0,pins:{}};XP.list.forEach(function(i){NBD.pins[i.n]=[i.position.x,i.position.y,XG.prank(i.priority||''),i.level||'',i.title,i.type]})}
+function cut(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'\\u2026':s}
+function r2(v){return String(Math.round(v*100)/100)}
+function tx(v){return v===true?'Yes':v===false?'No':cut(v,300)}
+function det(n){var i=XP.by[n],o,p,g,k,pi=0;if(!i)return null;if(DC[n])return DC[n];p=i.position;
+o={ti:i.title,ty:i.type,st:i.status,pr:i.priority,sg:i.stage,lv:i.level,ar:i.area,pos:'x '+r2(p.x)+'  y '+r2(p.y)+'  z '+r2(p.z)+' m',de:i.description,du:i.due,cr:i.created,mo:i.modified,as:i.assignee,cb:i.createdBy,mb:i.modifiedBy,ps:[],lk:(i.links||[]).map(function(l){return[l.label,l.kind,l.url]}),ph:[]};
+g=Object.create(null);(i.properties||[]).forEach(function(q){var s=g[q.set];if(!s){s=g[q.set]=[cut(q.set,120),[]];o.ps.push(s)}s[1].push([cut(q.name,120),tx(q.value)])});
+(i.images||[]).forEach(function(m){var x;if(m.kind!=='photo')return;x=PH[n]&&PH[n].ph&&PH[n].ph[pi];pi++;if(!x)return;o.ph.push({s:x.s,c:m.caption,t:m.takenAt?m.takenAt.slice(0,10)+' '+m.takenAt.slice(11,16)+' UTC':'',g:m.lat!==undefined&&m.lon!==undefined?[m.lat,m.lon]:undefined})});
+return DC[n]=o}
 function cl(v,a,b,f){v=Number(v);return isFinite(v)?Math.min(b,Math.max(a,v)):f}
 try{var j=JSON.parse(localStorage.getItem(key));if(j&&typeof j==='object'){S.pl=j.pl?1:0;S.d3=has3&&j.d3?1:0;S.pp=hasP&&j.pp?1:0;S.w=cl(j.w,${PANEL_MIN},${PANEL_MAX},S.w);S.r=cl(j.r,.2,.8,.5);if(j.g&&typeof j.g==='object')S.g=j.g;if(!S.pl&&!S.d3&&!S.pp)S.pl=1}}catch(e){}
 function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch(e){}}
@@ -185,7 +194,7 @@ x.appendChild(s1);x.appendChild(s2);x.addEventListener('click',function(){pick(n
 g.appendChild(ol);
 if(!n1)g.appendChild(el('p','','Nothing within '+NB.r+' m. Try a bigger radius.'));
 else if(n1>5){b=el('button','xo-nbw',NB.all?'Show the nearest 5':'Show all '+n1+' within '+NB.r+' m');b.type='button';b.id='xo-nb-all';b.addEventListener('click',function(){NB.all=!NB.all;render()});g.appendChild(b)}}
-function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:D[cur];c.textContent='';
+function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:det(cur);c.textContent='';
 if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an issue to see its properties: click a pin on the plan or on the 3D picture, or a row of the table. The left and right arrow keys, or [ and ], go to the previous or next issue; Escape closes this panel.'));return}
 h.textContent='#'+cur+' '+p.ti;
 group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg]]);
@@ -254,18 +263,17 @@ export function panelMarkup(open: boolean): string {
     + `<div class="xo-pnb" id="xo-pp-nb" hidden></div><div class="xo-pc" id="xo-pp-c" aria-live="polite"></div></div></aside>`;
 }
 
-/** The JSON of the panel: for each pin the fields of the panel (overheadDetail.ts says what may be in it). `<` is escaped, so it cannot end the script block. */
+/**
+ * The JSON of the panel's photos: for each pin with photos the picture bytes (`#xo-pp-data/pins/<n>/ph/<i>/s`, where the public block's image entries point).
+ * Everything else the panel shows is in the public block (overheadPayload.ts; overheadDetail.ts says what may be in it); empty when no pin has a photo.
+ */
 export function panelJson(d: OverheadData): string {
-  const pins: Record<number, Record<string, unknown>> = {};
+  const pins: Record<number, { ph: Array<{ s: string }> }> = {};
   for (const p of d.pins) {
-    const x = d.details?.[p.n];
-    if (!x) continue;
-    pins[p.n] = { ti: p.title, ty: p.type, st: p.status, pr: p.priority, ...x };
+    const ph = d.details?.[p.n]?.ph;
+    if (ph?.length) pins[p.n] = { ph: ph.map((x) => ({ s: x.s })) };
   }
-  const nbPins: Record<number, [number, number, number, string, string, string]> = {};
-  for (const p of d.pins) nbPins[p.n] = [Number(p.x.toFixed(3)), Number(p.y.toFixed(3)), priorityRank(p.priority), p.level ?? '', p.title, p.type];
-  const nb = { sc: d.geo?.scale ?? 1, north: d.northDeg, pins: nbPins };
-  return JSON.stringify({ pins, nb }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return Object.keys(pins).length ? safeJson({ pins }) : '';
 }
 
 const f2 = (n: number): string => String(Math.round(n * 100) / 100);
@@ -301,6 +309,8 @@ export interface PageLayout {
   body: string;
   data: string;
   script: string;
+  /** The page has the properties panel (its details are in the public block; `data` is only its photos). */
+  hasPanel: boolean;
 }
 
 /**
@@ -318,11 +328,12 @@ export function pageLayout(d: OverheadData, layout: LayoutOptions, planHtml: str
   return {
     css: LAYOUT_CSS,
     bar: layoutBar(!!figure, hasPanel),
-    body: `<div class="xo-pane" id="xo-lay" data-panes="${panes}" data-panel="${hasPanel ? layout.panel : 'none'}"><div class="xo-cell xo-c-plan" id="xo-c-plan"${showPlan ? '' : ' hidden'}>${planHtml}</div>`
+    body: `<div class="xo-pane" id="xo-lay" data-panes="${panes}" data-panel="${hasPanel ? layout.panel : 'none'}" data-north="${d.northDeg}" data-sc="${d.geo?.scale ?? 1}"><div class="xo-cell xo-c-plan" id="xo-c-plan"${showPlan ? '' : ' hidden'}>${planHtml}</div>`
       + (figure ? `<div class="xo-dv" id="xo-dv1" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the plan and the 3D picture (left and right arrow keys)" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50"${both ? '' : ' hidden'}></div><div class="xo-cell xo-c-3d" id="xo-c-3d"${show3 ? '' : ' hidden'}>${figure}</div>` : '')
       + (hasPanel ? `<div class="xo-dv" id="xo-dv2" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the properties panel (left and right arrow keys)" aria-valuemin="${PANEL_MIN}" aria-valuemax="${PANEL_MAX}" aria-valuenow="${PANEL_DEFAULT}"${layout.panel === 'open' ? '' : ' hidden'}></div>${panelMarkup(layout.panel === 'open')}` : '')
       + '</div>',
-    data: hasPanel ? `<script type="application/json" id="xo-pp-data">${panelJson(d)}</script>` : '',
+    data: hasPanel && panelJson(d) ? `<script type="application/json" id="xo-pp-data">${panelJson(d)}</script>` : '',
+    hasPanel,
     // the table pages run the Nearby maths of the live page (GPS_MATH_JS); the live page has it already
     script: `${math && hasPanel ? `<script>${GPS_MATH_JS}</script>` : ''}${d.pins.some((p) => p.caption) ? `<script>${CAPTION_JS}</script>` : ''}<script>${PANEL_SCRIPT}</script>`,
   };

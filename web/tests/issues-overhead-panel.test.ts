@@ -5,6 +5,7 @@ import type { OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml } from '../src/issues/overheadSvg';
 import { DEFAULT_LAYOUT, MAX_DESC, MAX_SETS, parseLayout, pinDetail } from '../src/issues/overheadDetail';
 import { LAYOUT_CSS, PANEL_MAX, PANEL_MIN, PANEL_SCRIPT, panelJson } from '../src/issues/overheadPanel';
+import { buildPayload } from '../src/issues/overheadPayload';
 import type { FieldTopic } from '../src/issues/fieldTypes';
 import type { ElementRecord, SceneModel } from '../src/types';
 import { topic } from './field-helpers-a';
@@ -53,7 +54,7 @@ describe('the detail of a pin', () => {
 describe('privacy of the panel data', () => {
   it('without people: no assignee, author, modifier, comment author, person property or e-mail', () => {
     const d = build(false);
-    const text = JSON.stringify(d.details) + panelJson(d);
+    const text = JSON.stringify(d.details) + panelJson(d) + JSON.stringify(buildPayload(d, { panel: true, gps: false }));
     for (const w of [...PEOPLE, ...SECRETS, 'Crew']) expect(text).not.toContain(w);
     expect(d.details![1]).not.toHaveProperty('as');
     expect(d.details![1]).not.toHaveProperty('cb');
@@ -63,8 +64,10 @@ describe('privacy of the panel data', () => {
   it('with people: the three people of the issue and person properties show, comment authors, private properties and secrets still never', () => {
     const d = build(true);
     expect(d.details![1]).toMatchObject({ as: 'Jane Planted', cb: 'Author Planted', mb: 'Modifier Planted' });
-    const text = panelJson(d);
-    for (const w of ['Inspector Planted', 'Maker Planted', 'Contact Planted']) expect(text).toContain(w);
+    // the panel reads what it shows from the public block; its own block holds only photo bytes
+    const text = JSON.stringify(buildPayload(d, { panel: true, gps: false }));
+    expect(panelJson(d)).toBe('');
+    for (const w of ['Inspector Planted', 'Maker Planted', 'Contact Planted', 'Jane Planted', 'Author Planted', 'Modifier Planted']) expect(text).toContain(w);
     for (const w of ['Commenter Planted', 'Crew Planted', ...SECRETS]) expect(text).not.toContain(w);
   });
   it('the page embeds the panel data only for the issues of its subset', () => {
@@ -99,7 +102,9 @@ describe('the panel markup', () => {
   const closed = buildOverheadHtml(d);
   const open = buildOverheadHtml(d, { layout: { panes: 'both', panel: 'open' } });
   it('is a labelled aside with an edge tab, Previous, Next, Close and a place for the groups', () => {
-    for (const id of ['xo-pp', 'xo-pp-tab', 'xo-pp-prev', 'xo-pp-next', 'xo-pp-x', 'xo-pp-h', 'xo-pp-c', 'xo-pp-data']) expect(closed).toContain(`id="${id}"`);
+    for (const id of ['xo-pp', 'xo-pp-tab', 'xo-pp-prev', 'xo-pp-next', 'xo-pp-x', 'xo-pp-h', 'xo-pp-c']) expect(closed).toContain(`id="${id}"`);
+    expect(closed).toContain('id="xray-issues"'); // the panel's data
+    expect(closed).not.toContain('id="xo-pp-data"'); // photo bytes only, and this page has no photos
     expect(closed).toContain('aria-label="Issue properties"');
     expect(closed).toContain('aria-label="Previous issue in the table order"');
     expect(closed).toContain('aria-label="Next issue in the table order"');
@@ -138,9 +143,9 @@ describe('the panel markup', () => {
   it('escapes the data so that it cannot end the script block', () => {
     const t = topic({ pinNumber: 1, title: 'x', description: '</script><b>', pin: { position: [1, 1, 1] } });
     const html = buildOverheadHtml(build(false, true, [t as FieldTopic]));
-    const block = /<script type="application\/json" id="xo-pp-data">([\s\S]*?)<\/script>/.exec(html)![1]!;
+    const block = /<script type="application\/json" id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!;
     expect(block).not.toContain('</script');
-    expect(JSON.parse(block).pins['1'].de).toBe('</script><b>');
+    expect(JSON.parse(block).issues[0].description).toBe('</script><b>');
   });
   it('picks the starting panes: the plan only when the page has no 3D picture', () => {
     expect(buildOverheadHtml(d, { layout: { panes: '3d', panel: 'closed' } })).toContain('data-panes="plan"');

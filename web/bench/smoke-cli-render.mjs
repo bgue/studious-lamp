@@ -71,10 +71,9 @@ try {
     }, { src, colours });
   };
   const pinColours = (html) => {
-    const m = /<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html);
-    if (!m) return [];
-    const d = JSON.parse(m[1]);
-    return [...new Set(Object.values(d.pc).map((v) => v[0]))].map(hex);
+    if (!/id="xo-shots"/.test(html)) return [];
+    // the colour of a pin is on its element of the plan (`data-c`)
+    return [...new Set([...html.matchAll(/class="xo-pin" id="xo-p\d+"[^>]*? data-c="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1]))].map(hex);
   };
 
   // ---------------------------------------------------------------- 1. the process plant, per level, glow

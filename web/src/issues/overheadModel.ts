@@ -111,7 +111,7 @@ export interface OverheadOptions {
   links?: boolean;
   /** What the caption next to each pin says (issueCaption.ts); absent or null: no captions. */
   captions?: import('./issueCaption').CaptionSpec | null;
-  /** Also the per-issue part of the public payload of the page (`OverheadData.payload`, overheadPayload.ts). Off: the pages carry no `xray-issues` block. */
+  /** Also the per-issue part of the public payload of the page (`OverheadData.payload`, overheadPayload.ts). Off: the pages carry no `xray-issues` block. Default: on with `detail` (the properties panel reads its data from that block). Every page the operators and the viewer write has it. */
   payload?: boolean;
 }
 
@@ -482,7 +482,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     ...(o.title ? { title: o.title } : {}),
     ...(o.subsetText ? { subsetText: o.subsetText } : {}),
     ...(o.detail ? { details: Object.fromEntries(placed.map((t) => [src.numberOf(t), pinDetail(t, src.people, src.isPrivate, o.links !== false)])) } : {}),
-    ...(o.payload ? { payload: payloadSet(src, o, placed, pins, propNames) } : {}),
+    ...((o.payload ?? o.detail) ? { payload: payloadSet(src, o, placed, pins, propNames) } : {}),
   };
 }
 

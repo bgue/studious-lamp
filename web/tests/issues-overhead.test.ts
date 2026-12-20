@@ -366,7 +366,8 @@ describe('issues.overhead headless (Process-Plant, sample punch list)', () => {
     const def = await page([]);
     expect(def.html).toContain('data-panel="closed"');
     expect(def.html).toContain('data-panes="plan"'); // no 3D picture without --render
-    expect(def.html).toContain('id="xo-pp-data"');
+    expect(def.html).toContain('id="xo-pp"');
+    expect(def.html).not.toContain('id="xo-pp-data"'); // photo bytes only: none here
     const open = await page(['--param', 'panel=open']);
     expect(open.html).toContain('class="xo-pp open" id="xo-pp"');
     const flag = await page(['--panel', 'open', '--panes', 'plan']);
@@ -374,10 +375,10 @@ describe('issues.overhead headless (Process-Plant, sample punch list)', () => {
     const none = await page(['--panel', 'none']);
     expect(none.html).not.toContain('id="xo-pp"');
     expect(none.html).not.toContain('id="xo-pp-data"');
-    // the data of the panel holds the issues of the page and no person: the CLI never opts in to people
-    const data = JSON.parse(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(def.html)![1]!).pins as Record<string, Record<string, unknown>>;
-    expect(Object.keys(data).length).toBe((def.html.match(/<tr id="xo-r/g) ?? []).length);
-    for (const d of Object.values(data)) for (const k of ['as', 'cb', 'mb']) expect(d).not.toHaveProperty(k);
+    // the data of the panel is the public block: the issues of the page and no person (the CLI never opts in to people)
+    const data = JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(def.html)![1]!).issues as Array<Record<string, unknown>>;
+    expect(data.length).toBe((def.html.match(/<tr id="xo-r/g) ?? []).length);
+    for (const d of data) for (const k of ['assignee', 'createdBy', 'modifiedBy']) expect(d).not.toHaveProperty(k);
     const bad = await page(['--param', 'panel=shut']);
     expect(bad.code).toBe(1);
     expect(bad.err).toContain('must be one of "open", "closed", "none"');

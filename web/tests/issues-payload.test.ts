@@ -103,12 +103,10 @@ describe('the pages of the command line (AC20-FZK-Haus, fzk-rfi + fzk-punch)', (
     expect(drift(payload)).toEqual([]);
   });
 
-  it('the links are the links the page shows', () => {
-    const inner = JSON.parse(/id="xo-pp-data">(.*?)<\/script>/s.exec(html)![1]!);
-    for (const i of payload.issues) {
-      const shown = (inner.pins[i.n].lk ?? []).map((l: string[]) => ({ label: l[0], kind: l[1], url: l[2] }));
-      expect(i.links ?? []).toEqual(shown);
-    }
+  it('the links are the links the page shows: they are in the block only, the panel reads them from there', () => {
+    expect(html).not.toContain('id="xo-pp-data"'); // no photos on this page: nothing else of the panel is in a block of its own
+    expect(html).not.toMatch(/"lk":/);
+    for (const i of payload.issues) for (const l of i.links ?? []) expect(l.url).toMatch(/^(https?:|mailto:)/);
     expect(payload.issues.some((i: any) => i.links?.length)).toBe(true);
   });
 
@@ -225,8 +223,10 @@ describe('privacy of the block', () => {
     expect(p.issues[0].assignee).toBe('Jane Planted');
     expect(p.issues[0].properties.map((x: any) => x.name)).toEqual(expect.arrayContaining(['Inspector', 'Foreman']));
     for (const w of SECRETS) expect(t).not.toContain(w);
-    // only the author and the commenter never go: the page shows neither
-    for (const w of ['Author Planted', 'Modifier Planted', 'Commenter Planted']) expect(t).not.toContain(w);
+    // the panel shows who created and last changed an issue (with the opt-in), so the block, which holds what the page shows, has them; a commenter never goes
+    expect(p.issues[0].createdBy).toBe('Author Planted');
+    expect(p.issues[0].modifiedBy).toBe('Modifier Planted');
+    expect(t).not.toContain('Commenter Planted');
     expect(drift(p)).toEqual([]);
   });
   it('without the panel (detail off) the block holds the table only', () => {

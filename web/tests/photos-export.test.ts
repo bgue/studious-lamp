@@ -68,9 +68,10 @@ describe('the photos export parameter', () => {
     expect(html).toContain('"ph"');
     expect(d.details![2]).not.toHaveProperty('ph');
     for (const w of SECRETS) expect(html).not.toContain(w);
-    // the time and the photo's own position go with the picture: in the panel data and in the embedded JPEG
-    expect(html).toContain('2026-11-20 08:30 UTC');
-    expect(html).toContain('[52.52,13.405]');
+    // the time, the caption and the photo's own position go with the picture: in the public block (where the panel reads them) and in the embedded JPEG
+    expect(html).toContain('"takenAt":"2026-11-20T08:30:00Z","lat":52.52,"lon":13.405');
+    expect(html).not.toContain('2026-11-20 08:30 UTC'); // the panel makes that text from the block's time
+    expect(html).toMatch(/<script type="application\/json" id="xo-pp-data">\{"pins":\{"1":\{"ph":\[\{"s":"data:image\/jpeg;base64,/); // the bytes only
     const data = html.match(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/)![1]!;
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     expect(bytes[0]).toBe(0xff);
@@ -202,7 +203,7 @@ describe('on the command line', () => {
     const onHtml = readFileSync(join(dir, 'on.html'), 'utf8');
     expect(onHtml).toContain('data:image/jpeg;base64,');
     expect(onHtml).toContain('CAPTION-PLANTED');
-    expect(onHtml).toContain('[52.52,13.405]');
+    expect(onHtml).toContain('"lat":52.52,"lon":13.405');
     // remove
     const id = list.json.value.photos[0].id as string;
     const rm = await cli(['run', 'issues.photoRemove', '--issues', written, '--out', `${join(dir, 'o5')}/`, '--param', 'issue=1', '--param', `id=${id.slice(0, 8)}`, '--json']);

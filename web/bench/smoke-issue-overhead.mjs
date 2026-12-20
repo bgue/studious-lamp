@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gear, planTool } from './overheadGear.mjs';
 import { htmlNearbyChecks, htmlPanelChecks, viewerNearbyChecks } from './htmlPanelChecks.mjs';
+import { blockOf } from './pageData.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -255,12 +256,11 @@ try {
   await hp.close();
 
   // ---- the exported page's properties panel and layout (file://): privacy of its data, then the browser checks shared with the split smoke
-  const panelJson = /id="xo-pp-data">([\s\S]*?)<\/script>/.exec(htmlFile.text)?.[1] ?? '';
-  const panelData = panelJson ? JSON.parse(panelJson).pins : {};
+  const panelData = Object.fromEntries(blockOf(htmlFile.text).issues.map((i) => [i.n, i])); // the panel reads the public block
   const assignees = [...new Set(csv.trim().split('\n').slice(1).map((l) => l.split(',').pop().trim()).filter((v) => v.length > 4))];
   check('the export has the layout bar and a properties panel that starts closed', htmlFile.text.includes('id="xo-hd"') && htmlFile.text.includes('id="xo-pp"') && htmlFile.text.includes('data-panel="closed"'));
-  check('the panel data holds exactly the pins of the file and no person (people opt-in is off)', Object.keys(panelData).length === parsed.rows && Object.values(panelData).every((d) => !('as' in d) && !('cb' in d) && !('mb' in d)) && !assignees.some((a) => htmlFile.text.includes(a)), `${Object.keys(panelData).length} issues; ${assignees.length} assignee values searched`);
-  check('the panel data has descriptions, dates and property sets', Object.values(panelData).some((d) => d.de) && Object.values(panelData).some((d) => d.du) && Object.values(panelData).some((d) => d.ps?.length));
+  check('the panel data holds exactly the pins of the file and no person (people opt-in is off)', Object.keys(panelData).length === parsed.rows && Object.values(panelData).every((d) => !('assignee' in d) && !('createdBy' in d) && !('modifiedBy' in d)) && !assignees.some((a) => htmlFile.text.includes(a)), `${Object.keys(panelData).length} issues; ${assignees.length} assignee values searched`);
+  check('the panel data has descriptions, dates and property sets', Object.values(panelData).some((d) => d.description) && Object.values(panelData).some((d) => d.due) && Object.values(panelData).some((d) => d.properties?.length));
   await htmlPanelChecks({ browser, file: join(dl, htmlFile.name), check, errors, has3d: htmlFile.text.includes('id="xo-c-3d"'), shotsDir: shots, label: 'overhead page' });
   await htmlNearbyChecks({ browser, file: join(dl, htmlFile.name), check, errors, has3d: htmlFile.text.includes('id="xo-c-3d"'), shotsDir: shots, shot: 'overhead-nearby-page.png', label: 'overhead page' });
 

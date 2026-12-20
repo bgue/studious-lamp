@@ -65,6 +65,11 @@ export interface PayloadCore {
 export interface PayloadMore {
   due?: string;
   created?: string;
+  modified?: string;
+  createdBy?: string;
+  modifiedBy?: string;
+  /** The place in the partitions other than the level ("Unit 20 › Bay C-D"). */
+  area?: string;
   stage?: string;
   description?: string;
   properties?: PayloadProp[];
@@ -124,6 +129,10 @@ export function payloadOf(t: FieldTopic, p: OverheadPin, det: PinDetail | undefi
   const more: PayloadMore = {
     ...(det.du ? { due: det.du } : {}),
     ...(det.cr ? { created: det.cr } : {}),
+    ...(det.mo ? { modified: det.mo } : {}),
+    ...(det.cb ? { createdBy: det.cb } : {}),
+    ...(det.mb ? { modifiedBy: det.mb } : {}),
+    ...(det.ar ? { area: det.ar } : {}),
     ...(det.sg ? { stage: det.sg } : {}),
     ...(det.de ? { description: det.de } : {}),
     ...(sets.length ? { properties: sets } : {}),
@@ -142,7 +151,7 @@ const isoOf = (t: string): string | undefined => {
 };
 
 export interface PayloadPage {
-  /** The page has the properties panel (its `xo-pp-data` block): the panel's details and photos are on it. */
+  /** The page has the properties panel: the panel's details are in the block, the photo bytes in its `xo-pp-data` block. */
   panel: boolean;
   /** The live map page: the position of the model on Earth is part of it. */
   gps: boolean;
@@ -177,7 +186,8 @@ export function buildPayload(d: OverheadData, o: PayloadPage): Record<string, un
     const { properties: columns, lat, lon, ...rest } = c;
     return [{
       ...rest,
-      ...(m?.due ? { due: m.due } : {}), ...(m?.created ? { created: m.created } : {}), ...(m?.stage ? { stage: m.stage } : {}), ...(m?.description ? { description: m.description } : {}),
+      ...(m?.due ? { due: m.due } : {}), ...(m?.created ? { created: m.created } : {}), ...(m?.modified ? { modified: m.modified } : {}), ...(m?.stage ? { stage: m.stage } : {}), ...(m?.area ? { area: m.area } : {}), ...(m?.description ? { description: m.description } : {}),
+      ...(m?.createdBy ? { createdBy: m.createdBy } : {}), ...(m?.modifiedBy ? { modifiedBy: m.modifiedBy } : {}),
       ...(o.gps && lat !== undefined && lon !== undefined ? { lat, lon } : {}),
       ...(m?.properties?.length ? { properties: m.properties } : columns?.length ? { properties: columns } : {}),
       ...(m?.links?.length ? { links: m.links } : {}),
@@ -228,6 +238,17 @@ export function payloadMetadata(d: OverheadData, o: PayloadPage): string {
   const p = buildPayload(d, o);
   return p ? `<metadata id="${PAYLOAD_ID}" data-format="${PAYLOAD_FORMAT}">${xmlText(safeJson(p))}</metadata>` : '';
 }
+
+/**
+ * The reader of the block for the scripts of the page itself (plain ES5): `XP.page` is the parsed block, `XP.list` its issues in order and `XP.by[n]`
+ * the issue with pin number n; `XP.img(issue, kind)` is the first picture of that kind. With no block (a hand-made page) the list is empty.
+ */
+export const PAGE_DATA_JS = `var XP=(function(){var P=null,I={},L=[];try{P=JSON.parse(document.getElementById('xray-issues').textContent);L=P.issues||[]}catch(e){P=null;L=[]}
+L.forEach(function(i){I[i.n]=i});
+return{page:P,list:L,by:I,img:function(i,k){var a=(i&&i.images)||[],x;for(x=0;x<a.length;x++)if(a[x].kind===k)return a[x];return null}}})();`;
+
+/** The script that reads the block, for an HTML page whose scripts need the data (empty otherwise). */
+export const readerScript = (on: boolean): string => (on ? `<script>${PAGE_DATA_JS}</script>` : '');
 
 const attr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

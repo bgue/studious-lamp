@@ -148,11 +148,13 @@ function nbDir(d,b){return fmtDist(d)+' '+compass(b)}
 function nbCount(n,r){return n+' within '+r+' m'}
 function nbAnchor(pref,fix,issue){if(pref==='me'&&fix)return'me';if(pref==='this'&&issue)return'this';return fix?'me':(issue?'this':null)}
 function nbSameDefault(mode,lv){return mode==='this'&&!!lv}
+function prank(s){var t=String(s||'').trim().toLowerCase();if(/^(critical|blocker|urgent|emergency|p0|1)$/.test(t))return 0;if(/^(high|major|p1|2)$/.test(t))return 1;if(/^(medium|normal|moderate|minor|p2|3)$/.test(t))return 2;if(/^(low|trivial|p3|4)$/.test(t))return 3;return 9}
+function isOpen(s){return!/^(resolved|closed|done|solved|completed|rejected|cancel+ed|fixed|verified)$/i.test(String(s).trim())}
 function centreOn(v,x,y,w,h){var px=x,py=-y,out=Math.abs(px-v.cx)>v.s*w/2||Math.abs(py-v.cy)>v.s*h/2,s=v.s;if(out)s=Math.max(s,2*Math.max(Math.abs(px-v.cx)/Math.max(1,w),Math.abs(py-v.cy)/Math.max(1,h))*1.2);return{cx:px,cy:py,s:s}}
 function pie(cols,r){var m={},k,list=[],i,tot=cols.length,a0,a1,out='';for(i=0;i<cols.length;i++)m[cols[i]]=(m[cols[i]]||0)+1;for(k in m)list.push([k,m[k]]);
 list.sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1)});
 if(list.length>4){var rest=0;for(i=3;i<list.length;i++)rest+=list[i][1];list=list.slice(0,3);list.push(['#9aa3af',rest])}
 if(list.length===1)return'<circle r="'+r+'" fill="'+list[0][0]+'"/>';
 a0=-Math.PI/2;for(i=0;i<list.length;i++){a1=a0+2*Math.PI*list[i][1]/tot;out+='<path d="M0 0L'+(r*Math.cos(a0)).toFixed(2)+' '+(r*Math.sin(a0)).toFixed(2)+'A'+r+' '+r+' 0 '+(a1-a0>Math.PI?1:0)+' 1 '+(r*Math.cos(a1)).toFixed(2)+' '+(r*Math.sin(a1)).toFixed(2)+'z" fill="'+list[i][0]+'"/>';a0=a1}return out}
-return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,turnText:turnText,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,NB_HYST:NB_HYST,nbRadii:nbRadii,nbList:nbList,nbStep:nbStep,nbDir:nbDir,nbCount:nbCount,nbAnchor:nbAnchor,nbSameDefault:nbSameDefault,centreOn:centreOn,COURSE_MIN:COURSE_MIN}})();
+return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,turnText:turnText,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,NB_HYST:NB_HYST,nbRadii:nbRadii,nbList:nbList,nbStep:nbStep,nbDir:nbDir,nbCount:nbCount,nbAnchor:nbAnchor,nbSameDefault:nbSameDefault,prank:prank,isOpen:isOpen,centreOn:centreOn,COURSE_MIN:COURSE_MIN}})();
 `;
