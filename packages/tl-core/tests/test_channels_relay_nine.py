@@ -177,6 +177,16 @@ def test_3_only_the_reader_who_opted_in_to_relay_gets_a_text(lab: Lab, fake: Fak
     assert result.not_sent == {}
 
 
+def test_3_an_opted_out_recipient_is_not_counted_even_for_a_moment(lab: Lab, fake: Fake) -> None:
+    """Judged out before the meter: a count that was taken and given back would trip the alert."""
+    record, message, _ = settle(lab, fake)
+    lab.command("lchen", "OptOut")
+    lab.set("channel.volume.monthly_cap_units", 1)  # any count at all reaches 80 percent
+    result = relay_command(lab, SENDER, record, message)
+    assert result.by_route == {} and result.not_sent == {} and fake.outbox == []
+    assert lab.rows("SELECT * FROM ch_meter") == [] and not any("Alert" in f for f in lab.feed())
+
+
 # --- 4 at most two segments plus the link, cut, never split --------------------------------------
 
 
