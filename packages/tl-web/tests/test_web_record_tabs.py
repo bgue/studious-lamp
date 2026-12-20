@@ -125,7 +125,7 @@ class Fakes:
         messages = [
             SimpleNamespace(
                 author=a, posted_at=t, body=b,
-                **{"retracted": False, "edited": False, "dispatch": None, **flags},
+                **{"retracted": False, "edited": False, "dispatch": None, "via": None, **flags},
             )
             for a, t, b, _, flags in pairs
         ]  # fmt: skip

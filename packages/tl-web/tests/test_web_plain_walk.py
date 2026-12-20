@@ -166,6 +166,7 @@ def test_the_older_link_carries_the_mode_only_for_the_admin(world: Any, htmlkit:
                     "retracted": False,
                     "edited": False,
                     "dispatch": None,
+                    "via": None,
                 },
             )()  # fmt: skip
         ]

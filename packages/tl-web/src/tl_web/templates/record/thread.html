@@ -1,3 +1,10 @@
 <p>{{ head }}</p>
 {% if empty %}<p>{{ empty }}</p>{% else %}<pre class="tl-panel-text">{{ lines }}</pre>{% endif %}
 {% if older %}<p><a href="{{ older }}">Older messages</a></p>{% endif %}
+{% if relay_status %}<p>{{ relay_status }}</p>{% endif %}
+{% for form in relay_forms %}<form method="post" action="{{ form.action }}" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p>{{ form.when }} {{ form.excerpt }}</p>
+<button type="submit" aria-label="Send as text {{ form.when }}">Send as text</button>
+</form>
+{% endfor %}

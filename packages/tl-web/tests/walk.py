@@ -361,6 +361,14 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "the five readers, the one 404 and the closed agent answer are walked in "
         "test_web_attach_view.py"
     ),
+    ("POST", "/web/p/{project}/records/{record_id}/thread/{message_id}/relay"): (
+        "the send-as-text route: the path names a record and one of the viewer's own messages; the "
+        "answer is a redirect carrying two counts (the record id is the path's), the one 404 page "
+        "(a record the viewer may not read, an unknown record and an unknown message alike, the "
+        "record checked before anything else), or a status line with one fixed text; no body or "
+        "title is echoed; the hidden-as-missing answer, the fixed texts, the CSRF refusal and the "
+        "closed agent answer are walked in test_web_channels_relay.py"
+    ),
     ("GET", "/web/p/{project}/models"): (
         "the Models list: model titles are not a kind of record this walk builds; the reader's "
         "view of the models is walked in test_web_models_page.py"
