@@ -30,46 +30,12 @@ Review class: `owner review PENDING` (`dev/*.sh`, `dev/tests/*`: gates-and-rules
 - Current parts with no row: 6 of 79. `mod-assign`, `mod-channel`, `mod-route` have no part line in either source. `tests-bench`, `tests-ext_demo`, `tests-golden` ended `exit 5` (no tests) in both, which the `exit 0` rule excludes. T3b's gap rule must cover these.
 
 ## Commands and output
-```
-$ bash dev/ci-durations.sh --logs 48298690606 > hosted.txt        (rc 0, 72 rows)
-$ bash dev/ci-durations.sh --text local-15dec.txt > local.txt     (rc 0, 71 rows)
-$ TL_CI_SOURCE='run 48298690606 (9 Dec) + local 15 Dec' bash dev/ci-durations.sh --seed hosted.txt local.txt > docs/reports/P2-CI/ci-durations.txt   (rc 0)
-# ci-durations: <part> <seconds> <h measured | e estimate>
-# source: run 48298690606 (9 Dec) + local 15 Dec
-# ratio: 2.31
-mod-models 744 e
-
-$ just check        (run in background; final lines)
-generated files are up to date (1207 files)
-licences ok
-EXIT=0
-(earlier run: ruff E501 x8 in test files, fixed; second run EXIT=0)
-
-$ uv run pytest dev/tests/test_ci_durations.py dev/tests/test_gate_keys.py -q
-.................                                                        [100%]
-17 passed in 61.37s (0:01:01)
-
-$ bash dev/demos/p2_ci/t3a.sh
-ROW seed rows | 0 | 73
-ROW measured / estimated | - | 72 / 1
-ROW parts without a row | - | 6
-1 passed in 3.15s
-ROW ok-key on a durations edit | changes | unchanged
-PASS T3a
-```
+- `just check`: EXIT=0 (first run had ruff E501 in the new test files, wrapped; second run clean).
+- `pytest dev/tests/test_ci_durations.py dev/tests/test_gate_keys.py`: 17 passed.
+- `bash dev/demos/p2_ci/t3a.sh`: seed rows 0 to 73, measured/estimated 72/1, parts without a row 6, ok-key on a durations edit changes to unchanged; `PASS T3a`.
 
 ## Tests added
-- `dev/tests/test_ci_durations.py::test_text_rules_and_duplicate` — red, skip, numeric-label and timestamp-prefixed lines; duplicate keeps the larger; exact output.
-- `dev/tests/test_ci_durations.py::test_text_from_stdin` — `-` reads stdin.
-- `dev/tests/test_ci_durations.py::test_text_without_part_line_is_a_finding` — no part line exits 1.
-- `dev/tests/test_ci_durations.py::test_logs_through_fake_gh` — `--logs` through the fake `gh`, two job logs, duplicate across jobs.
-- `dev/tests/test_ci_durations.py::test_logs_repo_env_overrides` — `TL_CI_REPO` changes the API path.
-- `dev/tests/test_ci_durations.py::test_run_through_fake_gh_two_shards` — `--run` through fake `gh run download` writing two shard directories.
-- `dev/tests/test_ci_durations.py::test_gh_failure_is_a_finding` — failed `gh` exits 1.
-- `dev/tests/test_ci_durations.py::test_usage_errors_exit_2` — no args, unknown mode, bad arity, non-numeric run id.
-- `dev/tests/test_ci_durations.py::test_seed_hosted_wins_estimate_uses_median_ratio` — hosted wins, median (2.00) not mean (4.00), part not in `TL_CI_PARTS_CMD` dropped, local-only unlisted part dropped; exact output.
-- `dev/tests/test_ci_durations.py::test_seed_estimate_without_overlap_is_a_finding` — no overlap with an estimate needed exits 1.
-- `dev/tests/test_gate_keys.py::test_ci_durations_edits_change_no_key` — a `docs/reports/P/ci-durations.txt` edit changes no key; a `ci-durations.csv` edit changes every key.
+`dev/tests/test_ci_durations.py` (10 tests: text rules and duplicates, stdin, no part line, `--logs` and `--run` through a fake `gh`, `gh` failure, usage errors, seed rules); `dev/tests/test_gate_keys.py::test_ci_durations_edits_change_no_key`.
 
 ## Learnings (proposed)
 - `gh auth status` reported "The token in GH_TOKEN is invalid" while `gh api` REST calls succeeded in this session. Judge access by one read-only call, not by `auth status`.
