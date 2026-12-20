@@ -23,7 +23,9 @@ plan: a ``Y`` confirms only what the sender was shown.
 
 from __future__ import annotations
 
-from tl_core.channels.grammar import Parsed
+import unicodedata
+
+from tl_core.channels.grammar import MAX_TARGET_CHARS, Parsed
 from tl_core.channels.inbound import lines as inbound_lines
 from tl_core.channels.inbound.handlers import (
     ACTION_CONFIRM,
@@ -34,6 +36,7 @@ from tl_core.channels.inbound.handlers import (
 from tl_core.channels.inbound.post import clean_body
 from tl_core.channels.notify import fanout
 from tl_core.channels.notify.templates import OPTOUT_CONFIRM
+from tl_core.channels.reserved import normalise_word
 from tl_core.channels.stopwork import answer, lines, store
 from tl_core.channels.stopwork.plan import PermitRef, TooManyPermits, resolve_target
 from tl_core.channels.types import ChannelAction
@@ -51,6 +54,37 @@ def _buttons(ctx: InboundContext) -> tuple[ChannelAction, ...]:
     )
 
 
+_VERB = "HALT"
+_AFTER_VERB = " ,:;.-\t\n"
+
+
+def typed_target(ctx: InboundContext, parsed: Parsed) -> str:
+    """The words the sender typed after ``HALT``, cleaned (``clean_body``), nothing else changed.
+
+    The parse folds its target (accents and edge marks gone), which would match more than the
+    area the sender named; the typed words are matched exactly instead (README D13). Without the
+    text (a handler called directly) the parse's target stands.
+    """
+    if ctx.text is None:
+        return clean_body(parsed.target or "")
+    raw = clean_body(ctx.text)
+    letters = ""
+    for i, char in enumerate(raw):
+        letters += normalise_word(char)  # nothing for a mark, a space or a format character
+        if len(letters) >= len(_VERB):
+            if letters != _VERB:
+                break
+            rest = raw[i + 1 :]
+            while rest and (
+                rest[0] in _AFTER_VERB
+                or unicodedata.combining(rest[0])
+                or unicodedata.category(rest[0]) == "Cf"
+            ):
+                rest = rest[1:]
+            return rest.strip()[:MAX_TARGET_CHARS]
+    return clean_body(parsed.target or "")
+
+
 def handle_halt(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
     """Plan a stop-work for the permits ``parsed.target`` names; see the module text."""
     why = answer.standing(uow, ctx)
@@ -59,7 +93,7 @@ def handle_halt(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
     if why is not None:
         return answer.silent(lines.WHICH, why)
     conn = uow.conn()
-    typed = clean_body(parsed.target or "")  # before any database use
+    typed = typed_target(ctx, parsed)  # cleaned, before any database use
     if not typed:
         return answer.say(uow, ctx, lines.fixed(lines.WHICH))
     try:

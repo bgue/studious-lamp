@@ -257,15 +257,25 @@ def test_a_command_that_raises_rolls_the_whole_unit_back_and_leaves_the_plan_unu
     assert {field.state(i) for i in ids} == {"Suspended"}
 
 
-def test_a_refusal_by_the_command_gives_the_one_fixed_line(field: Field) -> None:
-    permit = field.permit()
-    field.lab.bind("vera", field.lab.sms, "+1 416 555 0107")  # a viewer: no word to suspend
-    field.text(f"HALT {AREA}", sender="+14165550107")
-    field.clear()
-    field.text("Y", sender="+14165550107")
-    assert field.suspended() == [] and field.state(permit) == "Active"
+class Refuses(Boom):
+    """The real runner, except that the command's own access check refuses."""
+
+    def run(self, uow: Any, command: Any) -> Any:
+        from tl_core.integration.errors import CommandAccessError
+
+        self.runs += 1
+        raise CommandAccessError("the secret word permits.suspend is missing")
+
+
+def test_a_refusal_by_the_command_gives_the_one_fixed_line_and_no_reason(field: Field) -> None:
+    ids = planned(field)
+    refuse = Refuses(fail_on=0)
+    field.text("Y", with_={"runner": refuse})
+    assert refuse.runs == 1 and field.suspended() == []
+    assert {field.state(i) for i in ids} == {"Active"}
     assert field.bodies(field.lab.sms) == [render(HALT_REFUSED)]
-    assert all(w not in field.bodies(field.lab.sms)[0].lower() for w in ("word", "access", "role"))
+    assert "permits" not in field.bodies(field.lab.sms)[0]
+    assert not field.plan_row(field.binding("uma")).used
 
 
 def test_no_and_a_cancel_press_use_the_plan_up_and_say_nothing_was_suspended(field: Field) -> None:
@@ -403,6 +413,7 @@ def test_the_confirm_word_ids_and_names_the_module_uses_are_the_modules(field: F
         plan_module.PERMIT_TYPE == names.PERMIT and plan_module.PERMIT_TABLE == names.PERMIT_TABLE
     )
     assert plan_module.SUSPENDABLE == names.ACTIVE and plan_module.VIEW_WORD == names.VIEW
+    assert plan_module.SUSPEND_WORD == names.SUSPEND
     assert plan_module.PERMITS_MODULE == "permits" and confirm_module.COMMAND == "SuspendPermit"
     with open_uow(field.lab.db, readonly=True) as uow:  # the columns the reads name exist
         uow.conn().execute(text(f"SELECT id, area, issued_by FROM {names.PERMIT_TABLE}")).all()

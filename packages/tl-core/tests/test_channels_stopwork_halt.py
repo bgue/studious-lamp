@@ -8,6 +8,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import pytest  # noqa: E402
 from test_channels_stopwork_world import (  # noqa: E402, I001
     ACTION_CONFIRM,
     ACTION_DECLINE,
@@ -25,11 +26,13 @@ from tl_core.channels.inbound import Received  # noqa: E402
 from tl_core.channels.notify.caps import as_time  # noqa: E402
 from tl_core.channels.notify.templates import (  # noqa: E402
     HALT_NONE,
+    HALT_NOTHING,
     HALT_TOOMANY,
     HALT_WHICH,
     OPTOUT_CONFIRM,
     render,
 )
+from tl_core.channels.stopwork.halt import typed_target  # noqa: E402
 from tl_core.channels.types import SendFailed  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "field", "sms"]
@@ -247,3 +250,119 @@ def test_a_surrogate_inside_the_target_is_no_error_and_names_nothing(field: Fiel
     field.permit()
     sent = field.call("halt", "uma", Parsed("halt", "CRANE\ud800ZONE B"))
     assert sent.sent and field.bodies(field.lab.sms) == [render(HALT_NONE)]
+
+
+# --- the typed words, not the folded parse (README D13) --------------------------------------
+
+
+def test_the_area_is_matched_on_the_words_typed_after_halt_not_on_the_folded_parse(
+    field: Field,
+) -> None:
+    accented = field.permit(area="Zone sécurisée")
+    plain = field.permit(area="Zone securisee")
+    field.text("HALT zone sécurisée")
+    plan = field.plan("uma")
+    assert plan is not None and plan.permits == (accented,)  # not the plain one as well
+    field.text("HALT Zone SECURISEE")
+    plan = field.plan("uma")
+    assert plan is not None and plan.permits == (plain,)
+
+
+def test_an_edge_mark_typed_is_part_of_the_area_but_not_the_separator_after_halt(
+    field: Field,
+) -> None:
+    dotted, bare = field.permit(area="Yard 2."), field.permit(area="Yard 2")
+    field.text("HALT: yard 2.")
+    plan = field.plan("uma")
+    assert plan is not None and plan.permits == (dotted,)
+    field.text("halt - Yard 2")
+    plan = field.plan("uma")
+    assert plan is not None and plan.permits == (bare,)
+
+
+@pytest.mark.parametrize(
+    "raw,want",
+    [
+        ("HALT crane zone B", "crane zone B"),
+        ("  halt:  Crane Zone B ", "Crane Zone B"),
+        ("Halt-zone sécurisée.", "zone sécurisée."),
+        ("ＨＡＬＴ crane", "crane"),
+        ("H\u200bALT crane", "crane"),
+        ("HALT\u0301 crane", "crane"),
+        ("HALT", ""),
+    ],
+)
+def test_the_typed_target_is_what_follows_the_verb_cleaned(
+    field: Field, raw: str, want: str
+) -> None:
+    from dataclasses import replace
+
+    from tl_core.channels.grammar import parse_line
+    from tl_core.channels.notify.reply import Sent
+
+    seen: list[str] = []
+
+    def record(uow: Any, ctx: Any, parsed: Any) -> Any:
+        seen.append(typed_target(replace(ctx, text=raw), parsed))
+        return Sent("help", False)  # nothing is sent
+
+    field.text(raw, with_={"halt": record})
+    assert parse_line(raw).kind == "halt"
+    assert seen == [want]
+
+
+def test_only_a_halt_carries_the_text_and_it_is_not_in_the_repr(field: Field) -> None:
+    seen: list[Any] = []
+
+    def spy(uow: Any, ctx: Any, parsed: Any) -> Any:
+        seen.append((parsed.kind, ctx.text, repr(ctx)))
+        from tl_core.channels.notify.reply import Sent
+
+        return Sent("help", False)
+
+    field.text("HALT crane zone B", with_={"halt": spy})
+    field.text("Y", with_={"confirm": spy})
+    field.text("NO", with_={"decline": spy})
+    assert [(k, t) for k, t, _ in seen] == [
+        ("halt", "HALT crane zone B"),
+        ("confirm", None),
+        ("decline", None),
+    ]
+    assert all("crane" not in r for _, _, r in seen)
+
+
+# --- a redelivered HALT (the replay row gone) is a new plan and the first press is dead ------
+
+
+def test_a_redelivered_halt_without_its_replay_row_makes_a_fresh_plan_and_kills_the_old_press(
+    field: Field,
+) -> None:
+    from sqlalchemy import text
+    from tl_adapters.db import open_uow
+
+    permit = field.permit()
+    field.ctext(f"HALT {AREA}", provider_message_id="h-1")
+    first_ref, first = field.echo_ref(), field.plan_row(field.binding("rob"))
+    with open_uow(field.lab.db) as uow:
+        uow.conn().execute(text("DELETE FROM int_replay"))
+    field.clear()
+    field.ctext(f"HALT {AREA}", provider_message_id="h-1")  # the same message again
+    second_ref, second = field.echo_ref(), field.plan_row(field.binding("rob"))
+    assert second.nonce != first.nonce and second_ref != first_ref
+    assert field.safety() == []  # the parties were told once
+    field.clear()
+    field.press(ACTION_CONFIRM, first_ref)  # the first echo's button is dead
+    assert field.bodies(field.lab.chat) == [render(HALT_NOTHING)]
+    assert field.suspended() == [] and field.state(permit) == "Active"
+    field.press(ACTION_CONFIRM, second_ref)
+    assert field.state(permit) == "Suspended"
+
+
+def test_a_lone_surrogate_in_the_raw_text_is_cleaned_before_the_target_is_read() -> None:
+    from types import SimpleNamespace
+
+    ctx: Any = SimpleNamespace(text="HALT crane\ud800 zone")
+    assert typed_target(ctx, Parsed("halt", "CRANE ZONE")) == "crane zone"
+    assert typed_target(SimpleNamespace(text=None), Parsed("halt", "CRANE\ud800 ZONE")) == (  # type: ignore[arg-type]
+        "CRANE ZONE"
+    )

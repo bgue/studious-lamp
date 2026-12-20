@@ -17,7 +17,7 @@ writing rolls back with the caller's unit).
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Final
 
@@ -51,7 +51,7 @@ class By:
 
 @dataclass(frozen=True)
 class InboundContext:
-    """What one inbound message gives a handler. No field holds a message body."""
+    """What one inbound message gives a handler. Only ``text`` of a ``HALT`` holds message text."""
 
     env: ReceiveEnv
     binding: Bound
@@ -68,6 +68,9 @@ class InboundContext:
     #: The press, when the act is a press (``None`` for a text).
     interaction: InboundInteraction | None
     by: By
+    #: The text of the message, for a ``HALT`` only (the area is matched on the typed words; the
+    #: parse hands over a folded target). ``None`` for every other act; never in ``repr``.
+    text: str | None = field(default=None, repr=False)
 
 
 Handler = Callable[[UnitOfWork, InboundContext, Parsed], Reply]

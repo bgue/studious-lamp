@@ -20,6 +20,7 @@ from test_channels_stopwork_world import (  # noqa: E402, I001
     sms,
 )
 from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.channels.notify.templates import HALT_NONE, render  # noqa: E402
 from tl_core.channels.stopwork import PermitRef, plan, resolve_target  # noqa: E402
 from tl_core.integration.actor_access import viewer_of  # noqa: E402
 
@@ -52,8 +53,6 @@ def test_a_key_and_an_area_both_resolve(field: Field) -> None:
         "crane zone b",
         "  Crane   Zone\tB ",
         "Ｃｒａｎｅ　ｚｏｎｅ　Ｂ",  # full-width spelling that folds equal
-        "crane zone B.",  # an edge punctuation mark
-        "cräne zöne b",  # accents are dropped by the fold of the parse; the area is folded the same
     ],
 )
 def test_an_area_matches_exactly_after_folding(field: Field, typed: str) -> None:
@@ -62,17 +61,40 @@ def test_an_area_matches_exactly_after_folding(field: Field, typed: str) -> None
 
 
 @pytest.mark.parametrize(
-    "typed", ["crane zone", "crane", "zone b", "crane zone bb", "crane z b", "cranes zone b", "b"]
+    "typed",
+    [
+        "crane zone",
+        "crane",
+        "zone b",
+        "crane zone bb",
+        "crane z b",
+        "cranes zone b",
+        "b",
+        "crane zone B.",  # an edge mark is part of the words
+        "cräne zone b",  # an accent is part of the words
+    ],
 )
 def test_a_prefix_a_part_or_a_nickname_never_matches(field: Field, typed: str) -> None:
     field.permit()
     assert resolved(field, "user:uma", typed) == []
 
 
-def test_an_accented_area_matches_its_plain_spelling_both_ways(field: Field) -> None:
+def test_an_accented_area_matches_its_own_spelling_only(field: Field) -> None:
     permit = field.permit(area="Zone sécurisée")
-    assert ids(resolved(field, "user:uma", "ZONE SECURISEE")) == [permit]
     assert ids(resolved(field, "user:uma", "zone sécurisée")) == [permit]
+    assert ids(resolved(field, "user:uma", "ZONE SÉCURISÉE")) == [permit]
+    assert resolved(field, "user:uma", "ZONE SECURISEE") == []
+
+
+def test_two_areas_that_differ_only_by_an_accent_or_an_edge_mark_are_not_both_matched(
+    field: Field,
+) -> None:
+    plain, accented = field.permit(area="Zone securisee"), field.permit(area="Zone sécurisée")
+    dotted, bare = field.permit(area="Yard 2."), field.permit(area="Yard 2")
+    assert ids(resolved(field, "user:uma", "zone securisee")) == [plain]
+    assert ids(resolved(field, "user:uma", "zone sécurisée")) == [accented]
+    assert ids(resolved(field, "user:uma", "yard 2.")) == [dotted]
+    assert ids(resolved(field, "user:uma", "yard 2")) == [bare]
 
 
 def test_a_blank_or_a_control_only_text_names_nothing(field: Field) -> None:
@@ -186,3 +208,43 @@ def test_a_hidden_permit_gets_the_same_line_the_same_counts_and_no_recipient_as_
         )
     assert seen[0] == seen[1]
     assert field.safety() == [] and field.lab.feed() == []
+
+
+# --- a plan the sender could never confirm tells no one --------------------------------------
+
+
+@pytest.mark.parametrize("path", ["area", "key"])
+def test_a_sender_who_can_view_but_not_suspend_gets_the_answer_of_a_missing_key(
+    field: Field, path: str
+) -> None:
+    permit = field.permit()
+    field.lab.bind("vera", field.lab.sms, "+1 416 555 0107")  # a viewer: reads, may not suspend
+    assert ids(resolved(field, "user:vera", AREA)) == []
+    assert ids(resolved(field, "user:uma", AREA)) == [permit]  # the control: the same permit
+    seen: list[Any] = []
+    for typed in (AREA if path == "area" else field.key(permit), "north yard"):
+        field.clear()
+        before = (field.count("events"), field.count("ch_notice"), field.count("ch_session"))
+        field.text(f"HALT {typed}", sender="+14165550107")
+        after = (field.count("events"), field.count("ch_notice"), field.count("ch_session"))
+        lines = field.bodies(field.lab.sms)
+        seen.append((lines, [a - b for a, b in zip(after, before, strict=True)]))
+    assert seen[0] == seen[1] and seen[0][0] == [render(HALT_NONE)]
+    assert field.count("ch_session") == 0  # no plan row, for anyone
+    assert field.safety() == [] and field.lab.chat.outbox == [] and field.lab.feed() == []
+
+
+def test_the_suspend_word_is_asked_in_the_permits_project_of_each_permit(
+    field: Field, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    field.permit()
+    seen: list[str] = []
+    real = plan.holds_word
+
+    def holds(conn: Any, holder: Any, *, scope: str, module: str, word: str) -> bool:
+        seen.append(f"{module}:{word}:{scope}")
+        return real(conn, holder, scope=scope, module=module, word=word)
+
+    monkeypatch.setattr(plan, "holds_word", holds)
+    assert len(resolved(field, "user:uma", AREA)) == 1
+    assert seen == ["permits:read:project:P123", "permits:user:project:P123"]
