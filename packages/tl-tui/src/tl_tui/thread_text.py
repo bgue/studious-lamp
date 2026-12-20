@@ -74,16 +74,40 @@ def card_lines(outcome: DispatchOutcome, *, technical: bool = True) -> list[str]
     return lines
 
 
+def via_badge(via: str | None, *, technical: bool = True) -> str:
+    """`` (by text)`` or `` (by chat)`` in plain words; `` via=sms`` in technical; empty when the
+    message came in from the web (no ``via``)."""
+    if via is None:
+        return ""
+    return f" via={via}" if technical else f" (by {'text' if via == 'sms' else 'chat'})"
+
+
 def message_lines(
     page: ThreadPage, labels: Labels | None = None, *, technical: bool = True
 ) -> list[str]:
     """One block per message: ``07:02 rgarcia  <first line>`` then the rest of the body indented,
     ``(edited)`` after an edited one, ``[retracted]`` for a tombstone, and the result card of a
-    dispatch indented under its line. A reminder or summary reads as the system's (its kind)."""
+    dispatch indented under its line. A reminder or summary reads as the system's (its kind).
+
+    A message that came in by text or chat carries its badge after the author (``via`` on the
+    view). A ``system`` line (the echo or result the channel wrote) has no author:
+    ``07:02 · <first line>``, in both modes, and never a badge."""
     lines: list[str] = []
     for message, kind in zip(page.messages, page.kinds, strict=True):
-        who = person(message.author, labels, technical=technical)
         when = clock(message.posted_at)
+        if kind == "system":
+            if message.retracted:
+                lines.append(f"{when} ·  [retracted]")
+                continue
+            body = message.body.splitlines() or [""]
+            suffix = " (edited)" if message.edited else ""
+            lines.append(f"{when} · {body[0]}{suffix}")
+            lines.extend(f"      {line}" for line in body[1:])
+            if message.dispatch is not None:
+                card = card_lines(message.dispatch, technical=technical)
+                lines.extend(f"      {line}" for line in card)
+            continue
+        who = person(message.author, labels, technical=technical)
         if message.retracted:
             lines.append(f"{when} {who}  [retracted]")
             continue
@@ -94,7 +118,8 @@ def message_lines(
         elif kind == "summary":
             tag = "Σ "
         suffix = " (edited)" if message.edited else ""
-        lines.append(f"{when} {who}  {tag}{body[0]}{suffix}")
+        badge = via_badge(message.via, technical=technical)
+        lines.append(f"{when} {who}{badge}  {tag}{body[0]}{suffix}")
         lines.extend(f"      {line}" for line in body[1:])
         if message.dispatch is not None:
             card = card_lines(message.dispatch, technical=technical)
