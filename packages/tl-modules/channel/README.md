@@ -46,6 +46,22 @@ Nine commands, all self-service: the actor is the person, and no command takes a
 
 Handlers live in `handlers/`. Commands run inbound only through `tl_core.channels.act.act_as_person`; no caller imports a handler.
 
+## Configuration
+Settings are read from `schema/settings/platform.yaml` (the `channel.*` keys, 21 in all). Defaults shown are the platform file's.
+
+| Setting or env var | Default | Notes |
+|---|---|---|
+| `channel.kill_switch` | `false` | Stops every text and chat message, in and out. Set at platform, company or project layer. Read before every batch |
+| `channel.countries` | `CA`, `US` | Country list |
+| `channel.retention_days`, `reply_max_hours`, `inbound_dedupe_hours`, `binding_idle_days`, `rebind_cooloff_hours` | `30`, `24`, `72`, `90`, `24` | Retention, reply window, inbound dedupe, binding idle time, rebind cool-off; units follow each key name (days or hours) |
+| `channel.notices.per_person_per_day`, `notices.safety_per_person_per_day`, `notices.record_window_minutes` | `6`, `20`, `60` | Notice caps per person per day (all, safety) and the per-record window |
+| `channel.quiet_hours` | sms and chat direct, `19:00` to `06:00` | Per channel kind |
+| `channel.spend.monthly_cap_usd`, `spend.alert_percent`, `spend.price_per_unit` | `100`, `80`, `{fake-sms: 0, fake-chat: 0}` | Monthly spend cap in USD, alert threshold in percent, price per unit by adapter |
+| `channel.volume.monthly_cap_units` | `2000` | Monthly volume cap in units |
+| `channel.relay.enabled`, `relay.max_segments` | `false`, `2` | Relay switch and the maximum segments per relayed message |
+| `channel.proof.code_digits`, `proof.ttl_minutes`, `proof.max_attempts`, `proof.sends_per_hour` | `6`, `10`, `3`, `3` | Proof code length, its lifetime in minutes, attempts, and sends per hour |
+| `TL_CHANNEL_FAKES` | unset | Dev flag for the fake adapters in `tl_core.channels.registry`; never set in production |
+
 ## Reads, CLI and web
 - CLI group `channel` (`tl_mod_channel.cli:channel_app`):
   - `tl channel bindings`: own bindings; `--all` for an admin.
