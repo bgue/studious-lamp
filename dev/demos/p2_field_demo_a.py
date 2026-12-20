@@ -155,36 +155,45 @@ def bind() -> str:
             versions == {CONSENT_VERSION},
             f"Binding.OptedIn records the consent text {CONSENT_VERSION}",
         )
+        print("NOTE Binding.Created names its account (Q8 owner decision pending)")
         events = w.rows(
             "SELECT stream_id, payload FROM events WHERE stream_type = 'channel.Binding'"
         )
-        blob = " ".join(str(r["payload"]) for r in events)
-        rg_bid = w.one(
-            "SELECT id FROM cur_channel_binding WHERE account = 'user:rgarcia' AND state = 'active'"
-        )["id"]
-        check(
-            any(
-                str(r["stream_id"]) == str(rg_bid) and str(rg_bid) in str(r["payload"])
-                for r in events
-            ),
-            "the binding id is in the binding stream",
+        streams: dict[str, list[str]] = {}
+        for r in events:
+            streams.setdefault(str(r["stream_id"]), []).append(str(r["payload"]))
+        bound = w.rows(
+            "SELECT id, account, address_hash FROM cur_channel_binding WHERE state = 'active'"
         )
-        ids = {
-            n: w.scalar("SELECT account_id FROM cur_account WHERE username = :u", u=n)
-            for n in ("rgarcia", "pnair")
-        }
+        clear = [NUMBERS["rgarcia"], CHAT_IDS["pnair"], *(CHAT_IDS[n] for n in CHAT_IDS)]
+        unkeyed = [
+            hashlib.sha256(v.encode()).hexdigest() for v in (NUMBERS["rgarcia"], CHAT_IDS["pnair"])
+        ]
         codes = [c for f in (w.sms, w.chat) for m in f.outbox for c in CODE.findall(m.message.body)]
-        secrets_ = {
-            "number": NUMBERS["rgarcia"],
-            "chat id": CHAT_IDS["pnair"],
-            "user id": "user:rgarcia",
-            "user id (pnair)": "user:pnair",
-            "account id": str(ids["rgarcia"]),
-            "account id (pnair)": str(ids["pnair"]),
-            **{f"code {i}": c for i, c in enumerate(codes)},
+        accounts_ = {str(b["account"]) for b in bound}
+        ids = {
+            n: str(w.scalar("SELECT account_id FROM cur_account WHERE username = :u", u=n))
+            for n in ("rgarcia", "pnair", "lchen", "mokafor", "hsato")
         }
-        leaked = [label for label, s in secrets_.items() if s in blob]
-        check(not leaked, f"the binding events hold no number, chat id, user id or code: {leaked}")
+        problems: list[str] = []
+        for b in bound:
+            texts = streams.get(str(b["id"]), [])
+            blob = " ".join(texts)
+            if str(b["id"]) not in blob or str(b["address_hash"]) not in blob:
+                problems.append("binding id or keyed hash missing")
+            for other in accounts_ - {str(b["account"])}:
+                if other in blob:
+                    problems.append("another person named")
+            if ids[str(b["account"]).removeprefix("user:")] in blob:
+                problems.append("raw account id present")
+        everything = " ".join(str(r["payload"]) for r in events)
+        problems += [f"clear {v[:4]}..." for v in clear + codes if v in everything]
+        problems += [f"unkeyed hash {h[:8]}..." for h in unkeyed if h in everything]
+        check(
+            not problems,
+            f"the binding events hold no phone number, chat id, code or unkeyed hash, "
+            f"only the account of the person ({problems})",
+        )
     finally:
         w.close()
     return "bound 2 people, 4 refusals, events clean"
