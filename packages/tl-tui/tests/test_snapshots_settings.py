@@ -23,6 +23,11 @@ def test_the_settings_list_snapshot(snap_compare: Any) -> None:
     async def run_before(pilot: Pilot[None]) -> None:
         await pilot.press("f9")
         await pilot.pause()
+        screen = pilot.app.screen
+        assert isinstance(screen, SettingsScreen)
+        # the real registry grows with every module: show the group the seeded keys are in
+        screen.query_one("#settings-filter").value = "feed."  # type: ignore[attr-defined]
+        await pilot.pause()
 
     app = TlApp(seeded(), scope=SCOPE, actor="user:kim")
     assert snap_compare(app, terminal_size=(120, 40), run_before=run_before)
