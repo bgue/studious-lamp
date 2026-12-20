@@ -2,6 +2,7 @@
 
 Status: planning (round 1, revised 2026-12-19 after the plan check: go after fixes, 14 findings answered under `## Plan check`). Live board: `STATE.md`.
 Amended at r4 (2026-12-19): piece S7 added (thread `via` read model, kind `system`), T7 split into T07a and T07b, `tl channel status` stands for `tl report channel`, demo drivers run in one process (D23 to D31 in `STATE.md`).
+Amended at r5 (2026-12-20): ticket T12a added (testkit door `tl_testkit.channels.inbox`, the demo world may not import `tl_core.channels.inbound`), T15 split into T15a (package docs) and T15b (module doc, runbooks); T07b routes live in `pages/channels.py` as `/me/relay/on|off` and the thread relay POST; demo clauses 4 to 9 re-written against the merged code (D35 in `STATE.md`).
 Integration branch `p2/field`, cut from the head of `p2/rt1` (`5bfa60ed5`) plus the plan commits; worktree `/home/user/wt/p2-field`.
 Planning branch `p2/fc-plan`. Process: `docs/build-spec/process-v3.md` (demo first, units, stack do not wait).
 Contract: ADR-0035 to ADR-0038 (accepted 2026-12-19; each carries a dated plan note where this plan amends it), ADR-0039 (proposed: providers deferred, fakes only),
