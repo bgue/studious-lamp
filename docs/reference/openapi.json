@@ -15987,6 +15987,18 @@
             ],
             "title": "Causation Id"
           },
+          "channels": {
+            "items": {
+              "enum": [
+                "web",
+                "message"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Channels",
+            "type": "array"
+          },
           "correlation_id": {
             "anyOf": [
               {
@@ -16020,10 +16032,11 @@
             "title": "Form Code"
           },
           "format_version": {
-            "default": 2,
+            "default": 3,
             "enum": [
               1,
-              2
+              2,
+              3
             ],
             "title": "Format Version",
             "type": "integer"
@@ -16060,6 +16073,18 @@
                 "type": "null"
               }
             ]
+          },
+          "numbering_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2,4}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbering Code"
           },
           "purpose": {
             "anyOf": [
@@ -16624,6 +16649,25 @@
             ],
             "title": "Causation Id"
           },
+          "channels": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "web",
+                    "message"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels"
+          },
           "correlation_id": {
             "anyOf": [
               {
@@ -16707,6 +16751,18 @@
                 "type": "null"
               }
             ]
+          },
+          "numbering_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2,4}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbering Code"
           },
           "purpose": {
             "anyOf": [
@@ -52571,7 +52627,8 @@
           "fmt": {
             "enum": [
               1,
-              2
+              2,
+              3
             ],
             "title": "Fmt",
             "type": "integer"

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -63,9 +65,7 @@ def test_channels_default_to_web(world: World) -> None:
 )
 def test_bad_channels_and_codes_are_refused_by_the_command(bad: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
-        DraftFormTemplate(
-            actor="user:a", source="t", scope="company", title="x", fields=[], **bad
-        )
+        DraftFormTemplate(actor="user:a", source="t", scope="company", title="x", fields=[], **bad)
 
 
 def test_edit_cannot_clear_channels() -> None:
@@ -187,8 +187,9 @@ def test_a_revision_keeps_the_code_and_cannot_change_it(world: World) -> None:
 def test_a_second_lineage_cannot_take_a_held_code(world: World) -> None:
     draft(world, numbering_code="PSC", form_code="prestart")
     before = world.count()
-    assert refused(world, FormRuleError, "DraftFormTemplate", title="Other",
-                   fields=two_fields(), numbering_code="PSC") == MSG_NUMBERING_CODE_TAKEN  # fmt: skip
+    text = refused(world, FormRuleError, "DraftFormTemplate", title="Other",
+                   fields=two_fields(), numbering_code="PSC")  # fmt: skip
+    assert text == MSG_NUMBERING_CODE_TAKEN
     other = draft(world, form_code="other")
     text = refused(world, FormRuleError, "EditFormTemplate", template_id=other.stream_id,
                    numbering_code="PSC")  # fmt: skip
@@ -204,3 +205,39 @@ def test_a_draft_can_take_a_code_before_it_has_versions(world: World) -> None:
     assert row["numbering_code"] == "ABC" and json.loads(row["channels_json"]) == ["web", "message"]
     world.call("ada", "EditFormTemplate", template_id=made.stream_id, numbering_code="ABD")
     assert world.template_row(made.stream_id)["numbering_code"] == "ABD"
+
+
+DEMOS = Path(__file__).resolve().parents[4] / "dev" / "demos"
+
+
+@pytest.mark.parametrize(
+    ("module", "clause"),
+    [("p2_siteforms_c01_define", "define"), ("p2_siteforms_c09_webonly", "webonly")],
+)
+def test_the_driver_modules_hold_their_clause_and_import_only_the_world(
+    module: str, clause: str
+) -> None:
+    """Text test only (the world module of the demo is T0's; nothing is run here)."""
+    tree = ast.parse((DEMOS / f"{module}.py").read_text(encoding="utf-8"))
+    imported = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module is not None
+    } | {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+    assert imported <= {"__future__", "collections.abc", "typing", "p2_siteforms_world"}
+    assigned = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "CLAUSES"
+    ]
+    assert len(assigned) == 1 and isinstance(assigned[0].value, ast.Dict)
+    assert [getattr(k, "value", None) for k in assigned[0].value.keys] == [clause]
+    legs = [
+        n.name for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith("leg_")
+    ]
+    assert "leg_publish" in legs

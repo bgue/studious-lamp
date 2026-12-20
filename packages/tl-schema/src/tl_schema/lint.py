@@ -1,8 +1,9 @@
 """Lint rules over package documents (brief 27.6).
 
-The rule table (L001 to L008, and R001 to R006 for routes) is the specification. Rules that look
-at one document or one property are plain loops; the cross-package rules (L003 orphan code
-lists, L005 similar names) see the whole document set at once.
+The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms) is the
+specification. Rules that look at one document or one property are plain loops; the
+cross-package rules (L003 orphan code lists, L005 similar names) see the whole document set at
+once.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001" ... "L008", "R001" ... "R007"
+    rule: str  # "L001" ... "L008", "R001" ... "R007", "F001" ... "F005"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -60,6 +61,7 @@ def lint_documents(docs: Sequence[PackageDoc]) -> list[LintIssue]:
         issues.extend(_pset_issues(doc))
         issues.extend(_rules_of_credit_issues(doc))
         issues.extend(_route_issues(doc))
+        issues.extend(_form_issues(doc))
         for list_name, code_list in doc.code_lists.items():
             issues.extend(_code_list_issues(doc.key(), list_name, code_list))
     issues.extend(_property_issues(properties))
@@ -150,6 +152,43 @@ def _route_issues(doc: PackageDoc) -> list[LintIssue]:
         if _has_cycle(route):
             error("R003", ".steps", f"routes: the order of the steps of {where} has a cycle")
         issues.extend(_credit_issues(doc, route, base))
+    return issues
+
+
+#: Two to four capitals (F004); the same shape as ``tl_core.forms.types.NUMBERING_CODE_PATTERN``.
+_NUMBERING_CODE = re.compile(r"[A-Z]{2,4}")
+
+
+def _form_issues(doc: PackageDoc) -> list[LintIssue]:
+    """F001, F003, F004: what makes a package form unpublishable (the messages are fixed). F002
+    (a gap in the versions of a form) is not built: a repeat is F001. The rules that need the form
+    rules of ``tl_core`` are F005, in ``tl_mod_schemareg.analysis``."""
+    issues: list[LintIssue] = []
+
+    def error(rule: str, path: str, message: str) -> None:
+        issues.append(_issue(rule, doc.key(), path, message, severity="error"))
+
+    seen: set[tuple[str, int]] = set()
+    code_of: dict[str, str] = {}  # numbering code -> the form code that holds it first
+    for form in doc.forms:
+        base = f"forms.{form.form_code}.v{form.version}"
+        if (form.form_code, form.version) in seen:
+            error("F001", base, f"forms: {form.form_code} version {form.version} is repeated")
+        seen.add((form.form_code, form.version))
+        code = form.numbering_code
+        if code is None:
+            continue
+        if _NUMBERING_CODE.fullmatch(code) is None:
+            error(
+                "F004", f"{base}.numbering_code", "forms: a numbering code is two to four capitals"
+            )
+        holder = code_of.setdefault(code, form.form_code)
+        if holder != form.form_code:
+            error(
+                "F003",
+                f"{base}.numbering_code",
+                f"forms: numbering code {code} is held by {holder} and {form.form_code}",
+            )
     return issues
 
 

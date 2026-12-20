@@ -39,8 +39,8 @@ FORM_GRAMMAR_VERBS: tuple[str, ...] = (
 _CODE = re.compile(NUMBERING_CODE_PATTERN)
 
 
-def _fid(field: Any, i: int) -> str:
-    fid = field.get("id") if isinstance(field, dict) else None
+def _fid(field: dict[str, Any], i: int) -> str:
+    fid = field.get("id")
     return fid if isinstance(fid, str) and fid else f"question {i}"
 
 
@@ -64,7 +64,7 @@ def message_problems(
         out.append(f"form: a message form has no answer class, not {answer_class}")
     texts = 0
     for i, field in enumerate(fields, start=1):
-        if not isinstance(field, dict):
+        if not isinstance(field, dict):  # pyright: ignore[reportUnnecessaryIsInstance]
             continue
         fid = _fid(field, i)
         kind = field.get("kind")
@@ -97,7 +97,9 @@ def _first_word_problems(fid: str, field: dict[str, Any]) -> list[str]:
     if isinstance(choices, list):
         for label in choices:  # pyright: ignore[reportUnknownVariableType]
             if _reserved_first(label):
-                out.append(f"{fid}: a choice begins with a word the message line reads as a command")
+                out.append(
+                    f"{fid}: a choice begins with a word the message line reads as a command"
+                )
                 break
     return out
 

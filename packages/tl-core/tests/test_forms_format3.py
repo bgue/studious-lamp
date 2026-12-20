@@ -49,8 +49,12 @@ def test_constants_are_the_design() -> None:
         "permits.Permit",
         "engineering.Tag",
     )
-    assert TemplateRef(source_type="forms.Template", source_id="x", version=1, fmt=3,
-                       content_hash="a" * 64).fmt == 3
+    assert (
+        TemplateRef(
+            source_type="forms.Template", source_id="x", version=1, fmt=3, content_hash="a" * 64
+        ).fmt
+        == 3
+    )
 
 
 def test_every_new_kind_and_key_is_accepted() -> None:
@@ -58,7 +62,13 @@ def test_every_new_kind_and_key_is_accepted() -> None:
         f("started", "time"),
         f("sign", "signature", required=False),
         rec(),
-        f("who", "text", section="Crew", help="Name the lead", visible_when={"q": "started", "answered": True}),
+        f(
+            "who",
+            "text",
+            section="Crew",
+            help="Name the lead",
+            visible_when={"q": "started", "answered": True},
+        ),
     ]
     assert r.validate_questions(fields, fmt=3) == []
 
@@ -74,9 +84,7 @@ def test_format_1_and_2_unchanged_by_format_3() -> None:
         "scaffold: unknown key 'lookup'",
         "scaffold: bad kind",
     ]
-    assert r.validate_questions([f("a", "text", lookup=None)], fmt=2) == [
-        "a: unknown key 'lookup'"
-    ]
+    assert r.validate_questions([f("a", "text", lookup=None)], fmt=2) == ["a: unknown key 'lookup'"]
     with pytest.raises(ValueError):
         r.validate_questions([f("a")], fmt=4)
 
@@ -84,24 +92,43 @@ def test_format_1_and_2_unchanged_by_format_3() -> None:
 @pytest.mark.parametrize(
     ("field", "expect"),
     [
-        (f("a", "text", lookup={"record_type": "scaffold.Scaffold"}), "a: lookup belongs to a record question only"),
-        (f("a", "time", lookup={"record_type": "scaffold.Scaffold"}), "a: lookup belongs to a record question only"),
-        (rec("a", "documents.Document"), "a: lookup record_type is not one of the record types a form may look up"),
+        (
+            f("a", "text", lookup={"record_type": "scaffold.Scaffold"}),
+            "a: lookup belongs to a record question only",
+        ),
+        (
+            f("a", "time", lookup={"record_type": "scaffold.Scaffold"}),
+            "a: lookup belongs to a record question only",
+        ),
+        (
+            rec("a", "documents.Document"),
+            "a: lookup record_type is not one of the record types a form may look up",
+        ),
         (f("a", "record"), "a: a record question needs a lookup"),
         (f("a", "record", lookup={}), "a: a record question needs a lookup"),
         (f("a", "record", lookup="scaffold.Scaffold"), "a: a record question needs a lookup"),
-        (f("a", "record", lookup={"record_type": "awp.IWP", "extra": 1}), "a: lookup holds record_type only"),
+        (
+            f("a", "record", lookup={"record_type": "awp.IWP", "extra": 1}),
+            "a: lookup holds record_type only",
+        ),
         (f("a", "time", min=0), "a: a time question takes no min"),
         (f("a", "time", unit="h"), "a: a time question takes no unit"),
         (f("a", "signature", max=3), "a: a signature question takes no max"),
-        (f("a", "record", lookup={"record_type": "awp.IWP"}, min=1), "a: a record question takes no min"),
+        (
+            f("a", "record", lookup={"record_type": "awp.IWP"}, min=1),
+            "a: a record question takes no min",
+        ),
         (f("a", "time", fails_when="no"), "a: a time question takes no fails_when"),
         (f("a", "time", choices=["x"]), "a: choices only on choice or multi questions"),
-        (f("a", "record", lookup={"record_type": "awp.IWP"}, fails_when="out_of_range"),
-         "a: a record question takes no fails_when"),
+        (
+            f("a", "record", lookup={"record_type": "awp.IWP"}, fails_when="out_of_range"),
+            "a: a record question takes no fails_when",
+        ),
     ],
 )
-def test_bad_format_3_fields_are_refused_with_the_field_id(field: dict[str, Any], expect: str) -> None:
+def test_bad_format_3_fields_are_refused_with_the_field_id(
+    field: dict[str, Any], expect: str
+) -> None:
     problems = r.validate_questions([field], fmt=3)
     assert expect in problems
     assert all(p.startswith("a: ") for p in problems)
@@ -155,7 +182,9 @@ def test_renderers_do_not_crash_on_the_new_kinds() -> None:
     assert model["pages"][0]["elements"][0]["inputType"] == "time"
     assert surveyjs_unsupported(fields) == ["s", "r"]
     schema = to_json_schema(fields, fmt=3)
-    values = {b["properties"]["q"]["const"]: b["properties"]["value"] for b in schema["items"]["oneOf"]}
+    values = {
+        b["properties"]["q"]["const"]: b["properties"]["value"] for b in schema["items"]["oneOf"]
+    }
     assert values["t"]["pattern"].startswith("^(")
     assert values["s"]["pattern"] == values["r"]["pattern"]
 

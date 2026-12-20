@@ -16,7 +16,7 @@ from tl_core.forms.rules import content_hash, intake_problems, validate_question
 from tl_core.forms.types import FORMAT_3
 from tl_core.ledger import NewEvent
 from tl_core.numbering.config import numbering_for
-from tl_core.services.commands import CommandResult
+from tl_core.services.commands import Command, CommandResult
 from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 
@@ -159,6 +159,8 @@ def _created_event(version: int, supersedes: str | None, body: dict[str, Any]) -
                 "accepts_as": body["accepts_as"],
                 "numbering_code": body["numbering_code"],
                 "channels": body["channels"],
+                "package_id": body.get("package_id"),
+                "package_version": body.get("package_version"),
             }
         ),
     )
@@ -271,6 +273,11 @@ def handle_publish_form_template(uow: UnitOfWork, cmd: PublishFormTemplate) -> C
     if problems:
         raise FormTemplateError(tuple(problems))
     digest = content_hash(template.fields, fmt=template.format_version)
+    return _publish(uow, cmd, template, digest)
+
+
+def _publish(uow: UnitOfWork, cmd: Command, template: Template, digest: str) -> CommandResult:
+    """The events of a publish: ``Template.Published`` and the move to Published."""
     done = append(
         uow,
         cmd,
@@ -356,6 +363,11 @@ def handle_retire_form_template(uow: UnitOfWork, cmd: RetireFormTemplate) -> Com
     _refuse_package(template)
     _require_state(template, "RetireFormTemplate", PUBLISHED, DRAFT)
     require_version(uow, template.id, cmd.expected_version)
+    return _retire(uow, cmd, template)
+
+
+def _retire(uow: UnitOfWork, cmd: Command, template: Template) -> CommandResult:
+    """The events of a retirement: ``Template.Retired`` and the move to Retired."""
     done = append(
         uow,
         cmd,
@@ -372,10 +384,102 @@ def handle_retire_form_template(uow: UnitOfWork, cmd: RetireFormTemplate) -> Com
     )
 
 
+# ---- the package loader (P2-SITEFORMS S1, ADR-0080 decision 4) -------------------------------
+
+
+def _package_problems(uow: UnitOfWork, form: Any, doc: Any, held: list[Template]) -> list[str]:
+    """What stops one form of a package being written: its fields, its message channel, its
+    numbering code and the lineage that already holds its code. Texts name the form code."""
+    code = form.form_code
+    found = [f"form {code}: {p}" for p in validate_questions(form.fields, fmt=FORMAT_3)]
+    if "message" in form.channels:
+        found += [
+            f"form {code}: {p}"
+            for p in message_problems(form.fields, answer_class=form.answer_class)
+        ]
+    clash = numbering_code_problem(form.numbering_code, _type_codes(uow))
+    if clash is not None:
+        found.append(f"form {code}: {clash}")
+    if any(other.package_id != doc.package for other in held):
+        found.append(f"form {code}: {MSG_FORM_CODE_TAKEN}")
+    elif held and form.version <= max(other.version for other in held):
+        found.append(f"form {code}: version {form.version} does not follow the version held")
+    return found
+
+
+def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
+    """Write each form of a published package as a Published ``forms.Template`` (a
+    ``tl_core.modules.PackageLoader``: called by ``PublishSchemaPackage`` in its unit of work).
+
+    Every form is checked before the first is written; the first problem refuses the publish with
+    all of them listed and the unit of work rolls back, so nothing is stored. A form whose code is
+    held by a template of another origin is refused naming the code. A form whose code the package
+    already brought supersedes the earlier version: the new template is Published and the earlier
+    one Retired, so one template per code is Published. Adoption has no part in it (a template
+    belongs to the company). The events are the ones a draft, a publish and a retirement write.
+    """
+    forms = list(doc.forms)
+    if not forms:
+        return []
+    cmd = correlated(cmd)
+    problems: list[str] = []
+    held_of: dict[str, list[Template]] = {}
+    codes = [form.form_code for form in forms]
+    problems += [
+        f"form {code}: a package brings one version of a form"
+        for code in dict.fromkeys(codes)
+        if codes.count(code) > 1
+    ]
+    for form in forms:
+        ids = uow.conn().execute(_CODE_SQL, {"code": form.form_code}).scalars().all()
+        held_of[form.form_code] = [load_template(uow, str(i)) for i in ids]
+        problems += _package_problems(uow, form, doc, held_of[form.form_code])
+    if problems:
+        raise FormTemplateError(tuple(problems))
+    events: list[Any] = []
+    for form in forms:
+        held = sorted(held_of[form.form_code], key=lambda t: t.version)
+        own = [t.id for t in held]
+        if form.numbering_code is not None:
+            _check_numbering_code(uow, form.numbering_code, own)
+            if any(t.numbering_code != form.numbering_code for t in held):
+                raise FormRuleError(MSG_NUMBERING_CODE_FIXED)
+        body: dict[str, Any] = {
+            "format_version": FORMAT_3,
+            "fields": form.fields,
+            "form_code": form.form_code,
+            "bound_record_type": form.bound_record_type,
+            "answer_class": form.answer_class,
+            "intake": None,
+            "purpose": None,
+            "accepts_as": None,
+            "numbering_code": form.numbering_code,
+            "channels": list(form.channels),
+            "package_id": doc.package,
+            "package_version": doc.version,
+        }
+        previous = held[-1] if held else None
+        made = create_module_record(
+            uow,
+            cmd,
+            record_type=TEMPLATE,
+            title=form.title,
+            key=None,
+            extra_events=[_created_event(form.version, previous.id if previous else None, body)],
+        )
+        events += made.events
+        new = load_template(uow, made.stream_id)
+        events += _publish(uow, cmd, new, content_hash(form.fields, fmt=FORMAT_3)).events
+        if previous is not None and previous.state == PUBLISHED:
+            events += _retire(uow, cmd, previous).events
+    return events
+
+
 __all__ = [
     "handle_draft_form_template",
     "handle_edit_form_template",
     "handle_publish_form_template",
     "handle_retire_form_template",
     "handle_revise_form_template",
+    "load_package_forms",
 ]

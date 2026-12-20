@@ -172,7 +172,9 @@ def _format3_problems(field: dict[str, Any], label: str) -> list[str]:
         elif set(lookup) != {"record_type"}:
             out.append(f"{label}: lookup holds record_type only")
         elif lookup["record_type"] not in LOOKUP_TYPES:
-            out.append(f"{label}: lookup record_type is not one of the record types a form may look up")
+            out.append(
+                f"{label}: lookup record_type is not one of the record types a form may look up"
+            )
     elif "lookup" in field:
         out.append(f"{label}: lookup belongs to a record question only")
     if kind in _NEW_KINDS:

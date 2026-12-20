@@ -1,4 +1,4 @@
-"""``message_problems`` and ``numbering_code_problem`` (P2-SITEFORMS S1; ADR-0080 decisions 6, 7)."""
+"""``message_problems`` and ``numbering_code_problem`` (P2-SITEFORMS S1; ADR-0080 d6, d7)."""
 
 from __future__ import annotations
 

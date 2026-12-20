@@ -14,6 +14,10 @@ from datetime import date, timedelta
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.forms.message import message_problems, numbering_code_problem
+from tl_core.forms.rules import validate_questions
+from tl_core.forms.types import FORMAT_3
+from tl_core.numbering.config import get_numbering
 from tl_core.routes import condition_problems
 from tl_core.schema_provider import DirectorySchemaProvider, get_provider
 from tl_schema.classify import ClassificationReport, classify_packages
@@ -109,6 +113,29 @@ def lint_errors(doc: PackageDoc) -> list[LintIssue]:
             path = f"routes.{route.id}.v{route.version}.steps.{step.key}.when"
             for message in condition_problems(step.when, label=f"step {step.key}"):
                 found.append(LintIssue("error", "R007", doc.key(), path, message))
+    found.extend(_form_field_issues(doc))
+    return found
+
+
+def _form_field_issues(doc: PackageDoc) -> list[LintIssue]:
+    """F005: the rules of a form that need ``tl_core`` (the questions at format 3, the message check
+    when the form lists ``message``, a numbering code that is another record type's key)."""
+    found: list[LintIssue] = []
+    taken = {pattern.type_code for pattern in get_numbering().all()}
+    for form in doc.forms:
+        base = f"forms.{form.form_code}.v{form.version}"
+        problems = validate_questions(form.fields, fmt=FORMAT_3)
+        if "message" in form.channels:
+            problems += message_problems(form.fields, answer_class=form.answer_class)
+        for problem in problems:
+            head = problem.split(":", 1)[0]
+            where = f"{base}.fields.{head}" if " " not in head else f"{base}.fields"
+            found.append(LintIssue("error", "F005", doc.key(), where, f"forms: {problem}"))
+        clash = numbering_code_problem(form.numbering_code, taken)
+        if clash is not None and form.numbering_code in taken:  # the shape of a code is F004
+            found.append(
+                LintIssue("error", "F005", doc.key(), f"{base}.numbering_code", f"forms: {clash}")
+            )
     return found
 
 
