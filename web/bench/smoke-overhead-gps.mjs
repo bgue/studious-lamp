@@ -174,21 +174,21 @@ try {
   check('the dialog says the device position stays in the page and that the file makes no network request', /stays in the page/.test(dlg.note) && /no network request/.test(dlg.note));
   await vp.check('[data-field=overhead-gps]');
   await vp.screenshot({ path: join(shots, 'gps-dialog.png') });
-  const exp = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
+  const exp = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
   check('Export HTML gives the live map page', !!exp && /xo-geo/.test(exp.text) && /fzk|FZK/i.test(exp.name) && /<b>Location<\/b>Manual/.test(exp.text), exp?.name);
   const file = join(tmp, exp.name);
   writeFileSync(file, exp.text);
   // the gear's "Nearby starts near issue #" sets nearPin: that export opens in Nearby on that anchor
   await vp.fill('[data-field=overhead-nearpin]', '4');
   await vp.dispatchEvent('[data-field=overhead-nearpin]', 'change');
-  const expNP = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { text: r.text, np: window.__xrayField.overhead.view.state.nearPin } : null; });
+  const expNP = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { text: r.text, np: window.__xrayField.overhead.view.state.nearPin } : null; });
   await vp.fill('[data-field=overhead-nearpin]', '');
   await vp.dispatchEvent('[data-field=overhead-nearpin]', 'change');
-  const expNone = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  const expNone = await vp.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
   check('the gear sets nearPin: the export carries it (and an empty field takes it out)', expNP?.np === 4 && /"np":4/.test(expNP.text) && !/"np":/.test(expNone), String(expNP?.np));
   const fileNP = join(tmp, 'nearpin-' + exp.name);
   writeFileSync(fileNP, expNP.text);
-  const plain = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  const plain = await vp.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
   check('the file allows no host and has no tile control', !/https:\/\/(tile|server)\./.test(plain.replace(/<a [^>]*>/g, '')) && !/id="xo-tiles-on"/.test(plain) && /default-src 'none'/.test(plain));
 
   // ---- Nearby in the viewer's plan: the anchor is the shown issue (the viewer has no device position)
@@ -983,7 +983,7 @@ try {
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({ gps: true }); });
   const pdlg2 = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
   check('after setting a map location by hand it is enabled and say Manual', !pdlg2.gps && /Manual/.test(pdlg2.note), pdlg2.note.slice(0, 100));
-  const ptext = await pp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  const ptext = await pp.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
   const PG = geoOf(ptext);
   check('the manual location is what the file embeds (rotation too)', Math.abs(PG.T.lat - 51.5) < 1e-6 && Math.abs(PG.T.lon + 0.12) < 1e-6 && PG.T.rot === 30 && PG.north === 30, JSON.stringify(PG.T));
   await pctx.close();

@@ -3,9 +3,8 @@
 // The region (whole model, a level, a partition cell, the section box), the filter checkbox and the layers are in the bar; the two export
 // buttons write the SVG and the HTML of exactly what the view says. DOM only; no three.js. Docs: docs-features/issues.md.
 
-import { downloadData } from '../tools/download';
 import { cellChoices, levelBands, parseRegion } from './overheadRegion';
-import { buildOverhead, overheadFileName } from './overheadModel';
+import { buildOverhead } from './overheadModel';
 import type { OverheadData, OverheadOptions, OverheadSource } from './overheadModel';
 import { prepareFootprints } from './overheadFootprints';
 import type { Rect } from './overheadFootprints';
@@ -13,7 +12,7 @@ import { LOOK_CHOICES, LOOK_LABELS, isDark, lookOfMode, parseLook, resolveLook }
 import type { Look, LookChoice } from './overheadLook';
 import { buildShapes } from './overheadShapes';
 import { cutExtent, cutPass, fitView, inInner } from './walkCut';
-import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
+import { buildOverheadHtml, mapContent, niceScale, northArrow, xml } from './overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from './pinCluster';
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { activeCaptions, onCaptionPrefs } from './captionPrefs';
@@ -21,7 +20,10 @@ import { centreOn } from './splitMath';
 import { trailAlpha } from './walkMath';
 import type { TrailPoint } from './walkMath';
 import { AREA_SETTINGS, SHOT_SETTINGS, estimateShot, sizeText } from './overheadShots';
-import type { ShotEnv, ShotReport } from './overheadShotsUi';
+import type { ShotEnv } from './overheadShotsUi';
+import { exportParamsOf, mainFile } from './overheadExportParams';
+import type { ExportRun } from './overheadExportParams';
+import { captionWords } from './issueCaption';
 import type { CameraGlyph, PaneRect } from './splitMath';
 import type { PanelMode, Panes } from './overheadDetail';
 import { parseNearPin, NEARBY_DEFAULT, NEARBY_HYST, NEARBY_MIN, NEARBY_MAX, bearingOf, centreOn as nearbyCentre, nearbyCount, nearbyDir, nearbyList, nearbyRadii, nearbySameDefault, nearbyStep, parseNearby, planEnu, priorityRank } from './overheadNearby';
@@ -32,7 +34,7 @@ export interface OverheadHost {
   /** The data of the open model and issues, or null without a model. */
   source(): OverheadSource | null;
   /** Export a subset or one file per group through the operator (where, splitBy: the files come as one zip with an index). Absent: the plain export only. */
-  runExport?(params: Record<string, unknown>): Promise<void>;
+  runExport?(params: Record<string, unknown>, o?: { /** Save the files (default true). */ download?: boolean; /** The earlier export's issues-state.json, for `since`. */ since?: { name: string; bytes: Uint8Array } | null; progress?(text: string): void; signal?: AbortSignal }): Promise<ExportRun>;
   /** Compute the partitions (first use); resolves when they are there. */
   ensurePartitions(): Promise<void>;
   /** Property columns the HTML table can show (non-private), `Set.Prop`. */
@@ -123,6 +125,9 @@ export interface OverheadViewState {
   nearPin: number | null;
 }
 
+/** What an export of the dialog gives back: the page (or the zip, with an empty text) the operator wrote, what it said, and the pictures it drew. */
+export interface ExportResult { name: string; text: string; files: ExportRun['files']; message: string; report: { areaBytes: number; shotBytes: number; shots: number } | null; value: Record<string, unknown> }
+
 export interface OverheadView {
   open(o?: Partial<OverheadViewState>): void;
   /** Open the plan in Nearby mode anchored on this issue (the anchor stays locked while flipping). Returns false when the issue has no pin on the plan. */
@@ -136,10 +141,13 @@ export interface OverheadView {
   exportData(o?: { detail?: boolean }): OverheadData | null;
   /** Set the dragged rectangle in plan coordinates (null clears it). */
   setRect(r: Rect | null): void;
-  /** Build an export of the current state and, with `download`, save it. */
-  exportFile(format: 'svg' | 'html', download?: boolean): { name: string; text: string; data: OverheadData } | null;
-  /** The HTML export with the 3D pictures the options ask for (in a viewer: renders them); resolves what was written. */
-  exportHtml(download?: boolean): Promise<{ name: string; text: string; data: OverheadData; report: ShotReport | null } | null>;
+  /** Export with the choices of the dialog, through the operator `issues.overhead`, and with `download` save what it writes. Resolves the file (the zip when it wrote several), or null when nothing was written. */
+  exportFile(format: 'svg' | 'html', download?: boolean): Promise<ExportResult | null>;
+  /** The HTML export with the 3D pictures the options ask for (in a viewer: renders them); the same as exportFile('html'). */
+  exportHtml(download?: boolean): Promise<ExportResult | null>;
+  /** The earlier export (its issues-state.json) the pages are compared with, or null. The file input of the dialog sets it. */
+  setSince(file: { name: string; bytes: Uint8Array } | null): void;
+  readonly since: string | null;
   /** The size estimate of the HTML export with the options as they are now. */
   estimate(): { page: number; area: number; shots: number; total: number; text: string } | null;
   /** The pin of an issue in client pixels, or null. */
@@ -320,6 +328,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let nbPending: string | null = null;
   let nbLpFired = false;
   let nbUi: { chip: HTMLButtonElement; box: HTMLElement; btn: HTMLButtonElement; this_: HTMLButtonElement; anchor: HTMLElement; same: HTMLButtonElement; count: HTMLElement; sel: HTMLElement; pos: HTMLElement; dir: HTMLElement; prev: HTMLButtonElement; next: HTMLButtonElement; chips: HTMLButtonElement[] } | null = null;
+  /** The issues-state.json of an earlier export the pages are compared with. */
+  let sinceFile: { name: string; bytes: Uint8Array } | null = null;
   let subsetWhere: () => string = () => '';
   let subsetSplit: () => string = () => '';
   let popClose: () => void = () => undefined;
@@ -1097,20 +1107,19 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     progChk.addEventListener('change', () => { st.progress = progChk.checked; updateEstimate(); });
     const progL = el('label', undefined, { title: 'Let people on site mark the work near a pin Started, Installed or N % in the exported page. Needs the plan of the 4D tab (open a schedule, link it, press Play). The marks stay in the page; a button saves them as a .progress.json that the 4D tab reads. Off: nothing of the schedule goes into the page.' });
     progL.append(progChk, document.createTextNode(' Field progress for 4D (mark work near a pin)'));
+    const sinceIn = el('input', undefined, { type: 'file', accept: '.json,application/json', 'data-field': 'overhead-since', 'aria-label': 'Compare with an earlier export (issues-state.json)' }) as HTMLInputElement;
+    sinceIn.addEventListener('change', () => {
+      const f = sinceIn.files?.[0];
+      if (!f) { sinceFile = null; return; }
+      void f.arrayBuffer().then((b) => { sinceFile = { name: f.name, bytes: new Uint8Array(b) }; host.say(`The pages will mark what is new and changed since ${f.name}.`); }, () => { sinceFile = null; host.say('That file could not be read.'); });
+    });
+    const sinceL = el('label', undefined, { title: 'Choose the issues-state.json that came with an earlier export (it is in the zip of a split export). The pages then mark the issues that are new and changed since, and list those no longer listed. No file: no marks.' });
+    sinceL.append(document.createTextNode('Compare with an earlier export (issues-state.json) '), sinceIn);
     subsetWhere = () => whereIn.value.trim();
     subsetSplit = () => splitSel.value;
-    const subsetRun = (format: 'svg' | 'html'): boolean => {
-      if ((!subsetWhere() && !subsetSplit()) || !host.runExport) return false;
-      const rg = st.rect ? `bbox:${st.rect.map((v) => v.toFixed(3)).join(',')}` : st.region;
-      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}), ...(format === 'html' && st.photos ? { photos: true } : {}), ...(format === 'html' && st.progress ? { progress: true } : {}) };
-      if (subsetWhere()) params['where'] = subsetWhere();
-      if (subsetSplit()) params['splitBy'] = subsetSplit();
-      void host.runExport(params);
-      return true;
-    };
-    svgBtn.addEventListener('click', () => { if (!subsetRun('svg')) api.exportFile('svg', true); });
+    svgBtn.addEventListener('click', () => { void api.exportFile('svg', true); });
     const htmlBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-html', title: 'One HTML file: the plan and a sortable table of the issues. Works offline.' }, 'Export HTML');
-    htmlBtn.addEventListener('click', () => { if (subsetRun('html')) return; htmlBtn.disabled = true; void api.exportHtml(true).finally(() => { htmlBtn.disabled = false; }); });
+    htmlBtn.addEventListener('click', () => { htmlBtn.disabled = true; void api.exportFile('html', true).finally(() => { htmlBtn.disabled = false; }); });
     const close = el('button', undefined, { type: 'button', 'data-act': 'overhead-close', 'aria-label': 'Close the overhead view' }, 'Close');
     close.addEventListener('click', () => { if (host.link?.active()) host.link.toggle(false); else api.close(); });
     const split = el('button', undefined, { type: 'button', 'data-act': 'overhead-split', 'aria-pressed': 'false', title: 'Put the plan beside the live 3D view: pins in both, selecting one frames it in 3D and centres it here' }, 'Split with 3D');
@@ -1135,6 +1144,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       panelL,
       photosL,
       progL,
+      sinceL,
       (() => { const r = el('div', 'xo-prow'); r.append(svgBtn, htmlBtn); return r; })(),
       gpsDetails,
       expDetails,
@@ -1359,17 +1369,31 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       return true;
     },
     setRect,
-    exportFile(format, download = true) {
+    async exportFile(format, download = true) {
       const d = api.exportData(format === 'html' ? { detail: st.panel !== 'none' } : undefined);
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
-      const live = format === 'html' && !!d.geo;
-      const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, format);
-      if (d.payload) d.payload.file = name;
-      const text = format === 'html' ? buildOverheadHtml(d, { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } }) : buildOverheadSvg(d);
-      if (download) downloadData(name, text, format === 'html' ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
-      host.say(`${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB`);
-      if (ui) ui.status.textContent = `Saved ${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB. ${d.footNote}`;
-      return { name, text, data: d };
+      if (!host.runExport) { host.say('Export is not available here.'); return null; }
+      const say2 = (t: string): void => { if (ui) ui.status.textContent = t; };
+      const src = host.source();
+      const ctx = { captions: captionWords(activeCaptions()), geo: !!d.geo, render: !!host.shots, plan: !!src?.progressPlan?.(), where: subsetWhere(), splitBy: subsetSplit(), since: sinceFile?.name ?? null };
+      let { params, notes } = exportParamsOf({ ...st, rect: st.rect }, ctx, format);
+      for (const n of notes) host.say(n);
+      const o = { download, since: sinceFile, progress: say2 };
+      let r = await host.runExport(params, o);
+      if (!r.ok && params['render']) {
+        // the pictures could not be drawn: the page is still worth having without them
+        host.say(`3D pictures left out: ${r.message}`);
+        const { render: _r, area: _a, shots: _s, shotLimit: _l, areaCamera: _c, ...rest } = params;
+        params = rest;
+        r = await host.runExport(params, o);
+      }
+      if (!r.ok) { host.say(r.message); say2(r.message); return null; }
+      const f = mainFile(r.files);
+      if (!f) { say2(r.message); return null; }
+      say2(`Saved ${f.name}. ${r.message}`);
+      const v = r.value ?? {};
+      const pic = v['rendered'] as { areaBytes: number; shotBytes: number; shots: number } | undefined;
+      return { name: f.name, text: f.text, files: r.files, message: r.message, report: pic ?? null, value: v };
     },
     dock(rect) {
       dockRect = rect;
@@ -1449,57 +1473,9 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       return { groups: g.groups.map((x) => x.ns), singles: g.singles, selected: selN, scale: vp.s, centre: [vp.cx, -vp.cy] };
     },
     estimate: estimateNow,
-    async exportHtml(download = true) {
-      const d = api.exportData({ detail: st.panel !== 'none' });
-      if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
-      const live = !!d.geo;
-      const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
-      if (d.payload) d.payload.file = name;
-      const opt = { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } };
-      let shots: import('./overheadShotsPage').ShotsData | undefined;
-      let report: ShotReport | null = null;
-      const say2 = (t: string): void => { if (ui) ui.status.textContent = t; };
-      if (host.shots && (st.area || st.shots)) {
-        try {
-          const m = await import('./overheadShotsUi');
-          const base = buildOverheadHtml(d, opt).length;
-          const r = await m.renderShots(host.shots, d, { area: st.area, areaCamera: st.areaCam, perIssue: st.shots, look: st.look === 'current' ? null : d.look }, base, say2);
-          shots = r.shots;
-          report = r.report;
-        } catch (e) {
-          host.say(`3D pictures left out: ${e instanceof Error ? e.message : String(e)}`);
-        }
-      }
-      let photoNote = '';
-      if (st.photos && d.details) {
-        const src = host.source();
-        if (src?.photoShots) {
-          try {
-            const { attachPhotos } = await import('./overheadPhotos');
-            const n = attachPhotos(d, await src.photoShots(d.pins.map((x) => x.guid)));
-            photoNote = n ? `, ${n} photo${n === 1 ? '' : 's'}` : '';
-          } catch (e) { host.say(`Photos left out: ${e instanceof Error ? e.message : String(e)}`); }
-        }
-      }
-      let progNote = '';
-      if (st.progress) {
-        const plan = host.source()?.progressPlan?.() ?? null;
-        if (!plan) host.say('Field progress left out: the 4D tab has no plan yet (open a schedule, link it, press Play).');
-        else {
-          const { pageProgressFrom, progressPageId } = await import('./overheadProgress');
-          const src = host.source()!;
-          const pp = pageProgressFrom(plan, src.scene, d.pins, progressPageId(src.modelName, plan.schedule.sourceHash), src.modelName);
-          if (pp) { d.progress = pp; progNote = `, ${pp.acts.length} activities to mark`; }
-        }
-      }
-      const text = buildOverheadHtml(d, { ...opt, ...(shots ? { shots } : {}) });
-      if (download) downloadData(name, text, 'text/html;charset=utf-8');
-      const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB` : ''}` : '';
-      const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}${photoNote}${progNote}`;
-      host.say(line);
-      say2(`Saved ${line}. ${d.footNote}`);
-      return { name, text, data: d, report };
-    },
+    exportHtml: (download = true) => api.exportFile('html', download),
+    setSince(file) { sinceFile = file; },
+    get since() { return sinceFile?.name ?? null; },
     pinAt(n) {
       const g = ui?.world.querySelector(`#xo-p${n}`);
       if (!g) return null;

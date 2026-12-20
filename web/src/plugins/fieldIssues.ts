@@ -72,6 +72,9 @@ import type { StorageLike } from '../selectionSets';
 import type { IssueField, ColourBy, FieldHost, FieldImportPort, FieldTemplate, FieldTopic, FieldValue, GroupBy, ImportReport, IssueLevel, IssueSet, LegendEntry, QuickCreate, BulkCreate } from '../issues/fieldTypes';
 import type { ElementId } from '../types';
 import { runOp } from '../ops/actionBridge';
+import { captureIo } from '../issues/overheadExportParams';
+import type { WrittenFile } from '../issues/overheadExportParams';
+import { downloadData } from '../tools/download';
 import { sampleSetFor } from '../issues/sampleLists';
 import { sourceIndexOf } from '../sourcetree/host';
 import { recordHost } from '../issues/importLinks';
@@ -1121,7 +1124,13 @@ export const fieldIssuesPlugin: AppPlugin = {
               picked: () => api.picked(),
               pick: (g, m) => { api.pick(g, m); },
               selectIssue: (g) => { issues.openIssue(g, { apply: false }); },
-              runExport: async (params) => { await runOp(app, 'issues.overhead', params as never, 'ui'); },
+              runExport: async (params, o = {}) => {
+                // the operator writes through this port: the files are kept for the caller, and downloaded unless the caller says not to
+                const files: WrittenFile[] = [];
+                const io = captureIo(files, { since: o.since ?? null, ...(o.download === false ? {} : { save: (f) => downloadData(f.name, f.data as BlobPart, f.mime) }) });
+                const r = await runOp(app, 'issues.overhead', params as never, 'ui', { io, ...(o.progress ? { progress: (_d: number, _t: number, what?: string) => { if (what) o.progress!(what); } } : {}), ...(o.signal ? { signal: o.signal } : {}) });
+                return r.ok ? { ok: true, message: r.summary ?? '', files, value: (r.value ?? {}) as Record<string, unknown> } : { ok: false, message: r.error.message, files };
+              },
               shots: {
                 renderer: app.renderer as unknown as NonNullable<OverheadHost['shots']>['renderer'],
                 shift: shiftOf,

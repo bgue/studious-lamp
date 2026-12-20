@@ -213,20 +213,30 @@ try {
   check('the SVG is XML and the HTML parses', !parsed.svgError && parsed.rows > 0);
   check('both exports hold exactly the pins of the area', parsed.svgPins === sel.inRect && parsed.htmlPins === sel.inRect && parsed.rows === sel.inRect, JSON.stringify(parsed));
   check('nothing external in the files', !parsed.external && parsed.scripts === 0, JSON.stringify(parsed.why));
-  check('the title block says model, region, filter, date and counts', ['process-plant', 'selected area', 'No filter', new Date().toISOString().slice(0, 4), 'Pins by Type'].every((t) => svgFile.text.includes(t)));
+  check('the title block says model, region, filter, date and counts', ['process-plant', 'No filter', new Date().toISOString().slice(0, 4), 'Pins by Type'].every((t) => svgFile.text.includes(t)) && /area -?\d+(\.\d)?, -?\d+(\.\d)? to /.test(svgFile.text));
   // the HTML may carry the 3D area picture (a data: image); the page itself stays small and the pictures have their own budget
   const htmlBare = htmlFile.text.replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, '');
   check('export sizes', svgFile.text.length < 400000 && htmlBare.length < 400000 && htmlFile.text.length - htmlBare.length < 1600000, `svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB (pictures ${((htmlFile.text.length - htmlBare.length) / 1024).toFixed(0)} KB)`);
 
   // whole-model exports for the sizes and the full count
-  const full = await page.evaluate(() => {
+  const full = await page.evaluate(async () => {
     const v = window.__xrayField.overhead.view;
     v.setRect(null);
-    const svg = v.exportFile('svg', false);
-    const html = v.exportFile('html', false);
-    return { pins: svg.data.pins.length, rows: (html.text.match(/<tr id="xo-r/g) ?? []).length, svgKB: Math.round(svg.text.length / 1024), htmlKB: Math.round(html.text.length / 1024) };
+    const svg = await v.exportFile('svg', false);
+    const html = await v.exportFile('html', false);
+    return { pins: v.exportData().pins.length, rows: (html.text.match(/<tr id="xo-r/g) ?? []).length, svgKB: Math.round(svg.text.length / 1024), htmlKB: Math.round(html.text.length / 1024) };
   });
   check('whole model: the HTML rows are the pinned issues', full.rows === pinned && full.pins === pinned, `svg ${full.svgKB} KB, html ${full.htmlKB} KB`);
+  // the export goes through the operator: the dialog's file input gives it the issues-state.json of an earlier export (`since`)
+  check('the dialog has the file input for an earlier export, with a plain label', await page.evaluate(() => { const i = document.querySelector('[data-field=overhead-since]'); return !!i && i.type === 'file' && /Compare with an earlier export \(issues-state\.json\)/.test(i.closest('label')?.textContent ?? ''); }));
+  const noSince = await page.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
+  check('without an earlier export the page has no marks', !/id="xo-newonly"/.test(noSince));
+  await page.setInputFiles('[data-field=overhead-since]', { name: 'issues-state.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'xray-issues-state/1', made: '2026-01-01T00:00:00.000Z', model: 'x', issues: [] })) });
+  await page.waitForFunction(() => window.__xrayField.overhead.view.since === 'issues-state.json');
+  const withSince = await page.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
+  check('with it the page marks what is new since (the New and changed only box, a mark on every row)', /id="xo-newonly"/.test(withSince) && (withSince.match(/<tr id="xo-r\d+"[^>]*data-sn="n"/g) ?? []).length === pinned, `${(withSince.match(/data-sn="n"/g) ?? []).length} marked, ${pinned} pinned`);
+  await page.setInputFiles('[data-field=overhead-since]', []);
+  await page.waitForFunction(() => window.__xrayField.overhead.view.since === null);
   console.log(`INFO export sizes, whole model: svg ${full.svgKB} KB, html ${full.htmlKB} KB; area: svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB`);
 
   // ---- Nearby with no GPS: select a pin, What's nearby, flip, re-centre
