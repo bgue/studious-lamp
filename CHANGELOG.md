@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v59 - 2026-12-20
 
 - **Faster command-line runs.** `xray run` and `xray batch` no longer build smooth normals and render buffers they never use (the same pages, about 15% less time), and `--cache DIR` (or `XRAY_CACHE_DIR`) keeps the loaded model between runs: a second batch on the same 57 MB model takes 1.1 s instead of about 7 s. The cache is off unless asked; it holds the model's properties and geometry like the IFC, so keep it local.
 - **The viewer's map export and the command line make the same pages.** The export dialog now hands its choices to `issues.overhead`, so a page from the viewer and one from `xray run` match. A split export comes as a pack with `issues-state.json`, and the dialog takes **Compare with an earlier export (issues-state.json)** to mark what is new and changed. A drawn area is now named by its corners (`area 0, 0 to 30, 25 m`). Up to 500 pictures per export.
