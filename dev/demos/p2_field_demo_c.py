@@ -162,6 +162,11 @@ def hidden() -> str:
         )
         check(bool(found), "the seed has an internal correspondence item to restrict")
         rid, key = str(found[0]["id"]), str(found[0]["key"])
+        before_restriction = w.api("rgarcia").get(f"/records/{rid}")[0]
+        check(
+            before_restriction == 200,
+            f"before the restriction rgarcia reads the item ({before_restriction})",
+        )
         w.api("ipetrov").ok(
             "SetCorrespondenceConfidentiality",
             scope=SCOPE,
@@ -181,6 +186,11 @@ def hidden() -> str:
         check(
             all(c["lines"] == [UNKNOWN_LINE] and c["to_sender"] == c["lines"] for c in cases),
             "each of the three texts gets one line, to its sender: the fixed unknown_key text",
+        )
+        check(
+            hidden_case["lines"] == missing_case["lines"]
+            and hidden_case["to_sender"] == missing_case["to_sender"],
+            "the hidden reply is byte-identical to the missing-key reply",
         )
         check(
             len({len(c["lines"][0]) for c in cases}) == 1,
@@ -215,7 +225,10 @@ def hidden() -> str:
         )
     finally:
         w.close()
-    return "hidden: 3 cases, one text, one length, nothing written"
+    return (
+        "hidden: 3 cases, one text, one length, no command row or thread post written, "
+        "one reply line each"
+    )
 
 
 # --- clause 8: quiet hours, the window, the day cap ---------------------------------------------
@@ -419,8 +432,12 @@ def caps() -> str:
         permit_id, _ = w.permits()[0]
         meter_before, start = _units(w, "2027-01"), len(w.chat.outbox)
         w.safety([permit_id], "user:rgarcia")
-        safety_sent = [s for s in w.lines("fake-chat", since=start) if s.startswith(SAFETY_PREFIX)]
-        check(len(safety_sent) >= 2, "the safety notice still reaches its parties at the cap")
+        for person in ("lchen", "mokafor", "pnair"):
+            got = w.lines("fake-chat", to=CHAT_IDS[person], since=start)
+            check(
+                any(s.startswith(SAFETY_PREFIX) for s in got),
+                f"the safety notice still reaches {person} at the cap",
+            )
         check(
             _units(w, "2027-01") - meter_before == len(w.lines("fake-chat", since=start)),
             "the safety sends are counted on the meter",
@@ -558,17 +575,23 @@ def feed() -> str:
             _feed_has(w, key_c, REASON_TEXT["blocked"]),
             "blocked: the feed says the address blocked",
         )
-        w.sms.rate_limit(7)  # a probe: an attempt would wait 7 s; a held-back notice makes none
-        waits, start = len(w.waits), len(w.sms.outbox)
+        # The fake checks a block before its scripts, so a script cannot show an attempt. The
+        # evidence is the route: an attempt on a blocked address would be settled as "blocked"
+        # (its feed line says the address blocked messages); this one must say opted out.
+        start, feed_at = len(w.sms.outbox), len(w.feed())
         _, key_d = w.raise_punch(account)
         w.work()
         check(
             w.lines("fake-sms", since=start) == [], "after the block: a further notice is not sent"
         )
-        check(w.waits[waits:] == [], "after the block: no send was tried (no wait, no attempt)")
+        later = [line for line in w.feed()[feed_at:] if key_d in line]
         check(
-            _feed_has(w, key_d, REASON_TEXT["opted_out"]),
-            "after the block: the feed says opted out",
+            len(later) == 1 and REASON_TEXT["opted_out"] in later[0],
+            "after the block: the route is opted out, not a send that was blocked",
+        )
+        check(
+            REASON_TEXT["blocked"] not in later[0],
+            "after the block: no blocked-send settlement for the further notice",
         )
 
         # no body appears twice in the outbox; then START through the door
