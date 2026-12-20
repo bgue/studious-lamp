@@ -1,0 +1,89 @@
+"""``HALT <permit key or area>``: plan, tell the parties, echo (ADR-0037 d9; README D8, D13).
+
+Order at receipt, all in the one unit of ``receive``:
+
+1. the standing of the binding (kill switch, ended, opted out: a stop-work from an opted-out
+   binding gets the single opt-out line and nothing else, ADR-0037 d9);
+2. the target text is cleaned and read as the sender (``plan.resolve_target``); no text asks the one
+   question ``halt.which``; no permit says ``halt.none`` and nothing else happens (no row, no
+   fan-out); more than the cap of permits says ``halt.toomany``;
+3. the plan row is stored (ten minutes by the injected clock; a plan the binding held before is
+   replaced, and an earlier echo's button no longer fits);
+4. ``fanout.safety`` tells the parties on their own routes (``issued_by`` and the holders of
+   ``permits.suspend``, less the sender), for the permits the earlier plan did not name only: a
+   second ``HALT`` for the same set tells nobody again;
+5. the echo goes to the sender with the two chat buttons where the adapter has buttons, and its
+   provider ref is recorded in the plan (the one message a press may answer).
+
+The parties are told before the echo, as the spec orders it, so the fan-out is the last write that
+tells anyone but the sender; the echo and the ref follow it and raise nothing a caller rolls back
+for (a send that cannot be made answers ``Sent.reason``). An echo that could not be sent voids the
+plan: a ``Y`` confirms only what the sender was shown.
+"""
+
+from __future__ import annotations
+
+from tl_core.channels.grammar import Parsed
+from tl_core.channels.inbound import lines as inbound_lines
+from tl_core.channels.inbound.handlers import (
+    ACTION_CONFIRM,
+    ACTION_DECLINE,
+    InboundContext,
+    Reply,
+)
+from tl_core.channels.inbound.post import clean_body
+from tl_core.channels.notify import fanout
+from tl_core.channels.notify.templates import OPTOUT_CONFIRM
+from tl_core.channels.stopwork import answer, lines, store
+from tl_core.channels.stopwork.plan import PermitRef, TooManyPermits, resolve_target
+from tl_core.channels.types import ChannelAction
+from tl_core.integration.actor_access import viewer_of
+from tl_core.uow import UnitOfWork
+
+
+def _buttons(ctx: InboundContext) -> tuple[ChannelAction, ...]:
+    adapter = ctx.env.adapters.get(ctx.binding.adapter)
+    if adapter is None or "buttons" not in adapter.capabilities.actions:
+        return ()
+    return (
+        ChannelAction(id=ACTION_CONFIRM, label=lines.LABEL_SUSPEND),
+        ChannelAction(id=ACTION_DECLINE, label=lines.LABEL_CANCEL),
+    )
+
+
+def handle_halt(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
+    """Plan a stop-work for the permits ``parsed.target`` names; see the module text."""
+    why = answer.standing(uow, ctx)
+    if why == "opted_out":
+        return answer.say(uow, ctx, (OPTOUT_CONFIRM, inbound_lines.text_of(OPTOUT_CONFIRM)))
+    if why is not None:
+        return answer.silent(lines.WHICH, why)
+    conn = uow.conn()
+    typed = clean_body(parsed.target or "")  # before any database use
+    if not typed:
+        return answer.say(uow, ctx, lines.fixed(lines.WHICH))
+    try:
+        found = resolve_target(conn, viewer_of(conn, ctx.account), typed)
+    except TooManyPermits:
+        return answer.say(uow, ctx, lines.fixed(lines.TOOMANY))
+    if not found:
+        return answer.say(uow, ctx, lines.fixed(lines.NONE))
+    before = store.live_plan(conn, ctx.binding.id, ctx.at)
+    told: set[str] = set(before.permits) if before is not None else set()
+    fresh = [p for p in found if p.id not in told]
+    store.save(conn, ctx.binding.id, [p.id for p in found], ctx.at)
+    plan = store.live_plan(conn, ctx.binding.id, ctx.at)
+    assert plan is not None
+    if fresh:  # the parties first, in the same unit, before the echo
+        fanout.safety(uow, ctx.env.notice, [p.id for p in fresh], ctx.account)
+    return _echo(uow, ctx, plan, found)
+
+
+def _echo(uow: UnitOfWork, ctx: InboundContext, plan: store.Plan, found: list[PermitRef]) -> Reply:
+    sent = answer.say(uow, ctx, lines.echo([p.key for p in found]), _buttons(ctx))
+    conn = uow.conn()
+    if sent.sent and sent.ref is not None:
+        store.set_echo_ref(conn, ctx.binding.id, plan, sent.ref)
+    else:  # the sender was not shown the plan: it confirms nothing
+        store.claim(conn, ctx.binding.id, plan, ctx.at)
+    return sent
