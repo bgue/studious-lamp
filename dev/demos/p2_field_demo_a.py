@@ -8,6 +8,7 @@ Clauses 2 and 3 call ``ensure_bound``, so each runs alone on a fresh ledger and 
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -15,8 +16,9 @@ from p2_field_world import BASE, CHAT_IDS, CODE, NUMBERS, PROJECT, World, check
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.auth import accounts
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.names import actor_for
-from tl_mod_channel.handlers.texts import MSG_BAD_CODE
+from tl_mod_channel.handlers.texts import CONSENT_VERSION, MSG_BAD_CODE
 
 BAD_CODE_PAGE = MSG_BAD_CODE  # the fixed reply of a wrong, expired or voided code (T07a)
 PUNCH_LINE = (
@@ -36,12 +38,13 @@ def _wrong(code: str) -> str:
     return f"{(int(code) + 1) % 1000000:06d}"
 
 
-def _refused(call: Callable[[], Any]) -> bool:
+def _refusal(call: Callable[[], Any]) -> str:
+    """The text of the ForbiddenError ``call`` raises; no refusal (or another error) is ``""``."""
     try:
         call()
-    except Exception:  # any refusal: the command did not run
-        return True
-    return False
+    except ForbiddenError as exc:
+        return str(exc)
+    return ""
 
 
 def _page_bind(w: World, person: str, adapter: str, address: str) -> None:
@@ -63,8 +66,15 @@ def _page_bind(w: World, person: str, adapter: str, address: str) -> None:
     web.post("/web/me/channels/start", adapter=adapter, address=address)
     status, _, _ = web.post("/web/me/channels/confirm", code=_code_of(fake))
     check(status == 303, f"{person}: a new start and its code activate the binding")
+    row = w.one(
+        "SELECT state, consent FROM cur_channel_binding WHERE account = :a AND adapter = :d "
+        "ORDER BY last_seq DESC",
+        a=f"user:{person}",
+        d=adapter,
+    )
     check(
-        "active" in web.get("/web/me/channels")[1], f"the page lists the {person} binding as active"
+        row["state"] == "active" and row["consent"] == "opted_in",
+        f"the {person} binding row is active and opted in",
     )
 
 
@@ -96,10 +106,13 @@ def bind() -> str:
         # the four refusals
         for kind, name in (("agent", "field-bot"), ("sim", "field-sim")):
             actor = _account(w, kind, name)
-            refusal = _refused(
+            refusal = _refusal(
                 lambda a=actor: w.module_command(a, "StartBinding", **_start("fake-sms"))
             )
-            check(refusal, f"the {kind} account is refused at StartBinding")
+            check(
+                "only a signed-in person" in refusal,
+                f"the {kind} account is refused at StartBinding (ForbiddenError)",
+            )
         try:
             w.module_command(
                 "user:hsato", "StartBinding", **_start("fake-sms"), account="user:rgarcia"
@@ -137,18 +150,41 @@ def bind() -> str:
             "address_hash is present, not the number's sha256",
         )
         opted = w.rows("SELECT payload FROM events WHERE event_type = 'Binding.OptedIn'")
+        versions = {json.loads(str(r["payload"]))["consent_version"] for r in opted}
         check(
-            len(opted) >= 2 and all("consent_version" in str(r["payload"]) for r in opted),
-            "Binding.OptedIn records the consent text version",
+            versions == {CONSENT_VERSION},
+            f"Binding.OptedIn records the consent text {CONSENT_VERSION}",
         )
-        blob = " ".join(
-            str(r["payload"])
-            for r in w.rows("SELECT payload FROM events WHERE stream_type = 'channel.Binding'")
+        events = w.rows(
+            "SELECT stream_id, payload FROM events WHERE stream_type = 'channel.Binding'"
         )
+        blob = " ".join(str(r["payload"]) for r in events)
+        rg_bid = w.one(
+            "SELECT id FROM cur_channel_binding WHERE account = 'user:rgarcia' AND state = 'active'"
+        )["id"]
+        check(
+            any(
+                str(r["stream_id"]) == str(rg_bid) and str(rg_bid) in str(r["payload"])
+                for r in events
+            ),
+            "the binding id is in the binding stream",
+        )
+        ids = {
+            n: w.scalar("SELECT account_id FROM cur_account WHERE username = :u", u=n)
+            for n in ("rgarcia", "pnair")
+        }
         codes = [c for f in (w.sms, w.chat) for m in f.outbox for c in CODE.findall(m.message.body)]
-        secrets_ = [NUMBERS["rgarcia"], CHAT_IDS["pnair"], *codes]
-        leaked = [s for s in secrets_ if s in blob]
-        check(not leaked, "the binding events hold no number, chat id or code")
+        secrets_ = {
+            "number": NUMBERS["rgarcia"],
+            "chat id": CHAT_IDS["pnair"],
+            "user id": "user:rgarcia",
+            "user id (pnair)": "user:pnair",
+            "account id": str(ids["rgarcia"]),
+            "account id (pnair)": str(ids["pnair"]),
+            **{f"code {i}": c for i, c in enumerate(codes)},
+        }
+        leaked = [label for label, s in secrets_.items() if s in blob]
+        check(not leaked, f"the binding events hold no number, chat id, user id or code: {leaked}")
     finally:
         w.close()
     return "bound 2 people, 4 refusals, events clean"
@@ -222,6 +258,10 @@ def stop() -> str:
         sent = len(w.chat.outbox)
         w.work()
         check(len(w.chat.outbox) == sent, "a notice raised while stopped reaches the feed only")
+        check(
+            any(key in s and "was not sent" in s for s in w.feed()),
+            "the chat notice raised while stopped is in the feed as not sent",
+        )
         _step(w, "fake-chat", pn, "START", "started")
         ref = w.chat.outbox[-1].receipt.provider_message_id
         before = len(w.lines("fake-chat", to=pn))
