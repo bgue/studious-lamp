@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 KEY_PER_DAY: Final = "channel.notices.per_person_per_day"
 KEY_SAFETY_PER_DAY: Final = "channel.notices.safety_per_person_per_day"
 KEY_RECORD_WINDOW: Final = "channel.notices.record_window_minutes"
+KEY_DEDUPE_HOURS: Final = "channel.inbound_dedupe_hours"
 KEY_QUIET: Final = "channel.quiet_hours"
 KEY_PRICE: Final = "channel.spend.price_per_unit"
 KEY_SPEND_CAP: Final = "channel.spend.monthly_cap_usd"
@@ -145,6 +146,18 @@ def last_blocking(conn: Connection, account: str, record_id: str) -> datetime | 
         "SELECT MAX(n.created_at) FROM ch_notice n "
         "JOIN cur_channel_binding b ON b.id = n.binding_id "
         f"WHERE b.account = :a AND n.record_id = :r AND n.class = 'blocking' "
+        f"AND n.state IN {_COUNTED}"
+    )
+    found = conn.execute(text(sql), {"a": account, "r": record_id}).scalar_one()
+    return None if found is None else as_time(found)
+
+
+def last_safety(conn: Connection, account: str, record_id: str) -> datetime | None:
+    """When the account was last given a ``safety`` notice about the record (any kind)."""
+    sql = (
+        "SELECT MAX(n.created_at) FROM ch_notice n "
+        "JOIN cur_channel_binding b ON b.id = n.binding_id "
+        f"WHERE b.account = :a AND n.record_id = :r AND n.class = 'safety' "
         f"AND n.state IN {_COUNTED}"
     )
     found = conn.execute(text(sql), {"a": account, "r": record_id}).scalar_one()

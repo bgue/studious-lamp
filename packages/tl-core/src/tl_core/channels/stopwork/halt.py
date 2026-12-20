@@ -7,13 +7,21 @@ Order at receipt, all in the one unit of ``receive``:
 2. the target text is cleaned and read as the sender (``plan.resolve_target``); no text asks the one
    question ``halt.which``; no permit says ``halt.none`` and nothing else happens (no row, no
    fan-out); more than the cap of permits says ``halt.toomany``;
-3. the plan row is stored (ten minutes by the injected clock; a plan the binding held before is
+3. a binding that has had ``MAX_PER_HOUR`` echoes in the last hour gets the fixed line
+   ``halt.limit`` (essential) and nothing else (no plan, no fan-out) when the ``HALT`` is a repeat:
+   every permit it names has parties and all of them were told already. A ``HALT`` that names a
+   permit with somebody not yet told is never refused by the cap;
+4. the plan row is stored (ten minutes by the injected clock; a plan the binding held before is
    replaced, and an earlier echo's button no longer fits);
-4. ``fanout.safety`` tells the parties on their own routes (``issued_by`` and the holders of
-   ``permits.suspend``, less the sender), for the permits the earlier plan did not name only: a
-   second ``HALT`` for the same set tells nobody again;
-5. the echo goes to the sender with the two chat buttons where the adapter has buttons, and its
-   provider ref is recorded in the plan (the one message a press may answer).
+5. ``fanout.safety`` tells the parties on their own routes (``issued_by`` and the holders of
+   ``permits.suspend``, less the sender): one notice per permit per party inside
+   ``channel.inbound_dedupe_hours``, whoever sends the ``HALT`` and however often, so a repeat, a
+   ``NO`` first or a second sender tells nobody again; a new permit, or a window that has passed,
+   tells them;
+6. the echo goes to the sender with the two chat buttons where the adapter has buttons, and its
+   provider ref is recorded in the plan (the one message a press may answer). When every named
+   permit's parties were told already, the fixed line ``halt.told`` goes to the sender just before
+   the echo, so the echo stays the last message.
 
 The parties are told before the echo, as the spec orders it, so the fan-out is the last write that
 tells anyone but the sender; the echo and the ref follow it and raise nothing a caller rolls back
@@ -24,6 +32,7 @@ plan: a ``Y`` confirms only what the sender was shown.
 from __future__ import annotations
 
 import unicodedata
+from datetime import timedelta
 
 from tl_core.channels.grammar import MAX_TARGET_CHARS, Parsed
 from tl_core.channels.inbound import lines as inbound_lines
@@ -54,6 +63,9 @@ def _buttons(ctx: InboundContext) -> tuple[ChannelAction, ...]:
     )
 
 
+#: How many echoes (plans shown) a binding may have in an hour; a small fixed cap, no setting.
+MAX_PER_HOUR = 5
+_HOUR = timedelta(hours=1)
 _VERB = "HALT"
 _AFTER_VERB = " ,:;.-\t\n"
 
@@ -102,14 +114,17 @@ def handle_halt(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
         return answer.say(uow, ctx, lines.fixed(lines.TOOMANY))
     if not found:
         return answer.say(uow, ctx, lines.fixed(lines.NONE))
-    before = store.live_plan(conn, ctx.binding.id, ctx.at)
-    told: set[str] = set(before.permits) if before is not None else set()
-    fresh = [p for p in found if p.id not in told]
+    if store.echoes_since(conn, ctx.binding.id, ctx.at - _HOUR) >= MAX_PER_HOUR and not (
+        fanout.untold(conn, ctx.env.notice, [p.id for p in found], ctx.account)
+    ):  # the cap holds back repeats only: a first notice about a permit is never refused
+        return answer.say(uow, ctx, lines.fixed(lines.LIMIT))
     store.save(conn, ctx.binding.id, [p.id for p in found], ctx.at)
     plan = store.live_plan(conn, ctx.binding.id, ctx.at)
     assert plan is not None
-    if fresh:  # the parties first, in the same unit, before the echo
-        fanout.safety(uow, ctx.env.notice, [p.id for p in fresh], ctx.account)
+    # the parties first, in the same unit, before the echo; each is told once per permit per window
+    told = fanout.safety(uow, ctx.env.notice, [p.id for p in found], ctx.account)
+    if all(p.id in told.already for p in found):  # the site was told earlier: say so, then the echo
+        answer.say(uow, ctx, lines.fixed(lines.TOLD))
     return _echo(uow, ctx, plan, found)
 
 

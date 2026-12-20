@@ -10,6 +10,7 @@ moves only when a test says so; nothing opens a network.
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -108,7 +109,25 @@ class Field(Inbox):
 
     def permit(self, area: str = AREA, **more: Any) -> str:
         """An Active permit issued by ``pam`` (its id)."""
-        return self.lab.world.active(area=area, **more)
+        permit = self.lab.world.active(area=area, **more)
+        self.stamp(permit, self.lab.clock.now - timedelta(days=1))
+        return permit
+
+    def stamp(self, permit_id: str, when: datetime) -> None:
+        """Put the permit's ``updated_at`` on the injected clock (the world writes wall time).
+
+        The notices read the injected clock; the record's last change is compared with it, so a
+        test moves the change onto that clock: before the notices (a new permit) or at a moment
+        it chooses (``changed``)."""
+        with open_uow(self.lab.db) as uow:
+            uow.conn().execute(
+                text("UPDATE cur_core_record SET updated_at = :t WHERE id = :i"),
+                {"t": when.astimezone(UTC).isoformat(), "i": permit_id},
+            )
+
+    def changed(self, permit_id: str) -> None:
+        """The permit was changed just now, as the injected clock sees it."""
+        self.stamp(permit_id, self.lab.clock.now)
 
     def hidden_permit(self, area: str = "secret area") -> str:
         """An Active permit whose subject is a restricted record: only the cleared read it."""
@@ -120,6 +139,7 @@ class Field(Inbox):
         permit = str(world.request("dora", for_record_id=secret, area=area))
         world.call("zed", "ApprovePermit", permit=permit)
         world.issue(permit, who="quinn")
+        self.stamp(permit, self.lab.clock.now - timedelta(days=1))
         return permit
 
     def key(self, permit_id: str) -> str:

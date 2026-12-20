@@ -12,12 +12,13 @@ Operational state only: it holds ids, never a message body or an address.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
 from sqlalchemy import Connection, text
 
 from tl_core.channels.notify.caps import as_time
+from tl_core.channels.notify.templates import HALT_ECHO
 from tl_core.util import new_ulid
 from tl_core.webhooks.base import iso_z
 from tl_core.webhooks.rows import dumps, load_json
@@ -99,6 +100,19 @@ def set_echo_ref(conn: Connection, binding_id: str, plan: Plan, ref: str) -> Non
         text("UPDATE ch_session SET plan_json = :plan WHERE binding_id = :b AND nonce = :n"),
         {"b": binding_id, "plan": body, "n": plan.nonce},
     )
+
+
+def echoes_since(conn: Connection, binding_id: str, since: datetime) -> int:
+    """How many stop-work echoes the binding was sent since ``since`` (rows of ``ch_notice``)."""
+    stamp = since.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    found = conn.execute(
+        text(
+            "SELECT COUNT(*) FROM ch_notice WHERE binding_id = :b AND created_at >= :s "
+            "AND state = 'sent' AND template_id = :e"
+        ),
+        {"b": binding_id, "s": stamp, "e": HALT_ECHO},
+    ).scalar_one()
+    return int(found)
 
 
 def claim(conn: Connection, binding_id: str, plan: Plan, now: datetime) -> bool:

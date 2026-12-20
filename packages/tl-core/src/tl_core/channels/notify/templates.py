@@ -32,6 +32,10 @@ HALT_PARTIAL: Final = "halt.partial"
 HALT_NOTHING: Final = "halt.nothing"
 HALT_REFUSED: Final = "halt.refused"
 HALT_CANCELLED: Final = "halt.cancelled"
+#: The line before the echo of a repeated ``HALT`` whose parties were all told already, and the
+#: refusal of a binding that has asked too often (P2-FIELD fx4).
+HALT_TOLD: Final = "halt.told"
+HALT_LIMIT: Final = "halt.limit"
 
 _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
     "en": {
@@ -56,6 +60,8 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
         HALT_NOTHING: "Throughline: nothing to confirm. To stop work send HALT and a permit key.",
         HALT_REFUSED: "Throughline: that could not be done. Nothing was suspended.",
         HALT_CANCELLED: "Throughline: cancelled. Nothing was suspended.",
+        HALT_TOLD: "Throughline: the site was already told. Nobody is texted again.",
+        HALT_LIMIT: "Throughline: too many stop-work requests this hour. Phone your supervisor.",
     }
 }
 #: Every template id of the set, English.
