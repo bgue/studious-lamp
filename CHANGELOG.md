@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v59 - 2026-12-20
 
 - **Faster command-line runs.** `xray run` and `xray batch` no longer build smooth normals and render buffers they never use (the same pages, about 15% less time), and `--cache DIR` (or `XRAY_CACHE_DIR`) keeps the loaded model between runs: a second batch on the same 57 MB model takes 1.1 s instead of about 7 s. The cache is off unless asked; it holds the model's properties and geometry like the IFC, so keep it local.
