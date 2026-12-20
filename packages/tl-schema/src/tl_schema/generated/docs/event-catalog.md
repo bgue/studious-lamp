@@ -18782,12 +18782,16 @@ A form template was created as a draft. Stream type `forms.Template`.
 | `accepts_as` | any | no | List of command names, or null. |
 | `answer_class` | string or null | no | internal, restricted or privileged; null means internal. |
 | `bound_record_type` | string or null | no | Record type it is bound to, or null. |
+| `channels` | any | no | List of channels, `web` and `message`; omitted means `["web"]`. |
 | `feed_policy` | string | yes | Always `none`: no feed card. |
 | `field_count` | integer | yes | Number of fields. |
 | `form_code` | string or null | no | The code a route step names the form by, or null. |
 | `form_fields` | any | yes |  |
-| `format_version` | integer | yes | Document format, 1 or 2. |
+| `format_version` | integer | yes | Document format, 1, 2 or 3. |
 | `intake` | string or null | no | public, or null. |
+| `numbering_code` | string or null | no | Two to four capitals that number the lineage, or null. |
+| `package_id` | string or null | no | The schema package that brought the template, or null. |
+| `package_version` | string or null | no | The version of that package, or null. |
 | `purpose` | string or null | no | request or sign_on, or null. |
 | `record_id` | string | yes | The template. |
 | `supersedes_id` | string or null | no | The template it replaces, or null. |

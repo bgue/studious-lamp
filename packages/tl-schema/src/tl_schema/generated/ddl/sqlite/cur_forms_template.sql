@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS cur_forms_template (
   intake TEXT,
   purpose TEXT,
   accepts_as_json TEXT,
+  numbering_code TEXT,
+  channels_json TEXT NOT NULL DEFAULT '["web"]',
+  package_id TEXT,
+  package_version TEXT,
   published_on TEXT,
   retired_on TEXT,
   last_seq INTEGER NOT NULL

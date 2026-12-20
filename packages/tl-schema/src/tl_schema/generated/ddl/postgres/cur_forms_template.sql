@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS cur_forms_template (
   intake TEXT COLLATE "C",
   purpose TEXT COLLATE "C",
   accepts_as_json JSONB,
+  numbering_code TEXT COLLATE "C",
+  channels_json JSONB NOT NULL DEFAULT '["web"]',
+  package_id TEXT COLLATE "C",
+  package_version TEXT COLLATE "C",
   published_on TEXT COLLATE "C",
   retired_on TEXT COLLATE "C",
   last_seq BIGINT NOT NULL

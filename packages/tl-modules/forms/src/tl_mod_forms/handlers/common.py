@@ -154,6 +154,10 @@ class Template:
     supersedes_id: str | None
     content_hash: str | None
     form_code: str | None = None
+    numbering_code: str | None = None
+    channels: tuple[str, ...] = ("web",)
+    package_id: str | None = None
+    package_version: str | None = None
 
 
 def load_template(uow: UnitOfWork, template_id: str) -> Template:
@@ -180,6 +184,10 @@ def load_template(uow: UnitOfWork, template_id: str) -> Template:
         supersedes_id=row["supersedes_id"],
         content_hash=row["content_hash"],
         form_code=row["form_code"],
+        numbering_code=row["numbering_code"],
+        channels=tuple(jsonl(row["channels_json"], ["web"])),
+        package_id=row["package_id"],
+        package_version=row["package_version"],
     )
 
 

@@ -301,7 +301,7 @@ def test_texts_pass_through_unchanged() -> None:
 
 def test_unknown_format_is_refused() -> None:
     with pytest.raises(ValueError):
-        to_surveyjs([_f("q1", "text")], 3)
+        to_surveyjs([_f("q1", "text")], 4)
 
 
 def test_bad_kind_is_refused() -> None:

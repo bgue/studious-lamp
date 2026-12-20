@@ -17,7 +17,7 @@ from datetime import date
 from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
-from tl_core.forms.types import MAX_FIELDS
+from tl_core.forms.types import CHANNELS, MAX_FIELDS, NUMBERING_CODE_PATTERN
 from tl_core.services.commands import Command
 from tl_core.text import clean_text
 
@@ -34,7 +34,18 @@ MAX_COMMAND_ARGS_BYTES = 64 * 1024
 CODE_HASH_PATTERN = r"^[0-9a-f]{64}$"
 
 AnswerClass = Literal["internal", "restricted", "privileged"]
-EDIT_FIELDS = ("title", "fields", "form_code", "answer_class", "intake", "purpose", "accepts_as")
+Channel = Literal["web", "message"]  # the members of ``tl_core.forms.types.CHANNELS``
+EDIT_FIELDS = (
+    "title",
+    "fields",
+    "form_code",
+    "answer_class",
+    "intake",
+    "purpose",
+    "accepts_as",
+    "numbering_code",
+    "channels",
+)
 #: The code a route step names a form by: the route code of ADR-0040 (``ROUTE_CODE_PATTERN``).
 FORM_CODE_PATTERN = r"^[a-z][a-z0-9_-]{0,39}$"
 
@@ -59,6 +70,14 @@ def _clean_tree(value: Any) -> None:
             _clean_tree(item)
 
 
+def _channels(value: list[str] | None) -> list[str] | None:
+    """One to two distinct channels from ``CHANNELS``."""
+    if value is not None:
+        if not value or len(set(value)) != len(value) or not set(value) <= set(CHANNELS):
+            raise ValueError("channels are web, message or both, each once")
+    return value
+
+
 def _field_list(value: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
     if value is not None:
         _clean_tree(value)
@@ -77,7 +96,7 @@ class DraftFormTemplate(_Strict):
     (``validate_questions``): an incomplete template is not stored."""
 
     title: str = Field(min_length=1, max_length=MAX_TITLE)
-    format_version: Literal[1, 2] = 2
+    format_version: Literal[1, 2, 3] = 3
     fields: list[dict[str, Any]] = Field(max_length=MAX_FIELD_LIST)
     form_code: str | None = Field(default=None, pattern=FORM_CODE_PATTERN)
     bound_record_type: str | None = Field(default=None, min_length=1, max_length=MAX_TYPE)
@@ -85,6 +104,13 @@ class DraftFormTemplate(_Strict):
     intake: Literal["public"] | None = None
     purpose: Literal["request", "sign_on"] | None = None
     accepts_as: list[str] | None = Field(default=None, max_length=MAX_ACCEPTS)
+    numbering_code: str | None = Field(default=None, pattern=NUMBERING_CODE_PATTERN)
+    channels: list[Channel] = Field(default_factory=lambda: ["web"], max_length=len(CHANNELS))
+
+    @field_validator("channels")
+    @classmethod
+    def _channel_list(cls, value: list[str]) -> list[str]:
+        return _channels(value) or []
 
     @field_validator("title", "bound_record_type")
     @classmethod
@@ -121,11 +147,18 @@ class EditFormTemplate(_OnTemplate):
     intake: Literal["public"] | None = None
     purpose: Literal["request", "sign_on"] | None = None
     accepts_as: list[str] | None = Field(default=None, max_length=MAX_ACCEPTS)
+    numbering_code: str | None = Field(default=None, pattern=NUMBERING_CODE_PATTERN)
+    channels: list[Channel] | None = Field(default=None, max_length=len(CHANNELS))
 
     @field_validator("title")
     @classmethod
     def _one_line(cls, value: str | None) -> str | None:
         return None if value is None else _text(value)
+
+    @field_validator("channels")
+    @classmethod
+    def _channel_list(cls, value: list[str] | None) -> list[str] | None:
+        return _channels(value)
 
     @field_validator("fields")
     @classmethod
@@ -145,7 +178,7 @@ class EditFormTemplate(_OnTemplate):
         sent = [f for f in EDIT_FIELDS if f in self.model_fields_set]
         if not sent:
             raise ValueError("name at least one field to change")
-        for required in ("title", "fields"):
+        for required in ("title", "fields", "channels"):
             if required in sent and getattr(self, required) is None:
                 raise ValueError(f"{required} cannot be cleared")
         return self
