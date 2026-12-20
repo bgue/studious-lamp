@@ -196,7 +196,9 @@ def test_4_a_long_body_is_cut_to_two_segments_with_the_link_and_sent_once(
     assert line.startswith(f"{key}: ") and line.endswith(f" {link}")
     assert segments(line, "sms") <= 2
     cut = line[len(f"{key}: ") : -len(f" {link}")]
-    assert cut.endswith("…") and body.startswith(cut.removesuffix("…").rstrip())
+    # 7 bit text: three dots, and segments of 160 (the line is longer than 140 characters)
+    assert cut.endswith("...") and body.startswith(cut.removesuffix("...").rstrip())
+    assert len(line) > 140 and "…" not in line
     units = lab.rows("SELECT units, kind FROM ch_notice")[0]
     assert units.units == (segments(line, "sms") if fake.name == "fake-sms" else 1)
 
@@ -206,7 +208,8 @@ def test_4_a_body_that_fits_goes_whole_and_a_larger_limit_is_read_from_the_setti
 ) -> None:
     record, message, _ = settle(lab, fake)
     relay_command(lab, SENDER, record, message)
-    assert "…" not in bodies(fake)[0] and "pump room" in bodies(fake)[0]
+    assert "…" not in bodies(fake)[0] and "..." not in bodies(fake)[0]
+    assert "pump room" in bodies(fake)[0]
     long = post(lab, SENDER, record, "z" * 700)
     lab.clock.advance(hours=2)
     lab.set("channel.relay.max_segments", 1, layer="project:P123")

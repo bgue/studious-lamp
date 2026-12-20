@@ -117,10 +117,10 @@ def test_the_models_take_no_account_and_no_unknown_field() -> None:
         (OptOutRelay, {}),
         (RelayThreadMessage, {"record_id": "r", "message_id": "m"}),
     ):
-        assert model(**base, **extra)
+        assert model.model_validate({**base, **extra})
         for field in ("account", "address", "body", "binding_account"):
             with pytest.raises(ValidationError):
-                model(**base, **extra, **{field: "x"})
+                model.model_validate({**base, **extra, field: "x"})
 
 
 def cli(db: DbTarget, tmp_path: Path, *argv: str) -> Any:

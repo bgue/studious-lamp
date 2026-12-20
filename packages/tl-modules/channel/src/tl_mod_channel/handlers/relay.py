@@ -29,7 +29,7 @@ from tl_core.channels.relay import (
     relay_text,
     source_of,
 )
-from tl_core.channels.relay.plan import KEY_MAX_SEGMENTS
+from tl_core.channels.relay.plan import KEY_MAX_SEGMENTS, relay_opted_in
 from tl_core.services.commands import CommandResult
 from tl_core.threads.messages import thread_stream_id, thread_version
 from tl_core.uow import UnitOfWork
@@ -172,7 +172,7 @@ def handle_opt_in_relay(uow: UnitOfWork, cmd: OptInRelay) -> CommandResult:
             if cmd.binding_id is not None:
                 raise refuse_state()  # named: it cannot take relay now (one fixed refusal)
             continue
-        if not row.relay_opt_in:
+        if not relay_opted_in(conn, row.id):  # a STOP since the last opt-in needs a new one
             done = append(uow, cmd, row.id, [event(BINDING_RELAY_OPTED_IN, now, binding_id=row.id)])
             events += list(done.events)
     return _result(conn, rows, events)

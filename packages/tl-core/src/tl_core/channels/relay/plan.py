@@ -119,10 +119,22 @@ def source_of(
     return Source(record, message)
 
 
+#: A relay opt-in counts only while no opt-out of the binding came after it: a STOP and a later
+#: START do not give the relay back, a new ``RelayOptedIn`` does (README D33). The projector's flag
+#: is not cleared by an opt-out (that is the S2b projector's), so the order of the events decides.
+_LATEST = (
+    "COALESCE((SELECT MAX(e.seq) FROM events e WHERE e.stream_id = b.id "
+    "AND e.event_type = '{kind}'), 0)"
+)
+_AFTER_OPT_OUT = (
+    f"b.relay_opt_in = :on AND {_LATEST.format(kind='Binding.RelayOptedIn')} > "
+    f"{_LATEST.format(kind='Binding.OptedOut')}"
+)
 _RELAY_BINDINGS = text(
     "SELECT b.id, b.account FROM cur_channel_binding b WHERE b.state = 'active' "
-    "AND b.consent = 'opted_in' AND b.relay_opt_in = :on ORDER BY b.account, b.id"
+    f"AND b.consent = 'opted_in' AND {_AFTER_OPT_OUT} ORDER BY b.account, b.id"
 )
+_RELAY_ONE = text(f"SELECT 1 FROM cur_channel_binding b WHERE b.id = :id AND {_AFTER_OPT_OUT}")
 
 
 def usable(to: Bound | None, adapters: Mapping[str, ChannelAdapter]) -> bool:
@@ -137,10 +149,8 @@ def usable(to: Bound | None, adapters: Mapping[str, ChannelAdapter]) -> bool:
 
 
 def relay_opted_in(conn: Connection, binding_id: str) -> bool:
-    found = conn.execute(
-        text("SELECT relay_opt_in FROM cur_channel_binding WHERE id = :id"), {"id": binding_id}
-    ).scalar_one_or_none()
-    return bool(found)
+    """Whether the binding's relay opt-in stands now (set, and not followed by an opt-out)."""
+    return conn.execute(_RELAY_ONE, {"id": binding_id, "on": True}).first() is not None
 
 
 def candidates(

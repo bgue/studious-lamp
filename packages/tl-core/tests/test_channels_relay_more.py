@@ -116,6 +116,21 @@ def test_stop_between_the_choice_and_the_send_leaves_the_recipient_with_nothing(
     assert outcome.reached == 0 and outcome.not_sent == {}  # no word of it to the sender
 
 
+def test_start_after_stop_does_not_give_the_relay_back_a_new_opt_in_does(
+    lab: Lab, fake: Fake
+) -> None:
+    record, message, binding = settle(lab, fake)
+    lab.command("lchen", "OptOut")  # STOP
+    lab.command("lchen", "OptIn")  # START: notices again, relay not
+    result = relay_command(lab, SENDER, record, message)
+    assert result.by_route == {} and fake.outbox == [] and lab.notices() == []
+    (row,) = lab.rows("SELECT relay_opt_in FROM cur_channel_binding WHERE id = :i", i=binding)
+    assert row.relay_opt_in  # the projector's flag is not cleared; the order of the events rules
+    assert len(lab.command("lchen", "OptInRelay").events) == 1  # an explicit new opt-in is written
+    assert relay_command(lab, SENDER, record, message).by_route
+    assert len(fake.outbox) == 1
+
+
 # --- the cut ---------------------------------------------------------------------------------
 
 
@@ -127,10 +142,20 @@ def test_a_body_of_exactly_the_limit_goes_whole_and_one_over_is_cut() -> None:
     head, link = "K-1: ", "https://x.test/r/K-1"
     room = 160 - len(head) - len(f" {link}")  # basic alphabet, one segment of 160
     whole = relay_text("K-1", "a" * room, link, max_segments=1)
-    assert whole == f"{head}{'a' * room} {link}" and "…" not in whole and fits(whole, 1)
+    assert whole == f"{head}{'a' * room} {link}" and "..." not in whole and fits(whole, 1)
     over = relay_text("K-1", "a" * (room + 1), link, max_segments=1)
-    assert over.endswith(f"… {link}") and fits(over, 1) and "…" in over
+    assert over.endswith(f"... {link}") and fits(over, 1) and "…" not in over  # 7 bit: dots
     assert over.startswith(f"{head}a")  # a cut is a prefix of the body
+
+
+def test_a_cut_line_keeps_160_character_segments_when_it_is_7_bit_text() -> None:
+    line = relay_text("K-1", "a" * 900, "https://x.test/r/K-1", max_segments=2)
+    assert 300 < len(line) <= 320 and segments(line, "sms") == 2 and "…" not in line
+
+
+def test_a_non_gsm_letter_beyond_the_cut_does_not_change_the_mark() -> None:
+    line = relay_text("K-1", "a" * 500 + "Ж", "https://x.test/r/K-1", max_segments=2)
+    assert line.endswith("... https://x.test/r/K-1") and "Ж" not in line and "…" not in line
 
 
 def test_a_body_of_multibyte_letters_is_counted_in_segments_of_seventy() -> None:
