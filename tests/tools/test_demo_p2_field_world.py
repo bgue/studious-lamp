@@ -67,3 +67,29 @@ def test_the_driver_files_do_not_reach_the_inbound_door(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     assert "tl_core.channels.inbound" not in source
     assert "parse_inbound" not in source
+
+
+def test_a_press_carries_an_id_unique_to_its_world(
+    demos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fake chat counts its own ids from ``in-1`` in each process; the ledger's replay rows
+    outlive the process, so the world's press must not use that counter (it was the full-run miss
+    of clause 4: a first press taken for a replay of clause 3's and left unanswered)."""
+    import json
+    from types import SimpleNamespace
+
+    from tl_testkit.channels import inbox
+    from tl_testkit.channels.fake_chat import FakeChat
+
+    world = importlib.import_module("p2_field_world")
+    seen: list[dict[str, str]] = []
+    monkeypatch.setattr(
+        inbox, "deliver", lambda env, adapter, request: seen.append(json.loads(request.body))
+    )
+    me = SimpleNamespace(chat=FakeChat(), seq=0, run="abcd1234", receive_env=None)
+    world.World.press(me, "u-1", "ref-1", "confirm")
+    world.World.press(me, "u-1", "ref-1", "confirm")
+    ids = [body["id"] for body in seen]
+    assert ids == ["abcd1234-0001", "abcd1234-0002"]
+    assert not any(i.startswith("in-") for i in ids)
+    assert seen[0]["message_ref"] == "ref-1" and seen[0]["action_id"] == "confirm"

@@ -35,6 +35,7 @@ from tl_core.channels.notify import fanout
 from tl_core.channels.notify.templates import NOTICE_BLOCKING, NOTICE_SAFETY
 from tl_core.channels.notify.worker import NoticeStats, NoticeWorker
 from tl_core.channels.service import NoticeEnv, NoticeRequest, send_notice
+from tl_core.channels.types import Address
 from tl_core.settings.service import set_setting
 from tl_mod_channel.handlers.common import use_services
 from tl_mod_channel.handlers.purge import purge_due
@@ -366,8 +367,19 @@ class World:
         return inbox.deliver(self.receive_env, adapter, request)
 
     def press(self, sender: str, ref: str, action_id: str) -> Any:
-        """A button press on the chat message ``ref``; its answer."""
-        request = inbox.press_request(self.chat, sender, ref, action_id)
+        """A button press on the chat message ``ref``; its answer.
+
+        The press carries a provider message id unique to this World: the fake's own counter
+        restarts at ``in-1`` in each clause process, and the ledger's replay rows outlive a
+        process, so a second clause's first press would be taken for a replay and left unanswered.
+        """
+        self.seq += 1
+        request = self.chat.request_for_press(
+            Address(kind="chat_user_id", value=sender),
+            ref,
+            action_id,
+            provider_message_id=f"{self.run}-{self.seq:04d}",
+        )
         return inbox.deliver(self.receive_env, "fake-chat", request)
 
 

@@ -152,6 +152,10 @@ def _ask(w: World, sender: str, text_: str) -> dict[str, Any]:
 def hidden() -> str:
     w = World()
     try:
+        # The clauses before this one (one ledger per run) left rgarcia's SMS notices of the default
+        # day at or over channel.notices.per_person_per_day (6). The one line of a refused text is
+        # not essential, so the day cap would drop it: this clause starts on the next day.
+        w.clock.advance(days=1)
         _start(w, ("rgarcia", "fake-sms"))
         # an item, not a party: the ticket pattern also matched parties, which no item command takes
         found = w.rows(
@@ -431,6 +435,7 @@ def caps() -> str:
 
         permit_id, _ = w.permits()[0]
         meter_before, start = _units(w, "2027-01"), len(w.chat.outbox)
+        sms_start = len(w.sms.outbox)  # a binding of an earlier clause (lchen on SMS) is still live
         w.safety([permit_id], "user:rgarcia")
         for person in ("lchen", "mokafor", "pnair"):
             got = w.lines("fake-chat", to=CHAT_IDS[person], since=start)
@@ -439,7 +444,8 @@ def caps() -> str:
                 f"the safety notice still reaches {person} at the cap",
             )
         check(
-            _units(w, "2027-01") - meter_before == len(w.lines("fake-chat", since=start)),
+            _units(w, "2027-01") - meter_before
+            == len(w.lines("fake-chat", since=start)) + len(w.lines("fake-sms", since=sms_start)),
             "the safety sends are counted on the meter",
         )
 
