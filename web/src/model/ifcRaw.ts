@@ -13,7 +13,7 @@ import type { IfcAPI } from 'web-ifc';
 import type { MapConversion, SiteGeo } from '../types';
 import { mapConversionFrom } from './ifcMap';
 import { siteGeoFrom } from './ifcSite';
-import { isMarker, isSkippedClass, SYSTEM_CLASSES, smoothMesh } from './ifcShared';
+import { isMarker, isSkippedClass, SYSTEM_CLASSES, smoothMesh, weldMesh } from './ifcShared';
 import type { IfcProgress, RawAuthorRef, RawElement, RawModel, RawStorey, SaveInfo } from './ifcShared';
 import { flatPoints, indexedPolyCurvePoints, joinPieces, rawSpatialIsEmpty, straightAxis, transformPoints } from './ifcSpatial';
 import type { RawSpatial } from './ifcSpatial';
@@ -34,6 +34,8 @@ export interface ExtractHooks {
   yieldNow?(): Promise<void>;
   /** Which element properties to read (see ifcProps.ts). Default `common`. */
   props?: PropsMode;
+  /** `positions`: the caller reads vertex positions only (the command line's plan outlines), so the crease normals are not made (`weldMesh` instead of `smoothMesh`). Default `full`. */
+  geometry?: 'full' | 'positions';
 }
 
 export class IfcReadError extends Error {
@@ -464,7 +466,7 @@ export async function extractIfc(api: IfcAPI, data: Uint8Array, fileName: string
   if (model < 0) throw new IfcReadError(`${fileName} could not be parsed as IFC`, 'invalid');
   try {
     const blockBase = tailBlockBase(data);
-    const raw = await extractModel(api, model, fileName, progress, check, hooks.props ?? 'common', blockBase);
+    const raw = await extractModel(api, model, fileName, progress, check, hooks.props ?? 'common', blockBase, hooks.geometry === 'positions');
     raw.saveInfo = saveInfoOf(api, model, blockBase);
     if (raw.aggregateList && raw.aggregateList.length) raw.saveInfo.aggregates = raw.aggregateList;
     delete raw.aggregateList;
@@ -555,7 +557,7 @@ function saveInfoOf(api: IfcAPI, model: number, blockBase: number | null): SaveI
 
 async function extractModel(
   api: IfcAPI, model: number, fileName: string,
-  progress: (p: IfcProgress) => void, check: () => Promise<void>, propsMode: PropsMode, blockBase: number | null = null,
+  progress: (p: IfcProgress) => void, check: () => Promise<void>, propsMode: PropsMode, blockBase: number | null = null, positionsOnly = false,
 ): Promise<RawModel> {
   let schema = 'IFC';
   try { schema = api.GetModelSchema(model); } catch { /* keep */ }
@@ -643,7 +645,7 @@ async function extractModel(
         stats.noGeometry++;
         return;
       }
-      const sm = smoothMesh(built.positions, built.indices);
+      const sm: { positions: Float32Array; indices: Uint32Array; normals?: Float32Array } = positionsOnly ? weldMesh(built.positions, built.indices) : smoothMesh(built.positions, built.indices);
       if (sm.indices.length === 0) {
         stats.noGeometry++;
         return;
@@ -662,7 +664,7 @@ async function extractModel(
         color: colour,
         positions: sm.positions,
         indices: sm.indices,
-        normals: sm.normals,
+        ...(sm.normals ? { normals: sm.normals } : {}),
       });
     });
     done = Math.min(total, c0 + chunk.length);

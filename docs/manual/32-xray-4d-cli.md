@@ -318,6 +318,14 @@ files (`<model>-<job>-<look>.html`, with the group between job and look for a `s
 A fault in the job file is named by its position (`jobs[1].radius: expected number`) and the exit code is 1. In the viewer, the same operator is in
 the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
 
+### A cache between runs: `--cache`
+
+Reading a large IFC is most of the time of a weekly `batch`. `--cache DIR` (on `run` and `batch`, or the environment variable `XRAY_CACHE_DIR`) keeps what the
+load made in `DIR`, keyed by the file's bytes and name and by the build of the tool, so the next run of the same file skips the load: stderr says
+`[cache] stored <file>` or `[cache] hit <file>`, and the pages are the same. It is off unless you give it, and nothing but the model is cached (not the issues). An entry that
+cannot be read (old, cut short, another build) is ignored and rewritten. The entries hold the model's properties and geometry, like the IFC itself: the folder is
+local (created private, mode 0700, files 0600), and must not be shared or committed. Entries of older builds stay until you delete the folder.
+
 ### What is new since the last pack: `--since`
 
 A crew that gets a pack every week wants to see what changed since the one it has. Every `batch` writes `issues-state.json` next to `index.html`

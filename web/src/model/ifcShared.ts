@@ -175,19 +175,51 @@ export interface SmoothMesh {
 
 const WELD_SCALE = 1e4; // positions closer than 0.1 mm weld
 
+export interface WeldedMesh {
+  positions: Float32Array;
+  indices: Uint32Array;
+}
+
 /**
- * Port of `smooth_mesh` in tools/ifc2glb.py: weld vertices by position, drop degenerate triangles, then give every
- * corner the area-weighted mean normal of the faces at its vertex that lie within `creaseDeg` of the corner's own
- * face; vertices are split where the resulting normals differ (rounded to 4 decimals). Input may be unindexed
- * (web-ifc emits 3 vertices per triangle). Returns empty arrays when nothing survives.
+ * The first half of `smoothMesh` without normals: weld by position, drop degenerate triangles, keep only the vertices a surviving triangle uses.
+ * For a caller that reads positions only (the command line's plan outlines): the same point set and the same bounds as `smoothMesh` gives, without
+ * the normal work and without splitting vertices at creases. Returns empty arrays when nothing survives.
  */
-export function smoothMesh(pos: ArrayLike<number>, idx: ArrayLike<number>, creaseDeg = 30): SmoothMesh {
+export function weldMesh(pos: ArrayLike<number>, idx: ArrayLike<number>): WeldedMesh {
   const nv = Math.floor(pos.length / 3);
   const nt0 = Math.floor(idx.length / 3);
-  const empty = (): SmoothMesh => ({ positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) });
+  const empty = (): WeldedMesh => ({ positions: new Float32Array(0), indices: new Uint32Array(0) });
   if (nv === 0 || nt0 === 0) return empty();
+  const w = weldVertices(pos, nv);
+  const { remap, wn } = w;
+  const wp = w.wp;
+  const outIdx = new Uint32Array(nt0 * 3);
+  const newOf = new Int32Array(wn).fill(-1);
+  const outPos: number[] = [];
+  let nf = 0;
+  for (let t = 0; t < nt0; t++) {
+    const a = remap[idx[t * 3]!]!;
+    const b = remap[idx[t * 3 + 1]!]!;
+    const c = remap[idx[t * 3 + 2]!]!;
+    if (a === b || b === c || a === c) continue;
+    const ux = wp[b * 3]! - wp[a * 3]!, uy = wp[b * 3 + 1]! - wp[a * 3 + 1]!, uz = wp[b * 3 + 2]! - wp[a * 3 + 2]!;
+    const vx = wp[c * 3]! - wp[a * 3]!, vy = wp[c * 3 + 1]! - wp[a * 3 + 1]!, vz = wp[c * 3 + 2]! - wp[a * 3 + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (Math.hypot(nx, ny, nz) <= 1e-14) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = k === 0 ? a : k === 1 ? b : c;
+      let n = newOf[v]!;
+      if (n < 0) { n = outPos.length / 3; newOf[v] = n; outPos.push(wp[v * 3]!, wp[v * 3 + 1]!, wp[v * 3 + 2]!); }
+      outIdx[nf * 3 + k] = n;
+    }
+    nf++;
+  }
+  if (nf === 0) return empty();
+  return { positions: Float32Array.from(outPos), indices: outIdx.slice(0, nf * 3) };
+}
 
-  // 1. weld by quantised position (open-addressing hash on three Int32)
+/** Weld by quantised position (open-addressing hash on three Int32): `remap` takes an input vertex to its welded vertex, `wp` holds the welded positions. */
+function weldVertices(pos: ArrayLike<number>, nv: number): { remap: Int32Array; uniq: number[]; wn: number; wp: Float64Array } {
   const qx = new Int32Array(nv);
   const qy = new Int32Array(nv);
   const qz = new Int32Array(nv);
@@ -224,6 +256,23 @@ export function smoothMesh(pos: ArrayLike<number>, idx: ArrayLike<number>, creas
     const o = uniq[k]! * 3;
     wp[k * 3] = pos[o]!; wp[k * 3 + 1] = pos[o + 1]!; wp[k * 3 + 2] = pos[o + 2]!;
   }
+  return { remap, uniq, wn, wp };
+}
+
+/**
+ * Port of `smooth_mesh` in tools/ifc2glb.py: weld vertices by position, drop degenerate triangles, then give every
+ * corner the area-weighted mean normal of the faces at its vertex that lie within `creaseDeg` of the corner's own
+ * face; vertices are split where the resulting normals differ (rounded to 4 decimals). Input may be unindexed
+ * (web-ifc emits 3 vertices per triangle). Returns empty arrays when nothing survives.
+ */
+export function smoothMesh(pos: ArrayLike<number>, idx: ArrayLike<number>, creaseDeg = 30): SmoothMesh {
+  const nv = Math.floor(pos.length / 3);
+  const nt0 = Math.floor(idx.length / 3);
+  const empty = (): SmoothMesh => ({ positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) });
+  if (nv === 0 || nt0 === 0) return empty();
+
+  // 1. weld by quantised position
+  const { remap, wn, wp } = weldVertices(pos, nv);
 
   // 2. faces: keep non-degenerate, area-weighted normals
   const faces = new Int32Array(nt0 * 3);

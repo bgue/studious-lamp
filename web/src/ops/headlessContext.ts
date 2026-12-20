@@ -17,6 +17,8 @@ import type { ProjectFile } from '../bcf/projectFile';
 import { keepVertices } from '../issues/overheadHull';
 import { createPartitionRuntime } from '../partition/runtime';
 import type { SceneModel } from '../types';
+import { decodeScene, encodeScene, sceneCacheKey } from './sceneCache';
+import type { SceneCachePort, SceneVertices } from './sceneCache';
 import type { RenderPort } from '../issues/overheadRender';
 import { createServices } from './services';
 import type { IoPort, IssuesPort, ModelPort, OpContext, OpFileRef, OpVia, SelectionPort } from './types';
@@ -45,6 +47,8 @@ export interface HeadlessOptions {
   /** One line of console output (the CLI: standard error). */
   log?(line: string): void;
   hash?(b: Uint8Array): string;
+  /** `--cache DIR`: the model cache (src/ops/sceneCache.ts); absent: nothing is read or written. */
+  cache?: SceneCachePort;
   /** `--render`: the headless browser that draws the 3D pictures of issues.overhead (tools/xray/render.mjs). */
   render?: RenderPort;
 }
@@ -57,12 +61,50 @@ export interface HeadlessContext {
   project(): BcfProject | null;
 }
 
+/** The kept vertices of each scene (what the cache stores next to it); the hulls are made from them on first use (`keepVertices`). */
+const kept = new WeakMap<object, SceneVertices>();
+
+export interface LoadSceneOptions {
+  progress?: HeadlessOptions['progress'];
+  /** Make vertex positions only (no crease normals, no merged GPU buffers): all the command line reads. `false` is the full path the viewer takes; tests compare the two. Default true. */
+  positionsOnly?: boolean;
+  cache?: SceneCachePort;
+  hash?: (b: Uint8Array) => string;
+  log?: (line: string) => void;
+}
+
 /** The files as one scene model: the first element with a GlobalId wins; the vertices are kept for the overhead view's outlines. */
-export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath: string, progress?: HeadlessOptions['progress']): Promise<SceneModel> {
+export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath: string, o: LoadSceneOptions = {}): Promise<SceneModel> {
+  const positionsOnly = o.positionsOnly ?? true;
+  const label = files.map((f) => f.name).join(', ');
+  let key = '';
+  let keyText = '';
+  if (o.cache) {
+    const h = o.hash ?? sha256HexSync;
+    keyText = sceneCacheKey(files.map((f) => ({ name: f.name, sha256: h(f.bytes) })), o.cache.buildId, positionsOnly ? 'positions' : 'full');
+    key = h(new TextEncoder().encode(keyText));
+    const bytes = o.cache.get(key);
+    const hit = bytes ? decodeScene(bytes, keyText) : null;
+    if (hit) {
+      keepVertices(hit.scene, hit.vertices.position, hit.vertices.vertexRanges);
+      kept.set(hit.scene, hit.vertices);
+      o.log?.(`[cache] hit ${label}`);
+      return hit.scene;
+    }
+  }
+  const scene = await readScene(files, wasmPath, o.progress, positionsOnly);
+  const v = kept.get(scene);
+  if (o.cache && v) {
+    try { o.cache.put(key, encodeScene(scene, v, keyText)); o.log?.(`[cache] stored ${label}`); } catch (e) { o.log?.(`[cache] not stored ${label}: ${(e as Error).message}`); }
+  }
+  return scene;
+}
+
+async function readScene(files: readonly HeadlessFile[], wasmPath: string, progress: HeadlessOptions['progress'], positionsOnly: boolean): Promise<SceneModel> {
   const api = await createIfcApi({ url: wasmPath });
   const raws = [];
-  for (const [i, f] of files.entries()) { progress?.(i, files.length, f.name); raws.push(await extractIfc(api, f.bytes, f.name)); }
-  const built = buildMergedData(raws, { edges: 'none' });
+  for (const [i, f] of files.entries()) { progress?.(i, files.length, f.name); raws.push(await extractIfc(api, f.bytes, f.name, { geometry: positionsOnly ? 'positions' : 'full' })); }
+  const built = buildMergedData(raws, { edges: 'none', geometry: positionsOnly ? 'positions' : 'full' });
   const elements = built.records.map((r, i) => normaliseRecord(r, i));
   const byGlobalId = new Map<string, number>();
   for (const e of elements) if (!byGlobalId.has(e.globalId)) byGlobalId.set(e.globalId, e.id);
@@ -75,6 +117,7 @@ export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath
   const sp = built.head.spatial ? spatialFromJson(built.head.spatial, elements.map((e) => e.globalId)) : null;
   if (sp) scene.spatial = sp;
   keepVertices(scene, built.arrays.position, built.arrays.vertexRanges);
+  kept.set(scene, { position: built.arrays.position, vertexRanges: built.arrays.vertexRanges });
   if (built.head.mapConversion) scene.mapConversion = built.head.mapConversion;
   if (built.head.siteGeo) scene.siteGeo = built.head.siteGeo;
   return scene;
@@ -82,9 +125,10 @@ export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath
 
 export async function createHeadlessContext(o: HeadlessOptions): Promise<HeadlessContext> {
   const hash = o.hash ?? sha256HexSync;
+  const loadOpts: LoadSceneOptions = { ...(o.progress ? { progress: o.progress } : {}), ...(o.cache ? { cache: o.cache, hash, ...(o.log ? { log: o.log } : {}) } : {}) };
   const portOf = async (fs: readonly HeadlessFile[]): Promise<ModelPort | null> => {
     if (!fs.length) return null;
-    const scene = await loadHeadlessScene(fs, o.wasmPath, o.progress);
+    const scene = await loadHeadlessScene(fs, o.wasmPath, loadOpts);
     const files = fs.map((f) => ({ name: f.name, sha256: hash(f.bytes) }));
     return {
       modelSetId: sha256HexSync(files.map((f) => f.sha256).sort().join('\n')),
@@ -144,7 +188,7 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     viewer: null,
     signal: o.signal ?? new AbortController().signal,
     progress: (d, t, w) => o.progress?.(d, t, w),
-    readModel: (f) => loadHeadlessScene([f], o.wasmPath, o.progress),
+    readModel: (f) => loadHeadlessScene([f], o.wasmPath, loadOpts),
     async setModelFiles(change) {
       const next = change(current).map((f) => ({ name: f.name, bytes: f.bytes }));
       const port = await portOf(next);

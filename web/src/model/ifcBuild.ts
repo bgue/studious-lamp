@@ -97,7 +97,7 @@ interface Prepared {
 }
 
 /** Steps shared by the glb path and the direct path: skip rules, welding fallback, dedupe, storeys, relations, origin shift. */
-function prepare(raws: RawModel[]): Prepared {
+function prepare(raws: RawModel[], positionsOnly = false): Prepared {
   const report: BuildReport = { duplicatesSkipped: 0, renamed: 0, dropped: 0, storeyFallback: 0 };
 
   // ---- storeys of all files, merged by name and elevation within 1 cm, then sorted by elevation
@@ -145,7 +145,8 @@ function prepare(raws: RawModel[]): Prepared {
       let pos = el.positions;
       let nor = el.normals;
       let idx = el.indices;
-      if (!nor || nor.length !== pos.length) {
+      if (positionsOnly) nor = EMPTY_F32;
+      else if (!nor || nor.length !== pos.length) {
         const sm = smoothMesh(pos, idx);
         pos = sm.positions; nor = sm.normals; idx = sm.indices;
       }
@@ -277,13 +278,14 @@ function prepare(raws: RawModel[]): Prepared {
 function placeItem(it: Item, shift: [number, number, number], p: Float32Array, nn: Float32Array, off: number): number[] {
   const n = it.pos.length / 3;
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  const hasN = nn.length > 0;
   for (let v = 0; v < n; v++) {
     const x = it.pos[v * 3]! + it.origin[0] - shift[0];
     const y = it.pos[v * 3 + 1]! + it.origin[1] - shift[1];
     const z = it.pos[v * 3 + 2]! + it.origin[2] - shift[2];
     const o = off + v * 3;
     p[o] = x; p[o + 1] = z; p[o + 2] = -y;
-    nn[o] = it.nor[v * 3]!; nn[o + 1] = it.nor[v * 3 + 2]!; nn[o + 2] = -it.nor[v * 3 + 1]!;
+    if (hasN) { nn[o] = it.nor[v * 3]!; nn[o + 1] = it.nor[v * 3 + 2]!; nn[o + 2] = -it.nor[v * 3 + 1]!; }
     if (x < b[0]!) b[0] = x;
     if (z < b[1]!) b[1] = z;
     if (-y < b[2]!) b[2] = -y;
@@ -373,6 +375,8 @@ export const AUTO_EDGES_MAX_ELEMENTS = 50000;
 
 export interface MergedBuildOptions {
   edges?: EdgesOption;
+  /** `positions`: only the vertex positions, ranges and bounds are made (no normals, element ids or indices); the elements need no normals. The command line's plan outlines. Default `full`. */
+  geometry?: 'full' | 'positions';
   /** Free each RawElement's arrays as soon as they are copied (the worker does; tests that reuse the RawModel do not). */
   consume?: boolean;
   onProgress?(p: IfcProgress): void;
@@ -396,7 +400,8 @@ export interface MergedBuild {
  */
 export function buildMergedData(raws: RawModel[], opts: MergedBuildOptions = {}): MergedBuild {
   const t0 = performance.now();
-  const pr = prepare(raws);
+  const posOnly = opts.geometry === 'positions';
+  const pr = prepare(raws, posOnly);
   const t1 = performance.now();
   const items = pr.items;
   const n = items.length;
@@ -409,9 +414,9 @@ export function buildMergedData(raws: RawModel[], opts: MergedBuildOptions = {})
     iTotal += it.idx.length;
   }
   const position = new Float32Array(vTotal * 3);
-  const normal = new Float32Array(vTotal * 3);
-  const elementId = new Float32Array(vTotal);
-  const index = new Uint32Array(iTotal);
+  const normal = new Float32Array(posOnly ? 0 : vTotal * 3);
+  const elementId = new Float32Array(posOnly ? 0 : vTotal);
+  const index = new Uint32Array(posOnly ? 0 : iTotal);
   const ranges = new Uint32Array(n * 2);
   const vertexRanges = new Uint32Array(n * 2);
   const bounds = new Float32Array(n * 6);
@@ -426,8 +431,10 @@ export function buildMergedData(raws: RawModel[], opts: MergedBuildOptions = {})
     const b = placeItem(it, pr.shift, position, normal, vOff * 3);
     for (let k = 0; k < 6; k++) bounds[i * 6 + k] = b[k]!;
     const idx = it.idx;
-    for (let k = 0; k < idx.length; k++) index[iOff + k] = vOff + idx[k]!;
-    elementId.fill(i, vOff, vOff + nv);
+    if (!posOnly) {
+      for (let k = 0; k < idx.length; k++) index[iOff + k] = vOff + idx[k]!;
+      elementId.fill(i, vOff, vOff + nv);
+    }
     vertexRanges[i * 2] = vOff; vertexRanges[i * 2 + 1] = nv;
     ranges[i * 2] = iOff; ranges[i * 2 + 1] = idx.length;
     records.push(elementRecord(it, i, b));
@@ -450,7 +457,7 @@ export function buildMergedData(raws: RawModel[], opts: MergedBuildOptions = {})
   const { box, sphere } = boundingVolumes(position);
 
   const mode = opts.edges ?? 'auto';
-  const edgesSkipped = mode === 'none' || (mode === 'auto' && n > AUTO_EDGES_MAX_ELEMENTS);
+  const edgesSkipped = posOnly || mode === 'none' || (mode === 'auto' && n > AUTO_EDGES_MAX_ELEMENTS);
   const arrays: MergedArrays = {
     elementCount: n, position, normal, elementId, index, ranges, vertexRanges, bounds,
     edgePosition: new Float32Array(0), edgeElementId: new Float32Array(0), edgeRanges: new Uint32Array(n * 2),
