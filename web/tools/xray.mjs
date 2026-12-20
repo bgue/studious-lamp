@@ -82,7 +82,14 @@ export async function ensureBundle() {
   return bundleFile;
 }
 
+import { createDirCache } from './xray/cache.mjs';
 import { MISSING as RENDER_MISSING, RenderUnavailable, createRenderer, loadPlaywright } from './xray/render.mjs';
+
+/** The model cache of --cache DIR or XRAY_CACHE_DIR; undefined (nothing read or written) when neither is given. */
+const cacheOf = (cmd) => {
+  const dir = cmd.cache ?? process.env.XRAY_CACHE_DIR;
+  return dir ? { cache: createDirCache(dir, bundleFile) } : {};
+};
 
 const loadLib = async () => import(pathToFileURL(await ensureBundle()).href);
 
@@ -94,9 +101,9 @@ Usage:
   xray ops list [--json] [--surface palette|cli|mcp|script] [--group G] [--text T]
   xray ops show <operator> [--json]
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
-           [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
+           [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [--cache DIR] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
-  xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [model.ifc ...]
+  xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [--cache DIR] [model.ifc ...]
   xray extract <page.html|page.svg> --out DIR
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
@@ -128,6 +135,8 @@ Options of run:
   --out PATH     where results go. A directory (existing, or ending in /): result.json, selection.json and any file the
                  operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
   --yes          confirm a destructive operator
+  --cache DIR    run and batch: keep what the model load made in DIR (or set XRAY_CACHE_DIR), so the next run of the same file skips the load; one stderr line
+                 "[cache] hit|stored <file>". Off unless given. The entries hold the model's properties and geometry like the IFC: keep DIR local, never share it.
   --json         JSON only: no summary line on standard error
   --render       issues.overhead and batch: draw the 3D pictures with a headless Chromium (needs Playwright: npm i -D playwright &&
                  npx playwright install chromium): the HTML gets the 3D area picture, and next to each file come <name>-3d.png and
@@ -363,7 +372,7 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
   let hc;
   try {
     hc = await lib.createHeadlessContext({
-      files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256,
+      files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256, ...cacheOf(cmd),
       ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}), ...(moreIssueLists ? { moreIssueLists } : {}), ...(renderer ? { render: renderer } : {}),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       // console output of an operator (the import summary): standard error, unless --json asked for the result only
