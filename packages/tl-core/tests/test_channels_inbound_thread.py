@@ -165,6 +165,10 @@ def test_grammar_words_are_control_and_leave_one_system_line(inbox: Inbox) -> No
     assert {r.binding_id for r in rows} == {binding} and {r.via for r in rows} == {"sms"}
     assert all("crane" not in r.body for r in rows)  # what was typed is not echoed to the thread
     assert not any(r.body in ("Y", "NO") or r.body.startswith("HALT") for r in rows)
+    # a service line: its actor and source are the thread service's, the binding is in the payload
+    for event in inbox.events("Thread.MessagePosted")[-3:]:
+        assert (event.actor, event.source) == ("svc:threads", "svc:threads")
+        assert json.loads(event.payload)["binding_id"] == binding
 
 
 def test_a_grammar_word_with_no_focus_posts_no_system_line(inbox: Inbox) -> None:
@@ -405,3 +409,54 @@ def test_post_message_leaves_via_and_the_binding_out_unless_it_is_given(inbox: I
         payload = json.loads(inbox.events("Thread.MessagePosted")[-1].payload)
         assert (payload.get("via"), payload.get("binding_id")) == (via, binding_id)
         assert ("via" in payload) == (via is not None)
+
+
+def test_a_handler_that_sends_then_raises_shows_its_line_then_the_fixed_one(inbox: Inbox) -> None:
+    """Documented (``handlers.py``): the send is not taken back, the rest of the handler is."""
+    from tl_core.channels.notify.reply import reply
+
+    binding = bound_sms(inbox)
+    meter_before = inbox.count("ch_meter")
+
+    def sends_then_raises(uow: Any, ctx: Any, parsed: Any) -> Any:
+        reply(
+            uow, ctx.env.notice, ctx.binding, ctx.address, HELP, adapter="fake-sms", scope="company"
+        )
+        raise RuntimeError("secret reason")
+
+    assert inbox.sms("HALT zone", handlers={"halt": sends_then_raises}) is Received.REFUSED
+    assert inbox.lines() == [render(HELP), render(UNKNOWN_KEY)]
+    (row,) = inbox.lab.rows("SELECT SUM(units) AS u FROM ch_meter")
+    assert row.u == 1  # only the fixed line is counted: the first reply's count rolled back
+    assert inbox.count("ch_meter") >= meter_before
+    assert [e for e in inbox.events("Channel.MessageSent") if HELP in e.payload] == []
+    assert state_of_binding(inbox, binding) == "active"
+
+
+def state_of_binding(inbox: Inbox, binding_id: str) -> str:
+    return str(
+        inbox.lab.rows("SELECT state FROM cur_channel_binding WHERE id = :i", i=binding_id)[0].state
+    )
+
+
+def test_a_focus_that_became_hidden_answers_as_a_missing_key(inbox: Inbox) -> None:
+    binding = bound_sms(inbox)
+    inbox.enable_threads("correspondence.Correspondence", "quality.PunchItem")
+    hidden = inbox.lab.world.hidden_record()
+    with open_uow(inbox.lab.db) as uow:
+        uow.conn().execute(
+            text(
+                "INSERT INTO ch_session (binding_id, record_id, expires_at) "
+                "VALUES (:b, :r, '2999-01-01T00:00:00Z')"
+            ),
+            {"b": binding, "r": hidden},
+        )
+    seen = []
+    for typed in ("done, painted", "ZZ-999 done, painted"):
+        inbox.lab.sms.outbox.clear()
+        before = inbox.lab.rows("SELECT SUM(units) AS u FROM ch_meter")[0].u or 0
+        inbox.sms(typed)
+        after = inbox.lab.rows("SELECT SUM(units) AS u FROM ch_meter")[0].u or 0
+        seen.append(([m.message.body for m in inbox.lab.sms.outbox], int(after - before)))
+    assert seen[0] == seen[1] and seen[0][0] == [render(UNKNOWN_KEY)]
+    assert inbox.posts() == []

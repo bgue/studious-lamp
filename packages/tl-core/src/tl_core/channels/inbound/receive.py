@@ -4,10 +4,10 @@ ADR-0037 d1, d2, d9, d17; README D2, D8; Sec-1, 3, 4, 5, 12).
 Nothing authenticates a sender beyond the adapter's parse, so no route, tool, CLI group or module
 may call this (a test scans the tree). One call is one unit of work, in this order:
 
-1. the kill switch (on: stop wins, so an opt-out word from a bound sender is still recorded, with no
-   send and no other routing; everything else is not read, stored or acted on and nothing is
-   consumed, so the provider's redelivery after the switch is off is handled);
-2. the adapter's parse (a request that is none of its own is ``unparsed``);
+1. the adapter's parse (a request that is none of its own is ``unparsed``);
+2. the kill switch (on: stop wins, so an opt-out word from a bound sender is still recorded, with no
+   send and no other routing; everything else, ``HALT`` included, is not read, stored or acted on
+   and nothing is consumed: the provider's redelivery after the switch is off is handled);
 3. dedupe by the replay row, written in this unit (a duplicate answers as success, writes nothing);
 4. a bot, and a message from a room (rooms are not built), are dropped;
 5. the binding of the sender: none (unbound, pending, ambiguous) is one fixed ``unknown_key`` line;
@@ -231,11 +231,13 @@ def _text(
     binding = ctx.binding
     if parsed.kind == "opt_out":  # first, whatever the state: stop wins
         return _opt_out(uow, ctx, "word")
-    if parsed.kind == "start":
-        if binding.consent == "opted_out":
-            ctx.env.opt_in(uow, binding.id, ctx.by)
-        _say(uow, ctx, lines.START_CONFIRM, essential=True)
-        return Received.STARTED
+    if parsed.kind == "start":  # one confirmation when it changed something, else nothing
+        if binding.consent != "opted_out":
+            return Received.DROPPED
+        if ctx.env.opt_in(uow, binding.id, ctx.by).changed:
+            _say(uow, ctx, lines.START_CONFIRM, essential=True)
+            return Received.STARTED
+        return Received.DROPPED
     if binding.consent == "opted_out":  # nothing runs; a stop-work gets the one opt-out line
         if parsed.kind == "halt":
             _say(uow, ctx, OPTOUT_CONFIRM)

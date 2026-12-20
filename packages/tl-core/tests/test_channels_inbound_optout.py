@@ -211,3 +211,20 @@ def test_a_stop_from_an_unknown_number_is_the_fixed_unknown_line(inbox: Inbox) -
     assert inbox.sms("STOP", sender="+14165550177") is Received.UNKNOWN_SENDER
     assert inbox.lines() == [render(UNKNOWN_KEY)]
     assert CHAT_A
+
+
+def test_start_from_a_binding_that_is_opted_in_gets_no_reply_at_all(inbox: Inbox) -> None:
+    binding = bound_sms(inbox)
+    for n in range(10):  # no uncapped reply to a text anyone can send
+        assert inbox.sms("START", provider_message_id=f"s-{n}") is Received.DROPPED
+    assert inbox.lines() == [] and inbox.count("ch_meter") == 0
+    assert state_of(inbox, binding) == ("active", "opted_in")
+
+
+def test_start_confirms_once_when_it_changed_something(inbox: Inbox) -> None:
+    bound_sms(inbox)
+    inbox.sms("STOP")
+    inbox.lab.sms.outbox.clear()
+    assert inbox.sms("START") is Received.STARTED
+    assert inbox.sms("START") is Received.DROPPED
+    assert inbox.lines() == [text_of(START_CONFIRM)]

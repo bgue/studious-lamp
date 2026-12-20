@@ -6,9 +6,12 @@ handler gets the unit of work (a write unit, one transaction with the replay row
 :class:`InboundContext` and the parse, and answers with the reply it sent. A handler left ``None``
 answers the one fixed ``help`` line, so the inbound path is complete without S6b.
 
-A handler raises nothing the sender should see: whatever it raises, the unit rolls back and the
-sender gets the one ``unknown_key`` line. A refusal it wants to answer itself, it catches inside
-the unit (S6a: a command that raises after writing rolls back with the caller's unit).
+A handler raises nothing the sender should see: whatever it raises, its writes roll back (a
+savepoint) and the sender gets the one ``unknown_key`` line. A reply the handler already sent is a
+send that cannot be taken back: the sender sees it, then the ``unknown_key`` line, and the count,
+the notice row and the event of that first reply roll back with the handler's writes (tested). A
+refusal it wants to answer itself, it catches inside the unit (S6a: a command that raises after
+writing rolls back with the caller's unit).
 """
 
 from __future__ import annotations

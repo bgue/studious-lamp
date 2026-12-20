@@ -186,7 +186,7 @@ def post_system(uow: UnitOfWork, ctx: InboundContext, record_id: str, line: str)
         uow,
         record=record,
         actor=SYSTEM_ACTOR,
-        source=f"channel:{ctx.binding.id}",
+        source=SYSTEM_ACTOR,  # a service line, not the person's act (the payload has the binding)
         body=line,
         kind="system",
         message_id=message_id,
