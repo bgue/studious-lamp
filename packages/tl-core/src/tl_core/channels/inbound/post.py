@@ -16,6 +16,7 @@ before the post. The correlation id is ``channel:<provider message id>`` and nev
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -83,10 +84,23 @@ def find_by_id(uow: UnitOfWork, account: str, record_id: str) -> Target | None:
     return _readable(uow, account, list(rows))
 
 
+#: Bidirectional controls (they reorder the text a reader sees) and the two line separators.
+_DROPPED: Final = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u2028\u2029")
+
+
 def clean_body(raw: str) -> str:
-    """The text as a thread body: control characters become spaces, and it is cut and trimmed."""
-    plain = "".join(c if c in "\t\n" or (c >= " " and c != "\x7f") else " " for c in raw)
-    return plain.strip()[:MAX_MESSAGE_CHARS].strip()
+    """The text as a thread body, before any database use.
+
+    Dropped: every control character (``Cc``, the C0 and C1 ranges) except tab and newline, lone
+    surrogates (``Cs``: a database refuses them), the line and paragraph separators and the bidi
+    controls. Other format characters (zero width, joiners) stay. Then trimmed and cut.
+    """
+    kept = "".join(
+        c
+        for c in raw
+        if c in "\t\n" or (c not in _DROPPED and unicodedata.category(c) not in ("Cc", "Cs"))
+    )
+    return kept.strip()[:MAX_MESSAGE_CHARS].strip()
 
 
 class _PostRunner:

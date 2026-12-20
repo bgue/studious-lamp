@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -300,7 +301,82 @@ def test_control_characters_are_not_posted(inbox: Inbox) -> None:
     bound_sms(inbox)
     _, key = punch_with_key(inbox)
     inbox.sms(f"{key} bell\x07 and nul\x00 here\x7f")
-    assert inbox.posts()[0].body == f"{key} bell  and nul  here"
+    assert inbox.posts()[0].body == f"{key} bell and nul here"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "\u202e",
+        "\u202a",
+        "\u2066",
+        "\u2069",
+        "\u009b",
+        "\u0085",
+        "\u2028",
+        "\u2029",
+    ],
+)
+def test_bidi_c1_separators_and_lone_surrogates_never_reach_the_thread(
+    inbox: Inbox, bad: str
+) -> None:
+    bound_sms(inbox)
+    _, key = punch_with_key(inbox)
+    assert inbox.sms(f"{key} pay{bad}ment due", provider_message_id="bad-1") is Received.POSTED
+    assert inbox.posts()[0].body == f"{key} payment due"
+    assert inbox.count("int_replay") == 1
+
+
+def surrogate_adapter(inbox: Inbox, monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    """The fake refuses a lone surrogate; one let through by an adapter must not break core."""
+    real = inbox.lab.sms.parse_inbound
+
+    def parse(request: Any) -> Any:
+        found = real(request)
+        return None if found is None else found.model_copy(update={"text": text})
+
+    monkeypatch.setattr(inbox.lab.sms, "parse_inbound", parse)
+
+
+@pytest.mark.parametrize("bad", ["\ud800", "\udfff", "a\udc80b"])
+def test_a_lone_surrogate_from_an_adapter_is_cleaned_before_any_database_use(
+    inbox: Inbox, monkeypatch: pytest.MonkeyPatch, bad: str
+) -> None:
+    bound_sms(inbox)
+    _, key = punch_with_key(inbox)
+    surrogate_adapter(inbox, monkeypatch, f"{key} pay{bad}ment due")
+    assert inbox.sms("x", provider_message_id="sur-1") is Received.POSTED
+    assert inbox.posts()[0].body.encode("utf-8")  # encodable: no surrogate was stored
+    assert inbox.count("int_replay") == 1
+    surrogate_adapter(inbox, monkeypatch, f"ZZ-9 {bad}")
+    assert inbox.sms("x", provider_message_id="sur-2") is Received.REFUSED
+    surrogate_adapter(inbox, monkeypatch, f"\udc80 STOP {bad}")
+    assert inbox.sms("x", provider_message_id="sur-3") is Received.OPTED_OUT
+    assert inbox.count("int_replay") == 3
+
+
+def test_a_text_of_nothing_but_bad_characters_is_one_refusal_and_the_replay_row_stays(
+    inbox: Inbox,
+) -> None:
+    bound_sms(inbox)
+    _, key = punch_with_key(inbox)
+    inbox.sms(key)  # focus
+    assert inbox.sms("\u202e\u009b", provider_message_id="bad-2") is Received.HELPED
+    assert inbox.lines() == [render(HELP)] and inbox.posts() == []
+    assert inbox.sms("\u202e\u009b", provider_message_id="bad-2") is Received.DUPLICATE
+
+
+def test_bad_text_does_not_raise_before_the_opt_out_or_a_refused_key(inbox: Inbox) -> None:
+    bound_sms(inbox)
+    assert inbox.sms("ZZ-1 \u202e") is Received.REFUSED
+    assert inbox.sms("ST\u200bOP\u202e") is Received.OPTED_OUT  # zero width is folded away
+
+
+def test_zero_width_text_is_posted_as_typed_and_does_not_raise(inbox: Inbox) -> None:
+    bound_sms(inbox)
+    _, key = punch_with_key(inbox)
+    assert inbox.sms(f"{key} zero\u200bwidth\u200d join") is Received.POSTED
+    assert "\u200b" in inbox.posts()[0].body
 
 
 def test_a_message_of_only_blanks_after_cleaning_posts_nothing(inbox: Inbox) -> None:

@@ -322,8 +322,9 @@ def _thread(
         if target is None:
             return _refuse(uow, ctx)
         body = post.clean_body(item.text)
-    if not body:
-        return Received.IGNORED
+    if not body:  # nothing a thread can hold is left of the text: the one help line
+        _say(uow, ctx, HELP)
+        return Received.HELPED
     try:
         with conn.begin_nested():
             post.post_as_person(uow, ctx, target, body)
