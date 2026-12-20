@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v58 - 2026-12-20
 
 - **Fix: private properties of an imported list stayed off command-line pages only in the viewer.** Since v55, pages made on the command line from a JSON or CSV list (`xray run issues.overhead`, `xray batch`) showed properties the list marked `private` (and person-typed ones). They are now left out as in the viewer. Pages made with v55 to v57 from such lists may hold them; make them again before sending them on. The changed-issue mark may fire once for those issues.
 - **Issue pages carry their data for other apps.** Every issue page and SVG has a public block `xray-issues` (format `xray-issues-page/1`, schema in `public/schemas/`): each issue with its source and external id, numeric position, element GlobalIds, typed properties with units, links and its pictures; rows and pins carry `data-issue-key`. Only what the page shows is in it. `xray extract page.html --out dir/` writes `issues.json` and the pictures ([issue-pages-data.md](web/docs-features/issue-pages-data.md)).
