@@ -41,6 +41,10 @@ export interface RenderJob {
   shotLimit: number;
   shotPng?: { w: number; h: number };
   pictures: RenderPicture[];
+  /** The camera of the area picture (viewer only): framed on the region (default) or the view as it is. */
+  areaCamera?: 'frame' | 'current';
+  /** The look was `current` in the viewer: the pictures are drawn in the display mode it is in, nothing is applied or put back. */
+  lookCurrent?: boolean;
 }
 
 export interface RenderResult {
@@ -105,7 +109,7 @@ export function splitLayout(w: number, h: number): { pad: number; gap: number; s
 }
 
 /** What the render job of an output file is. `pinElements`: guid of an issue to the IfcGuid of its element. */
-export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html: boolean; base: number; pinElements: ReadonlyMap<string, string> }): RenderJob {
+export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html: boolean; base: number; areaCamera?: 'frame' | 'current'; lookCurrent?: boolean; pinElements: ReadonlyMap<string, string> }): RenderJob {
   const { settings: s } = o;
   const lay = splitLayout(s.width, s.height);
   const pictures: RenderPicture[] = [];
@@ -127,6 +131,8 @@ export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html
     shotLimit: s.shotLimit,
     ...(s.shots && s.png ? { shotPng: { w: SHOT_PNG_SIZE.w * s.scale, h: SHOT_PNG_SIZE.h * s.scale } } : {}),
     pictures,
+    ...(o.areaCamera ? { areaCamera: o.areaCamera } : {}),
+    ...(o.lookCurrent ? { lookCurrent: true } : {}),
   };
 }
 

@@ -14,8 +14,8 @@ import { sunTags } from './overheadSun';
 import { metaText, ringLegend, sincePart } from './overheadSincePage';
 import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, styleFor, lookPageCss } from './overheadSvg';
 import { themeOf } from './overheadLook';
-import { GPS_MATH_JS, contentSecurityPolicy, isOpenIssue } from './overheadGps';
-import { NEARBY_DEFAULT, nearbyRadii, parseNearby, priorityRank } from './overheadNearby';
+import { GPS_MATH_JS, contentSecurityPolicy } from './overheadGps';
+import { NEARBY_DEFAULT, nearbyRadii, parseNearby } from './overheadNearby';
 import type { OverheadData } from './overheadModel';
 import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
 import type { ShotsData } from './overheadShotsPage';
@@ -23,7 +23,7 @@ import { DEFAULT_LAYOUT } from './overheadDetail';
 import type { LayoutOptions } from './overheadDetail';
 import { pageLayout } from './overheadPanel';
 import { progressPart } from './overheadProgress';
-import { payloadScript } from './overheadPayload';
+import { payloadScript, readerScript } from './overheadPayload';
 import { CAPTION_JS } from './issueCaption';
 import { FIELD_RUNTIME_JS } from '../field/runtime.gen';
 import { FIELD_CSS } from '../field/css';
@@ -132,7 +132,11 @@ body.nbon .xo-pnb::before{content:'';display:block;width:36px;height:4px;margin:
 /** The script of the live page: the map, "You are here", the course and trail, the compass, Heading up, the clusters, the navigation and the calibration. */
 const UI_JS = `(function(){
 'use strict';
-var NS='http://www.w3.org/2000/svg',G=JSON.parse(document.getElementById('xo-geo').textContent),T=G.T,CAL0=XG.CAL0,D2R=Math.PI/180;
+var NS='http://www.w3.org/2000/svg',G=JSON.parse(document.getElementById('xo-geo').textContent),GR=((XP.page||{}).frame||{}).georef||{shift:[0,0]},T={lat:GR.lat,lon:GR.lon,rot:GR.rotation,sc:GR.scale,sx:GR.shift[0],sy:GR.shift[1]},CAL0=XG.CAL0,D2R=Math.PI/180;
+// the issues come from the public block (title, status, place, level); the colour and caption of a pin are on its element of the plan
+G.T=T;G.north=GR.rotation;
+G.pins=XP.list.map(function(i){var e=document.getElementById('xo-p'+i.n),p={n:i.n,g:i.guid,s:i.status,x:i.position.x,y:i.position.y,lat:i.lat,lon:i.lon,o:XG.isOpen(i.status)?1:0,p:XG.prank(i.priority||''),t:i.title,c:e?e.getAttribute('data-c'):''},l=e?e.getAttribute('data-ls'):null,c=e?e.getAttribute('data-cap'):null;
+if(i.level)p.lv=i.level;else if(l)p.ls=l;if(c){p.cap=c;p.cr=Number(e.getAttribute('data-cr'))||0}return p});
 function $(id){return document.getElementById(id)}
 var map=$('xo-map'),svg=$('xo-live'),ov=$('xo-ov'),rotG=$('xo-rot'),clG=$('xo-cl'),pinsG=map.querySelector('.xo-pins'),rose=$('xo-rose'),face=$('xo-face');
 pinsG.parentNode.insertBefore(clG,pinsG);
@@ -461,7 +465,7 @@ if(G.np&&pins[G.np]&&G.nbm!==0){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=
 var z0=size(),a0=pins[G.np];vp.s=Math.max(0.01,2*nb.r/T.sc/0.7/Math.min(z0.w,z0.h));vp.cx=a0.x;vp.cy=-a0.y;applyView();draw()}
 nav();
 // what the field runtime (src/field) may ask of this script: it never gets a position, only a distance and a bearing to an issue
-window.XO={pins:G.pins,page:{id:G.id,ex:G.ex||'',title:G.ti||'',marks:G.mk===1},sel:function(){return sel},select:function(n){hideList();select(n,false,true)},clear:function(){hideList();select(null,false,true)},
+window.XO={pins:G.pins,page:{id:G.id,ex:XP.page?XP.page.made:'',title:G.ti||'',marks:G.mk===1},sel:function(){return sel},select:function(n){hideList();select(n,false,true)},clear:function(){hideList();select(null,false,true)},
 info:function(n){var i=me&&pins[n]?info(n):null;return i?{d:i.d,b:i.b}:null},fix:function(){return me?{acc:me.acc,far:me.far}:null},
 locating:function(){return watchId!==null},following:function(){return follow},headingUp:function(){return hup},hasCompass:function(){return G.cmp!==0},
 reveal:function(n,top,bot){var p=pins[n];if(!p)return;var z=size(),q=toScreen(p.x,p.y),cy=q[1]+z.h/2,m=28;
@@ -503,20 +507,15 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const upx = Math.max(bw, bh) / 800;
   let h = 2166136261;
   for (const ch of `${d.modelName}|${d.date.toISOString()}|${d.pins.length}|${geo.lat}|${geo.lon}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  // the page's own settings; the issues, the georeference and the time are in the public block (overheadPayload.ts), the colour and caption of a pin on its element
   const data = {
     id: h.toString(16),
-    ex: d.date.toISOString(),
     ti: d.title ?? d.modelName,
     ...(ext.marks === false ? {} : { mk: 1 }),
-    gps: true,
     nb: parseNearby(nearby) ?? NEARBY_DEFAULT,
     ...(nearPin !== undefined && wantNb && d.pins.some((p) => p.n === nearPin) ? { np: nearPin } : {}),
     ...(wantNb ? {} : { nbm: 0 }), ...(wantCmp ? {} : { cmp: 0 }), ...(ext.headingUp && wantCmp ? { hu: 1 } : {}), ...(hasCap ? { cap: 1 } : {}),
-    T: { lat: geo.lat, lon: geo.lon, rot: geo.rotation, sc: geo.scale, sx: geo.shift[0], sy: geo.shift[1] },
-    source: geo.source,
     bounds: d.bounds.map((v) => Math.round(v * 100) / 100),
-    north: d.northDeg,
-    pins: d.pins.map((p) => ({ n: p.n, g: p.guid, s: p.status, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : p.levelAt ? { ls: p.levelAt } : {}), t: p.title, c: p.colour, ...(p.caption ? { cap: p.caption, cr: p.capRank ?? 0 } : {}) })),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const { head, rows } = tableParts(d, true);
@@ -553,6 +552,6 @@ ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main>${payloadScript(d, { panel: !!lay?.data, gps: true, shots })}<script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: true, shots })}${readerScript(true)}<script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

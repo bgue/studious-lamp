@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gear, nbOption } from './overheadGear.mjs';
+import { geoOf } from './pageData.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -173,21 +174,21 @@ try {
   check('the dialog says the device position stays in the page and that the file makes no network request', /stays in the page/.test(dlg.note) && /no network request/.test(dlg.note));
   await vp.check('[data-field=overhead-gps]');
   await vp.screenshot({ path: join(shots, 'gps-dialog.png') });
-  const exp = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
+  const exp = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
   check('Export HTML gives the live map page', !!exp && /xo-geo/.test(exp.text) && /fzk|FZK/i.test(exp.name) && /<b>Location<\/b>Manual/.test(exp.text), exp?.name);
   const file = join(tmp, exp.name);
   writeFileSync(file, exp.text);
   // the gear's "Nearby starts near issue #" sets nearPin: that export opens in Nearby on that anchor
   await vp.fill('[data-field=overhead-nearpin]', '4');
   await vp.dispatchEvent('[data-field=overhead-nearpin]', 'change');
-  const expNP = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { text: r.text, np: window.__xrayField.overhead.view.state.nearPin } : null; });
+  const expNP = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { text: r.text, np: window.__xrayField.overhead.view.state.nearPin } : null; });
   await vp.fill('[data-field=overhead-nearpin]', '');
   await vp.dispatchEvent('[data-field=overhead-nearpin]', 'change');
-  const expNone = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  const expNone = await vp.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
   check('the gear sets nearPin: the export carries it (and an empty field takes it out)', expNP?.np === 4 && /"np":4/.test(expNP.text) && !/"np":/.test(expNone), String(expNP?.np));
   const fileNP = join(tmp, 'nearpin-' + exp.name);
   writeFileSync(fileNP, expNP.text);
-  const plain = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  const plain = await vp.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
   check('the file allows no host and has no tile control', !/https:\/\/(tile|server)\./.test(plain.replace(/<a [^>]*>/g, '')) && !/id="xo-tiles-on"/.test(plain) && /default-src 'none'/.test(plain));
 
   // ---- Nearby in the viewer's plan: the anchor is the shown issue (the viewer has no device position)
@@ -369,7 +370,7 @@ try {
 
   await vctx.close();
 
-  const G = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(exp.text)[1]);
+  const G = geoOf(exp.text);
   const pinsOpen = G.pins.filter((p) => p.o);
   const P = (n) => G.pins.find((p) => p.n === n);
   check('the file embeds the transform and every issue\'s place', G.T.lat > 49 && G.T.rot === 20 && G.north === 20 && G.pins.length === 6 && G.pins.every((p) => typeof p.lat === 'number'), `${G.T.lat.toFixed(5)}, ${G.T.lon.toFixed(5)}`);
@@ -405,7 +406,7 @@ try {
   await page.click('#xo-gps-btn');
   await page.waitForSelector('#xo-dot');
   const m1 = await me(page);
-  const wantPlan = await page.evaluate(([la, lo]) => XG.llToPlan(JSON.parse(document.getElementById('xo-geo').textContent).T, la, lo), [at(1, 4, 3).latitude, at(1, 4, 3).longitude]);
+  const wantPlan = await page.evaluate(([la, lo]) => XG.llToPlan((g => ({ lat: g.lat, lon: g.lon, rot: g.rotation, sc: g.scale, sx: g.shift[0], sy: g.shift[1] }))(XP.page.frame.georef), la, lo), [at(1, 4, 3).latitude, at(1, 4, 3).longitude]);
   check('the dot is where the position is on the plan, with its accuracy circle', Math.hypot(m1.x - wantPlan[0], m1.y - wantPlan[1]) < 0.01 && m1.acc === 6 && (await page.locator('#xo-acc').count()) === 1, JSON.stringify(m1));
   check('the dot is close to pin 1 (5 m)', Math.hypot(m1.x - P(1).x, m1.y - P(1).y) < 8);
 
@@ -473,11 +474,11 @@ try {
   const calTxt = await page.textContent('#xo-cal');
   check('the calibration is shown (offset in metres) and resettable', /Calibrated with 1 pin: shifted \d+\.\d m (east|west) and \d+\.\d m (north|south)/.test(calTxt) && !(await page.locator('#xo-calreset').isDisabled()), calTxt);
   // a second pin: stand at pin 4 while the plan is also turned by 12 degrees against the ground
-  const raw1 = await page.evaluate(([la, lo]) => XG.llToPlan(JSON.parse(document.getElementById('xo-geo').textContent).T, la, lo), [at(1, 20, 0).latitude, at(1, 20, 0).longitude]);
+  const raw1 = await page.evaluate(([la, lo]) => XG.llToPlan((g => ({ lat: g.lat, lon: g.lon, rot: g.rotation, sc: g.scale, sx: g.shift[0], sy: g.shift[1] }))(XP.page.frame.georef), la, lo), [at(1, 20, 0).latitude, at(1, 20, 0).longitude]);
   const ang = (12 * Math.PI) / 180;
   const dx4 = P(4).x - P(1).x, dy4 = P(4).y - P(1).y;
   const r4 = [raw1[0] + dx4 * Math.cos(ang) - dy4 * Math.sin(ang), raw1[1] + dx4 * Math.sin(ang) + dy4 * Math.cos(ang)];
-  const ll4 = await page.evaluate(([x, y]) => XG.planToLL(JSON.parse(document.getElementById('xo-geo').textContent).T, x, y), r4);
+  const ll4 = await page.evaluate(([x, y]) => XG.planToLL((g => ({ lat: g.lat, lon: g.lon, rot: g.rotation, sc: g.scale, sx: g.shift[0], sy: g.shift[1] }))(XP.page.frame.georef), x, y), r4);
   const prevX = (await me(page)).x;
   await ctx.setGeolocation({ latitude: ll4[0], longitude: ll4[1], accuracy: 5 });
   await page.waitForFunction((x) => Math.abs(Number(document.getElementById('xo-me').dataset.x) - x) > 1, prevX);
@@ -584,7 +585,7 @@ try {
     // Heading up: no compass here, so the map turns by the walking direction; pins and labels stay upright
     await wp.click('#xo-fit');
     await wp.click('#xo-hup');
-    const north = await wp.evaluate(() => JSON.parse(document.getElementById('xo-geo').textContent).north);
+    const north = await wp.evaluate(() => XP.page.frame.georef.rotation);
     const rot = await wp.evaluate(() => Number(document.getElementById('xo-map').dataset.rot));
     const c2 = await course();
     const wantRot = (((north - c2) % 360) + 540) % 360 - 180;
@@ -982,8 +983,8 @@ try {
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({ gps: true }); });
   const pdlg2 = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
   check('after setting a map location by hand it is enabled and say Manual', !pdlg2.gps && /Manual/.test(pdlg2.note), pdlg2.note.slice(0, 100));
-  const ptext = await pp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
-  const PG = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(ptext)[1]);
+  const ptext = await pp.evaluate(async () => (await window.__xrayField.overhead.view.exportFile('html', false)).text);
+  const PG = geoOf(ptext);
   check('the manual location is what the file embeds (rotation too)', Math.abs(PG.T.lat - 51.5) < 1e-6 && Math.abs(PG.T.lon + 0.12) < 1e-6 && PG.T.rot === 30 && PG.north === 30, JSON.stringify(PG.T));
   await pctx.close();
   check('no page errors in the viewer (Linear-Bridge)', pperr.length === 0, pperr.slice(0, 2).join(' | '));

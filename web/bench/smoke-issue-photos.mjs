@@ -243,7 +243,7 @@ try {
   await desk.click('[data-field=overhead-photos]');
   const on = await exportHtml();
   check('with the option the page embeds the photo as JPEG data with its caption', on.text.includes('data:image/jpeg;base64,') && on.text.includes('Crack at the sill'));
-  check('and its time and position', on.text.includes('2026-11-20 08:30 UTC') && /\[52\.52\d*,13\.40\d*\]/.test(on.text));
+  check('and its time and position', on.text.includes('"takenAt":"2026-11-20T08:30:00Z"') && /"lat":52\.52\d*,"lon":13\.40\d*/.test(on.text));
   check('no owner or device in the page', !['ExampleCam', 'Jane Owner', 'SERIAL', 'MAKERNOTE'].some((w) => on.text.includes(w)));
   const pg = await ctx.newPage();
   await pg.setViewportSize({ width: 430, height: 860 });

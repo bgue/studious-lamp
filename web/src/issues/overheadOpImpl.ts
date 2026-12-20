@@ -128,12 +128,16 @@ export type IssuesOverheadParams = {
   marks?: boolean;
   /** HTML with gps: the interactive 3D model (`near`: the parts within `model3dRadius` metres of each pin, on its level, packed into the page; the viewer only). Default none. */
   model3d?: 'none' | 'near'; model3dRadius?: number;
+  /** The plan's own layers: grid lines (default true), the outlines of the units and of the cells (default: when the model has partitions). The viewer's dialog sets them. */
+  gridLines?: boolean; units?: boolean; cells?: boolean;
+  /** With render, in the viewer: the camera of the area picture, framed on the region (default) or the current view. */
+  areaCamera?: 'frame' | 'current';
 };
 export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; since?: { $file: string }; changedOnly?: boolean; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
-type OutFile = { name: string; text: string; row: IndexRow; data: OverheadData; format: string; gps: boolean; look: Look; extras: Extra[]; entries: PageEntry[] };
+type OutFile = { name: string; text: string; row: IndexRow; data: OverheadData; format: string; gps: boolean; look: Look; extras: Extra[]; entries: PageEntry[]; pictures?: { areaBytes: number; shotBytes: number; shots: number } };
 
 /** Everything the jobs of one run share: the source, the prepared plan, the names taken and the files made so far. */
 interface Run {
@@ -252,6 +256,9 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   if (wantRender && !ctx.render) return fail('bad_params', 'render: no renderer here. The viewer draws the 3D pictures with its own renderer once the field issues are installed and a model is open; the command line draws them with a headless browser (xray run issues.overhead --render).');
   // the viewer writes no PNG files (it cannot screenshot a page): its pictures are the ones inside the HTML
   if (wantRender && ctx.host === 'viewer' && p.png === true) return fail('bad_params', 'png: the PNG files are made on the command line (xray run issues.overhead --render); the viewer draws the pictures inside the HTML only.');
+  const areaCamera = p.areaCamera ?? 'frame';
+  if (areaCamera !== 'frame' && areaCamera !== 'current') return fail('bad_params', 'areaCamera: frame or current');
+  if (areaCamera === 'current' && ctx.host !== 'viewer') return fail('bad_params', 'areaCamera: current is the camera of the viewer; on the command line the area picture is always framed on the region.');
   let rs;
   try { rs = renderSettings({ ...(run.pictures ?? {}), ...(ctx.host === 'viewer' ? { png: false } : {}), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) }); } catch (e) { return asError(e); }
   // the partitions are computed on first use when the region is a cell, a unit or a part is asked for; the outlines only show when they are there already
@@ -290,7 +297,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
     const text = [subsetText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, payload: true, ...(gArea ? { gridArea: gArea } : {}), ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    const opt = { region: rg, payload: true, ...(gArea ? { gridArea: gArea } : {}), ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: p.gridLines !== false, ...(capSpec ? { captions: capSpec } : {}), units: p.units ?? !!src.partition, cells: p.cells ?? !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
@@ -364,7 +371,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) }).length : 0, pinElements });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', ...(areaCamera === 'current' ? { areaCamera } : {}), ...(choice === 'current' && ctx.host === 'viewer' ? { lookCurrent: true } : {}), base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) }).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         const say = (text: string): void => { const m = /(\d+) of (\d+)/.exec(text); ctx.progress(m ? Number(m[1]) : 0, m ? Number(m[2]) : 0, m ? `Drawing 3D pictures ${m[1]}/${m[2]}...` : 'Drawing the 3D overview...'); };
@@ -395,7 +402,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       } catch (e) { return fail('failed', `${name}: the PNG files could not be made: ${e instanceof Error ? e.message : String(e)}`); }
       ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s, PNG files ${extras.length} in ${((Date.now() - t1) / 1000).toFixed(1)} s${rs.shots ? `, ${Object.keys(rr.shotPngs).length} shots` : ''}`);
     } else if (rr) ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s`);
-    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · '), ...(data.since ? { since: data.since.counts } : {}), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras, entries });
+    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · '), ...(data.since ? { since: data.since.counts } : {}), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras, entries, ...(rr ? { pictures: rr.report } : {}) });
     ctx.log?.(`[overhead] ${name}: ${data.regionLabel}${g ? `, ${g.label}` : ''}, ${data.pins.length} issues, ${(out.length / 1024).toFixed(0)} KB. ${data.footNote}${data.since ? ` ${sinceText(data.since)}.` : ''}`);
     if (data.droppedProps.length) ctx.log?.(`[overhead] properties left out (private or on no issue): ${data.droppedProps.join(', ')}`);
   }
@@ -432,7 +439,7 @@ async function finishRun(run: Run, label: string, multi: boolean, zipName?: stri
     const d = f.data;
     return {
       ok: true,
-      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(images ? { images: f.extras.map((e) => e.name) } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
+      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(f.pictures ? { rendered: f.pictures } : {}), ...(images ? { images: f.extras.map((e) => e.name) } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
       summary: `Wrote ${f.name}${images ? ` and ${images} PNG file${images === 1 ? '' : 's'}` : ''}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${d.regionLabel}, ${(f.text.length / 1024).toFixed(0)} KB${sinceLine}`,
       facts: { issues: d.pins.length, bytes: f.text.length, shapes: d.footStats.drawn, format: f.format, gps: f.gps, look: f.look },
     };
@@ -486,7 +493,9 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
     if (sb) return sb;
     const bad = await renderJob(run, p);
     if (bad) return bad;
-    return finishRun(run, p.splitBy ?? p.region ?? 'model', !!(p.splitBy ?? '').trim());
+    const split = !!(p.splitBy ?? '').trim();
+    // a split run is a pack: it writes issues-state.json too, the baseline of the next one
+    return finishRun(run, p.splitBy ?? p.region ?? 'model', split, undefined, split);
   },
 };
 

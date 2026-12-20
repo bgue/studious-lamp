@@ -10,7 +10,7 @@ import { registerBuiltinOps } from './builtin';
 import { opRegistry } from './default';
 import { ownUndoCount, popOwnUndo, pushOwnUndo } from './ownUndo';
 import { askParams } from './paramDialog';
-import type { OpBinding, OpContext, OpOutcome, OpParams, OpVia, RunOptions } from './types';
+import type { IoPort, OpBinding, OpContext, OpOutcome, OpParams, OpVia, RunOptions } from './types';
 import { viewerContext } from './viewerContext';
 
 let hooked = false;
@@ -25,10 +25,10 @@ export function installOpHooks(): void {
 }
 
 /** Run an operator from the viewer. Shows the summary (or the refusal) the way the old actions toasted. */
-export async function runOp(app: ViewerApp, id: string, params: OpParams = {}, via: OpVia = 'key', o: RunOptions & { /** Progress lines of the run (the export dialog shows them). */ progress?: OpContext['progress']; /** Stops the run between steps (the export dialog's Stop). */ signal?: AbortSignal } = {}): Promise<OpOutcome> {
+export async function runOp(app: ViewerApp, id: string, params: OpParams = {}, via: OpVia = 'key', o: RunOptions & { /** Progress lines of the run (the export dialog shows them). */ progress?: OpContext['progress']; /** Stops the run between steps (the export dialog's Stop). */ signal?: AbortSignal; /** The files of the run: the export dialog's own port (it keeps the files and reads the earlier export it was given). */ io?: IoPort } = {}): Promise<OpOutcome> {
   installOpHooks();
-  const { progress, signal, ...ro } = o;
-  const r = await opRegistry.run(id, params, viewerContext(app, via, signal, progress), ro);
+  const { progress, signal, io, ...ro } = o;
+  const r = await opRegistry.run(id, params, viewerContext(app, via, signal, progress, io), ro);
   if (r.ok) { if (r.summary) showToast(r.summary); }
   else if (r.error.code !== 'cancelled') showToast(r.error.message, 3000);
   return r;

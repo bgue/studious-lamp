@@ -24,7 +24,7 @@ const XG = new Function(`${GPS_MATH_JS}; return XG;`)() as {
   nbRadii(d: number): number[]; nbList(i: NearbyItem[], o: NearbyOptions): NearbyItem[]; nbStep(l: number, a: number, d: number): number;
   nbDir(d: number, b: number): string; nbCount(n: number, r: number): string; nbAnchor(p: string | null, f: boolean, i: boolean): string | null; nbSameDefault(m: string | null, lv: string): boolean;
   centreOn(v: { cx: number; cy: number; s: number }, x: number, y: number, w: number, h: number): { cx: number; cy: number; s: number };
-  vecToEnu(T: Tr, x: number, y: number): [number, number]; bearing(e: number, n: number): number;
+  vecToEnu(T: Tr, x: number, y: number): [number, number]; bearing(e: number, n: number): number; prank(p: string): number;
 };
 
 const mk = (n: number, d: number, p = 2, lv = 'L1'): NearbyItem => ({ n, d, p, lv });
@@ -226,8 +226,9 @@ function dataOf() {
   const topics = [pin(1, 5, 5, 'High', 'Deck'), pin(2, 30, 20, 'Low', 'Roof'), pin(3, 38, 10, '', '')];
   const g = georefFromSite({ lat: 49.1, lon: 8.43, trueNorth: 12 }, [20, 15, 0])!;
   const src: OverheadSource = { modelName: 'Haus.ifc', scene: sc, partition: null, box: null, issues: () => plainIssueSet(topics, sc), isPrivate: () => false, people: false, numberOf: (t) => t.pinNumber ?? 0, georef: g, geoStatus: 'From IfcSite' };
-  return buildOverhead(src, { region: { kind: 'model' }, filter: false, date: new Date('2026-12-04T10:00:00Z') });
+  return buildOverhead(src, { region: { kind: 'model' }, filter: false, payload: true, date: new Date('2026-12-04T10:00:00Z') });
 }
+const blockOf = (html: string) => JSON.parse(/<script type="application\/json" id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!);
 const jsonOf = (html: string) => JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(html)![1]!);
 
 describe('the GPS page: Nearby', () => {
@@ -240,9 +241,10 @@ describe('the GPS page: Nearby', () => {
     expect(html).toContain('@media (max-width:700px)');
     expect(html).toMatch(/\.xg-nb button\{[^}]*min-height:44px;min-width:44px/);
   });
-  it('the pins carry their level and priority rank; a pin with none has none', () => {
-    const pins = jsonOf(html).pins as Array<{ n: number; p: number; lv?: string }>;
-    expect(pins.map((p) => [p.n, p.p, p.lv])).toEqual([[1, 1, 'Deck'], [2, 3, 'Roof'], [3, 9, undefined]]);
+  it('the pins carry their level and priority in the public block, the page derives the rank; a pin with none has none', () => {
+    const pins = blockOf(html).issues as Array<{ n: number; priority?: string; level?: string }>;
+    expect(pins.map((p) => [p.n, XG.prank(p.priority ?? ''), p.level])).toEqual([[1, 1, 'Deck'], [2, 3, 'Roof'], [3, 9, undefined]]);
+    expect(jsonOf(html).pins).toBeUndefined();
   });
   it('the nearby option sets the starting radius and adds its chip; the page keeps working on a bad one (25)', () => {
     const h = buildOverheadHtml(d, { gps: true, nearby: 40 });
@@ -284,13 +286,15 @@ function dataOfDetail() {
 
 describe('Nearby without GPS: the panel of the table page', () => {
   const html = buildOverheadHtml(dataOfDetail(), { layout: { panes: 'plan', panel: 'open' } });
-  const nb = JSON.parse(/<script type="application\/json" id="xo-pp-data">([\s\S]*?)<\/script>/.exec(html)![1]!).nb;
-  it('carries the plan places, priority rank, level, title and type of every pin, the scale and the turn of the plan', () => {
-    expect(Object.keys(nb.pins)).toEqual(['1', '2']);
-    expect(nb.pins['1']).toEqual([expect.any(Number), expect.any(Number), 1, 'Deck', 'Issue 1', 'Punch']);
-    expect(nb.pins['2'][2]).toBe(3);
-    expect(typeof nb.sc).toBe('number');
-    expect(nb.north).toBe(dataOfDetail().northDeg);
+  const block = blockOf(html);
+  it('takes the plan places, priority, level, title and type of every pin from the public block; the scale and the turn of the plan are on the layout', () => {
+    expect(html).not.toContain('"nb":');
+    expect(block.issues.map((i: { n: number }) => i.n)).toEqual([1, 2]);
+    expect(block.issues[0]).toMatchObject({ n: 1, priority: 'High', level: 'Deck', title: 'Issue 1', type: 'Punch' });
+    expect(typeof block.issues[0].position.x).toBe('number');
+    expect(XG.prank(block.issues[1].priority)).toBe(3);
+    expect(html).toContain(`data-north="${dataOfDetail().northDeg}"`);
+    expect(html).toMatch(/data-sc="[\d.]+"/);
   });
   it('runs the same Nearby maths as the live page (GPS_MATH_JS, once) and has What\'s nearby, the radius chips, rows and Re-centre here', () => {
     expect(html.split('var XG=(function(){').length - 1).toBe(1);

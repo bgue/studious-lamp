@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blockOf, geoOf } from './pageData.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -197,7 +198,7 @@ try {
   const htmlFile = join(tmp, d1.suggestedFilename());
   await d1.saveAs(htmlFile);
   const html = readFileSync(htmlFile, 'utf8');
-  const g = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
+  const g = geoOf(html);
   check('the estimate is a positive number of bytes (information, not a limit)', est0.bytes > 0, String(est0.bytes));
   check('the title "L2 walk" is the file name: L2-walk.html', d1.suggestedFilename() === 'L2-walk.html', d1.suggestedFilename());
   check('the page is an HTML file with the GPS script, the compass and the Nearby row', /\.html$/.test(d1.suggestedFilename()) && /id="xo-geo"/.test(html) && /id="xo-compass"/.test(html) && /id="xo-nb"/.test(html), d1.suggestedFilename());
@@ -213,8 +214,9 @@ try {
   check(`fzk-haus #1: its picture differs from the area picture and the roof (${roofInfo.cls}, rgb ${roofColour.join(',')}) is not in it`, block(Object.keys(sj.shots)[0]) !== areaSrc && rs1 > 0.01 && rs2 < rs1 * 0.05, `roof share: area ${rs1.toFixed(4)}, #1 ${rs2.toFixed(4)}`);
   check('the page has an area picture', areaSrc.length > 2000 && sj.area.pins.length >= 1, `${areaSrc.length} chars`);
   const shotNs = Object.keys(sj.shots ?? {});
+  const shotSize = (n) => { const im = blockOf(html).issues.find((i) => i.n === Number(n))?.images?.find((x) => x.kind === 'shot'); return [im?.width, im?.height]; }; // the size of a picture is in the public block
   check('the page has a picture for each of the three issues', shotNs.length === 3 && shotNs.every((n) => /^data:image\//.test(block(n)) && block(n).length > 1000), shotNs.join());
-  check('with 20 issues or fewer the pictures are 960 x 600', shotNs.every((n) => sj.shots[n].w === 960 && sj.shots[n].h === 600), shotNs.map((n) => `${sj.shots[n].w}x${sj.shots[n].h}`).join());
+  check('with 20 issues or fewer the pictures are 960 x 600', shotNs.every((n) => shotSize(n)[0] === 960 && shotSize(n)[1] === 600), shotNs.map((n) => shotSize(n).join('x')).join());
   check('each picture knows its own pin (the page draws a ring there)', shotNs.every((n) => sj.shots[n].own === Number(n) && sj.shots[n].pins.some((p) => p[0] === Number(n))));
   const dump = (name, src) => writeFileSync(join(shots, name), Buffer.from(src.split(',')[1] ?? '', 'base64'));
   dump('field-export-area.webp', areaSrc);
@@ -429,7 +431,7 @@ try {
   await d4.saveAs(f4);
   const h4 = readFileSync(f4, 'utf8');
   const j4 = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(h4)[1]);
-  const g4 = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(h4)[1]);
+  const g4 = geoOf(h4);
   const nOf = (title) => g4.pins.find((p) => p.t === title)?.n;
   const b4 = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}"[^>]*>([\\s\\S]*?)</script>`).exec(h4)?.[1] ?? '';
   const rn = nOf('Roof check'), gn = nOf('Ground check');

@@ -4,6 +4,7 @@
 
 import type { ShotCam, ShotEnv, ShotSubject } from './overheadShotsUi';
 import { renderShots } from './overheadShotsUi';
+import { planToViewer } from './splitMath';
 import type { RenderJob, RenderResult } from './overheadRender';
 
 /** The model of the page: where an element is, by IfcGuid (viewer frame box), for framing a picture of an issue. */
@@ -27,20 +28,22 @@ export async function renderPack(
   const element = new Map(job.pins.map((p) => [p.guid, p.element ?? ''] as const));
   const idOf = (guid: string): number | undefined => { const e = element.get(guid); return e ? model.elementIdOf(e.replace(/~\d+$/, '')) : undefined; };
   const { cameraOf, ...shotBase } = base;
+  const byGuid = new Map(job.pins.map((p) => [p.guid, p] as const));
   const env: ShotEnv = {
     ...shotBase,
     beginLook: (l) => look(l, (g) => { const id = idOf(g); return id === undefined ? [] : [id]; }),
     issueView: (g) => {
       const id = idOf(g);
+      const jp = byGuid.get(g);
       const b = id !== undefined ? model.boundsOf(id) : undefined;
-      return { camera: cameraOf?.(g) ?? null, element: b ? [b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!] : null, pin: null };
+      return { camera: cameraOf?.(g) ?? null, element: b ? [b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!] : null, pin: jp ? planToViewer(jp.x, jp.y, job.pinZ[jp.n] ?? 0, shotBase.shift()) : null };
     },
   };
   const subject: ShotSubject = { bounds: job.bounds, zRange: job.zRange, pinZ: job.pinZ, ...(job.pinLevelZ ? { pinLevelZ: job.pinLevelZ } : {}), pins: job.pins };
   const r = await renderShots(env, subject, {
-    look: job.look,
+    look: job.lookCurrent ? null : job.look,
     area: job.area,
-    areaCamera: 'frame',
+    areaCamera: job.areaCamera ?? 'frame',
     perIssue: job.shots,
     shotLimit: job.shotLimit,
     pictures: job.pictures,

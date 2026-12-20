@@ -6,7 +6,7 @@ Every issue page X-ray exports carries ONE public data block that another app ca
 - Reference reader: `xray extract page.html --out DIR` (plain Node, `web/tools/xray/extract.mjs`).
 - Made by: `web/src/issues/overheadPayload.ts`.
 
-The page's own scripts do not read this block; they read private, terse blocks (`xo-pp-data`, `xo-geo`, `xo-shots`) that may change at any time. Read `xray-issues` only.
+The page's own scripts read this block too (the properties panel, Nearby, the live map and the 3D picture take their issues, positions, places and picture sizes from it), so there is one copy of the data. What is left in private blocks is what only the scripts need and no other app can use: the picture bytes of photos (`xo-pp-data`, which the `ref` of a photo points at), the position of each pin on each 3D picture (`xo-shots`) and the settings of the live map (`xo-geo`). They may change at any time. Read `xray-issues` only.
 
 ## Where it is
 
@@ -36,8 +36,8 @@ The JSON has no line breaks and is safe inside `<script>`: `<` is written `\u003
   "images"?: [ ...pictures of the whole page: the 3D overview ],
   "issues": [ {
       "n", "guid", "key", "source"?, "externalId"?,
-      "title", "type", "status", "priority"?, "due"?, "created"?, "level"?, "place"?, "stage"?, "description"?,
-      "assignee"?,
+      "title", "type", "status", "priority"?, "due"?, "created"?, "modified"?, "level"?, "place"?, "area"?, "stage"?, "description"?,
+      "assignee"?, "createdBy"?, "modifiedBy"?,
       "position": { "x", "y", "z" }, "lat"?, "lon"?,
       "elements"?: [ GlobalIds the issue is anchored to ],
       "properties"?: [ { "set", "name", "value", "type"?, "unit"? } ],
@@ -52,7 +52,7 @@ The JSON has no line breaks and is safe inside `<script>`: `<` is written `\u003
 - **`guid`** is the issue's BCF topic guid. An issue list imported again gets new guids, so for identity use **`key`**: `<source>:<externalId>` in lower case when the import gave the issue an external id, else `guid:<guid>`. It is the same key the "what is new" comparison (`--since`, `issues-state.json`) uses.
 - **`position`** is in the IFC project frame, metres, Z up (`frame.crs` = `ifc-project`), numbers rounded to the millimetre. **`lat`**, **`lon`** and **`frame.georef`** are on the GPS page only (they are the numbers that page maps with: where the model is on Earth, never where a device is).
 - **`properties`** are typed as the issue model has them: a number is a JSON number (`{"set":"fzk-rfi","name":"Cost impact","value":1200,"type":"number","unit":"EUR"}`), a yes/no a boolean, a date a string `YYYY-MM-DD` with `"type":"date"`. `type` is one of `text`, `number`, `boolean`, `date`, `url`, `person`; `unit` is shown after a number and not converted. Long text values are cut at 300 characters. A page with the properties panel lists the issue's property sets; a page without it lists the property columns of its table.
-- **`description`**, **`stage`**, **`due`**, **`created`** and **`links`** are on pages that have the properties panel (the default). **`links`** are exactly the links the page shows (`https`, `http`, `mailto`; the "Record in..." link of an import is one of them); `--param links=false` leaves them out.
+- **`description`**, **`stage`**, **`due`**, **`created`**, **`modified`**, **`area`** (the place in the partitions other than the level) and **`links`** are on pages that have the properties panel (the default). **`links`** are exactly the links the page shows (`https`, `http`, `mailto`; the "Record in..." link of an import is one of them); `--param links=false` leaves them out.
 - **`since`** and **`was`** are on pages made with `--since`: `since` is `new` or `changed`, `was` the status of the earlier pack when the status differs. `page.since` has the counts and `gone` lists what the earlier pack had and this page does not (`key`, `n`, `title`, `status`).
 
 ## Pictures
@@ -104,7 +104,7 @@ For an SVG take the text between `<metadata id="xray-issues" ...>` and `</metada
 The block holds what the page shows and nothing more, under the filters the page applies:
 
 - No property that the issue template marks private or that came in with `private: true`, and none whose name is a token, key or password.
-- No person unless the export opted in to people: `assignee`, and properties that name a person (assigned to, inspector, e-mail...) or are typed `person`, are present only with that opt-in, and only when the page shows them. The author and the person who last changed an issue are never in the block.
+- No person unless the export opted in to people: `assignee`, `createdBy` and `modifiedBy` (the last two on a page with the properties panel, which shows them), and properties that name a person (assigned to, inspector, e-mail...) or are typed `person`, are present only with that opt-in, and only when the page shows them. The names of comment authors are never in the block (comments are not).
 - No comments, no labels, no viewpoints.
 - No source tree of the model, no property index of the elements, no element names.
 - No position of a GPS device: the GPS page keeps that in memory in the browser, never in the file.

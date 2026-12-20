@@ -89,11 +89,11 @@ try {
   await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
   await vp.waitForFunction(() => !!window.__xrayField.overhead.view.data()?.geo, null, { timeout: 20000 });
   await vp.evaluate(() => { const g = document.querySelector('[data-field=overhead-gps]'); if (g && !g.checked) g.click(); });
-  const exp = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
+  const exp = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
   const fileA = join(tmp, exp.name);
   writeFileSync(fileA, exp.text);
   check('the page has the runtime, the marks and the CSP of a file with no network', /id="xf-runtime"/.test(exp.text) && /"mk":1/.test(exp.text) && /default-src 'none'/.test(exp.text) && /connect-src 'none'/.test(exp.text));
-  check('the page carries the topic GUIDs of the issues and the export time', made.every((g) => exp.text.includes(g)) && /"ex":"20\d\d-/.test(exp.text));
+  check('the page carries the topic GUIDs of the issues and the export time', made.every((g) => exp.text.includes(g)) && /"made":"20\d\d-/.test(exp.text));
 
   // ------------------------------------------------------------ the page on a phone
   const requests = [];

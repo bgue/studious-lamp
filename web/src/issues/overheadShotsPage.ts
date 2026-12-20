@@ -81,14 +81,15 @@ export function shotsBlocks(s: ShotsData): string {
   return (s.area ? one('a', s.area) : '') + Object.entries(s.shots ?? {}).map(([n, im]) => one(n, im)).join('');
 }
 
-/** The data the script reads: the size and pins of each picture (the pixels are in `shotsBlocks`), and the colour and title of each pin. */
-export function shotsJson(s: ShotsData, d: OverheadData): string {
-  const meta = ({ w, h, pins, own }: ShotImage): Omit<ShotImage, 'src'> => ({ w, h, pins, ...(own !== undefined ? { own } : {}) });
+/**
+ * The data the script reads of its own: where each pin falls on each picture (the pixels are in `shotsBlocks`; the size of a picture is in the public
+ * block's image entries, the title of a pin in its issue, the colour and caption on the pin of the plan as `data-c`, `data-cap`, `data-cr`).
+ */
+export function shotsJson(s: ShotsData): string {
+  const meta = ({ pins, own }: ShotImage): Pick<ShotImage, 'pins' | 'own'> => ({ pins, ...(own !== undefined ? { own } : {}) });
   const data = {
     area: s.area ? meta(s.area) : null,
     shots: Object.fromEntries(Object.entries(s.shots ?? {}).map(([n, im]) => [n, meta(im)])),
-    pc: Object.fromEntries(d.pins.map((p) => [p.n, [p.colour, p.title]])),
-    cap: Object.fromEntries(d.pins.filter((p) => p.caption).map((p) => [p.n, [p.caption, p.capRank ?? 0]])),
   };
   return JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
@@ -99,6 +100,12 @@ var D=JSON.parse(document.getElementById('xo-shots').textContent),NS='http://www
 function $(id){return document.getElementById(id)}
 var img=$('xo-img'),svg=$('xo-3dsvg'),box=$('xo-3d'),title=$('xo-shot-title'),back=$('xo-back'),prev=$('xo-prev'),next=$('xo-next'),tb=document.querySelector('#xo-table tbody');
 if(!img||!svg||!tb)return;
+function wh(im,m,w,h){im.w=m?m.width:w;im.h=m?m.height:h}
+(function(){var w=Number(box.getAttribute('data-w')),h=Number(box.getAttribute('data-h')),k,a=null,x;
+if(XP.page&&XP.page.images)for(x=0;x<XP.page.images.length;x++)if(XP.page.images[x].kind==='overview')a=XP.page.images[x];
+if(D.area)wh(D.area,a,w,h);for(k in D.shots)wh(D.shots[k],XP.img(XP.by[k],'shot'),w,h)})();
+function pcOf(n){var e=$('xo-p'+n),i=XP.by[n];return[(e&&e.getAttribute('data-c'))||'#9aa3af',i?i.title:'']}
+function capOf(n){var e=$('xo-p'+n),t=e&&e.getAttribute('data-cap');return t?[t,Number(e.getAttribute('data-cr'))||0]:null}
 function IMG(k){var e=$('xo-im-'+k);return e?e.textContent:''}
 window.XO_IMG=IMG;
 var cur=null,wantArea=false,selN=null,W=Number(box.getAttribute('data-w')),H=Number(box.getAttribute('data-h'));
@@ -106,13 +113,13 @@ function inkOn(hex){var m=/^#?([0-9a-f]{6})$/i.exec(hex);if(!m)return'#fff';var 
 function scale(){var w=svg.clientWidth||W,h=svg.clientHeight||H;svg.style.setProperty('--k',String(1/Math.min(w/W,h/H)))}
 var cb=$('xo-3dcaps'),drawn=null;
 function caps(){if(!cb||typeof XCAP==='undefined'||!drawn)return;cb.textContent='';var w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;var s=Math.min(w/W,h/H),ox=(w-W*s)/2,oy=(h-H*s)/2,items=[],all=[],i,p,c,x,y,r,e;
-for(i=0;i<drawn.pins.length;i++){p=drawn.pins[i];c=D.cap&&D.cap[p[0]];x=ox+p[1]*W*s;y=oy+p[2]*H*s;all.push({x:x,y:y});if(c)items.push({id:p[0],x:x,y:y,w:XCAP.width(c[0].length),h:XCAP.height(),priority:(p[0]===selN?1e6:0)+c[1]})}
+for(i=0;i<drawn.pins.length;i++){p=drawn.pins[i];c=capOf(p[0]);x=ox+p[1]*W*s;y=oy+p[2]*H*s;all.push({x:x,y:y});if(c)items.push({id:p[0],x:x,y:y,w:XCAP.width(c[0].length),h:XCAP.height(),priority:(p[0]===selN?1e6:0)+c[1]})}
 r=XCAP.layout(items,{pinR:11,width:w,height:h,obstacles:all});
-for(i=0;i<r.placed.length;i++){e=document.createElement('span');e.className='xg-cap';e.setAttribute('data-n',String(r.placed[i].id));e.textContent=D.cap[r.placed[i].id][0];e.style.left=Math.round(r.placed[i].x)+'px';e.style.top=Math.round(r.placed[i].y)+'px';cb.appendChild(e)}
+for(i=0;i<r.placed.length;i++){e=document.createElement('span');e.className='xg-cap';e.setAttribute('data-n',String(r.placed[i].id));e.textContent=capOf(r.placed[i].id)[0];e.style.left=Math.round(r.placed[i].x)+'px';e.style.top=Math.round(r.placed[i].y)+'px';cb.appendChild(e)}
 cb.setAttribute('data-shown',String(r.placed.length));cb.setAttribute('data-hidden',String(r.hidden.length))}
 function draw(im){
 svg.textContent='';drawn=im;W=im.w;H=im.h;svg.setAttribute('viewBox','0 0 '+W+' '+H);box.setAttribute('data-w',W);box.setAttribute('data-h',H);img.setAttribute('width',W);img.setAttribute('height',H);
-im.pins.forEach(function(p){var c=D.pc[p[0]]||['#9aa3af',''],g=document.createElementNS(NS,'g'),k=document.createElementNS(NS,'g'),ci=document.createElementNS(NS,'circle'),t=document.createElementNS(NS,'text'),tt=document.createElementNS(NS,'title'),s=String(p[0]);
+im.pins.forEach(function(p){var c=pcOf(p[0]),g=document.createElementNS(NS,'g'),k=document.createElementNS(NS,'g'),ci=document.createElementNS(NS,'circle'),t=document.createElementNS(NS,'text'),tt=document.createElementNS(NS,'title'),s=String(p[0]);
 if(im.own===p[0]){var r0=document.createElementNS(NS,'circle'),r1=document.createElementNS(NS,'circle');r0.setAttribute('class','xo-ring0');r1.setAttribute('class','xo-ring');r0.setAttribute('r',20);r1.setAttribute('r',20);k.appendChild(r0);k.appendChild(r1)}
 g.setAttribute('class','xo-q');g.setAttribute('id','xo-q'+p[0]);g.setAttribute('data-n',p[0]);g.setAttribute('transform','translate('+(p[1]*W).toFixed(1)+' '+(p[2]*H).toFixed(1)+')');
 k.setAttribute('class','xo-k');ci.setAttribute('r',s.length>2?12:10);ci.setAttribute('fill',c[0]);t.setAttribute('dy','.35em');t.setAttribute('fill',inkOn(c[0]));t.setAttribute('font-size',s.length>2?7.5:s.length>1?9:10);t.textContent=s;tt.textContent='#'+p[0]+' '+c[1];
@@ -123,7 +130,7 @@ var an=window.XO_NBA;for(i=0;i<q.length;i++){var k=Number(q[i].getAttribute('dat
 var s=svg.querySelector('.xo-q.sel');if(s)s.parentNode.appendChild(s);caps()}
 function show(im,key,t){if(cur===im){mark();return}cur=im;img.src=IMG(key);img.setAttribute('data-image-kind',key==='a'?'overview':'shot');if(key==='a')img.removeAttribute('data-issue');else img.setAttribute('data-issue',key);title.textContent=t;draw(im)}
 function sync(){var p=document.querySelector('.xo-pin.sel'),n=p?Number(p.getAttribute('data-n')):null,changed=n!==selN;selN=n;if(changed)wantArea=false;
-var pc=n===null?null:D.pc[n],shot=n===null?null:D.shots[n];
+var pc=n===null?null:pcOf(n),shot=n===null?null:D.shots[n];
 if(shot&&!wantArea){show(shot,String(n),'#'+n+' '+(pc?pc[1]:''));if(back)back.hidden=!D.area}
 else if(D.area){show(D.area,'a','3D view of the area'+(n!==null&&!shot?' (no picture of #'+n+')':''));if(back)back.hidden=true}
 else{title.textContent=n===null?'Pick an issue':'No picture of #'+n}

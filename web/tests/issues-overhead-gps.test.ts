@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { enuOf, georefFromMapConversion, georefFromSite, projectToLatLon, utmForward, viewerToEnu, latLonOfEnu } from '../src/map/geo';
 import type { Georef } from '../src/map/geo';
-import { GPS_MATH_JS, contentSecurityPolicy, geoOf, planToLatLon } from '../src/issues/overheadGps';
+import { GPS_MATH_JS, contentSecurityPolicy, geoOf, isOpenIssue, planToLatLon } from '../src/issues/overheadGps';
+import { priorityRank } from '../src/issues/overheadNearby';
 import { buildOverhead, plainIssueSet } from '../src/issues/overheadModel';
 import type { OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml } from '../src/issues/overheadSvg';
@@ -21,6 +22,7 @@ const XG = new Function(`${GPS_MATH_JS}; return XG;`)() as {
   bearing(e: number, n: number): number; compass(b: number): string; fmtDist(m: number): string; haversine(a: number, b: number, c: number, d: number): number;
   initialBearing(a: number, b: number, c: number, d: number): number; CAL0: Cal; calApply(c: Cal, p: P): P; calInvert(c: Cal, p: P): P;
   cal1(r: P, p: P): Cal; cal2(r1: P, p1: P, r2: P, p2: P): Cal | null;
+  isOpen(status: string): boolean; prank(priority: string): number;
 };
 const trOf = (g: Georef, shift: [number, number]): Tr => ({ lat: g.lat, lon: g.lon, rot: g.rotation, sc: g.scale, sx: shift[0], sy: shift[1] });
 const mc = (e: number, n: number, a = 1, o = 0, scale = 1): MapConversion => ({ eastings: e, northings: n, height: 0, xAxisAbscissa: a, xAxisOrdinate: o, scale, crs: { epsg: 25832 } });
@@ -163,7 +165,7 @@ function dataOf(withGeo: boolean) {
     modelName: 'Haus.ifc', scene: sc, partition: null, box: null, issues: () => plainIssueSet(topics, sc), isPrivate: () => false, people: false, numberOf: (t) => t.pinNumber ?? 0,
     ...(withGeo ? { georef: g, geoStatus: 'From IfcSite' } : {}),
   };
-  return { d: buildOverhead(src, { region: { kind: 'model' }, filter: false, date: new Date('2026-12-04T10:00:00Z') }), g, src };
+  return { d: buildOverhead(src, { region: { kind: 'model' }, filter: false, payload: true, date: new Date('2026-12-04T10:00:00Z') }), g, src };
 }
 
 describe('overhead data with a location', () => {
@@ -188,6 +190,14 @@ describe('overhead data with a location', () => {
 const ext = /\b(src|href)\s*=\s*["']https?:|(?<![A-Za-z])url\(|@import|<link|<img|<iframe|<object|<embed|<image\b/i;
 const noAnchors = (h: string): string => h.replace(/<a [^>]*>/g, '<a>');
 
+describe('what the page computes from the public block, as the TypeScript twins do', () => {
+  it('open or closed from the status text, and the priority rank', () => {
+    for (const st of ['Open', 'open', ' Closed ', 'Resolved', 'Done', 'In Review', 'Cancelled', 'canceled', 'Fixed', 'Verified', 'Rejected', '', 'New']) expect(XG.isOpen(st)).toBe(isOpenIssue(st));
+    for (const p of ['Critical', 'urgent', 'P0', '1', 'High', 'major', 'Medium', 'Normal', 'Low', 'trivial', '4', '', 'whatever']) expect(XG.prank(p)).toBe(priorityRank(p));
+    expect(XG.prank(undefined as unknown as string)).toBe(9);
+  });
+});
+
 describe('the HTML builder', () => {
   it('without gps is the plain table page, with a CSP that allows no host', () => {
     const { d } = dataOf(true);
@@ -202,12 +212,14 @@ describe('the HTML builder', () => {
   it('with gps: the transform and the pins\' places, the buttons, no request of any kind, no host in the CSP', () => {
     const { d } = dataOf(true);
     const html = buildOverheadHtml(d, { gps: true });
+    // the page's script reads the places from the public block, not from a block of its own
+    const block = JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!);
+    expect(block.frame.georef).toMatchObject({ lat: d.geo!.lat, lon: d.geo!.lon, rotation: 12, scale: 1, shift: [20, 15] });
+    expect(block.issues.map((p: { n: number; lat: number }) => [p.n, typeof p.lat])).toEqual([[1, 'number'], [2, 'number'], [3, 'number']]);
+    expect(block.issues.map((p: { status: string }) => XG.isOpen(p.status))).toEqual([true, true, false]); // the closed one is not an open issue
     const json = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(html)![1]!);
-    expect(json.T).toMatchObject({ lat: d.geo!.lat, lon: d.geo!.lon, rot: 12, sc: 1, sx: 20, sy: 15 });
-    expect(json.gps).toBe(true);
-    expect('tiles' in json).toBe(false);
-    expect(json.pins.map((p: { n: number; lat: number }) => [p.n, typeof p.lat])).toEqual([[1, 'number'], [2, 'number'], [3, 'number']]);
-    expect(json.pins.map((p: { o: number }) => p.o)).toEqual([1, 1, 0]); // the closed one is not an open issue
+    for (const k of ['T', 'pins', 'gps', 'source', 'north', 'ex', 'tiles']) expect(k in json).toBe(false);
+    expect(json.bounds).toHaveLength(4);
     for (const id of ['xo-gps-btn', 'xo-follow', 'xo-next', 'xo-here', 'xo-calreset', 'xo-nav-dir', 'xo-compass', 'xo-hup', 'xo-nav-turn', 'xo-rose', 'xo-face', 'xo-cl', 'xo-cl-list']) expect(html).toContain(`id="${id}"`);
     expect(html).toContain("img-src data:;");
     expect(noAnchors(html)).not.toMatch(ext);
@@ -275,16 +287,16 @@ describe('issues.overhead headless with a located model (FZK-Haus: IfcSite latit
     const r = await reg.run('issues.overhead', { format: 'html', gps: true }, fzk.ctx);
     expect(r).toMatchObject({ ok: true, value: { file: 'AC20-FZK-Haus-issues-model.html' } });
     const html = writes.get('AC20-FZK-Haus-issues-model.html')!;
-    const json = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(html)![1]!);
-    expect(json.T.lat).toBeCloseTo(49.1, 1);
-    expect(json.T.lon).toBeCloseTo(8.44, 1);
+    const blockGeo = (t: string) => JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(t)![1]!).frame.georef;
+    expect(blockGeo(html).lat).toBeCloseTo(49.1, 1);
+    expect(blockGeo(html).lon).toBeCloseTo(8.44, 1);
     expect(html).toContain('<b>Location</b>From IfcSite');
     // the Process-Plant sample has a (fictional) location too: UTM 14N, turned 12 degrees
     const pp = await open('Process-Plant.ifc');
     expect(await reg.run('issues.overhead', { format: 'html', gps: true }, pp.ctx)).toMatchObject({ ok: true });
-    const ppJson = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(writes.get('Process-Plant-issues-model.html')!)![1]!);
-    expect(ppJson.T.lat).toBeCloseTo(34.206, 2);
-    expect(ppJson.T.lon).toBeCloseTo(-101.903, 2);
+    const ppGeo = blockGeo(writes.get('Process-Plant-issues-model.html')!);
+    expect(ppGeo.lat).toBeCloseTo(34.206, 2);
+    expect(ppGeo.lon).toBeCloseTo(-101.903, 2);
     // a model with no location is refused
     const bs = await open('Linear-Bridge.ifc');
     expect(await reg.run('issues.overhead', { format: 'html', gps: true }, bs.ctx)).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/no location.*Align manually/) } });

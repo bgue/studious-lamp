@@ -122,7 +122,8 @@ const ioPort: IoPort = {
   async write(name, data, mime) { downloadData(name, data as BlobPart, mime ?? 'application/octet-stream'); },
 };
 
-export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = never, progress: OpContext['progress'] = () => undefined): OpContext {
+/** `io`: another file port than the browser's (the export dialog keeps what an operator writes and hands it the earlier export it was given). */
+export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = never, progress: OpContext['progress'] = () => undefined, io: IoPort = ioPort): OpContext {
   const render = renderPortOf(app);
   return {
     host: 'viewer',
@@ -132,7 +133,7 @@ export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = 
     issues: issuesPort(app),
     partitions: app.services?.get('partitions')?.runtime() ?? null,
     services: app.services ?? (fallbackServices ??= createServices()),
-    io: ioPort,
+    io,
     viewer: { app, say: (t) => showToast(t, 2500) },
     signal,
     progress,
