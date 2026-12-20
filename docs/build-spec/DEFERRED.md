@@ -270,6 +270,63 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | `dev/tools/pins_update.py` skips silently an existing command that is missing from a stale base snapshot; it should print "not in the base snapshot" (found at P2-RT1 DONE) | A tooling gap, no wrong pin results; the gap shows only as a missing line | next tooling ticket |
 | `packages/tl-schema/compat/event-schemas.json` lacks the S7 `form_code` property (`Template.Created`, `Template.Edited`); regenerate with `just compat-update` at the tranche release. It is a baseline and the owner holds baseline refreshes | `just check` passes ("additive over the baseline"); only the stale-baseline hint prints | the tranche release |
 
+## P2-FIELD follow-ups (2026-12-20)
+Plan: `docs/tickets/P2-FIELD/README.md`; report `docs/reports/P2-FIELD.md`; questions for the owner `docs/reports/P2-FIELD-owner-packet.md`. Rows marked (owner) wait for an owner answer.
+
+### Not built in this slice (the real provider increment, G8)
+| Item | Why deferred | Phase |
+|---|---|---|
+| D2: no per-address reply limit before a route exists. `receive` answers every unknown or refused text with a fixed line; a sender who texts in a loop gets a line each time | There is no route, so no stranger can reach `receive`; the limit belongs to the route and verifier piece | Provider increment (G8) |
+| D8: the keyed `YES <code>`, the free-text interpreter, `propose_command`, media quarantine, tier B links and reactions are not built; `Y` or one "Suspend" press is the only confirm | A narrow first slice | Later channel increment |
+| D9: rooms (only direct messages, kinds `sms` and `chat_direct`) | Rooms need grants for contacts and rooms | Phase 3 |
+| D10: admin retraction of a thread message (author retraction exists) | Needs an admin word and a feed line | Later channel increment |
+| D11: templates in `en` only, keyed by language; French templates (open L3) beyond the opt-out word `ARRET` | Legal question L3 and translation | Before a French-speaking project goes live |
+| D13 and Q15: parties of a HALT as built are the permit's `issued_by` plus every active person with any module grant who holds `permits.suspend` through the derived `user` role, less the sender: nearly the whole roster, not "the area supervisor and authority". A supervisor and authority per area is the better source (owner) | Needs a data source for who supervises an area | Before the first deployment |
+| Tier B (a stop-work needing more than the sender's own word): the cool-off has no stored start, the tier B hook refuses (fail closed), nothing is built; Q10 (owner) | Owner answers Q10 first | After Q10 |
+| Thread text by CLI (a `tl` group to post a channel-style message) and a per-project zone setting (the zone is the platform default America/Toronto) | Not needed by a demo clause | Later channel increment |
+| Role-addressed admin alert: the alert at 80 percent of a cap is a feed line that every project reader sees, not a message to the admins only (Q9, owner) | Needs a role-addressed notice | Later channel increment |
+| Relay of a colleague's message: only the author's own thread message is relayed; and the relay JSON API drops the result counts (CLI and web show them) | Narrow first slice; counts are an API shape change | Later channel increment |
+| G8 route preconditions (D33): the route must not acknowledge the provider while the kill switch is on; a HALT that arrives in the kill window is returned `killed` and vanishes with no reply (security F6). One fixed, uncounted line is an owner call (owner) | No route exists; the line is a wording and safety decision | Provider increment (G8) |
+| Post-commit send hook (security F4): `receive`, the HALT fan-out and the relay send inside the write unit, so a retried unit repeats a send. The route must not retry a unit that sent, or sends move to after the commit | Needs a hook in the unit-of-work, a core change; no route retries today | Provider increment (G8), before any retry |
+| `purge_due` is not wired into any worker (S2b provides it; the demo world passes it; a real worker is the provider increment's). The `ch_notice` and `ch_meter` rows have no purge (ops.yaml names a later piece) | No worker exists in this slice; both tables are counts and states, no address | Provider increment (G8) |
+| `ch_address` holds the plain address until `purge_after`; the hash-key runbook covers a lost key (inbound STOP then answers `unknown_key`); an alert on a lost key is wanted | An alert needs the worker and the monitor | Provider increment (G8) |
+
+### Product questions with a written default (owner)
+| Item | Why deferred | Phase |
+|---|---|---|
+| `essential` semantics: a reply to a bound sender's own refused or hidden key (`unknown_key`) is not essential, so the day cap drops it (fx6 F2; found by demo clause 7). Stop-work answers, opt-out lines and the opted-out HALT reply (fx1) are essential | Whether a refusal may exceed the cap is an owner call; no key leaks either way (hidden equals missing holds) | Owner answers Q9 sub-question |
+| HALT cap counts per binding, not per account: a person with an SMS and a chat binding gets 10 echoes an hour (fx4 F3). The "already told" window reuses `channel.inbound_dedupe_hours` (72 h); a shorter safety window needs its own key (fx4 F4) | Defaults are safe; a new key is a settings change | Owner answers |
+| START from a phone no longer reverses a web opt-out (only the word or the press does, consent reason; fx3) | Fail closed for consent | Owner reads |
+| A party unbound after their safety notice still counts as told (fx4); one unbound before it is never counted | Safe direction | Owner reads |
+| Security F8: a HALT names every Active permit of the area in the echo, bounded by the 50-permit cap; the echo is long on a large site | Bounded; a summary line is a wording call | Owner reads |
+| Thread body keeps the key the sender typed (`PI-311 handrail fixed`); two accounts on one phone: STOP silences both (fx3) | By design; listed so the owner sees the rule | Owner reads |
+
+### Open LO rows (S3, S4, S6b, fx6) and tooling
+| Item | Why deferred | Phase |
+|---|---|---|
+| `InboundContext.text` should be `compare=False` (`handlers.py:73`); `may_suspend` costs a query per row of the roster (S6b) | No wrong answer; a cost and a tidiness point | Next change to `stopwork/` |
+| `send.py` release writes `feed_only` without `AND state='held'`; `meter.py` docstring still says `project:<id>` (it is the bare project id) (S3) | A row that is not held cannot reach that statement today | Next change to `notify/send.py` |
+| F11: no test for `clean_body` on accents, emoji, CJK and newlines (S4) | The cleaner is tested on bidi, controls and surrogates | Next change to `inbound/post.py` |
+| F13: the Sec-1 convention fence misses the forms its docstring lists (alias copy, computed `import_module`, star import of a re-export, `import tl_mod_channel as m; m.optout`) | A convention fence, not a wall; the doors are also guarded by the allow-list and review | Next fence edit |
+| S3 helper dedupe: S5's `relay/send.py` keeps local copies of S3's `_write_notice` and `_append` (about 45 lines) | S5 could not edit S3's files in its window | A cleanup ticket |
+| Relay column projector: `relay_opt_in` on the binding row stays on after STOP and START; the event order governs and send re-checks the opt-out first | Send is safe; only a read of the column is misleading | Next change to the binding projector |
+| `notices_since` has no upper bound on `created_at`: a 2027 row counted against a 2026 day cap under the demo's injected clock (T14 deviation 2). Production clocks do not run backwards | Product code, no wrong send; the driver orders its sub-cases | Next change to `notify/caps.py` |
+| fx6 LO: demo clause 7 moves the clock a day, which hides the capped-reply path (see `essential`); clause 9 assumes one SMS segment per line | Driver limits, documented | With the Q9 answer |
+| T05 review LO notes (4): two fixture gaps in the resolver test table and the zero-width limit of the exact match (NFKC fold only; a name with a zero-width character is no match) | A miss gives none, so the notice goes to the feed only | Next change to `tl_core/channels/resolver.py` |
+| S2b: `get_record`, `get_record_by_id` and `link_trace` still return a `channel.Binding` row (Q11; the list, search and feed leave it out) | UI only; no address in the row | Phase 3 I8, with the read scoping rows |
+| `dev/tools/pins_update.py` skips an existing command that a stale base snapshot lacks, silently (second sighting, see P2-RT1 row) | Tooling gap | Next tooling ticket |
+| `assert _HOPS <= 10` (HSQL-S1 review note a): `_hop_alias` writes the hop as one digit, so alias uniqueness assumes `_HOPS` is 10 or less and nothing asserts it; the P2-RT1 branch carries the same note | `_HOPS` is 2; no row is near the bound | With the next confidentiality-code piece |
+| The `assign` module's `testing.py` and `walk_world.py` import `tl_testkit` (module source importing a test package) | Works; the fix is to move the worlds into `tl_testkit` as fx5 did for the channel worlds | A cleanup ticket |
+| The gate misses the closed-source-table guard test (`packages/tl-core/tests/test_channels_notify_content.py::test_the_source_table_is_closed_and_core_only`): fx2 found it red at DONE because the ticket that touched `tl_testkit` did not run it. Ticket gates that touch `tl_testkit` should name that test | The whole-suite gate caught it; the ticket template has no such line | Next ticket-template edit |
+| Flaky under load: `packages/tl-tui/tests/test_live_remote_app.py::test_remote_the_banner_shows_during_an_outage_and_the_feed_resumes` and `test_plain_walk.py::test_admin_ctrl_d_walk_shows_technical_text_then_hides_it` timed out once under `-n 4`; both pass alone (fx8) | Load timeouts, not proven | With the stream-test timeout row |
+| The channel test worlds now live in `packages/tl-testkit/src/tl_testkit/channels/` (fx5); the docstring of `inbox.py` still says the fence allows the whole package | Docstring only | Next change to `inbox.py` |
+| Valid-time allow-list: 11 channel event classes were added to `tests/tools/valid_time_baseline.toml` with the reason "a system act, transaction time is the fact" (fx7, orchestrator ruling, reversible) (owner) | The owner holds compat baselines; this file is the allow-list, not a compat baseline | Owner reads |
+
+### Process and CI
+| Item | Why deferred | Phase |
+|---|---|---|
+| CI plan `docs/build-spec/ci-sharding-plan.md` (branch `p2/design-ci9`): CI push runs stopped on 9 Dec (the branch list is stale), the nightly fails every day, the whole local gate takes about 4.5 h and the ok-key reruns every part on any product change. Decisions D1 to D8 are the owner's (owner) | A design, not built | After the owner answers |
+
 ## Before the first deployment (pre-live checklist)
 Owner decision 2026-12-19: "Accept all. The confidentiality tests can all be deferred - it's enough to be designed in. We're
 not live for months." Confidentiality stays designed in (hop-rule table, hidden-equals-missing wording, depth lint, security
@@ -280,4 +337,6 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 | Run `tests/confidentiality` in full on Postgres and on sqlite (`just gate-pg tests/confidentiality`; the two 2026-12-19 attempts hit the 3600 s part cap, L-P2-RT1-9). Owner decision 2026-12-19 | Over an hour on Postgres; not live for months | Before the first deployment |
 | Run every module's hidden-equals-missing walk suite (the five-reader walks) on both adapters. Owner decision 2026-12-19 | Costs more than a few minutes per gate; the walks are written with each piece | Before the first deployment |
 | Run the hidden-SQL size and depth lints over the whole tree (the cheap size pin stays in `just pins`). Owner decision 2026-12-19 | Pins already catch drift per piece; the full lint run waits | Before the first deployment |
+| Run `tests/confidentiality/test_field_walk.py` (the channel rows: written with each piece, not run) on both databases, and the `channel` rows of the module walks. The existing confidentiality parts passed on sqlite inside the P2-FIELD whole-suite gate; the new rows were not selected by it. Owner decision 2026-12-19 | Over an hour on Postgres; not live for months | Before the first deployment |
+| Real SMS provider and region, the real chat platform, the HTTP route, signature verifier and listener (ADR-0035 d5, ADR-0039); legal L1 to L7 (`docs/runbooks/field-channel-prelive.md`) | Owner questions FQ1 and FQ2 | Provider increment (G8) |
 | Refresh the baselines: OpenAPI and `packages/tl-schema/compat/event-schemas.json` (`just compat-update`; it lacks the S7 `form_code` property). Owner decision 2026-12-19 | The owner holds baseline refreshes; nothing is live to break | Before the first deployment |
