@@ -21,8 +21,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_notify_world import Lab, notify  # noqa: E402
-from test_channels_relay_world import (  # noqa: E402
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.auth.errors import ForbiddenError  # noqa: E402
+from tl_core.channels.limits import segments  # noqa: E402
+from tl_core.channels.notify.send import NoticeEnv  # noqa: E402
+from tl_core.channels.relay import (  # noqa: E402
+    RelayRequest,
+    candidates,
+    relay,
+    source_of,
+)
+from tl_core.services.errors import InvalidStateError, RecordNotFoundError  # noqa: E402
+from tl_core.threads.visibility import install_read_filter, use_read_filter  # noqa: E402
+from tl_mod_channel.handlers import relay as handler  # noqa: E402
+from tl_testkit.channels.notify_world import Lab, notify  # noqa: E402
+from tl_testkit.channels.relay_world import (  # noqa: E402
     LINK,
     SCOPE,
     SENDER,
@@ -52,19 +65,6 @@ from test_channels_relay_world import (  # noqa: E402
     stale_relay,
     switch_on,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.auth.errors import ForbiddenError  # noqa: E402
-from tl_core.channels.limits import segments  # noqa: E402
-from tl_core.channels.notify.send import NoticeEnv  # noqa: E402
-from tl_core.channels.relay import (  # noqa: E402
-    RelayRequest,
-    candidates,
-    relay,
-    source_of,
-)
-from tl_core.services.errors import InvalidStateError, RecordNotFoundError  # noqa: E402
-from tl_core.threads.visibility import install_read_filter, use_read_filter  # noqa: E402
-from tl_mod_channel.handlers import relay as handler  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "fake", "lab", "sms"]
 
@@ -354,7 +354,7 @@ def test_8_the_hard_stops_apply_and_the_safety_exemption_does_not(lab: Lab, fake
 
 
 def test_8_a_relay_in_quiet_hours_is_not_sent_nor_held(lab: Lab, fake: Fake) -> None:
-    from test_channels_notify_world import at
+    from tl_testkit.channels.notify_world import at
 
     record, message, _ = settle(lab, fake)
     lab.clock.set(at(22))  # 22:00 in Toronto

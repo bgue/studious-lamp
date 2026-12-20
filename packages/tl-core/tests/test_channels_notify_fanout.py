@@ -9,7 +9,11 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_notify_world import (  # noqa: E402
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.channels.notify.fanout import FanoutResult, safety, suspend_holders  # noqa: E402
+from tl_mod_permits.handlers import common as common_handlers  # noqa: E402
+from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
+from tl_testkit.channels.notify_world import (  # noqa: E402
     CHAT_A,
     SMS_A,
     SMS_B,
@@ -20,10 +24,6 @@ from test_channels_notify_world import (  # noqa: E402
     db,
     sms,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.channels.notify.fanout import FanoutResult, safety, suspend_holders  # noqa: E402
-from tl_mod_permits.handlers import common as common_handlers  # noqa: E402
-from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
 from tl_testkit.permits.permit_world import World  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "sms"]

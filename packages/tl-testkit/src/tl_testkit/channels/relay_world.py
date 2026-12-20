@@ -10,27 +10,11 @@ then the handler as that person.
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).parent))
-
 import pytest  # noqa: E402
-from test_channels_notify_world import (  # noqa: E402
-    COMMANDS,
-    Clock,
-    Lab,
-    at,
-    chat,
-    clock,
-    db,
-    key_of,
-    lab,
-    sms,
-)
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.auth import accounts  # noqa: E402
@@ -66,8 +50,21 @@ from tl_mod_correspondence.handlers.confidentiality import (  # noqa: E402
 from tl_mod_correspondence.handlers.create import create_item  # noqa: E402
 from tl_mod_correspondence.handlers.models import Recipient  # noqa: E402
 from tl_mod_correspondence.testing import frozen_today  # noqa: E402
+
 from tl_testkit.channels.fake_chat import FakeChat  # noqa: E402
 from tl_testkit.channels.fake_sms import FakeSms  # noqa: E402
+from tl_testkit.channels.notify_world import (  # noqa: E402
+    COMMANDS,
+    Clock,
+    Lab,
+    at,
+    chat,
+    clock,
+    db,
+    key_of,
+    lab,
+    sms,
+)
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE  # noqa: E402
 
 Fake = FakeSms | FakeChat

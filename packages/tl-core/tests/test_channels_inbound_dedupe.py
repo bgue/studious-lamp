@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from test_channels_inbound_world import (  # noqa: E402, I001
+from tl_testkit.channels.inbound_world import (  # noqa: E402, I001
     CHAT_A,
     PHONE_A,
     STRANGER,

@@ -22,6 +22,10 @@ ENTRY_POINTS = {
     ("post", "/commands/RetractThreadMessage"),
     ("post", "/records/{record_id}/thread/preview"),
     ("post", "/records/{record_id}/thread/dispatch"),
+    # P2-FIELD-S5: ``channel.RelayThreadMessage``, a plain command route of the channel module
+    # behind the same auth and access word (``channel.relay.send``), closed to agents; it names a
+    # record and a message of the actor's own and reads the record as the actor (hidden = missing).
+    ("post", "/commands/RelayThreadMessage"),
 }
 
 
@@ -49,6 +53,11 @@ def bodies(rid: str) -> dict[str, dict[str, Any]]:
             "message_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
             "reason": "typo",
         },
+        "/commands/RelayThreadMessage": {
+            "scope": SCOPE,
+            "record_id": rid,
+            "message_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+        },
         "/records/{record_id}/thread/preview": {"text": "/link P123-REC-0002"},
         "/records/{record_id}/thread/dispatch": {"text": "/link P123-REC-0002", "token": token},
     }
@@ -67,7 +76,7 @@ def extras() -> list[dict[str, Any]]:
 def test_the_walk_lists_every_thread_entry_point(harness: Harness) -> None:
     found = thread_routes(harness)
     assert found == ENTRY_POINTS
-    assert len(found) == 5
+    assert len(found) == 6
     assert ("post", "/commands/PostThreadMessage") in found
     assert ("post", "/records/{record_id}/thread/dispatch") in found
     assert len(extras()) >= 20

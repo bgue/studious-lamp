@@ -12,24 +12,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_inbound_world import (  # noqa: E402, I001
-    CHAT_A,
-    PHONE_A,
-    PHONE_B,
-    SMS_A,
-    Calls,
-    Inbox,
-    bound_chat,
-    bound_sms,
-    chat,
-    clock,
-    db,
-    inbox,
-    lab,
-    punch_with_key,
-    sms,
-    state_of,
-)
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.inbound import (  # noqa: E402
     ACTION_CONFIRM,
@@ -47,6 +29,24 @@ from tl_core.channels.notify.templates import (  # noqa: E402
 from tl_core.integration.secrets import issue_secret  # noqa: E402
 from tl_mod_channel.handlers import hashing  # noqa: E402
 from tl_mod_channel.handlers.common import use_services  # noqa: E402
+from tl_testkit.channels.inbound_world import (  # noqa: E402, I001
+    CHAT_A,
+    PHONE_A,
+    PHONE_B,
+    SMS_A,
+    Calls,
+    Inbox,
+    bound_chat,
+    bound_sms,
+    chat,
+    clock,
+    db,
+    inbox,
+    lab,
+    punch_with_key,
+    sms,
+    state_of,
+)
 
 __all__ = ["chat", "clock", "db", "inbox", "lab", "sms"]
 

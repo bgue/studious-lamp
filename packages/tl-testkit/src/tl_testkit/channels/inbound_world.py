@@ -6,15 +6,18 @@ only when a test says so; nothing reads the wall clock and nothing opens a netwo
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).parent))
-
 import pytest  # noqa: E402
-from test_channels_notify_world import (  # noqa: E402, I001
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.channels.inbound import Received, ReceiveEnv, receive  # noqa: E402
+from tl_core.channels.types import Address, ChannelRequest  # noqa: E402
+from tl_core.uow import UnitOfWork  # noqa: E402
+from tl_mod_channel.handlers.common import use_services  # noqa: E402
+from tl_mod_channel.optout import apply_opt_in, apply_opt_out  # noqa: E402
+
+from tl_testkit.channels.notify_world import (  # noqa: E402, I001
     CHAT_A,
     CHAT_B,
     SMS_A,
@@ -28,12 +31,6 @@ from test_channels_notify_world import (  # noqa: E402, I001
     lab,
     sms,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.channels.inbound import Received, ReceiveEnv, receive  # noqa: E402
-from tl_core.channels.types import Address, ChannelRequest  # noqa: E402
-from tl_core.uow import UnitOfWork  # noqa: E402
-from tl_mod_channel.handlers.common import use_services  # noqa: E402
-from tl_mod_channel.optout import apply_opt_in, apply_opt_out  # noqa: E402
 
 __all__ = [
     "CHAT_A",

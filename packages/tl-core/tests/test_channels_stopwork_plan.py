@@ -10,7 +10,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_stopwork_world import (  # noqa: E402, I001
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.auth.module_roles import holds_word  # noqa: E402
+from tl_core.channels.notify.templates import HALT_NONE, render  # noqa: E402
+from tl_core.channels.stopwork import PermitRef, plan, resolve_target  # noqa: E402
+from tl_core.integration.actor_access import viewer_of  # noqa: E402
+from tl_testkit.channels.stopwork_world import (  # noqa: E402, I001
     AREA,
     Field,
     chat,
@@ -19,11 +24,6 @@ from test_channels_stopwork_world import (  # noqa: E402, I001
     field,
     sms,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.auth.module_roles import holds_word  # noqa: E402
-from tl_core.channels.notify.templates import HALT_NONE, render  # noqa: E402
-from tl_core.channels.stopwork import PermitRef, plan, resolve_target  # noqa: E402
-from tl_core.integration.actor_access import viewer_of  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "field", "sms"]
 

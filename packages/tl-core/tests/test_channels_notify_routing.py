@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_notify_world import (  # noqa: E402
+from tl_core.channels.notify.sources import SOURCES  # noqa: E402
+from tl_testkit.channels.notify_world import (  # noqa: E402
     CHAT_A,
     SMS_A,
     Clock,
@@ -23,7 +24,6 @@ from test_channels_notify_world import (  # noqa: E402
     notify,
     sms,
 )
-from tl_core.channels.notify.sources import SOURCES  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "lab", "sms"]
 

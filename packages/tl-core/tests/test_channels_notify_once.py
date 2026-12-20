@@ -17,7 +17,15 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_notify_world import (  # noqa: E402
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.channels.notify import feed, send  # noqa: E402
+from tl_core.channels.notify.classes import Route
+from tl_core.channels.notify.meter import used  # noqa: E402
+from tl_core.channels.notify.send import DEFAULT_ZONE, notice_id_for  # noqa: E402
+from tl_core.channels.notify.templates import TemplateError, render  # noqa: E402
+from tl_core.channels.service import held_notices, release  # noqa: E402
+from tl_core.channels.types import Blocked  # noqa: E402
+from tl_testkit.channels.notify_world import (  # noqa: E402
     Lab,
     at,
     chat,
@@ -28,14 +36,6 @@ from test_channels_notify_world import (  # noqa: E402
     notify,
     sms,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.channels.notify import feed, send  # noqa: E402
-from tl_core.channels.notify.classes import Route
-from tl_core.channels.notify.meter import used  # noqa: E402
-from tl_core.channels.notify.send import DEFAULT_ZONE, notice_id_for  # noqa: E402
-from tl_core.channels.notify.templates import TemplateError, render  # noqa: E402
-from tl_core.channels.service import held_notices, release  # noqa: E402
-from tl_core.channels.types import Blocked  # noqa: E402
 from ulid import ULID  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "lab", "sms"]

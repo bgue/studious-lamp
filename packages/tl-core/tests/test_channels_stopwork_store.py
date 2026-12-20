@@ -9,7 +9,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from sqlalchemy import text  # noqa: E402
-from test_channels_stopwork_world import (  # noqa: E402, I001
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.channels.stopwork import store  # noqa: E402
+from tl_testkit.channels.stopwork_world import (  # noqa: E402, I001
     Field,
     chat,
     clock,
@@ -17,8 +19,6 @@ from test_channels_stopwork_world import (  # noqa: E402, I001
     field,
     sms,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.channels.stopwork import store  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "field", "sms"]
 

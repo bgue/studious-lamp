@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 import pytest  # noqa: E402
 from hypothesis import given  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
-from test_channels_notify_world import Lab, chat, clock, db, key_of, lab, sms  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.notify import templates  # noqa: E402
 from tl_core.channels.notify.send import LABEL_BODY, body_mac  # noqa: E402
@@ -24,6 +23,7 @@ from tl_core.services.link_queries import search_linkable  # noqa: E402
 from tl_core.services.queries import list_records  # noqa: E402
 from tl_mod_channel.handlers.hashing import LABEL_BODY as MODULE_LABEL  # noqa: E402
 from tl_mod_channel.handlers.hashing import Hasher  # noqa: E402
+from tl_testkit.channels.notify_world import Lab, chat, clock, db, key_of, lab, sms  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "lab", "sms"]
 TEXT = st.text(min_size=1, max_size=60)
@@ -100,16 +100,45 @@ def test_the_line_sent_holds_the_key_the_kind_and_the_link_and_nothing_else(lab:
         assert private not in body
 
 
-def test_the_source_table_is_closed_and_core_only() -> None:
-    assert set(SOURCES) == {"PunchItem.Raised"}
-    root = Path(__file__).resolve().parents[2]
-    for path in root.glob("*/src/**/*.py"):
-        if "tl-core" in path.parts:
+#: The four test worlds moved to tl_testkit.channels name ``channels.notify``: no agent path.
+MOVED_WORLDS = {
+    f"tl-testkit/src/tl_testkit/channels/{name}"
+    for name in ("notify_world.py", "inbound_world.py", "stopwork_world.py", "relay_world.py")
+}
+
+
+def agent_path_hits(packages: Path) -> list[str]:
+    """The files of ``packages`` outside tl-core (less the four moved worlds, by exact path) that
+    name core's notify or service package."""
+    hits: list[str] = []
+    for path in sorted(packages.glob("*/src/**/*.py")):
+        rel = path.relative_to(packages).as_posix()
+        if rel.startswith("tl-core/") or rel in MOVED_WORLDS:
             continue
         found = path.read_text()
-        assert "channels.notify" not in found and "channels.service" not in found, (
-            path
-        )  # no agent path
+        if "channels.notify" in found or "channels.service" in found:
+            hits.append(rel)
+    return hits
+
+
+def test_the_source_table_is_closed_and_core_only() -> None:
+    assert set(SOURCES) == {"PunchItem.Raised"}
+    assert agent_path_hits(Path(__file__).resolve().parents[2]) == []  # no agent path
+
+
+def test_only_the_four_moved_worlds_are_skipped_by_that_scan(tmp_path: Path) -> None:
+    """A planted ``x_world.py`` in an api package, or a world of another name or
+    place in the testkit still fails the scan; the four moved files are skipped."""
+    planted = {
+        "tl-api/src/tl_api/x_world.py",
+        "tl-testkit/src/tl_testkit/channels/other_world.py",
+        "tl-testkit/src/tl_testkit/other/notify_world.py",
+    }
+    for rel in sorted(planted | MOVED_WORLDS):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("from tl_core.channels.notify import send\n")
+    assert set(agent_path_hits(tmp_path)) == planted
 
 
 def test_the_body_mac_is_the_one_the_module_makes_and_needs_a_key(lab: Lab) -> None:

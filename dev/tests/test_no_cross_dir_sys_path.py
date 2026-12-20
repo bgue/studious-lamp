@@ -175,8 +175,17 @@ _LOAD_ALLOWED = {
     "dev/tools": "tools under test: scripts, not helpers",
     "dev/tour": "the tour scripts under test",
     "dev/release": "the release scripts under test",
+    "dev/demos": "the demo drivers under test: scripts run by path, not helpers",
     "tests/bench": "benchmark scripts run by path",
     "conftest.py": "the repo-root conftest, loaded to test its hooks",
+}
+
+
+#: Directories a test may put on ``sys.path`` with ``monkeypatch.syspath_prepend`` (undone at the
+#: end of the test), by exact repo-relative directory.
+_PREPEND_ALLOWED = {
+    "dev/demos": "the demo driver modules import one another by bare name, as when the script "
+    "runs; the demo directory is not a package",
 }
 
 
@@ -304,7 +313,7 @@ def problems_in(source: str, rel: str = _DEFAULT_REL) -> list[str]:
             continue
         target = _resolve(sym, rel)
         if ast.unparse(call.func).endswith("syspath_prepend"):
-            if sym[1] != 0:
+            if sym[1] != 0 and target not in _PREPEND_ALLOWED:
                 out.append(
                     f"line {call.lineno}: {ast.unparse(call)} (outside the file's directory)"
                 )
@@ -338,7 +347,11 @@ def test_the_loaders_left_unread_are_the_pinned_ones() -> None:
 
 
 def test_the_allowlisted_files_exist() -> None:
-    for rel in [*_SYSPATH_ALLOWED, *(d for d in _LOAD_ALLOWED if d != "tests/bench")]:
+    for rel in [
+        *_SYSPATH_ALLOWED,
+        *_PREPEND_ALLOWED,
+        *(d for d in _LOAD_ALLOWED if d != "tests/bench"),
+    ]:
         assert (REPO / rel).exists(), rel
 
 
@@ -391,6 +404,21 @@ def test_the_checker_refuses_another_directory() -> None:
     ]
     for body in refused:
         assert problems_in(_HEAD + body + "\n") != [], body
+
+
+def test_the_checker_allows_only_the_listed_directory_for_a_prepend() -> None:
+    head = _HEAD + "ROOT = Path(__file__).resolve().parents[2]\n"
+    ok = head + "monkeypatch.syspath_prepend(str(ROOT / 'dev' / 'demos'))\n"
+    assert problems_in(ok, "tests/tools/test_x.py") == []
+    other = head + "monkeypatch.syspath_prepend(str(ROOT / 'dev' / 'seed'))\n"
+    assert problems_in(other, "tests/tools/test_x.py") != []
+    # a sys.path insert of the same directory stays refused: only the prepend is listed
+    insert = head + "sys.path.insert(0, str(ROOT / 'dev' / 'demos'))\n"
+    assert problems_in(insert, "tests/tools/test_x.py") != []
+    # a driver loaded by path from dev/demos is allowed; a neighbour directory is not
+    load = head + "spec_from_file_location('d', ROOT / 'dev' / 'demos' / 'd.py')\n"
+    assert problems_in(load, "tests/tools/test_x.py") == []
+    assert problems_in(load.replace("demos", "seed"), "tests/tools/test_x.py") != []
 
 
 def test_the_checker_refuses_a_helper_module_loading_a_test_file() -> None:

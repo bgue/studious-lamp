@@ -11,19 +11,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_stopwork_world import (  # noqa: E402, I001
-    ACTION_CONFIRM,
-    ACTION_DECLINE,
-    AREA,
-    CHAT_A,
-    HANDLERS,
-    Field,
-    chat,
-    clock,
-    db,
-    field,
-    sms,
-)
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.act import act_as_person  # noqa: E402
 from tl_core.channels.grammar import Parsed  # noqa: E402
@@ -37,6 +24,19 @@ from tl_core.channels.notify.templates import (  # noqa: E402
     render,
 )
 from tl_core.channels.stopwork import confirm as confirm_module  # noqa: E402
+from tl_testkit.channels.stopwork_world import (  # noqa: E402, I001
+    ACTION_CONFIRM,
+    ACTION_DECLINE,
+    AREA,
+    CHAT_A,
+    HANDLERS,
+    Field,
+    chat,
+    clock,
+    db,
+    field,
+    sms,
+)
 
 __all__ = ["chat", "clock", "db", "field", "sms"]
 NOTHING = render(HALT_NOTHING)

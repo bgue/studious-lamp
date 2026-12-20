@@ -9,7 +9,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_inbound_world import (  # noqa: E402, I001
+from tl_core.channels.inbound import Received  # noqa: E402
+from tl_core.channels.inbound.lines import START_CONFIRM, START_ENDED, text_of  # noqa: E402
+from tl_core.channels.notify.templates import (  # noqa: E402
+    HELP,
+    OPTOUT_CONFIRM,
+    UNKNOWN_KEY,
+    render,
+)
+from tl_core.channels.reserved import OPT_OUT_WORDS  # noqa: E402
+from tl_mod_channel.optout import apply_opt_in  # noqa: E402
+from tl_testkit.channels.inbound_world import (  # noqa: E402, I001
     CHAT_A,
     Calls,
     Inbox,
@@ -24,16 +34,6 @@ from test_channels_inbound_world import (  # noqa: E402, I001
     sms,
     state_of,
 )
-from tl_core.channels.inbound import Received  # noqa: E402
-from tl_core.channels.inbound.lines import START_CONFIRM, START_ENDED, text_of  # noqa: E402
-from tl_core.channels.notify.templates import (  # noqa: E402
-    HELP,
-    OPTOUT_CONFIRM,
-    UNKNOWN_KEY,
-    render,
-)
-from tl_core.channels.reserved import OPT_OUT_WORDS  # noqa: E402
-from tl_mod_channel.optout import apply_opt_in  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "inbox", "lab", "sms"]
 
