@@ -137,7 +137,11 @@ def test_the_remote_list_shows_the_raw_layer_kind_only_in_technical_mode(harness
         async def go(pilot: Pilot[None]) -> None:
             await pilot.press("f9")
             await pilot.pause()
-            assert isinstance(app.screen, SettingsScreen)
+            screen = app.screen
+            assert isinstance(screen, SettingsScreen)
+            # the real registry is longer than the window: look at the one key this test means
+            screen.query_one("#settings-filter", Input).value = KEY
+            await pilot.pause()
             assert "project ●" in screen_text(app) and "Project ●" not in screen_text(app)
 
         run_pilot(app, go)

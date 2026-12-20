@@ -126,8 +126,33 @@ P2_SCH2 = {"schedule.certification_kinds"}
 #: P2-MOD2 S4: the lifetime and the size bound of the signed address of a stored model's bytes.
 P2_MOD2 = {"viewer.bytes_ttl_seconds", "viewer.bytes_max_size"}
 
+#: P2-FIELD S2a: the channel module (proof, notices, relay, spend and volume caps, retention).
+P2_FIELD = {
+    "channel.binding_idle_days",
+    "channel.countries",
+    "channel.inbound_dedupe_hours",
+    "channel.kill_switch",
+    "channel.notices.per_person_per_day",
+    "channel.notices.record_window_minutes",
+    "channel.notices.safety_per_person_per_day",
+    "channel.proof.code_digits",
+    "channel.proof.max_attempts",
+    "channel.proof.sends_per_hour",
+    "channel.proof.ttl_minutes",
+    "channel.quiet_hours",
+    "channel.rebind_cooloff_hours",
+    "channel.relay.enabled",
+    "channel.relay.max_segments",
+    "channel.reply_max_hours",
+    "channel.retention_days",
+    "channel.spend.alert_percent",
+    "channel.spend.monthly_cap_usd",
+    "channel.spend.price_per_unit",
+    "channel.volume.monthly_cap_units",
+}
 
-def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
+
+def test_the_platform_file_defines_the_keys_of_every_phase_2_increment_up_to_p2_field(
     definitions: dict[str, SettingDefinition],
 ) -> None:
     assert len(PHASE2) == 12
@@ -137,12 +162,12 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
     assert len(definitions) == pin("settings_keys")
     assert pin("settings_keys") == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(
         P2_PTW
-    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2) + len(P2_MOD2)
+    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2) + len(P2_MOD2) + len(P2_FIELD)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
     assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
     assert P2_VP2 <= set(definitions) and P2_SCH2 <= set(definitions)
-    assert P2_MOD2 <= set(definitions)
+    assert P2_MOD2 <= set(definitions) and P2_FIELD <= set(definitions)
     assert len(set(definitions) - set(PHASE2)) == (
         OLD_KEYS
         + 3
@@ -154,6 +179,7 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
         + len(P2_VP2)
         + len(P2_SCH2)
         + len(P2_MOD2)
+        + len(P2_FIELD)
     )
 
 
