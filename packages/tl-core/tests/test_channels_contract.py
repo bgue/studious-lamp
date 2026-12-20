@@ -660,10 +660,27 @@ def test_the_channels_package_imports_no_web_cli_mcp_module_database_or_network_
     for path in files:
         for name in imported(path):
             top = name.split(".")[0]
+            if top == "sqlalchemy" and path.name in SQLALCHEMY_ALLOWED:
+                continue
             assert not any(top == f or (f.endswith("_") and top.startswith(f)) for f in FENCED), (
                 path.name,
                 name,
             )
+
+
+#: The one file of the top-level package allowed to import ``sqlalchemy``, and only it: S6a's
+#: ``act.py`` re-reads ``cur_channel_binding`` (a module table core cannot import) in the unit of
+#: work it is given. S6a's gate did not run this file. No other name is loosened.
+SQLALCHEMY_ALLOWED = frozenset({"act.py"})
+
+
+def test_only_act_py_of_the_top_level_channels_files_imports_sqlalchemy() -> None:
+    importers = {
+        path.name
+        for path in CHANNELS.glob("*.py")
+        if any(n.split(".")[0] == "sqlalchemy" for n in imported(path))
+    }
+    assert importers <= SQLALCHEMY_ALLOWED
 
 
 def test_no_package_source_imports_the_testkit_except_two_assign_helpers() -> None:
