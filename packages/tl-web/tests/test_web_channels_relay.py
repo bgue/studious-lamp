@@ -312,9 +312,11 @@ def test_the_status_line_shows_counts_and_a_bad_count_shows_nothing(fresh_world:
         good = _get(fresh_world, "bob", tab_path(rid, "?tab=thread&sent=2&notsent=1"))
         bad = _get(fresh_world, "bob", tab_path(rid, "?tab=thread&sent=x&notsent=1"))
         huge = _get(fresh_world, "bob", tab_path(rid, "?tab=thread&sent=99999&notsent=1"))
+        not_a_count = _get(fresh_world, "bob", tab_path(rid, "?tab=thread&sent=2&notsent=x"))
     assert "Sent as text to 2 readers. 1 not sent." in good
     assert "Sent as text to" not in bad
     assert "Sent as text to" not in huge
+    assert "Sent as text to" not in not_a_count
 
 
 def test_the_body_excerpt_is_escaped(fresh_world: Any) -> None:
@@ -443,9 +445,17 @@ def test_the_relay_route_refuses_a_missing_csrf_token_and_an_agent(
 def test_a_record_the_viewer_cannot_read_answers_as_one_that_does_not_exist(
     fresh_world: Any, sms: FakeSms
 ) -> None:
+    # A real message on a record bob cannot read (boss can), so the only difference between the two
+    # records is the record itself. Asked with the relay on and then off: MSG_OFF must not leak.
     relay_world(fresh_world, sms)
     hidden = fresh_world.ids["restricted_rfi"]
-    missing = send(fresh_world, "bob", NEVER, NEVER)
-    hidden_answer = send(fresh_world, "bob", hidden, NEVER)
-    assert hidden_answer.status_code == missing.status_code
-    assert without_csrf(hidden_answer.text) == without_csrf(missing.text)
+    real = post_message(fresh_world, "boss", hidden, "Restricted line for the hidden test")
+    for relay_on in (True, False):
+        relay_switch_on(fresh_world, on=relay_on)
+        missing = send(fresh_world, "bob", NEVER, NEVER)
+        hidden_answer = send(fresh_world, "bob", hidden, real)
+        assert missing.status_code == 404
+        assert hidden_answer.status_code == missing.status_code
+        assert without_csrf(hidden_answer.text) == without_csrf(missing.text)
+        assert MSG_OFF not in hidden_answer.text and MSG_NOT_RELAYABLE not in hidden_answer.text
+        assert "Restricted line" not in hidden_answer.text
