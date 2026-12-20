@@ -30,7 +30,7 @@ Fixture people: worker `rgarcia` (SMS), worker `pnair` (chat), supervisor `lchen
 6. **Relay (option B).** Off by default. The project enables it; `lchen` opts in to relay; `rgarcia` chooses "send as text" on a thread message (command, `tl channel relay`, web button): each current reader who opted in gets at most two segments plus a link; a reader without the opt-in, an opted-out reader, a non-reader, a retracted message, an agent-written or channel-posted message get nothing; the event holds ids and a `relay` flag, never the body.
 7. **Hidden equals missing.** A key the sender cannot read, a key that does not exist and an unknown number get the same fixed line; no thread post, no echo, no relay, no event reaches it; the count of replies equals the count for a missing key.
 8. **Quiet hours.** A blocking notice raised at 22:00 Toronto time is held and sent at 06:00 within the cap (also across a DST change); a safety notice at 02:00 goes through; a second notice for one record inside the window and the seventh of a day go to the feed.
-9. **Caps and kill switch.** With the volume cap lowered, the 80 percent alert reaches the project admins, at the cap non-safety sends stop and fall back to the feed while safety goes on and relay stops; `channel.kill_switch` stops every send and stores inbound without acting.
+9. **Caps and kill switch.** With the volume cap lowered, the 80 percent alert reaches the project admins, at the cap non-safety sends stop and fall back to the feed while safety goes on and relay stops; `channel.kill_switch` stops every send; inbound is not acted on, except that an opt-out word is still applied (STOP wins; no confirmation is sent) and everything else is returned `killed`, nothing stored.
 10. **Feed fallback.** A scripted send failure after its retry budget, a scripted rate limit (waits on the injected clock, then sends; not a failure) and a scripted block (an opt-out, not a retry) each leave the right feed entry; the fake outbox shows no duplicate.
 
 ## Units (8): builder pieces versus tickets (`01-tiers.md` section 3 table and section 6 checklist; tickets are cut and checked at their round)
@@ -140,7 +140,7 @@ Checkpoints: C1 S1 (with T2 to T4) and S2a merged, T1 stub red; C2 S2b, S3, S4, 
 | G6a | S6a | the new authentication path, named human reviewer | P2-FIELD-S6A |
 | G6b | S6b | notified parties and HALT area (D13), the confirm session | P2-FIELD-S6B |
 | G7 | W4 and DONE | the two security reviews over the Sec rows; the DEFERRED rows | P2-FIELD-SEC |
-| G8 | pre-live (not this increment) | `docs/runbooks/field-channel-prelive.md`: all walks run on both databases, legal questions L1 to L7, the provider pick, no real inbound before route, verifier and listener are merged and reviewed | P2-FIELD-PRELIVE |
+| G8 | pre-live (not this increment) | `docs/runbooks/field-channel-prelive.md`: all walks run on both databases, legal questions L1 to L7, the provider pick, no real inbound before route, verifier and listener are merged and reviewed; the route must not acknowledge the provider for a message `receive` returned `killed` for; the reply path's two DEFERRED rows (per-address reply limit, send after commit) are closed or accepted | P2-FIELD-PRELIVE |
 Waits: G1 and G2a after W2, G2b and G6a after W2b and W3, G3 and G4 after W3b, G5 and G6b after W4, G7 twice; about 5 batched questions.
 
 ## Cost estimate (re-costed after the plan check)
