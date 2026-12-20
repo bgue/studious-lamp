@@ -124,6 +124,10 @@ def test_the_models_take_no_account_and_no_unknown_field() -> None:
 
 
 def cli(db: DbTarget, tmp_path: Path, *argv: str) -> Any:
+    if str(db).startswith("postgres"):  # `--actor` alone is accepted on a ledger file only
+        pytest.skip(
+            "the CLI acts as --actor on a ledger file only (ADR-0009); a server needs a session"
+        )
     env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp_path / "session.json")}
     return CliRunner().invoke(
         app, ["--db", str(db), "channel", "relay", *argv, "--actor", "user:rgarcia"], env=env

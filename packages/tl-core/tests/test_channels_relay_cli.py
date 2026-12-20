@@ -9,6 +9,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import pytest  # noqa: E402
 from test_channels_notify_world import Lab  # noqa: E402
 from test_channels_relay_world import (  # noqa: E402
     Fake,
@@ -33,6 +34,10 @@ ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
 
 
 def tl(lab: Lab, tmp_path: Path, actor: str, *argv: str) -> Any:
+    if str(lab.db).startswith("postgres"):  # `--actor` alone is accepted on a ledger file only
+        pytest.skip(
+            "the CLI acts as --actor on a ledger file only (ADR-0009); a server needs a session"
+        )
     env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp_path / "session.json")}
     adapters = {"fake-sms": lab.sms, "fake-chat": lab.chat}
     with use_services(adapters=lambda: adapters, clock=lab.clock):
