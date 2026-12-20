@@ -20,7 +20,7 @@
 # Ok-key (per part, P2-UX2-G1): sha256 of the tree hash of every tracked and untracked non-ignored file EXCEPT
 #   (a) test_*.py files under test dirs (packages/*/tests, packages/tl-modules/*/tests, tests, dev/tests) other than
 #   the directories of this part's own paths (a split directory keeps all its test_*.py in every chunk), (b) the
-#   per-unit docs nothing reads: docs/reports/*/*.md, docs/memory/** (tickets are read by
+#   per-unit docs nothing reads: docs/reports/*/*.md, docs/memory/**, the P2-CI seed docs/reports/*/ci-durations.txt (tickets are read by
 #   demos and accept scripts: kept; .github is read by tests: kept),
 #   plus the mode (sqlite, postgres, perf), the part's pytest arguments and every TL_* variable (values of *URL*, *SECRET*, *TOKEN*, *KEY*, *PASSWORD* hashed).
 #   So helpers, conftests, fixtures, snapshots, schema, other docs and all product files stay in every key: any such
@@ -195,7 +195,8 @@ tree_hash() { # tree_hash <own path>...: the working tree with untracked files, 
   if [ "$rc" -eq 0 ]; then
     GIT_INDEX_FILE="$tmp" git rm -r -q --cached --ignore-unmatch -- \
       ':(glob)docs/reports/*/*.md' \
-      ':(glob)docs/memory/**' >/dev/null 2>&1 || rc=$?
+      ':(glob)docs/memory/**' \
+      ':(glob)docs/reports/*/ci-durations.txt' >/dev/null 2>&1 || rc=$?
   fi
   [ "$rc" -eq 0 ] && GIT_INDEX_FILE="$tmp" git write-tree 2>/dev/null || rc=$?
   rm -f -- "$tmp"
