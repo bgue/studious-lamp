@@ -285,7 +285,9 @@ def _dst(w: World) -> None:
 
 def _safety_and_opt_out(w: World) -> None:
     """c. a safety notice at 02:00 reaches the parties; d. an opted-out authority is alerted."""
-    w.clock.set(toronto(2026, 12, 30, 2))
+    # four days before the repeat below, and in December, so no unit lands on the January meter
+    # that clause 9 counts from zero
+    w.clock.set(toronto(2026, 12, 26, 2))
     permit_id, permit_key = w.permits()[0]
     start, sms_start = len(w.chat.outbox), len(w.sms.outbox)
     w.safety([permit_id], "user:rgarcia")
@@ -306,6 +308,25 @@ def _safety_and_opt_out(w: World) -> None:
         len(w.lines("fake-chat", to=CHAT_IDS["mokafor"], since=start)) == 1,
         "mokafor's STOP gets one confirmation",
     )
+    # inside the dedupe window a party told once is not woken again (an opt-out after the notice
+    # still counts as told), so a repeat of the same permit says nothing and raises no alert
+    start, feed_at, sms_start = len(w.chat.outbox), len(w.feed()), len(w.sms.outbox)
+    repeat = w.safety([permit_id], "user:rgarcia")
+    told = {f"user:{p}" for p in ("lchen", "mokafor", "pnair")}
+    check(
+        not told & {r.recipient for r in repeat.routes}
+        and all(r.route == "feed_only" for r in repeat.routes)
+        and w.lines("fake-chat", since=start) == []
+        and w.lines("fake-sms", since=sms_start) == [],
+        "a repeat inside the window: the three told parties are left out, no line goes out",
+    )
+    check(
+        not repeat.alerts and not [s for s in w.feed()[feed_at:] if s.startswith(ALERT_PREFIX)],
+        "a repeat inside the window raises no admin alert (a told party counts as reached)",
+    )
+    # the scenario of d: the permit unchanged, the 72 hour window passed (96 hours on): the parties
+    # are judged again, and mokafor, opted out, is reached by no route
+    w.clock.set(toronto(2026, 12, 30, 2))
     start, feed_at = len(w.chat.outbox), len(w.feed())
     w.safety([permit_id], "user:rgarcia")
     check(
@@ -604,7 +625,20 @@ def feed() -> str:
         bodies = w.lines("fake-sms", since=0)
         check(len(bodies) == len(set(bodies)), "no body appears twice in the outbox")
         w.sms.unblock(Address(kind="phone_e164", value=num))  # type: ignore[arg-type]
-        check(w.inbound("fake-sms", num, "START") == "started", "START answers started")
+        # START undoes a STOP word or press, never a block or a web opt-out (fx3): the text is
+        # dropped, no line goes out and the binding stays opted out
+        start = len(w.sms.outbox)
+        check(
+            w.inbound("fake-sms", num, "START") == "dropped",
+            "START after a block is dropped: a blocked address is not reopened by text",
+        )
+        check(w.lines("fake-sms", since=start) == [], "START after a block sends no line")
+        still = w.one(
+            "SELECT consent FROM cur_channel_binding "
+            "WHERE account = :a AND adapter = 'fake-sms' ORDER BY last_seq DESC",
+            a=account,
+        )
+        check(still["consent"] == "opted_out", "START after a block leaves the binding opted out")
         w.clock.set(DEFAULT_NOW)
     finally:
         w.close()
