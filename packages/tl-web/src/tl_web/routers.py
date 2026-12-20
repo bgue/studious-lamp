@@ -51,6 +51,7 @@ PAGE_MODULES: tuple[str, ...] = (
     "tl_web.pane",
     "tl_web.viewer_open",
     "tl_web.preferences",
+    "tl_web.pages.channels",
 )
 
 

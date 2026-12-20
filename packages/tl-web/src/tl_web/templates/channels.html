@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}My text and chat - Throughline{% endblock %}
+{% block content %}
+<h1>My text and chat</h1>
+{% for b in blocks %}<section class="tl-binding">
+<p>Reference: {{ b.key }}</p>
+<p>Channel: {{ b.adapter }}</p>
+<p>Kind: {{ b.kind }}</p>
+<p>Address: {{ b.tail }}</p>
+<p>State: {{ b.state }}</p>
+<p>Notices: {{ b.consent }}</p>
+{% if b.pending %}<form method="post" action="/web/me/channels/confirm" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+<button type="submit">Confirm</button>
+</form>
+{% endif %}{% for button in b.buttons %}<form method="post" action="/web/me/channels/{{ button.path }}" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="binding_id" value="{{ b.binding_id }}">
+<button type="submit" aria-label="{{ button.aria }}">{{ button.label }}</button>
+</form>
+{% endfor %}</section>
+{% endfor %}
+<section>
+<h2>Add a text number or chat user</h2>
+{% if offers %}<form method="post" action="/web/me/channels/start" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Channel
+<select name="adapter">
+{% for offer in offers %}<option value="{{ offer.name }}">{{ offer.name }} ({{ offer.kind }})</option>
+{% endfor %}</select>
+</label>
+<label>Number or user id <input type="text" name="address" autocomplete="off"></label>
+<button type="submit">Add</button>
+</form>
+{% else %}<p>No text or chat service is set up.</p>
+{% endif %}</section>
+{% endblock %}
