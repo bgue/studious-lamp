@@ -302,6 +302,18 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
         "Inspection.ResultRecorded",
         "Inspection.Verified",
         "Inspection.Cancelled",
+        # P2-FIELD (S2a): the eight Binding and three Channel events carry ``feed_policy: none``
+        "Binding.Created",
+        "Binding.Activated",
+        "Binding.OptedIn",
+        "Binding.OptedOut",
+        "Binding.Ended",
+        "Binding.NoticesOnly",
+        "Binding.RelayOptedIn",
+        "Binding.RelayOptedOut",
+        "Channel.MessageReceived",
+        "Channel.MessageSent",
+        "Channel.DeliveryUpdated",
     }
 
 
