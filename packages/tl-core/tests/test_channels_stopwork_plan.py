@@ -20,6 +20,7 @@ from test_channels_stopwork_world import (  # noqa: E402, I001
     sms,
 )
 from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.auth.module_roles import holds_word  # noqa: E402
 from tl_core.channels.notify.templates import HALT_NONE, render  # noqa: E402
 from tl_core.channels.stopwork import PermitRef, plan, resolve_target  # noqa: E402
 from tl_core.integration.actor_access import viewer_of  # noqa: E402
@@ -161,7 +162,7 @@ def test_a_sender_without_the_view_word_in_the_project_names_nothing(
         seen.append(f"{module}:{word}:{scope}")
         return False
 
-    monkeypatch.setattr(plan, "holds_word", holds)
+    monkeypatch.setattr("tl_core.channels.stopwork.plan.holds_word", holds)
     assert resolved(field, "user:uma", AREA) == []
     assert seen == ["permits:read:project:P123"]
 
@@ -239,12 +240,12 @@ def test_the_suspend_word_is_asked_in_the_permits_project_of_each_permit(
 ) -> None:
     field.permit()
     seen: list[str] = []
-    real = plan.holds_word
+    real = holds_word
 
     def holds(conn: Any, holder: Any, *, scope: str, module: str, word: str) -> bool:
         seen.append(f"{module}:{word}:{scope}")
         return real(conn, holder, scope=scope, module=module, word=word)
 
-    monkeypatch.setattr(plan, "holds_word", holds)
+    monkeypatch.setattr("tl_core.channels.stopwork.plan.holds_word", holds)
     assert len(resolved(field, "user:uma", AREA)) == 1
     assert seen == ["permits:read:project:P123", "permits:user:project:P123"]
