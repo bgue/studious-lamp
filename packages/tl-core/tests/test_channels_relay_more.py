@@ -175,6 +175,55 @@ def test_the_line_is_one_line_without_a_link_when_there_is_no_base_url() -> None
         relay_text("K-1", "x", "https://x.test/" + "p" * 300, max_segments=1)
 
 
+# --- the text that is counted is the text that is sent; a fault after a send is remembered -----
+
+HIDDEN = "\u202e\u200b\ufeff\x85\x9b\u200d\u2060\u00ad\u2028"
+
+
+def test_control_direction_and_zero_width_characters_never_reach_the_outbox(
+    lab: Lab, fake: Fake
+) -> None:
+    switch_on(lab)
+    join(lab, "lchen", fake, 1)
+    record = lab.punch(None)
+    body = f"caf\u00e9 \u202eevil\u200b-ok\ufeff{HIDDEN} \U0001f600 \u4e2d\u6587 end"
+    message = post(lab, SENDER, record, body)
+    fake.outbox.clear()
+    relay_command(lab, SENDER, record, message)
+    (sent,) = bodies(fake)
+    assert not any(ch in sent for ch in HIDDEN) and fits(sent)
+    assert "caf\u00e9" in sent and "\U0001f600" in sent and "\u4e2d\u6587 end" in sent  # kept
+    assert "evil-ok" in sent  # dropped, not replaced by a space
+
+
+def test_the_count_is_of_what_is_sent_not_of_what_was_typed() -> None:
+    link = "https://x.test/r/K-1"
+    typed = "a" * 250 + "\u200b" * 400  # zero-width characters would cost segments if counted
+    line = relay_text("K-1", typed, link, max_segments=2)
+    assert "\u200b" not in line and line == relay_text("K-1", "a" * 250, link, max_segments=2)
+    assert line == f"K-1: {'a' * 250} {link}"  # whole: 250 letters fit in two segments
+
+
+def test_a_fault_after_the_text_went_out_is_remembered_so_that_it_is_not_sent_twice(
+    lab: Lab, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tl_core.channels.relay import send as relay_send
+
+    record, message, _ = settle(lab, fake)
+    real = relay_send._append_sent
+
+    def boom(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("after the send")
+
+    monkeypatch.setattr(relay_send, "_append_sent", boom)
+    first = relay_command(lab, SENDER, record, message)
+    assert first.not_sent == {"error": 1} and len(fake.outbox) == 1  # the text went out
+    assert [(n.state, n.units) for n in lab.notices()] == [("failed", 0)]
+    monkeypatch.setattr(relay_send, "_append_sent", real)
+    second = relay_command(lab, SENDER, record, message)
+    assert second.by_route == {} and len(fake.outbox) == 1  # nothing more is sent
+
+
 # --- one relay once; the kill switch; the meters ---------------------------------------------
 
 

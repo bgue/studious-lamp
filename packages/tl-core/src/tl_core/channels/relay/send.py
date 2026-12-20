@@ -236,13 +236,18 @@ def _one(
     who: Candidate,
     limits: caps.Limits,
     now: datetime,
+    past_access: list[Bound],
 ) -> tuple[str | None, str | None]:
     """Judge and send to one candidate: ``(route, None)`` when it went, ``(None, reason)`` when
-    not (``reason`` ``None`` when the recipient is silent: access and consent)."""
+    not (``reason`` ``None`` when the recipient is silent: access and consent).
+
+    ``past_access`` receives the binding once the recipient has passed the access check, so that a
+    fault later on can still be recorded for that recipient and no one else."""
     conn = uow.conn()
     to = _still_allowed(uow, env, req, who)
     if to is None:
         return None, None
+    past_access.append(to)
     nid = notice_id_for(req.message_id, to.id)
     if conn.execute(text("SELECT 1 FROM ch_notice WHERE notice_id = :n"), {"n": nid}).first():
         return None, "done"  # once per message and recipient, however often it is asked
@@ -292,6 +297,20 @@ def _one(
     return None, outcome
 
 
+def _remember_fault(uow: UnitOfWork, env: NoticeEnv, req: RelayRequest, to: Bound) -> None:
+    """After a fault rolled this recipient's savepoint back, a ``failed`` row (units 0) for the
+    message and binding: a text may have gone out before the fault, and a text cannot be recalled,
+    so a second command must not send it again. Written in its own savepoint; a fault here is lost
+    (the log has the first one). Access and consent reasons are never recorded: only a recipient
+    who was past the access check gets a row."""
+    nid = notice_id_for(req.message_id, to.id)
+    try:
+        with uow.conn().begin_nested():
+            _write_notice(uow.conn(), nid, req, to, "failed", 0, env.clock())
+    except Exception as exc:
+        log.warning("a relay fault could not be recorded: %s", type(exc).__name__)
+
+
 def relay(
     uow: UnitOfWork, env: NoticeEnv, req: RelayRequest, chosen: list[Candidate]
 ) -> RelayOutcome:
@@ -305,14 +324,17 @@ def relay(
     now = env.clock()
     outcome = RelayOutcome()
     for who in chosen:
+        past_access: list[Bound] = []
         try:
             with conn.begin_nested():
-                route, reason = _one(uow, env, req, who, limits, now)
+                route, reason = _one(uow, env, req, who, limits, now, past_access)
         except RetryableTransactionError:
             raise
         except Exception as exc:  # this recipient only
             log.warning("a relay fault: %s", type(exc).__name__)
             route, reason = None, "error"
+            if past_access:
+                _remember_fault(uow, env, req, past_access[0])
         if route is not None:
             outcome.sent(route)
         elif reason in SHOWN:

@@ -11,14 +11,31 @@ space become one space, so a line is one line.
 
 from __future__ import annotations
 
+import re
 from typing import Final
 
 from tl_core.channels.limits import is_basic_text, segments
+from tl_core.text import FORBIDDEN_TEXT
 
 RELAY_TEMPLATE: Final = "relay.text"
 ELLIPSIS: Final = "…"
 #: The mark of a cut when the line is 7 bit (GSM) text: it does not turn the line into UCS-2.
 PLAIN_ELLIPSIS: Final = "..."
+
+
+#: What is dropped from a body before it is cut: the control, line-break and direction characters
+#: that ``tl_core.text`` refuses, and the zero-width and format ones (a joiner, the word joiner, the
+#: soft hyphen). Nothing is dropped that a reader sees as a letter, an accent, an emoji or CJK.
+_DROPPED: Final = re.compile(
+    FORBIDDEN_TEXT.pattern[:-1] + r"\u00ad\u200b-\u200d\u2060\u180e\ufff9-\ufffb\ud800-\udfff]"
+)
+
+
+def clean_body(body: str) -> str:
+    """``body`` as one line of plain text: white space (a newline, a tab, U+0085, U+2028) becomes
+    one space, then control, direction and zero-width characters go. The line cut and counted is
+    the line sent."""
+    return _DROPPED.sub("", " ".join(body.split()))
 
 
 class TextTooLong(ValueError):
@@ -27,7 +44,7 @@ class TextTooLong(ValueError):
 
 def relay_text(key: str, body: str, link: str, *, max_segments: int) -> str:
     """The line for ``body`` about the record ``key``; ``link`` is ``""`` when there is none."""
-    one_line = " ".join(body.split())
+    one_line = clean_body(body).strip()
     head, tail = f"{key}: ", f" {link}" if link else ""
 
     def fits(line: str) -> bool:
