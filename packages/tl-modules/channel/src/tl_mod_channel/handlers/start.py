@@ -3,7 +3,8 @@
 In order: the actor is a person (never an agent, a sim, a service, nobody), the scope is the
 company, the adapter exists and speaks this kind of address, a phone is in an enabled country, the
 address is hashed once, no other proof of the account is live (a second ask for the same address is
-a resend), the address was not ended inside the cool-off, the hourly caps hold, then the binding
+a resend), the caller's own binding of the address was not ended inside the cool-off (another
+account's history is never read), the hourly caps hold, then the binding
 (``Record.Created`` and ``Binding.Created``, hash only), the address in ``ch_address``, the proof
 row, the send and its ``Channel.MessageSent`` event. A refusal raises before anything is written;
 the address is in no event and no error text.
@@ -73,7 +74,11 @@ def _check_country(conn: Connection, address: str) -> None:
 
 
 def _cooling(conn: Connection, same: list[Row], now: datetime) -> bool:
-    """Whether a binding of the address ended inside ``channel.rebind_cooloff_hours``."""
+    """Whether a binding of the address ended inside ``channel.rebind_cooloff_hours``.
+
+    ``same`` is the caller's own rows only: a binding of someone else's must not change the answer,
+    or the cool-off tells that a number was recently bound (an existence oracle).
+    """
     window = timedelta(hours=int(setting(conn, "channel.rebind_cooloff_hours")))
     for row in same:
         if row.state != ENDED:
@@ -122,7 +127,7 @@ def handle_start_binding(uow: UnitOfWork, cmd: StartBinding) -> CommandResult:
     others = [r for r in pending if r is not resend]
     if any(_live_proof(conn, r.id, now) for r in others):
         raise refuse_state(texts.MSG_LIVE)
-    if _cooling(conn, same, now):
+    if _cooling(conn, [r for r in same if r.account == cmd.actor], now):  # own history only
         raise refuse_state(texts.MSG_COOLOFF)
     sent_hour = check_send_cap(
         conn,
