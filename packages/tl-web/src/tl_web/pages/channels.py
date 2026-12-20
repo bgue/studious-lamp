@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -25,12 +26,20 @@ from tl_api.commands import command_spec, run_command
 from tl_core.auth.types import Principal
 from tl_mod_channel.handlers import texts
 from tl_mod_channel.handlers.common import services
-from tl_mod_channel.names import ACTIVE, CONSENT_OPTED_OUT, ENDED, NOTICES_ONLY, PENDING
+from tl_mod_channel.handlers.relay import RelayResult
+from tl_mod_channel.names import (
+    ACTIVE,
+    CONSENT_OPTED_IN,
+    CONSENT_OPTED_OUT,
+    ENDED,
+    NOTICES_ONLY,
+    PENDING,
+)
 from tl_mod_channel.views import BindingView, own_bindings
 
 from tl_web import csrf
-from tl_web.app import render, request_person
-from tl_web.webroute import status_fragment, web_router
+from tl_web.app import PROJECT_ID, render, request_person
+from tl_web.webroute import not_found_page, status_fragment, web_router
 
 if TYPE_CHECKING:
     from tl_core.channels import ChannelAdapter
@@ -82,6 +91,18 @@ def _buttons(view: BindingView) -> list[dict[str, str]]:
     ]
 
 
+def _relay(view: BindingView) -> dict[str, str] | None:
+    """The relay button of an active binding that has opted in to notices; its label says what the
+    press does (the column is read back, so the page follows it)."""
+    if view.state != ACTIVE or view.consent != CONSENT_OPTED_IN:
+        return None
+    if view.relay_opt_in:
+        path, label = "/web/me/relay/off", "Turn off relay texts"
+    else:
+        path, label = "/web/me/relay/on", "Turn on relay texts"
+    return {"path": path, "label": label, "aria": f"{label} {view.key or ''}".strip()}
+
+
 def _block(view: BindingView) -> dict[str, Any]:
     return {
         "binding_id": view.binding_id,
@@ -93,6 +114,7 @@ def _block(view: BindingView) -> dict[str, Any]:
         "consent": CONSENT_WORDS.get(view.consent, view.consent),
         "pending": view.state == PENDING,
         "buttons": _buttons(view),
+        "relay": _relay(view),
     }
 
 
@@ -126,8 +148,10 @@ def channels_page(request: Request) -> Response:
     return render(request, "channels.html", blocks=[_block(v) for v in views], offers=_offers())
 
 
-def _submit(request: Request, name: str, fields: dict[str, Any]) -> CommandResult | None:
-    """Run one binding command as the signed-in person; ``None`` when the form does not build it.
+def _submit(
+    request: Request, name: str, fields: dict[str, Any], *, scope: str = COMPANY
+) -> CommandResult | None:
+    """Run one command as the signed-in person; ``None`` when the form does not build it.
 
     The principal's actor is the only account; a field the form sends that is not one of ``fields``
     is never read. A refusal of the command is raised, not caught: ``WebRoute`` answers it."""
@@ -136,7 +160,7 @@ def _submit(request: Request, name: str, fields: dict[str, Any]) -> CommandResul
     assert spec is not None  # the module's commands are in the table
     try:
         built = spec.model.model_validate(
-            {"actor": principal.actor, "source": SOURCE, "scope": COMPANY, **fields}
+            {"actor": principal.actor, "source": SOURCE, "scope": scope, **fields}
         )
     except ValidationError:
         return None  # the error is not read: no value is echoed
@@ -218,3 +242,44 @@ async def end(request: Request) -> Response:
 async def notices_only(request: Request) -> Response:
     form = await request.form()
     return await run_in_threadpool(_by_binding, request, form, "SetNoticesOnly", optional=False)
+
+
+@router.post("/me/relay/on", dependencies=[Depends(csrf.verify)])
+async def relay_on(request: Request) -> Response:
+    form = await request.form()
+    return await run_in_threadpool(_by_binding, request, form, "OptInRelay", optional=False)
+
+
+@router.post("/me/relay/off", dependencies=[Depends(csrf.verify)])
+async def relay_off(request: Request) -> Response:
+    form = await request.form()
+    return await run_in_threadpool(_by_binding, request, form, "OptOutRelay", optional=False)
+
+
+def _relay_thread(request: Request, project: str, record_id: str, message_id: str) -> Response:
+    """Send one of the viewer's messages as text; the tab answers with the counts. A refusal is
+    raised (``WebRoute`` shows the command's fixed text). A bad project name is the 404 page."""
+    if not PROJECT_ID.fullmatch(project):
+        return not_found_page(request)
+    result = _submit(
+        request,
+        "RelayThreadMessage",
+        {"record_id": record_id, "message_id": message_id},
+        scope=f"project:{project}",
+    )
+    if result is None:
+        return status_fragment(request, CHECK, 422)
+    sent = notsent = 0
+    if isinstance(result, RelayResult):
+        sent = sum(result.by_route.values())
+        notsent = sum(result.not_sent.values())
+    target = f"/web/p/{project}/records/{quote(record_id)}"
+    return RedirectResponse(f"{target}?tab=thread&sent={sent}&notsent={notsent}", status_code=303)
+
+
+@router.post(
+    "/p/{project}/records/{record_id}/thread/{message_id}/relay",
+    dependencies=[Depends(csrf.verify)],
+)
+async def relay_thread(request: Request, project: str, record_id: str, message_id: str) -> Response:
+    return await run_in_threadpool(_relay_thread, request, project, record_id, message_id)
