@@ -117,17 +117,32 @@ def test_an_opted_out_old_address_is_told_nothing(
     assert sms.outbox == []
 
 
-def test_an_address_just_ended_cannot_be_bound_again_until_the_cooloff_is_over(
+def test_an_address_just_ended_cannot_be_bound_again_by_you_until_the_cooloff_is_over(
     run: Run, sms: FakeSms, clock: Clock, bind: Bind
 ) -> None:
     binding = bind("rgarcia", sms, SMS_A)
     run("rgarcia", "EndBinding", binding_id=binding)
     clock.advance(hours=23)
     with pytest.raises(InvalidStateError) as raised:
-        start(run, "pnair", SMS_A)  # any account: a reassigned number is the case
+        start(run, "rgarcia", SMS_A)  # your own ended binding: the cool-off is yours alone
     assert str(raised.value) == texts.MSG_COOLOFF
     clock.advance(hours=2)
-    assert start(run, "pnair", SMS_A).events
+    assert start(run, "rgarcia", SMS_A).events
+
+
+def test_the_cooloff_does_not_tell_that_someone_else_just_ended_a_number(
+    run: Run, sms: FakeSms, clock: Clock, bind: Bind
+) -> None:
+    """F5: another account's ended binding answers like a number never bound (no oracle)."""
+    binding = bind("rgarcia", sms, SMS_A)
+    run("rgarcia", "EndBinding", binding_id=binding)
+    clock.advance(hours=1)  # inside the window of rgarcia's own cool-off
+    sms.outbox.clear()
+    others = start(run, "pnair", SMS_A)  # ended by someone else: no refusal
+    never = start(run, "lchen", SMS_B)  # a number nobody bound: the same answer
+    assert others.events and never.events
+    assert [e.event_type for e in others.events] == [e.event_type for e in never.events]
+    assert len(sms.outbox) == 2  # a proof went to each
 
 
 def test_a_dead_proof_replaced_starts_no_cooloff(run: Run, sms: FakeSms, clock: Clock) -> None:

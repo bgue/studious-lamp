@@ -10,10 +10,12 @@ may call this (a test scans the tree). One call is one unit of work, in this ord
    and nothing is consumed: the provider's redelivery after the switch is off is handled);
 3. dedupe by the replay row, written in this unit (a duplicate answers as success, writes nothing);
 4. a bot, and a message from a room (rooms are not built), are dropped;
-5. the binding of the sender: none (unbound, pending, ambiguous) is one fixed ``unknown_key`` line;
-6. the reserved words, in core, before the grammar: an opt-out word is only an opt-out and gets one
-   confirmation, nothing else of the message is read; ``START`` re-opts in (the one act of an
-   opted-out binding); an ended binding changes nothing;
+5. the reserved words, in core, before the grammar: an opt-out word (or a STOP press) is only an
+   opt-out of EVERY live binding on the sender's address (a number shared by two accounts is one
+   phone) and gets one confirmation, nothing else of the message is read; ``START`` re-opts in
+   those that a STOP (word or press) silenced, never a web or blocked opt-out; a second STOP
+   changes nothing and says nothing; an ended binding changes nothing;
+6. the binding of the sender: none (unbound, pending, ambiguous) is one fixed ``unknown_key`` line;
 7. the grammar: ``HELP``; ``HALT``, ``Y`` and ``NO`` go to the handlers of S6b behind the seam;
 8. a key in the text, or the record in focus, makes a thread post as the person.
 
@@ -41,7 +43,7 @@ from tl_core.channels.inbound.handlers import (
     Handler,
     InboundContext,
 )
-from tl_core.channels.inbound.sender import Sender, find_sender
+from tl_core.channels.inbound.sender import Sender, address_hashes, find_live, find_sender
 from tl_core.channels.notify import caps
 from tl_core.channels.notify.reply import Sent, reply
 from tl_core.channels.notify.templates import HELP, OPTOUT_CONFIRM, UNKNOWN_KEY
@@ -119,7 +121,11 @@ def _receive(
         return Received.BOT
     if item.room_kind == "room":
         return Received.ROOM
-    found = find_sender(conn, item.adapter, item.sender, now)
+    hashes = address_hashes(conn, item.adapter, item.sender, now)  # once: one warning per text
+    swept = _sweep(uow, env, adapter, item, now, hashes)
+    if swept is not None:
+        return swept
+    found = find_sender(conn, item.adapter, item.sender, now, hashes)
     if found is None or found.binding.state == "ended":
         return _stranger(uow, env, item, found)
     by = By(found.account, f"channel:{found.binding.id}", f"channel:{item.provider_message_id}")
@@ -153,19 +159,121 @@ def _killed(
     replay row, no other routing); everything else is not read, stored or acted on."""
     if item.sender_is_bot or item.room_kind == "room":
         return Received.KILLED
-    if isinstance(item, InboundMessage):
-        words = adapter.capabilities.reserved_optout_words
-        stop = parse_line(item.text, words).kind == "opt_out"
-    else:
-        stop = item.kind == "button" and item.action_id == ACTION_STOP
-    if not stop:
+    if _word(adapter, item) != "opt_out":
         return Received.KILLED
-    found = find_sender(uow.conn(), item.adapter, item.sender, now)
-    if found is None or found.binding.state not in ("active", "notices_only"):
+    if _stop_all(uow, env, item, now, confirm=False) is None:  # no live binding: not a sender
         return Received.KILLED
-    by = By(found.account, f"channel:{found.binding.id}", f"channel:{item.provider_message_id}")
-    env.opt_out(uow, found.binding.id, "word" if isinstance(item, InboundMessage) else "press", by)
     return Received.OPTED_OUT
+
+
+def _word(adapter: ChannelAdapter, item: InboundMessage | InboundInteraction) -> str | None:
+    """``opt_out`` (a STOP word or press) or ``start`` (a START text); else ``None``."""
+    if isinstance(item, InboundMessage):
+        kind = parse_line(item.text, adapter.capabilities.reserved_optout_words).kind
+        return kind if kind in ("opt_out", "start") else None
+    return "opt_out" if item.kind == "button" and item.action_id == ACTION_STOP else None
+
+
+def _live(
+    uow: UnitOfWork,
+    item: InboundMessage | InboundInteraction,
+    now: datetime,
+    hashes: list[str] | None = None,
+) -> list[Sender]:
+    """Every live binding on the sender's address, the writing one (``active``) first."""
+    found = find_live(uow.conn(), item.adapter, item.sender, now, hashes)
+    return sorted(found, key=lambda s: (s.binding.state != "active", s.binding.id))
+
+
+def _by(item: InboundMessage | InboundInteraction, who: Sender) -> By:
+    return By(who.account, f"channel:{who.binding.id}", f"channel:{item.provider_message_id}")
+
+
+def _confirm(
+    uow: UnitOfWork, env: ReceiveEnv, item: InboundMessage | InboundInteraction, to: Sender, t: str
+) -> None:
+    """The one essential reply, to the first live binding, whatever the day cap and the budget."""
+    reply(
+        uow,
+        env.notice,
+        to.binding,
+        item.sender,
+        t,
+        adapter=to.binding.adapter,
+        scope=REPLY_SCOPE,
+        body=lines.text_of(t),
+        essential=True,
+    )
+
+
+def _stop_all(
+    uow: UnitOfWork,
+    env: ReceiveEnv,
+    item: InboundMessage | InboundInteraction,
+    now: datetime,
+    *,
+    confirm: bool,
+    hashes: list[str] | None = None,
+) -> bool | None:
+    """Opt out every live binding of the address: ``None`` when there is none, else whether any
+    changed. One confirmation when something changed; a repeated STOP changes and says nothing."""
+    live = _live(uow, item, now, hashes)
+    if not live:
+        return None
+    reason = "word" if isinstance(item, InboundMessage) else "press"
+    changed = False
+    for who in live:  # one OptedOut event per binding that was still opted in
+        changed |= env.opt_out(uow, who.binding.id, reason, _by(item, who)).changed
+    if changed and confirm:
+        _confirm(uow, env, item, live[0], OPTOUT_CONFIRM)
+    return changed
+
+
+#: What a START may undo: the person's own STOP. A web opt-out (a signed-in choice) and a
+#: provider block are not the phone's to reverse, and not another account's to reverse either.
+START_UNDOES = ("word", "press")
+
+
+def _start_all(
+    uow: UnitOfWork,
+    env: ReceiveEnv,
+    item: InboundMessage,
+    now: datetime,
+    hashes: list[str],
+) -> Received | None:
+    """START re-opts in every live binding of the address that a STOP silenced, with one
+    confirmation."""
+    live = _live(uow, item, now, hashes)
+    if not live:
+        return None
+    changed = False
+    for who in live:
+        if who.binding.consent == "opted_out" and who.opt_out_reason in START_UNDOES:
+            changed |= env.opt_in(uow, who.binding.id, _by(item, who)).changed
+    if not changed:
+        return Received.DROPPED
+    _confirm(uow, env, item, live[0], lines.START_CONFIRM)
+    return Received.STARTED
+
+
+def _sweep(
+    uow: UnitOfWork,
+    env: ReceiveEnv,
+    adapter: ChannelAdapter,
+    item: InboundMessage | InboundInteraction,
+    now: datetime,
+    hashes: list[str],
+) -> Received | None:
+    """STOP and START act on the whole address; ``None`` leaves the message to the rest."""
+    word = _word(adapter, item)
+    if word == "opt_out":
+        changed = _stop_all(uow, env, item, now, confirm=True, hashes=hashes)
+        if changed is None:
+            return None
+        return Received.OPTED_OUT if changed else Received.DROPPED
+    if word == "start" and isinstance(item, InboundMessage):
+        return _start_all(uow, env, item, now, hashes)
+    return None
 
 
 def _say(
@@ -217,28 +325,11 @@ def _stranger(
     return Received.UNKNOWN_SENDER
 
 
-def _opt_out(uow: UnitOfWork, ctx: InboundContext, reason: str) -> Received:
-    """An opt-out is exactly one confirmation; a second one (already out) says nothing."""
-    done = ctx.env.opt_out(uow, ctx.binding.id, reason, ctx.by)
-    if not done.changed:
-        return Received.DROPPED
-    _say(uow, ctx, OPTOUT_CONFIRM, essential=True)
-    return Received.OPTED_OUT
-
-
 def _text(
     uow: UnitOfWork, ctx: InboundContext, item: InboundMessage, parsed: Parsed, hours: int
 ) -> Received:
     binding = ctx.binding
-    if parsed.kind == "opt_out":  # first, whatever the state: stop wins
-        return _opt_out(uow, ctx, "word")
-    if parsed.kind == "start":  # one confirmation when it changed something, else nothing
-        if binding.consent != "opted_out":
-            return Received.DROPPED
-        if ctx.env.opt_in(uow, binding.id, ctx.by).changed:
-            _say(uow, ctx, lines.START_CONFIRM, essential=True)
-            return Received.STARTED
-        return Received.DROPPED
+    # an opt-out word and START never reach here: ``_sweep`` took them for the whole address
     if binding.consent == "opted_out":  # nothing runs; a stop-work gets the one opt-out line
         if parsed.kind == "halt":
             _say(uow, ctx, OPTOUT_CONFIRM, essential=True)
@@ -262,8 +353,6 @@ def _text(
 def _press(uow: UnitOfWork, ctx: InboundContext, item: InboundInteraction) -> Received:
     if item.kind != "button":  # a reaction is not built, a leave never opts out a direct binding
         return Received.IGNORED
-    if item.action_id == ACTION_STOP:
-        return _opt_out(uow, ctx, "press")
     binding = ctx.binding
     if binding.state != "active" or binding.consent != "opted_in":
         return Received.DROPPED

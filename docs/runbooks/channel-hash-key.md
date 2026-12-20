@@ -17,7 +17,7 @@ Purpose: keep the server key that makes the channel module's address, code and b
 - The restored database has the key row (`int_secret`, kind `action`). Key 1 is issued fresh on first use only on a clean ledger, one with no binding hashed under it. When a binding already carries `hash_key_id` 1 and the key row is missing, the module refuses (`bindings cannot be used until the channel key is restored`) and issues nothing: restore the secret rows rather than start a new key, which would hash every address differently.
 
 ## Roll back
-- Restore the secret rows from the backup that holds them. Without them, after a restore every binding must prove its address again, and an opt-out is no longer matched to an inbound STOP of that address until it has proved again (the old hash cannot be recomputed). Until then treat every restored binding as silent.
+- Restore the secret rows from the backup that holds them. A lost key makes every inbound STOP unknown (the hash cannot be matched; the server logs a warning that bindings exist but no live hash key is found): restore the key. Without them, after a restore every binding must prove its address again, and an opt-out is no longer matched to an inbound STOP of that address until it has proved again (the old hash cannot be recomputed). Until then treat every restored binding as silent.
 
 ## Related
 - ADR-0036 (the hash key, d3), `packages/tl-modules/channel/AGENTS.md`, `ledger-archive-and-verify.md`, `restore-from-archive.md`.
