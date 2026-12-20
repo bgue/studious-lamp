@@ -21,3 +21,4 @@ Purpose: keep the server key that makes the channel module's address, code and b
 
 ## Related
 - ADR-0036 (the hash key, d3), `packages/tl-modules/channel/AGENTS.md`, `ledger-archive-and-verify.md`, `restore-from-archive.md`.
+- `docs/runbooks/field-channel-prelive.md` (the pre-live checklist, step 3).

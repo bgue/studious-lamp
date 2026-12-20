@@ -43,7 +43,7 @@ Remaining rows Sec-1 to Sec-16: final review at DONE over 5bfa60ed5..head (DONE-
 ## OPEN
 Q1 owner at G0: defaults hold ("Use defaults"), review pending; README
 Q2 plan re-check of answers: orchestrator's call; README
-Q8 owner G2b: hash-key custody and owner kind; unique index on active address_hash; Binding.Created (account, keyed hash) visible to any company reader via record_history, /events, SSE, webhooks: accept or add a ConfidentialSource; S2b
+Q8 owner G2b: hash-key custody and owner kind; unique index on active address_hash; Binding.Created (account, keyed hash) visible to any company reader via record_history, /events, SSE, webhooks: accept or add a ConfidentialSource; S2b. Interim 2026-12-20: accepted as built (account named, no number/chat id/code); T12 clause 1 asserts exactly that and prints a NOTE
 Q9 owner G3: admin alert is a feed line every project reader sees; S3 size ~2,600 lines; project zone default America/Toronto; one safety notice per permit per party; S3
 Q10 owner at DONE: S6a cool-off has no stored start; tier B hook refused (fail closed); tier B not built; DEFERRED row
 Q11 DEFERRED: get_record, get_record_by_id, link_trace still return a Binding row (UI only); S2b

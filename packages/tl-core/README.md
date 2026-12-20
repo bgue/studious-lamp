@@ -133,10 +133,32 @@ A company adds a record type with a package of files (brief 31, 27.3). Runbook: 
 Per-module access for an account: `viewer`, `user` and `superuser` per project and module, derived from the account role or granted as `Account.ModuleRole*` events; the words each role holds are data in `schema/settings/module-roles.yaml`. `effective_roles` is the one resolver. Runbook: `docs/runbooks/accounts-and-access.md`.
 
 ## Offline classes (`tl_core.offline`)
-Whether a node may capture a command while offline, pure and not yet called (Phase 3 wires it). A type's class comes from `tl:offline`: `full` (edited offline, merged), `draft_only` (drafted offline, issued online) or `none` (online only). `capture_allowed(type, command, node=...)` decides; a `controller`, `admin` or `company` command is never captured. The table is `OFFLINE_CLASSES` (`generated/offline_classes.py`; page `generated/docs/offline-classes.md`). Any node kind but `authority` stops start-up (`TL_NODE_KIND`).
+Whether a node may capture a command while offline, pure and not yet called (Phase 3 wires it). A type's class comes from `tl:offline`: `full` (edited offline, merged), `draft_only` (drafted offline, issued online) or `none` (online only). `capture_allowed(type, command, node=...)` decides; a `controller`, `admin` or `company` command is never captured. The table is `OFFLINE_CLASSES` (`generated/offline_classes.py`; page `packages/tl-schema/src/tl_schema/generated/docs/offline-classes.md`). Any node kind but `authority` stops start-up (`TL_NODE_KIND`).
 
 ## Readiness contract (`tl_core.readiness`)
 The frozen types, `load_checks()` (entry-point group `throughline.readiness_checks`, empty today) and `check_readiness_contract`, the read-only harness that tests a check against the contract. Reserved correlation prefixes `ready:`, `rollup:`, `progress:` and source prefix `job:` are in `tl_core.services.reserved`. The evaluation engine is designed, not built.
+
+## Channels (`tl_core.channels`)
+The core of the field channel (ADR-0035 to ADR-0038): the adapter contract, the notifier, the inbound door and the relay. The module
+that owns the bindings and commands is `tl-mod-channel` (`packages/tl-modules/channel/README.md`). Core imports no module.
+
+| Symbol | Kind | Purpose |
+|---|---|---|
+| `types` | module | Frozen adapter contract |
+| `registry.load_channels` | function | Loads the channel adapters; fakes only with the dev flag `TL_CHANNEL_FAKES=1` |
+| `reserved` | module | The reserved source prefix `channel:` |
+| `grammar.parse_line` | function | Inbound line grammar |
+| `limits` | module | Pure: `segments`, `cap_state`, quiet hours |
+| `resolver` | module | Assignee text to account, exact match |
+| `act.act_as_person` | function | The one gated path that runs a command as a bound person |
+| `service` | module | A thin door over `notify` |
+| `notify` | package | The notifier: `templates`, `classes`, `caps`, `meter`, `send`, `reply`, `fanout`, `feed`, `sources`, `worker`. Fixed templates only (key, kind word and link); classes `safety`, `blocking` and `fyi`; per-person and per-record caps; quiet hours; one notice record written and counted before the send; the clock injected. The web feed carries whatever a cap, quiet hours, an opt-out or a failed send stops |
+| `inbound` | package | `receive` is the one door; `ReceiveEnv` carries the module's functions in |
+| `relay` | package | Option B: thread messages sent as text |
+| `stopwork` | package | `HALT`, `Y` or the press; tier A only |
+
+Every channel command that a person sends from a text runs through `act_as_person`. Outbound notices never hold record text.
+The module's rules are in `packages/tl-modules/channel/AGENTS.md`.
 
 ## Depends on / used by
 - Depends on: `tl_schema` (generated DDL, effective schema, conformance), `sqlalchemy` (Core only), `pydantic`, `python-ulid`, `duckdb==1.5.5` (MIT; writes the archive Parquet, imported lazily), `cryptography` (Apache-2.0/BSD; Ed25519).
