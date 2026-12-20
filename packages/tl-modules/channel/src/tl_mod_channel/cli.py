@@ -17,9 +17,11 @@ from tl_cli.derive_support import DEV_ACTOR, acting, cell, fail, service_errors
 from tl_core.auth.errors import ForbiddenError
 
 from tl_mod_channel import report, views
+from tl_mod_channel.cli_relay import relay_app
 from tl_mod_channel.handlers.common import services
 
 channel_app = typer.Typer(no_args_is_help=True)
+channel_app.add_typer(relay_app, name="relay")
 
 Actor = Annotated[
     str,

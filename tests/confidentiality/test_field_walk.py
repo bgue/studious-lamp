@@ -197,3 +197,76 @@ def _make_lab(w: Any, new_db: Callable[[], DbTarget]) -> Any:
     lab = w.Lab(target, world, clock, FakeSms(clock=clock), FakeChat(clock=clock))
     lab.base = ""  # api.public_base_url is a platform default only: no link in these lines
     return lab
+
+
+# --- S5 (relay): ``::relay``. Written, not run in a gate. ----------------------------------------
+
+
+def _relay_world() -> Any:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
+    import test_channels_relay_world as w  # pyright: ignore[reportMissingImports]
+
+    return w
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_relay_a_record_a_reader_may_not_read_answers_as_one_that_does_not_exist(
+    new_db: Callable[[], DbTarget], reader: str
+) -> None:
+    """``::relay``: choosing "send as text" on a hidden record is answered as on a missing one,
+    for five kinds of reader (the controller reads the record and is refused for its class);
+    nothing is sent and no row is written either way."""
+    rw = _relay_world()
+    lab = _make_lab(_lab_world(), new_db)
+    rw.switch_on(lab)
+    lab.bind("rgarcia", lab.sms)
+    lab.command("rgarcia", "OptInRelay")
+    secret = lab.world.hidden_record()
+    message = rw.post(lab, "user:dora", secret, "for the controller")
+    lab.sms.outbox.clear()
+    answers: list[str] = []
+    for record in (secret, "01HZX0000000000000000000RC"):
+        try:
+            rw.relay_command(lab, reader, record, message, access=False)
+        except Exception as exc:
+            answers.append(f"{type(exc).__name__}: {str(exc).replace(record, 'R')}")
+        else:  # pragma: no cover - a reader that gets through is the failure
+            raise AssertionError(f"{reader} relayed a message of a hidden record")
+    if reader != "user:dora":
+        assert answers[0] == answers[1]
+    else:
+        assert answers[0].startswith("InvalidStateError")  # readable, but never relayed
+    assert lab.sms.outbox == [] and lab.notices() == []
+
+
+def test_relay_the_senders_count_does_not_change_with_a_reader_who_cannot_read_the_record(
+    new_db: Callable[[], DbTarget],
+) -> None:
+    """``::relay``: one hidden opted-in reader and none leave the sender the same count and line."""
+    from tl_core.threads.visibility import install_read_filter
+
+    rw = _relay_world()
+    seen: list[tuple[Any, ...]] = []
+    for hidden in (True, False):
+        lab = _make_lab(_lab_world(), new_db)
+        rw.switch_on(lab)
+        for name in ("lchen", "pnair"):
+            lab.world.person(name, ("user",))
+        lab.bind("lchen", lab.sms, rw.address_of(lab.sms, 1))
+        lab.command("lchen", "OptInRelay")
+        if hidden:
+            lab.bind("pnair", lab.sms, rw.address_of(lab.sms, 2))
+            lab.command("pnair", "OptInRelay")
+        record = lab.punch(None)
+        message = rw.post(lab, "user:rgarcia", record, "hello")
+        if hidden:
+            install_read_filter(lambda uow, rid, actor: actor != "user:pnair")
+        try:
+            result = rw.relay_command(lab, "user:rgarcia", record, message)
+        finally:
+            install_read_filter(None)
+        seen.append((result.by_route, result.not_sent, result.events, len(lab.sms.outbox)))
+    assert seen[0] == seen[1] == ({"sms": 1}, {}, [], 1)

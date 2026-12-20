@@ -1,4 +1,5 @@
-"""The channel commands (P2-FIELD S2b): bind, confirm, opt out, opt in, set notices only, end.
+"""The channel commands: bind, confirm, opt out, opt in, set notices only, end (P2-FIELD S2b) and
+the three relay commands (S5): send a thread message as text, opt in to relay, opt out of relay.
 
 Every model is ``extra="forbid"``. The account is never a field: a binding is the actor's own,
 stamped from the authenticated actor, so a body that names another account is refused as an unknown
@@ -95,3 +96,27 @@ class SetNoticesOnly(_Strict):
     """Make the actor's own active binding notices only (a crew phone)."""
 
     binding_id: str = Field(min_length=1, max_length=MAX_ID)
+
+
+class RelayThreadMessage(_Strict):
+    """Send one of the actor's own thread messages as text to readers who opted in to relay.
+
+    The text, the recipients and the checks are the relay path's (``tl_core.channels.relay``); the
+    command names the record and the message and nothing else. It is the person's act: an agent
+    has no way to run it (ADR-0038 B)."""
+
+    record_id: str = Field(min_length=1, max_length=MAX_ID)
+    message_id: str = Field(min_length=1, max_length=MAX_ID)
+
+
+class OptInRelay(_Strict):
+    """Agree that thread messages are relayed to the actor's own active binding (every one that
+    takes it when none is named). It needs the notice opt-in already given: STOP still wins."""
+
+    binding_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
+
+
+class OptOutRelay(_Strict):
+    """Withdraw the relay opt-in of the actor's own binding (every live one when none is named)."""
+
+    binding_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)

@@ -151,3 +151,7 @@ OptOut = "a person stops notices to their own address"
 OptIn = "a person re-opts in to notices on their own address"
 EndBinding = "a person ends their own binding; ending another account's needs channel.end"
 SetNoticesOnly = "a person makes their own binding notices only (a crew phone)"
+# P2-FIELD S5 relay (a person's own act: no agent sends a thread message as text or agrees to relay on a person's address)
+RelayThreadMessage = "a person sends their own thread message as text; content leaves the access checks, so no agent chooses it (ADR-0038 B)"
+OptInRelay = "a person agrees to relay on their own address"
+OptOutRelay = "a person withdraws the relay opt-in of their own address"
