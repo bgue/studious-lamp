@@ -4,8 +4,9 @@ A thread is the ledger stream ``thread:<record id>`` (stream type ``core.Thread`
 scope), created by the first message, so messages never change the record's version. These
 commands are the public ones: they never dispatch, even when the body starts with ``/``
 (``PostThreadMessage`` is a message; a slash command goes through the planner and
-``DispatchFromThread``). The server-written kinds (``dispatch``, ``summary``, ``reminder``) are
-posted by :func:`post_message`, a Python-only function no client reaches.
+``DispatchFromThread``). The server-written kinds (``dispatch``, ``summary``, ``reminder`` and
+``system``) are posted by :func:`post_message`, a Python-only function no client reaches. A message
+that came in by text or chat is also posted by it, with ``via`` and ``binding_id``.
 
 ``CommandResult.stream_id`` is the thread stream, ``key`` the message id.
 """
@@ -175,12 +176,16 @@ def post_message(
     correlation_id: str | None = None,
     causation_id: str | None = None,
     check_enabled: bool = True,
+    via: str | None = None,
+    binding_id: str | None = None,
 ) -> CommandResult:
     """Append ``Thread.MessagePosted`` for ``record`` (the caller has already read the record).
 
     ``check_enabled`` is false only for the messages the server writes itself on a thread that
     already exists (a reminder falling due). The first message of a record also carries the
-    record's creator, who joins the participants.
+    record's creator, who joins the participants. ``via`` (``sms`` or ``chat``) and ``binding_id``
+    are set only for a message that came in through the channel module; both stay out of the
+    payload when ``None``, and neither ever holds an address.
     """
     if check_enabled and not threads_enabled(uow.conn(), record.scope, record.record_type):
         raise ThreadsDisabledError(
@@ -198,6 +203,10 @@ def post_message(
         "record_refs": refs,
         "kind": kind,
     }
+    if via is not None:
+        payload["via"] = via
+    if binding_id is not None:
+        payload["binding_id"] = binding_id
     if version == 0:
         history = record_history(uow, record.id)
         if history:

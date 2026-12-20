@@ -248,7 +248,7 @@ def project_key(scope: str) -> str:
     return caps.project_of(scope) or scope
 
 
-def _append(uow: UnitOfWork, binding_id: str, events: list[NewEvent]) -> None:
+def append_binding_events(uow: UnitOfWork, binding_id: str, events: list[NewEvent]) -> None:
     version = (
         uow.conn()
         .execute(text("SELECT version FROM cur_core_record WHERE id = :id"), {"id": binding_id})
@@ -273,7 +273,7 @@ def _event(event_type: str, now: datetime, **payload: Any) -> NewEvent:
     )
 
 
-def _write_notice(
+def write_notice(
     conn: Connection,
     notice_id: str,
     req: NoticeRequest,
@@ -348,7 +348,7 @@ def _plan(
     kind = to.kind
 
     def refuse(reason: str, state: str = "feed_only") -> tuple[RouteName, str | None]:
-        _write_notice(conn, nid, req, to, state, 0, now)
+        write_notice(conn, nid, req, to, state, 0, now)
         if reason == "safety_cap":
             feed.alert(
                 uow,
@@ -372,7 +372,7 @@ def _plan(
         if not window_open(last, now, limits.number(caps.KEY_RECORD_WINDOW)):
             return refuse("record_window")
     if not safety and not releasing and in_quiet(limits.quiet(kind), now, zone):
-        _write_notice(conn, nid, req, to, "held", 0, now)
+        write_notice(conn, nid, req, to, "held", 0, now)
         return "held", "quiet_hours"
 
     body = render(
@@ -391,7 +391,7 @@ def _plan(
     if mac is None:
         return refuse("no_key", "failed")
     # Recorded and counted before the send: a crash after the send leaves a count, not a gap.
-    _write_notice(conn, nid, req, to, "queued", units, now)
+    write_notice(conn, nid, req, to, "queued", units, now)
     for crossed in meter.record(conn, limits, project, month, kind, units=units, usd_micro=usd):
         feed.alert(
             uow,
@@ -457,7 +457,7 @@ def settle(uow: UnitOfWork, env: NoticeEnv, pending: Pending, outcome: str) -> R
     req, to = pending.request, pending.to
     now = env.clock()
     if outcome == "ok":
-        _append(
+        append_binding_events(
             uow,
             to.id,
             [
@@ -478,7 +478,7 @@ def settle(uow: UnitOfWork, env: NoticeEnv, pending: Pending, outcome: str) -> R
                 )
             ],
         )
-        _write_notice(conn, pending.notice_id, req, to, "sent", pending.units, now)
+        write_notice(conn, pending.notice_id, req, to, "sent", pending.units, now)
         name = ROUTE_OF_KIND[to.kind]
         return Route(pending.account, name, None, pending.role, (name,))  # type: ignore[arg-type]
     meter.unrecord(
@@ -496,11 +496,11 @@ def settle(uow: UnitOfWork, env: NoticeEnv, pending: Pending, outcome: str) -> R
             and now_bound.state != "ended"
             and now_bound.consent != "opted_out"
         ):
-            _append(
+            append_binding_events(
                 uow, to.id, [_event("Binding.OptedOut", now, binding_id=to.id, reason="blocked")]
             )
     state = "failed" if outcome in ("blocked", "send_failed") else "feed_only"
-    _write_notice(conn, pending.notice_id, req, to, state, 0, now)
+    write_notice(conn, pending.notice_id, req, to, state, 0, now)
     return Route(pending.account, "feed_only", outcome, pending.role)
 
 
@@ -544,7 +544,7 @@ def _guarded(
         log.warning("a notice fault: %s", type(exc).__name__)
         if stage is not None:
             del stage[kept:]
-        _write_notice(conn, notice_id, req, to, "failed", 0, now)
+        write_notice(conn, notice_id, req, to, "failed", 0, now)
         return "feed_only", "error"
 
 
@@ -818,10 +818,10 @@ def release(
     if to is None:
         return None
     if is_hidden(conn, req.record_id, viewer_of(conn, held.account)):
-        _write_notice(conn, held.notice_id, req, to, "feed_only", 0, now)  # no line: it is hidden
+        write_notice(conn, held.notice_id, req, to, "feed_only", 0, now)  # no line: it is hidden
         return None
     if not (to.eligible and to.adapter in env.adapters):
-        _write_notice(conn, held.notice_id, req, to, "feed_only", 0, now)
+        write_notice(conn, held.notice_id, req, to, "feed_only", 0, now)
         route = Route(
             held.account, "feed_only", "opted_out" if to.consent == "opted_out" else "no_binding"
         )

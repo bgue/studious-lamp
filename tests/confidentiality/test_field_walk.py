@@ -197,3 +197,74 @@ def _make_lab(w: Any, new_db: Callable[[], DbTarget]) -> Any:
     lab = w.Lab(target, world, clock, FakeSms(clock=clock), FakeChat(clock=clock))
     lab.base = ""  # api.public_base_url is a platform default only: no link in these lines
     return lab
+
+
+# --- S4 (inbound): ``::inbound``, ``::thread``. Written, not run in a gate. -----------------------
+
+#: (who, address): a sender who may not read the restricted item, another, and a controller who may.
+SENDERS = (("rgarcia", "+1 416 555 0101"), ("uma", "+1 416 555 0102"), ("vera", "+1 416 555 0103"))
+
+
+def _inbound_world(new_db: Callable[[], DbTarget]) -> tuple[Any, Any, str, str]:
+    _lab_world()
+    import test_channels_inbound_world as iw  # pyright: ignore[reportMissingImports]
+
+    lab = _make_lab(_lab_world(), new_db)
+    box = iw.Inbox(lab)
+    box.enable_threads("correspondence.Correspondence", "quality.PunchItem")
+    secret = lab.world.hidden_record()
+    key = str(lab.rows("SELECT key FROM cur_core_record WHERE id = :i", i=secret)[0].key)
+    return box, lab, secret, key
+
+
+@pytest.mark.parametrize("who,address", SENDERS)
+def test_inbound_a_key_the_sender_cannot_read_answers_as_a_key_that_does_not_exist(
+    new_db: Callable[[], DbTarget], who: str, address: str
+) -> None:
+    """``::inbound``: for each reader without the right, a hidden key, a missing key and an unknown
+    number get the same line, the same length and the same counts; a reader with the right (the
+    controller) is the positive control and posts."""
+    box, lab, _, hidden_key = _inbound_world(new_db)
+    lab.bind(who, lab.sms, address)
+    lab.bind("dora", lab.sms, "+1 416 555 0104")
+    views: list[Any] = []
+    for sender, typed in (
+        (address, f"{hidden_key} hi"),
+        (address, "ZZ-999 hi"),
+        ("+14165550188", f"{hidden_key} hi"),
+    ):
+        lab.sms.outbox.clear()
+        before = (box.count("events"), len(box.posts()))
+        box.sms(typed, sender=sender.replace(" ", ""))
+        lines = [m.message.body for m in lab.sms.outbox]
+        views.append((lines, [len(x) for x in lines], len(box.posts()) - before[1]))
+    assert views[0] == views[1] == views[2] and views[0][2] == 0
+    lab.sms.outbox.clear()
+    from tl_core.channels.inbound import Received
+
+    assert box.sms(f"{hidden_key} a controller reads it", sender="+14165550104") is Received.POSTED
+
+
+@pytest.mark.parametrize("who,address", SENDERS)
+def test_thread_a_post_is_made_only_for_a_record_the_bound_account_may_read(
+    new_db: Callable[[], DbTarget], who: str, address: str
+) -> None:
+    """``::thread``: the thread of a hidden record gains no message from a sender who cannot read
+    it, and the focus left by an earlier notice does not widen that."""
+    box, lab, secret, _ = _inbound_world(new_db)
+    lab.bind(who, lab.sms, address)
+    with open_uow(lab.db) as uow:
+        from sqlalchemy import text
+
+        uow.conn().execute(
+            text("INSERT INTO ch_session (binding_id, record_id, expires_at) VALUES (:b, :r, :e)"),
+            {
+                "b": str(lab.rows("SELECT id FROM cur_channel_binding")[0].id),
+                "r": secret,
+                "e": "2999-01-01T00:00:00Z",
+            },
+        )
+    from tl_core.channels.inbound import Received
+
+    assert box.sms("done, painted", sender=address.replace(" ", "")) is Received.REFUSED
+    assert box.posts() == [] and box.count("cur_thread_message") == 0
