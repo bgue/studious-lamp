@@ -4,14 +4,16 @@ outside core.
 A demo driver texts the fakes through these four functions and reads the answer back, without
 importing ``tl_core.channels.inbound`` itself (the fence, ``test_channels_inbound_fence.py``, allows
 ``packages/tl-testkit/`` and nothing else). Every function is a call to merged code and adds no
-behaviour of its own. ``receive_env`` takes the ``NoticeEnv`` the caller built (clock and sleep).
+behaviour of its own. ``receive_env`` takes the notice environment the caller built (clock and
+sleep) and hands it on as the ``notice`` field of ``ReceiveEnv``, which types it.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from tl_api.commands import TableCommandRunner
 from tl_core.channels.inbound import Received, ReceiveEnv, receive
-from tl_core.channels.notify.send import NoticeEnv
 from tl_core.channels.stopwork import handle_confirm, handle_decline, handle_halt
 from tl_core.channels.types import Address, ChannelRequest
 from tl_core.webhooks.base import UowFactory
@@ -23,7 +25,7 @@ from tl_testkit.channels.fake_sms import FakeSms
 __all__ = ["deliver", "message_request", "press_request", "receive_env"]
 
 
-def receive_env(open_uow: UowFactory, notice: NoticeEnv, *, stopwork: bool = True) -> ReceiveEnv:
+def receive_env(open_uow: UowFactory, notice: Any, *, stopwork: bool = True) -> ReceiveEnv:
     """The environment of ``receive``; the three stop-work handlers are set when ``stopwork``."""
     return ReceiveEnv(
         open_uow=open_uow,
