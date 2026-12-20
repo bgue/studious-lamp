@@ -710,10 +710,20 @@
    "module": "channel",
    "word": "channel.bind"
   },
+  "OptInRelay": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.relay.optin"
+  },
   "OptOut": {
    "delegation": "excluded:reserved",
    "module": "channel",
    "word": "channel.bind"
+  },
+  "OptOutRelay": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.relay.optin"
   },
   "OverrideReviewOutcome": {
    "delegation": "excluded:reserved",
@@ -989,6 +999,11 @@
    "delegation": "excluded:reserved",
    "module": "requisitions",
    "word": "requisitions.reject"
+  },
+  "RelayThreadMessage": {
+   "delegation": "excluded:reserved",
+   "module": "channel",
+   "word": "channel.relay.send"
   },
   "ReleaseCwp": {
    "delegation": "excluded:reserved",
