@@ -194,6 +194,16 @@ def test_the_stop_confirmation_is_sent_whatever_the_day_cap_and_the_budget(inbox
     assert state_of(inbox, binding)[1] == "opted_out"
 
 
+def test_an_opted_out_halt_is_answered_whatever_the_day_cap(inbox: Inbox) -> None:
+    bound_sms(inbox)
+    inbox.lab.set("channel.notices.per_person_per_day", 1)
+    assert inbox.sms("HELP") is Received.HELPED  # the cap of the day is used
+    assert inbox.sms("STOP") is Received.OPTED_OUT
+    inbox.lab.sms.outbox.clear()
+    assert inbox.sms("HALT crane zone B") is Received.DROPPED
+    assert inbox.lines() == [render(OPTOUT_CONFIRM)]  # the person who texted HALT hears one line
+
+
 def test_a_notices_only_binding_posts_and_runs_nothing_but_can_stop(inbox: Inbox) -> None:
     binding = bound_sms(inbox)
     _, key = punch_with_key(inbox)
