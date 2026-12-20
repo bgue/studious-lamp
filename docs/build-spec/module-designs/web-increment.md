@@ -3,7 +3,7 @@
 This is the design of roadmap row 7 (`docs/build-spec/roadmap-2026-12-10.md`): web pages for the logs that have only
 terminal screens, on the forms and workflow base of row 4. Status: design v0.1, 2026-12-20, for the owner. Decisions
 that change a contract are in `docs/adr/0100-web-shell-today-nav-deep-links.md` and
-`docs/adr/0101-web-offline-scope-and-outbox.md` (both proposed; numbers provisional against the other open designs).
+`docs/adr/0101-web-offline-scope-and-outbox.md` (both proposed; numbers 0100 and 0101 are kept and allocated by the orchestrator, the cert9 design used 0045).
 The plan is `docs/tickets/P2-WEB/README.md`. Brief §10.5, §16 ("Web readiness"), §22. Rules that bind it: ADR-0016
 (hidden equals missing), ADR-0031 (forms engine, outbox), ADR-0030 (QR), ADR-0034 (no legacy), the package rules in
 `packages/tl-web/README.md`, owner decision 3 of 2026-10-30 (new modules ship terminal and web together).
@@ -21,7 +21,9 @@ The plan is `docs/tickets/P2-WEB/README.md`. Brief §10.5, §16 ("Web readiness"
    punch item raised, a form) goes through the forms engine or a `CREATE_UI` row and may later be queued by the
    outbox. An act (verify, approve, issue, accept a proposal) is a typed command offered by `allowed_actions` and
    an `ACTION_UI` row, runs online only, and is never queued (ADR-0031 d9). The device is not a security boundary: the
-   server decides by words, so there is no "desktop only" flag.
+   server decides by words, so there is no "desktop only" flag. Whether a controller act appears on a phone at all is
+   a permission and safety call for the owner (W4): by default only `SuspendPermit` and `ResumePermit` ship; approve,
+   issue, revalidate, verify an inspection and accept a proposal wait for the answer.
 4. **A today page and one navigation table.** `/web/p/{project}/today` is the landing page (replaces the redirect to
    the RFI log). It and the menu are drawn from one closed table (`tl_web/nav.py`: slug, label, read word, tile read).
    An entry shows only if the viewer holds its word, and a tile's count is the length of the list the page itself
@@ -60,10 +62,10 @@ cheapest-tier ticket per page unless noted) and pieces (builder, `p`).
 | 1 | `today` home and menu | everyone; phone | tile reads of the pages below | New-record tiles from `CREATE_UI` | A (p) |
 | 2 | Deep links `/web/go`, wider `next` | anyone opening a notice or label | none | none | A (p) |
 | 3 | `feed` project feed and notices | everyone; phone; the fallback of every muted notice | feed routes, card policy | react, post (exists as terminal key `p`) | A (p) |
-| 4 | `inspections`; mine, today, state | QC inspector, foreman; phone | `list_inspections`, `get_inspection` | record result via bound form; plan (row exists), schedule, verify, reinspect, cancel | A |
-| 5 | `permits` board and list; `permits?view=gas` | supervisor, permit authority; phone | `get_permit_board`, `list_permits`, `list_gas_tests` | request, approve, issue, revalidate, suspend, resume | A |
+| 4 | `inspections`; mine, today, state | QC inspector, foreman; phone | `list_inspections`, `get_inspection` | record result via bound form; plan (row exists), schedule, reinspect, cancel; verify waits for W4 | A |
+| 5 | `permits` board and list; `permits?view=gas` | supervisor, permit authority; phone | `get_permit_board`, `list_permits`, `list_gas_tests` | request, suspend, resume; approve, issue, revalidate wait for W4 | A |
 | 6 | `scaffolds`; `?due=` | scaffolder, inspector; phone | `list_scaffolds`, `list_scaffolds_due` | inspect, tag green, modify, dismantle | A |
-| 7 | `proposals` | PM, planner, controller; any | `proposal.read` routes | accept, reject (as the person) | B (p) |
+| 7 | `proposals` | PM, planner, controller; any | `proposal.read` routes | accept, reject (as the person), read only until W4 is answered | B (p) |
 | 8 | `weeks` weekly cycle, PPC, miss reasons | planner at a desk, foreman on a tablet | `list_weekly_plans`, `get_weekly_plan` | commit, record progress (rows) | B |
 | 9 | `forms/review`, `forms/intake` | forms controller | forms routes | accept, return, void; accept an intake item | B (p) |
 | 10 | `schedules`, snapshots, comparison, certified | planner, PM; desk | schedule and certified routes | none (certify stays terminal and CLI) | B |
@@ -81,15 +83,15 @@ today page and the menu gain a row when it lands. The register and quality item 
 
 | Block | State | What this increment adds |
 |---|---|---|
-| Page pattern | `WebLog`: crumb, filter, list, panel, actions, status; panel below the list under 1280 px | Phone layout of the same markup under 600 px (piece A-S1): each `<td>` carries `data-label`, the row is a card (number, subject, state badge on the first line), the panel is a full-width sheet, actions are 44 px buttons, key hints hidden, no hover-only control. Desktop unchanged: the rule is one media query |
+| Page pattern | `WebLog`: crumb, filter, list, panel, actions, status; panel below the list under 1280 px | Phone layout of the same markup under 600 px (one ticket, A-T05; `today` and the nav are piece A-S1): each `<td>` carries `data-label`, the row is a card (number, subject, state badge on the first line), the panel is a full-width sheet, actions are 44 px buttons, key hints hidden, no hover-only control. Desktop unchanged: the rule is one media query |
 | Record page | Seven tabs, hidden is the one 404 page | Per-type Details builders already shared with the terminal; a new type adds one `details/` builder (terminal ticket) and its page is free |
 | List, detail, tabs | Log row opens panel (htmx) then the record page | Same. A page whose rows have no record page has no Open link (D41); inspections, permits, scaffolds, proposals, forms submissions do have one |
-| Forms on the engine | `/web/forms`, `/web/forms/for/{key}`, bound `tl_mod_forms.bound.record` | An inspection row links to `forms/for/{key}`; no new form code. Photo questions are named in a line today and need the uploader on the phone (ticket A-T11, existing `photoupload.js` and upload route) |
+| Forms on the engine | `/web/forms`, `/web/forms/for/{key}`, bound `tl_mod_forms.bound.record` | An inspection row links to `forms/for/{key}`; no new form code. Photo questions are named in a line today and need the uploader on the phone (piece A-S5, existing `photoupload.js` and upload route; the upload binds to the viewer's own open submission, Sec-16) |
 | Create rows | `CREATE_UI` | Tiles on `today` for rows whose `view_word` the viewer holds; a log page keeps its "New" button |
-| Act rows | `ACTION_UI` (terminal table, shared) | Rows added per command (data only, like T01 of VP1) with the offered-now check of `actions.py`; the two tables never gain a second source |
-| Auth | Cookie `tl_session`, 12 h, `SameSite=Strict`, CSRF on every POST | `next` list and `/web/go` (ADR-0100). No change to the cookie, no new word |
+| Act rows | `ACTION_UI` (terminal table, shared; keys unique table-wide) | One act-rows piece per increment (A-S4, B-S4) makes the only edit, with the offered-now check of `actions.py`. The terminal screens build their commands inline and do not move onto the rows in this row; a parity test per screen pins their command names against the rows. The two tables never gain a second source |
+| Auth | Cookie `tl_session`, 12 h, `SameSite=Strict`, CSRF on every POST | `next` list and `/web/go` (ADR-0100): same status and size for every value, `Referrer-Policy: no-referrer` (today `headers_for` covers sign-in only); a ticket (A-T09) changes the notice and label link builder of the channel module to emit `/web/go?next=` links after P2-FIELD is merged. No change to the cookie, no new word |
 | Confidentiality | Reads go through API route functions that filter by viewer; the page adds no read path | Rules in section 5 |
-| Walk and allow-list | `walk.py` `WALK` and `NO_RECORD_TEXT`; a parameter route in neither fails `test_every_parameter_route_is_walked_or_named`; `PAGE_MODULES` mirrored in `test_web_imports.py` | One `WALK` row per page and one marker word per family; supervisor stubs register every page of an increment first so no page ticket touches `routers.py` |
+| Walk and allow-list | `walk.py` `WALK` and `NO_RECORD_TEXT`; a parameter route in neither fails `test_every_parameter_route_is_walked_or_named`; `PAGE_MODULES` mirrored in `test_web_imports.py` | One `WALK` row per page and one marker word per family, all landed first by one piece per increment (A-S0, B-S0) together with a stub route per page, so the owner-class edits of `walk.py` and `conftest` are one approval and no page ticket touches `routers.py`, `walk.py` or `conftest` |
 | Offline | none | Section 6 |
 
 ## 5. Confidentiality design
@@ -105,7 +107,10 @@ restricted, privileged but not named); the walk compares status, bytes and count
 | `today` counts | the same lists | length of the visible rows | n/a | same |
 | Inspections, permits, scaffolds | module views (viewer filtered) | page adds no filter of its own | one 404 page, summary counts visible rows only | WALK rows, markers `INSPTOKEN`, `PERMITTOKEN`, `SCAFFTOKEN` |
 | Feed cards | feed route and card policy | event's subject class vs the viewer | card absent, no count | WALK row, five readers |
-| Proposals | `proposal.read` routes | proposal shown only if its project and its target record are readable by the viewer; accept re-checks | omitted; accept answers the one 404 | WALK row; piece B-S1 |
+| Proposals | `proposal.read` routes; `list_proposals` filters by scope only today | the viewer-class filter is added in the API routes (owner class, piece B-S1): a proposal is shown only if its project and its target record are readable by the viewer; accept re-checks; `tl_web` adds no filter | omitted; accept answers the one 404 | WALK row and a five-reader walk of the route; piece B-S1 |
+| Feed post and react | feed command routes | CSRF, the command runs as the person, subject class checked at write (Sec-15) | the one 404 | WALK row; piece A-S3 |
+| Photo upload | existing upload route | binds only to the viewer's own open submission, size and type limits (Sec-16) | the one 404 | piece A-S5 |
+| Worker and manifest | none (static) | scope `/web/`, shell files only, `no-store` script (Sec-17) | n/a | `NO_RECORD_TEXT` rows with reasons; piece C-S2 |
 | Forms review, intake | forms routes | `forms.view` and the submission's subject class; intake text is untrusted | omitted | WALK rows |
 | Commercial, evidence | domain reads | `commercial.view` and class; the trail "as of a day" leaves out what the viewer may not read today | empty register with the reason, as the terminal | WALK row |
 | `/web/go` | none | `next` must match a closed pattern list; otherwise `/web/` | n/a | `NO_RECORD_TEXT` row with reason |
@@ -127,14 +132,18 @@ shown with its reason; hidden targets are refused before answers are validated.
 
 What this design adds (ADR-0101):
 
-1. **Scope.** The service worker scope widens from `/web/forms/` to `/web/` for the shell only (script, style, vendored
-   renderer, offline page). Pages are never cached: every answer stays `no-store`, as today.
+1. **Scope.** The tree has no service worker today (ADR-0031 only planned one at `/web/forms/`), so this is a new one:
+   the script is served from `/web/sw.js` so its scope is `/web/`, for the shell only (script, style, vendored
+   renderer, offline page). The CSP gains `worker-src 'self'` and `manifest-src 'self'`; the script and the manifest
+   are `no-store`; the cache name is versioned and wiped on activate. Pages are never cached: every answer stays
+   `no-store`, as today (Sec-17).
 2. **"My day" payload.** A signed-in fetch while online stores, per account, the person's open assignments, their
    inspections for today, the published templates and bindings, and for lowest-class, non-permit records a last-known
    status stamped "As of <time>. Not live." and dropped after `forms.offline_status_max_hours`. Permit, isolation and
    gas status is never in it.
-3. **Queueable first set.** `SubmitForm`, `SaveFormDraft`, `RecordInspectionResult`, `RaisePunchItem` (or its Issue
-   successor), `RaiseRequisition`, and the two tightening permit commands. Everything else shows "Needs a connection".
+3. **Queueable first set.** `SubmitForm`, `SaveFormDraft`, `RecordInspectionResult`, `RaiseRequisition`, `SuspendPermit`
+   and a gas reading that computes as a fail. Punch is not in it: P2-QUAL replaces `PunchItem` with `quality.Issue`, and
+   the Issue command is one more table row after QUAL is merged. Everything else shows "Needs a connection".
 4. **A "waiting to send" page** (`/web/outbox`, script-driven, no server read) lists queued, delivered and refused
    items with the server's reason; a refused item can be copied out or discarded by its owner.
 5. **Shared phones.** Storage is keyed by account; sign-out wipes it; delivery needs a live session (12 h), so a device
@@ -145,15 +154,19 @@ What this design adds (ADR-0101):
 
 | Inc | Content | Pieces | Tickets | Points | Demo |
 |---|---|---|---|---|---|
-| P2-WEB-A site pages | shell (phone layout, `today`, nav table), deep links, feed; inspections, permits, scaffolds with their act rows and bound-form links | 3 (A-S1 shell, A-S2 deep links, A-S3 feed) | 17 | about 14 | `dev/demos/P2-WEB-A.sh`, 8 clauses, both backends |
-| P2-WEB-B office logs | proposals, forms review and intake, commercial and evidence (pieces); weekly cycle, schedules, checklists, tags, toolcrib | 3 (B-S1, B-S2, B-S3) | 18 | about 16 | `dev/demos/P2-WEB-B.sh`, 7 clauses |
-| P2-WEB-C phone outbox | delivery route, outbox and shell script, "my day" payload, waiting-to-send page | 4 (C-S1 to C-S4) | 11 | about 16 | `dev/demos/P2-WEB-C.sh`: a scripted device against the real route, plus node tests of the script |
+| P2-WEB-A site pages | shell (`today`, nav table), deep links and the notice link builder, feed, phone layout; inspections, permits, scaffolds with their act rows (Suspend and Resume only of the controller acts) and bound-form links, photo question | 6 (A-S0 world, walk and stubs; A-S1 shell; A-S2 deep links; A-S3 feed; A-S4 act rows; A-S5 photo) | 11 | about 14 | `dev/demos/P2-WEB-A.sh`, 8 clauses, both backends |
+| P2-WEB-B office logs | proposals (route filter, read only until W4), forms review and intake, commercial and evidence, act rows; weekly cycle, schedules, schedule views, checklists, tags, toolcrib | 5 (B-S0 to B-S4) | 12 | about 13 | `dev/demos/P2-WEB-B.sh`, 7 clauses |
+| P2-WEB-C phone outbox | delivery route, outbox and a new service worker, "my day" payload, waiting-to-send page | 4 (C-S1 to C-S4) | 5 | about 12 | `dev/demos/P2-WEB-C.sh`: a scripted device against the real route, plus node tests of the script |
 
-Totals: 10 pieces, 46 tickets, about 46 points (the P2-FIELD overrun of 1.4 to 1.5 applies: expect 60 to 65). B and C
-can run together after A-S1 (disjoint paths: pages versus `static/` and the forms module). Prerequisites: P2-FIELD
-merged (it owns `pages/channels.py` and the feed card text), P2-QUAL U0 not required, ADR-0100 accepted before A-S1,
-ADR-0101 accepted before C. A needs no schema merge: no new record type, event or access word. B-S1 may need a read
-word if `proposal.read` is not enough for the target check (flagged, owner gate). C adds one route and no schema.
+Totals: 15 pieces, 28 tickets, about 39 points (the P2-FIELD overrun of 1.4 to 1.5 applies: expect 55 to 58), about 16
+rounds. The increments run strictly in order A, B, C; two units at most per wave beside the supervisor, so B and C do not
+overlap and no saving is claimed from it. Every increment starts with the same two small pieces: S0 (world, all `WALK`
+rows, stubs; one owner approval) and the act-rows piece. Prerequisites: P2-FIELD merged (it owns `pages/channels.py`
+and the feed card text; unmet on trunk `570ad3aa8`, so the plan starts after that merge), P2-QUAL U0 not required,
+ADR-0100 accepted before A-S1, ADR-0101 accepted before C. A needs no schema merge: no new record type, event or access
+word. B-S1 adds a viewer-class filter to the API routes of proposals (owner class), and may need a read word if
+`proposal.read` is not enough for the target check (flagged, owner gate). C adds one route and no schema. The wave
+table, tickets and Sec rows 1 to 17 are in `docs/tickets/P2-WEB/README.md`.
 
 ## 8. Test strategy
 
@@ -161,12 +174,12 @@ word if `proposal.read` is not enough for the target check (flagged, owner gate)
 |---|---|---|---|
 | Text | the terminal's pure text modules, unchanged | `packages/tl-tui/tests` | existing |
 | Page | each page: columns, summary, filters, panel, offered actions, New button, hidden row answers the 404 page, with `htmlkit` | `test_web_<slug>.py` | piece or ticket gate |
-| Phone structure | every `WebLog` cell has `data-label`; the log markup carries the card classes; no control that only `:hover` reveals; buttons use `tl-btn`; no table-only information | `test_web_phone_layout.py` (A-S1) | gate |
+| Phone structure | every `WebLog` cell has `data-label`; the log markup carries the card classes; no control that only `:hover` reveals; buttons use `tl-btn`; no table-only information | `test_web_phone_layout.py` (A-T05) | gate |
 | Walks | five readers per new route and the allow-list tests | `walk.py`, `test_web_*_walk.py`, `test_web_nav_walk.py` | written with the piece, run pre-live |
 | Plain | no ids, hashes, keys, record-type words on any page, as user and as admin | `test_web_plain_walk.py` | gate (cheap) |
 | Imports | `PAGE_MODULES` list, no `tl_core` import beyond the allowed three, `test_every_nav_entry_has_a_page_and_a_word` | `test_web_imports.py` | gate |
 | Script | outbox and shell script with node: queue, replay, refusal text, wipe at sign-out | `packages/tl-web/tests/js/*.test.mjs` | `test_js_suite.py` |
-| Browser | 390 x 844 and 768 x 1024 screenshots of the pages in the Playwright probe and the tour; the owner looks | `dev/tools/` probe, not a gate | demo review |
+| Browser | 390 x 844 and 768 x 1024 screenshots of the pages in the Playwright probe and the tour; run by the owner (Chromium is not in the gate), the owner looks | `dev/tools/` probe, not a gate, not a ticket | demo review |
 | Demo | `just demo P2-WEB-<x>` over HTTP with a cookie jar, SQLite and Postgres; ends in PASS lines | `dev/demos/` | increment gate |
 
 The environment has no browser in the gate, so phone layout and the script are proven by structure and node tests
@@ -176,16 +189,16 @@ and then by the owner's screenshots. That is a stated limit, not a pass.
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | The phone layout rewrites markup every page shares; a desktop regression hits twenty pages | One media query, desktop markup unchanged (only `data-label` added); all existing page tests are the pin; A-S1 merges before any page |
+| R1 | The phone layout rewrites markup every page shares; a desktop regression hits twenty pages | One media query, desktop markup unchanged (only `data-label` added); all existing page tests are the pin; A-T05 merges before any page ticket |
 | R2 | Pages built here are replaced by P2-QUAL (Issue) and P2-REGISTER pages | Punch waits for t14; shared files (`nav.py`, `walk.py`, `ACTION_UI`) take additive rows only; supervisors serialise the merges |
-| R3 | Proposals page lets a person accept a command aimed at a record they cannot read | Target check on list and on accept, one 404; B-S1 is a builder piece with a security row |
+| R3 | Proposals page lets a person see or accept a command aimed at a record they cannot read | The route filters by viewer class (owner class) and re-checks on accept, one 404, five-reader walk; B-S1 is a builder piece with a security row; accept waits for W4 |
 | R4 | A stale permit status looks live on a phone | `no-store`, an "as of" line on every permit view, never in the offline payload |
 | R5 | Outbox: replay, a stale act delivered late, a shared phone | ADR-0031 refusal order, idempotency key, 72 h, wipe at sign-out; a human gate on C-S1 and C-S2 |
 | R6 | A page is read-only on the terminal and nobody notices the web page needs an act row | Each page ticket lists the commands its terminal twin offers; a command missing from `ACTION_UI` is a ticket, not a silent gap |
-| R7 | A read route is missing for a page (forms intake, commercial trail) | The page ticket stops; a read-route ticket is added in the same increment; no SQL in `tl_web` |
+| R7 | A read route or client method is missing for a page | Checked with `ls` before the plan was fixed (README prerequisite P4): gaps are tickets A-T04 and B-T03 and the B-S1 filter; a later gap stops the page and adds a ticket; no SQL in `tl_web` |
 | R8 | Intake text and form answers are untrusted HTML | Autoescape, plain text only, no links rendered, a test with markup in every field |
 | R9 | The nav table or the `today` tiles reveal that a module exists | Entries and counts come only from the viewer's own reads (Sec-1) |
 
 ## 10. Owner decisions
 
-Questions, each with the written default that lets work proceed, are in `docs/tickets/P2-WEB/README.md` (W1 to W8).
+Questions, each with the written default that lets work proceed, are in `docs/tickets/P2-WEB/README.md` (W1 to W8). W4 (controller acts from a phone) defaults to no; W3 (build C) waits for the owner's go.

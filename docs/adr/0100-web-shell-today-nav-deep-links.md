@@ -20,16 +20,18 @@ the field loop need the shell, and a menu is a new place where "hidden equals mi
    may not read answers the one 404 page.
 3. **`next` is a closed list of own-path patterns** (scan path, record page, my-work, assignment, traveler, forms for a
    record, the feed), full-match, a path on the same origin; anything else is `/web/`. The cookie stays `SameSite=Strict`.
-4. **`GET /web/go?next=`** is an interstitial: the same page for every value, no read, no cookie set, a link to the
+4. **`GET /web/go?next=`** is an interstitial: the same page, status and byte size for every value, no read, no cookie
+   set, `Referrer-Policy: no-referrer` (the header set of `headers_for` covers sign-in only today and is extended), a link to the
    validated `next` (or `/web/`). Following it is a same-site navigation, so the cookie is sent and a signed-in
    person arrives signed in; a signed-out person goes through sign-in with `next` kept.
-5. Channel notice links and label text may point at `/web/go?next=...`; the link form is the channel module's, not
-   this ADR's.
+5. Channel notice links and label text point at `/web/go?next=...`; the link builder is the channel module's (P2-FIELD),
+   and a ticket (P2-WEB A-T09) changes it after P2-FIELD is merged.
+6. The nav table has a row for `/web/me/channels` (P2-FIELD's binding page).
 
 ## Consequences
 - Contracts changed: `tl_web` only (`nav.py`, `app.py` `safe_next`, one route, `base.html`). No schema, event, word
   or `tl_api` route. `NO_RECORD_TEXT` gains one row with a reason.
-- Tickets re-issued: P2-WEB A-S1 and A-S2; P2-QUAL t14 and the register web tickets add one nav row each.
+- Tickets re-issued: P2-WEB A-S1, A-S2 and A-T09, A-T10; P2-QUAL t14 and the register web tickets add one nav row each.
 - Gates affected: security review of the session and sign-in surface (A-S2); the owner approves the list.
 
 ## Alternatives considered
