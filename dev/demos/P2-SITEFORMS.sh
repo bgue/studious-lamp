@@ -33,7 +33,7 @@
 # on exit. Nothing is left behind. Exits non-zero (and prints DEMO FAILED) when any clause is not met.
 # The fake SMS and fake chat are switched on by TL_CHANNEL_FAKES=1 (dev flag only).
 #
-# The seeded sections are the ledger's order up to and including `channel`, then `siteforms` (see SECTIONS below).
+# The seeded sections are the ledger order as P2-FIELD lists it (it omits `models`), then `siteforms` (see SECTIONS below).
 # People (password from P2_SITEFORMS_PASSWORD, read from a file, never from a command line): jdoe (author),
 # lhartmann (controller: forms.template.publish and forms.distribute), rgarcia (SMS foreman), cbrooks (web
 # foreman), pnair (chat worker), lchen (approver), mokafor (permit authority). The seed section `siteforms`
