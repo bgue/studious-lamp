@@ -15,6 +15,7 @@ from test_channels_inbound_world import (  # noqa: E402, I001
     Inbox,
     bound_chat,
     bound_sms,
+    state_of,
     chat,
     clock,
     db,
@@ -137,13 +138,36 @@ def test_the_kill_switch_stores_and_acts_on_nothing(inbox: Inbox) -> None:
     _, key = punch_with_key(inbox)
     inbox.lab.set("channel.kill_switch", True)
     before = (inbox.count("events"), inbox.count("int_replay"))
-    for text in (f"{key} a post", "STOP", "HELP", "HALT zone", "Y"):
+    for text in (f"{key} a post", "HELP", "HALT zone", "Y"):
         assert inbox.sms(text) is Received.KILLED
     assert (inbox.count("events"), inbox.count("int_replay")) == before
     assert inbox.lines() == [] and inbox.posts() == []
     inbox.lab.set("channel.kill_switch", False)
     request = inbox.request("fake-sms", PHONE_A, "HELP", provider_message_id="again")
     assert inbox.deliver(request) is Received.HELPED  # nothing was consumed, so it is handled now
+
+
+def test_stop_wins_while_the_kill_switch_is_on(inbox: Inbox) -> None:
+    binding = bound_sms(inbox)
+    chat_binding = bound_chat(inbox)
+    inbox.lab.set("channel.kill_switch", True)
+    replays = inbox.count("int_replay")
+    assert inbox.sms("stop crane zone B") is Received.OPTED_OUT
+    assert inbox.chat("LEAVE") is Received.OPTED_OUT
+    assert state_of(inbox, binding) == ("active", "opted_out")
+    assert state_of(inbox, chat_binding) == ("active", "opted_out")
+    assert inbox.lines() == [] and inbox.count("int_replay") == replays  # no send, no replay row
+    assert inbox.sms("STOP", sender="+14165550177") is Received.KILLED  # an unknown number: nothing
+    assert len(inbox.events("Binding.OptedOut")) == 2
+
+
+def test_only_the_stop_is_acted_on_while_the_kill_switch_is_on(inbox: Inbox) -> None:
+    binding = bound_sms(inbox)
+    _, key = punch_with_key(inbox)
+    inbox.lab.set("channel.kill_switch", True)
+    for text in (f"STOP{key}", "START", f"{key} stop"):
+        assert inbox.sms(text) is Received.KILLED
+    assert state_of(inbox, binding) == ("active", "opted_in") and inbox.posts() == []
 
 
 def test_an_unknown_number_gets_one_fixed_line_and_nothing_is_written(inbox: Inbox) -> None:

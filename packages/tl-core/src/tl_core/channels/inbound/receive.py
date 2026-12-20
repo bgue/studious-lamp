@@ -4,8 +4,9 @@ ADR-0037 d1, d2, d9, d17; README D2, D8; Sec-1, 3, 4, 5, 12).
 Nothing authenticates a sender beyond the adapter's parse, so no route, tool, CLI group or module
 may call this (a test scans the tree). One call is one unit of work, in this order:
 
-1. the kill switch (on: nothing is read, stored or acted on, and nothing is consumed, so the
-   provider's redelivery after the switch is off is handled; a stop is not lost, it is not seen);
+1. the kill switch (on: stop wins, so an opt-out word from a bound sender is still recorded, with no
+   send and no other routing; everything else is not read, stored or acted on and nothing is
+   consumed, so the provider's redelivery after the switch is off is handled);
 2. the adapter's parse (a request that is none of its own is ``unparsed``);
 3. dedupe by the replay row, written in this unit (a duplicate answers as success, writes nothing);
 4. a bot, and a message from a room (rooms are not built), are dropped;
@@ -24,6 +25,7 @@ posts nothing and runs nothing.
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
@@ -105,7 +107,7 @@ def _receive(
     conn = uow.conn()
     now = env.clock()
     if caps.killed(conn) or kill_switch_on(conn):
-        return Received.KILLED
+        return _killed(uow, env, adapter, item, now)
     replay_key = replay_id(item.adapter, item.provider_message_id)
     if not replay.first_seen(
         conn, item.adapter, replay_key, now, int(value_of(conn, KEY_DEDUPE_HOURS))
@@ -137,6 +139,32 @@ def _receive(
         return _press(uow, ctx, item)
     parsed = parse_line(item.text, adapter.capabilities.reserved_optout_words)
     return _text(uow, ctx, item, parsed, hours)
+
+
+def _killed(
+    uow: UnitOfWork,
+    env: ReceiveEnv,
+    adapter: ChannelAdapter,
+    item: InboundMessage | InboundInteraction,
+    now: datetime,
+) -> Received:
+    """The kill switch is on: stop wins. An opt-out from a bound sender is recorded (no send, no
+    replay row, no other routing); everything else is not read, stored or acted on."""
+    if item.sender_is_bot or item.room_kind == "room":
+        return Received.KILLED
+    if isinstance(item, InboundMessage):
+        words = adapter.capabilities.reserved_optout_words
+        stop = parse_line(item.text, words).kind == "opt_out"
+    else:
+        stop = item.kind == "button" and item.action_id == ACTION_STOP
+    if not stop:
+        return Received.KILLED
+    found = find_sender(uow.conn(), item.adapter, item.sender, now)
+    if found is None or found.binding.state not in ("active", "notices_only"):
+        return Received.KILLED
+    by = By(found.account, f"channel:{found.binding.id}", f"channel:{item.provider_message_id}")
+    env.opt_out(uow, found.binding.id, "word" if isinstance(item, InboundMessage) else "press", by)
+    return Received.OPTED_OUT
 
 
 def _say(
