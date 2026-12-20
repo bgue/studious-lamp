@@ -475,3 +475,27 @@ The impact report of a package is stored in an event the whole company can read,
   without other parts; no result). The owner deferred confidentiality test runs to the pre-live checklist (`DEFERRED.md`);
   gates run the sqlite suite only when a piece changes confidentiality code. Do not retry the Postgres run before then.
   Evidence: `.gate/summary-pg.txt`, `summary-pg-b.txt`; owner words 2026-12-19. Status: active
+
+- **L-P2-FIELD-1** · 2026-12-20 · tags: tests, process
+  A ticket gate on its own paths misses guard and expectation tests: adding a module broke eight hard-coded sets in tl-schema, the tl-tui settings screen and snapshots, the settings key count and two demo-project order tests; a testkit file that named core broke the closed-source-table guard. Eighteen reds surfaced only in the whole-suite gate. A piece that adds a module, settings keys or a testkit file puts `packages/tl-schema/tests`, `tests/settings`, `tests/tools` and the guard tests in its own gate paths.
+  Evidence: fx2, fx5, fx7, fx8, fx10 reports. Status: active
+
+- **L-P2-FIELD-2** · 2026-12-20 · tags: env, tooling
+  Entry points come from installed metadata: after a pyproject edit (a new package, a new dependency line) run `uv sync --all-packages`, or tests in other worktrees see the old registry and fail with a missing module.
+  Evidence: STATE TRAPS (S2a, `tl-mod-channel` in four consumer pyprojects). Status: active
+
+- **L-P2-FIELD-3** · 2026-12-20 · tags: tests, ledger
+  Demo clauses that run as separate processes share one ledger: replay rows outlive the process, so a provider message id must be unique per world (a fake that numbers `in-1` per process makes the second press look like a redelivery), and the day cap, live bindings and meter counts carry from clause to clause. Count every channel (SMS and chat) when a clause checks the meter.
+  Evidence: fx6 report. Status: active
+
+- **L-P2-FIELD-4** · 2026-12-20 · tags: process, env
+  The whole-suite gate takes 2.5 h and more (about 4.6 h on a loaded box) and its ok-key hashes every product file, so any product fix reruns every part. Batch the final fixes from one review, and run the whole gate once on the last head. A ticket gate may queue behind it for over an hour: run the named paths directly with `-n 4` and say so in the report.
+  Evidence: `docs/build-spec/ci-sharding-plan.md` (branch `p2/design-ci9`); fx5, fx8 reports. Status: active
+
+- **L-P2-FIELD-5** · 2026-12-20 · tags: tests, process
+  A reviewer checks the allow-list of a fence for name patterns: `*_world.py` or a whole package let a planted file through. List files one by one, add a no-stale-entry check, and prove with a planted file in the real tree that the fence fails.
+  Evidence: fx5 report (deviations 2 and 6, mutation). Status: active
+
+- **L-P2-FIELD-6** · 2026-12-20 · tags: tests, process
+  A builder that fixes a guard test edits its allow-list only with a one-line reason, an existence check, and a test of what the entry lets through and refuses; the guard's own message names the remedy (move the helper into `tl_testkit`). An edit that widens a security fence is refused in auto mode: record an OPEN question instead of retrying.
+  Evidence: fx5 report (item 3); Q14 (STATE). Status: active
