@@ -9,28 +9,10 @@ moves only when a test says so; nothing opens a network.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
-
-sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_inbound_world import (  # noqa: E402, I001
-    CHAT_A,
-    CHAT_B,
-    PHONE_A,
-    SMS_A,
-    SMS_B,
-    Clock,
-    Inbox,
-    Lab,
-    chat,
-    clock,
-    db,
-    sms,
-)
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_api.commands import TableCommandRunner  # noqa: E402
 from tl_core.channels.grammar import Parsed  # noqa: E402
@@ -50,6 +32,21 @@ from tl_core.channels.stopwork import (  # noqa: E402
 from tl_core.channels.types import Address  # noqa: E402
 from tl_mod_permits.handlers import common as common_handlers  # noqa: E402
 from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
+
+from tl_testkit.channels.inbound_world import (  # noqa: E402, I001
+    CHAT_A,
+    CHAT_B,
+    PHONE_A,
+    SMS_A,
+    SMS_B,
+    Clock,
+    Inbox,
+    Lab,
+    chat,
+    clock,
+    db,
+    sms,
+)
 from tl_testkit.permits.permit_world import World  # noqa: E402
 
 __all__ = [

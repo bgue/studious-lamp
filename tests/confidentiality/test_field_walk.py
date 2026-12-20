@@ -113,11 +113,7 @@ def test_report_the_owner_and_the_admin_see_it_and_never_the_address(
 
 
 def _lab_world() -> Any:
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
-    import test_channels_notify_world as w  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels import notify_world as w
 
     return w
 
@@ -207,7 +203,7 @@ SENDERS = (("rgarcia", "+1 416 555 0101"), ("uma", "+1 416 555 0102"), ("vera", 
 
 def _inbound_world(new_db: Callable[[], DbTarget]) -> tuple[Any, Any, str, str]:
     _lab_world()
-    import test_channels_inbound_world as iw  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels import inbound_world as iw
 
     lab = _make_lab(_lab_world(), new_db)
     box = iw.Inbox(lab)
@@ -289,11 +285,7 @@ def test_halt_a_permit_the_sender_cannot_read_is_omitted_like_a_missing_key(
     """``::halt``: for each reader without the right, ``HALT`` of a hidden permit's key and of its
     area gives the same line, length and counts as ``HALT`` of a key that does not exist, plans
     nothing, and tells no party; the cleared controller is the positive control and gets a plan."""
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
-    import test_channels_stopwork_world as sw  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels import stopwork_world as sw
     from tl_testkit.channels.fake_chat import FakeChat
 
     clock = sw.Clock()
@@ -333,11 +325,7 @@ def test_halt_a_sender_who_may_read_but_not_suspend_gets_the_answer_of_a_missing
     """``::halt``: a viewer (holds ``permits.view``, not ``permits.suspend``) who names a readable
     permit by key or area gets the line, length and counts of a missing key, and no ``ch_session``
     row, no safety notice and no feed line; the ordinary person (uma) is the positive control."""
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
-    import test_channels_stopwork_world as sw  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels import stopwork_world as sw
     from tl_testkit.channels.fake_chat import FakeChat
 
     clock = sw.Clock()
@@ -373,11 +361,7 @@ def test_halt_a_sender_who_may_read_but_not_suspend_gets_the_answer_of_a_missing
 
 
 def _relay_world() -> Any:
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "tl-core" / "tests"))
-    import test_channels_relay_world as w  # pyright: ignore[reportMissingImports]
+    from tl_testkit.channels import relay_world as w
 
     return w
 

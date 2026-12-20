@@ -7,8 +7,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from test_channels_notify_world import Lab, chat, clock, db, key_of, lab, notify, sms  # noqa: E402
 from tl_core.channels.types import Address  # noqa: E402
+from tl_testkit.channels.notify_world import (  # noqa: E402
+    Lab,
+    chat,
+    clock,
+    db,
+    key_of,
+    lab,
+    notify,
+    sms,
+)
 
 __all__ = ["chat", "clock", "db", "lab", "sms"]
 

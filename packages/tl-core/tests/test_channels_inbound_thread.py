@@ -11,7 +11,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from test_channels_inbound_world import (  # noqa: E402, I001
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.auth import accounts  # noqa: E402
+from tl_core.auth.queries import find_account  # noqa: E402
+from tl_core.channels.inbound import Received  # noqa: E402
+from tl_core.channels.inbound import lines as line_set  # noqa: E402
+from tl_core.channels.notify.templates import HELP, UNKNOWN_KEY, render  # noqa: E402
+from tl_testkit.channels.inbound_world import (  # noqa: E402, I001
     CHAT_A,
     PHONE_A,
     Calls,
@@ -26,12 +32,6 @@ from test_channels_inbound_world import (  # noqa: E402, I001
     punch_with_key,
     sms,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.auth import accounts  # noqa: E402
-from tl_core.auth.queries import find_account  # noqa: E402
-from tl_core.channels.inbound import Received  # noqa: E402
-from tl_core.channels.inbound import lines as line_set  # noqa: E402
-from tl_core.channels.notify.templates import HELP, UNKNOWN_KEY, render  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "inbox", "lab", "sms"]
 

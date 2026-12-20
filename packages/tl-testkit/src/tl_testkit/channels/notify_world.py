@@ -25,6 +25,7 @@ from tl_core.settings import resolver
 from tl_core.settings.service import set_setting
 from tl_mod_channel.handlers.common import use_services
 from tl_mod_channel.module import CHANNEL_COMMANDS
+
 from tl_testkit.channels.fake_chat import FakeChat
 from tl_testkit.channels.fake_sms import FakeSms
 from tl_testkit.quality.punch_world import World

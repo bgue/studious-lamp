@@ -15,8 +15,24 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_notify_world import Lab, notify  # noqa: E402
-from test_channels_relay_world import (  # noqa: E402
+from tl_adapters.db import open_uow  # noqa: E402
+from tl_core.auth import accounts  # noqa: E402
+from tl_core.auth.errors import ForbiddenError  # noqa: E402
+from tl_core.auth.queries import find_account  # noqa: E402
+from tl_core.channels.limits import segments  # noqa: E402
+from tl_core.channels.relay import (  # noqa: E402
+    RelayRequest,
+    TextTooLong,
+    candidates,
+    relay,
+    relay_text,
+    source_of,
+)
+from tl_core.services.errors import InvalidStateError  # noqa: E402
+from tl_core.threads.visibility import install_read_filter  # noqa: E402
+from tl_mod_channel.handlers import relay as handler  # noqa: E402
+from tl_testkit.channels.notify_world import Lab, notify  # noqa: E402
+from tl_testkit.channels.relay_world import (  # noqa: E402
     LINK,
     SCOPE,
     SENDER,
@@ -43,22 +59,6 @@ from test_channels_relay_world import (  # noqa: E402
     stale_relay,
     switch_on,
 )
-from tl_adapters.db import open_uow  # noqa: E402
-from tl_core.auth import accounts  # noqa: E402
-from tl_core.auth.errors import ForbiddenError  # noqa: E402
-from tl_core.auth.queries import find_account  # noqa: E402
-from tl_core.channels.limits import segments  # noqa: E402
-from tl_core.channels.relay import (  # noqa: E402
-    RelayRequest,
-    TextTooLong,
-    candidates,
-    relay,
-    relay_text,
-    source_of,
-)
-from tl_core.services.errors import InvalidStateError  # noqa: E402
-from tl_core.threads.visibility import install_read_filter  # noqa: E402
-from tl_mod_channel.handlers import relay as handler  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "fake", "lab", "sms"]
 
@@ -340,7 +340,7 @@ def test_the_sender_is_never_a_recipient_and_a_disabled_account_gets_nothing(
 def test_a_relay_to_a_person_in_quiet_hours_is_not_sent_and_the_feed_line_says_so(
     lab: Lab, fake: Fake
 ) -> None:
-    from test_channels_notify_world import at
+    from tl_testkit.channels.notify_world import at
 
     record, message, _ = settle(lab, fake)
     lab.clock.set(at(23))

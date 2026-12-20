@@ -9,18 +9,6 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_stopwork_world import (  # noqa: E402, I001
-    ACTION_CONFIRM,
-    ACTION_DECLINE,
-    AREA,
-    PHONE_A,
-    Field,
-    chat,
-    clock,
-    db,
-    field,
-    sms,
-)
 from tl_core.channels.grammar import Parsed  # noqa: E402
 from tl_core.channels.inbound import Received  # noqa: E402
 from tl_core.channels.notify.caps import as_time  # noqa: E402
@@ -34,6 +22,18 @@ from tl_core.channels.notify.templates import (  # noqa: E402
 )
 from tl_core.channels.stopwork.halt import typed_target  # noqa: E402
 from tl_core.channels.types import SendFailed  # noqa: E402
+from tl_testkit.channels.stopwork_world import (  # noqa: E402, I001
+    ACTION_CONFIRM,
+    ACTION_DECLINE,
+    AREA,
+    PHONE_A,
+    Field,
+    chat,
+    clock,
+    db,
+    field,
+    sms,
+)
 
 __all__ = ["chat", "clock", "db", "field", "sms"]
 ECHO = "Reply Y to suspend"

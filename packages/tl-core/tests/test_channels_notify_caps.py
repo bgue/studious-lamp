@@ -11,7 +11,10 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_notify_world import (  # noqa: E402
+from tl_core.channels.limits import segments  # noqa: E402
+from tl_core.channels.types import OutboundMessage, SendReceipt  # noqa: E402
+from tl_testkit.channels.fake_sms import FakeSms  # noqa: E402
+from tl_testkit.channels.notify_world import (  # noqa: E402
     Clock,
     Lab,
     at,
@@ -23,9 +26,6 @@ from test_channels_notify_world import (  # noqa: E402
     notify,
     sms,
 )
-from tl_core.channels.limits import segments  # noqa: E402
-from tl_core.channels.types import OutboundMessage, SendReceipt  # noqa: E402
-from tl_testkit.channels.fake_sms import FakeSms  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "lab", "sms"]
 

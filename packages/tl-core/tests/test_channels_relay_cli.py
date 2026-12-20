@@ -10,8 +10,10 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from test_channels_notify_world import Lab  # noqa: E402
-from test_channels_relay_world import (  # noqa: E402
+from tl_cli.main import app  # noqa: E402
+from tl_mod_channel.handlers.common import use_services  # noqa: E402
+from tl_testkit.channels.notify_world import Lab  # noqa: E402
+from tl_testkit.channels.relay_world import (  # noqa: E402
     Fake,
     bodies,
     chat,
@@ -24,8 +26,6 @@ from test_channels_relay_world import (  # noqa: E402
     settle,
     sms,
 )
-from tl_cli.main import app  # noqa: E402
-from tl_mod_channel.handlers.common import use_services  # noqa: E402
 from typer.testing import CliRunner  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "fake", "lab", "sms"]
