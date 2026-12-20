@@ -91,7 +91,15 @@ def test_shard_count_argument() -> None:
 def test_workflow_parses_and_triggers() -> None:
     wf = _workflow()
     on = wf.get("on", wf.get(True))
-    assert on["push"]["branches"] == ["main", "p2/v3-forms", "p2/tools", "p2/ux1", "p2/ux2"]
+    assert on["push"]["branches"] == [
+        "main",
+        "p2/rt1",
+        "p2/process-v3",
+        "p2/field",
+        "p2/siteforms",
+        "p2/ci",
+        "claude/wizardly-allen-m2v96s",
+    ]
     assert "pull_request" in on and "schedule" in on and "workflow_dispatch" in on
 
 
@@ -143,9 +151,13 @@ def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() ->
 def test_plan_job_uses_the_script_and_main_runs_the_shards_not_the_serial_suite() -> None:
     jobs = _workflow()["jobs"]
     assert "dev/ci-shards.sh" in str(jobs["plan"]["steps"])
-    assert jobs["plan"]["if"] == "github.event_name == 'push'"  # main included
+    full = (
+        "github.event_name == 'push' || github.event_name == 'schedule' "
+        "|| (github.event_name == 'workflow_dispatch' && inputs.parts == '')"
+    )
+    assert jobs["plan"]["if"] == full  # main, the nightly and a full-suite dispatch
     test_step = next(st for st in jobs["check-and-test"]["steps"] if st.get("run") == "just test")
-    assert "!= 'push'" in test_step["if"] and "main" not in test_step["if"]
+    assert test_step["if"] == "github.event_name == 'pull_request'"  # not on push, main or nightly
 
 
 def test_durations_balance_when_present(tmp_path: Path) -> None:
@@ -200,7 +212,7 @@ def test_serial_duplicates_are_off_on_push_and_contract_stays_on_main() -> None:
 def test_one_branch_list_unit_branches_stay_out_and_pushes_are_never_cancelled() -> None:
     wf = _workflow()
     branches = (wf.get("on") or wf[True])["push"]["branches"]
-    assert "p2/ux2" in branches
+    assert "p2/ci" in branches
     assert not any("*" in b or b.startswith("p2/ux2-") for b in branches)
     text = WORKFLOW.read_text()
     assert text.count("refs/heads/p2/") == 0  # no second copy of the list
@@ -229,10 +241,11 @@ def test_the_token_reaches_only_the_base_fetch_before_any_repo_code_runs() -> No
 def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
     wf = _workflow()
     inputs = (wf.get("on") or wf[True])["workflow_dispatch"]["inputs"]
-    assert inputs["parts"]["type"] == "string" and inputs["parts"]["required"] is True
+    assert inputs["parts"]["type"] == "string" and inputs["parts"]["required"] is False
+    assert inputs["parts"]["default"] == ""  # empty means the whole suite
     assert inputs["postgres"]["type"] == "boolean"
     job = wf["jobs"]["parts"]
-    assert job["if"] == "github.event_name == 'workflow_dispatch'"
+    assert job["if"] == "github.event_name == 'workflow_dispatch' && inputs.parts != ''"
     run = next(st["run"] for st in job["steps"] if "dev/gate.sh" in str(st.get("run", "")))
     assert "--postgres" in run and '--part "$part"' in run and "dev/gate-red-tail.sh" in run
     # every name is checked against the part list before anything runs
@@ -246,7 +259,8 @@ def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
     assert "INPUT_PARTS" in job["env"] and "INPUT_POSTGRES" in job["env"]
     # a dispatch starts none of the other jobs
     for name, other in wf["jobs"].items():
-        if name in ("parts", "plan", "suite"):  # suite needs plan, which is push-only
+        # plan and gate-green run on a full-suite dispatch
+        if name in ("parts", "plan", "suite", "gate-green"):
             continue
         cond = other.get("if", "")
         assert "!= 'workflow_dispatch'" in cond or "'pull_request'" in cond, name
