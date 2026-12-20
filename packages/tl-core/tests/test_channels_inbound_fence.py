@@ -178,21 +178,69 @@ def test_a_near_miss_is_not_an_offence(snippet: str) -> None:
     assert offences(snippet) == [], snippet
 
 
+#: The one web page that is named ``channels`` and is no way in for an adapter: "My text and chat"
+#: of T07a (``tl_web/pages/channels.py``), a signed-in person's own bindings page. Its router path
+#: and its form posts are listed exactly, in that file only; any other path is still an offence.
+OWN_BINDINGS_PAGE = "packages/tl-web/src/tl_web/pages/channels.py"
+OWN_BINDINGS_ROUTES = frozenset(
+    {
+        "/web/me/channels",
+        "/me/channels",
+        *(
+            f"/me/channels/{verb}"
+            for verb in ("start", "confirm", "opt-out", "opt-in", "end", "notices-only")
+        ),
+    }
+)
+
+
+def channel_routes(source: str, where: str) -> list[str]:
+    """The string constants of ``source`` that name a channels route, less the allowed ones."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            value = node.value.lower()
+            routed = value.startswith("/") and ("/channels" in value or "/inbound/channel" in value)
+            allowed = where == OWN_BINDINGS_PAGE and node.value in OWN_BINDINGS_ROUTES
+            if routed and not allowed:
+                found.append(node.value)
+    return found
+
+
 def test_no_route_of_the_api_or_a_module_is_named_channels() -> None:
     """A substring check of the route constants and of the generated openapi paths only: it finds a
     path written as a plain string with ``/channels`` in it. A route built from pieces, or named
-    otherwise, is the review's to read (G8: no inbound route before the verifier is reviewed)."""
+    otherwise, is the review's to read (G8: no inbound route before the verifier is reviewed). The
+    one exception is T07a's own-bindings page (``OWN_BINDINGS_ROUTES``)."""
     for path in sorted((ROOT / "packages").glob("*/src/**/*.py")) + sorted(
         (ROOT / "packages/tl-modules").glob("*/src/**/*.py")
     ):
         if "tl_core/channels" in path.as_posix() or "tl_testkit" in path.as_posix():
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                value = node.value.lower()
-                routed = value.startswith("/") and (
-                    "/channels" in value or "/inbound/channel" in value
-                )
-                assert not routed, (path.name, node.value)
+        where = path.relative_to(ROOT).as_posix()
+        assert channel_routes(path.read_text(), where) == [], where
     paths = json.loads((ROOT / "docs/reference/openapi.json").read_text())["paths"]
     assert [p for p in paths if "channels" in p.lower()] == []
+
+
+@pytest.mark.parametrize(
+    "source,where",
+    [
+        ('ROUTE = "/api/channels"', "packages/tl-api/src/tl_api/routes/x.py"),
+        ('ROUTE = "/inbound/channel/sms"', "packages/tl-web/src/tl_web/pages/channels.py"),
+        ('ROUTE = "/web/me/channels"', "packages/tl-web/src/tl_web/pages/other.py"),
+        ('ROUTE = "/web/me/channels/inbound"', "packages/tl-web/src/tl_web/pages/channels.py"),
+        ('ROUTE = "/me/channels/hook"', "packages/tl-web/src/tl_web/pages/channels.py"),
+        ('ROUTE = "/api/channels"', "packages/tl-web/src/tl_web/pages/channels.py"),
+        ('ROUTE = "/web/me/channels"', "packages/tl-modules/x/src/x/channels.py"),
+    ],
+)
+def test_the_allow_list_is_the_own_bindings_page_and_nothing_else(source: str, where: str) -> None:
+    assert channel_routes(source, where) != []
+
+
+def test_the_own_bindings_page_routes_are_allowed_in_its_own_file() -> None:
+    for route in sorted(OWN_BINDINGS_ROUTES):
+        assert channel_routes(f'ROUTE = "{route}"', OWN_BINDINGS_PAGE) == []
+    page = (ROOT / OWN_BINDINGS_PAGE).read_text()
+    assert channel_routes(page, OWN_BINDINGS_PAGE) == []
