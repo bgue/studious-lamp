@@ -241,7 +241,7 @@ def _text(
         return Received.DROPPED
     if binding.consent == "opted_out":  # nothing runs; a stop-work gets the one opt-out line
         if parsed.kind == "halt":
-            _say(uow, ctx, OPTOUT_CONFIRM)
+            _say(uow, ctx, OPTOUT_CONFIRM, essential=True)
         return Received.DROPPED
     if binding.state != "active" or binding.consent != "opted_in":
         return Received.DROPPED  # a crew phone (notices only) posts and runs nothing
