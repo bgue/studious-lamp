@@ -52,7 +52,7 @@ Nothing here is run by the build. The confidentiality walk rows are written, not
 - The walk rows and the gate results are recorded with "not run" where they have not run.
 
 ## Roll back
-- Set `channel.kill_switch` on at the platform or project layer. Then follow [channel-kill-switch.md](channel-kill-switch.md).
+- Set `channel.kill_switch` on at the platform or company layer (all projects), or at a project layer (one project). Then follow [channel-kill-switch.md](channel-kill-switch.md).
 
 ## Related
 - ADRs 0035 to 0039 (`docs/adr/`), in particular [ADR-0039](../adr/0039-sms-provider-and-chat-platform-criteria.md).

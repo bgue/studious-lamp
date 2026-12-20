@@ -10,7 +10,7 @@ Purpose: stop every text and chat message, in and out, of the channel module at 
 - Safe to run during business hours: yes.
 
 ## Steps
-1. Set `channel.kill_switch` to on. It is a boolean with default off; scopes are platform, company and project. Set it at the platform layer to stop all projects, or at a project layer to stop one. Settings are set as in [settings.md](settings.md).
+1. Set `channel.kill_switch` to on. It is a boolean with default off; scopes are platform, company and project. Set it at the platform or company layer to stop all projects, or at a project layer to stop one. Settings are set as in [settings.md](settings.md).
    Expected: the notifier reads the switch before every batch, so a running notifier obeys at once.
 2. While on, know what happens:
    - Opt-out words (`STOP` and its words) and the `stop` press are still applied and get no reply.

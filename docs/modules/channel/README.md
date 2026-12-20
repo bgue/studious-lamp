@@ -15,10 +15,10 @@ sends one thread message as a text or chat message to people who opted in. No re
 |---|---|---|---|
 | `channel.Binding` | `cur_channel_binding` | One person's binding to one address: state (pending, active, notices_only, ended), consent, relay switch | `BND` |
 
-The address is never stored in clear. The module keeps a keyed hash of it and a masked tail (see [channel-hash-key.md](../../runbooks/channel-hash-key.md)).
+The address is never in the ledger or its events. The binding keeps a keyed hash of it and a masked tail (see [channel-hash-key.md](../../runbooks/channel-hash-key.md)); `ch_address` holds it in clear until the purge.
 
 Operational tables (not ledger events; a rebuild never clears them): `ch_address`, `ch_proof`, `ch_session`, `ch_notice`, `ch_meter`, `ch_instance`, `ch_cursor`.
-`ch_address` holds the only copy of an address; `ch_notice` holds the record id and key a notice is about. Purge is described under Not built yet.
+`ch_address` holds the address in clear until the purge (`purge_after`, `packages/tl-modules/channel/src/tl_mod_channel/handlers/purge.py`); `ch_notice` holds the record id and key a notice is about. The purge is not wired into a worker yet (see Not built yet).
 
 ## Events
 | Event type | Meaning |
