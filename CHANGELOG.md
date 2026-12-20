@@ -6,6 +6,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 ## Unreleased
 
 - **Faster command-line runs.** `xray run` and `xray batch` no longer build smooth normals and render buffers they never use (the same pages, about 15% less time), and `--cache DIR` (or `XRAY_CACHE_DIR`) keeps the loaded model between runs: a second batch on the same 57 MB model takes 1.1 s instead of about 7 s. The cache is off unless asked; it holds the model's properties and geometry like the IFC, so keep it local.
+- **The viewer's map export and the command line make the same pages.** The export dialog now hands its choices to `issues.overhead`, so a page from the viewer and one from `xray run` match. A split export comes as a pack with `issues-state.json`, and the dialog takes **Compare with an earlier export (issues-state.json)** to mark what is new and changed. A drawn area is now named by its corners (`area 0, 0 to 30, 25 m`). Up to 500 pictures per export.
+- **Issue pages hold their data once.** The page's own scripts (panel, Nearby, GPS map, 3D pictures) now read the public `xray-issues` block, which gains `modified` and `area` (and `createdBy` and `modifiedBy`, only with people opted in). Pages are a little smaller with many issues.
 ## v58 - 2026-12-20
 
 - **Fix: private properties of an imported list stayed off command-line pages only in the viewer.** Since v55, pages made on the command line from a JSON or CSV list (`xray run issues.overhead`, `xray batch`) showed properties the list marked `private` (and person-typed ones). They are now left out as in the viewer. Pages made with v55 to v57 from such lists may hold them; make them again before sending them on. The changed-issue mark may fire once for those issues.
