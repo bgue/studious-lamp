@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,8 @@ from test_channels_stopwork_world import (  # noqa: E402, I001
     ACTION_DECLINE,
     AREA,
     PHONE_A,
+    PHONE_B,
+    PHONE_C,
     Field,
     chat,
     clock,
@@ -27,6 +30,7 @@ from tl_core.channels.notify.caps import as_time  # noqa: E402
 from tl_core.channels.notify.templates import (  # noqa: E402
     HALT_NONE,
     HALT_NOTHING,
+    HALT_TOLD,
     HALT_TOOMANY,
     HALT_WHICH,
     OPTOUT_CONFIRM,
@@ -156,13 +160,269 @@ def test_a_changed_set_tells_only_the_parties_of_the_new_permit(field: Field) ->
     assert len(told) == 3 and all(field.key(two) in b and field.key(one) not in b for b in told)
 
 
-def test_a_plan_after_a_cancelled_plan_tells_the_parties_again(field: Field) -> None:
+def test_halt_no_halt_tells_the_parties_of_a_permit_once(field: Field) -> None:
     field.permit()
+    field.text(f"HALT {AREA}")
+    assert len(field.safety()) == 3
+    field.text("NO")
+    field.clear()
+    field.text(f"HALT {AREA}")  # a new plan, a new echo: the parties are not woken again
+    assert field.safety() == []
+    assert field.sent()[0] == render(HALT_TOLD)  # the sender is told the site was told
+    assert len([b for b in field.sent() if ECHO in b]) == 1 and field.plan("uma") is not None
+
+
+def test_a_repeat_after_the_window_tells_the_parties_again(field: Field) -> None:
+    field.permit()
+    field.text(f"HALT {AREA}")
+    field.lab.clock.advance(hours=71, minutes=59)
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert field.safety() == []  # still inside channel.inbound_dedupe_hours (72)
+    field.lab.clock.advance(minutes=2)
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert len(field.safety()) == 3  # the window has passed: safety first
+
+
+def test_a_second_sender_naming_the_same_permit_does_not_wake_the_parties_again(
+    field: Field,
+) -> None:
+    permit = field.permit()
+    field.text(f"HALT {AREA}")
+    assert len(field.safety()) == 3
+    field.clear()
+    field.ctext(f"HALT {field.key(permit)}")  # rob, by chat, naming the permit by its key
+    assert field.safety() == []
+    told, echo = field.lab.chat.outbox  # rob still gets the fixed line, then the echo (the last)
+    assert told.message.body == render(HALT_TOLD) and ECHO in echo.message.body
+    assert [a.id for a in echo.message.actions] == [ACTION_CONFIRM, ACTION_DECLINE]
+    plan = field.plan("rob")
+    assert plan is not None and plan.permits == (permit,)
+    field.press(ACTION_CONFIRM, field.echo_ref())  # and the press still suspends as rob
+    assert field.state(permit) == "Suspended"
+
+
+def test_a_new_permit_is_told_though_another_one_was_told_a_moment_ago(field: Field) -> None:
+    one = field.permit()
+    field.text(f"HALT {field.key(one)}")
+    two = field.permit(area="yard 2")
+    field.clear()
+    field.text("HALT yard 2")
+    told = field.safety()
+    assert len(told) == 3 and all(field.key(two) in b for b in told)
+    assert render(HALT_TOLD) not in field.sent()  # something new was told: no such line
+
+
+def test_a_repeat_names_the_site_as_told_only_when_every_permit_was(field: Field) -> None:
+    one = field.permit()
+    field.text(f"HALT {field.key(one)}")
+    two = field.permit()  # same area: HALT <area> now names both
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert len(field.safety()) == 3 and all(field.key(two) in b for b in field.safety())
+    assert render(HALT_TOLD) not in field.sent()
+    field.clear()
+    field.text(f"HALT {AREA}")
+    line, echo = field.sent()  # the fixed line, then the echo naming both permits
+    assert line == render(HALT_TOLD) and field.key(one) in echo and field.key(two) in echo
+
+
+def test_a_party_who_was_feed_only_is_judged_again(field: Field) -> None:
+    field.permit()
+    field.lab.command("pam", "OptOut")
+    field.text(f"HALT {AREA}")
+    field.lab.command("pam", "OptIn")
+    field.clear()
+    field.text(f"HALT {AREA}")
+    to = [
+        str(e.message.to.value)
+        for e in field.lab.sms.outbox
+        if "SAFETY" in e.message.body and e.message.to
+    ]
+    assert to == ["+14165550102"]  # pam was never reached, so pam is told now; dora and sue not
+
+
+def _texted(field: Field) -> list[str]:
+    """The numbers and chat ids that were sent a safety notice since the last ``clear``."""
+    notices = field.lab.sms.outbox + field.lab.chat.outbox
+    return sorted(
+        str(e.message.to.value) for e in notices if "SAFETY" in e.message.body and e.message.to
+    )
+
+
+def test_a_permit_suspended_and_reinstated_tells_the_parties_again(field: Field) -> None:
+    permit = field.permit()
+    field.text(f"HALT {AREA}")
+    assert len(field.safety()) == 3
+    field.text("Y")  # the sender suspends it
+    assert field.state(permit) == "Suspended"
+    field.lab.clock.advance(hours=2)
+    field.lab.world.call("sue", "ResumePermit", permit=permit)  # reinstated; the hazard returns
+    field.changed(permit)
+    field.clear()
+    field.text(f"HALT {AREA}")  # inside the 72 h window, but the permit is not the one told of
+    assert len(field.safety()) == 3
+    assert render(HALT_TOLD) not in field.sent() and [b for b in field.sent() if ECHO in b]
+
+
+def test_an_edit_of_the_permit_wakes_the_parties_once_more_and_no_edit_does_not(
+    field: Field,
+) -> None:
+    permit = field.permit()
     field.text(f"HALT {AREA}")
     field.text("NO")
     field.clear()
+    field.text(f"HALT {AREA}")  # no change of the permit record: still told
+    assert field.safety() == [] and render(HALT_TOLD) in field.sent()
+    field.lab.clock.advance(minutes=5)
+    field.changed(permit)  # an edit unrelated to the hazard: the safe direction is to tell again
+    field.lab.clock.advance(minutes=1)
+    field.clear()
     field.text(f"HALT {AREA}")
-    assert len(field.safety()) == 3
+    assert len(field.safety()) == 3 and render(HALT_TOLD) not in field.sent()
+    field.clear()
+    field.text(f"HALT {AREA}")  # and that notice is the newer one: once more told
+    assert field.safety() == [] and render(HALT_TOLD) in field.sent()
+
+
+def test_a_failed_first_send_is_judged_again(field: Field) -> None:
+    field.permit()
+    real = field.lab.sms.send
+
+    def send(message: Any) -> Any:
+        if "SAFETY" in message.body and message.to is not None and message.to.value == PHONE_B:
+            raise SendFailed("down")
+        return real(message)
+
+    field.lab.sms.send = send  # type: ignore[method-assign]
+    field.text(f"HALT {AREA}")
+    assert _texted(field) == sorted([PHONE_C, "u-1001"])  # pam's send failed
+    field.lab.sms.send = real  # type: ignore[method-assign]
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert _texted(field) == [PHONE_B]  # pam now; dora and sue were told and are not
+
+
+def test_a_party_unbound_before_the_first_notice_is_never_counted_as_told(
+    field: Field,
+) -> None:
+    field.permit()
+    field.lab.command("pam", "EndBinding", binding_id=field.binding("pam"))
+    field.text(f"HALT {AREA}")
+    assert _texted(field) == [PHONE_C, "u-1001"]  # pam has no route; dora and sue are told
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert _texted(field) == []  # pam still has none; the others are not woken again
+    assert render(HALT_TOLD) not in field.sent()  # and pam was never told: not "already told"
+    alerts = [x for x in field.lab.feed() if x.startswith("Alert for admins: ")]
+    assert len(alerts) == 2 and all(
+        "user:pam by the feed only (no bound address)" in x for x in alerts
+    )
+
+
+def test_a_party_unbound_after_the_first_notice_is_not_texted_again(field: Field) -> None:
+    field.permit()
+    field.text(f"HALT {AREA}")
+    field.lab.command("pam", "EndBinding", binding_id=field.binding("pam"))
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert _texted(field) == []  # pam has no route now and was told once: nobody is texted
+    assert field.sent()[0] == render(HALT_TOLD)
+
+
+def test_an_account_that_issued_a_permit_is_its_own_party(field: Field) -> None:
+    field.permit()
+    field.text(f"HALT {AREA}")
+    assert len(field.safety()) == 3  # pam, dora and sue
+    world = field.lab.world
+    world.person("quinn", ("user", "document_controller"), grant="superuser")
+    field.lab.bind("quinn", field.lab.sms, "+1 416 555 0104")
+    other = world.approved(area="yard 2")
+    world.issue(other, who="quinn")  # a second authority, with a permit of their own
+    field.stamp(other, field.lab.clock.now - timedelta(days=1))
+    field.clear()
+    field.ctext(f"HALT {field.key(other)}")
+    assert _texted(field) == sorted([PHONE_B, PHONE_C, "u-1001", "+14165550104"])
+    field.clear()
+    field.ctext(f"HALT {AREA}")  # the first permit: quinn has not been told of it, the rest were
+    assert _texted(field) == ["+14165550104"]
+
+
+def test_a_binding_is_limited_to_a_few_halts_an_hour(field: Field) -> None:
+    from tl_core.channels.notify.templates import HALT_LIMIT
+    from tl_core.channels.stopwork.halt import MAX_PER_HOUR
+
+    field.permit()
+    for _ in range(MAX_PER_HOUR):
+        field.text(f"HALT {AREA}")
+    field.clear()
+    before = field.plan_row(field.binding("uma"))
+    assert field.text(f"HALT {AREA}") is Received.HANDLED
+    assert field.bodies(field.lab.sms) == [render(HALT_LIMIT)] and field.lab.chat.outbox == []
+    assert field.plan_row(field.binding("uma")).nonce == before.nonce  # no new plan
+    field.clear()
+    field.ctext(f"HALT {AREA}")  # another binding has its own count
+    assert len([b for b in field.sent() if ECHO in b]) == 1
+    field.lab.clock.advance(hours=1, minutes=1)
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert [b for b in field.sent() if ECHO in b]  # the hour has passed
+
+
+def test_the_limit_never_refuses_a_first_notice_about_a_new_permit(field: Field) -> None:
+    from tl_core.channels.notify.templates import HALT_LIMIT
+    from tl_core.channels.stopwork.halt import MAX_PER_HOUR
+
+    permits = [field.permit(area=f"yard {i}") for i in range(MAX_PER_HOUR + 1)]
+    for permit in permits:  # six distinct permits in one hour: every one tells its parties
+        field.clear()
+        field.text(f"HALT {field.key(permit)}")
+        told = field.safety()
+        assert len(told) == 3 and all(field.key(permit) in b for b in told)
+        assert [b for b in field.sent() if ECHO in b] and render(HALT_LIMIT) not in field.sent()
+    field.clear()  # six echoes in the hour: a repeat of a permit already told is refused
+    before = field.plan_row(field.binding("uma"))
+    field.text(f"HALT {field.key(permits[0])}")
+    assert field.bodies(field.lab.sms) == [render(HALT_LIMIT)]
+    assert field.plan_row(field.binding("uma")).nonce == before.nonce
+    assert field.safety() == [] and field.lab.chat.outbox == []
+    late = field.permit(area="yard 9")  # but a new permit is told at once
+    field.clear()
+    field.text(f"HALT {field.key(late)}")
+    assert len(field.safety()) == 3 and [b for b in field.sent() if ECHO in b]
+    field.clear()  # a line naming the told permit and the new one tells about the new one
+    more = field.permit(area="yard 9")
+    field.text("HALT yard 9")
+    assert len(field.safety()) == 3 and all(field.key(more) in b for b in field.safety())
+
+
+def test_a_y_or_no_press_is_not_limited(field: Field) -> None:
+    from tl_core.channels.notify.templates import HALT_LIMIT
+    from tl_core.channels.stopwork.halt import MAX_PER_HOUR
+
+    permit = field.permit()
+    for _ in range(MAX_PER_HOUR):
+        field.text(f"HALT {AREA}")
+    field.clear()
+    for _ in range(8):  # an answer is no HALT: never counted, never refused
+        field.text("NO")
+    assert render(HALT_LIMIT) not in field.sent()
+    field.text(f"HALT {AREA}")  # the cap is on: this repeat is refused ...
+    assert field.bodies(field.lab.sms)[-1] == render(HALT_LIMIT) and field.plan("uma") is None
+    field.lab.clock.advance(hours=1, minutes=1)
+    field.text(f"HALT {AREA}")  # ... until the hour has passed; a plan is shown again
+    field.text("Y")  # and the answer works
+    assert field.state(permit) == "Suspended"
+
+
+def test_the_limit_counts_echoes_sent_not_lines_that_name_no_permit(field: Field) -> None:
+    field.permit()
+    for _ in range(8):
+        field.text("HALT north yard")
+    field.clear()
+    field.text(f"HALT {AREA}")
+    assert [b for b in field.sent() if ECHO in b]
 
 
 def test_the_echo_has_the_two_buttons_where_the_adapter_has_buttons_and_none_by_sms(

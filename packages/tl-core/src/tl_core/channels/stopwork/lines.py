@@ -12,10 +12,12 @@ from tl_core.channels.notify.templates import (
     HALT_CANCELLED,
     HALT_DONE,
     HALT_ECHO,
+    HALT_LIMIT,
     HALT_NONE,
     HALT_NOTHING,
     HALT_PARTIAL,
     HALT_REFUSED,
+    HALT_TOLD,
     HALT_TOOMANY,
     HALT_WHICH,
     render,
@@ -48,6 +50,8 @@ def fixed(template_id: str) -> tuple[str, str]:
 WHICH = HALT_WHICH
 NONE = HALT_NONE
 TOOMANY = HALT_TOOMANY
+LIMIT = HALT_LIMIT
+TOLD = HALT_TOLD
 NOTHING = HALT_NOTHING
 REFUSED = HALT_REFUSED
 CANCELLED = HALT_CANCELLED

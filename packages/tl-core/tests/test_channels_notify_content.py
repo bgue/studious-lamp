@@ -46,6 +46,8 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         "halt.nothing",
         "halt.refused",
         "halt.cancelled",
+        "halt.told",
+        "halt.limit",
     }
     for line in templates._TEXTS["en"].values():  # pyright: ignore[reportPrivateUsage]
         fields = {f for _, f, _, _ in string.Formatter().parse(line) if f}
