@@ -400,6 +400,7 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
             str,
             Field(
                 pattern=KIND_CODE_PATTERN,
+                max_length=MAX_PART,
                 description=(
                     "The kind code, one of the kinds in force for the project "
                     "(`GET /permits/kinds`): hot_work, confined_space, loto and so on."

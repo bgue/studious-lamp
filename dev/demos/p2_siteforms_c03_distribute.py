@@ -39,7 +39,8 @@ def today() -> str:
 
 
 def ensure_prestart(world: World) -> None:
-    """``daily-prestart`` is Published (clause 1 makes it; run alone, the clause is run first)."""
+    """``daily-prestart`` is Published (clause 1 makes it, published by the administrator;
+    run alone, ``define()`` is called here)."""
     found = world.rows(
         "SELECT t.id FROM cur_forms_template t JOIN cur_core_record r ON r.id = t.id "
         "WHERE t.form_code = :c AND r.status = 'Published'",

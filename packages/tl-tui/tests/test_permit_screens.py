@@ -118,7 +118,15 @@ def test_s_shows_the_next_state_only() -> None:
 
 
 def test_t_shows_the_next_type_only() -> None:
-    assert row_count_after(["t"]) == 2  # hot work: permits 2 and 7
+    assert row_count_after(["t"]) == 1  # confined space: permit 3 (kinds are in code order)
+
+
+def test_t_cycles_the_kinds_of_the_unfiltered_rows() -> None:
+    assert row_count_after(["t"]) == 1  # confined_space: permit 3
+    assert row_count_after(["t", "t"]) == 4  # general: permits 1, 4, 6, 8
+    assert row_count_after(["t", "t", "t"]) == 2  # hot_work: permits 2 and 7
+    assert row_count_after(["t", "t", "t", "t"]) == 1  # work_at_height: permit 5
+    assert row_count_after(["t", "t", "t", "t", "t"]) == 8  # all again
 
 
 def test_a_shows_the_next_area_only() -> None:

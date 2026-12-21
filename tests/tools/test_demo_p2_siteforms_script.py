@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from importlib.machinery import ModuleSpec
@@ -209,3 +210,25 @@ def test_the_world_defines_no_name_twice() -> None:
         elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
             names.append(node.name)
     assert len(names) == len(set(names)), names
+
+
+def test_the_script_exports_every_name_the_world_reads() -> None:
+    # The P2-FIELD world every driver builds reads these names from the environment (T0c).
+    world = (DEMOS / "p2_field_world.py").read_text(encoding="utf-8")
+    names = re.findall(r'os\.environ\["P2_FIELD_([A-Z_]+)"\]', world)
+    assert names, "p2_field_world.py reads no P2_FIELD_ names"
+    text = SCRIPT.read_text(encoding="utf-8")
+    for name in sorted(set(names)):
+        assert f"export P2_FIELD_{name}=" in text, name
+
+
+def test_no_driver_publishes_a_company_template_as_the_controller() -> None:
+    # The controller holds forms.distribute on P200 only; a company template is published by the
+    # administrator (T0c).
+    for driver in sorted(DEMOS.glob("p2_siteforms_c*.py")):
+        text = driver.read_text(encoding="utf-8")
+        assert 'controller.ok("PublishFormTemplate"' not in text, driver.name
+        assert 'controller.command("PublishFormTemplate"' not in text, driver.name
+    for driver in ("p2_siteforms_c01_define.py", "p2_siteforms_c09_webonly.py"):
+        text = (DEMOS / driver).read_text(encoding="utf-8")
+        assert 'PEOPLE["authority"]' in text, driver
