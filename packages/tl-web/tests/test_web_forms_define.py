@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import text
 
 MARK = "zq-marker-7741"
+NEVER = "01J000000000000000000000"  # an id nothing has
 TOO_LONG = "the template did not come through; reload the page and try again"
 NOT_A_TEMPLATE = "the template is not a JSON object with a title and a list of fields"
 DRAFT = "/web/forms/define/draft"
@@ -165,8 +166,43 @@ def test_a_plain_user_publish_answers_the_commands_refusal_and_stays_draft(
     refused = post(
         fw.world.web("bob"), PUBLISH, template_id=template_id.group(1), template_json=CLEAN
     )
-    assert refused.status_code in (403, 422)
-    assert "Published" not in refused.text and status_line(refused).strip()
+    assert refused.status_code == 403
+    assert status_line(refused) == (
+        "control.command.PublishFormTemplate needs the controller access word or the admin role"
+    )
+    assert state(fw, template_id.group(1)) == "Draft"
+
+
+def test_publish_with_an_absent_template_answers_one_status_line(forms_world: Any) -> None:
+    fw = forms_world
+    got = post(fw.world.web("boss"), PUBLISH, template_id=NEVER, template_json=CLEAN)
+    assert got.status_code == 422
+    assert status_line(got) == "no such template"
+
+
+def test_publish_of_a_draft_changed_since_saved_is_stale(forms_world: Any) -> None:
+    fw = forms_world
+    boss = fw.world.web("boss")
+    got = post(boss, DRAFT, template_json=CLEAN)
+    template_id = re.search(r'name="template_id" value="([^"]+)"', got.text)
+    version = re.search(r'name="expected_version" value="([^"]+)"', got.text)
+    assert template_id is not None and version is not None
+    fw.run(
+        "boss",
+        "EditFormTemplate",
+        scope="company",
+        template_id=template_id.group(1),
+        title="Changed",
+    )
+    got = post(
+        boss,
+        PUBLISH,
+        template_id=template_id.group(1),
+        template_json=CLEAN,
+        expected_version=version.group(1),
+    )
+    assert got.status_code == 409
+    assert status_line(got) == "the record changed since it was read"
     assert state(fw, template_id.group(1)) == "Draft"
 
 
@@ -206,11 +242,24 @@ def test_a_missing_csrf_token_is_refused_before_anything_runs(forms_world: Any) 
     assert events(fw) == before
 
 
-def test_a_refusal_never_echoes_a_pasted_value(forms_world: Any) -> None:
+def test_a_command_refusal_never_echoes_a_pasted_value(forms_world: Any) -> None:
+    """The template parses, so the command refuses it (a record question with no lookup); the
+    pasted question text (the marker) is not in the status line."""
     fw = forms_world
-    boss = fw.world.web("boss")
-    raw = json.dumps({"title": "x", "fields": [question("topic", MARK, "text")], "zzz": 1})
-    got = post(boss, CHECK, template_json=raw)
+    before = events(fw)
+    raw = template("x", [question("topic", MARK, "record")])
+    got = post(fw.world.web("boss"), DRAFT, template_json=raw)
+    assert got.status_code == 422
+    assert status_line(got) == (
+        "the template is not complete: topic: a record question needs a lookup"
+    )
     assert MARK not in status_line(got)
-    draft = post(fw.world.web("bob"), DRAFT, template_json=raw)
-    assert MARK not in status_line(draft)
+    assert events(fw) == before
+
+
+def test_an_unknown_key_name_is_echoed_at_most_80_characters(forms_world: Any) -> None:
+    fw = forms_world
+    long_key = "k" * 200
+    raw = json.dumps({"title": "x", "fields": [], long_key: 1})
+    got = post(fw.world.web("boss"), CHECK, template_json=raw)
+    assert status_line(got) == (f"the template has a key the page does not know: {'k' * 80}")

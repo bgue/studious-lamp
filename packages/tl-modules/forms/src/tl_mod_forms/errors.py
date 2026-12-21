@@ -9,6 +9,7 @@ of an id the viewer may not read, a draft of another author or an absent id is c
 
 from __future__ import annotations
 
+from tl_core.services.errors import RecordNotFoundError as RecordNotFoundError
 from tl_core.services.errors import ServiceError
 
 MSG_UNKNOWN = "no record with that id"

@@ -20,7 +20,12 @@ from tl_api.auth import PRINCIPAL_KEY, guard
 from tl_api.commands import command_spec, run_command
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
-from tl_mod_forms.errors import FormsError, FormStateError, StaleVersionError
+from tl_mod_forms.errors import (
+    FormsError,
+    FormStateError,
+    RecordNotFoundError,
+    StaleVersionError,
+)
 from tl_mod_forms.question_check import question_problems
 
 from tl_web import csrf
@@ -33,8 +38,12 @@ Reader = Annotated[str, Depends(guard("forms.read"))]
 SOURCE = "web"
 #: Under the app's /web body cap (``tl_api.auth.BODY_LIMITS``, 64 KiB), as ``MAX_ANSWERS_JSON``.
 MAX_TEMPLATE_JSON = 60_000
+#: The longest key name the page echoes back (a longer one is cut to this).
+MAX_KEY_NAME = 80
 TOO_LONG = "the template did not come through; reload the page and try again"
 NOT_A_TEMPLATE = "the template is not a JSON object with a title and a list of fields"
+#: One text for a template that is missing, hidden from this person, or of another scope.
+NO_TEMPLATE = "no such template"
 #: The keys of ``DraftFormTemplate`` a person may send (the command's own envelope is not one).
 TEMPLATE_KEYS = (
     "title",
@@ -61,9 +70,10 @@ def _page(
     problems: list[str] | None = None,
     template_id: str = "",
     key: str = "",
+    expected_version: str = "",
 ) -> Response:
     """The definition page with the pasted text (escaped by the template), the result, and the
-    publish form when a saved draft is on the page."""
+    publish form when a saved draft is on the page (with the version the draft was saved at)."""
     return render(
         request,
         "forms/define.html",
@@ -74,20 +84,39 @@ def _page(
         problems=problems,
         template_id=template_id,
         key=key,
+        expected_version=expected_version,
     )
 
 
 def _refusal(
-    request: Request, raw: str, exc: Exception, *, template_id: str = "", key: str = ""
+    request: Request,
+    raw: str,
+    exc: Exception,
+    *,
+    template_id: str = "",
+    key: str = "",
+    expected_version: str = "",
 ) -> Response:
-    """The command's refusal as the status line: its fixed text, never a pasted value."""
-    if isinstance(exc, FormStateError | StaleVersionError):
-        code = 409
+    """The command's refusal as the status line: its fixed text, never a pasted value. A missing
+    template answers the one text whether it is absent or hidden."""
+    if isinstance(exc, RecordNotFoundError):
+        code, text = 422, NO_TEMPLATE
+    elif isinstance(exc, FormStateError | StaleVersionError):
+        code, text = 409, str(exc)
     elif isinstance(exc, ForbiddenError):
-        code = 403
+        code, text = 403, str(exc)
     else:
-        code = 422
-    return _page(request, raw, code, message=str(exc), error=True, template_id=template_id, key=key)
+        code, text = 422, str(exc)
+    return _page(
+        request,
+        raw,
+        code,
+        message=text,
+        error=True,
+        template_id=template_id,
+        key=key,
+        expected_version=expected_version,
+    )
 
 
 def _model(request: Request, raw: str) -> tuple[Any, str | None]:
@@ -102,7 +131,8 @@ def _model(request: Request, raw: str) -> tuple[Any, str | None]:
         return None, NOT_A_TEMPLATE
     for key in found:  # pyright: ignore[reportUnknownVariableType]
         if key not in TEMPLATE_KEYS:
-            return None, f"the template has a key the page does not know: {key}"
+            shown = str(key)[:MAX_KEY_NAME]  # pyright: ignore[reportUnknownArgumentType]
+            return None, f"the template has a key the page does not know: {shown}"
     body: dict[str, Any] = {k: v for k, v in found.items() if v is not None}  # pyright: ignore[reportUnknownVariableType]
     fields = body.get("fields")
     if not isinstance(body.get("title"), str) or not isinstance(fields, list):
@@ -121,15 +151,13 @@ def _model(request: Request, raw: str) -> tuple[Any, str | None]:
     return model, None
 
 
-async def _text(request: Request) -> tuple[str, str]:
-    """``(template_json, template_id)`` of the form; a field that is not text is empty."""
+async def _text(request: Request) -> tuple[str, str, str]:
+    """``(template_json, template_id, expected_version)`` of the form; a field that is not text
+    is empty."""
     values = await request.form()
-    raw = values.get("template_json", "")
-    template_id = values.get("template_id", "")
-    return (
-        raw if isinstance(raw, str) else "",
-        template_id if isinstance(template_id, str) else "",
-    )
+    fields = [values.get(name, "") for name in ("template_json", "template_id", "expected_version")]
+    raw, template_id, expected = (v if isinstance(v, str) else "" for v in fields)
+    return raw, template_id, expected
 
 
 def _check(request: Request, raw: str) -> Response:
@@ -156,22 +184,25 @@ def _draft(request: Request, raw: str) -> Response:
         result = run_command(
             request.app.state.ctx, spec, model, principal=principal, path=request.url.path
         )
-    except (FormsError, ForbiddenError) as exc:
+    except (FormsError, ForbiddenError, RecordNotFoundError) as exc:
         return _refusal(request, raw, exc)
     key = result.key or result.stream_id
+    version = "" if result.version is None else str(result.version)
     return _page(
         request,
         raw,
         message=f"Saved {key} as a draft",
         template_id=str(result.stream_id),
         key=key,
+        expected_version=version,
     )
 
 
-def _publish(request: Request, raw: str, template_id: str) -> Response:
+def _publish(request: Request, raw: str, template_id: str, expected: str) -> Response:
     spec = command_spec("PublishFormTemplate")
     assert spec is not None
     principal: Principal = request.scope[PRINCIPAL_KEY]
+    version = int(expected) if expected.isdigit() else None
     try:
         command = spec.model.model_validate(
             {
@@ -179,6 +210,7 @@ def _publish(request: Request, raw: str, template_id: str) -> Response:
                 "source": SOURCE,
                 "scope": "company",
                 "template_id": template_id,
+                "expected_version": version,
             }
         )
     except ValidationError as exc:
@@ -189,13 +221,14 @@ def _publish(request: Request, raw: str, template_id: str) -> Response:
             message=str(exc.errors()[0]["msg"]),
             error=True,
             template_id=template_id,
+            expected_version=expected,
         )
     try:
         result = run_command(
             request.app.state.ctx, spec, command, principal=principal, path=request.url.path
         )
-    except (FormsError, ForbiddenError) as exc:
-        return _refusal(request, raw, exc, template_id=template_id)
+    except (FormsError, ForbiddenError, RecordNotFoundError) as exc:
+        return _refusal(request, raw, exc, template_id=template_id, expected_version=expected)
     key = result.key or result.stream_id
     return _page(request, raw, message=f"Published {key}", key=key)
 
@@ -207,7 +240,7 @@ async def define_page(request: Request, _actor: Reader) -> Response:
 
 @router.post("/forms/define/check", dependencies=[Depends(csrf.verify)])
 async def check(request: Request, _actor: Reader) -> Response:
-    raw, _template_id = await _text(request)
+    raw, _template_id, _expected = await _text(request)
     if len(raw) > MAX_TEMPLATE_JSON:
         return _page(request, "", 422, message=TOO_LONG, error=True)
     return _check(request, raw)
@@ -215,7 +248,7 @@ async def check(request: Request, _actor: Reader) -> Response:
 
 @router.post("/forms/define/draft", dependencies=[Depends(csrf.verify)])
 async def save_draft(request: Request, _actor: Reader) -> Response:
-    raw, _template_id = await _text(request)
+    raw, _template_id, _expected = await _text(request)
     if len(raw) > MAX_TEMPLATE_JSON:
         return _page(request, "", 422, message=TOO_LONG, error=True)
     return await run_in_threadpool(_draft, request, raw)
@@ -223,7 +256,7 @@ async def save_draft(request: Request, _actor: Reader) -> Response:
 
 @router.post("/forms/define/publish", dependencies=[Depends(csrf.verify)])
 async def publish(request: Request, _actor: Reader) -> Response:
-    raw, template_id = await _text(request)
+    raw, template_id, expected = await _text(request)
     if len(raw) > MAX_TEMPLATE_JSON:
         return _page(request, "", 422, message=TOO_LONG, error=True)
-    return await run_in_threadpool(_publish, request, raw, template_id)
+    return await run_in_threadpool(_publish, request, raw, template_id, expected)
