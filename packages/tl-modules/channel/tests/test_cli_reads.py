@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from channel_support import CHAT_A, SMS_A, SMS_B
+from channel_support import CHAT_A, PASSWORD, SMS_A, SMS_B
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_cli.main import app
@@ -29,10 +29,28 @@ HEX_HASH = re.compile(r"\b[0-9a-f]{32,}\b")
 GROUP = ("tl_mod_channel.cli:channel_app",)
 
 
+def sign_in(db: DbTarget, tmp_path: Path, actor: str) -> dict[str, str]:
+    """The environment of a signed-in ``tl`` as ``actor`` (``user:name``): its own session file.
+
+    A database server is never a file the caller owns, so on Postgres ``--actor`` alone is refused
+    (ADR-0009 sec. 7) and a session is required; the harness signs in the way a person does, on
+    every adapter, so the same command runs the same way on both.
+    """
+    username = actor.split(":", 1)[1]
+    env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp_path / f"session-{username}.json")}
+    done = CliRunner().invoke(
+        app, ["--db", str(db), "login", username, "--password-stdin"], env=env, input=PASSWORD
+    )
+    assert done.exit_code == 0, done.output
+    return env
+
+
 def cli(db: DbTarget, tmp_path: Path, *argv: str) -> Any:
-    """``tl --db DB channel ...`` through the CliRunner, in the dev environment."""
-    env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp_path / "session.json")}
-    result = CliRunner().invoke(app, ["--db", str(db), "channel", *argv], env=env)
+    """``tl --db DB channel ...`` through the CliRunner, signed in as the ``--actor`` it names."""
+    actor = argv[argv.index("--actor") + 1]
+    result = CliRunner().invoke(
+        app, ["--db", str(db), "channel", *argv], env=sign_in(db, tmp_path, actor)
+    )
     assert "Traceback" not in result.output, result.output
     assert_clean(result.output)
     return result
