@@ -72,6 +72,9 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         "form.toolong",
         "form.hint",
         "form.question",
+        "form.review",  # P2-SITEFORMS S7
+        "form.review_long",
+        "form.sent",
         "optout.fill",
     }
     for line in templates._TEXTS["en"].values():  # pyright: ignore[reportPrivateUsage]
@@ -86,6 +89,9 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
             "items",
             "shape",
             "prompt",
+            "code",
+            "answers",
+            "count",
         }
     assert "START" in render("optout.confirm") and "STOP" in render("help")
     assert render("unknown_key") == "Throughline: no record was found for that key."

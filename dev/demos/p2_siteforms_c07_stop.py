@@ -51,6 +51,7 @@ def question(fid: str, text: str, kind: str, **more: Any) -> dict[str, Any]:
 
 def wire(world: World) -> None:
     """The fill handlers into the world's env (a driver never imports ``receive``)."""
+    world.set_setting("forms.message.enabled", True)  # off by default (S7)
     handlers = bind(message_catalog.catalog())
     world.receive_env = dataclasses.replace(
         world.receive_env, form_verb=handlers.form_verb, form_answer=handlers.form_answer
@@ -183,7 +184,7 @@ def stop() -> str:
             and '"crew"' in str(row["answers_json"]),
             "the next answer lands on the question the fill was on",
         )
-        check("that was the last question" in texts(world)[-1], "and the questions end")
+        check("Reply YES " in texts(world)[-1], "and the questions end in the review")
         leaked = world.scalar(
             "SELECT COUNT(*) FROM events WHERE CAST(payload AS TEXT) LIKE :m",
             m=f"%{ANSWER_MARKER}%",

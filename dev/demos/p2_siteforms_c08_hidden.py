@@ -6,7 +6,9 @@ read ``GET /forms/my`` and get the same bytes as a project in which nothing was 
 list is the same, the count is the same, nothing is marked), while the two who were asked see the
 row. The permit legs of this clause (a permit stage form that is hidden from a person who cannot
 read the permit) wait for the permit stages of ticket T-myc after the permit kinds (S3); they add
-their own ``leg_`` functions to this module.
+their own ``leg_`` functions to this module. ``leg_msg`` (unit U4b2): ``rgarcia`` texts ``FILL
+ptw-sign-on <key>`` for a permit whose subject is restricted and for a key that does not exist; the
+two answers are the same line, no fill is made and no permit, form or submission event is written.
 
 Run from ``dev/demos``; the clause reads the helpers of clause 3.
 """
@@ -46,7 +48,10 @@ def leg_u3() -> str:
         check(len(distributed(rows_of(world, asked[0]))) == 1, f"{asked[0]}, asked, sees the form")
         seen = [_page(world, name) for name in outsiders]
         check(all(status == 200 for status, _ in seen), "the people not asked read their list")
-        check(seen[0][1] == seen[1][1], "two people not asked get the same bytes")
+        # a permit's steps are the holder's own (clause 5 leaves pnair some): the other rows are
+        # the distribution's, and those two people read the same ones
+        shared = [[r for r in body["rows"] if r["kind"] != "step"] for _, body in seen]
+        check(shared[0] == shared[1], "two people not asked get the same bytes")
         check(
             all(not distributed(body["rows"]) for _, body in seen),
             "and no row of the distribution is in them",
@@ -58,6 +63,61 @@ def leg_u3() -> str:
     finally:
         world.close()
     return "pnair and lchen, not asked for daily-prestart, read one answer with no sign of it"
+
+
+def leg_msg() -> str:
+    from p2_siteforms_c05_permit import (
+        APPROVER,
+        GENERAL_TICKS,
+        RESTRICTED_DOCUMENT,
+        key_of,
+        typed,
+    )
+    from p2_siteforms_c06_confirm import say, wire
+
+    world = World()
+    try:
+        binding = world.ensure_bound(PEOPLE["sms_foreman"], "fake-sms")
+        wire(world)
+        restricted = str(
+            world.scalar("SELECT id FROM cur_core_record WHERE key = :k", k=RESTRICTED_DOCUMENT)
+        )
+        permit = str(
+            world.api(APPROVER).ok(
+                "RequestPermit",
+                SCOPE,
+                permit_kind="general",
+                for_record_id=restricted,
+                **typed(holder="user:ipetrov"),
+            )["stream_id"]
+        )
+        world.api(PEOPLE["authority"]).ok("ApprovePermit", SCOPE, permit=permit)
+        world.api(PEOPLE["authority"]).ok(
+            "IssuePermit", SCOPE, permit=permit, precautions=GENERAL_TICKS
+        )
+        world.quiet_outboxes()
+        kinds = (
+            "event_type LIKE 'Permit.%' OR event_type LIKE 'Form.%' "
+            "OR event_type LIKE 'Submission.%'"
+        )
+        events = int(world.scalar(f"SELECT COUNT(*) FROM events WHERE {kinds}"))
+        hidden_line = say(world, f"FILL ptw-sign-on {key_of(world, permit)}")
+        missing_line = say(world, f"FILL ptw-sign-on {PROJECT}-PTW-9999")
+        check(len(hidden_line) == len(missing_line) == 1, "each text is answered by one line")
+        check(
+            hidden_line == missing_line, "a permit rgarcia cannot read is answered as an absent one"
+        )
+        check(
+            world.scalar("SELECT COUNT(*) FROM ch_form_fill WHERE binding_id = :b", b=binding) == 0,
+            "no fill was made",
+        )
+        check(
+            int(world.scalar(f"SELECT COUNT(*) FROM events WHERE {kinds}")) == events,
+            "and no event of a permit, form or submission was written",
+        )
+    finally:
+        world.close()
+    return "FILL ptw-sign-on for a permit rgarcia cannot read is the line of an absent key"
 
 
 def hidden() -> str:

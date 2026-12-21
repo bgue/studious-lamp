@@ -26,7 +26,10 @@ from tl_core.channels.notify.templates import (
     FORM_QUESTION,
     FORM_READY,
     FORM_REQUIRED,
+    FORM_REVIEW,
+    FORM_REVIEW_LONG,
     FORM_SAVED,
+    FORM_SENT,
     FORM_TOOLONG,
     HELP,
     OPTOUT_FILL,
@@ -42,8 +45,12 @@ ESSENTIAL_IDS: Final = frozenset(
 )
 #: The prompts: the budget stop applies, the day cap does not (they are replies in a fill the person
 #: started; the fill's own bad-answer limit and its expiry end the loop). ``form.ready`` is one: it
-#: is sent once per move into the review, and a long fill must not end without its link.
-PROMPT_IDS: Final = frozenset({FORM_QUESTION, FORM_BAD, FORM_READY})
+#: is sent once per move into the review, and a long fill must not end without its link. So are the
+#: review (its code is the one way to send) and the line after the send (S7): a fill the person
+#: finished is never ended by the cap of the day, only by the budget, the kill switch and a stop.
+PROMPT_IDS: Final = frozenset(
+    {FORM_QUESTION, FORM_BAD, FORM_READY, FORM_REVIEW, FORM_REVIEW_LONG, FORM_SENT}
+)
 #: Every other line (the list, the refusals, the hints) meets the day cap and the budget stop.
 
 
@@ -122,3 +129,15 @@ def link(conn: Connection, web_path: str | None) -> Line:
 
 def ready(conn: Connection, web_path: str | None) -> Line:
     return FORM_READY, render(FORM_READY, url=_url(conn, web_path))
+
+
+def review(code: str, answers: str) -> Line:
+    return FORM_REVIEW, render(FORM_REVIEW, code=code, answers=answers)
+
+
+def review_long(code: str, count: int, link_url: str = "") -> Line:
+    return FORM_REVIEW_LONG, render(FORM_REVIEW_LONG, code=code, count=count, url=link_url)
+
+
+def sent(key: str) -> Line:
+    return FORM_SENT, render(FORM_SENT, key=key, kind="record")

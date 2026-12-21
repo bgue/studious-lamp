@@ -11,8 +11,11 @@ controller, is refused a hand-back; ``rgarcia`` hands back with the note and the
 restricted IWP, the document is its restricted record): a sign-on by a person who cannot read it and
 a sign-on to an absent permit id get the same status and the same bytes.
 
-The message legs of clause 5 (a permit by text: sign-on and hand-back in chat) are unit U4b2's and
-are NOT turned green here: the result line says so.
+The message leg (``leg_msg_permit``, unit U4b2): ``rgarcia`` texts ``FILL ptw-hot-work-request`` and
+answers; the review and ``YES <code>`` raise the permit as ``user:rgarcia`` from source
+``channel:<binding>``, one system line in its thread, no channel event holding an answer; the
+approval and issue are the web's; ``pnair`` signs on in chat with the ``Send`` button; ``rgarcia``
+hands back by text. (The shared sign-on and hand-back forms ask one optional and one required note.)
 
 Imports the world helpers of the demo and nothing else of the platform: every write is a command of
 the JSON API as a roster person. The pin of a stage form is read from the published template of the
@@ -22,7 +25,7 @@ shipped pack (``form_code``, ``template_version``, ``content_hash``), as a clien
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from p2_siteforms_world import FORM_CODES, PEOPLE, PROJECT, SCOPE, World, check
@@ -218,7 +221,112 @@ def leg_u2b() -> str:
         world.close()
     return (
         "permit stage forms through the API: request with answers, sign-on once per shift, "
-        "hand-back by the holder only, hidden equals missing (the message legs are U4b2's)"
+        "hand-back by the holder only, hidden equals missing"
+    )
+
+
+def leg_msg_permit() -> str:
+    """A permit by text: request by SMS, sign-on in chat by a button, hand-back by SMS."""
+    from p2_field_world import CHAT_IDS, NUMBERS
+    from p2_siteforms_c06_confirm import ANSWERS, CODE, REQUEST, say, wire
+
+    world = World()
+    try:
+        who = PEOPLE
+        binding = world.ensure_bound(who["sms_foreman"], "fake-sms")
+        world.ensure_bound(who["chat_worker"], "fake-chat")
+        wire(world)
+        world.clock.set(datetime.now(UTC))  # the permit module judges its window on the real clock
+        world.set_setting("threads.enabled", True)
+        world.set_setting("threads.enabled_types", ["permits.Permit"])
+        world.quiet_outboxes()
+        say(world, f"FILL {REQUEST}")
+        for answer in ANSWERS:
+            last = say(world, answer)
+        found = CODE.search(last[-1])
+        check(found is not None and "Pipe rack, bay 4" in last[-1], "the review shows the answers")
+        assert found is not None
+        done = say(world, f"YES {found.group(1)}")
+        key = done[0].split(" as ")[-1].rstrip(".")
+        check(key.startswith(f"{PROJECT}-PTW-"), f"YES with the code raised {key}")
+        permit = str(world.scalar("SELECT id FROM cur_core_record WHERE key = :k", k=key))
+        event = world.one(
+            "SELECT actor, source FROM events WHERE stream_id = :i AND event_type = "
+            "'Permit.Requested'",
+            i=permit,
+        )
+        check(
+            event["actor"] == f"user:{who['sms_foreman']}"
+            and event["source"] == f"channel:{binding}",
+            "it was raised as user:rgarcia from the source channel:<binding>",
+        )
+        posts = world.rows(
+            "SELECT kind, body FROM cur_thread_message WHERE record_id = :i", i=permit
+        )
+        check(
+            [p["kind"] for p in posts] == ["system"]
+            and posts[0]["body"].startswith(f"Form {REQUEST} v1 sent by user:rgarcia via sms"),
+            "the permit's thread holds exactly one system line and no answer",
+        )
+        check(
+            world.rows(
+                "SELECT 1 FROM events WHERE event_type LIKE 'Channel.%' AND "
+                "CAST(payload AS TEXT) LIKE '%Weld the support%'"
+            )
+            == [],
+            "no channel event holds an answer",
+        )
+        # approval, the gas test and the issue are the web's
+        world.api(APPROVER).ok("ApprovePermit", SCOPE, permit=permit)
+        world.api(who["web_foreman"]).ok(
+            "RecordGasTest", SCOPE, permit=permit, instrument_text="Four-gas meter 7",
+            o2_pct="20.9", lel_pct="0", h2s_ppm="0", co_ppm="0",
+        )  # fmt: skip
+        world.api(who["authority"]).ok(
+            "IssuePermit", SCOPE, permit=permit, precautions=HOT_WORK_TICKS
+        )
+        # pnair signs on in chat: a note, then the Send button
+        sender = CHAT_IDS[who["chat_worker"]]
+        world.inbound("fake-chat", sender, f"FILL ptw-sign-on {key}")
+        world.inbound("fake-chat", sender, "on site, tool box talk done")
+        shown = world.chat.outbox[-1]
+        check(
+            [a.label for a in shown.message.actions] == ["Send", "Back", "Drop"],
+            "the chat review carries three buttons",
+        )
+        world.press(sender, str(shown.receipt.provider_message_id), shown.message.actions[0].id)
+        signed = world.rows(
+            "SELECT actor, source FROM events WHERE stream_id = :i AND event_type = "
+            "'Permit.SignedOn'",
+            i=permit,
+        )
+        check(
+            [r["actor"] for r in signed] == [f"user:{who['chat_worker']}"]
+            and signed[0]["source"].startswith("channel:"),
+            "the Send button signed on pnair, as pnair, from a channel source",
+        )
+        # rgarcia hands back by text: the required note, the review, the code
+        say(world, f"FILL ptw-hand-back {key}")
+        last = say(world, "Site clear, extinguisher returned")
+        found = CODE.search(last[-1])
+        check(found is not None, "the hand-back ends in a review with a code")
+        assert found is not None
+        say(world, f"YES {found.group(1)}")
+        check(
+            world.scalar(
+                "SELECT COUNT(*) FROM events WHERE stream_id = :i AND event_type = "
+                "'Permit.HandedBack'",
+                i=permit,
+            )
+            == 1,
+            f"{key} is handed back by rgarcia by text",
+        )
+        check(NUMBERS[who["sms_foreman"]] != sender, "the two people texted from two addresses")
+    finally:
+        world.close()
+    return (
+        "a permit by text: rgarcia requests it and hands it back by SMS, pnair signs on in chat "
+        "with the Send button; the thread holds one system line, no event holds an answer"
     )
 
 

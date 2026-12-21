@@ -11,6 +11,15 @@ exist (``Refused("none")``). ``open_form`` never trusts ``links.message`` of a r
 for an intake template): the template is read again as the viewer and checked in full, and
 ``reload`` makes the same checks on every message of the fill.
 
+Keyed open (P2-SITEFORMS-S7). A form that is not one of the person's own rows is asked of the form
+sources (``tl_core.forms.registry``): a source with ``message_entry(conn, scope, form_code)`` says
+whether the code is a request form (``raise``: ``FILL <code>`` raises a record of a kind), a stage
+form (``stage``: ``FILL <code> <record key>`` fills the sign-on or hand-back of an existing record,
+the key read as the person: hidden is missing) or one only the web fills (``web``). Everything else,
+and anything unavailable to the person, is the one ``Refused("none")`` (nothing is written and the
+bytes are those of a form that does not exist). The target stored with the fill holds ids and fixed
+words only (``formfill.store.TARGET_KEYS``).
+
 Read as the binding's own account. ``today`` is the UTC date of the injected ``now``.
 """
 
@@ -19,16 +28,22 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from typing import Any, Final
+from urllib.parse import quote
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
-from tl_core.channels.formfill.catalog import Finish, ListedForm, OpenedForm, Refused
+from tl_core.channels.formfill import limits
+from tl_core.channels.formfill.catalog import Built, Finish, ListedForm, OpenedForm, Refused
 from tl_core.channels.formfill.store import MAX_LIST
 from tl_core.channels.notify.send import Bound
 from tl_core.forms.message import message_problems
+from tl_core.forms.registry import load_form_sources
+from tl_core.forms.types import FormBinding
 from tl_core.services.commands import Command
+from tl_core.services.errors import RetryableTransactionError
 
-from tl_mod_forms.commands import SaveFormDraft
+from tl_mod_forms import bound
+from tl_mod_forms.commands import SaveFormDraft, SubmitForm
 from tl_mod_forms.my_forms import MyFormRow, my_forms
 from tl_mod_forms.names import DISTRIBUTION_VIEW, PUBLISHED, TEMPLATE_TABLE
 from tl_mod_forms.views import json_list, template_detail
@@ -78,6 +93,19 @@ def _own(
     return out
 
 
+def _unfit(conn: Connection, fields: list[dict[str, Any]]) -> bool:
+    """Whether a message cannot fill ``fields``: the template rules of ``message_problems`` with
+    the limits of the settings, and no required lookup question."""
+    if message_problems(
+        fields,
+        answer_class=None,
+        max_fields=limits.max_fields(conn),
+        max_text_fields=limits.max_text_fields(conn),
+    ):
+        return True
+    return any(f.get("required") is True and f.get("kind") == "record" for f in fields)
+
+
 def _web_path(template_id: str, scope: str) -> str:
     return f"/web/forms/t/{template_id}?project={scope.removeprefix('project:')}"
 
@@ -103,9 +131,7 @@ def _opened(
     ).first()
     if held is None or "message" not in json_list(held.channels_json):
         return None
-    if message_problems(detail.fields, answer_class=None):
-        return None
-    if any(f.get("required") is True and f.get("kind") == "record" for f in detail.fields):
+    if _unfit(conn, detail.fields):
         return None
     pin: dict[str, Any] = {
         "template_id": template_id,
@@ -115,6 +141,192 @@ def _opened(
         "code": code,
     }
     return OpenedForm(pin, detail.fields, {}, _web_path(template_id, scope))
+
+
+_KEY_ROWS = text(
+    "SELECT r.id AS id, r.scope AS scope FROM cur_core_record r "
+    "WHERE r.key = :key AND r.voided = :no AND "
+)
+_SEEN_SCOPES = text(
+    "SELECT DISTINCT r.scope AS scope FROM cur_core_record r "
+    "WHERE r.voided = :no AND r.scope LIKE 'project:%' AND "
+)
+_SEEN: Final = 10
+
+
+def _entry(conn: Connection, scope: str, code: str) -> tuple[str, dict[str, str]] | None:
+    """``(record type, entry)`` of what a form source says ``FILL <code>`` opens in ``scope``."""
+    for record_type, produced in load_form_sources().items():
+        asked = getattr(produced, "message_entry", None)
+        found = None if asked is None else asked(conn, scope, code)
+        if isinstance(found, dict) and found.get("mode") in ("raise", "stage", "web"):
+            return record_type, {str(k): str(v) for k, v in found.items()}  # pyright: ignore
+    return None
+
+
+def _record_of(
+    conn: Connection, viewer: confidentiality.Viewer, key: str
+) -> tuple[str, str] | None:
+    """``(id, scope)`` of the one record the viewer can read with this key; hidden, missing and
+    ambiguous are all ``None``."""
+    visible, extra = confidentiality.not_hidden_each("r.id", viewer)
+    with confidentiality.use_viewer(viewer):
+        rows = conn.execute(
+            text(f"{_KEY_ROWS.text}{visible} ORDER BY r.id LIMIT 2"),
+            {"key": key, "no": False, **extra},
+        ).all()
+    return (str(rows[0].id), str(rows[0].scope)) if len(rows) == 1 else None
+
+
+def _seen_scopes(conn: Connection, viewer: confidentiality.Viewer) -> list[str]:
+    """The projects the viewer can read a record in, by name (where a raise may be meant)."""
+    visible, extra = confidentiality.not_hidden_each("r.id", viewer)
+    with confidentiality.use_viewer(viewer):
+        rows = conn.execute(
+            text(f"{_SEEN_SCOPES.text}{visible} ORDER BY r.scope LIMIT :cap"),
+            {"no": False, "cap": _SEEN, **extra},
+        )
+        return [str(r.scope) for r in rows]
+
+
+def _as_opened(
+    conn: Connection,
+    viewer: confidentiality.Viewer,
+    binding: FormBinding | None,
+    pin_more: dict[str, Any],
+    web_path: str,
+) -> OpenedForm | None:
+    """A keyed binding as a form a message can answer (``None``: unavailable, or not fit). The pin
+    names the form and its target by ids and fixed words, so ``reload`` can find it again."""
+    if binding is None or not binding.available or binding.template is None:
+        return None
+    fields = bound.fields_of(conn, binding, viewer)
+    if not fields or _unfit(conn, fields):
+        return None
+    pin: dict[str, Any] = {
+        **pin_more,
+        "fmt": binding.template.fmt,
+        "version": binding.template.version,
+        "template_hash": binding.template.content_hash,
+    }
+    target = {k: v for k, v in pin_more.items() if k in ("mode", "kind", "stage", "record_id")}
+    target["command"] = str(binding.command)
+    if binding.expected_version is not None:
+        target["expected_version"] = binding.expected_version
+    return OpenedForm(pin, fields, target, web_path)
+
+
+def _stage_path(scope: str, key: str, stage: str) -> str:
+    project = quote(scope.removeprefix("project:"), safe="")
+    return f"/web/forms/for/{quote(key, safe='')}?project={project}&stage={stage}"
+
+
+def _raise_path(scope: str, command: str) -> str:
+    return f"/web/p/{quote(scope.removeprefix('project:'), safe='')}/new/{command}"
+
+
+def _keyed_binding(
+    conn: Connection,
+    viewer: confidentiality.Viewer,
+    record_type: str,
+    pin: dict[str, Any],
+    now: datetime,
+) -> FormBinding | None:
+    """The binding a keyed pin names, as the viewer (``None``: it cannot be had)."""
+    if pin.get("mode") == "raise":
+        return bound.raise_binding_of(
+            conn, record_type, str(pin["kind"]), scope=str(pin["scope"]), now=now, viewer=viewer
+        )
+    if pin.get("mode") == "stage":
+        found = bound.binding_of(
+            conn, str(pin["record_id"]), now=now, viewer=viewer, stage=str(pin["stage"])
+        )
+        scope = conn.execute(
+            text("SELECT scope FROM cur_core_record WHERE id = :i"), {"i": pin["record_id"]}
+        ).scalar_one_or_none()
+        return found if scope == pin["scope"] else None
+    return None
+
+
+def _int(pin: dict[str, Any]) -> int | None:
+    v = pin.get("version")
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _keyed_binding_of(
+    conn: Connection, viewer: confidentiality.Viewer, pin: dict[str, Any], now: datetime
+) -> FormBinding | None:
+    """The binding a keyed pin names, if the source still says the code opens the same thing."""
+    scope, code = pin.get("scope"), pin.get("code")
+    if not isinstance(scope, str) or not isinstance(code, str):
+        return None
+    found = _entry(conn, scope, code)
+    if found is None:
+        return None
+    record_type, entry = found
+    if any(entry.get(k) != pin.get(k) for k in ("mode", "kind", "stage")):
+        return None
+    return _keyed_binding(conn, viewer, record_type, pin, now)
+
+
+def _keyed_again(
+    conn: Connection, viewer: confidentiality.Viewer, pin: dict[str, Any], now: datetime
+) -> OpenedForm | None:
+    made = _keyed_binding_of(conn, viewer, pin, now)
+    if made is None:
+        return None
+    scope = str(pin["scope"])
+    if pin["mode"] == "raise":
+        path = _raise_path(scope, str(made.command))
+    else:
+        path = _stage_path(scope, made.key, str(pin.get("stage")))
+    keep = {k: pin[k] for k in _PIN_KEYS if k in pin}
+    opened = _as_opened(conn, viewer, made, keep, path)
+    same = opened is not None and all(
+        opened.pin.get(k) == pin.get(k) for k in ("fmt", "version", "template_hash")
+    )
+    return opened if same else None
+
+
+def _keyed(
+    conn: Connection, viewer: confidentiality.Viewer, code: str, key: str | None, now: datetime
+) -> OpenedForm | Refused:
+    """``FILL <code>`` and ``FILL <code> <key>`` for a form that is not one of the person's rows."""
+    if key is None:  # a request form: the first readable project where its kind is in force
+        for scope in _seen_scopes(conn, viewer):
+            found = _entry(conn, scope, code)
+            if found is None or found[1]["mode"] != "raise":
+                continue
+            pin: dict[str, Any] = {"mode": "raise", "kind": found[1]["kind"], "scope": scope}
+            pin["code"] = code
+            made = _keyed_binding(conn, viewer, found[0], pin, now)
+            if made is None:
+                continue
+            opened = _as_opened(conn, viewer, made, pin, _raise_path(scope, str(made.command)))
+            if opened is not None:
+                return opened
+        return Refused("none")
+    record = _record_of(conn, viewer, key)
+    if record is None:
+        return Refused("none")
+    record_id, scope = record
+    found = _entry(conn, scope, code)
+    if found is None:
+        return Refused("none")
+    record_type, entry = found
+    if entry["mode"] == "web":  # an issue form: the person may read the record, the web fills it
+        project = quote(scope.removeprefix("project:"), safe="")
+        return Refused("link", f"/web/forms/for/{quote(key, safe='')}?project={project}")
+    if entry["mode"] != "stage":
+        return Refused("none")
+    pin = {"mode": "stage", "stage": entry["stage"], "scope": scope, "code": code}
+    pin["record_id"] = record_id
+    made = _keyed_binding(conn, viewer, record_type, pin, now)
+    opened = _as_opened(conn, viewer, made, pin, _stage_path(scope, key, entry["stage"]))
+    return opened if opened is not None else Refused("none")
+
+
+_PIN_KEYS: Final = ("mode", "kind", "stage", "scope", "code", "record_id")
 
 
 class MessageCatalog:
@@ -136,8 +348,8 @@ class MessageCatalog:
         if viewer is None:
             return Refused("none")
         mine = [(scope, r) for scope, r in _own(conn, viewer, now) if r.form_code == target]
-        if not mine:
-            return Refused("none")
+        if not mine:  # not one of the person's own rows: a request or stage form of a source
+            return _keyed(conn, viewer, target, key, now)
         scope, row = mine[0]
         found = _WEB.match(row.links.web)
         if found is None:
@@ -152,12 +364,56 @@ class MessageCatalog:
     ) -> OpenedForm | None:
         viewer = _viewer(conn, binding)
         template_id, scope, code = pin.get("template_id"), pin.get("scope"), pin.get("code")
-        if viewer is None or not all(isinstance(v, str) for v in (template_id, scope, code)):
+        if viewer is None:
+            return None
+        if "mode" in pin:
+            return _keyed_again(conn, viewer, pin, now)
+        if not all(isinstance(v, str) for v in (template_id, scope, code)):
             return None
         opened = _opened(conn, viewer, str(template_id), str(scope), str(code))
         if opened is None or opened.pin.get("fmt") != pin.get("fmt"):
             return None
         return opened
+
+    def build(
+        self,
+        conn: Connection,
+        binding: Bound,
+        pin: dict[str, Any],
+        target: dict[str, Any],
+        answers: list[dict[str, Any]],
+        now: datetime,
+    ) -> Built | None:
+        actor, viewer = _account(conn, binding), _viewer(conn, binding)
+        scope, code = str(pin.get("scope", "")), str(pin.get("code", ""))
+        sent = [{"q": a["q"], "value": a["value"], "note": a.get("note")} for a in answers]
+        try:
+            if actor is None or viewer is None:
+                return None
+            if "mode" not in pin:  # a general form: SubmitForm of its template
+                opened = _opened(conn, viewer, str(pin.get("template_id")), scope, code)
+                if opened is None or opened.pin.get("version") != pin.get("version"):
+                    return None
+                submit = SubmitForm(
+                    actor=actor,
+                    source="form",
+                    scope=scope,
+                    template_id=str(pin["template_id"]),
+                    answers=sent,
+                )
+                return Built(submit, None, code, int(opened.pin["version"]))
+            made = _keyed_binding_of(conn, viewer, pin, now)
+            if made is None:
+                return None
+            command = bound.command_of(
+                conn, made, sent, actor=actor, scope=scope, source="form", viewer=viewer
+            )
+            record = pin.get("record_id")
+            return Built(command, record if isinstance(record, str) else None, code, _int(pin))
+        except RetryableTransactionError:
+            raise
+        except Exception:  # whatever the checks refuse: it cannot be sent, and no reason is kept
+            return None
 
     def save_draft(
         self, conn: Connection, binding: Bound, opened: OpenedForm, answers: list[dict[str, Any]]

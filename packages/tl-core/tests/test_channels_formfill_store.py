@@ -154,6 +154,11 @@ def test_a_stub_source_that_sets_context_is_never_stored_through_the_handlers(
             target = {"mode": "bound", "_context": {"area": "SECRET-AREA"}}
             return OpenedForm({"fmt": 2}, fields, target, "/web/forms/t/X?project=P1")
 
+        def build(
+            self, conn: Any, binding: Any, pin: Any, target: Any, answers: Any, now: Any
+        ) -> Any:
+            return None
+
         def save_draft(self, conn: Any, binding: Any, opened: Any, answers: Any) -> None:
             return None
 
@@ -194,7 +199,9 @@ def test_the_answers_are_in_one_column_of_one_table_and_nowhere_else(
     assert marked(fill_field) == {"ch_form_fill"}  # no event, notice, session, feed or outbox row
     row = fill_field.fill_row()
     assert [c for c in row._fields if MARKER in str(getattr(row, c))] == ["answers_json"]
-    assert not [line for line in fill_field.sent() if MARKER in line]  # never sent back
+    # the one line that holds it is the review to this binding: the person's own answers (S7)
+    assert len([line for line in fill_field.sent() if MARKER in line]) == 1
+    assert "ch_notice" not in marked(fill_field)  # the notice row has the MAC of the body only
     ask(fill_field, "NO")
     assert marked(fill_field) == set()
 

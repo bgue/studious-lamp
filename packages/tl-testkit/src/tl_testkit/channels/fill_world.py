@@ -1,5 +1,5 @@
-"""The world of the form-fill tests (P2-SITEFORMS-S6): the form-plan world, wired to the fill
-handlers over the forms module's own catalog.
+"""The world of the form-fill tests (P2-SITEFORMS-S6, S7): the form-plan world, wired to the fill
+and the keyed confirm handlers over the forms module's own catalog, ``forms.message.enabled`` on.
 
 People: the permits world (``uma`` on the fake SMS, ``rob`` on the fake chat, ``pam``, ``sue``,
 ``dora``), and ``ada`` the administrator who publishes templates and distributes them. ``uma`` and
@@ -9,11 +9,13 @@ People: the permits world (``uma`` on the fake SMS, ``rob`` on the fake chat, ``
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
 import pytest  # noqa: E402
-from tl_core.channels.formfill import bind  # noqa: E402
+from tl_core.channels.formfill import bind, bind_confirm  # noqa: E402
+from tl_core.schema_provider import use_provider  # noqa: E402
 from tl_core.settings import resolver  # noqa: E402
 from tl_mod_forms import message_catalog  # noqa: E402
 
@@ -71,10 +73,13 @@ class FillField(FormField):
 
     def form_handlers(self) -> dict[str, Any]:
         handlers = bind(message_catalog.catalog())
+        confirm = bind_confirm(message_catalog.catalog())
         return {
             **super().form_handlers(),
             "form_verb": handlers.form_verb,
             "form_answer": handlers.form_answer,
+            "form_confirm": confirm.form_confirm,
+            "form_press": confirm.form_press,
         }
 
     # --- the forms ------------------------------------------------------------------------
@@ -135,7 +140,7 @@ def fill_field(
     chat: Any,
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
-) -> FillField:
+) -> Iterator[FillField]:
     built = build_field(db, clock, sms, chat, monkeypatch)
     real = resolver.value_of
 
@@ -145,7 +150,9 @@ def fill_field(
     monkeypatch.setattr("tl_core.channels.formfill.lines.value_of", value_of)
     out = FillField(built.lab)
     out.run = FakeRun(provider=built.lab.world.provider)
+    out.lab.set("forms.message.enabled", True)  # off by default: the tests of "off" turn it off
     if not getattr(request.module, "KEEP_DEFAULT_DAY_CAP", False):
         # the prompts of a fill count toward the day, so a long fill meets the other lines' cap
         out.lab.set("channel.notices.per_person_per_day", 100)
-    return out
+    with use_provider(built.lab.world.provider):  # the permit kinds in force (the keyed forms)
+        yield out

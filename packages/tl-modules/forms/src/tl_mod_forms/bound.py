@@ -33,8 +33,8 @@ from tl_core.auth.module_roles import require_command_access
 from tl_core.confidentiality import Viewer, not_hidden_each, use_viewer
 from tl_core.forms.registry import load_form_sources
 from tl_core.forms.types import FormBinding
-from tl_core.modules import module_commands
-from tl_core.services.commands import CommandResult
+from tl_core.modules import ModuleCommand, module_commands
+from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.uow import UnitOfWork
 
@@ -188,10 +188,43 @@ def _send(
     source: str,
     viewer: Viewer,
 ) -> CommandResult:
-    """The steps ``record`` and ``raise_record`` share, in this order: the source and the command
-    exist, the typed command's own word, the binding's availability, the answers under the
-    source's rules, the command built and its handler run in the caller's unit of work."""
-    conn = uow.conn()
+    """The steps ``record`` and ``raise_record`` share: the command built by ``_built`` (the
+    checks, in their order) and its handler run in the caller's unit of work."""
+    row, command = _built(
+        uow.conn(), binding, answers, actor=actor, scope=scope, source=source, viewer=viewer
+    )
+    with use_viewer(viewer):
+        return row.handler(uow, command)
+
+
+def command_of(
+    conn: Connection,
+    binding: FormBinding,
+    answers: list[dict[str, Any]],
+    *,
+    actor: str,
+    scope: str,
+    source: str,
+    viewer: Viewer,
+) -> Command:
+    """The typed command ``binding`` sends for ``answers``, with every check ``record`` makes and
+    in the same order, but run by nobody (a channel runs it through its own gated door). Raises
+    what ``record`` raises; nothing is written."""
+    return _built(conn, binding, answers, actor=actor, scope=scope, source=source, viewer=viewer)[1]
+
+
+def _built(
+    conn: Connection,
+    binding: FormBinding,
+    answers: list[dict[str, Any]],
+    *,
+    actor: str,
+    scope: str,
+    source: str,
+    viewer: Viewer,
+) -> tuple[ModuleCommand, Command]:
+    """In this order: the source and the command exist, the typed command's own word, the
+    binding's availability, the answers under the source's rules, the command built."""
     produced = load_form_sources().get(binding.record_type)
     row = next((c for c in module_commands() if c.name == binding.command), None)
     if (
@@ -221,11 +254,9 @@ def _send(
         "scope": scope,
     }
     try:
-        command = row.model.model_validate(args)
+        return row, row.model.model_validate(args)
     except ValidationError:
         raise FormRuleError(MSG_ARGS) from None
-    with use_viewer(viewer):
-        return row.handler(uow, command)
 
 
 __all__ = [
@@ -233,6 +264,7 @@ __all__ = [
     "MSG_NOT_AVAILABLE",
     "MSG_NO_SEND",
     "binding_of",
+    "command_of",
     "fields_of",
     "raise_binding_of",
     "raise_record",

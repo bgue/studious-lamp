@@ -224,7 +224,7 @@ def test_each_kind_takes_its_answer_and_moves_on(fill_field: FillField) -> None:
         "at": "07:15",
         "note": "Mind the gap",
     }
-    assert "that was the last question" in line  # the questions ended
+    assert "Reply YES " in line and "7 Mind the gap" in line  # the questions ended: the review
     assert '"phase":"review"' in fill_field.fill_row().state_json
 
 

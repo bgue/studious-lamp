@@ -37,6 +37,7 @@ def leg_link() -> str:
     try:
         world.work()
         binding = world.ensure_bound(PEOPLE["sms_foreman"], "fake-sms")
+        world.set_setting("forms.message.enabled", True)  # off by default (S7)
         handlers = bind(message_catalog.catalog())
         world.receive_env = dataclasses.replace(
             world.receive_env, form_verb=handlers.form_verb, form_answer=handlers.form_answer

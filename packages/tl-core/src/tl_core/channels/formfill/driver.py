@@ -14,10 +14,13 @@ Two handlers fit ``ReceiveEnv.form_verb`` (``FORMS``, ``FILL``, ``BACK``, ``SKIP
 The runner's values are rebuilt from ``answers_json`` on every message (the row holds no value in
 ``state_json``). A refused answer leaves the state unchanged, repeats the question and names only
 the shape expected, never the answer. A typed code outside ``YES <code>`` is never a try: at the
-review it gets the one fixed ``form.hint`` line. The fill ends at the review phase: S7's ``finish``
-is called once at that transition; with none, ``form.ready`` sends the web link and the row stays
-until idle, ``NO`` or ``BACK``. ``SAVE`` runs one ``SaveFormDraft`` through ``act_form_command``
-(the one gated door of a person's command) and nothing else writes a record.
+review it gets the one fixed ``form.hint`` line. The fill ends at the review phase:
+``review.finish`` (or the catalog's own ``finish``) is called once at that transition and sends the
+review. A prompt
+the budget or the kill switch held is not sent, so the fill does not move: the answer or the first
+question is rolled back and the fill waits for its idle purge (S6 hand-over, rule 3). ``SAVE`` runs
+one ``SaveFormDraft`` through ``act_form_command`` (the one gated door of a person's command) and
+nothing else writes a record.
 """
 
 from __future__ import annotations
@@ -26,16 +29,17 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from tl_core.channels.formfill import lines, parse, store
+from tl_core.channels.formfill import limits, lines, parse, store
 from tl_core.channels.formfill.catalog import FillCatalog, FillView, OpenedForm, Refused
 from tl_core.channels.formfill.prompt import prompt_of
 from tl_core.channels.formplan import lock
 from tl_core.channels.formplan import store as plan_store
 from tl_core.channels.grammar import KEY_TOKEN, Parsed
 from tl_core.channels.inbound.handlers import InboundContext, Reply
-from tl_core.channels.notify.reply import reply
+from tl_core.channels.notify.reply import Sent, reply
 from tl_core.channels.notify.templates import FORM_LOCKED, FORM_REFUSED
 from tl_core.channels.stopwork import answer
+from tl_core.channels.types import ChannelAction
 from tl_core.forms import runner
 from tl_core.forms.runner import RunnerState
 from tl_core.services.errors import RetryableTransactionError
@@ -52,16 +56,22 @@ class Door:
     """What both handlers share: the forms side and the idle limit."""
 
     catalog: FillCatalog
-    idle: int
+    #: ``None``: the setting ``forms.message.idle_minutes``, read per message as ``receive`` does.
+    idle: int | None = None
 
 
-def _say(uow: UnitOfWork, ctx: InboundContext, line: lines.Line) -> Reply:
+def _say(
+    uow: UnitOfWork,
+    ctx: InboundContext,
+    line: lines.Line,
+    actions: tuple[ChannelAction, ...] = (),
+) -> Reply:
     """Send ``line``. The rule is by the template id, never by the call site: an essential line
     skips the day cap and the budget stop; a prompt skips only the day cap; any other line meets
     both (a person looping on ``FORMS`` or on a refusal runs into the day cap)."""
     template_id, body = line
     if template_id in lines.ESSENTIAL_IDS:
-        return answer.say(uow, ctx, line)
+        return answer.say(uow, ctx, line, actions)
     return reply(
         uow,
         ctx.env.notice,
@@ -71,9 +81,28 @@ def _say(uow: UnitOfWork, ctx: InboundContext, line: lines.Line) -> Reply:
         adapter=ctx.binding.adapter,
         scope=answer.SCOPE,
         body=body,
+        actions=actions,
         essential=False,
         day_cap=template_id not in lines.PROMPT_IDS,  # a prompt of the person's own fill
     )
+
+
+#: Why a line came back unsent while the person's binding stands: nothing was written, so the step
+#: that wanted it is rolled back (``blocked`` is the one reason that wrote: an opt-out).
+def _held(sent: Sent) -> bool:
+    return not sent.sent and sent.reason != "blocked"
+
+
+def _off(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
+    """``forms.message.enabled`` is off: the one help line to every form word and answer (an
+    opt-out or the kill switch still gets nothing). ``None`` when the feature is on."""
+    conn = uow.conn()
+    if limits.enabled(conn):
+        return None
+    why = answer.standing(uow, ctx)
+    if why is not None:
+        return answer.silent(FORM_LOCKED, why)
+    return _say(uow, ctx, lines.help_line())
 
 
 def _gate(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
@@ -163,12 +192,15 @@ def _bad_of(fill: store.Fill) -> int:
 def _review(
     uow: UnitOfWork, ctx: InboundContext, door: Door, fill: store.Fill, opened: OpenedForm
 ) -> Reply:
-    """The questions ended (the row is in phase ``review``): S7's ``finish``, called once; with
-    none, the web link and the row stays."""
+    """The questions ended (the row is in phase ``review``): the catalog's own ``finish`` when it
+    has one, else ``review.finish`` (the review line with the code), called once."""
+    from tl_core.channels.formfill import review  # a cycle if read at the top
+
+    view = FillView(ctx.binding, fill.fill_id, opened, fill.answers)
     finish = door.catalog.finish
-    if finish is None:
-        return _say(uow, ctx, lines.ready(uow.conn(), opened.web_path))
-    return finish(uow, ctx, FillView(ctx.binding, fill.fill_id, opened, fill.answers))
+    if finish is not None:
+        return finish(uow, ctx, view)
+    return review.finish(uow, ctx, door, fill, view)
 
 
 def _ask(
@@ -204,7 +236,9 @@ def _moved(
     """Write the new place and answers (touching the fill), then ask what comes next. ``bad`` is
     the run of wrong answers to keep: only a good answer clears it (``BACK``, ``SKIP`` keep it)."""
     answers = _answers(state)
+    nested = uow.conn().begin_nested()
     if not store.save(uow.conn(), fill, _place(state, bad), answers, ctx.at):
+        nested.rollback()
         return _end(uow, ctx)
     after = store.Fill(
         fill.binding_id,
@@ -217,7 +251,17 @@ def _moved(
         ctx.at,
         fill.nonce,
     )
-    return _ask(uow, ctx, door, after, opened, state)
+    return _closed(nested, _ask(uow, ctx, door, after, opened, state))
+
+
+def _closed(nested: Any, sent: Reply) -> Reply:
+    """Keep what the step wrote when its line went out; else roll the step back (a held prompt
+    does not move the fill, S6 hand-over rule 3)."""
+    if _held(sent):
+        nested.rollback()
+    else:
+        nested.commit()
+    return sent
 
 
 def _open(
@@ -293,12 +337,14 @@ def _start(uow: UnitOfWork, ctx: InboundContext, door: Door, opened: OpenedForm)
     if fmt not in (1, 2, 3):
         return _say(uow, ctx, lines.nofill())
     state = _advance(runner.start(opened.fields, fmt=fmt), opened.fields)
+    nested = conn.begin_nested()
     made = store.create(conn, ctx.binding.id, opened.pin, opened.target, _place(state), [], ctx.at)
     if made is None:
+        nested.rollback()
         return _say(uow, ctx, lines.exists())
     if state.phase == "review":  # a form with nothing to ask
-        return _review(uow, ctx, door, made, opened)
-    return _ask(uow, ctx, door, made, opened, state)
+        return _closed(nested, _review(uow, ctx, door, made, opened))
+    return _closed(nested, _ask(uow, ctx, door, made, opened, state))
 
 
 # --- the verbs -----------------------------------------------------------------------------------
@@ -338,8 +384,43 @@ def _save(
     return _say(uow, ctx, lines.saved())
 
 
+def _go_back(
+    uow: UnitOfWork,
+    ctx: InboundContext,
+    door: Door,
+    fill: store.Fill,
+    form: OpenedForm,
+    state: RunnerState,
+) -> Reply:
+    earlier = _back(state, form.fields)
+    if earlier is None:
+        return _say(uow, ctx, lines.first())
+    _void_plan(uow, ctx)  # a review of the old answers confirms nothing
+    return _moved(uow, ctx, door, fill, form, earlier, bad=_bad_of(fill))
+
+
+def back_step(uow: UnitOfWork, ctx: InboundContext, door: Door) -> Reply:
+    """The ``Back`` button of a review: the fill returns to its last question, the plan is void
+    (the same as the word ``BACK``, with the press already checked by ``formplan``)."""
+    opened = _open(uow, ctx, door)
+    if opened is None:
+        return _say(uow, ctx, lines.help_line())
+    if not isinstance(opened, tuple):
+        return opened
+    fill, form = opened
+    return _go_back(uow, ctx, door, fill, form, _state_of(fill, form.fields))
+
+
+def drop_step(uow: UnitOfWork, ctx: InboundContext) -> Reply:
+    """The ``Drop`` button of a review: the fill and its answers are gone (the plan was claimed)."""
+    return _discard(uow, ctx)
+
+
 def form_verb(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, door: Door) -> Reply:
     """``FORMS``, ``FILL``, ``BACK``, ``SKIP``, ``SAVE``."""
+    off = _off(uow, ctx)
+    if off is not None:
+        return off
     stopped = _gate(uow, ctx)
     if stopped is not None:
         return stopped
@@ -357,11 +438,7 @@ def form_verb(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, door: Door) 
     if parsed.kind == "save":
         return _save(uow, ctx, door, fill, form)
     if parsed.kind == "back":
-        earlier = _back(state, form.fields)
-        if earlier is None:
-            return _say(uow, ctx, lines.first())
-        _void_plan(uow, ctx)  # a review of the old answers confirms nothing
-        return _moved(uow, ctx, door, fill, form, earlier, bad=_bad_of(fill))
+        return _go_back(uow, ctx, door, fill, form, state)
     if state.phase == "review":  # skip at the review: nothing to skip
         return _say(uow, ctx, lines.hint())
     moved, problems = runner.skip(state, form.fields)
@@ -381,6 +458,9 @@ def _discard(uow: UnitOfWork, ctx: InboundContext) -> Reply:
 
 def form_answer(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, door: Door) -> Reply:
     """A typed answer (``free`` or ``key``, with ``ctx.text``), ``Y``, ``YES`` alone, or ``NO``."""
+    off = _off(uow, ctx)
+    if off is not None:
+        return off
     stopped = _gate(uow, ctx)
     if stopped is not None:
         return stopped
@@ -454,3 +534,21 @@ def _wrong(
         fill.nonce,
     )
     return _ask(uow, ctx, opened=opened, door=door, fill=after, state=state)
+
+
+# --- what ``review`` and ``bind`` use ------------------------------------------------------------
+
+say = _say
+held = _held
+state_of = _state_of
+off = _off
+
+
+def forget(uow: UnitOfWork, ctx: InboundContext) -> None:
+    """The fill and any plan of it are gone (the answers do not outlive what cannot be sent)."""
+    store.delete(uow.conn(), ctx.binding.id)
+    _void_plan(uow, ctx)
+
+
+def say_fixed(uow: UnitOfWork, ctx: InboundContext, template_id: str) -> Reply:
+    return _say(uow, ctx, lines.fixed(template_id))

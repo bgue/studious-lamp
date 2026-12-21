@@ -732,6 +732,72 @@ settings:
       maximum: 365
     since: "0.1.0"
 
+  - key: forms.message.enabled
+    type: bool
+    default: false
+    description: Whether a form can be filled and sent by text or chat message.
+    docs: >-
+      Off: every form word and every answer of a form gets the one help line, and nothing is started or sent by
+      message; fills already open are still purged. On: FILL starts a form, a finished fill is reviewed with a
+      four-digit code and sent with YES and the code.
+    scopes: [platform, company]
+    lockable: true
+    since: "0.1.0"
+
+  - key: forms.message.max_fields
+    type: int
+    default: 15
+    description: The most questions a form may have to be filled by message.
+    docs: >-
+      A form with more questions is filled on the web; a message answers with the web link.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 50
+    since: "0.1.0"
+
+  - key: forms.message.max_text_fields
+    type: int
+    default: 5
+    description: The most free-text questions a form may have to be filled by message.
+    docs: >-
+      Free text is the costly kind of answer to type on a phone; a form with more is filled on the web.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 0
+      maximum: 20
+    since: "0.1.0"
+
+  - key: forms.message.idle_minutes
+    type: int
+    default: 30
+    description: How many minutes a form filled by message may wait for the next answer.
+    docs: >-
+      After this many idle minutes the fill, its answers and any review waiting for a code are deleted and the next
+      message gets one line saying so.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 5
+      maximum: 240
+    since: "0.1.0"
+
+  - key: forms.message.review_segments
+    type: int
+    default: 2
+    description: The most text segments the review of a filled form may take before it is checked on the web.
+    docs: >-
+      A review that fits shows the person's own answers in short form; a longer one gives the number of answers
+      and a one-use link to the web page.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 6
+    since: "0.1.0"
+
   - key: web.upload.rate_per_10min
     type: int
     default: 120

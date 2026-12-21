@@ -5,7 +5,8 @@ message_catalog``) and the caller passes it to :func:`~tl_core.channels.formfill
 method answers for ONE viewer, the binding's own person, and a thing the person may not read or
 fill is the same answer as a thing that does not exist (``Refused("none")``). Nothing here holds an
 answer: ``OpenedForm.pin`` and ``target`` are ids and fixed words, never a title or an argument.
-``finish`` is S7's: it is called once, when the questions end.
+``finish`` is S7's seam for a caller that wants its own review; ``build`` is what the review and the
+confirm of ``formfill.review`` ask of the forms side: the one typed command the filled form sends.
 """
 
 from __future__ import annotations
@@ -64,6 +65,20 @@ class FillView:
     answers: list[dict[str, Any]] = field(repr=False)
 
 
+@dataclass(frozen=True)
+class Built:
+    """The one command a filled form sends, rebuilt as the person from the fill row (S7).
+
+    ``command`` carries the answers, so it is out of ``repr``. ``record_id`` is the record whose
+    thread gets the system line (``None``: the record the command makes). ``code`` and ``version``
+    name the form for that line; ``count`` is how many answers the command carries."""
+
+    command: Command = field(repr=False)
+    record_id: str | None
+    code: str
+    version: int | None
+
+
 #: S7's review: ``(uow, ctx, fill) -> Reply``; called once at the move to the review phase.
 Finish = Callable[[UnitOfWork, InboundContext, FillView], Reply]
 
@@ -88,6 +103,20 @@ class FillCatalog(Protocol):
     ) -> OpenedForm | None:
         """The form of ``pin`` again, every check made again as the viewer; ``None`` when it can no
         longer be filled by message."""
+        ...
+
+    def build(
+        self,
+        conn: Connection,
+        binding: Bound,
+        pin: dict[str, Any],
+        target: dict[str, Any],
+        answers: list[dict[str, Any]],
+        now: datetime,
+    ) -> Built | None:
+        """The command of the fill as the person: every check made again (the form still fillable
+        by message, the target still available, the answers valid under the source's rules);
+        ``None`` when any fails. Nothing is run and nothing is written."""
         ...
 
     def save_draft(
