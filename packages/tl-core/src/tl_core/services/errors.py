@@ -1,6 +1,6 @@
 """Expected, user-correctable command failures (brief 5.1). Each takes a human-readable message."""
 
-from typing import Any
+from typing import Any, Final
 
 
 class ServiceError(Exception):
@@ -19,6 +19,12 @@ class LockTimeoutError(RetryableTransactionError):
 
 
 class KeyRequiredError(ServiceError): ...  # CreateRecord without a key
+
+
+#: The one text of a refused key on the create paths of ``records.py`` (R17). It names neither the
+#: key nor the scope and says nothing of the holder: a hidden record, a voided one and a visible
+#: one answer alike, so a refusal cannot be used to find a record the reader may not see.
+KEY_NOT_AVAILABLE: Final = "key not available"
 
 
 class DuplicateKeyError(ServiceError): ...  # (scope, key) already exists, voided or not

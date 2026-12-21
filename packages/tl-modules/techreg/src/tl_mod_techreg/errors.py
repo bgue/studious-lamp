@@ -12,13 +12,15 @@ from __future__ import annotations
 
 from typing import Final
 
+from tl_core.services.errors import KEY_NOT_AVAILABLE
+
 # --- what is not there (RecordNotFoundError; one text for hidden, other project and absent) ----
 MSG_ITEM_TYPE: Final = "item type not found"
 MSG_PARENT: Final = "parent not found"
 MSG_SCOPE_ITEM: Final = "scope item not found"
 
 # --- the key (DuplicateKeyError, KeyRequiredError, NumberingValueError) ------------------------
-MSG_KEY: Final = "key not available"
+MSG_KEY: Final = KEY_NOT_AVAILABLE  # core's text: one text for every create (R17)
 MSG_KEY_NEEDED: Final = "that item type needs a key"
 MSG_KEY_ALLOCATED: Final = "that item type numbers its own items; give no key"
 MSG_KEY_COMPOSED: Final = "the key does not match its parent and local number"

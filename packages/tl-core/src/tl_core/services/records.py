@@ -37,6 +37,7 @@ from tl_core.services.commands import (
     VoidRecord,
 )
 from tl_core.services.errors import (
+    KEY_NOT_AVAILABLE,
     AlreadyVoidedError,
     DuplicateKeyError,
     LayerError,
@@ -147,7 +148,7 @@ def create_record_internal(
         )
         key = allocation.key
     elif _key_taken(uow, cmd.scope, key):
-        raise DuplicateKeyError(f"key {key!r} is already used in scope {cmd.scope!r}")
+        raise DuplicateKeyError(KEY_NOT_AVAILABLE)
 
     result = uow.append(
         stream_id=stream_id,
@@ -257,7 +258,7 @@ def create_module_record(
             is_taken=lambda candidate: _key_taken(uow, cmd.scope, candidate),
         ).key
     elif _key_taken(uow, cmd.scope, key):
-        raise DuplicateKeyError(f"key {key!r} is already used in scope {cmd.scope!r}")
+        raise DuplicateKeyError(KEY_NOT_AVAILABLE)
     result = uow.append(
         stream_id=stream_id,
         stream_type=record_type,
