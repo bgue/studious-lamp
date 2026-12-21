@@ -26,7 +26,7 @@ from tl_core.forms.types import FormBinding
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.queries import get_record
 
-from tl_mod_forms import MODULE, distribution_views, my_forms, read, views
+from tl_mod_forms import MODULE, bound, distribution_views, my_forms, read, views
 from tl_mod_forms.names import VIEW
 
 router = APIRouter(tags=["forms"])
@@ -134,20 +134,42 @@ def get_form_for_record(
     ctx: Ctx,
     _actor: ProjectReader,
     project: Annotated[str, Query(max_length=120, description="The project.")],
+    stage: Annotated[
+        str | None,
+        Query(
+            max_length=20,
+            description="sign_on or hand_back: the form of that stage of a permit. Any other value "
+            "answers as a record with no such form (the one 404), never a 422.",
+        ),
+    ] = None,
 ) -> FormBinding:
-    """The form a record offers (its binding). A record that is absent, hidden from the viewer or
-    of a type with no form source answers the same 404."""
+    """The form a record offers (its binding), or with ``stage`` the form of that stage of the
+    record. A record that is absent, hidden from the viewer, of a type with no form source (or no
+    stage forms) and a stage the source does not know answer the same 404, checked in that order."""
     now = datetime.now(UTC)
     with ctx.backend(True) as uow:
         found = get_record(uow, f"project:{project}", key)
         binding = (
             None
             if found is None
-            else views.form_for(uow.conn(), str(found["id"]), now=now, viewer=current_viewer())
+            else bound.binding_of(
+                uow.conn(), str(found["id"]), now=now, viewer=current_viewer(), stage=stage
+            )
         )
     if binding is None:
         raise RecordNotFoundError(MSG_FORM)
-    return binding
+    return _public(binding)
+
+
+def _public(binding: FormBinding) -> FormBinding:
+    """The binding as a client may read it: a key of ``fixed_args`` that starts with ``_`` is the
+    source's own (a permit's ``_context``, which ``arguments`` drops) and never leaves the server
+    (P2-SITEFORMS decision D26)."""
+    private = [k for k in binding.fixed_args if k.startswith("_")]
+    if not private:
+        return binding
+    kept = {k: v for k, v in binding.fixed_args.items() if k not in private}
+    return binding.model_copy(update={"fixed_args": kept})
 
 
 @router.get("/forms/submissions", operation_id="list_form_submissions")

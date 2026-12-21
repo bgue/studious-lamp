@@ -1,6 +1,7 @@
 """The demo driver of clause 5 (``dev/demos/p2_siteforms_c05_permit.py``), read as text, never run
-here: it defines ``CLAUSES`` with the clause ``permit`` and a leg ``leg_u2b``, imports only the
-world helpers of the demo, and says in its result that the message legs are U4b2's."""
+here: it defines ``CLAUSES`` with the clause ``permit`` and the legs ``leg_u2b`` and
+``leg_web_stage`` (S9), imports only the world helpers of the demo, and says in its result that the
+message legs are U4b2's."""
 
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ def test_the_driver_defines_clauses_with_permit_and_one_leg_for_this_unit() -> N
     legs = [
         n.name for n in tree().body if isinstance(n, ast.FunctionDef) and n.name.startswith("leg_")
     ]
-    assert legs == ["leg_u2b"]
+    assert legs == ["leg_u2b", "leg_web_stage"]  # S9 adds the sign-on page in a browser
 
 
 def test_the_driver_imports_only_the_world_helpers() -> None:

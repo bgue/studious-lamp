@@ -6,3 +6,7 @@
 .tl-forms-list { padding-left: 1.2rem; }
 .tl-forms-meta { color: var(--text-muted, inherit); font-size: 13px; margin-left: 8px; }
 .tl-forms-key { font-size: 1.4rem; font-weight: 600; }
+.tl-signatures { margin: 12px 0; }
+.tl-signature { margin-bottom: 12px; }
+.tl-signature-label { margin: 0 0 4px; font-weight: 600; }
+.tl-signature-pad { display: block; max-width: 100%; border: 1px solid var(--border, #888); border-radius: var(--radius-sm); background: #fff; touch-action: none; cursor: crosshair; }

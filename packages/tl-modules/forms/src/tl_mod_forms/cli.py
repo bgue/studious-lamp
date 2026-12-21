@@ -656,6 +656,10 @@ def form_review(
 # --- a record's own form (V3-F1s) -------------------------------------------------------------
 
 MSG_NO_FORM = "no form for"
+STAGE = typer.Option(
+    "--stage",
+    help="sign_on or hand_back: the form of that stage of a permit (default: the record's form).",
+)
 
 
 def _record_id(conn: Connection, scope: str, key: str, viewer: Viewer) -> str | None:
@@ -675,10 +679,12 @@ def form_for(
     ctx: typer.Context,
     key: Annotated[str, typer.Argument(help="The key of an inspection or a permit.")],
     project: Project,
+    stage: Annotated[str | None, STAGE] = None,
     actor: Actor = DEV_ACTOR,
 ) -> None:
     """Show the form a record offers: its template and the typed command that takes the answers.
-    A record that is hidden, absent or has no form prints the same `error: no form for <key>`."""
+    A record that is hidden, absent, has no form or has no such stage prints the same
+    `error: no form for <key>`."""
     scope = scope_of(project)
     now = datetime.now(UTC)
 
@@ -686,7 +692,7 @@ def form_for(
         record_id = _record_id(conn, scope, key, viewer)
         if record_id is None:
             return None
-        found = bound.binding_of(conn, record_id, now=now, viewer=viewer)
+        found = bound.binding_of(conn, record_id, now=now, viewer=viewer, stage=stage)
         return None if found is None else (found, bound.fields_of(conn, found, viewer))
 
     got = _read(ctx.obj, actor, scope, one)
@@ -715,11 +721,13 @@ def form_record(
     project: Project,
     answer: Annotated[list[str] | None, ANSWER] = None,
     answers_file: Annotated[Path | None, ANSWERS_FILE] = None,
+    stage: Annotated[str | None, STAGE] = None,
     actor: Actor = DEV_ACTOR,
 ) -> None:
     """Fill a record's form and send it through the record's own typed command, in one unit of
-    work: an inspection's result, a permit's precaution ticks. The command's own access word
-    decides, and its own rules apply; a refusal writes nothing."""
+    work: an inspection's result, a permit's precaution ticks, with `--stage` a permit's sign-on or
+    hand-back. The command's own access word decides, and its own rules apply; a refusal writes
+    nothing."""
     who = acting(ctx.obj, actor)
     scope = scope_of(project)
     now = datetime.now(UTC)
@@ -731,7 +739,7 @@ def form_record(
             found = (
                 None
                 if record_id is None
-                else bound.binding_of(conn, record_id, now=now, viewer=viewer)
+                else bound.binding_of(conn, record_id, now=now, viewer=viewer, stage=stage)
             )
             if record_id is None or found is None:
                 fail(f"{MSG_NO_FORM} {key}")
@@ -747,6 +755,7 @@ def form_record(
                     source=SOURCE,
                     now=now,
                     viewer=viewer,
+                    stage=stage,
                 )
             except ForbiddenError as exc:
                 fail(f"forbidden: {exc}")

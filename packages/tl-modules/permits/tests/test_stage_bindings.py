@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -202,6 +203,39 @@ def test_an_active_permit_offers_its_sign_on_and_hand_back_forms(world: World) -
     assert handing is not None and handing.available and handing.command == "HandBackPermit"
     assert handing.template is not None and handing.template.source_id == "general:hand_back"
     assert [q["id"] for q in fields_of(world, handing)] == ["note"]
+
+
+def test_a_sign_on_page_opened_before_another_person_signs_on_still_sends(world: World) -> None:
+    """S3 review F4, decision D27: the sign-on binding pins no ``expected_version``, so one
+    person's sign-on does not stale another's open page."""
+    permit = world.active()
+    opened = staged(world, permit, "sign_on", who="uma")  # uma's page is open ...
+    assert opened is not None and opened.available and opened.expected_version is None
+    version_sql = "SELECT version FROM cur_core_record WHERE id = :i"
+    version = world.rows(version_sql, i=permit)[0]["version"]
+    sign_on(world, "rob", permit)  # ... rob signs on: the permit moves on
+    assert world.rows(version_sql, i=permit)[0]["version"] > version
+    args = SOURCE.arguments(opened, [{"q": "note", "value": "all clear", "note": None}])
+    assert "expected_version" not in args  # nothing in what the page sends pins the old version
+    world.call("uma", "SignOnPermit", **args)
+    people = [s["person"] for s in json.loads(world.row(permit)["signons_json"])]
+    assert people == ["user:rob", "user:uma"]
+
+
+def test_a_hand_back_page_is_not_pinned_either_and_a_hand_back_is_legal_when_suspended(
+    world: World,
+) -> None:
+    """The S9 spec asked for the hand-back to keep a version pin (``refused as moved`` after a
+    lapse or suspension). The tree has none on either stage, and ``HandBackPermit`` is legal from
+    Active, Lapsed and Suspended, so a hand-back opened before a suspension goes through. This test
+    holds that behaviour until the owner decides (S9 report, open question)."""
+    permit = world.active()
+    opened = staged(world, permit, "hand_back", who="rob")
+    assert opened is not None and opened.available and opened.expected_version is None
+    world.call("sue", "SuspendPermit", permit=permit, reason="wind")
+    args = SOURCE.arguments(opened, [{"q": "note", "value": "site is safe", "note": None}])
+    world.call("rob", "HandBackPermit", **args)
+    assert world.state(permit) == "Handed back"
 
 
 def test_the_stage_arguments_carry_the_pin_and_map_the_note(world: World) -> None:

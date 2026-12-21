@@ -42,6 +42,8 @@ MSG_AUDIENCE_GRAMMAR = "an audience entry is role:<role>, word:<word> or account
 MSG_AUDIENCE_UNKNOWN = "an audience entry names no known role, word or account"
 MSG_ACTIVE_WINDOW = "a distribution cannot end before it starts"
 MSG_NOT_A_SUBJECT = "that record cannot be a form's subject"
+#: One text for every cause of a refused signature (Sec-18): no id, size or type is named.
+MSG_SIGNATURE = "that signature could not be used"
 
 
 #: At most this many problems are listed in a text; the rest are counted.

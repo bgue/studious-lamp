@@ -8,6 +8,8 @@
   var host = document.getElementById("survey");
   var answersField = document.getElementById("answers_json");
   var draftField = document.getElementById("draft_id");
+  var subjectField = document.getElementById("subject_id"); // the record the form is about, if any
+  var signatures = document.getElementById("signatures"); // drawn by signature.js, one hidden input each
   var status = document.getElementById("fill-status");
   var meta = document.querySelector('meta[name="csrf-token"]');
   if (!form || !block || !host || !window.SurveyUI) {
@@ -32,10 +34,28 @@
     return out;
   }
 
+  function signatureInputs() {
+    return signatures ? Array.prototype.slice.call(signatures.querySelectorAll("input[data-signature-q]")) : [];
+  }
+
+  // A required signature that was not used yet blocks Send (the server checks it again).
+  function unsigned() {
+    return signatureInputs().some(function (i) {
+      return i.getAttribute("data-required") === "1" && !i.value;
+    });
+  }
+
   function answers() {
     var data = survey.data;
     var out = [];
+    var drawn = {};
+    signatureInputs().forEach(function (i) {
+      drawn[i.getAttribute("data-signature-q")] = i.value;
+    });
     Object.keys(data).forEach(function (q) {
+      if (Object.prototype.hasOwnProperty.call(drawn, q)) {
+        return; // a signature is what the pad kept, not what the saved draft held
+      }
       var v = data[q];
       if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) {
         return;
@@ -50,6 +70,15 @@
       }
       out.push(entry);
     });
+    Object.keys(drawn).forEach(function (q) {
+      if (drawn[q]) {
+        var entry = { q: q, value: drawn[q] };
+        if (noted) {
+          entry.note = null;
+        }
+        out.push(entry);
+      }
+    });
     return out;
   }
 
@@ -62,6 +91,7 @@
     var body = new URLSearchParams();
     body.set("csrf", csrf);
     body.set("draft_id", draftField.value);
+    body.set("subject_id", subjectField ? subjectField.value : "");
     body.set("answers_json", answersField.value);
     fetch(url, {
       method: "POST",
@@ -79,8 +109,11 @@
       });
   }
 
-  survey.onCompleting.add(function (_sender, options) {
-    options.allow = false; // stay on the page until the server has answered
+  function sendNow() {
+    if (unsigned()) {
+      say("! draw your signature and press Use before sending", true);
+      return;
+    }
     say("Sending", false);
     send(form.getAttribute("action"), function (response, html) {
       if (response.redirected) {
@@ -89,7 +122,22 @@
         say(text_of(html), true);
       }
     });
+  }
+
+  survey.onCompleting.add(function (_sender, options) {
+    options.allow = false; // stay on the page until the server has answered
+    sendNow();
   });
+
+  if (survey.getAllQuestions().length === 0) {
+    // a form of signatures alone has nothing for SurveyJS to complete: its own Send button
+    var only = document.createElement("button");
+    only.setAttribute("type", "button");
+    only.setAttribute("class", "tl-btn");
+    only.textContent = "Send";
+    only.addEventListener("click", sendNow);
+    form.insertBefore(only, status);
+  }
 
   var save = document.getElementById("save-draft");
   if (save) {
