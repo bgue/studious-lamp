@@ -18,7 +18,7 @@ from tl_testkit.tui import rows_integration as rows
 from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_testkit.tui.fakes_correspondence import seed_correspondence, seed_domains
 from tl_testkit.tui.fakes_schemareg import make_package
-from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.display import Labels, find_technical, key_hits
 from tl_tui.keymap import KEYMAP, KeyEntry, help_text
@@ -175,11 +175,6 @@ def read(app: TlApp, binding: str) -> Seen:
     if isinstance(app.screen, HelpScreen):
         return Seen(binding, screen, help_text())
     return Seen(binding, screen, screen_text(app))
-
-
-async def settle(pilot: Pilot[Any]) -> None:
-    await pilot.pause()
-    await pilot.pause()
 
 
 def at_grid(app: TlApp) -> bool:
