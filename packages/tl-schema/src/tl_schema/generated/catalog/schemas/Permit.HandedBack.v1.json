@@ -15,6 +15,9 @@
           "additionalProperties": true,
           "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
           "properties": {
+            "answers": {
+              "description": "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+            },
             "at": {
               "description": "When it happened in the field; absent means the recorded time (D19).",
               "format": "date-time",
@@ -27,6 +30,9 @@
               "const": "none",
               "description": "Always `none`: permits make no feed card here.",
               "type": "string"
+            },
+            "form_pin": {
+              "description": "The pin of the hand-back form the answers were given to: `{form_code, version, template_hash}`, or absent."
             },
             "note": {
               "description": "The hand-back note.",

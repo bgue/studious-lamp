@@ -68,12 +68,13 @@ T_REMOVE: Final = "remove"
 ENERGY_KINDS: Final = ("electrical", "mechanical", "process", "other")
 GAS_RESULTS: Final = ("pass", "fail")
 
-#: Fine access words (``schema/settings/access-words.yaml``), twelve.
+#: Fine access words (``schema/settings/access-words.yaml``), thirteen.
 VIEW: Final = "permits.view"
 REQUEST: Final = "permits.request"
 REVALIDATE: Final = "permits.revalidate"
 SUSPEND: Final = "permits.suspend"
 HANDBACK: Final = "permits.handback"
+SIGNON: Final = "permits.signon"
 ISOLATION_APPLY: Final = "permits.isolation.apply"
 GASTEST_RECORD: Final = "permits.gastest.record"
 APPROVE: Final = "permits.approve"
@@ -88,6 +89,7 @@ WORDS: Final = frozenset(
         REVALIDATE,
         SUSPEND,
         HANDBACK,
+        SIGNON,
         ISOLATION_APPLY,
         GASTEST_RECORD,
         APPROVE,
@@ -107,6 +109,7 @@ PERMIT_REVALIDATED: Final = "Permit.Revalidated"
 PERMIT_SUSPENDED: Final = "Permit.Suspended"
 PERMIT_RESUMED: Final = "Permit.Resumed"
 PERMIT_HANDED_BACK: Final = "Permit.HandedBack"
+PERMIT_SIGNED_ON: Final = "Permit.SignedOn"
 PERMIT_CLOSED: Final = "Permit.Closed"
 PERMIT_CANCELLED: Final = "Permit.Cancelled"
 PERMIT_LAPSED: Final = "Permit.Lapsed"
@@ -122,6 +125,7 @@ PERMIT_EVENTS: Final = frozenset(
         PERMIT_SUSPENDED,
         PERMIT_RESUMED,
         PERMIT_HANDED_BACK,
+        PERMIT_SIGNED_ON,
         PERMIT_CLOSED,
         PERMIT_CANCELLED,
         PERMIT_LAPSED,

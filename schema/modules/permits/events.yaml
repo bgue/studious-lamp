@@ -61,6 +61,17 @@ classes:
         description: "YYYY-MM-DD, or null."
       needed_until:
         description: "YYYY-MM-DD, or null."
+      request_pin:
+        range: Any
+        description: "The pin of the request form the answers were given to: `{form_code, version, template_hash}`, or absent."
+        annotations:
+          tl:json: true
+      answers:
+        range: Any
+        description: "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+        annotations:
+          tl:json: true
+          tl:webhook: omit
       at:
         range: datetime
         description: "When it happened in the field; absent means the recorded time (D19)."
@@ -247,6 +258,17 @@ classes:
       note:
         description: "The hand-back note."
         required: true
+      form_pin:
+        range: Any
+        description: "The pin of the hand-back form the answers were given to: `{form_code, version, template_hash}`, or absent."
+        annotations:
+          tl:json: true
+      answers:
+        range: Any
+        description: "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+        annotations:
+          tl:json: true
+          tl:webhook: omit
       at:
         range: datetime
         description: "When it happened in the field; absent means the recorded time (D19)."
@@ -258,6 +280,47 @@ classes:
         required: true
     examples:
       - value: "{\"feed_policy\": \"none\", \"note\": \"Site clear\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  PermitSignedOnPayload:
+    is_a: EventPayload
+    description: >-
+      A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no
+      guard). Stream type `permits.Permit`.
+    annotations:
+      tl:event_type: Permit.SignedOn
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The permit."
+        required: true
+      person:
+        description: "Actor text of the person who signed on (the actor of the command)."
+        required: true
+      shift:
+        range: datetime
+        description: "The start of the shift signed on to (UTC)."
+        required: true
+      form_pin:
+        range: Any
+        description: "The pin of the sign-on form the answers were given to: `{form_code, version, template_hash}`, or absent (an attendance sign-on)."
+        annotations:
+          tl:json: true
+      answers:
+        range: Any
+        description: "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+        annotations:
+          tl:json: true
+          tl:webhook: omit
+      at:
+        range: datetime
+        description: "When the person signed on."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: permits make no feed card here."
+        required: true
+    examples:
+      - value: "{\"feed_policy\": \"none\", \"person\": \"user:rob\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"shift\": \"2026-12-01T06:00:00Z\"}"
   PermitClosedPayload:
     is_a: EventPayload
     description: >-

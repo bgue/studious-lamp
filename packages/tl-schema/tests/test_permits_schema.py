@@ -47,6 +47,8 @@ EVENTS = {
         "holder",
         "needed_from",
         "needed_until",
+        "request_pin",
+        "answers",
     },
     "Permit.Approved": set(),
     "Permit.Rejected": {"reason"},
@@ -54,7 +56,8 @@ EVENTS = {
     "Permit.Revalidated": {"at", "valid_until"},
     "Permit.Suspended": {"reason", "gas_test_id"},
     "Permit.Resumed": {"at", "valid_until"},
-    "Permit.HandedBack": {"note"},
+    "Permit.HandedBack": {"note", "form_pin", "answers"},
+    "Permit.SignedOn": {"person", "shift", "form_pin", "answers", "at"},
     "Permit.Closed": set(),
     "Permit.Cancelled": {"reason"},
     "Permit.Lapsed": {"valid_until"},
@@ -114,6 +117,7 @@ WORDS = {
     "permits.revalidate": "user",
     "permits.suspend": "user",
     "permits.handback": "user",
+    "permits.signon": "user",
     "permits.isolation.apply": "user",
     "permits.gastest.record": "user",
     "permits.approve": "controller",
@@ -170,6 +174,7 @@ def test_permit_columns_and_defaults() -> None:
         assert f"{column} TEXT NOT NULL" in sql
     assert "permit_type" not in sql
     assert "precautions_json TEXT NOT NULL DEFAULT '[]'" in sql
+    assert "signons_json TEXT NOT NULL DEFAULT '[]'" in sql  # P2-SITEFORMS S3: who signed on
     assert "revalidation_count INTEGER NOT NULL DEFAULT 0" in sql
     for column in ("valid_until", "lapse_flagged_for", "issued_at", "last_revalidated_at"):
         assert f"  {column} TEXT" in sql
@@ -217,9 +222,9 @@ def test_enums_and_their_values(file: str, enum: tuple[str, list[str]]) -> None:
     assert list(_view(file).get_enum(name).permissible_values) == values
 
 
-def test_seventeen_event_types_with_their_payload_fields() -> None:
+def test_every_event_type_with_its_payload_fields() -> None:
     found = _events()
-    assert set(found) == set(EVENTS) and len(found) == 17
+    assert set(found) == set(EVENTS)
     view = _view("events.yaml")
     for event, fields in EVENTS.items():
         slots = {s.name: s for s in view.class_induced_slots(found[event])}
@@ -238,6 +243,9 @@ def test_valid_time_is_tagged_on_one_slot_per_event() -> None:
             if _annotation(s, "tl:valid_time") is not None
         ]
         assert tagged == [VALID_TIME.get(event, "at")], event
+    sign_on = {s.name: s for s in view.class_induced_slots(found["Permit.SignedOn"])}
+    assert sign_on["person"].required and sign_on["shift"].required
+    assert not sign_on["form_pin"].required and not sign_on["answers"].required
     slots = {s.name: s for s in view.class_induced_slots(found["Permit.Issued"])}
     assert _annotation(slots["valid_until"], "tl:valid_time") is None
     assert slots["issued_at"].required and slots["precautions"].required
@@ -330,8 +338,8 @@ def test_numbering_patterns_allocate_the_three_keys() -> None:
             assert key == f"P123-{code}-0001"
 
 
-def test_exactly_twelve_permits_words_with_their_table_words() -> None:
+def test_exactly_the_permits_words_with_their_table_words() -> None:
     permits = {w: t for w, t in load_access_words().items() if w.startswith("permits.")}
-    assert permits == WORDS and len(permits) == 12
+    assert permits == WORDS
     for word, table in WORDS.items():
         assert table_word(word) == table

@@ -31,13 +31,8 @@ def _require_aware(value: datetime, what: str) -> None:
         raise ValueError(f"{what} must be a timezone-aware datetime")
 
 
-def shift_end(at: datetime, shift_start: str = "06:00", shift_hours: int = 12) -> datetime:
-    """Return the exclusive end of the shift that contains ``at``.
-
-    Shifts are blocks of ``shift_hours`` counted from the most recent ``shift_start`` at or before
-    ``at`` (same wall clock and tzinfo as ``at``). The last block before the next ``shift_start`` is
-    cut short when ``shift_hours`` does not divide 24.
-    """
+def _shift_block(at: datetime, shift_start: str, shift_hours: int) -> tuple[datetime, datetime]:
+    """The ``[start, end)`` of the shift that contains ``at`` (see ``shift_end``)."""
     _require_aware(at, "at")
     match = _SHIFT_START.fullmatch(shift_start) if isinstance(shift_start, str) else None
     if match is None:
@@ -52,9 +47,25 @@ def shift_end(at: datetime, shift_start: str = "06:00", shift_hours: int = 12) -
     anchor = day_start if at >= day_start else day_start - timedelta(days=1)
     block = timedelta(hours=shift_hours)
     index = (at - anchor) // block
+    start = anchor + index * block
     end = anchor + (index + 1) * block
     next_start = anchor + timedelta(days=1)
-    return min(end, next_start)
+    return start, min(end, next_start)
+
+
+def shift_end(at: datetime, shift_start: str = "06:00", shift_hours: int = 12) -> datetime:
+    """Return the exclusive end of the shift that contains ``at``.
+
+    Shifts are blocks of ``shift_hours`` counted from the most recent ``shift_start`` at or before
+    ``at`` (same wall clock and tzinfo as ``at``). The last block before the next ``shift_start`` is
+    cut short when ``shift_hours`` does not divide 24.
+    """
+    return _shift_block(at, shift_start, shift_hours)[1]
+
+
+def shift_begin(at: datetime, shift_start: str = "06:00", shift_hours: int = 12) -> datetime:
+    """Return the start of the shift that contains ``at`` (the blocks of ``shift_end``)."""
+    return _shift_block(at, shift_start, shift_hours)[0]
 
 
 def effective_state(state: str, valid_until: datetime | None, now: datetime) -> str:

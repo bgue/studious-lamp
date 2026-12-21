@@ -47,8 +47,10 @@ from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.testing import frozen_today
 from tl_mod_permits.handlers.common import move
+from tl_mod_permits.kinds import stage_form
 from tl_mod_permits.module import COMMANDS
 from tl_mod_permits.names import GAS_TEST, ISOLATION, PERMIT, PERMIT_TABLE
+from tl_mod_permits.stage_pin import pin_of
 from tl_schema.packages import PackageDoc
 from tl_schema.registry import parse_package
 
@@ -94,6 +96,25 @@ def variant(
     return parse_package(yaml.safe_dump(body, sort_keys=False), source=f"{name} as {version}")
 
 
+PACKAGE = "co.throughline.permits"
+PACKAGE_VERSION = "1.0.0"
+
+
+def stage_pin(
+    provider: DirectorySchemaProvider,
+    stage: str,
+    kind: str = "general",
+    package: str = PACKAGE,
+    version: str = PACKAGE_VERSION,
+) -> dict[str, Any]:
+    """The pin of the form ``kind`` names for ``stage`` (``request``, ``sign_on``, ``hand_back``),
+    read from ``provider``: what a command that carries answers to that form sends."""
+    with use_provider(provider):
+        form = stage_form(package, version, kind, stage)
+    assert form is not None, f"{kind} names no {stage} form"
+    return pin_of(form)
+
+
 def kinds_provider(*packs: str, extra: Mapping[str, str] | None = None) -> DirectorySchemaProvider:
     """A schema provider whose directory holds the named packs (``name@version`` of the fixture
     directory, the shipped pack when none) and the files of ``extra`` (file name to text). A
@@ -129,6 +150,16 @@ class FixedRegistry:
 
     def snapshot(self) -> RegistryState:
         return self._state
+
+
+def roof_provider() -> DirectorySchemaProvider:
+    """The shipped pack plus the company pack ``co.acme.permits@1.1.0`` pinned for the project: the
+    kind ``roof_access`` is in force, and it names no sign-on or hand-back form."""
+    provider = kinds_provider(SHIPPED)
+    provider.attach_registry(
+        FixedRegistry([variant(ACME, version="1.1.0")], {SCOPE: {"co.acme.permits": "1.1.0"}})
+    )
+    return provider
 
 
 class World:
@@ -464,11 +495,15 @@ __all__ = [
     "SCOPE",
     "SHIPPED",
     "START",
+    "PACKAGE",
+    "PACKAGE_VERSION",
     "FixedRegistry",
     "World",
     "kinds_provider",
     "pack",
     "pack_text",
+    "roof_provider",
     "shared_provider",
+    "stage_pin",
     "variant",
 ]

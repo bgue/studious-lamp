@@ -1799,7 +1799,10 @@
       "sample": "samples/Permit.HandedBack.v1.json",
       "schema": "schemas/Permit.HandedBack.v1.json",
       "title": "The holder handed the permit back with a note that the site is safe.",
-      "version": 1
+      "version": 1,
+      "webhook_omit": [
+        "answers"
+      ]
     },
     {
       "ce_type": "tl.core.Permit.IsolationLinked.v1",
@@ -1853,7 +1856,10 @@
       "sample": "samples/Permit.Requested.v1.json",
       "schema": "schemas/Permit.Requested.v1.json",
       "title": "A permit was asked for.",
-      "version": 1
+      "version": 1,
+      "webhook_omit": [
+        "answers"
+      ]
     },
     {
       "ce_type": "tl.core.Permit.Resumed.v1",
@@ -1872,6 +1878,18 @@
       "schema": "schemas/Permit.Revalidated.v1.json",
       "title": "The holder confirmed conditions are unchanged for the next shift.",
       "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.SignedOn.v1",
+      "event_type": "Permit.SignedOn",
+      "payload_class": "PermitSignedOnPayload",
+      "sample": "samples/Permit.SignedOn.v1.json",
+      "schema": "schemas/Permit.SignedOn.v1.json",
+      "title": "A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard).",
+      "version": 1,
+      "webhook_omit": [
+        "answers"
+      ]
     },
     {
       "ce_type": "tl.core.Permit.Suspended.v1",

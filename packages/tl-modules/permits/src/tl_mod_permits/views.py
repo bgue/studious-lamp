@@ -13,7 +13,7 @@ import csv
 import io
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -75,6 +75,16 @@ class PermitRow:
 
 
 @dataclass(frozen=True)
+class SignOnRow:
+    """One sign-on shown on a permit: who, for which shift (its start), and when. The answers of the
+    sign-on form are in the event only."""
+
+    person: str
+    shift: datetime
+    at: datetime
+
+
+@dataclass(frozen=True)
 class PermitDetail:
     row: PermitRow
     description: str | None
@@ -92,6 +102,8 @@ class PermitDetail:
     version: int
     #: What the viewer may do now, read with the detail; ``None`` until an entry point fills it.
     actions: list[ActionOffer] | None = None
+    #: Who signed on, in order (OQ3: shown only, counts toward no guard).
+    signons: list[SignOnRow] = field(default_factory=list[SignOnRow])
 
 
 @dataclass(frozen=True)
@@ -159,7 +171,7 @@ _ROW_COLUMNS = (
 _DETAIL_COLUMNS = (
     "r.description, r.version, p.location_text, p.requested_by, p.needed_from, p.needed_until, "
     "p.approved_by, p.issued_by, p.precautions_json, p.suspend_reason, p.handback_note, "
-    "p.reject_reason, p.cancel_reason"
+    "p.reject_reason, p.cancel_reason, p.signons_json"
 )
 _LIVE_IN = "(" + ", ".join(f"'{state}'" for state in LIVE_STATES) + ")"
 
@@ -207,6 +219,17 @@ def _scoped(
     conds = ["p.scope = :scope", "r.voided = :no", visible]
     params: dict[str, Any] = {"scope": scope, "no": False, "now": iso_utc(now), **extra}
     return conds, params
+
+
+def _signons(stored: Any) -> list[SignOnRow]:
+    """The sign-ons of a permit row (``signons_json``), oldest first."""
+    items = json.loads(stored) if isinstance(stored, str) else (stored or [])
+    found: list[SignOnRow] = []
+    for item in items:
+        shift, at = _when(item["shift"]), _when(item["at"])
+        if shift is not None and at is not None:
+            found.append(SignOnRow(person=str(item["person"]), shift=shift, at=at))
+    return found
 
 
 def permit_kinds(scope: str) -> list[PermitKindRow]:
@@ -306,6 +329,7 @@ def permit_detail(
         reject_reason=_text(raw["reject_reason"]),
         cancel_reason=_text(raw["cancel_reason"]),
         version=int(raw["version"]),
+        signons=_signons(raw["signons_json"]),
     )
 
 

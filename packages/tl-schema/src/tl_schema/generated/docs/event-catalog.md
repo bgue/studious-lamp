@@ -213,6 +213,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Permit.Requested`](#permitrequested) | `tl.core.Permit.Requested.v1` | A permit was asked for. |
 | [`Permit.Resumed`](#permitresumed) | `tl.core.Permit.Resumed.v1` | A suspended permit was resumed by the permit authority. |
 | [`Permit.Revalidated`](#permitrevalidated) | `tl.core.Permit.Revalidated.v1` | The holder confirmed conditions are unchanged for the next shift. |
+| [`Permit.SignedOn`](#permitsignedon) | `tl.core.Permit.SignedOn.v1` | A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard). |
 | [`Permit.Suspended`](#permitsuspended) | `tl.core.Permit.Suspended.v1` | An active permit was suspended (stop work). |
 | [`ProcessingJob.Cancelled`](#processingjobcancelled) | `tl.core.ProcessingJob.Cancelled.v1` | A queued job was cancelled before a worker took it. |
 | [`ProcessingJob.Defined`](#processingjobdefined) | `tl.core.ProcessingJob.Defined.v1` | A processing job was queued. |
@@ -11611,8 +11612,10 @@ The holder handed the permit back with a note that the site is safe. Stream type
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `answers` | any | no | The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent. |
 | `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `form_pin` | any | no | The pin of the hand-back form the answers were given to: `{form_code, version, template_hash}`, or absent. |
 | `note` | string | yes | The hand-back note. |
 | `record_id` | string | yes | The permit. |
 
@@ -11937,6 +11940,7 @@ A permit was asked for. Stream type `permits.Permit`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `answers` | any | no | The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent. |
 | `area` | string or null | no | Area, or null. |
 | `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
@@ -11949,6 +11953,7 @@ A permit was asked for. Stream type `permits.Permit`.
 | `needed_until` | string or null | no | YYYY-MM-DD, or null. |
 | `permit_kind` | string | yes | The kind code (a `permits.kinds` entry of the package named next). |
 | `record_id` | string | yes | The permit. |
+| `request_pin` | any | no | The pin of the request form the answers were given to: `{form_code, version, template_hash}`, or absent. |
 
 ### Sample delivered event
 
@@ -12099,6 +12104,63 @@ The holder confirmed conditions are unchanged for the next shift. Stream type `p
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Permit.Revalidated.v1"
+}
+```
+
+## Permit.SignedOn
+
+A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard). Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.SignedOn.v1`
+- Ledger payload class: `PermitSignedOnPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `answers` | any | no | The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent. |
+| `at` | string or null | no | When the person signed on. |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `form_pin` | any | no | The pin of the sign-on form the answers were given to: `{form_code, version, template_hash}`, or absent (an attendance sign-on). |
+| `person` | string | yes | Actor text of the person who signed on (the actor of the command). |
+| `record_id` | string | yes | The permit. |
+| `shift` | string | yes | The start of the shift signed on to (UTC). |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "person": "user:rob",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "shift": "2026-12-01T06:00:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.SignedOn/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.SignedOn.v1"
 }
 ```
 

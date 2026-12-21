@@ -52,6 +52,9 @@ FIELDS = {
 }
 
 
+#: What the hook may offer: every guarded command but the sign-on, which the person does in person
+#: (a message or the typed command; ``RULES`` has no row for it) and needs Active, never Lapsed.
+OFFERED = [name for name in NEEDS if name != "SignOnPermit"]
 DECIDE = {"ApprovePermit", "RejectPermit", "IssuePermit"}
 PARTY = {"RevalidatePermit", "HandBackPermit"}
 
@@ -61,7 +64,7 @@ def expected(state: str, held: set[Level], who: str = "zed") -> list[str]:
     (``rob`` requested every permit here), not ``RULES``."""
     return [
         name
-        for name in NEEDS
+        for name in OFFERED
         if state in NEEDS[name]
         and WORDS[name] in held
         and not (name in DECIDE and who == "rob")
@@ -112,15 +115,16 @@ def at_state(world: World) -> dict[str, str]:
 
 def test_active_and_lapsed_take_the_same_commands() -> None:
     """The hook reads the stored state; that is the shown state's twin for every command."""
-    for name, states in NEEDS.items():
-        assert ("Active" in states) == ("Lapsed" in states), name
+    for name in OFFERED:
+        assert ("Active" in NEEDS[name]) == ("Lapsed" in NEEDS[name]), name
+    assert NEEDS["SignOnPermit"] == ("Active",)  # the one command that takes Active and not Lapsed
 
 
 def test_the_hook_is_registered_and_every_level_is_the_table_word() -> None:
     assert set(spec().actions) == {"permits.Permit"}
     for rule in RULES:
         assert rule.level == WORDS[rule.command], rule.command
-    assert [r.command for r in RULES] == list(NEEDS)
+    assert [r.command for r in RULES] == OFFERED
 
 
 def test_offers_equal_what_the_guards_accept_for_every_state_and_reader(world: World) -> None:
@@ -152,7 +156,7 @@ def test_a_command_the_hook_leaves_out_is_refused_by_the_handler(world: World) -
     for state, permit in at_state(world).items():
         if state == "Lapsed":
             continue
-        for name in NEEDS:
+        for name in OFFERED:
             if name in offers(world, permit, HELD["full"]):
                 continue
             with pytest.raises(PermitStateError):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -299,6 +300,19 @@ def test_a_rebuild_of_the_three_tables_equals_the_live_rows(db: DbTarget) -> Non
         at="2026-12-01T17:50:00Z",
         valid_until="2026-12-02T06:00:00Z",
     )
+    for person in ("user:uma", "user:rob"):  # P2-SITEFORMS S3: the sign-ons are in the rebuild
+        _step(
+            db,
+            PERMIT,
+            permit,
+            "Permit.SignedOn",
+            person,
+            person=person,
+            shift="2026-12-01T06:00:00Z",
+            at="2026-12-01T07:00:00Z",
+            form_pin={"form_code": "ptw-sign-on", "version": 1, "template_hash": "a" * 64},
+            answers=[],
+        )
     iso = _make(
         db,
         ISOLATION,
@@ -324,6 +338,11 @@ def test_a_rebuild_of_the_three_tables_equals_the_live_rows(db: DbTarget) -> Non
     )
     live = _all(db)
     assert all(len(rows) == 1 for rows in live.values())
+    raw = live[PERMIT_TABLE][0]["signons_json"]
+    signed = json.loads(raw) if isinstance(raw, str) else raw
+    assert [s["person"] for s in signed] == ["user:uma", "user:rob"]
+    assert all(s["shift"].startswith("2026-12-01T06:00:00") for s in signed)
+    assert set(signed[0]) == {"person", "shift", "at"}  # the answers stay in the event
     rebuild_projections(db)
     rebuilt = _all(db)
     assert rebuilt.keys() == live.keys()

@@ -321,6 +321,7 @@ OLD_COMMANDS = [
     ("SetIntegrationAppEnabled", "admin", None, False, False),
     ("SetPsetValues", "user", None, False, False),
     ("SignOffIwp", "awp.iwp.signoff", "awp", False, False),
+    ("SignOnPermit", "permits.signon", "permits", False, False),
     ("SplitIwp", "awp.iwp.edit", "awp", False, False),
     ("StartClock", "user", "correspondence", False, False),
     ("StartCwpDevelopment", "awp.cwp.edit", "awp", False, False),
@@ -489,6 +490,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
             "POST /commands/DistributeForm",
             "POST /commands/WithdrawDistribution",
         }  # P2-SITEFORMS S4
+        | {"POST /commands/SignOnPermit"}  # P2-SITEFORMS S3
         | SCAFFOLD_ROUTES
         | RT1_READ_ROUTES  # P2-RT1 T0a
         | FORMS_ROUTES
@@ -518,6 +520,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         + len(VIEWER_BYTES_ROUTES)
         + len(REFERRERS_ROUTES)
         + 1  # GET /permits/kinds, P2-SITEFORMS S2
+        + 1  # POST /commands/SignOnPermit, P2-SITEFORMS S3
     )
 
 

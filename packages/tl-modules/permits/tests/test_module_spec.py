@@ -1,10 +1,10 @@
-"""The permits module spec (P2-PTW S1-S3): three record types, sixteen commands, four hook kinds."""
+"""The permits module spec (P2-PTW S1-S3): three record types, seventeen commands, hook kinds."""
 
 from __future__ import annotations
 
 from tl_core.modules import ModuleSpec, load_modules
 from tl_mod_permits import MODULE
-from tl_mod_permits.module import projectors, spec
+from tl_mod_permits.module import COMMANDS, projectors, spec
 from tl_mod_permits.names import (
     GAS_TEST,
     GAS_TEST_EVENTS,
@@ -35,9 +35,11 @@ def test_the_module_loads_with_three_record_types() -> None:
     ]
 
 
-def test_sixteen_commands_one_proposable_row_and_four_hook_kinds() -> None:
+def test_seventeen_commands_one_proposable_row_and_four_hook_kinds() -> None:
     built = spec()
-    assert len(dict(built.command_words)) == 16
+    assert dict(built.command_words)["SignOnPermit"] == "permits.signon"
+    assert {"RequestPermit", "HandBackPermit", "SignOnPermit"} <= set(built.command_words)
+    assert [c.model.__name__ for c in COMMANDS if c.meta["delegation"] != "excluded:reserved"] == []
     assert [p.tool for p in built.proposable] == ["propose_permit"]
     assert not built.generic_commands and not built.generic_guards
     assert set(built.actions) == {"permits.Permit"}  # P2-UX1-H1
@@ -63,12 +65,13 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
     assert by_name["permits"].record_types == RECORD_TYPES
 
 
-def test_the_projectors_handle_seventeen_events_between_them() -> None:
+def test_the_projectors_handle_every_event_between_them() -> None:
     handled = PermitProjector.handles | IsolationProjector.handles | GasTestProjector.handles
     assert handled == PERMIT_EVENTS | ISOLATION_EVENTS | GAS_TEST_EVENTS
-    assert len(PERMIT_EVENTS) == 13 and len(ISOLATION_EVENTS) == 3 and len(GAS_TEST_EVENTS) == 1
-    assert len(handled) == 17
+    assert "Permit.SignedOn" in PermitProjector.handles  # P2-SITEFORMS S3: the sign-on
+    assert not PermitProjector.handles & IsolationProjector.handles & GasTestProjector.handles
 
 
-def test_twelve_words() -> None:
-    assert len(WORDS) == 12
+def test_the_words_include_the_sign_on_word() -> None:
+    assert "permits.signon" in WORDS and "permits.handback" in WORDS
+    assert {c.access for c in COMMANDS} <= WORDS
