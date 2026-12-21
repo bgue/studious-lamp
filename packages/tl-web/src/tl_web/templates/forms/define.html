@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Define a form - Throughline{% endblock %}
+{% block content %}
+<div class="tl-card tl-forms">
+<h1>Define a form</h1>
+<p class="tl-forms-meta">Paste the template as JSON; to publish a YAML file use <code>tl form publish</code>.</p>
+{% if message %}<p class="tl-status{% if error %} tl-error{% endif %}" role="status">{{ message }}</p>
+{% endif %}{% if problems is not none %}<h2>Problems</h2>
+{% if problems %}<ul class="tl-forms-list">
+{% for p in problems %}<li>{{ p }}</li>
+{% endfor %}</ul>
+{% else %}<p>No problems</p>
+{% endif %}{% endif %}<form method="post" action="/web/forms/define/check" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf or '' }}">
+<p><textarea name="template_json" rows="24">{{ template_json }}</textarea></p>
+<p><button type="submit" class="tl-btn">Check</button>
+<button type="submit" class="tl-btn" formaction="/web/forms/define/draft">Save draft</button></p>
+</form>
+{% if template_id %}<form method="post" action="/web/forms/define/publish" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf or '' }}">
+<input type="hidden" name="template_id" value="{{ template_id }}">
+<input type="hidden" name="template_json" value="{{ template_json }}">
+<p><button type="submit" class="tl-btn">Publish {{ key }}</button></p>
+</form>
+{% endif %}</div>
+{% endblock %}
