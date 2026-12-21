@@ -34,11 +34,23 @@ def test_a_form_template_is_publishable_and_has_its_answers(code: str) -> None:
 
 
 def test_the_weld_visual_checklist_has_the_checklist_shape() -> None:
-    data = yaml.safe_load((FIXTURES / "quality" / "checklists" / "weld-visual.yaml").read_text("utf-8"))
+    data = yaml.safe_load(
+        (FIXTURES / "quality" / "checklists" / "weld-visual.yaml").read_text("utf-8")
+    )
     assert data["discipline"] == "piping" and 6 <= len(data["questions"]) <= 10
     ids = [q["id"] for q in data["questions"]]
     assert len(ids) == len(set(ids))
     for q in data["questions"]:
-        assert set(q) == {"id", "text", "kind", "required", "unit", "min", "max", "choices", "fails_when"}
+        assert set(q) == {
+            "id",
+            "text",
+            "kind",
+            "required",
+            "unit",
+            "min",
+            "max",
+            "choices",
+            "fails_when",
+        }
         assert q["kind"] in {"yes_no_na", "number", "text", "choice"}
         assert q["fails_when"] in {None, "no", "out_of_range"}

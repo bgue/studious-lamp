@@ -1,0 +1,66 @@
+# Sample form template (P2-REGISTER T01): the NDE report record of the `cs-butt-weld` route of the piping pack.
+# Plain data {title, format_version, form_code, bound_record_type, answer_class, intake, purpose, accepts_as, fields}; fields are format 2;
+# a null key is written out. The route's `nde` step names this template by its `form_code` (also the file name) and version 1.
+title: "NDE report record"
+format_version: 2
+form_code: nde-report-record
+bound_record_type: null
+answer_class: null
+intake: null
+purpose: null
+accepts_as: null
+fields:
+  - id: "method"
+    text: "NDE method"
+    kind: "choice"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+      - "rt"
+      - "ut"
+      - "mt"
+      - "pt"
+    fails_when: null
+    section: "Examination"
+    help: "rt radiography, ut ultrasonic, mt magnetic particle, pt liquid penetrant."
+    visible_when: null
+  - id: "result"
+    text: "Result"
+    kind: "choice"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+      - "accept"
+      - "reject"
+    fails_when: null
+    section: "Examination"
+    help: null
+    visible_when: null
+  - id: "report_ref"
+    text: "Examination report number"
+    kind: "text"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Report"
+    help: "The number of the examiner's report, as issued."
+    visible_when: null
+  - id: "examiner"
+    text: "Examiner"
+    kind: "text"
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Report"
+    help: null
+    visible_when: null

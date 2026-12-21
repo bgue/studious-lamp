@@ -498,6 +498,7 @@ def test_the_checklist_fixtures_parse() -> None:
         "hydrotest-precheck",
         "pre-pour-hold",  # P2-RT1 S1: the hold of the concrete-pour route
         "scaffold-handover",
+        "weld-visual",  # P2-REGISTER T01: the visual hold of the cs-butt-weld route
     ]
     kinds = {"yes_no_na", "number", "text", "choice"}
     fails = set()

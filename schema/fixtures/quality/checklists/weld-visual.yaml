@@ -1,0 +1,13 @@
+# Sample checklist: Weld visual hold (P2-REGISTER T01). Plain data in the question shape of schema/modules/quality/checklist.yaml.
+# The `cs-butt-weld` route of the piping pack names it by id (the file name); the hold is taken by the contractor QC party.
+# The mm limits are placeholders for the sample package; the owner confirms them against the welding procedure before publishing.
+title: Weld visual hold
+discipline: piping
+questions:
+  - {id: "q1", text: "Weld profile is smooth, with no undercut or overlap", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q2", text: "Weld surface is free of spatter, slag and porosity", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q3", text: "Weld reinforcement height", kind: "number", required: true, unit: "mm", min: 0, max: 3, choices: null, fails_when: "out_of_range"}
+  - {id: "q4", text: "Undercut depth", kind: "number", required: true, unit: "mm", min: 0, max: 0.8, choices: null, fails_when: "out_of_range"}
+  - {id: "q5", text: "No arc strikes on the pipe outside the weld", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q6", text: "Weld stamp is applied and legible", kind: "yes_no_na", required: true, unit: null, min: null, max: null, choices: null, fails_when: "no"}
+  - {id: "q7", text: "Remarks", kind: "text", required: false, unit: null, min: null, max: null, choices: null, fails_when: null}
