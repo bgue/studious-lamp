@@ -243,7 +243,8 @@ def leg_web_stage() -> str:
         status, shown = web.get(f"{page}?project={PROJECT}&stage=sign_on")
         check(status == 200, f"cbrooks opens the sign-on page of {key} ({status})")
         check(
-            f"{page}/submit?project={PROJECT}&stage=sign_on" in shown and "_context" not in shown,
+            f"{page}/submit?project={PROJECT}&stage=sign_on" in shown.replace("&amp;", "&")
+            and "_context" not in shown,
             "the page posts back to the same stage and holds no private context",
         )
         status, _ = web.get(f"{page}?project={PROJECT}&stage=bogus")
