@@ -3,10 +3,10 @@
 ``jdoe`` drafts ``daily-prestart`` as a format 3 template (a section, a ``visible_when`` condition,
 a ``time`` question, a ``record`` lookup to a scaffold, the numbering code ``PSC``, the channels web
 and message) through the API; a wrong lookup type is refused with the problem listed by field id;
-the corrected template is saved; ``lhartmann`` publishes it. A code that is another record's key
-(``PTW``) and a choice label ``Stop work`` on a message template are refused at publish, each naming
-the code or the field. The definition-page leg is the web unit's (T1): it adds its own ``leg_``
-function to this module, and ``define`` runs every leg it finds.
+the corrected template is saved; ``mokafor`` (the administrator) publishes it. A code that is
+another record's key (``PTW``) and a choice label ``Stop work`` on a message template are refused
+at publish, each naming the code or the field. The definition-page leg is the web unit's (T1): it
+adds its own ``leg_`` function to this module, and ``define`` runs every leg it finds.
 
 Imports the world helpers of the demo and nothing else of the platform: every write is a command of
 the JSON API as a roster person.
@@ -79,7 +79,7 @@ def leg_publish() -> str:
     world = World()
     try:
         author = world.api(PEOPLE["author"])
-        controller = world.api(PEOPLE["controller"])
+        publisher = world.api(PEOPLE["authority"])
         stored = world.scalar("SELECT COUNT(*) FROM cur_forms_template")
         wrong = draft(author, "Daily prestart", prestart_fields("documents.Document"))
         check(
@@ -104,11 +104,11 @@ def leg_publish() -> str:
             row["format_version"] == 3 and row["numbering_code"] == "PSC",
             "the corrected template is saved as format 3 with the code PSC",
         )
-        controller.ok("PublishFormTemplate", template_id=template)
+        publisher.ok("PublishFormTemplate", template_id=template)
         check(
             world.one("SELECT status FROM cur_core_record WHERE id = :i", i=template)["status"]
             == "Published",
-            "lhartmann publishes it",
+            "mokafor publishes it (a company template: the administrator)",
         )
         clash = author.ok(
             "DraftFormTemplate",
@@ -117,7 +117,7 @@ def leg_publish() -> str:
             numbering_code=CODE_CLASH,
             fields=[question("note", "What is the permit for?", "text")],
         )
-        status, body = controller.command("PublishFormTemplate", template_id=clash["stream_id"])
+        status, body = publisher.command("PublishFormTemplate", template_id=clash["stream_id"])
         check(
             status == 422 and f"numbering code {CODE_CLASH}" in str(body),
             "a code that is another record's key is refused at publish, naming the code",
@@ -132,7 +132,7 @@ def leg_publish() -> str:
                 question("action", "What will you do?", "choice", choices=[STOP_LABEL, "Carry on"])
             ],
         )
-        status, body = controller.command("PublishFormTemplate", template_id=label["stream_id"])
+        status, body = publisher.command("PublishFormTemplate", template_id=label["stream_id"])
         check(
             status == 422 and "action: a choice begins with a word" in str(body),
             "a choice label Stop work on a message template is refused, naming the field",

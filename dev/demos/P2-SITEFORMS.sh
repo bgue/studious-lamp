@@ -7,7 +7,7 @@
 #
 # Clauses, each ending in a `PASS clause N: ...` line that is printed only after its driver call passed,
 # on each backend, on the fake SMS and the fake chat (message legs use the injected clock):
-#   1  define (driver define): a format 3 template is pasted, problems are listed by field id, a controller
+#   1  define (driver define): a format 3 template is pasted, problems are listed by field id, the administrator
 #      publishes it, a code `PTW` and a choice label `Stop work` on a message template are refused;
 #   2  kinds (driver kinds): a permit kind is data: `co.throughline.permits@1.0.0` lists six kinds, the stage
 #      forms are read-only, `co.acme.permits@1.1.0` adds `roof_access`, a pack naming an unknown flag is refused;
@@ -35,8 +35,8 @@
 #
 # The seeded sections are the ledger order as P2-FIELD lists it (it omits `models`), then `siteforms` (see SECTIONS below).
 # People (password from P2_SITEFORMS_PASSWORD, read from a file, never from a command line): jdoe (author),
-# lhartmann (controller: forms.template.publish and forms.distribute), rgarcia (SMS foreman), cbrooks (web
-# foreman), pnair (chat worker), lchen (approver), mokafor (permit authority). The seed section `siteforms`
+# lhartmann (controller: forms.distribute on P200), rgarcia (SMS foreman), cbrooks (web
+# foreman), pnair (chat worker), lchen (approver), mokafor (permit authority; administrator: publishes company templates). The seed section `siteforms`
 # (T0b) creates jdoe; the others are roster people (`core`, `channel` sections).
 set -euo pipefail
 
@@ -78,10 +78,14 @@ export TL_SCHEMA_DIR=dev/data/demo-project-schema
 export TL_CHANNEL_FAKES=1
 export P2_SITEFORMS_WORKDIR="$workdir"
 export P2_SITEFORMS_PASSWORD=p200-demo-pass
+# the P2-FIELD world every driver builds reads these two names
+export P2_FIELD_WORKDIR="$P2_SITEFORMS_WORKDIR"
+export P2_FIELD_PASSWORD="$P2_SITEFORMS_PASSWORD"
 unset TL_OBJECT_STORE TL_REMOTE TL_TOKEN TL_PROJECT TL_AGENT_TOKEN TL_SIM_AGENT_TOKEN
 
 # `uv` prints a harmless UV_NATIVE_TLS deprecation warning on every call in the build container.
 quiet() { "$@" 2> >(grep -v 'UV_NATIVE_TLS' >&2); }
+tl() { quiet uv run tl "$@"; } # `just` does not put .venv/bin on PATH; the `as` helper calls tl by name (as P2-FORMS.sh)
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "DEMO FAILED: $*" >&2; exit 1; }
 clause() { echo "PASS clause $1: $2"; }
