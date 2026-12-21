@@ -32,36 +32,45 @@ def day_of(now: datetime) -> str:
 
 
 def count_wrong(conn: Connection, binding_id: str, now: datetime) -> int:
-    """One wrong try for the binding today: the count so far (the tenth sets the lock)."""
+    """One wrong try for the binding today: the count so far (the tenth sets the lock).
+
+    Every step is one statement that is safe to run twice at once: the row is made with
+    ``ON CONFLICT DO NOTHING`` (two first-of-day writers do not collide), a day that rolled is
+    reset by an update that matches only the old day, and the count is ``try_count + 1`` in the
+    database (no increment is lost). The row lock the updates take is held to the end of the unit,
+    so the count read back is this writer's."""
     today = day_of(now)
+    args = {"b": binding_id, "d": today}
+    conn.execute(
+        text(
+            "INSERT INTO ch_form_try (binding_id, try_day, try_count, locked_at) "
+            "VALUES (:b, :d, 0, NULL) ON CONFLICT (binding_id) DO NOTHING"
+        ),
+        args,
+    )
+    conn.execute(
+        text(
+            "UPDATE ch_form_try SET try_day = :d, try_count = 0, locked_at = NULL "
+            "WHERE binding_id = :b AND try_day <> :d"
+        ),
+        args,
+    )
+    conn.execute(
+        text(
+            "UPDATE ch_form_try SET try_count = try_count + 1 "
+            "WHERE binding_id = :b AND try_day = :d"
+        ),
+        args,
+    )
     row = conn.execute(_ROW, {"b": binding_id}).first()
-    if row is None:
-        count = 1
+    count = 0 if row is None else int(row.try_count)
+    if count >= DAY_LIMIT:
         conn.execute(
             text(
-                "INSERT INTO ch_form_try (binding_id, try_day, try_count, locked_at) "
-                "VALUES (:b, :d, 1, NULL)"
+                "UPDATE ch_form_try SET locked_at = :l "
+                "WHERE binding_id = :b AND try_count >= :cap AND locked_at IS NULL"
             ),
-            {"b": binding_id, "d": today},
-        )
-    else:
-        count = int(row.try_count) + 1 if str(row.try_day) == today else 1
-        conn.execute(
-            text(
-                "UPDATE ch_form_try SET try_day = :d, try_count = :c, locked_at = :l "
-                "WHERE binding_id = :b"
-            ),
-            {
-                "b": binding_id,
-                "d": today,
-                "c": count,
-                "l": row.locked_at if str(row.try_day) == today and row.locked_at else None,
-            },
-        )
-    if count == DAY_LIMIT:
-        conn.execute(
-            text("UPDATE ch_form_try SET locked_at = :l WHERE binding_id = :b"),
-            {"b": binding_id, "l": iso_z(now)},
+            {"b": binding_id, "l": iso_z(now), "cap": DAY_LIMIT},
         )
     return count
 

@@ -313,22 +313,86 @@ def test_a_press_with_no_recorded_echo_is_a_wrong_try(form_field: FormField) -> 
     assert form_field.tries_today("rob") == 1
 
 
-def test_a_press_from_another_sender_is_a_wrong_try_on_the_plan_it_pressed(
+def test_a_press_on_another_senders_review_counts_on_the_presser_and_never_on_the_owner(
     form_field: FormField,
 ) -> None:
     review = form_field.review("rob", echo="echo-r")
     form_field.clear()
     # ``sue`` is bound and has no plan: she presses the button of rob's review
     assert form_field.press(review.send(), "echo-r", sender=CHAT_A) is Received.HANDLED
-    assert form_field.bodies(form_field.lab.chat) == [CHANGED]
+    assert form_field.bodies(form_field.lab.chat) == [EXPIRED]  # what a dead review gets
     assert permits(form_field) == [] and form_field.run.calls == []
-    assert form_field.attempts("rob") == 1 and form_field.tries_today("rob") == 1
-    assert form_field.tries_today("uma") == 0
-    for _ in range(2):
+    assert form_field.attempts("rob") == 0 and form_field.tries_today("rob") == 0  # owner untouched
+    assert form_field.tries_today("sue") == 1
+    for _ in range(5):  # the owner's plan survives any number of presses of the others
         form_field.press(review.send(), "echo-r", sender=CHAT_A)
+    assert form_field.attempts("rob") == 0 and form_field.tries_today("rob") == 0
+    assert form_field.tries_today("sue") == 6 and form_field.form_plan("rob") is not None
     form_field.clear()
-    form_field.press(review.send(), "echo-r", sender=CHAT_B)  # rob's own plan is void now
-    assert form_field.bodies(form_field.lab.chat) == [EXPIRED] and permits(form_field) == []
+    form_field.press(review.send(), "echo-r", sender=CHAT_B)  # rob still confirms his own review
+    assert len(permits(form_field)) == 1 and form_field.run.calls != []
+
+
+def test_ten_presses_on_another_review_lock_the_presser_and_not_the_owner(
+    form_field: FormField,
+) -> None:
+    review = form_field.review("rob", echo="echo-r")
+    for _ in range(10):
+        form_field.press(review.send(), "echo-r", sender=CHAT_A)
+    assert form_field.tries_today("sue") == 10 and form_field.tries_today("rob") == 0
+    form_field.clear()
+    form_field.press(review.send(), "echo-r", sender=CHAT_A)
+    assert form_field.bodies(form_field.lab.chat) == [LOCKED]  # sue's own form replies are paused
+    form_field.clear()
+    form_field.press(review.send(), "echo-r", sender=CHAT_B)  # rob's are not
+    assert len(permits(form_field)) == 1
+
+
+def test_a_press_on_another_review_gets_the_same_reply_live_dead_or_unknown(
+    form_field: FormField,
+) -> None:
+    """No oracle on another person's plan: a live review, a voided one, a used one and a message
+    nobody holds all answer the one ``form.expired`` line."""
+    answers: list[list[str]] = []
+
+    def sue_presses(action: str, ref: str) -> None:
+        form_field.clear()
+        assert form_field.press(action, ref, sender=CHAT_A) is Received.HANDLED
+        answers.append(form_field.bodies(form_field.lab.chat))
+
+    live = form_field.review("rob", echo="echo-live")
+    sue_presses(live.send(), "echo-live")
+    voided = form_field.review("rob", echo="echo-void")
+    for _ in range(3):
+        form_field.ctext(f"YES {form_field.wrong_code(voided)}")
+    assert form_field.form_plan("rob") is None
+    sue_presses(voided.send(), "echo-void")
+    used = form_field.review("rob", echo="echo-used")
+    form_field.press(used.send(), "echo-used")
+    assert form_field.form_plan("rob") is None and len(permits(form_field)) == 1
+    sue_presses(used.send(), "echo-used")
+    sue_presses(f"fsend:{'0' * 16}", "echo-none")
+    assert answers == [[EXPIRED]] * 4
+    assert (
+        form_field.tries_today("sue") == 1 and form_field.tries_today("rob") == 3
+    )  # live one only
+
+
+def test_a_press_with_the_same_ref_on_another_adapter_is_not_another_review(
+    form_field: FormField,
+) -> None:
+    """A review's ref is looked up on the presser's own adapter only: rob's echo ``echo-r`` is a
+    chat ref, so a text-message sender pressing the same ref counts nothing anywhere."""
+    form_field.review("rob", echo="echo-r")
+    with open_uow(form_field.lab.db, readonly=True) as uow:
+        from tl_core.channels.formplan import store as plans
+
+        conn, now = uow.conn(), form_field.lab.clock.now
+        sue, uma = form_field.binding("sue"), form_field.binding("uma")
+        assert plans.foreign_echo(conn, "fake-chat", sue, "echo-r", now)
+        assert not plans.foreign_echo(conn, "fake-sms", uma, "echo-r", now)
+        assert not plans.foreign_echo(conn, "fake-chat", form_field.binding("rob"), "echo-r", now)
+        assert not plans.foreign_echo(conn, "fake-chat", sue, "", now)
 
 
 def test_a_press_of_a_review_nobody_holds_is_expired_and_counts_nothing(
@@ -359,7 +423,9 @@ def test_back_and_drop_check_the_sender_and_the_echo_like_send(form_field: FormF
     form_field.press(review.drop(), "echo-r", sender=CHAT_A)
     form_field.press(f"fdrop:{'1' * 16}", "echo-r")
     assert form_field.run.backs == [] and form_field.run.drops == []
-    assert form_field.attempts("rob") == 3  # all three were wrong tries, the plan is void
+    # rob's two wrong presses are tries on his plan; sue's press of his review is one on her own day
+    assert form_field.attempts("rob") == 2 and form_field.tries_today("rob") == 2
+    assert form_field.tries_today("sue") == 1
 
 
 # --- the run ------------------------------------------------------------------------------------

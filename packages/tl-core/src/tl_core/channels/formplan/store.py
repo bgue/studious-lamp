@@ -36,8 +36,9 @@ _ROW = text(
     "SELECT plan_json, nonce, attempts, used, expires_at FROM ch_session WHERE binding_id = :b"
 )
 _LIVE_ROWS = text(
-    "SELECT binding_id, plan_json, nonce, expires_at FROM ch_session "
-    "WHERE plan_json IS NOT NULL AND used = :no AND expires_at > :now"
+    "SELECT s.binding_id, s.plan_json, s.nonce FROM ch_session s "
+    "JOIN cur_channel_binding b ON b.id = s.binding_id "
+    "WHERE s.plan_json IS NOT NULL AND s.used = :no AND s.expires_at > :now AND b.adapter = :a"
 )
 
 
@@ -79,14 +80,19 @@ def live(conn: Connection, binding_id: str, now: datetime) -> FormPlan | None:
     return _plan_of(binding_id, row.plan_json, row.nonce)
 
 
-def live_by_echo(conn: Connection, ref: str, now: datetime) -> FormPlan | None:
-    """The live form plan of any binding whose review is the message ``ref`` (a press from
-    another sender lands on it). Plans live minutes, so the scan is of a handful of rows."""
-    for row in conn.execute(_LIVE_ROWS, {"no": False, "now": iso_z(now)}):
+def foreign_echo(conn: Connection, adapter: str, binding_id: str, ref: str, now: datetime) -> bool:
+    """Whether ``ref`` is the recorded review message of a live form plan of ANOTHER binding on the
+    same ``adapter``. A yes or no and nothing else: the plan, its owner and its counters are never
+    returned or touched. The sender who pressed uses it to count a wrong try on its own binding."""
+    if not ref:
+        return False
+    for row in conn.execute(_LIVE_ROWS, {"no": False, "now": iso_z(now), "a": adapter}):
+        if str(row.binding_id) == binding_id:
+            continue
         plan = _plan_of(str(row.binding_id), row.plan_json, row.nonce)
         if plan is not None and plan.echo_ref == ref:
-            return plan
-    return None
+            return True
+    return False
 
 
 def save(
@@ -156,21 +162,41 @@ def release(conn: Connection, plan: FormPlan) -> None:
     )
 
 
-def add_attempt(conn: Connection, plan: FormPlan) -> int:
-    """One wrong try on the plan: the tries left, ``0`` when this one voided it."""
-    conn.execute(
+def charge(conn: Connection, plan: FormPlan) -> int | None:
+    """Charge one try BEFORE the code is checked: the tries used so far including this one, or
+    ``None`` when nothing was charged (the plan is used, replaced or already at the cap).
+
+    The one conditional ``UPDATE`` takes the row's lock, so concurrent guesses on a plan queue
+    behind each other and each sees the count the one before left: a burst of wrong guesses is
+    charged at most ``MAX_ATTEMPTS`` times, on SQLite and on Postgres alike. A right guess gives
+    its try back with ``refund`` in the same transaction, while the lock is still held."""
+    done = conn.execute(
         text(
             "UPDATE ch_session SET attempts = attempts + 1 "
-            "WHERE binding_id = :b AND nonce = :n AND used = :no"
+            "WHERE binding_id = :b AND nonce = :n AND used = :no AND attempts < :cap"
         ),
-        {"b": plan.binding_id, "n": plan.nonce, "no": False},
+        {"b": plan.binding_id, "n": plan.nonce, "no": False, "cap": MAX_ATTEMPTS},
     )
+    if done.rowcount != 1:
+        return None
     row = conn.execute(_ROW, {"b": plan.binding_id}).first()
-    tried = 0 if row is None else int(row.attempts)
-    if tried >= MAX_ATTEMPTS:
-        conn.execute(
-            text("UPDATE ch_session SET used = :yes WHERE binding_id = :b AND nonce = :n"),
-            {"b": plan.binding_id, "n": plan.nonce, "yes": True},
-        )
-        return 0
-    return MAX_ATTEMPTS - tried
+    return None if row is None else int(row.attempts)
+
+
+def refund(conn: Connection, plan: FormPlan) -> None:
+    """Give back the try ``charge`` took (the code was right)."""
+    conn.execute(
+        text(
+            "UPDATE ch_session SET attempts = attempts - 1 "
+            "WHERE binding_id = :b AND nonce = :n AND attempts > 0"
+        ),
+        {"b": plan.binding_id, "n": plan.nonce},
+    )
+
+
+def void(conn: Connection, plan: FormPlan) -> None:
+    """The cap was reached: the plan confirms nothing more."""
+    conn.execute(
+        text("UPDATE ch_session SET used = :yes WHERE binding_id = :b AND nonce = :n"),
+        {"b": plan.binding_id, "n": plan.nonce, "yes": True},
+    )

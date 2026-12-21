@@ -12,9 +12,15 @@ within the plan's life, and only with the right keyed code (``code.py``). In thi
 3. the plan: none, used, expired, voided or of another kind answers ``form.expired`` and counts
    nothing; so does a message that already acted (an event of this binding with this message's
    correlation id: the message id is the dedupe, as in ``stopwork.confirm``);
-4. a press must be on the echo the plan recorded and carry its press id, else ``form.changed``;
-   a text must carry the typed code, else ``form.wrong``; each is one wrong try, the third voids
-   the plan (``form.void``). A press on another sender's review is a wrong try on that plan;
+4. the try is charged FIRST (``store.charge``: one conditional update that takes the plan's row
+   lock, so a burst of guesses queues and is charged at most three times), then the code is
+   checked. A press must be on the echo the plan recorded and carry its press id, else
+   ``form.changed``; a text must carry the typed code, else ``form.wrong``. A wrong one keeps
+   its charge and the third voids the plan (``form.void``); a right one is refunded. A press on
+   another sender's review (the presser has no plan of their own) counts one wrong try on the
+   PRESSER's own day and nothing else: the owner's plan and tries are never touched, and the
+   presser gets the line a dead review gets (``form.expired``), so the answer says nothing of the
+   other plan;
 5. the claim and ``run`` in one savepoint. If ``run`` raises, returns ``refused`` or the claim is
    lost, the claim goes with the savepoint and the sender gets one fixed line, never the reason.
 
@@ -112,16 +118,19 @@ def _say(uow: UnitOfWork, ctx: InboundContext, line: tuple[str, str]) -> Reply:
     return answer.say(uow, ctx, line)
 
 
-def _wrong(uow: UnitOfWork, ctx: InboundContext, plan: store.FormPlan, template: str) -> Reply:
-    """One wrong try on ``plan`` (and on its binding's day). The sender is told ``template``
-    (``form.wrong`` with the tries left, or ``form.changed``), or ``form.void`` when this try voided
-    the plan of the sender's own binding; another sender is never told how the plan stands."""
+def _miss(
+    uow: UnitOfWork, ctx: InboundContext, plan: store.FormPlan, tried: int, template: str
+) -> Reply:
+    """The try just charged was wrong: it stands, it counts on the sender's day, and the third
+    voids the plan. The sender is told ``template`` (``form.wrong`` with the tries left, or
+    ``form.changed``), or ``form.void`` for the third."""
     conn = uow.conn()
-    left = store.add_attempt(conn, plan)
-    lock.count_wrong(conn, plan.binding_id, ctx.at)
-    if left == 0 and plan.binding_id == ctx.binding.id:
+    lock.count_wrong(conn, ctx.binding.id, ctx.at)
+    left = store.MAX_ATTEMPTS - tried
+    if left <= 0:
+        store.void(conn, plan)
         return _say(uow, ctx, fixed(VOID))
-    return _say(uow, ctx, wrong(left) if template == WRONG and left else fixed(template))
+    return _say(uow, ctx, wrong(left) if template == WRONG else fixed(template))
 
 
 def _gate(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
@@ -177,8 +186,13 @@ def handle_yes(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, run: FormRu
     if server is None:
         return _say(uow, ctx, fixed(REFUSED))
     expected = code.typed_code(server, plan.binding_id, plan.fill, plan.digest, plan.nonce)
+    conn = uow.conn()
+    tried = store.charge(conn, plan)  # before the check: the one update that takes the row lock
+    if tried is None:  # used or voided a moment ago by another message
+        return _say(uow, ctx, fixed(EXPIRED))
     if not code.check(parsed.target or "", expected):
-        return _wrong(uow, ctx, plan, WRONG)
+        return _miss(uow, ctx, plan, tried, WRONG)
+    store.refund(conn, plan)  # right: the try goes back while the row lock is still held
     return _finish(uow, ctx, plan, run)
 
 
@@ -201,17 +215,24 @@ def handle_press(
     action, _, supplied = press.action_id.partition(":")
     plan = _live(uow, ctx)
     if plan is None:
-        theirs = store.live_by_echo(conn, press.message_ref or "", ctx.at)
-        if theirs is not None and theirs.binding_id != ctx.binding.id:  # another sender's review
-            return _wrong(uow, ctx, theirs, CHANGED)
+        if store.foreign_echo(
+            conn, ctx.binding.adapter, ctx.binding.id, press.message_ref or "", ctx.at
+        ):
+            # another sender's review: a wrong try on THIS sender's day only, the owner's plan and
+            # tries are never touched, and the answer is the one a dead review gets
+            lock.count_wrong(conn, ctx.binding.id, ctx.at)
         return _say(uow, ctx, fixed(EXPIRED))
     server = code.server_key(conn, ctx.binding, ctx.at)
     if server is None:
         return _say(uow, ctx, fixed(REFUSED))
     expected = code.press_id(server, plan.binding_id, plan.fill, plan.digest, plan.nonce)
+    tried = store.charge(conn, plan)
+    if tried is None:
+        return _say(uow, ctx, fixed(EXPIRED))
     on_echo = plan.echo_ref is not None and press.message_ref == plan.echo_ref
     if not (on_echo & code.check(supplied, expected)):
-        return _wrong(uow, ctx, plan, CHANGED)
+        return _miss(uow, ctx, plan, tried, CHANGED)
+    store.refund(conn, plan)
     if action == ACTION_FORM_SEND:
         return _finish(uow, ctx, plan, run)
     step = back if action == ACTION_FORM_BACK else drop if action == ACTION_FORM_DROP else None
