@@ -189,6 +189,8 @@ def stop() -> str:
             m=f"%{ANSWER_MARKER}%",
         )
         check(leaked == 0, "no event holds an answer")
+        world.inbound("fake-sms", who, "NO")  # the fill is not left for the clauses after this one
+        check(fill_of(world, binding) is None, "NO discards the fill: the demo leaves none")
     finally:
         world.close()
     return (

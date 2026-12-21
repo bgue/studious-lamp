@@ -61,6 +61,7 @@ def form_fields() -> list[dict[str, Any]]:
         f("note", "text", text="Anything else?", required=False),
     ]
 
+
 #: The setting the link base is read from (the agent-path scan keeps this file off core's notify).
 _PUBLIC_BASE_URL = "api.public_base_url"
 
