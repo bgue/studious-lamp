@@ -43,8 +43,12 @@ negligible (0.5 M). So the levers are, in order: **smaller contexts, fewer calls
      (the workflow runtime has no shell, so this is the deterministic step). A red gate goes back to the author
      once with the summary before any reviewer is spent.
    - Reviewers re-run nothing: they read the diff and the gate summary. Supervisors never run a suite.
-   - The whole-suite gate runs once, at increment DONE, by the orchestrator. Parity runs only on the directories
-     the increment touched; the whole parity suite is phase-exit work on dedicated time.
+   - The whole-suite gate runs once, at increment DONE. It is the hosted CI run on the push of the integration
+     branch (`gate-green` in `.github/workflows/ci.yml`; sharded by measured weights, about 40 minutes); the
+     orchestrator reads `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` and never polls. The local whole-suite
+     `just gate` is the fallback when CI is unavailable. Push integration branches at checkpoints and DONE only (one
+     push is one 20-shard run). Parity runs only on the directories the increment touched; the whole parity suite
+     is phase-exit work on dedicated time.
    - No polling: a part runs in the foreground with a long timeout, or in the background with the harness
      re-invoking on exit. A `sleep`-and-`grep` loop is a defect. Never delete `/tmp/pytest-of-root`. Never `pkill -f`.
 4. **Capped checks.**

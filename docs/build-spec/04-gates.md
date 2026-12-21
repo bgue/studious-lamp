@@ -24,15 +24,19 @@
 `--basetemp`, logs under `.gate/`, and prints a summary whose last line is `gate: PASS|FAIL` (saved as
 `.gate/summary.txt`). On a ticket branch the `gate-runner` runs `just check` and `just gate <the ticket's test paths
 and touched packages>` once (`just gate-pg` when adapters or the ledger are touched) and the reviewer reads the
-summary; at DONE the orchestrator runs `just check`, `just gate` (the whole suite) and `just gate-pg <touched
-directories>` once. Nobody polls a log.
+summary. The DONE gate of an increment is the hosted CI run on the push of its integration branch (the
+`gate-green` job of `.github/workflows/ci.yml`: plan, the sharded suite, check-and-test); the orchestrator reads it
+with `gh api repos/{owner}/{repo}/commits/<sha>/check-runs?per_page=100` (page with `page=N`) and does not poll.
+The local whole-suite `just gate` plus `just gate-pg <touched directories>` stays the fallback when CI is
+unavailable, and the owner-held rows (baseline refreshes, `just compat-update`) stay red in CI until the owner acts.
+Nobody polls a log.
 
 | Check | Cap (skill rule 4) |
 |---|---|
 | Mutation on a core piece | sentinel + ≤ 5 targeted mutants, by the builder, in its worktree, 3 lines in the report; the full sweep is phase-exit work |
 | Security review | one per wave, scoped to the `Sec` rows and a commit range, ≤ 450 k tokens; fixes as pieces or tickets; one re-check of the fix commits |
 | Parity | touched directories per increment; the whole parity suite at phase exit on dedicated time |
-| Whole suite (`just gate` without paths) | once per increment at DONE; never on a ticket branch |
+| Whole suite (`just gate` without paths) | once per increment at DONE, as the hosted CI run on the integration-branch push (local fallback); never on a ticket branch |
 
 ## 2. Human gates (from §25.5)
 
