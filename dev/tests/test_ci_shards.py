@@ -94,22 +94,31 @@ def test_tl_tui_chunks_spread_over_shards(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert len(homes) >= 3  # one 1500 s shard cannot hold the whole directory at runner speed
 
 
-def _measured_shards() -> list[dict]:
-    """The plan under the committed measured seconds (T3b measured path)."""
+def _measured_shards(measured: Path = MEASURED) -> list[dict]:
+    """The plan under the measured seconds (T3b measured path); the committed seed by default."""
     env = {k: v for k, v in os.environ.items() if k != "TL_CI_DURATIONS"}
-    env["TL_CI_MEASURED"] = str(MEASURED)
+    env["TL_CI_MEASURED"] = str(measured)
     out = subprocess.run(
         ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
     )
     return json.loads(out.stdout)
 
 
-def test_tl_tui_chunks_fit_the_budget_under_measured_weights() -> None:
-    """T3b: under the committed measured seconds no shard holding a tl-tui chunk is over the budget,
-    and the chunks take at least two shards (the measured total, 1238 s, fits one budget; first-fit
-    spreads it over two)."""
+def test_tl_tui_chunks_fit_the_budget_under_measured_weights(tmp_path: Path) -> None:
+    """T3b: under measured seconds no shard holding a tl-tui chunk is over the budget,
+    and the chunks take at least two shards (the measured total, 1238 s, fits one budget;
+    first-fit spreads it over two). The tl-tui rows are fixed here (tl-tui-1..4 sum to 1238 s);
+    every other row is the committed seed, so the test does not move when the seed is refreshed."""
+    rows = [ln.split() for ln in MEASURED.read_text().splitlines() if ln.strip() and ln[0] != "#"]
+    lines = ["# fixture: tl-tui chunks sum to 1238 s, the rest from the committed seed"]
+    lines += [f"{r[0]} {r[1]} {r[2]}" for r in rows if not r[0].startswith("tl-tui")]
+    lines += ["tl-tui-1 310 h", "tl-tui-2 310 h", "tl-tui-3 309 h", "tl-tui-4 309 h"]
+    measured = tmp_path / "measured.txt"
+    measured.write_text("\n".join(lines) + "\n")
     homes = [
-        s for s in _measured_shards() if any(p.startswith("tl-tui-") for p in s["parts"].split())
+        s
+        for s in _measured_shards(measured)
+        if any(p.startswith("tl-tui-") for p in s["parts"].split())
     ]
     assert len(homes) >= 2, homes
     assert all(s["seconds"] <= BUDGET for s in homes), homes
@@ -140,7 +149,7 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     assert suite["needs"] == "plan"
     assert suite["timeout-minutes"] == "${{ matrix.shard.timeout }}"
     assert suite["strategy"]["fail-fast"] is False
-    assert suite["strategy"]["max-parallel"] == 16
+    assert suite["strategy"]["max-parallel"] == 20
     assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
     assert suite["services"]["postgres"]["image"].startswith("postgres:")
     assert suite["env"]["TL_REQUIRE_POSTGRES"] == "1"
@@ -311,7 +320,11 @@ def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits(
     twin = [sh for sh in shards if "tests-confidentiality-twin" in sh["parts"].split()]
     assert len(twin) == 1 and twin[0]["parts"] == "tests-confidentiality-twin"
     assert twin[0]["timeout"] == 100 and twin[0]["step_timeout"] == 92
-    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0] and sh is not twin[0])
+    # T4a: other shards follow the estimate: step = ceil(seconds / 40) within 42..92, job = step + 8
+    others = [sh for sh in shards if sh is not own[0] and sh is not twin[0]]
+    for sh in others:
+        step = min(92, max(42, -(-sh["seconds"] // 40)))
+        assert sh["timeout"] == step + 8, sh
 
 
 def test_the_slow_file_shard_fits_its_job_timeout_under_measured_weights() -> None:
