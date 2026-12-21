@@ -282,4 +282,31 @@ def permit_export(
 permit_app.command("ls")(permit_ls)
 permit_app.command("show")(permit_show)
 permit_app.command("board")(permit_board)
+
+
+def permit_kinds(
+    ctx: typer.Context,
+    project: Project,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """The permit kinds in force for the project: `permit kinds: <n>`, then one line per kind.
+
+    A line is `<code>  <package>@<version>  gas <gas_test>  isolation <isolation>  validity
+    <validity>  forms <stage>=<form_code or ->...`, the stages in the order request, issue,
+    sign_on, hand_back. Reference data: no viewer filter applies.
+    """
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    enter(db, scope, actor)
+    kinds = views.permit_kinds(scope)
+    typer.echo(f"permit kinds: {len(kinds)}")
+    for k in kinds:
+        stages = "  ".join(f"{stage}={cell(code)}" for stage, code in k.forms.items())
+        typer.echo(
+            f"{k.code}  {k.package}@{k.version}  gas {k.gas_test}  isolation {k.isolation}  "
+            f"validity {k.validity}  forms {stages}"
+        )
+
+
 permit_app.command("export")(permit_export)
+permit_app.command("kinds")(permit_kinds)
