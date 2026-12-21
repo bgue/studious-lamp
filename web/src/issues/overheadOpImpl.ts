@@ -34,6 +34,7 @@ import type { LayoutOptions } from './overheadDetail';
 import { hullsOfScene } from './overheadHull';
 import { resolveGeoref } from '../map/geo';
 import type { MapConversion, SiteGeo } from '../types';
+import { definedOnly, pickDefined } from '../util/pick';
 
 const fail = (code: 'bad_params' | 'failed' | 'no_model' | 'cancelled', message: string): OpOutcome => ({ ok: false, error: { code, message } });
 
@@ -260,14 +261,14 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   if (areaCamera !== 'frame' && areaCamera !== 'current') return fail('bad_params', 'areaCamera: frame or current');
   if (areaCamera === 'current' && ctx.host !== 'viewer') return fail('bad_params', 'areaCamera: current is the camera of the viewer; on the command line the area picture is always framed on the region.');
   let rs;
-  try { rs = renderSettings({ ...(run.pictures ?? {}), ...(ctx.host === 'viewer' ? { png: false } : {}), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) }); } catch (e) { return asError(e); }
+  try { rs = renderSettings({ ...(run.pictures ?? {}), ...(ctx.host === 'viewer' ? { png: false } : {}), ...definedOnly(p) }); } catch (e) { return asError(e); }
   // the partitions are computed on first use when the region is a cell, a unit or a part is asked for; the outlines only show when they are there already
   if (ctx.partitions && (region.kind === 'cell' || /\b(unit|part|cell|zone|system|location)\b/i.test(`${p.where ?? ''} ${p.splitBy ?? ''}`))) await ctx.partitions.ensure();
 
   // ---- the subset: where, near, then the groups
   const base = src.issues(run.filter);
   let subset;
-  try { subset = subsetTopics(base.topics, src.scene, { ...(p.ids !== undefined ? { ids: p.ids } : {}), ...(p.where !== undefined ? { where: p.where } : {}), ...(p.near !== undefined ? { near: p.near } : {}), ...(p.radius !== undefined ? { radius: p.radius } : {}), ...(p.sameLevel !== undefined ? { sameLevel: p.sameLevel } : {}) }); } catch (e) { return asError(e); }
+  try { subset = subsetTopics(base.topics, src.scene, pickDefined(p, SUBSET_KEYS)); } catch (e) { return asError(e); }
   const priv = privateWords(src, base.topics);
   const words = (t: string): boolean => priv.some((w) => t.toLowerCase().includes(w));
   const subsetText = words(subset.text) ? 'a filter on private properties' : subset.text;
@@ -365,13 +366,14 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       if (r3.part) m3d = r3.part;
       for (const n of r3.notes) ctx.log?.(`[overhead] ${n}`);
     }
+    const htmlOpt = { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) };
     // the pictures of this file, drawn by the browser: the same renderShots as the viewer's HTML export
     let rr: RenderResult | null = null;
     const t0 = Date.now();
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', ...(areaCamera === 'current' ? { areaCamera } : {}), ...(choice === 'current' && ctx.host === 'viewer' ? { lookCurrent: true } : {}), base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) }).length : 0, pinElements });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', ...(areaCamera === 'current' ? { areaCamera } : {}), ...(choice === 'current' && ctx.host === 'viewer' ? { lookCurrent: true } : {}), base: format === 'html' ? buildOverheadHtml(data, htmlOpt).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         const say = (text: string): void => { const m = /(\d+) of (\d+)/.exec(text); ctx.progress(m ? Number(m[1]) : 0, m ? Number(m[2]) : 0, m ? `Drawing 3D pictures ${m[1]}/${m[2]}...` : 'Drawing the 3D overview...'); };
@@ -380,7 +382,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       }
     }
     const tPack = Date.now() - t0;
-    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    const out = format === 'html' ? buildOverheadHtml(data, { ...htmlOpt, ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
     if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (render = true draws it), so the page starts with the plan`);
     const extras: Extra[] = [];
     let thumb: string | undefined;
@@ -411,11 +413,17 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
+/** The options of a subset, of a batch's defaults for the pictures, and of its defaults for the pages: copied when set, in one place each. */
+const SUBSET_KEYS = ['ids', 'where', 'near', 'radius', 'sameLevel'] as const;
+const PICTURE_KEYS = ['area', 'shots', 'shotLimit'] as const;
+const LAYOUT_KEYS = ['panes', 'panel', 'nearby', 'nearPin', 'photos', 'links', 'progress', 'progressPlan', 'model3d', 'model3dRadius'] as const;
+
 async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const src = overheadSourceOf(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.area !== undefined || layout.shots !== undefined || layout.shotLimit !== undefined ? { pictures: { ...(layout.area !== undefined ? { area: layout.area } : {}), ...(layout.shots !== undefined ? { shots: layout.shots } : {}), ...(layout.shotLimit !== undefined ? { shotLimit: layout.shotLimit } : {}) } } : {}), ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.links !== undefined ? { links: layout.links } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}), ...(layout.model3d !== undefined ? { model3d: layout.model3d } : {}), ...(layout.model3dRadius !== undefined ? { model3dRadius: layout.model3dRadius } : {}) };
+  const pictures = pickDefined(layout, PICTURE_KEYS);
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(Object.keys(pictures).length ? { pictures } : {}), ...pickDefined(layout, LAYOUT_KEYS) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */

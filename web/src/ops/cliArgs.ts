@@ -31,6 +31,12 @@ function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
   });
 }
 
+/** The switches that stand for `name=true`, as parameters. */
+const FLAG_PARAMS = [['--render', 'render'], ['--photos', 'photos'], ['--progress', 'progress'], ['--changed-only', 'changedOnly']] as const;
+function flagParams(flag: ReadonlySet<string>): Array<[string, string]> {
+  return FLAG_PARAMS.filter(([f]) => flag.has(f)).map(([, name]): [string, string] => [name, 'true']);
+}
+
 /** `--panes`, `--panel`, `--nearby` and `--near-pin` as parameters (the starting layout of the HTML pages and the radius of Nearby), before the `--param` pairs so that those win. */
 function layoutParams(opt: Map<string, string[]>): Array<[string, string]> {
   const out: Array<[string, string]> = [];
@@ -93,7 +99,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'batch') {
     const jobs = pos[0];
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
-    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...(flag.has('--changed-only') ? [['changedOnly', 'true'] as [string, string]] : []), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
+    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...flagParams(flag), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
     for (const [k, key] of [['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer'], ['--cache', 'cache']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     issueFiles(c as Record<string, unknown>);
     return c;
@@ -113,7 +119,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'run') {
     const op = pos[0];
     if (!op) throw new CliArgError('run needs an operator id: xray run <op> [--param k=v ...] model.ifc');
-    const params = [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...(flag.has('--changed-only') ? [['changedOnly', 'true'] as [string, string]] : []), ...layoutParams(opt), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
+    const params = [...flagParams(flag), ...layoutParams(opt), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
       const eq = kv.indexOf('=');
       if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
       return [kv.slice(0, eq), kv.slice(eq + 1)] as [string, string];
