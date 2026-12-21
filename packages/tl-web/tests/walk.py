@@ -467,5 +467,18 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "test_web_assignment_confirm.py"
     ),
     # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
+    **{
+        (method, path): (
+            "the definition page shows what the person pasted back, escaped, and the command's own "
+            "refusal text; no record text; the readers and agents are walked in "
+            "test_web_forms_define.py"
+        )
+        for method, path in (
+            ("GET", "/web/forms/define"),
+            ("POST", "/web/forms/define/check"),
+            ("POST", "/web/forms/define/draft"),
+            ("POST", "/web/forms/define/publish"),
+        )
+    },
     # --- P2-SITEFORMS T2a rows (/web/forms/my): the ticket adds its entries under this line
 }

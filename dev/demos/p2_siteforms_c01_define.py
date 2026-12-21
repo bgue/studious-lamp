@@ -150,6 +150,74 @@ def leg_publish() -> str:
     return "daily-prestart defined as format 3 and published; PTW and Stop work refused"
 
 
+WEB_TITLE = "Web define check"
+#: The pasted template, written out as the page receives it (the driver imports no JSON module).
+SCAFFOLD_FIELD = (
+    '{"id": "scaffold", "text": "Which scaffold are you working from?", "kind": "record", '
+    '"required": true, "unit": null, "min": null, "max": null, "choices": null, '
+    '"fails_when": null, "section": null, "help": null, "visible_when": null, '
+    '"lookup": {"record_type": "%s"}}'
+)
+NOTE_FIELD = (
+    '{"id": "note", "text": "Anything else to note?", "kind": "text", "required": false, '
+    '"unit": null, "min": null, "max": null, "choices": null, "fails_when": null, '
+    '"section": null, "help": null, "visible_when": null}'
+)
+TEMPLATE = '{"title": "Web define check", "form_code": "web-define", "fields": [%s, %s]}'
+
+
+def between(page: str, before: str, after: str) -> str:
+    """The text of ``page`` from ``before`` to the next ``after`` ("" when either is missing)."""
+    start = page.find(before)
+    if start < 0:
+        return ""
+    start += len(before)
+    end = page.find(after, start)
+    return page[start:end] if end >= 0 else ""
+
+
+def leg_web_define() -> str:
+    """The definition page (T1): jdoe checks and saves in the browser, mokafor publishes from it,
+    and the JSON API lists the template as Published."""
+    world = World()
+    try:
+        author = world.web(PEOPLE["author"])
+        status, page = author.get("/web/forms/define")
+        check(status == 200 and 'name="template_json"' in page, "jdoe opens the definition page")
+        wrong = TEMPLATE % (SCAFFOLD_FIELD % "documents.Document", NOTE_FIELD)
+        status, page, _ = author.post("/web/forms/define/check", template_json=wrong)
+        check(
+            status == 200 and "scaffold: lookup record_type is not one of" in page,
+            "the check lists the wrong lookup type by its field id",
+        )
+        good = TEMPLATE % (SCAFFOLD_FIELD % "scaffold.Scaffold", NOTE_FIELD)
+        status, page, _ = author.post("/web/forms/define/draft", template_json=good)
+        key = between(page, "Saved ", " as a draft")
+        template_id = between(page, 'name="template_id" value="', '"')
+        check(
+            status == 200 and key.startswith("TPL-") and template_id != "",
+            "jdoe saves the corrected template as a draft",
+        )
+        publisher = world.web(PEOPLE["authority"])
+        status, page, _ = publisher.post(
+            "/web/forms/define/publish", template_id=template_id, template_json=good
+        )
+        check(
+            status == 200 and f"Published {key}" in page,
+            "mokafor publishes the draft from the page",
+        )
+        status, body = world.api(PEOPLE["authority"]).get("/forms/templates", state="Published")
+        rows = body.get("rows", []) if isinstance(body, dict) else []
+        check(
+            status == 200
+            and any(r.get("title") == WEB_TITLE and r.get("state") == "Published" for r in rows),
+            "the template list shows it Published",
+        )
+        return f"web define: {key} checked, saved and published from the page"
+    finally:
+        world.close()
+
+
 def define() -> str:
     legs = [
         fn for name, fn in sorted(globals().items()) if name.startswith("leg_") and callable(fn)
