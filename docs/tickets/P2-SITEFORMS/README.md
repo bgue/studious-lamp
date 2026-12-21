@@ -34,7 +34,7 @@ green (no tail driver tickets, F7). People: author `jdoe`, controller `lhartmann
 authority `mokafor`.
 1. **Define.** `jdoe` pastes `daily-prestart` (format 3: a section, a condition, a `time`, a `record` lookup to a
    scaffold, `numbering_code` PSC, channels web and message) on `/web/forms/define`: problems are listed by field id,
-   then none; `lhartmann` publishes it. A code `PTW` is refused at publish naming the clash; a choice label `Stop work`
+   then none; `lhartmann` publishes it (r3: the administrator `mokafor` publishes, a company template needs a company grant and `forms` has no company roles; STATE D15, Q7). A code `PTW` is refused at publish naming the clash; a choice label `Stop work`
    on a message template is refused naming the field. (U1, T1)
 2. **A permit kind is data.** The project adopts `co.throughline.permits@1.0.0`: `GET /permits/kinds` lists six kinds
    (`loto` among them) and their stage forms are read-only (an edit is refused with one fixed text). Package
