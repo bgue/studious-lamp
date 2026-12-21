@@ -1,11 +1,10 @@
 """My forms: what is due from one person, in one read (ADR-0080 decision 2; design 4.3).
 
 ``my_forms`` is the union of (a) the distributions whose audience holds the viewer, active today
-and not yet submitted by them in the period, and (d) the viewer's own drafts. Leg (b), the
-step-evidence forms of the viewer's open assignments, is not built here: it reads the assign and
-route views, which the forms package may not import without a declared dependency (see the S4
-report, *Blocked*); the row kind ``step`` is kept in ``MyFormRow`` for it. Leg (c), permit stages,
-is ticket T-myc.
+and not yet submitted by them in the period, (b) and (c) the rows each registered form source
+reports through its optional ``my_rows`` (the step-evidence forms of open assignments, the permit
+stages), and (d) the viewer's own drafts, in that order. A source's rows come already filtered by
+the viewer; this module adds nothing to that filter and reads no record text.
 
 Read as the given viewer and filtered before any limit and count: a row is in ``total`` only if the
 viewer would be shown it. ``today`` and ``now`` come in; nothing here reads the clock (L-P1-UX-3).
@@ -17,14 +16,17 @@ The period of a distribution is the day of ``today`` (``daily``), the shift that
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Literal
+from urllib.parse import quote
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
 from tl_core.auth.queries import list_accounts
+from tl_core.forms.registry import load_form_sources
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
 
@@ -45,6 +47,8 @@ Kind = Literal["distribution", "step", "draft"]
 _ROW_LIMIT: Final = 1000
 _BATCH: Final = 1000  # distributions read per query while looking for the viewer's own
 _DAY = timedelta(days=1)
+_SOURCE_ROW_LIMIT: Final = 1000  # source rows kept in all, across every form source
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -241,6 +245,80 @@ def _distribution_rows(
     return rows
 
 
+def _message_by_code(conn: Connection, codes: Sequence[str]) -> dict[str, bool]:
+    """Per form code, whether its newest Published template lists ``message``. Bound templates
+    count here (unlike ``_newest_published``): one query per code."""
+    found: dict[str, bool] = {}
+    for code in codes:
+        row = conn.execute(
+            text(
+                "SELECT t.channels_json AS channels "
+                f"FROM {TEMPLATE_TABLE} t JOIN cur_core_record r ON r.id = t.id "
+                "WHERE t.form_code = :code AND r.status = :published AND r.voided = :no "
+                "ORDER BY t.template_version DESC LIMIT 1"
+            ),
+            {"code": code, "published": PUBLISHED, "no": False},
+        ).first()
+        channels = [] if row is None else json_list(row.channels)
+        found[code] = "message" in [c for c in channels if isinstance(c, str)]
+    return found
+
+
+def _source_rows(
+    conn: Connection, viewer: confidentiality.Viewer, now: datetime, scope: str
+) -> list[MyFormRow]:
+    """The rows each form source reports for ``viewer`` (legs b and c), in record type order. A
+    source whose ``my_rows`` raises is skipped (its exception type is logged, never its message);
+    a row without a string ``key`` and ``form_code`` is skipped; at most ``_SOURCE_ROW_LIMIT`` rows
+    are kept."""
+    project = scope.removeprefix("project:")
+    kept: list[tuple[str, dict[str, Any]]] = []
+    for record_type, source in load_form_sources().items():
+        method: Any = getattr(source, "my_rows", None)
+        if not callable(method):
+            continue
+        try:
+            found: Any = method(conn, viewer, now, scope)
+            produced = list(found)
+        except Exception as exc:
+            log.warning("form source %r my_rows failed: %s", record_type, type(exc).__name__)
+            continue
+        for row in produced:
+            if len(kept) == _SOURCE_ROW_LIMIT:
+                break
+            if not isinstance(row, dict):
+                continue
+            if isinstance(row.get("key"), str) and isinstance(row.get("form_code"), str):
+                kept.append((record_type, row))
+    if not kept:
+        return []
+    messages = _message_by_code(conn, sorted({str(r["form_code"]) for _, r in kept}))
+    rows: list[MyFormRow] = []
+    for _, raw in kept:
+        key = str(raw["key"])
+        code = str(raw["form_code"])
+        stage = raw.get("stage")
+        stage = stage if isinstance(stage, str) and stage else None
+        web = raw.get("web")
+        if isinstance(web, str) and web.startswith("/web/"):
+            path = web
+        else:
+            path = f"/web/forms/for/{quote(key, safe='')}?project={quote(project, safe='')}"
+            if stage is not None:
+                path += f"&stage={quote(stage, safe='')}"
+        rows.append(
+            MyFormRow(
+                kind="step",
+                form_code=code,
+                label=key,
+                due_time=None,
+                links=MyFormLinks(web=path, message=messages.get(code, False)),
+                key=key,
+            )
+        )
+    return rows
+
+
 def _draft_rows(conn: Connection, viewer: confidentiality.Viewer, scope: str) -> list[MyFormRow]:
     visible, extra = confidentiality.not_hidden_each("v.id", viewer)
     found = conn.execute(
@@ -286,13 +364,14 @@ def my_forms(
     limit: int = 100,
     offset: int = 0,
 ) -> Page[MyFormRow]:
-    """What is due from ``viewer`` in project ``scope``: the distributions asked of them, then their
-    own drafts. ``total`` counts the rows they are shown, before ``limit`` and ``offset``. A viewer
-    who is not a person (an agent, nobody) is shown nothing."""
+    """What is due from ``viewer`` in project ``scope``: the distributions asked of them, the form
+    sources' rows, then their own drafts. ``total`` counts the rows they are shown, before ``limit``
+    and ``offset``. A viewer who is not a person (an agent, nobody) is shown nothing."""
     if not viewer.actor.startswith("user:") or viewer.system:
         return Page(rows=[], total=0)
     rows = [
         *_distribution_rows(conn, viewer, scope, today, now),
+        *_source_rows(conn, viewer, now, scope),
         *_draft_rows(conn, viewer, scope),
     ]
     size = min(max(int(limit), MIN_LIMIT), MAX_LIMIT)
