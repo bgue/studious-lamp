@@ -112,7 +112,8 @@ def test_volumes_reach_the_readme_minimums(
     assert revisions > documents
     assert superseded >= 1
     assert items >= 30
-    assert people == 11  # 9 roster people plus rgarcia and lchen of the channel section (T06)
+    # 9 roster people, rgarcia and lchen of the channel section (T06), jdoe of siteforms
+    assert people == 12
 
 
 def test_some_correspondence_is_overdue_on_the_fixed_today(
