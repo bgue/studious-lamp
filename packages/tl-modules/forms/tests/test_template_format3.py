@@ -232,6 +232,14 @@ def test_the_driver_modules_hold_their_clause_and_import_only_the_world(
     base = {"__future__", "collections.abc", "typing", "p2_siteforms_world"}
     # S9: the signature leg of clause 9 wires a store for the upload route (the demo app has none)
     extra = {"json", "pathlib", "tempfile", "tl_adapters.objectstore.fs", "tl_core.files.service"}
+    # S6: the fill-by-message leg wires the fill handlers and the forms catalog into the receive env
+    extra |= {
+        "dataclasses",
+        "datetime",
+        "p2_field_world",
+        "tl_core.channels.formfill",
+        "tl_mod_forms",
+    }
     assert imported <= base | (extra if module == "p2_siteforms_c09_webonly" else set())
     assigned = [
         node
