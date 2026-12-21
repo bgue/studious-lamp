@@ -739,8 +739,12 @@ settings:
     docs: >-
       Off: every form word and every answer of a form gets the one help line, and nothing is started or sent by
       message; fills already open are still purged. On: FILL starts a form, a finished fill is reviewed with a
-      four-digit code and sent with YES and the code. Leave it off until the link, due notice and metering
-      work (S7b) have shipped; a review too long for the segment limit gives the count only.
+      four-digit code and sent with YES and the code, and every prompt and reply is counted against the monthly
+      message budget. A review too long for the segment limit gives the number of answers and, for a general form
+      when a web base address is set, a one-use link (ten minutes, the signed-in owner only, shown once). The
+      "form due" text of a message distribution is sent when the due job runs; no scheduler runs it yet. When the
+      monthly budget is spent a line that would answer a confirm is not sent, the confirmed form still stands, and
+      no line says so (open: the one "capped" line, S7b report).
     scopes: [platform, company]
     lockable: true
     since: "0.1.0"
@@ -791,7 +795,8 @@ settings:
     description: The most text segments the review of a filled form may take before it is checked on the web.
     docs: >-
       A review that fits shows the person's own answers in short form; a longer one gives the number of answers
-      and, when a web base address is set, a link to the form's page.
+      and, for a general form when a web base address is set, a one-use link to the form's page with the answers
+      loaded. A permit form has no such page: its long review gives the count only.
     scopes: [platform, company]
     lockable: true
     validation:

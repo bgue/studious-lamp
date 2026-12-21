@@ -76,6 +76,7 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         "form.review_long",
         "form.sent",
         "optout.fill",
+        "notice.form_due",  # P2-SITEFORMS S7b
     }
     for line in templates._TEXTS["en"].values():  # pyright: ignore[reportPrivateUsage]
         fields = {f for _, f, _, _ in string.Formatter().parse(line) if f}
@@ -95,6 +96,18 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         }
     assert "START" in render("optout.confirm") and "STOP" in render("help")
     assert render("unknown_key") == "Throughline: no record was found for that key."
+
+
+def test_the_form_due_notice_names_the_distribution_key_and_nothing_a_controller_typed() -> None:
+    line = render("notice.form_due", key="P200-FDS-0001", kind="form", url="https://tl.example/r")
+    assert line == (
+        "Throughline: form P200-FDS-0001 is due. Reply FORMS to see it. https://tl.example/r"
+    )
+    assert render("notice.form_due", key="P200-FDS-0001", kind="form").endswith("to see it.")
+    with pytest.raises(TemplateError):  # a heading is not a key
+        render("notice.form_due", key="Daily pre-start", kind="form")
+    with pytest.raises(TemplateError):  # and the kind word is from the closed set
+        render("notice.form_due", key="P200-FDS-0001", kind="heading")
 
 
 def test_a_template_is_filled_as_the_brief_shows() -> None:

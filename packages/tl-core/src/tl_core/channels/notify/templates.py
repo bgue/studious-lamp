@@ -15,7 +15,7 @@ from typing import Final
 
 DEFAULT_LANGUAGE: Final = "en"
 #: The kind words a line may name (a word from the schema, never a title).
-KIND_WORDS: Final = frozenset({"punch item", "permit", "record"})
+KIND_WORDS: Final = frozenset({"punch item", "permit", "record", "form"})
 
 NOTICE_BLOCKING: Final = "notice.blocking"
 NOTICE_SAFETY: Final = "notice.safety"
@@ -67,6 +67,8 @@ FORM_REVIEW: Final = "form.review"
 FORM_REVIEW_LONG: Final = "form.review_long"
 FORM_SENT: Final = "form.sent"
 OPTOUT_FILL: Final = "optout.fill"
+#: The one notice of a form due by message (P2-SITEFORMS-S7b): the distribution's key, no heading.
+NOTICE_FORM_DUE: Final = "notice.form_due"
 
 _OPTOUT_TEXT: Final = (
     "Throughline: no more texts or chat messages. Reply START to turn them on again. "
@@ -133,6 +135,8 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
             "NO to drop.{link}"
         ),
         FORM_SENT: "Throughline: sent as {key}.",
+        # S7b: a distribution due by message, class blocking; names the distribution key only
+        NOTICE_FORM_DUE: "Throughline: {kind} {key} is due. Reply FORMS to see it.{link}",
     }
 }
 #: Every template id of the set, English.

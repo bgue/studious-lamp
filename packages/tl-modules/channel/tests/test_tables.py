@@ -64,6 +64,7 @@ OPS_COLUMNS = {
         "touched_at",
         "nonce",
     ],
+    "ch_form_link": ["link_hash", "binding_id", "fill_id", "digest", "expires_at", "used"],
 }
 
 

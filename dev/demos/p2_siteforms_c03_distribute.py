@@ -11,10 +11,10 @@ Decision D2 (the plan's ``role:foreman`` names no module role: the roles are ``v
 everyone) makes the audience the two accounts; ``resolve_audience`` still reads ``role:`` and
 ``word:`` entries, and the unit tests cover them.
 
-The fill by message, the "form due" text at 06:30 and the message-link legs belong to U4 (they add
-their own ``leg_`` functions to this module); the clause runs every leg it finds. Each leg is a
-command or a read of the JSON API as a roster person; the shift is read through ``my_forms`` with
-an injected ``now``, because the routes read the server's clock.
+The "form due" text at 06:30 is ``leg_u4_due`` (P2-SITEFORMS-S7b): the job runs on an injected
+clock, as the notice worker does; no scheduler is built. The clause runs every leg it finds, in name
+order. Each leg is a command or a read of the JSON API as a roster person; the shift is read through
+``my_forms`` with an injected ``now``, because the routes read the server's clock.
 
 Run from ``dev/demos``; the shared helpers (``prestart_answers``, ``ensure_prestart``) are used by
 clauses 4 and 8 too.
@@ -25,8 +25,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from p2_siteforms_world import FORM_CODES, PEOPLE, PROJECT, SCOPE, World, check
+from p2_field_world import CHAT_IDS, NUMBERS
+from p2_siteforms_world import FORM_CODES, PEOPLE, PROJECT, SCOPE, ZONE, World, check
 
 HEADING = "Daily pre-start"
 DUE = "06:30"
@@ -252,6 +254,99 @@ def _next_shift(world: World, submission: str) -> None:
         check(not listed(moment), "the same shift: not listed again")
         check(listed(moment + SHIFT), "on the injected clock the next shift lists it again")
         check(listed(moment + timedelta(days=1)), "and so does the next day")
+
+
+MSG_HEADING = "Pre-start by text"
+
+
+def leg_u4_due() -> str:
+    """The form due text: at 06:30 ``rgarcia`` (SMS) gets one fixed line naming the distribution's
+    key; ``pnair``, bound in chat but not asked, gets none; ``cbrooks`` (chat), who submitted this
+    period, gets none; a second run, minutes later, sends nothing. Before 06:30 nothing is sent.
+    The period is the day (the leg's own distribution is ``daily``), and the clock is the day's
+    local date of the real clock, because a submission is stamped by the real clock."""
+    from tl_adapters.db import open_uow
+    from tl_mod_forms import due_notice
+
+    world = World()
+    try:
+        ensure_prestart(world)
+        for person, adapter, address in (
+            (PEOPLE["sms_foreman"], "fake-sms", None),
+            (PEOPLE["chat_worker"], "fake-chat", None),
+            (PEOPLE["web_foreman"], "fake-chat", "cb-2004"),
+        ):
+            world.ensure_bound(person, adapter, address)
+        made = world.api(PEOPLE["controller"]).ok(
+            "DistributeForm",
+            SCOPE,
+            form_code=FORM_CODES["prestart"],
+            audience=[f"account:{PEOPLE['sms_foreman']}", f"account:{PEOPLE['web_foreman']}"],
+            cadence="daily",
+            due_time=DUE,
+            surfaces=["web", "message"],
+            active_from=today(),
+            heading=MSG_HEADING,
+        )
+        key = str(made["key"])
+        template = template_of(
+            next(r for r in rows_of(world, PEOPLE["sms_foreman"]) if r["key"] == key)["links"][
+                "web"
+            ]
+        )
+        if not world.rows(
+            "SELECT 1 FROM events e JOIN cur_forms_submission s ON s.id = e.stream_id "
+            "WHERE e.event_type = 'Submission.Submitted' AND s.author = :a",
+            a=f"user:{PEOPLE['web_foreman']}",
+        ):
+            fill(world, PEOPLE["web_foreman"], template)  # leg_u3 did it; alone, here
+        local = datetime.now(ZoneInfo(ZONE))
+
+        def run(hour: int, minute: int) -> Any:
+            world.clock.set(local.replace(hour=hour, minute=minute, second=0, microsecond=0))
+            return due_notice.run_due(
+                lambda **kw: open_uow(world.target, **kw), world.notice_env(), world.clock()
+            )
+
+        where = {
+            PEOPLE["sms_foreman"]: NUMBERS["rgarcia"],
+            PEOPLE["chat_worker"]: CHAT_IDS["pnair"],
+            PEOPLE["web_foreman"]: "cb-2004",
+        }
+
+        def mine(person: str) -> list[str]:
+            """The lines naming this distribution that reached the person's address."""
+            return [
+                e.message.body
+                for e in (*world.sms.outbox, *world.chat.outbox)
+                if e.message.to is not None
+                and e.message.to.value == where[person]
+                and key in e.message.body
+            ]
+
+        world.quiet_outboxes()
+        run(6, 0)
+        check(not mine(PEOPLE["sms_foreman"]), "at 06:00, before the due time, nothing is sent")
+        run(6, 45)
+        (line,) = mine(PEOPLE["sms_foreman"])
+        check(
+            line.startswith(f"Throughline: form {key} is due. Reply FORMS to see it.")
+            and MSG_HEADING not in line,
+            "at 06:45 rgarcia gets the one fixed text: the key, no heading",
+        )
+        check(
+            not mine(PEOPLE["chat_worker"]) and not mine(PEOPLE["web_foreman"]),
+            "pnair, not asked, and cbrooks, who submitted, get none",
+        )
+        before = len(world.sms.outbox) + len(world.chat.outbox)
+        run(7, 15)
+        check(
+            len(world.sms.outbox) + len(world.chat.outbox) == before,
+            "a second run in the period sends nothing",
+        )
+    finally:
+        world.close()
+    return f"at 06:30 rgarcia is texted once that {MSG_HEADING!r} is due; pnair and cbrooks are not"
 
 
 def distribute() -> str:

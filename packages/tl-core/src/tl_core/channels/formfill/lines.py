@@ -123,6 +123,26 @@ def _url(conn: Connection, web_path: str | None) -> str:
     return f"{base.rstrip('/')}{web_path}"
 
 
+#: The one page a review link may open: the signed-in fill page of a general form (S7b).
+REVIEW_LINK_PATH: Final = "/web/forms/t/"
+
+
+def review_link_ok(conn: Connection, web_path: str | None) -> bool:
+    """Whether a review link can be sent for a form that opens at ``web_path``."""
+    return bool(
+        web_path
+        and web_path.startswith(REVIEW_LINK_PATH)
+        and "?" in web_path
+        and _url(conn, web_path)
+    )
+
+
+def review_link_url(conn: Connection, web_path: str | None, token: str) -> str:
+    """The address of the fill page with the one-use ``fill`` token, or ``""`` when the form is not
+    one the page can show (a permit form) or ``api.public_base_url`` is not set."""
+    return f"{_url(conn, web_path)}&fill={token}" if review_link_ok(conn, web_path) else ""
+
+
 def link(conn: Connection, web_path: str | None) -> Line:
     return FORM_LINK, render(FORM_LINK, url=_url(conn, web_path))
 
