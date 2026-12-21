@@ -33,3 +33,6 @@ TL_DEMO_ONLY=t1 bash dev/demos/P2-CI.sh   # t1.sh exists once T1 is merged; else
 
 ## Escalation triggers
 Stop with *Blocked* if a clause script needs a heavy run (none may: a clause reads files and runs unit tests only), or if the table cannot stay at most 24 lines for 12 clause rows.
+
+## Accepted behaviours (orchestrator, 2026-12-21, after review F1 and F2)
+A passing unit that prints no ROW lines gets one `<unit> PASS` row; a `TL_DEMO_ONLY` name with no script gets a FAIL row. Both stay: they make a silent unit or a mistyped name visible. The PASS token is matched case-insensitively.
