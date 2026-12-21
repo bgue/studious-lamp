@@ -1,11 +1,11 @@
 # P2-SITEFORMS-T3: `tl form my`, `distribute`, `distributions`, `tl permit kinds`
 
-Status: ready (r4 2026-12-21; held for W5: dispatch after S9 is merged, both edit `tl_mod_forms/cli.py`)
+Status: ready, dispatch now (r5 2026-12-21; W5 with T2a, one slot, two worktrees). S9 (`c6cce8f09`) is merged: it added `--stage` to `tl form for` and `tl form record` (cli.py lines 665 to 762) and touched nothing this ticket edits; the line ranges below were re-checked at `a6338b26d` (`publish` 366 to 421, `drafts` 573 to 607, `_read` 118, `_model` 96). Tmyc is merged: `my_forms` now carries `step` rows, so `tl form my` prints them too
 Tier: haiku
 Kind: ticket
 Review: full (CLI verbs that read under the viewer and write through a gated command)
 Labels: cli, forms, permits
-Depends on: `p2/siteforms` head (S2 and S4 merged)
+Depends on: `p2/siteforms` head (S2, S4, Tmyc and S9 merged)
 Branch: `p2/siteforms-t3`
 Worktree: `/home/user/wt/sf-t3`
 
@@ -18,7 +18,7 @@ Four verbs, each a thin wrapper over a read view or an existing command, plus on
 - `tl form distribute FORM_CODE --project P --to ENTRY... --cadence once|daily|each_shift --from YYYY-MM-DD [--until YYYY-MM-DD] [--due HH:MM] [--surface web|message]... [--version latest|N] --heading TEXT`: runs `DistributeForm`.
 - `tl form distributions --project P [--active|--inactive] [--limit N]`: the project's distributions.
 - `tl permit kinds --project P`: the permit kinds in force.
-- Fix: `tl form publish` keeps only the keys `title format_version fields form_code bound_record_type answer_class intake purpose accepts_as`, so a format 3 file loses `numbering_code` and `channels` silently (clause 1 of the demo publishes such a file by CLI in P2-FORMS and the controller will by hand). Add the two keys to the tuple (`numbering_code`, `channels`).
+- Fix (D28): `tl form publish` keeps only the keys `title format_version fields form_code bound_record_type answer_class intake purpose accepts_as` (a tuple at cli.py lines 389 to 399), so a format 3 file loses `numbering_code` and `channels` silently (`DraftFormTemplate` takes both: `numbering_code` a pattern string, `channels` a list defaulting to `["web"]`; commands.py 109 to 110) (clause 1 of the demo publishes such a file by CLI in P2-FORMS and the controller will by hand). Add the two keys to the tuple (`numbering_code`, `channels`).
 
 ## Interfaces (verbatim, abridged)
 ```python
@@ -43,7 +43,7 @@ def permit_kinds(scope: str) -> list[PermitKindRow]    # code, label, package, v
 ```
 
 ## Output (exact; `cell(value, width)` from `tl_cli.derive_support` prints `-` for none and cuts with `…`)
-- `tl form my`: first line `my forms: <total>`; then per row `<kind>  <due or ->  <form_code or ->  <label cut 40>  <links.web>`.
+- `tl form my`: first line `my forms: <total>`; then per row `<kind>  <due or ->  <form_code or ->  <label cut 40>  <links.web>` (a `step` row has `-` for due, the record key as label and the stage in its link).
 - `tl form distribute`: `distributed <key>`.
 - `tl form distributions`: `form distributions: <total>`; then `<key>  <state>  <cadence>  <due or ->  <heading cut 40>  <form_code>  <audience joined by ,>`.
 - `tl permit kinds`: `permit kinds: <n>`; then `<code>  <package>@<version>  gas <gas_test>  isolation <isolation>  validity <validity>  forms <stage>=<form_code or -> ...` (stages in the order request issue sign_on hand_back); `permit kinds: 0` when the project has none. Reads `permits.view` first like the other permit reads (`require_view`), then the view; no viewer filter applies (reference data).
@@ -69,11 +69,12 @@ mkdir -p .gate && just gate packages/tl-modules/forms/tests/test_form_cli_distri
 Expected: `just check` exit 0 except the one owner-held red line `tl_schema.compat --check` (name it, do not touch it); `gate: PASS`. If a CLI listing pin (command names or help text) in `packages/tl-cli/tests` or `tests/tools` moves, update that one line in the same diff, list it in the report (rule 12) and name the file; any other file outside Allowed paths stops you.
 
 ## Tests to add
+S9 learning: in a dev ledger `tl form for` read as the file's owner, not `--actor`. Before writing the `my` audience tests, check which viewer `_read` uses with `--actor` in the test world of `test_form_publish_cli.py` (it uses `acting(db, actor)`); if a person outside the audience still sees the row, that is a *Blocked*, not a test to weaken.
 - `my`: the audience member's first line is `my forms: 1` and the row line holds the heading and `/web/forms/t/`; a person not asked gets `my forms: 0`; a person without `forms.view` gets the `forbidden` line the other form reads give.
 - `distribute`: success prints `distributed P123-FDS-0001`; a second call a second key; an unknown audience entry, 21 entries, a heading over 60 characters, `--cadence weekly`, `--version 0`: each exit 2 or the command's fixed text (assert the text, never a traceback); a person without `forms.distribute` gets `forbidden`; `--surface message` for a web-only template is the command's refusal.
 - `distributions`: `--active` lists only live ones; a withdrawn one appears under `--inactive`; a hidden one is absent from rows and total.
 - `permit kinds`: with the shipped pack adopted the six codes in code order and each line's `forms` stages; with no pack `permit kinds: 0`; a person without `permits.view` gets `error: forbidden`.
-- `publish`: a YAML file with `numbering_code: PSC` and `channels: [web, message]` publishes and the stored template holds both.
+- `publish` (the D28 fix): a YAML file with `numbering_code: PSC` and `channels: [web, message]` publishes and the stored template holds both (read it back through the view the test file already uses); the same file without the two keys still publishes with `web` only and no code.
 
 ## Report
 `docs/reports/P2-SITEFORMS/T3.md`, at most 25 lines; deviations first; the pin lines edited, if any.

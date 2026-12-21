@@ -1,11 +1,11 @@
 # P2-SITEFORMS-S8: my forms leg (b): the route module reports the step-evidence forms due from a person
 
-Status: ready, not dispatched (r4 2026-12-21; Q6 default A applied by the orchestrator; dispatch when a heavy slot frees, after Tmyc is merged; G3b owner review)
+Status: ready, dispatch now when a heavy slot frees (r5 2026-12-21; Tmyc merged `d880c0491`, S9 merged `c6cce8f09` so the row's `subject` link opens; Q6 default A applied by the orchestrator; G3b owner review). The Tmyc review notes in DEFERRED (`links.message` true for an intake template, the cap, a failing source) touch `tl_mod_forms`, which this piece may not: they are not S8's. `my_forms` already skips a source whose `my_rows` raises (its type is logged); a raise from this source skips only its rows
 kind: piece
 tier: builder
 review: full (a read over assignments and travelers under the viewer's class filter)
 Labels: forms seam, confidentiality-adjacent read (Sec-9), entry point
-Depends on: `p2/siteforms` head with Tmyc merged (the union in `my_forms`); S9 for the link to open with its subject (soft)
+Depends on: `p2/siteforms` head with Tmyc and S9 merged (the union in `my_forms`; the page that takes `?subject=`)
 Branch: `p2/siteforms-s8`
 Worktree: `/home/user/wt/sf-s8`
 Approver: the repository owner, by the `95` line before MERGE (G3b, APPROVALS id P2-SITEFORMS-U3B): a new form source (`throughline.form_sources` entry), the rule of which rows a person is shown, and that forms gains no dependency edit.
