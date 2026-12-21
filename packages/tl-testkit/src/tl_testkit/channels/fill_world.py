@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest  # noqa: E402
 from tl_core.channels.formfill import bind  # noqa: E402
+from tl_core.channels.notify.send import KEY_PUBLIC_BASE_URL  # noqa: E402
+from tl_core.settings import resolver  # noqa: E402
 from tl_mod_forms import message_catalog  # noqa: E402
 
 from tl_testkit.channels.formplan_world import (  # noqa: E402, I001
@@ -127,6 +129,12 @@ def fill_field(
     db: Any, clock: Clock, sms: Any, chat: Any, monkeypatch: pytest.MonkeyPatch
 ) -> FillField:
     built = build_field(db, clock, sms, chat, monkeypatch)
+    real = resolver.value_of
+
+    def value_of(conn: Any, key: str, **kwargs: Any) -> Any:  # the link base of the lab
+        return built.lab.base if key == KEY_PUBLIC_BASE_URL else real(conn, key, **kwargs)
+
+    monkeypatch.setattr("tl_core.channels.formfill.lines.value_of", value_of)
     out = FillField(built.lab)
     out.run = FakeRun(provider=built.lab.world.provider)
     out.lab.set("channel.notices.per_person_per_day", 100)  # the default of 6 stops a long fill

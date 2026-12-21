@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import Connection
 
 from tl_core.channels.formfill.catalog import ListedForm
-from tl_core.channels.notify import send as service
+from tl_core.channels.notify.send import KEY_PUBLIC_BASE_URL
 from tl_core.channels.notify.templates import (
     FORM_BAD,
     FORM_DROPPED,
@@ -30,6 +30,7 @@ from tl_core.channels.notify.templates import (
     HELP,
     render,
 )
+from tl_core.settings.resolver import value_of
 
 Line = tuple[str, str]
 #: The lines that are not essential: the day cap and the budget stop apply to a prompt and to the
@@ -97,7 +98,7 @@ def question(prompt: str) -> Line:
 
 
 def _url(conn: Connection, web_path: str | None) -> str:
-    base = service.value_of(conn, service.KEY_PUBLIC_BASE_URL)
+    base = value_of(conn, KEY_PUBLIC_BASE_URL)
     if not isinstance(base, str) or not base or not web_path or not web_path.startswith("/web/"):
         return ""
     parts = urlsplit(base)
