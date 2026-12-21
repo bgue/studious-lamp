@@ -5,8 +5,14 @@ handlers. Core holds no form logic: the forms module is reached through ``catalo
 """
 
 from tl_core.channels.formfill import store
-from tl_core.channels.formfill.bind import FormHandlers, bind
+from tl_core.channels.formfill.bind import (
+    FormConfirmHandlers,
+    FormHandlers,
+    bind,
+    bind_confirm,
+)
 from tl_core.channels.formfill.catalog import (
+    Built,
     FillCatalog,
     FillView,
     Finish,
@@ -17,6 +23,9 @@ from tl_core.channels.formfill.catalog import (
 from tl_core.channels.formfill.store import FILL_IDLE_MINUTES, MAX_ANSWERS_CHARS, MAX_LIST
 
 __all__ = [
+    "Built",
+    "FormConfirmHandlers",
+    "bind_confirm",
     "FILL_IDLE_MINUTES",
     "MAX_ANSWERS_CHARS",
     "MAX_LIST",

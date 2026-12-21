@@ -63,6 +63,9 @@ FORM_REQUIRED: Final = "form.required"
 FORM_TOOLONG: Final = "form.toolong"
 FORM_HINT: Final = "form.hint"
 FORM_QUESTION: Final = "form.question"
+FORM_REVIEW: Final = "form.review"
+FORM_REVIEW_LONG: Final = "form.review_long"
+FORM_SENT: Final = "form.sent"
 OPTOUT_FILL: Final = "optout.fill"
 
 _OPTOUT_TEXT: Final = (
@@ -120,6 +123,16 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
             "Throughline: to send, reply YES and your code. BACK changes an answer, NO drops it."
         ),
         FORM_QUESTION: "Throughline: {prompt}",
+        # P2-SITEFORMS-S7: the review of a finished fill (the person's own answers, to that binding
+        # only), its long form (a count, no answer) and the line after the send
+        FORM_REVIEW: (
+            "Throughline: {answers}\nReply YES {code} to send, BACK to change, NO to drop."
+        ),
+        FORM_REVIEW_LONG: (
+            "Throughline: {count} answers ready. Reply YES {code} to send, BACK to change, "
+            "NO to drop.{link}"
+        ),
+        FORM_SENT: "Throughline: sent as {key}.",
     }
 }
 #: Every template id of the set, English.
@@ -178,6 +191,9 @@ def render(
     listed: Sequence[Listed] = (),
     shape: str = "",
     prompt: str = "",
+    code: str = "",
+    answers: str = "",
+    count: int = 0,
 ) -> str:
     """The line of ``template_id``: ``key``, ``kind`` and ``url`` are its only fillings; a
     stop-work line takes lists of record keys (``keys``, ``skipped``); ``form.wrong`` takes the
@@ -201,6 +217,8 @@ def render(
         if not prompt or len(prompt) > MAX_PROMPT_CHARS or "\x00" in prompt:
             raise TemplateError("the prompt is empty or over its bound")
         return line.format(prompt=prompt)
+    if "{code}" in line:
+        return _review(line, code=code, answers=answers, count=count, url=url)
     if "{link}" in line and "{key}" not in line:
         if url and _URL.fullmatch(url) is None:
             raise TemplateError("the link is not a web address")
@@ -216,6 +234,28 @@ def render(
     if url and _URL.fullmatch(url) is None:
         raise TemplateError("the link is not a web address")
     return line.format(kind=kind, key=key, link=f" {url}" if url else "")
+
+
+_CODE = re.compile(r"[0-9]{4}")
+#: The most a short review shows of the person's own answers (two SMS segments are far less).
+MAX_REVIEW_CHARS: Final = 600
+MAX_REVIEW_COUNT: Final = 99
+
+
+def _review(line: str, *, code: str, answers: str, count: int, url: str) -> str:
+    """``form.review`` (the person's own answers as ``1 yes 2 no``) and ``form.review_long`` (their
+    number): each carries the four-digit code of the review and nothing else."""
+    if _CODE.fullmatch(code) is None:
+        raise TemplateError("a review code is four digits")
+    if url and _URL.fullmatch(url) is None:
+        raise TemplateError("the link is not a web address")
+    if "{answers}" in line:
+        if not answers or len(answers) > MAX_REVIEW_CHARS or any(ord(c) < 32 for c in answers):
+            raise TemplateError("the answers are empty, too long or hold a control character")
+        return line.format(answers=answers, code=code)
+    if not 0 <= count <= MAX_REVIEW_COUNT:
+        raise TemplateError("the number of answers is out of range")
+    return line.format(count=count, code=code, link=f" {url}" if url else "")
 
 
 def _items(listed: Sequence[Listed]) -> str:

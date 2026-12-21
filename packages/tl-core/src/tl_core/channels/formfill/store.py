@@ -20,12 +20,14 @@ from typing import Any, Final, Literal, cast
 
 from sqlalchemy import Connection, text
 
+from tl_core.channels.formfill import limits
 from tl_core.channels.notify.caps import as_time
 from tl_core.util import new_ulid
 from tl_core.webhooks.base import iso_z
 from tl_core.webhooks.rows import dumps, load_json
 
-#: Limits are constants until S7 reads the ``forms.message.*`` settings (README D7, D20).
+#: The platform default of ``forms.message.idle_minutes``; a caller that passes no limit gets the
+#: setting (``limits.idle_minutes``), so ``receive`` and the handlers read the same number.
 FILL_IDLE_MINUTES: Final = 30
 MAX_LIST: Final = 5
 MAX_ANSWERS_CHARS: Final = 8000
@@ -83,22 +85,25 @@ def _idle(touched: Any, now: datetime, minutes: int) -> bool:
     return as_time(touched) + timedelta(minutes=minutes) <= now
 
 
-def state(
-    conn: Connection, binding_id: str, now: datetime, minutes: int = FILL_IDLE_MINUTES
-) -> State:
-    """``none`` (no row), ``live`` or ``expired`` (idle ``minutes`` or more). Reads only."""
+def state(conn: Connection, binding_id: str, now: datetime, minutes: int | None = None) -> State:
+    """``none`` (no row), ``live`` or ``expired`` (idle ``minutes`` or more; ``None``: the setting
+    ``forms.message.idle_minutes``). Reads only."""
     row = conn.execute(_ROW, {"b": binding_id}).first()
     if row is None:
         return "none"
-    return "expired" if _idle(row.touched_at, now, minutes) else "live"
+    wait = limits.idle_minutes(conn) if minutes is None else minutes
+    return "expired" if _idle(row.touched_at, now, wait) else "live"
 
 
 def live(
-    conn: Connection, binding_id: str, now: datetime, minutes: int = FILL_IDLE_MINUTES
+    conn: Connection, binding_id: str, now: datetime, minutes: int | None = None
 ) -> Fill | None:
     """The fill of the binding if it is not idle and its columns decode; else ``None``."""
     row = conn.execute(_ROW, {"b": binding_id}).first()
-    if row is None or _idle(row.touched_at, now, minutes):
+    if row is None:
+        return None
+    wait = limits.idle_minutes(conn) if minutes is None else minutes
+    if _idle(row.touched_at, now, wait):
         return None
     pin, target, st = _dict(row.template_pin_json), _dict(row.target_json), _dict(row.state_json)
     answers = _list(row.answers_json)

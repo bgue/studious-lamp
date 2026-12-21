@@ -73,9 +73,9 @@ def test_the_default_day_cap_is_six_and_a_fill_of_twelve_questions_completes(
     for n in range(1, QUESTIONS):
         (line,) = ask(fill_field, str(n))
         assert f"Question {n + 1} of 12" in line  # every prompt came, past the sixth
-    # the line that ends the questions is a prompt too: the person gets the link past the day cap
-    (ready,) = ask(fill_field, "12")
-    assert "last question" in ready
+    # the review ends the questions and is a prompt too: the person gets it past the day cap
+    (review,) = ask(fill_field, "12")
+    assert "Reply YES " in review and "to send" in review
     assert '"phase":"review"' in fill_field.fill_row().state_json
     assert len(fill_field.answered()) == QUESTIONS
     sent = fill_field.lab.rows("SELECT COUNT(*) AS n FROM ch_notice WHERE state = 'sent'")[0].n
@@ -112,9 +112,15 @@ def test_the_essential_lines_are_these_six_and_no_other() -> None:
         "form.link",
         "form.saved",
     }
-    assert (
-        PROMPT_IDS == {"form.question", "form.bad", "form.ready"} and not PROMPT_IDS & ESSENTIAL_IDS
-    )
+    assert PROMPT_IDS == {
+        "form.question",
+        "form.bad",
+        "form.ready",
+        "form.review",  # S7: the review and the line after the send are prompts, not essential
+        "form.review_long",
+        "form.sent",
+    }
+    assert not PROMPT_IDS & ESSENTIAL_IDS
 
 
 def test_a_sender_looping_at_the_review_meets_the_day_cap(fill_field: FillField) -> None:
@@ -213,11 +219,14 @@ def _to_the_last_question(f: FillField) -> None:
         ask(f, str(n))
 
 
-def test_a_spent_monthly_budget_holds_the_ready_line(fill_field: FillField) -> None:
+def test_a_spent_monthly_budget_holds_the_review_and_the_fill_does_not_move(
+    fill_field: FillField,
+) -> None:
     _to_the_last_question(fill_field)
     fill_field.lab.set("channel.volume.monthly_cap_units", used(fill_field))
     assert ask(fill_field, "12") == []  # a prompt skips the day cap, not the budget
-    assert '"phase":"review"' in fill_field.fill_row().state_json
+    assert '"phase":"review"' not in fill_field.fill_row().state_json  # hard stop: not advanced
+    assert len(fill_field.answered()) == QUESTIONS - 1 and fill_field.form_plan("uma") is None
 
 
 def test_the_kill_switch_holds_the_ready_line(fill_field: FillField) -> None:

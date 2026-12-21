@@ -200,10 +200,12 @@ def test_formfill_imports_no_module_and_no_gated_act_and_posts_no_thread() -> No
     assert not [m for m in imports if m.startswith("tl_mod_")]
     assert not [m for m in imports if m.startswith("tl_core.channels.act")]
     assert "act_as_person" not in text
-    assert "post_as_person" not in text and "inbound.post" not in text
-    assert "set_focus" not in text and "begin_nested" in text
-    # the one door to the gated act is the form plan's
-    assert "act_form_command" in text and text.count("act_form_command(") == 1
+    assert "post_as_person" not in text and "set_focus" not in text and "begin_nested" in text
+    # the one door to the gated act is the form plan's: used by SAVE and by the confirm's run (S7)
+    assert "act_form_command" in text and text.count("act_form_command(") == 2
+    # a system line is the only thing the fill posts, and only the run of the confirm posts it
+    review = (SRC / "formfill" / "review.py").read_text()
+    assert text.count("post_system(") == 1 and "post_system(" in review
 
 
 def test_the_receive_routing_of_an_answer_never_reaches_the_thread() -> None:

@@ -19,6 +19,10 @@ other stages of a permit reach a person through optional methods of this source,
 - ``stage_binding(conn, record_id, stage, viewer, now)``: the ``sign_on`` or ``hand_back`` form of
   a permit's pinned kind (commands ``SignOnPermit``, ``HandBackPermit``); ``None`` for a hidden or
   absent permit, a kind with no form for the stage, and (hand-back) a viewer who is not the holder;
+- ``message_entry(conn, scope, form_code)``: what a message that names ``form_code`` opens in
+  ``scope`` (P2-SITEFORMS S7): ``{"mode": "raise", "kind": <code>}`` for the request form of an
+  adopted kind, ``{"mode": "stage", "stage": "sign_on" | "hand_back"}`` for the form a kind names
+  for that stage, ``None`` for any other code (an issue form is never one: it is not offered);
 - ``my_rows(conn, viewer, now, scope)``: the stage forms due to the viewer (the key set below).
 
 ``my_rows`` row keys (a convention, pinned by a test; ``tl_mod_forms`` T-myc reads it from every
@@ -43,6 +47,7 @@ from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.forms import rules
 from tl_core.forms.types import FormBinding, FormSource, TemplateRef
+from tl_core.schema_provider import get_provider
 
 from tl_mod_permits import MODULE
 from tl_mod_permits.errors import PermitRuleError
@@ -132,6 +137,19 @@ def _signed_this_shift(stored: Any, person: str, start: datetime) -> bool:
     """Whether ``person`` has a sign-on for the shift that began at ``start``."""
     items = json.loads(stored) if isinstance(stored, str) else (stored or [])
     return any(i["person"] == person and as_time(i["shift"]) == start for i in items)
+
+
+def _channels_of(package: str, version: str, form_code: str) -> list[str]:
+    """The channels the package lists for its form ``form_code`` (``[]`` when it cannot be read)."""
+    found = getattr(get_provider(), "registry", None)
+    registry = None if found is None else found()
+    if registry is None:
+        return []
+    try:
+        doc = registry.get(package, version)
+    except Exception:  # a package no longer registered: no channel
+        return []
+    return next((list(f.channels) for f in doc.forms if f.form_code == form_code), [])
 
 
 def _ref(code: str, form: StageForm) -> TemplateRef:
@@ -312,6 +330,30 @@ class PermitFormSource:
             },
             answers_arg=ANSWERS_ARG_STAGE,
         )
+
+    def message_entry(self, conn: Connection, scope: str, form_code: str) -> dict[str, str] | None:
+        """What ``FILL <form_code>`` opens in ``scope``: the raise of the kind whose request form
+        it is (only a request form that lists ``message`` among its channels), the sign-on or
+        hand-back stage a kind names, or the issue form (mode ``web``: it is never filled by
+        message, and the person is sent the link). The kinds are those in force for ``scope``;
+        nothing about a person or a record is read here."""
+        if not scope.startswith("project:"):
+            return None
+        for kind in adopted_kinds(scope):
+            for stage in ("request", "issue", "sign_on", "hand_back"):
+                try:
+                    form = stage_form(kind.package, kind.version, kind.code, stage)
+                except PermitRuleError:
+                    continue
+                if form is None or form.form_code != form_code:
+                    continue
+                if stage == "issue":
+                    return {"mode": "web", "stage": stage}
+                if stage != "request":
+                    return {"mode": "stage", "stage": stage}
+                if "message" in _channels_of(kind.package, kind.version, form_code):
+                    return {"mode": "raise", "kind": kind.code}
+        return None
 
     def stage_binding(
         self,

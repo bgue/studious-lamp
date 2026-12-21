@@ -1,7 +1,7 @@
 """The demo driver of clause 5 (``dev/demos/p2_siteforms_c05_permit.py``), read as text, never run
 here: it defines ``CLAUSES`` with the clause ``permit`` and the legs ``leg_u2b`` and
-``leg_web_stage`` (S9), imports only the world helpers of the demo, and says in its result that the
-message legs are U4b2's."""
+``leg_msg_permit`` (S7: a permit by text) and ``leg_web_stage`` (S9), imports only the world helpers
+of the demo and the confirm driver of clause 6, and no longer says the message legs are open."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 DEMOS = Path(__file__).resolve().parents[4] / "dev" / "demos"
 DRIVER = DEMOS / "p2_siteforms_c05_permit.py"
 STANDARD = {"__future__", "collections", "datetime", "typing"}
-OTHER = {"p2_siteforms_world"}
+OTHER = {"p2_siteforms_world", "p2_field_world", "p2_siteforms_c06_confirm"}
 
 
 def tree() -> ast.Module:
@@ -32,7 +32,8 @@ def test_the_driver_defines_clauses_with_permit_and_one_leg_for_this_unit() -> N
     legs = [
         n.name for n in tree().body if isinstance(n, ast.FunctionDef) and n.name.startswith("leg_")
     ]
-    assert legs == ["leg_u2b", "leg_web_stage"]  # S9 adds the sign-on page in a browser
+    # S7 added the message leg; S9 adds the sign-on page in a browser
+    assert legs == ["leg_u2b", "leg_msg_permit", "leg_web_stage"]
 
 
 def test_the_driver_imports_only_the_world_helpers() -> None:
@@ -63,8 +64,8 @@ def test_the_helpers_it_takes_are_exported_by_the_world_module() -> None:
     assert taken and taken <= exported
 
 
-def test_the_result_says_the_message_legs_are_not_turned_green_here() -> None:
-    assert "the message legs are U4b2's" in DRIVER.read_text(encoding="utf-8")
+def test_the_result_no_longer_says_the_message_legs_are_open() -> None:
+    assert "the message legs are U4b2's" not in DRIVER.read_text(encoding="utf-8")
 
 
 def test_every_command_it_sends_is_a_command_of_the_module() -> None:

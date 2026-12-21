@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import Connection, text
+from tl_core.channels.formfill import limits
 from tl_core.channels.formfill import store as fill_store
 from tl_core.settings.resolver import value_of
 from tl_core.webhooks.base import iso_z
@@ -24,7 +25,7 @@ def purge_due(conn: Connection, now: datetime) -> int:
     fill_store.purge(
         conn,
         now,
-        fill_store.FILL_IDLE_MINUTES,
+        limits.idle_minutes(conn),
         int(value_of(conn, "channel.retention_days")),
     )
     done = conn.execute(

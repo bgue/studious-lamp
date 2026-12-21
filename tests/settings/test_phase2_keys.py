@@ -126,6 +126,15 @@ P2_SCH2 = {"schedule.certification_kinds"}
 #: P2-MOD2 S4: the lifetime and the size bound of the signed address of a stored model's bytes.
 P2_MOD2 = {"viewer.bytes_ttl_seconds", "viewer.bytes_max_size"}
 
+#: P2-SITEFORMS S7: the fill by message (switch, form limits, idle wait, review length).
+P2_SITEFORMS = {
+    "forms.message.enabled",
+    "forms.message.max_fields",
+    "forms.message.max_text_fields",
+    "forms.message.idle_minutes",
+    "forms.message.review_segments",
+}
+
 #: P2-FIELD S2a: the channel module (proof, notices, relay, spend and volume caps, retention).
 P2_FIELD = {
     "channel.binding_idle_days",
@@ -162,12 +171,15 @@ def test_the_platform_file_defines_the_keys_of_every_phase_2_increment_up_to_p2_
     assert len(definitions) == pin("settings_keys")
     assert pin("settings_keys") == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(
         P2_PTW
-    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2) + len(P2_MOD2) + len(P2_FIELD)
+    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2) + len(P2_MOD2) + len(
+        P2_FIELD
+    ) + len(P2_SITEFORMS)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
     assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
     assert P2_VP2 <= set(definitions) and P2_SCH2 <= set(definitions)
     assert P2_MOD2 <= set(definitions) and P2_FIELD <= set(definitions)
+    assert P2_SITEFORMS <= set(definitions)
     assert len(set(definitions) - set(PHASE2)) == (
         OLD_KEYS
         + 3
@@ -180,6 +192,7 @@ def test_the_platform_file_defines_the_keys_of_every_phase_2_increment_up_to_p2_
         + len(P2_SCH2)
         + len(P2_MOD2)
         + len(P2_FIELD)
+        + len(P2_SITEFORMS)
     )
 
 
