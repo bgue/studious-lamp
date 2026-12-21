@@ -17,9 +17,72 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from p2_siteforms_world import PEOPLE, PROJECT, World, check
+from p2_siteforms_world import FORM_CODES, PEOPLE, PROJECT, SCOPE, World, check
 from tl_adapters.objectstore.fs import FsObjectStore
 from tl_core.files.service import FileService
+
+
+def leg_link() -> str:
+    """The fill by message of a web-only form (U4b1): ``FILL job-hazard-assessment`` answers the
+    link and starts nothing, and a form the person does not hold reads like one that does not
+    exist."""
+    import dataclasses
+    from datetime import timedelta
+
+    from p2_field_world import BASE, NUMBERS
+    from tl_core.channels.formfill import bind
+    from tl_mod_forms import message_catalog
+
+    world = World()
+    try:
+        world.work()
+        binding = world.ensure_bound(PEOPLE["sms_foreman"], "fake-sms")
+        handlers = bind(message_catalog.catalog())
+        world.receive_env = dataclasses.replace(
+            world.receive_env, form_verb=handlers.form_verb, form_answer=handlers.form_answer
+        )
+        world.api(PEOPLE["controller"]).ok(
+            "DistributeForm",
+            SCOPE,
+            form_code=FORM_CODES["jha"],
+            audience=[f"account:{PEOPLE['sms_foreman']}"],
+            cadence="once",
+            surfaces=["web"],
+            active_from=(world.clock().date() - timedelta(days=1)).isoformat(),
+            heading="Job hazard assessment",
+        )
+        world.quiet_outboxes()
+        who = NUMBERS[PEOPLE["sms_foreman"]]
+
+        def lines() -> list[str]:
+            return world.lines("fake-sms", to=who)
+
+        world.inbound("fake-sms", who, "FORMS")
+        check("job-hazard-assessment" not in lines()[-1], "FORMS does not list a web-only form")
+        world.inbound("fake-sms", who, f"FILL {FORM_CODES['jha']}")
+        check(
+            lines()[-1].startswith(f"Throughline: fill that form on the web. {BASE}/web/forms/t/"),
+            "FILL job-hazard-assessment answers the web link",
+        )
+        check(
+            world.scalar("SELECT COUNT(*) FROM ch_form_fill WHERE binding_id = :b", b=binding) == 0,
+            "and starts nothing: no fill row",
+        )
+        before = world.scalar("SELECT COUNT(*) FROM events")
+        world.inbound("fake-sms", who, "FILL no-such-form")
+        unknown = lines()[-1]
+        world.inbound("fake-sms", who, "FILL 9")
+        check(
+            unknown == lines()[-1] and "was not found" in unknown,
+            "an unknown code and a number out of range are the same line",
+        )
+        check(
+            world.scalar("SELECT COUNT(*) FROM events") - before == 2,
+            "each wrote only its reply's MessageSent",
+        )
+    finally:
+        world.close()
+    return "FILL of a web-only form answers the link and starts nothing"
 
 
 def leg_publish() -> str:

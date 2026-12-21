@@ -207,6 +207,70 @@ classes:
       locked_at:
         pattern: "^.{1,40}$"
         description: "ISO-8601 UTC timestamp when the tenth wrong try locked form replies; null when not locked."
+  ChFormFill:
+    title: Channel form fill
+    description: >-
+      The one form a binding is filling by message (ADR-0037 d2; P2-SITEFORMS-S6). One row per binding, operational,
+      never an event. Table `ch_form_fill`. `answers` (column `answers_json`) holds the person's answers as
+      `[{q, value, note}]`, at most 8000 characters serialised: they are record text, read only by the fill code,
+      never in an event, a log line, an error text, a feed card or a metric. The row is deleted at the end of the
+      fill, at an opt-out, after the idle limit, and never kept past `channel.retention_days`. `state` is
+      `{fmt, at, phase}` only: the runner's values are rebuilt from the answers. `target` is the fixed part of what
+      the confirm will run, and never holds a fixed argument.
+    annotations:
+      tl:current_state: true
+      tl:table: ch_form_fill
+      tl:ix_touched: "touched_at"
+    unique_keys:
+      binding_id:
+        description: "One fill per binding."
+        unique_key_slots:
+          - binding_id
+    attributes:
+      binding_id:
+        range: Ulid
+        required: true
+        description: "The binding."
+      fill_id:
+        range: Ulid
+        required: true
+        description: "This fill (new for every start); the form plan of the review names it."
+      template_pin:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: "Which template version the fill reads, JSON. Column `template_pin_json`. No answer."
+      target:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: "The fixed part of the command the confirm runs, JSON; `{}` for a general form. Column `target_json`."
+      state:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: "`{fmt, at, phase}`: the runner's place, JSON. Column `state_json`. No answer."
+      answers:
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+        description: "`[{q, value, note}]`, JSON, at most 8000 characters. Column `answers_json`."
+      started_at:
+        pattern: "^.{1,40}$"
+        required: true
+        description: "ISO-8601 UTC timestamp when the fill began."
+      touched_at:
+        pattern: "^.{1,40}$"
+        required: true
+        description: "ISO-8601 UTC timestamp of the last answer; the idle limit counts from it."
+      nonce:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "New for every fill."
   ChNotice:
     title: Channel notice
     description: >-

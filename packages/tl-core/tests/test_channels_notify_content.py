@@ -56,10 +56,37 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         "form.expired",
         "form.changed",
         "form.refused",
+        # a form filled by message (tests/test_channels_formfill_lines.py holds their texts)
+        "form.list",
+        "form.empty",
+        "form.nofill",
+        "form.exists",
+        "form.dropped",
+        "form.saved",
+        "form.link",
+        "form.ready",
+        "form.idle",
+        "form.bad",
+        "form.first",
+        "form.required",
+        "form.toolong",
+        "form.hint",
+        "form.question",
+        "optout.fill",
     }
     for line in templates._TEXTS["en"].values():  # pyright: ignore[reportPrivateUsage]
         fields = {f for _, f, _, _ in string.Formatter().parse(line) if f}
-        assert fields <= {"kind", "key", "link", "keys", "skipped", "tries"}
+        assert fields <= {
+            "kind",
+            "key",
+            "link",
+            "keys",
+            "skipped",
+            "tries",
+            "items",
+            "shape",
+            "prompt",
+        }
     assert "START" in render("optout.confirm") and "STOP" in render("help")
     assert render("unknown_key") == "Throughline: no record was found for that key."
 

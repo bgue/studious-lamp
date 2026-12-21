@@ -59,7 +59,8 @@ class By:
 
 @dataclass(frozen=True)
 class InboundContext:
-    """What one inbound message gives a handler. Only ``text`` of a ``HALT`` holds message text."""
+    """What one inbound message gives a handler. Only ``text`` of a ``HALT`` and of an answer to a
+    form being filled (``form_answer``) holds message text."""
 
     env: ReceiveEnv
     binding: Bound
@@ -76,8 +77,9 @@ class InboundContext:
     #: The press, when the act is a press (``None`` for a text).
     interaction: InboundInteraction | None
     by: By
-    #: The text of the message, for a ``HALT`` only (the area is matched on the typed words; the
-    #: parse hands over a folded target). ``None`` for every other act; never in ``repr``.
+    #: The text of the message, for a ``HALT`` (the area is matched on the typed words; the parse
+    #: hands over a folded target) and for an answer routed to ``form_answer`` (the typed text:
+    #: the parse folds case). ``None`` for every other act; never in ``repr``.
     text: str | None = field(default=None, repr=False)
 
 

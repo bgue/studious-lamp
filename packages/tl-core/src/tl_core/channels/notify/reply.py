@@ -9,7 +9,9 @@ writes ``Channel.MessageSent`` (ids and the body MAC only).
 * A reply to a bound person is a ``blocking`` notice with no record: its row in ``ch_notice`` has an
   empty record id and key, so it counts toward the person's cap of the day; it is not held by it
   unless it is not ``essential``. The opt-out confirmation, the ``START`` line and the stop-work
-  echo are ``essential``: the day cap and the budget stop never keep them from the person.
+  echo are ``essential``: the day cap and the budget stop never keep them from the person. A
+  prompt of a live form fill passes ``day_cap=False``: it is a reply in a conversation the person
+  started, so the cap of the day does not hold it, but the budget and the kill switch do.
 * A reply to a sender with no binding is the fixed ``unknown_key`` line, metered under the scope
   ``company``. Nothing limits replies per address: no inbound route exists (D2), so a reply cannot
   be provoked from outside (DEFERRED row with the route).
@@ -107,11 +109,14 @@ def reply(
     body: str | None = None,
     actions: Sequence[ChannelAction] = (),
     essential: bool = False,
+    day_cap: bool = True,
 ) -> Sent:
     """Send the fixed line ``template_id`` (or ``body``, already rendered) to ``address``.
 
     ``to`` is the sender's binding, or ``None`` for a sender with no binding. ``adapter`` is the
     adapter name the message came in on. Nothing is raised for a refusal; ``Sent.reason`` says it.
+    ``day_cap=False`` skips only the per-person cap of the day (a prompt of a fill the person
+    started); the kill switch and the monthly budget still stop the line, and it is still counted.
     """
     conn = uow.conn()
     chosen = env.adapters.get(adapter)
@@ -133,7 +138,7 @@ def reply(
         ).first()
         account = None if found is None else str(found.account)
     if not essential:
-        if account is not None:
+        if account is not None and day_cap:
             since = caps.day_start(now, env.zone_of(scope))
             used = caps.notices_since(conn, account, kind, since)
             if used >= limits.number(caps.KEY_PER_DAY):
