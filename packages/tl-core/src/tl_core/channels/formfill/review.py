@@ -23,11 +23,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import timedelta
 from typing import Any, Final
 
+from sqlalchemy import Connection
+
 from tl_core import confidentiality
-from tl_core.channels.formfill import driver, limits, lines, parse, store
+from tl_core.channels.formfill import driver, limits, lines, link, parse, store
 from tl_core.channels.formfill.catalog import Built, FillView
 from tl_core.channels.formplan import code as plan_code
 from tl_core.channels.formplan import store as plan_store
@@ -48,6 +51,7 @@ from tl_core.forms import runner
 from tl_core.services.errors import RetryableTransactionError
 from tl_core.uow import UnitOfWork
 
+log = logging.getLogger(__name__)
 LABEL_SEND: Final = "Send"
 LABEL_BACK: Final = "Back"
 LABEL_DROP: Final = "Drop"
@@ -111,6 +115,17 @@ def _gone(uow: UnitOfWork, ctx: InboundContext, template: str) -> Reply:
     return driver.say_fixed(uow, ctx, template)
 
 
+def _link_url(
+    conn: Connection, ctx: InboundContext, fill: store.Fill, view: FillView, digest: str
+) -> str:
+    """The one-use link of this review, or ``""`` (no link is made when none can be sent: no
+    ``api.public_base_url``, or a form the fill page does not show)."""
+    if not lines.review_link_ok(conn, view.opened.web_path):
+        return ""
+    made = link.issue(conn, ctx.binding, fill, digest, ctx.at)
+    return lines.review_link_url(conn, view.opened.web_path, made.token)
+
+
 def review(
     uow: UnitOfWork, ctx: InboundContext, fill: store.Fill, view: FillView, built: Built
 ) -> Reply:
@@ -119,6 +134,7 @@ def review(
     digest = digest_of(view.opened.pin, built)
     life = timedelta(minutes=limits.idle_minutes(conn))
     plan = plan_store.save(conn, ctx.binding.id, fill.fill_id, digest, ctx.at, life)
+    link.void(conn, ctx.binding.id)  # a new review: the link of the old one reads nothing
     server = plan_code.server_key(conn, ctx.binding, ctx.at)
     if server is None:
         return _gone(uow, ctx, FORM_REFUSED)
@@ -126,11 +142,13 @@ def review(
     typed, press = plan_code.typed_code(*args), plan_code.press_id(*args)
     shown, count = short_answers(fill, view)
     kind = KIND_OF_ADDRESS[ctx.binding.address_kind]
-    line = lines.review_long(typed, count)
+    line = None
     if shown and len(shown) <= MAX_REVIEW_CHARS:
         short = lines.review(typed, shown)
         if segments(short[1], kind) <= limits.review_segments(conn):
             line = short
+    if line is None:  # too long to show: the count, and the one-use link when the page can show it
+        line = lines.review_long(typed, count, _link_url(conn, ctx, fill, view, digest))
     sent = driver.say(uow, ctx, line, _buttons(ctx, press))
     if sent.sent and sent.ref is not None:
         plan_store.set_echo_ref(conn, plan, sent.ref)
@@ -193,8 +211,8 @@ def confirm_run(
             post.post_system(uow, ctx, where, _thread_line(ctx, built, done.key))
     except RetryableTransactionError:
         raise
-    except Exception:  # the thread is off or the record is hidden from the person: the send stands
-        pass
+    except Exception as exc:  # the thread is off or the record is hidden: the send stands
+        log.warning("a form thread line was not posted: %s", type(exc).__name__)  # never the text
     store.delete(conn, ctx.binding.id)
     reply = driver.say(uow, ctx, lines.sent(done.key or done.stream_id))
     return FormOutcome("sent", reply, key=done.key)

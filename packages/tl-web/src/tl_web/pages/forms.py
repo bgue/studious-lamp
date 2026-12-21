@@ -34,6 +34,7 @@ from fastapi.responses import RedirectResponse
 from tl_api.auth import PRINCIPAL_KEY, guard
 from tl_api.commands import command_spec, run_command
 from tl_core.auth.types import Principal
+from tl_core.channels.formfill import link as fill_link
 from tl_core.confidentiality import current_viewer
 from tl_core.forms.surveyjs import surveyjs_unsupported, to_surveyjs
 from tl_mod_forms import bound
@@ -180,6 +181,7 @@ def _fill_page(
     project: str | None,
     draft: str | None,
     subject: str | None,
+    linked: str | None = None,
 ) -> Response:
     chosen = _project(project)
     if chosen is None:
@@ -196,6 +198,13 @@ def _fill_page(
     detail = client.get_form_template_version(found.key, found.version)
     projection = client.get_form_template_version(found.key, found.version, "surveyjs")
     saved: list[dict[str, Any]] = []
+    if linked:  # the one-use link of a long review: the answers of the fill, once (S7b)
+        if draft:
+            return not_found_page(request)
+        answers = _linked_answers(request, principal, linked, found.id, chosen)
+        if answers is None:
+            return not_found_page(request)
+        saved = _plain(answers)
     if draft:
         got = client.get_form_submission(chosen, draft)  # another author's draft: the route's 404
         row = got.row
@@ -228,6 +237,22 @@ def _fill_page(
     )
 
 
+def _linked_answers(
+    request: Request, principal: Principal, token: str, template_id: str, project: str
+) -> list[dict[str, Any]] | None:
+    """The answers a review link opens, for the signed-in account, in the same unit of work that
+    uses the link up; ``None`` for every refusal alike (the page answers its one 404)."""
+    with request.app.state.ctx.backend(False) as uow:
+        found = fill_link.redeem(
+            uow.conn(),
+            token,
+            principal.actor,
+            datetime.now(UTC),
+            expect={"template_id": template_id, "scope": f"project:{project}"},
+        )
+    return None if found is None else found.answers
+
+
 @router.get("/forms/t/{template_id}")
 async def fill_general(
     request: Request,
@@ -236,8 +261,9 @@ async def fill_general(
     project: Project = None,
     draft: Annotated[str | None, Query(max_length=60)] = None,
     subject: Subject = None,
+    fill: Annotated[str | None, Query(max_length=40)] = None,
 ) -> Response:
-    return await run_in_threadpool(_fill_page, request, template_id, project, draft, subject)
+    return await run_in_threadpool(_fill_page, request, template_id, project, draft, subject, fill)
 
 
 def _posted_subject(request: Request, chosen: str, posted: str) -> str | None | bool:

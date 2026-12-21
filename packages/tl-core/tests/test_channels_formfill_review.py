@@ -598,3 +598,16 @@ def test_a_sign_on_by_a_person_without_the_word_in_that_project_is_nofill(
     grant(fill_field, "uma", "project:P123", "viewer")  # she reads the permit but cannot sign on
     assert ask(fill_field, f"FILL ptw-sign-on {key}") == [NOFILL]
     assert fill_field.fill_row() is None
+
+
+def test_a_thread_line_that_cannot_be_posted_leaves_a_trace_without_the_answers(
+    fill_field: FillField, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Threads are off here: the send stands (S7 hand-over), and the failure is logged by its
+    exception type only (S7b; it was swallowed with no trace)."""
+    code = code_of(to_review(fill_field, area=MARKER))
+    with caplog.at_level(logging.WARNING, logger="tl_core.channels.formfill.review"):
+        ask(fill_field, f"YES {code}")
+    assert len(requested(fill_field)) == 1
+    assert "a form thread line was not posted: ThreadsDisabledError" in caplog.text
+    assert MARKER not in caplog.text

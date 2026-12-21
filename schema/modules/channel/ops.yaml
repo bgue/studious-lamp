@@ -271,6 +271,50 @@ classes:
         pattern: "^.{1,64}$"
         required: true
         description: "New for every fill."
+  ChFormLink:
+    title: Channel form link
+    description: >-
+      The one-use link of a long review (ADR-0037 d16; P2-SITEFORMS-S7b): the signed-in fill page with the person's
+      answers loaded, so they can read them before they confirm. Table `ch_form_link`. Operational, never an event.
+      `link_hash` is the sha-256 of an 80-bit token that is only ever sent in the review line and is never stored,
+      logged or put in an event. A link is for one binding, one fill and one review (`digest` is the form plan's
+      digest). It dies when it is used, after ten minutes, when the review is replaced, and with the fill.
+    annotations:
+      tl:current_state: true
+      tl:table: ch_form_link
+      tl:ix_expires: "expires_at"
+      tl:ix_binding: "binding_id"
+    unique_keys:
+      link_hash:
+        description: "One row per link."
+        unique_key_slots:
+          - link_hash
+    attributes:
+      link_hash:
+        pattern: "^[0-9a-f]{64}$"
+        required: true
+        description: "Lowercase hex sha-256 of the token."
+      binding_id:
+        range: Ulid
+        required: true
+        description: "The binding the review went to; the signed-in account must be its account."
+      fill_id:
+        range: Ulid
+        required: true
+        description: "The fill this link reads."
+      digest:
+        pattern: "^[0-9a-f]{64}$"
+        required: true
+        description: "The digest of the review the link was issued with; a new review is a new digest."
+      expires_at:
+        pattern: "^.{1,40}$"
+        required: true
+        description: "ISO-8601 UTC timestamp when the link stops working."
+      used:
+        range: boolean
+        required: true
+        ifabsent: false
+        description: "True once the link was read."
   ChNotice:
     title: Channel notice
     description: >-

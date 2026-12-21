@@ -15,7 +15,7 @@ from typing import Final
 
 DEFAULT_LANGUAGE: Final = "en"
 #: The kind words a line may name (a word from the schema, never a title).
-KIND_WORDS: Final = frozenset({"punch item", "permit", "record"})
+KIND_WORDS: Final = frozenset({"punch item", "permit", "record", "form"})
 
 NOTICE_BLOCKING: Final = "notice.blocking"
 NOTICE_SAFETY: Final = "notice.safety"
@@ -67,6 +67,8 @@ FORM_REVIEW: Final = "form.review"
 FORM_REVIEW_LONG: Final = "form.review_long"
 FORM_SENT: Final = "form.sent"
 OPTOUT_FILL: Final = "optout.fill"
+#: The one notice of a form due by message (P2-SITEFORMS-S7b): the distribution's key, no heading.
+NOTICE_FORM_DUE: Final = "notice.form_due"
 
 _OPTOUT_TEXT: Final = (
     "Throughline: no more texts or chat messages. Reply START to turn them on again. "
@@ -99,7 +101,10 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
         FORM_WRONG: "Throughline: that code is not right. {tries} left.",
         FORM_VOID: "Throughline: too many wrong codes. The form was dropped and nothing was sent.",
         FORM_LOCKED: "Throughline: form replies are paused. Sign in on the web to go on.",
-        FORM_EXPIRED: "Throughline: that form is no longer waiting. Nothing was sent.",
+        # true of a dead review and of one a YES confirmed (its held `form.sent` left no line)
+        FORM_EXPIRED: (
+            "Throughline: that form is no longer waiting. Check the web before you send it again."
+        ),
         FORM_CHANGED: "Throughline: that changed. A new check is coming.",
         FORM_REFUSED: "Throughline: that could not be done. Nothing was sent.",
         FORM_LIST: "Throughline: your forms\n{items}\nReply FILL and the number to start one.",
@@ -133,6 +138,8 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
             "NO to drop.{link}"
         ),
         FORM_SENT: "Throughline: sent as {key}.",
+        # S7b: a distribution due by message, class blocking; names the distribution key only
+        NOTICE_FORM_DUE: "Throughline: {kind} {key} is due. Reply FORMS to see it.{link}",
     }
 }
 #: Every template id of the set, English.
