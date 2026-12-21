@@ -5,8 +5,8 @@ submissions with ``--submissions``), ``show`` (a template version, as JSON Schem
 request, or one submission), ``publish`` (a template file: draft, then publish), ``fill`` (save a
 draft), ``drafts`` (the signed-in person's own), ``submit`` (a draft or a template with answers),
 ``review`` (accept, return or void a submission), ``my`` (what is asked of the signed-in person),
-``distribute`` (ask an audience to fill a form on a cadence) and ``distributions`` (list them); ``for``
-and ``record`` (V3-F1s: the form a record
+``distribute`` (ask an audience to fill a form on a cadence) and ``distributions`` (list them);
+``for`` and ``record`` (V3-F1s: the form a record
 such as an inspection or a permit offers, and the answers sent through that record's own typed
 command).
 
