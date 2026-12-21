@@ -1,4 +1,4 @@
-"""`tl permit ls|show|board|export`: the permit register reads (P2-PTW-T05).
+"""`tl permit ls|show|board|export|kinds`: the permit register reads (P2-PTW-T05).
 
 None of these writes anything. Every verb first checks the access word `permits.view` on the
 project for the invoking actor (`--actor`, default the dev actor), before any permit is read; a

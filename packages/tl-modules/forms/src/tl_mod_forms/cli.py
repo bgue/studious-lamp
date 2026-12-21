@@ -3,8 +3,10 @@
 The hook ref ``tl_mod_forms.cli:form_app`` names the group ``form``. Verbs: ``ls`` (templates, or
 submissions with ``--submissions``), ``show`` (a template version, as JSON Schema or SurveyJS on
 request, or one submission), ``publish`` (a template file: draft, then publish), ``fill`` (save a
-draft), ``drafts`` (the signed-in person's own), ``submit`` (a draft or a template with answers) and
-``review`` (accept, return or void a submission); ``for`` and ``record`` (V3-F1s: the form a record
+draft), ``drafts`` (the signed-in person's own), ``submit`` (a draft or a template with answers),
+``review`` (accept, return or void a submission), ``my`` (what is asked of the signed-in person),
+``distribute`` (ask an audience to fill a form on a cadence) and ``distributions`` (list them); ``for``
+and ``record`` (V3-F1s: the form a record
 such as an inspection or a permit offers, and the answers sent through that record's own typed
 command).
 
