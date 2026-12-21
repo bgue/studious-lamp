@@ -8,13 +8,13 @@
   removed; permit_kind, kind_package, kind_version added). This is the S2 break; the baseline refresh
   `just compat-update` is owner-held and was not run, and `packages/tl-schema/compat/*` is untouched.
 - The gate cannot go green as one run: `packages/tl-api/tests` and `packages/tl-mcp/tests` both hold
-  `test_confidentiality_walk.py`, so the tl-mcp directory ran as its own gate. One S2 test stays red (below).
+  `test_confidentiality_walk.py`, so the tl-mcp directory ran as its own gate. The S2 maxLength test is fixed (below).
 
-## Open: needs product code outside this ticket (S2 files)
+## Resolved: S2 product fix, one line (orchestrator-approved deviation)
 - `packages/tl-mcp/tests/test_mcp_write_tools.py::test_every_string_the_tools_accept_has_a_length_limit` fails:
   `propose_permit.properties.permit_kind` has no `maxLength`. Cause: `packages/tl-modules/permits/src/tl_mod_permits/tools.py`
   line ~399, the `Field(pattern=KIND_CODE_PATTERN, ...)` of `propose_permit` lacks `max_length=` (add `max_length=MAX_PART`,
-  as `list_permits` line 294 has). Not touched here.
+  as `list_permits` line 294 has). Applied: `max_length=MAX_PART` added (1 line). The test, test_permit_tools.py and `just pins` (exit 0, 243 passed) pass; generate --check unchanged.
 
 ## Cause of the reds found by the Haiku run
 Not the rename. S2 made permit kinds package data: a handler or tool reads the kinds from the process provider
@@ -33,7 +33,7 @@ The -n 4 contention was not the cause.
   `dev/check-pins.sh` all pass. After it (run alone): `tl_api.openapi --check` and `--compat` pass, licences ok.
 - Gate A (all ticket paths except tl-mcp, incl. all test_forms_* and test_twin_walk): 1 failed, 350 passed, 4 xfailed in 901 s;
   the one failure (`test_other_link_columns_refuse_a_submission`) was then fixed and re-run alone: 4 passed.
-- Gate B (`packages/tl-mcp/tests`): 1 failed, 761 passed, 1 skipped in 1084 s; the 1 is the S2 maxLength finding above.
+- Gate B (`packages/tl-mcp/tests`): 1 failed, 761 passed, 1 skipped in 1084 s; the 1 was the S2 maxLength finding, now fixed and re-run alone (with test_permit_tools.py): 31 passed.
 - `just pins`: exit 0, 19 entries, gate PASS (243 passed); twin walk passes at the expected api count (1293).
   Note: hidden-sql headroom 1579 < 2500 (WARN, pre-existing, not from this ticket).
 - Step 8 `rg` for `permit_type|types_table|load_types|PERMIT_TYPES`: only S2's negative assertions remain (test_permit_commands.py, test_form_source.py, test_permits_schema.py).
