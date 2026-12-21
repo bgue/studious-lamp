@@ -6,6 +6,7 @@ import json
 import string
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -48,10 +49,17 @@ def test_the_template_set_is_closed_and_every_filling_is_key_kind_or_link() -> N
         "halt.cancelled",
         "halt.told",
         "halt.limit",
+        # the keyed confirm of a form (tests/test_channels_stopwork_templates.py)
+        "form.wrong",
+        "form.void",
+        "form.locked",
+        "form.expired",
+        "form.changed",
+        "form.refused",
     }
     for line in templates._TEXTS["en"].values():  # pyright: ignore[reportPrivateUsage]
         fields = {f for _, f, _, _ in string.Formatter().parse(line) if f}
-        assert fields <= {"kind", "key", "link", "keys", "skipped"}
+        assert fields <= {"kind", "key", "link", "keys", "skipped", "tries"}
     assert "START" in render("optout.confirm") and "STOP" in render("help")
     assert render("unknown_key") == "Throughline: no record was found for that key."
 
@@ -68,7 +76,12 @@ def test_a_template_is_filled_as_the_brief_shows() -> None:
 def test_a_title_place_or_name_cannot_take_the_place_of_a_filling(title: str) -> None:
     for template in ("notice.blocking", "notice.safety"):
         for field in ({"key": title}, {"kind": title}, {"url": title}):
-            values = {"key": "PI-1", "kind": "punch item", "url": "https://tl.example/x", **field}
+            values: dict[str, Any] = {
+                "key": "PI-1",
+                "kind": "punch item",
+                "url": "https://tl.example/x",
+                **field,
+            }
             try:
                 line = render(template, **values)
             except TemplateError:

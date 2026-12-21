@@ -44,6 +44,12 @@ class ReceiveEnv:
     halt: Handler | None = None
     confirm: Handler | None = None
     decline: Handler | None = None
+    #: A form's keyed ``YES <code>`` and a press of its ``Send``, ``Back`` and ``Drop`` buttons
+    #: (P2-SITEFORMS-S5: ``formplan.handle_yes`` and ``handle_press`` bound to the form's run).
+    form_confirm: Handler | None = None
+    form_press: Handler | None = None
+    #: ``FORMS``, ``FILL``, ``BACK``, ``SKIP`` and ``SAVE`` (U4b1). ``None`` answers ``help``.
+    form_verb: Handler | None = None
 
     @property
     def adapters(self) -> Mapping[str, ChannelAdapter]:

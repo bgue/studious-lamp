@@ -2,7 +2,9 @@
 
 The sibling doors are fenced alike (P2-FIELD-FX5): ``tl_core.channels.stopwork`` (``handle_halt``,
 ``handle_confirm`` and ``handle_decline`` store a plan, then run ``SuspendPermit`` for any binding
-id in a hand-built context), ``tl_core.channels.relay`` and ``tl_mod_channel.optout``. Each has its
+id in a hand-built context), ``tl_core.channels.formplan`` (``handle_yes``, ``handle_press`` and
+``act_form_command`` run a form's command as the person of a hand-built context),
+``tl_core.channels.relay`` and ``tl_mod_channel.optout``. Each has its
 own list of files that may name it (``DOORS``).
 
 Known gaps, as for any fence over the source text (the review reads them): a copy of the package
@@ -38,6 +40,7 @@ ALLOWED = (
     f"{KIT}inbox.py",
     f"{KIT}inbound_world.py",
     f"{KIT}stopwork_world.py",
+    f"{KIT}formplan_world.py",
     f"{KIT}conformance.py",
 )
 INBOUND = "tl_core.channels.inbound"
@@ -74,9 +77,14 @@ DOORS = (
         frozenset({"apply_opt_in", "apply_opt_out"}),
         (MODULE, f"{KIT}inbox.py", f"{KIT}inbound_world.py"),
     ),
+    Door(
+        "tl_core.channels.formplan",
+        frozenset({"handle_yes", "handle_press", "act_form_command"}),
+        (CORE, f"{KIT}formplan_world.py"),
+    ),
 )
 #: Every leaf a ``channels`` alias may not reach: ``import tl_core.channels as c; c.inbound``.
-LEAVES = {"inbound", "stopwork", "relay"}
+LEAVES = {"inbound", "stopwork", "relay", "formplan"}
 
 
 def listed(rel: str, entries: tuple[str, ...]) -> bool:

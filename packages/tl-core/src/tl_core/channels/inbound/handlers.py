@@ -34,6 +34,14 @@ if TYPE_CHECKING:
 ACTION_STOP: Final = "stop"
 ACTION_CONFIRM: Final = "confirm"
 ACTION_DECLINE: Final = "decline"
+#: The three buttons of a form's review (P2-SITEFORMS-S5). A button's opaque id is the action id,
+#: a colon, and the press id of the plan (``fsend:<16 hex>``): the base routes, the rest is checked.
+ACTION_FORM_SEND: Final = "fsend"
+ACTION_FORM_BACK: Final = "fback"
+ACTION_FORM_DROP: Final = "fdrop"
+FORM_ACTIONS: Final = frozenset({ACTION_FORM_SEND, ACTION_FORM_BACK, ACTION_FORM_DROP})
+#: The kinds of the parse that belong to a form: the verbs of U4b1 and the keyed ``YES``.
+FORM_VERB_KINDS: Final = frozenset({"forms", "fill", "back", "skip", "save"})
 
 #: What a handler answers: the reply it sent (``Sent.ref`` is the provider message ref).
 Reply = Sent

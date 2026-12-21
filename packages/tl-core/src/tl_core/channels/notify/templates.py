@@ -37,6 +37,15 @@ HALT_CANCELLED: Final = "halt.cancelled"
 HALT_TOLD: Final = "halt.told"
 HALT_LIMIT: Final = "halt.limit"
 
+#: The outcomes of a form's keyed confirm (P2-SITEFORMS-S5; wording is the G4a review). The only
+#: filling is the number of tries left; none holds a code, a key, a name or record text.
+FORM_WRONG: Final = "form.wrong"
+FORM_VOID: Final = "form.void"
+FORM_LOCKED: Final = "form.locked"
+FORM_EXPIRED: Final = "form.expired"
+FORM_CHANGED: Final = "form.changed"
+FORM_REFUSED: Final = "form.refused"
+
 _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
     "en": {
         NOTICE_BLOCKING: "Throughline: {kind} {key} needs you.{link}",
@@ -62,6 +71,12 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
         HALT_CANCELLED: "Throughline: cancelled. Nothing was suspended.",
         HALT_TOLD: "Throughline: the site was already told. Nobody is texted again.",
         HALT_LIMIT: "Throughline: too many stop-work requests this hour. Phone your supervisor.",
+        FORM_WRONG: "Throughline: that code is not right. {tries} left.",
+        FORM_VOID: "Throughline: too many wrong codes. The form was dropped and nothing was sent.",
+        FORM_LOCKED: "Throughline: form replies are paused. Sign in on the web to go on.",
+        FORM_EXPIRED: "Throughline: that form is no longer waiting. Nothing was sent.",
+        FORM_CHANGED: "Throughline: that changed. A new check is coming.",
+        FORM_REFUSED: "Throughline: that could not be done. Nothing was sent.",
     }
 }
 #: Every template id of the set, English.
@@ -71,6 +86,8 @@ _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _URL = re.compile(r"https?://[^\s{}]{1,300}")
 #: How many keys a stop-work line lists before ``+n more``.
 MAX_LISTED_KEYS: Final = 5
+#: The most tries left a ``form.wrong`` line may name (a plan allows three wrong tries).
+MAX_TRIES_SHOWN: Final = 3
 
 
 class TemplateError(ValueError):
@@ -86,13 +103,19 @@ def render(
     language: str = DEFAULT_LANGUAGE,
     keys: Sequence[str] = (),
     skipped: Sequence[str] = (),
+    tries: int = 0,
 ) -> str:
     """The line of ``template_id``: ``key``, ``kind`` and ``url`` are its only fillings; a
-    stop-work line takes lists of record keys (``keys``, ``skipped``)."""
+    stop-work line takes lists of record keys (``keys``, ``skipped``); ``form.wrong`` takes the
+    number of tries left (1 or 2)."""
     texts = _TEXTS.get(language)
     if texts is None or template_id not in texts:
         raise TemplateError("no such template")
     line = texts[template_id]
+    if "{tries}" in line:
+        if not 0 < tries <= MAX_TRIES_SHOWN:
+            raise TemplateError("the number of tries left is out of range")
+        return line.format(tries=f"{tries} {'try' if tries == 1 else 'tries'}")
     if "{keys}" in line:
         return line.format(keys=_listed(keys), skipped=_listed(skipped))
     if "{key}" not in line:  # a fixed line takes no filling
