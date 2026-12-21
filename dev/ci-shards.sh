@@ -5,11 +5,14 @@
 # Weights, two paths (chosen in the weights block below):
 #   MEASURED  $TL_CI_MEASURED (default docs/reports/P2-CI/ci-durations.txt, rows `<part> <seconds> <h|e>`), used when
 #             TL_CI_DURATIONS is unset and the file exists: estimate = seconds + overhead, no scale. A part with no row
-#             gets its sibling chunks' average, else files x S (S from the rows).
+#             gets its sibling chunks' average, else files x S (S from the rows); a part `<b>-k` with no row and no
+#             sibling rows takes row(<b>) / (number of parts named <b>-N) (T4a).
 #   BASELINE  $TL_CI_DURATIONS (default docs/reports/P2-TOOLS/durations-baseline.txt, rows `<part> <seconds>`) when
 #             TL_CI_DURATIONS is set or $TL_CI_MEASURED is missing: estimate = seconds x 3.4 + overhead. A file that
 #             does not name every part falls back to test-file counts.
-# Each shard prints "files" and, with durations, "seconds" (its estimate).
+# Each shard prints "files" and, with durations, "seconds" (its estimate). Shards print heaviest first (ids shard-1..n
+# in that order; ties keep packing order). Job timeout = step + 8; step = min(92, max(42, ceil(seconds / 40))), and 92
+# for a shard holding a long part, an `e` row or a part with no row (T4a).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 n="${1:-auto}"
@@ -48,9 +51,11 @@ else dur_file="${TL_CI_DURATIONS:-docs/reports/P2-TOOLS/durations-baseline.txt}"
 declare -A dur
 use_dur=0
 if [ -f "$dur_file" ]; then
-  while read -r name secs _; do
+  declare -A estimated longp
+  while read -r name secs flag _; do
     case "$name" in ''|'#'*) continue ;; esac
     [[ "$secs" =~ ^[0-9]+(\.[0-9]+)?$ ]] && dur[$name]="${secs%.*}"
+    [ "$flag" = e ] && estimated[$name]=1
   done <"$dur_file"
   if [ "$measured" -eq 1 ]; then
     # a part with no row: its sibling chunks' average (dir-N), else files x S, S = sum of measured seconds / sum of
@@ -67,8 +72,12 @@ if [ -f "$dur_file" ]; then
     S=0; [ "$sum_f" -gt 0 ] && S=$(( sum_s / sum_f ))
     for p in "${parts[@]}"; do
       [ -n "${dur[$p]:-}" ] && continue
+      longp[$p]=1 # no row: its timeout is the long one
       if [[ "$p" =~ ^(.*)-[0-9]+$ ]] && [ "${sib_n[${BASH_REMATCH[1]}]:-0}" -gt 0 ]; then
         b="${BASH_REMATCH[1]}"; dur[$p]=$(( sib_sum[$b] / sib_n[$b] ))
+      elif [[ "$p" =~ ^(.*)-[0-9]+$ ]] && [ -n "${dur[${BASH_REMATCH[1]}]:-}" ] && [ "${siblings[${BASH_REMATCH[1]}]:-0}" -gt 0 ]; then
+        # a directory measured whole, chunked since: its row shared over the chunks
+        b="${BASH_REMATCH[1]}"; dur[$p]=$(( dur[$b] / siblings[$b] ))
       elif [ "$sum_f" -gt 0 ]; then
         dur[$p]=$(( $(weight_of "$p") * S ))
       fi
@@ -135,12 +144,30 @@ fi
 
 # Job timeout in minutes: 50, and 100 for a shard holding a LONG part (tests-confidentiality-paths: 85 cases, 17-24 s
 # each on Postgres here, so about 35 min at this box's speed; the runner is slower). The gate step stops 8 min before.
+# The step scales with the estimate (T4a): step = min(92, max(42, ceil(seconds / 40))), 92 for a long shard or one with
+# an `e` / absent part; timeout = step + 8. The gate step reads step_timeout and gives each part the time left.
 long_parts=" tests-confidentiality-paths tests-confidentiality-twin "
-out=""
-for ((i = 0; i < n; i++)); do
+# shards heaviest first (weight = seconds, or files without durations); ties keep the packing order
+mapfile -t order < <(for ((i = 0; i < n; i++)); do
   [ -n "${plist[i]}" ] || continue
-  tmo=50; for p in ${plist[i]}; do [[ "$long_parts" == *" $p "* ]] && tmo=100; done
+  key="${nfiles[i]}"; [ "$use_dur" -eq 0 ] || key="${load[i]}"
+  printf '%s %s\n' "$key" "$i"
+done | sort -k1,1nr -k2,2n | awk '{print $2}')
+out=""
+k=0
+for i in "${order[@]}"; do
+  k=$((k + 1))
+  base=42; step=42
+  for p in ${plist[i]}; do
+    if [[ "$long_parts" == *" $p "* ]] || [ -n "${estimated[$p]:-}" ] || [ -n "${longp[$p]:-}" ]; then base=92; fi
+  done
+  step=$base
+  if [ "$use_dur" -eq 1 ]; then
+    need=$(( (load[i] + 39) / 40 ))
+    if [ "$need" -gt "$step" ]; then step=$need; fi
+  fi
+  if [ "$step" -gt 92 ]; then step=92; fi
   secs=""; [ "$use_dur" -eq 0 ] || secs=",\"seconds\":${load[i]}"
-  out+="${out:+,}{\"id\":\"shard-$((i + 1))\",\"parts\":\"${plist[i]}\",\"files\":${nfiles[i]}${secs},\"timeout\":$tmo,\"step_timeout\":$(( tmo - 8 ))}"
+  out+="${out:+,}{\"id\":\"shard-$k\",\"parts\":\"${plist[i]}\",\"files\":${nfiles[i]}${secs},\"timeout\":$((step + 8)),\"step_timeout\":$step}"
 done
 printf '[%s]\n' "$out"

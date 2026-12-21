@@ -100,7 +100,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        run: echo "shards=$(bash dev/ci-shards.sh)" >>"$GITHUB_OUTPUT"
+        run: echo "shards=$(bash dev/ci-shards.sh 20)" >>"$GITHUB_OUTPUT"
 
   # The whole suite as parallel shards, one `dev/gate.sh --postgres --part NAME` per part (the mode of
   # `just gate-pg`), with Postgres up and TL_REQUIRE_POSTGRES=1 so a pg_db walk fails instead of skipping.
@@ -114,7 +114,8 @@ jobs:
       cancel-in-progress: false
     strategy:
       fail-fast: false
-      max-parallel: 16
+      # slots = shards = the 20 concurrent jobs of the hosted Free plan (documented, not measured here)
+      max-parallel: 20
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     services:
@@ -175,11 +176,21 @@ jobs:
         # and durations are kept; a job-level timeout cancels everything and loses them (run 46465488188: three
         # shards ended without any text). T2d.
         timeout-minutes: ${{ matrix.shard.step_timeout }}
+        env:
+          STEP_TIMEOUT: ${{ matrix.shard.step_timeout }}
         run: |
           echo "gate: hosted runner, no systemd cgroup: gate.sh takes its no-memory-cap branch (logged by gate.sh)"
           rc=0
+          # each part gets the time left before this step's timeout (150 s early), so a stuck part prints its own tail
+          deadline=$(( SECONDS + STEP_TIMEOUT * 60 - 150 ))
           for part in $SHARD_PARTS; do
-            if ! bash dev/gate.sh --postgres --part "$part"; then
+            left=$(( deadline - SECONDS ))
+            if [ "$left" -lt 120 ]; then
+              echo "gate: no time left for $part"
+              rc=1
+              continue
+            fi
+            if ! TL_GATE_PART_CAP="$left" bash dev/gate.sh --postgres --part "$part"; then
               rc=1
               # the artifact is not always reachable: print the end of the red part's log, the thread stacks of a
               # timeout dump and the part's diagnostics (free -m, load, worker state) into the job log (UR3, UR4)
