@@ -74,4 +74,4 @@ Stop and write *Blocked* if: a loader cannot read the registry in about 30 lines
 (builder writes here)
 
 ## Decision
-D1 (r2): the package key is `permits.kinds` as in design 3.2 and ADR-0081; the builder reports how it is read (alias or nested). D2 (r2): the shared sign-on and hand-back forms live in the shipped pack and a kind of another package names its own or none; S3 (U2b) consumes them. D3 (r2): `co.throughline.permits@1.0.0` is in force for every project; `co.acme.permits@1.1.0` is published and pinned by the demo (clause 2), as `co.acme.routes` is.
+D1 (r2): the package key is `permits.kinds` as in design 3.2 and ADR-0081; the builder reports how it is read (alias or nested). D2 (r2): the shared sign-on and hand-back forms live in the shipped pack and a kind of another package names its own or none; S3 (U2b) consumes them. D3 (r2, amended 2026-12-21 after review): `co.throughline.permits@1.0.0` is shipped and in force for a project once published and adopted (the demo seeds P200; a new-project bootstrap is a follow-up if the owner wants one); `co.acme.permits@1.1.0` is published and pinned by the demo (clause 2), as `co.acme.routes` is.
