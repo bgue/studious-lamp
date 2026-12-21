@@ -39,7 +39,9 @@ def _core_create(world: ItemWorld, key: str, who: str) -> Any:
 
 
 def _module_create(world: ItemWorld, key: str, who: str) -> Any:
-    cmd = CreateItem(actor=f"user:{who}", source="test", scope=SCOPE, item_type="piping.iso", pack=PACK)
+    cmd = CreateItem(
+        actor=f"user:{who}", source="test", scope=SCOPE, item_type="piping.iso", pack=PACK
+    )
     with open_uow(world.db) as uow:
         viewer = cf.viewer_for_actor(uow.conn(), cmd.actor)
         with cf.use_viewer(viewer):
