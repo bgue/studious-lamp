@@ -488,6 +488,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | PROJECT_ADMIN_ROUTES
         | VIEWER_BYTES_ROUTES
         | REFERRERS_ROUTES
+        | {"GET /permits/kinds"}  # P2-SITEFORMS S2
     )
     rt1 = len(RT1_READ_ROUTES)  # P2-RT1 T0a
     assert len(route_lines(harness.app)) == (
@@ -506,6 +507,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         + len(PROJECT_ADMIN_ROUTES)
         + len(VIEWER_BYTES_ROUTES)
         + len(REFERRERS_ROUTES)
+        + 1  # GET /permits/kinds, P2-SITEFORMS S2
     )
 
 
