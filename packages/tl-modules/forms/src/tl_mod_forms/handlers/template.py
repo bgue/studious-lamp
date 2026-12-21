@@ -404,6 +404,15 @@ def _package_problems(uow: UnitOfWork, form: Any, doc: Any, held: list[Template]
         found.append(f"form {code}: {MSG_FORM_CODE_TAKEN}")
     elif held and form.version <= max(other.version for other in held):
         found.append(f"form {code}: version {form.version} does not follow the version held")
+    if form.numbering_code is not None:
+        own = {other.id for other in held}
+        holders = uow.conn().execute(_NUMBERING_SQL, {"code": form.numbering_code}).scalars().all()
+        if any(str(found_id) not in own for found_id in holders):
+            found.append(
+                f"form {code}: numbering code {form.numbering_code}: {MSG_NUMBERING_CODE_TAKEN}"
+            )
+        if any(other.numbering_code != form.numbering_code for other in held):
+            found.append(f"form {code}: {MSG_NUMBERING_CODE_FIXED}")
     return found
 
 
@@ -412,11 +421,12 @@ def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
     ``tl_core.modules.PackageLoader``: called by ``PublishSchemaPackage`` in its unit of work).
 
     Every form is checked before the first is written; the first problem refuses the publish with
-    all of them listed and the unit of work rolls back, so nothing is stored. A form whose code is
-    held by a template of another origin is refused naming the code. A form whose code the package
-    already brought supersedes the earlier version: the new template is Published and the earlier
-    one Retired, so one template per code is Published. Adoption has no part in it (a template
-    belongs to the company). The events are the ones a draft, a publish and a retirement write.
+    all of them listed (the numbering code and the version rules too) and the unit of work rolls
+    back, so nothing is stored. A form whose code is held by a template of another origin is
+    refused naming the code. A form whose code the package already brought supersedes the earlier
+    version: the new template is Published and the earlier one Retired, so one template per code
+    is Published. Adoption has no part in it (a template belongs to the company). The events are
+    the ones a draft, a publish and a retirement write.
     """
     forms = list(doc.forms)
     if not forms:
@@ -430,20 +440,23 @@ def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
         for code in dict.fromkeys(codes)
         if codes.count(code) > 1
     ]
+    numbering_holder: dict[str, str] = {}  # numbering code -> the first form code of the package
     for form in forms:
         ids = uow.conn().execute(_CODE_SQL, {"code": form.form_code}).scalars().all()
         held_of[form.form_code] = [load_template(uow, str(i)) for i in ids]
         problems += _package_problems(uow, form, doc, held_of[form.form_code])
+        if form.numbering_code is not None:
+            first = numbering_holder.setdefault(form.numbering_code, form.form_code)
+            if first != form.form_code:
+                taken = MSG_NUMBERING_CODE_TAKEN
+                problems.append(
+                    f"form {form.form_code}: numbering code {form.numbering_code}: {taken}"
+                )
     if problems:
         raise FormTemplateError(tuple(problems))
     events: list[Any] = []
     for form in forms:
         held = sorted(held_of[form.form_code], key=lambda t: t.version)
-        own = [t.id for t in held]
-        if form.numbering_code is not None:
-            _check_numbering_code(uow, form.numbering_code, own)
-            if any(t.numbering_code != form.numbering_code for t in held):
-                raise FormRuleError(MSG_NUMBERING_CODE_FIXED)
         body: dict[str, Any] = {
             "format_version": FORMAT_3,
             "fields": form.fields,

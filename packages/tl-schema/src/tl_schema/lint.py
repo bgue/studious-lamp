@@ -162,7 +162,11 @@ _NUMBERING_CODE = re.compile(r"[A-Z]{2,4}")
 def _form_issues(doc: PackageDoc) -> list[LintIssue]:
     """F001, F003, F004: what makes a package form unpublishable (the messages are fixed). F002
     (a gap in the versions of a form) is not built: a repeat is F001. The rules that need the form
-    rules of ``tl_core`` are F005, in ``tl_mod_schemareg.analysis``."""
+    rules of ``tl_core`` are F005, in ``tl_mod_schemareg.analysis``.
+
+    Two rules are publish-time only, kept out of lint on purpose: "one version per code" (a package
+    brings one version of a form, so two versions of one code lint clean) and "a version follows the
+    one held" (it needs the templates the company holds). The loader refuses both at Publish."""
     issues: list[LintIssue] = []
 
     def error(rule: str, path: str, message: str) -> None:

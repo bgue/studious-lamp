@@ -166,6 +166,54 @@ def test_a_code_a_company_template_holds_is_refused_naming_it(world: RegistryWor
     assert world.package(package_id).state == "Approved"
 
 
+def test_a_package_with_two_versions_of_one_code_is_refused_at_publish(
+    world: RegistryWorld,
+) -> None:
+    """It lints clean (F002 is not built), so the loader refuses it at Publish, writing nothing."""
+    data = _data()
+    again = copy.deepcopy(data["forms"][3])
+    again["version"] = 2
+    data["forms"].append(again)
+    assert lint_errors(parse_content(_text(data))) == []
+    package_id = world.do(DraftSchemaPackage, content=_text(data)).stream_id
+    world.do(AnalyseSchemaPackage, package_id=package_id)
+    world.do(SubmitSchemaPackage, package_id=package_id)
+    world.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    before = int(world.scalar(EVENTS))
+    with pytest.raises(FormTemplateError) as caught:
+        world.do(PublishSchemaPackage, ADMIN, package_id=package_id)
+    assert f"form {data['forms'][3]['form_code']}: a package brings one version of a form" in str(
+        caught.value
+    )
+    assert int(world.scalar(EVENTS)) == before and int(world.scalar(TEMPLATES)) == 0
+    assert world.package(package_id).state == "Approved"
+
+
+def test_a_numbering_code_another_form_holds_is_refused_naming_it(world: RegistryWorld) -> None:
+    with open_uow(world.db) as uow:
+        handle_draft_form_template(
+            uow,
+            DraftFormTemplate(
+                actor="user:ada",
+                source="test",
+                scope="company",
+                title="Mine",
+                form_code="my-talk",
+                numbering_code="TBT",
+                fields=[_field("a")],
+            ),
+        )
+    package_id = world.do(DraftSchemaPackage, content=PACKAGE.read_text(encoding="utf-8")).stream_id
+    world.do(AnalyseSchemaPackage, package_id=package_id)
+    world.do(SubmitSchemaPackage, package_id=package_id)
+    world.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    before = int(world.scalar(EVENTS))
+    with pytest.raises(FormTemplateError) as caught:
+        world.do(PublishSchemaPackage, ADMIN, package_id=package_id)
+    assert "numbering code TBT: that numbering code belongs to another form" in str(caught.value)
+    assert int(world.scalar(EVENTS)) == before and int(world.scalar(TEMPLATES)) == 1
+
+
 def test_a_later_version_supersedes_the_earlier_templates(world: RegistryWorld) -> None:
     _publish(world, PACKAGE.read_text(encoding="utf-8"))
     data = _data()
