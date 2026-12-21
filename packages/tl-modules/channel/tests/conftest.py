@@ -40,9 +40,7 @@ def engine(new_engine: Callable[[], Engine], dialect: str) -> Iterator[Engine]:
 _HERE = str(Path(__file__).parent)
 if _HERE not in sys.path:  # pytest runs in importlib mode: the helper module sits beside us
     sys.path.insert(0, _HERE)
-from channel_support import SMS_A, Clock  # noqa: E402
-
-PASSWORD = "correct horse battery"
+from channel_support import PASSWORD, SMS_A, Clock  # noqa: E402
 
 
 @pytest.fixture
