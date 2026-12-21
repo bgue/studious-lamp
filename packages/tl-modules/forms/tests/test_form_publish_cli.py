@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import yaml
 from tl_cli.main import app
-from tl_testkit.forms.forms_world import PASSWORD, World
+from tl_testkit.forms.forms_world import PASSWORD, World, field
 from typer.testing import CliRunner
 
 FIXTURE = (
@@ -65,3 +66,40 @@ def test_a_file_with_no_code_publishes_with_none_and_a_taken_code_is_refused(
     )
     assert refused.exit_code != 0 and "another template" in refused.output
     assert world.count("cur_forms_template") == 2
+
+
+def _format_3_file(tmp: Path, name: str, *, keys: bool) -> Path:
+    """A format 3 template file; ``keys`` adds ``numbering_code`` and two channels (D28)."""
+    body: dict[str, object] = {
+        "title": "Toolbox talk",
+        "format_version": 3,
+        "fields": [field("topic")],
+    }
+    if keys:
+        body["numbering_code"] = "PSC"
+        body["channels"] = ["web", "message"]
+    path = tmp / name
+    path.write_text(yaml.safe_dump(body))
+    return path
+
+
+def _as_list(value: object) -> list[str]:
+    return json.loads(value) if isinstance(value, str) else list(value)  # type: ignore[call-overload]
+
+
+def test_a_format_3_file_keeps_its_numbering_code_and_channels(
+    world: World, tmp_path: Path
+) -> None:
+    _publish(world, tmp_path, _format_3_file(tmp_path, "kept.yaml", keys=True))
+    row = world.rows("SELECT numbering_code, channels_json FROM cur_forms_template")[0]
+    assert row["numbering_code"] == "PSC"
+    assert _as_list(row["channels_json"]) == ["web", "message"]
+
+
+def test_a_format_3_file_without_the_keys_publishes_web_only_with_no_code(
+    world: World, tmp_path: Path
+) -> None:
+    _publish(world, tmp_path, _format_3_file(tmp_path, "plain3.yaml", keys=False))
+    row = world.rows("SELECT numbering_code, channels_json FROM cur_forms_template")[0]
+    assert row["numbering_code"] is None
+    assert _as_list(row["channels_json"]) == ["web"]
