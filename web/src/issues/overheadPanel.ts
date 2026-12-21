@@ -17,6 +17,7 @@ import { lookNote, themeOf } from './overheadLook';
 import { GPS_MATH_JS } from './overheadGps';
 import { safeJson } from './overheadPayload';
 import { metaText, ringLegend } from './overheadSincePage';
+import { dispatchLegend, dispatchLine } from './overheadDispatchPage';
 
 export const PANEL_MIN = 240;
 export const PANEL_MAX = 480;
@@ -136,7 +137,7 @@ function cut(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'\\u2026':s}
 function r2(v){return String(Math.round(v*100)/100)}
 function tx(v){return v===true?'Yes':v===false?'No':cut(v,300)}
 function det(n){var i=XP.by[n],o,p,g,k,pi=0;if(!i)return null;if(DC[n])return DC[n];p=i.position;
-o={ti:i.title,ty:i.type,st:i.status,pr:i.priority,sg:i.stage,lv:i.level,ar:i.area,md:i.model,pos:'x '+r2(p.x)+'  y '+r2(p.y)+'  z '+r2(p.z)+' m',de:i.description,du:i.due,cr:i.created,mo:i.modified,as:i.assignee,cb:i.createdBy,mb:i.modifiedBy,ps:[],lk:(i.links||[]).map(function(l){return[l.label,l.kind,l.url]}),ph:[]};
+o={ti:i.title,ty:i.type,st:i.status,pr:i.priority,sg:i.stage,lv:i.level,ar:i.area,md:i.model,rl:i.role==='task'?'Task':i.role==='opportunistic'?'If time, '+(i.distance!==undefined?r2(i.distance)+' m ':'')+'from #'+i.nearTask:'',pos:'x '+r2(p.x)+'  y '+r2(p.y)+'  z '+r2(p.z)+' m',de:i.description,du:i.due,cr:i.created,mo:i.modified,as:i.assignee,cb:i.createdBy,mb:i.modifiedBy,ps:[],lk:(i.links||[]).map(function(l){return[l.label,l.kind,l.url]}),ph:[]};
 g=Object.create(null);(i.properties||[]).forEach(function(q){var s=g[q.set];if(!s){s=g[q.set]=[cut(q.set,120),[]];o.ps.push(s)}s[1].push([cut(q.name,120),tx(q.value)])});
 (i.images||[]).forEach(function(m){var x;if(m.kind!=='photo')return;x=PH[n]&&PH[n].ph&&PH[n].ph[pi];pi++;if(!x)return;o.ph.push({s:x.s,c:m.caption,t:m.takenAt?m.takenAt.slice(0,10)+' '+m.takenAt.slice(11,16)+' UTC':'',g:m.lat!==undefined&&m.lon!==undefined?[m.lat,m.lon]:undefined})});
 return DC[n]=o}
@@ -197,7 +198,7 @@ else if(n1>5){b=el('button','xo-nbw',NB.all?'Show the nearest 5':'Show all '+n1+
 function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:det(cur);c.textContent='';
 if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an issue to see its properties: click a pin on the plan or on the 3D picture, or a row of the table. The left and right arrow keys, or [ and ], go to the previous or next issue; Escape closes this panel.'));return}
 h.textContent='#'+cur+' '+p.ti;
-group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg]]);
+group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg],['Dispatch',p.rl]]);
 nbGroup(c);
 group(c,'Place',[['Level',p.lv],['Area',p.ar],['Model',p.md],['Position',p.pos]]);
 if(p.de){var d=el('details','xo-g');d.open=!S.g.Description;d.appendChild(el('summary','','Description'));d.appendChild(el('p','',p.de));c.appendChild(d);d.addEventListener('toggle',function(){if(d.open)delete S.g.Description;else S.g.Description=1;save()})}
@@ -292,8 +293,8 @@ export function planPaneHtml(d: OverheadData): string {
   const sp = (k: string, v: string): string => `<span><i>${xml(k)}</i>${xml(v)}</span>`;
   const note = lookNote(look, d.cutZ ?? null);
   const count = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
-  const strip = `<div class="xo-strip"><b>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</b>${sp('Region', d.regionLabel)}${sp('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? sp('Subset', d.subsetText) : ''}${sp('Date', d.date.toISOString().slice(0, 10))}${sp('Count', count)}${note ? sp('Look', note) : ''}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}`
-    + `<div aria-label="Pins by ${xml(d.legendBy)}">${d.legend.map((e) => `<span><u style="background:${e.colour}"></u>${xml(`${e.label} ${e.count}`)}</span>`).join('')}${ringLegend(d)}</div>${d.droppedProps.length ? `<div><span>Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</span></div>` : ''}</div>`;
+  const strip = `<div class="xo-strip"><b>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</b>${sp('Region', d.regionLabel)}${sp('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? sp('Subset', d.subsetText) : ''}${sp('Date', d.date.toISOString().slice(0, 10))}${sp('Count', count)}${note ? sp('Look', note) : ''}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}${d.dispatch ? sp('Dispatch', dispatchLine(d)) : ''}`
+    + `<div aria-label="Pins by ${xml(d.legendBy)}">${d.legend.map((e) => `<span><u style="background:${e.colour}"></u>${xml(`${e.label} ${e.count}`)}</span>`).join('')}${ringLegend(d)}${dispatchLegend(d)}</div>${d.droppedProps.length ? `<div><span>Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</span></div>` : ''}</div>`;
   const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
   const svg = `<svg class="xo-psvg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}" style="--u:${Number(upx.toPrecision(4))}"><title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(look)}</style>${mapContent(d, upx, true)}</svg>`;
   return `<div class="plan xo-planp">${strip}<div class="xo-pmap" id="xo-pmap" data-bw="${f2(bw)}" data-bh="${f2(bh)}" data-cx="${f2((d.bounds[0] + d.bounds[2]) / 2)}" data-cy="${f2(-(d.bounds[1] + d.bounds[3]) / 2)}">${svg}${d.pins.some((p) => p.caption) ? '<div id="xo-pcaps" aria-hidden="true"></div>' : ''}<div class="xo-psb" id="xo-psb" aria-hidden="true"></div><svg class="xo-pn" width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</svg></div></div>`;

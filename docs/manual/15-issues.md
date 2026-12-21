@@ -395,6 +395,18 @@ page per level across the models, and levels of the same height that the files n
 file name says `first-and-2-more`, and the page shows which model each issue is on: a Model column in the table, Model in the panel and a `model` field in the public data block (only when there are several
 models). `where model = 'Hvac.ifc'` keeps the issues on one file. `--cache` keys on every file and its order.
 
+**Dispatch: one task, the rest if there is time.** To send one person to do a necessary task and show the rest as opportunistic, give `dispatch`: a `where` filter that picks the task
+issues among the subset (`--param "dispatch=Type = 'Fire damper' AND Status = 'Open'"`), a list of pin numbers (`dispatch="12, 15"`) or `ids:` and pin numbers, external ids or guids
+(`dispatch=ids:PP-005`). The other issues of the subset within `dispatchRadius` metres in plan (default 15) of a task, on the level of that task unless `dispatchLevels=all`, are
+**opportunistic**: everything else is left off the page, so the person sees the task and what is within reach of it. Task pins are drawn large and solid, opportunistic pins small and light, and the legend says
+**Task** and **If time**. The table lists the tasks first and then the others by their distance to the nearest task, with a Distance column ("Task", "6 m from #12"; on the live map page the column is
+From task, next to your own distance); the title reads "Task #12 — Fix fire damper (and 4 nearby if time)" (or "3 tasks (and 9 nearby if time)"); the plan frames the tasks and their radius, on the level of the
+tasks when they share one. It works for SVG, HTML and GPS pages, with `since` rings, `bbox` and `grid`. `splitBy=task` makes one page per task, each with its own opportunistic set (a task near
+another task keeps that one off its sheet: it has its own), named `<model>-task-12-<look>.html`, and the index lists the tasks and the if-time issues of each page. The public data block gives each issue a `role`
+(`task` or `opportunistic`) and, for an opportunistic one, `distance` and `nearTask` (the `n` of the task). `dispatch` is also a job key of `xray batch`. It is refused when it matches no issue,
+when the tasks have no pin, together with `near` (both pick issues by distance: use `dispatchRadius`), or with a `splitBy` other than `task`.
+`xray run issues.overhead --issues punch.json --param format=html --param "dispatch=Type = 'Fire damper'" --param splitBy=task --out crew/ plant.ifc` writes one sheet for each damper.
+
 **The properties panel and the layout of an HTML page.** Select a pin of the plan, a pin of the 3D picture or a table row and a panel opens on the right
 with that issue: number, title, type, status, priority, level, area, position, description, dates, its property sets as key : value groups (each group
 collapses) and its own 3D picture when the file has shots. Previous and Next follow the table's sort order; the left and right arrow keys or `[` and `]`

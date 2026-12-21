@@ -54,6 +54,11 @@ export interface PayloadCore {
   priority?: string;
   level?: string;
   place?: string;
+  /** Dispatch mode: `task` (the must-do issue) or `opportunistic` (near a task, "if time"). */
+  role?: 'task' | 'opportunistic';
+  /** Opportunistic: the plan distance in metres to the nearest task, and that task's `n`. */
+  distance?: number;
+  nearTask?: number;
   /** With several models: the file of the element the issue is anchored to. */
   model?: string;
   assignee?: string;
@@ -121,6 +126,9 @@ export function payloadOf(t: FieldTopic, p: OverheadPin, det: PinDetail | undefi
     ...(p.level ? { level: p.level } : {}),
     ...(p.place ? { place: p.place } : {}),
     ...(p.model ? { model: p.model } : {}),
+    ...(p.role ? { role: p.role } : {}),
+    ...(p.distance !== undefined ? { distance: p.distance } : {}),
+    ...(p.nearTask !== undefined ? { nearTask: p.nearTask } : {}),
     ...(o.people && t.assignedTo?.trim() ? { assignee: t.assignedTo.trim() } : {}),
     position: { x: r3(pos[0]), y: r3(pos[1]), z: r3(pos[2]) },
     ...(p.lat !== undefined && p.lon !== undefined ? { lat: p.lat, lon: p.lon } : {}),
@@ -211,6 +219,7 @@ export function buildPayload(d: OverheadData, o: PayloadPage): Record<string, un
       regionText: d.regionText,
       filter: d.filtered ? d.filterText : 'Not applied',
       ...(d.subsetText ? { subset: d.subsetText } : {}),
+      ...(d.dispatch ? { dispatch: { tasks: d.dispatch.tasks, opportunistic: d.dispatch.opportunistic, radius: d.dispatch.radius, levels: d.dispatch.levels } } : {}),
       ...(pl.file ? { file: pl.file } : {}),
       ...(since ? { since: { date: since.date, new: since.counts.new, changed: since.counts.changed, gone: since.counts.gone } } : {}),
     },

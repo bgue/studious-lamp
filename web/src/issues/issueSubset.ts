@@ -4,7 +4,7 @@
 //   where     the issue query language (Type = 'RFI' AND Priority IN ('High', 'Critical'), Level = 'Deck', unit = '20', Field.Area = 'North')
 //   near      an issue (#12, ABC-123, a title, a guid), an element (tag, name, GlobalId) or a point "x,y,z" / "x,y" (IFC metres)
 //   radius    metres in plan (the plan distance of the pins); sameLevel keeps the level of the reference only
-//   splitBy   level | unit | part | cell | type | priority | status | <Set.Prop>: one group per value
+//   splitBy   level | unit | part | cell | type | priority | status | <Set.Prop>: one group per value (task: one sheet per task of `dispatch`, overheadDispatch.ts)
 
 import { displayModelName } from './modelTitle';
 import type { Vec3 } from '../bcf/model';
@@ -39,6 +39,9 @@ const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
 const POINT = new RegExp(`^\\s*(${NUM})\\s*[,;]\\s*(${NUM})(?:\\s*[,;]\\s*(${NUM}))?\\s*$`, 'i');
 
 const levelAt = (scene: SceneModel | null, z: number): string | null => scene ? levelBands(scene).find((b) => z >= b.lo && z < b.hi)?.name ?? null : null;
+
+/** The level of an issue: its own, else the storey its pin height falls in; null when it has neither. */
+export const levelNameOf = (t: FieldTopic, scene: SceneModel | null): string | null => t.field?.level?.name ?? (t.pin ? levelAt(scene, t.pin.position[2]) : null);
 
 /** The centre of a `near` text: a point, an issue or an element. Throws SubsetError. */
 export function resolveNear(near: string, topics: readonly FieldTopic[], scene: SceneModel | null): { position: Vec3; label: string; level: string | null } {
@@ -98,7 +101,7 @@ export function subsetTopics(topics: readonly FieldTopic[], scene: SceneModel | 
     if (spec.sameLevel) {
       if (!ref.level) throw new SubsetError(`sameLevel: ${ref.label} has no level; give near as an issue or element with a level, or a point with a height ("x,y,z")`);
       const want = ref.level.toLowerCase();
-      out = out.filter((t) => (t.field?.level?.name ?? (t.pin ? levelAt(scene, t.pin.position[2]) : null) ?? '').toLowerCase() === want);
+      out = out.filter((t) => (levelNameOf(t, scene) ?? '').toLowerCase() === want);
       words += `, level ${ref.level}`;
     }
     parts.push(words);
@@ -215,6 +218,11 @@ export interface Job {
   radius?: number;
   sameLevel?: boolean;
   splitBy?: string;
+  /** Dispatch: a where filter or a list of issue numbers that picks the task issues; the others of the subset near a task are opportunistic (overheadDispatch.ts). */
+  dispatch?: string;
+  /** Dispatch: metres in plan round a task (default 15), and `same` (default) or `all` levels. */
+  dispatchRadius?: number;
+  dispatchLevels?: string;
   look?: string;
   format?: 'svg' | 'html';
   gps?: boolean;
@@ -247,7 +255,7 @@ export interface Job {
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings' | 'bbox'> = {
-  name: 'string', bbox: 'bbox', grid: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
+  name: 'string', bbox: 'bbox', grid: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', dispatch: 'string', dispatchRadius: 'number', dispatchLevels: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', area: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
   panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number', changedOnly: 'boolean', model3d: 'string', model3dRadius: 'number', gridLines: 'boolean', units: 'boolean', cells: 'boolean', areaCamera: 'string',

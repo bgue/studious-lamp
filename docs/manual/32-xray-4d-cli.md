@@ -318,6 +318,10 @@ files (`<model>-<job>-<look>.html`, with the group between job and look for a `s
 A fault in the job file is named by its position (`jobs[1].radius: expected number`) and the exit code is 1. In the viewer, the same operator is in
 the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
 
+A job may carry `dispatch` (a where filter or a list of issue numbers that picks the must-do tasks), `dispatchRadius` (metres, default 15) and `dispatchLevels` (`same` or `all`); with `splitBy: "task"` the job writes one page per
+task, each with its tasks large and the issues within the radius as "if time" (chapter 15). For example `{ "name": "dampers", "dispatch": "Type = 'Fire damper'", "dispatchRadius": 20, "splitBy": "task", "format": "html" }`.
+A job file with several models is run the same way: `xray batch jobs.json --out d/ a.ifc b.ifc c.ifc` loads the files as one federated model, so the levels and the footprints of all of them are on the pages and the index names every model (chapter 15).
+
 ### A cache between runs: `--cache`
 
 Reading a large IFC is most of the time of a weekly `batch`. `--cache DIR` (on `run` and `batch`, or the environment variable `XRAY_CACHE_DIR`) keeps what the

@@ -36,6 +36,7 @@ import { tidyOutlines } from './overheadLabels';
 import type { PinDetail } from './overheadDetail';
 import { payloadOf } from './overheadPayload';
 import type { PagePayload } from './overheadPayload';
+import type { DispatchRole } from './overheadDispatch';
 import { modelOfElement, sceneModels } from './modelFiles';
 
 export interface OverheadIssueSet {
@@ -114,6 +115,8 @@ export interface OverheadOptions {
   captions?: import('./issueCaption').CaptionSpec | null;
   /** Also the per-issue part of the public payload of the page (`OverheadData.payload`, overheadPayload.ts). Off: the pages carry no `xray-issues` block. Default: on with `detail` (the properties panel reads its data from that block). Every page the operators and the viewer write has it. */
   payload?: boolean;
+  /** Dispatch mode: the role of each issue of the page (overheadDispatch.ts). The pins then carry `role`, tasks come first in the table and the opportunistic issues follow by distance. */
+  dispatch?: { roles: ReadonlyMap<string, DispatchRole>; radius: number; levels: 'same' | 'all' };
 }
 
 export interface OverheadPin {
@@ -131,6 +134,11 @@ export interface OverheadPin {
   type: string;
   status: string;
   priority: string;
+  /** Dispatch mode: a task (drawn large, solid) or an opportunistic issue (small, light, "if time"). */
+  role?: 'task' | 'opportunistic';
+  /** Opportunistic: the plan distance in metres to the nearest task, and that task's pin number. */
+  distance?: number;
+  nearTask?: number;
   /** With several models loaded together: the file of the element the issue is anchored to (empty when it has none). */
   model?: string;
   /** The name of the issue's level (empty without one): what "same level" in Nearby compares. */
@@ -172,6 +180,8 @@ export interface OverheadData {
   grid: OverheadAxis[];
   outlines: OverheadOutline[];
   pins: OverheadPin[];
+  /** Dispatch mode: how many tasks and opportunistic issues the page has, and the settings. */
+  dispatch?: { tasks: number; opportunistic: number; radius: number; levels: 'same' | 'all' };
   /** The model files, when there are several (then each pin names its own): absent for one model. */
   models?: string[];
   /** Legend entries with the pins of this region only (empty groups left out). */
@@ -282,7 +292,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   const models = sceneModels(src.scene);
   const several = models.length > 1;
   const geo = src.georef ? geoOf(src.georef, shift, src.geoStatus ?? 'Location of the model') : undefined;
-  const pins: OverheadPin[] = placed.map((t) => ({
+  const pins: OverheadPin[] = placed.map((t): OverheadPin => ({
     n: src.numberOf(t),
     guid: t.guid,
     x: t.pin!.position[0],
@@ -294,6 +304,12 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     status: t.topicStatus,
     priority: t.priority ?? '',
     ...(several ? { model: modelOfElement(src.scene, t.pin!.elementGuid) ?? '' } : {}),
+    ...(() => {
+      const r = o.dispatch?.roles.get(t.guid);
+      if (!r) return {};
+      const near = r.nearTask ? set.topics.find((x) => x.guid === r.nearTask) : undefined;
+      return { role: r.role, ...(r.distance !== undefined ? { distance: r.distance } : {}), ...(near ? { nearTask: src.numberOf(near) } : {}) };
+    })(),
     level: t.field?.level?.name?.trim() ?? '',
     levelAt: t.field?.level?.name?.trim() || (typeof t.pin!.position[2] === 'number' ? levelOfZ(src.scene.storeys ?? [], t.pin!.position[2])?.name?.trim() ?? '' : ''),
     title: t.title,
@@ -305,7 +321,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
       const v = t.field?.psets?.[k.slice(0, dot)]?.[k.slice(dot + 1)];
       return v === undefined ? '' : String(v);
     }),
-  })).sort((a, b) => a.n - b.n);
+  })).sort((a, b) => (o.dispatch ? (a.role === 'task' ? 0 : 1) - (b.role === 'task' ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0) : 0) || a.n - b.n);
 
   // the rectangle: the dragged one, else the elements of the region and the pins
   let rect: Rect | null = o.rect ? region.footprint : null;
@@ -470,6 +486,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     grid,
     outlines,
     pins,
+    ...(o.dispatch ? { dispatch: { tasks: pins.filter((p) => p.role === 'task').length, opportunistic: pins.filter((p) => p.role === 'opportunistic').length, radius: o.dispatch.radius, levels: o.dispatch.levels } } : {}),
     ...(several ? { models: [...models] } : {}),
     legend,
     legendBy: set.legendBy,
