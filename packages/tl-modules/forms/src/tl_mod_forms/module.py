@@ -1,8 +1,8 @@
 """What the forms module gives the platform (``tl_core.modules``; ADR-0010).
 
 The entry point ``throughline.modules`` / ``forms`` names ``spec``. This slice holds the record
-types, their projectors and the fifteen commands (P2-FORMS S3 and S7c: eleven for templates,
-submissions and review, four for intake).
+types, their projectors and the seventeen commands (P2-FORMS S3 and S7c: eleven for templates,
+submissions and review, four for intake; P2-SITEFORMS S4: two for distributions).
 ``forms.Submission`` is ``draft_only``: a form is filled and saved offline (``SaveFormDraft``,
 ``SubmitForm``); template, review and void commands are central. Its one hook is
 ``reports`` (``tl report``), and, from V3-F1a, ``read_routers`` (``routes.py``) and ``cli_groups``
@@ -27,6 +27,7 @@ from tl_mod_forms.commands import (
     AcceptFormSubmission,
     AcceptIntakeItem,
     DiscardFormDraft,
+    DistributeForm,
     DraftFormTemplate,
     EditFormTemplate,
     IssueIntakeCode,
@@ -39,9 +40,14 @@ from tl_mod_forms.commands import (
     SaveFormDraft,
     SubmitForm,
     VoidFormSubmission,
+    WithdrawDistribution,
 )
 from tl_mod_forms.confidential import CONFIDENTIAL
 from tl_mod_forms.guards import submitted_or_later
+from tl_mod_forms.handlers.distribution import (
+    handle_distribute_form,
+    handle_withdraw_distribution,
+)
 from tl_mod_forms.handlers.intake import (
     handle_accept_intake_item,
     handle_issue_intake_code,
@@ -66,6 +72,7 @@ from tl_mod_forms.handlers.template import (
     handle_revise_form_template,
 )
 from tl_mod_forms.names import (
+    DISTRIBUTE,
     INTAKE_ISSUE,
     INTAKE_REVIEW,
     PROPOSE_SUBMISSION,
@@ -78,6 +85,7 @@ from tl_mod_forms.names import (
     VOID_WORD,
 )
 from tl_mod_forms.projectors import (
+    DistributionProjector,
     IntakeCodeProjector,
     IntakeItemProjector,
     SubmissionProjector,
@@ -118,6 +126,8 @@ FORMS_COMMANDS: tuple[FormsCommand, ...] = (
     FormsCommand(RevokeIntakeCode, handle_revoke_intake_code, INTAKE_ISSUE, _RESERVED),
     FormsCommand(AcceptIntakeItem, handle_accept_intake_item, INTAKE_REVIEW, _RESERVED),
     FormsCommand(RejectIntakeItem, handle_reject_intake_item, INTAKE_REVIEW, _RESERVED),
+    FormsCommand(DistributeForm, handle_distribute_form, DISTRIBUTE, _RESERVED),
+    FormsCommand(WithdrawDistribution, handle_withdraw_distribution, DISTRIBUTE, _RESERVED),
 )
 
 #: The life of a link that starts at the record (accept, decline, re-pin, verify, flag, retract).
@@ -132,7 +142,7 @@ FORMS_GENERIC_COMMANDS = frozenset({"SetPsetValues", "AddLink", "AttachFile"}) |
 
 #: What an agent may propose: a submission (``SubmitForm``). Accepting runs it as the accepting
 #: person, who becomes its author and needs ``forms.submit`` (a ``user`` word). The other
-#: fourteen commands are in ``tests/tools/proposable_exclusions.toml`` with the reason.
+#: sixteen commands are in ``tests/tools/proposable_exclusions.toml`` with the reason.
 PROPOSABLE = (ProposableCommand(PROPOSE_SUBMISSION, SubmitForm, handle_submit_form, "user"),)
 
 
@@ -143,6 +153,7 @@ def projectors() -> list[Projector]:
         SubmissionProjector(),
         IntakeCodeProjector(),
         IntakeItemProjector(),
+        DistributionProjector(),
     ]
 
 

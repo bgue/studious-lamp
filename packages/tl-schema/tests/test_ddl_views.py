@@ -149,6 +149,7 @@ def test_every_record_class_of_the_committed_modules_has_a_view() -> None:
         "v_engineering_standard",
         "v_engineering_tag",
         "v_engineering_tag_class",
+        "v_forms_distribution",
         "v_forms_intake_code",
         "v_forms_intake_item",
         "v_forms_submission",

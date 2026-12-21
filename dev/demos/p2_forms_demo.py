@@ -21,6 +21,7 @@ Modes (first argument):
   ``tl form fill --resume``) became: it has a number only now, and its answers hold the ones of the
   first save and of the resume.
 * ``clause5 KEY OWN``: KEY is Accepted by the controller; OWN is Accepted by a second controller.
+* ``privileged-key``: prints the key of the seed's one privileged submission, read as its author.
 * ``clause7 KEY``: KEY is a submission only its author may read: every other reader gets, on the
   detail route, the bytes a missing key gets, and no list holds it.
 * ``clause7-mcp KEY``: the MCP tools (in-process server, no model) as an agent and as three people:
@@ -389,6 +390,21 @@ def clause5(key: str, own: str) -> None:
     mine = world.get("ipetrov", f"/forms/submissions/{own}", project=PROJECT).json()
     check(mine["row"]["reviewed_by"] == "user:mokafor", "a second controller accepted the own form")
     ok(f"{own}, filled by a controller, was accepted by another")
+    world.close()
+
+
+def privileged_key() -> None:
+    """Print the key of the seed's one privileged submission (the near-miss report, no numbering
+    code, so ``FRM``), found as its author ``hsato``; it must exist for the author, and be alone."""
+    world = World()
+    found = [
+        str(r["key"])
+        for r in keys_of(world, "hsato")
+        if r["answer_class"] == "privileged" and r["key"]
+    ]
+    check(len(found) == 1, f"the author sees {len(found)} privileged submissions, want 1")
+    check(found[0].startswith(f"{PROJECT}-FRM-"), f"{found[0]} is not a code-less form number")
+    print(found[0])
     world.close()
 
 
@@ -766,6 +782,7 @@ def main() -> None:
         "clause6-pick": clause6_pick,
         "clause6-answers": clause6_answers,
         "clause6": clause6,
+        "privileged-key": privileged_key,
         "clause7": clause7,
         "clause7-mcp": clause7_mcp,
         "clause8": clause8,

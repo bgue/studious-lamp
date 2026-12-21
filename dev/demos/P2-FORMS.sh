@@ -264,22 +264,25 @@ run_backend() {
 
   step "[$backend] clause 7: a hidden submission answers as a missing one on every forms read"
   began=$SECONDS
+  priv="$(driver privileged-key)"
+  out="$(as hsato tl form show "$priv" --submission --project "$PROJECT")"; echo "$out"
+  expect "$priv" "$out"
   for who in mokafor ipetrov treyes cbrooks pnair; do
-    h="$(as "$who" tl form show P200-FRM-0012 --submission --project "$PROJECT" 2>&1 || true)"
+    h="$(as "$who" tl form show "$priv" --submission --project "$PROJECT" 2>&1 || true)"
     m="$(as "$who" tl form show P200-FRM-9999 --submission --project "$PROJECT" 2>&1 || true)"
-    [ "${h//P200-FRM-0012/<ref>}" = "${m//P200-FRM-9999/<ref>}" ] || { echo "$h"; echo "$m"; fail "$who: hidden differs from missing (CLI show)"; }
+    [ "${h//$priv/<ref>}" = "${m//P200-FRM-9999/<ref>}" ] || { echo "$h"; echo "$m"; fail "$who: hidden differs from missing (CLI show)"; }
     expect "no submission" "$h"
-    h="$(as "$who" tl form review P200-FRM-0012 accept --project "$PROJECT" 2>&1 || true)"
+    h="$(as "$who" tl form review "$priv" accept --project "$PROJECT" 2>&1 || true)"
     m="$(as "$who" tl form review P200-FRM-9999 accept --project "$PROJECT" 2>&1 || true)"
-    [ "${h//P200-FRM-0012/<ref>}" = "${m//P200-FRM-9999/<ref>}" ] || { echo "$h"; echo "$m"; fail "$who: hidden differs from missing (CLI review)"; }
+    [ "${h//$priv/<ref>}" = "${m//P200-FRM-9999/<ref>}" ] || { echo "$h"; echo "$m"; fail "$who: hidden differs from missing (CLI review)"; }
     expect "no submission" "$h"
     out="$(as "$who" tl form ls --submissions --project "$PROJECT")"
-    case "$out" in *P200-FRM-0012*) fail "$who: the list shows the hidden submission" ;; esac
+    case "$out" in *$priv*) fail "$who: the list shows the hidden submission" ;; esac
     echo "$who: CLI show, review and list: the same as a missing key"
   done
-  driver clause7 P200-FRM-0012
-  driver clause7-mcp P200-FRM-0012
-  clause 7 "P200-FRM-0012 (a privileged form) is a missing key for mokafor, ipetrov, treyes, cbrooks and pnair on CLI show, review, list and the API, and for an agent and three people on the MCP tools, byte for byte" "$((SECONDS - began))"
+  driver clause7 "$priv"
+  driver clause7-mcp "$priv"
+  clause 7 "$priv (a privileged form, read by its author hsato) is a missing key for mokafor, ipetrov, treyes, cbrooks and pnair on CLI show, review, list and the API, and for an agent and three people on the MCP tools, byte for byte" "$((SECONDS - began))"
 
   step "[$backend] clause 8: a draft is invisible to every reader but its author"
   began=$SECONDS

@@ -455,6 +455,11 @@
    "module": "scaffold",
    "word": "scaffold.dismantle"
   },
+  "DistributeForm": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.distribute"
+  },
   "DraftCorrespondence": {
    "delegation": "excluded:reserved",
    "module": "correspondence",
@@ -1674,6 +1679,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "core.constraint.edit"
+  },
+  "WithdrawDistribution": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.distribute"
   }
  },
  "proposable": {

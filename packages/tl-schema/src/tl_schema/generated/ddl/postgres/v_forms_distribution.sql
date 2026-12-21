@@ -1,0 +1,30 @@
+CREATE OR REPLACE VIEW v_forms_distribution AS
+SELECT
+  r.id AS id,
+  r.key AS key,
+  r.type AS record_type,
+  r.scope AS scope,
+  r.title AS title,
+  r.description AS description,
+  r.status AS status,
+  r.voided AS voided,
+  r.version AS version,
+  r.conformance AS conformance,
+  r.psets_json AS psets_json,
+  r.created_at AS created_at,
+  r.updated_at AS updated_at,
+  t.form_code AS form_code,
+  t.version_policy AS version_policy,
+  t.audience_json AS audience_json,
+  t.cadence AS cadence,
+  t.due_time AS due_time,
+  t.surfaces_json AS surfaces_json,
+  t.active_from AS active_from,
+  t.active_until AS active_until,
+  t.heading AS heading,
+  t.issued_by AS issued_by,
+  t.issued_at AS issued_at,
+  t.withdrawn_at AS withdrawn_at,
+  t.withdrawn_by AS withdrawn_by
+FROM cur_forms_distribution AS t
+JOIN cur_core_record AS r ON r.id = t.id;

@@ -26,7 +26,7 @@ from tl_core.forms.types import FormBinding
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.queries import get_record
 
-from tl_mod_forms import MODULE, read, views
+from tl_mod_forms import MODULE, distribution_views, my_forms, read, views
 from tl_mod_forms.names import VIEW
 
 router = APIRouter(tags=["forms"])
@@ -38,6 +38,7 @@ COMPANY: Final = "company"
 MSG_TEMPLATE: Final = "no such template"
 MSG_SUBMISSION: Final = "no such submission"
 MSG_FORM: Final = "no such form"
+MSG_DISTRIBUTION: Final = "no such distribution"
 Projection = read.Projection
 TemplateState = Literal["Draft", "Published", "Retired"]
 SubmissionState = Literal["Draft", "Submitted", "Returned", "Accepted", "Voided", "Discarded"]
@@ -192,3 +193,68 @@ def get_form_submission(
     if detail is None:
         raise RecordNotFoundError(MSG_SUBMISSION)
     return detail
+
+
+@router.get("/forms/my", operation_id="list_my_forms")
+def list_my_forms(
+    ctx: Ctx,
+    _actor: ProjectReader,
+    project: Annotated[str, Query(max_length=120, description="The project.")],
+    limit: Annotated[int, Query(ge=1, le=views.MAX_LIMIT)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> views.Page[my_forms.MyFormRow]:
+    """What is due from the caller in the project: the forms distributed to them and not yet sent
+    in the period, then their own drafts. ``total`` counts only what they are shown. Closed to
+    agents."""
+    now = datetime.now(UTC)
+    with ctx.backend(True) as uow:
+        return my_forms.my_forms(
+            uow.conn(),
+            current_viewer(),
+            now.date(),
+            now,
+            scope=f"project:{project}",
+            limit=limit,
+            offset=offset,
+        )
+
+
+@router.get("/forms/distributions", operation_id="list_form_distributions")
+def list_form_distributions(
+    ctx: Ctx,
+    _actor: ProjectReader,
+    project: Annotated[str, Query(max_length=120, description="The project.")],
+    active: Annotated[
+        bool | None, Query(description="True: running today. False: ended or withdrawn.")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=views.MAX_LIMIT)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> views.Page[distribution_views.DistributionRow]:
+    """The distributions of a project, newest first (entries as typed; never the people)."""
+    with ctx.backend(True) as uow:
+        return distribution_views.distribution_list(
+            uow.conn(),
+            f"project:{project}",
+            today=datetime.now(UTC).date(),
+            active=active,
+            limit=limit,
+            offset=offset,
+            viewer=current_viewer(),
+        )
+
+
+@router.get("/forms/distributions/{key}", operation_id="get_form_distribution")
+def get_form_distribution(
+    key: str,
+    ctx: Ctx,
+    _actor: ProjectReader,
+    project: Annotated[str, Query(max_length=120, description="The project.")],
+) -> distribution_views.DistributionRow:
+    """One distribution (by key, or by id)."""
+    with ctx.backend(True) as uow:
+        found = distribution_views.distribution_detail(
+            uow.conn(), f"project:{project}", key, viewer=current_viewer()
+        )
+    if found is None:
+        raise RecordNotFoundError(MSG_DISTRIBUTION)
+    return found

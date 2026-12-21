@@ -51,6 +51,8 @@ PAGE_MODULES = (
     "tl_web.pages.readiness",
     "tl_web.pages.scan",
     "tl_web.pages.forms",
+    "tl_web.pages.forms_define",
+    "tl_web.pages.forms_my",
     "tl_web.pages.requisitions",
     "tl_web.pages.work_orders",
     "tl_web.pages.travelers",

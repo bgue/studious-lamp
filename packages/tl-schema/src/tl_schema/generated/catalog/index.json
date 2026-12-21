@@ -775,6 +775,28 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Distribution.Issued.v1",
+      "event_type": "Distribution.Issued",
+      "payload_class": "DistributionIssuedPayload",
+      "sample": "samples/Distribution.Issued.v1.json",
+      "schema": "schemas/Distribution.Issued.v1.json",
+      "title": "A form was distributed: who is asked for it, how often and until when.",
+      "version": 1,
+      "webhook_omit": [
+        "audience",
+        "heading"
+      ]
+    },
+    {
+      "ce_type": "tl.core.Distribution.Withdrawn.v1",
+      "event_type": "Distribution.Withdrawn",
+      "payload_class": "DistributionWithdrawnPayload",
+      "sample": "samples/Distribution.Withdrawn.v1.json",
+      "schema": "schemas/Distribution.Withdrawn.v1.json",
+      "title": "A distribution was withdrawn; the form is no longer due from anyone through it.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Document.CurrentRevisionChanged.v1",
       "event_type": "Document.CurrentRevisionChanged",
       "payload_class": "DocumentCurrentRevisionChangedPayload",

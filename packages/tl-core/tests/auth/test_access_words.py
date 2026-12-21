@@ -141,6 +141,7 @@ FORMS = {
     "forms.void": "controller",
     "forms.intake.issue": "controller",
     "forms.intake.review": "controller",
+    "forms.distribute": "controller",
 }
 #: The two words of certified schedules (P2-SCH2 S1); the six commands keep their coarse words.
 SCHEDULE = {"schedule.view": "read", "schedule.certify": "controller"}
@@ -185,7 +186,7 @@ CHANNEL = {
 }
 
 
-def test_the_shipped_table_loads_118_words() -> None:
+def test_the_shipped_table_loads_119_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -206,7 +207,7 @@ def test_the_shipped_table_loads_118_words() -> None:
         + len(ASSIGN)
         + len(CHANNEL)
     )
-    assert len(words) == 118 == expected
+    assert len(words) == 119 == expected
     assert words["correspondence.view"] == "read"
     assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words

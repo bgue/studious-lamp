@@ -117,7 +117,7 @@ words:
   permits.resume: controller
   permits.close: controller
   permits.isolation.verify: controller
-  # forms: templates, submissions and public intake review (P2-FORMS, ADR-0031, ADR-0032; svc:intake holds no word)
+  # forms: templates, submissions, public intake review and distributions (P2-FORMS, ADR-0031, ADR-0032, ADR-0080; svc:intake holds no word)
   forms.view: read
   forms.template.edit: user
   forms.template.publish: controller
@@ -126,6 +126,7 @@ words:
   forms.void: controller
   forms.intake.issue: controller
   forms.intake.review: controller
+  forms.distribute: controller
   # scaffold: register, design, erect, inspect, tag, release, modify, dismantle, remove (P2-I4B; green tag is a
   # superuser word, no new account role; one word per command)
   scaffold.view: read

@@ -466,4 +466,6 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "readers, the one 404 and the closed agent answer are walked in "
         "test_web_assignment_confirm.py"
     ),
+    # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
+    # --- P2-SITEFORMS T2a rows (/web/forms/my): the ticket adds its entries under this line
 }

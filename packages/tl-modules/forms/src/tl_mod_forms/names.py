@@ -8,18 +8,21 @@ TEMPLATE: Final = "forms.Template"
 SUBMISSION: Final = "forms.Submission"
 INTAKE_CODE: Final = "forms.IntakeCode"
 INTAKE_ITEM: Final = "forms.IntakeItem"
-RECORD_TYPES: Final = frozenset({TEMPLATE, SUBMISSION, INTAKE_CODE, INTAKE_ITEM})
+DISTRIBUTION: Final = "forms.Distribution"
+RECORD_TYPES: Final = frozenset({TEMPLATE, SUBMISSION, INTAKE_CODE, INTAKE_ITEM, DISTRIBUTION})
 
 TEMPLATE_TABLE: Final = "cur_forms_template"
 SUBMISSION_TABLE: Final = "cur_forms_submission"
 INTAKE_CODE_TABLE: Final = "cur_forms_intake_code"
 INTAKE_ITEM_TABLE: Final = "cur_forms_intake_item"
+DISTRIBUTION_TABLE: Final = "cur_forms_distribution"
 #: Operational: no event produces it and no projector writes it (a rebuild never clears it).
 INTAKE_BODY_TABLE: Final = "forms_intake_body"
 TEMPLATE_VIEW: Final = "v_forms_template"
 SUBMISSION_VIEW: Final = "v_forms_submission"
 INTAKE_CODE_VIEW: Final = "v_forms_intake_code"
 INTAKE_ITEM_VIEW: Final = "v_forms_intake_item"
+DISTRIBUTION_VIEW: Final = "v_forms_distribution"
 
 TEMPLATE_WORKFLOW: Final = "forms.template"
 SUBMISSION_WORKFLOW: Final = "forms.submission"
@@ -77,7 +80,16 @@ INTAKE_ITEM_PURGED: Final = "IntakeItem.Purged"
 INTAKE_ITEM_EVENTS: Final = frozenset(
     {INTAKE_ITEM_RECEIVED, INTAKE_ITEM_ACCEPTED, INTAKE_ITEM_REJECTED, INTAKE_ITEM_PURGED}
 )
-EVENTS: Final = TEMPLATE_EVENTS | SUBMISSION_EVENTS | INTAKE_CODE_EVENTS | INTAKE_ITEM_EVENTS
+DISTRIBUTION_ISSUED: Final = "Distribution.Issued"
+DISTRIBUTION_WITHDRAWN: Final = "Distribution.Withdrawn"
+DISTRIBUTION_EVENTS: Final = frozenset({DISTRIBUTION_ISSUED, DISTRIBUTION_WITHDRAWN})
+EVENTS: Final = (
+    TEMPLATE_EVENTS
+    | SUBMISSION_EVENTS
+    | INTAKE_CODE_EVENTS
+    | INTAKE_ITEM_EVENTS
+    | DISTRIBUTION_EVENTS
+)
 
 #: Access words (``schema/settings/access-words.yaml``).
 VIEW: Final = "forms.view"
@@ -88,6 +100,7 @@ REVIEW: Final = "forms.review"
 VOID_WORD: Final = "forms.void"
 INTAKE_ISSUE: Final = "forms.intake.issue"
 INTAKE_REVIEW: Final = "forms.intake.review"
+DISTRIBUTE: Final = "forms.distribute"
 WORDS: Final = (
     VIEW,
     TEMPLATE_EDIT,
@@ -97,6 +110,7 @@ WORDS: Final = (
     VOID_WORD,
     INTAKE_ISSUE,
     INTAKE_REVIEW,
+    DISTRIBUTE,
 )
 
 #: Settings (``schema/settings/platform.yaml``).

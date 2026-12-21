@@ -234,6 +234,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         assert refused, (spec.name, response.status_code, response.text)
         assert response.json()["message"] == MESSAGE
         seen.add(spec.name)
+    # pins-update: + 2 (commands of assign, channel, forms, models, route, schedule)
     assert (
         len(seen)
         == len(COMMANDS) - len(FEED_COMMANDS)
@@ -259,6 +260,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 11
         + 6
         + 3
+        + 2
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
     # the schedule module's certify command (P2-SCH2 S2: 1)

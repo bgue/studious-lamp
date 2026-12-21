@@ -44,6 +44,7 @@ OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "engineering.NumberingPattern": "none",
     "engineering.Tag": "full",
     "engineering.TagClass": "none",
+    "forms.Distribution": "none",
     "forms.IntakeCode": "none",
     "forms.IntakeItem": "none",
     "forms.Submission": "draft_only",

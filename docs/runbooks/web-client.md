@@ -28,6 +28,7 @@ recover from first-run problems. Package: `packages/tl-web/README.md`. Spec: `do
 6. Pages: the requisition log `/web/p/P123/requisitions` and the work order log `/web/p/P123/work-orders` (`?kind=` and `?state=` narrow them).
 7. Routes: a create form runs at `POST /web/p/P123/new/<Command>` (its question form at `.../form`) and is offered by a "New ..." button on its log; no form is offered until its row is in `CREATE_UI` (`packages/tl-web/README.md`, "Create forms").
 8. Route and assignment pages (P2-RT1): travelers `/web/p/P123/travelers` and `/web/p/P123/travelers/<key>` (record a step, offer work), my work `/web/p/P123/my-work`, an assignment `/web/p/P123/assignments/<key>` (accept, mark done, confirm). Reads need `route.view` or `assign.view`; a hidden key answers the one 404 page.
+9. Site forms pages (P2-SITEFORMS): define a form `/web/forms/define` (T1) and my forms `/web/forms/my` (T2a), the phone landing page for what is due. Both are stubs until their tickets (the reads are `GET /forms/my` and `GET /forms/distributions`, word `forms.view`).
 
 ## The demo
 `just demo P2-WEB1` runs `dev/demos/P2-WEB1.sh` over HTTP with a cookie jar (curl), against a `tl serve` on a free

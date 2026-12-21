@@ -66,6 +66,9 @@ VIEWER_BYTES_ROUTES = {
 # P2-MOD3 S4: the reverse read (ADR-0033 decision 9), a GET so the twin walk reaches it.
 REFERRERS_ROUTES = {"GET /projects/{project}/locations/records"}
 FORMS_ROUTES = {
+    "GET /forms/distributions",
+    "GET /forms/distributions/{key}",
+    "GET /forms/my",
     "GET /forms/for/{key}",
     "GET /forms/intake/codes",
     "GET /forms/intake/items",
@@ -370,6 +373,7 @@ OLD_COMMANDS = [
     ("AcceptFormSubmission", "forms.review", "forms", False, False),
     ("AcceptIntakeItem", "forms.intake.review", "forms", False, False),
     ("DiscardFormDraft", "forms.submit", "forms", False, False),
+    ("DistributeForm", "forms.distribute", "forms", False, False),
     ("DraftFormTemplate", "forms.template.edit", "forms", False, False),
     ("EditFormTemplate", "forms.template.edit", "forms", False, False),
     ("IssueIntakeCode", "forms.intake.issue", "forms", False, False),
@@ -382,6 +386,7 @@ OLD_COMMANDS = [
     ("SaveFormDraft", "forms.submit", "forms", False, False),
     ("SubmitForm", "forms.submit", "forms", False, False),
     ("VoidFormSubmission", "forms.void", "forms", False, False),
+    ("WithdrawDistribution", "forms.distribute", "forms", False, False),
 ]
 
 
@@ -480,6 +485,10 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
         | {f"POST /commands/{n}" for n in ROUTE_NAMES}  # P2-RT1 S3
         | {f"POST /commands/{n}" for n in CHANNEL_NAMES}  # P2-FIELD S2b
+        | {
+            "POST /commands/DistributeForm",
+            "POST /commands/WithdrawDistribution",
+        }  # P2-SITEFORMS S4
         | SCAFFOLD_ROUTES
         | RT1_READ_ROUTES  # P2-RT1 T0a
         | FORMS_ROUTES
@@ -499,6 +508,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         + 1
         + len(ROUTE_NAMES)
         + len(CHANNEL_NAMES)
+        + 2  # the forms distribution commands (P2-SITEFORMS S4)
         + len(SCAFFOLD_ROUTES)
         + rt1
         + len(FORMS_ROUTES)
