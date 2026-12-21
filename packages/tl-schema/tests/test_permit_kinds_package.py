@@ -164,3 +164,10 @@ def test_a_kind_with_an_unknown_key_or_a_missing_stage_is_refused() -> None:
     del kind(data, "roof_access")["forms"]["issue"]
     with pytest.raises(PackageError, match="issue"):
         parse(data)
+
+
+def test_a_dump_of_a_package_reads_back_under_the_one_key() -> None:
+    doc = parse_package(ACME.read_text(encoding="utf-8"), source="acme")
+    dumped = doc.model_dump(mode="json", exclude_none=True)
+    assert "permits.kinds" in dumped and "permit_kinds" not in dumped
+    assert PackageDoc.model_validate(dumped) == doc

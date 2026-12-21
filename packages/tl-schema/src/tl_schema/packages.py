@@ -18,7 +18,15 @@ import re
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 Enforcement = Literal["advisory", "required", "locked"]
 ValueListPolicy = Literal["closed", "extensible", "project_defined"]
@@ -602,6 +610,14 @@ class PackageDoc(StrictModel):
     permit_kinds: list[PermitKindDef] = Field(
         default=[], alias="permits.kinds", max_length=MAX_PERMIT_KINDS
     )
+
+    @model_serializer(mode="wrap")
+    def _dump_with_the_yaml_key(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A dump reads back: the kinds are written under the one YAML key, ``permits.kinds``."""
+        data: dict[str, Any] = handler(self)
+        if "permit_kinds" in data:
+            data["permits.kinds"] = data.pop("permit_kinds")
+        return data
 
     @field_validator("routes")
     @classmethod
