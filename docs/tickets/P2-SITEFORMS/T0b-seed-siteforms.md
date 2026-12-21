@@ -64,3 +64,6 @@ Stop and write *Blocked* if: more than three test files count the people or list
 
 ## Decision
 (supervisor writes here)
+
+## Decision (orchestrator, 2026-12-21, after review F1)
+`tests/tools/test_demo_p2_siteforms_script.py` (T0) may be edited by T0b: its load helpers broke the sys.path guard (`dev/tests/test_no_cross_dir_sys_path.py`) and only the load mechanism changed (`monkeypatch.syspath_prepend`, a literal-path spec load); no assertion was removed or loosened. The ticket's gate also names `tests/tools/test_demo_project_channel.py` and `tests/tools/test_demo_project_forms.py`.
