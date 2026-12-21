@@ -70,7 +70,8 @@ def test_the_press_id_is_sixteen_hex_and_never_the_typed_code_input() -> None:
     assert code.press_id(KEY, *ARGS) != code.typed_code(KEY, *ARGS)
     # a second label: the same bytes under the two labels differ
     assert code.LABEL_CODE != code.LABEL_PRESS
-    assert len({code.press_id(KEY, "B1", "f", "ab" * 32, str(n)) for n in range(500)}) == 500
+    ids = {code.press_id(KEY, "B1", "f", "ab" * 32, str(n)) for n in range(500)}
+    assert len(ids) == 500  # no collision across 500 nonces
 
 
 def test_the_compare_is_exact_and_never_raises() -> None:

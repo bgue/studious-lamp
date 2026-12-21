@@ -473,6 +473,15 @@ def test_an_expired_plan_is_expired_at_its_life(form_field: FormField) -> None:
     assert form_field.tries_today("uma") == 0
 
 
+def test_a_wrong_code_on_an_expired_plan_counts_nothing(form_field: FormField) -> None:
+    form_field.review()
+    form_field.lab.clock.advance(minutes=30)  # no receive: the row is not pruned, only expired
+    sent = form_field.direct(handle_yes_with(form_field), "uma", Parsed("yes", "0000"))
+    assert sent is not None
+    assert permits(form_field) == [] and form_field.tries_today("uma") == 0
+    assert form_field.attempts("uma") == 0
+
+
 def test_a_binding_that_cannot_act_gets_the_one_fixed_line_and_no_counter_change(
     form_field: FormField,
 ) -> None:
