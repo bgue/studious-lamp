@@ -232,3 +232,50 @@ def test_the_page_is_on_the_mirror_of_the_route(forms_world: Any) -> None:
     mirrored = fw.world.reads("bob").list_my_forms(PROJECT)
     assert [r.label for r in mirrored.rows] == [HEADING]
     assert all(isinstance(r, MyFormRow) for r in mirrored.rows)
+
+
+# --- five readers and the agent -------------------------------------------------------------------
+
+#: The seeded records a source may report a step for (each has a key; the class says who reads it).
+SEEDED = ("open", "restricted", "privileged", "secret_rfi")
+
+
+def test_five_readers_each_see_only_the_step_rows_of_records_they_may_read(
+    monkeypatch: pytest.MonkeyPatch, forms_world_ro: Any, k: Any
+) -> None:
+    """A stub source answers as a real one must (a step row for each seeded record the viewer may
+    read, ``is_hidden`` under the viewer; none for a hidden one). The page, through the real route
+    and the real mirror, shows each of ``bob``, ``ctl``, ``boss`` and ``amy`` the keys of the
+    classes they may read and no other key; the agent is closed."""
+    from tl_core import confidentiality as cf
+    from tl_mod_forms import my_forms as my_forms_module
+
+    world = forms_world_ro.world
+    keys = {name: world.numbers[name] for name in SEEDED}
+    record = {world.ids[name]: name for name in SEEDED}
+
+    class Stub:
+        record_type = "x.Seeded"
+
+        def my_rows(self, conn: Any, viewer: Any, now: Any, scope: str) -> list[dict[str, Any]]:
+            return [
+                {"record_id": rid, "key": keys[name], "stage": "sign_on", "form_code": "sign-on",
+                 "kind": "permit_stage"}
+                for rid, name in record.items()
+                if not cf.is_hidden(conn, rid, viewer)
+            ]  # fmt: skip
+
+    monkeypatch.setattr(my_forms_module, "load_form_sources", lambda: {"x.Seeded": Stub()})
+    seen: dict[str, set[str]] = {}
+    for reader in ("bob", "ctl", "boss", "amy"):
+        got = page(forms_world_ro, reader)
+        assert got.status_code == 200
+        allowed = {keys[name] for name in SEEDED if name in k.MAY_READ[reader]}
+        shown = {key for key in keys.values() if key in got.text}
+        assert shown == allowed, reader
+        assert {r.key for r in route_rows(forms_world_ro, reader)} == allowed, reader
+        seen[reader] = shown
+    assert len({frozenset(v) for v in seen.values()}) > 1  # the classes do differ in this world
+    bot = world.web("bot").client.get("/web/forms/my", params={"project": PROJECT})
+    assert bot.status_code != 200
+    assert not [key for key in keys.values() if key in bot.text]

@@ -153,15 +153,18 @@ def leg_u3() -> str:
         status2, other = world.api(PEOPLE["approver"]).get("/forms/my", project=PROJECT)
         # Since this leg was written the permit and route form sources add `step` rows for a
         # person who holds a permit or an assignment (pnair holds hand-backs; lchen holds none), so
-        # whole bodies differ legitimately. What a person never asked must not differ in is the
-        # distribution: no distribution row, and neither body names the heading or the key.
+        # whole bodies differ legitimately. What a person never asked must not get is the
+        # distribution (no distribution row; neither body names the heading or the key) nor
+        # anyone else's step rows (lchen's answer is empty, and no key of pnair's is in it).
         check(
             status == status2 == 200
             and not [r for r in mine["rows"] + other["rows"] if r["kind"] == "distribution"]
             and HEADING not in str(mine) + str(other)
             and str(made["key"]) not in str(mine) + str(other)
-            and {r["kind"] for r in mine["rows"] + other["rows"]} <= {"step"},
-            "two readers never asked get no distribution row, heading or key",
+            and other["rows"] == []  # lchen holds no permit and no assignment
+            and not {r["key"] for r in mine["rows"]} & {r["key"] for r in other["rows"]}
+            and other["total"] == 0,
+            "two readers never asked get no distribution and none of pnair's step rows",
         )
         _next_shift(world, str(sent["stream_id"]))
     finally:
