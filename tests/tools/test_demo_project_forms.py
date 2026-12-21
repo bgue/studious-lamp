@@ -135,8 +135,16 @@ def test_drafts_have_no_number_and_the_rest_have_unique_keys(runs: dict[str, Run
         project, code, number = key.split("-")
         assert project == "P200"
         by_code.setdefault(code, []).append(int(number))
-    assert set(by_code) <= {"TBT", "PUC", "JHA", "FRM"}
-    assert all(numbers == list(range(1, len(numbers) + 1)) for numbers in by_code.values())
+    # 5 toolbox talks, 4 pre-use checks (one voided) and 2 hazard assessments carry their form's
+    # code; the privileged near-miss report has none and keeps FRM, so it is P200-FRM-0001
+    assert {code: sorted(numbers) for code, numbers in by_code.items()} == {
+        "TBT": [1, 2, 3, 4, 5],
+        "PUC": [1, 2, 3, 4],
+        "JHA": [1, 2],
+        "FRM": [1],
+    }
+    privileged = [f for f in found if f["answer_class"] == "privileged"]
+    assert [f["key"] for f in privileged] == ["P200-FRM-0001"]
 
 
 def test_one_submission_is_privileged_and_the_default_viewer_reads_the_rest_but_drafts(

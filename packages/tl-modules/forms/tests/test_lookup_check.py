@@ -205,9 +205,9 @@ def test_display_says_not_available_for_a_voided_or_a_retired_or_a_gone_target(
     assert detail(world, UMA, shown["retired"]).lookups == {"target": NOT_AVAILABLE}
     with open_uow(world.db, readonly=True) as uow:
         fields = [field("target", "record", lookup={"record_type": "awp.IWP"})]
-        gone = lookup_display(uow.conn(), UMA, fields, [answer("target", new_ulid())])
+        gone = lookup_display(uow.conn(), UMA, fields, [answer("target", new_ulid())], SCOPE)
         wrong_type = lookup_display(
-            uow.conn(), UMA, [lookup_field("scaffold.Scaffold")], [answer("target", retired)]
+            uow.conn(), UMA, [lookup_field("scaffold.Scaffold")], [answer("target", retired)], SCOPE
         )
     assert gone == {"target": NOT_AVAILABLE}
     assert wrong_type == {"target": NOT_AVAILABLE}
@@ -221,3 +221,19 @@ def test_display_ignores_answers_of_other_questions(world: World) -> None:
     plain = world.template(form_code="plain")
     again = world.submit("uma", plain)
     assert detail(world, UMA, again.stream_id).lookups == {}
+
+
+def test_display_says_not_available_for_a_record_of_another_project(world: World) -> None:
+    """A stored id that names a record outside the submission's project shows as missing (the
+    submit check refuses it, but display does not trust what is stored)."""
+    form = make_form(world)
+    inside = world.record("awp.IWP", "IWP-1")
+    outside = world.record("awp.IWP", "IWP-9", "project:P999")
+    made = world.submit("uma", form, answers=answers(inside))
+    with open_uow(world.db, readonly=True) as uow:
+        fields = [lookup_field()]
+        here = lookup_display(uow.conn(), UMA, fields, [answer("target", inside)], SCOPE)
+        there = lookup_display(uow.conn(), UMA, fields, [answer("target", outside)], SCOPE)
+    assert here == {"target": "IWP-1"}
+    assert there == {"target": NOT_AVAILABLE}
+    assert detail(world, UMA, made.stream_id).lookups == {"target": "IWP-1"}

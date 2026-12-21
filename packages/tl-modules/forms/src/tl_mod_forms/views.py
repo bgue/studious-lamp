@@ -203,6 +203,7 @@ def _lookups(
     viewer: confidentiality.Viewer,
     template_id: object,
     answers: list[dict[str, Any]],
+    scope: str,
 ) -> dict[str, str]:
     """What the viewer is shown for each ``record`` answer (``lookups.lookup_display``)."""
     if template_id is None or not answers:
@@ -212,7 +213,7 @@ def _lookups(
         {"id": str(template_id)},
     ).scalar_one_or_none()
     fields = [item for item in json_list(fields_json) if isinstance(item, dict)]
-    return lookup_display(conn, viewer, fields, answers)
+    return lookup_display(conn, viewer, fields, answers, scope)
 
 
 def template_list(
@@ -361,7 +362,7 @@ def submission_detail(
     return SubmissionDetail(
         row=_submission(row, viewer),
         answers=answers,
-        lookups=_lookups(conn, viewer, row.template_id, answers),
+        lookups=_lookups(conn, viewer, row.template_id, answers, scope),
         review_note=_opt(row.review_note),
         void_reason=_opt(row.void_reason),
         is_author=_is_author(row, viewer),

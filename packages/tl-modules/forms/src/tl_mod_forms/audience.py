@@ -14,7 +14,7 @@ active person. An agent is never in an audience.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from typing import Final
 
 from sqlalchemy import Connection
@@ -28,6 +28,7 @@ from tl_core.auth.module_roles import (
 )
 from tl_core.auth.names import username_key
 from tl_core.auth.queries import actor_of, find_account, list_accounts
+from tl_core.auth.types import AccountView
 
 from tl_mod_forms import MODULE
 
@@ -76,18 +77,20 @@ def resolve_audience(
     scope: str = "company",
     *,
     only: Collection[str] | None = None,
+    accounts: Sequence[AccountView] | None = None,
 ) -> set[str]:
     """The usernames the entries name in ``scope`` (a project scope), active people only.
 
     ``only`` narrows the candidates to those usernames (my forms asks about one person, not all).
-    An entry outside the grammar names no one."""
+    ``accounts`` is the account list when the caller already read it (one read per request, not one
+    per distribution); ``None`` reads it here. An entry outside the grammar names no one."""
     parsed = [p for p in (parse_entry(e) for e in entries) if p is not None]
     if not parsed:
         return set()
     wanted = None if only is None else set(only)
     named = {username_key(v) for k, v in parsed if k == "account"}
     found: set[str] = set()
-    for view in list_accounts(conn):
+    for view in list_accounts(conn) if accounts is None else accounts:
         if view.status != "active" or view.kind != "person":
             continue
         if wanted is not None and view.username not in wanted:

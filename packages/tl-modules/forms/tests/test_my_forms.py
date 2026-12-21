@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_mod_forms import my_forms as my_forms_module
 from tl_mod_forms.my_forms import MyFormRow, my_forms, period_of, shift_window
 from tl_testkit.forms.forms_world import SCOPE, World
 
@@ -268,6 +269,44 @@ def test_the_viewer_filter_comes_before_the_limit_and_the_count(
     assert (len(mine_all.rows), mine_all.total) == (2, 3)
     assert (headings(next_page.rows), next_page.total) == (["A2"], 3)
     assert (none.rows, none.total) == ([], 0)
+
+
+def test_the_audience_is_decided_before_the_cap_on_rows(
+    world: World, prestart: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """More distributions that do not name the viewer than the cap, all earlier in due-time order:
+    the one that names them is still listed, and a second one past the cap is not."""
+    monkeypatch.setattr(my_forms_module, "_ROW_LIMIT", 2)
+    monkeypatch.setattr(my_forms_module, "_BATCH", 2)
+    for n in range(5):
+        distribute(world, ["account:rob"], heading=f"A{n}", due_time="05:00")
+    for n in range(3):
+        distribute(world, ["account:uma"], heading=f"U{n}", due_time="06:00")
+    assert headings(mine(world, UMA)) == ["U0", "U1"]  # the cap counts rows that name the viewer
+    monkeypatch.setattr(my_forms_module, "_ROW_LIMIT", 1000)
+    assert headings(mine(world, UMA)) == ["U0", "U1", "U2"]
+    assert len(mine(world, ROB)) == 5
+
+
+def test_the_account_list_is_read_once_per_request(
+    world: World, prestart: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tl_core.auth import queries
+    from tl_mod_forms import audience
+
+    for n in range(4):
+        distribute(world, ["role:user"], heading=f"D{n}")
+    reads: list[int] = []
+    real = queries.list_accounts
+
+    def counting(conn: Any, **kw: Any) -> Any:
+        reads.append(1)
+        return real(conn, **kw)
+
+    monkeypatch.setattr(my_forms_module, "list_accounts", counting)
+    monkeypatch.setattr(audience, "list_accounts", counting)
+    assert len(headings(mine(world, UMA))) == 4
+    assert len(reads) == 1
 
 
 def test_another_project_is_not_listed(world: World, prestart: str) -> None:

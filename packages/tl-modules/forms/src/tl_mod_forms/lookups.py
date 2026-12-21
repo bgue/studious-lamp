@@ -108,9 +108,11 @@ def lookup_display(
     viewer: confidentiality.Viewer,
     template_fields: Sequence[dict[str, Any]],
     answers: Sequence[dict[str, Any]],
+    scope: str,
 ) -> dict[str, str]:
     """Question id -> what ``viewer`` is shown for each ``record`` answer: the record's key, or
-    ``not available`` (hidden from this viewer, voided, retired, gone or of another type)."""
+    ``not available`` (hidden from this viewer, voided, retired, gone, of another type or of a
+    project other than the submission's ``scope``)."""
     questions = _lookup_questions(template_fields)
     shown: dict[str, str] = {}
     for answer in answers:
@@ -123,6 +125,7 @@ def lookup_display(
         usable = (
             row is not None
             and row.type == wanted
+            and row.scope == scope
             and not bool(row.voided)
             and str(row.status or "") not in _RETIRED
             and row.key is not None

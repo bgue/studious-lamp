@@ -24,6 +24,7 @@ from typing import Any, Final, Literal
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
+from tl_core.auth.queries import list_accounts
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
 
@@ -42,6 +43,7 @@ SHIFT_START: Final = "permits.shift_start"
 SHIFT_HOURS: Final = "permits.shift_hours"
 Kind = Literal["distribution", "step", "draft"]
 _ROW_LIMIT: Final = 1000
+_BATCH: Final = 1000  # distributions read per query while looking for the viewer's own
 _DAY = timedelta(days=1)
 
 
@@ -174,22 +176,36 @@ def _distribution_rows(
 ) -> list[MyFormRow]:
     visible, extra = confidentiality.not_hidden_each("v.id", viewer)
     day = today.isoformat()
-    candidates = conn.execute(
-        text(
-            "SELECT v.key, v.form_code, v.version_policy, v.audience_json, v.cadence, v.due_time, "
-            f"v.surfaces_json, v.heading FROM {DISTRIBUTION_VIEW} v "
-            "WHERE v.scope = :scope AND v.voided = :no AND v.withdrawn_at IS NULL "
-            "AND v.active_from <= :day AND (v.active_until IS NULL OR v.active_until >= :day) "
-            f"AND {visible} ORDER BY v.due_time IS NULL, v.due_time, v.heading, v.key LIMIT :cap"
-        ),
-        {"scope": scope, "no": False, "day": day, "cap": _ROW_LIMIT, **extra},
-    ).all()
+    statement = text(
+        "SELECT v.key, v.form_code, v.version_policy, v.audience_json, v.cadence, v.due_time, "
+        f"v.surfaces_json, v.heading FROM {DISTRIBUTION_VIEW} v "
+        "WHERE v.scope = :scope AND v.voided = :no AND v.withdrawn_at IS NULL "
+        "AND v.active_from <= :day AND (v.active_until IS NULL OR v.active_until >= :day) "
+        f"AND {visible} ORDER BY v.due_time IS NULL, v.due_time, v.heading, v.key "
+        "LIMIT :cap OFFSET :skip"
+    )
     me = viewer.actor.removeprefix("user:")
-    mine = [
-        c
-        for c in candidates
-        if me in resolve_audience(conn, json_list(c.audience_json), scope, only={me})
-    ]
+    # the account list is read once for the request, not once per distribution
+    accounts = list_accounts(conn)
+    # the cap bounds the rows that name the viewer, not the rows read: the audience is decided
+    # before the cap, in batches, so a distribution late in the order is still found
+    mine: list[Any] = []
+    skip = 0
+    while len(mine) < _ROW_LIMIT:
+        batch = conn.execute(
+            statement,
+            {"scope": scope, "no": False, "day": day, "cap": _BATCH, "skip": skip, **extra},
+        ).all()
+        for c in batch:
+            if me in resolve_audience(
+                conn, json_list(c.audience_json), scope, only={me}, accounts=accounts
+            ):
+                mine.append(c)
+                if len(mine) == _ROW_LIMIT:
+                    break
+        if len(batch) < _BATCH:
+            break
+        skip += _BATCH
     if not mine:
         return []
     codes = sorted({str(c.form_code) for c in mine})

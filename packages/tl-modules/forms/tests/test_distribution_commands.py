@@ -338,3 +338,13 @@ def test_resolve_audience_only_narrows_to_the_asked_people(world: World) -> None
     assert names(world, ["role:user"], only={"uma"}) == {"uma"}
     assert names(world, ["account:rob"], only={"uma"}) == set()
     assert names(world, ["role:user"], only=set()) == set()
+
+
+def test_resolve_audience_uses_the_account_list_it_is_given(world: World) -> None:
+    from tl_core.auth.queries import list_accounts
+
+    with open_uow(world.db, readonly=True) as uow:
+        everyone = list_accounts(uow.conn())
+        given = [a for a in everyone if a.username == "uma"]
+        assert resolve_audience(uow.conn(), ["role:user"], SCOPE, accounts=given) == {"uma"}
+        assert resolve_audience(uow.conn(), ["account:rob"], SCOPE, accounts=given) == set()
