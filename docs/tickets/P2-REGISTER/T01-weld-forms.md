@@ -34,7 +34,7 @@ def validate_questions(fields: list[dict[str, Any]], *, fmt: int = 1) -> list[st
 `schema/fixtures/forms/templates/concrete-pour-record.yaml`; `schema/fixtures/quality/checklists/pre-pour-hold.yaml`; `packages/tl-core/tests/test_techreg_fixture_forms.py` (provided, do not edit); `packages/tl-schema/tests/test_quality_schema.py` lines 490 to 525 (the pinned checklist list); `docs/templates/haiku-report.md`.
 
 ## Allowed paths
-`schema/fixtures/forms/templates/{weld-fitup-record,weld-record,nde-report-record}.yaml` (create); `schema/fixtures/quality/checklists/weld-visual.yaml` (create); `packages/tl-schema/tests/test_quality_schema.py` (the stem list in `test_the_checklist_fixtures_parse` only: add `"weld-visual"` in sorted place; consequential pin, list it in the report); `docs/reports/P2-REGISTER/T01.md` (create).
+`schema/fixtures/forms/templates/{weld-fitup-record,weld-record,nde-report-record}.yaml` (create); `schema/fixtures/quality/checklists/weld-visual.yaml` (create); `packages/tl-schema/tests/test_quality_schema.py` (the stem list in `test_the_checklist_fixtures_parse` only: add `"weld-visual"` in sorted place; consequential pin, list it in the report); `packages/tl-core/tests/test_forms_surveyjs.py` (`test_fixture_element_counts`: add the three template names with their counts, counts only; added by the orchestrator, see Decision); `packages/tl-core/tests/test_techreg_fixture_forms.py` (ruff format only, no assertion change; added by the orchestrator, see Decision); `docs/reports/P2-REGISTER/T01.md` (create).
 
 ## Acceptance
 ```
@@ -57,4 +57,4 @@ A fixture-wide test outside the Allowed paths fails on the new files. A field ki
 (implementer writes here)
 
 ## Decision
-(supervisor writes here)
+2026-12-21 orchestrator: the surveyjs count pin is a consequence of adding templates (the ticket said four files; there are three templates and one checklist), so its three counts are in Allowed paths; the provided test failed `ruff format` and E501 at base, so it is formatted with no assertion change. Both edits are in commit 65d17b088.
