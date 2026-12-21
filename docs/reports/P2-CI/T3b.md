@@ -1,41 +1,45 @@
 # Report — P2-CI-T3b
 
-Branch: `p2/ci-t3b-weights`   Commit: report only, `P2-CI-T3b: blocked report, measured-weight code left uncommitted`
-Review class: `owner review PENDING` (`dev/*.sh`, `dev/tests/*`). Status: BLOCKED, no merge, no push.
+Branch: `p2/ci-t3b-weights`   Commit: one `P2-CI-T3b:` commit on `p2/ci`
+Review: `owner review PENDING` (`dev/*.sh`, `dev/tests/*`), reviewer class `full`. Not merged, not pushed.
 
 ## Deviations
-- BLOCKED at the escalation trigger "a test other than the named ones fails". Code edits are UNCOMMITTED in the worktree: `dev/ci-shards.sh` (measured path, `TL_CI_MEASURED`, gap rule) and `dev/tests/test_ci_shards.py`.
-- `test_ci_shards.py`: added `import pytest` and `monkeypatch` to `test_baseline_names_every_part_and_estimates_are_scaled` (`TL_CI_MEASURED` to a missing path), as the ticket asks.
-- Not created: `dev/tests/test_ci_weights.py`, `dev/demos/p2_ci/t3b.sh`.
-- Seed `docs/reports/P2-CI/ci-durations.txt` untouched.
+- Orchestrator option (a): first-fit, budget 1500, packing unchanged. Both failing tests kept, not dropped.
+- `test_ci_shards.py` assertion changes (reviewer diff):
+  - `test_tl_tui_chunks_spread_over_shards`: monkeypatch of `TL_CI_MEASURED` to a missing path added; `>= 3` unchanged (baseline path).
+  - `test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits`: same; assertions unchanged (baseline path).
+  - `test_baseline_names_every_part_and_estimates_are_scaled`: monkeypatch only (blocked run).
+  - Added two measured-property tests (committed seed); no test removed.
+- "tl-tui shards equals what the budget requires": measured total 1238 s fits one budget, first-fit spreads it over two. Asserted `>= 2` as specified.
+- Seed, `schema/`, `generated/` untouched; `ruff format` reflowed test lines only.
 
 ## Changed files
-- `dev/ci-shards.sh` (uncommitted) — measured path: seconds + overhead, no scale; gaps = sibling average, else files x S; baseline path unchanged.
-- `dev/tests/test_ci_shards.py` (uncommitted) — one test, as above.
-- `docs/reports/P2-CI/T3b.md` — this report.
+`dev/ci-shards.sh` (header 5-7), `dev/tests/test_ci_shards.py`, `dev/tests/test_ci_weights.py` (new), `dev/demos/p2_ci/t3b.sh` (new), this report.
 
 ## Commands and output
 ```
-$ just check   (background)
-licences ok
+$ just check   (background; the first run failed on ruff E501, fixed)
+All checks passed!
+0 errors, 0 warnings, 0 informations
 EXIT=0
-$ uv run pytest dev/tests/test_ci_shards.py -q
-FAILED test_tl_tui_chunks_spread_over_shards   assert 2 >= 3
-FAILED test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits
-       shard-8 "tests-confidentiality-paths tl-schema" (1495 s), expected alone
-2 failed, 23 passed
+$ uv run pytest dev/tests/test_ci_weights.py dev/tests/test_ci_shards.py -q
+32 passed in 15.18s
+$ bash dev/demos/p2_ci/t3b.sh
+ROW largest shard estimate (s) | 5160 | 2187
+ROW largest measured part (s) | - | 2127
+ROW shards | 41 | 22
+ROW missing file path | - | baseline used
+PASS T3b
+EXIT=0
 ```
-Shard plan, before (baseline x 3.4) vs after (measured): 41 shards, largest 5160 s; 22 shards, largest 2187 s (`mod-documents` alone).
 
 ## Tests added
-None (`test_ci_weights.py` not written).
+- `test_ci_weights.py`: measured no-scale sum and slow part alone; missing file = baseline plan; sibling-average gap; files x S gap (`dev-tests`); committed-file structure.
+- `test_ci_shards.py`: `test_tl_tui_chunks_fit_the_budget_under_measured_weights`; `test_the_slow_file_shard_fits_its_job_timeout_under_measured_weights`.
 
 ## Learnings (proposed)
-- The `dev/ci-shards.sh` header (lines 5 to 7) still describes only `TL_CI_DURATIONS`; update it with the packing decision.
-- The two failing tests pin the baseline packing. Measured tl-tui totals 1238 s (fits two shards); tests-confidentiality-paths (862) plus tl-schema (633) fit one 1500 s budget.
+- A measured total that fits one budget still spreads over two shards under first-fit.
 
 ## Open questions / Blocked
-1. Packing or tests? First-fit with the budget unchanged puts the long part with tl-schema (100 min timeout still holds) and spreads tl-tui over 2 shards. Choose: (a) move both assertions to the measured property, (b) a packing rule change for "long part alone" (ticket says escalate), or (c) another budget. Tests not changed.
-2. After the decision: write `test_ci_weights.py`, the demo, run acceptance, commit.
-
-30
+1. Confirm option (a): `tests-confidentiality-paths` (862 s) shares shard 8 with `tl-schema` (1495 s estimate), under the 100-minute timeout. Long-part-alone is not enforced by the packing rule.
+2. Should `mod-models` (kind `e`) count as measured? Currently used as given.
