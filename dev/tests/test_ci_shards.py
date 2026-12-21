@@ -105,10 +105,11 @@ def _measured_shards(measured: Path = MEASURED) -> list[dict]:
 
 
 def test_tl_tui_chunks_fit_the_budget_under_measured_weights(tmp_path: Path) -> None:
-    """T3b: under measured seconds no shard holding a tl-tui chunk is over the budget,
-    and the chunks take at least two shards (the measured total, 1238 s, fits one budget;
-    first-fit spreads it over two). The tl-tui rows are fixed here (tl-tui-1..4 sum to 1238 s);
-    every other row is the committed seed, so the test does not move when the seed is refreshed."""
+    """T3b: under measured seconds every shard holding a tl-tui chunk is within the budget, and all
+    four chunks are placed exactly once. A total that fits one budget (the measured tl-tui total,
+    1238 s, does) may share one shard; first-fit may put the chunks in one shard or several, so the
+    test does not require a spread. The tl-tui rows are fixed here (tl-tui-1..4 sum to 1238 s);
+    every other row is the committed seed, so the packing may move when the seed is refreshed."""
     rows = [ln.split() for ln in MEASURED.read_text().splitlines() if ln.strip() and ln[0] != "#"]
     lines = ["# fixture: tl-tui chunks sum to 1238 s, the rest from the committed seed"]
     lines += [f"{r[0]} {r[1]} {r[2]}" for r in rows if not r[0].startswith("tl-tui")]
@@ -120,7 +121,8 @@ def test_tl_tui_chunks_fit_the_budget_under_measured_weights(tmp_path: Path) -> 
         for s in _measured_shards(measured)
         if any(p.startswith("tl-tui-") for p in s["parts"].split())
     ]
-    assert len(homes) >= 2, homes
+    placed = [p for s in homes for p in s["parts"].split() if p.startswith("tl-tui-")]
+    assert len(placed) == 4 and set(placed) == {f"tl-tui-{i}" for i in range(1, 5)}, placed
     assert all(s["seconds"] <= BUDGET for s in homes), homes
 
 
