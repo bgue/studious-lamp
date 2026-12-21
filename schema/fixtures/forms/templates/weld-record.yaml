@@ -1,0 +1,74 @@
+# Sample form template (P2-REGISTER T01): the weld record of the `cs-butt-weld` route of the piping pack.
+# Plain data {title, format_version, form_code, bound_record_type, answer_class, intake, purpose, accepts_as, fields}; fields are format 2;
+# a null key is written out. The welder is a form answer in slice 1 (R11), not a record. The route's `weld` step names this template by its `form_code` (also the file name) and version 1.
+title: "Weld record"
+format_version: 2
+form_code: weld-record
+bound_record_type: null
+answer_class: null
+intake: null
+purpose: null
+accepts_as: null
+fields:
+  - id: "welder_stamp"
+    text: "Welder stamp"
+    kind: "text"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Welding"
+    help: "The stamp number of the welder who made the weld."
+    visible_when: null
+  - id: "wps"
+    text: "WPS number"
+    kind: "text"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Welding"
+    help: "The welding procedure specification used for this weld."
+    visible_when: null
+  - id: "filler_batch"
+    text: "Filler metal batch"
+    kind: "text"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Consumables"
+    help: "The batch number printed on the filler metal packaging."
+    visible_when: null
+  - id: "weld_date"
+    text: "Date welded"
+    kind: "date"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Welding"
+    help: null
+    visible_when: null
+  - id: "shop_or_field"
+    text: "Shop or field weld"
+    kind: "choice"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+      - "shop"
+      - "field"
+    fails_when: null
+    section: "Welding"
+    help: null
+    visible_when: null

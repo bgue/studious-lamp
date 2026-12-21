@@ -1,0 +1,60 @@
+# Sample form template (P2-REGISTER T01): the fit-up record of the `cs-butt-weld` route of the piping pack.
+# Plain data {title, format_version, form_code, bound_record_type, answer_class, intake, purpose, accepts_as, fields}; fields are format 2;
+# a null key is written out. The route's `fit-up` step names this template by its `form_code` (also the file name) and version 1.
+title: "Weld fit-up record"
+format_version: 2
+form_code: weld-fitup-record
+bound_record_type: null
+answer_class: null
+intake: null
+purpose: null
+accepts_as: null
+fields:
+  - id: "joint_fit"
+    text: "Joint fit-up is complete and square"
+    kind: "yes_no_na"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: "no"
+    section: "Fit-up"
+    help: "Answer no if the pipe ends are not square or the joint is not held in position."
+    visible_when: null
+  - id: "gap_mm"
+    text: "Root gap"
+    kind: "number"
+    required: true
+    unit: "mm"
+    min: 0
+    max: 6
+    choices: null
+    fails_when: "out_of_range"
+    section: "Fit-up"
+    help: "Measured at the root, at the point of tack welds."
+    visible_when: null
+  - id: "heat_marking_visible"
+    text: "Pipe heat marking is visible at the joint"
+    kind: "yes_no_na"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: "no"
+    section: "Traceability"
+    help: null
+    visible_when: null
+  - id: "fitup_photo"
+    text: "Photo of the joint before welding"
+    kind: "photo"
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: "Traceability"
+    help: null
+    visible_when: null

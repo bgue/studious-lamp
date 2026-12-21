@@ -123,8 +123,11 @@ def test_fixture_element_counts() -> None:
     assert counts == {
         "concrete-pour-record.yaml": 4,  # P2-RT1 S1; the photo is left out
         "job-hazard-assessment.yaml": 9,
+        "nde-report-record.yaml": 4,  # P2-REGISTER T01
         "pre-use-check.yaml": 8,
         "toolbox-talk.yaml": 8,
+        "weld-fitup-record.yaml": 3,  # P2-REGISTER T01
+        "weld-record.yaml": 5,  # P2-REGISTER T01
     }
 
 
