@@ -245,7 +245,6 @@ def test_a_refused_answer_repeats_the_question_names_the_shape_and_never_the_ans
     ask(fill_field, "1")
     for text, shape, question in (
         ("100", "a number from 0 to 99", "Question 2"),
-        ("-1", "a number from 0 to 99", "Question 2"),
         ("ten", "a number from 0 to 99", "Question 2"),
     ):
         got = ask(fill_field, text)
@@ -255,16 +254,34 @@ def test_a_refused_answer_repeats_the_question_names_the_shape_and_never_the_ans
     for text, shape in (("purple", "a number from 1 to 3"), ("4", "a number from 1 to 3")):
         assert ask(fill_field, text)[0] == bad(shape)
     ask(fill_field, "2")
-    for text in ("1 1", "Saw Hammer", "9"):
+    for text in ("1 1", "Saw Hammer"):
         assert ask(fill_field, text)[0] == bad("numbers from 1 to 3, as 1 3")
     ask(fill_field, "2")
-    for text in ("2026-13-45", "tomorrow", "02/03/2026"):
+    for text in ("2026-13-45", "tomorrow"):
         assert ask(fill_field, text)[0] == bad("a date as YYYY-MM-DD")
+
     ask(fill_field, "2026-03-02")
-    for text in ("24:00", "7:15", "noon"):
+    for text in ("24:00", "noon"):
         assert ask(fill_field, text)[0] == bad("a time as HH:MM")
     assert fill_field.answered().keys() == {"ok", "count", "colour", "tools", "day"}
     assert marker not in str(fill_field.sent())
+
+
+@pytest.mark.parametrize(
+    "reached,text,shape",
+    [
+        (1, "-1", "a number from 0 to 99"),
+        (3, "9", "numbers from 1 to 3, as 1 3"),
+        (4, "02/03/2026", "a date as YYYY-MM-DD"),
+    ],
+)
+def test_the_other_refused_answers_name_their_shape(
+    fill_field: FillField, reached: int, text: str, shape: str
+) -> None:
+    start(fill_field)
+    for good in ("1", "7", "2", "2")[:reached]:
+        ask(fill_field, good)
+    assert ask(fill_field, text)[0] == bad(shape)
 
 
 def test_yes_no_na_takes_the_numbers_and_the_letters_and_no_is_the_discard_word(

@@ -55,12 +55,13 @@ class Door:
     idle: int
 
 
-def _say(
-    uow: UnitOfWork, ctx: InboundContext, line: lines.Line, *, essential: bool = True
-) -> Reply:
-    if essential:
-        return answer.say(uow, ctx, line)
+def _say(uow: UnitOfWork, ctx: InboundContext, line: lines.Line) -> Reply:
+    """Send ``line``. The rule is by the template id, never by the call site: an essential line
+    skips the day cap and the budget stop; a prompt skips only the day cap; any other line meets
+    both (a person looping on ``FORMS`` or on a refusal runs into the day cap)."""
     template_id, body = line
+    if template_id in lines.ESSENTIAL_IDS:
+        return answer.say(uow, ctx, line)
     return reply(
         uow,
         ctx.env.notice,
@@ -143,8 +144,20 @@ def _answers(state: RunnerState) -> list[dict[str, Any]]:
     return [{"q": q, "value": v, "note": state.notes.get(q)} for q, v in state.values.items()]
 
 
-def _place(state: RunnerState) -> dict[str, Any]:
-    return {"fmt": state.fmt, "at": state.at, "phase": state.phase}
+#: Wrong answers in a row (a number in ``state_json``, never the text) that drop the fill.
+MAX_BAD = 3
+
+
+def _place(state: RunnerState, bad: int = 0) -> dict[str, Any]:
+    place: dict[str, Any] = {"fmt": state.fmt, "at": state.at, "phase": state.phase}
+    if bad:
+        place["bad"] = bad
+    return place
+
+
+def _bad_of(fill: store.Fill) -> int:
+    n = fill.state.get("bad", 0)
+    return n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= MAX_BAD else 0
 
 
 def _review(
@@ -175,7 +188,7 @@ def _ask(
     ]
     number = askable.index(step.id) + 1 if step.id in askable else step.number
     prompt = prompt_of(step, number, len(askable) or step.total)
-    return _say(uow, ctx, lines.question(prompt), essential=False)
+    return _say(uow, ctx, lines.question(prompt))
 
 
 def _moved(
@@ -185,17 +198,20 @@ def _moved(
     fill: store.Fill,
     opened: OpenedForm,
     state: RunnerState,
+    *,
+    bad: int = 0,
 ) -> Reply:
-    """Write the new place and answers (touching the fill), then ask what comes next."""
+    """Write the new place and answers (touching the fill), then ask what comes next. ``bad`` is
+    the run of wrong answers to keep: only a good answer clears it (``BACK``, ``SKIP`` keep it)."""
     answers = _answers(state)
-    if not store.save(uow.conn(), fill, _place(state), answers, ctx.at):
+    if not store.save(uow.conn(), fill, _place(state, bad), answers, ctx.at):
         return _end(uow, ctx)
     after = store.Fill(
         fill.binding_id,
         fill.fill_id,
         fill.pin,
         fill.target,
-        _place(state),
+        _place(state, bad),
         answers,
         fill.started_at,
         ctx.at,
@@ -345,13 +361,13 @@ def form_verb(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, door: Door) 
         if earlier is None:
             return _say(uow, ctx, lines.first())
         _void_plan(uow, ctx)  # a review of the old answers confirms nothing
-        return _moved(uow, ctx, door, fill, form, earlier)
+        return _moved(uow, ctx, door, fill, form, earlier, bad=_bad_of(fill))
     if state.phase == "review":  # skip at the review: nothing to skip
         return _say(uow, ctx, lines.hint())
     moved, problems = runner.skip(state, form.fields)
     if problems:
         return _say(uow, ctx, lines.required())
-    return _moved(uow, ctx, door, fill, form, _advance(moved, form.fields))
+    return _moved(uow, ctx, door, fill, form, _advance(moved, form.fields), bad=_bad_of(fill))
 
 
 # --- an answer -----------------------------------------------------------------------------------
@@ -389,15 +405,52 @@ def form_answer(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, door: Door
     if step is None:
         return _ask(uow, ctx, door, fill, form, state)
     field = _by_id(form.fields)[step.id]
-    typed = _TYPED.get(parsed.kind) or ctx.text or ""
-    value = parse.value_of(field, typed)
+    typed = _typed(parsed, ctx)
+    value = None if typed is None else parse.value_of(field, typed)
     if value is not None:
         moved, problems = runner.answer(state, form.fields, value)
         if not problems:
-            if not store.fits(_answers(moved)):
-                _say(uow, ctx, lines.toolong())
-                return _ask(uow, ctx, door, fill, form, state)
-            return _moved(uow, ctx, door, fill, form, _advance(moved, form.fields))
-    store.save(uow.conn(), fill, fill.state, fill.answers, ctx.at)  # the person is still here
-    _say(uow, ctx, lines.bad(parse.shape_of(field)), essential=False)
-    return _ask(uow, ctx, door, fill, form, state)
+            if store.fits(_answers(moved)):
+                return _moved(uow, ctx, door, fill, form, _advance(moved, form.fields))
+            return _wrong(uow, ctx, door, fill, form, state, lines.toolong())
+    return _wrong(uow, ctx, door, fill, form, state, lines.bad(parse.shape_of(field)))
+
+
+def _typed(parsed: Parsed, ctx: InboundContext) -> str | None:
+    """The text taken as the answer, or ``None`` (never an answer). A bare ``Y`` or ``YES`` is that
+    word; ``YES`` followed by anything else is not cut down to ``YES``."""
+    if parsed.kind == "yes" and len((ctx.text or "").split()) > 1:
+        return None
+    return _TYPED.get(parsed.kind) or ctx.text or ""
+
+
+def _wrong(
+    uow: UnitOfWork,
+    ctx: InboundContext,
+    door: Door,
+    fill: store.Fill,
+    opened: OpenedForm,
+    state: RunnerState,
+    line: lines.Line,
+) -> Reply:
+    """A wrong answer: nothing recorded, the fill kept alive and the run counted (a number only).
+    The ``MAX_BAD``-th in a row drops the fill with the one fixed line."""
+    run = _bad_of(fill) + 1
+    if run >= MAX_BAD:
+        store.delete(uow.conn(), ctx.binding.id)
+        _void_plan(uow, ctx)
+        return _say(uow, ctx, lines.dropped())
+    store.save(uow.conn(), fill, _place(state, run), fill.answers, ctx.at)
+    _say(uow, ctx, line)
+    after = store.Fill(
+        fill.binding_id,
+        fill.fill_id,
+        fill.pin,
+        fill.target,
+        _place(state, run),
+        fill.answers,
+        fill.started_at,
+        ctx.at,
+        fill.nonce,
+    )
+    return _ask(uow, ctx, opened=opened, door=door, fill=after, state=state)

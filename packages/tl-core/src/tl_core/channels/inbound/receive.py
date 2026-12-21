@@ -401,7 +401,8 @@ def _fill_route(
     ``help``, never the thread.
 
     ====================  ===============================================================
-    ``confirm``, ``decline``  a live stop-work plan wins; else a live fill or form plan:
+    ``confirm``, ``decline``  a live stop-work plan wins (an idle fill too);
+                            else a live fill or form plan:
                             ``form_answer``
     ``yes``                 a live form plan: ``form_confirm`` (unchanged); else a live fill and
                             no code: ``form_answer``; else ``form_confirm``
@@ -414,6 +415,8 @@ def _fill_route(
     from tl_core.channels.stopwork import store as halt_store
 
     conn, now, kind = uow.conn(), ctx.at, parsed.kind
+    if kind in ("confirm", "decline") and halt_store.live_plan(conn, ctx.binding.id, now):
+        return None  # the stop-work wins ``Y`` and ``NO``, before a fill, live or idle
     held = fill_store.state(conn, ctx.binding.id, now)
     if held == "expired":
         if kind in ("forms", "fill"):
@@ -422,8 +425,6 @@ def _fill_route(
         return _idle(uow, ctx) if kind in _IDLE_KINDS else None
     plan = plan_store.live(conn, ctx.binding.id, now) is not None
     if kind in ("confirm", "decline"):
-        if halt_store.live_plan(conn, ctx.binding.id, now) is not None:
-            return None  # the stop-work wins ``Y`` and ``NO``
         wanted = held == "live" or plan
     elif kind == "yes":
         wanted = held == "live" and not plan and parsed.target is None

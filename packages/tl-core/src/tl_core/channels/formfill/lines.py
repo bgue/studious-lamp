@@ -21,6 +21,7 @@ from tl_core.channels.notify.templates import (
     FORM_IDLE,
     FORM_LINK,
     FORM_LIST,
+    FORM_LOCKED,
     FORM_NOFILL,
     FORM_QUESTION,
     FORM_READY,
@@ -28,15 +29,21 @@ from tl_core.channels.notify.templates import (
     FORM_SAVED,
     FORM_TOOLONG,
     HELP,
+    OPTOUT_FILL,
     render,
 )
 from tl_core.settings.resolver import value_of
 
 Line = tuple[str, str]
-#: The lines that are not essential: the budget stop applies to a prompt and to the line that
-#: repeats it, but the day cap does not (they are replies in a fill the person started). Every
-#: other line is a reply to the person's own message and is essential.
+#: The lines that are essential (they skip the day cap and the budget stop): the end of a fill, the
+#: lock, the opt-out line and the link; each one closes or refuses something the person did.
+ESSENTIAL_IDS: Final = frozenset(
+    {FORM_DROPPED, FORM_IDLE, FORM_LOCKED, OPTOUT_FILL, FORM_LINK, FORM_SAVED}
+)
+#: The prompts: the budget stop applies, the day cap does not (they are replies in a fill the person
+#: started; the fill's own bad-answer limit and its expiry end the loop).
 PROMPT_IDS: Final = frozenset({FORM_QUESTION, FORM_BAD})
+#: Every other line (the list, the refusals, the hints) meets the day cap and the budget stop.
 
 
 def fixed(template_id: str) -> Line:

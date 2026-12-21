@@ -17,9 +17,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.formfill import lines  # noqa: E402
-from tl_core.channels.formfill.lines import PROMPT_IDS  # noqa: E402
+from tl_core.channels.formfill.lines import ESSENTIAL_IDS, PROMPT_IDS  # noqa: E402
 from tl_core.channels.notify.reply import reply  # noqa: E402
-from tl_core.channels.notify.templates import FORM_IDLE, render  # noqa: E402
+from tl_core.channels.notify.templates import FORM_DROPPED, FORM_IDLE, render  # noqa: E402
 from tl_core.settings import resolver  # noqa: E402
 from tl_testkit.channels.fill_world import (  # noqa: E402, I001
     FillField,
@@ -34,6 +34,7 @@ from tl_testkit.forms import forms_world  # noqa: E402
 __all__ = ["chat", "clock", "db", "fill_field", "sms"]
 
 QUESTIONS = 12
+KEEP_DEFAULT_DAY_CAP = True  # this module runs at the default cap of 6
 
 
 def twelve() -> list[dict[str, Any]]:
@@ -72,14 +73,15 @@ def test_the_default_day_cap_is_six_and_a_fill_of_twelve_questions_completes(
     for n in range(1, QUESTIONS):
         (line,) = ask(fill_field, str(n))
         assert f"Question {n + 1} of 12" in line  # every prompt came, past the sixth
-    (last,) = ask(fill_field, "12")
-    assert "that was the last question" in last
+    # the line that ends the questions is not a prompt: the day count the prompts built holds it
+    assert ask(fill_field, "12") == []
+    assert '"phase":"review"' in fill_field.fill_row().state_json
     assert len(fill_field.answered()) == QUESTIONS
     sent = fill_field.lab.rows("SELECT COUNT(*) AS n FROM ch_notice WHERE state = 'sent'")[0].n
     assert sent > 6  # the notices of the day are counted, only not held by the cap
 
 
-def test_the_day_cap_holds_nothing_but_a_prompt(
+def test_only_a_prompt_skips_the_day_cap_and_no_line_through_reply_is_essential(
     fill_field: FillField, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[tuple[str, bool, bool]] = []
@@ -91,12 +93,58 @@ def test_the_day_cap_holds_nothing_but_a_prompt(
     monkeypatch.setattr("tl_core.channels.formfill.driver.reply", spy)
     fill_field.template()
     fill_field.distribute()
-    for body in ("FORMS", "FILL 1", "Y", "BACK", "BACK", "SKIP", "x", "NO"):
+    for body in ("FORMS", "FILL 1", "Y", "BACK", "BACK", "SKIP", "x", "FORMS", "NO"):
         ask(fill_field, body)
-    assert seen, "the prompts went through reply"
+    ids = {template_id for template_id, _, _ in seen}
+    assert {"form.list", "form.question", "form.bad", "form.first", "form.required"} <= ids
     for template_id, essential, day_cap in seen:
         assert (template_id in PROMPT_IDS) == (not day_cap), template_id
-        assert essential is False  # the essential lines go by the stop-work answer, not here
+        assert essential is False and template_id not in ESSENTIAL_IDS, template_id
+
+
+def test_the_essential_lines_are_these_six_and_no_other() -> None:
+    assert ESSENTIAL_IDS == {
+        "form.dropped",
+        "form.idle",
+        "form.locked",
+        "optout.fill",
+        "form.link",
+        "form.saved",
+    }
+    assert PROMPT_IDS == {"form.question", "form.bad"} and not PROMPT_IDS & ESSENTIAL_IDS
+
+
+def test_a_sender_looping_at_the_review_meets_the_day_cap(fill_field: FillField) -> None:
+    fill_field.template("one-note", fields=[forms_world.field("note", "text", text="Seen?")])
+    fill_field.distribute("one-note")
+    ask(fill_field, "FILL 1")
+    ask(fill_field, "Rail loose")  # the review: every other word is the one hint line
+    got = [ask(fill_field, "a free word") for _ in range(30)]
+    hints = [x for x in got if x]
+    assert 0 < len(hints) < 6  # held once the day's count (prompts included) reached 6
+    assert got[-1] == [] and got[0] != []
+
+
+def test_the_budget_holds_a_non_essential_line_too(fill_field: FillField) -> None:
+    fill_field.template("one-note", fields=[forms_world.field("note", "text", text="Seen?")])
+    fill_field.distribute("one-note")
+    ask(fill_field, "FILL 1")
+    ask(fill_field, "Rail loose")
+    assert ask(fill_field, "a free word") != []
+    fill_field.lab.set("channel.volume.monthly_cap_units", used(fill_field))
+    assert ask(fill_field, "a free word") == []
+
+
+def test_the_essential_lines_still_go_when_the_day_cap_and_the_budget_are_spent(
+    fill_field: FillField,
+) -> None:
+    begin(fill_field)
+    fill_field.lab.set("channel.volume.monthly_cap_units", used(fill_field))
+    for _ in range(8):
+        ask(fill_field, "FORMS")
+    assert ask(fill_field, "FORMS") == [] and ask(fill_field, "FILL 1") == []  # held
+    (dropped,) = ask(fill_field, "NO")
+    assert dropped == render(FORM_DROPPED)  # essential: sent over both
 
 
 def test_the_kill_switch_stops_a_prompt(fill_field: FillField) -> None:

@@ -129,7 +129,12 @@ class FillField(FormField):
 
 @pytest.fixture
 def fill_field(
-    db: Any, clock: Clock, sms: Any, chat: Any, monkeypatch: pytest.MonkeyPatch
+    db: Any,
+    clock: Clock,
+    sms: Any,
+    chat: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> FillField:
     built = build_field(db, clock, sms, chat, monkeypatch)
     real = resolver.value_of
@@ -140,4 +145,7 @@ def fill_field(
     monkeypatch.setattr("tl_core.channels.formfill.lines.value_of", value_of)
     out = FillField(built.lab)
     out.run = FakeRun(provider=built.lab.world.provider)
+    if not getattr(request.module, "KEEP_DEFAULT_DAY_CAP", False):
+        # the prompts of a fill count toward the day, so a long fill meets the other lines' cap
+        out.lab.set("channel.notices.per_person_per_day", 100)
     return out
