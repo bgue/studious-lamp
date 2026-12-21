@@ -4,7 +4,7 @@
 //   node tools/xray.mjs ops show <id>
 //   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip|list.json|list.csv] [--out PATH] [--yes] [--json] [model.ifc ...]
 //   node tools/xray.mjs run-task task.xrayanim [--param k=v ...] [--answer TEXT ...] [--yes] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
-//   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [--render] [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
+//   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [--render] [--watch] [model.ifc ...]       many overhead files from one load (issues.overheadBatch); --watch runs again when an input changes
 //   node tools/xray.mjs extract page.html|page.svg --out DIR                                      the public data block of an issue page as issues.json and its pictures (tools/xray/extract.mjs)
 //   node tools/xray.mjs film script.xrayanim model.ifc --out DIR [--stills-only] [--check] ...     a script as a film with subtitles, chapters, stills (tools/xray/film.mjs)
 //   node tools/xray.mjs check rules.xrayanim model.ifc [more.ifc] [--report out.csv|json|bcf] [--json] [--param k=v]   run the check blocks of a task and report them (tools/xray/check.mjs)
@@ -19,7 +19,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const EXIT_OK = 0;
@@ -85,6 +85,7 @@ export async function ensureBundle() {
 }
 
 import { createDirCache } from './xray/cache.mjs';
+import { createWatchLoop, fsWatch } from './xray/watch.mjs';
 import { MISSING as RENDER_MISSING, RenderUnavailable, createRenderer, loadPlaywright } from './xray/render.mjs';
 
 /** The model cache of --cache DIR or XRAY_CACHE_DIR; undefined (nothing read or written) when neither is given. */
@@ -105,7 +106,7 @@ Usage:
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [--cache DIR] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
-  xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [--cache DIR] [model.ifc ...]
+  xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [--cache DIR] [--watch] [model.ifc ...]
   xray extract <page.html|page.svg> --out DIR
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
@@ -118,7 +119,7 @@ Commands:
   ops list     the operators, with effect and whether they run without the viewer (--json: the list as data)
   ops show     one operator with its parameters
   run          run one operator on the model files given
-  batch        run the overhead jobs of a job file (issues.overheadBatch) on one load of the model and the issues
+  batch        run the overhead jobs of a job file (issues.overheadBatch) on one load of the model and the issues; --watch runs it again when an input changes
   extract      read the public data block (xray-issues-page/1) of an exported issue page, HTML or SVG: DIR/issues.json (guid, key, position, typed
                properties, links) and DIR/images/<issue>-<id>.jpg (the pictures); no browser needed; exit 1 when the page has no block; xray extract --help
   film         record a script as a film: video, subtitles and chapters (.vtt), stills (.png) and film.json; xray film --help
@@ -140,6 +141,10 @@ Options of run:
   --cache DIR    run and batch: keep what the model load made in DIR (or set XRAY_CACHE_DIR), so the next run of the same file skips the load; one stderr line
                  "[cache] hit|stored <file>". Off unless given. The entries hold the model's properties and geometry like the IFC: keep DIR local, never share it.
   --json         JSON only: no summary line on standard error
+  --watch        batch: keep running; when the jobs file, an --issues file, a --since file or a model file changes (a save by rename counts; changes within
+                 0.5 s make one run) run the batch again into the same --out, and print one line per run: time, files written, issues, ms. A failed run prints
+                 its refusal and the watch goes on. The model stays loaded and is read again only when a model file changed; the jobs file and the lists are read
+                 on every run. Needs --out; not with --json. Ctrl-C ends it with exit 0. A --since folder that is --out itself is not watched (the run writes it).
   --render       issues.overhead and batch: draw the 3D pictures with a headless Chromium (needs Playwright: npm i -D playwright &&
                  npx playwright install chromium): the HTML gets the 3D area picture, and next to each file come <name>-3d.png and
                  <name>-split.png (plan and 3D side by side); --param shots=true adds a picture per issue (<name>-shots/<n>.png).
@@ -182,6 +187,7 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     if (cmd.cmd === 'list') return opsList(lib, cmd, io);
     if (cmd.cmd === 'show') return opsShow(lib, cmd, io);
     if (cmd.cmd === 'task') return await runTaskCmd(lib, cmd, io);
+    if (cmd.watch) return await runWatchCmd(lib, cmd, io);
     return await runOp(lib, cmd, io);
   } catch (e) {
     if (e instanceof CliError) {
@@ -254,7 +260,7 @@ function readFileArg(p, what) {
   return { name: basename(f), bytes: new Uint8Array(readFileSync(f)) };
 }
 
-async function runOp(lib, cmd, io) {
+async function runOp(lib, cmd, io, session) {
   const say = (m) => { if (!cmd.json) io.err(`xray: ${m}`); };
   const op = lib.opRegistry.get(cmd.op);
   if (!op) throw bad(`no operator "${cmd.op}"; xray ops list shows them`);
@@ -283,9 +289,59 @@ async function runOp(lib, cmd, io) {
     rendererStart = renderer.start ? renderer.start().then(() => null, (e) => e) : Promise.resolve(null);
   }
   try {
-    return await runWith(lib, cmd, io, op, params, renderer, rendererStart, say);
+    return await runWith(lib, cmd, io, op, params, renderer, rendererStart, say, session);
   } finally {
     await renderer?.close?.();
+  }
+}
+
+/**
+ * `xray batch ... --watch`: run the batch, then again whenever the jobs file, an --issues or --since file or a model file changes (tools/xray/watch.mjs).
+ * The model stays loaded between runs and is read again only when a model file changed; the jobs file and the lists are read on every run.
+ * One line per run goes to standard output. A run that fails prints its refusal and the watch goes on. Ctrl-C (or io.signal) ends it with 0.
+ * io.watch and io.timers are for tests: a fake watcher and fake timers.
+ */
+async function runWatchCmd(lib, cmd, io) {
+  const out = resolve(cmd.out);
+  const inOut = (p) => p === out || p.startsWith(out + sep);
+  const watched = new Map();
+  const add = (p, kind) => { const f = resolve(p); if (!inOut(f)) watched.set(f, kind); };
+  const jobs = cmd.params.find(([k]) => k === 'jobsFile')?.[1];
+  const since = cmd.params.find(([k]) => k === 'since')?.[1];
+  for (const [p, what] of [[jobs, 'job file'], ...[cmd.issues, ...(cmd.moreIssues ?? [])].filter(Boolean).map((p) => [p, 'issues file']), ...cmd.files.map((p) => [p, 'model'])]) readFileArg(p, what);
+  add(jobs, 'list');
+  for (const p of [cmd.issues, ...(cmd.moreIssues ?? [])]) if (p) add(p, 'list');
+  if (since) add(existsSync(resolve(since)) && statSync(resolve(since)).isDirectory() ? join(since, 'issues-state.json') : since, 'list');
+  for (const p of cmd.files) add(p, 'model');
+  const session = {};
+  const loop = createWatchLoop({
+    files: watched,
+    watch: io.watch ?? fsWatch(fs, dirname, join),
+    log: (l) => io.out(l),
+    ...(io.timers ?? {}),
+    async run({ modelChanged }) {
+      if (modelChanged) { session.files = undefined; session.scene = undefined; }
+      let text = '';
+      const lines = [];
+      const code = await runOp(lib, { ...cmd, json: false, out: /[\\/]$/.test(cmd.out) ? cmd.out : cmd.out + sep }, { ...io, out: (s) => { text += `${s}\n`; }, err: (s) => lines.push(s) }, session);
+      let result = null;
+      try { result = JSON.parse(text); } catch { /* no result */ }
+      if (code !== 0 || !result?.ok) {
+        session.files = undefined; session.scene = undefined;
+        const e = result?.error;
+        throw new Error(e ? `${e.code}: ${e.message}` : (lines.filter((l) => !/^xray: wrote /.test(l)).pop() ?? `failed (exit ${code})`).replace(/^xray: /, ''));
+      }
+      return { files: lines.filter((l) => /^xray: wrote /.test(l) && !/[\\/](result|selection)\.json$/.test(l)).length, issues: result.value?.issues ?? 0 };
+    },
+  });
+  io.err(`xray: watching ${[...watched.keys()].map((p) => relative(process.cwd(), p) || p).join(', ')}; Ctrl-C to stop`);
+  const sig = io.signal;
+  const onSig = () => loop.stop();
+  if (sig) { if (sig.aborted) loop.stop(); else sig.addEventListener('abort', onSig, { once: true }); } else process.on('SIGINT', onSig);
+  try {
+    return await loop.start();
+  } finally {
+    if (sig) sig.removeEventListener('abort', onSig); else process.off('SIGINT', onSig);
   }
 }
 
@@ -344,9 +400,9 @@ async function runTaskCmd(lib, cmd, io) {
   return res.ops.some((o) => !o.ok) || res.stopped === 'error' ? EXIT_FAILED : EXIT_REFUSED;
 }
 
-async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
-  // model files, issues
-  const files = cmd.files.map((p) => readFileArg(p, 'model'));
+async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say, session) {
+  // model files, issues (a watch run keeps the files and the loaded scene between runs until a model file changes)
+  const files = session?.files ?? cmd.files.map((p) => readFileArg(p, 'model'));
   let issues;
   let issueList;
   let moreIssueLists;
@@ -375,7 +431,7 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
   try {
     hc = await lib.createHeadlessContext({
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256, ...cacheOf(cmd),
-      ...defined({ select: cmd.select, issues, issueList, moreIssueLists, render: renderer ?? undefined }),
+      ...defined({ select: cmd.select, issues, issueList, moreIssueLists, render: renderer ?? undefined, scene: session?.scene }),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       // console output of an operator (the import summary): standard error, unless --json asked for the result only
       ...(cmd.json ? {} : { log: (line) => io.err(line) }),
@@ -385,6 +441,7 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
     if (/^(could not import|--issues)/.test(e?.message ?? '')) throw bad(e.message);
     throw new CliError(`could not read the model: ${e?.message ?? e}`, EXIT_FAILED);
   }
+  if (session) { session.files = files; session.scene = hc.scene() ?? undefined; }
   if (rendererStart) {
     const e = await rendererStart;
     if (e) throw new CliError(e.message, e instanceof RenderUnavailable ? EXIT_REFUSED : EXIT_FAILED);
