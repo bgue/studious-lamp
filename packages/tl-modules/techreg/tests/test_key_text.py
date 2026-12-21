@@ -20,7 +20,8 @@ from tl_core.services.records import create_module_record, handle_create_record
 from tl_mod_techreg import errors as e
 from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.names import ITEM
-from tl_mod_techreg.testing import PACK, SCOPE, ItemWorld
+from tl_mod_techreg.testing import PACK, ItemWorld
+from tl_testkit.quality.punch_world import SCOPE
 
 
 def _core_create(world: ItemWorld, key: str, who: str) -> Any:
