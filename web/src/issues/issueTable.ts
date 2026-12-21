@@ -14,6 +14,7 @@ import type { LocationEntry } from '../partition/types';
 import { ROLE_OF_KIND } from '../partition/types';
 import type { SceneModel } from '../types';
 import type { FieldTopic, FieldValue, IssueColumn, IssueTable } from './fieldTypes';
+import { modelOfElement, sceneModels } from './modelFiles';
 
 export const ISSUE_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['type', 'Topic type'],
@@ -97,6 +98,7 @@ class Table implements IssueTable {
     const l = name.trim().toLowerCase();
     const core = CORE_LOWER.get(l) ?? ALIASES[l];
     if (core) return core;
+    if (l === 'model' && this.model) return 'model';
     if (l.startsWith('element.')) {
       if (!this.model) return null;
       const c = coreColumn(name.trim().slice(8));
@@ -153,6 +155,8 @@ class Table implements IssueTable {
       case 'cell': return (r) => roleEntry(T[r]!, 'cell')?.name ?? null;
       case 'location': return (r) => issuePath(T[r]!.field?.level?.name, T[r]!.field?.location).text || null;
       case 'facility': case 'zone': case 'system': return this.facet(col);
+      // the file of the anchor element (federated models): where model = 'Building-Hvac.ifc'
+      case 'model': return (r) => modelOfElement(this.model!, T[r]!.pin?.elementGuid) ?? null;
     }
     if (col.startsWith('element.')) {
       const mt = modelTable(this.model!);
@@ -191,6 +195,12 @@ class Table implements IssueTable {
       let count = 0;
       for (let r = 0; r < this.size; r++) if (a(r) !== null) count++;
       out.push({ name: n, source: 'core', count });
+    }
+    if (this.model && sceneModels(this.model).length > 1) {
+      const a = this.accessor('model')!;
+      let count = 0;
+      for (let r = 0; r < this.size; r++) if (a(r) !== null) count++;
+      out.push({ name: 'model', source: 'core', count });
     }
     for (const k of [...this.psetKeys.keys()].sort((a, b) => a.localeCompare(b))) out.push({ name: k, source: 'pset', count: this.psetKeys.get(k)! });
     if (this.model) {

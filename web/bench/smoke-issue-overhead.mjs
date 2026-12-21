@@ -11,7 +11,7 @@
 //   - the phone layout: buttons reachable, no sideways scroll, a pinch zooms; fails on any console error.
 // Screenshots: $OVERHEAD_SHOTS (default bench/): overhead-desktop.png, overhead-region.png, overhead-html.png, overhead-html-sorted.png, overhead-phone.png.
 // Usage: SMOKE_PORT=5932 node bench/smoke-issue-overhead.mjs
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -297,6 +297,34 @@ try {
     return { on: on.ok ? on.value.issues : on.error, off: off.ok ? off.value.issues : off.error, file: window.__opFile?.n, rfi: window.__xrayField.state.compute().all.filter((t) => t.pin && t.topicType === 'RFI').length };
   });
   check('the operator in the viewer follows the filter', opRun.on === opRun.rfi && opRun.off > opRun.on && /issues-model\.svg$/.test(opRun.file ?? ''), JSON.stringify(opRun));
+  // dispatch mode in the viewer: one task, the issues within 15 m on its level as "if time", nothing else; refused with near and when nothing matches
+  const dsp = await page.evaluate(async () => {
+    const { opRegistry } = await import('/src/ops/default.ts');
+    const { viewerContext } = await import('/src/ops/viewerContext.ts');
+    const ctx = viewerContext(window.__xray.app, 'palette');
+    const files = {};
+    const io = { read: ctx.io.read, write: async (n, d) => { files[n] = d; } };
+    const one = await opRegistry.run('issues.overhead', { region: 'model', filter: false, format: 'svg', dispatch: 'ids:PP-005' }, { ...ctx, io });
+    const wide = await opRegistry.run('issues.overhead', { region: 'model', filter: false, format: 'svg', dispatch: 'ids:PP-005', dispatchRadius: 500, dispatchLevels: 'all', fileName: 'wide' }, { ...ctx, io });
+    const none = await opRegistry.run('issues.overhead', { region: 'model', filter: false, format: 'svg', dispatch: "Type = 'Nonexistent'" }, { ...ctx, io });
+    const near = await opRegistry.run('issues.overhead', { region: 'model', filter: false, format: 'svg', dispatch: 'ids:PP-005', near: '#1', radius: 10 }, { ...ctx, io });
+    const all = window.__xrayField.state.compute().all.filter((t) => t.pin).length;
+    const svg = String(files[Object.keys(files).find((k) => !/wide/.test(k))] ?? '');
+    return { one: one.ok ? one.value : one.error, wide: wide.ok ? wide.value.issues : wide.error, none: none.ok ? 'ok' : none.error.message, near: near.ok ? 'ok' : near.error.message, all, tasks: (svg.match(/class="xo-pin xo-task"/g) ?? []).length, opp: (svg.match(/class="xo-pin xo-opp"/g) ?? []).length, legend: /If time \d+/.test(svg) && /Task 1</.test(svg), title: /Task #\d+ \u2014 .+ \(and \d+ nearby if time\)/.test(svg) };
+  });
+  check('dispatch in the viewer: one task large, the issues near it as if-time pins, the rest left off', dsp.one.dispatch?.tasks === 1 && dsp.tasks === 1 && dsp.opp === dsp.one.dispatch.opportunistic && dsp.one.issues === 1 + dsp.opp && dsp.one.issues < dsp.all && dsp.legend && dsp.title, JSON.stringify({ ...dsp, one: dsp.one.dispatch }));
+  check('dispatch: a wide radius on all levels takes every other pinned issue', dsp.wide === dsp.all, `${dsp.wide} of ${dsp.all}`);
+  check('dispatch is refused when nothing matches and together with near', /no issue of the subset matches/.test(dsp.none) && /not with near/.test(dsp.near), `${dsp.none} | ${dsp.near}`);
+  // the same through the command line: a sheet per task and an index with the counts
+  const cliOut = mkdtempSync(join(tmpdir(), 'xray-dispatch-cli-'));
+  const cli = spawnSync('node', [resolve(root, 'tools/xray.mjs'), 'run', 'issues.overhead', '--issues', resolve(root, 'public/samples/process-plant-punch.json'), '--param', 'format=html', '--param', 'dispatch=ids:PP-005,PP-009', '--param', 'splitBy=task', '--out', `${cliOut}/`, resolve(root, '../models/Process-Plant.ifc')], { encoding: 'utf8' });
+  const sheet5 = cli.status === 0 ? readFileSync(join(cliOut, 'Process-Plant-task-5-solid.html'), 'utf8') : '';
+  const block5 = sheet5 ? blockOf(sheet5) : null;
+  const index5 = cli.status === 0 ? readFileSync(join(cliOut, 'index.html'), 'utf8') : '';
+  check('dispatch from the command line: one sheet per task, roles in the data block, the index counts tasks and if-time issues',
+    cli.status === 0 && block5?.issues.filter((i) => i.role === 'task').length === 1 && block5.issues.every((i) => i.role === 'task' || (i.distance <= 15 && i.nearTask === 5)) && /Distance<\/button>/.test(sheet5) && /<th class="n">Tasks<\/th><th class="n">If time<\/th>/.test(index5), cli.status === 0 ? `${block5?.issues.length} issues on the sheet of #5` : cli.stderr.slice(-300));
+  const refused = spawnSync('node', [resolve(root, 'tools/xray.mjs'), 'run', 'issues.overhead', '--issues', resolve(root, 'public/samples/process-plant-punch.json'), '--param', "dispatch=Type = 'Nonexistent'", '--out', join(cliOut, 'x.svg'), resolve(root, '../models/Process-Plant.ifc')], { encoding: 'utf8' });
+  check('dispatch from the command line: a filter that matches nothing is refused with the reason', refused.status === 1 && /no issue of the subset matches/.test(refused.stderr), refused.stderr.slice(-160));
   await page.click('[data-act=overhead-close]');
 
   // ---- the phone

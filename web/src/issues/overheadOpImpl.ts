@@ -15,6 +15,9 @@ import { parseCaptionSpec } from './issueCaption';
 import { SubsetError, fileNameOf, groupTopics, parseJobs, subsetTopics, uniqueName } from './issueSubset';
 import type { Job } from './issueSubset';
 import { buildIndexHtml } from './overheadIndex';
+import { DISPATCH_RADIUS_DEFAULT, dispatchTitle, planDispatch } from './overheadDispatch';
+import type { DispatchPlan, DispatchSheet } from './overheadDispatch';
+import { levelNameOf } from './issueSubset';
 import type { IndexRow } from './overheadIndex';
 import { parseBbox, parseRegion, rectText, regionText } from './overheadRegion';
 import { gridArea } from './overheadGrid';
@@ -99,6 +102,8 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
 export type IssuesOverheadParams = {
   region?: string; /** A plan rectangle on top of the region: "x0,y0,x1,y1" (IFC metres) or four numbers (a job). */ bbox?: string | number[]; /** An area between grid lines: "A-C/1-4", "A-C", "<grid>:A-C/1-4". */ grid?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number;
   where?: string; near?: string; radius?: number; sameLevel?: boolean; splitBy?: string; title?: string; fileName?: string;
+  /** Dispatch mode (overheadDispatch.ts): a where filter or number list that picks the task issues; the issues of the subset near a task are opportunistic. `splitBy = task`: one page per task. */
+  dispatch?: string; dispatchRadius?: number; dispatchLevels?: string;
   /** The 3D pictures in the HTML: the viewer draws them with its own renderer, the command line (--render, tools/xray/render.mjs) with a headless browser, which also writes the PNG files next to each file. */
   render?: boolean; /** With render: the overview picture of the region in the HTML (default true). */ area?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
   /** HTML: the starting layout of the page: which panes show (both, plan, 3d) and the properties panel (open, closed, none). */
@@ -272,13 +277,38 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   const priv = privateWords(src, base.topics);
   const words = (t: string): boolean => priv.some((w) => t.toLowerCase().includes(w));
   const subsetText = words(subset.text) ? 'a filter on private properties' : subset.text;
-  let groups: Array<{ key: string; label: string; slug: string; topics: readonly FieldTopic[] } | null>;
+  // ---- dispatch: the tasks of the subset and what is opportunistic round them
   const splitBy = (p.splitBy ?? '').trim();
-  if (splitBy) {
+  const dispatchText = p.dispatch === undefined ? undefined : String(p.dispatch);
+  const bySheet = splitBy.toLowerCase() === 'task';
+  let dplan: DispatchPlan | null = null;
+  if (dispatchText === undefined) {
+    const keys = (['dispatchRadius', 'dispatchLevels'] as const).filter((k) => p[k] !== undefined);
+    if (keys.length) return fail('bad_params', `${keys.join(', ')}: these are for dispatch mode; add dispatch = a filter that picks the task issues`);
+    if (bySheet) return fail('bad_params', 'splitBy=task: one page per task needs dispatch, a filter that picks the task issues (dispatch="Type = \'Fire damper\'" or dispatch="12, 15")');
+  } else {
+    if (p.near !== undefined && String(p.near).trim()) return fail('bad_params', 'dispatch: not with near (both pick issues by their distance; dispatch frames the tasks and dispatchRadius, near frames one point). Use where or ids to narrow the subset, and dispatchRadius for the distance.');
+    if (p.sameLevel) return fail('bad_params', 'sameLevel: is for near; with dispatch use dispatchLevels = same or all');
+    if (splitBy && !bySheet) return fail('bad_params', `splitBy: with dispatch only splitBy=task is possible (one page per task), not ${splitBy}`);
+    if (words(dispatchText)) return fail('bad_params', 'dispatch: the filter uses a private property, which is not exported');
+    try { dplan = planDispatch(subset.topics, src.scene, { dispatch: dispatchText, ...(p.dispatchRadius !== undefined ? { radius: p.dispatchRadius } : {}), ...(p.dispatchLevels !== undefined ? { levels: p.dispatchLevels } : {}) }); } catch (e) { return asError(e); }
+    if (dplan.unplaced) ctx.log?.(`[overhead] dispatch: ${dplan.unplaced} task issue${dplan.unplaced === 1 ? ' has' : 's have'} no pin and cannot be placed, so ${dplan.unplaced === 1 ? 'it is' : 'they are'} left off`);
+  }
+  type GroupLike = { key: string; label: string; slug: string; topics: readonly FieldTopic[] };
+  const loop: Array<{ g: GroupLike | null; sheet?: DispatchSheet }> = [];
+  if (dplan && bySheet) {
+    for (const sh of dplan.perTask()) {
+      const t = sh.tasks[0]!;
+      const n = src.numberOf(t);
+      loop.push({ g: { key: String(n), label: `Task #${n}`, slug: `task-${n}`, topics: [...sh.tasks, ...sh.opportunistic] }, sheet: sh });
+    }
+  } else if (dplan) loop.push({ g: null, sheet: dplan.sheet });
+  else if (splitBy) {
     if (words(splitBy)) return fail('bad_params', `splitBy: "${splitBy}" is a private property and is not exported`);
+    let groups: GroupLike[];
     try { groups = groupTopics(subset.topics, src.scene, splitBy); } catch (e) { return asError(e); }
-    if (!groups.length) groups = [];
-  } else groups = [null];
+    for (const g of groups) loop.push({ g });
+  } else loop.push({ g: null });
 
   // the neighbourhood: the plan of a `near` is the square around the point
   let rect: Rect | undefined = area;
@@ -290,29 +320,49 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   }
   const rectLabel = area ? (rect === area ? rectText(area) : `${rectText(area)} near ${p.near}`) : undefined;
 
-  for (const g of groups) {
-    const keep = g ? new Set(g.topics.map((t) => t.guid)) : new Set(subset.topics.map((t) => t.guid));
+  for (const { g, sheet } of loop) {
+    const keep = sheet ? new Set(sheet.roles.keys()) : g ? new Set(g.topics.map((t) => t.guid)) : new Set(subset.topics.map((t) => t.guid));
     let view: OverheadSource = { ...src, issues: (f) => { const s = src.issues(f); return { ...s, topics: s.topics.filter((t) => keep.has(t.guid)) }; } };
     // splitBy=level on the whole model draws the level's own plan
     let rg = region;
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
-    const text = [subsetText, g?.label].filter(Boolean).join('; ');
-    const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, payload: true, ...(gArea ? { gridArea: gArea } : {}), ...(rect ? { rect } : {}), ...(rectLabel ? { rectLabel } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: p.gridLines !== false, ...(capSpec ? { captions: capSpec } : {}), units: p.units ?? !!src.partition, cells: p.cells ?? !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    // dispatch: the plan frames the tasks of the sheet and their radius (inside bbox, when given); on the level of the tasks when they share one
+    let rectG = rect;
+    let rectLabelG = rectLabel;
+    let dispatchOpt: { roles: ReadonlyMap<string, import('./overheadDispatch').DispatchRole>; radius: number; levels: 'same' | 'all' } | undefined;
+    let dispatchTitleText: string | undefined;
+    if (sheet && dplan) {
+      const r = dplan.radius;
+      const ps = sheet.tasks.map((t) => t.pin!.position);
+      const sq: Rect = [Math.min(...ps.map((q) => q[0]!)) - r, Math.min(...ps.map((q) => q[1]!)) - r, Math.max(...ps.map((q) => q[0]!)) + r, Math.max(...ps.map((q) => q[1]!)) + r];
+      rectG = area ? [Math.max(area[0], sq[0]), Math.max(area[1], sq[1]), Math.min(area[2], sq[2]), Math.min(area[3], sq[3])] : sq;
+      if (!(rectG[2] > rectG[0] && rectG[3] > rectG[1])) return fail('bad_params', `bbox: the area ${p.bbox} does not reach the tasks of this page`);
+      rectLabelG = `${r} m round ${sheet.tasks.length === 1 ? `task #${src.numberOf(sheet.tasks[0]!)}` : `${sheet.tasks.length} tasks`}`;
+      if (rg.kind === 'model' && dplan.levels === 'same') {
+        const lv = [...new Set(sheet.tasks.map((t) => levelNameOf(t, src.scene) ?? ''))];
+        if (lv.length === 1 && lv[0]) rg = { kind: 'level', name: lv[0] };
+      }
+      dispatchOpt = { roles: sheet.roles, radius: r, levels: dplan.levels };
+      dispatchTitleText = dispatchTitle(sheet.tasks, sheet.opportunistic.length, src.numberOf);
+    }
+    const dText = sheet && dplan ? [subsetText, `dispatch ${dispatchText!.trim()}: ${sheet.tasks.length} task${sheet.tasks.length === 1 ? '' : 's'}, ${sheet.opportunistic.length} if time within ${dplan.radius} m${dplan.levels === 'same' ? ' on the task level' : ''}`].filter(Boolean).join('; ') : subsetText;
+    const text = [dText, g?.label].filter(Boolean).join('; ');
+    const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : dispatchTitleText;
+    const opt = { region: rg, payload: true, ...(gArea ? { gridArea: gArea } : {}), ...(rectG ? { rect: rectG } : {}), ...(rectLabelG ? { rectLabel: rectLabelG } : {}), ...(dispatchOpt ? { dispatch: dispatchOpt } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: p.gridLines !== false, ...(capSpec ? { captions: capSpec } : {}), units: p.units ?? !!src.partition, cells: p.cells ?? !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
       if (rg !== region) { try { data = buildOverhead(view, { ...opt, region }, run.plan); } catch (e2) { return asError(e2); } } else return asError(e);
     }
     let name;
-    try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
+    try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : sheet ? { group: 'dispatch' } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
     name = uniqueName(name, run.taken);
     // since: what is new, changed and no longer listed compared with the earlier pack; changedOnly drops the rest from the page (the state file keeps them)
     const entries: PageEntry[] = pageEntries(data, new Map(base.topics.map((t) => [t.guid, t])));
     if (run.since) {
       const info = compare(run.since, entries, name, run.listed ?? new Set());
       if (changedOnly) {
-        const only = new Set(entries.filter((e) => info.marks[e.n]).map((e) => e.guid));
+        const only = new Set(entries.filter((e) => info.marks[e.n] || sheet?.roles.get(e.guid)?.role === 'task').map((e) => e.guid));
         const was = view;
         view = { ...was, issues: (f) => { const s = was.issues(f); return { ...s, topics: s.topics.filter((t) => only.has(t.guid)) }; } };
         try { data = buildOverhead(view, opt, run.plan); } catch (e) {
@@ -404,11 +454,11 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       } catch (e) { return fail('failed', `${name}: the PNG files could not be made: ${e instanceof Error ? e.message : String(e)}`); }
       ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s, PNG files ${extras.length} in ${((Date.now() - t1) / 1000).toFixed(1)} s${rs.shots ? `, ${Object.keys(rr.shotPngs).length} shots` : ''}`);
     } else if (rr) ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s`);
-    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · '), ...(data.since ? { since: data.since.counts } : {}), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras, entries, ...(rr ? { pictures: rr.report } : {}) });
+    run.files.push({ name, text: out, row: { file: name, label: sheet ? dispatchTitleText! : g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, dText].filter(Boolean).join(' · '), ...(data.dispatch ? { dispatch: { tasks: data.dispatch.tasks, opportunistic: data.dispatch.opportunistic } } : {}), ...(data.since ? { since: data.since.counts } : {}), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras, entries, ...(rr ? { pictures: rr.report } : {}) });
     ctx.log?.(`[overhead] ${name}: ${data.regionLabel}${g ? `, ${g.label}` : ''}, ${data.pins.length} issues, ${(out.length / 1024).toFixed(0)} KB. ${data.footNote}${data.since ? ` ${sinceText(data.since)}.` : ''}`);
     if (data.droppedProps.length) ctx.log?.(`[overhead] properties left out (private or on no issue): ${data.droppedProps.join(', ')}`);
   }
-  if (!groups.length) ctx.log?.(`[overhead] nothing to write: no issue passes ${subsetText || 'the filter'}${splitBy ? `, so there is nothing to split by ${splitBy}` : ''}`);
+  if (!loop.length) ctx.log?.(`[overhead] nothing to write: no issue passes ${subsetText || 'the filter'}${splitBy ? `, so there is nothing to split by ${splitBy}` : ''}`);
   return null;
 }
 
@@ -434,7 +484,7 @@ async function finishRun(run: Run, label: string, multi: boolean, zipName?: stri
   const issues = files.reduce((a, f) => a + f.row.issues, 0);
   const sinceTotals = run.since ? totals(run.since, files.map((f) => ({ entries: f.entries, since: f.data.since! }))) : null;
   const sinceLine = sinceTotals ? `; since ${sinceTotals.date}: ${sinceTotals.new} new, ${sinceTotals.changed} changed, ${sinceTotals.gone} no longer listed` : '';
-  const list = files.map((f) => ({ file: f.name, label: f.row.label, issues: f.row.issues, bytes: f.text.length, ...(f.row.since ? { since: f.row.since } : {}), ...(f.extras.length ? { images: f.extras.map((e) => e.name) } : {}) }));
+  const list = files.map((f) => ({ file: f.name, label: f.row.label, issues: f.row.issues, bytes: f.text.length, ...(f.row.dispatch ? { tasks: f.row.dispatch.tasks, opportunistic: f.row.dispatch.opportunistic } : {}), ...(f.row.since ? { since: f.row.since } : {}), ...(f.extras.length ? { images: f.extras.map((e) => e.name) } : {}) }));
   const images = files.reduce((a, f) => a + f.extras.length, 0);
   const mimeOf = (n: string): string => (n.endsWith('.png') ? 'image/png' : n.endsWith('.json') ? 'application/json' : n.endsWith('.html') ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
   const writeFile = async (f: OutFile): Promise<void> => {
@@ -447,7 +497,7 @@ async function finishRun(run: Run, label: string, multi: boolean, zipName?: stri
     const d = f.data;
     return {
       ok: true,
-      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(f.pictures ? { rendered: f.pictures } : {}), ...(images ? { images: f.extras.map((e) => e.name) } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
+      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(d.dispatch ? { dispatch: d.dispatch } : {}), ...(f.pictures ? { rendered: f.pictures } : {}), ...(images ? { images: f.extras.map((e) => e.name) } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
       summary: `Wrote ${f.name}${images ? ` and ${images} PNG file${images === 1 ? '' : 's'}` : ''}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${d.regionLabel}, ${(f.text.length / 1024).toFixed(0)} KB${sinceLine}`,
       facts: { issues: d.pins.length, bytes: f.text.length, shapes: d.footStats.drawn, format: f.format, gps: f.gps, look: f.look },
     };
@@ -471,7 +521,7 @@ async function finishRun(run: Run, label: string, multi: boolean, zipName?: stri
   }
   return {
     ok: true,
-    value: { file: where, index: 'index.html', files: list, count: files.length, issues, bytes: total, ...(images ? { images } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
+    value: { file: where, index: 'index.html', files: list, count: files.length, issues, bytes: total, ...(files.some((f) => f.row.dispatch) ? { tasks: files.reduce((a, f) => a + (f.row.dispatch?.tasks ?? 0), 0) } : {}), ...(images ? { images } : {}), ...(sinceTotals ? { since: sinceTotals } : {}) },
     summary: `Wrote ${files.length} files${images ? `, ${images} PNG files` : ''} and index.html${state ? ` and ${STATE_FILE}` : ''}: ${issues} issue${issues === 1 ? '' : 's'} in all, ${(total / 1024).toFixed(0)} KB${ctx.host === 'viewer' ? ` (one zip, ${where})` : ''}${sinceLine}`,
     facts: { files: files.length, issues, bytes: total },
   };

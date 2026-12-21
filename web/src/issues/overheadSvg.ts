@@ -26,6 +26,7 @@ import { issueAttrs, payloadMetadata, payloadScript, readerScript } from './over
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
 import type { Mark } from './overheadSince';
+import { OPP_OPACITY, dispatchCss, dispatchLine, distanceColumn, pinRadius, roleClass } from './overheadDispatchPage';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export const xml = escXml;
@@ -71,9 +72,14 @@ function fixed(x: number, y: number, upx: number, dynamic: boolean, inner: strin
 
 function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boolean, mark?: Mark): string {
   const s = String(p.n);
-  const fs = s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5;
-  const tip = `${p.n}. ${p.title} (${p.type}, ${p.status})`;
-  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${PIN_R + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${PIN_R + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/>${pinRing(mark, PIN_R + 5.5)}<circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
+  const r = pinRadius(p, PIN_R);
+  // dispatch: a task is large and solid with a heavy ring, an opportunistic issue small and light
+  const fs = (s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5) * (p.role === 'task' ? 1.15 : p.role === 'opportunistic' ? 0.8 : 1);
+  const role = p.role === 'task' ? 'Task: ' : p.role === 'opportunistic' ? 'If time: ' : '';
+  const tip = `${role}${p.n}. ${p.title} (${p.type}, ${p.status})${p.role === 'opportunistic' && p.distance !== undefined ? `, ${p.distance} m from #${p.nearTask ?? '?'}` : ''}`;
+  const fill = p.role === 'opportunistic' ? ` fill-opacity="${OPP_OPACITY}"` : '';
+  const taskRing = p.role === 'task' ? `<circle r="${r + 4}" fill="none" stroke="${p.colour}" stroke-width="2.4"/>` : '';
+  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${r + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${r + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/>${taskRing}${pinRing(mark, r + 5.5)}<circle r="${r}" fill="${p.colour}"${fill}/><text dy=".35em" font-size="${f2(fs)}" fill="${inkFor(p.colour)}"${p.role === 'opportunistic' ? ' fill-opacity=".9"' : ''}>${s}</text></g>`;
 }
 
 /** Pins at one place fan out in pixels (a sunflower) so that none hides another. */
@@ -182,7 +188,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic ? ` data-c="${xml(p.colour)}"${!p.level && p.levelAt ? ` data-ls="${xml(p.levelAt)}"` : ''}` : ''}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin${roleClass(p)}" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic ? ` data-c="${xml(p.colour)}"${!p.level && p.levelAt ? ` data-ls="${xml(p.levelAt)}"` : ''}` : ''}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 
@@ -223,6 +229,7 @@ function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number
   meta('Region', d.regionLabel);
   meta('Filter', d.filtered ? d.filterText : 'Not applied: every issue in the region');
   if (d.subsetText) meta('Subset', d.subsetText);
+  if (d.dispatch) meta('Dispatch', dispatchLine(d));
   meta('Date', date);
   if (d.since) { y += 20; s.push(`<text class="xo-meta" x="0" y="${y}">${xml(metaText(d))}</text>`); }
   const counts = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
@@ -252,6 +259,14 @@ function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number
     if (lx + ew > w && lx > 0) { lx = 0; y += 20; }
     s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="6" fill="${e.colour}" stroke="${th.pinStroke}" stroke-width="1"/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
     lx += ew;
+  }
+  if (d.dispatch) {
+    for (const [r, label, big] of [[8, `Task ${d.dispatch.tasks}`, true], [5, `If time ${d.dispatch.opportunistic}`, false]] as const) {
+      const ew = 22 + label.length * 6.6 + 14;
+      if (lx + ew > w && lx > 0) { lx = 0; y += 20; }
+      s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="${r}" fill="#8893a0"${big ? '' : ` fill-opacity="${OPP_OPACITY}"`} stroke="${th.pinStroke}" stroke-width="${big ? 2.4 : 1}"/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
+      lx += ew;
+    }
   }
   for (const m of ringKinds(d)) {
     const label = ringLabel(m);
@@ -387,13 +402,16 @@ rows.forEach(function(r){tb.appendChild(r)})})});
 export function tableParts(d: OverheadData, live = false): { head: string; rows: string } {
   // issues on several levels: the title cell starts with a small tag of the level, so that a pin on another floor is told from the others
   const levels = new Set(d.pins.map((p) => p.levelAt ?? p.level ?? '').filter((l) => l));
-  const cols: Array<{ h: string; num?: boolean; cell: (p: OverheadPin) => string; chip?: (p: OverheadPin) => string }> = [
+  const dist = distanceColumn(d, live);
+  const cols: Array<{ h: string; num?: boolean; cell: (p: OverheadPin) => string; chip?: (p: OverheadPin) => string; val?: (p: OverheadPin) => string }> = [
     { h: '#', num: true, cell: (p) => String(p.n) },
     { h: 'Type', cell: (p) => p.type },
     { h: 'Status', cell: (p) => p.status },
     { h: 'Priority', cell: (p) => p.priority },
     { h: 'Title', cell: (p) => p.title, chip: (p) => (levels.size > 1 ? p.levelAt ?? p.level ?? '' : '') },
+    ...(dist ? [dist] : []),
     { h: 'Level / location', cell: (p) => p.place },
+    ...(d.models ? [{ h: 'Model', cell: (p: OverheadPin) => p.model ?? '' }] : []),
     ...(d.since ? [{ h: 'Since', cell: (p: OverheadPin) => sinceCell(d.since!, p.n) }] : []),
     ...(d.people ? [{ h: 'Assignee', cell: (p: OverheadPin) => p.assignee }] : []),
     ...d.propNames.map((k, i) => ({ h: k, cell: (p: OverheadPin) => p.props[i] ?? '' })),
@@ -402,13 +420,13 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     cols.push({ h: 'Distance', num: true, cell: () => '' }, { h: 'Directions', cell: () => '' });
   }
   const head = cols.map((c) => `<th scope="col"${c.num ? ' data-num="1"' : ''}><button type="button">${xml(c.h)}</button></th>`).join('');
-  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${issueAttrs(d, p)}${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
+  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${p.role ? ` class="${roleClass(p).trim()}"` : ''}${issueAttrs(d, p)}${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
     if (live && i === cols.length - 2) return '<td class="xg-d" data-v="1000000000"></td>';
     if (live && i === cols.length - 1) return `<td class="xg-l" data-v=""><a class="xg-dir" data-n="${p.n}" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat ?? 0},${p.lon ?? 0}&amp;travelmode=walking">Directions</a></td>`;
     const v = c.cell(p);
     const chip = c.chip?.(p);
     // the level tag is drawn by CSS from an attribute, so the text of the cell (what the panel and the sort read) stays the title
-    return `<td${i === 0 ? ' class="n"' : chip ? ' class="xo-lvc"' : ''}${chip ? ` data-lvt="${xml(trunc(chip, 14))}"` : ''} data-v="${xml(v)}">${i === 0 ? `<i style="background:${p.colour}"></i>` : ''}${xml(v)}</td>`;
+    return `<td${i === 0 ? ' class="n"' : chip ? ' class="xo-lvc"' : ''}${chip ? ` data-lvt="${xml(trunc(chip, 14))}"` : ''} data-v="${xml(c.val ? c.val(p) : v)}">${i === 0 ? `<i style="background:${p.colour}"></i>` : ''}${xml(v)}</td>`;
   }).join('')}</tr>`).join('\n');
   return { head, rows };
 }
@@ -430,7 +448,7 @@ export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string 
   const lay = pageLayout(d, layout, plan, shots ? shotsMarkup(shots, d) : null);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${sincePart(d, 'css')}</style></head><body><main>
+<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${dispatchCss(d)}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${sincePart(d, 'css')}</style></head><body><main>
 ${lay ? `${lay.bar}\n${lay.body}` : plan}
 ${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
