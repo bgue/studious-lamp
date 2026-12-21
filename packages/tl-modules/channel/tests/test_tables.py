@@ -52,6 +52,7 @@ OPS_COLUMNS = {
     "ch_meter": ["project", "month", "kind", "units", "usd_micro"],
     "ch_instance": ["adapter", "instance_id"],
     "ch_cursor": ["name", "seq"],
+    "ch_form_try": ["binding_id", "try_day", "try_count", "locked_at"],
 }
 
 
@@ -82,7 +83,7 @@ def test_each_operational_table_has_the_spec_columns(engine: Engine, table: str)
     assert columns(engine, table) == OPS_COLUMNS[table]
 
 
-def test_the_seven_operational_tables_are_the_spec_ones() -> None:
+def test_the_eight_operational_tables_are_the_spec_ones() -> None:
     assert set(OPERATIONAL_TABLES) == set(OPS_COLUMNS)
     assert len(set(OPERATIONAL_TABLES)) == len(OPERATIONAL_TABLES)
 
