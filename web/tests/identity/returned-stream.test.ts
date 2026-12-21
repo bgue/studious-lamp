@@ -124,5 +124,6 @@ describe('a large returned file is not held as text', () => {
     expect(maxAhead).toBeLessThanOrEqual(1);
     expect(stats.maxHeldBytes).toBeLessThan(64 * 1024);
     expect(stats.kept).toBeLessThan(ELEMENTS * 6);
-  });
+    // ~3.5 s of CPU alone, well over the 5 s default on a loaded machine: the checks are counts, so only the time limit is generous
+  }, 120_000);
 });

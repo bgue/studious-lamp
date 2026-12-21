@@ -87,6 +87,12 @@ const settled = async (page) => {
     await page.waitForTimeout(250);
   }
 };
+/** After something asked for a camera move: wait until the camera has left `from` (the fly starts on a later frame, late on a busy machine), then until the fly has ended. */
+const flown = async (page, from, min = 0.5) => {
+  await page.waitForFunction(([b, m]) => { const p = window.__xray.renderer.camera.position; return Math.hypot(p.x - b[0], p.y - b[1], p.z - b[2]) > m; }, [from, min], { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => !window.__cinematic?.flying, null, { timeout: 15000 }).catch(() => {});
+  await settled(page);
+};
 const rect = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; }, sel);
 
 /** The split checks, for a desktop (side by side) or a phone (stacked) page. */
@@ -190,7 +196,7 @@ try {
   const before = await camPos();
   const at = await page.evaluate((n) => window.__xrayField.overhead.view.pinAt(n), single);
   await page.mouse.click(at.x, at.y);
-  await page.waitForTimeout(500);
+  await flown(page, before);
   const afterCam = await camPos();
   const sel1 = await page.evaluate(() => window.__xrayField.split.selected());
   check('a click on a pin of the plan selects it and moves the 3D camera', sel1 === sGuid && Math.hypot(...afterCam.map((v, i) => v - before[i])) > 0.5, `#${single}`);
@@ -373,13 +379,35 @@ try {
   check('3D view: pins that overlap are merged into count bubbles', g3d.length > 0, `${g3d.length} groups`);
   await page.screenshot({ path: join(shots, 'split-3d-groups.png') });
   if (g3d.length) {
-    await settled(page); // the Nearby flips above fly the camera: measure the bubble once it stands still
+    // The Nearby flips above fly the camera. Wait for a real end of the fly (the cinematic reports it) and a still pose, not a fixed delay.
+    await page.waitForFunction(() => !window.__cinematic?.flying, null, { timeout: 15000 }).catch(() => {});
+    await settled(page);
+    const camNow = () => page.evaluate(() => window.__xray.renderer.camera.position.toArray());
+    // Measure the bubble right before the click, and click only while a bubble is really under that point (the overlay redraws as the camera moves).
+    let bub = null;
+    let before = null;
+    for (let i = 0; i < 20 && !bub; i++) {
+      const m = await page.evaluate(() => {
+        const g = document.querySelector('.xray-svg-overlay [data-role=group]');
+        if (!g) return null;
+        const r = g.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const top = document.elementFromPoint(x, y)?.closest('[data-role=group]');
+        return top === g ? { x, y, same: g.dataset.same } : null;
+      });
+      if (m) { before = await camNow(); bub = m; } else await page.waitForTimeout(150);
+    }
     const sizeBefore = await page.evaluate(() => window.__xray.renderer.camera.position.length());
-    const bub = await page.evaluate(() => { const g = document.querySelector('.xray-svg-overlay [data-role=group]'); const r = g.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, same: g.dataset.same }; });
     await page.mouse.click(bub.x, bub.y);
-    await page.waitForTimeout(600);
+    let ok;
+    if (bub.same === '1') {
+      ok = await page.waitForFunction(() => document.getElementById('xo3-list')?.style.display === 'block', null, { timeout: 8000 }).then(() => true, () => false);
+    } else {
+      await flown(page, before, 0.05);
+      ok = true;
+    }
     const sizeAfter = await page.evaluate(() => window.__xray.renderer.camera.position.length());
-    check('a click on a 3D bubble frames its members or lists them', bub.same === '1' ? await page.evaluate(() => document.getElementById('xo3-list').style.display === 'block') : Math.abs(sizeAfter - sizeBefore) > 0.1, `same=${bub.same} ${sizeBefore.toFixed(2)}->${sizeAfter.toFixed(2)}`);
+    check('a click on a 3D bubble frames its members or lists them', bub.same === '1' ? ok : Math.abs(sizeAfter - sizeBefore) > 0.1, `same=${bub.same} ${sizeBefore.toFixed(2)}->${sizeAfter.toFixed(2)}`);
   }
 
   // ---- export HTML with the region render and the shots
@@ -514,7 +542,7 @@ try {
   await pp.waitForTimeout(500);
   pat = await hittable();
   await pp.touchscreen.tap(pat.x, pat.y);
-  await pp.waitForTimeout(500);
+  await flown(pp, pcam0);
   const pcam1 = await pp.evaluate(() => { const c = window.__xray.renderer.camera; return c.position.toArray(); });
   const pSel = await pp.evaluate(() => !!window.__xrayField.split.selected());
   check('phone: a tap on a pin of the plan selects it and moves the 3D camera', Math.hypot(...pcam1.map((v, i) => v - pcam0[i])) > 0.5 && pSel, `selected=${pSel} pin=${JSON.stringify(pat)} moved=${Math.hypot(...pcam1.map((v, i) => v - pcam0[i])).toFixed(2)}`);
