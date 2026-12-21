@@ -7,6 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -42,6 +43,9 @@ def test_every_part_is_in_exactly_one_shard() -> None:
 
 BUDGET = 1500  # seconds: a shard's hosted-runner estimate (25 min); the job timeout is twice that
 BASELINE = REPO / "docs" / "reports" / "P2-TOOLS" / "durations-baseline.txt"
+MEASURED = (
+    REPO / "docs" / "reports" / "P2-CI" / "ci-durations.txt"
+)  # the committed seed (T3a); never edited here
 
 
 def _baseline() -> dict[str, float]:
@@ -60,7 +64,11 @@ def test_default_plan_has_unique_ids_and_estimates_within_budget() -> None:
     assert all(s["seconds"] <= 50 * 60 for s in shards if s["timeout"] == 50), over
 
 
-def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
+def test_baseline_names_every_part_and_estimates_are_scaled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # the baseline path: the measured file (T3b) is pointed at a missing path
+    monkeypatch.setenv("TL_CI_MEASURED", str(tmp_path / "missing.txt"))
     base = _baseline()
     parts = _parts()
     # chunked parts are named by the baseline either directly or through their whole directory
@@ -79,9 +87,32 @@ def test_tl_tui_is_split_into_file_chunks() -> None:
     assert sorted(placed) == sorted(tui)
 
 
-def test_tl_tui_chunks_spread_over_shards() -> None:
+def test_tl_tui_chunks_spread_over_shards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # baseline path (T3b): the measured file points at a missing path, so the x3.4 baseline applies
+    monkeypatch.setenv("TL_CI_MEASURED", str(tmp_path / "missing.txt"))
     homes = {s["id"] for s in _shards() for p in s["parts"].split() if p.startswith("tl-tui-")}
     assert len(homes) >= 3  # one 1500 s shard cannot hold the whole directory at runner speed
+
+
+def _measured_shards() -> list[dict]:
+    """The plan under the committed measured seconds (T3b measured path)."""
+    env = {k: v for k, v in os.environ.items() if k != "TL_CI_DURATIONS"}
+    env["TL_CI_MEASURED"] = str(MEASURED)
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
+    )
+    return json.loads(out.stdout)
+
+
+def test_tl_tui_chunks_fit_the_budget_under_measured_weights() -> None:
+    """T3b: under the committed measured seconds no shard holding a tl-tui chunk is over the budget,
+    and the chunks take at least two shards (the measured total, 1238 s, fits one budget; first-fit
+    spreads it over two)."""
+    homes = [
+        s for s in _measured_shards() if any(p.startswith("tl-tui-") for p in s["parts"].split())
+    ]
+    assert len(homes) >= 2, homes
+    assert all(s["seconds"] <= BUDGET for s in homes), homes
 
 
 def test_shard_count_argument() -> None:
@@ -267,8 +298,12 @@ def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
         assert "github.ref == 'refs/heads/main'" not in cond.replace("push' && github.ref", "")
 
 
-def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> None:
+def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """test_paths_equal_old.py (85 cases, about 20 s each on Postgres) outran 50 min in a chunk."""
+    # baseline path (T3b): the measured file points at a missing path, so the x3.4 baseline applies
+    monkeypatch.setenv("TL_CI_MEASURED", str(tmp_path / "missing.txt"))
     shards = _shards()
     own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
     assert len(own) == 1 and own[0]["parts"] == "tests-confidentiality-paths"
@@ -277,6 +312,18 @@ def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> No
     assert len(twin) == 1 and twin[0]["parts"] == "tests-confidentiality-twin"
     assert twin[0]["timeout"] == 100 and twin[0]["step_timeout"] == 92
     assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0] and sh is not twin[0])
+
+
+def test_the_slow_file_shard_fits_its_job_timeout_under_measured_weights() -> None:
+    """T3b: under the committed measured seconds the slow file (tests-confidentiality-paths, 862 s)
+    sits in exactly one shard, which may share it with other parts; that shard's estimate plus
+    overhead stays below the 100-minute job timeout; the gate step still stops before the job."""
+    shards = _measured_shards()
+    own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
+    assert len(own) == 1, own
+    assert own[0]["timeout"] == 100 and own[0]["step_timeout"] == 92
+    assert own[0]["seconds"] < own[0]["timeout"] * 60, own[0]
+    assert own[0]["step_timeout"] < own[0]["timeout"]
 
 
 def _targets(part: str) -> list[str]:

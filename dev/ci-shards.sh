@@ -2,9 +2,14 @@
 # Group the gate parts (dev/gate.sh --list-parts) into N CI shards by test-file count; print a JSON array
 # [{"id":"shard-1","parts":"tl-core tests-api ...","files":N}, ...] for the workflow matrix (P2-TOOLS-T2).
 # Usage: dev/ci-shards.sh [N|auto]   (default auto: fewest shards within the budget). N: greedy, heaviest part to the lightest shard; auto: first-fit decreasing within the budget. No second part list.
-# Weights: recorded seconds per part from $TL_CI_DURATIONS (default docs/reports/P2-TOOLS/durations-baseline.txt,
-# lines `<part> <seconds>`, `#` comments) when the file names every part; else test-file counts. Each shard
-# prints "files" and, with durations, "seconds" (its estimate).
+# Weights, two paths (chosen in the weights block below):
+#   MEASURED  $TL_CI_MEASURED (default docs/reports/P2-CI/ci-durations.txt, rows `<part> <seconds> <h|e>`), used when
+#             TL_CI_DURATIONS is unset and the file exists: estimate = seconds + overhead, no scale. A part with no row
+#             gets its sibling chunks' average, else files x S (S from the rows).
+#   BASELINE  $TL_CI_DURATIONS (default docs/reports/P2-TOOLS/durations-baseline.txt, rows `<part> <seconds>`) when
+#             TL_CI_DURATIONS is set or $TL_CI_MEASURED is missing: estimate = seconds x 3.4 + overhead. A file that
+#             does not name every part falls back to test-file counts.
+# Each shard prints "files" and, with durations, "seconds" (its estimate).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 n="${1:-auto}"
@@ -33,7 +38,13 @@ weight_of() { # weight_of <part>: its test-file count (a chunk is its share of t
   echo 1
 }
 
-dur_file="${TL_CI_DURATIONS:-docs/reports/P2-TOOLS/durations-baseline.txt}"
+# Weights: MEASURED seconds (estimate = seconds + overhead, no scale) when TL_CI_DURATIONS is unset and $TL_CI_MEASURED
+# (default docs/reports/P2-CI/ci-durations.txt) exists; otherwise the BASELINE path (baseline seconds x scale + overhead,
+# file counts when the file is missing or incomplete). TL_CI_DURATIONS set = baseline-kind file on the baseline path.
+measured_file="${TL_CI_MEASURED:-docs/reports/P2-CI/ci-durations.txt}"
+measured=0
+if [ -z "${TL_CI_DURATIONS:-}" ] && [ -f "$measured_file" ]; then dur_file="$measured_file"; measured=1; scale_x10=10
+else dur_file="${TL_CI_DURATIONS:-docs/reports/P2-TOOLS/durations-baseline.txt}"; fi
 declare -A dur
 use_dur=0
 if [ -f "$dur_file" ]; then
@@ -41,27 +52,50 @@ if [ -f "$dur_file" ]; then
     case "$name" in ''|'#'*) continue ;; esac
     [[ "$secs" =~ ^[0-9]+(\.[0-9]+)?$ ]] && dur[$name]="${secs%.*}"
   done <"$dur_file"
-  # a directory re-chunked since the baseline (tl-api 4 -> 8): its baseline chunks' seconds, shared evenly
-  declare -A old_n old_sum
-  for name in "${!dur[@]}"; do
-    if [[ "$name" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${siblings[${BASH_REMATCH[1]}]:-}" ]; then
-      old_n[${BASH_REMATCH[1]}]=$(( ${old_n[${BASH_REMATCH[1]}]:-0} + 1 ))
-      old_sum[${BASH_REMATCH[1]}]=$(( ${old_sum[${BASH_REMATCH[1]}]:-0} + ${dur[$name]} ))
-    fi
-  done
-  for b in "${!old_n[@]}"; do
-    if [ "${old_n[$b]}" -ne "${siblings[$b]}" ]; then
-      for p in "${parts[@]}"; do
-        [[ "$p" =~ ^$b-[0-9]+$ ]] && dur[$p]=$(( ${old_sum[$b]} / ${siblings[$b]} ))
-      done
-    fi
-  done
-  # a part split into file chunks since the baseline (tl-tui-1..4): the whole part's seconds shared evenly
-  for p in "${parts[@]}"; do
-    if [ -z "${dur[$p]:-}" ] && [[ "$p" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${dur[${BASH_REMATCH[1]}]:-}" ]; then
-      dur[$p]=$(( ${dur[${BASH_REMATCH[1]}]} / ${siblings[${BASH_REMATCH[1]}]} ))
-    fi
-  done
+  if [ "$measured" -eq 1 ]; then
+    # a part with no row: its sibling chunks' average (dir-N), else files x S, S = sum of measured seconds / sum of
+    # file counts over the rows (integer). No usable row or no file count: the file-count fallback below.
+    declare -A sib_sum sib_n
+    sum_s=0; sum_f=0
+    for p in "${parts[@]}"; do
+      [ -n "${dur[$p]:-}" ] || continue
+      sum_s=$(( sum_s + dur[$p] )); sum_f=$(( sum_f + $(weight_of "$p") ))
+      if [[ "$p" =~ ^(.*)-[0-9]+$ ]]; then
+        b="${BASH_REMATCH[1]}"; sib_sum[$b]=$(( ${sib_sum[$b]:-0} + dur[$p] )); sib_n[$b]=$(( ${sib_n[$b]:-0} + 1 ))
+      fi
+    done
+    S=0; [ "$sum_f" -gt 0 ] && S=$(( sum_s / sum_f ))
+    for p in "${parts[@]}"; do
+      [ -n "${dur[$p]:-}" ] && continue
+      if [[ "$p" =~ ^(.*)-[0-9]+$ ]] && [ "${sib_n[${BASH_REMATCH[1]}]:-0}" -gt 0 ]; then
+        b="${BASH_REMATCH[1]}"; dur[$p]=$(( sib_sum[$b] / sib_n[$b] ))
+      elif [ "$sum_f" -gt 0 ]; then
+        dur[$p]=$(( $(weight_of "$p") * S ))
+      fi
+    done
+  else
+    # a directory re-chunked since the baseline (tl-api 4 -> 8): its baseline chunks' seconds, shared evenly
+    declare -A old_n old_sum
+    for name in "${!dur[@]}"; do
+      if [[ "$name" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${siblings[${BASH_REMATCH[1]}]:-}" ]; then
+        old_n[${BASH_REMATCH[1]}]=$(( ${old_n[${BASH_REMATCH[1]}]:-0} + 1 ))
+        old_sum[${BASH_REMATCH[1]}]=$(( ${old_sum[${BASH_REMATCH[1]}]:-0} + ${dur[$name]} ))
+      fi
+    done
+    for b in "${!old_n[@]}"; do
+      if [ "${old_n[$b]}" -ne "${siblings[$b]}" ]; then
+        for p in "${parts[@]}"; do
+          [[ "$p" =~ ^$b-[0-9]+$ ]] && dur[$p]=$(( ${old_sum[$b]} / ${siblings[$b]} ))
+        done
+      fi
+    done
+    # a part split into file chunks since the baseline (tl-tui-1..4): the whole part's seconds shared evenly
+    for p in "${parts[@]}"; do
+      if [ -z "${dur[$p]:-}" ] && [[ "$p" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${dur[${BASH_REMATCH[1]}]:-}" ]; then
+        dur[$p]=$(( ${dur[${BASH_REMATCH[1]}]} / ${siblings[${BASH_REMATCH[1]}]} ))
+      fi
+    done
+  fi
   use_dur=1
   for p in "${parts[@]}"; do [ -n "${dur[$p]:-}" ] || { use_dur=0; break; }; done
 fi
