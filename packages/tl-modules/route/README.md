@@ -21,6 +21,7 @@ moves the IWP's earned percent. Online only, a person assignee only.
   `tl_api.routes.route`) and `cli_groups` (`cli.py`, `tl traveler`).
 - `handlers/` (create, step, confirm, common), `readiness.py` (a step's `ready` is computed on read), `credit_source.py` (the traveler as an
   `awp` progress source, confirmed steps only), `route_source.py` (route from the schema package), `scan_card.py` (QR card of a traveler).
+  `form_source.py` (form source `route.Traveler`, entry point `throughline.form_sources`: no form by key, only `my_rows`, the step-evidence forms due from the viewer's Accepted assignments for `my forms`).
 - `projectors/__init__.py`: `TravelerProjector` (handles `Traveler.Created` and `Step.*`).
 - `names.py`: type, table, event, state and word constants.
 
