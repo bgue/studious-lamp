@@ -412,12 +412,12 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   return null;
 }
 
-/** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
 /** The options of a subset, of a batch's defaults for the pictures, and of its defaults for the pages: copied when set, in one place each. */
 const SUBSET_KEYS = ['ids', 'where', 'near', 'radius', 'sameLevel'] as const;
 const PICTURE_KEYS = ['area', 'shots', 'shotLimit'] as const;
 const LAYOUT_KEYS = ['panes', 'panel', 'nearby', 'nearPin', 'photos', 'links', 'progress', 'progressPlan', 'model3d', 'model3dRadius'] as const;
 
+/** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
 async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const src = overheadSourceOf(ctx);
