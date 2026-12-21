@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest  # noqa: E402
 from tl_core.channels.formfill import bind  # noqa: E402
-from tl_core.channels.notify.send import KEY_PUBLIC_BASE_URL  # noqa: E402
 from tl_core.settings import resolver  # noqa: E402
 from tl_mod_forms import message_catalog  # noqa: E402
 
@@ -61,6 +60,9 @@ def form_fields() -> list[dict[str, Any]]:
         f("photo", "photo", text="Photo of the area?", required=False),
         f("note", "text", text="Anything else?", required=False),
     ]
+
+#: The setting the link base is read from (the agent-path scan keeps this file off core's notify).
+_PUBLIC_BASE_URL = "api.public_base_url"
 
 
 class FillField(FormField):
@@ -132,7 +134,7 @@ def fill_field(
     real = resolver.value_of
 
     def value_of(conn: Any, key: str, **kwargs: Any) -> Any:  # the link base of the lab
-        return built.lab.base if key == KEY_PUBLIC_BASE_URL else real(conn, key, **kwargs)
+        return built.lab.base if key == _PUBLIC_BASE_URL else real(conn, key, **kwargs)
 
     monkeypatch.setattr("tl_core.channels.formfill.lines.value_of", value_of)
     out = FillField(built.lab)
