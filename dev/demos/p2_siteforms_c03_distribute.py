@@ -161,6 +161,48 @@ def leg_u3() -> str:
     )
 
 
+WEB_HEADING = "Pre-start on the phone"
+
+
+def leg_web_my() -> str:
+    """The web leg of the landing page: ``GET /web/forms/my`` lists a distribution for the person
+    asked, with its heading and a link to the fill page, and says ``Nothing is due.`` to a person
+    not asked. Its own heading, so the rows of ``leg_u3`` do not decide it."""
+    world = World()
+    try:
+        ensure_prestart(world)
+        controller = world.api(PEOPLE["controller"])
+        controller.ok(
+            "DistributeForm",
+            SCOPE,
+            form_code=FORM_CODES["prestart"],
+            audience=[f"account:{PEOPLE['web_foreman']}"],
+            cadence="each_shift",
+            due_time=DUE,
+            surfaces=["web", "message"],
+            active_from=today(),
+            heading=WEB_HEADING,
+        )
+        status, body = world.web(PEOPLE["web_foreman"]).get(f"/web/forms/my?project={PROJECT}")
+        check(status == 200, f"cbrooks opens /web/forms/my (answered {status})")
+        check(
+            WEB_HEADING in body and 'href="/web/forms/t/' in body,
+            "cbrooks's landing page holds the heading and an anchor to the fill page",
+        )
+        status, body = world.web(PEOPLE["chat_worker"]).get(f"/web/forms/my?project={PROJECT}")
+        check(status == 200, f"pnair opens /web/forms/my (answered {status})")
+        check(
+            WEB_HEADING not in body and "Nothing is due." in body,
+            "pnair, not asked, gets 'Nothing is due.' and not the heading",
+        )
+    finally:
+        world.close()
+    return (
+        "the phone landing page lists the pre-start for cbrooks with an Open link; pnair, not "
+        "asked, reads 'Nothing is due.'"
+    )
+
+
 def _next_shift(world: World, submission: str) -> None:
     """The injected clock: the form just sent is not due this shift, and is due the next."""
     from tl_core import confidentiality as cf
