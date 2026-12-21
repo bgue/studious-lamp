@@ -101,7 +101,10 @@ _TEXTS: Final[Mapping[str, Mapping[str, str]]] = {
         FORM_WRONG: "Throughline: that code is not right. {tries} left.",
         FORM_VOID: "Throughline: too many wrong codes. The form was dropped and nothing was sent.",
         FORM_LOCKED: "Throughline: form replies are paused. Sign in on the web to go on.",
-        FORM_EXPIRED: "Throughline: that form is no longer waiting. Nothing was sent.",
+        # true of a dead review and of one a YES confirmed (its held `form.sent` left no line)
+        FORM_EXPIRED: (
+            "Throughline: that form is no longer waiting. Check the web before you send it again."
+        ),
         FORM_CHANGED: "Throughline: that changed. A new check is coming.",
         FORM_REFUSED: "Throughline: that could not be done. Nothing was sent.",
         FORM_LIST: "Throughline: your forms\n{items}\nReply FILL and the number to start one.",

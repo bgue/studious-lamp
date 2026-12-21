@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.queries import list_accounts
+from tl_core.channels.formfill import limits
 from tl_core.channels.notify.send import NoticeEnv, NoticeRequest, bindings_of, send_notice
 from tl_core.channels.notify.templates import NOTICE_FORM_DUE
 from tl_core.settings.layers import project_of_scope
@@ -101,29 +102,32 @@ def _due_rows(
     return sorted(out, key=lambda r: (r[0].key or "", r[0].id))
 
 
-def _wanted(conn: Connection, row: DistributionRow, scope: str, local: datetime) -> list[str]:
-    """The people (actor texts) who have ``row`` due now and hold a binding a notice can reach, in
-    name order. ``my_forms`` is the one reader of "still due" (the period, the submissions)."""
+def _audience(conn: Connection, row: DistributionRow, scope: str) -> list[str]:
+    """The people (actor texts) of ``row``'s audience, in name order. Cheap: names only."""
     names = resolve_audience(conn, row.audience, scope, accounts=list_accounts(conn))
-    out: list[str] = []
-    for name in sorted(names):
-        actor = f"user:{name}"
-        if not any(b.eligible for b in bindings_of(conn, actor)):
-            continue
-        viewer = confidentiality.viewer_for_actor(conn, actor)
-        page = my_forms(conn, viewer, local.date(), local, scope=scope)
-        if any(
-            r.kind == "distribution" and r.key == row.key and r.links.message for r in page.rows
-        ):
-            out.append(actor)
-    return out
+    return [f"user:{name}" for name in sorted(names)]
+
+
+def _owes(conn: Connection, actor: str, row: DistributionRow, scope: str, local: datetime) -> bool:
+    """Whether ``actor`` has ``row`` due now and holds a binding a notice can reach. ``my_forms`` is
+    the one reader of "still due" (the period, the submissions). Read per person, inside the capped
+    send loop, so a run that stops at the cap or sends nothing does not read the whole audience."""
+    if not any(b.eligible for b in bindings_of(conn, actor)):
+        return False
+    viewer = confidentiality.viewer_for_actor(conn, actor)
+    page = my_forms(conn, viewer, local.date(), local, scope=scope)
+    return any(r.kind == "distribution" and r.key == row.key and r.links.message for r in page.rows)
 
 
 def run_due(open_uow: UowFactory, env: NoticeEnv, now: datetime) -> DueStats:
     """Send the due notices of every project at ``now`` (an aware time; the injected clock). Safe
-    to call as often as the world likes."""
+    to call as often as the world likes. With ``forms.message.enabled`` off nothing is started or
+    sent by message, so nothing is sent here either. ``DueStats.left`` counts the people of an
+    audience not yet looked at when the cap was reached (an upper bound: they are read next run)."""
     due = reached = left = 0
     with open_uow(readonly=True) as uow:
+        if not limits.enabled(uow.conn()):
+            return DueStats()
         scopes = _scopes(uow.conn())
     for scope in scopes:
         with open_uow(readonly=True) as uow:
@@ -134,13 +138,10 @@ def run_due(open_uow: UowFactory, env: NoticeEnv, now: datetime) -> DueStats:
             start = str(value_of(conn, SHIFT_START, project=project))
             hours = int(value_of(conn, SHIFT_HOURS, project=project))
             todo = [
-                (row, period, _wanted(conn, row, scope, local))
+                (row, period, _audience(conn, row, scope))
                 for row, period in _due_rows(conn, scope, local, start, hours)
             ]
-        for row, period, people in todo:
-            if not people:
-                continue
-            due += 1
+        for row, period, audience in todo:
             request = NoticeRequest(
                 record_id=row.id,
                 record_key=str(row.key),
@@ -150,10 +151,18 @@ def run_due(open_uow: UowFactory, env: NoticeEnv, now: datetime) -> DueStats:
                 template_id=NOTICE_FORM_DUE,
                 event_id=f"due:{row.id}:{period}",
             )
-            for actor in people:
+            counted = False
+            for at, actor in enumerate(audience):
                 if reached >= MAX_RECIPIENTS:
-                    left += 1
+                    left += len(audience) - at
+                    break
+                with open_uow(readonly=True) as uow:
+                    owes = _owes(uow.conn(), actor, row, scope, local)
+                if not owes:
                     continue
+                if not counted:
+                    due += 1
+                    counted = True
                 with open_uow() as uow:
                     route = send_notice(uow, env, request, actor)
                 if route.route != "none":  # none: sent before, or hidden from them

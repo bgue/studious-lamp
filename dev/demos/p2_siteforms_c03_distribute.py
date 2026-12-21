@@ -327,12 +327,15 @@ def leg_u4_due() -> str:
         world.quiet_outboxes()
         run(6, 0)
         check(not mine(PEOPLE["sms_foreman"]), "at 06:00, before the due time, nothing is sent")
-        run(6, 45)
+        run(6, 45)  # (the switch is off, as on a new site)
+        check(not mine(PEOPLE["sms_foreman"]), "with forms.message.enabled off nothing is sent")
+        world.set_setting("forms.message.enabled", True)
+        run(6, 50)
         (line,) = mine(PEOPLE["sms_foreman"])
         check(
             line.startswith(f"Throughline: form {key} is due. Reply FORMS to see it.")
             and MSG_HEADING not in line,
-            "at 06:45 rgarcia gets the one fixed text: the key, no heading",
+            "with the switch on rgarcia gets the one fixed text: the key, no heading",
         )
         check(
             not mine(PEOPLE["chat_worker"]) and not mine(PEOPLE["web_foreman"]),

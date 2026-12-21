@@ -104,9 +104,10 @@ def test_the_form_lines_say_what_the_spec_says() -> None:
     assert render("form.void").startswith("Throughline: too many wrong codes.")
     assert "nothing was sent" in render("form.void").lower()
     assert "Sign in on the web" in render("form.locked")
-    assert "Nothing was sent" in render("form.expired") and "Nothing was sent" in render(
-        "form.refused"
-    )
+    assert "Nothing was sent" in render("form.refused")
+    expired = render("form.expired")  # also the answer to a repeat YES of a form that WAS sent
+    assert "no longer waiting" in expired and "Check the web" in expired
+    assert "nothing was sent" not in expired.lower()
     assert "A new check is coming" in render("form.changed")
 
 

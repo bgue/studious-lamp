@@ -12,6 +12,7 @@ import pytest
 from tl_adapters.db import open_uow
 from tl_core.channels.notify.send import NoticeEnv
 from tl_mod_forms import due_notice
+from tl_mod_forms import my_forms as my_forms_module
 from tl_mod_forms.distribution_views import DistributionRow
 from tl_testkit.channels.fill_world import FillField, chat, clock, db, fill_field, sms
 from tl_testkit.channels.notify_world import at
@@ -242,3 +243,34 @@ def test_the_period_and_the_due_moment_follow_the_cadence() -> None:
 def test_a_shift_that_starts_after_the_due_time_is_due_when_it_starts() -> None:
     got = due_notice.period_key(row("each_shift", "06:30"), zone_time(15, 0), "06:00", 8)
     assert got is not None and got[1] == zone_time(14, 0)  # shifts 06:00, 14:00, 22:00
+
+
+def test_with_the_message_switch_off_nothing_is_sent_or_recorded(fill_field: FillField) -> None:
+    due(fill_field)
+    quiet(fill_field)
+    fill_field.lab.set("forms.message.enabled", False)
+    assert run(fill_field, at(8, 0, day=2)) == due_notice.DueStats()
+    assert texts(fill_field) == [] and notices(fill_field) == []
+    assert (
+        fill_field.lab.rows("SELECT 1 FROM ch_notice WHERE template_id = 'notice.form_due'") == []
+    )
+    fill_field.lab.set("forms.message.enabled", True)  # on again: the same run now sends
+    assert run(fill_field, at(8, 5, day=2)).reached == 2
+
+
+def test_the_cap_stops_the_reading_of_the_audience(
+    fill_field: FillField, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    due(fill_field)
+    quiet(fill_field)
+    monkeypatch.setattr(due_notice, "MAX_RECIPIENTS", 1)
+    reads: list[str] = []
+    real = my_forms_module.my_forms
+
+    def counted(*args: Any, **kw: Any) -> Any:
+        reads.append("read")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(due_notice, "my_forms", counted)  # pyright: ignore[reportPrivateImportUsage]
+    run(fill_field, at(8, 0, day=2))
+    assert len(reads) == 1  # one person read and sent; the second is not read at all

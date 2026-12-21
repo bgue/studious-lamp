@@ -94,5 +94,7 @@ def test_a_confirm_after_the_budget_is_spent_runs_once_and_spends_nothing_more(
     assert ask(fill_field, f"YES {code}") == []  # form.sent is held by the budget
     assert len(requested(fill_field)) == 1  # the command stands
     assert fill_field.fill_row() is None and units(fill_field) == held  # nothing spent
-    again = ask(fill_field, f"YES {code}")  # S5's essential line: it says "Nothing was sent"
+    again = ask(fill_field, f"YES {code}")  # S5's essential line: true for a used review too
     assert len(again) == 1 and "no longer waiting" in again[0] and len(requested(fill_field)) == 1
+    assert "nothing was sent" not in again[0].lower()  # the command ran: the line must not say so
+    assert "Check the web" in again[0]
