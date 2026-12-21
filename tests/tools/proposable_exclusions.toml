@@ -108,6 +108,8 @@ CancelPermit = "act: a permit decision is the controller's"
 RevalidatePermit = "person acts directly"
 SuspendPermit = "person acts directly"
 HandBackPermit = "person acts directly"
+# P2-SITEFORMS S3 (the permit stages): a person signs on in person, never a policy
+SignOnPermit = "a person signs on in person"
 # P2-PTW S3 isolations and gas tests (safety acts: a person does them, never a policy)
 ApplyIsolation = "act: an isolation is a person's lockout"
 VerifyIsolation = "act: a controller's decision"

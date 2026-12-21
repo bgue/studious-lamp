@@ -110,6 +110,7 @@ words:
   permits.revalidate: user
   permits.suspend: user
   permits.handback: user
+  permits.signon: user
   permits.isolation.apply: user
   permits.gastest.record: user
   permits.approve: controller

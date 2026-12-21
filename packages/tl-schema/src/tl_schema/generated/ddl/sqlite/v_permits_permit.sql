@@ -28,6 +28,7 @@ SELECT
   t.issued_at AS issued_at,
   t.valid_until AS valid_until,
   t.precautions_json AS precautions_json,
+  t.signons_json AS signons_json,
   t.revalidation_count AS revalidation_count,
   t.last_revalidated_at AS last_revalidated_at,
   t.suspend_reason AS suspend_reason,

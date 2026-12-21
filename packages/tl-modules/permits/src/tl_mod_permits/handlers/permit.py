@@ -6,7 +6,10 @@ transition run in the same unit of work as the module's own event. Refusals use 
 id the viewer may not read, one in another project and one that does not exist answer alike. The
 clock is ``handlers.common.now``. Who may act is checked here after the platform checked the access
 word: nobody approves what they requested, the holder or a controller revalidates and hands back.
-Issue, Resume and Revalidate run ``guards.issue_guards``, one function.
+Issue, Resume and Revalidate run ``guards.issue_guards``, one function. A sign-on is the person's
+own act on an Active permit: recorded and shown, and read by no guard (OQ3). The stage forms of a
+kind (request, sign-on, hand-back; ``kinds.stage_form``) are answered through the pin they carry
+(``stage_pin``); a command with no pin is the typed command it always was.
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from tl_mod_permits.handlers.common import (
     require_version,
     silent,
 )
-from tl_mod_permits.kinds import MSG_UNKNOWN_KIND, adopted_kinds
+from tl_mod_permits.kinds import MSG_UNKNOWN_KIND, KindRule, StageForm, adopted_kinds, stage_form
 from tl_mod_permits.names import (
     APPROVE,
     PERMIT,
@@ -55,6 +58,7 @@ from tl_mod_permits.names import (
     PERMIT_REQUESTED,
     PERMIT_RESUMED,
     PERMIT_REVALIDATED,
+    PERMIT_SIGNED_ON,
     PERMIT_SUSPENDED,
     PERMIT_TABLE,
     REQUESTED,
@@ -69,6 +73,8 @@ from tl_mod_permits.names import (
     T_SUSPEND,
 )
 from tl_mod_permits.parties import is_party, may_decide
+from tl_mod_permits.shifts import SHIFT_HOURS, SHIFT_START, shift_bounds
+from tl_mod_permits.stage_pin import MSG_PIN, check_answers, check_pin
 
 if TYPE_CHECKING:
     from tl_mod_permits.commands import (
@@ -81,11 +87,18 @@ if TYPE_CHECKING:
         RequestPermit,
         ResumePermit,
         RevalidatePermit,
+        SignOnPermit,
         SuspendPermit,
     )
 
-SHIFT_START = "permits.shift_start"
-SHIFT_HOURS = "permits.shift_hours"
+#: The ids of a request form that travel in the typed fields of ``RequestPermit``, not in
+#: ``answers`` (``for_record`` is the subject, ``area`` also the location, ``work`` the
+#: description, ``window`` the two dates).
+REQUEST_RESERVED = ("for_record", "area", "work", "window")
+#: The id of a hand-back form that travels in ``handback_note``.
+HAND_BACK_RESERVED = ("note",)
+#: Most sign-ons one permit keeps (``signons_json``).
+MAX_SIGNONS = 200
 
 MSG_SELF_APPROVE = "the person who requested a permit may not approve or reject it"
 MSG_NOT_PARTY = "only the permit holder or a controller may do this to a permit"
@@ -94,6 +107,9 @@ MSG_ISSUE_REFUSED = "the permit cannot be made live: "
 MSG_MAX_DAYS = "the permit has reached the longest validity of its kind; hand it back"
 MSG_SELF_ISSUE = "the person who requested a permit may not issue it"
 MSG_WINDOW_OVER = "the permit's window has ended"
+MSG_ALREADY_SIGNED_ON = "you have already signed on this shift"
+MSG_SIGNONS_FULL = "the permit has reached the most sign-ons it keeps"
+MSG_SIGN_ON_FORM = "this kind of permit is signed on to with its form"
 _ROW_SQL = text(f"SELECT * FROM {PERMIT_TABLE} WHERE id = :id")
 
 
@@ -160,6 +176,11 @@ def _shift_end(uow: UnitOfWork, scope: str, at: datetime) -> datetime:
         str(value_of(conn, SHIFT_START, project=project)),
         int(value_of(conn, SHIFT_HOURS, project=project)),
     )
+
+
+def shift_start(uow: UnitOfWork, scope: str, at: datetime) -> datetime:
+    """The start of the shift that contains ``at`` (the settings read of ``_shift_end``)."""
+    return shift_bounds(uow.conn(), scope, at)[0]
 
 
 def _window_end(day: str) -> datetime:
@@ -233,6 +254,9 @@ def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
     kind = next((k for k in adopted_kinds(cmd.scope) if k.code == cmd.permit_kind), None)
     if kind is None:
         raise PermitRuleError(MSG_UNKNOWN_KIND)
+    stage: dict[str, Any] = {}
+    if cmd.request_pin is not None and cmd.answers is not None:
+        stage = _answered(kind, "request", cmd.request_pin, cmd.answers, REQUEST_RESERVED)
     subject = None
     if cmd.for_record_id is not None:
         subject = load_record(uow, cmd.scope, cmd.for_record_id, exclude=(SUBMISSION,)).id
@@ -264,6 +288,11 @@ def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
                         "holder": cmd.holder,
                         "needed_from": cmd.needed_from,
                         "needed_until": cmd.needed_until,
+                        **(
+                            {"request_pin": stage["pin"], "answers": stage["answers"]}
+                            if stage
+                            else {}
+                        ),
                     },
                 ),
             )
@@ -275,6 +304,21 @@ def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
         version=done.new_version,
         events=[*made.events, *done.events],
     )
+
+
+def _answered(
+    rule: KindRule,
+    stage: str,
+    pin: dict[str, Any],
+    answers: list[dict[str, Any]],
+    reserved: tuple[str, ...],
+) -> dict[str, Any]:
+    """The pin and the answers to store for ``stage`` of ``rule``: the pin is exactly the form the
+    kind names for the stage, the answers fit it. ``PermitRuleError`` otherwise."""
+    form: StageForm | None = stage_form(rule.package, rule.version, rule.code, stage)
+    if form is None:
+        raise PermitRuleError(MSG_PIN)
+    return {"pin": check_pin(form, pin), "answers": check_answers(form, answers, reserved)}
 
 
 def _decide(uow: UnitOfWork, cmd: Any, name: str) -> tuple[Any, Permit]:
@@ -376,7 +420,60 @@ def handle_hand_back_permit(uow: UnitOfWork, cmd: HandBackPermit) -> CommandResu
     cmd, permit, _at = _open(uow, cmd, "HandBackPermit")
     _require_party(uow, cmd, permit)
     require_version(uow, permit.id, cmd.expected_version)
-    return _step(uow, cmd, permit, T_HAND_BACK, PERMIT_HANDED_BACK, {"note": cmd.handback_note})
+    payload: dict[str, Any] = {"note": cmd.handback_note}
+    if cmd.form_pin is not None and cmd.answers is not None:
+        stage = _answered(
+            row_rule(permit.row), "hand_back", cmd.form_pin, cmd.answers, HAND_BACK_RESERVED
+        )
+        payload = {**payload, "form_pin": stage["pin"], "answers": stage["answers"]}
+    return _step(uow, cmd, permit, T_HAND_BACK, PERMIT_HANDED_BACK, payload)
+
+
+def handle_sign_on_permit(uow: UnitOfWork, cmd: SignOnPermit) -> CommandResult:
+    """Active: the actor signs on for the shift that holds now, once per person and shift, with the
+    answers of the kind's sign-on form. Any person who can read the permit may (no party check).
+    The person is the actor, never a field. No guard reads a sign-on (OQ3)."""
+    cmd, permit, at = _open(uow, cmd, "SignOnPermit")
+    require_version(uow, permit.id, cmd.expected_version)
+    rule = row_rule(permit.row)
+    payload: dict[str, Any] = {}
+    if cmd.form_pin is not None and cmd.answers is not None:
+        stage = _answered(rule, "sign_on", cmd.form_pin, cmd.answers, ())
+        payload = {"form_pin": stage["pin"], "answers": stage["answers"]}
+    elif "sign_on" in rule.forms:
+        raise PermitRuleError(MSG_SIGN_ON_FORM)
+    began = shift_start(uow, cmd.scope, at)
+    shift = iso_utc(began)
+    signed = _signons(permit.row)
+    if any(s["person"] == cmd.actor and as_time(s["shift"]) == began for s in signed):
+        raise PermitRuleError(MSG_ALREADY_SIGNED_ON)
+    if len(signed) >= MAX_SIGNONS:
+        raise PermitRuleError(MSG_SIGNONS_FULL)
+    done = append(
+        uow,
+        cmd,
+        permit.id,
+        PERMIT,
+        [
+            NewEvent(
+                event_type=PERMIT_SIGNED_ON,
+                payload=silent(
+                    permit.id,
+                    {"person": cmd.actor, "shift": shift, "at": iso_utc(at), **payload},
+                ),
+            )
+        ],
+    )
+    return CommandResult(
+        stream_id=permit.id, key=permit.key, version=done.new_version, events=done.events
+    )
+
+
+def _signons(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sign-ons kept on a permit row (``signons_json``: ``{person, shift, at}``)."""
+    raw = row.get("signons_json")
+    found = json.loads(raw) if isinstance(raw, str) else (raw or [])
+    return [dict(item) for item in found]
 
 
 def handle_close_permit(uow: UnitOfWork, cmd: ClosePermit) -> CommandResult:
@@ -404,5 +501,7 @@ __all__ = [
     "handle_request_permit",
     "handle_resume_permit",
     "handle_revalidate_permit",
+    "handle_sign_on_permit",
     "handle_suspend_permit",
+    "shift_start",
 ]

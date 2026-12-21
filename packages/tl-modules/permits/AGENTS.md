@@ -15,3 +15,6 @@ Rules of the root `AGENTS.md` apply. Local rules:
 - `guards.issue_guards` is the one place the issue blockers are read: Issue, Resume and Revalidate call it, nothing copies it.
 - The clock is `handlers.common.now`; no handler reads the time elsewhere. Linked isolations are read from the permit's own
   `Permit.IsolationLinked` and `Permit.IsolationUnlinked` events.
+- A sign-on (`SignOnPermit`, `Permit.SignedOn`, `signons_json`) is recorded and shown only: no guard, no rule and no other
+  handler reads it (OQ3). The person is the actor of the command, never a field. A stage form is reached through its pin
+  (`stage_pin.check_pin`); a pin that is not exactly the kind's form is one fixed refusal.

@@ -94,6 +94,13 @@ classes:
         annotations:
           tl:json: true
         description: "JSON list of the precautions ticked at issue; default `[]`. Column `precautions_json`."
+      signons:
+        range: Any
+        required: true
+        ifabsent: string([])
+        annotations:
+          tl:json: true
+        description: "JSON list of the sign-ons of the permit, `{person, shift, at}`, at most 200 (the answers stay in the `Permit.SignedOn` event). Counts toward no guard. Default `[]`. Column `signons_json`."
       revalidation_count:
         range: integer
         required: true

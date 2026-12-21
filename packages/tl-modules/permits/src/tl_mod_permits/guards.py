@@ -41,6 +41,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "SuspendPermit": (ACTIVE, LAPSED),
     "ResumePermit": (SUSPENDED,),
     "HandBackPermit": (ACTIVE, LAPSED, SUSPENDED),
+    "SignOnPermit": (ACTIVE,),
     "ClosePermit": (HANDED_BACK,),
     "CancelPermit": (REQUESTED, APPROVED),
 }

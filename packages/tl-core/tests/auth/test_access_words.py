@@ -123,6 +123,7 @@ PERMITS = {
     "permits.revalidate": "user",
     "permits.suspend": "user",
     "permits.handback": "user",
+    "permits.signon": "user",
     "permits.isolation.apply": "user",
     "permits.gastest.record": "user",
     "permits.approve": "controller",
@@ -186,7 +187,7 @@ CHANNEL = {
 }
 
 
-def test_the_shipped_table_loads_119_words() -> None:
+def test_the_shipped_table_loads_120_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -207,7 +208,7 @@ def test_the_shipped_table_loads_119_words() -> None:
         + len(ASSIGN)
         + len(CHANNEL)
     )
-    assert len(words) == 119 == expected
+    assert len(words) == 120 == expected
     assert words["correspondence.view"] == "read"
     assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words

@@ -38,7 +38,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
     # and the quality module's six punch commands (P2-PUNCH S2) and the admin's StopAgent and
     # ResumeAgent (P2-X2 S3: 2) and the requisitions module's ten (P2-X4 S2: served from the hook)
     # and the scaffold module's nine (P2-I4B S1: register, design, erect, inspect, tag green,
-    # release, modify, dismantle, remove) and the forms (15), permits (16), qr (3) modules and
+    # release, modify, dismantle, remove) and the forms (15), permits (17), qr (3) modules and
     # the quality module's inspection commands (11), all served from the module hooks
     # and the models module's seven (P2-VP2 S4: register, add revision, retire, add scope,
     # retire scope; P2-MOD3 S1: CreateFromFragment, AttachView) and the schedule module's certify
@@ -71,7 +71,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         10,
         9,
         15,
-        16,
+        17,
         3,
         11,
         7,

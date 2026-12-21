@@ -20,7 +20,7 @@ SIX = {
 
 def test_the_six_rows_are_excluded_reserved_in_their_meta() -> None:
     rows = {c.model.__name__: c for c in COMMANDS}
-    assert set(SIX) <= set(rows) and len(COMMANDS) == 16
+    assert set(SIX) <= set(rows) and "SignOnPermit" in rows
     for name in SIX:
         assert rows[name].meta == {"delegation": "excluded:reserved"}, name
 

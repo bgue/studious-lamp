@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS cur_permits_permit (
   issued_at TIMESTAMPTZ,
   valid_until TIMESTAMPTZ,
   precautions_json JSONB NOT NULL DEFAULT '[]',
+  signons_json JSONB NOT NULL DEFAULT '[]',
   revalidation_count BIGINT NOT NULL DEFAULT 0,
   last_revalidated_at TIMESTAMPTZ,
   suspend_reason TEXT COLLATE "C",

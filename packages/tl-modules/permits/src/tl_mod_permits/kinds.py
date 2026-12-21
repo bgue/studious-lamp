@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from tl_core.forms import rules as form_rules
 from tl_core.schema_provider import get_provider
 from tl_schema.packages import FormDef, PackageDoc, PermitKindDef, validity_days
 from tl_schema.registry import PackageError, PackageRegistry
@@ -134,6 +135,41 @@ def kind_questions(package: str, version: str, code: str) -> list[dict[str, Any]
     doc = registry.get(package, version)
     kind = next(k for k in doc.permit_kinds if k.code == code)
     return issue_questions(doc, kind)
+
+
+@dataclass(frozen=True)
+class StageForm:
+    """The form a kind names for one stage, as the package it is pinned to carries it."""
+
+    stage: str
+    form_code: str
+    version: int
+    format_version: Literal[1, 2, 3]
+    fields: tuple[dict[str, Any], ...]
+    template_hash: str
+
+
+def stage_form(package: str, version: str, code: str, stage: str) -> StageForm | None:
+    """The form kind ``code`` of ``package@version`` names for ``stage`` (one of ``STAGES``);
+    ``None`` when the kind names none (or the package carries no such form). A package that is not
+    registered, or a kind it does not have, is ``PermitRuleError(MSG_KIND_UNAVAILABLE)``."""
+    rule = kind_rule(package, version, code)  # the one refusal for a missing package or kind
+    form_code = rule.forms.get(stage)
+    registry = _registry()
+    if form_code is None or registry is None:
+        return None
+    form = next((f for f in registry.get(package, version).forms if f.form_code == form_code), None)
+    if form is None:
+        return None
+    fields = tuple(dict(f) for f in form.fields)
+    return StageForm(
+        stage=stage,
+        form_code=form.form_code,
+        version=form.version,
+        format_version=form.format_version,
+        fields=fields,
+        template_hash=form_rules.content_hash(list(fields), fmt=form.format_version),
+    )
 
 
 def adopted_kinds(scope: str) -> list[KindRule]:

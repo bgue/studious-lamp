@@ -15,6 +15,9 @@
           "additionalProperties": true,
           "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
           "properties": {
+            "answers": {
+              "description": "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+            },
             "area": {
               "description": "Area, or null.",
               "type": [
@@ -88,6 +91,9 @@
             "record_id": {
               "description": "The permit.",
               "type": "string"
+            },
+            "request_pin": {
+              "description": "The pin of the request form the answers were given to: `{form_code, version, template_hash}`, or absent."
             }
           },
           "required": [
