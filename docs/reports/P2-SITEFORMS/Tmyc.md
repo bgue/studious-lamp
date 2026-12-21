@@ -1,8 +1,7 @@
-# Report — P2-SITEFORMS-Tmyc (branch `p2/siteforms-tmyc`, commit `cb6c76b75`)
+# Report — P2-SITEFORMS-Tmyc (branch `p2/siteforms-tmyc`)
 ## Deviations
-- Trailer is `Co-Authored-By: Claude Haiku 5.5` (harness attribution), not the Sonnet 5.5 line in the launch message.
 - `just check` stops at the owner-held `tl_schema.compat --check`; the lines after it ran directly and exit 0.
-- Web links are dead until S9 merges.
+- Web links were dead until S9 merged (S9 is merged now).
 ## Changed files
 - `packages/tl-modules/forms/src/tl_mod_forms/my_forms.py`: `_source_rows`, `_message_by_code`, union order.
 - `packages/tl-modules/forms/tests/test_my_forms_sources.py` (created, 11 tests, stub sources).
