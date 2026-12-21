@@ -38,7 +38,7 @@ classes:
         description: "The template."
         required: true
       format_version:
-        description: "Document format, 1 or 2."
+        description: "Document format, 1, 2 or 3."
         range: integer
         required: true
       form_fields:
@@ -77,6 +77,18 @@ classes:
         range: Any
         annotations:
           tl:json: true
+      numbering_code:
+        description: "Two to four capitals that number the lineage, or null."
+        pattern: "^[A-Z]{2,4}$"
+      channels:
+        description: "List of channels, `web` and `message`; omitted means `[\"web\"]`."
+        range: Any
+        annotations:
+          tl:json: true
+      package_id:
+        description: "The schema package that brought the template, or null."
+      package_version:
+        description: "The version of that package, or null."
       feed_policy:
         equals_string: none
         description: "Always `none`: no feed card."

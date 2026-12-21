@@ -56,6 +56,10 @@ COLUMNS = {
         "intake",
         "purpose",
         "accepts_as_json",
+        "numbering_code",
+        "channels_json",
+        "package_id",
+        "package_version",
         "published_on",
         "retired_on",
         "last_seq",
@@ -134,6 +138,10 @@ EVENTS: dict[str, tuple[str, set[str]]] = {
             "intake",
             "purpose",
             "accepts_as",
+            "numbering_code",
+            "channels",
+            "package_id",
+            "package_version",
         },
     ),
     "Template.Edited": ("TemplateEditedPayload", {"changes"}),
@@ -203,7 +211,7 @@ EVENTS: dict[str, tuple[str, set[str]]] = {
     "IntakeItem.Purged": ("IntakeItemPurgedPayload", {"purged_at"}),
 }
 JSON_SLOTS = {
-    "TemplateCreatedPayload": {"form_fields", "accepts_as"},
+    "TemplateCreatedPayload": {"form_fields", "accepts_as", "channels"},
     "TemplateEditedPayload": {"changes"},
     "SubmissionDraftSavedPayload": {"answers"},
     "SubmissionSubmittedPayload": {"answers"},
@@ -314,7 +322,7 @@ def test_template_slot_bounds() -> None:
     assert (version.minimum_value, version.required) == (1, True)
     assert _annotation(version, "tl:column") == "template_version"
     fmt = view.induced_slot("format_version", "Template")
-    assert (fmt.minimum_value, fmt.maximum_value) == (1, 2)
+    assert (fmt.minimum_value, fmt.maximum_value) == (1, 3)
     assert view.induced_slot("field_count", "Template").minimum_value == 0
     fields = view.induced_slot("form_fields", "Template")
     assert fields.required and _annotation(fields, "tl:json") == "True"

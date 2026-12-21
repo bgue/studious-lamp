@@ -1,14 +1,15 @@
 """forms section: general form templates and submissions of P200, built through the real commands
 (V3-F1a; docs/tickets/P2-FORMS/T09-demo-generator.md is the reference).
 
-Four published templates and fifteen submissions, one unit of work per command, as the roster
-people, each read through its actor's own viewer (ADR-0016). ``mokafor`` (the administrator, who
-holds the controller words) drafts and publishes the templates and reviews every submission
-(accepts, returns, voids); the
-filling is by the foremen ``cbrooks`` and ``pnair`` and the quality inspector ``hsato``. The
-reviewer is never the submitter. Three templates are the fixtures of ``schema/fixtures/forms/
-templates`` (toolbox talk, pre-use equipment check, job hazard assessment: the last is
-``restricted``); the fourth, a near-miss report, is defined here and is ``privileged``.
+Five published templates and fifteen submissions, one unit of work per command, as the roster
+people, each read through its actor's own viewer (ADR-0016). The administrator ``mokafor`` (who
+holds the controller words) publishes the package ``co.throughline.site-forms@1.0.0`` through the
+schema registry, which writes four templates (pre-use equipment check, toolbox talk, job hazard
+assessment, which is ``restricted``, and the concrete pour record; the document controller
+``ipetrov`` drafts, analyses and submits it because approval refuses the author), drafts and
+publishes the fifth, a near-miss report that is ``privileged``, by command, and reviews every
+submission (accepts, returns, voids); the filling is by the foremen ``cbrooks`` and ``pnair`` and
+the quality inspector ``hsato``. The reviewer is never the submitter.
 
 The final state of each submission is fixed by position (``FINAL``): 4 Submitted, 4 Accepted,
 2 Returned, 1 Voided, 2 Draft (saved, never submitted), 1 Discarded, and the one confidential
@@ -28,9 +29,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-import yaml
 from tl_adapters.db import open_uow
 from tl_core.confidentiality import use_viewer, viewer_for_actor
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_forms.commands import (
     AcceptFormSubmission,
     DiscardFormDraft,
@@ -55,6 +56,20 @@ from tl_mod_forms.handlers.template import (
     handle_draft_form_template,
     handle_publish_form_template,
 )
+from tl_mod_schemareg.handlers.packages import (
+    AnalyseSchemaPackage,
+    ApproveSchemaPackage,
+    DraftSchemaPackage,
+    PublishSchemaPackage,
+    SubmitSchemaPackage,
+    handle_analyse_schema_package,
+    handle_approve_schema_package,
+    handle_draft_schema_package,
+    handle_publish_schema_package,
+    handle_submit_schema_package,
+)
+from tl_mod_schemareg.source import LedgerRegistrySource
+from tl_schema.registry import default_schema_dir
 
 from dev.seed.demo_project.registry import register
 from dev.seed.demo_project.world import TODAY, World, actor_of
@@ -62,9 +77,13 @@ from dev.seed.demo_project.world import TODAY, World, actor_of
 CONTROLLER = "mokafor"  # the administrator: publishes the templates; accepts, returns, voids
 FILLERS = ("cbrooks", "pnair", "hsato")
 COMPANY = "company"
-FIXTURES = Path(__file__).resolve().parents[3] / "schema" / "fixtures" / "forms" / "templates"
-TEMPLATE_FILES = ("toolbox-talk", "pre-use-check", "job-hazard-assessment")
-KEYS = ("toolbox", "preuse", "jha", "nearmiss")
+PACKAGE_FILE = (
+    Path(__file__).resolve().parents[3]
+    / "schema/fixtures/packages/co.throughline.site-forms@1.0.0.yaml"
+)
+AUTHOR = "ipetrov"  # drafts, analyses and submits the package (approval refuses the author)
+#: The form code of each template the submissions fill; the near-miss report is drafted here.
+CODES = {"toolbox": "toolbox-talk", "preuse": "pre-use-check", "jha": "job-hazard-assessment"}
 
 TALK_TOPICS = (
     "Working at height",
@@ -140,23 +159,35 @@ NEAR_MISS_FIELDS: list[dict[str, Any]] = [
 ]
 
 
-def _templates() -> list[dict[str, Any]]:
-    """The four template bodies, in ``KEYS`` order."""
-    bodies: list[dict[str, Any]] = []
-    for name in TEMPLATE_FILES:
-        loaded = yaml.safe_load((FIXTURES / f"{name}.yaml").read_text(encoding="utf-8"))
-        bodies.append(
-            {k: v for k, v in loaded.items() if k != "intake" and v is not None}  # drop nulls
+NEAR_MISS: dict[str, Any] = {
+    "title": "Near-miss report",
+    "format_version": 2,
+    "answer_class": "privileged",
+    "fields": NEAR_MISS_FIELDS,
+}
+
+
+def _publish_package(world: World, day: date) -> None:
+    """Draft, analyse, submit, approve and publish the site forms package through the registry;
+    the loader writes its four templates as Published records in the publishing unit of work."""
+    content = PACKAGE_FILE.read_text(encoding="utf-8")
+    provider = DirectorySchemaProvider(default_schema_dir())
+    provider.attach_registry(
+        LedgerRegistrySource(
+            lambda readonly=False: open_uow(world.target, readonly=readonly), ttl=0
         )
-    bodies.append(
-        {
-            "title": "Near-miss report",
-            "format_version": 2,
-            "answer_class": "privileged",
-            "fields": NEAR_MISS_FIELDS,
-        }
     )
-    return bodies
+    with use_provider(provider):
+        made = _run(world, AUTHOR, day, handle_draft_schema_package, DraftSchemaPackage,
+                    scope=COMPANY, content=content)  # fmt: skip
+        package = str(made.stream_id)
+        for who, handler, model in (
+            (AUTHOR, handle_analyse_schema_package, AnalyseSchemaPackage),
+            (AUTHOR, handle_submit_schema_package, SubmitSchemaPackage),
+            (CONTROLLER, handle_approve_schema_package, ApproveSchemaPackage),
+            (CONTROLLER, handle_publish_schema_package, PublishSchemaPackage),
+        ):
+            _run(world, who, day, handler, model, scope=COMPANY, package_id=package)
 
 
 def _run(world: World, who: str, day: date, handler: Any, model: Any, **fields: Any) -> Any:
@@ -218,18 +249,17 @@ def _answers(kind: str, pos: int, rng: random.Random, day: date) -> list[dict[st
 
 
 def build(world: World, rng: random.Random) -> None:
-    ids: dict[str, str] = {}
     start = TODAY - timedelta(days=45)
-    for key, body in zip(KEYS, _templates(), strict=True):
-        made = _run(
-            world, CONTROLLER, start, handle_draft_form_template, DraftFormTemplate,
-            scope=COMPANY, **body,
-        )  # fmt: skip
-        _run(
-            world, CONTROLLER, start, handle_publish_form_template, PublishFormTemplate,
-            scope=COMPANY, template_id=made.stream_id,
-        )  # fmt: skip
-        ids[key] = str(made.stream_id)
+    _publish_package(world, start)
+    made = _run(world, CONTROLLER, start, handle_draft_form_template, DraftFormTemplate,
+                scope=COMPANY, **NEAR_MISS)  # fmt: skip
+    _run(world, CONTROLLER, start, handle_publish_form_template, PublishFormTemplate,
+         scope=COMPANY, template_id=made.stream_id)  # fmt: skip
+    ids = {
+        key: str(world.scalar("SELECT id FROM cur_forms_template WHERE form_code = :c", c=code))
+        for key, code in CODES.items()
+    }
+    ids["nearmiss"] = str(made.stream_id)
     for pos, (kind, state) in enumerate(PLAN):
         who = FILLERS[pos % len(FILLERS)]
         day = TODAY - timedelta(days=40 - 2 * pos)

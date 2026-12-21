@@ -22,7 +22,7 @@ from tl_core.confidentiality import Viewer
 
 FORM_SOURCE_ENTRY_POINT = "throughline.form_sources"
 MAX_SOURCES = 32
-FORMAT_1, FORMAT_2 = 1, 2
+FORMAT_1, FORMAT_2, FORMAT_3 = 1, 2, 3
 MAX_FIELDS = 60
 MAX_FIELD_TEXT = 200
 MAX_CHOICES = 8
@@ -39,6 +39,23 @@ KINDS_1 = ("yes_no_na", "number", "text", "choice")
 KINDS_2 = KINDS_1 + ("multi", "date", "photo")
 KEYS_1 = ("id", "text", "kind", "required", "unit", "min", "max", "choices", "fails_when")
 KEYS_2 = KEYS_1 + ("section", "help", "visible_when")
+KINDS_3 = KINDS_2 + ("time", "signature", "record")
+KEYS_3 = KEYS_2 + ("lookup",)
+#: The record types a ``record`` question may look up (ADR-0080 decision 1). Extending it is an ADR.
+LOOKUP_TYPES: tuple[str, ...] = (
+    "scaffold.Scaffold",
+    "awp.IWP",
+    "awp.ScopeItem",
+    "permits.Permit",
+    "engineering.Tag",
+)
+#: The code a lineage numbers its submissions by (ADR-0080 decision 6): two to four capitals.
+NUMBERING_CODE_PATTERN = r"^[A-Z]{2,4}$"
+CHANNELS = ("web", "message")
+MESSAGE_MAX_FIELDS = 15
+MESSAGE_MAX_TEXT_FIELDS = 5
+MESSAGE_MAX_QUESTION = 160
+MESSAGE_MAX_CHOICES = 8
 RESERVED_CLAIM_IDS = ("claim_name", "claim_company", "claim_phone")
 INTAKE_PURPOSES = ("request", "sign_on")
 
@@ -63,7 +80,7 @@ class TemplateRef(BaseModel):
     source_type: str  # record type that stores the template ("forms.Template", ...)
     source_id: str
     version: int = Field(ge=1)
-    fmt: Literal[1, 2]
+    fmt: Literal[1, 2, 3]
     content_hash: str  # 64 lower hex
 
     @field_validator("content_hash")

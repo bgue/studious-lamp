@@ -67,7 +67,7 @@ def test_good_ref_and_binding_are_accepted() -> None:
         {"content_hash": "a" * 63},
         {"content_hash": "g" * 64},
         {"version": 0},
-        {"fmt": 3},
+        {"fmt": 4},
     ],
 )
 def test_template_ref_refuses(over: dict[str, Any]) -> None:

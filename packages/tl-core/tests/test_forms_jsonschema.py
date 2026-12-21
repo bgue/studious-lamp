@@ -115,7 +115,7 @@ def test_format_1_fields_project_without_section_keys() -> None:
 
 def test_unknown_format_is_refused() -> None:
     with pytest.raises(ValueError):
-        to_json_schema([_f("q1", "yes_no_na")], 3)
+        to_json_schema([_f("q1", "yes_no_na")], 4)
 
 
 def test_bad_kind_is_refused() -> None:

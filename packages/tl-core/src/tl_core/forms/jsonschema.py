@@ -14,6 +14,7 @@ from tl_core.forms.rules import validate_questions
 from tl_core.forms.types import (
     FORMAT_1,
     FORMAT_2,
+    FORMAT_3,
     MAX_ANSWER_TEXT,
     MAX_NOTE,
     MAX_PHOTOS,
@@ -23,6 +24,7 @@ _SCHEMA_URI = "https://json-schema.org/draft/2020-12/schema"
 _TOP_NOTE = "visibility, required answers and repeated questions are checked by validate_answers"
 _YES_NO_NA = ["yes", "no", "na"]
 _ULID_PATTERN = r"^[0-9A-HJKMNP-TV-Z]{26}$"  # same as rules._ULID; photo file ids
+_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"  # HH:MM, same as rules._TIME
 
 
 def to_json_schema(fields: list[dict[str, Any]], fmt: int = FORMAT_2) -> dict[str, Any]:
@@ -31,7 +33,7 @@ def to_json_schema(fields: list[dict[str, Any]], fmt: int = FORMAT_2) -> dict[st
     Raises ``ValueError`` for an unknown format, or for fields that ``validate_questions`` refuses
     (the first problem is the message).
     """
-    if fmt not in (FORMAT_1, FORMAT_2):
+    if fmt not in (FORMAT_1, FORMAT_2, FORMAT_3):
         raise ValueError(f"unknown form format {fmt!r}")
     problems = validate_questions(fields, fmt=fmt)
     if problems:
@@ -95,5 +97,9 @@ def _value_schema(field: dict[str, Any]) -> dict[str, Any]:
             "uniqueItems": True,
             "items": {"type": "string", "pattern": _ULID_PATTERN},
         }
+    if kind == "time":
+        return {"type": "string", "pattern": _TIME_PATTERN}
+    if kind in ("signature", "record"):  # one file id, one record id
+        return {"type": "string", "pattern": _ULID_PATTERN}
     # validate_questions has already refused any other kind
     raise ValueError(f"unknown kind {kind!r}")

@@ -53,7 +53,7 @@ def test_draft_makes_a_draft_with_a_company_key_and_the_template_row(world: Worl
     )
     assert made.key == "TPL-0001" and world.state(made.stream_id) == "Draft"
     row = world.template_row(made.stream_id)
-    assert (row["template_version"], row["format_version"], row["field_count"]) == (1, 2, 2)
+    assert (row["template_version"], row["format_version"], row["field_count"]) == (1, 3, 2)
     assert (row["answer_class"], row["content_hash"], row["supersedes_id"]) == (
         "restricted",
         None,
@@ -170,7 +170,7 @@ def test_publish_sets_the_hash_the_day_and_the_state(world: World) -> None:
     made = world.call("ada", "PublishFormTemplate", template_id=tpl)
     row = world.template_row(tpl)
     assert world.state(tpl) == "Published" and made.version == world.version(tpl)
-    assert row["content_hash"] == rules.content_hash(two_fields(), fmt=2)
+    assert row["content_hash"] == rules.content_hash(two_fields(), fmt=3)
     assert row["published_on"] and world.events(tpl, "Template.Published")
 
 
@@ -324,7 +324,7 @@ def test_bounds_of_the_draft_command() -> None:
         {"title": ""},
         {"title": "x" * 201},
         {"title": "bad\nline"},
-        {"format_version": 3},
+        {"format_version": 4},
         {"answer_class": "secret"},
         {"intake": "private"},
         {"purpose": "other"},

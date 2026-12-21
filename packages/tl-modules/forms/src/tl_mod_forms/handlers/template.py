@@ -11,17 +11,24 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
+from tl_core.forms.message import message_problems, numbering_code_problem
 from tl_core.forms.rules import content_hash, intake_problems, validate_questions
+from tl_core.forms.types import FORMAT_3
 from tl_core.ledger import NewEvent
-from tl_core.services.commands import CommandResult
+from tl_core.numbering.config import numbering_for
+from tl_core.services.commands import Command, CommandResult
 from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 
 from tl_mod_forms.errors import (
     MSG_FORM_CODE_TAKEN,
+    MSG_FORMAT_3_KEYS,
     MSG_INTAKE_FIELDS,
     MSG_NOTHING,
+    MSG_NUMBERING_CODE_FIXED,
+    MSG_NUMBERING_CODE_TAKEN,
     MSG_ONE_DRAFT,
+    MSG_PACKAGE_FORM,
     FormRuleError,
     FormStateError,
     FormTemplateError,
@@ -63,6 +70,8 @@ if TYPE_CHECKING:
 _BACK_SQL = text(f"SELECT supersedes_id FROM {TEMPLATE_TABLE} WHERE id = :id")
 _FORWARD_SQL = text(f"SELECT id FROM {TEMPLATE_TABLE} WHERE supersedes_id = :id")
 _CODE_SQL = text(f"SELECT id FROM {TEMPLATE_TABLE} WHERE form_code = :code")
+_NUMBERING_SQL = text(f"SELECT id FROM {TEMPLATE_TABLE} WHERE numbering_code = :code")
+_NUMBERING_OF_SQL = text(f"SELECT numbering_code FROM {TEMPLATE_TABLE} WHERE id = :id")
 _MAX_LINEAGE = 1000
 _EDIT_COLUMN = {"fields": "form_fields"}
 
@@ -75,9 +84,24 @@ def _require_state(template: Template, command: str, *states: str) -> None:
         )
 
 
+def _refuse_package(template: Template) -> None:
+    """A template a schema package brought has one fixed text; a company copies it to change it."""
+    if template.package_id is not None:
+        raise FormRuleError(MSG_PACKAGE_FORM)
+
+
+def _type_codes(uow: UnitOfWork) -> set[str]:
+    """The ``type_code`` of every numbering pattern in force: no form key may equal one."""
+    return {pattern.type_code for pattern in numbering_for(uow.conn()).all()}
+
+
 def _problems(template_like: dict[str, Any], fmt: int) -> list[str]:
     """What stops a template being stored as a Draft: its questions and its intake flags."""
     found = list(validate_questions(template_like["fields"], fmt=fmt))
+    if fmt < FORMAT_3 and (
+        template_like["numbering_code"] is not None or template_like["channels"] != ["web"]
+    ):
+        found.append(MSG_FORMAT_3_KEYS)
     if template_like["intake"] is None and (
         template_like["purpose"] is not None or template_like["accepts_as"] is not None
     ):
@@ -93,6 +117,27 @@ def _check_code(uow: UnitOfWork, code: str | None, own: list[str]) -> None:
     rows = uow.conn().execute(_CODE_SQL, {"code": code}).scalars().all()
     if any(str(found) not in own for found in rows):
         raise FormRuleError(MSG_FORM_CODE_TAKEN)
+
+
+def _check_numbering_code(uow: UnitOfWork, code: str | None, own: list[str]) -> None:
+    """The numbering code is held by no template outside ``own`` (the lineage that takes it), and is
+    the same as every other version of that lineage holds."""
+    if code is None:
+        return
+    conn = uow.conn()
+    rows = conn.execute(_NUMBERING_SQL, {"code": code}).scalars().all()
+    if any(str(found) not in own for found in rows):
+        raise FormRuleError(MSG_NUMBERING_CODE_TAKEN)
+
+
+def _check_numbering_unchanged(uow: UnitOfWork, code: str | None, own: list[str], me: str) -> None:
+    """Every other version of the lineage holds ``code`` too (a lineage keeps one code)."""
+    for member in own:
+        if member == me:
+            continue
+        held = uow.conn().execute(_NUMBERING_OF_SQL, {"id": member}).scalar_one_or_none()
+        if held != code:
+            raise FormRuleError(MSG_NUMBERING_CODE_FIXED)
 
 
 def _created_event(version: int, supersedes: str | None, body: dict[str, Any]) -> NewEvent:
@@ -112,6 +157,10 @@ def _created_event(version: int, supersedes: str | None, body: dict[str, Any]) -
                 "intake": body["intake"],
                 "purpose": body["purpose"],
                 "accepts_as": body["accepts_as"],
+                "numbering_code": body["numbering_code"],
+                "channels": body["channels"],
+                "package_id": body.get("package_id"),
+                "package_version": body.get("package_version"),
             }
         ),
     )
@@ -130,11 +179,14 @@ def handle_draft_form_template(uow: UnitOfWork, cmd: DraftFormTemplate) -> Comma
         "intake": cmd.intake,
         "purpose": cmd.purpose,
         "accepts_as": cmd.accepts_as,
+        "numbering_code": cmd.numbering_code,
+        "channels": cmd.channels,
     }
     problems = _problems(body, cmd.format_version)
     if problems:
         raise FormTemplateError(tuple(problems))
     _check_code(uow, cmd.form_code, [])
+    _check_numbering_code(uow, cmd.numbering_code, [])
     return create_module_record(
         uow,
         cmd,
@@ -150,6 +202,7 @@ def handle_edit_form_template(uow: UnitOfWork, cmd: EditFormTemplate) -> Command
     require_company(cmd)
     cmd = correlated(cmd)
     template = load_template(uow, cmd.template_id)
+    _refuse_package(template)
     _require_state(template, "EditFormTemplate", DRAFT)
     require_version(uow, template.id, cmd.expected_version)
     current: dict[str, Any] = {
@@ -160,6 +213,8 @@ def handle_edit_form_template(uow: UnitOfWork, cmd: EditFormTemplate) -> Command
         "intake": template.intake,
         "purpose": template.purpose,
         "accepts_as": template.accepts_as,
+        "numbering_code": template.numbering_code,
+        "channels": list(template.channels),
     }
     changes: dict[str, list[Any]] = {}
     for name in [n for n in current if n in cmd.model_fields_set]:
@@ -176,6 +231,10 @@ def handle_edit_form_template(uow: UnitOfWork, cmd: EditFormTemplate) -> Command
         raise FormTemplateError(tuple(problems))
     if "form_code" in changes:
         _check_code(uow, result["form_code"], _lineage(uow, template.id))
+    if "numbering_code" in changes:
+        own = _lineage(uow, template.id)
+        _check_numbering_code(uow, result["numbering_code"], own)
+        _check_numbering_unchanged(uow, result["numbering_code"], own, template.id)
     events: list[NewEvent] = []
     if "title" in changes:
         events.append(
@@ -206,9 +265,19 @@ def handle_publish_form_template(uow: UnitOfWork, cmd: PublishFormTemplate) -> C
         problems += intake_problems(
             template.fields, purpose=template.purpose or "", accepts_as=template.accepts_as or []
         )
+    if "message" in template.channels:
+        problems += message_problems(template.fields, answer_class=template.answer_class)
+    code_problem = numbering_code_problem(template.numbering_code, _type_codes(uow))
+    if code_problem is not None:
+        problems.append(code_problem)
     if problems:
         raise FormTemplateError(tuple(problems))
     digest = content_hash(template.fields, fmt=template.format_version)
+    return _publish(uow, cmd, template, digest)
+
+
+def _publish(uow: UnitOfWork, cmd: Command, template: Template, digest: str) -> CommandResult:
+    """The events of a publish: ``Template.Published`` and the move to Published."""
     done = append(
         uow,
         cmd,
@@ -254,6 +323,7 @@ def handle_revise_form_template(uow: UnitOfWork, cmd: ReviseFormTemplate) -> Com
     require_company(cmd)
     cmd = correlated(cmd)
     template = load_template(uow, cmd.template_id)
+    _refuse_package(template)
     _require_state(template, "ReviseFormTemplate", PUBLISHED, RETIRED)
     require_version(uow, template.id, cmd.expected_version)
     lineage = _lineage(uow, template.id)
@@ -272,6 +342,8 @@ def handle_revise_form_template(uow: UnitOfWork, cmd: ReviseFormTemplate) -> Com
         "intake": template.intake,
         "purpose": template.purpose,
         "accepts_as": template.accepts_as,
+        "numbering_code": template.numbering_code,
+        "channels": list(template.channels),
     }
     return create_module_record(
         uow,
@@ -288,8 +360,14 @@ def handle_retire_form_template(uow: UnitOfWork, cmd: RetireFormTemplate) -> Com
     require_company(cmd)
     cmd = correlated(cmd)
     template = load_template(uow, cmd.template_id)
+    _refuse_package(template)
     _require_state(template, "RetireFormTemplate", PUBLISHED, DRAFT)
     require_version(uow, template.id, cmd.expected_version)
+    return _retire(uow, cmd, template)
+
+
+def _retire(uow: UnitOfWork, cmd: Command, template: Template) -> CommandResult:
+    """The events of a retirement: ``Template.Retired`` and the move to Retired."""
     done = append(
         uow,
         cmd,
@@ -306,10 +384,115 @@ def handle_retire_form_template(uow: UnitOfWork, cmd: RetireFormTemplate) -> Com
     )
 
 
+# ---- the package loader (P2-SITEFORMS S1, ADR-0080 decision 4) -------------------------------
+
+
+def _package_problems(uow: UnitOfWork, form: Any, doc: Any, held: list[Template]) -> list[str]:
+    """What stops one form of a package being written: its fields, its message channel, its
+    numbering code and the lineage that already holds its code. Texts name the form code."""
+    code = form.form_code
+    found = [f"form {code}: {p}" for p in validate_questions(form.fields, fmt=FORMAT_3)]
+    if "message" in form.channels:
+        found += [
+            f"form {code}: {p}"
+            for p in message_problems(form.fields, answer_class=form.answer_class)
+        ]
+    clash = numbering_code_problem(form.numbering_code, _type_codes(uow))
+    if clash is not None:
+        found.append(f"form {code}: {clash}")
+    if any(other.package_id != doc.package for other in held):
+        found.append(f"form {code}: {MSG_FORM_CODE_TAKEN}")
+    elif held and form.version <= max(other.version for other in held):
+        found.append(f"form {code}: version {form.version} does not follow the version held")
+    if form.numbering_code is not None:
+        own = {other.id for other in held}
+        holders = uow.conn().execute(_NUMBERING_SQL, {"code": form.numbering_code}).scalars().all()
+        if any(str(found_id) not in own for found_id in holders):
+            found.append(
+                f"form {code}: numbering code {form.numbering_code}: {MSG_NUMBERING_CODE_TAKEN}"
+            )
+        if any(other.numbering_code != form.numbering_code for other in held):
+            found.append(f"form {code}: {MSG_NUMBERING_CODE_FIXED}")
+    return found
+
+
+def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
+    """Write each form of a published package as a Published ``forms.Template`` (a
+    ``tl_core.modules.PackageLoader``: called by ``PublishSchemaPackage`` in its unit of work).
+
+    Every form is checked before the first is written; the first problem refuses the publish with
+    all of them listed (the numbering code and the version rules too) and the unit of work rolls
+    back, so nothing is stored. A form whose code is held by a template of another origin is
+    refused naming the code. A form whose code the package already brought supersedes the earlier
+    version: the new template is Published and the earlier one Retired, so one template per code
+    is Published. Adoption has no part in it (a template belongs to the company). The events are
+    the ones a draft, a publish and a retirement write.
+    """
+    forms = list(doc.forms)
+    if not forms:
+        return []
+    cmd = correlated(cmd)
+    problems: list[str] = []
+    held_of: dict[str, list[Template]] = {}
+    codes = [form.form_code for form in forms]
+    problems += [
+        f"form {code}: a package brings one version of a form"
+        for code in dict.fromkeys(codes)
+        if codes.count(code) > 1
+    ]
+    numbering_holder: dict[str, str] = {}  # numbering code -> the first form code of the package
+    for form in forms:
+        ids = uow.conn().execute(_CODE_SQL, {"code": form.form_code}).scalars().all()
+        held_of[form.form_code] = [load_template(uow, str(i)) for i in ids]
+        problems += _package_problems(uow, form, doc, held_of[form.form_code])
+        if form.numbering_code is not None:
+            first = numbering_holder.setdefault(form.numbering_code, form.form_code)
+            if first != form.form_code:
+                taken = MSG_NUMBERING_CODE_TAKEN
+                problems.append(
+                    f"form {form.form_code}: numbering code {form.numbering_code}: {taken}"
+                )
+    if problems:
+        raise FormTemplateError(tuple(problems))
+    events: list[Any] = []
+    for form in forms:
+        held = sorted(held_of[form.form_code], key=lambda t: t.version)
+        body: dict[str, Any] = {
+            "format_version": FORMAT_3,
+            "fields": form.fields,
+            "form_code": form.form_code,
+            "bound_record_type": form.bound_record_type,
+            "answer_class": form.answer_class,
+            "intake": None,
+            "purpose": None,
+            "accepts_as": None,
+            "numbering_code": form.numbering_code,
+            "channels": list(form.channels),
+            "package_id": doc.package,
+            "package_version": doc.version,
+        }
+        previous = held[-1] if held else None
+        made = create_module_record(
+            uow,
+            cmd,
+            record_type=TEMPLATE,
+            title=form.title,
+            key=None,
+            extra_events=[_created_event(form.version, previous.id if previous else None, body)],
+        )
+        events += made.events
+        new = load_template(uow, made.stream_id)
+        events += _publish(uow, cmd, new, content_hash(form.fields, fmt=FORMAT_3)).events
+        if previous is not None and previous.state == PUBLISHED:
+            events += _retire(uow, cmd, previous).events
+    return events
+
+
 __all__ = [
     "handle_draft_form_template",
     "handle_edit_form_template",
     "handle_publish_form_template",
     "handle_retire_form_template",
     "handle_revise_form_template",
+    "load_package_forms",
 ]

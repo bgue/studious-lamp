@@ -159,6 +159,8 @@ def spec() -> ModuleSpec:
         cli_groups=("tl_mod_forms.cli:form_app", "tl_mod_forms.intake_cli:intake_app"),
         reports=("tl_mod_forms.report_rows:REPORTS",),
         tools=("tl_mod_forms.tools:register_tools",),
+        # a schema package's `forms` section is written as Published templates at publish
+        package_loaders=("tl_mod_forms.handlers.template:load_package_forms",),
         confidential=CONFIDENTIAL,
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in FORMS_COMMANDS},

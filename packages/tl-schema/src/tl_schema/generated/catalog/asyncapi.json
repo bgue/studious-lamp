@@ -92194,6 +92194,9 @@
                         "null"
                       ]
                     },
+                    "channels": {
+                      "description": "List of channels, `web` and `message`; omitted means `[\"web\"]`."
+                    },
                     "feed_policy": {
                       "const": "none",
                       "description": "Always `none`: no feed card.",
@@ -92213,7 +92216,7 @@
                     },
                     "form_fields": {},
                     "format_version": {
-                      "description": "Document format, 1 or 2.",
+                      "description": "Document format, 1, 2 or 3.",
                       "type": "integer"
                     },
                     "intake": {
@@ -92231,6 +92234,28 @@
                         }
                       ],
                       "description": "public, or null."
+                    },
+                    "numbering_code": {
+                      "description": "Two to four capitals that number the lineage, or null.",
+                      "pattern": "^[A-Z]{2,4}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "package_id": {
+                      "description": "The schema package that brought the template, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "package_version": {
+                      "description": "The version of that package, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "purpose": {
                       "anyOf": [
