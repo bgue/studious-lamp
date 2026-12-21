@@ -33,8 +33,9 @@ from tl_core.channels.notify.templates import (
 from tl_core.settings.resolver import value_of
 
 Line = tuple[str, str]
-#: The lines that are not essential: the day cap and the budget stop apply to a prompt and to the
-#: line that repeats it. Every other line is a reply to the person's own message.
+#: The lines that are not essential: the budget stop applies to a prompt and to the line that
+#: repeats it, but the day cap does not (they are replies in a fill the person started). Every
+#: other line is a reply to the person's own message and is essential.
 PROMPT_IDS: Final = frozenset({FORM_QUESTION, FORM_BAD})
 
 

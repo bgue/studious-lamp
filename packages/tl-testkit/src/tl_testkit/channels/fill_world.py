@@ -140,5 +140,4 @@ def fill_field(
     monkeypatch.setattr("tl_core.channels.formfill.lines.value_of", value_of)
     out = FillField(built.lab)
     out.run = FakeRun(provider=built.lab.world.provider)
-    out.lab.set("channel.notices.per_person_per_day", 100)  # the default of 6 stops a long fill
     return out

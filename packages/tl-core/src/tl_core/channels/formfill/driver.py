@@ -71,6 +71,7 @@ def _say(
         scope=answer.SCOPE,
         body=body,
         essential=False,
+        day_cap=template_id not in lines.PROMPT_IDS,  # a prompt of the person's own fill
     )
 
 
