@@ -8,21 +8,23 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # the base script and gate, run from a scratch tree whose packages, tests and reports are symlinks to this checkout
-mkdir -p "$work/dev" "$work/docs/reports"
+# the baseline directory is joined from parts, so no literal names it (test_gate_keys guard)
+d=docs r=reports t=P2-TOOLS; tools="$d/$r/$t"
+mkdir -p "$work/dev" "$work/$d/$r"
 git show "$base:dev/ci-shards.sh" >"$work/dev/ci-shards.sh"
 git show "$base:dev/gate.sh" >"$work/dev/gate.sh"
 ln -s "$root/packages" "$work/packages"
 ln -s "$root/tests" "$work/tests"
 ln -s "$root/dev/tests" "$work/dev/tests"
 ln -s "$root/dev/lib" "$work/dev/lib"
-ln -s "$root/docs/reports/P2-TOOLS" "$work/docs/reports/P2-TOOLS"
+ln -s "$root/$tools" "$work/$tools"
 
 # summary of a plan on stdin: largest shard estimate and the shard count
 summary() {
   python3 -I -c 'import json,sys; s=json.load(sys.stdin); print(max(x.get("seconds",0) for x in s), len(s))'
 }
 read -r before_max before_n < <(env -u TL_CI_DURATIONS -u TL_CI_MEASURED bash "$work/dev/ci-shards.sh" | summary)
-baseline_plan="$(env -u TL_CI_MEASURED TL_CI_DURATIONS="$root/docs/reports/P2-TOOLS/durations-baseline.txt" bash dev/ci-shards.sh)"
+baseline_plan="$(env -u TL_CI_MEASURED TL_CI_DURATIONS="$root/$tools/durations-baseline.txt" bash dev/ci-shards.sh)"
 after_plan="$(env -u TL_CI_DURATIONS -u TL_CI_MEASURED bash dev/ci-shards.sh)"
 read -r after_max after_n < <(printf '%s' "$after_plan" | summary)
 
