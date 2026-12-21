@@ -8,7 +8,7 @@ T10  t mrg l c98184d19 demo skeleton + clause contract
 fx1  t mrg l a71b760b2 t3b.sh baseline dir named by parts (fixed shard-19 dev-tests)
 T4a  t stg f - plan fit: 20 slots/20 shards, heaviest first, timeouts, part cap; v3/T4a-plan-fit.md
 T4b  t stg f - split 5 dirs in 2 chunks + durations by tool; v3/T4b-split-refresh.md
-T9   o todo - rule text; orchestrator writes after first green gate-green (needs run 2 green)
+T9   o mrg - rule text written by orchestrator after green runs 50751469849, 50766506171; OWNER pending
 S1   t todo f - xdist table; see Q6
 S2   p todo f - world cache tests/tools/conftest.py; see Q6
 T5   t todo l - tl-schema generate-once; see Q6
