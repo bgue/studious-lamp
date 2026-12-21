@@ -274,6 +274,25 @@ def test_list_code_lists_is_every_list_with_its_usable_values(world: Any, reader
         assert values == {str(v["code"]): str(v["label"]) for v in sent.json()}, name
 
 
+def test_get_form_for_record_takes_the_stage_query_of_its_route(world: Any) -> None:
+    """The one mirror row, called a second time with a stage (P2-SITEFORMS S9): the same route,
+    the same query, the same 404."""
+    from tl_mod_forms import routes as forms_routes
+
+    key = "P123-INS-0001"
+    sent = world.api("bob").get("/forms/for/" + key, params={"project": P, "stage": "sign_on"})
+    assert sent.status_code == 404
+    with mock.patch.object(
+        forms_routes, "get_form_for_record", wraps=forms_routes.get_form_for_record
+    ) as spy:
+        with pytest.raises(Exception, match="no "):
+            world.reads("bob").get_form_for_record(P, key, "sign_on")
+        with pytest.raises(Exception, match="no "):
+            world.reads("bob").get_form_for_record(P, key)
+    assert [c.kwargs["stage"] for c in spy.call_args_list] == ["sign_on", None]
+    assert MIRRORS["get_form_for_record"] == "get_form_for_record"
+
+
 def test_a_plain_user_may_not_list_accounts_and_an_admin_may(world: Any) -> None:
     with pytest.raises(ForbiddenError):
         world.reads("bob").list_accounts()

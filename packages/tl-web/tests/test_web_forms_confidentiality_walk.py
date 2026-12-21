@@ -12,9 +12,12 @@ every route that takes a key, and no response holds the words only the hidden re
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
 import pytest
+from tl_core.forms.registry import load_form_sources
+from tl_mod_forms import bound, views
 
 PROJECT = "P123"
 HIDDEN_TITLE = "Inspection hidden"
@@ -175,3 +178,89 @@ def test_every_forms_route_with_a_path_key_is_in_this_walk(forms_world_ro: Any, 
         "/web/forms/for/{key}/submit",
         "/web/forms/done/{key}",
     }
+
+
+# --- P2-SITEFORMS S9: the stage and the subject of the fill page ---------------------------------
+
+
+class _Staged:
+    """The inspection source with a ``stage_binding`` for ``sign_on`` (a permit's, in small)."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.record_type = inner.record_type
+        self.view_word = inner.view_word
+        self.binding = inner.binding
+        self.fields = inner.fields
+        self.problems = inner.problems
+        self.arguments = inner.arguments
+
+    def stage_binding(
+        self, conn: Any, record_id: str, stage: str, viewer: Any, now: datetime
+    ) -> Any:
+        return self.inner.binding(conn, record_id, viewer, now) if stage == "sign_on" else None
+
+
+@pytest.fixture
+def staged(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = load_form_sources()
+    wrapped = {**real, "quality.Inspection": _Staged(real["quality.Inspection"])}
+    monkeypatch.setattr(bound, "load_form_sources", lambda: wrapped)
+    monkeypatch.setattr(views, "load_form_sources", lambda: wrapped)
+
+
+@pytest.mark.parametrize("who", READERS)
+def test_the_stage_page_and_post_of_a_hidden_record_are_those_of_a_missing_key(
+    forms_world_ro: Any, staged: None, who: str
+) -> None:
+    fw = forms_world_ro
+    web = fw.world.web(who)
+    body = [{"q": "q1", "value": "yes", "note": None}]
+    hidden_key = fw.keys["insp_hidden"]
+    page_never = get(web, f"/web/forms/for/{MISSING_INSP}", stage="sign_on")
+    post_never = web.client.post(
+        f"/web/forms/for/{MISSING_INSP}/submit",
+        params={"project": PROJECT, "stage": "sign_on"},
+        headers=web.headers(),
+        data={"csrf": web.csrf, "answers_json": json.dumps(body), "draft_id": ""},
+    )
+    if who == "bot":
+        assert page_never.status_code == post_never.status_code == 401
+        return
+    assert page_never.status_code == post_never.status_code == 404
+    page = get(web, f"/web/forms/for/{hidden_key}", stage="sign_on")
+    if who in INSP_READERS:  # the positive control: the readers of the item get the stage form
+        assert page.status_code == 200 and HIDDEN_TITLE in page.text
+        return
+    same(page, page_never)
+    posted = web.client.post(
+        f"/web/forms/for/{hidden_key}/submit",
+        params={"project": PROJECT, "stage": "sign_on"},
+        headers=web.headers(),
+        data={"csrf": web.csrf, "answers_json": json.dumps(body), "draft_id": ""},
+    )
+    same(posted, post_never)
+    assert HIDDEN_TITLE not in page.text and hidden_key not in page.text
+
+
+@pytest.mark.parametrize("who", READERS)
+def test_the_subject_of_a_form_that_a_reader_may_not_read_is_a_missing_key(
+    forms_world_ro: Any, who: str
+) -> None:
+    fw = forms_world_ro
+    web = fw.world.web(who)
+    path = f"/web/forms/t/{fw.ids['talk']}"
+    never = get(web, path, subject="P123-RFI-9999")
+    if who == "bot":
+        assert never.status_code == 401
+        return
+    assert never.status_code == 404
+    for name in ("restricted_rfi", "secret_rfi", "other"):
+        number = fw.world.numbers[name]
+        got = get(web, path, subject=number)
+        readers = {"restricted_rfi": {"boss", "ctl"}, "secret_rfi": {"ctl", "amy"}}.get(name, set())
+        if who in readers:  # the positive control: a reader gets the form about it
+            assert got.status_code == 200
+        else:  # hidden from this reader, or another project's: a missing key
+            same(got, never)
+            assert number not in got.text

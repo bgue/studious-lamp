@@ -106350,7 +106350,7 @@
     },
     "/forms/for/{key}": {
       "get": {
-        "description": "The form a record offers (its binding). A record that is absent, hidden from the viewer or\nof a type with no form source answers the same 404.",
+        "description": "The form a record offers (its binding), or with ``stage`` the form of that stage of the\nrecord. A record that is absent, hidden from the viewer, of a type with no form source (or no\nstage forms) and a stage the source does not know answer the same 404, checked in that order.",
         "operationId": "get_form_for_record",
         "parameters": [
           {
@@ -106372,6 +106372,25 @@
               "maxLength": 120,
               "title": "Project",
               "type": "string"
+            }
+          },
+          {
+            "description": "sign_on or hand_back: the form of that stage of a permit. Any other value answers as a record with no such form (the one 404), never a 422.",
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "sign_on or hand_back: the form of that stage of a permit. Any other value answers as a record with no such form (the one 404), never a 422.",
+              "title": "Stage"
             }
           }
         ],

@@ -5,7 +5,8 @@
 <script src="/web/static/vendor/surveyjs/survey.core.min.js" defer></script>
 <script src="/web/static/vendor/surveyjs/survey-js-ui.min.js" defer></script>
 <script src="/web/static/forms.js" defer></script>
-{% endblock %}
+{% if signatures %}<script type="module" src="/web/static/signature.js"></script>
+{% endif %}{% endblock %}
 {% block content %}
 <div class="tl-card tl-fill">
 <h1>{{ title }}</h1>
@@ -15,9 +16,11 @@
 {% endif %}<form id="fill-form" method="post" action="{{ submit_url }}" data-draft-url="{{ draft_url }}" data-format="{{ fmt }}" class="tl-form">
 <input type="hidden" name="csrf" value="{{ csrf or '' }}">
 <input type="hidden" name="draft_id" id="draft_id" value="{{ draft_id }}">
+<input type="hidden" name="subject_id" id="subject_id" value="{{ subject_id or '' }}">
 <input type="hidden" name="answers_json" id="answers_json" value="{{ answers_json }}">
 <div id="survey"></div>
-<p id="fill-status" class="tl-status" role="status"></p>
+{% if signatures %}<div id="signatures" class="tl-signatures" data-signature='{{ signatures|tojson }}' data-upload-url="{{ upload_url }}"></div>
+{% endif %}<p id="fill-status" class="tl-status" role="status"></p>
 {% if draftable %}<p><button type="button" id="save-draft" class="tl-btn">Save draft</button></p>
 {% endif %}</form>
 <script type="application/json" id="form-model">{{ model|tojson }}</script>

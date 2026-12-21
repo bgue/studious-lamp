@@ -222,6 +222,70 @@ def leg_u2b() -> str:
     )
 
 
+def leg_web_stage() -> str:
+    """The sign-on page of a permit in a browser (S9 part A): ``/web/forms/for/<key>?stage=...``,
+    its POST as the person, and the one 404 for a permit that cannot be read and an absent key."""
+    world = World()
+    try:
+        who = PEOPLE
+        permit = str(
+            world.api(who["sms_foreman"]).ok(
+                "RequestPermit", SCOPE, permit_kind="general", **typed()
+            )["stream_id"]
+        )
+        key = key_of(world, permit)
+        world.api(APPROVER).ok("ApprovePermit", SCOPE, permit=permit)
+        world.api(who["authority"]).ok(
+            "IssuePermit", SCOPE, permit=permit, precautions=GENERAL_TICKS
+        )
+        web = world.web(who["web_foreman"])
+        page = f"/web/forms/for/{key}"
+        status, shown = web.get(f"{page}?project={PROJECT}&stage=sign_on")
+        check(status == 200, f"cbrooks opens the sign-on page of {key} ({status})")
+        check(
+            f"{page}/submit?project={PROJECT}&stage=sign_on" in shown and "_context" not in shown,
+            "the page posts back to the same stage and holds no private context",
+        )
+        status, _ = web.get(f"{page}?project={PROJECT}&stage=bogus")
+        check(status == 404, f"an unknown stage is the one 404 page ({status})")
+        status, _, headers = web.post(
+            f"{page}/submit?project={PROJECT}&stage=sign_on",
+            draft_id="",
+            answers_json='[{"q": "note", "value": "on site from the web", "note": null}]',
+        )
+        check(status == 303, f"the sign-on is sent from the page ({status})")
+        check(
+            [s["person"] for s in detail(world, who["web_foreman"], key)["signons"]]
+            == ["user:cbrooks"],
+            "the permit lists cbrooks, signed on by the page as the person",
+        )
+        hidden_doc = str(
+            world.scalar("SELECT id FROM cur_core_record WHERE key = :k", k=RESTRICTED_DOCUMENT)
+        )
+        secret = str(
+            world.api(APPROVER).ok(
+                "RequestPermit",
+                SCOPE,
+                permit_kind="general",
+                for_record_id=hidden_doc,
+                **typed(holder="user:ipetrov"),
+            )["stream_id"]
+        )
+        world.api(who["authority"]).ok("ApprovePermit", SCOPE, permit=secret)
+        world.api(who["authority"]).ok(
+            "IssuePermit", SCOPE, permit=secret, precautions=GENERAL_TICKS
+        )
+        blocked = web.get(f"/web/forms/for/{key_of(world, secret)}?project={PROJECT}&stage=sign_on")
+        absent = web.get(f"/web/forms/for/{PROJECT}-PTW-9999?project={PROJECT}&stage=sign_on")
+        check(
+            blocked == absent and blocked[0] == 404,
+            "the page of a permit that cannot be read is the page of an absent key",
+        )
+    finally:
+        world.close()
+    return "the sign-on page of a permit opens and sends in a browser; hidden equals absent"
+
+
 def permit() -> str:
     legs: list[Callable[[], str]] = [
         fn for name, fn in sorted(globals().items()) if name.startswith("leg_") and callable(fn)

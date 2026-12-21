@@ -620,8 +620,10 @@ class WebReadClient:
         )
         return json.loads(bytes(answer.body))
 
-    def get_form_for_record(self, project: str, key: str) -> Any:
-        return self._call_forms(forms_routes.get_form_for_record, project, key=key, project=project)
+    def get_form_for_record(self, project: str, key: str, stage: str | None = None) -> Any:
+        return self._call_forms(
+            forms_routes.get_form_for_record, project, key=key, project=project, stage=stage
+        )
 
     def list_form_submissions(self, project: str, **filters: Any) -> Any:
         return self._call_forms(

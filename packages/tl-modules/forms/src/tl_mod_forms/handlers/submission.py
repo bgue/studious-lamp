@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
 from tl_core.forms.rules import validate_answers
-from tl_core.ledger import NewEvent
+from tl_core.ledger import Event, NewEvent
 from tl_core.numbering.allocator import allocate_key, segment_values
 from tl_core.numbering.config import numbering_for
 from tl_core.services.commands import CommandResult
@@ -65,6 +65,7 @@ from tl_mod_forms.names import (
     T_DISCARD,
     T_SUBMIT,
 )
+from tl_mod_forms.signature_claim import claim_signatures, signature_ids
 from tl_mod_forms.subject_depth import require_subject_depth
 
 if TYPE_CHECKING:
@@ -294,19 +295,73 @@ def _create_submitted(
     return CommandResult(stream_id=stream_id, key=key, version=made.new_version, events=made.events)
 
 
+def _open_draft(
+    uow: UnitOfWork, cmd: SubmitForm, template: Template, answers: list[dict[str, Any]]
+) -> tuple[Submission, list[Event]]:
+    """The draft a submit with no draft starts from when it carries a signature: the same two events
+    as a first ``SaveFormDraft`` (the record, the pin and the answers as sent), so a file can be
+    attached to a record that exists. The caller goes on as for a submit of that draft."""
+    stream_id = new_ulid()
+    made = uow.append(
+        stream_id=stream_id,
+        stream_type=SUBMISSION,
+        scope=cmd.scope,
+        expected_version=0,
+        events=[
+            NewEvent(
+                event_type="Record.Created",
+                payload={
+                    "record_type": SUBMISSION,
+                    "key": None,
+                    "title": template.title,
+                    "description": None,
+                    "psets": {},
+                },
+            ),
+            NewEvent(
+                event_type=SUBMISSION_DRAFT_SAVED,
+                payload=silent(
+                    {
+                        **_pin(template, None),
+                        "subject_id": cmd.subject_id,
+                        "answers": answers,
+                        "save_no": 1,
+                    }
+                ),
+            ),
+        ],
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id or new_ulid(),
+        causation_id=cmd.causation_id,
+    )
+    return load_submission(uow, cmd, stream_id, own=True), list(made.events)
+
+
 def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
     """Submit a form: the answers are complete. A draft takes its number here; a form with no draft
-    takes it at creation; a returned form keeps the one it has."""
+    takes it at creation; a returned form keeps the one it has. A ``signature`` answer is the id of
+    the submitter's held upload: it is claimed into a file of the submission here (Sec-18), and the
+    event keeps the file id."""
     cmd = correlated(cmd)
     template, existing = _prepare(uow, cmd, "SubmitForm")
     _check_answers(uow, cmd, template, cmd.answers, partial=False)
+    answers = cmd.answers
+    signing = signature_ids(template.fields) & {str(a.get("q")) for a in answers}
+    prior: list[Event] = []
+    if signing:
+        if existing is None:
+            existing, prior = _open_draft(uow, cmd, template, answers)
+        answers = claim_signatures(
+            uow, cmd, submission_id=existing.id, ids=signing, answers=answers
+        )
     submitted = NewEvent(
         event_type=SUBMISSION_SUBMITTED,
         payload=silent(
             {
                 **_pin(template, existing),
                 "subject_id": cmd.subject_id,
-                "answers": cmd.answers,
+                "answers": answers,
                 "submitted_on": today(),
             }
         ),
@@ -331,7 +386,10 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
     done = append(uow, cmd, existing.id, SUBMISSION, events)
     moved = move(uow, cmd, existing.id, T_SUBMIT)
     return CommandResult(
-        stream_id=existing.id, key=key, version=moved.version, events=[*done.events, *moved.events]
+        stream_id=existing.id,
+        key=key,
+        version=moved.version,
+        events=[*prior, *done.events, *moved.events],
     )
 
 
