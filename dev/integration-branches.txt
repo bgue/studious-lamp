@@ -7,3 +7,5 @@ integration p2/process-v3
 integration p2/field
 integration p2/siteforms
 integration p2/ci
+integration p2/register
+integration p2/qual
