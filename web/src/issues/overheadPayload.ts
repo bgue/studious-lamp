@@ -20,6 +20,7 @@ import { mayShowProp } from './personField';
 import { typeOf } from './propsModel';
 import type { ShotsData } from './overheadShotsPage';
 import { RELEASE } from '../whatsnew/release';
+import { escAttr, escText } from '../util/escape';
 
 export const PAYLOAD_FORMAT = 'xray-issues-page/1';
 export const PAYLOAD_ID = 'xray-issues';
@@ -231,7 +232,7 @@ export function payloadScript(d: OverheadData, o: PayloadPage): string {
   return p ? `<script type="application/json" id="${PAYLOAD_ID}" data-format="${PAYLOAD_FORMAT}">${safeJson(p)}</script>` : '';
 }
 
-const xmlText = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const xmlText = escText;
 
 /** The block of an SVG: the same JSON as XML text (`&`, `<` and `>` escaped, so `]]>` cannot occur either). */
 export function payloadMetadata(d: OverheadData, o: PayloadPage): string {
@@ -250,7 +251,7 @@ return{page:P,list:L,by:I,img:function(i,k){var a=(i&&i.images)||[],x;for(x=0;x<
 /** The script that reads the block, for an HTML page whose scripts need the data (empty otherwise). */
 export const readerScript = (on: boolean): string => (on ? `<script>${PAGE_DATA_JS}</script>` : '');
 
-const attr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const attr = escAttr;
 
 /** The attributes that tie a table row or a pin of the plan to its entry in the block: ` data-issue-key="..." data-guid="..."`. */
 export const issueAttrs = (d: OverheadData, p: Pick<OverheadPin, 'n' | 'guid'>): string => {
