@@ -11,6 +11,7 @@ import importlib.util
 import os
 import subprocess
 import sys
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -63,8 +64,7 @@ CLAUSE_MODULE_NAMES = (
 )
 
 
-def _load(path: Path, name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
+def _exec(spec: ModuleSpec | None) -> ModuleType:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -72,14 +72,13 @@ def _load(path: Path, name: str) -> ModuleType:
 
 
 def _load_driver() -> ModuleType:
-    return _load(DRIVER, "p2_siteforms_demo_under_test")
+    return _exec(importlib.util.spec_from_file_location("p2_siteforms_demo_under_test", DRIVER))
 
 
-def _load_world() -> ModuleType:
+def _load_world(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     # The world imports its siblings by bare name, as the drivers do when run from dev/demos.
-    if str(DEMOS) not in sys.path:
-        sys.path.insert(0, str(DEMOS))
-    return _load(WORLD, "p2_siteforms_world_under_test")
+    monkeypatch.syspath_prepend(str(DEMOS))
+    return _exec(importlib.util.spec_from_file_location("p2_siteforms_world_under_test", WORLD))
 
 
 def _raiser(name: str) -> Any:
@@ -181,8 +180,8 @@ def test_the_clause_modules_are_the_ten_named_units() -> None:
     assert tuple(driver.CLAUSE_MODULES[name] for name in CLAUSE_NAMES) == CLAUSE_MODULE_NAMES
 
 
-def test_the_world_module_loads_with_its_constants() -> None:
-    world = _load_world()
+def test_the_world_module_loads_with_its_constants(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _load_world(monkeypatch)
     assert world.PROJECT == "P200"
     assert world.SCOPE == "project:P200"
     assert world.ZONE == "America/Toronto"
