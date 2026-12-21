@@ -54,6 +54,8 @@ export interface PayloadCore {
   priority?: string;
   level?: string;
   place?: string;
+  /** With several models: the file of the element the issue is anchored to. */
+  model?: string;
   assignee?: string;
   position: { x: number; y: number; z: number };
   lat?: number;
@@ -118,6 +120,7 @@ export function payloadOf(t: FieldTopic, p: OverheadPin, det: PinDetail | undefi
     ...(p.priority ? { priority: p.priority } : {}),
     ...(p.level ? { level: p.level } : {}),
     ...(p.place ? { place: p.place } : {}),
+    ...(p.model ? { model: p.model } : {}),
     ...(o.people && t.assignedTo?.trim() ? { assignee: t.assignedTo.trim() } : {}),
     position: { x: r3(pos[0]), y: r3(pos[1]), z: r3(pos[2]) },
     ...(p.lat !== undefined && p.lon !== undefined ? { lat: p.lat, lon: p.lon } : {}),

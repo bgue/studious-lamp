@@ -96,6 +96,7 @@
         "modified": { "type": "string", "description": "The day the issue was last changed, YYYY-MM-DD. Only on a page with the properties panel." },
         "level": { "type": "string" },
         "place": { "type": "string", "description": "The level and the other places, as the table's Level / location column says it." },
+        "model": { "type": "string", "description": "With several models loaded together: the file of the element the issue is anchored to (one of model.files)." },
         "area": { "type": "string", "description": "The place in the partitions other than the level (area, unit, cell: \"Unit 20 › Bay C-D\"). Only on a page with the properties panel." },
         "stage": { "type": "string", "description": "Only on a page with the properties panel." },
         "description": { "type": "string", "description": "Only on a page with the properties panel." },

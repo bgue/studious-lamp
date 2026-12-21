@@ -389,6 +389,12 @@ the fly), coloured by type. For a **subset** add `--param where="Priority = 'Hig
 list (`--issues rfi.json --issues punch.json --issues workorders.csv`, CSV or JSON only); each keeps the source of its own file. The recipes are in
 chapter 32.4a. In a script, `export issues.overhead(...)` downloads the same files (23A.3).
 
+**A map across several models.** `xray run issues.overhead --issues list.json a.ifc b.ifc c.ifc` (and `xray batch jobs.json --out d/ a.ifc b.ifc c.ifc`) loads the files as one
+federated model, so the pages draw the footprints of every file and the issues may sit on elements of different files. The levels are merged by name and elevation: `region=level:X` and `splitBy=level` give one
+page per level across the models, and levels of the same height that the files name differently ("Erdgeschoss" in one, "00 groundfloor" in another) each draw the whole floor. The title and the index name all the models, the
+file name says `first-and-2-more`, and the page shows which model each issue is on: a Model column in the table, Model in the panel and a `model` field in the public data block (only when there are several
+models). `where model = 'Hvac.ifc'` keeps the issues on one file. `--cache` keys on every file and its order.
+
 **The properties panel and the layout of an HTML page.** Select a pin of the plan, a pin of the 3D picture or a table row and a panel opens on the right
 with that issue: number, title, type, status, priority, level, area, position, description, dates, its property sets as key : value groups (each group
 collapses) and its own 3D picture when the file has shots. Previous and Next follow the table's sort order; the left and right arrow keys or `[` and `]`

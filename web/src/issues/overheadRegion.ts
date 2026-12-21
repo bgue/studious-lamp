@@ -94,7 +94,13 @@ const slugOf = (s: string): string => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-
 /** Storeys in elevation order with the band of heights each owns (IFC z, metres): from half a metre under its level to half a metre under the next. */
 export function levelBands(scene: SceneModel): Array<{ name: string; elevation: number; lo: number; hi: number }> {
   const st = [...scene.storeys].sort((a, b) => a.elevation - b.elevation);
-  return st.map((s, i) => ({ name: s.name, elevation: s.elevation, lo: i === 0 ? -Infinity : s.elevation - 0.5, hi: i === st.length - 1 ? Infinity : st[i + 1]!.elevation - 0.5 }));
+  // Federated models name their levels differently ("Erdgeschoss", "00 groundfloor"): storeys at the same elevation (within 1 cm) share one band
+  const lows = st.filter((s, i) => i === 0 || s.elevation - st[i - 1]!.elevation > 0.01).map((s) => s.elevation);
+  return st.map((s) => {
+    let k = 0;
+    lows.forEach((e, i) => { if (e <= s.elevation + 0.01) k = i; });
+    return { name: s.name, elevation: s.elevation, lo: k === 0 ? -Infinity : lows[k]! - 0.5, hi: k === lows.length - 1 ? Infinity : lows[k + 1]! - 0.5 };
+  });
 }
 
 const extents = new WeakMap<object, Array<[number, number, number, number, number, number] | null>>();

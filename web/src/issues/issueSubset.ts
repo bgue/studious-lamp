@@ -162,7 +162,11 @@ export function groupTopics(topics: readonly FieldTopic[], scene: SceneModel | n
 
 export interface NameParts { model: string; region: string; group?: string; look: string; job?: string; n?: number; split?: string }
 
-const modelSlug = (m: string): string => slugOf(displayModelName(m));
+/** One name for the file name: a federation of several files is named by the first and the count, never cut in the middle of the second name. */
+const modelSlug = (m: string): string => {
+  const names = displayModelName(m).split(',').map((x) => x.trim()).filter(Boolean);
+  return slugOf(names.length > 1 ? `${names[0]}-and-${names.length - 1}-more` : names[0] ?? m);
+};
 
 /**
  * The file name. Default for one file: `<model>-issues-<region>.<ext>` (the name the operator always wrote); for a group or a job:

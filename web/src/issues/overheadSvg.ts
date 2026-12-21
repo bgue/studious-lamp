@@ -394,6 +394,7 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     { h: 'Priority', cell: (p) => p.priority },
     { h: 'Title', cell: (p) => p.title, chip: (p) => (levels.size > 1 ? p.levelAt ?? p.level ?? '' : '') },
     { h: 'Level / location', cell: (p) => p.place },
+    ...(d.models ? [{ h: 'Model', cell: (p: OverheadPin) => p.model ?? '' }] : []),
     ...(d.since ? [{ h: 'Since', cell: (p: OverheadPin) => sinceCell(d.since!, p.n) }] : []),
     ...(d.people ? [{ h: 'Assignee', cell: (p: OverheadPin) => p.assignee }] : []),
     ...d.propNames.map((k, i) => ({ h: k, cell: (p: OverheadPin) => p.props[i] ?? '' })),

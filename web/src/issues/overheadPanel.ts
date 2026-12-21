@@ -136,7 +136,7 @@ function cut(s,n){s=String(s);return s.length>n?s.slice(0,n-1)+'\\u2026':s}
 function r2(v){return String(Math.round(v*100)/100)}
 function tx(v){return v===true?'Yes':v===false?'No':cut(v,300)}
 function det(n){var i=XP.by[n],o,p,g,k,pi=0;if(!i)return null;if(DC[n])return DC[n];p=i.position;
-o={ti:i.title,ty:i.type,st:i.status,pr:i.priority,sg:i.stage,lv:i.level,ar:i.area,pos:'x '+r2(p.x)+'  y '+r2(p.y)+'  z '+r2(p.z)+' m',de:i.description,du:i.due,cr:i.created,mo:i.modified,as:i.assignee,cb:i.createdBy,mb:i.modifiedBy,ps:[],lk:(i.links||[]).map(function(l){return[l.label,l.kind,l.url]}),ph:[]};
+o={ti:i.title,ty:i.type,st:i.status,pr:i.priority,sg:i.stage,lv:i.level,ar:i.area,md:i.model,pos:'x '+r2(p.x)+'  y '+r2(p.y)+'  z '+r2(p.z)+' m',de:i.description,du:i.due,cr:i.created,mo:i.modified,as:i.assignee,cb:i.createdBy,mb:i.modifiedBy,ps:[],lk:(i.links||[]).map(function(l){return[l.label,l.kind,l.url]}),ph:[]};
 g=Object.create(null);(i.properties||[]).forEach(function(q){var s=g[q.set];if(!s){s=g[q.set]=[cut(q.set,120),[]];o.ps.push(s)}s[1].push([cut(q.name,120),tx(q.value)])});
 (i.images||[]).forEach(function(m){var x;if(m.kind!=='photo')return;x=PH[n]&&PH[n].ph&&PH[n].ph[pi];pi++;if(!x)return;o.ph.push({s:x.s,c:m.caption,t:m.takenAt?m.takenAt.slice(0,10)+' '+m.takenAt.slice(11,16)+' UTC':'',g:m.lat!==undefined&&m.lon!==undefined?[m.lat,m.lon]:undefined})});
 return DC[n]=o}
@@ -199,7 +199,7 @@ if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an iss
 h.textContent='#'+cur+' '+p.ti;
 group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg]]);
 nbGroup(c);
-group(c,'Place',[['Level',p.lv],['Area',p.ar],['Position',p.pos]]);
+group(c,'Place',[['Level',p.lv],['Area',p.ar],['Model',p.md],['Position',p.pos]]);
 if(p.de){var d=el('details','xo-g');d.open=!S.g.Description;d.appendChild(el('summary','','Description'));d.appendChild(el('p','',p.de));c.appendChild(d);d.addEventListener('toggle',function(){if(d.open)delete S.g.Description;else S.g.Description=1;save()})}
 group(c,'Dates',[['Due',p.du],['Created',p.cr],['Changed',p.mo]]);
 group(c,'People',[['Assigned to',p.as],['Created by',p.cb],['Changed by',p.mb]]);

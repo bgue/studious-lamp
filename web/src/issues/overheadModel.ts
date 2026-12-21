@@ -36,6 +36,7 @@ import { tidyOutlines } from './overheadLabels';
 import type { PinDetail } from './overheadDetail';
 import { payloadOf } from './overheadPayload';
 import type { PagePayload } from './overheadPayload';
+import { modelOfElement, sceneModels } from './modelFiles';
 
 export interface OverheadIssueSet {
   /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
@@ -130,6 +131,8 @@ export interface OverheadPin {
   type: string;
   status: string;
   priority: string;
+  /** With several models loaded together: the file of the element the issue is anchored to (empty when it has none). */
+  model?: string;
   /** The name of the issue's level (empty without one): what "same level" in Nearby compares. */
   level?: string;
   /** The storey of the issue as a person reads it: its own level, else the storey its pin height falls in (empty without storeys). Shown in tags and the 3D level buttons; Nearby compares `level` only. */
@@ -169,6 +172,8 @@ export interface OverheadData {
   grid: OverheadAxis[];
   outlines: OverheadOutline[];
   pins: OverheadPin[];
+  /** The model files, when there are several (then each pin names its own): absent for one model. */
+  models?: string[];
   /** Legend entries with the pins of this region only (empty groups left out). */
   legend: Array<{ label: string; colour: string; count: number }>;
   legendBy: string;
@@ -274,6 +279,8 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
 
   const colourGroup = new Map<string, string>();
   for (const e of set.legend) if (!colourGroup.has(e.colour)) colourGroup.set(e.colour, e.label);
+  const models = sceneModels(src.scene);
+  const several = models.length > 1;
   const geo = src.georef ? geoOf(src.georef, shift, src.geoStatus ?? 'Location of the model') : undefined;
   const pins: OverheadPin[] = placed.map((t) => ({
     n: src.numberOf(t),
@@ -286,6 +293,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     type: t.topicType,
     status: t.topicStatus,
     priority: t.priority ?? '',
+    ...(several ? { model: modelOfElement(src.scene, t.pin!.elementGuid) ?? '' } : {}),
     level: t.field?.level?.name?.trim() ?? '',
     levelAt: t.field?.level?.name?.trim() || (typeof t.pin!.position[2] === 'number' ? levelOfZ(src.scene.storeys ?? [], t.pin!.position[2])?.name?.trim() ?? '' : ''),
     title: t.title,
@@ -462,6 +470,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     grid,
     outlines,
     pins,
+    ...(several ? { models: [...models] } : {}),
     legend,
     legendBy: set.legendBy,
     byType: [...byTypeMap.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
