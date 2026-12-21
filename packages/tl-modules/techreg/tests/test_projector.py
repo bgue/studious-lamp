@@ -44,7 +44,11 @@ def test_revised_moves_the_listed_columns_and_never_the_parent(world: ItemWorld)
     iso = world.item("200-1045-01", "piping.iso", line, revision="C", source_ref="rev C")
     _append(
         world, iso, "Item.Revised", revision="D", source_ref="rev D",
-        changes={"credit_qty": ["1", "3"], "parent_id": [line, "other"], "key_status": ["ok", "violation"]},
+        changes={
+            "credit_qty": ["1", "3"],
+            "parent_id": [line, "other"],
+            "key_status": ["ok", "violation"],
+        },
     )  # fmt: skip
     row = world.item_row(iso)
     assert (row["revision"], row["source_ref"]) == ("D", "rev D")
@@ -57,7 +61,9 @@ def test_superseded_flagged_voided_and_sample_selected(world: ItemWorld) -> None
     iso = world.item("200-1045-01", "piping.iso", line)
     new = world.item("200-1045-01A", "piping.iso", line)
     _append(world, iso, "Item.Superseded", by_item_id=new, reason="key change")
-    _append(world, iso, "Item.ReconfigFlagged", traveler_id=new_ulid(), inputs=["psets.weld.size_in"])
+    _append(
+        world, iso, "Item.ReconfigFlagged", traveler_id=new_ulid(), inputs=["psets.weld.size_in"]
+    )
     _append(world, iso, "Item.Voided", reason="test")
     first = _append(world, iso, "Item.SampleSelected", exam="rt", lot="J1", reason="random")
     second = _append(world, iso, "Item.SampleSelected", exam="rt", lot="J1", reason="penalty")

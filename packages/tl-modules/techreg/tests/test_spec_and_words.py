@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from tl_core.auth.access_words import load_access_words
-from tl_core.modules import load_modules, resolve_hook
+import tomllib
+from pathlib import Path
+
+from tl_core.auth.access_words import load_access_words, table_word
+from tl_core.auth.module_roles import command_index
+from tl_core.modules import load_modules, module_commands, module_proposables, resolve_hook
 from tl_mod_techreg import MODULE
 from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.module import CONFIDENTIAL, TECHREG_COMMANDS, projectors, spec
@@ -63,7 +67,9 @@ def test_one_record_type_one_projector_seven_events_offline_none() -> None:
     built = spec()
     assert built.name == MODULE == "techreg"
     assert built.record_types == RECORD_TYPES == frozenset({"techreg.Item"})
-    assert [type(p) for p in built.projectors()] == [ItemProjector] == [type(p) for p in projectors()]
+    assert (
+        [type(p) for p in built.projectors()] == [ItemProjector] == [type(p) for p in projectors()]
+    )
     assert ItemProjector.handles == ITEM_EVENTS
     assert ITEM_EVENTS == {
         "Item.Created",
@@ -92,3 +98,16 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
     by_name = {m.name: m for m in load_modules()}
     assert ITEM in by_name["techreg"].record_types
     assert by_name["techreg"].confidential == CONFIDENTIAL
+
+
+def test_the_command_is_indexed_for_the_role_check_and_named_in_the_exclusions() -> None:
+    mine = {r.name for r in module_commands() if r.module == "techreg"}
+    assert mine == {"CreateItem"}
+    assert (
+        command_index()["CreateItem"] == ("techreg", table_word(ITEM_CREATE)) == ("techreg", "user")
+    )
+    exclusions = tomllib.loads(
+        (Path(__file__).resolve().parents[4] / "tests/tools/proposable_exclusions.toml").read_text()
+    )
+    assert exclusions["commands"]["CreateItem"].strip()
+    assert "CreateItem" not in {p.model.__name__ for p in module_proposables().values()}

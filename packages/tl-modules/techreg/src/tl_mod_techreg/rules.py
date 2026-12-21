@@ -1,9 +1,9 @@
 """The rules of an item type, read through one seam (D5; ADR-0043).
 
-``CreateItem`` knows nothing of packages: it asks ``current_rules().rule(conn, scope, pack, item_type)``
-and gets an ``ItemTypeRule`` or ``None``. S1 ships ``StaticRules`` (a fixed table of rules, for tests and
-for a project that adopts nothing yet); the adopted package's ``techreg.item_types`` section replaces it
-in S2 without touching ``CreateItem``.
+``CreateItem`` knows nothing of packages: it asks ``current_rules().rule(conn, scope, pack,
+item_type)`` and gets an ``ItemTypeRule`` or ``None``. S1 ships ``StaticRules`` (a fixed table of
+rules, for tests and for a project that adopts nothing yet); the adopted package's
+``techreg.item_types`` section replaces it in S2 without touching ``CreateItem``.
 """
 
 from __future__ import annotations
@@ -25,9 +25,9 @@ class NumberingRule:
     """How the key of an item of the type is made (design 3.4).
 
     ``external``: the key is given as it is. ``composed``: ``{parent.key}-{local}``. ``allocated``:
-    ``{parent.key}-FW{seq:02}`` through the allocator. ``field`` is the rule a field-added item of the
-    type takes when it differs from the import rule (a weld is composed by import and ``allocated`` in
-    the field); ``CreateItem`` is the field door.
+    ``{parent.key}-FW{seq:02}`` through the allocator. ``field`` is the rule a field-added item of
+    the type takes when it differs from the import rule (a weld is composed by import and
+    ``allocated`` in the field); ``CreateItem`` is the field door.
     """
 
     rule: NumberingKind
@@ -72,12 +72,14 @@ class StaticRules:
         return self._rules.get(item_type)
 
 
-_RULES: ContextVar[PackRules] = ContextVar("tl_techreg_rules", default=StaticRules())
+_RULES: ContextVar[PackRules | None] = ContextVar("tl_techreg_rules", default=None)
+_NONE: Final = StaticRules()
 
 
 def current_rules() -> PackRules:
     """The rules ``CreateItem`` reads: none known until a package (S2) or a test supplies them."""
-    return _RULES.get()
+    found = _RULES.get()
+    return _NONE if found is None else found
 
 
 @contextmanager

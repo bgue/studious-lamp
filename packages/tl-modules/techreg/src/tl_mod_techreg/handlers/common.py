@@ -23,7 +23,9 @@ _ITEM_SQL = text(
     f"FROM {ITEM_TABLE} t JOIN cur_core_record r ON r.id = t.id WHERE t.id = :id"
 )
 _KEY_SQL = text("SELECT 1 FROM cur_core_record WHERE scope = :scope AND key = :key")
-_BY_KEY_SQL = text("SELECT id, type, voided FROM cur_core_record WHERE scope = :scope AND key = :key")
+_BY_KEY_SQL = text(
+    "SELECT id, type, voided FROM cur_core_record WHERE scope = :scope AND key = :key"
+)
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,8 @@ def silent(payload: dict[str, object]) -> dict[str, object]:
 
 
 def key_taken(conn: Connection, scope: str, key: str) -> bool:
-    """Whether any record of the project holds ``key``: hidden or not, voided or not, of any type."""
+    """Whether any record of the project holds ``key``: hidden or not, voided or not, of any
+    type."""
     return conn.execute(_KEY_SQL, {"scope": scope, "key": key}).first() is not None
 
 
@@ -61,12 +64,7 @@ def load_active_item(conn: Connection, scope: str, item_id: str, message: str) -
     if confidentiality.is_hidden(conn, item_id):
         raise RecordNotFoundError(message)
     row = conn.execute(_ITEM_SQL, {"id": item_id}).first()
-    if (
-        row is None
-        or row.scope != scope
-        or bool(row.voided)
-        or (row.status or ACTIVE) != ACTIVE
-    ):
+    if row is None or row.scope != scope or bool(row.voided) or (row.status or ACTIVE) != ACTIVE:
         raise RecordNotFoundError(message)
     return ItemRef(id=str(row.id), item_type=str(row.item_type), key=str(row.item_key))
 

@@ -49,8 +49,8 @@ def test_the_command_help_holds_no_code_name() -> None:
 
 def test_the_item_type_label_and_the_workflow_labels_hold_no_code_name() -> None:
     assert TYPE_LABELS["techreg.Item"] == "Register item"
-    workflow = yaml.safe_load((REPO / "schema/fixtures/workflows/techreg-item.yaml").read_text("utf-8"))
+    workflow = yaml.safe_load(
+        (REPO / "schema/fixtures/workflows/techreg-item.yaml").read_text("utf-8")
+    )
     labels = [t["label"] for t in workflow["transitions"]]
     assert labels and all(CODE_NAME not in label.lower() for label in labels)
-
-

@@ -15,9 +15,11 @@ from tl_mod_techreg.testing import PACK, ItemWorld
 
 
 def _iso(world: ItemWorld, key: str = "200-1045-01") -> str:
-    line = world.scalar("SELECT id FROM cur_core_record WHERE key = '6-P-200'") if world.has(
-        "6-P-200"
-    ) else world.item("6-P-200", "piping.line")
+    line = (
+        world.scalar("SELECT id FROM cur_core_record WHERE key = '6-P-200'")
+        if world.has("6-P-200")
+        else world.item("6-P-200", "piping.line")
+    )
     return world.item(key, "piping.iso", str(line))
 
 
@@ -49,9 +51,7 @@ def test_a_failed_create_burns_no_number(world: ItemWorld) -> None:
     iso = _iso(world)
     assert _weld(world, iso).key.endswith("-FW01")
     with pytest.raises(RecordNotFoundError):  # the number is taken, then the scope item is refused
-        world.create(
-            "uma", item_type="piping.weld", pack=PACK, parent_id=iso, scope_item="NOPE"
-        )
+        world.create("uma", item_type="piping.weld", pack=PACK, parent_id=iso, scope_item="NOPE")
     assert _weld(world, iso).key.endswith("-FW02")
     last = world.scalar("SELECT max(last_sequence) FROM cur_numbering")
     assert int(last) == 2
@@ -82,8 +82,8 @@ def test_the_allocation_names_the_new_item_and_no_parent_id_or_key(world: ItemWo
 
 
 def test_an_allocated_item_with_a_restricted_parent_hides_its_allocation(world: ItemWorld) -> None:
-    from tl_core import confidentiality as cf
     from tl_adapters.db import open_uow
+    from tl_core import confidentiality as cf
 
     iso = _iso(world)
     world.set_class(iso, "restricted")
@@ -114,6 +114,7 @@ def test_concurrent_creates_get_distinct_numbers_without_a_gap(world: ItemWorld)
                 for _ in range(8)]  # fmt: skip
         keys = [job.result() for job in jobs]
     assert sorted(keys) == [f"200-1045-01-FW{n:02d}" for n in range(1, 9)]
-    assert world.scalar(
-        "SELECT count(*) FROM cur_core_record WHERE key LIKE :k", k="200-1045-01-FW%"
-    ) == 8
+    assert (
+        world.scalar("SELECT count(*) FROM cur_core_record WHERE key LIKE :k", k="200-1045-01-FW%")
+        == 8
+    )

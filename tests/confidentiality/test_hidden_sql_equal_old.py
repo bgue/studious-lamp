@@ -257,6 +257,7 @@ TABLES = {
     "models.Viewpoint": "cur_models_viewpoint",
     "route.Traveler": "cur_route_traveler",
     "assign.Assignment": "cur_assign_assignment",
+    "techreg.Item": "cur_techreg_item",
 }
 Row = tuple[str, str, Mapping[str, Any]]  # (record id, type, columns of its type table)
 
@@ -359,6 +360,16 @@ def world_rows() -> list[Row]:
     add("as_res", "assign.Assignment", traveler_id="tv_res")
     add("as_int", "assign.Assignment", traveler_id="tv_int")
     add("as_free", "assign.Assignment")
+    # register items (P2-REGISTER S1): an item is its own source, a NULL class is internal, and a
+    # requisition raised for an item is hidden with it (one hop)
+    add("ti_int", "techreg.Item", **{"class": "internal"})
+    add("ti_res", "techreg.Item", **{"class": "restricted"})
+    add("ti_null", "techreg.Item")
+    add("ti_priv", "techreg.Item", **{"class": "privileged"})
+    add("ti_bogus", "techreg.Item", **{"class": "bogus"})
+    add("ti_none", "techreg.Item#norow")  # a confidential type with no source row is hidden
+    add("lab_item_res", LAB, for_record_id="ti_res")
+    add("lab_item_int", LAB, for_record_id="ti_null")
     # forms: classes, drafts, authors, subjects, intake
     done = "2026-11-01"
     add("f_int", SUB, answer_class="internal", author="user:ann", submitted_on=done)
@@ -489,6 +500,7 @@ def test_the_world_has_every_source_and_both_hops() -> None:
         "cur_forms_submission",
         "cur_legacy_load_run",
         "cur_models_model",
+        "cur_techreg_item",  # the register item is its own source (P2-REGISTER S1), world rows ti_*
     }
     assert _HOPS == 2
     assert {row[0] for row in SUBJECT_LINKS if is_module_record_type(row[0])} == {

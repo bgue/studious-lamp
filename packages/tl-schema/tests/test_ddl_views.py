@@ -188,4 +188,5 @@ def test_every_record_class_of_the_committed_modules_has_a_view() -> None:
         "v_schemareg_adoption",
         "v_schemareg_schema_package",
         "v_schemareg_waiver",
+        "v_techreg_item",
     ]

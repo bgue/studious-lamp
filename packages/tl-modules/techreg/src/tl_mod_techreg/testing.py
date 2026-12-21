@@ -1,14 +1,15 @@
 """Helpers the register tests share (P2-REGISTER S1).
 
-``use_rules`` installs the rules ``CreateItem`` reads for the length of a block, in place of the adopted
-package's ``techreg.item_types`` (S2).
+``use_rules`` installs the rules ``CreateItem`` reads for the length of a block, in place of the
+adopted package's ``techreg.item_types`` (S2).
 
-``ItemWorld`` is a ledger with the people of the register tests and the calls of the register commands, run
-as the dispatcher runs them: the access word first, the intent, then the handler as that person's viewer,
-one unit of work each. People: ``ada`` admin; ``uma`` and ``rob`` users; ``vera`` a viewer (no create word);
-``dora`` the document controller (reads restricted items); ``con`` a register controller. The test package
-binds the property set ``weld`` to ``techreg.Item``. A restricted item is made by appending the item's own
-``Item.ClassSet`` event (the classify command is not built yet).
+``ItemWorld`` is a ledger with the people of the register tests and the calls of the register
+commands, run as the dispatcher runs them: the access word first, the intent, then the handler as
+that person's viewer, one unit of work each. People: ``ada`` admin; ``uma`` and ``rob`` users;
+``vera`` a viewer (no create word); ``dora`` the document controller (reads restricted items);
+``con`` a register controller. The test package binds the property set ``weld`` to ``techreg.Item``.
+A restricted item is made by appending the item's own ``Item.ClassSet`` event (the classify command
+is not built yet).
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ RULES = (LINE, ISO, WELD)
 @contextmanager
 def use_rules(rules: PackRules | Iterable[ItemTypeRule]) -> Iterator[None]:
     """Read ``rules`` (a ``PackRules`` or item type rules) inside the block."""
-    reader: PackRules = rules if hasattr(rules, "rule") else StaticRules(rules)  # pyright: ignore[reportAssignmentType]
+    reader = StaticRules(rules) if isinstance(rules, Iterable) else rules
     with installed(reader):
         yield
 
@@ -169,9 +170,7 @@ class ItemWorld(World):
     def item(self, key: str, item_type: str, parent: str | None = None, who: str = "uma",
              **more: Any) -> str:  # fmt: skip
         """The id of a new item with an external or composed key."""
-        made = self.create(
-            who, item_type=item_type, pack=PACK, key=key, parent_id=parent, **more
-        )
+        made = self.create(who, item_type=item_type, pack=PACK, key=key, parent_id=parent, **more)
         return str(made.stream_id)
 
     def set_class(self, item_id: str, to: str, act: str | None = None) -> None:

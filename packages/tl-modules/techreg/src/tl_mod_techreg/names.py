@@ -1,7 +1,7 @@
 """Names the register module shares: record type, events, tables, workflow, states, words.
 
-Plain constants, so a projector, a command, a view and a test all spell them the same way. The code name
-``techreg`` is for code only; every text a person reads takes ``LABEL`` (plan check F15).
+Plain constants, so a projector, a command, a view and a test all spell them the same way. The code
+name ``techreg`` is for code only; every text a person reads takes ``LABEL`` (plan check F15).
 """
 
 from __future__ import annotations

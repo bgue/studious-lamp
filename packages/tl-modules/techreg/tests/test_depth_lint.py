@@ -1,4 +1,5 @@
-"""The depth lint (P2-REGISTER S1): a chain that can end, at hop `_HOPS`, at a record that is not a source."""
+"""The depth lint (P2-REGISTER S1): a chain that can end, at hop `_HOPS`, at a record that is not a
+source."""
 
 from __future__ import annotations
 
@@ -7,11 +8,12 @@ from tl_core import confidentiality as cf
 from tl_core.modules import confidential_sources
 from tl_mod_techreg.depth_lint import deep_chains, reaches, undeclared
 
-#: What the subject column of each `SUBJECT_LINKS` row can name, as far as it matters to the depth: other
-#: link types and sources. A plain record (an IWP, a scope item) ends a chain and is left out. Reviewed
-#: by hand from the handlers; the open rows (a code's target, an inspection's subject, a permit's
-#: record) accept any record, so the list is what the tree is used with, and the handlers' own guards
-#: (an inspection is planned only against a subject that names none) bound the rest.
+#: What the subject column of each `SUBJECT_LINKS` row can name, as far as it matters to the
+#: depth: other link types and sources. A plain record (an IWP, a scope item) ends a chain and
+#: is left out. Reviewed by hand from the handlers; the open rows (a code's target, an inspection's
+#: subject, a permit's record) accept any record, so the list is what the tree is used with, and the
+#: handlers' own guards (an inspection is planned only against a subject that names none) bound the
+#: rest.
 EDGES: dict[str, tuple[str, ...]] = {
     # an IWP or a CWP (handlers/requisitions.py)
     "requisitions.LaborRequisition": (),
@@ -85,8 +87,9 @@ def test_a_planted_deep_chain_fails() -> None:
 
 
 def test_the_traveler_on_an_item_is_the_case_the_lint_exists_for() -> None:
-    """After a traveler can carry a register item (S3, S4) the chain code, inspection, traveler, item
-    ends at the traveler unless the traveler is a source: the real tree plus that one edge fails."""
+    """After a traveler can carry a register item (S3, S4) the chain code, inspection, traveler,
+    item ends at the traveler unless the traveler is a source: the real tree plus that one edge
+    fails."""
     links = [row[0] for row in cf.SUBJECT_LINKS]
     edges = {**EDGES, "route.Traveler": ("techreg.Item",)}
     found = deep_chains(links, edges, governing_types(), cf._HOPS)  # pyright: ignore[reportPrivateUsage]

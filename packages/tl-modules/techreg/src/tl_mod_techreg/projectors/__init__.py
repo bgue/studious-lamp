@@ -1,12 +1,13 @@
 """ItemProjector: ``Item.Created`` and the item events after it.
 
-``Record.Created`` makes the envelope row (``RecordProjector``); ``Item.Created`` follows in the same append
-and makes this module's row. The workflow status (Active, Superseded, Void) is the envelope ``status``,
-moved by the workflow; the events here move the module's own columns.
+``Record.Created`` makes the envelope row (``RecordProjector``); ``Item.Created`` follows in the
+same append and makes this module's row. The workflow status (Active, Superseded, Void) is the
+envelope ``status``, moved by the workflow; the events here move the module's own columns.
 
-The class is written from the events of the item's own stream only: ``Item.Created`` sets it (the parent's
-class when the item was made), each ``Item.ClassSet`` replaces it. A rebuild therefore recomputes every
-class from the ledger and reads no other row. The module keeps no total derived from children.
+The class is written from the events of the item's own stream only: ``Item.Created`` sets it (the
+parent's class when the item was made), each ``Item.ClassSet`` replaces it. A rebuild therefore
+recomputes every class from the ledger and reads no other row. The module keeps no total derived
+from children.
 """
 
 from __future__ import annotations
@@ -144,7 +145,9 @@ class ItemProjector:
                 if field in changes:
                     sets[column] = list(changes[field])[1]
             columns = ", ".join(f"{name} = :{name}" for name in sets)
-            conn.execute(text(f"UPDATE {ITEM_TABLE} SET {columns} WHERE id = :id"), {**sets, "id": item})
+            conn.execute(
+                text(f"UPDATE {ITEM_TABLE} SET {columns} WHERE id = :id"), {**sets, "id": item}
+            )
         elif kind == ITEM_SUPERSEDED:
             conn.execute(_SUPERSEDED, {"id": item, "by": payload["by_item_id"]})
         elif kind == ITEM_VOIDED:
@@ -154,7 +157,12 @@ class ItemProjector:
             conn.execute(_SAMPLE_DELETE, key)
             conn.execute(
                 _SAMPLE_INSERT,
-                {**key, "lot": payload.get("lot"), "reason": payload["reason"], "event": event.event_id},
+                {
+                    **key,
+                    "lot": payload.get("lot"),
+                    "reason": payload["reason"],
+                    "event": event.event_id,
+                },
             )
         elif kind == ITEM_RECONFIG_FLAGGED:
             conn.execute(_FLAGGED, {"id": item, "due": True})

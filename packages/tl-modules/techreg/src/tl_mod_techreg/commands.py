@@ -1,7 +1,7 @@
 """The register commands (P2-REGISTER S1): create one item.
 
-Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text`` before a
-handler reads it. The class of an item is never a field: ``CreateItem`` takes the parent's.
+Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text``
+before a handler reads it. The class of an item is never a field: ``CreateItem`` takes the parent's.
 """
 
 from __future__ import annotations
@@ -40,8 +40,9 @@ class CreateItem(_Strict):
     """Create one register item (a field-added one when its type numbers its own items).
 
     ``key`` is required unless the item type's numbering is ``allocated``, and then it must be left
-    out. ``scope_item`` is the key of the budget line the item belongs to. ``values`` are property-set
-    values, ``{pset: {property: value}}``. The class is the parent's, never an input."""
+    out. ``scope_item`` is the key of the budget line the item belongs to. ``values`` are
+    property-set values, ``{pset: {property: value}}``. The class is the parent's, never an
+    input."""
 
     item_type: str = Field(pattern=ITEM_TYPE_PATTERN)
     pack: str = Field(min_length=1, max_length=MAX_PACK)  # name@version
@@ -55,7 +56,9 @@ class CreateItem(_Strict):
     credit_qty: str | None = Field(default=None, pattern=QUANTITY_PATTERN)
     credit_unit: str | None = Field(default=None, min_length=1, max_length=MAX_UNIT)
 
-    @field_validator("pack", "key", "local_no", "revision", "source_ref", "scope_item", "credit_unit")
+    @field_validator(
+        "pack", "key", "local_no", "revision", "source_ref", "scope_item", "credit_unit"
+    )
     @classmethod
     def _text(cls, value: str | None) -> str | None:
         return None if value is None else _one_line(value)

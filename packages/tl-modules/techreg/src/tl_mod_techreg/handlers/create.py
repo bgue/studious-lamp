@@ -1,16 +1,18 @@
 """CreateItem: one register item, numbered, classed and linked in one unit of work.
 
 In order: the project check, the parent read as the viewer (hidden equals missing), the rules of the
-item type through ``rules.current_rules()``, the parent type, the key (given, composed or allocated),
-whether any record already holds the key (one text for every reason), the scope item read as the viewer,
-the record and ``Item.Created`` in one append (the class is the parent's, ``child_class``), the property
-set values, and the ``belongs_to`` link to the scope item. The word ``techreg.item.create`` is the
-command row's (``module.py``); the dispatcher checks it before this handler runs.
+item type through ``rules.current_rules()``, the parent type, the key (given, composed or
+allocated), whether any record already holds the key (one text for every reason), the scope item
+read as the viewer, the record and ``Item.Created`` in one append (the class is the parent's,
+``child_class``), the property set values, and the ``belongs_to`` link to the scope item. The word
+``techreg.item.create`` is the command row's (``module.py``); the dispatcher checks it before this
+handler runs.
 
-The key of an ``allocated`` item is ``{parent.key}-FW{seq:02}``. The allocator numbers by the letters
-and digits of a field value, and a key holds hyphens, so the counter is keyed by a digest of the parent's
-id (one counter for each parent, gap-free, and no id in the counter's stream) and the parent's key is put
-in front of the sequence afterwards. The allocation names the new record, so its event is hidden with it.
+The key of an ``allocated`` item is ``{parent.key}-FW{seq:02}``. The allocator numbers by the
+letters and digits of a field value, and a key holds hyphens, so the counter is keyed by a digest of
+the parent's id (one counter for each parent, gap-free, and no id in the counter's stream) and the
+parent's key is put in front of the sequence afterwards. The allocation names the new record, so its
+event is hidden with it.
 """
 
 from __future__ import annotations

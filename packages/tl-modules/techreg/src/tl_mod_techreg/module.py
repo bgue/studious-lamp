@@ -1,11 +1,12 @@
 """What the register module gives the platform (``tl_core.modules``; ADR-0010, ADR-0043).
 
 The entry point ``throughline.modules`` / ``techreg`` in this package's ``pyproject.toml`` names
-``spec``. An item is its own confidentiality source (``CONFIDENTIAL``: ``cur_techreg_item.class``, NULL
-means internal), so the module adds no ``SUBJECT_LINKS`` row. ``techreg.Item`` is online only (offline
-class ``none``). The ``commands`` hook names ``TECHREG_COMMANDS``: ``CreateItem`` only, not proposable and
-``delegation: excluded:reserved`` (the first slice is closed to agents). The only generic command an item
-takes is ``SetPsetValues`` (the values of its property sets); no pack guards it before S2.
+``spec``. An item is its own confidentiality source (``CONFIDENTIAL``: ``cur_techreg_item.class``,
+NULL means internal), so the module adds no ``SUBJECT_LINKS`` row. ``techreg.Item`` is online only
+(offline class ``none``). The ``commands`` hook names ``TECHREG_COMMANDS``: ``CreateItem`` only, not
+proposable and ``delegation: excluded:reserved`` (the first slice is closed to agents). The only
+generic command an item takes is ``SetPsetValues`` (the values of its property sets); no pack guards
+it before S2.
 """
 
 from __future__ import annotations

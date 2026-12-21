@@ -1,9 +1,10 @@
-"""The expected failures of the register module, each a fixed text that never echoes a cell, a key or an id.
+"""The expected failures of the register module, each a fixed text that never echoes a cell, a key
+or an id.
 
 The classes are core's, so every entry point already maps them to a status and a code
 (``tl_api.errors``): a record that is hidden, absent, in another project or of another type is
-``RecordNotFoundError`` with one text for all of them (ADR-0016); a key that is held by any record at
-all, hidden or not, voided or not, is ``DuplicateKeyError`` with ``MSG_KEY`` (design 3.3, R17).
+``RecordNotFoundError`` with one text for all of them (ADR-0016); a key that is held by any record
+at all, hidden or not, voided or not, is ``DuplicateKeyError`` with ``MSG_KEY`` (design 3.3, R17).
 None of the texts holds the code name of the module: a person reads ``LABEL``.
 """
 

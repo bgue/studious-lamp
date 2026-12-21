@@ -92,6 +92,7 @@ SPEC_RECORDS: dict[str, str] = {
     "schemareg.Adoption": "none",
     "schemareg.SchemaPackage": "none",
     "schemareg.Waiver": "none",
+    "techreg.Item": "none",  # P2-REGISTER S1
 }
 SPEC_STREAMS: dict[str, str] = {
     "core.Account": "none",
@@ -114,7 +115,7 @@ SPEC_STREAMS: dict[str, str] = {
 
 def test_every_labelled_record_type_has_a_class_and_nothing_else() -> None:
     assert set(OFFLINE_CLASSES) == set(TYPE_LABELS)
-    assert len(OFFLINE_CLASSES) == 76
+    assert "techreg.Item" in OFFLINE_CLASSES  # by name: the table is pinned cell for cell below
 
 
 def test_the_record_table_is_the_spec_table_cell_for_cell() -> None:

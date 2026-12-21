@@ -176,8 +176,8 @@ ASSIGN = {
     "assign.accept": "user",
     "assign.confirm": "controller",
 }
-#: The eight words of the technical register (P2-REGISTER S1, owner item A-REG-3): one read word, one user
-#: word (create) and six controller acts. Every command is `delegation: excluded:reserved`.
+#: The eight words of the technical register (P2-REGISTER S1, owner item A-REG-3): one read word,
+#: one user word (create) and six controller acts. Every command is `excluded:reserved`.
 TECHREG = {
     "techreg.view": "read",
     "techreg.item.create": "user",

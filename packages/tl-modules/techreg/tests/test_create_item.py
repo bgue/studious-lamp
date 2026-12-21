@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -44,7 +45,9 @@ def test_a_line_is_created_with_its_key_and_columns(world: ItemWorld) -> None:
     assert (row["credit_qty"], row["credit_unit"]) == ("1", "count")
     assert row["key_status"] == "ok" and row["reconfig_due"] in (0, False)
     assert world.state(made.stream_id) == "Active"
-    assert world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=made.stream_id) == "6-P-200"
+    assert (
+        world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=made.stream_id) == "6-P-200"
+    )
     assert world.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=made.stream_id) == (
         "techreg.Item"
     )
@@ -66,12 +69,17 @@ def test_the_events_share_one_correlation_and_name_the_item(world: ItemWorld) ->
 
 
 def test_the_command_takes_no_class_no_actor_stamp_and_no_unknown_field() -> None:
+    base: dict[str, Any] = {
+        "actor": "user:uma",
+        "source": "t",
+        "scope": SCOPE,
+        "item_type": "a.b",
+        "pack": "p@1",
+    }
+    CreateItem.model_validate(base)
     for extra in ("class_", "class", "created_by", "origin", "key_status"):
         with pytest.raises(ValidationError):
-            CreateItem(  # pyright: ignore[reportCallIssue]
-                actor="user:uma", source="t", scope=SCOPE, item_type="a.b", pack="p@1",
-                **{extra: "restricted"},
-            )  # fmt: skip
+            CreateItem.model_validate({**base, extra: "restricted"})
 
 
 # --- the word -----------------------------------------------------------------------------------
@@ -227,7 +235,9 @@ def test_a_missing_hidden_or_other_type_scope_item_answers_alike(
     line = _line(world)
     real = cf.is_hidden
     monkeypatch.setattr(
-        cf, "is_hidden", lambda conn, rid, viewer=None: rid == secret_scope or real(conn, rid, viewer)
+        cf,
+        "is_hidden",
+        lambda conn, rid, viewer=None: rid == secret_scope or real(conn, rid, viewer),
     )
     texts = set()
     for key in ("NOPE", "P123-SCI-000002", "P123-IWP-PIP-0001", "P123-SCI-000003", line):
@@ -281,9 +291,9 @@ def test_a_credit_that_does_not_fit_the_type_is_refused(world: ItemWorld) -> Non
 
 
 def test_a_company_scope_is_refused(world: ItemWorld) -> None:
-    from tl_mod_techreg.handlers.create import handle_create_item
     from tl_adapters.db import open_uow
     from tl_core.services.errors import InvalidScopeError
+    from tl_mod_techreg.handlers.create import handle_create_item
 
     cmd = CreateItem(actor="user:uma", source="t", scope="company", item_type="piping.line",
                      pack=PACK, key="L")  # fmt: skip

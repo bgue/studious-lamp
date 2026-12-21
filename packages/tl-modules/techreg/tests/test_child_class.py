@@ -1,4 +1,5 @@
-"""The class of an item: copied from the parent at create, kept in the item's own stream (design 2.5, F7)."""
+"""The class of an item: copied from the parent at create, kept in the item's own stream (design
+2.5, F7)."""
 
 from __future__ import annotations
 
@@ -35,7 +36,9 @@ def test_a_child_under_an_internal_parent_is_internal(world: ItemWorld) -> None:
     weld = world.create("uma", item_type="piping.weld", pack=PACK, parent_id=iso)
     assert world.item_row(weld.stream_id)["class"] is None
     assert world.created_payload(weld.stream_id)["class"] is None
-    world.set_class(iso, "internal")  # the column reads NULL for internal, whichever way it got there
+    world.set_class(
+        iso, "internal"
+    )  # the column reads NULL for internal, whichever way it got there
     with open_uow(world.db, readonly=True) as uow:
         assert child_class(uow.conn(), iso) is None
 
@@ -78,7 +81,9 @@ def test_a_rebuild_reproduces_every_class_from_the_item_streams(world: ItemWorld
 
 
 def test_only_internal_and_restricted_are_classes() -> None:
-    assert normal(None) is None and normal("internal") is None and normal("restricted") == "restricted"
+    assert (
+        normal(None) is None and normal("internal") is None and normal("restricted") == "restricted"
+    )
     with pytest.raises(ValueError):
         normal("privileged")
 
