@@ -26,6 +26,7 @@ from tl_core.channels.notify.templates import (  # noqa: E402
     FORM_VOID,
     FORM_WRONG,
     HALT_NOTHING,
+    HELP,
     render,
 )
 from tl_testkit.channels.formplan_world import (  # noqa: E402, I001
@@ -501,7 +502,9 @@ def test_a_bare_y_and_the_halt_buttons_never_touch_a_form_plan(form_field: FormF
     form_field.review("rob", echo="echo-r")
     form_field.clear()
     form_field.text("Y")
-    assert sms_lines(form_field) == [NOTHING] and form_field.form_plan("uma") is not None
+    # a live form plan makes a bare Y an answer of the fill (U4b1 routing): with no fill handler
+    # wired in this world it is the one help line, never a confirm and never a try
+    assert sms_lines(form_field) == [render(HELP)] and form_field.form_plan("uma") is not None
     form_field.press("confirm", "echo-r")
     form_field.press("decline", "echo-r")
     assert form_field.form_plan("rob") is not None and permits(form_field) == []

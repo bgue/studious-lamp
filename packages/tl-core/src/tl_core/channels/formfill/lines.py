@@ -1,0 +1,114 @@
+"""The lines a fill sends: rows of the closed set in ``notify/templates.py`` (P2-SITEFORMS-S6). This
+module only picks the row and fills it; the link is ``api.public_base_url`` plus the form's web
+path, or nothing when no base URL is set. None holds an answer, a title or a name."""
+
+from __future__ import annotations
+
+from typing import Final
+from urllib.parse import urlsplit
+
+from sqlalchemy import Connection
+
+from tl_core.channels.formfill.catalog import ListedForm
+from tl_core.channels.notify import send as service
+from tl_core.channels.notify.templates import (
+    FORM_BAD,
+    FORM_DROPPED,
+    FORM_EMPTY,
+    FORM_EXISTS,
+    FORM_FIRST,
+    FORM_HINT,
+    FORM_IDLE,
+    FORM_LINK,
+    FORM_LIST,
+    FORM_NOFILL,
+    FORM_QUESTION,
+    FORM_READY,
+    FORM_REQUIRED,
+    FORM_SAVED,
+    FORM_TOOLONG,
+    HELP,
+    render,
+)
+
+Line = tuple[str, str]
+#: The lines that are not essential: the day cap and the budget stop apply to a prompt and to the
+#: line that repeats it. Every other line is a reply to the person's own message.
+PROMPT_IDS: Final = frozenset({FORM_QUESTION, FORM_BAD})
+
+
+def fixed(template_id: str) -> Line:
+    return template_id, render(template_id)
+
+
+def help_line() -> Line:
+    return fixed(HELP)
+
+
+def listed(forms: list[ListedForm]) -> Line:
+    if not forms:
+        return fixed(FORM_EMPTY)
+    items = [(i, f.code, f.key, f.due) for i, f in enumerate(forms, start=1)]
+    return FORM_LIST, render(FORM_LIST, listed=items)
+
+
+def nofill() -> Line:
+    return fixed(FORM_NOFILL)
+
+
+def exists() -> Line:
+    return fixed(FORM_EXISTS)
+
+
+def dropped() -> Line:
+    return fixed(FORM_DROPPED)
+
+
+def saved() -> Line:
+    return fixed(FORM_SAVED)
+
+
+def idle() -> Line:
+    return fixed(FORM_IDLE)
+
+
+def first() -> Line:
+    return fixed(FORM_FIRST)
+
+
+def required() -> Line:
+    return fixed(FORM_REQUIRED)
+
+
+def toolong() -> Line:
+    return fixed(FORM_TOOLONG)
+
+
+def hint() -> Line:
+    return fixed(FORM_HINT)
+
+
+def bad(shape: str) -> Line:
+    return FORM_BAD, render(FORM_BAD, shape=shape)
+
+
+def question(prompt: str) -> Line:
+    return FORM_QUESTION, render(FORM_QUESTION, prompt=prompt)
+
+
+def _url(conn: Connection, web_path: str | None) -> str:
+    base = service.value_of(conn, service.KEY_PUBLIC_BASE_URL)
+    if not isinstance(base, str) or not base or not web_path or not web_path.startswith("/web/"):
+        return ""
+    parts = urlsplit(base)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    return f"{base.rstrip('/')}{web_path}"
+
+
+def link(conn: Connection, web_path: str | None) -> Line:
+    return FORM_LINK, render(FORM_LINK, url=_url(conn, web_path))
+
+
+def ready(conn: Connection, web_path: str | None) -> Line:
+    return FORM_READY, render(FORM_READY, url=_url(conn, web_path))

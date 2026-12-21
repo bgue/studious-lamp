@@ -19,7 +19,10 @@ may call this (a test scans the tree). One call is one unit of work, in this ord
 7. the grammar: ``HELP``; ``HALT``, ``Y`` and ``NO`` go to the handlers of S6b behind the seam;
    ``YES <code>`` and the form buttons go to the form handlers, the other form verbs to one more
    (P2-SITEFORMS-S5; a handler left ``None`` answers ``help``);
-8. a key in the text, or the record in focus, makes a thread post as the person.
+8. an answer to a form being filled by message (a live fill, a live form plan, or an idle fill)
+   is routed to the form handlers and is never a thread post: the routing table is ``_fill_route``
+   (P2-SITEFORMS-S6; an opt-out word still wins, and deletes the fill and its answers);
+9. a key in the text, or the record in focus, makes a thread post as the person.
 
 A key the sender cannot read, a key that does not exist, an unknown number and every refusal of the
 post answer with the same ``unknown_key`` line and the same count of writes: hidden equals missing,
@@ -34,6 +37,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
+from tl_core.channels.formfill import store as fill_store
 from tl_core.channels.grammar import Parsed, parse_line
 from tl_core.channels.inbound import lines, post, replay, session
 from tl_core.channels.inbound.env import ReceiveEnv
@@ -50,7 +54,13 @@ from tl_core.channels.inbound.handlers import (
 from tl_core.channels.inbound.sender import Sender, address_hashes, find_live, find_sender
 from tl_core.channels.notify import caps
 from tl_core.channels.notify.reply import Sent, reply
-from tl_core.channels.notify.templates import HELP, OPTOUT_CONFIRM, UNKNOWN_KEY
+from tl_core.channels.notify.templates import (
+    FORM_IDLE,
+    HELP,
+    OPTOUT_CONFIRM,
+    OPTOUT_FILL,
+    UNKNOWN_KEY,
+)
 from tl_core.channels.reserved import first_word
 from tl_core.channels.types import (
     ChannelAdapter,
@@ -226,10 +236,13 @@ def _stop_all(
         return None
     reason = "word" if isinstance(item, InboundMessage) else "press"
     changed = False
+    filled = False
     for who in live:  # one OptedOut event per binding that was still opted in
         changed |= env.opt_out(uow, who.binding.id, reason, _by(item, who)).changed
+        # stop wins over a form being filled: its answers go in the same unit, changed or not
+        filled |= fill_store.delete(uow.conn(), who.binding.id)
     if changed and confirm:
-        _confirm(uow, env, item, live[0], OPTOUT_CONFIRM)
+        _confirm(uow, env, item, live[0], OPTOUT_FILL if filled else OPTOUT_CONFIRM)
     return changed
 
 
@@ -335,6 +348,7 @@ def _text(
     binding = ctx.binding
     # an opt-out word and START never reach here: ``_sweep`` took them for the whole address
     if binding.consent == "opted_out":  # nothing runs; a stop-work gets the one opt-out line
+        fill_store.delete(uow.conn(), binding.id)  # a web opt-out left a fill: its answers go
         if parsed.kind == "halt":
             _say(uow, ctx, OPTOUT_CONFIRM, essential=True)
         return Received.DROPPED
@@ -343,11 +357,13 @@ def _text(
     if parsed.kind == "help":
         _say(uow, ctx, HELP)
         return Received.HELPED
-    if parsed.kind in ("halt", "confirm", "decline"):
-        if parsed.kind == "halt":  # the area is matched on the typed words, not the folded parse
-            ctx = replace(ctx, text=item.text)
-        handler = getattr(ctx.env, parsed.kind)
-        return _handled(uow, ctx, handler, parsed)
+    if parsed.kind == "halt":  # the area is matched on the typed words, not the folded parse
+        return _handled(uow, replace(ctx, text=item.text), ctx.env.halt, parsed)
+    routed = _fill_route(uow, ctx, item, parsed)
+    if routed is not None:
+        return routed
+    if parsed.kind in ("confirm", "decline"):
+        return _handled(uow, ctx, getattr(ctx.env, parsed.kind), parsed)
     if parsed.kind == "yes":  # a form's keyed confirm: never posted, never a system line
         return _handled(uow, ctx, ctx.env.form_confirm, parsed, system=False)
     if parsed.kind in FORM_VERB_KINDS:
@@ -356,6 +372,67 @@ def _text(
         _say(uow, ctx, HELP)
         return Received.HELPED
     return _thread(uow, ctx, item, parsed, hours)
+
+
+def _idle(uow: UnitOfWork, ctx: InboundContext) -> Received:
+    """A message met an idle fill: the row and any review of it go, and the one line is the answer.
+    Nothing is posted and nothing runs."""
+    from tl_core.channels.formplan import store as plan_store  # a cycle if read at the top
+
+    conn = uow.conn()
+    fill_store.delete(conn, ctx.binding.id)
+    plan = plan_store.live(conn, ctx.binding.id, ctx.at)
+    if plan is not None:
+        plan_store.void(conn, plan)
+    _say(uow, ctx, FORM_IDLE, essential=True)
+    return Received.HANDLED
+
+
+#: What a message may be while a form is being filled, by the parse kind (P2-SITEFORMS-S6).
+_ANSWER_KINDS: Final = frozenset({"free", "key"})
+_IDLE_KINDS: Final = frozenset({"back", "skip", "save", "free", "key", "confirm", "decline", "yes"})
+
+
+def _fill_route(
+    uow: UnitOfWork, ctx: InboundContext, item: InboundMessage, parsed: Parsed
+) -> Received | None:
+    """The routing of a message while a form is filled, after ``HELP`` and ``HALT`` (``None``:
+    the message goes the way it always went). A read only; ``form_answer`` left ``None`` answers
+    ``help``, never the thread.
+
+    ====================  ===============================================================
+    ``confirm``, ``decline``  a live stop-work plan wins; else a live fill or form plan:
+                            ``form_answer``
+    ``yes``                 a live form plan: ``form_confirm`` (unchanged); else a live fill and
+                            no code: ``form_answer``; else ``form_confirm``
+    ``free``, ``key``       a live fill, a live form plan: ``form_answer``, with the typed text
+    an idle fill            ``back skip save free key confirm decline yes``: the row goes, one
+                            line ``form.idle``; ``forms`` and ``fill``: the row goes silently
+    ====================  ===============================================================
+    """
+    from tl_core.channels.formplan import store as plan_store  # a cycle if read at the top
+    from tl_core.channels.stopwork import store as halt_store
+
+    conn, now, kind = uow.conn(), ctx.at, parsed.kind
+    held = fill_store.state(conn, ctx.binding.id, now)
+    if held == "expired":
+        if kind in ("forms", "fill"):
+            fill_store.delete(conn, ctx.binding.id)  # the verb runs on a clean slate
+            return None
+        return _idle(uow, ctx) if kind in _IDLE_KINDS else None
+    plan = plan_store.live(conn, ctx.binding.id, now) is not None
+    if kind in ("confirm", "decline"):
+        if halt_store.live_plan(conn, ctx.binding.id, now) is not None:
+            return None  # the stop-work wins ``Y`` and ``NO``
+        wanted = held == "live" or plan
+    elif kind == "yes":
+        wanted = held == "live" and not plan and parsed.target is None
+    else:
+        wanted = kind in _ANSWER_KINDS and (held == "live" or plan)
+    if not wanted:
+        return None
+    # the typed words reach the form handler only; never a thread, never the focus
+    return _handled(uow, replace(ctx, text=item.text), ctx.env.form_answer, parsed, system=False)
 
 
 def _press(uow: UnitOfWork, ctx: InboundContext, item: InboundInteraction) -> Received:

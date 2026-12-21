@@ -1,0 +1,133 @@
+"""The world of the form-fill tests (P2-SITEFORMS-S6): the form-plan world, wired to the fill
+handlers over the forms module's own catalog.
+
+People: the permits world (``uma`` on the fake SMS, ``rob`` on the fake chat, ``pam``, ``sue``,
+``dora``), and ``ada`` the administrator who publishes templates and distributes them. ``uma`` and
+``rob`` are the audience of the forms ``distribute`` makes. A fill is read back from
+``ch_form_fill`` with ``fill_row``. The clock moves only when a test says so.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+import pytest  # noqa: E402
+from tl_core.channels.formfill import bind  # noqa: E402
+from tl_mod_forms import message_catalog  # noqa: E402
+
+from tl_testkit.channels.formplan_world import (  # noqa: E402, I001
+    CHAT_A,
+    CHAT_B,
+    PHONE_A,
+    Clock,
+    FakeRun,
+    FormField,
+    chat,
+    clock,
+    db,
+    sms,
+)
+from tl_testkit.channels.stopwork_world import build_field  # noqa: E402
+from tl_testkit.forms import forms_world  # noqa: E402
+
+__all__ = [
+    "CHAT_A",
+    "CHAT_B",
+    "PHONE_A",
+    "Clock",
+    "FillField",
+    "chat",
+    "clock",
+    "db",
+    "fill_field",
+    "form_fields",
+    "sms",
+]
+
+
+def form_fields() -> list[dict[str, Any]]:
+    """One question of each kind a message can answer, and an optional photo (skipped)."""
+    f = forms_world.field
+    return [
+        f("ok", "yes_no_na", text="Is the area clear?"),
+        f("count", "number", text="How many crew?", min=0, max=99, unit="people"),
+        f("colour", "choice", text="Which tag colour?", choices=["Red", "Green", "Blue"]),
+        f("tools", "multi", text="Which tools?", choices=["Saw", "Drill", "Ladder"]),
+        f("day", "date", text="What day?"),
+        f("at", "time", text="What time?"),
+        f("photo", "photo", text="Photo of the area?", required=False),
+        f("note", "text", text="Anything else?", required=False),
+    ]
+
+
+class FillField(FormField):
+    """The form-plan world, wired to the fill handlers and the forms catalog."""
+
+    def form_handlers(self) -> dict[str, Any]:
+        handlers = bind(message_catalog.catalog())
+        return {
+            **super().form_handlers(),
+            "form_verb": handlers.form_verb,
+            "form_answer": handlers.form_answer,
+        }
+
+    # --- the forms ------------------------------------------------------------------------
+
+    def forms(self) -> forms_world.World:
+        return forms_world.World(self.lab.db)
+
+    def template(
+        self, code: str = "daily-prestart", fields: list[dict[str, Any]] | None = None, **more: Any
+    ) -> str:
+        more.setdefault("channels", ["web", "message"])
+        return self.forms().template(form_code=code, fields=fields or form_fields(), **more)
+
+    def distribute(self, code: str = "daily-prestart", **more: Any) -> str:
+        day = (self.lab.clock.now - timedelta(days=1)).date().isoformat()
+        base: dict[str, Any] = {
+            "form_code": code,
+            "audience": ["account:uma", "account:rob"],
+            "cadence": "daily",
+            "active_from": day,
+            "heading": "Daily pre-start",
+            "surfaces": ["web", "message"],
+        }
+        return str(self.forms().call("ada", "DistributeForm", **{**base, **more}).key)
+
+    def ready(self, **more: Any) -> str:
+        """A published message template and a distribution of it: the template id."""
+        template = self.template()
+        self.distribute(**more)
+        return template
+
+    # --- the fill -------------------------------------------------------------------------
+
+    def fill_row(self, who: str = "uma") -> Any:
+        rows = self.lab.rows(
+            "SELECT * FROM ch_form_fill WHERE binding_id = :b", b=self.binding(who)
+        )
+        return rows[0] if rows else None
+
+    def answered(self, who: str = "uma") -> dict[str, Any]:
+        import json
+
+        row = self.fill_row(who)
+        return {} if row is None else {a["q"]: a["value"] for a in json.loads(row.answers_json)}
+
+    def last(self, fake: Any = None) -> str:
+        return self.bodies(fake or self.lab.sms)[-1]
+
+    def draft_count(self) -> int:
+        return len(self.events("Submission.DraftSaved"))
+
+
+@pytest.fixture
+def fill_field(
+    db: Any, clock: Clock, sms: Any, chat: Any, monkeypatch: pytest.MonkeyPatch
+) -> FillField:
+    built = build_field(db, clock, sms, chat, monkeypatch)
+    out = FillField(built.lab)
+    out.run = FakeRun(provider=built.lab.world.provider)
+    out.lab.set("channel.notices.per_person_per_day", 100)  # the default of 6 stops a long fill
+    return out
