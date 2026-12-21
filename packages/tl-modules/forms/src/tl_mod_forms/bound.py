@@ -29,6 +29,7 @@ from typing import Any, Protocol, cast
 
 from pydantic import ValidationError
 from sqlalchemy import Connection, text
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import require_command_access
 from tl_core.confidentiality import Viewer, not_hidden_each, use_viewer
 from tl_core.forms.registry import load_form_sources
@@ -213,6 +214,24 @@ def command_of(
     return _built(conn, binding, answers, actor=actor, scope=scope, source=source, viewer=viewer)[1]
 
 
+def holds_command(
+    conn: Connection, binding: FormBinding, *, actor: str, scope: str, source: str
+) -> bool:
+    """Whether ``actor`` holds the word of the command ``binding`` sends in ``scope``: the same
+    check ``_built`` makes first (``require_command_access``), asked as a yes or no. A binding
+    whose command is not a plain module command is a no."""
+    row = next((c for c in module_commands() if c.name == binding.command), None)
+    if row is None or row.needs_holds or row.takes_roles:
+        return False
+    try:
+        require_command_access(
+            conn, row.model.model_construct(actor=actor, source=source, scope=scope)
+        )
+    except ForbiddenError:
+        return False
+    return True
+
+
 def _built(
     conn: Connection,
     binding: FormBinding,
@@ -266,6 +285,7 @@ __all__ = [
     "binding_of",
     "command_of",
     "fields_of",
+    "holds_command",
     "raise_binding_of",
     "raise_record",
     "record",

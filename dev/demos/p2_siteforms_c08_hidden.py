@@ -48,9 +48,21 @@ def leg_u3() -> str:
         check(len(distributed(rows_of(world, asked[0]))) == 1, f"{asked[0]}, asked, sees the form")
         seen = [_page(world, name) for name in outsiders]
         check(all(status == 200 for status, _ in seen), "the people not asked read their list")
-        # a permit's steps are the holder's own (clause 5 leaves pnair some): the other rows are
-        # the distribution's, and those two people read the same ones
-        shared = [[r for r in body["rows"] if r["kind"] != "step"] for _, body in seen]
+        # a permit's steps are the holder's own (clause 5 leaves pnair some): only the steps of a
+        # permit the person acted on are set aside; any other row must be the same for both
+        shared = []
+        for name, (_, body) in zip(outsiders, seen, strict=True):
+            own = {
+                str(r["key"])
+                for r in world.rows(
+                    "SELECT DISTINCT c.key AS key FROM events e JOIN cur_core_record c "
+                    "ON c.id = e.stream_id WHERE e.actor = :a",
+                    a=f"user:{name}",
+                )
+            }
+            shared.append(
+                [r for r in body["rows"] if not (r["kind"] == "step" and r.get("key") in own)]
+            )
         check(shared[0] == shared[1], "two people not asked get the same bytes")
         check(
             all(not distributed(body["rows"]) for _, body in seen),

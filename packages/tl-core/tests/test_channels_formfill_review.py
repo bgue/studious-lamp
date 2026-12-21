@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.channels.formfill import review, store
 from tl_core.channels.formfill.catalog import Built
 from tl_core.channels.notify.templates import (
@@ -28,7 +29,7 @@ from tl_core.services.commands import Command
 from tl_mod_forms import bound
 from tl_mod_permits.handlers import common as common_handlers
 from tl_mod_permits.handlers import permit as permit_handlers
-from tl_testkit.channels.fill_world import (  # noqa: E402, I001
+from tl_testkit.channels.fill_world import (
     FillField,
     chat,
     clock,
@@ -36,6 +37,7 @@ from tl_testkit.channels.fill_world import (  # noqa: E402, I001
     fill_field,
     sms,
 )
+from tl_testkit.forms import forms_world
 
 __all__ = ["chat", "clock", "db", "fill_field", "sms"]
 NOFILL = render(FORM_NOFILL)
@@ -498,4 +500,101 @@ def test_the_purge_still_runs_with_the_setting_off_and_reads_the_idle_setting(
     later(fill_field, 20)
     with open_uow(fill_field.lab.db) as uow:
         purge_due(uow.conn(), fill_field.lab.clock.now)
+    assert fill_field.fill_row() is None
+
+
+# --- a general (distributed) form is sent as the person, once -------------------------------
+
+
+def test_a_distributed_form_is_sent_as_the_person_with_one_system_line_and_no_answer(
+    fill_field: FillField,
+) -> None:
+    threads(fill_field)
+    fill_field.template("one-note", fields=[forms_world.field("note", "text", text="Seen?")])
+    fill_field.distribute("one-note")
+    ask(fill_field, "FILL 1")
+    code = code_of(ask(fill_field, MARKER)[-1])
+    (done,) = ask(fill_field, f"YES {code}")
+    (event,) = fill_field.events("Submission.Submitted")
+    assert event.actor == "user:uma"
+    assert event.source == f"channel:{fill_field.binding('uma')}"
+    key = re.search(r"sent as (\S+)\.", done)
+    assert key is not None and done == render(FORM_SENT, key=key.group(1), kind="record")
+    posts = fill_field.lab.rows("SELECT body, kind FROM cur_thread_message")
+    assert [p.kind for p in posts] == ["system"]
+    assert posts[0].body == f"Form one-note v1 sent by user:uma via sms as {key.group(1)}"
+    assert MARKER not in " ".join(p.body for p in posts)
+    assert fill_field.fill_row() is None and fill_field.form_plan("uma") is None
+
+
+# --- two projects: the request goes where the person can send it, or to the link ------------
+
+OTHER = "project:P777"
+
+
+def other_project(f: FillField) -> None:
+    """A second project where uma can read a record (so a request may be meant for it)."""
+    f.lab.world.record("awp.IWP", "IWP-B1", scope=OTHER)
+
+
+def grant(f: FillField, who: str, project: str, role: str) -> None:
+    """``who`` holds ``role`` of the permits module in ``project`` alone (it replaces the words
+    the person's own role gives there)."""
+    account = f.lab.rows("SELECT account_id FROM cur_account WHERE username = :u", u=who)[0]
+    with open_uow(f.lab.db) as uow:
+        grant_module_role(
+            uow,
+            GrantModuleRole(
+                actor="user:ada",
+                source="test",
+                account_id=account.account_id,
+                project=project,
+                module="permits",
+                role=role,
+                reason="test",
+            ),
+        )
+
+
+def test_a_writer_in_two_projects_gets_the_link_and_no_fill(fill_field: FillField) -> None:
+    fill_field.permit()
+    other_project(fill_field)
+    (line,) = ask(fill_field, f"FILL {RAISE}")
+    assert line.startswith("Throughline: fill that form on the web.") and "/web/forms/my" in line
+    assert fill_field.fill_row() is None and requested(fill_field) == []
+
+
+def test_a_person_who_reads_in_one_project_but_requests_only_in_another_gets_the_other(
+    fill_field: FillField,
+) -> None:
+    fill_field.permit()  # P123: where she reads (first by name) ...
+    other_project(fill_field)
+    grant(fill_field, "uma", "project:P123", "viewer")  # ... and cannot send
+    assert "Question 1 of 5" in ask(fill_field, f"FILL {RAISE}")[0]
+    assert OTHER in fill_field.fill_row().template_pin_json
+    code = code_of([*(ask(fill_field, a) for a in ANSWERS)][-1][-1])
+    ask(fill_field, f"YES {code}")
+    assert len(requested(fill_field)) == 1
+    scopes = fill_field.lab.rows(
+        "SELECT r.scope AS scope FROM events e JOIN cur_core_record r ON r.id = e.stream_id "
+        "WHERE e.event_type = 'Permit.Requested' AND e.actor = 'user:uma'"
+    )
+    assert [r.scope for r in scopes] == [OTHER]
+
+
+def test_a_person_who_can_send_nowhere_she_reads_gets_nofill_and_no_fill(
+    fill_field: FillField,
+) -> None:
+    fill_field.permit()
+    grant(fill_field, "uma", "project:P123", "viewer")
+    assert ask(fill_field, f"FILL {RAISE}") == [NOFILL]
+    assert fill_field.fill_row() is None and requested(fill_field) == []
+
+
+def test_a_sign_on_by_a_person_without_the_word_in_that_project_is_nofill(
+    fill_field: FillField,
+) -> None:
+    key = fill_field.key(fill_field.permit())
+    grant(fill_field, "uma", "project:P123", "viewer")  # she reads the permit but cannot sign on
+    assert ask(fill_field, f"FILL ptw-sign-on {key}") == [NOFILL]
     assert fill_field.fill_row() is None

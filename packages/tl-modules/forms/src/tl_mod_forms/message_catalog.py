@@ -30,8 +30,10 @@ from datetime import datetime
 from typing import Any, Final
 from urllib.parse import quote
 
+from pydantic import ValidationError
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
 from tl_core.channels.formfill import limits
 from tl_core.channels.formfill.catalog import Built, Finish, ListedForm, OpenedForm, Refused
 from tl_core.channels.formfill.store import MAX_LIST
@@ -40,10 +42,11 @@ from tl_core.forms.message import message_problems
 from tl_core.forms.registry import load_form_sources
 from tl_core.forms.types import FormBinding
 from tl_core.services.commands import Command
-from tl_core.services.errors import RetryableTransactionError
+from tl_core.services.errors import RecordNotFoundError, RetryableTransactionError
 
 from tl_mod_forms import bound
 from tl_mod_forms.commands import SaveFormDraft, SubmitForm
+from tl_mod_forms.errors import FormAnswersError, FormRuleError, FormStateError
 from tl_mod_forms.my_forms import MyFormRow, my_forms
 from tl_mod_forms.names import DISTRIBUTION_VIEW, PUBLISHED, TEMPLATE_TABLE
 from tl_mod_forms.views import json_list, template_detail
@@ -232,20 +235,29 @@ def _keyed_binding(
     pin: dict[str, Any],
     now: datetime,
 ) -> FormBinding | None:
-    """The binding a keyed pin names, as the viewer (``None``: it cannot be had)."""
+    """The binding a keyed pin names, as the viewer (``None``: it cannot be had, or the person
+    does not hold the command's word in its project: a project where they cannot send is no
+    candidate, the same check ``bound`` makes before anything else)."""
+    made: FormBinding | None = None
     if pin.get("mode") == "raise":
-        return bound.raise_binding_of(
+        made = bound.raise_binding_of(
             conn, record_type, str(pin["kind"]), scope=str(pin["scope"]), now=now, viewer=viewer
         )
-    if pin.get("mode") == "stage":
-        found = bound.binding_of(
+    elif pin.get("mode") == "stage":
+        made = bound.binding_of(
             conn, str(pin["record_id"]), now=now, viewer=viewer, stage=str(pin["stage"])
         )
         scope = conn.execute(
             text("SELECT scope FROM cur_core_record WHERE id = :i"), {"i": pin["record_id"]}
         ).scalar_one_or_none()
-        return found if scope == pin["scope"] else None
-    return None
+        if scope != pin["scope"]:
+            return None
+    if made is None:
+        return None
+    held = bound.holds_command(
+        conn, made, actor=viewer.actor, scope=str(pin["scope"]), source="form"
+    )
+    return made if held else None
 
 
 def _int(pin: dict[str, Any]) -> int | None:
@@ -292,7 +304,8 @@ def _keyed(
     conn: Connection, viewer: confidentiality.Viewer, code: str, key: str | None, now: datetime
 ) -> OpenedForm | Refused:
     """``FILL <code>`` and ``FILL <code> <key>`` for a form that is not one of the person's rows."""
-    if key is None:  # a request form: the first readable project where its kind is in force
+    if key is None:  # a request form: the one project where it can be raised, else the link
+        fits: list[OpenedForm] = []
         for scope in _seen_scopes(conn, viewer):
             found = _entry(conn, scope, code)
             if found is None or found[1]["mode"] != "raise":
@@ -304,8 +317,11 @@ def _keyed(
                 continue
             opened = _as_opened(conn, viewer, made, pin, _raise_path(scope, str(made.command)))
             if opened is not None:
-                return opened
-        return Refused("none")
+                fits.append(opened)
+        if len(fits) == 1:
+            return fits[0]
+        # none: the one answer of a form that does not exist; several: no guessing which project
+        return Refused("none") if not fits else Refused("link", _MANY)
     record = _record_of(conn, viewer, key)
     if record is None:
         return Refused("none")
@@ -326,6 +342,17 @@ def _keyed(
     return opened if opened is not None else Refused("none")
 
 
+#: What ``bound.command_of`` and the typed command's own model refuse. Any other error is a bug and
+#: is raised (the claim rolls back and it is logged), not read as a permanent silent refusal.
+_REFUSED: Final = (
+    FormRuleError,
+    FormStateError,
+    FormAnswersError,
+    ForbiddenError,
+    RecordNotFoundError,
+    ValidationError,
+)
+_MANY: Final = "/web/forms/my"  # the person's own page, when a request could go to two projects
 _PIN_KEYS: Final = ("mode", "kind", "stage", "scope", "code", "record_id")
 
 
@@ -412,7 +439,7 @@ class MessageCatalog:
             return Built(command, record if isinstance(record, str) else None, code, _int(pin))
         except RetryableTransactionError:
             raise
-        except Exception:  # whatever the checks refuse: it cannot be sent, and no reason is kept
+        except _REFUSED:  # what the checks of ``bound`` refuse: it cannot be sent, no reason kept
             return None
 
     def save_draft(
