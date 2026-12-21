@@ -35,7 +35,7 @@ WORK_PACKAGE = "WP-101"
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as T04b)
 
 from tl_testkit.api.harness import ALICE  # noqa: E402
-from tl_testkit.tui.helpers import panel_of, screen_text, settle, static_of  # noqa: E402
+from tl_testkit.tui.helpers import panel_of, screen_text, settle, static_of, wait_until  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
 from tl_mod_materials.views import (  # noqa: E402
     LotDetailView,
@@ -275,7 +275,7 @@ def stock_at(size: tuple[int, int], client: WithWorkPackage) -> None:
         screen = app.screen
         check(isinstance(screen, StockScreen), f"stock {w}: top screen", type(screen).__name__)
         await pilot.press("down")
-        await settle(pilot)
+        await wait_until(pilot, lambda: WORK_PACKAGE in panel_of(screen))
         panel = panel_of(screen)
         check("Reservations" in panel, f"stock {w}: panel has Reservations", panel[:200])
         check("For" in panel, f"stock {w}: the reservation table has For", panel[:400])
@@ -298,6 +298,16 @@ def movements_at(size: tuple[int, int], client: WithWorkPackage) -> None:
         await settle(pilot)
         screen = app.screen
         check(isinstance(screen, MovementLogScreen), f"movements {w}: top screen", "")
+        # The rows come from a worker and the table repaints after it: poll for the rows and
+        # the work package cell instead of reading once.
+        await wait_until(
+            pilot,
+            lambda: (
+                "Showing 3 of 3 movements" in static_of(screen, "#log-status")
+                and "+12" in screen_text(app)
+                and (w != 170 or WORK_PACKAGE in screen_text(app))
+            ),
+        )
         text = screen_text(app)
         check("+12" in text, f"movements {w}: a receipt shows +12", "no +12 on the screen")
         status = static_of(screen, "#log-status")

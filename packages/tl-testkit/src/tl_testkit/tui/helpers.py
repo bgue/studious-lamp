@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -31,13 +32,46 @@ def screen_text(app: App[Any]) -> str:
     return "\n".join(strip.text.rstrip() for strip in strips)
 
 
+WORKER_WAIT = 5.0  # seconds a settle waits for the workers before it goes on
+POLL_DEADLINE = 5.0  # seconds a ``wait_until`` waits for its condition
+POLL_STEP = 0.05
+
+
 async def settle(pilot: Pilot[Any]) -> None:
     """Let a pending key press finish, including the workers a ``LogScreen`` starts to read its
-    rows and the actions of the highlighted row (P1-UX2-S3)."""
+    rows and the actions of the highlighted row (P1-UX2-S3).
+
+    The wait for the workers is bounded: a worker that never ends (a follow or feed thread)
+    must not hang a test, so a timeout is ignored and the caller's own check decides.
+    """
     await pilot.pause()
-    await pilot.app.workers.wait_for_complete()
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(pilot.app.workers.wait_for_complete(), WORKER_WAIT)
     await pilot.pause()
     await pilot.pause()
+
+
+async def wait_until(
+    pilot: Pilot[Any],
+    ready: Callable[[], bool],
+    *,
+    deadline: float = POLL_DEADLINE,
+    step: float = POLL_STEP,
+) -> bool:
+    """Poll ``ready()`` (settling between tries) until it is true or ``deadline`` seconds pass.
+
+    Returns the last value of ``ready()``, so the caller still asserts it: a slow runner passes
+    without a fixed sleep, and the fast path costs one settle.
+    """
+    loop = asyncio.get_running_loop()
+    end = loop.time() + deadline
+    await settle(pilot)
+    while not ready():
+        if loop.time() >= end:
+            return False
+        await pilot.pause(step)
+        await settle(pilot)
+    return True
 
 
 def panel_of(screen: Any) -> str:

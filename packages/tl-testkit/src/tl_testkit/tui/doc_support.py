@@ -6,14 +6,13 @@ from typing import Any
 
 from textual.pilot import Pilot
 
+from tl_testkit.tui.helpers import settle as _settle
+
 
 async def settle(pilot: Pilot[Any]) -> None:
     """Wait for the workers that read the rows, the actions and the files, then redraw."""
-    await pilot.pause()
-    await pilot.app.workers.wait_for_complete()
-    await pilot.pause()
-    await pilot.app.workers.wait_for_complete()  # a worker started by the last answer
-    await pilot.pause()
+    await _settle(pilot)
+    await _settle(pilot)  # a worker started by the last answer
 
 
 def pdf_bytes(pages: int = 1, width: float = 300, height: float = 400) -> bytes:
