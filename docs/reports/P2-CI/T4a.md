@@ -1,60 +1,54 @@
 # Report — P2-CI-T4a
 
-Branch: `p2/ci-t4a-plan-fit`   Commit(s): `P2-CI-T4a: plan fit, 20 slots, heaviest shard first, step from the estimate` (one commit)
+Branch: `p2/ci-t4a-plan-fit`   Commit(s): `e4df265a5` (ticket) + review-fix commit `P2-CI-T4a: fix the no-file path, absent-row test, longp comment`
 Owner review PENDING (`.github/*`, `dev/*.sh`, `dev/tests`). Not merged, not pushed.
 
 ## Deviations
-Orchestrator answer applied: `test_ci_shards.py` line 323 (other shards' timeout 50) now asserts `step + 8`, `step = min(92, max(42, ceil(seconds/40)))`. Changed assertions, before → after:
-- `test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits`: `all(sh["timeout"] == 50 ...)` → per other shard `sh["timeout"] == step + 8`, step as above.
-- `test_suite_jobs_have_postgres_and_require_postgres`: `max-parallel == 16` → `== 20` (ticket item 6).
-- tl-tui measured test: fixture `tmp_path` file (tl-tui-1..4 = 310/310/309/309, other rows from the seed); `_measured_shards` takes the path. Intent kept.
-- The 100/92 pins for the two long parts are unchanged. Nothing deleted or loosened.
-Also: one header line in `dev/ci-shards.sh` (`<b>` row rule); the tl-tui test comment is wrapped for lint (E501).
-`ci.yml` step rule is `min(92, max(42, ceil(s/40)))`, equal to the ticket's `max(base, ceil(1.5 s/60))` capped at 92.
+none outside scope. Review-fix round: `dev/ci-shards.sh` hoists `declare -A dur estimated longp` above the durations `if` (F1); F3 comment on `longp[$p]=1`. Nothing else in the script changed. Round-1 deviations (`test_ci_shards.py` step+8 assertions, `max-parallel` 16→20, tl-tui fixture) stand as in the ticket commit.
 
 ## Changed files
-- `.github/workflows/ci.yml` — `max-parallel: 20` + slots comment; plan `dev/ci-shards.sh 20`; gate step `STEP_TIMEOUT`, `deadline`, `TL_GATE_PART_CAP="$left"`
-- `dev/ci-shards.sh` — heaviest-first output, ids `shard-1..n`; step rule; `<b>` row shared over `<b>-N`
-- `dev/tests/test_ci_shards.py` — the edits above
-- `dev/tests/test_ci_fit.py` (new) — 8 tests on `tmp_path` files
-- `dev/demos/p2_ci/t4a.sh` (new) — ROW clauses, `PASS T4a`
-- `docs/reports/P2-CI/T4a.md` — this report
+- `dev/ci-shards.sh` — `declare -A dur estimated longp` hoisted (one line); F3 comment at `longp[$p]=1`
+- `dev/tests/test_ci_fit.py` — two tests added (F1, F2); line lengths fixed (ruff E501 failed `just check` run 1)
+- `docs/reports/P2-CI/T4a.md` — this report, refreshed
+
+## Fixes
+- F1: before `TL_CI_MEASURED=/nonexistent TL_CI_DURATIONS=/nonexistent bash dev/ci-shards.sh 3` → `line 162: tl: unbound variable`, exit 1. After: exit 0, 3 shards, every part once.
+- F2: feasible. `ci-shards.sh` has no parts override (`TL_CI_PARTS_CMD` exists only in `dev/ci-durations.sh`), so the test copies the script into a tmp tree with a fake two-part `dev/gate.sh`. Measured file `tl-a 2000 h`, `tl-b` has no row, so it weighs 1 file x S = 2000 s. Overhead 0, budget 1: one shard each. `tl-a` gets step 50 / job 58; `tl-b` gets 92 / 100, so the absent rule is what fires (no `long_parts` entry is involved).
+- F3: comment states the choice: a chunk that takes a shared whole-part row also gets 92/100, on purpose (conservative).
+- Demo base column moved: `p2/ci` is now at `df1d3d52f` (T4b split of test directories, `50df02c03`). Base is 42 shards / 52.3 min (previous report: 41 / 56.0). The new-plan column is unchanged.
 
 ## Commands and output
 ```
 $ uv run pytest dev/tests/test_ci_fit.py dev/tests/test_ci_shards.py dev/tests/test_ci_workflow.py dev/tests/test_ci_weights.py -q
-58 passed in 18.58s
+60 passed in 17.66s
 $ bash dev/demos/p2_ci/t4a.sh
 ROW max-parallel | 16 | 20
-ROW shards | 41 | 20
+ROW shards | 42 | 20
 ROW first shard estimate (s) | 5160 | 2187
-ROW list-scheduled wall at the committed weights (min) | 56.0 | 36.5
+ROW list-scheduled wall at the committed weights (min) | 52.3 | 36.5
 PASS T4a
-$ just check        (background; run 1 failed on E501 at test_ci_shards.py:323, fixed; run 2 below)
-ruff ok · ruff format ok (3612 files) · pyright · generate --check up to date · check-pins · check_licences
-licences ok
+exit=0
+$ just check        (background; run 1 failed on E501 in the new tests, fixed; run 2:)
+ruff check: All checks passed! · ruff format: 3612 files already formatted · pyright: 0 errors
+generated files are up to date (1207 files) · check-pins · openapi --compat · licences ok
 exit=0
 $ just gate dev/tests
-part 1: exit 0, 398 passed in 260.25s (0:04:20)
+part 1: exit 0, 400 passed in 265.80s (0:04:25)
+gate: no memory cap (systemd-run unavailable)
 gate: PASS
 exit=0
 ```
 
 ## Tests added
-- `dev/tests/test_ci_fit.py::test_shards_print_heaviest_first_with_ids_renumbered` — order, ids `shard-1..n`
-- `dev/tests/test_ci_fit.py::test_shard_count_argument_keeps_heaviest_first` — `ci-shards.sh 20`
-- `dev/tests/test_ci_fit.py::test_a_shard_of_2000_seconds_gets_step_50_and_job_58`
-- `dev/tests/test_ci_fit.py::test_a_shard_of_600_seconds_gets_the_floor_42_and_job_50`
-- `dev/tests/test_ci_fit.py::test_the_step_is_capped_at_92_and_the_job_at_100` — 4000 s
-- `dev/tests/test_ci_fit.py::test_an_estimated_row_gets_the_long_timeout` — `e` row → 92/100
-- `dev/tests/test_ci_fit.py::test_a_directory_row_is_shared_over_its_chunks` — `<b>` row over `<b>-1..4`
-- `dev/tests/test_ci_fit.py::test_the_plan_job_passes_20_slots_and_the_gate_step_gives_parts_their_time`
+- `dev/tests/test_ci_fit.py::test_no_durations_file_plans_every_part_once` — F1, file-count path, 3 shards, each part once
+- `dev/tests/test_ci_fit.py::test_a_part_with_no_row_gets_the_long_timeout_and_its_neighbours_do_not` — F2, tmp copy of the script, 50/58 vs 92/100
+- Earlier (ticket commit): 8 tests in `test_ci_fit.py`, edits in `test_ci_shards.py`
 
 ## Learnings (proposed)
-- Mod-channel, mod-assign, mod-route, tests-golden and tests-ext_demo have no seed row, so they take the absent rule (92/100). T4b should add rows.
-- The absent rule cannot be tested in isolation: any single-shard layout holds a long part, so the test would pass for the wrong reason.
-- The base `p2/ci` script has no measured path, so the demo's base column is the baseline x3.4 plan (41 shards), not the 22 of hosted run 1.
-- In a worktree `.git` is a file, so `> .git/x.log` fails with "Not a directory". Logs go to the scratchpad.
+- An array declared inside an `if` and read on the other branch passes under `set -u` only when the branch runs. The no-file path had no test until now; every path of `ci-shards.sh` should have one.
+- The demo's base column is computed from the live `p2/ci` head, so its numbers drift when the base moves. Quote the base SHA with the numbers.
+- A background wrapper printed "completed, exit 0" for a `just check` that exited 1. Read the `exit=` line of the log, not the notification.
+- `just check` prints "baseline stale: just compat-update" for the event schemas and still exits 0.
 
 ## Open questions / Blocked
-none. The handback brief says "ending 30" without a defined meaning; not acted on.
+none. The handback brief says "ending 30" without a defined meaning; the report keeps that line as the last line of the handback, as asked.

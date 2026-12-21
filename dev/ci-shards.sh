@@ -48,10 +48,9 @@ measured_file="${TL_CI_MEASURED:-docs/reports/P2-CI/ci-durations.txt}"
 measured=0
 if [ -z "${TL_CI_DURATIONS:-}" ] && [ -f "$measured_file" ]; then dur_file="$measured_file"; measured=1; scale_x10=10
 else dur_file="${TL_CI_DURATIONS:-docs/reports/P2-TOOLS/durations-baseline.txt}"; fi
-declare -A dur
+declare -A dur estimated longp # hoisted: the no-file path reads them at the shard timeouts (F1)
 use_dur=0
 if [ -f "$dur_file" ]; then
-  declare -A estimated longp
   while read -r name secs flag _; do
     case "$name" in ''|'#'*) continue ;; esac
     [[ "$secs" =~ ^[0-9]+(\.[0-9]+)?$ ]] && dur[$name]="${secs%.*}"
@@ -72,7 +71,9 @@ if [ -f "$dur_file" ]; then
     S=0; [ "$sum_f" -gt 0 ] && S=$(( sum_s / sum_f ))
     for p in "${parts[@]}"; do
       [ -n "${dur[$p]:-}" ] && continue
-      longp[$p]=1 # no row: its timeout is the long one
+      # no row: its timeout is the long one. Set before the sibling-average and `<b>` row-sharing branches below, so a
+      # chunk that takes a shared whole-part row also gets 92/100: conservative on purpose (F3), not a rule of the estimate.
+      longp[$p]=1
       if [[ "$p" =~ ^(.*)-[0-9]+$ ]] && [ "${sib_n[${BASH_REMATCH[1]}]:-0}" -gt 0 ]; then
         b="${BASH_REMATCH[1]}"; dur[$p]=$(( sib_sum[$b] / sib_n[$b] ))
       elif [[ "$p" =~ ^(.*)-[0-9]+$ ]] && [ -n "${dur[${BASH_REMATCH[1]}]:-}" ] && [ "${siblings[${BASH_REMATCH[1]}]:-0}" -gt 0 ]; then

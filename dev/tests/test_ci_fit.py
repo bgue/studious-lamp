@@ -116,6 +116,59 @@ def test_a_directory_row_is_shared_over_its_chunks(tmp_path: Path) -> None:
     assert len(shards) == 1 and shards[0]["seconds"] == expected, shards[0]["seconds"]
 
 
+def test_no_durations_file_plans_every_part_once(tmp_path: Path) -> None:
+    """F1: neither file present: the file-count path (it used to die on an unbound array)."""
+    base_env = {k: v for k, v in os.environ.items() if not k.startswith("TL_CI_")}
+    env = {
+        **base_env,
+        "TL_CI_MEASURED": str(tmp_path / "absent.txt"),
+        "TL_CI_DURATIONS": str(tmp_path / "absent-base.txt"),
+    }
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh", "3"], cwd=REPO, capture_output=True, text=True, env=env
+    )
+    assert out.returncode == 0, out.stderr
+    shards = json.loads(out.stdout)
+    assert len(shards) == 3 and all("seconds" not in s for s in shards), shards
+    placed = sorted(p for s in shards for p in s["parts"].split())
+    assert placed == sorted(_parts())  # every part exactly once
+    assert [s["id"] for s in shards] == ["shard-1", "shard-2", "shard-3"]
+
+
+def test_a_part_with_no_row_gets_the_long_timeout_and_its_neighbours_do_not(tmp_path: Path) -> None:
+    """F2: a tmp copy of the script over a fake two-part gate; `tl-b` has no measured row.
+    Its file-count weight x S = 2000 s; with budget 1 each part is its own shard.
+    `tl-a` (a row): step 50, job 58 at 2000 s. `tl-b` (no row): 92/100 at the same estimate."""
+    tree = tmp_path / "tree"
+    (tree / "dev").mkdir(parents=True)
+    (tree / "dev" / "ci-shards.sh").write_text((REPO / "dev" / "ci-shards.sh").read_text())
+    gate = tree / "dev" / "gate.sh"
+    gate.write_text("#!/usr/bin/env bash\nprintf '%s\\n' tl-a tl-b\n")
+    measured = _write(tmp_path / "m.txt", ["tl-a 2000 h"])
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"],
+        cwd=tree,
+        check=True,
+        capture_output=True,
+        text=True,
+        env={
+            **{k: v for k, v in os.environ.items() if not k.startswith("TL_CI_")},
+            "TL_CI_MEASURED": str(measured),
+            "TL_CI_OVERHEAD": "0",
+            "TL_CI_BUDGET": "1",
+        },
+    )
+    shards = {s["parts"]: s for s in json.loads(out.stdout)}
+    assert set(shards) == {"tl-a", "tl-b"}, shards
+
+    def timing(part: str) -> tuple[int, int, int]:
+        s = shards[part]
+        return s["seconds"], s["step_timeout"], s["timeout"]
+
+    assert timing("tl-a") == (2000, 50, 58)
+    assert timing("tl-b") == (2000, 92, 100)
+
+
 def test_the_plan_job_passes_20_slots_and_the_gate_step_gives_parts_their_time() -> None:
     wf = yaml.safe_load(WORKFLOW.read_text())
     suite = wf["jobs"]["suite"]
