@@ -49,6 +49,7 @@ Classes:
 | `engineering.NumberingPattern` | Numbering pattern | `none` | Online only. |
 | `engineering.Tag` | Tag | `full` | Created and edited offline, merged on sync. |
 | `engineering.TagClass` | Tag class | `none` | Online only. |
+| `forms.Distribution` | Form distribution | `none` | Online only. |
 | `forms.IntakeCode` | Intake code | `none` | Online only. |
 | `forms.IntakeItem` | Intake item | `none` | Online only. |
 | `forms.Submission` | Form submission | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |

@@ -12,6 +12,7 @@ from __future__ import annotations
 from tl_core.services.errors import ServiceError
 
 MSG_UNKNOWN = "no record with that id"
+MSG_LOOKUP_UNKNOWN = "no record {given} found for you"
 MSG_PROJECT = "a form is filled in a project"
 MSG_STALE = "the record changed since it was read"
 MSG_DRAFT_SAVES = "the draft was saved as often as it may be; submit it or discard it"
@@ -33,6 +34,14 @@ MSG_NOT_INTAKE = "that template is not open to public intake"
 MSG_EXPIRY = "the expiry is in the past or beyond the days a code may last"
 MSG_NOT_ACCEPTED_AS = "that template does not accept an item as that command"
 MSG_FIELD_LIST = "the field list is not a list of objects"
+MSG_NO_PUBLISHED_FORM = "that form has no published version to distribute"
+MSG_VERSION_NOT_PUBLISHED = "that version of the form is not published"
+MSG_MESSAGE_CHANNEL = "that form is not sent by message"
+MSG_AUDIENCE_SIZE = "an audience has one to 20 entries"
+MSG_AUDIENCE_GRAMMAR = "an audience entry is role:<role>, word:<word> or account:<name>"
+MSG_AUDIENCE_UNKNOWN = "an audience entry names no known role, word or account"
+MSG_ACTIVE_WINDOW = "a distribution cannot end before it starts"
+MSG_NOT_A_SUBJECT = "that record cannot be a form's subject"
 
 
 #: At most this many problems are listed in a text; the rest are counted.

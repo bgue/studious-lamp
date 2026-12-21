@@ -79,6 +79,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         11,  # the route (6) and assign (5) modules (P2-RT1 S3)
         6,  # the channel module's binding commands (P2-FIELD S2b)
         3,  # the channel module's relay commands (P2-FIELD S5)
+        2,  # the forms module's distribution commands (P2-SITEFORMS S4)
     )
     assert len(COMMANDS) == sum(counts)
 
@@ -376,6 +377,8 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "RevokeIntakeCode",
             "AcceptIntakeItem",
             "RejectIntakeItem",
+            "DistributeForm",
+            "WithdrawDistribution",
             "RevokeScanCode",
             "PublishChecklist",
             "ReviseChecklist",

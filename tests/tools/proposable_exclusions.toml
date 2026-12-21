@@ -80,6 +80,9 @@ IssueIntakeCode = "person acts directly"
 RevokeIntakeCode = "person acts directly"
 AcceptIntakeItem = "person acts directly"
 RejectIntakeItem = "person acts directly"
+# P2-SITEFORMS S4 distributions (G3: an agent never asks people for a form or withdraws the request)
+DistributeForm = "act: asking people for a form is the controller's decision"
+WithdrawDistribution = "act: withdrawing the request is the controller's decision"
 # P2-QR S2 scan codes (an agent never issues, rotates or revokes a code)
 IssueScanCode = "a label is a bearer path to site status; a person prints it"
 RotateScanCode = "a label is a bearer path to site status; a person prints it"

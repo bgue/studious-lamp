@@ -177,6 +177,13 @@ patterns:
     template: "{project}-{type}-{seq:4}"
     type_code: FRM
     gap_free: true
+  # A distribution (ADR-0080 decision 2) counts per project, P123-FDS-0001.
+  - id: forms.Distribution
+    record_type: forms.Distribution
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: FDS
+    gap_free: true
   # Channel bindings (P2-FIELD): a binding belongs to a person, not a project; one company count, BND-0001.
   - id: channel.Binding
     record_type: channel.Binding
@@ -196,4 +203,14 @@ patterns:
     scope: "project:*"
     template: "{project}-{type}-{seq:4}"
     type_code: SCI
+    gap_free: true
+  # A lineage with a numbering code (ADR-0080 decision 6) numbers its submissions P200-PSC-0001: one counter per project
+  # and code. `find` never returns it (`forms.Submission` is registered first); `SubmitForm` reads it with `get`. It is the
+  # last row so that, when a key fits two patterns (`P123-WO-0001` fits any `{project}-{x}-{seq:4}`), the pattern of
+  # its own record type is the earlier one and wins.
+  - id: forms.SubmissionCoded
+    record_type: forms.Submission
+    scope: "project:*"
+    template: "{project}-{form}-{seq:4}"
+    type_code: FRM
     gap_free: true

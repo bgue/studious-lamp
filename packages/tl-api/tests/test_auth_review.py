@@ -413,6 +413,9 @@ AGENT_MAY_NOT = {
     "control.command.RevokeIntakeCode",
     "control.command.AcceptIntakeItem",
     "control.command.RejectIntakeItem",
+    # forms distribution: the controller asks people for a form and withdraws the ask
+    "control.command.DistributeForm",
+    "control.command.WithdrawDistribution",
     # permits: controller acts on permits
     "control.command.ApprovePermit",
     "control.command.RejectPermit",

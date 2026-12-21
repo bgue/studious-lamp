@@ -92,6 +92,8 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`DerivedDocument.PublicationCompensated`](#deriveddocumentpublicationcompensated) | `tl.core.DerivedDocument.PublicationCompensated.v1` | The publication of a derived document was rolled back: reversing events for everything its import made were appended under a correlation id of their own. |
 | [`DerivedDocument.Published`](#deriveddocumentpublished) | `tl.core.DerivedDocument.Published.v1` | The rows of a valid content revision were published into target records as one correlated import. |
 | [`DerivedDocument.Validated`](#deriveddocumentvalidated) | `tl.core.DerivedDocument.Validated.v1` | A content revision was checked against a document schema version. |
+| [`Distribution.Issued`](#distributionissued) | `tl.core.Distribution.Issued.v1` | A form was distributed: who is asked for it, how often and until when. |
+| [`Distribution.Withdrawn`](#distributionwithdrawn) | `tl.core.Distribution.Withdrawn.v1` | A distribution was withdrawn; the form is no longer due from anyone through it. |
 | [`Document.CurrentRevisionChanged`](#documentcurrentrevisionchanged) | `tl.core.Document.CurrentRevisionChanged.v1` | The revision in force for a document changed (an issue, a supersession or a void). |
 | [`Document.Defined`](#documentdefined) | `tl.core.Document.Defined.v1` | A document was registered under its number. |
 | [`Document.Superseded`](#documentsuperseded) | `tl.core.Document.Superseded.v1` | A document was replaced by another document; it stays in the ledger and its links go stale. |
@@ -5349,6 +5351,130 @@ A content revision was checked against a document schema version. The row and fi
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.DerivedDocument.Validated.v1"
+}
+```
+
+## Distribution.Issued
+
+A form was distributed: who is asked for it, how often and until when. The audience is the controller's entries, never the people they resolve to. Stream type `forms.Distribution`.
+
+- CloudEvents type: `tl.core.Distribution.Issued.v1`
+- Ledger payload class: `DistributionIssuedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `active_from` | string | yes | First day, `YYYY-MM-DD`. |
+| `active_until` | string or null | no | Last day, `YYYY-MM-DD`, or null. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `audience` | any | yes |  |
+| `cadence` | string | yes | once, daily or each_shift. |
+| `due_time` | string or null | no | `HH:MM` in the project zone, or null. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `form_code` | string | yes | The form code of the lineage. |
+| `heading` | string | yes | What the list shows, typed by the controller. |
+| `record_id` | string | yes | The distribution. |
+| `surfaces` | any | yes |  |
+| `version_policy` | string | yes | `latest`, or the number of one Published version. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "active_from": "2026-12-21",
+      "active_until": null,
+      "audience": [
+        "account:cbrooks"
+      ],
+      "cadence": "each_shift",
+      "due_time": "06:30",
+      "feed_policy": "none",
+      "form_code": "daily-prestart",
+      "heading": "Daily pre-start",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "surfaces": [
+        "web"
+      ],
+      "version_policy": "latest"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Distribution.Issued/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Distribution.Issued.v1"
+}
+```
+
+## Distribution.Withdrawn
+
+A distribution was withdrawn; the form is no longer due from anyone through it. Stream type `forms.Distribution`.
+
+- CloudEvents type: `tl.core.Distribution.Withdrawn.v1`
+- Ledger payload class: `DistributionWithdrawnPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The distribution. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Distribution.Withdrawn/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Distribution.Withdrawn.v1"
 }
 ```
 

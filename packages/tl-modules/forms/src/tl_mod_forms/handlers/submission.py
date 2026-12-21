@@ -51,6 +51,7 @@ from tl_mod_forms.handlers.common import (
     silent,
     today,
 )
+from tl_mod_forms.lookups import check_lookups
 from tl_mod_forms.names import (
     DRAFT,
     DRAFT_SAVES_MAX,
@@ -64,10 +65,13 @@ from tl_mod_forms.names import (
     T_DISCARD,
     T_SUBMIT,
 )
+from tl_mod_forms.subject_depth import require_subject_depth
 
 if TYPE_CHECKING:
     from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft, SubmitForm
 
+#: The numbering pattern of a lineage with a numbering code (``patterns.yaml``).
+CODED_PATTERN = "forms.SubmissionCoded"
 _TAKEN_SQL = text("SELECT 1 FROM cur_core_record WHERE scope = :scope AND key = :key")
 _FILLABLE_STATES = (DRAFT, RETURNED)
 _UNKNOWN_KEY = re.compile(r"unknown key .* in answer$", re.DOTALL)
@@ -100,13 +104,25 @@ def _safe(problem: str, ids: set[str]) -> str:
     return f"{head if head in ids or head in ('answer', 'answers') else 'an answer'}: {rest}"
 
 
-def _check_answers(template: Template, answers: list[dict[str, Any]], *, partial: bool) -> None:
+def _check_answers(
+    uow: UnitOfWork,
+    cmd: SaveFormDraft | SubmitForm,
+    template: Template,
+    answers: list[dict[str, Any]],
+    *,
+    partial: bool,
+) -> None:
+    """The rules' check of the answers; at submit, also the lookups (a ``record`` answer must be
+    readable by the submitter and by the lowest reader of the submission). A draft is not checked
+    for lookups: it may hold an id that is not valid yet."""
     problems = validate_answers(
         template.fields, answers, fmt=template.format_version, partial=partial
     )
     if problems:
         ids = {str(f.get("id")) for f in template.fields}
         raise FormAnswersError(tuple(_safe(p, ids) for p in problems))
+    if not partial:
+        check_lookups(uow, cmd, template, answers)
 
 
 def _prepare(
@@ -115,6 +131,7 @@ def _prepare(
     """D11 steps 1 to 5: scope, subject, own submission and its state, template, version."""
     require_project(cmd)
     require_subject(uow, cmd, cmd.subject_id)
+    require_subject_depth(uow, cmd, cmd.subject_id)
     existing: Submission | None = None
     if cmd.draft_id is not None:
         existing = load_submission(uow, cmd, cmd.draft_id, own=True)
@@ -156,7 +173,7 @@ def handle_save_form_draft(uow: UnitOfWork, cmd: SaveFormDraft) -> CommandResult
     limit = int(value_of(uow.conn(), DRAFT_SAVES_MAX, project=project_of_scope(cmd.scope)))
     if saves >= limit:
         raise FormRuleError(MSG_DRAFT_SAVES)
-    _check_answers(template, cmd.answers, partial=True)
+    _check_answers(uow, cmd, template, cmd.answers, partial=True)
     saved = NewEvent(
         event_type=SUBMISSION_DRAFT_SAVED,
         payload=silent(
@@ -202,10 +219,17 @@ def handle_save_form_draft(uow: UnitOfWork, cmd: SaveFormDraft) -> CommandResult
     )
 
 
-def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str) -> str:
-    """The number of a submission, taken at submit."""
+def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str, template: Template) -> str:
+    """The number of a submission, taken at submit: ``P123-FRM-0001``, or ``P123-PSC-0001`` when the
+    template's lineage has a numbering code (its own counter per project and code; the pattern
+    ``forms.SubmissionCoded`` is read by id because ``find`` answers the first one registered)."""
     conn = uow.conn()
-    pattern = numbering_for(conn).find(cmd.scope, SUBMISSION)
+    extra: dict[str, str] | None = None
+    if template.numbering_code is None:
+        pattern = numbering_for(conn).find(cmd.scope, SUBMISSION)
+    else:
+        pattern = numbering_for(conn).get(CODED_PATTERN)
+        extra = {"form": template.numbering_code}
     if pattern is None:
         raise NoNumberingPatternError(
             f"no numbering pattern for {SUBMISSION!r} in scope {cmd.scope!r}"
@@ -214,7 +238,7 @@ def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str) -> str:
         uow,
         pattern=pattern,
         scope=cmd.scope,
-        values=segment_values(pattern, cmd.scope, None),
+        values=segment_values(pattern, cmd.scope, extra),
         record_id=sub_id,
         record_type=SUBMISSION,
         actor=cmd.actor,
@@ -227,12 +251,55 @@ def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str) -> str:
     ).key
 
 
+def _create_submitted(
+    uow: UnitOfWork, cmd: SubmitForm, template: Template, submitted: NewEvent
+) -> CommandResult:
+    """A submit with no draft makes the record and takes the number at creation. A lineage with no
+    numbering code uses the module-record path (``P123-FRM-0001``); one with a code takes its own
+    pattern, so the key is allocated here and written on ``Record.Created``."""
+    if template.numbering_code is None:
+        return create_module_record(
+            uow,
+            cmd,
+            record_type=SUBMISSION,
+            title=template.title,
+            key=None,
+            extra_events=[submitted],
+        )
+    stream_id = new_ulid()
+    key = _allocate(uow, cmd, stream_id, template)
+    made = uow.append(
+        stream_id=stream_id,
+        stream_type=SUBMISSION,
+        scope=cmd.scope,
+        expected_version=0,
+        events=[
+            NewEvent(
+                event_type="Record.Created",
+                payload={
+                    "record_type": SUBMISSION,
+                    "key": key,
+                    "title": template.title,
+                    "description": None,
+                    "psets": {},
+                },
+            ),
+            submitted,
+        ],
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id or new_ulid(),
+        causation_id=cmd.causation_id,
+    )
+    return CommandResult(stream_id=stream_id, key=key, version=made.new_version, events=made.events)
+
+
 def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
     """Submit a form: the answers are complete. A draft takes its number here; a form with no draft
     takes it at creation; a returned form keeps the one it has."""
     cmd = correlated(cmd)
     template, existing = _prepare(uow, cmd, "SubmitForm")
-    _check_answers(template, cmd.answers, partial=False)
+    _check_answers(uow, cmd, template, cmd.answers, partial=False)
     submitted = NewEvent(
         event_type=SUBMISSION_SUBMITTED,
         payload=silent(
@@ -245,14 +312,7 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
         ),
     )
     if existing is None:
-        made = create_module_record(
-            uow,
-            cmd,
-            record_type=SUBMISSION,
-            title=template.title,
-            key=None,
-            extra_events=[submitted],
-        )
+        made = _create_submitted(uow, cmd, template, submitted)
         moved = move(uow, cmd, made.stream_id, T_SUBMIT)
         return CommandResult(
             stream_id=made.stream_id,
@@ -263,7 +323,7 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
     key = existing.key
     events: list[NewEvent] = []
     if key is None:
-        key = _allocate(uow, cmd, existing.id)
+        key = _allocate(uow, cmd, existing.id, template)
         events.append(
             NewEvent(event_type="Record.Updated", payload={"changes": {"key": [None, key]}})
         )

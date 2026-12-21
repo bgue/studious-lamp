@@ -827,6 +827,224 @@
    "type": "object"
   }
  },
+ "Binding.Activated": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    }
+   },
+   "required": [
+    "binding_id",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.Created": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "account": {
+     "pattern": "^.{1,64}$",
+     "type": "string"
+    },
+    "adapter": {
+     "pattern": "^[a-z][a-z0-9-]{0,31}$",
+     "type": "string"
+    },
+    "adapter_instance": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "address_hash": {
+     "pattern": "^[0-9a-f]{64}$",
+     "type": "string"
+    },
+    "address_kind": {
+     "enum": [
+      "phone_e164",
+      "chat_user_id"
+     ],
+     "type": "string"
+    },
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "hash_key_id": {
+     "maximum": 999,
+     "minimum": 1,
+     "type": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "binding_id",
+    "account",
+    "adapter",
+    "adapter_instance",
+    "address_kind",
+    "address_hash",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.Ended": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "reason": {
+     "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "binding_id",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.NoticesOnly": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    }
+   },
+   "required": [
+    "binding_id",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.OptedIn": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "consent_version": {
+     "pattern": "^.{1,32}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    }
+   },
+   "required": [
+    "binding_id",
+    "consent_version",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.OptedOut": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "reason": {
+     "enum": [
+      "word",
+      "press",
+      "blocked",
+      "web"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "binding_id",
+    "reason",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.RelayOptedIn": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    }
+   },
+   "required": [
+    "binding_id",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Binding.RelayOptedOut": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    }
+   },
+   "required": [
+    "binding_id",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
  "CWA.Defined": {
   "1": {
    "additionalProperties": true,
@@ -1030,6 +1248,215 @@
     "snapshot_number",
     "number",
     "kind",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Channel.DeliveryUpdated": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "adapter": {
+     "pattern": "^[a-z][a-z0-9-]{0,31}$",
+     "type": "string"
+    },
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "body_mac": {
+     "pattern": "^[0-9a-f]{64}$",
+     "type": "string"
+    },
+    "direction": {
+     "enum": [
+      "inbound",
+      "outbound"
+     ],
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "message_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "received",
+      "queued",
+      "sent",
+      "delivered",
+      "failed"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "message_id",
+    "binding_id",
+    "adapter",
+    "direction",
+    "body_mac",
+    "status",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Channel.MessageReceived": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "adapter": {
+     "pattern": "^[a-z][a-z0-9-]{0,31}$",
+     "type": "string"
+    },
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "body_mac": {
+     "pattern": "^[0-9a-f]{64}$",
+     "type": "string"
+    },
+    "channel_kind": {
+     "enum": [
+      "sms",
+      "chat_direct"
+     ],
+     "type": "string"
+    },
+    "direction": {
+     "enum": [
+      "inbound",
+      "outbound"
+     ],
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "message_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "received",
+      "queued",
+      "sent",
+      "delivered",
+      "failed"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "message_id",
+    "binding_id",
+    "adapter",
+    "direction",
+    "body_mac",
+    "status",
+    "channel_kind",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Channel.MessageSent": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "adapter": {
+     "pattern": "^[a-z][a-z0-9-]{0,31}$",
+     "type": "string"
+    },
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "body_mac": {
+     "pattern": "^[0-9a-f]{64}$",
+     "type": "string"
+    },
+    "channel_kind": {
+     "enum": [
+      "sms",
+      "chat_direct"
+     ],
+     "type": "string"
+    },
+    "direction": {
+     "enum": [
+      "inbound",
+      "outbound"
+     ],
+     "type": "string"
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "message_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": "string"
+    },
+    "notice_class": {
+     "anyOf": [
+      {
+       "enum": [
+        "safety",
+        "blocking",
+        "fyi"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "notice_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "relay": {
+     "type": "boolean"
+    },
+    "status": {
+     "enum": [
+      "received",
+      "queued",
+      "sent",
+      "delivered",
+      "failed"
+     ],
+     "type": "string"
+    },
+    "template_id": {
+     "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "message_id",
+    "binding_id",
+    "adapter",
+    "direction",
+    "template_id",
+    "channel_kind",
+    "relay",
+    "body_mac",
+    "status",
     "feed_policy"
    ],
    "type": "object"
@@ -2519,6 +2946,100 @@
     "validation_status",
     "error_count",
     "warning_count"
+   ],
+   "type": "object"
+  }
+ },
+ "Distribution.Issued": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "active_from": {
+     "type": "string"
+    },
+    "active_until": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "audience": {},
+    "cadence": {
+     "enum": [
+      "once",
+      "daily",
+      "each_shift"
+     ],
+     "type": "string"
+    },
+    "due_time": {
+     "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "form_code": {
+     "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+     "type": "string"
+    },
+    "heading": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "surfaces": {},
+    "version_policy": {
+     "pattern": "^(latest|[1-9][0-9]{0,5})$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "form_code",
+    "version_policy",
+    "cadence",
+    "surfaces",
+    "active_from",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Distribution.Withdrawn": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "feed_policy"
    ],
    "type": "object"
   }
@@ -10233,12 +10754,20 @@
       "null"
      ]
     },
+    "channels": {},
     "feed_policy": {
      "const": "none",
      "type": "string"
     },
     "field_count": {
      "type": "integer"
+    },
+    "form_code": {
+     "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "form_fields": {},
     "format_version": {
@@ -10255,6 +10784,25 @@
       {
        "type": "null"
       }
+     ]
+    },
+    "numbering_code": {
+     "pattern": "^[A-Z]{2,4}$",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "package_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "package_version": {
+     "type": [
+      "string",
+      "null"
      ]
     },
     "purpose": {
@@ -10486,6 +11034,13 @@
     "author": {
      "type": "string"
     },
+    "binding_id": {
+     "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
     "body": {
      "type": "string"
     },
@@ -10494,7 +11049,8 @@
       "message",
       "dispatch",
       "summary",
-      "reminder"
+      "reminder",
+      "system"
      ],
      "type": "string"
     },
@@ -10529,6 +11085,20 @@
      "type": [
       "array",
       "null"
+     ]
+    },
+    "via": {
+     "anyOf": [
+      {
+       "enum": [
+        "sms",
+        "chat"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
      ]
     }
    },

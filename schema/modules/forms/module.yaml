@@ -23,6 +23,7 @@ imports:
   - intake_code
   - intake_item
   - intake_body
+  - distribution
   - events
 default_range: string
 annotations:

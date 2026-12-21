@@ -128,7 +128,15 @@ def test_drafts_have_no_number_and_the_rest_have_unique_keys(runs: dict[str, Run
             assert f["key"] is None and f["submitted_on"] is None
     keys = [str(f["key"]) for f in found if f["key"]]
     assert len(keys) == len(set(keys)) == 12
-    assert keys == [f"P200-FRM-{n:04d}" for n in range(1, 13)]
+    # the package templates carry a numbering code (P2-SITEFORMS S4): each code counts on its own,
+    # a template without one keeps FRM
+    by_code: dict[str, list[int]] = {}
+    for key in keys:
+        project, code, number = key.split("-")
+        assert project == "P200"
+        by_code.setdefault(code, []).append(int(number))
+    assert set(by_code) <= {"TBT", "PUC", "JHA", "FRM"}
+    assert all(numbers == list(range(1, len(numbers) + 1)) for numbers in by_code.values())
 
 
 def test_one_submission_is_privileged_and_the_default_viewer_reads_the_rest_but_drafts(

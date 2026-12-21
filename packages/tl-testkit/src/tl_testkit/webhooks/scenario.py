@@ -459,6 +459,8 @@ MODULE_STREAMS = (
         ),
     ),
     ("forms.IntakeCode", "IntakeCode.Issued", ("IntakeCode.Revoked",)),
+    # distributions (P2-SITEFORMS S4)
+    ("forms.Distribution", "Distribution.Issued", ("Distribution.Withdrawn",)),
     (
         "forms.IntakeItem",
         "IntakeItem.Received",
