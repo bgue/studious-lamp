@@ -5,3 +5,5 @@ default claude/wizardly-allen-m2v96s
 integration p2/rt1
 integration p2/process-v3
 integration p2/field
+integration p2/siteforms
+integration p2/ci
