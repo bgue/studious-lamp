@@ -8,7 +8,7 @@ Weights test: `dev/tests/test_ci_weights.py::test_measured_file_is_used_without_
 
 ## Changed files
 - `dev/gate.sh` — three `chunk_count` lines (documents, mcp, models)
-- `docs/reports/P2-CI/ci-durations.txt` — T3a tool output from the earlier session (hosted run 50699009122 via `--logs`, plus local p2/field gate); not regenerated this session
+- `docs/reports/P2-CI/ci-durations.txt` — rewritten in this commit with the T3a tool: `--logs 50699009122` (the hosted fallback, `--run` is refused here) plus the local p2/field gate file; no hand edit
 - `dev/tests/test_ci_split.py` — new; SPLIT is the three directories' parts; 4 tests
 - `dev/demos/p2_ci/t4b.sh` — new demo clause (counts computed, not typed)
 
@@ -35,6 +35,6 @@ PASS T4b
 - Chunking takes only top-level `test_*.py`; a nested test directory is silently dropped, which is why tl-core and tl-web cannot be chunked yet.
 
 ## Open questions / Blocked
-1. `test_measured_file_is_used_without_scale` still hard-codes the heavy key `tl-core`; if tl-core is split later it fails again. Reviewer to decide whether to key it on a part that stays whole.
-2. The expected value does not read the committed seed (numeric tests use tmp files by design); reviewer to confirm.
-3. The seed keeps hosted rows for the three split names (shared-row rule in `ci-shards.sh`); not regenerated.
+1. Answered by review F2: `test_measured_file_is_used_without_scale` hard-codes the heavy key `tl-core`; follow-up DEFERRED row (key it on a part that is never chunked, such as `dev-tests`).
+2. Answered: the numeric tests use tmp files by design.
+3. The seed keeps hosted rows for the three split names (shared-row rule in `ci-shards.sh`).

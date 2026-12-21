@@ -1,7 +1,8 @@
 """The three longest flat test directories are split in two chunks each, and the committed durations
 file is the T3a tool's output (P2-CI, T4b): whole names are gone from the part list, the header is
 present, and measured rows number at least 60. tl-core and tl-web stay whole: their test trees nest
-test directories, which the chunk list does not recurse into (a later piece teaches it to)."""
+test directories, which the chunk list does not recurse into; `test_gate_coverage.py` fails if a
+chunked directory ever holds a nested test file."""
 
 from __future__ import annotations
 
