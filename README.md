@@ -472,6 +472,16 @@ root, after `npm run bundle`) adds 1 to the number in `tools/viewer-release.txt`
 the viewer under that name to `/home/user/xray-ref-dist/viewers/` and refreshes the root `xray-viewer.html`. Commit the counter
 file afterwards. To put the same name in the zip: `XRAY_VIEWER_NAME=<that name> bash tools/make_zip.sh`.
 
+**One command for a release.** `bash tools/release.sh v60 --out DIR` runs the steps above in order and leaves three files in `DIR`: the numbered
+viewer, `xray-ref-v60-source.zip` and `xray-field-sample-v60.html` (made by `web/tools/make-field-sample.mjs`). Write the release notes under
+`## Unreleased` in `CHANGELOG.md` and commit them first. The script refuses a dirty tree (`web/bench/*.png` aside), a number that is not the last
+release plus 1 and an empty Unreleased section; then it runs `smoke:fast` (port 5951), renames Unreleased to `## v60 - <date>` (commit
+`Changelog: v60`), builds with `RELEASE=1`, names the viewer, commits `Release v60`, makes the zip, reopens `## Unreleased` (commit
+`Changelog: reopen Unreleased`) and builds the field sample. It stops at the first failure, and it never pushes: the last lines print the
+`git push` command. Options: `--check` (tsc and vitest first), `--no-smoke`, `--no-field-sample`, `--dry-run` (checks and prints the steps,
+changes nothing), `--trailer 'Key: value'` (repeatable, or `RELEASE_TRAILERS` with one per line) to end every commit message with those lines; no
+author or tool names are built in.
+
 The single file has the app JS and CSS, `xray.config.json`, `xray.presets.json` and the models `building`, `fzk-haus`, `plumbing`
 and `debris-demo` inlined (`window.__xrayEmbeddedModels`, `__xrayEmbeddedConfig`, `__xrayEmbeddedPresets`); `synth5k` only with
 `--all`. `process-plant` is embedded as its IFC file, gzip-compressed (0.29 MB, `window.__xrayEmbeddedIfc`), and the built-in IFC reader
