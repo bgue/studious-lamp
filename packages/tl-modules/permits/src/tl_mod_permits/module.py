@@ -128,6 +128,7 @@ def spec() -> ModuleSpec:
         commands="tl_mod_permits.module:COMMANDS",
         read_routers=("tl_mod_permits.routes:router",),
         reports=("tl_mod_permits.report_rows:REPORTS",),
+        package_loaders=("tl_mod_permits.kinds_loader:load_package_kinds",),
         tools=("tl_mod_permits.tools:register_tools",),
         cli_groups=(
             "tl_mod_permits.cli:permit_app",

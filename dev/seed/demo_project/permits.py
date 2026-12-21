@@ -12,8 +12,10 @@ The shown state of each permit is fixed by position (``FINAL``): 2 Requested, 3 
 2 Lapsed, 2 Suspended, 1 Handed back, 2 Closed, 2 Rejected, 1 Cancelled. Of the 5 Active, one
 (``RESUMED``) was suspended by a person and resumed, so a Resume event exists. Lapsed is derived,
 never made: those permits were issued on an earlier day and their ``valid_until`` is before TODAY
-(no job run, no clock read). The permit types cycle over the six types by position, the areas over
-the six area codes. 12 permits name an IWP of the awp section, 2 a CWP, the rest nothing.
+(no job run, no clock read). The permit kinds cycle over the six kinds of the shipped pack
+(``co.throughline.permits@1.0.0``, which the section publishes and pins for P200 first) by position,
+the areas over the six area codes. 12 permits name an IWP of the awp section, 2 a CWP, the rest
+nothing.
 
 Dates are the project calendar: every event falls on its day through ``world.on(day)`` (noon UTC),
 derived from ``TODAY``. A gas test is taken in the minutes before the noon it is recorded at. Draws
@@ -25,10 +27,12 @@ from __future__ import annotations
 
 import random
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from tl_adapters.db import open_uow
 from tl_core.confidentiality import use_viewer, viewer_for_actor
+from tl_core.schema_provider import DirectorySchemaProvider, get_provider
 from tl_mod_permits.commands import (
     ApprovePermit,
     CancelPermit,
@@ -65,10 +69,24 @@ from tl_mod_permits.iso_commands import (
     RemoveIsolation,
     VerifyIsolation,
 )
-from tl_mod_permits.names import ENERGY_KINDS, PERMIT_TYPES
-from tl_mod_permits.types_table import load_types
+from tl_mod_permits.kinds import KindRule, adopted_kinds
+from tl_mod_permits.names import ENERGY_KINDS
+from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
+from tl_mod_schemareg.handlers.packages import (
+    AnalyseSchemaPackage,
+    ApproveSchemaPackage,
+    DraftSchemaPackage,
+    PublishSchemaPackage,
+    SubmitSchemaPackage,
+    handle_analyse_schema_package,
+    handle_approve_schema_package,
+    handle_draft_schema_package,
+    handle_publish_schema_package,
+    handle_submit_schema_package,
+)
+from tl_mod_schemareg.source import LedgerRegistrySource
 
-from dev.seed.demo_project.core import AREAS, PEOPLE
+from dev.seed.demo_project.core import ADMIN, AREAS, PEOPLE
 from dev.seed.demo_project.registry import register
 from dev.seed.demo_project.world import PROJECT, TODAY, World, actor_of
 
@@ -77,26 +95,44 @@ CONTROLLER = "ipetrov"  # approves, rejects, issues, resumes, closes, verifies, 
 SECOND_VERIFIER = "lhartmann"  # verifies the isolation the controller applied
 NAMES = {p.username: p.name for p in PEOPLE}
 NO_SUBJECTS_NOTE = "permits: no subjects for permits"
+PACK_FILE = (
+    Path(__file__).resolve().parents[3]
+    / "schema/fixtures/packages/co.throughline.permits@1.0.0.yaml"
+)
+PACK = "co.throughline.permits"
+PACK_VERSION = "1.0.0"
+AUTHOR = "ipetrov"  # drafts, analyses and submits the pack (approval refuses the author)
+PUBLISHER = ADMIN  # the administrator approves, publishes and pins it
+PACK_DAY = TODAY - timedelta(days=20)  # before the first permit is asked for
+#: The six kinds cycle by position as the six types did (``loto`` is what ``isolation`` was).
+KIND_CYCLE: tuple[str, ...] = (
+    "hot_work",
+    "confined_space",
+    "work_at_height",
+    "excavation",
+    "loto",
+    "general",
+)
 
-#: The final state of each permit, by position (types cycle over ``PERMIT_TYPES`` by position).
+#: The final state of each permit, by position (kinds cycle over ``KIND_CYCLE`` by position).
 FINAL: tuple[str, ...] = (
     "Active",  # 0 hot work
     "Active",  # 1 confined space
     "Requested",  # 2 work at height
     "Approved",  # 3 excavation
-    "Active",  # 4 isolation
+    "Active",  # 4 loto
     "Requested",  # 5 general
     "Active",  # 6 hot work
     "Suspended",  # 7 confined space: a failing gas test stopped it
     "Active",  # 8 work at height: suspended by a person, then resumed
     "Approved",  # 9 excavation
-    "Approved",  # 10 isolation: an Applied isolation is linked
+    "Approved",  # 10 loto: an Applied isolation is linked
     "Suspended",  # 11 general: suspended by a person with a reason
     "Lapsed",  # 12 hot work
     "Closed",  # 13 confined space: its isolation is Removed
     "Rejected",  # 14 excavation
     "Handed back",  # 15 general
-    "Closed",  # 16 isolation: its isolation is Removed
+    "Closed",  # 16 loto: its isolation is Removed
     "Lapsed",  # 17 general
     "Rejected",  # 18 hot work
     "Cancelled",  # 19 confined space
@@ -208,6 +244,40 @@ def _run(world: World, who: str, day: date, handler: Any, model: Any, **fields: 
         return world.run(handler, model, by=who, **fields)
 
 
+def ensure_kinds(world: World) -> dict[str, KindRule]:
+    """The shipped permit pack in force for P200, by kind code (ADR-0081). The first call attaches
+    the ledger registry to the process provider, then publishes ``co.throughline.permits@1.0.0``
+    through the registry (``ipetrov`` drafts, analyses and submits it; the administrator approves,
+    publishes and pins it for the project: a ledger package is in force for a project only when it
+    pins it); the loader of the forms module writes its fourteen templates. Later calls find it
+    in force and change nothing."""
+    provider = get_provider()
+    if not isinstance(provider, DirectorySchemaProvider):
+        raise RuntimeError("the permit kinds need a schema provider with a package registry")
+    provider.attach_registry(
+        LedgerRegistrySource(
+            lambda readonly=False: open_uow(world.target, readonly=readonly), ttl=0
+        )
+    )
+    if not any(k.package == PACK for k in adopted_kinds(PROJECT)):
+        content = PACK_FILE.read_text(encoding="utf-8")
+        company = "company"
+        made = _run(world, AUTHOR, PACK_DAY, handle_draft_schema_package, DraftSchemaPackage,
+                    scope=company, content=content)  # fmt: skip
+        package = str(made.stream_id)
+        for who, handler, model in (
+            (AUTHOR, handle_analyse_schema_package, AnalyseSchemaPackage),
+            (AUTHOR, handle_submit_schema_package, SubmitSchemaPackage),
+            (PUBLISHER, handle_approve_schema_package, ApproveSchemaPackage),
+            (PUBLISHER, handle_publish_schema_package, PublishSchemaPackage),
+        ):
+            _run(world, who, PACK_DAY, handler, model, scope=company, package_id=package)
+        _run(world, PUBLISHER, PACK_DAY, handle_adopt_schema_package, AdoptSchemaPackage,
+             scope=company, project=PROJECT.split(":", 1)[1], package=PACK,
+             version=PACK_VERSION)  # fmt: skip
+    return {k.code: k for k in adopted_kinds(PROJECT) if k.package == PACK}
+
+
 def _taken(day: date, minutes_before: int) -> datetime:
     """A gas test time: ``minutes_before`` the noon (UTC) of ``day``, when it is entered."""
     return datetime(day.year, day.month, day.day, 12, 0, tzinfo=UTC) - timedelta(
@@ -218,9 +288,10 @@ def _taken(day: date, minutes_before: int) -> datetime:
 class _Builder:
     """The state shared by the permit loop: the world, the draws, the counters."""
 
-    def __init__(self, world: World, rng: random.Random) -> None:
+    def __init__(self, world: World, rng: random.Random, kinds: dict[str, KindRule]) -> None:
         self.world = world
         self.rng = rng
+        self.kinds = kinds  # the shipped pack's kinds by code
         self.isolations = 0  # made so far; energies, lock and tag numbers follow it
         self.tests = 0
         self.tags = _ids(world, "engineering.Tag")
@@ -296,8 +367,8 @@ class _Builder:
 
     def permit(self, pos: int, state: str, subject: str | None) -> None:
         run, rng = self.world, self.rng
-        kind = PERMIT_TYPES[pos % len(PERMIT_TYPES)]
-        rule = load_types()[kind]
+        kind = KIND_CYCLE[pos % len(KIND_CYCLE)]
+        rule = self.kinds[kind]
         holder = rng.choice(FOREMEN)
         area = AREAS[pos % len(AREAS)][0]
         # the day it goes live (issue), is decided (decided) and is asked for (asked)
@@ -330,7 +401,7 @@ class _Builder:
             asked,
             handle_request_permit,
             RequestPermit,
-            permit_type=kind,
+            permit_kind=kind,
             for_record_id=subject,
             area=area,
             location_text=LOCATIONS[pos % len(LOCATIONS)],
@@ -410,7 +481,7 @@ class _Builder:
             handle_issue_permit,
             IssuePermit,
             permit=permit,
-            precautions=[p.id for p in load_types()[kind].precautions],
+            precautions=[p.id for p in self.kinds[kind].precautions],
         )
         if gas and pos in (0, 1, 6, 12, 13):  # a second passing test in the shift
             self.gas(day, holder, permit, rng.randint(1, 8), "pass")
@@ -462,7 +533,7 @@ def build(world: World, rng: random.Random) -> None:
         print(NO_SUBJECTS_NOTE)
     iwp_pool = iter(_pick(rng, iwps, SUBJECT_KIND.count("iwp")))
     cwp_pool = iter(_pick(rng, cwps, SUBJECT_KIND.count("cwp")))
-    builder = _Builder(world, rng)
+    builder = _Builder(world, rng, ensure_kinds(world))
     for pos, state in enumerate(FINAL):
         kind = SUBJECT_KIND[pos]
         subject = next(iwp_pool) if kind == "iwp" else next(cwp_pool) if kind == "cwp" else None

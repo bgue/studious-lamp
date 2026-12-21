@@ -74,9 +74,9 @@ def _banner(row: views.PermitRow, now: datetime) -> tuple[str, Tone]:
     return "NOT VALID", "stop"
 
 
-def _type_word(permit_type: str) -> str:
+def _type_word(permit_kind: str) -> str:
     """``hot_work`` reads as ``Hot work``."""
-    return permit_type.replace("_", " ").capitalize()
+    return permit_kind.replace("_", " ").capitalize()
 
 
 def _gas_value(conn: Connection, permit_id: str, viewer: confidentiality.Viewer) -> str:
@@ -109,7 +109,7 @@ def _lines(detail: views.PermitDetail, gas: str, isolations: str | None) -> list
     """Label and value pairs; a missing value is left out, never shown as ``None``."""
     row = detail.row
     pairs: list[tuple[str, str | None]] = [
-        ("Type", _type_word(row.permit_type) if row.permit_type else None),
+        ("Type", _type_word(row.permit_kind) if row.permit_kind else None),
         ("Area", row.area),
         ("Holder", row.holder),
         ("Location", detail.location_text),

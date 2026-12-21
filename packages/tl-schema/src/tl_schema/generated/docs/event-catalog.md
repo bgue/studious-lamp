@@ -11816,10 +11816,12 @@ A permit was asked for. Stream type `permits.Permit`.
 | `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
 | `for_record_id` | string or null | no | The record the work belongs to, or null. |
 | `holder` | string or null | no | The permit holder, or null. |
+| `kind_package` | string | yes | The schema package the kind was read from. |
+| `kind_version` | string | yes | The version of that package, pinned on the permit. |
 | `location_text` | string or null | no | Where the work is, or null. |
 | `needed_from` | string or null | no | YYYY-MM-DD, or null. |
 | `needed_until` | string or null | no | YYYY-MM-DD, or null. |
-| `permit_type` | string | yes | The type (`PermitType`). |
+| `permit_kind` | string | yes | The kind code (a `permits.kinds` entry of the package named next). |
 | `record_id` | string | yes | The permit. |
 
 ### Sample delivered event
@@ -11833,10 +11835,12 @@ A permit was asked for. Stream type `permits.Permit`.
       "feed_policy": "none",
       "for_record_id": null,
       "holder": "Rob",
+      "kind_package": "co.throughline.permits",
+      "kind_version": "1.0.0",
       "location_text": "Pump room",
       "needed_from": "2026-12-01",
       "needed_until": "2026-12-01",
-      "permit_type": "hot_work",
+      "permit_kind": "hot_work",
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
     },
     "links": [],

@@ -12,7 +12,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_permits.errors import GasTestRuleError, PermitBlockedError, PermitStateError
 from tl_mod_permits.handlers.gas_test import MSG_FUTURE
 from tl_mod_permits.iso_commands import RecordGasTest
-from tl_testkit.permits.permit_world import SCOPE, World
+from tl_testkit.permits.permit_world import ACME, SCOPE, World, kinds_provider
 
 ISO = {
     "point_text": "Pump P-101 breaker",
@@ -228,7 +228,7 @@ def test_the_time_is_compared_in_utc_whatever_the_zone_sent(world: World) -> Non
 
 
 def test_a_permit_that_is_not_yet_approved_or_is_over_takes_no_test(world: World) -> None:
-    requested = world.request(permit_type="hot_work")
+    requested = world.request(permit_kind="hot_work")
     message = refused(PermitStateError, world, requested)
     assert "needs Approved or Active or Lapsed or Suspended" in message
     cancelled = world.approved("hot_work")
@@ -301,7 +301,18 @@ def test_a_failing_test_suspends_a_lapsed_permit_too(world: World) -> None:
     assert world.state(permit) == "Suspended"
 
 
-def test_a_failing_test_of_a_type_that_needs_none_records_only(world: World) -> None:
+def test_a_failing_test_of_a_permit_whose_package_is_gone_still_stops_the_work(
+    world: World,
+) -> None:
+    """The kind cannot be read, so nothing says the work is safe without a gas test: the test is
+    recorded and the work stops (the one place the missing pack is answered, not refused)."""
+    permit = live_hot(world)
+    world.provider = kinds_provider(ACME)
+    gas = record(world, permit, "rob", co_ppm="40")
+    assert result_of(world, gas) == "fail" and world.state(permit) == "Suspended"
+
+
+def test_a_failing_test_of_a_kind_that_needs_none_records_only(world: World) -> None:
     permit = world.active("general")
     gas = record(world, permit, lel_pct="50")
     assert result_of(world, gas) == "fail"

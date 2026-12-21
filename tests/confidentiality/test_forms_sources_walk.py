@@ -227,7 +227,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
         made = r.call(
             who,
             "RequestPermit",
-            permit_type="general",
+            permit_kind="general",
             area="A1",
             location_text="Pump room",
             work_description=f"Work {name}",
@@ -246,7 +246,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
         r.call(
             "rob",
             "RequestPermit",
-            permit_type="general",
+            permit_kind="general",
             area="A1",
             location_text="Pump room",
             work_description="Not approved",
@@ -307,7 +307,7 @@ def test_an_inspection_and_a_permit_offer_their_form(rig: Rig, who: str) -> None
     assert got.status_code == 200, got.text
     body = got.json()
     assert body["command"] == "IssuePermit" and body["answers_arg"] == "precautions"
-    assert body["template"]["source_type"] == "permits.PermitType"
+    assert body["template"]["source_type"] == "permits.Kind"
     assert body["template"]["source_id"] == "general"
 
 

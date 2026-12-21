@@ -334,7 +334,7 @@ def test_a_hidden_dependent_permit_is_named_only_as_one_you_cannot_see(world: Wo
 
 
 def test_link_and_unlink_each_append_one_event_on_the_permits_stream(world: World) -> None:
-    permit = world.approved("isolation")
+    permit = world.approved("loto")
     isolation = apply(world)
     made = world.call("uma", "LinkIsolation", permit=permit, isolation=isolation)
     assert made.stream_id == permit and made.key == "P123-PTW-0001"
@@ -350,7 +350,7 @@ def test_link_and_unlink_each_append_one_event_on_the_permits_stream(world: Worl
 def test_a_linked_isolation_is_what_the_issue_guards_read(world: World) -> None:
     from tl_mod_permits.errors import PermitBlockedError
 
-    permit = world.approved("isolation")
+    permit = world.approved("loto")
     ticks = ["points_listed", "locks_tags_applied", "zero_energy_proven"]
     assert "isolation_missing" in raises(
         PermitBlockedError, world, "pam", "IssuePermit", permit=permit, precautions=ticks

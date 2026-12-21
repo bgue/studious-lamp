@@ -1,6 +1,7 @@
 """Lint rules over package documents (brief 27.6).
 
-The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms) is the
+The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
+permit kinds) is the
 specification. Rules that look at one document or one property are plain loops; the
 cross-package rules (L003 orphan code lists, L005 similar names) see the whole document set at
 once.
@@ -14,7 +15,16 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Literal
 
-from tl_schema.packages import UNBUILT_KEYS, CodeList, PackageDoc, PropertyDef, RouteDef
+from tl_schema.packages import (
+    GAS_TEST_FLAGS,
+    ISOLATION_FLAGS,
+    UNBUILT_KEYS,
+    CodeList,
+    PackageDoc,
+    PropertyDef,
+    RouteDef,
+    validity_days,
+)
 
 #: Two normalised property names at or above this difflib ratio are similar (L005).
 SIMILARITY_THRESHOLD = 0.85
@@ -34,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001" ... "L008", "R001" ... "R007", "F001" ... "F005"
+    rule: str  # "L001" ... "L008", "R001" ... "R007", "F001" ... "F005", "K001" ... "K006"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -62,6 +72,7 @@ def lint_documents(docs: Sequence[PackageDoc]) -> list[LintIssue]:
         issues.extend(_rules_of_credit_issues(doc))
         issues.extend(_route_issues(doc))
         issues.extend(_form_issues(doc))
+        issues.extend(_kind_issues(doc))
         for list_name, code_list in doc.code_lists.items():
             issues.extend(_code_list_issues(doc.key(), list_name, code_list))
     issues.extend(_property_issues(properties))
@@ -193,6 +204,54 @@ def _form_issues(doc: PackageDoc) -> list[LintIssue]:
                 f"{base}.numbering_code",
                 f"forms: numbering code {code} is held by {holder} and {form.form_code}",
             )
+    return issues
+
+
+_VALIDITY_TEXT = "shift, days:2 .. days:7"
+
+
+def _kind_issues(doc: PackageDoc) -> list[LintIssue]:
+    """K001 to K003: what makes a permit kind unpublishable (the messages are fixed). The rules
+    that need the form rules of ``tl_core`` are K004 to K006, in ``tl_mod_schemareg.analysis``."""
+    issues: list[LintIssue] = []
+    seen: set[str] = set()
+    forms = {form.form_code for form in doc.forms}
+    for kind in doc.permit_kinds:
+        base = f"permits.kinds.{kind.code}"
+
+        def error(rule: str, path: str, message: str, base_path: str = base) -> None:
+            issues.append(_issue(rule, doc.key(), f"{base_path}{path}", message, severity="error"))
+
+        if kind.code in seen:
+            error("K001", "", f"permit kind {kind.code}: the code is repeated in the package")
+        seen.add(kind.code)
+        flags = (
+            ("gas_test", kind.gas_test, kind.gas_test in GAS_TEST_FLAGS, ", ".join(GAS_TEST_FLAGS)),
+            (
+                "isolation",
+                kind.isolation,
+                kind.isolation in ISOLATION_FLAGS,
+                ", ".join(ISOLATION_FLAGS),
+            ),
+            ("validity", kind.validity, validity_days(kind.validity) is not None, _VALIDITY_TEXT),
+        )
+        for flag, value, known, allowed in flags:
+            if not known:
+                message = f"permit kind {kind.code}: {flag} {value!r} is not one of {allowed}"
+                error("K002", f".{flag}", message)
+        stages = {
+            "request": kind.forms.request,
+            "issue": kind.forms.issue,
+            "sign_on": kind.forms.sign_on,
+            "hand_back": kind.forms.hand_back,
+        }
+        for stage, form_code in stages.items():
+            if form_code is not None and form_code not in forms:
+                message = (
+                    f"permit kind {kind.code}: the {stage} form {form_code} is not a form of "
+                    "this package"
+                )
+                error("K003", f".forms.{stage}", message)
     return issues
 
 

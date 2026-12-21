@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema
+from tl_core.schema_provider import use_provider
 
 sys.path.insert(0, str(Path(__file__).parent))
 
 from tl_mod_permits.handlers import common as common_handlers  # noqa: E402
 from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
-from tl_testkit.permits.permit_world import World  # noqa: E402
+from tl_testkit.permits.permit_world import World, shared_provider  # noqa: E402
 
 
 @pytest.fixture
@@ -22,6 +23,13 @@ def db(new_db: Callable[[], DbTarget]) -> DbTarget:
     target = new_db()
     create_schema(target)
     return target
+
+
+@pytest.fixture(autouse=True)
+def kinds() -> Iterator[None]:
+    """The shipped permit pack in force for every project, for the whole test (ADR-0081)."""
+    with use_provider(shared_provider()):
+        yield
 
 
 @pytest.fixture

@@ -31,9 +31,10 @@ from tl_mod_permits.handlers.permit import (
     handle_issue_permit,
     handle_request_permit,
 )
-from tl_mod_permits.types_table import load_types
+from tl_mod_permits.kinds import KindRule
 
 from dev.seed.demo_project.core import ADMIN, PASSWORD, PEOPLE
+from dev.seed.demo_project.permits import KIND_CYCLE, ensure_kinds
 from dev.seed.demo_project.registry import register
 from dev.seed.demo_project.world import PROJECT, SOURCE, TODAY, World, actor_of
 
@@ -123,17 +124,17 @@ def _grants(world: World) -> None:
                 )
 
 
-def _permit_type() -> str:
-    """The first type of the table whose issue needs no gas test and no isolation."""
-    for kind, rule in load_types().items():
-        if not rule.needs_gas_test and not rule.needs_isolation:
-            return kind
-    raise RuntimeError("no permit type can be issued without a gas test or an isolation")
+def _permit_kind(kinds: dict[str, KindRule]) -> KindRule:
+    """The first kind of the pack's order whose issue needs no gas test and no isolation."""
+    for code in KIND_CYCLE:
+        if not kinds[code].needs_gas_test and not kinds[code].needs_isolation:
+            return kinds[code]
+    raise RuntimeError("no permit kind can be issued without a gas test or an isolation")
 
 
 def _permits(world: World) -> None:
-    kind = _permit_type()
-    rule = load_types()[kind]
+    rule = _permit_kind(ensure_kinds(world))
+    kind = rule.code
     holder = _names()[REQUESTER]
     precautions = [p.id for p in rule.precautions]
     for description, location in PERMIT_TEXTS:
@@ -142,7 +143,7 @@ def _permits(world: World) -> None:
             REQUESTER,
             handle_request_permit,
             RequestPermit,
-            permit_type=kind,
+            permit_kind=kind,
             area=AREA,
             location_text=location,
             work_description=description,

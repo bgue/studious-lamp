@@ -7,7 +7,7 @@ once per request and passed to the view. Every route first passes ``guard("docum
 (authentication and the agent rules), then the module word ``permits.view`` the caller holds on the
 project, before any read. A hidden, missing or other-project key answers the one 404 text; the key
 is not echoed. The fixed paths ``/permits/board`` and ``/permits/export`` are declared before
-``/permits/{key}`` so they are not taken for keys. Nothing here writes.
+``/permits/{key}`` so they are not taken for keys (``/permits/kinds`` too). Nothing here writes.
 """
 
 from __future__ import annotations
@@ -56,8 +56,8 @@ Area = Annotated[str | None, Query(max_length=64, description="The area.")]
 Holder = Annotated[str | None, Query(max_length=120, description="The holder.")]
 IsolationState = Literal["Applied", "Verified", "Removed"]
 Energy = Literal["electrical", "mechanical", "process", "other"]
-PermitType = Annotated[
-    str | None, Query(alias="type", max_length=64, description="The permit type.")
+PermitKind = Annotated[
+    str | None, Query(alias="permit_kind", max_length=64, description="The permit kind (a code).")
 ]
 
 
@@ -100,6 +100,17 @@ def get_permit_board(
         )
 
 
+@router.get("/permits/kinds", operation_id="list_permit_kinds")
+def list_permit_kinds(
+    ctx: Ctx, actor: Reader, project: Project
+) -> list[permit_views.PermitKindRow]:
+    """The permit kinds in force for the project: the kinds of the schema packages it has in
+    force, by code, with their flags and the codes of their stage forms. Reference data, no
+    project text: every holder of ``permits.view`` reads it, agents included. An empty list when
+    the project has no package with kinds in force."""
+    return permit_views.permit_kinds(f"project:{project}")
+
+
 @router.get("/permits/export", operation_id="export_permits")
 def export_permits(
     ctx: Ctx,
@@ -107,7 +118,7 @@ def export_permits(
     project: Project,
     fmt: Annotated[Literal["csv", "jsonl"], Query(alias="format", description="csv or jsonl.")],
     state: Annotated[State | None, Query(description="The shown state.")] = None,
-    permit_type: PermitType = None,
+    permit_kind: PermitKind = None,
     area: Area = None,
     holder: Holder = None,
 ) -> Response:
@@ -118,7 +129,7 @@ def export_permits(
             f"project:{project}",
             now=utcnow(),
             state=state,
-            permit_type=permit_type,
+            permit_kind=permit_kind,
             area=area,
             holder=holder,
             viewer=current_viewer(),
@@ -133,7 +144,7 @@ def list_permits(
     actor: Reader,
     project: Project,
     state: Annotated[State | None, Query(description="The shown state.")] = None,
-    permit_type: PermitType = None,
+    permit_kind: PermitKind = None,
     area: Area = None,
     holder: Holder = None,
     limit: Annotated[
@@ -141,7 +152,7 @@ def list_permits(
     ] = 100,
     offset: Annotated[int, Query(ge=0, description="Rows to skip.")] = 0,
 ) -> permit_views.PermitPage:
-    """A project's permits by key, filtered by shown state, type, area and holder. ``total``
+    """A project's permits by key, filtered by shown state, kind, area and holder. ``total``
     counts the visible matches. Hidden permits are left out."""
     with ctx.backend(True) as uow:
         return permit_views.permit_list(
@@ -149,7 +160,7 @@ def list_permits(
             f"project:{project}",
             now=utcnow(),
             state=state,
-            permit_type=permit_type,
+            permit_kind=permit_kind,
             area=area,
             holder=holder,
             limit=limit,

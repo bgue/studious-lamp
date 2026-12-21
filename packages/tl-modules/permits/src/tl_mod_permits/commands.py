@@ -1,4 +1,4 @@
-"""The ten permit commands (P2-PTW S2).
+"""The ten permit commands (P2-PTW S2; the kind is a code of a package, P2-SITEFORMS S2).
 
 The API builds one ``POST /commands/<Name>`` route per row of ``module.COMMANDS``. Every model is
 ``extra="forbid"``: the requester, approver, issuer and closer are the actor of the command, never
@@ -9,7 +9,6 @@ by id in ``permit``. Every text has a length and is cleaned with ``tl_core.text`
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from tl_core.services.commands import Command
@@ -24,9 +23,8 @@ MAX_ID = 40
 MAX_TICKS = 20
 DATE_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 
-PermitType = Literal[
-    "hot_work", "confined_space", "work_at_height", "excavation", "isolation", "general"
-]
+#: A kind code: lower case, 2 to 32 characters (``tl_schema.packages.KIND_CODE_PATTERN``).
+KIND_CODE_PATTERN = r"^[a-z][a-z0-9_]{1,31}$"
 
 
 def _text(value: str) -> str:
@@ -60,7 +58,7 @@ class RequestPermit(_Strict):
     """Ask for a permit (state Requested, key ``P123-PTW-0001``). ``requested_by`` is the actor.
     ``for_record_id`` names the record the work belongs to; the window is two calendar days."""
 
-    permit_type: PermitType
+    permit_kind: str = Field(pattern=KIND_CODE_PATTERN)
     for_record_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
     area: str = Field(min_length=1, max_length=MAX_AREA)
     location_text: str = Field(min_length=1, max_length=MAX_LOCATION)
@@ -114,7 +112,7 @@ class RejectPermit(_WithReason):
 
 
 class IssuePermit(_OnPermit):
-    """Approved to Active. ``precautions`` are the ids ticked from the type's list."""
+    """Approved to Active. ``precautions`` are the ids ticked from the kind's issue form."""
 
     precautions: list[str] = Field(default_factory=list[str], max_length=MAX_TICKS)
 

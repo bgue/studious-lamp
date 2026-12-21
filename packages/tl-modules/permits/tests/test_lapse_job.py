@@ -280,7 +280,7 @@ def test_source_is_reserved() -> None:
         actor="user:rob",
         source=JOB_SOURCE,
         scope=SCOPE,
-        permit_type="general",
+        permit_kind="general",
         area="A1",
         location_text="Pump room",
         work_description="Weld",
