@@ -150,7 +150,7 @@ def test_handed_back_is_neutral_and_closed_rejected_cancelled_show_their_name(ca
 
 
 def test_lines_are_bounded_and_a_missing_value_is_left_out(cards: World) -> None:
-    permit = cards.request(permit_type="hot_work", area="A1", holder="Rob")
+    permit = cards.request(permit_kind="hot_work", area="A1", holder="Rob")
     card = card_of(cards, permit)
     assert card is not None
     labels = {line.label: line.value for line in card.lines}

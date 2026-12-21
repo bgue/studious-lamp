@@ -28,21 +28,19 @@ CLASSES = {
     "permits.GasTest": ("cur_permits_gas_test", "gas_test.yaml", "GasTest"),
 }
 INDEXES = {
-    "cur_permits_permit": ["area", "for_record", "permit_type", "valid_until"],
+    "cur_permits_permit": ["area", "for_record", "permit_kind", "valid_until"],
     "cur_permits_isolation": ["point_record"],
     "cur_permits_gas_test": ["permit", "taken_at"],
 }
 ENUMS = {
-    "permit.yaml": (
-        "PermitType",
-        ["hot_work", "confined_space", "work_at_height", "excavation", "isolation", "general"],
-    ),
     "isolation.yaml": ("EnergyKind", ["electrical", "mechanical", "process", "other"]),
     "gas_test.yaml": ("GasResult", ["pass", "fail"]),
 }
 EVENTS = {
     "Permit.Requested": {
-        "permit_type",
+        "permit_kind",
+        "kind_package",
+        "kind_version",
         "for_record_id",
         "area",
         "location_text",
@@ -168,7 +166,9 @@ def test_indexes(table: str, indexes: list[str]) -> None:
 
 def test_permit_columns_and_defaults() -> None:
     sql = "\n".join(statements("cur_permits_permit", "sqlite"))
-    assert "permit_type TEXT NOT NULL" in sql
+    for column in ("permit_kind", "kind_package", "kind_version"):
+        assert f"{column} TEXT NOT NULL" in sql
+    assert "permit_type" not in sql
     assert "precautions_json TEXT NOT NULL DEFAULT '[]'" in sql
     assert "revalidation_count INTEGER NOT NULL DEFAULT 0" in sql
     for column in ("valid_until", "lapse_flagged_for", "issued_at", "last_revalidated_at"):

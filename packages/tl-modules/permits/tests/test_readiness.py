@@ -77,7 +77,7 @@ def iwp_of(world: World) -> str:
 def for_iwp(world: World, iwp: str, kind: str = "general", state: str = "requested") -> str:
     """A permit of ``kind`` for the IWP, taken to ``state`` (requested, approved, active)."""
     if state == "requested":
-        return world.request(permit_type=kind, for_record_id=iwp)
+        return world.request(permit_kind=kind, for_record_id=iwp)
     if state == "approved":
         return world.approved(kind, for_record_id=iwp)
     return world.active(kind, for_record_id=iwp)

@@ -216,7 +216,8 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: ``packages/tl-api/tests/test_api_referrers.py``.
 #: P2-RT1-T0a: api 1284 -> 1289 (+5): the five GET read routes of travelers and assignments, one
 #: call each (``project`` and ``key`` take one candidate each; no query name triggers a variant).
-_FULL = {"api": 1289, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-SITEFORMS-S2: api 1289 -> 1290 (+1): GET /permits/kinds (``project`` takes one candidate).
+_FULL = {"api": 1290, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session

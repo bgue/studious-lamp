@@ -35,11 +35,11 @@ from tl_mod_permits.names import (
 from tl_mod_permits.projectors._common import aware, ddl_for, dumps, require_row, touch_record
 
 _INSERT = text(
-    f"INSERT INTO {PERMIT_TABLE} (id, scope, permit_type, for_record_id, area, location_text, "
-    "holder, requested_by, needed_from, needed_until, precautions_json, revalidation_count, "
-    "last_seq) "
-    "VALUES (:id, :scope, :permit_type, :for_record_id, :area, :location_text, :holder, "
-    ":requested_by, :needed_from, :needed_until, '[]', 0, :last_seq)"
+    f"INSERT INTO {PERMIT_TABLE} (id, scope, permit_kind, kind_package, kind_version, "
+    "for_record_id, area, location_text, holder, requested_by, needed_from, needed_until, "
+    "precautions_json, revalidation_count, last_seq) "
+    "VALUES (:id, :scope, :permit_kind, :kind_package, :kind_version, :for_record_id, :area, "
+    ":location_text, :holder, :requested_by, :needed_from, :needed_until, '[]', 0, :last_seq)"
 )
 
 
@@ -81,7 +81,9 @@ class PermitProjector:
                 {
                     "id": event.stream_id,
                     "scope": event.scope,
-                    "permit_type": payload["permit_type"],
+                    "permit_kind": payload["permit_kind"],
+                    "kind_package": payload["kind_package"],
+                    "kind_version": payload["kind_version"],
                     "for_record_id": payload.get("for_record_id"),
                     "area": payload.get("area"),
                     "location_text": payload.get("location_text"),

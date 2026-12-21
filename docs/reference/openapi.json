@@ -29399,6 +29399,65 @@
         "title": "PermitDetail",
         "type": "object"
       },
+      "PermitKindRow": {
+        "description": "A permit kind in force for a project: where it comes from, its flags and its stage forms.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "forms": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Forms",
+            "type": "object"
+          },
+          "gas_test": {
+            "title": "Gas Test",
+            "type": "string"
+          },
+          "isolation": {
+            "title": "Isolation",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "package": {
+            "title": "Package",
+            "type": "string"
+          },
+          "validity": {
+            "title": "Validity",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "package",
+          "version",
+          "gas_test",
+          "isolation",
+          "validity",
+          "forms"
+        ],
+        "title": "PermitKindRow",
+        "type": "object"
+      },
       "PermitPage": {
         "properties": {
           "rows": {
@@ -29486,8 +29545,8 @@
             "title": "Key",
             "type": "string"
           },
-          "permit_type": {
-            "title": "Permit Type",
+          "permit_kind": {
+            "title": "Permit Kind",
             "type": "string"
           },
           "revalidation_count": {
@@ -29519,7 +29578,7 @@
           "id",
           "key",
           "subject",
-          "permit_type",
+          "permit_kind",
           "state",
           "area",
           "holder",
@@ -39375,16 +39434,9 @@
             "title": "Needed Until",
             "type": "string"
           },
-          "permit_type": {
-            "enum": [
-              "hot_work",
-              "confined_space",
-              "work_at_height",
-              "excavation",
-              "isolation",
-              "general"
-            ],
-            "title": "Permit Type",
+          "permit_kind": {
+            "pattern": "^[a-z][a-z0-9_]{1,31}$",
+            "title": "Permit Kind",
             "type": "string"
           },
           "scope": {
@@ -39406,7 +39458,7 @@
         },
         "required": [
           "scope",
-          "permit_type",
+          "permit_kind",
           "area",
           "location_text",
           "work_description",
@@ -76942,7 +76994,7 @@
     },
     "/commands/IssuePermit": {
       "post": {
-        "description": "Approved to Active. ``precautions`` are the ids ticked from the type's list.",
+        "description": "Approved to Active. ``precautions`` are the ids ticked from the kind's issue form.",
         "operationId": "command_IssuePermit",
         "parameters": [
           {
@@ -107052,7 +107104,7 @@
     },
     "/permits": {
       "get": {
-        "description": "A project's permits by key, filtered by shown state, type, area and holder. ``total``\ncounts the visible matches. Hidden permits are left out.",
+        "description": "A project's permits by key, filtered by shown state, kind, area and holder. ``total``\ncounts the visible matches. Hidden permits are left out.",
         "operationId": "list_permits",
         "parameters": [
           {
@@ -107097,9 +107149,9 @@
             }
           },
           {
-            "description": "The permit type.",
+            "description": "The permit kind (a code).",
             "in": "query",
-            "name": "type",
+            "name": "permit_kind",
             "required": false,
             "schema": {
               "anyOf": [
@@ -107111,8 +107163,8 @@
                   "type": "null"
                 }
               ],
-              "description": "The permit type.",
-              "title": "Type"
+              "description": "The permit kind (a code).",
+              "title": "Permit Kind"
             }
           },
           {
@@ -107426,9 +107478,9 @@
             }
           },
           {
-            "description": "The permit type.",
+            "description": "The permit kind (a code).",
             "in": "query",
-            "name": "type",
+            "name": "permit_kind",
             "required": false,
             "schema": {
               "anyOf": [
@@ -107440,8 +107492,8 @@
                   "type": "null"
                 }
               ],
-              "description": "The permit type.",
-              "title": "Type"
+              "description": "The permit kind (a code).",
+              "title": "Permit Kind"
             }
           },
           {
@@ -107952,6 +108004,101 @@
           }
         ],
         "summary": "Get Isolation",
+        "tags": [
+          "permits"
+        ]
+      }
+    },
+    "/permits/kinds": {
+      "get": {
+        "description": "The permit kinds in force for the project: the kinds of the schema packages it has in\nforce, by code, with their flags and the codes of their stage forms. Reference data, no\nproject text: every holder of ``permits.view`` reads it, agents included. An empty list when\nthe project has no package with kinds in force.",
+        "operationId": "list_permit_kinds",
+        "parameters": [
+          {
+            "description": "The project.",
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "The project.",
+              "maxLength": 120,
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PermitKindRow"
+                  },
+                  "title": "Response List Permit Kinds",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Permit Kinds",
         "tags": [
           "permits"
         ]

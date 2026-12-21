@@ -28,7 +28,7 @@ from tl_core.uow import UnitOfWork
 
 from tl_mod_permits import MODULE, rules
 from tl_mod_permits.errors import PermitBlockedError, PermitRuleError, PermitStateError
-from tl_mod_permits.guards import NEEDS, as_time, issue_guards
+from tl_mod_permits.guards import NEEDS, as_time, issue_guards, row_rule
 from tl_mod_permits.handlers.common import (
     SUBMISSION,
     RecordRef,
@@ -42,6 +42,7 @@ from tl_mod_permits.handlers.common import (
     require_version,
     silent,
 )
+from tl_mod_permits.kinds import MSG_UNKNOWN_KIND, adopted_kinds
 from tl_mod_permits.names import (
     APPROVE,
     PERMIT,
@@ -68,7 +69,6 @@ from tl_mod_permits.names import (
     T_SUSPEND,
 )
 from tl_mod_permits.parties import is_party, may_decide
-from tl_mod_permits.types_table import load_types
 
 if TYPE_CHECKING:
     from tl_mod_permits.commands import (
@@ -89,9 +89,9 @@ SHIFT_HOURS = "permits.shift_hours"
 
 MSG_SELF_APPROVE = "the person who requested a permit may not approve or reject it"
 MSG_NOT_PARTY = "only the permit holder or a controller may do this to a permit"
-MSG_UNKNOWN_PRECAUTION = "a ticked precaution is not one of the permit type's"
+MSG_UNKNOWN_PRECAUTION = "a ticked precaution is not one of the permit kind's"
 MSG_ISSUE_REFUSED = "the permit cannot be made live: "
-MSG_MAX_DAYS = "the permit has reached the longest validity of its type; hand it back"
+MSG_MAX_DAYS = "the permit has reached the longest validity of its kind; hand it back"
 MSG_SELF_ISSUE = "the person who requested a permit may not issue it"
 MSG_WINDOW_OVER = "the permit's window has ended"
 _ROW_SQL = text(f"SELECT * FROM {PERMIT_TABLE} WHERE id = :id")
@@ -168,8 +168,8 @@ def _window_end(day: str) -> datetime:
 
 
 def _longest(permit: Permit) -> datetime:
-    """The latest ``valid_until`` the type allows: ``max_days`` after issue."""
-    days = load_types()[str(permit.row["permit_type"])].max_days
+    """The latest ``valid_until`` the kind allows: ``max_days`` after issue."""
+    days = row_rule(permit.row).max_days
     return as_time(permit.row["issued_at"]) + timedelta(days=days)
 
 
@@ -224,9 +224,15 @@ def _open(uow: UnitOfWork, cmd: Any, name: str) -> tuple[Any, Permit, datetime]:
 
 
 def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
-    """Request a permit in state Requested, numbered per project. ``requested_by`` is the actor."""
+    """Request a permit in state Requested, numbered per project. ``requested_by`` is the actor.
+    The kind is a code among the kinds of the packages in force for the project; the permit pins
+    the package and its version (``Permit.Requested``). A code that is unknown, or that only a
+    package the project does not have in force carries, is one refusal."""
     require_project(cmd)
     cmd = correlated(cmd)
+    kind = next((k for k in adopted_kinds(cmd.scope) if k.code == cmd.permit_kind), None)
+    if kind is None:
+        raise PermitRuleError(MSG_UNKNOWN_KIND)
     subject = None
     if cmd.for_record_id is not None:
         subject = load_record(uow, cmd.scope, cmd.for_record_id, exclude=(SUBMISSION,)).id
@@ -249,7 +255,9 @@ def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
                 payload=silent(
                     made.stream_id,
                     {
-                        "permit_type": cmd.permit_type,
+                        "permit_kind": kind.code,
+                        "kind_package": kind.package,
+                        "kind_version": kind.version,
                         "for_record_id": subject,
                         "area": cmd.area,
                         "location_text": cmd.location_text,
@@ -296,7 +304,7 @@ def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
     if not may_decide(permit.row["requested_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_ISSUE)
     require_version(uow, permit.id, cmd.expected_version)
-    asked = {p.id: p for p in load_types()[str(permit.row["permit_type"])].precautions}
+    asked = {p.id: p for p in row_rule(permit.row).precautions}
     if any(tick not in asked for tick in cmd.precautions):
         raise PermitRuleError(MSG_UNKNOWN_PRECAUTION)
     ticked = [{"id": p.id, "text": p.text} for p in asked.values() if p.id in cmd.precautions]
@@ -312,7 +320,7 @@ def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
 
 def handle_revalidate_permit(uow: UnitOfWork, cmd: RevalidatePermit) -> CommandResult:
     """Active or Lapsed: the holder or a controller moves ``valid_until`` to the end of the next
-    shift, never past the type's longest validity from issue (a gas-test type needs a fresh
+    shift, never past the kind's longest validity from issue (a gas-test kind needs a fresh
     passing test: the issue guards again)."""
     cmd, permit, at = _open(uow, cmd, "RevalidatePermit")
     _require_party(uow, cmd, permit)
@@ -345,7 +353,7 @@ def handle_suspend_permit(uow: UnitOfWork, cmd: SuspendPermit) -> CommandResult:
 
 def handle_resume_permit(uow: UnitOfWork, cmd: ResumePermit) -> CommandResult:
     """Suspended to Active; the issue guards run again and ``valid_until`` is the end of the
-    shift, never past the type's longest validity."""
+    shift, never past the kind's longest validity."""
     cmd, permit, at = _open(uow, cmd, "ResumePermit")
     require_version(uow, permit.id, cmd.expected_version)
     _refuse_blockers(uow, permit.row, at)

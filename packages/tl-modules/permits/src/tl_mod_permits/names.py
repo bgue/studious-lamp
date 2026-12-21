@@ -63,15 +63,8 @@ T_CANCEL: Final = "cancel"
 T_VERIFY: Final = "verify"
 T_REMOVE: Final = "remove"
 
-#: Enum values (`PermitType`, `EnergyKind`, `GasResult`).
-PERMIT_TYPES: Final = (
-    "hot_work",
-    "confined_space",
-    "work_at_height",
-    "excavation",
-    "isolation",
-    "general",
-)
+#: Enum values (`EnergyKind`, `GasResult`). A permit kind is a row of a schema package
+#: (``kinds.py``), not an enum.
 ENERGY_KINDS: Final = ("electrical", "mechanical", "process", "other")
 GAS_RESULTS: Final = ("pass", "fail")
 

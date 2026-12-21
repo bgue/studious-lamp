@@ -1,0 +1,775 @@
+# Permit kinds, first edition, as a schema package (P2-SITEFORMS S2; ADR-0081 decisions 1 to 4). It carries the six kinds the
+# permit table held (`hot_work`, `confined_space`, `work_at_height`, `excavation`, `loto` (was `isolation`), `general`): each is a
+# row of `permits.kinds` with flags from a closed list (`gas_test`, `isolation`, `validity`) and the `form_code` of its stage
+# forms. The 14 forms (six request forms, six issue forms named `-checks`, and the shared `ptw-sign-on` and `ptw-hand-back`) are
+# written as Published, read-only `forms.Template` records at publish. The issue form is the kind's precaution list: every
+# question a required `yes_no_na` with `fails_when: no`; `IssuePermit` refuses unless every one is ticked. The request form holds
+# the reserved ids `for_record`, `area`, `work`, `window`; `hot_work` adds `fire_watch` and `combustibles` (six questions) and
+# lists `message` because it passes `message_problems`; the others are web only. Kept out of the directory the registry reads at
+# start, as `co.acme.routes@1.0.0.yaml` is: published through the registry (`PublishSchemaPackage`) and pinned by a project.
+package: co.throughline.permits
+version: 1.0.0
+kind: company
+title: Permit kinds
+description: 'Permit kinds, first edition: hot work, confined space, work at height, excavation, lockout and tagout, general.'
+permits.kinds:
+- code: hot_work
+  label: Hot work
+  gas_test: before_issue
+  isolation: none
+  validity: shift
+  forms:
+    request: ptw-hot-work-request
+    issue: ptw-hot-work-checks
+    sign_on: ptw-sign-on
+    hand_back: ptw-hand-back
+- code: confined_space
+  label: Confined space entry
+  gas_test: before_issue
+  isolation: verified_before_issue
+  validity: shift
+  forms:
+    request: ptw-confined-space-request
+    issue: ptw-confined-space-checks
+    sign_on: ptw-sign-on
+    hand_back: ptw-hand-back
+- code: work_at_height
+  label: Work at height
+  gas_test: none
+  isolation: none
+  validity: days:7
+  forms:
+    request: ptw-work-at-height-request
+    issue: ptw-work-at-height-checks
+    sign_on: ptw-sign-on
+    hand_back: ptw-hand-back
+- code: excavation
+  label: Excavation
+  gas_test: none
+  isolation: none
+  validity: days:7
+  forms:
+    request: ptw-excavation-request
+    issue: ptw-excavation-checks
+    sign_on: ptw-sign-on
+    hand_back: ptw-hand-back
+- code: loto
+  label: Lockout and tagout
+  gas_test: none
+  isolation: verified_before_issue
+  validity: days:7
+  forms:
+    request: ptw-loto-request
+    issue: ptw-loto-checks
+    sign_on: ptw-sign-on
+    hand_back: ptw-hand-back
+- code: general
+  label: General work
+  gas_test: none
+  isolation: none
+  validity: days:7
+  forms:
+    request: ptw-general-request
+    issue: ptw-general-checks
+    sign_on: ptw-sign-on
+    hand_back: ptw-hand-back
+forms:
+- form_code: ptw-hot-work-request
+  version: 1
+  title: Hot work permit request
+  format_version: 3
+  channels:
+  - web
+  - message
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: fire_watch
+    text: Who is the fire watch?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: combustibles
+    text: Are combustibles cleared within 11 m?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-confined-space-request
+  version: 1
+  title: Confined space entry permit request
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-work-at-height-request
+  version: 1
+  title: Work at height permit request
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-excavation-request
+  version: 1
+  title: Excavation permit request
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-loto-request
+  version: 1
+  title: Lockout and tagout permit request
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-general-request
+  version: 1
+  title: General work permit request
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-hot-work-checks
+  version: 1
+  title: Hot work precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: fire_watch
+    text: Fire watch named
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: extinguisher
+    text: Extinguisher at the work
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: combustibles_cleared
+    text: Combustibles cleared
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: spark_containment
+    text: Spark containment in place
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-confined-space-checks
+  version: 1
+  title: Confined space entry precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: attendant
+    text: Attendant named
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: rescue_plan
+    text: Rescue plan in place
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: ventilation
+    text: Ventilation running
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: entry_log
+    text: Entry log at the opening
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-work-at-height-checks
+  version: 1
+  title: Work at height precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: fall_protection
+    text: Fall protection in use
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: exclusion_zone
+    text: Exclusion zone below
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: tool_lanyards
+    text: Tool lanyards fitted
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: scaffold_tag
+    text: Scaffold tag checked
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-excavation-checks
+  version: 1
+  title: Excavation precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: services_located
+    text: Underground services located
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: shoring
+    text: Shoring or batter in place
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: barriers
+    text: Barriers around the opening
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: spoil_set_back
+    text: Spoil set back from the edge
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-loto-checks
+  version: 1
+  title: Lockout and tagout precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: points_listed
+    text: Isolation points listed
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: locks_tags_applied
+    text: Locks and tags applied
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: zero_energy_proven
+    text: Zero energy proven
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-general-checks
+  version: 1
+  title: General work precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: jha_attached
+    text: Job hazard assessment attached
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-sign-on
+  version: 1
+  title: Permit sign-on
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: note
+    text: Note for the sign-on
+    kind: text
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-hand-back
+  version: 1
+  title: Permit hand-back
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: note
+    text: Note for the hand-back
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null

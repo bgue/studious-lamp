@@ -1,7 +1,9 @@
 CREATE TABLE IF NOT EXISTS cur_permits_permit (
   id TEXT COLLATE "C" PRIMARY KEY,
   scope TEXT COLLATE "C" NOT NULL,
-  permit_type TEXT COLLATE "C" NOT NULL,
+  permit_kind TEXT COLLATE "C" NOT NULL,
+  kind_package TEXT COLLATE "C" NOT NULL,
+  kind_version TEXT COLLATE "C" NOT NULL,
   for_record_id TEXT COLLATE "C",
   area TEXT COLLATE "C",
   location_text TEXT COLLATE "C",
@@ -29,6 +31,6 @@ CREATE INDEX IF NOT EXISTS ix_cur_permits_permit_area ON cur_permits_permit (are
 
 CREATE INDEX IF NOT EXISTS ix_cur_permits_permit_for_record ON cur_permits_permit (for_record_id);
 
-CREATE INDEX IF NOT EXISTS ix_cur_permits_permit_permit_type ON cur_permits_permit (permit_type);
+CREATE INDEX IF NOT EXISTS ix_cur_permits_permit_permit_kind ON cur_permits_permit (permit_kind);
 
 CREATE INDEX IF NOT EXISTS ix_cur_permits_permit_valid_until ON cur_permits_permit (valid_until);

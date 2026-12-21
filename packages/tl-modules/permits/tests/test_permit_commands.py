@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -25,7 +26,16 @@ from tl_mod_permits.handlers.permit import (
     MSG_UNKNOWN_PRECAUTION,
     MSG_WINDOW_OVER,
 )
-from tl_testkit.permits.permit_world import SCOPE, World
+from tl_mod_permits.kinds import MSG_KIND_UNAVAILABLE, MSG_UNKNOWN_KIND
+from tl_testkit.permits.permit_world import (
+    ACME,
+    SCOPE,
+    SHIPPED,
+    FixedRegistry,
+    World,
+    kinds_provider,
+    variant,
+)
 
 
 def raises(error: type[BaseException], world: World, who: str, name: str, **fields: Any) -> str:
@@ -46,7 +56,7 @@ def test_request_makes_a_requested_permit_numbered_per_project(world: World) -> 
     made = world.call(
         "rob",
         "RequestPermit",
-        permit_type="hot_work",
+        permit_kind="hot_work",
         for_record_id=iwp,
         area="A1",
         location_text="Pump room",
@@ -58,7 +68,7 @@ def test_request_makes_a_requested_permit_numbered_per_project(world: World) -> 
     assert made.key == "P123-PTW-0001"
     assert world.state(made.stream_id) == "Requested"
     row = world.row(made.stream_id)
-    assert (row["permit_type"], row["for_record_id"], row["requested_by"], row["holder"]) == (
+    assert (row["permit_kind"], row["for_record_id"], row["requested_by"], row["holder"]) == (
         "hot_work",
         iwp,
         "user:rob",
@@ -66,6 +76,92 @@ def test_request_makes_a_requested_permit_numbered_per_project(world: World) -> 
     )
     assert row["needed_until"] == "2026-12-02" and row["valid_until"] is None
     assert world.call("rob", "RequestPermit", **_fields()).key == "P123-PTW-0002"
+
+
+def test_the_requested_event_pins_the_kind_and_its_package(world: World) -> None:
+    permit = world.request(permit_kind="hot_work")
+    payload = world.rows(
+        "SELECT payload FROM events WHERE stream_id = :i AND event_type = 'Permit.Requested'",
+        i=permit,
+    )[0]["payload"]
+    body = json.loads(payload) if isinstance(payload, str) else payload
+    assert (body["permit_kind"], body["kind_package"], body["kind_version"]) == (
+        "hot_work",
+        "co.throughline.permits",
+        "1.0.0",
+    )
+    assert "permit_type" not in body
+    row = world.row(permit)
+    assert (row["permit_kind"], row["kind_package"], row["kind_version"]) == (
+        "hot_work",
+        "co.throughline.permits",
+        "1.0.0",
+    )
+    assert "permit_type" not in row
+
+
+def test_an_unknown_kind_and_one_that_is_not_in_force_get_the_same_refusal(world: World) -> None:
+    """``roof_access`` is registered here (a ledger package) but P123 does not pin it."""
+    provider = kinds_provider()
+    provider.attach_registry(FixedRegistry([variant(ACME, version="1.1.0")]))
+    world.provider = provider
+    texts = {
+        raises(PermitRuleError, world, "rob", "RequestPermit", **_fields(permit_kind=code))
+        for code in ("welding", "roof_access", "isolation")
+    }
+    assert texts == {MSG_UNKNOWN_KIND}
+    assert world.count("cur_permits_permit") == 0
+
+
+def test_a_roof_access_permit_is_requested_approved_and_issued_with_no_code_change(
+    world: World,
+) -> None:
+    """A company pack adds a kind: the project pins it, and the permit goes the whole way."""
+    roof = variant(ACME, version="1.1.0")
+    provider = kinds_provider(SHIPPED)
+    provider.attach_registry(FixedRegistry([roof], {SCOPE: {"co.acme.permits": "1.1.0"}}))
+    world.provider = provider
+    permit = world.approved("roof_access")
+    assert (world.row(permit)["kind_package"], world.row(permit)["kind_version"]) == (
+        "co.acme.permits",
+        "1.1.0",
+    )
+    with pytest.raises(PermitBlockedError, match="precaution_unticked"):
+        world.call("pam", "IssuePermit", permit=permit, precautions=["edge_protection"])
+    world.issue(permit)
+    assert world.state(permit) == "Active"
+    until = iso(world.row(permit)["valid_until"])
+    assert until.startswith("2026-12-01T18:00")  # the end of the shift, as for any kind
+
+
+def test_a_permit_keeps_the_rule_of_the_version_it_was_pinned_to(world: World) -> None:
+    """The project later pins an edition where ``hot_work`` needs no gas test, and where a
+    precaution is renamed: the permit already requested keeps the rule and the precautions of
+    1.0.0, a permit requested now gets the new ones."""
+    old = world.approved("hot_work")
+    later = variant(version="1.1.0", kinds={"hot_work": {"gas_test": "none"}})
+    provider = kinds_provider()
+    provider.attach_registry(FixedRegistry([later], {SCOPE: {"co.throughline.permits": "1.1.0"}}))
+    world.provider = provider
+    new = world.approved("hot_work")
+    assert world.row(new)["kind_version"] == "1.1.0" and world.row(old)["kind_version"] == "1.0.0"
+    with pytest.raises(PermitBlockedError, match="gas_test_missing"):
+        world.issue(old)
+    world.issue(new)  # no gas test needed in 1.1.0
+    assert world.state(new) == "Active" and world.state(old) == "Approved"
+
+
+def test_renewal_of_a_permit_whose_package_is_gone_says_so(world: World) -> None:
+    permit, live = world.active("general"), world.active("general")
+    world.call("sue", "SuspendPermit", permit=permit, reason="stand down")
+    world.provider = kinds_provider(ACME)  # the pack the permit is pinned to is not registered
+    for name, who in (("ResumePermit", "sue"),):
+        assert raises(PermitRuleError, world, who, name, permit=permit) == MSG_KIND_UNAVAILABLE
+    assert world.state(permit) == "Suspended"
+    assert raises(PermitRuleError, world, "rob", "RevalidatePermit", permit=live) == (
+        MSG_KIND_UNAVAILABLE
+    )
+    assert world.state(live) == "Active"
 
 
 def test_request_for_a_hidden_missing_or_foreign_record_answers_one_text(world: World) -> None:
@@ -81,7 +177,7 @@ def test_request_for_a_hidden_missing_or_foreign_record_answers_one_text(world: 
 
 def _fields(**more: Any) -> dict[str, Any]:
     return {
-        "permit_type": "general",
+        "permit_kind": "general",
         "area": "A1",
         "location_text": "Pump room",
         "work_description": "Weld repair",
@@ -99,7 +195,8 @@ def test_request_models_are_strict() -> None:
         {"requested_by": "user:x"},
         {"needed_until": "2026-11-30"},
         {"needed_from": "2026-13-01"},
-        {"permit_type": "welding"},
+        {"permit_kind": "Welding"},
+        {"permit_kind": "w"},
         {"area": "  "},
     ):
         with pytest.raises(ValidationError):
@@ -240,7 +337,7 @@ def test_issue_of_confined_space_needs_a_verified_isolation(world: World) -> Non
 
 
 def test_an_unlinked_isolation_no_longer_counts(world: World) -> None:
-    permit = world.approved("isolation")
+    permit = world.approved("loto")
     isolation = world.isolation(permit, verified=True)
     world.link(permit, isolation, unlink=True)
     assert "isolation_missing" in raises(

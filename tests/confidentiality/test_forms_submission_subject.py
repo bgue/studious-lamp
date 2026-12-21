@@ -128,7 +128,7 @@ def test_other_link_columns_refuse_a_submission(
 
     def permit(record: str) -> Any:
         cmd = RequestPermit(
-            actor="user:dora", source="test", scope=scope, permit_type="general",
+            actor="user:dora", source="test", scope=scope, permit_kind="general",
             for_record_id=record, area="A", location_text="L", work_description="W",
             holder="H", needed_from="2026-01-01", needed_until="2026-01-02",
         )  # fmt: skip

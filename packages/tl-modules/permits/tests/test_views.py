@@ -76,7 +76,7 @@ def make(world: World, built: Built, n: int, who: str = "rob", **fields: Any) ->
 
 def fields(**more: Any) -> dict[str, Any]:
     return {
-        "permit_type": "general",
+        "permit_kind": "general",
         "area": "A1",
         "location_text": "Pump room",
         "work_description": "Weld repair",
@@ -119,7 +119,7 @@ def test_a_list_is_ordered_by_key_and_total_is_the_row_count(world: World, built
     assert keys(page) == [key(n) for n in range(1, 6)]  # the sixth is hidden
     assert page.total == 5
     first = page.rows[0]
-    assert (first.subject, first.permit_type, first.state) == ("Weld repair", "general", "Active")
+    assert (first.subject, first.permit_kind, first.state) == ("Weld repair", "general", "Active")
     assert (first.area, first.holder, first.for_key) == ("A1", "Rob", "IWP-1")
     assert first.issued_at == START and first.valid_until == START.replace(hour=18)
     assert first.valid_until is not None and first.valid_until.tzinfo is not None
@@ -150,8 +150,8 @@ def test_each_filter_narrows(world: World, built: Built) -> None:
     assert keys(lst(world, state="Requested")) == [key(4)]
     assert keys(lst(world, area="A1")) == [key(1), key(3), key(4)]
     assert keys(lst(world, holder="Ann")) == [key(2)]
-    assert keys(lst(world, permit_type="general", area="A3")) == [key(5)]
-    assert keys(lst(world, permit_type="hot_work")) == []
+    assert keys(lst(world, permit_kind="general", area="A3")) == [key(5)]
+    assert keys(lst(world, permit_kind="hot_work")) == []
     narrowings: list[dict[str, Any]] = [{"state": "Active"}, {"area": "A1"}, {"holder": "Rob"}]
     for kw in narrowings:
         page = lst(world, **kw)
@@ -306,7 +306,7 @@ def test_permits_for_lists_the_permits_of_a_record_with_the_stored_state(
 ) -> None:
     with open_uow(world.db, readonly=True) as uow:
         refs = permits_for(uow.conn(), built[0][0])
-        assert [(r.key, r.permit_type, r.state) for r in refs] == [(key(1), "general", "Active")]
+        assert [(r.key, r.permit_kind, r.state) for r in refs] == [(key(1), "general", "Active")]
         assert refs[0].valid_until == START.replace(hour=18) and refs[0].id == built[1][0]
         assert permits_for(uow.conn(), "01JXXXXXXXXXXXXXXXXXXXXXXX") == []
 

@@ -110,11 +110,11 @@ def _permit(uow: UnitOfWork, scope: str, key: str, viewer: cf.Viewer) -> dict[st
 def permit_request(
     ctx: typer.Context,
     project: Project,
-    permit_type: Annotated[
+    permit_kind: Annotated[
         str,
         typer.Option(
             "--type",
-            help="hot_work, confined_space, work_at_height, excavation, isolation or general.",
+            help="The kind code, one of the kinds in force for the project (hot_work, loto, ...).",
         ),
     ],
     area: Annotated[str, typer.Option("--area", help="The area.")],
@@ -135,7 +135,7 @@ def permit_request(
 
     def build(uow: UnitOfWork) -> Command:
         fields: dict[str, Any] = {
-            "permit_type": permit_type,
+            "permit_kind": permit_kind,
             "area": area,
             "location_text": location,
             "work_description": description,

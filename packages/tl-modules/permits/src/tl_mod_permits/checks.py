@@ -57,7 +57,7 @@ _GOOD = frozenset({APPROVED, ACTIVE})
 
 #: The IWP's permits (one read-only statement); a permit with no transition yet is Requested.
 _SQL = text(
-    f"SELECT p.id, r.key, p.permit_type, COALESCE(w.state, '{REQUESTED}') AS state, p.valid_until "
+    f"SELECT p.id, r.key, p.permit_kind, COALESCE(w.state, '{REQUESTED}') AS state, p.valid_until "
     f"FROM {PERMIT_TABLE} p JOIN cur_core_record r ON r.id = p.id "
     "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
     "WHERE p.for_record_id = :iwp AND p.scope = :scope AND r.voided = :no "
@@ -109,8 +109,8 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
         return _result("unknown", UNKNOWN)
     rows = [_shown(raw, now) for raw in raws]
     counted = [r for r in rows if r["state"] not in _OUT]
-    live_types = {r["permit_type"] for r in rows if r["state"] in _LIVE and r["state"] != LAPSED}
-    blocking = [r for r in rows if r["state"] in _PROBLEM and r["permit_type"] not in live_types]
+    live_types = {r["permit_kind"] for r in rows if r["state"] in _LIVE and r["state"] != LAPSED}
+    blocking = [r for r in rows if r["state"] in _PROBLEM and r["permit_kind"] not in live_types]
     required = bool(value_of(conn, SETTING, project=project_of_scope(iwp.scope)))
     total = len(counted)
     ok = sum(1 for r in counted if r["state"] in _GOOD)

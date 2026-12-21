@@ -24,6 +24,7 @@ from tl_core.actions import ActionOffer
 from tl_core.ledger import iso_utc
 
 from tl_mod_permits import rules
+from tl_mod_permits.kinds import STAGES, adopted_kinds
 from tl_mod_permits.names import ACTIVE, LAPSED, PERMIT_TABLE, REQUESTED
 
 #: The most rows one list returns.
@@ -62,7 +63,7 @@ class PermitRow:
     id: str  # the record id, for commands; no screen or line prints it
     key: str
     subject: str
-    permit_type: str
+    permit_kind: str
     state: str  # as shown: Lapsed in place of Active
     area: str | None
     holder: str | None
@@ -112,12 +113,26 @@ class PermitBoard:
 
 
 @dataclass(frozen=True)
+class PermitKindRow:
+    """A permit kind in force for a project: where it comes from, its flags and its stage forms."""
+
+    code: str
+    label: str
+    package: str
+    version: str
+    gas_test: str  # none | before_issue
+    isolation: str  # none | verified_before_issue
+    validity: str  # shift | days:2 .. days:7
+    forms: dict[str, str | None]  # request, issue, sign_on, hand_back
+
+
+@dataclass(frozen=True)
 class PermitRef:
     """A permit as readiness and the IWP card read it: the state is the stored one."""
 
     id: str
     key: str
-    permit_type: str
+    permit_kind: str
     state: str
     valid_until: datetime | None
 
@@ -138,7 +153,7 @@ _SHOWN = (
     f"THEN '{LAPSED}' ELSE {_STORED} END"
 )
 _ROW_COLUMNS = (
-    f"r.id, r.key, r.title, {_STORED} AS state, p.permit_type, p.area, p.holder, "
+    f"r.id, r.key, r.title, {_STORED} AS state, p.permit_kind, p.area, p.holder, "
     "p.issued_at, p.valid_until, p.revalidation_count, p.closed_by, f.key AS for_key"
 )
 _DETAIL_COLUMNS = (
@@ -172,7 +187,7 @@ def _row(raw: RowMapping, now: datetime) -> PermitRow:
         id=str(raw["id"]),
         key=str(raw["key"]),
         subject=str(raw["title"]),
-        permit_type=str(raw["permit_type"]),
+        permit_kind=str(raw["permit_kind"]),
         state=rules.effective_state(str(raw["state"]), valid_until, now),
         area=_text(raw["area"]),
         holder=_text(raw["holder"]),
@@ -194,13 +209,31 @@ def _scoped(
     return conds, params
 
 
+def permit_kinds(scope: str) -> list[PermitKindRow]:
+    """The kinds in force for ``scope`` (``kinds.adopted_kinds``), by code. Reference data: the
+    rows carry no project text, so no class filter applies."""
+    return [
+        PermitKindRow(
+            code=k.code,
+            label=k.label,
+            package=k.package,
+            version=k.version,
+            gas_test=k.gas_test,
+            isolation=k.isolation,
+            validity=k.validity,
+            forms={stage: k.forms.get(stage) for stage in STAGES},
+        )
+        for k in adopted_kinds(scope)
+    ]
+
+
 def permit_list(
     conn: Connection,
     scope: str,
     *,
     now: datetime,
     state: str | None = None,
-    permit_type: str | None = None,
+    permit_kind: str | None = None,
     area: str | None = None,
     holder: str | None = None,
     limit: int = 100,
@@ -210,8 +243,8 @@ def permit_list(
     """Permits of ``scope`` by key; ``state`` is a shown state (``Lapsed`` and ``Active`` split
     an Active permit at ``now``); ``total`` counts the rows the filters and the viewer leave."""
     conds, params = _scoped(scope, now, viewer)
-    filters = {"permit_type": permit_type, "area": area, "holder": holder}
-    columns = {"permit_type": "p.permit_type", "area": "p.area", "holder": "p.holder"}
+    filters = {"permit_kind": permit_kind, "area": area, "holder": holder}
+    columns = {"permit_kind": "p.permit_kind", "area": "p.area", "holder": "p.holder"}
     for name, value in filters.items():
         if value is not None:
             conds.append(f"{columns[name]} = :{name}")
@@ -341,7 +374,7 @@ def permits_for(
     hidden from the viewer."""
     visible, extra = confidentiality.not_hidden("r.id", viewer)
     statement = text(
-        f"SELECT r.id, r.key, p.permit_type, {_STORED} AS state, p.valid_until "
+        f"SELECT r.id, r.key, p.permit_kind, {_STORED} AS state, p.valid_until "
         f"{_FROM} WHERE p.for_record_id = :record_id AND r.voided = :no AND {visible} "
         "ORDER BY r.key, r.id"
     )
@@ -350,7 +383,7 @@ def permits_for(
         PermitRef(
             id=str(raw["id"]),
             key=str(raw["key"]),
-            permit_type=str(raw["permit_type"]),
+            permit_kind=str(raw["permit_kind"]),
             state=str(raw["state"]),
             valid_until=_when(raw["valid_until"]),
         )
@@ -365,7 +398,7 @@ def _iso(value: datetime | None) -> str | None:
 def _export_record(row: PermitRow) -> dict[str, Any]:
     return {
         "number": row.key,
-        "type": row.permit_type,
+        "type": row.permit_kind,
         "state": row.state,
         "area": row.area,
         "holder": row.holder,

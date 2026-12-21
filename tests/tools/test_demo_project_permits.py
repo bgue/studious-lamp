@@ -25,8 +25,8 @@ TODAY = date(2026, 11, 6)  # world.TODAY: the fixed "today" of the demo project
 DAY = TODAY.isoformat()
 SOURCED = "core,engineering,awp,constraints"
 SECTIONS = f"{SOURCED},permits"
-TYPES = ("hot_work", "confined_space", "work_at_height", "excavation", "isolation", "general")
-NEEDS_ISOLATION = ("confined_space", "isolation")
+TYPES = ("hot_work", "confined_space", "work_at_height", "excavation", "loto", "general")
+NEEDS_ISOLATION = ("confined_space", "loto")
 
 #: The shown state of each permit by key order, as ``dev.seed.demo_project.permits.FINAL`` fixes it.
 SHOWN = (
@@ -72,7 +72,7 @@ def rows(db: Path, sql: str) -> list[dict[str, object]]:
 
 
 PERMITS = (
-    "SELECT r.id AS id, r.key AS key, r.status AS status, p.permit_type AS permit_type, "
+    "SELECT r.id AS id, r.key AS key, r.status AS status, p.permit_kind AS permit_kind, "
     "p.area AS area, p.holder AS holder, p.for_record_id AS for_record_id, "
     "p.requested_by AS requested_by, p.approved_by AS approved_by, p.valid_until AS valid_until, "
     "s.type AS subject_type FROM cur_core_record r JOIN cur_permits_permit p ON p.id = r.id "
@@ -173,7 +173,7 @@ def test_the_counts_by_shown_state_and_by_type(runs: dict[str, Run]) -> None:
         "Rejected": 2,
         "Cancelled": 1,
     }
-    by_type = counts(items, "permit_type")
+    by_type = counts(items, "permit_kind")
     assert set(by_type) == set(TYPES)
     assert sum(by_type.values()) == 20
 
@@ -227,7 +227,7 @@ def test_an_active_permit_has_the_isolation_its_type_requires(runs: dict[str, Ru
     for permit in permits(db):
         if (
             shown(permit) not in ("Active", "Lapsed")
-            or permit["permit_type"] not in NEEDS_ISOLATION
+            or permit["permit_kind"] not in NEEDS_ISOLATION
         ):
             continue
         states = [state_by_iso[i] for i in links.get(str(permit["id"]), set())]
@@ -270,7 +270,7 @@ def test_the_gas_tests(runs: dict[str, Run]) -> None:
     by_permit = {str(p["id"]): p for p in permits(db)}
     for test in tests:
         permit = by_permit[str(test["permit_id"])]
-        assert permit["permit_type"] in ("hot_work", "confined_space")
+        assert permit["permit_kind"] in ("hot_work", "confined_space")
         assert str(test["taken_at"])[:10] <= DAY
         if permit["valid_until"] is not None:
             assert str(test["taken_at"]) < str(permit["valid_until"])
@@ -294,15 +294,16 @@ def test_a_resume_event_exists_and_the_permit_is_active(runs: dict[str, Run]) ->
 
 
 def test_the_section_line_is_printed(runs: dict[str, Run]) -> None:
+    # 42 permit records, the pack (1), its fourteen templates and the pin of P200 (1)
     assert any(
-        line.startswith("permits: 42 records, ") for line in runs["main"].stdout.splitlines()
+        line.startswith("permits: 58 records, ") for line in runs["main"].stdout.splitlines()
     )
 
 
 def test_two_runs_with_one_seed_agree(runs: dict[str, Run]) -> None:
     def fingerprint(db: Path) -> str:
         lines = [
-            f"{p['key']}|{shown(p)}|{p['permit_type']}|{p['area']}|{p['holder']}|"
+            f"{p['key']}|{shown(p)}|{p['permit_kind']}|{p['area']}|{p['holder']}|"
             f"{p['requested_by']}|{p['approved_by']}|{p['valid_until']}|{p['subject_type']}"
             for p in permits(db)
         ]
@@ -324,7 +325,16 @@ def test_without_permits_the_other_types_do_not_move(runs: dict[str, Run]) -> No
     def per_type(db: Path) -> dict[str, int]:
         found = rows(db, "SELECT type, COUNT(*) AS n FROM cur_core_record GROUP BY type")
         counts_ = {str(r["type"]): int(str(r["n"])) for r in found}
-        for kind in ("permits.Permit", "permits.Isolation", "permits.GasTest"):
+        # the section's own records: the permits, and the pack it publishes and pins (its package,
+        # the fourteen templates of its stage forms and the pin of P200; P2-SITEFORMS S2)
+        for kind in (
+            "permits.Permit",
+            "permits.Isolation",
+            "permits.GasTest",
+            "schemareg.SchemaPackage",
+            "schemareg.Adoption",
+            "forms.Template",
+        ):
             counts_.pop(kind, None)
         return counts_
 

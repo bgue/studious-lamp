@@ -16,6 +16,7 @@ from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
 
 from tl_mod_permits import rules
+from tl_mod_permits.kinds import KindRule, kind_rule
 from tl_mod_permits.names import (
     ACTIVE,
     APPLIED,
@@ -29,7 +30,6 @@ from tl_mod_permits.names import (
     REQUESTED,
     SUSPENDED,
 )
-from tl_mod_permits.types_table import load_types
 
 GAS_VALID_MINUTES = "permits.gas_test.valid_minutes"
 #: The states (Lapsed included, as ``rules.effective_state`` shows it) each command takes.
@@ -141,12 +141,19 @@ def isolation_states(conn: Connection, permit_id: str) -> list[str]:
     return [APPLIED if status is None else str(status) for _id, status in rows]
 
 
+def row_rule(permit: Mapping[str, Any]) -> KindRule:
+    """The rule of the kind a permit row is pinned to (``PermitRuleError`` when it is gone)."""
+    return kind_rule(
+        str(permit["kind_package"]), str(permit["kind_version"]), str(permit["permit_kind"])
+    )
+
+
 def issue_guards(conn: Connection, permit: Mapping[str, Any], now: datetime) -> list[str]:
     """The blocker codes that refuse to make ``permit`` live now (empty: clean).
 
     ``permit`` is its row of ``cur_permits_permit``; its ``precautions_json`` is the ticked list.
     """
-    rule = load_types()[str(permit["permit_type"])]
+    rule = row_rule(permit)
     project = project_of_scope(str(permit["scope"]))
     minutes = int(value_of(conn, GAS_VALID_MINUTES, project=project))
     tests = [

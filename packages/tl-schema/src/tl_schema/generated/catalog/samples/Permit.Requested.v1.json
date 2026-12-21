@@ -7,10 +7,12 @@
         "feed_policy": "none",
         "for_record_id": null,
         "holder": "Rob",
+        "kind_package": "co.throughline.permits",
+        "kind_version": "1.0.0",
         "location_text": "Pump room",
         "needed_from": "2026-12-01",
         "needed_until": "2026-12-01",
-        "permit_type": "hot_work",
+        "permit_kind": "hot_work",
         "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
       },
       "links": [],
@@ -41,10 +43,12 @@
     "feed_policy": "none",
     "for_record_id": null,
     "holder": "Rob",
+    "kind_package": "co.throughline.permits",
+    "kind_version": "1.0.0",
     "location_text": "Pump room",
     "needed_from": "2026-12-01",
     "needed_until": "2026-12-01",
-    "permit_type": "hot_work",
+    "permit_kind": "hot_work",
     "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
   }
 }
