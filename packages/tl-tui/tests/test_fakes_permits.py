@@ -56,7 +56,7 @@ def test_the_seed_makes_eight_permits_three_isolations_and_three_gas_tests(
     [
         ({"state": "Active"}, ["P123-PTW-0003"]),
         ({"state": "Lapsed"}, ["P123-PTW-0004"]),
-        ({"permit_type": "hot_work"}, ["P123-PTW-0002", "P123-PTW-0007"]),
+        ({"permit_kind": "hot_work"}, ["P123-PTW-0002", "P123-PTW-0007"]),
         ({"area": "A2"}, ["P123-PTW-0004"]),
         ({"holder": "Ann"}, ["P123-PTW-0004", "P123-PTW-0006"]),
         ({"state": "Closed", "holder": "Ann"}, []),
@@ -126,7 +126,7 @@ def test_permit_command_is_recorded_and_checked(client: FakeClient) -> None:
         actor=ACTOR,
         source="tui",
         scope=f"project:{PROJECT}",
-        permit_type="general",
+        permit_kind="general",
         area="A1",
         location_text="Yard",
         work_description="Repair",

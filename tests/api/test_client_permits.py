@@ -230,3 +230,15 @@ def test_a_lapsed_permit_reads_lapsed_on_both_clients(rig: Rig) -> None:
     assert rig.embedded["uma"].get_permit(PROJECT, active).row.state == "Lapsed"
     assert rig.api["uma"].get_permit_board(PROJECT).counts["Lapsed"] == 1
     assert rig.embedded["uma"].get_permit_board(PROJECT).counts["Lapsed"] == 1
+
+
+def test_the_list_filters_by_kind(rig: Rig) -> None:
+    api, emb = rig.api["uma"], rig.embedded["uma"]
+    hot = api.list_permits(PROJECT, permit_kind="hot_work")
+    assert hot.total == 1
+    assert [row.key for row in hot.rows] == [rig.keys["other"]]
+    assert all(row.permit_kind == "hot_work" for row in hot.rows)
+    general = api.list_permits(PROJECT, permit_kind="general")
+    assert general.rows and {row.permit_kind for row in general.rows} == {"general"}
+    assert rig.keys["other"] not in [row.key for row in general.rows]
+    assert plain(hot) == plain(emb.list_permits(PROJECT, permit_kind="hot_work"))

@@ -77,7 +77,7 @@ class FakePermitSupport:
         project: str,
         *,
         state: str | None = None,
-        permit_type: str | None = None,
+        permit_kind: str | None = None,
         area: str | None = None,
         holder: str | None = None,
         limit: int = 100,
@@ -88,7 +88,7 @@ class FakePermitSupport:
             row = item.row
             if state is not None and row.state != state:
                 continue
-            if permit_type is not None and row.permit_type != permit_type:
+            if permit_kind is not None and row.permit_kind != permit_kind:
                 continue
             if area is not None and row.area != area:
                 continue
@@ -183,7 +183,7 @@ _ISSUED_STATES = ("Active", "Lapsed", "Suspended", "Handed back", "Closed")
 
 
 def _permit(
-    n: int, state: str, *, permit_type: str, area: str | None, holder: str
+    n: int, state: str, *, permit_kind: str, area: str | None, holder: str
 ) -> permit_views.PermitDetail:
     """One permit of the seed: the row and the facts its state carries."""
     issued = state in _ISSUED_STATES
@@ -191,7 +191,7 @@ def _permit(
         id=f"PTW-{n}",
         key=f"P123-PTW-{n:04d}",
         subject=f"Permit {n}",
-        permit_type=permit_type,
+        permit_kind=permit_kind,
         state=state,
         area=area,
         holder=holder,
@@ -276,14 +276,14 @@ def seed_permits(client: FakePermitSupport, project: str = SEED_PROJECT) -> list
     Closed, Rejected. Isolations: Applied (needed by the Active permit), Verified, Removed.
     """
     permits = [
-        _permit(1, "Requested", permit_type="general", area=None, holder="Rob"),
-        _permit(2, "Approved", permit_type="hot_work", area=None, holder="Rob"),
-        _permit(3, "Active", permit_type="confined_space", area="A1", holder="Rob"),
-        _permit(4, "Lapsed", permit_type="general", area="A2", holder="Ann"),
-        _permit(5, "Suspended", permit_type="work_at_height", area=None, holder="Rob"),
-        _permit(6, "Handed back", permit_type="general", area=None, holder="Ann"),
-        _permit(7, "Closed", permit_type="hot_work", area=None, holder="Rob"),
-        _permit(8, "Rejected", permit_type="general", area=None, holder="Rob"),
+        _permit(1, "Requested", permit_kind="general", area=None, holder="Rob"),
+        _permit(2, "Approved", permit_kind="hot_work", area=None, holder="Rob"),
+        _permit(3, "Active", permit_kind="confined_space", area="A1", holder="Rob"),
+        _permit(4, "Lapsed", permit_kind="general", area="A2", holder="Ann"),
+        _permit(5, "Suspended", permit_kind="work_at_height", area=None, holder="Rob"),
+        _permit(6, "Handed back", permit_kind="general", area=None, holder="Ann"),
+        _permit(7, "Closed", permit_kind="hot_work", area=None, holder="Rob"),
+        _permit(8, "Rejected", permit_kind="general", area=None, holder="Rob"),
     ]
     client.load_permits(project, permits)
     client.load_isolations(

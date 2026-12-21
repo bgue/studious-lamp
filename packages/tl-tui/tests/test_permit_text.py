@@ -105,7 +105,7 @@ def test_a_holder_that_is_an_actor_reads_by_name() -> None:
         id="PTW-9",
         key="P123-PTW-0009",
         subject="Permit 9",
-        permit_type="general",
+        permit_kind="general",
         state="Requested",
         area=None,
         holder="user:uma",
@@ -131,7 +131,7 @@ def test_summary_counts_each_shown_state_from_the_rows_and_names_the_stops(
 
 def test_summary_with_a_filter_names_the_filter() -> None:
     assert (
-        permit_summary([], 8, 2, state="Active", permit_type="hot_work")
+        permit_summary([], 8, 2, state="Active", permit_kind="hot_work")
         == "2 of 8 permits, state Active, type hot work"
     )
     assert permit_summary([], 0, 0) == "0 permits"
