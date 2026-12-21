@@ -481,4 +481,10 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         )
     },
     # --- P2-SITEFORMS T2a rows (/web/forms/my): the ticket adds its entries under this line
+    ("GET", "/web/forms/my"): (
+        "the page lists the viewer's own rows of GET /forms/my: a distribution heading is "
+        "controller text (never record text), a step row shows a record key the source already "
+        "filtered for the viewer, a draft shows its template title; the five readers and the agent "
+        "are walked in test_web_forms_my.py"
+    ),
 }

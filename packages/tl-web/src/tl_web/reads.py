@@ -132,6 +132,7 @@ MIRRORS: dict[str, str] = {
     "get_form_template_version": "get_form_template_version",
     "get_form_for_record": "get_form_for_record",
     "list_form_submissions": "list_form_submissions",
+    "list_my_forms": "list_my_forms",
     "get_form_submission": "get_form_submission",
     "get_setting": "get_setting",
     "project_people": "project_people",
@@ -632,6 +633,11 @@ class WebReadClient:
 
     def get_form_submission(self, project: str, key: str) -> Any:
         return self._call_forms(forms_routes.get_form_submission, project, key=key, project=project)
+
+    def list_my_forms(self, project: str, *, limit: int = 100, offset: int = 0) -> Any:
+        return self._call_forms(
+            forms_routes.list_my_forms, project, project=project, limit=limit, offset=offset
+        )
 
     # --- people names and the settings that choose them (U1b, SW1) ------------------------------
 

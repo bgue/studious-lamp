@@ -151,13 +151,77 @@ def leg_u3() -> str:
         )
         status, mine = world.api(PEOPLE["chat_worker"]).get("/forms/my", project=PROJECT)
         status2, other = world.api(PEOPLE["approver"]).get("/forms/my", project=PROJECT)
-        check(status == status2 == 200 and mine == other, "two readers never asked get one answer")
+        # Since this leg was written the permit and route form sources add `step` rows for a
+        # person who holds a permit or an assignment (pnair holds hand-backs; lchen holds none), so
+        # whole bodies differ legitimately. What a person never asked must not get is the
+        # distribution (no distribution row; neither body names the heading or the key) nor
+        # anyone else's step rows (lchen's answer is empty, and no key of pnair's is in it).
+        check(
+            status == status2 == 200
+            and not [r for r in mine["rows"] + other["rows"] if r["kind"] == "distribution"]
+            and HEADING not in str(mine) + str(other)
+            and str(made["key"]) not in str(mine) + str(other)
+            and other["rows"] == []  # lchen holds no permit and no assignment
+            and not {r["key"] for r in mine["rows"]} & {r["key"] for r in other["rows"]}
+            and other["total"] == 0,
+            "two readers never asked get no distribution and none of pnair's step rows",
+        )
         _next_shift(world, str(sent["stream_id"]))
     finally:
         world.close()
     return (
         f"daily-prestart distributed to rgarcia and cbrooks each shift; cbrooks filled it as "
         f"{FIRST_KEY}; pnair does not see it; the next shift lists it again"
+    )
+
+
+WEB_HEADING = "Pre-start on the phone"
+
+
+def leg_web_my() -> str:
+    """The web leg of the landing page: ``GET /web/forms/my`` lists a distribution for a person
+    asked, with its heading and a link to the fill page, and shows no "Due" group to a person not
+    asked. Its own heading, so the rows of ``leg_u3`` do not decide it. The person asked is
+    ``rgarcia``, not ``cbrooks``: ``leg_u3`` runs first and ``cbrooks`` sent ``daily-prestart``
+    for this shift there, and a submission of a form code settles every distribution of that code
+    in the period. ``pnair`` holds permits, so the page lists her hand-back rows ("On your
+    records") and the empty text is not hers to read: the check is that no heading and no Due
+    group reach her."""
+    world = World()
+    try:
+        ensure_prestart(world)
+        controller = world.api(PEOPLE["controller"])
+        controller.ok(
+            "DistributeForm",
+            SCOPE,
+            form_code=FORM_CODES["prestart"],
+            audience=[f"account:{PEOPLE['sms_foreman']}"],
+            cadence="each_shift",
+            due_time=DUE,
+            surfaces=["web", "message"],
+            active_from=today(),
+            heading=WEB_HEADING,
+        )
+        status, body = world.web(PEOPLE["sms_foreman"]).get(f"/web/forms/my?project={PROJECT}")
+        check(status == 200, f"rgarcia opens /web/forms/my (answered {status})")
+        check(
+            WEB_HEADING in body
+            and "<h2>Due</h2>" in body
+            and 'href="/web/forms/t/' in body
+            and "due 06:30" in body,
+            "rgarcia's landing page holds the heading, the due time and an anchor to the fill page",
+        )
+        status, body = world.web(PEOPLE["chat_worker"]).get(f"/web/forms/my?project={PROJECT}")
+        check(status == 200, f"pnair opens /web/forms/my (answered {status})")
+        check(
+            WEB_HEADING not in body and HEADING not in body and "<h2>Due</h2>" not in body,
+            "pnair, not asked, gets no heading and no Due group",
+        )
+    finally:
+        world.close()
+    return (
+        "the phone landing page lists the pre-start for rgarcia with an Open link; pnair, not "
+        "asked, gets no Due group"
     )
 
 

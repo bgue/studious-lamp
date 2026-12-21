@@ -177,6 +177,17 @@ def test_every_forms_route_with_a_path_key_is_in_this_walk(forms_world_ro: Any, 
         "/web/forms/for/{key}",
         "/web/forms/for/{key}/submit",
         "/web/forms/done/{key}",
+        # P2-SITEFORMS T2a: the landing page; walked in test_web_forms_my.py (bob, ctl, boss and
+        # amy see only the step rows of records they may read; the agent is closed).
+        "/web/forms/my",
+        # P2-SITEFORMS T1: the definition page and its three posts; walked in
+        # test_web_forms_define.py as bob (plain user), boss (administrator) and the agent (all
+        # four closed). They carry no record text, only the paste echoed back escaped; ctl and amy
+        # are not walked there.
+        "/web/forms/define",
+        "/web/forms/define/check",
+        "/web/forms/define/draft",
+        "/web/forms/define/publish",
     }
 
 
