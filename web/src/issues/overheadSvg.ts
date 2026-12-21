@@ -10,6 +10,7 @@
 // pixel size (pins, labels) sits at the flipped position inside a group that is scaled by the metres per pixel, so it keeps its size.
 
 import { sunTags } from './overheadSun';
+import { escXml } from '../util/escape';
 import { THEME_CSS } from './overheadTheme';
 import type { OverheadData, OverheadPin } from './overheadModel';
 import { lookNote, paintOf, themeOf } from './overheadLook';
@@ -27,12 +28,7 @@ import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart
 import type { Mark } from './overheadSince';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
-export function xml(s: string): string {
-  return s
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+export const xml = escXml;
 
 const f2 = (n: number): string => {
   const r = Math.round(n * 100) / 100;

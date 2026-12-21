@@ -1,8 +1,8 @@
 // Tiny DOM helpers shared by the sidebar views.
 
-export function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+import { escAttr } from '../util/escape';
+
+export const esc = escAttr;
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,

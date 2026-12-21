@@ -8,6 +8,8 @@
 // Method: principal axes of the surface by area-weighted PCA (the exact second moment of every triangle, so a dense end does not
 // dominate). The standard deviations along the axes give the shape: linear (one long axis), planar (two), compact (three alike).
 
+import { WALL_CLASSES } from '../../model/exterior';
+
 export interface OrientationMesh {
   /** Vertex positions, x y z, viewer frame. */
   position: ArrayLike<number>;
@@ -248,7 +250,7 @@ export function measureOrientation(mesh: OrientationMesh, o: MeasureOptions = {}
 
 // ---------------------------------------------------------------- plausibility
 
-const WALLS = new Set(['IfcWall', 'IfcWallStandardCase', 'IfcWallElementedCase', 'IfcCurtainWall']);
+const WALLS = new Set(WALL_CLASSES);
 const SLABS = new Set(['IfcSlab', 'IfcSlabStandardCase', 'IfcSlabElementedCase']);
 const COLUMNS = new Set(['IfcColumn', 'IfcColumnStandardCase', 'IfcPile']);
 const BEAMS = new Set(['IfcBeam', 'IfcBeamStandardCase']);

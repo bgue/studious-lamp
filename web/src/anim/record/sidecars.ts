@@ -5,6 +5,7 @@
 // (an `op` cue with `export: true`). A subtitle is collected whether or not the export draws captions into the frames.
 
 import type { Cue } from '../score';
+import { escText } from '../../util/escape';
 
 export interface SubtitleItem {
   start: number;
@@ -108,7 +109,7 @@ export function vttText(text: string): string {
   const lines = text
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((l) => l.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+    .map((l) => escText(l.trim()))
     .filter((l) => l !== '');
   return lines.join('\n') || ' ';
 }

@@ -40,6 +40,8 @@ class CliError extends Error {
   }
 }
 const bad = (m) => new CliError(m, EXIT_INPUT);
+/** The properties of an object that are set (not undefined): options are copied without one conditional spread each. */
+const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 // ---------------------------------------------------------------- the TypeScript bundle
 
@@ -304,7 +306,7 @@ async function runTaskCmd(lib, cmd, io) {
   try {
     hc = await lib.createHeadlessContext({
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256, via: 'task',
-      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}),
+      ...defined({ select: cmd.select, issues }),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       ...(cmd.json ? {} : { log: (line) => io.err(line) }),
     });
@@ -373,7 +375,7 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
   try {
     hc = await lib.createHeadlessContext({
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256, ...cacheOf(cmd),
-      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}), ...(moreIssueLists ? { moreIssueLists } : {}), ...(renderer ? { render: renderer } : {}),
+      ...defined({ select: cmd.select, issues, issueList, moreIssueLists, render: renderer ?? undefined }),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       // console output of an operator (the import summary): standard error, unless --json asked for the result only
       ...(cmd.json ? {} : { log: (line) => io.err(line) }),
