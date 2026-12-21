@@ -1180,7 +1180,7 @@ class ClientInterface(Protocol):
         project: str,
         *,
         state: str | None = None,
-        permit_type: str | None = None,
+        permit_kind: str | None = None,
         area: str | None = None,
         holder: str | None = None,
         limit: int = 100,
