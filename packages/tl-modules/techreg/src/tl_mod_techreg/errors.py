@@ -1,0 +1,30 @@
+"""The expected failures of the register module, each a fixed text that never echoes a cell, a key or an id.
+
+The classes are core's, so every entry point already maps them to a status and a code
+(``tl_api.errors``): a record that is hidden, absent, in another project or of another type is
+``RecordNotFoundError`` with one text for all of them (ADR-0016); a key that is held by any record at
+all, hidden or not, voided or not, is ``DuplicateKeyError`` with ``MSG_KEY`` (design 3.3, R17).
+None of the texts holds the code name of the module: a person reads ``LABEL``.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+# --- what is not there (RecordNotFoundError; one text for hidden, other project and absent) ----
+MSG_ITEM_TYPE: Final = "item type not found"
+MSG_PARENT: Final = "parent not found"
+MSG_SCOPE_ITEM: Final = "scope item not found"
+
+# --- the key (DuplicateKeyError, KeyRequiredError, NumberingValueError) ------------------------
+MSG_KEY: Final = "key not available"
+MSG_KEY_NEEDED: Final = "that item type needs a key"
+MSG_KEY_ALLOCATED: Final = "that item type numbers its own items; give no key"
+MSG_KEY_COMPOSED: Final = "the key does not match its parent and local number"
+
+# --- rules (UnsupportedRecordTypeError, PsetValidationError, InvalidScopeError) ----------------
+MSG_PARENT_TYPE: Final = "parent type not allowed"
+MSG_PARENT_NEEDED: Final = "that item type needs a parent"
+MSG_PSETS: Final = "a property set the item type requires is missing"
+MSG_CREDIT: Final = "the credit does not fit the item type"
+MSG_SCOPE: Final = "register items belong to a project"

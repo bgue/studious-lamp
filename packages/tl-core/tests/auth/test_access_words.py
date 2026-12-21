@@ -176,6 +176,18 @@ ASSIGN = {
     "assign.accept": "user",
     "assign.confirm": "controller",
 }
+#: The eight words of the technical register (P2-REGISTER S1, owner item A-REG-3): one read word, one user
+#: word (create) and six controller acts. Every command is `delegation: excluded:reserved`.
+TECHREG = {
+    "techreg.view": "read",
+    "techreg.item.create": "user",
+    "techreg.item.revise": "controller",
+    "techreg.item.void": "controller",
+    "techreg.item.classify": "controller",
+    "techreg.import": "controller",
+    "techreg.sample.select": "controller",
+    "techreg.export": "controller",
+}
 CHANNEL = {
     "channel.view": "controller",
     "channel.bind": "user",
@@ -185,7 +197,7 @@ CHANNEL = {
 }
 
 
-def test_the_shipped_table_loads_118_words() -> None:
+def test_the_shipped_table_loads_every_listed_word() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -205,8 +217,9 @@ def test_the_shipped_table_loads_118_words() -> None:
         + len(ROUTE)
         + len(ASSIGN)
         + len(CHANNEL)
+        + len(TECHREG)
     )
-    assert len(words) == 118 == expected
+    assert len(words) == expected
     assert words["correspondence.view"] == "read"
     assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words
@@ -232,6 +245,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **ROUTE,
         **ASSIGN,
         **CHANNEL,
+        **TECHREG,
     }.items():
         assert words.get(word) == table, word
 
