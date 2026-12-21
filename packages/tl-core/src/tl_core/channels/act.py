@@ -37,6 +37,18 @@ from tl_core.integration.contract import CommandRunner
 from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
+#: What a text may finish for a form (ADR-0080 d9, design 5.6): the closed list, by command name.
+#: Sign-offs and every controller act stay off the channel (tiers B and C). Adding to the list is
+#: an owner decision. Core imports no module, so the caller resolves the names with its runner
+#: (:func:`message_fill_allowed`).
+MESSAGE_FILL_COMMANDS: Final[tuple[str, ...]] = (
+    "SubmitForm",
+    "SaveFormDraft",
+    "RequestPermit",
+    "SignOnPermit",
+    "HandBackPermit",
+)
+
 ActReason = Literal[
     "binding_state", "opted_out", "account_disabled", "account_kind", "cooloff", "not_allowed"
 ]
@@ -142,4 +154,17 @@ def act_as_person(
     return runner.run(uow, run_as)
 
 
-__all__ = ["REFUSALS", "ActAsPersonRefused", "act_as_person"]
+def message_fill_allowed(runner: CommandRunner) -> frozenset[type[Command]]:
+    """The command models of :data:`MESSAGE_FILL_COMMANDS` that ``runner`` knows: the ``allowed``
+    set of a form's confirm. A name the runner does not know is left out (it can never run)."""
+    models = (runner.model_of(name) for name in MESSAGE_FILL_COMMANDS)
+    return frozenset(m for m in models if m is not None)
+
+
+__all__ = [
+    "MESSAGE_FILL_COMMANDS",
+    "REFUSALS",
+    "ActAsPersonRefused",
+    "act_as_person",
+    "message_fill_allowed",
+]

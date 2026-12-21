@@ -17,6 +17,8 @@ may call this (a test scans the tree). One call is one unit of work, in this ord
    changes nothing and says nothing; an ended binding changes nothing;
 6. the binding of the sender: none (unbound, pending, ambiguous) is one fixed ``unknown_key`` line;
 7. the grammar: ``HELP``; ``HALT``, ``Y`` and ``NO`` go to the handlers of S6b behind the seam;
+   ``YES <code>`` and the form buttons go to the form handlers, the other form verbs to one more
+   (P2-SITEFORMS-S5; a handler left ``None`` answers ``help``);
 8. a key in the text, or the record in focus, makes a thread post as the person.
 
 A key the sender cannot read, a key that does not exist, an unknown number and every refusal of the
@@ -39,6 +41,8 @@ from tl_core.channels.inbound.handlers import (
     ACTION_CONFIRM,
     ACTION_DECLINE,
     ACTION_STOP,
+    FORM_ACTIONS,
+    FORM_VERB_KINDS,
     By,
     Handler,
     InboundContext,
@@ -65,7 +69,7 @@ KEY_DEDUPE_HOURS: Final = "channel.inbound_dedupe_hours"
 #: Replies are metered and counted under the company: the scope of a record would tell where it is.
 REPLY_SCOPE: Final = "company"
 #: Words of the grammar (ADR-0037 d2) whose acts are not built here: never posted as text.
-CONTROL_WORDS: Final = frozenset({"YES", "EDIT", "CLEAR"})
+CONTROL_WORDS: Final = frozenset({"EDIT", "CLEAR"})
 
 
 class Received(StrEnum):
@@ -344,6 +348,10 @@ def _text(
             ctx = replace(ctx, text=item.text)
         handler = getattr(ctx.env, parsed.kind)
         return _handled(uow, ctx, handler, parsed)
+    if parsed.kind == "yes":  # a form's keyed confirm: never posted, never a system line
+        return _handled(uow, ctx, ctx.env.form_confirm, parsed, system=False)
+    if parsed.kind in FORM_VERB_KINDS:
+        return _handled(uow, ctx, ctx.env.form_verb, parsed, system=False)
     if first_word(item.text) in CONTROL_WORDS:  # grammar of the later slices: control, not text
         _say(uow, ctx, HELP)
         return Received.HELPED
@@ -360,6 +368,11 @@ def _press(uow: UnitOfWork, ctx: InboundContext, item: InboundInteraction) -> Re
         return _handled(uow, ctx, ctx.env.confirm, Parsed("confirm"))
     if item.action_id == ACTION_DECLINE:
         return _handled(uow, ctx, ctx.env.decline, Parsed("decline"))
+    base, _, press_id = (item.action_id or "").partition(":")
+    if base in FORM_ACTIONS:  # the handler reads the button from ``ctx.interaction``
+        return _handled(
+            uow, ctx, ctx.env.form_press, Parsed("yes", press_id[:16] or None), system=False
+        )
     return Received.IGNORED
 
 
@@ -370,7 +383,12 @@ def _refuse(uow: UnitOfWork, ctx: InboundContext) -> Received:
 
 
 def _handled(
-    uow: UnitOfWork, ctx: InboundContext, handler: Handler | None, parsed: Parsed
+    uow: UnitOfWork,
+    ctx: InboundContext,
+    handler: Handler | None,
+    parsed: Parsed,
+    *,
+    system: bool = True,
 ) -> Received:
     if handler is None:  # S6b is not wired: the one fixed help line
         _say(uow, ctx, HELP)
@@ -382,7 +400,7 @@ def _handled(
         raise
     except Exception:  # any refusal, ActAsPersonRefused included: no reason leaves the server
         return _refuse(uow, ctx)
-    if ctx.focus is not None:  # the one system line of a grammar act, in the thread in focus
+    if system and ctx.focus is not None:  # the one system line of a grammar act, in the focus
         try:
             with uow.conn().begin_nested():
                 post.post_system(uow, ctx, ctx.focus, lines.SYSTEM_LINES[parsed.kind])
