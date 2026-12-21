@@ -1,6 +1,6 @@
 # Report — P2-CI-T3b
 
-Branch: `p2/ci-t3b-weights`   Commit: one `P2-CI-T3b:` commit on `p2/ci`
+Branch: `p2/ci-t3b-weights`   Commits: `0a8bc81a2` (blocked report) and `397b9aa9f` (the work), both `P2-CI-T3b:`
 Review: `owner review PENDING` (`dev/*.sh`, `dev/tests/*`), reviewer class `full`. Not merged, not pushed.
 
 ## Deviations
@@ -14,7 +14,7 @@ Review: `owner review PENDING` (`dev/*.sh`, `dev/tests/*`), reviewer class `full
 - Seed, `schema/`, `generated/` untouched; `ruff format` reflowed test lines only.
 
 ## Changed files
-`dev/ci-shards.sh` (header 5-7), `dev/tests/test_ci_shards.py`, `dev/tests/test_ci_weights.py` (new), `dev/demos/p2_ci/t3b.sh` (new), this report.
+`dev/ci-shards.sh` (header and measured-weights block), `dev/tests/test_ci_shards.py`, `dev/tests/test_ci_weights.py` (new), `dev/demos/p2_ci/t3b.sh` (new), this report.
 
 ## Commands and output
 ```
