@@ -21,7 +21,7 @@ def leg_publish() -> str:
     world = World()
     try:
         author = world.api(PEOPLE["author"])
-        controller = world.api(PEOPLE["controller"])
+        publisher = world.api(PEOPLE["authority"])
         fields: list[dict[str, Any]] = [
             {
                 "id": "detail",
@@ -46,7 +46,7 @@ def leg_publish() -> str:
             channels=["web", "message"],
             fields=fields,
         )
-        status, body = controller.command("PublishFormTemplate", template_id=made["stream_id"])
+        status, body = publisher.command("PublishFormTemplate", template_id=made["stream_id"])
         check(
             status == 422
             and "form: a message form has no answer class, not restricted" in str(body),
@@ -60,7 +60,7 @@ def leg_publish() -> str:
             channels=["web"],
             fields=fields,
         )
-        controller.ok("PublishFormTemplate", template_id=web["stream_id"])
+        publisher.ok("PublishFormTemplate", template_id=web["stream_id"])
         check(
             world.one("SELECT status FROM cur_core_record WHERE id = :i", i=web["stream_id"])[
                 "status"
