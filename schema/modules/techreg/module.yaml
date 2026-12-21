@@ -1,0 +1,25 @@
+id: https://example.org/throughline/modules/techreg
+name: tl_mod_techreg
+title: "The technical register module (items)"
+description: >-
+  The technical register (ADR-0043, ADR-0044, P2-REGISTER): one engine of uniquely keyed technical items (a line, an
+  iso, a spool, a weld, a cable, a member), whose kinds a schema package (a pack) defines. An `Item` is the record that
+  holds the identity, the numbering, the parent, the design revision, the credit quantity and the confidentiality
+  class of one such thing; what has been done to it is the history of its traveler, never a state list of the item.
+
+  Storage rule (ADR-0010): every record of this module is a row of `cur_core_record` and a row of the module's own
+  current-state table, joined on `id`.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - item
+  - sample
+  - events
+default_range: string
+annotations:
+  tl:module: techreg

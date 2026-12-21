@@ -150,3 +150,13 @@ words:
   channel.end: controller
   channel.relay.send: user
   channel.relay.optin: user
+  # techreg: the technical register (ADR-0043, ADR-0044, P2-REGISTER; owner item A-REG-3). Every command is
+  # `excluded:reserved` in the first slice and every read is closed to agents.
+  techreg.view: read
+  techreg.item.create: user
+  techreg.item.revise: controller
+  techreg.item.void: controller
+  techreg.item.classify: controller
+  techreg.import: controller
+  techreg.sample.select: controller
+  techreg.export: controller

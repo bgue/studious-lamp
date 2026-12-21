@@ -83,6 +83,7 @@ OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "schemareg.Adoption": "none",
     "schemareg.SchemaPackage": "none",
     "schemareg.Waiver": "none",
+    "techreg.Item": "none",
 }
 
 OFFLINE_STREAMS: Final[dict[str, OfflineClass]] = {

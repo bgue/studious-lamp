@@ -197,3 +197,13 @@ patterns:
     template: "{project}-{type}-{seq:4}"
     type_code: SCI
     gap_free: true
+  # Field-added register items (ADR-0043, design 3.4; owner item A-REG-5): the key of an `allocated` item is the key of
+  # its parent and `-FW` and a two digit count, `200-1045-01-FW01`, gap-free for each parent. A field value is letters
+  # and digits only, and a key holds hyphens, so the counter is keyed by the parent's record id (`{parent}`) and
+  # `CreateItem` writes the parent's key in its place; the sequence is this pattern's.
+  - id: techreg.Item.FW
+    record_type: techreg.Item
+    scope: "project:*"
+    template: "{parent}-FW{seq:2}"
+    type_code: FW
+    gap_free: true

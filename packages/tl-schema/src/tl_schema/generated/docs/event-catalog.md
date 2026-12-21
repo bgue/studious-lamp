@@ -161,6 +161,13 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Isolation.Applied`](#isolationapplied) | `tl.core.Isolation.Applied.v1` | An isolation was applied. |
 | [`Isolation.Removed`](#isolationremoved) | `tl.core.Isolation.Removed.v1` | An isolation was removed. |
 | [`Isolation.Verified`](#isolationverified) | `tl.core.Isolation.Verified.v1` | An applied isolation was verified by a controller. |
+| [`Item.ClassSet`](#itemclassset) | `tl.core.Item.ClassSet.v1` | The class of an item was set (an act). |
+| [`Item.Created`](#itemcreated) | `tl.core.Item.Created.v1` | An item was created (an act). |
+| [`Item.ReconfigFlagged`](#itemreconfigflagged) | `tl.core.Item.ReconfigFlagged.v1` | The traveler of an item no longer matches its configuration inputs (a fact, written by the server). |
+| [`Item.Revised`](#itemrevised) | `tl.core.Item.Revised.v1` | An item was revised (an act): the design revision label and the fields that changed, each as `[before, after]`. |
+| [`Item.SampleSelected`](#itemsampleselected) | `tl.core.Item.SampleSelected.v1` | An item was selected for an examination (an act). |
+| [`Item.Superseded`](#itemsuperseded) | `tl.core.Item.Superseded.v1` | An item was superseded by another (an act). |
+| [`Item.Voided`](#itemvoided) | `tl.core.Item.Voided.v1` | An item was voided (an act). |
 | [`ItemMaster.Defined`](#itemmasterdefined) | `tl.core.ItemMaster.Defined.v1` | An item was defined in the company item library. |
 | [`ItemMaster.Retired`](#itemmasterretired) | `tl.core.ItemMaster.Retired.v1` | An item was retired from the library; projects keep their copies. |
 | [`ItemMaster.Revised`](#itemmasterrevised) | `tl.core.ItemMaster.Revised.v1` | An item of the library was revised; only the fields that changed are present. |
@@ -9254,6 +9261,432 @@ An applied isolation was verified by a controller. Stream type `permits.Isolatio
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Isolation.Verified.v1"
+}
+```
+
+## Item.ClassSet
+
+The class of an item was set (an act). One event for each item of the subtree; `act_id` names the act that set the subtree.
+
+- CloudEvents type: `tl.core.Item.ClassSet.v1`
+- Ledger payload class: `ItemClassSetPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `act_id` | string | yes | The act that set the subtree. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `class` | string | yes | internal or restricted. |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `reason` | string | yes | Why. |
+| `record_id` | string | yes | The item. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "act_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "class": "restricted",
+      "feed_policy": "none",
+      "reason": "client request",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.ClassSet/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.ClassSet.v1"
+}
+```
+
+## Item.Created
+
+An item was created (an act). Stream type `techreg.Item`; `class` is the parent's class at create, null for internal.
+
+- CloudEvents type: `tl.core.Item.Created.v1`
+- Ledger payload class: `ItemCreatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `class` | string or null | no | internal or restricted; null means internal. |
+| `credit_qty` | string or null | no | The credit quantity, decimal text, or null. |
+| `credit_unit` | string or null | no | The unit of the credit quantity, or null. |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `item_type` | string | yes | The kind of item a pack defines. |
+| `key` | string | yes | The item key. |
+| `key_status` | string or null | no | ok or violation; absent means ok. |
+| `local_no` | string or null | no | The part of the key the file or the allocator gave, or null. |
+| `origin` | string | yes | created, import or supersede. |
+| `pack` | string | yes | The package, name@version. |
+| `parent_id` | string or null | no | The parent item, or null. |
+| `pattern_code` | string or null | no | The pattern the key was checked against, or null. |
+| `record_id` | string | yes | The item. |
+| `revision` | string or null | no | The design revision label, or null. |
+| `scope_item_id` | string or null | no | The budget line the item belongs to, or null. |
+| `source_ref` | string or null | no | The document revision or import run, or null. |
+| `tag_id` | string or null | no | The tag the item stands for, or null. |
+| `values` | any | no | Object of property set name to values, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "class": null,
+      "credit_qty": "1",
+      "credit_unit": "count",
+      "feed_policy": "none",
+      "item_type": "piping.weld",
+      "key": "200-1045-01-FW01",
+      "local_no": "FW01",
+      "origin": "created",
+      "pack": "co.acme.techreg.piping@1.0.0",
+      "parent_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "revision": null,
+      "scope_item_id": null,
+      "source_ref": null,
+      "tag_id": null,
+      "values": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.Created/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.Created.v1"
+}
+```
+
+## Item.ReconfigFlagged
+
+The traveler of an item no longer matches its configuration inputs (a fact, written by the server).
+
+- CloudEvents type: `tl.core.Item.ReconfigFlagged.v1`
+- Ledger payload class: `ItemReconfigFlaggedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `inputs` | any | yes |  |
+| `record_id` | string | yes | The item. |
+| `traveler_id` | string | yes | The traveler. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "inputs": [
+        "psets.weld.pwht_required"
+      ],
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "traveler_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.ReconfigFlagged/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.ReconfigFlagged.v1"
+}
+```
+
+## Item.Revised
+
+An item was revised (an act): the design revision label and the fields that changed, each as `[before, after]`. `parent_id` is never a changed field.
+
+- CloudEvents type: `tl.core.Item.Revised.v1`
+- Ledger payload class: `ItemRevisedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `changes` | any | yes |  |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `record_id` | string | yes | The item. |
+| `revision` | string | yes | The design revision label after the change. |
+| `source_ref` | string or null | no | The document revision or import run, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "changes": {
+        "credit_qty": [
+          "4",
+          "6"
+        ]
+      },
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "revision": "D",
+      "source_ref": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.Revised/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.Revised.v1"
+}
+```
+
+## Item.SampleSelected
+
+An item was selected for an examination (an act).
+
+- CloudEvents type: `tl.core.Item.SampleSelected.v1`
+- Ledger payload class: `ItemSampleSelectedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `exam` | string | yes | rt, ut, mt, pt or vt. |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `lot` | string or null | no | The lot, or null. |
+| `reason` | string | yes | random, penalty or full. |
+| `record_id` | string | yes | The item. |
+| `rule` | string or null | no | The pack rule id, or null. |
+| `trigger` | string or null | no | The reject event id of a penalty, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "exam": "rt",
+      "feed_policy": "none",
+      "lot": "J. Lee",
+      "reason": "random",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "rule": "rt-by-class",
+      "trigger": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.SampleSelected/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.SampleSelected.v1"
+}
+```
+
+## Item.Superseded
+
+An item was superseded by another (an act). The new item's `Item.Created` copies this item's class.
+
+- CloudEvents type: `tl.core.Item.Superseded.v1`
+- Ledger payload class: `ItemSupersededPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `by_item_id` | string | yes | The item that replaces it. |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `reason` | string | yes | Why: a key change, a move or a cut-out. |
+| `record_id` | string | yes | The superseded item. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "by_item_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "feed_policy": "none",
+      "reason": "key change",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.Superseded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.Superseded.v1"
+}
+```
+
+## Item.Voided
+
+An item was voided (an act).
+
+- CloudEvents type: `tl.core.Item.Voided.v1`
+- Ledger payload class: `ItemVoidedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `feed_policy` | string | yes | Always `none`: an item makes no feed card. |
+| `reason` | string | yes | Why. |
+| `record_id` | string | yes | The item. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "entered twice",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Item.Voided/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Item.Voided.v1"
 }
 ```
 

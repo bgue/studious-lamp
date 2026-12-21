@@ -1,0 +1,78 @@
+id: https://example.org/throughline/modules/techreg/sample
+name: tl_mod_techreg_sample
+title: Register samples (ADR-0043)
+description: >-
+  Which items were selected for an examination. Not a record: a projection of `Item.SampleSelected`, one row per item
+  and examination, rebuilt from the ledger.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: techreg
+
+enums:
+  ExamMethod:
+    description: The examination.
+    permissible_values:
+      rt:
+        description: Radiography.
+      ut:
+        description: Ultrasonic.
+      mt:
+        description: Magnetic particle.
+      pt:
+        description: Dye penetrant.
+      vt:
+        description: Visual.
+  SampleReason:
+    description: Why the item was selected.
+    permissible_values:
+      random:
+        description: Drawn by the sampling rule.
+      penalty:
+        description: Added after a reject.
+      full:
+        description: A full examination.
+
+classes:
+  ItemSample:
+    title: Register sample
+    description: >-
+      The selection of one item for one examination. The unique index on (`item_id`, `exam`) is its key. It holds no
+      scope; read it only through the item (the item's class governs it).
+    annotations:
+      tl:current_state: true
+      tl:table: cur_techreg_sample
+      tl:ix_lot: "lot"
+    unique_keys:
+      item_exam:
+        description: "One selection per item and examination."
+        unique_key_slots:
+          - item_id
+          - exam
+    attributes:
+      item_id:
+        range: Ulid
+        required: true
+        description: "The item."
+      exam:
+        range: ExamMethod
+        required: true
+        description: "The examination."
+      lot:
+        pattern: "^.{1,120}$"
+        description: "The lot the item was drawn from; null when none."
+      reason:
+        range: SampleReason
+        required: true
+        description: "Why it was selected."
+      selected_by_event:
+        range: Ulid
+        required: true
+        description: "The `Item.SampleSelected` event."
