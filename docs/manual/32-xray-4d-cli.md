@@ -318,6 +318,24 @@ files (`<model>-<job>-<look>.html`, with the group between job and look for a `s
 A fault in the job file is named by its position (`jobs[1].radius: expected number`) and the exit code is 1. In the viewer, the same operator is in
 the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
 
+### Run again when a file changes: `--watch`
+
+While you edit the jobs file or an issue list, `--watch` keeps the pack up to date:
+
+```
+node tools/xray.mjs batch jobs.json --issues punch.json --out packs/ --watch models/Process-Plant.ifc
+```
+
+It runs the batch once, then again each time the jobs file, an `--issues` file, a `--since` file or a model file changes. An editor that saves by writing a new file and renaming it over the old one is seen too, and changes within half a second of each other make one run. The model stays loaded between runs and is read again only when a model file changed (so an edited list reruns in a fraction of the first run's time); the jobs file and the lists are read afresh every run. Each run prints one line, and the files go to the same `--out` as without `--watch`:
+
+```
+[14:02:11] run 1: 3 files written, 81 issues, 6120 ms
+[14:03:40] run 2: 3 files written, 79 issues, 540 ms
+[14:04:02] run 3 failed (12 ms): jobs[1].radius: expected number
+```
+
+A run that fails prints the refusal, as the plain command would, and the watch goes on; fix the file and save. Ctrl-C ends it with exit code 0. `--watch` needs `--out` and is refused with `--json`. A `--since` folder that is also `--out` is not watched (every run writes it). `--cache` and `--render` work as usual; the cache stays off unless given.
+
 ### A cache between runs: `--cache`
 
 Reading a large IFC is most of the time of a weekly `batch`. `--cache DIR` (on `run` and `batch`, or the environment variable `XRAY_CACHE_DIR`) keeps what the

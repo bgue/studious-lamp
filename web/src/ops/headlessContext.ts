@@ -40,6 +40,8 @@ export interface HeadlessOptions {
   issueList?: { name: string; bytes: Uint8Array; import?: Record<string, unknown> };
   /** More lists after `issueList` (one per system, `--issues` given again), imported in order into the same list, each under the source of its own file. */
   moreIssueLists?: Array<{ name: string; bytes: Uint8Array; import?: Record<string, unknown> }>;
+  /** The scene already read from `files` (a watch run that keeps the model between runs): used instead of loading the files again. */
+  scene?: SceneModel;
   io: IoPort;
   via?: OpVia;
   signal?: AbortSignal;
@@ -59,6 +61,8 @@ export interface HeadlessContext {
   selection(): string[];
   /** The issues as they stand now. */
   project(): BcfProject | null;
+  /** The scene read from `files` (pass it as `scene` to a later context on the same files); null without a model. */
+  scene(): SceneModel | null;
 }
 
 /** The kept vertices of each scene (what the cache stores next to it); the hulls are made from them on first use (`keepVertices`). */
@@ -128,7 +132,7 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
   const loadOpts: LoadSceneOptions = { ...(o.progress ? { progress: o.progress } : {}), ...(o.cache ? { cache: o.cache, hash, ...(o.log ? { log: o.log } : {}) } : {}) };
   const portOf = async (fs: readonly HeadlessFile[]): Promise<ModelPort | null> => {
     if (!fs.length) return null;
-    const scene = await loadHeadlessScene(fs, o.wasmPath, loadOpts);
+    const scene = o.scene && fs === o.files ? o.scene : await loadHeadlessScene(fs, o.wasmPath, loadOpts);
     const files = fs.map((f) => ({ name: f.name, sha256: hash(f.bytes) }));
     return {
       modelSetId: sha256HexSync(files.map((f) => f.sha256).sort().join('\n')),
@@ -215,7 +219,7 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
       o.log?.(`[issues] ${list.name}: ${r.summary ?? 'imported'}`);
     }
   } else if (o.moreIssueLists?.length) throw new Error('--issues: the further lists need a first list');
-  return { ctx, selection: () => selection.get(), project: () => project };
+  return { ctx, selection: () => selection.get(), project: () => project, scene: () => ctx.model?.scene ?? null };
 }
 
 export type { OpFileRef };

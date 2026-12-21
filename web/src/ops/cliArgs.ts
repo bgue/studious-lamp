@@ -6,7 +6,7 @@
 //   and --photos (embed the issue photos in an HTML page's panel, = --param photos=true), --progress (field progress capture in the HTML page, = --param progress=true)
 //   with --progress-plan build.4d.json (the 4D plan the activities come from, = --param progressPlan=build.4d.json)
 //   and --since FILE|DIR (an earlier pack's issues-state.json, or its folder: mark what is new and changed since it, = --param since=FILE; --changed-only keeps only those)
-//   xray batch <jobs.json> [--issues FILE ...] [--out DIR] [--json] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json)
+//   xray batch <jobs.json> [--issues FILE ...] [--out DIR] [--json] [--watch] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json; --watch runs again when an input file changes, needs --out, not with --json)
 //   (run and batch: --issues may be given once per CSV or JSON list, one per system; each list keeps the source of its own file)
 
 import type { OpParams, OpSchema, OpValue } from './types';
@@ -18,10 +18,10 @@ export type CliCommand =
   | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
   | { cmd: 'show'; id: string; json: boolean }
   | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] }
-  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; /** `--cache DIR`: the model cache (opt-in). */ cache?: string; files: string[] };
+  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; /** `--cache DIR`: the model cache (opt-in). */ cache?: string; /** `--watch` (batch): run again when an input changes. */ watch?: boolean; files: string[] };
 
 const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--since', '--answer', '--cache']);
-const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress', '--changed-only']);
+const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress', '--changed-only', '--watch']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
   return (opt.get('--issues-param') ?? []).map((kv): [string, string] => {
@@ -102,6 +102,12 @@ export function parseCli(argv: readonly string[]): CliCommand {
     const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...flagParams(flag), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
     for (const [k, key] of [['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer'], ['--cache', 'cache']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     issueFiles(c as Record<string, unknown>);
+    if (flag.has('--watch')) {
+      if (flag.has('--json')) throw new CliArgError('--watch cannot be combined with --json: a watch prints one line per run, not a JSON result');
+      if (!one('--out')) throw new CliArgError('--watch needs --out DIR: every run writes there');
+      if (pos.length < 2) throw new CliArgError('--watch needs a model file');
+      (c as Record<string, unknown>).watch = true;
+    }
     return c;
   }
   if (head === 'run-task') {
@@ -119,6 +125,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'run') {
     const op = pos[0];
     if (!op) throw new CliArgError('run needs an operator id: xray run <op> [--param k=v ...] model.ifc');
+    if (flag.has('--watch')) throw new CliArgError('--watch is for batch: xray batch jobs.json --out DIR --watch model.ifc');
     const params = [...flagParams(flag), ...layoutParams(opt), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
       const eq = kv.indexOf('=');
       if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
