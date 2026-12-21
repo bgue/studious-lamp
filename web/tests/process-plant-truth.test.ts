@@ -107,5 +107,6 @@ describe('process-plant generator', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 60000);
+  // two generator runs of ~20 s of CPU each: the limit allows several times that for a machine under load
+  }, 300_000);
 });
