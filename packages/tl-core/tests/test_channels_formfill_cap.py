@@ -73,8 +73,9 @@ def test_the_default_day_cap_is_six_and_a_fill_of_twelve_questions_completes(
     for n in range(1, QUESTIONS):
         (line,) = ask(fill_field, str(n))
         assert f"Question {n + 1} of 12" in line  # every prompt came, past the sixth
-    # the line that ends the questions is not a prompt: the day count the prompts built holds it
-    assert ask(fill_field, "12") == []
+    # the line that ends the questions is a prompt too: the person gets the link past the day cap
+    (ready,) = ask(fill_field, "12")
+    assert "last question" in ready
     assert '"phase":"review"' in fill_field.fill_row().state_json
     assert len(fill_field.answered()) == QUESTIONS
     sent = fill_field.lab.rows("SELECT COUNT(*) AS n FROM ch_notice WHERE state = 'sent'")[0].n
@@ -111,7 +112,9 @@ def test_the_essential_lines_are_these_six_and_no_other() -> None:
         "form.link",
         "form.saved",
     }
-    assert PROMPT_IDS == {"form.question", "form.bad"} and not PROMPT_IDS & ESSENTIAL_IDS
+    assert (
+        PROMPT_IDS == {"form.question", "form.bad", "form.ready"} and not PROMPT_IDS & ESSENTIAL_IDS
+    )
 
 
 def test_a_sender_looping_at_the_review_meets_the_day_cap(fill_field: FillField) -> None:
@@ -202,3 +205,22 @@ def test_a_non_prompt_line_sent_by_the_driver_is_still_held_by_the_day_cap(
     fill_field.ready()
     assert len(ask(fill_field, "FILL 1")) == 1  # the first of the day
     assert ask(fill_field, "Y") == []  # the second is held: it is not a prompt id
+
+
+def _to_the_last_question(f: FillField) -> None:
+    begin(f)
+    for n in range(1, QUESTIONS):  # past the day cap of 6; the next answer ends the questions
+        ask(f, str(n))
+
+
+def test_a_spent_monthly_budget_holds_the_ready_line(fill_field: FillField) -> None:
+    _to_the_last_question(fill_field)
+    fill_field.lab.set("channel.volume.monthly_cap_units", used(fill_field))
+    assert ask(fill_field, "12") == []  # a prompt skips the day cap, not the budget
+    assert '"phase":"review"' in fill_field.fill_row().state_json
+
+
+def test_the_kill_switch_holds_the_ready_line(fill_field: FillField) -> None:
+    _to_the_last_question(fill_field)
+    fill_field.lab.set("channel.kill_switch", True)
+    assert ask(fill_field, "12") == []

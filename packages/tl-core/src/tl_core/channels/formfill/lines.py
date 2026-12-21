@@ -41,8 +41,9 @@ ESSENTIAL_IDS: Final = frozenset(
     {FORM_DROPPED, FORM_IDLE, FORM_LOCKED, OPTOUT_FILL, FORM_LINK, FORM_SAVED}
 )
 #: The prompts: the budget stop applies, the day cap does not (they are replies in a fill the person
-#: started; the fill's own bad-answer limit and its expiry end the loop).
-PROMPT_IDS: Final = frozenset({FORM_QUESTION, FORM_BAD})
+#: started; the fill's own bad-answer limit and its expiry end the loop). ``form.ready`` is one: it
+#: is sent once per move into the review, and a long fill must not end without its link.
+PROMPT_IDS: Final = frozenset({FORM_QUESTION, FORM_BAD, FORM_READY})
 #: Every other line (the list, the refusals, the hints) meets the day cap and the budget stop.
 
 
