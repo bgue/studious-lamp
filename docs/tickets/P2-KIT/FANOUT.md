@@ -110,7 +110,7 @@ at the record's scope. Sec-7 web action and create gates still require the serve
 - D7 A picker offers only types whose module the person may read; the command itself still judges the id it is given.
 - D10 A kit command row carries `meta={"delegation": ...}` from `kit.yaml`, also for an in-tree module, and a row's own mark wins
   (`test_module_conformance`). `test_module_hooks` asserts the declared mark for a kit module and an empty meta for the others.
-- D9 One old scaffold assertion moves (S8): a read runs a fixed 4 (list), 4 (detail) and 3 (due) statements, not 2, 2 and 1. The kit counts, reads
+- D9 One old scaffold assertion moves (S8): a read runs a fixed 4 (list), 4 (detail) and 4 (due) statements, not 2, 2 and 1. The kit counts, reads
   the page and looks up references through the viewer, each once a page, never once a row. The new numbers are asserted as equal, not as at most.
 - D8 `detail` may be a map of sections: a flat page of fourteen lines reads worse than today's, and every module has groups.
 - D5 The old terminal scaffold screen becomes the generic one with its slug set, so its existing tests judge the generic screen.
