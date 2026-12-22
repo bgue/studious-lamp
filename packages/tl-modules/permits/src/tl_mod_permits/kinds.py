@@ -12,7 +12,7 @@ Nothing is cached: tests swap the provider, and the provider already caches the 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -207,21 +207,25 @@ def adopted_kinds(scope: str) -> list[KindRule]:
     return sorted(found, key=lambda r: (r.code, r.package))
 
 
-def stage_form_codes(scope: str) -> frozenset[str]:
-    """The form codes a kind names for any stage, in each package in force for ``scope``, at the
-    version in force and every registered version before it (a permit keeps the version it was
-    requested against)."""
+def stage_form_codes(scope: str, pinned: Iterable[tuple[str, str]] = ()) -> frozenset[str]:
+    """The form codes a kind names for any stage, in each package in force for ``scope`` and in
+    each ``(package, version)`` of ``pinned`` (what the scope's unfinished permits were requested
+    against). A pinned package that is no longer registered names none."""
     registry = _registry()
     if registry is None:
         return frozenset()
+    docs = _in_force(scope)
+    for package, version in pinned:
+        try:
+            docs.append(registry.get(package, version))
+        except PackageError:
+            continue
     found: set[str] = set()
-    for doc in _in_force(scope):
-        versions = registry.versions(doc.package)
-        for version in versions[: versions.index(doc.version) + 1]:
-            for kind in registry.get(doc.package, version).permit_kinds:
-                forms = kind.forms
-                named = (forms.request, forms.issue, forms.sign_on, forms.hand_back)
-                found.update(code for code in named if code is not None)
+    for doc in docs:
+        for kind in doc.permit_kinds:
+            forms = kind.forms
+            named = (forms.request, forms.issue, forms.sign_on, forms.hand_back)
+            found.update(code for code in named if code is not None)
     return frozenset(found)
 
 

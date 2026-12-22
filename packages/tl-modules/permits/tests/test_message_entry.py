@@ -11,9 +11,21 @@ from typing import Any
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema, open_uow
-from tl_core.schema_provider import use_provider
-from tl_mod_permits.form_source import PermitFormSource
-from tl_testkit.permits.permit_world import SCOPE, World, shared_provider
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_mod_permits.form_source import PermitFormSource, unfinished_states
+from tl_schema.packages import PackageDoc
+from tl_testkit.permits.permit_world import (
+    ACME,
+    ALL_TICKS,
+    SCOPE,
+    SHIPPED,
+    FixedRegistry,
+    World,
+    kinds_provider,
+    roof_provider,
+    shared_provider,
+    variant,
+)
 
 SOURCE = PermitFormSource()
 
@@ -70,3 +82,87 @@ def test_every_stage_form_of_a_kind_is_claimed_web_only_ones_too(pw: World) -> N
         assert claims(pw, code), code
     assert not claims(pw, "daily-prestart") and not claims(pw, "")
     assert not claims(pw, "ptw-sign-on", scope="company")
+
+
+# --- what claims a code: the packages in force and the pins of unfinished permits ----------------
+
+
+def renamed(version: str, code: str) -> PackageDoc:
+    """The acme pack as ``version``, its kind's request form named ``code``."""
+    forms = {"request": code, "issue": "ptw-roof-access-checks"}
+    return variant(ACME, version=version, kinds={"roof_access": {"forms": forms}})
+
+
+def acme(pin: str) -> DirectorySchemaProvider:
+    """The shipped pack in force; acme 1.1.0 and 1.2.0 registered, ``SCOPE`` pins ``pin``."""
+    provider = kinds_provider(SHIPPED)
+    docs = [renamed("1.1.0", "ptw-roof-one"), renamed("1.2.0", "ptw-roof-two")]
+    provider.attach_registry(FixedRegistry(docs, {SCOPE: {"co.acme.permits": pin}}))
+    return provider
+
+
+def test_a_pack_claims_in_the_project_that_has_it_in_force_only(pw: World) -> None:
+    with use_provider(roof_provider()):
+        assert claims(pw, "ptw-roof-access-request")
+        assert not claims(pw, "ptw-roof-access-request", scope="project:P999")
+
+
+@pytest.mark.parametrize(("pin", "other"), [("1.1.0", "ptw-roof-two"), ("1.2.0", "ptw-roof-one")])
+def test_a_version_the_project_never_adopted_claims_nothing(
+    pw: World, pin: str, other: str
+) -> None:
+    with use_provider(acme(pin)):
+        assert not claims(pw, other)
+
+
+def raised_on(world: World, version: str) -> str:
+    """A ``roof_access`` permit requested while ``SCOPE`` pins ``version``."""
+    world.provider = acme(version)
+    return world.request(permit_kind="roof_access")
+
+
+def test_a_pin_moved_down_keeps_the_code_of_a_live_permit(world: World) -> None:
+    permit = raised_on(world, "1.2.0")
+    with use_provider(acme("1.1.0")):
+        assert claims(world, "ptw-roof-two") and claims(world, "ptw-roof-one")
+        assert not claims(world, "ptw-roof-two", scope="project:P999")
+        world.call("sue", "RejectPermit", permit=permit, reason="no")
+        assert not claims(world, "ptw-roof-two") and claims(world, "ptw-roof-one")
+
+
+def test_the_unfinished_states_are_those_a_stage_command_is_still_ahead_of() -> None:
+    assert unfinished_states(SCOPE) == {"Requested", "Approved", "Active", "Suspended", "Lapsed"}
+
+
+@pytest.mark.parametrize(
+    ("steps", "live"),
+    [
+        ((), True),
+        (("approve",), True),
+        (("approve", "issue"), True),
+        (("approve", "issue", "suspend"), True),
+        (("approve", "issue", "hand_back"), False),
+        (("approve", "issue", "hand_back", "close"), False),
+        (("reject",), False),
+        (("cancel",), False),
+    ],
+)
+def test_a_permit_claims_its_pinned_codes_until_it_is_finished(
+    world: World, steps: tuple[str, ...], live: bool
+) -> None:
+    permit = raised_on(world, "1.2.0")
+    ticks = ALL_TICKS["roof_access"]
+    acts: dict[str, tuple[str, str, dict[str, Any]]] = {
+        "approve": ("sue", "ApprovePermit", {}),
+        "reject": ("sue", "RejectPermit", {"reason": "no"}),
+        "cancel": ("sue", "CancelPermit", {"reason": "no"}),
+        "issue": ("pam", "IssuePermit", {"precautions": ticks}),
+        "suspend": ("pam", "SuspendPermit", {"reason": "wind"}),
+        "hand_back": ("rob", "HandBackPermit", {"handback_note": "done"}),
+        "close": ("pam", "ClosePermit", {}),
+    }
+    for step in steps:
+        who, name, fields = acts[step]
+        world.call(who, name, permit=permit, **fields)
+    with use_provider(acme("1.1.0")):
+        assert claims(world, "ptw-roof-two") is live

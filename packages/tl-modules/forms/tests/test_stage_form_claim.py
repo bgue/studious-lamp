@@ -1,8 +1,8 @@
 """A form a permit kind names for a stage is not a general form (P2-SITEFORMS S11, finding F5).
 
 ``DistributeForm``, ``SaveFormDraft`` and ``SubmitForm`` refuse it with one fixed text, for every
-version of the code, for a draft made before the claim, and for a code that only an earlier version
-of the pack in force names."""
+version of the code, for a draft made before the claim, and for a code that only the version an
+unfinished permit is pinned to names."""
 
 from __future__ import annotations
 
@@ -14,8 +14,15 @@ import pytest
 import yaml
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_forms.errors import MSG_STEP_FORM, FormRuleError
+from tl_mod_permits.handlers import permit as permit_handlers
 from tl_testkit.forms.forms_world import World, answer
-from tl_testkit.permits.permit_world import SHIPPED, kinds_provider, pack_text, shared_provider
+from tl_testkit.permits.permit_world import (
+    SHIPPED,
+    kinds_provider,
+    pack_text,
+    shared_provider,
+)
+from tl_testkit.permits.permit_world import World as PermitWorld
 
 #: One code per stage of the shipped pack (the issue form is the "checks" stage).
 STAGE_CODES = {
@@ -101,12 +108,21 @@ def test_a_draft_made_before_the_claim_takes_no_save_and_no_submit(
     assert world.version(draft) == version
 
 
-def test_a_code_an_earlier_version_of_the_pack_names_stays_claimed(world: World) -> None:
+def test_a_code_an_earlier_version_of_the_pack_names_stays_claimed(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While a permit pinned to that version is unfinished; a finished one frees the code."""
     body: dict[str, Any] = yaml.safe_load(pack_text(SHIPPED))
     body["version"] = "1.1.0"
     for kind in body["permits.kinds"]:
         del kind["forms"]["sign_on"]
     later = {"co.throughline.permits@1.1.0.yaml": yaml.safe_dump(body, sort_keys=False)}
     world.template(form_code="ptw-sign-on")
+    permits = PermitWorld(world.db)
+    monkeypatch.setattr(permit_handlers, "now", lambda: permits.at)
+    permit = permits.request()  # pinned to 1.0.0
     with use_provider(kinds_provider(SHIPPED, extra=later)):
         assert refused(lambda: distribute(world, "ptw-sign-on")) == MSG_STEP_FORM
+        permits.person("sam", ("user",), grant="superuser")
+        permits.call("sam", "CancelPermit", permit=permit, reason="not needed")
+        distribute(world, "ptw-sign-on")
