@@ -219,7 +219,11 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: P2-SITEFORMS-S2: api 1289 -> 1290 (+1): GET /permits/kinds (``project`` takes one candidate).
 #: P2-SITEFORMS-S4: api 1290 -> 1293 (+3): ``GET /forms/my``, ``/forms/distributions`` and
 #: ``/forms/distributions/{key}``, one call each.
-_FULL = {"api": 1293, "sse": 1, "mcp": 834, "lake": 4, "cli": 85, "webhook": 3}
+#: P2-KIT: api 1293 -> 1307 (+14): the five GET routes of ``/projects/{project}/registers``, one
+#: call each for the list of registers, one register, its export and one record, ten for a picker
+#: (no ``q``, then each of the nine tokens). mcp 834 -> 866 (+32): list_register (2, one for each
+#: value of ``register``) and get_register_record (30: the same two by the 15 values of ``key``).
+_FULL = {"api": 1307, "sse": 1, "mcp": 866, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session
