@@ -11,6 +11,10 @@ Skill `tui-layout`; `packages/tl-tui/README.md` "Log screens" and "Plain and tec
 `tl_tui/scaffold_text.py` (the oracle for scaffold), `tl_tui/{layout,display,awp_text}.py`, `tl_tui/action_ui.py`,
 `tl_tui/create_ui.py`, `tl_web/present.py`, `tl_core/kit/answers.py`.
 
+## State of the tree
+Scaffold's `spec()` already carries `kit=KIT`, so its register is live; its commands still run the old handlers until S8, which
+is built at the same time. Rely on names, words and answers, never on which handler ran.
+
 ## Allowed paths
 `packages/tl-tui/src/tl_tui/kit_ui.py`, `packages/tl-web/src/tl_web/present.py` (re-exports only),
 `packages/tl-tui/tests/test_kit_ui*.py`, `docs/reports/P2-KIT/S7.md`.

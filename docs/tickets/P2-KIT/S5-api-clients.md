@@ -20,6 +20,10 @@ HTTP and in process, with the same answers. A new kit module adds nothing here.
 `tl_api/app.py`, `tl_api/errors.py`, `tl_api/client/{__init__,base,scaffold}.py`, `tl_tui/client.py:1129-1170`,
 `tl_tui/embedded.py:1440-1460, 2005-2090`, `tl_testkit/tui/fakes_scaffold.py`, `tests/api/test_client_scaffold.py`.
 
+## State of the tree
+Scaffold's `spec()` already carries `kit=KIT`, so its register is live; its commands still run the old handlers until S8, which
+is built at the same time. Rely on names, words and answers, never on which handler ran.
+
 ## Allowed paths
 `packages/tl-api/src/tl_api/routes/registers.py` (create), `app.py` (mount), `errors.py` (four rows: `record_scope` 422,
 `record_rule` 422, `record_state` 409, `record_stale_version` 409 for the `Kit*Error` classes, base `record_error` 422),

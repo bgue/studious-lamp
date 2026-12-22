@@ -16,6 +16,7 @@ from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
 from tl_mod_scaffold import MODULE
+from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.commands import (
     DesignScaffold,
     DismantleScaffold,
@@ -107,4 +108,5 @@ def spec() -> ModuleSpec:
         commands="tl_mod_scaffold.module:SCAFFOLD_COMMANDS",
         read_routers=("tl_api.routes.scaffold:router",),
         reports=("tl_mod_scaffold.report_rows:REPORTS",),
+        kit=KIT,  # the reads of the register; the commands and the projector move in P2-KIT-S8
     )
