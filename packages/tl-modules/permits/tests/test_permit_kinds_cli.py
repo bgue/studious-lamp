@@ -9,7 +9,7 @@ from pathlib import Path
 from tl_adapters.db import DbTarget
 from tl_cli.main import app
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
-from tl_testkit.permits.permit_world import World
+from tl_testkit.permits.permit_world import PASSWORD, World
 from typer.testing import CliRunner, Result
 
 STAGES = ["request", "issue", "sign_on", "hand_back"]
@@ -18,8 +18,21 @@ LINE = re.compile(
 )
 
 
+def on_server(db: DbTarget) -> bool:
+    return str(db).startswith("postgresql")
+
+
 def kinds(db: DbTarget, tmp: Path, *argv: str, who: str = "user:vera") -> Result:
     env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp / "session.json")}
+    if on_server(db) and who.startswith("user:"):
+        # a server is never a file the caller owns: sign in as the actor first (ADR-0009 add. 3)
+        signed = CliRunner().invoke(
+            app,
+            ["--db", str(db), "login", who.removeprefix("user:"), "--password-stdin"],
+            env=env,
+            input=PASSWORD,
+        )
+        assert signed.exit_code == 0, signed.output
     result = CliRunner().invoke(
         app,
         ["--db", str(db), "permit", "kinds", "--project", "P123", "--actor", who, *argv],
@@ -61,4 +74,5 @@ def test_a_reader_without_permits_view_is_refused(db: DbTarget, tmp_path: Path) 
     World(db).people()
     refused = kinds(db, tmp_path, who="agent:bot")
     assert refused.exit_code != 0
-    assert "error: forbidden" in refused.output
+    # an agent has no sign-in, so a server turns it away before the word is asked
+    assert ("error: not signed in" if on_server(db) else "error: forbidden") in refused.output
