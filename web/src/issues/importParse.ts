@@ -256,6 +256,9 @@ function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<strin
       const named = (it as Record<string, unknown>)['source'];
       const src = typeof named === 'string' && declared ? findSource(declared, named)?.name : undefined;
       delete cells['source'];
+      // the work estimate: the property Issue.Estimate, not a column of its own
+      const est = rawValue((it as Record<string, unknown>)['estimate']);
+      if (est !== null && est !== '') { delete cells['estimate']; order.delete('estimate'); props.push({ set: 'Issue', name: 'Estimate', value: est, at: `/issues/${i}/estimate` }); }
       out.push({ row: i + 2, cells, ...(src ? { source: src } : {}), ...(props.length ? { props } : {}), ...(links.length ? { links } : {}) });
     } else out.push({ row: i + 2, cells });
   }

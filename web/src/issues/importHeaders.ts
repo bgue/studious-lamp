@@ -38,6 +38,8 @@ export function parseV2Header(header: string): V2Header | null {
   const b = bracketOf(h);
   const base = b ? b.base : h;
   const lower = base.toLowerCase();
+  // the work estimate of the issue (top-level `estimate` in JSON): a property, not a link to an issue called "estimate"
+  if (lower === 'issue.estimate') return { kind: 'prop', set: 'Issue', name: 'Estimate', private: b?.private ?? false };
   if (lower === 'link' || lower.startsWith('link.')) {
     const label = lower === 'link' ? '' : base.slice(5).trim();
     const kind = (b?.others[0] ?? '').trim();
