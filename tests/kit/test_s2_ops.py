@@ -423,3 +423,12 @@ def test_a_bad_declaration_does_not_load(kit: KitModule) -> None:
 def test_a_missing_or_undeclared_hook_does_not_load(hooks: KitHooks | None) -> None:
     with pytest.raises(ModuleLoadError):
         KitProjector(KIT, hooks)
+
+
+def test_a_child_table_that_no_event_names_is_still_owned(stream: Stream) -> None:
+    projector = KitProjector(KitModule("test", "test_cwp", (RECORD,), (), ()))
+    assert any(f"EXISTS {CHILD} (" in statement for statement in projector.ddl("sqlite"))
+    assert stream.rows(CHILD, "row_id") != []
+    with open_uow(stream.db) as uow:
+        projector.reset(uow.conn())
+    assert stream.rows(CHILD, "row_id") == []

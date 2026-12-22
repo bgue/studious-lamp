@@ -162,3 +162,32 @@ def test_no_rows_is_no_insert(payload: dict[str, Any]) -> None:
     conn = _Conn()
     KitProjector(kit).apply(cast(Connection, conn), event(payload))
     assert len(conn.bound) == 1  # the envelope row only
+
+
+def _run(op: RowOp, payload: dict[str, Any]) -> None:
+    kit = KitModule("t", "t_t", (), (EventIR(EVENT, (op,)),), ())
+    KitProjector(kit).apply(cast(Connection, _Conn()), event(payload))
+
+
+def test_an_absent_required_change_raises_on_an_update_too() -> None:
+    """An update leaves an absent change field out of its SET list, unless it is required."""
+    op = RowOp(
+        op="update",
+        table=TABLE,
+        key=(("id", Value("stream")),),
+        set=(("discipline", Value("change", "a", required=True)),),
+    )
+    with pytest.raises(KeyError, match="^'a'$"):
+        _run(op, {"changes": {}})
+
+
+def test_an_absent_required_item_field_raises_its_name() -> None:
+    op = RowOp(
+        op="insert_rows",
+        table=TABLE,
+        key=(),
+        rows="list",
+        set=(("id", Value("item", "node", required=True)),),
+    )
+    with pytest.raises(KeyError, match="^'node'$"):
+        _run(op, {"list": [{"row": "a"}]})
