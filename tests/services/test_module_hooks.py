@@ -105,11 +105,15 @@ def test_rows_keep_model_handler_access_and_an_empty_meta() -> None:
     by_name = {row.name: row for row in module_commands()}
     assert by_name["RaisePunchItem"].module == "quality"
     assert by_name["RegisterMnemonic"].access == "admin"
+    kits = {spec.name: spec.kit for spec in load_modules() if spec.kit is not None}
     for row in by_name.values():
         assert isinstance(row, ModuleCommand)
         assert callable(row.handler)
         # a module outside the in-tree set carries its delegation mark in row meta (D6)
-        if row.module in IN_TREE_SURFACES:
+        kit = kits.get(row.module)
+        if kit is not None:  # a kit row carries its declared mark, also in tree (P2-KIT D10)
+            assert dict(row.meta) == {"delegation": kit.command(row.name).delegation}
+        elif row.module in IN_TREE_SURFACES:
             assert dict(row.meta) == {}
         else:
             assert set(row.meta) <= {"delegation"}

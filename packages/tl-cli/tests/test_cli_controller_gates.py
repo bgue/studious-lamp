@@ -184,6 +184,7 @@ REQUIRE_COMMAND = {
     "doc.py": 6, "doc_link.py": 2, "doc_rendition.py": 3, "doc_rev.py": 4,
     "insp_write.py": 1,  # P2-INSP
     "intent_flags.py": 1,  # P2-INT-T02 run_with_intent
+    "kit_group.py": 1,  # P2-KIT-S6: one gate before every kit write
     "mat_write.py": 7,
     "punch_write.py": 1,  # P2-PUNCH
     "review.py": 5,

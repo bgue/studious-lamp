@@ -39,6 +39,9 @@ Register = Annotated[
     str, Field(min_length=1, max_length=MAX_PART, description="The register's name.")
 ]
 Key = Annotated[str, Field(min_length=1, max_length=MAX_PART, description="The record's key.")]
+#: The schema says the bounds; ``_check_filters`` holds them, with a text that repeats nothing (a
+#: limit the SDK checks itself answers with what the caller sent).
+FilterValue = Annotated[str, Field(json_schema_extra={"maxLength": MAX_PART})]
 
 
 def _open_register(conn: Connection, actor: str, register: str, scope: str) -> registry.Register:
@@ -131,8 +134,11 @@ def register_kit_tools(server: MCPServer, ctx: McpContext) -> None:
             str, Field(max_length=MAX_PART, description="A named list; `all` is the register.")
         ] = "all",
         filters: Annotated[
-            dict[str, str] | None,
-            Field(description="Filter name to value; a flag filter takes `true`."),
+            dict[str, FilterValue] | None,
+            Field(
+                description="Filter name to value; a flag filter takes `true`.",
+                json_schema_extra={"maxProperties": MAX_FILTERS},
+            ),
         ] = None,
         limit: Annotated[int, Field(ge=1, le=reads.MAX_LIMIT)] = DEFAULT_LIMIT,
     ) -> dict[str, Any]:
