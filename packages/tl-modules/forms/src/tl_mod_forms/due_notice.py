@@ -91,9 +91,16 @@ def _due_rows(
     conn: Connection, scope: str, local: datetime, start: str, hours: int
 ) -> list[tuple[DistributionRow, str]]:
     """The active distributions of ``scope`` that are due now, with their period, in key order."""
-    found = distribution_list(conn, scope, today=local.date(), active=True, limit=MAX_LIMIT)
+    rows: list[DistributionRow] = []
+    total = 1
+    while len(rows) < total:  # every page: a list cut at one page would never be asked for
+        page = distribution_list(
+            conn, scope, today=local.date(), active=True, limit=MAX_LIMIT, offset=len(rows)
+        )
+        rows += page.rows
+        total = page.total if page.rows else 0
     out: list[tuple[DistributionRow, str]] = []
-    for row in found.rows:
+    for row in rows:
         if "message" not in row.surfaces or not row.key:
             continue
         keyed = period_key(row, local, start, hours)
@@ -115,8 +122,18 @@ def _owes(conn: Connection, actor: str, row: DistributionRow, scope: str, local:
     if not any(b.eligible for b in bindings_of(conn, actor)):
         return False
     viewer = confidentiality.viewer_for_actor(conn, actor)
-    page = my_forms(conn, viewer, local.date(), local, scope=scope)
-    return any(r.kind == "distribution" and r.key == row.key and r.links.message for r in page.rows)
+    offset, total = 0, 1
+    while offset < total:
+        page = my_forms(
+            conn, viewer, local.date(), local, scope=scope, limit=MAX_LIMIT, offset=offset
+        )
+        if any(
+            r.kind == "distribution" and r.key == row.key and r.links.message for r in page.rows
+        ):
+            return True
+        offset += len(page.rows)
+        total = page.total if page.rows else 0
+    return False
 
 
 def run_due(open_uow: UowFactory, env: NoticeEnv, now: datetime) -> DueStats:
