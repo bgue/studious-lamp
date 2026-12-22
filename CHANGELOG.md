@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v60 - 2026-12-22
 
 - **Dispatch: one task, the rest if time.** `issues.overhead` and batch jobs take `dispatch` (a where filter such as `"Type = 'Fire damper'"`, pin numbers, or `ids:PP-005,PP-009`): those issues are the tasks, drawn large, and the other issues within `dispatchRadius` (15 m by default) on the same level are shown smaller as "If time", sorted by distance ("6 m from #12"); the rest are left off. `splitBy=task` makes one sheet per task for each person sent, and index.html counts tasks and if-time issues. In the viewer, the plan's export options have a Tasks box, the radius and task under Split by. The page data marks each issue's `role`.
