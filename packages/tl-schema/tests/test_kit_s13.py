@@ -143,7 +143,8 @@ HELD = (
 
 
 def test_a_classed_record_inserted_on_another_stream_is_refused(scaffold: ModuleSource) -> None:
-    assert problems(scaffold, inspection_classed) == [f"kit.yaml: events.Scaffold.Inspected: {HELD}"]
+    said = problems(scaffold, inspection_classed)
+    assert said == [f"kit.yaml: events.Scaffold.Inspected: {HELD}"]
 
 
 def test_a_classed_record_updated_on_another_stream_is_refused(scaffold: ModuleSource) -> None:

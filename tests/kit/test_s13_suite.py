@@ -38,9 +38,7 @@ REQUEST = {
 
 
 def registered(world: KitWorld, subject: bool = True) -> str:
-    fields: dict[str, Any] = (
-        {"for_record_id": world.record("awp.IWP")} if subject else {}
-    )
+    fields: dict[str, Any] = {"for_record_id": world.record("awp.IWP")} if subject else {}
     request = world.call("RaiseRequisition", who=WORKER, requisition=REQUEST, **fields).stream_id
     world.call("ApproveRequisition", requisition=request, expected_version=world.version(request))
     return world.call("RegisterScaffold", request_id=request, title="Scaffold A").stream_id
@@ -80,11 +78,11 @@ def test_a_chain_longer_than_the_core_follows_fails(
 
 
 def test_the_stand_in_is_taken_away_again(new_db: NewDb) -> None:
-    before = cf.confidential_sources
+    before = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
     with _installed(CASE, new_db(), ledger=True, partial=False) as s:
         s.world.hide(s.make())
-        assert cf.confidential_sources is not before
-    assert cf.confidential_sources is before
+        assert cf.confidential_sources is not before  # pyright: ignore[reportPrivateImportUsage]
+    assert cf.confidential_sources is before  # pyright: ignore[reportPrivateImportUsage]
 
 
 def test_a_history_that_names_a_hidden_child_fails(new_db: NewDb) -> None:
@@ -100,7 +98,7 @@ def test_a_history_that_names_a_hidden_child_fails(new_db: NewDb) -> None:
         _history_silent(s, other, str(child["id"]), INSPECTION)  # another record says nothing
 
 
-# --- Q2: another project's record ------------------------------------------------------------------
+# --- Q2: another project's record -------------------------------------------------------------
 
 
 def moved(world: KitWorld, record_id: str, scope: str) -> None:

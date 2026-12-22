@@ -156,8 +156,7 @@ def _built(raw: Mapping[Any, Any], columns: Sequence[ColumnIR]) -> dict[str, Any
 
 
 _REFS_SQL: Final = text(
-    "SELECT id, key, title FROM cur_core_record "
-    "WHERE id IN :ids AND scope IN (:scope, 'company')"
+    "SELECT id, key, title FROM cur_core_record WHERE id IN :ids AND scope IN (:scope, 'company')"
 ).bindparams(bindparam("ids", expanding=True))
 
 
@@ -168,8 +167,9 @@ def _look_up(
     scope: str,
 ) -> None:
     """Turn the ids of the reference columns into the key or title of their record, ``None`` when
-    the viewer may not read it, there is none or it is another project's. One read for all of them; the hidden ones are
-    asked about column by column, so the count of statements does not follow the rows."""
+    the viewer may not read it, there is none or it is another project's. One read for all of
+    them; the hidden ones are asked about column by column, so the count of statements does not
+    follow the rows."""
     by_column: dict[str, set[str]] = {}
     for rows, columns in sets:
         for column in columns:

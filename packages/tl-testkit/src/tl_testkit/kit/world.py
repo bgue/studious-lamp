@@ -48,11 +48,11 @@ class KitWorld:
         self.module = module
         self._hidden: str | None = None
         self._stood: set[str] = set()  # record types a stand-in source classes
-        self._sources = cf.confidential_sources
+        self._sources = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
 
     def close(self) -> None:
         """Take the stand-in sources away again."""
-        cf.confidential_sources = self._sources
+        cf.confidential_sources = self._sources  # pyright: ignore[reportPrivateImportUsage]
 
     @contextmanager
     def in_scope(self, scope: str) -> Generator[None]:
@@ -241,7 +241,7 @@ class KitWorld:
         self._stood.add(found)
         stood = ConfidentialSource(frozenset(self._stood), _STAND_IN, "id", "class")
         real = self._sources
-        cf.confidential_sources = lambda: (*real(), stood)
+        cf.confidential_sources = lambda: (*real(), stood)  # pyright: ignore[reportPrivateImportUsage]
 
     def _write(self, table: str, column: str, id_column: str, record_id: str) -> None:
         with open_uow(self.db) as uow:
