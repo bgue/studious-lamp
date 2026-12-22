@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
+import pytest
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_core.kit import reads
@@ -38,6 +40,7 @@ TALK = RecordIR(
         ColumnIR(name="key", label="Number", source="envelope", column="key"),
         ColumnIR(name="subject", label="Subject", source="envelope", column="title"),
         ColumnIR(name="crew", label="Crew", source="typed", column="crew"),
+        ColumnIR(name="done", label="Done", source="typed", column="done", kind="bool"),
     ),
     filters=(
         FilterIR(
@@ -46,12 +49,33 @@ TALK = RecordIR(
             kind="choice",
             terms=(Term(source="typed", column="crew", op="eq"),),
         ),
+        # a choice filter on a bool column: the compiler gives it no choices
+        FilterIR(
+            name="done",
+            label="Done",
+            kind="choice",
+            terms=(Term(source="typed", column="done", op="eq"),),
+        ),
     ),
     lists=(ListIR(name="all", label="Toolbox talks", columns=("key", "subject", "crew")),),
 )
 ROWS = [
-    {"id": "T1", "version": 1, "key": "P123-TBT-0001", "subject": "Ladders", "crew": "Civil"},
-    {"id": "T2", "version": 1, "key": "P123-TBT-0002", "subject": "Heat", "crew": "Piping"},
+    {
+        "id": "T1",
+        "version": 1,
+        "key": "P123-TBT-0001",
+        "subject": "Ladders",
+        "crew": "Civil",
+        "done": True,
+    },
+    {
+        "id": "T2",
+        "version": 1,
+        "key": "P123-TBT-0002",
+        "subject": "Heat",
+        "crew": "Piping",
+        "done": False,
+    },
 ]
 
 
@@ -73,7 +97,15 @@ class TalksClient(FakeClient):
                 project, slug, list_name=list_name, filters=filters, limit=limit, offset=offset
             )
         crew = (filters or {}).get("crew")
-        rows = [dict(r) for r in ROWS if crew is None or r["crew"] == crew]
+        done = (filters or {}).get("done")
+        if done not in (None, "true", "false"):  # as ``reads`` takes a bool column
+            raise ValueError(reads.MSG_CHOICE)
+        rows = [
+            dict(r)
+            for r in ROWS
+            if (crew is None or r["crew"] == crew)
+            and (done is None or r["done"] is (done == "true"))
+        ]
         return reads.KitPage(rows=rows, total=len(rows))
 
     def get_register_record(self, project: str, slug: str, key: str) -> reads.KitDetail:
@@ -164,3 +196,61 @@ def test_two_creates_ask_which_one_and_nothing_is_chosen_for_the_person() -> Non
 
     run(TlApp(client, scope=SCOPE, actor="user:kim"), steps)
     assert seen == {"which": "", "last": "Register another", "title": "Register another"}
+
+
+def test_a_choice_filter_on_a_bool_column_sends_true_and_false() -> None:
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(RegisterLogScreen(app.client, "P123", TALK.slug))
+        await settle(pilot)
+        for _ in range(3):  # false, true, all again
+            await pilot.press("d")
+            await settle(pilot)
+            seen.append(screen_text(app))
+
+    with use_modules([*load_modules(), second()]):
+        run(TlApp(TalksClient(), scope=SCOPE, actor="user:kim"), steps)
+    assert "Heat" in seen[0] and "Ladders" not in seen[0]
+    assert "Ladders" in seen[1] and "Heat" not in seen[1]
+    assert "Ladders" in seen[2] and "Heat" in seen[2]
+
+
+class CappedClient(FakeClient):
+    """A register with more rows than one read gives."""
+
+    def list_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> reads.KitPage:
+        page = super().list_register(
+            project, slug, list_name=list_name, filters=filters, limit=limit, offset=offset
+        )
+        return reads.KitPage(rows=page.rows, total=reads.MAX_LIMIT + 1)
+
+
+def test_a_capped_read_and_its_export_say_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    client = CappedClient()
+    seed_scaffolds(client)
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(RegisterLogScreen(app.client, "P123", "scaffolds"))
+        await settle(pilot)
+        seen.append(screen_text(app))
+        await pilot.press("x")
+        await settle(pilot)
+        seen.append(screen_text(app))
+
+    run(TlApp(client, scope=SCOPE, actor="user:kim"), steps)
+    assert "501 scaffolds" in seen[0] and "(first 5 shown)" in seen[0]
+    assert "Wrote ./scaffolds-P123.csv (first 500 rows)" in seen[1]

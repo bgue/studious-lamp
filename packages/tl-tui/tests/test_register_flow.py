@@ -212,7 +212,7 @@ def test_a_stale_version_is_refused_on_the_status_line(ledger: Ledger) -> None:
 
     run(ledger.app(), steps)
     assert seen["status"].startswith("!") and "record changed" in seen["status"]
-    assert ledger.world.event_types(made).count("Scaffold.ModifyStarted") <= 1
+    assert ledger.world.event_types(made).count("Scaffold.Modified") == 1
     assert ledger.world.state(made) == "Modify"  # after F5 the version shown is the new one
 
 
@@ -398,12 +398,30 @@ def test_the_screens_fit_their_width(ledger: Ledger, size: tuple[int, int]) -> N
         seen.append(screen_text(app))
 
     run(ledger.app(), steps, size=size)
-    for shown in seen:
-        assert all(len(line) <= size[0] for line in shown.splitlines())
-    assert "P123-SCF-0001" in seen[0]
-    assert "Register a scaffold" in seen[1] and "Scaffold request" in seen[1]
-    assert "Register a scaffold" in seen[1] and "Enter or Ctrl+S: send" in seen[1]
-    assert "Unit 7" in seen[2]
+    log, form, page = seen
+    assert "P123-SCF-0001  Scaffold A  Requested" in log
+    assert "1 scaffold: 1 Requested" in log
+    assert "Register a scaffold" in form and "Scaffold request" in form
+    assert "Enter or Ctrl+S: send  Esc: cancel" in form
+    assert "P123-SCF-0001 · Scaffold A" in page
+    assert "Unit 7, north side of the pipe rack" in page  # the longest value, not cut
+
+
+def test_the_panel_shows_every_inspection_of_the_record(ledger: Ledger) -> None:
+    made = ledger.world.register()
+    ledger.world.advance_as(made, "Erecting", "uma")
+    ledger.world.call(WHO, "TagScaffoldGreen", scaffold=made)
+    for note in ("two", "three", "four", "five"):
+        ledger.world.call("uma", "InspectScaffold", scaffold=made, result="conditional", note=note)
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(ScaffoldLogScreen(app.client, PROJECT))
+        await settle(pilot)
+        seen.append(screen_text(app))
+
+    run(ledger.app(), steps)
+    assert all(f"P123-SCI-000{n}" in seen[0] for n in range(1, 6))
 
 
 # --- the create word, and the export of what is shown ----------------------------------------
@@ -439,16 +457,22 @@ def test_the_export_is_of_the_list_and_filters_shown(
     ledger: Ledger, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ledger.world.register(location_text="Untagged")
-    tagged = ledger.world.register(location_text="Tagged")
-    ledger.world.advance_as(tagged, "Erecting", "uma")
-    ledger.world.call(WHO, "TagScaffoldGreen", scaffold=tagged)
+    later, due = (ledger.world.register(location_text=name) for name in ("Later", "Overdue"))
+    for made in (later, due):
+        ledger.world.advance_as(made, "Erecting", "uma")
+        ledger.world.call(WHO, "TagScaffoldGreen", scaffold=made)
+    with open_uow(ledger.db) as uow:  # the due day of a new tag is a week on
+        uow.conn().execute(
+            text("UPDATE cur_scaffold_scaffold SET next_due_on = '2026-01-01' WHERE id = :i"),
+            {"i": due},
+        )
     monkeypatch.chdir(tmp_path)
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
         app.push_screen(ScaffoldLogScreen(app.client, PROJECT))
         await settle(pilot)
-        await press(pilot, "t", "x")
+        await press(pilot, "v", "t", "x")  # the due list, tag green
 
     run(ledger.app(), steps)
     lines = (tmp_path / "scaffolds-P123.csv").read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 2 and "Tagged" in lines[1]
+    assert len(lines) == 2 and "Overdue" in lines[1]

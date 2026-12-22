@@ -41,6 +41,14 @@ from tl_tui.widgets.register_page import RegisterPage
 Row = dict[str, Any]
 
 
+def _sent(value: Any) -> str:
+    """A row's value as ``list_register`` takes it back: a bool column takes ``true`` or
+    ``false``."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
     """The register ``slug`` of ``project`` (the id, not the scope)."""
 
@@ -192,7 +200,7 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
             return RegisterPage.UNREADABLE.format(noun=noun)
         technical = mode_of(self.app).technical
         return render(
-            kit_ui.page(self.register, detail, self.people_labels, technical=technical, panel=True)
+            kit_ui.page(self.register, detail, self.people_labels, technical=technical, panel=False)
         )
 
     def actions_for(self, row: Row) -> Sequence[LogAction]:
@@ -290,7 +298,7 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
                 ),
                 "",
             )
-            self._seen[flt.name] = sorted({str(r[name]) for r in rows if r.get(name) is not None})
+            self._seen[flt.name] = sorted({_sent(r[name]) for r in rows if r.get(name) is not None})
 
     def action_next_list(self) -> None:
         names = self._list_names()
@@ -325,7 +333,9 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         except OSError:
             self.say(f"The export ./{name} could not be written.", error=True)
             return
-        self.say(f"Wrote ./{name}")
+        # the read's cap holds for the export too
+        capped = f" (first {MAX_LIMIT} rows)" if self.total > MAX_LIMIT else ""
+        self.say(f"Wrote ./{name}{capped}")
 
     # --- create --------------------------------------------------------------------------
 
