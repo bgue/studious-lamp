@@ -19,9 +19,21 @@ if TYPE_CHECKING:
     from tl_tui.layout import Page
 
 
+#: Keys every register screen keeps for itself: filter, panel, new, the next named list, exports.
+RESERVED_KEYS = ("slash", "p", "n", "v", "x", "X")
+
+
+def filter_keys(register: Register) -> Mapping[str, str]:
+    """One key per filter, by filter name, in declaration order: the first letter of the name
+    free of ``RESERVED_KEYS`` and of the filters before it, else the next free letter a to z. For
+    scaffold: ``state`` s, ``tag`` t, ``overdue`` o."""
+    raise NotImplementedError("S7")
+
+
 def action_rows(register: Register) -> Mapping[str, ActionUi]:
     """One row per act, by command name. Keys are given in declaration order: the first letter of
-    the label that is free on this register and no log screen binds, else the next free letter."""
+    the label free of ``RESERVED_KEYS``, ``filter_keys`` and the acts before it, else the next free
+    letter a to z."""
     raise NotImplementedError("S7")
 
 
@@ -59,9 +71,12 @@ def summary(
     register: Register,
     rows: Sequence[Mapping[str, Any]],
     total: int,
+    *,
+    today: str,
     filters: Mapping[str, str] | None = None,
 ) -> str:
-    """``5 scaffolds: 2 In Use, 1 Modify``, and the filters that are set."""
+    """``5 scaffolds: 2 In Use, 1 Modify; 1 overdue``: the states in the workflow's order, then each
+    flag filter some held row meets (its terms, on ``today``), then the filters that are set."""
     raise NotImplementedError("S7")
 
 

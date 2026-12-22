@@ -31,7 +31,7 @@ Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` 
 | `slug` | The register's address on every surface | none: no register of its own |
 | `view_word` | The access word of the reads | required with `slug` |
 | `agent_read` | Agents may read the register | `false` |
-| `hidden` | Exactly one of `{own_class: column}`, `{with_record: column}`, `{open: "reason"}` | required |
+| `hidden` | Exactly one of `{own_class: column}`, `{with_record: column}`, `{with_record: column, root: Record}`, `{open: "reason"}` | required |
 | `closed` | Workflow states that take no command and no generic command | none |
 | `while_open` | Generic commands taken while not closed; `link_life` stands for the six link commands | none |
 | `columns` | Name to `{label, column, envelope, ref_key, ref_title}` | see rule C3 |
@@ -46,8 +46,9 @@ A term is `{column: value}`: a scalar is `eq`, a list is `in`, a map is one of `
 ### events
 Event type to one operation or a list of them. An operation has one of `insert: Record`, `update: Record`, `delete_rows: table`,
 `insert_rows: table` (with `rows: <payload list>`), and optionally `key` (a source, default `stream`; a map for child tables),
-`set` (column to source), `add` (column to integer), `keep_if_null`, `if_present`. `custom: true` alone hands the event to the
-module's function in `KitHooks.events`. `unused` lists payload fields no table keeps.
+`set` (column to source), `add` (column to integer), `keep_if_null`, `if_present`. `custom: true` hands the event to
+the module's function in `KitHooks.events`; `tables: [...]` beside it names the tables that function writes, so a rebuild
+empties them. `unused` lists payload fields no table keeps.
 
 A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `position`, `stream`, `scope`, `actor`, `seq`,
 `event_id`, `correlation_id`, `recorded_at`, `effective_at`, `{const: v}`, or `{from: <source>, default: v, convert: c}`.
@@ -70,28 +71,34 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
 ## 3. Compile rules
 
 - **C1 Implicit fields.** `record_id`, `at` and `feed_policy` of an event payload are the engine's: never in `set`, `unused` or
-  `computed`, except `at`, which may be computed (its value then is the event's valid time). `id`, `scope` and `last_seq` of a
+  `computed`, except `at`, which may be computed (its value then is the event's valid time). The slot `feed_policy` must have
+  an `equals_string`: that value is `EventIR.feed_policy`, left out when the class has no such slot. `id`, `scope` and `last_seq` of a
   table are set by the kit.
-- **C2 Same name.** An insert or update takes every payload field whose name is a column of its table, in the table's column
-  order, before the explicit `set` entries in the order written. An explicit entry replaces the same-name copy.
+- **C2 Same name.** An insert or update takes every payload field whose name is a column of its table. An explicit `set` entry
+  replaces the same-name copy. Order: an insert is `id`, `scope`, then all its columns in the table's order, explicit ones
+  included; an update is the copied columns in the table's order, then the explicit entries as written.
   `required` of a copied or `payload.x` value is the slot's `required`. A slot whose range is a list or an object, going to a
   `*_json` column, gets `convert: json`.
 - **C3 Columns.** `{label}` alone: `key`, `state` (envelope `status`), `title`, `created_at`, `updated_at` are the envelope's;
   any other name is the typed column of that name. Kind: `state` for the state; `enum` for an enum range; `int`, `decimal`,
   `bool`, `datetime` by range; `date` for the pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`; `actor` for a column every op fills
-  from `actor`; else `text`. A `choice` filter takes its choices from the enum or the workflow states.
+  from `actor`; else `text`. A `choice` filter takes its label from the
+  column of its name and its choices from the enum or the workflow states. A `{label}` or `column` entry on a slot of range
+  `Ulid` is an error: an id is shown only through `ref_key` or `ref_title`.
 - **C4 States.** `states` is the workflow whose `record_type` is the record's. With `move: t` and no `from`, a command takes the
   `from` states of transition `t`, in the workflow's order.
 - **C5 Inputs.** `record: T` is kind `record`; `choices` is `choice`; else the kind follows the range of the event slot or the
   record column of the same name (`datetime`, `integer`, `boolean`, the date pattern), and is `line` when neither exists or it
   is text. `max` defaults to N of a column pattern `^.{1,N}$` or `^[\s\S]{1,N}$`; a `line` or `text` input with no length is an
-  error. A payload field is copied from the input of its name unless it is `computed`.
+  error. A payload field is copied from the input of its name unless it is `computed`; `payload` and `computed` keep the order
+  of the event's slots.
 - **C6 Every field is accounted for.** Each payload field is read by an op, or `unused`, or implicit; each required payload
   field is an input or `computed`; each required column of an inserted table has a source. Each input is copied, the title,
   a link's end, or read by a declared hook.
 - **C7 References.** Every column, state, transition, record, event, input and relation named exists. Slugs, command names and
-  event types are unique in the module. A `with_record` record needs its row in `SUBJECT_LINKS` until ADR-0041 option C lands;
-  the compiler cannot see it, the conformance suite does.
+  event types are unique in the module. A `with_record` record needs its row in `SUBJECT_LINKS` until ADR-0041 option C lands:
+  the compiler cannot see it, so `module_spec` refuses to load the module without it. With `root` it needs none; then the
+  column must be required and the root an `own_class` record of the module. `tables` stands only beside `custom: true`.
 - **C8 Order.** Output follows the order of `kit.yaml`; sets (`while_open`) are sorted. A field equal to its default is left out.
   The text is passed through `ruff format`, so the result is what a person's editor would leave.
 

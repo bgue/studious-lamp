@@ -26,10 +26,10 @@ a rebuild, from the `EventIR` rows alone, and it supports every operation and so
    `payload["changes"][name][1]`; an op whose every `set` source is an absent `change` field still moves `last_seq`.
    `utc` uses `tl_core.ledger.iso_utc` on an aware time. `json` of None stays None.
 4. `keep_if_null` is `col = COALESCE(:v, col)`. Two ops on one table in one event run as two statements.
-5. `custom`: call `hooks.events[event_type](conn, event)`, then `touch_record`. A missing or undeclared hook is a
+5. Tables the projector owns: every record's, every child's, every table an op or `EventIR.tables` names. `custom`: call `hooks.events[event_type](conn, event)`, then `touch_record`. A missing or undeclared hook is a
    `ModuleLoadError` in `__init__`.
 6. An event type it does not handle is `ValueError("<name> cannot apply event type: <type>")`.
-7. `reset` empties child tables first; `ddl` gives table then view per record, in `kit.records` order, then other tables ops name.
+7. `reset` empties child tables first; `ddl` gives table then view per record, in `kit.records` order, then the other tables of rule 5; `reset` empties them all.
 
 ## Tests
 - `test_s2_scaffold.py`: run one script through the world that reaches all nine events (register, design, erect, inspect
@@ -39,7 +39,7 @@ a rebuild, from the `EventIR` rows alone, and it supports every operation and so
 - `test_s2_values.py`: a table over every `Source` and `Convert`, null, absent, default, required.
 - `test_s2_ops.py`: a hand-written `KitModule` over existing tables (use a table with children, for example
   `cur_awp_*` or `cur_techreg`-like shapes already in the schema; not a new table) for `insert_rows`, `delete_rows`, `add`,
-  `keep_if_null`, `if_present`, `change`, `custom`; a missing row; a bad column name.
+  `keep_if_null`, `if_present`, `change`, `custom` with `tables` (rebuild leaves no stale row); a missing row; a bad column name.
 - Mutants: skip `touch_record`; skip `require_row`; `COALESCE` order; `reset` order; `last_seq`.
 
 ## Gate

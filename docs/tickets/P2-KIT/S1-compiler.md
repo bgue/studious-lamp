@@ -53,7 +53,7 @@ def problems(repo_root: Path) -> list[str]                    # same words as tl
   (edit to scaffold's spec, expected line); two errors in one file give two lines and no file.
 - `test_kit_render.py`: a second, hand-written `KitModule` that uses every field of every IR class renders, imports, and its
   `KIT` equals the input (round trip). Include `insert_rows`, `change`, `custom`, `own_class`, `eligible` with a `propose_tool`.
-- Mutants: the `unused` check, the required-column check, the duplicate-slug check.
+- `custom` with `tables`, `with_record` with `root`. Mutants: the `unused` check, the required-column check, the duplicate-slug check.
 
 ## Gate
 `just check`; `just gate packages/tl-schema/tests tests/kit dev/tests`.

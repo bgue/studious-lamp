@@ -356,6 +356,7 @@ KIT = KitModule(
                     ),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.Designed",
@@ -366,6 +367,7 @@ KIT = KitModule(
                     key=(("id", Value(source="stream")),),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.Erecting",
@@ -379,6 +381,7 @@ KIT = KitModule(
                     ),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.Inspected",
@@ -417,6 +420,7 @@ KIT = KitModule(
                     ),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.Released",
@@ -427,6 +431,7 @@ KIT = KitModule(
                     key=(("id", Value(source="stream")),),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.Modified",
@@ -438,6 +443,7 @@ KIT = KitModule(
                     set=(("modify_reason", Value(source="payload", name="reason", required=True)),),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.DismantleStarted",
@@ -451,6 +457,7 @@ KIT = KitModule(
                     ),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.Removed",
@@ -461,6 +468,7 @@ KIT = KitModule(
                     key=(("id", Value(source="stream")),),
                 ),
             ),
+            feed_policy="none",
         ),
         EventIR(
             event_type="Scaffold.InspectionDue",
@@ -474,6 +482,7 @@ KIT = KitModule(
                     ),
                 ),
             ),
+            feed_policy="none",
         ),
     ),
     commands=(
@@ -501,7 +510,7 @@ KIT = KitModule(
             computed=("for_record_id", "elevation", "gridline", "load_class"),
             title="title",
             links=(LinkIR(relation="belongs_to", to="request_id"),),
-            hooks=("prepare",),
+            hooks=("check", "prepare"),
             delegation="excluded:reserved",
         ),
         CommandIR(

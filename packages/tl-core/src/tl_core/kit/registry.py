@@ -12,17 +12,14 @@ class Register:
     kit: KitModule
     record: RecordIR
 
+    #: A ``custom`` command counts as an act when it has a target, else as a create.
     @property
     def acts(self) -> tuple[CommandIR, ...]:
-        return tuple(
-            c for c in self.kit.commands if c.record == self.record.name and c.kind == "act"
-        )
+        return tuple(c for c in self.kit.commands if c.record == self.record.name and c.target)
 
     @property
     def creates(self) -> tuple[CommandIR, ...]:
-        return tuple(
-            c for c in self.kit.commands if c.record == self.record.name and c.kind == "create"
-        )
+        return tuple(c for c in self.kit.commands if c.record == self.record.name and not c.target)
 
 
 def registers() -> tuple[Register, ...]:

@@ -25,8 +25,8 @@ Skill `tui-layout`; `packages/tl-tui/README.md` "Log screens" and "Plain and tec
    the command gets no row, and `action_rows` leaves it out.
 4. `build` goes through `parse_answers` and the generated model; an `AnswerError` reaches the person as its text. An act sends
    the record's id in `target` and the version it was shown at. Find the model with the module's command table, by name.
-5. Keys: never one a log screen binds (collect them from the base classes, do not type them), stable for a given declaration,
-   unique per register. When letters run out the row has no key and the action bar lists it by number, if the bar can; if not,
+5. Keys: `RESERVED_KEYS` and `filter_keys` are as the frozen file says, and an action never takes one of them. Stable for a
+   given declaration, unique per register. When letters run out the row has no key and the action bar lists it by number, if the bar can; if not,
    say so in the report.
 6. `find_action` and `find_create` keep hand-written rows first.
 

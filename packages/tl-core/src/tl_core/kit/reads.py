@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,6 +28,15 @@ class KitPage:
 class KitDetail:
     row: dict[str, Any]  # as in ``KitPage``
     children: dict[str, list[dict[str, Any]]]  # by ``ChildIR.name``; a hidden child is left out
+
+
+@dataclass(frozen=True)
+class RecordOption:
+    """A record a ``record`` input may name: a screen shows the key and title and sends the id."""
+
+    id: str
+    key: str
+    title: str
 
 
 def list_register(
@@ -69,11 +78,13 @@ def record_options(
     field: InputIR,
     scope: str,
     *,
+    types: Collection[str],
     query: str = "",
     limit: int = 50,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
-) -> list[tuple[str, str]]:
-    """``(key, title)`` of the live records a ``record`` input may name, filtered by its states."""
+) -> list[RecordOption]:
+    """The live records a ``record`` input may name, filtered by its states and to ``types``: what
+    ``offers.readable_types`` gave for the person asking. No type: no option."""
     raise NotImplementedError("S4")
 
 
@@ -83,7 +94,8 @@ def resolve_record(
     scope: str,
     key: str,
     *,
+    types: Collection[str],
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> str:
-    """The id of the record ``key`` names; ``RecordNotFoundError`` (one text) otherwise."""
+    """The id of the option ``key`` names; ``RecordNotFoundError`` (one text) otherwise."""
     raise NotImplementedError("S4")

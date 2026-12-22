@@ -2,8 +2,9 @@
 
 The engine runs one command in this order, in one unit of work: project scope, correlation id, the
 target and every ``record`` input read as the viewer (hidden equals missing, one text), state,
-version, ``check``, ``prepare``, the module event with any extra ones, the workflow transition,
-links, ``after``. Access is decided before the engine runs, never in a hook.
+version, ``check``, the declared states of the ``record`` inputs (after ``check``, so a module may
+refuse in its own words), ``prepare``, the module event with any extra ones, the workflow
+transition, links, ``after``. Access is decided before the engine runs, never in a hook.
 """
 
 from __future__ import annotations

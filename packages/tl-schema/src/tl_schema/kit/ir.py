@@ -77,6 +77,8 @@ class EventIR:
     event_type: str
     ops: tuple[RowOp, ...]
     custom: bool = False  # the module's own ``apply`` function handles it; ``ops`` is empty
+    tables: tuple[str, ...] = ()  # custom: the tables that function writes (DDL and reset)
+    feed_policy: str = ""  # the fixed ``feed_policy`` the engine puts in the payload; "": none
 
 
 # --- reads: columns, filters, lists, the detail ---------------------------------------------------
@@ -146,11 +148,14 @@ class ChildIR:
 @dataclass(frozen=True)
 class Hidden:
     """Who hides the record (ADR-0016). ``own_class``: ``column`` holds the class. ``with_record``:
-    hidden exactly as the record in ``column`` is, visible when it is NULL. ``open``: never hidden,
-    and ``reason`` says why."""
+    hidden exactly as the record in ``column`` is. Without ``root`` that needs the type's row in
+    ``SUBJECT_LINKS`` and a NULL column hides nothing; with ``root`` (an ``own_class`` record of the
+    same module, named by a required column) it is a ``ChildSource`` and needs no row. ``open``:
+    never hidden, and ``reason`` says why."""
 
     kind: Literal["own_class", "with_record", "open"]
     column: str = ""
+    root: str = ""  # with_record: the RecordIR name of the ``own_class`` record
     reason: str = ""
 
 

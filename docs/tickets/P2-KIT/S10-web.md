@@ -8,7 +8,7 @@ action and create routes run kit commands. Works at phone width. A new kit modul
 
 ## Context
 `tl_web/log.py`, `tl_web/pages/requisitions.py`, `tl_web/{actions,create,record,reads,routers,present}.py`,
-`tl_tui/kit_ui.py`, `packages/tl-web/README.md`, `packages/tl-web/tests/test_web_imports.py` (never edited).
+`tl_tui/kit_ui.py`, `packages/tl-web/README.md`, `packages/tl-web/tests/test_web_imports.py` (add one line, the new page module, to its `PAGE_MODULES`; nothing else there).
 
 ## Allowed paths
 `packages/tl-web/src/tl_web/pages/registers.py` (create), `tl_web/{actions,create,record,reads,routers,log}.py`, templates those
@@ -19,7 +19,8 @@ use, the navigation list, `packages/tl-web/tests/test_registers*.py`, `docs/repo
    the server for that record now; CSRF; `run_command`. Only the table lookup widens. State in the report the before and after
    of `_gate` in both files.
 2. Unknown slug, missing word and hidden record follow the other logs' answers (404 page, one text).
-3. Pickers read through `register_options`; the posted key is resolved again on the server as the acting person.
+3. Pickers read through `register_options`; the form posts the option's id, which must be among the
+   options read again as the acting person, as `create.py` does for its own reads.
 4. Navigation shows a register only to a person who holds its view word.
 5. The web package's imports stay inside what `test_web_imports.py` allows: go through `present` and the API client.
 

@@ -1,6 +1,6 @@
 # P2-KIT-S12 — lists that repeat the schema become checks
 
-kind: piece | labels: tests | review: full | wave 3 (needs nothing) | branch `p2/kit-s12-pins`
+kind: piece | labels: tests | review: full | last (after S5 and S8, which edit two of these files; may slip past the increment) | branch `p2/kit-s12-pins`
 
 ## Goal
 Adding a module no longer means editing typed lists and counts whose content is already in the schema. Each becomes a check

@@ -100,7 +100,7 @@ commands:
     event: Scaffold.Registered
     computed: [for_record_id, elevation, gridline, load_class]
     links: [{belongs_to: request_id}]
-    hooks: [prepare]
+    hooks: [check, prepare]
   DesignScaffold:
     act: Scaffold
     word: scaffold.design
