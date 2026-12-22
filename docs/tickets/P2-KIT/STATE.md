@@ -8,17 +8,20 @@ S5 p disp f - api and clients, wave 2
 S6 p disp f - cli and mcp, wave 2, fourth
 S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
-S9 p todo f - terminal, wave 3
+S9 p disp f - terminal, wave 3
 S10 p todo f - web, wave 3
-S11 p todo f - author's kit, wave 3
+S11 p disp f - author's kit, wave 3
 S12 p todo f - derived pins, last
 ## OPEN
 Q1 owner reviews of KIT-1 to KIT-5 pending (FANOUT Human gates)
 Q2 security review, Sec-1: a reference to a readable record of another project shows its key and title, as the old scaffold views do; keep or cut
 Q3 S8 budget: `hooks.py` is 211 of the 350 lines of E3
 Q4 S11: an event class of the module with no entry under `events` compiles; its first append would fail at the projector. The suite or the compiler should name it
+## DEC
+D11 2026-12-22 S9 and S11 were cut from p2/kit plus the reviewed, not yet gated S5, S6 and S8, so wave 3 does not wait for the test slots. The combined tree showed one clash (S6 `show` against `RecordIR.sections`), fixed on that base; it comes to p2/kit with the S6 merge
 ## NEXT
 1. merge S5, S8, S6 on their gates; then S9 and S11, S10
 2. whole suite after S8 (checkpoint 2)
 ## TRAPS
+`just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
