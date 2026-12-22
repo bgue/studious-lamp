@@ -1,0 +1,82 @@
+id: https://example.org/throughline/modules/${name}/events
+name: tl_mod_${name}_events
+title: The events of the ${name} module
+description: >-
+  The ledger events of the module (brief 18.3). Each payload names the stream's `record_id`; an
+  optional `at` is the world time of the fact (ADR-0026).
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - ../../core/events
+  - ${name}
+default_range: string
+annotations:
+  tl:module: ${name}
+
+classes:
+  ${cls}CreatedPayload:
+    is_a: EventPayload
+    description: >-
+      A ${name} record was created. Stream type `${name}.${cls}`.
+    annotations:
+      tl:event_type: ${cls}.Created
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The record."
+        required: true
+      note:
+        description: "A note, or null."
+      confidentiality:
+        description: "internal or restricted, or null."
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"note\": \"A note\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  ${cls}StartedPayload:
+    is_a: EventPayload
+    description: >-
+      Work on a ${name} record started. Stream type `${name}.${cls}`.
+    annotations:
+      tl:event_type: ${cls}.Started
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The record."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  ${cls}ClosedPayload:
+    is_a: EventPayload
+    description: >-
+      A ${name} record was closed. Stream type `${name}.${cls}`.
+    annotations:
+      tl:event_type: ${cls}.Closed
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The record."
+        required: true
+      reason:
+        description: "Why it was closed."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"reason\": \"Done\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"

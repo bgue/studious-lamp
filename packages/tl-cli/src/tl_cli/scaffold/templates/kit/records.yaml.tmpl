@@ -1,0 +1,49 @@
+id: https://example.org/throughline/modules/${name}/${name}
+name: tl_mod_${name}_${name}
+title: The records of the ${name} module
+description: >-
+  The record types of the module; each is a row of `cur_core_record` and of its own table.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: ${name}
+
+classes:
+  ${cls}:
+    title: ${cls}
+    description: >-
+      One ${name} record. Record type `${name}.${cls}`; its key is the number the allocator gives.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "${name}.${cls}"
+      tl:offline: none
+      tl:table: cur_${name}_${snake}
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      note:
+        pattern: "^.{1,300}$$"
+        description: "A note, or null."
+      close_reason:
+        pattern: "^.{1,300}$$"
+        description: "Why it was closed, or null."
+      confidentiality:
+        description: "Who may read it: internal (the default, null) or restricted."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger seq of the last event applied."

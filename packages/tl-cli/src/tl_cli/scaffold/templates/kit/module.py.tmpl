@@ -1,0 +1,15 @@
+"""What the ${name} module gives the platform: everything declared in kit.yaml."""
+
+from __future__ import annotations
+
+from tl_core.kit.engine import command_rows
+from tl_core.kit.module import module_spec
+from tl_core.modules import ModuleSpec
+
+from ${package}._kit import KIT, MODELS
+
+COMMANDS = command_rows(KIT, MODELS)
+
+
+def spec() -> ModuleSpec:
+    return module_spec(KIT, COMMANDS, commands="${package}.module:COMMANDS")

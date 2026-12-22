@@ -22,6 +22,7 @@ from tl_cli.scaffold.engine import (
     use_root,
     write_plan,
 )
+from tl_cli.scaffold.kit_module import kit_command_names, plan_kit_module
 from tl_cli.scaffold.module import plan_module
 from tl_cli.scaffold.names import (
     NameError_,
@@ -73,6 +74,13 @@ def core_cli_names() -> frozenset[str]:
     return frozenset(names)
 
 
+def command_names() -> frozenset[str]:
+    """Every command of the core and of the installed modules."""
+    from tl_core.modules import core_command_names, module_commands
+
+    return core_command_names() | {row.model.__name__ for row in module_commands()}
+
+
 @app.command("module")
 def new_module(
     name: Annotated[
@@ -80,6 +88,10 @@ def new_module(
     ],
     root: RootOption = None,
     dry_run: DryRun = False,
+    kit: Annotated[
+        bool,
+        typer.Option("--kit", help="A working module of one record on the module kit (ADR-0046)."),
+    ] = False,
 ) -> None:
     """Create packages/tl-modules/NAME, schema/modules/NAME/module.yaml and docs/modules/NAME/."""
     try:
@@ -87,7 +99,9 @@ def new_module(
         if module.name in core_cli_names():  # its `<name>` CLI group would shadow a core command
             _fail(f"module name {module.name!r} is a `tl` command or group; choose another name")
         base = use_root(root)
-        plan = plan_module(module)
+        if kit and (clash := sorted(kit_command_names(module) & command_names())):
+            _fail(f"module name {module.name!r} gives the command {clash[0]}, which exists")
+        plan = plan_kit_module(module, base) if kit else plan_module(module)
     except (NameError_, ScaffoldError) as exc:
         _fail(str(exc))
     _finish(base, plan, dry_run)

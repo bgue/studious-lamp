@@ -1,0 +1,31 @@
+"""What only the module's author knows, for the conformance suite (``tl_testkit.kit``).
+
+Imported by the tests only: ``tl_testkit`` is no runtime dependency of the module.
+"""
+
+from __future__ import annotations
+
+from tl_testkit.kit.conformance import KitCase
+from tl_testkit.kit.world import KitWorld
+
+from ${package}.module import spec
+
+
+def make(world: KitWorld) -> str:
+    return world.call("Create${cls}", title="First").stream_id
+
+
+CASE = KitCase(
+    spec=spec,
+    make=make,
+    answers={
+        "Create${cls}": {"title": "First", "note": "A note"},
+        "Start${cls}": {},
+        "Close${cls}": {"reason": "Done"},
+    },
+    paths={
+        "New": (),
+        "Active": ("Start${cls}",),
+        "Closed": ("Start${cls}", "Close${cls}"),
+    },
+)

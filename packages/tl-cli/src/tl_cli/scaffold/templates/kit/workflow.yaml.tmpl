@@ -1,0 +1,20 @@
+# Workflow of a ${name} record: New, Active, Closed. Every move is a command of the module
+# (by_module), so no transition names a role: who may do what is the command's access word.
+id: ${name}.${snake}
+version: 1
+record_type: ${name}.${cls}
+scope: company
+initial_state: New
+states:
+  - name: New
+  - name: Active
+  - name: Closed
+transitions:
+  - name: start
+    label: Start
+    from: [New]
+    to: Active
+  - name: close
+    label: Close
+    from: [Active]
+    to: Closed
