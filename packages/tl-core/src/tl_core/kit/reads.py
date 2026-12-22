@@ -10,6 +10,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import cache
+from string import ascii_lowercase, ascii_uppercase
 from typing import Any, Final
 
 from sqlalchemy import Connection, bindparam, text
@@ -35,6 +36,7 @@ _NAME: Final = re.compile(r"[a-z][a-z0-9_]*")
 _DATE: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 #: A CSV cell that starts so is a formula to a spreadsheet.
 _GUARD: Final = ("=", "+", "-", "@", "\t", "\r")
+_ASCII_LOWER: Final = str.maketrans(ascii_uppercase, ascii_lowercase)
 _OPS: Final = {"eq": "=", "ne": "<>", "lt": "<", "lte": "<=", "gt": ">", "gte": ">="}
 
 
@@ -208,9 +210,18 @@ def _term(term: Term, first: str, today: str, params: dict[str, Any], given: Any
     return f"{expr} {_OPS[term.op]} {marks[0]}"
 
 
+def _unstorable(value: str) -> bool:
+    """True for text a driver refuses as a parameter or no column holds: NUL, lone surrogate."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return True
+    return "\x00" in value
+
+
 def _choice(record: RecordIR, term: Term, choices: tuple[str, ...], value: str) -> Any:
     """The caller's text as the column takes it."""
-    if (choices and value not in choices) or "\x00" in value:
+    if (choices and value not in choices) or _unstorable(value):
         raise ValueError(MSG_CHOICE)
     kind = next(
         (c.kind for c in record.columns if c.column == term.column and c.source == term.source),
@@ -364,7 +375,7 @@ def read_register(
 ) -> KitDetail | None:
     """``None`` when absent, voided, in another project or hidden."""
     check_record(record)
-    if "\x00" in key:  # no key holds one, and a database refuses it as a parameter
+    if _unstorable(key):
         return None
     first = _first(record)
     conds, params = _live(record.record_type, scope)
@@ -478,15 +489,17 @@ def record_options(
 ) -> list[RecordOption]:
     """The live records a ``record`` input may name, filtered by its states and to ``types``: what
     ``offers.readable_types`` gave for the person asking. No type: no option."""
-    if "\x00" in query:
+    if _unstorable(query):
         return []
     narrow, params = "", {}
     if query:
+        # both databases lower A to Z only in these columns, so the query is lowered the same way
+        wanted = _escaped(query.translate(_ASCII_LOWER))
         narrow = (
-            " AND (LOWER(r.key) LIKE LOWER(:k_start) ESCAPE '\\' "
-            "OR LOWER(r.title) LIKE LOWER(:k_part) ESCAPE '\\')"
+            " AND (LOWER(r.key) LIKE :k_start ESCAPE '\\' "
+            "OR LOWER(r.title) LIKE :k_part ESCAPE '\\')"
         )
-        params = {"k_start": f"{_escaped(query)}%", "k_part": f"%{_escaped(query)}%"}
+        params = {"k_start": f"{wanted}%", "k_part": f"%{wanted}%"}
     return _options(conn, field, scope, types, viewer, narrow, params, _limit(limit))
 
 
@@ -501,7 +514,7 @@ def resolve_record(
 ) -> str:
     """The id of the option ``key`` names; ``RecordNotFoundError`` (one text) otherwise."""
     found: list[RecordOption] = []
-    if "\x00" not in key:
+    if not _unstorable(key):
         found = _options(
             conn, field, scope, types, viewer, " AND r.key = :k_key", {"k_key": key}, 1
         )

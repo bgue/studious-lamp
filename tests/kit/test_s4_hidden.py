@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Generator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -197,6 +198,35 @@ def test_the_query_matches_the_start_of_the_key_or_any_part_of_the_title(world: 
         assert ids("", limit=0) == [plain]
 
 
+def test_the_query_finds_a_non_ascii_capital(world: World) -> None:
+    floor = world.request(body={"subject": "\u00c9tage 1 NORTH"})
+    with open_uow(world.db, readonly=True) as uow:
+        for query in ("\u00c9tage", "\u00c9TAGE 1", "north"):
+            found = reads.record_options(
+                uow.conn(), REQUEST_FIELD, SCOPE, types=[REQUEST_TYPE], query=query
+            )
+            assert [o.id for o in found] == [floor], query
+
+
+def test_text_a_database_cannot_take_matches_nothing(world: World) -> None:
+    world.request()
+    bad = "a\ud800"
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        types = [REQUEST_TYPE]
+        assert reads.record_options(conn, REQUEST_FIELD, SCOPE, types=types, query=bad) == []
+        with pytest.raises(RecordNotFoundError) as refused:
+            reads.resolve_record(conn, REQUEST_FIELD, SCOPE, bad, types=types)
+        assert str(refused.value) == reads.MSG_NOT_FOUND
+        assert reads.read_register(conn, KIT, RECORD, SCOPE, bad) is None
+        # a filter with no list of choices, so the text would reach the database
+        free = replace(RECORD, filters=(replace(RECORD.filters[1], choices=()),))
+        for value in (bad, "a\x00"):
+            with pytest.raises(ValueError) as choice:
+                reads.list_register(conn, free, SCOPE, today=TODAY, filters={"tag": value})
+            assert str(choice.value) == reads.MSG_CHOICE
+
+
 #: A register over the request table: it has columns that point at records which hide nothing.
 REFS = RecordIR(
     name="Request",
@@ -270,8 +300,6 @@ def test_a_child_that_is_a_record_is_filtered_itself(world: World, cleared: cf.V
         ),
         order=("purpose",),
     )
-    from dataclasses import replace
-
     kit = replace(KIT, records=(*KIT.records, REFS))
     record = replace(RECORD, children=(child, plain))
     key = _key(world, parent)
