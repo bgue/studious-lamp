@@ -73,13 +73,13 @@ COMMAND_FIELDS = (
 MODEL_NAMES = frozenset(dir(BaseModel)) | {"check_scope", "check_idempotency_key"}
 #: Names an annotation of ``_kit.py`` uses: a field of the same name would hide it in the class.
 ANNOTATION_NAMES = frozenset(
-    "str int bool dict Line RecordId AwareTime Literal Any Field KitCommand".split()
+    "str int bool dict Line Block RecordId AwareTime Literal Any Field KitCommand".split()
 )
 #: Keys whose value may be null.
 NULLABLE = ("const", "default")
 #: Names ``_kit.py`` imports or defines, so no command may take one.
 FILE_NAMES = frozenset(
-    "Any Literal Field AwareTime KitCommand Line RecordId ChildIR ColumnIR CommandIR EventIR "
+    "Any Literal Field AwareTime KitCommand Line Block RecordId ChildIR ColumnIR CommandIR EventIR "
     "FilterIR Hidden InputIR KitModule LinkIR ListIR RecordIR RowOp Term Value KIT MODELS".split()
 )
 DATE_PATTERN = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
@@ -1014,6 +1014,62 @@ class _Compiler:
             )
         return tuple(found)
 
+    # --- who may read what a record shows or holds ------------------------------------------------
+
+    def closed_children(self, records: list[RecordIR]) -> None:
+        """A child list shows rows under the parent's words: none may be a register that is closed
+        to someone who reads the parent. Matched by table, so ``table:`` does not get round it."""
+        by_table = {r.table: r for r in records}
+        for record in records:
+            for child in record.children:
+                of = by_table.get(child.table)
+                if not record.slug or of is None or not of.slug:
+                    continue
+                if of.view_word != record.view_word or (record.agent_read and not of.agent_read):
+                    self.err(
+                        f"records.{record.name}.children.{child.name}",
+                        f"'{of.name}' is a register closed to people or agents who read "
+                        f"'{record.name}'",
+                    )
+
+    def hiding_columns(self, records: list[RecordIR], events: list[EventIR]) -> None:
+        """The column that hides a record has a source: every declared insert for ``with_record``,
+        some write for ``own_class`` (an unset class is the open one)."""
+
+        def writes(op: RowOp, column: str) -> bool:
+            value = dict(op.set).get(column)
+            return value is not None and not (value.source == "const" and value.const is None)
+
+        for record in records:
+            column = record.hidden.column
+            path = f"records.{record.name}.hidden.{record.hidden.kind}"
+            ops = [op for e in events for op in e.ops if op.table == record.table]
+            if record.hidden.kind == "with_record":
+                inserts = [op for op in ops if op.op in ("insert", "insert_rows")]
+                if not all(writes(op, column) for op in inserts):
+                    self.err(path, f"an insert of {record.name} gives column '{column}' no source")
+            elif record.hidden.kind == "own_class":
+                custom = any(e.custom and record.table in e.tables for e in events)
+                if not custom and not any(writes(op, column) for op in ops):
+                    self.err(path, f"nothing writes column '{column}', so no record has a class")
+
+    def other_streams(self, records: list[RecordIR], events: list[EventIR]) -> None:
+        """A record with its own class is written only by events of its own stream: the history
+        of another record's stream is read by everyone who reads that record."""
+        classed = {r.table: r for r in records if r.hidden.kind == "own_class"}
+        for event in events:
+            for op in event.ops:
+                record = classed.get(op.table)
+                if record is None or op.op == "delete_rows":
+                    continue
+                row_id = dict(op.key if op.op == "update" else op.set).get("id")
+                if op.op == "insert_rows" or (row_id is not None and row_id.source != "stream"):
+                    self.err(
+                        f"events.{event.event_type}",
+                        f"'{record.name}' has a class of its own and is written here from another "
+                        "record's stream, whose history every reader of that record sees",
+                    )
+
     # --- commands ---------------------------------------------------------------------------------
 
     def command(self, name: str, value: Any, delegation: str) -> CommandIR | None:
@@ -1406,6 +1462,10 @@ class _Compiler:
             if record.slug and record.slug in slugs:
                 err(f"records.{record.name}.slug", f"slug '{record.slug}' is used twice")
             slugs.add(record.slug)
+        made = [e for e in events if e is not None]
+        self.closed_children(records)
+        self.hiding_columns(records, made)
+        self.other_streams(records, made)
         commands = [
             self.command(name, value, delegation)
             for name, value in err.entries(spec.get("commands"), "commands").items()

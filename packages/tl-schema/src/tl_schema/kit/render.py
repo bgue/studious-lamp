@@ -52,7 +52,7 @@ def _annotation(item: InputIR, used: set[str]) -> str:
         case "line":
             kind = "Line"
         case "text":
-            kind = "str"
+            kind = "Block"
         case "record":
             kind = "RecordId"
         case "datetime":
@@ -136,7 +136,7 @@ def _source(kit: KitModule) -> str:
         head += [f"from typing import {', '.join(typing)}", ""]
     if "Field" in used:
         head.append("from pydantic import Field")
-    kit_fields = [n for n in ("AwareTime", "KitCommand", "Line", "RecordId") if n in used]
+    kit_fields = [n for n in ("AwareTime", "Block", "KitCommand", "Line", "RecordId") if n in used]
     if kit_fields:
         head.append(f"from tl_core.kit.fields import {', '.join(kit_fields)}")
     head.append(f"from tl_schema.kit.ir import ({', '.join(sorted(ir_names))})")

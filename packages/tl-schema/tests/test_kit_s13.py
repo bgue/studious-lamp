@@ -1,0 +1,224 @@
+"""P2-KIT-S13: a declaration that opens a record another one closes does not compile."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from tl_schema.kit.compile import compile_kit
+from tl_schema.kit.load import Class, KitSpecError, ModuleSource, Slot, load_module
+from tl_schema.kit.render import render
+from tl_schema.modules import module_roots
+
+REPO = Path(__file__).resolve().parents[3]
+Change = Callable[[dict[str, Any]], None]
+
+
+@pytest.fixture(scope="module")
+def scaffold() -> ModuleSource:
+    (root,) = [r for r in module_roots(REPO / "schema" / "core") if r.name == "scaffold"]
+    return load_module(root, REPO / "schema" / "fixtures" / "workflows")
+
+
+def changed(source: ModuleSource, change: Change) -> ModuleSource:
+    spec = copy.deepcopy(source.spec)
+    change(spec)
+    return replace(source, spec=spec)
+
+
+def problems(source: ModuleSource, change: Change) -> list[str]:
+    with pytest.raises(KitSpecError) as caught:
+        compile_kit(changed(source, change))
+    return caught.value.problems
+
+
+def register(spec: dict[str, Any], **keys: Any) -> None:
+    """The inspections get a register of their own."""
+    spec["records"]["ScaffoldInspection"].update(
+        {
+            "slug": "scaffold-inspections",
+            "view_word": "scaffold.view",
+            "columns": {"key": {"label": "Number"}},
+            "lists": {"all": {"label": "Inspections", "columns": ["key"]}},
+            **keys,
+        }
+    )
+
+
+CLOSED = (
+    "kit.yaml: records.Scaffold.children.inspections: 'ScaffoldInspection' is a register closed "
+    "to people or agents who read 'Scaffold'"
+)
+
+
+def test_a_child_register_with_another_view_word_is_refused(scaffold: ModuleSource) -> None:
+    def other(spec: dict[str, Any]) -> None:
+        register(spec, view_word="scaffold.tag.green")
+
+    assert problems(scaffold, other) == [CLOSED]
+    compile_kit(changed(scaffold, register))  # the parent's word
+
+
+def test_a_child_register_closed_to_agents_is_refused(scaffold: ModuleSource) -> None:
+    def agents(parent: bool, child: bool) -> Change:
+        def change(spec: dict[str, Any]) -> None:
+            register(spec, agent_read=child)
+            spec["records"]["Scaffold"]["agent_read"] = parent
+
+        return change
+
+    assert problems(scaffold, agents(True, False)) == [CLOSED]
+    for parent, child in ((True, True), (False, False), (False, True)):
+        compile_kit(changed(scaffold, agents(parent, child)))
+
+
+def test_a_table_child_does_not_get_round_it(scaffold: ModuleSource) -> None:
+    def by_table(spec: dict[str, Any]) -> None:
+        register(spec, view_word="scaffold.tag.green")
+        child = spec["records"]["Scaffold"]["children"]["inspections"]
+        del child["record"]
+        child["table"] = "cur_scaffold_scaffold_inspection"
+        child["columns"] = {"inspected_on": "Date"}
+        child["order"] = ["inspected_on"]
+
+    assert problems(scaffold, by_table) == [CLOSED]
+
+
+def test_an_insert_that_leaves_the_hiding_column_empty_is_refused(scaffold: ModuleSource) -> None:
+    def empty(spec: dict[str, Any]) -> None:
+        event = spec["events"]["Scaffold.Registered"]
+        event["set"]["for_record_id"] = {"const": None}
+        event["unused"] = ["for_record_id"]
+
+    assert problems(scaffold, empty) == [
+        "kit.yaml: records.Scaffold.hidden.with_record: an insert of Scaffold gives column "
+        "'for_record_id' no source"
+    ]
+
+    def written(spec: dict[str, Any]) -> None:
+        spec["events"]["Scaffold.Registered"]["set"]["for_record_id"] = "payload.for_record_id"
+
+    compile_kit(changed(scaffold, written))
+
+
+def classed(column: str) -> Change:
+    def change(spec: dict[str, Any]) -> None:
+        spec["records"]["Scaffold"]["hidden"] = {"own_class": column}
+        event = spec["events"]["Scaffold.Modified"]
+        del event["set"]
+        event["unused"] = ["reason"]
+
+    return change
+
+
+def test_a_class_nothing_writes_is_refused(scaffold: ModuleSource) -> None:
+    assert problems(scaffold, classed("modify_reason")) == [
+        "kit.yaml: records.Scaffold.hidden.own_class: nothing writes column 'modify_reason', so "
+        "no record has a class"
+    ]
+    compile_kit(changed(scaffold, classed("load_class")))  # one operation writes it
+
+    def custom(spec: dict[str, Any]) -> None:
+        classed("modify_reason")(spec)
+        spec["events"]["Scaffold.Modified"] = {
+            "custom": True,
+            "tables": ["cur_scaffold_scaffold"],
+        }
+
+    compile_kit(changed(scaffold, custom))  # a custom event that names the table may
+
+
+def inspection_classed(spec: dict[str, Any]) -> None:
+    spec["records"]["ScaffoldInspection"]["hidden"] = {"own_class": "note"}
+
+
+HELD = (
+    "'ScaffoldInspection' has a class of its own and is written here from another record's "
+    "stream, whose history every reader of that record sees"
+)
+
+
+def test_a_classed_record_inserted_on_another_stream_is_refused(scaffold: ModuleSource) -> None:
+    assert problems(scaffold, inspection_classed) == [f"kit.yaml: events.Scaffold.Inspected: {HELD}"]
+
+
+def test_a_classed_record_updated_on_another_stream_is_refused(scaffold: ModuleSource) -> None:
+    def update(key: str) -> Change:
+        def change(spec: dict[str, Any]) -> None:
+            inspection_classed(spec)
+            own, _ = spec["events"]["Scaffold.Inspected"]
+            spec["events"]["Scaffold.Inspected"] = [
+                own,
+                {
+                    "update": "ScaffoldInspection",
+                    "key": key,
+                    "set": {"note": "payload.note"},
+                    "unused": ["inspection_id"],
+                },
+            ]
+
+        return change
+
+    assert problems(scaffold, update("payload.inspection_id")) == [
+        f"kit.yaml: events.Scaffold.Inspected: {HELD}"
+    ]
+    compile_kit(changed(scaffold, update("stream")))  # its own stream
+
+
+def test_the_register_shape_still_compiles() -> None:
+    """P2-REGISTER's port: ``own_class`` filled only by a custom event, a custom create, no
+    children."""
+    ident = Slot("id", "id", "string", required=True, is_id=True)
+    item = Class(
+        "Item",
+        (
+            ident,
+            Slot("scope", "scope", "string", required=True),
+            Slot("class", "class", "string"),
+            Slot("last_seq", "last_seq", "integer", required=True),
+        ),
+        "cur_techreg_item",
+        "v_techreg_item",
+        "techreg.Item",
+    )
+    payload = Class("Payload", (Slot("record_id", "record_id", "string", required=True),))
+    spec = {
+        "kit": 1,
+        "module": "techreg",
+        "records": {"Item": {"noun": "item", "hidden": {"own_class": "class"}}},
+        "events": {
+            "Item.Created": {"custom": True},
+            "Item.ClassSet": {"custom": True, "tables": ["cur_techreg_item"]},
+        },
+        "commands": {
+            "CreateItem": {
+                "custom": "Item",
+                "word": "techreg.create",
+                "label": "Create an item",
+                "doc": "Create.",
+                "event": "Item.Created",
+            }
+        },
+    }
+    source = ModuleSource(
+        "techreg",
+        spec,
+        {"Item": item},
+        {"Item.Created": payload, "Item.ClassSet": payload},
+        {},
+        frozenset({"techreg.Item"}),
+        frozenset(),
+    )
+    assert compile_kit(source).record("Item").hidden.column == "class"
+
+
+def test_a_text_input_is_a_block(scaffold: ModuleSource) -> None:
+    def text(spec: dict[str, Any]) -> None:
+        spec["commands"]["DesignScaffold"]["inputs"]["note"]["kind"] = "text"
+
+    written = render(compile_kit(changed(scaffold, text)))
+    assert "note: Block | None = Field(" in written and "Block" in written.split("class ")[0]
