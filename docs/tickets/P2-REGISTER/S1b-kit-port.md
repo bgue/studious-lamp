@@ -29,8 +29,8 @@ generated output of `just gen`; `tests/pins/manifest.json` if `just gen` moves i
    and each refusal (class, text). Green on both databases. Never re-recorded.
 2. `kit.yaml`: `module: techreg`, `delegation: excluded:reserved`; record `Item` (noun `item`, `hidden: {own_class: class}`,
    `while_open: [SetPsetValues]`; **no `closed`**, no slug, no columns yet). Events: `Item.Created` insert;
-   `Revised` (`change.*` for the columns of `REVISABLE`), `Superseded`, `Voided`, `ReconfigFlagged` update; `ClassSet` `custom`
-   (it stores NULL for `internal`, through `classes.normal`); `SampleSelected` `custom`, `tables: [cur_techreg_sample]`.
+   `Revised` (`change.*` for the columns of `REVISABLE`), `Superseded`, `Voided`, `ReconfigFlagged` update; `ClassSet` `custom`,
+   `tables: [cur_techreg_item]` (it stores NULL for `internal`, through `classes.normal`; without `tables` the compiler refuses the record: nothing would fill `class`); `SampleSelected` `custom`, `tables: [cur_techreg_sample]`.
    `CreateItem`: `custom: Item`, word `techreg.item.create`, `event: Item.Created`, inputs = every field of the model
    (`values` of `kind: json`; `parent_id` a record input of `techreg.Item`, `in: [Active]`).
 3. `hooks.py`: `KitHooks(handlers={"CreateItem": handle_create_item}, events={...the two custom events})`. Each custom event function moves
