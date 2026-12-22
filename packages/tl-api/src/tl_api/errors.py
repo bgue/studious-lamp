@@ -23,6 +23,7 @@ from tl_core.derivation.registry import ExtractorLoadError
 from tl_core.extypes import errors as ext
 from tl_core.integration import errors as integ
 from tl_core.intent import IntentInvalid, IntentReferenceUnknown
+from tl_core.kit import errors as kit
 from tl_core.ledger import ConcurrencyError
 from tl_core.locators.contract import BadCursor, LocatorUnavailable
 from tl_core.query import QuerySyntaxError
@@ -427,6 +428,12 @@ def _rows() -> tuple[ErrorSpec, ...]:
         s(assign.AssignError, "assign_error", 422),
         s(assign.AssignRuleError, "assign_rule", 422),
         s(assign.AssignStateError, "assign_state", 409),
+        # --- the module kit (P2-KIT): the refusals every kit module shares ----------------------
+        s(kit.KitError, "record_error", 422),
+        s(kit.KitScopeError, "record_scope", 422),
+        s(kit.KitRuleError, "record_rule", 422),
+        s(kit.KitStateError, "record_state", 409),
+        s(kit.KitStaleError, "record_stale_version", 409),
         # --- scaffold module (P2-I4B): scaffold records -----------------------------------------
         s(scf.ScaffoldError, "scaffold_error", 422),
         s(scf.ScaffoldScopeError, "scaffold_scope", 422),
@@ -498,6 +505,7 @@ HTTP_ERRORS: dict[str, int] = {
     "unauthorized": 401,
     "agent_must_propose": 403,  # an agent token ran a record-changing command (tl_api.auth)
     "not_found": 404,
+    "register_not_found": 404,  # no register of that slug (tl_api.routes.registers)
     "method_not_allowed": 405,
     "rate_limited": 429,  # too many failed sign-ins from one address (tl_api.ratelimit)
     "payload_too_large": 413,  # a body over the limit of /auth, /admin or /commands (tl_api.auth)
