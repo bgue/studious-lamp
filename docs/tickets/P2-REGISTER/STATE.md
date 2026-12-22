@@ -2,8 +2,8 @@
 r1 (2026-12-21): plan check already answered in README (GO AFTER FIXES, F1 to F17 answered); no new PLANCHK. Plan verified against code at p2/register head (= p2/field 3d3eeb325 + one branch-list commit). Trunk p2/field; default branch lacks the held tranche; no merge there.
 Unit map (README name = piece id): U1a=S1, U1b=S2, U3a=S3, U3b=S4, U5=S5, U2=S6, U4=S7, U6=S8. Tickets keep their README names; ticket ids T01.. are numbered as cut.
 ## BOARD   (all staged by r1, none dispatched yet)
-S1 p stg f - U1a spine: schema techreg, 8 words, item source, FW numbering, CreateItem, depth lint, R17 text; step zero first
-T01 t stg l - T-fix part a: 3 weld forms + weld-visual checklist; provided test committed
+S1 p mrg f cc1ab049a U1a spine: schema techreg, 8 words, item source, FW numbering, CreateItem, depth lint, R17 text; step zero first
+T01 t mrg l - T-fix part a: 3 weld forms + weld-visual checklist; provided test committed
 S2 p todo f - U1b loader, views, walk world, LABEL test (spec r2, after S1 merge and Q3)
 S3 p blk f - U3a traveler class (needs P2-QUAL U0, Q1)
 S4 p blk f - U3b travelers, roll-up, ITP, reconfig-due (needs S2, S3, U0)
@@ -26,6 +26,7 @@ D5 2026-12-21 Seam: S1 `CreateItem` reads item types through a `PackRules` proto
 D6 2026-12-21 Seam with P2-SITEFORMS (branch p2/siteforms, not on this base): (a) `ModuleSpec.package_loaders` (modules.py:361) and `PackageLoader` exist only there; S2's `techreg` section loader and publish checks use that hook, so S2 needs p2/siteforms on its base (Q3). (b) `PackageDoc` sections are in tl_schema/packages.py (permits.kinds pattern with alias); S2 adds `techreg.item_types` the same way and conflicts textually with siteforms there, lint.py and schemareg analysis.py. (c) LOOKUP_TYPES (tl_core/forms/types.py, ADR-0080 d1: extending is an ADR) lacks `techreg.Item`; D6 of siteforms deferred it here: a REG ticket after S2 adds it, with an ADR-0080 amendment line and the forms depth rule (forms/subject_depth.py refuses a form subject whose own subject has a subject; a submission about a traveler is fine, about an assignment refused). (d) shared files S1 also edits: access-words.yaml (siteforms count 120), numbering/patterns.yaml, pins: S1 asserts on names, merges by the orchestrator regenerate.
 D7 2026-12-21 R17 (neutral `key not available` for every create in every module) is step 6 of S1, its own commit, so the orchestrator can split it if it moves more than ~10 outside tests.
 D8 2026-12-21 Slice 1 closed to agents as designed (every command excluded:reserved, every read AGENT_MAY_NOT); REG-2 carries R6 reads, propose tools, derived door, clause 7 if RT-2a is late.
+D9 2026-12-22 S2 onward waits for the module kit (ADR-0046, branch p2/kit): S2 is planned again on `kit.yaml` once the kit and P2-SITEFORMS are merged here.
 ## SEC
 (none yet; reviews planned after S5 merges and at DONE, README Security rows SR1 to SR6)
 ## OPEN
