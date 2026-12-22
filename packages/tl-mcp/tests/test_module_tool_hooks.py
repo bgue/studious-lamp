@@ -98,6 +98,8 @@ OLD_TOOL_NAMES = frozenset(
         "list_overdue_reviews",
         "list_project_people",
         "list_parties",
+        "get_register_record",  # P2-KIT-S6: the registers agents may read
+        "list_register",
         "list_permits",
         "list_po_lines",
         "list_punch_items",
