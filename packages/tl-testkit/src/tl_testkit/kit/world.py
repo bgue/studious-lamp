@@ -8,6 +8,8 @@ the access word, the intent, the handler as the person's viewer, one unit of wor
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy import text
@@ -37,6 +39,15 @@ class KitWorld:
         self.db = db
         self.module = module
         self._hidden: str | None = None
+
+    @contextmanager
+    def in_scope(self, scope: str) -> Generator[None]:
+        """``call`` and ``record`` given no scope make their records in ``scope``."""
+        before, self.scope = self.scope, scope
+        try:
+            yield
+        finally:
+            self.scope = before
 
     # --- people -------------------------------------------------------------------------------
 
@@ -89,11 +100,13 @@ class KitWorld:
         raise AssertionError(f"{name} is in no module's command table")
 
     def call(
-        self, name: str, /, *, who: str = LEAD, scope: str = SCOPE, **fields: Any
+        self, name: str, /, *, who: str = LEAD, scope: str | None = None, **fields: Any
     ) -> CommandResult:
         """Run command ``name`` as ``who`` the way the dispatcher does."""
         row = self.command_row(name)
-        cmd: Command = row.model(actor=f"user:{who}", source="test", scope=scope, **fields)
+        cmd: Command = row.model(
+            actor=f"user:{who}", source="test", scope=scope or self.scope, **fields
+        )
         with open_uow(self.db) as uow:
             conn = uow.conn()
             require_command_access(conn, cmd)
@@ -104,10 +117,10 @@ class KitWorld:
 
     # --- records ----------------------------------------------------------------------------
 
-    def record(self, record_type: str, scope: str = SCOPE) -> str:
+    def record(self, record_type: str, scope: str | None = None) -> str:
         """An envelope-only record of another module's type: its id."""
         key = f"X-{new_ulid()}"
-        cmd = Command(actor=f"user:{LEAD}", source="test", scope=scope)
+        cmd = Command(actor=f"user:{LEAD}", source="test", scope=scope or self.scope)
         with open_uow(self.db) as uow:
             return create_module_record(
                 uow, cmd, record_type=record_type, title=key, key=key

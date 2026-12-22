@@ -12,6 +12,7 @@ ACCESS_WORDS = "schema/settings/access-words.yaml"
 EXCLUSIONS = "tests/tools/proposable_exclusions.toml"
 NUMBERING = "schema/fixtures/numbering/patterns.yaml"
 SUBJECT_LINKS = "packages/tl-core/src/tl_core/confidentiality.py"
+FEED_CARDS = "packages/tl-core/src/tl_core/feed/cards.py"
 #: Last part of a fine word that reads like a controller's decision.
 _CONTROLLER = frozenset({"approve", "cancel", "close", "reject", "verify", "void"})
 
@@ -54,3 +55,8 @@ def numbering_line(record_type: str, code: str) -> str:
 
 def subject_line(record_type: str, table: str, column: str) -> str:
     return f'{SUBJECT_LINKS}:     ("{record_type}", "{table}", "id", "{column}"),'
+
+
+def feed_line(event_type: str) -> str:
+    """A member of ``POLICY_EVENT_TYPES``."""
+    return f'{FEED_CARDS}:         "{event_type}",'

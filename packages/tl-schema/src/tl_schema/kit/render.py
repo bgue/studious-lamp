@@ -121,9 +121,12 @@ def _source(kit: KitModule) -> str:
     ir_names: set[str] = set()
     value = _dataclass(kit, ir_names)
 
+    source = f'"""Generated from schema/modules/{kit.name}/kit.yaml by `just gen`.'
+    header = f'{source} Do not edit by hand."""'
+    if len(header) > 100:  # ruff E501; a module name of 20 characters
+        header = f'{source}\nDo not edit by hand."""'
     head = [
-        f'"""Generated from schema/modules/{kit.name}/kit.yaml by `just gen`. '
-        'Do not edit by hand."""',
+        header,
         "",
         "from __future__ import annotations",
         "",

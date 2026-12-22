@@ -21,30 +21,39 @@ forms, the same on the web, exports, and the conformance suite of `tl_testkit.ki
 
 The test file of a module is five lines: `TestConformance = kit_tests(CASE)`. `CASE` (a `KitCase`, in the module's
 `testing.py`) holds what only the author knows: `make` (a record in its first state), `answers` (valid inputs per command;
-a value may be a function of the `KitWorld`, for the id of a record a command takes), `paths` (state to the commands that
-reach it) and `unreached` (a declared event no command appends, and who does). One case covers one acted record.
+a value may be a function of the `KitWorld`, for the id of a record a command takes, made in `world.scope`), `paths` (state
+to the commands that reach it), `unreached` (a declared event no command appends, and who does) and `exempt` (why a record
+input or a reference column, `"<Command>.<input>"` or `"<Record>.<column>"`, cannot be checked). One case covers one acted
+record. A module that acts on several gives one for each, `kit_tests(CASE, OTHER)`: each runs its record's commands and
+the other creates its `answers` names, and `every_command_and_event` fails for a command, event or register none reaches.
 
 | Rule (a failure reads `rule <name>: ...`) | What it proves |
 |---|---|
-| `review_lines` | Every list a person reviews has the module's lines; the message is those lines, by file |
+| `review_lines` | The lines a person reviews are there (access words, proposal exclusions, numbering, `SUBJECT_LINKS`, and `POLICY_EVENT_TYPES` for `feed_policy` `full` or `minimal`); the message is those lines, by file |
 | `events_declared` | Every event class of the module's schema has an entry under `events` (the compiler does not ask) |
 | `generated_lines` | No line of `_kit.py` is over 100 characters: a long `doc` or `label` fails ruff (E501) |
-| `commands_work`, `other_states`, `stale_version` | Each command runs in every state it takes, in no other, and not on an old version |
-| `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input |
+| `commands_work`, `other_states` | Each command runs in every state it takes and in no other |
+| `stale_version` | A command that takes a version refuses a wrong one, tried in the first state it takes |
+| `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input. Not tried: a hidden target of an `open` record, a hidden input that is `exempt`, another project for a company record |
 | `word_missing` | A reader runs no command; a plain user runs no controller's command |
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
-| `register_reads`, `hidden_left_out` | List, filters, detail, export; a hidden record is in no row, total, export, picker or reference |
-| `screens` | Every function of `kit_ui` renders each state, and the forms take the answers |
+| `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else. A flag filter is only shown not to add rows |
+| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column is filled and empties when its record is hidden. A row or record with no class to set is withheld from the viewer filter instead |
+| `screens` | Every function of `kit_ui` renders each state (the state shows where a column has it), and the forms take the answers |
 
 ### Make a module
 
-1. `uv run tl new module <name> --kit` (at most 18 characters). It writes the package, `schema/modules/<name>/`, a workflow
+1. `uv run tl new module <name> --kit` (at most 20 characters). It writes the package, `schema/modules/<name>/`, a workflow
    in `schema/fixtures/workflows/` and a module page: one record (New, Active, Closed) and three commands. It overwrites nothing.
 2. Add the lines it prints, each to the file it names: the access words (check the table word: `user` or `controller`),
    the proposal exclusions, and the numbering pattern, above the last row of `patterns.yaml`.
 3. `uv lock && uv sync --all-packages`, then `just gen`. Commit `uv.lock`, `_kit.py` and the generated files.
-4. `uv run pytest packages/tl-modules/<name>/tests`, then `just check`.
+4. New commands add routes to the API: `uv run python -m tl_api.openapi` writes them into
+   `docs/reference/openapi.json`; a person reviews and commits that file. Until then `just check` stops at
+   `tl_api.openapi --check`.
+5. `just check`.
+6. `uv run pytest packages/tl-modules/<name>/tests`.
 
 Then change it: fields in `<name>.yaml` and `events.yaml`, behaviour in `kit.yaml`, the states in the workflow, and
 `testing.py` for what the new commands take. `just gen` and the tests after each change. Add `hooks.py` only for a rule no
@@ -54,7 +63,6 @@ What the scaffolder does not do, and no rule asks for:
 - `agent_read: true` on a register opens it to agents; without it the agent tools answer as for an unknown register.
 - An event payload with `feed_policy` is honoured only when the event type is in `POLICY_EVENT_TYPES`
   (`tl_core/feed/cards.py`); otherwise the key is ignored and the event makes an ordinary card.
-- New commands add `POST /commands/<Name>` to the API, so `docs/reference/openapi.json` changes (a release step).
 
 ## 2. Grammar
 

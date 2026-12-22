@@ -321,3 +321,11 @@ def test_the_output_passes_ruff_and_is_stable(kit: KitModule) -> None:
 
 def test_the_repository_root_is_right() -> None:
     assert (Path(REPO) / "pyproject.toml").is_file()
+
+
+@pytest.mark.parametrize(("length", "lines"), [(19, 1), (20, 2)])
+def test_the_header_wraps_only_when_it_passes_100_characters(length: int, lines: int) -> None:
+    text = render(replace(KIT, name="m" * length))
+    header = text.split('"""')[1]
+    assert len(header.splitlines()) == lines and header.endswith("Do not edit by hand.")
+    assert max(len(line) for line in text.split("\n")[:3]) <= 100

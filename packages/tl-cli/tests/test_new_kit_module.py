@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import create_model
 from scaffold_support import REPO, files_under, ruff_clean, tl_new
 from test_new_kit_module_support import (
     Tree,
@@ -35,9 +37,10 @@ from tl_core.kit.hooks import CommandHooks, KitHooks
 from tl_core.kit.module import module_spec
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError, ServiceError
-from tl_schema.kit.ir import CommandIR, EventIR, KitModule
+from tl_schema.kit.ir import CommandIR, EventIR, InputIR, KitModule
 from tl_testkit.kit import conformance, review
 from tl_testkit.kit.conformance import RULES, KitCase, check, review_lines
+from tl_testkit.kit.world import OTHER_SCOPE, SCOPE
 
 NAME = "widget"
 NewDb = Callable[[], DbTarget]
@@ -122,7 +125,7 @@ def test_the_template_passes_ruff_and_pyright(generated: Generated) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-@pytest.mark.parametrize("name", ["ab", "heavy_lift_records"])
+@pytest.mark.parametrize("name", ["ab", "heavy_lift_log_entry"])
 def test_a_short_and_a_long_name_compile_to_lint_clean_files(tmp_path: Path, name: str) -> None:
     tree = make_tree(tmp_path, name)
     generate(tree)
@@ -132,26 +135,41 @@ def test_a_short_and_a_long_name_compile_to_lint_clean_files(tmp_path: Path, nam
         assert max(len(line) for line in path.read_text().splitlines()) <= conformance.MAX_LINE
 
 
+@pytest.fixture(scope="module")
+def schema_copy(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A copy, not links: a linked directory reads as outside the repository, which refuses every
+    name."""
+    root = tmp_path_factory.mktemp("names")
+    for part in ("core", "modules"):
+        shutil.copytree(REPO / "schema" / part, root / "schema" / part)
+    return root
+
+
 @pytest.mark.parametrize(
-    "name",
+    ("name", "says"),
     [
-        "module",
-        "events",
-        "kit",
-        "record",
-        "actor",
-        "model_x",
-        "class",
-        "cwp",
-        "heavy_lift_log_entry",
+        ("module", "is taken by the kit"),
+        ("events", "is a `tl` command or group"),
+        ("kit", "is taken by the kit"),
+        ("record", "is a `tl` command or group"),
+        ("actor", "is taken by the kit"),
+        ("model_x", "is taken by the kit"),
+        ("class", "is a Python keyword"),
+        ("cwp", "gives the command CloseCwp, which exists"),
+        ("weekly_plan", "the schema already has a class WeeklyPlan"),
+        ("heavy_lift_log_entries", "use 2 to 20 lower-case letters"),
     ],
 )
-def test_a_name_the_kit_or_the_schema_takes_is_refused(tmp_path: Path, name: str) -> None:
-    (tmp_path / "schema").mkdir()
-    for part in ("core", "modules"):
-        (tmp_path / "schema" / part).symlink_to(REPO / "schema" / part)
-    result = tl_new(tmp_path, "module", name, "--kit", "--dry-run")
-    assert result.exit_code == 1, result.output
+def test_a_name_the_kit_or_the_schema_takes_is_refused(
+    schema_copy: Path, name: str, says: str
+) -> None:
+    result = tl_new(schema_copy, "module", name, "--kit", "--dry-run")
+    assert result.exit_code == 1 and says in result.output, result.output
+
+
+def test_a_name_nothing_takes_is_accepted_in_the_same_tree(schema_copy: Path) -> None:
+    result = tl_new(schema_copy, "module", NAME, "--kit", "--dry-run")
+    assert result.exit_code == 0, result.output
 
 
 # --- the suite and the surfaces ------------------------------------------------------------------
@@ -196,10 +214,11 @@ def _broken(
     kit: KitModule,
     hooks: KitHooks | None = None,
     errors: KitErrors | None = None,
+    models: tuple[type, ...] = (),
     **overrides: Any,
 ) -> KitCase:
     """The generated case on a module whose declaration or hooks are ``kit`` and ``hooks``."""
-    models = importlib.import_module(f"tl_mod_{NAME}._kit").MODELS
+    models = models or importlib.import_module(f"tl_mod_{NAME}._kit").MODELS
     rows = command_rows(kit, models, hooks, errors)
     patch.setattr(generated.module, "BROKEN", rows, raising=False)
     spec = module_spec(kit, rows, commands=f"tl_mod_{NAME}.module:BROKEN", hooks=hooks, **overrides)
@@ -331,6 +350,97 @@ def test_not_found_a_refusal_that_tells_hidden_from_missing(
 
     case = _custom(generated, monkeypatch, handler)
     _fails(case, "not_found", new_db, "StartWidget", "other project")
+
+
+def test_not_found_a_record_nothing_hides(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    case = _broken(generated, monkeypatch, _kit(generated), confidential=())
+    _fails(case, "not_found", new_db, "a Widget could not be hidden")
+
+
+def _after(
+    generated: Generated,
+    patch: pytest.MonkeyPatch,
+    handler: Callable[..., CommandResult] | None = None,
+) -> KitCase:
+    """``StartWidget`` also takes ``after``, an IWP, which nothing hides."""
+    kit = _kit(generated)
+    models = importlib.import_module(f"tl_mod_{NAME}._kit").MODELS
+    start = next(m for m in models if m.__name__ == "StartWidget")
+    wider = create_model("StartWidget", __base__=start, after=(str | None, None))
+    item = InputIR(name="after", label="After", kind="record", record_types=("awp.IWP",))
+    changed = _with_command(kit, "StartWidget", inputs=(item,), kind="custom" if handler else "act")
+    hooks = KitHooks(handlers={"StartWidget": handler}) if handler else None
+    case = _broken(
+        generated,
+        patch,
+        changed,
+        hooks,
+        models=tuple(wider if m is start else m for m in models),
+    )
+    answers = {**case.answers, "StartWidget": {"after": lambda w: w.record("awp.IWP")}}
+    return replace(case, answers=answers, exempt={"StartWidget.after": "an IWP has no class"})
+
+
+def test_not_found_record_inputs_of_an_act_command(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    case = _after(generated, monkeypatch)
+    check(case, "not_found", new_db())
+    bare = replace(case, answers=generated.case.answers)
+    for rule in ("not_found", "hidden_left_out"):
+        _fails(bare, rule, new_db, "answers gives StartWidget no after")
+        _fails(replace(case, exempt={}), rule, new_db, "name StartWidget.after in KitCase.exempt")
+    here = {**case.answers, "StartWidget": {"after": lambda w: w.record("awp.IWP", SCOPE)}}
+    _fails(replace(case, answers=here), "not_found", new_db, "in world.scope")
+
+
+def test_not_found_an_input_that_tells_another_project_from_missing(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    kit = _kit(generated)
+    declared = replace(
+        kit.command("StartWidget"),
+        inputs=(InputIR(name="after", label="After", kind="record", record_types=("awp.IWP",)),),
+    )
+    run = handler_for(kit, declared, KitHooks(), KitErrors())
+
+    def start(uow: Any, cmd: Any) -> CommandResult:
+        try:
+            return run(uow, cmd)
+        except RecordNotFoundError:
+            found = uow.conn().exec_driver_sql(
+                f"SELECT 1 FROM cur_core_record WHERE id = '{cmd.after}' "
+                f"AND scope = '{OTHER_SCOPE}'"
+            )
+            raise RecordNotFoundError("elsewhere" if found.first() else "gone") from None
+
+    case = _after(generated, monkeypatch, start)
+    _fails(case, "not_found", new_db, "other project's After", "elsewhere")
+
+
+def test_commands_work_an_exemption_that_names_nothing(generated: Generated, new_db: NewDb) -> None:
+    case = replace(generated.case, exempt={"StartWidget.after": "gone"})
+    _fails(case, "commands_work", new_db, "exempt names no record input")
+
+
+def test_review_lines_a_feed_policy_that_would_be_ignored(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    def with_policy(policy: str) -> KitModule:
+        kit = _kit(generated)
+        events = tuple(
+            replace(e, feed_policy=policy) if e.event_type == "Widget.Started" else e
+            for e in kit.events
+        )
+        return replace(kit, events=events)
+
+    for policy in ("full", "minimal"):
+        case = _broken(generated, monkeypatch, with_policy(policy))
+        line = 'packages/tl-core/src/tl_core/feed/cards.py:         "Widget.Started",'
+        _fails(case, "review_lines", new_db, line)
+    assert review_lines(with_policy("none")) == []
 
 
 def test_word_missing_a_command_a_reader_may_run(

@@ -4,7 +4,8 @@ A module says what only its author knows in a :class:`KitCase`; ``kit_tests(case
 test class. Each rule runs the module's real commands and reads on an empty ledger, and each
 failure reads ``rule <name>: ...``. :func:`check` runs one rule, for a test of the suite itself.
 
-One case covers one record that is acted on: the one ``make`` makes. A value of ``answers`` may
+One case covers one record that is acted on: the one ``make`` makes. A module that acts on several
+records gives one case each, ``kit_tests(first, second)``. A value of ``answers`` may
 be a function of the :class:`~tl_testkit.kit.world.KitWorld`, for what only a run knows (the id
 of a record a command takes).
 """
@@ -15,8 +16,8 @@ import csv
 import importlib.util
 import io
 import json
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -40,7 +41,7 @@ from tl_core.services.errors import (
     UnsupportedRecordTypeError,
 )
 from tl_core.util import new_ulid
-from tl_schema.kit.ir import CommandIR, KitModule, RecordIR
+from tl_schema.kit.ir import CommandIR, InputIR, KitModule, RecordIR
 from tl_schema.kit.load import load_module
 from tl_schema.modules import ModuleRoot
 from tl_schema.resources import schema_root
@@ -50,7 +51,7 @@ from tl_tui.display import Labels
 from tl_testkit.kit.review import review_lines
 from tl_testkit.kit.world import LEAD, OTHER_SCOPE, READER, SCOPE, WORKER, KitWorld
 
-__all__ = ["KitCase", "RULES", "check", "kit_tests", "review_lines"]
+__all__ = ["KitCase", "RULES", "UNION", "check", "check_union", "kit_tests", "review_lines"]
 
 MAX_LINE = 100
 #: The types a "wrong type" id may have, the first the module does not declare.
@@ -67,12 +68,18 @@ class KitCase:
     paths: Mapping[str, tuple[str, ...]]  # state -> commands that reach it from ``make``
     #: event type -> who appends it, for a declared event no command reaches (a job, an import)
     unreached: Mapping[str, str] = field(default_factory=dict[str, str])
+    #: why a check cannot be made: ``"<Command>.<input>"`` (a record nothing hides) or
+    #: ``"<Record>.<column>"`` (a reference column that ``make`` and ``paths`` leave empty)
+    exempt: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 class _Suite:
     """One case on one empty ledger."""
 
-    def __init__(self, case: KitCase, spec: ModuleSpec, db: DbTarget) -> None:
+    def __init__(
+        self, case: KitCase, spec: ModuleSpec, db: DbTarget, partial: bool = False
+    ) -> None:
+        self.partial = partial  # one of several cases: it covers its own record
         kit = spec.kit
         assert kit is not None, "the spec has no kit declaration"
         self.case = case
@@ -124,10 +131,10 @@ class _Suite:
         """The record ``make`` makes; every command with a target acts on it."""
         record = self.record_of(self.make())
         for command in self.kit.commands:
-            if command.target and command.record != record.name:
+            if not self.partial and command.target and command.record != record.name:
                 raise AssertionError(
                     f"{command.name} acts on {command.record}, but make gives a {record.name}: "
-                    "one case covers one acted record"
+                    "one case covers one acted record (kit_tests takes one case for each)"
                 )
         return record
 
@@ -148,11 +155,23 @@ class _Suite:
         )
         return record_id
 
+    def commands(self) -> tuple[CommandIR, ...]:
+        """What this case runs: every command, or as one of several cases those that act on its
+        record, that make it, and the other creates ``answers`` names."""
+        if not self.partial:
+            return self.kit.commands
+        mine = self.acted().name
+        return tuple(
+            c
+            for c in self.kit.commands
+            if c.record == mine or (not c.target and c.name in self.case.answers)
+        )
+
     def acts(self) -> tuple[CommandIR, ...]:
-        return tuple(c for c in self.kit.commands if c.target)
+        return tuple(c for c in self.commands() if c.target)
 
     def creates(self) -> tuple[CommandIR, ...]:
-        return tuple(c for c in self.kit.commands if not c.target)
+        return tuple(c for c in self.commands() if not c.target)
 
     def walk(self) -> None:
         """Every create, and every act from every state it takes, each on its own record."""
@@ -171,8 +190,9 @@ class _Suite:
             return exc
         return None
 
-    def wrong_type_id(self) -> str:
-        mine = {r.record_type for r in self.kit.records}
+    def wrong_type_id(self, taken: tuple[str, ...] = ()) -> str:
+        """A record of a type that is neither the module's nor in ``taken``."""
+        mine = {r.record_type for r in self.kit.records} | set(taken)
         installed = {t for spec in load_modules() for t in spec.record_types}
         return self.world.record(next(t for t in _OTHER_TYPES if t in installed - mine))
 
@@ -222,7 +242,11 @@ class _Suite:
         return {o.id for o in found}
 
     def registers(self) -> tuple[registry.Register, ...]:
-        return tuple(r for r in registry.registers() if r.kit == self.kit)
+        found = tuple(r for r in registry.registers() if r.kit == self.kit)
+        if not self.partial:
+            return found
+        records = {self.acted().name, *(c.record for c in self.creates())}
+        return tuple(r for r in found if r.record.name in records)
 
 
 # --- the rules -----------------------------------------------------------------------------------
@@ -275,6 +299,16 @@ def commands_work(s: _Suite) -> None:
     known = {c.name for c in s.kit.commands}
     named = {*s.case.answers, *(n for path in s.case.paths.values() for n in path)}
     assert named <= known, f"answers or paths name no command: {sorted(named - known)}"
+    keys = {
+        f"{c.name}.{i.name}" for c in s.kit.commands for i in c.inputs if i.kind == "record"
+    } | {
+        f"{r.name}.{c.name}"
+        for r in s.kit.records
+        for c in r.columns
+        if c.source in ("ref_key", "ref_title")
+    }
+    stray = sorted(set(s.case.exempt) - keys)
+    assert not stray, f"exempt names no record input or reference column: {stray}"
     s.acted()
     for command in s.creates():
         made = s.act(command, "")
@@ -376,36 +410,82 @@ def not_found(s: _Suite) -> None:
             "wrong type": run(s.wrong_type_id()),
             "other project's": run(record_id, OTHER_SCOPE),
         }
-        hidden = s.reach(state)
-        if s.world.hide(hidden):
-            assert not s.world.readable(hidden), f"the suite could not hide a {command.record}"
+        if s.kit.record(command.record).hidden.kind != "open":  # open: everyone reads it
+            hidden = s.reach(state)
+            assert s.world.hide(hidden) and not s.world.readable(hidden), (
+                f"a {command.record} could not be hidden: nothing classes it, so what "
+                f"{command.name} answers for a hidden one is untested"
+            )
             answers["hidden"] = run(hidden)
         _alike(command, "record", answers)
-    for command in s.kit.commands:
+    for command in s.commands():
         for item in command.inputs:
-            if item.kind != "record" or item.name not in s.case.answers.get(command.name, {}):
-                continue
-            target = s.reach((command.states or ("",))[0]) if command.target else ""
+            if item.kind == "record":
+                _input_not_found(s, command, item)
 
-            def give(value: str, scope: str = SCOPE) -> tuple[str, str]:
-                fields = {**s.fields(command.name), item.name: value}  # noqa: B023
-                return _answer(
-                    s,
-                    lambda: s.act(command, target, scope=scope, fields=fields),  # noqa: B023
-                )
 
-            answers = {"missing": give(new_ulid()), "wrong type": give(s.wrong_type_id())}
-            if not command.target:
-                answers["other project's"] = give(s.fields(command.name)[item.name], OTHER_SCOPE)
-            value = s.fields(command.name)[item.name]
-            if s.world.hide(value):
-                answers["hidden"] = give(value)
-            _alike(command, item.label, answers)
+def _given(s: _Suite, command: CommandIR, item: InputIR) -> Any:
+    """The record ``answers`` names for a record input; a missing one fails."""
+    assert item.name in s.case.answers.get(command.name, {}), (
+        f"answers gives {command.name} no {item.name}, so what it does with a {item.label} "
+        "is untested"
+    )
+    return s.fields(command.name)[item.name]
+
+
+def _hide_value(s: _Suite, command: CommandIR, item: InputIR, value: str) -> bool:
+    """Hide the record; ``False`` only for one ``exempt`` says nothing can hide."""
+    key = f"{command.name}.{item.name}"
+    hidden = s.world.hide(value)
+    assert not (hidden and key in s.case.exempt), f"exempt names {key}, which can be hidden"
+    assert hidden or key in s.case.exempt, (
+        f"the {item.label} of {command.name} cannot be hidden, so what a hidden one gets is "
+        f"untested; name {key} in KitCase.exempt with why"
+    )
+    return hidden
+
+
+def _elsewhere(s: _Suite, command: CommandIR, item: InputIR) -> str | None:
+    """The input's answer made in the other project; ``None`` for a company record."""
+    raw = s.case.answers[command.name][item.name]
+    with s.world.in_scope(OTHER_SCOPE):
+        value = raw(s.world) if callable(raw) else raw
+    scope = s.world.scalar("SELECT scope FROM cur_core_record WHERE id = :i", i=value)
+    if scope == "company":
+        return None
+    assert scope == OTHER_SCOPE, (
+        f"answers[{command.name!r}][{item.name!r}] does not make its record in world.scope, "
+        f"so another project's {item.label} is untested"
+    )
+    return str(value)
+
+
+def _input_not_found(s: _Suite, command: CommandIR, item: InputIR) -> None:
+    value = _given(s, command, item)
+    target = s.reach((command.states or ("",))[0]) if command.target else ""
+
+    def give(value: str, scope: str = SCOPE) -> tuple[str, str]:
+        fields = {**s.fields(command.name), item.name: value}
+        return _answer(s, lambda: s.act(command, target, scope=scope, fields=fields))
+
+    answers = {
+        "missing": give(new_ulid()),
+        "wrong type": give(s.wrong_type_id(item.record_types)),
+    }
+    if command.target:
+        other = _elsewhere(s, command, item)
+        if other is not None:
+            answers["other project's"] = give(other)
+    else:
+        answers["other project's"] = give(value, OTHER_SCOPE)
+    if _hide_value(s, command, item, value):
+        answers["hidden"] = give(value)
+    _alike(command, item.label, answers)
 
 
 def word_missing(s: _Suite) -> None:
     record_id = s.reach(s.states()[0])
-    for command in s.kit.commands:
+    for command in s.commands():
         level = normalise_word(s.world.command_row(command.name).access)
         short = [READER, *([WORKER] if level in ("controller", "admin") else [])]
         for who in short:
@@ -506,6 +586,11 @@ def events_reached(s: _Suite) -> None:
     s.walk()
     declared = {e.event_type for e in s.kit.events}
     reached = {str(r["event_type"]) for r in s.world.rows("SELECT event_type FROM events")}
+    if s.partial:  # the union of the cases is checked by ``check_union``
+        declared = {c.event for c in s.commands() if c.event}
+        missing = sorted(declared - reached - set(s.case.unreached))
+        assert not missing, f"no command in paths and answers reached {', '.join(missing)}"
+        return
     missing = sorted(declared - reached - set(s.case.unreached))
     assert not missing, (
         f"no command in paths and answers reached {', '.join(missing)}; "
@@ -605,7 +690,7 @@ def _left_out(s: _Suite, record: RecordIR, hidden: str, key: str, before: int) -
     assert page.total == before - 1, "the total counts a hidden record"
     assert s.detail(record, key) is None, "the detail shows a hidden record"
     assert key not in reads.export_register(record, page, "csv"), "an export holds a hidden one"
-    for command in s.kit.commands:
+    for command in s.commands():
         for item in command.inputs:
             if item.kind == "record" and record.record_type in item.record_types:
                 assert hidden not in s.options(command, item.name), (
@@ -613,19 +698,98 @@ def _left_out(s: _Suite, record: RecordIR, hidden: str, key: str, before: int) -
                 )
 
 
+@contextmanager
+def _withheld(record_id: str) -> Iterator[None]:
+    """The viewer filter of the reads also refuses this one record, whoever asks: for a record
+    the declaration gives no way to hide on its own."""
+    each, among = cf.not_hidden_each, cf.hidden_among
+
+    def not_hidden_each(id_expr: str, viewer: cf.Viewer | None = None) -> tuple[str, Any]:
+        clause, params = each(id_expr, viewer)
+        return f"({clause}) AND {id_expr} <> :_kit_withheld", {
+            **params,
+            "_kit_withheld": record_id,
+        }
+
+    def hidden_among(conn: Any, ids: Any, viewer: cf.Viewer | None = None) -> set[str]:
+        asked = list(ids)
+        return among(conn, asked, viewer) | ({record_id} & set(asked))
+
+    cf.not_hidden_each, cf.hidden_among = not_hidden_each, hidden_among
+    try:
+        yield
+    finally:
+        cf.not_hidden_each, cf.hidden_among = each, among
+
+
+def _parents(s: _Suite, record: RecordIR) -> Iterator[str]:
+    """Records of ``record`` to look for children and references on, the fullest first."""
+    if record == s.acted():
+        for state in sorted(s.states(), key=lambda x: -len(s.case.paths.get(x, ()))):
+            yield s.reach(state)
+    else:
+        yield from (str(row["id"]) for row in s.page(record).rows)
+
+
+def _children_left_out(s: _Suite, record: RecordIR) -> None:
+    """Each child that is a record, hidden alone, is gone from its visible parent's detail."""
+    by_table = {r.table: r for r in s.kit.records}
+    for child in record.children:
+        of = by_table.get(child.table)
+        if of is None:  # rows that are no record follow the parent
+            continue
+        for parent in _parents(s, record):
+            rows = s.world.rows(
+                f"SELECT id FROM {child.table} WHERE {child.parent_column} = :p", p=parent
+            )
+            if rows:
+                break
+        else:
+            raise AssertionError(
+                f"make and paths give no row of the child {child.name}, so hiding one is untested"
+            )
+        child_id, key = str(rows[0]["id"]), s.key(parent)
+        found = s.detail(record, key)
+        assert found is not None, f"no detail for {key}"
+        before = len(found.children[child.name])
+        real = of.hidden.kind == "own_class"
+        if real:
+            assert s.world.hide(child_id), f"a row of {child.name} could not be hidden"
+        with nullcontext() if real else _withheld(child_id):
+            after = s.detail(record, key)
+        assert after is not None, f"hiding a row of {child.name} hid its parent {key}"
+        assert len(after.children[child.name]) == before - 1, (
+            f"the detail of {key} still shows a hidden row of the child {child.name}"
+        )
+
+
 def _reference_columns(s: _Suite, record: RecordIR) -> None:
+    """Every reference column is filled by some record, and empties when what it names is
+    hidden (where nothing can hide that type, it is withheld from the viewer filter)."""
     for column in record.columns:
         if column.source not in ("ref_key", "ref_title"):
             continue
-        record_id = s.reach(_deepest(s))
-        if s.record_of(record_id) != record:
+        key = f"{record.name}.{column.name}"
+        for record_id in _parents(s, record):
+            referenced = s.world.scalar(
+                f"SELECT {column.column} FROM {record.table} WHERE id = :i", i=record_id
+            )
+            if referenced is not None:
+                break
+        else:
+            assert key in s.case.exempt, (
+                f"make and paths fill the column {column.name} of no {record.noun}; fill it, or "
+                f"name {key} in KitCase.exempt with why"
+            )
             continue
-        referenced = s.world.scalar(
-            f"SELECT {column.column} FROM {record.table} WHERE id = :i", i=record_id
-        )
-        if referenced is None or not s.world.hide(str(referenced)):
-            continue
+        assert key not in s.case.exempt, f"exempt names {key}, which is filled"
         row = next((r for r in s.page(record).rows if r["id"] == record_id), None)
+        assert row is not None and row[column.name] is not None, (
+            f"column {column.name} is empty though its {column.column} is filled"
+        )
+        real = s.world.hide(str(referenced))
+        with nullcontext() if real else _withheld(str(referenced)):
+            row = next((r for r in s.page(record).rows if r["id"] == record_id), None)
         assert row is None or row[column.name] is None, (
             f"column {column.name} names a record the reader may not read"
         )
@@ -635,6 +799,8 @@ def hidden_left_out(s: _Suite) -> None:
     s.walk()
     for register in s.registers():
         record = register.record
+        _children_left_out(s, record)
+        _reference_columns(s, record)
         if record.hidden.kind == "open":
             continue
         acted = record == s.acted()
@@ -656,21 +822,20 @@ def hidden_left_out(s: _Suite) -> None:
         _left_out(s, record, visible, key, before)
         for child_id in children:
             assert not s.world.readable(child_id), "a child of a hidden record is still readable"
-        _reference_columns(s, record)
     _hidden_options(s)
 
 
 def _hidden_options(s: _Suite) -> None:
     """A record a command may name, hidden, is offered by no picker."""
-    for command in s.kit.commands:
+    for command in s.commands():
         for item in command.inputs:
-            if item.kind != "record" or item.name not in s.case.answers.get(command.name, {}):
+            if item.kind != "record":
                 continue
-            value = s.fields(command.name)[item.name]
+            value = _given(s, command, item)
             assert value in s.options(command, item.name), (
                 f"the {item.label} picker lacks a record the answers name"
             )
-            if s.world.hide(value):
+            if _hide_value(s, command, item, value):
                 assert value not in s.options(command, item.name), (
                     f"the {item.label} picker offers a hidden record"
                 )
@@ -719,18 +884,20 @@ def screens(s: _Suite) -> None:
                 for panel in (False, True):
                     built = kit_ui.page(register, detail, labels, technical=technical, panel=panel)
                     assert key in built.identity, f"the page of {key} does not name it"
-                    assert state.replace("_", " ") in built.state, f"the page lacks {state}"
+                    if any(c.kind == "state" for c in record.columns):
+                        assert state.replace("_", " ") in built.state, f"the page lacks {state}"
         rows = kit_ui.action_rows(register)
         bound = [row.key for row in rows.values()]
         assert all(bound) and len(set(bound)) == len(bound), "action keys run out"
-        for command in register.acts:
+        mine = {c.name for c in s.commands()}
+        for command in (c for c in register.acts if c.name in mine):
             state = (command.states or ("",))[0]
             record_id = records[state]
             typed = _typed(s.fields(command.name))
             built_command = rows[command.name].build(typed, record_id, s.world.version(record_id))
             assert type(built_command).__name__ == command.name
         forms = {row.command: row for row in kit_ui.create_rows(register)}
-        for command in register.creates:
+        for command in (c for c in register.creates if c.name in mine):
             made = forms[command.name].build(_typed(s.fields(command.name)))
             assert type(made).__name__ == command.name
 
@@ -751,35 +918,95 @@ RULES: Mapping[str, Callable[[_Suite], None]] = {
     "hidden_left_out": hidden_left_out,
     "screens": screens,
 }
+#: The one check over all the cases of a module with several.
+UNION = "every_command_and_event"
 #: Rules that only read the declaration's files.
 _STATIC = frozenset({"review_lines", "events_declared", "generated_lines"})
 
 
-def check(case: KitCase, rule: str, db: DbTarget) -> None:
-    """Run one rule on the empty target ``db``; every failure reads ``rule <name>: ...``."""
+@contextmanager
+def _named(rule: str) -> Iterator[None]:
     try:
-        spec = case.spec()
-        others = [m for m in load_modules() if m.name != spec.name]
-        with use_modules([*others, spec]):
-            suite = _Suite(case, spec, db)
-            if rule not in _STATIC:
-                lines = review_lines(suite.kit)
-                assert not lines, "the review lists still need:\n" + "\n".join(lines)
-                create_schema(db)
-                suite.world.people()
-            RULES[rule](suite)
+        yield
     except AssertionError as exc:
         raise AssertionError(f"rule {rule}: {exc}") from exc
     except Exception as exc:
         raise AssertionError(f"rule {rule}: {type(exc).__name__}: {exc}") from exc
 
 
-def kit_tests(case: KitCase) -> type:
-    """A class of tests for the module's test file: ``TestConformance = kit_tests(CASE)``."""
+@contextmanager
+def _installed(case: KitCase, db: DbTarget, *, ledger: bool, partial: bool) -> Iterator[_Suite]:
+    spec = case.spec()
+    others = [m for m in load_modules() if m.name != spec.name]
+    with use_modules([*others, spec]):
+        suite = _Suite(case, spec, db, partial)
+        if ledger:
+            lines = review_lines(suite.kit)
+            assert not lines, "the review lists still need:\n" + "\n".join(lines)
+            create_schema(db)
+            suite.world.people()
+        yield suite
+
+
+def check(case: KitCase, rule: str, db: DbTarget, *, partial: bool = False) -> None:
+    """Run one rule on the empty target ``db``; every failure reads ``rule <name>: ...``.
+    ``partial``: the case is one of several and covers its own acted record."""
+    with _named(rule), _installed(case, db, ledger=rule not in _STATIC, partial=partial) as suite:
+        RULES[rule](suite)
+
+
+def check_union(cases: Sequence[KitCase], new_db: Callable[[], DbTarget]) -> None:
+    """The cases together reach every command, event and register of the module."""
+    with _named(UNION):
+        commands: set[str] = set()
+        reached: set[str] = set()
+        records: set[str] = set()
+        unreached: set[str] = set()
+        kit: KitModule | None = None
+        for case in cases:
+            with _installed(case, new_db(), ledger=True, partial=True) as s:
+                s.walk()
+                kit = s.kit
+                commands |= {c.name for c in s.commands()}
+                records |= {r.record.name for r in s.registers()}
+                reached |= {
+                    str(r["event_type"]) for r in s.world.rows("SELECT event_type FROM events")
+                }
+                unreached |= set(case.unreached)
+        assert kit is not None, "no case"
+        declared = {e.event_type for e in kit.events}
+        gaps = {
+            "command": {c.name for c in kit.commands} - commands,
+            "event": declared - reached - unreached,
+            "register of": {r.name for r in kit.records if r.slug} - records,
+        }
+        lines = [f"{what} {', '.join(sorted(found))}" for what, found in gaps.items() if found]
+        assert not lines, "no case reaches the " + "; the ".join(lines)
+        wrong = sorted(unreached - (declared - reached))
+        assert not wrong, f"unreached names an event that is reached or not declared: {wrong}"
+
+
+def kit_tests(case: KitCase, *more: KitCase) -> type:
+    """A class of tests for the module's test file: ``TestConformance = kit_tests(CASE)``; one
+    case for each record that commands act on."""
+    cases = (case, *more)
+    partial = len(cases) > 1
+    params = [
+        pytest.param(one, rule, id=f"{n}-{rule}" if partial else rule)
+        for n, one in enumerate(cases)
+        for rule in RULES
+    ]
 
     class KitConformance:
-        @pytest.mark.parametrize("rule", list(RULES))
-        def test_rule(self, rule: str, new_db: Callable[[], DbTarget]) -> None:
-            check(case, rule, new_db())
+        @pytest.mark.parametrize(("one", "rule"), params)
+        def test_rule(self, one: KitCase, rule: str, new_db: Callable[[], DbTarget]) -> None:
+            check(one, rule, new_db(), partial=partial)
+
+    if partial:
+
+        def test_union(self: object, new_db: Callable[[], DbTarget]) -> None:
+            check_union(cases, new_db)
+
+        setattr(KitConformance, f"test_{UNION}", test_union)
 
     return KitConformance

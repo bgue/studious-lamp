@@ -15,8 +15,6 @@ from tl_cli.scaffold.names import ModuleName, camel, snake
 
 #: Names the files of the schema directory already take.
 _FILE_NAMES = frozenset({"kit", "module", "events"})
-#: A longer name makes the first line of ``_kit.py`` pass 100 characters (ruff E501).
-MAX_KIT_NAME = 18
 #: A field or an input of a command model, which the record's input would shadow.
 _FIELD_NAMES = frozenset(
     "actor source scope correlation_id causation_id idempotency_key intent expected_version".split()
@@ -53,8 +51,6 @@ def plan_kit_module(module: ModuleName, root: Path) -> Plan:
     record = snake(cls)
     if name in _FILE_NAMES or name.startswith("model_") or record in _FIELD_NAMES:
         raise ScaffoldError(f"module name {name!r} is taken by the kit; choose another name")
-    if len(name) > MAX_KIT_NAME:
-        raise ScaffoldError(f"a kit module's name has at most {MAX_KIT_NAME} characters")
     if keyword.iskeyword(name) or keyword.iskeyword(record):
         raise ScaffoldError(f"module name {name!r} is a Python keyword; choose another name")
     if {cls, f"{cls}CreatedPayload"} & _taken_classes(root, name):
@@ -106,6 +102,9 @@ def plan_kit_module(module: ModuleName, root: Path) -> Plan:
         "add each of these lines to the file named (the numbering row above the file's last row):",
         *lines,
         "just gen   # writes _kit.py, the tables and the event models; commit them",
-        f"just check && uv run pytest {base}/tests",
+        "uv run python -m tl_api.openapi   # adds the module's routes to "
+        "docs/reference/openapi.json; a person reviews and commits that file",
+        "just check",
+        f"uv run pytest {base}/tests",
     ]
     return plan
