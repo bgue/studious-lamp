@@ -9,9 +9,10 @@ S6 p disp f - cli and mcp, wave 2, fourth
 S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
 S9 p disp f - terminal, wave 3
-S10 p disp f - web, wave 3, cut at p2/kit-c2 7bea10576
-S11 p disp f b63eee0a2 changes requested; author's kit, wave 3
-S12 p todo f - derived pins, last
+S10 p disp f 070f88091 review fixed, gate running; web, wave 3, cut at p2/kit-c2 7bea10576
+S11 p pass f 5418e4bad author's kit, wave 3
+S12 p disp f - derived pins, cut at kit-s11 5418e4bad
+K1 p disp f - register needs: reference filter, export mode, verbs in a module group; cut at p2/kit-c3 2dfe91577
 ## OPEN
 Q1 owner reviews of KIT-1 to KIT-5 pending (FANOUT Human gates)
 Q2 security review, Sec-1: a reference to a readable record of another project shows its key and title, as the old scaffold views do; keep or cut
@@ -25,6 +26,7 @@ D12 2026-12-22 S9: a child line starts with the declared Number column and shows
 D13 2026-12-22 the log panel shows every child row (terminal and web): the declared order is oldest first, so a cut panel hid the latest inspection
 D14 2026-12-22 checkpoint 2 runs on `p2/kit-c2` (`/home/user/wt/kit-c2`) = p2/kit + S6, S8, S9 (with its review fixes); green there is their gate, then p2/kit takes that tree
 D15 2026-12-22 S11: `kit_tests(KIT, *cases)`, one case per acted record; names up to 20 characters (header docstring wrapped); the feed policy list is asked for only when an event declares `full` or `minimal`
+D16 2026-12-22 K1 comes before the whole suite and the security review, so both cover its new access path; `p2/kit-c3` (`/home/user/wt/kit-c3`) holds S1 to S11 and is the base of K1; S12 and K1 merge there, then p2/kit takes it
 ## NEXT
 1. checkpoint 2 green: fast-forward p2/kit work onto p2/kit-c2, approvals for S6, S8, S9
 2. S11 full review, S10
