@@ -17,6 +17,7 @@ Q1 owner reviews of KIT-1 to KIT-5 pending (FANOUT Human gates)
 Q2 security review, Sec-1: a reference to a readable record of another project shows its key and title, as the old scaffold views do; keep or cut
 Q3 S8 budget: `hooks.py` is 211 of the 350 lines of E3
 Q4 S11: an event class of the module with no entry under `events` compiles; its first append would fail at the projector. The suite or the compiler should name it
+Q5 S9: every terminal log (`widgets/log_screen.py`) may keep a paint made before the table measured its columns, so cells are cut to the heading width; seen in tests only, cause inferred. Own ticket: reproduce first
 ## DEC
 D11 2026-12-22 S9 and S11 were cut from p2/kit plus the reviewed, not yet gated S5, S6 and S8, so wave 3 does not wait for the test slots. The combined tree showed one clash (S6 `show` against `RecordIR.sections`), fixed on that base; it comes to p2/kit with the S6 merge
 D12 2026-12-22 S9: a child line starts with the declared Number column and shows the stored result word (`fail`, `pass`); the register export is the old twelve columns, then the kit's own four. The old screen tests say so now
