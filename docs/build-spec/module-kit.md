@@ -41,6 +41,7 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
 | `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else, a reference filter what shows the key, and nothing for an unknown key. A flag filter is only shown not to add rows |
+| `not_found`, `hidden_left_out` | `KitWorld.hide` hides the subject the module's commands stored, never writing its `with_record` column: an empty one fails (`nothing fills <table>.<column>`), and the record must end up hidden. A subject of a type nothing hides is classed by a source of the suite's own, so the chain is still tested but not that production can hide it. The history of a parent says neither the id nor a text of a hidden `own_class` child. |
 | `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden, and a reference filter on it then finds nothing. A row or record with no class to set is withheld from the viewer filter instead |
 | `screens` | Every function of `kit_ui` renders each state (the state shows where a column has it), and the forms take the answers |
 
@@ -84,7 +85,7 @@ Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` 
 | `noun`, `plural` | Words for messages | required; `<noun>s` |
 | `slug` | The register's address on every surface | none: no register of its own |
 | `view_word` | The access word of the reads | required with `slug` |
-| `agent_read` | Agents may read the register | `false` |
+| `agent_read` | Agents may read the register through the register's own surfaces | `false` |
 | `hidden` | Exactly one of `{own_class: column}`, `{with_record: column}`, `{with_record: column, root: Record}`, `{open: "reason"}` | required |
 | `closed` | Workflow states that take no command and no generic command | none |
 | `while_open` | Generic commands taken while not closed; `link_life` stands for the six link commands | none |
@@ -96,6 +97,11 @@ Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` 
 | `export_word` | The access word the export needs beside `view_word`; needs a slug, and is an error with `export: none` | none: `view_word` alone |
 | `children` | Name to `{label, record or table, by, columns: {name: Label}, order}` | none |
 
+**What the words close.** `view_word` and `agent_read` close the register's own doors: its pages, routes, verbs, tools and
+export. The generic record routes (`GET /records`, history) show any signed-in person or agent a record's key, title and
+events within the class filter, as for every module. Only `hidden` is a confidentiality control. So an event of a visible
+record may hold the id of a hidden one; it proves that a record exists, no more.
+
 `view_word: company` and `export_word: company` or `admin` are compile errors (`names a platform word; use a word of the module, or user`).
 
 **The export.** With `all`, the route, the web link and the terminal keys `x` and `X` need both words; the link and the keys show
@@ -104,6 +110,9 @@ terminal keys with their hints and help lines answer as if absent. This is decid
 the person has, so every caller gets the same answer. `tl <module> export` then pages every visible row, under both words. With
 `none` there is no export verb either. The export setting is no confidentiality control: it closes the file, not the reads, and the list still gives a holder of
 `view_word` (and an agent of an `agent_read` register) the same columns, page by page.
+
+**References.** A `ref_key` or `ref_title` column is filled only by a record of the same project or a company-wide one, and
+only when the viewer may read it; anything else is empty.
 
 **The reference filter.** `choice` on a `ref_key` column takes the key of the referenced record, typed: no list of seen values is
 shown. The key is read as the viewer, inside the count and page statements, so an unknown, hidden or other project's key all give
@@ -172,6 +181,14 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
   column must be required and the root an `own_class` record of the module. `tables` stands only beside `custom: true`.
 - **C8 Order.** Output follows the order of `kit.yaml`; sets (`while_open`) are sorted. A field equal to its default is left out.
   The text is passed through `ruff format`, so the result is what a person's editor would leave.
+
+- **C9 What a declaration closes stays closed.** A child list's record that has a slug has its parent's `view_word`, and
+  `agent_read` true when the parent's is (matched by table, so `table:` is no way round). Every declared insert of a
+  `with_record` record gives its column a source; an `own_class` column is written by some operation, or by a `custom`
+  event that names the table. No declared event inserts or updates an `own_class` record through a `key` other than
+  `stream`, and none by `insert_rows`: that stream's history is read by everyone who reads its record.
+- **Inputs.** A `text` input is a `Block`: newline and tab, no other control or direction character (CR LF is read as a
+  newline). `module_spec` refuses to load a `view_word` or `export_word` that is no access word.
 
 An error is one line, `kit.yaml: <path.to.key>: <what is wrong>`, all of them at once, exit 1, and no file is written.
 `just gen` and `just check` lead each line with the module's directory (`schema/modules/<m>/`).

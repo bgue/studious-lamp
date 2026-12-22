@@ -43,8 +43,12 @@ event models and form metadata for a record's envelope; everything else is writt
   so deriving it would change what 81 events do.
 - **Confidentiality.** `own_class` uses the existing `ConfidentialSource`. `with_record` still needs its `SUBJECT_LINKS` row.
   Storing the subject on the envelope (ADR-0041 option C) is its own decision with its own spike, and the kit does not wait
-  for it. A reference column shows a key or title only when the viewer may read the record it names.
-- Agents read a register only when it says `agent_read: true`, and propose a command only when it names a `propose_tool`.
+  for it. A reference column shows a key or title only when the viewer may read the record it names, and only of a record of the
+  same project or a company-wide one.
+- A register's own doors open to an agent only when it says `agent_read: true`, and an agent proposes a command only when it
+  names a `propose_tool`. `view_word` and `agent_read` close those doors and no others: the generic record routes
+  (`GET /records`, history) show any signed-in person or agent a record's key, title and events within the class filter, as
+  for every module. Only `hidden` is a confidentiality control.
 
 ## Alternatives rejected
 - **Generate module source files.** Less machinery at run time, but every fix to the plumbing is again a change in every module.
