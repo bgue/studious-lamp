@@ -81,4 +81,5 @@ TYPE_LABELS: Final[dict[str, str]] = {
     "schemareg.Adoption": "Adoption",
     "schemareg.SchemaPackage": "Schema package",
     "schemareg.Waiver": "Waiver",
+    "techreg.Item": "Register item",
 }

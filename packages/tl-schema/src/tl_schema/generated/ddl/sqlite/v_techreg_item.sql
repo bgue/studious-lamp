@@ -1,0 +1,33 @@
+CREATE VIEW IF NOT EXISTS v_techreg_item AS
+SELECT
+  r.id AS id,
+  r.key AS key,
+  r.type AS record_type,
+  r.scope AS scope,
+  r.title AS title,
+  r.description AS description,
+  r.status AS status,
+  r.voided AS voided,
+  r.version AS version,
+  r.conformance AS conformance,
+  r.psets_json AS psets_json,
+  r.created_at AS created_at,
+  r.updated_at AS updated_at,
+  t.item_type AS item_type,
+  t.pack AS pack,
+  t.item_key AS item_key,
+  t.local_no AS local_no,
+  t.parent_id AS parent_id,
+  t.tag_id AS tag_id,
+  t.revision AS revision,
+  t.source_ref AS source_ref,
+  t.credit_qty AS credit_qty,
+  t.credit_unit AS credit_unit,
+  t.class AS class,
+  t.key_status AS key_status,
+  t.pattern_code AS pattern_code,
+  t.origin AS origin,
+  t.superseded_by AS superseded_by,
+  t.reconfig_due AS reconfig_due
+FROM cur_techreg_item AS t
+JOIN cur_core_record AS r ON r.id = t.id;

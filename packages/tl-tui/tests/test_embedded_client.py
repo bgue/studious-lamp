@@ -86,7 +86,7 @@ def test_service_errors_propagate_and_are_described(client: EmbeddedClient) -> N
     with pytest.raises(DuplicateKeyError) as dup:
         _create(client, "R-1")
     assert isinstance(dup.value, CLIENT_ERRORS)
-    assert "R-1" in describe_error(dup.value)
+    assert describe_error(dup.value) == "key not available"  # R17: the one neutral text
 
     with pytest.raises(ConcurrencyError) as conflict:
         client.update_record(

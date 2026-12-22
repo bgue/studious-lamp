@@ -62,6 +62,7 @@ tl-mod-awp = { workspace = true }
 tl-mod-requisitions = { workspace = true }
 tl-mod-scaffold = { workspace = true }
 tl-mod-models = { workspace = true }
+tl-mod-techreg = { workspace = true }
 tl-testkit = { workspace = true }
 
 [tool.ruff]

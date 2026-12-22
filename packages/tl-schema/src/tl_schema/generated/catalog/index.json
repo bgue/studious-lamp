@@ -1402,6 +1402,69 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Item.ClassSet.v1",
+      "event_type": "Item.ClassSet",
+      "payload_class": "ItemClassSetPayload",
+      "sample": "samples/Item.ClassSet.v1.json",
+      "schema": "schemas/Item.ClassSet.v1.json",
+      "title": "The class of an item was set (an act).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Item.Created.v1",
+      "event_type": "Item.Created",
+      "payload_class": "ItemCreatedPayload",
+      "sample": "samples/Item.Created.v1.json",
+      "schema": "schemas/Item.Created.v1.json",
+      "title": "An item was created (an act).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Item.ReconfigFlagged.v1",
+      "event_type": "Item.ReconfigFlagged",
+      "payload_class": "ItemReconfigFlaggedPayload",
+      "sample": "samples/Item.ReconfigFlagged.v1.json",
+      "schema": "schemas/Item.ReconfigFlagged.v1.json",
+      "title": "The traveler of an item no longer matches its configuration inputs (a fact, written by the server).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Item.Revised.v1",
+      "event_type": "Item.Revised",
+      "payload_class": "ItemRevisedPayload",
+      "sample": "samples/Item.Revised.v1.json",
+      "schema": "schemas/Item.Revised.v1.json",
+      "title": "An item was revised (an act): the design revision label and the fields that changed, each as `[before, after]`.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Item.SampleSelected.v1",
+      "event_type": "Item.SampleSelected",
+      "payload_class": "ItemSampleSelectedPayload",
+      "sample": "samples/Item.SampleSelected.v1.json",
+      "schema": "schemas/Item.SampleSelected.v1.json",
+      "title": "An item was selected for an examination (an act).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Item.Superseded.v1",
+      "event_type": "Item.Superseded",
+      "payload_class": "ItemSupersededPayload",
+      "sample": "samples/Item.Superseded.v1.json",
+      "schema": "schemas/Item.Superseded.v1.json",
+      "title": "An item was superseded by another (an act).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Item.Voided.v1",
+      "event_type": "Item.Voided",
+      "payload_class": "ItemVoidedPayload",
+      "sample": "samples/Item.Voided.v1.json",
+      "schema": "schemas/Item.Voided.v1.json",
+      "title": "An item was voided (an act).",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.ItemMaster.Defined.v1",
       "event_type": "ItemMaster.Defined",
       "payload_class": "ItemMasterDefinedPayload",

@@ -60,6 +60,7 @@ from tl_mod_scaffold.module import SCAFFOLD_COMMANDS as SCAFFOLD
 from tl_mod_schedule.commands import API_COMMANDS as SCHEDULE
 from tl_mod_schedule.handlers.publish import PublishScheduleSnapshot
 from tl_mod_schemareg.commands import API_COMMANDS as SCHEMAREG
+from tl_mod_techreg.module import TECHREG_COMMANDS as TECHREG
 
 FIXTURES = Path(__file__).resolve().parents[2] / "schema" / "fixtures"
 P1, P2 = "project:P1", "project:P2"
@@ -82,6 +83,7 @@ API_COMMANDS_OF = {
     "scaffold": SCAFFOLD,
     "schedule": SCHEDULE,
     "schemareg": SCHEMAREG,
+    "techreg": TECHREG,
 }
 
 
@@ -474,6 +476,7 @@ def test_every_module_with_a_record_type_is_walked_by_the_require_generic_test()
         "scaffold",
         "schedule",
         "schemareg",
+        "techreg",
     ]
 
 

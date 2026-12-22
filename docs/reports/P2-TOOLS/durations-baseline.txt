@@ -18,6 +18,7 @@ mod-route 167.06
 mod-scaffold 54.95
 mod-schedule 107.60
 mod-schemareg 55.05
+mod-techreg 20.00  # PLACEHOLDER P2-REGISTER S1: about 70 tests on a loaded machine; replace with a measure
 tests-api 109.52
 tests-archive 36.50
 tests-auth 21.72

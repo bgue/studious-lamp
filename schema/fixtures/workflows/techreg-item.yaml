@@ -1,0 +1,22 @@
+# Workflow of a register item (ADR-0043): the record status only. An item is Active; a supersede (a new item took
+# its place) and a void end it, and Superseded and Void are final. What has been done to the item is its traveler's
+# step history, never a state of the item. Every move is a command of the register module (by_module), so the file
+# states the moves and names no role: who may do what is the access word of each command (ADR-0013).
+id: techreg.item
+version: 1
+record_type: techreg.Item
+scope: company
+initial_state: Active
+states:
+  - name: Active
+  - name: Superseded
+  - name: Void
+transitions:
+  - name: supersede
+    label: Replace by another item
+    from: [Active]
+    to: Superseded
+  - name: void
+    label: Void the item
+    from: [Active]
+    to: Void

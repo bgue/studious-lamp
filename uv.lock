@@ -35,6 +35,7 @@ members = [
     "tl-mod-scaffold",
     "tl-mod-schedule",
     "tl-mod-schemareg",
+    "tl-mod-techreg",
     "tl-schema",
     "tl-sim",
     "tl-testkit",
@@ -3517,6 +3518,27 @@ requires-dist = [
 name = "tl-mod-schemareg"
 version = "0.1.0"
 source = { editable = "packages/tl-modules/schemareg" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-schema" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+]
+
+[[package]]
+name = "tl-mod-techreg"
+version = "0.1.0"
+source = { editable = "packages/tl-modules/techreg" }
 dependencies = [
     { name = "pydantic" },
     { name = "sqlalchemy" },

@@ -67,6 +67,7 @@ OFFLINE_STREAMS: Final[dict[str, OfflineClass]] = {"core.ActivityPost": "full", 
 | `route.Traveler` | draft_only | — | A traveler is prepared anywhere; recording, holding and confirming steps are central acts (P2-RT1, ADR-0040) |
 | `assign.Assignment` | none | — | Every assignment act is online only in RT-1; offer and confirm are central words (P2-RT1, ADR-0040) |
 | `qr.ScanCode` | none | — | Issued and revoked on the authority; a code is a server secret by hash (P2-QR S1) |
+| `techreg.Item` | none | — | Items are made, revised and classified on the authority; no offline draft (P2-REGISTER, ADR-0043) |
 | `forms.Template` | none | — | A template is written and published centrally, company scope (P2-FORMS) |
 | `forms.Submission` | draft_only | `SubmitForm`, `SaveFormDraft` | A form is filled and saved on site; accept, return and void are central (P2-FORMS) |
 | `forms.IntakeCode` | none | — | A code is issued and revoked on the authority; a code is a server secret by hash (P2-FORMS, ADR-0032) |

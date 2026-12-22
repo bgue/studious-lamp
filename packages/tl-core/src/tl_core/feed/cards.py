@@ -103,6 +103,13 @@ POLICY_EVENT_TYPES: frozenset[str] = frozenset(
         "Channel.MessageReceived",
         "Channel.MessageSent",
         "Channel.DeliveryUpdated",
+        "Item.Created",
+        "Item.Revised",
+        "Item.Superseded",
+        "Item.Voided",
+        "Item.ClassSet",
+        "Item.SampleSelected",
+        "Item.ReconfigFlagged",
     }
 )
 

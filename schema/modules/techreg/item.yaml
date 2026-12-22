@@ -1,0 +1,135 @@
+id: https://example.org/throughline/modules/techreg/item
+name: tl_mod_techreg_item
+title: Register items (ADR-0043)
+description: >-
+  A register item is one uniquely keyed technical item of a project. Its life is the workflow `techreg-item` (Active,
+  Superseded, Void: the record status only). The title of the record is the item's key. The kind of the item
+  (`item_type`, for example `piping.weld`) is a value a pack defines, not a record type. Dates and timestamps are text.
+  No column holds a total derived from the children of the item.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: techreg
+
+enums:
+  ItemClass:
+    description: >-
+      The confidentiality class of an item. A NULL column reads as `internal`. `privileged` is not offered: the
+      register has no clearance table, so a privileged item would be unreadable by everyone (design 2.3).
+    permissible_values:
+      internal:
+        description: Readable by any reader of the project.
+      restricted:
+        description: Readable by a reader with clearance only.
+  KeyStatus:
+    description: Whether the key fits the numbering pattern of its standards edition.
+    permissible_values:
+      ok:
+        description: The key fits, or no pattern applies.
+      violation:
+        description: The key breaks the pattern and was kept (import).
+  ItemOrigin:
+    description: How the item came to be.
+    permissible_values:
+      created:
+        description: Made by one command.
+      import:
+        description: Made by a register import.
+      supersede:
+        description: Made by the supersession of another item.
+
+classes:
+  Item:
+    title: Register item
+    description: >-
+      One item. Record type `techreg.Item`; its key is the item's own key in the project, never reused after a void
+      or a supersede. Offline class `none`. `class` is NULL for an internal item (and the class of its parent when it
+      was made under a restricted one); it is written only by `Item.Created` and `Item.ClassSet` of the item's own
+      stream, so a rebuild recomputes it.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "techreg.Item"
+      tl:offline: none
+      tl:table: cur_techreg_item
+      tl:ix_key: "scope, item_type, item_key"
+      tl:ix_parent: "scope, parent_id"
+      tl:ix_revision: "scope, item_type, revision"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      item_type:
+        pattern: "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9_-]{0,31}$"
+        required: true
+        description: "The kind of item a pack defines, `<discipline>.<type>` (`piping.weld`), at most 64 characters."
+      pack:
+        pattern: "^.{1,80}$"
+        required: true
+        description: "The package that defined the item type, `name@version`, at most 80 characters."
+      item_key:
+        pattern: "^.{1,64}$"
+        required: true
+        description: >-
+          The item key, equal to the record key (`v_techreg_item.key`), at most 64 characters. The column is
+          `item_key` because the view of the table already carries the envelope's `key`.
+      local_no:
+        pattern: "^.{1,64}$"
+        description: "The part of the key the file or the allocator gave (`W012`, `FW01`); null when none."
+      parent_id:
+        range: Ulid
+        description: "The parent item, fixed at create; null for a top item."
+      tag_id:
+        range: Ulid
+        description: "The engineering tag the item stands for, when its type is tagged; null otherwise."
+      revision:
+        pattern: "^.{1,16}$"
+        description: "The design revision label (`C`); null when none."
+      source_ref:
+        pattern: "^.{1,120}$"
+        description: "The document revision or import run the item came from; null when none."
+      credit_qty:
+        pattern: "^[0-9]{1,12}(\\.[0-9]{1,6})?$"
+        description: "The credit quantity, decimal text; null when the type has none."
+      credit_unit:
+        pattern: "^.{1,16}$"
+        description: "The unit of the credit quantity (`count`, `inch-dia`, `m`, `t`); null when none."
+      class:
+        range: ItemClass
+        description: "The class; null reads as `internal`."
+      key_status:
+        range: KeyStatus
+        required: true
+        ifabsent: string(ok)
+        description: "Whether the key fits its numbering pattern."
+      pattern_code:
+        pattern: "^.{1,40}$"
+        description: "The code of the pattern the key was checked against; null when none."
+      origin:
+        range: ItemOrigin
+        required: true
+        description: "How the item came to be."
+      superseded_by:
+        range: Ulid
+        description: "The item that replaced this one; null unless superseded."
+      reconfig_due:
+        range: boolean
+        required: true
+        ifabsent: false
+        description: "True when a revision changed an input of the item's traveler configuration."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event of this item's own stream applied to this row."

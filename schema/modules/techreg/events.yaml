@@ -1,0 +1,276 @@
+id: https://example.org/throughline/modules/techreg/events
+name: tl_mod_techreg_events
+title: Register module events
+description: >-
+  The ledger events of the register module (brief 18.3), in the same form as `schema/core/events.yaml`. One stream
+  for each item (the record id). An item is created by `Record.Created` followed in the same append by
+  `Item.Created`. Every event carries `feed_policy: none`: an item makes no feed card. Each payload names the
+  stream's `record_id`. `Item.ReconfigFlagged` is a fact the server writes; the others are acts, and their optional
+  `at` is when it happened in the field, absent meaning the recorded time. `Item.ClassSet` is one event for each item,
+  so a rebuild recomputes the class of an item from its own stream.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - ../../core/events
+  - item
+  - sample
+default_range: string
+annotations:
+  tl:module: techreg
+
+classes:
+  ItemCreatedPayload:
+    is_a: EventPayload
+    description: >-
+      An item was created (an act). Stream type `techreg.Item`; `class` is the parent's class at create, null for internal.
+    annotations:
+      tl:event_type: Item.Created
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The item."
+        required: true
+      item_type:
+        description: "The kind of item a pack defines."
+        required: true
+      pack:
+        description: "The package, name@version."
+        required: true
+      key:
+        description: "The item key."
+        required: true
+      local_no:
+        description: "The part of the key the file or the allocator gave, or null."
+      parent_id:
+        description: "The parent item, or null."
+      tag_id:
+        description: "The tag the item stands for, or null."
+      scope_item_id:
+        description: "The budget line the item belongs to, or null."
+      revision:
+        description: "The design revision label, or null."
+      source_ref:
+        description: "The document revision or import run, or null."
+      credit_qty:
+        description: "The credit quantity, decimal text, or null."
+      credit_unit:
+        description: "The unit of the credit quantity, or null."
+      values:
+        range: Any
+        description: "Object of property set name to values, or null."
+        annotations:
+          tl:json: true
+      origin:
+        range: ItemOrigin
+        description: "created, import or supersede."
+        required: true
+      key_status:
+        range: KeyStatus
+        description: "ok or violation; absent means ok."
+      pattern_code:
+        description: "The pattern the key was checked against, or null."
+      class:
+        range: ItemClass
+        description: "internal or restricted; null means internal."
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"class": null, "credit_qty": "1", "credit_unit": "count", "feed_policy": "none", "item_type": "piping.weld", "key": "200-1045-01-FW01", "local_no": "FW01", "origin": "created", "pack": "co.acme.techreg.piping@1.0.0", "parent_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "revision": null, "scope_item_id": null, "source_ref": null, "tag_id": null, "values": null}'
+  ItemRevisedPayload:
+    is_a: EventPayload
+    description: >-
+      An item was revised (an act): the design revision label and the fields that changed, each as `[before, after]`.
+      `parent_id` is never a changed field.
+    annotations:
+      tl:event_type: Item.Revised
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The item."
+        required: true
+      revision:
+        description: "The design revision label after the change."
+        required: true
+      source_ref:
+        description: "The document revision or import run, or null."
+      changes:
+        range: Any
+        description: "Object of field name to [before, after]."
+        required: true
+        annotations:
+          tl:json: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"changes": {"credit_qty": ["4", "6"]}, "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "revision": "D", "source_ref": null}'
+  ItemSupersededPayload:
+    is_a: EventPayload
+    description: >-
+      An item was superseded by another (an act). The new item's `Item.Created` copies this item's class.
+    annotations:
+      tl:event_type: Item.Superseded
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The superseded item."
+        required: true
+      by_item_id:
+        description: "The item that replaces it."
+        required: true
+      reason:
+        description: "Why: a key change, a move or a cut-out."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"by_item_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3", "feed_policy": "none", "reason": "key change", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  ItemVoidedPayload:
+    is_a: EventPayload
+    description: >-
+      An item was voided (an act).
+    annotations:
+      tl:event_type: Item.Voided
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The item."
+        required: true
+      reason:
+        description: "Why."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"feed_policy": "none", "reason": "entered twice", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  ItemClassSetPayload:
+    is_a: EventPayload
+    description: >-
+      The class of an item was set (an act). One event for each item of the subtree; `act_id` names the act that set the subtree.
+    annotations:
+      tl:event_type: Item.ClassSet
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The item."
+        required: true
+      class:
+        range: ItemClass
+        description: "internal or restricted."
+        required: true
+      reason:
+        description: "Why."
+        required: true
+      act_id:
+        description: "The act that set the subtree."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"act_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3", "class": "restricted", "feed_policy": "none", "reason": "client request", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"}'
+  ItemSampleSelectedPayload:
+    is_a: EventPayload
+    description: >-
+      An item was selected for an examination (an act).
+    annotations:
+      tl:event_type: Item.SampleSelected
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The item."
+        required: true
+      exam:
+        range: ExamMethod
+        description: "rt, ut, mt, pt or vt."
+        required: true
+      lot:
+        description: "The lot, or null."
+      reason:
+        range: SampleReason
+        description: "random, penalty or full."
+        required: true
+      rule:
+        description: "The pack rule id, or null."
+      trigger:
+        description: "The reject event id of a penalty, or null."
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"exam": "rt", "feed_policy": "none", "lot": "J. Lee", "reason": "random", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "rule": "rt-by-class", "trigger": null}'
+  ItemReconfigFlaggedPayload:
+    is_a: EventPayload
+    description: >-
+      The traveler of an item no longer matches its configuration inputs (a fact, written by the server).
+    annotations:
+      tl:event_type: Item.ReconfigFlagged
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The item."
+        required: true
+      traveler_id:
+        description: "The traveler."
+        required: true
+      inputs:
+        range: Any
+        description: "List of the inputs that changed."
+        required: true
+        annotations:
+          tl:json: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: an item makes no feed card."
+        required: true
+    examples:
+      - value: '{"feed_policy": "none", "inputs": ["psets.weld.pwht_required"], "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "traveler_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3"}'

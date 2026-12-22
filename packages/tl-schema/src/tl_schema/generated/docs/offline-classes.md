@@ -88,6 +88,7 @@ Classes:
 | `schemareg.Adoption` | Adoption | `none` | Online only. |
 | `schemareg.SchemaPackage` | Schema package | `none` | Online only. |
 | `schemareg.Waiver` | Waiver | `none` | Online only. |
+| `techreg.Item` | Register item | `none` | Online only. |
 
 ## Core streams
 

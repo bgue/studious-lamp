@@ -481,6 +481,19 @@ MODULE_STREAMS = (
             "Binding.Ended",
         ),
     ),
+    # register (P2-REGISTER S1): an item and its stream; the class event is kept internal
+    (
+        "techreg.Item",
+        "Item.Created",
+        (
+            "Item.Revised",
+            "Item.SampleSelected",
+            "Item.ReconfigFlagged",
+            "Item.ClassSet",
+            "Item.Superseded",
+            "Item.Voided",
+        ),
+    ),
 )
 
 
@@ -500,7 +513,8 @@ PARENTS = {
 #: Events whose sample would change the class of the record to one the subscription owner may not
 #: read; the scenario keeps the record internal so that every event of it is delivered.
 KEEP_INTERNAL = {
-    "Correspondence.ConfidentialityChanged": {"from_class": "internal", "to_class": "internal"}
+    "Correspondence.ConfidentialityChanged": {"from_class": "internal", "to_class": "internal"},
+    "Item.ClassSet": {"class": "internal"},
 }
 
 

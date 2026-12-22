@@ -340,6 +340,11 @@
    "module": "models",
    "word": "models.annotate"
   },
+  "CreateItem": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.item.create"
+  },
   "CreateIwp": {
    "delegation": "excluded:reserved",
    "module": "awp",

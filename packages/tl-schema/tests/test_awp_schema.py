@@ -314,6 +314,14 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
         "Channel.MessageReceived",
         "Channel.MessageSent",
         "Channel.DeliveryUpdated",
+        # P2-REGISTER (S1): the seven register item events carry ``feed_policy: none``
+        "Item.Created",
+        "Item.Revised",
+        "Item.Superseded",
+        "Item.Voided",
+        "Item.ClassSet",
+        "Item.SampleSelected",
+        "Item.ReconfigFlagged",
     }
 
 
