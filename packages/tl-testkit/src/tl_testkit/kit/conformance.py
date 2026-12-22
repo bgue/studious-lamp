@@ -37,6 +37,7 @@ from tl_core.kit.errors import MSG_STALE, KitStateError
 from tl_core.kit.offers import readable_types
 from tl_core.ledger import ConcurrencyError
 from tl_core.modules import ModuleSpec, load_modules, use_modules
+from tl_core.services import queries
 from tl_core.services.errors import (
     RecordNotFoundError,
     ServiceError,
@@ -45,6 +46,7 @@ from tl_core.services.errors import (
 from tl_core.util import new_ulid
 from tl_schema.kit.ir import CommandIR, FilterIR, InputIR, KitModule, RecordIR
 from tl_schema.kit.load import load_module
+from tl_schema.kit.render import DATE_PATTERN
 from tl_schema.modules import ModuleRoot
 from tl_schema.resources import schema_root
 from tl_tui import kit_ui
@@ -812,6 +814,38 @@ def _children_left_out(s: _Suite, record: RecordIR) -> None:
         assert len(after.children[child.name]) == before - 1, (
             f"the detail of {key} still shows a hidden row of the child {child.name}"
         )
+        if real:
+            _history_silent(s, parent, child_id, of)
+
+
+def _history_silent(s: _Suite, parent: str, child_id: str, of: RecordIR) -> None:
+    """The history of the visible parent says nothing of a hidden child that has its own class:
+    neither its id nor a text of its row. A custom event is the one the compiler cannot read."""
+    root = _module_root(s.kit)
+    source = load_module(root, root.directory.parent.parent / "fixtures" / "workflows")
+    texts = [
+        slot.column
+        for slot in source.tables[of.name].slots
+        if slot.kind == "string"
+        and not slot.is_id
+        and slot.pattern != DATE_PATTERN
+        and slot.column not in ("id", "scope", of.hidden.column)
+    ]
+    envelope = "SELECT key, title, description FROM cur_core_record WHERE id = :i"
+    held: list[Any] = []
+    for record_id in (child_id, parent):
+        row = s.world.rows(f"SELECT * FROM {of.table} WHERE id = :i", i=record_id)
+        values = [v for r in row for k, v in r.items() if k in texts]
+        values += [v for r in s.world.rows(envelope, i=record_id) for v in r.values()]
+        held.append({v for v in values if isinstance(v, str) and len(v.strip()) > 3})
+    looked_for = {child_id, *(held[0] - held[1])}
+    with s.reading() as (uow, _):
+        events = queries.record_history(uow, parent)
+    said = json.dumps([[e.payload, e.intent] for e in events], default=str, ensure_ascii=False)
+    found = sorted(v for v in looked_for if json.dumps(v, ensure_ascii=False)[1:-1] in said)
+    assert not found, (
+        f"the history of {s.key(parent)} tells of its hidden {of.noun}: {', '.join(found)}"
+    )
 
 
 def _reference_columns(s: _Suite, record: RecordIR) -> None:
@@ -846,17 +880,36 @@ def _reference_columns(s: _Suite, record: RecordIR) -> None:
         shown = str(row[column.name])
         for name in asked:
             assert s.page(record, filters={name: shown}).rows, f"filter {name}={shown} finds none"
-        real = s.world.hide(str(referenced))
-        with nullcontext() if real else _withheld(str(referenced)):
-            row = next((r for r in s.page(record).rows if r["id"] == record_id), None)
-            found = {name: s.page(record, filters={name: shown}) for name in asked}
-        assert row is None or row[column.name] is None, (
-            f"column {column.name} names a record the reader may not read"
+        _emptied(s, record, column.name, record_id, str(referenced), shown, asked)
+
+
+def _emptied(
+    s: _Suite,
+    record: RecordIR,
+    column: str,
+    record_id: str,
+    referenced: str,
+    shown: str,
+    asked: Sequence[str],
+) -> None:
+    """The column empties and its filters find nothing. First the referenced record alone is
+    withheld: hiding it by its real way may hide the row that names it, which proves nothing."""
+
+    def looked() -> None:
+        row = next((r for r in s.page(record).rows if r["id"] == record_id), None)
+        assert row is None or row[column] is None, (
+            f"column {column} names a record the reader may not read"
         )
-        for name, narrowed in found.items():
+        for name in asked:
+            narrowed = s.page(record, filters={name: shown})
             assert narrowed.total == 0 and not narrowed.rows, (
                 f"filter {name} finds rows by the key of a record the reader may not read"
             )
+
+    with _withheld(referenced):
+        looked()
+    if s.world.hide(referenced):
+        looked()
 
 
 def _child_reference_columns(s: _Suite, record: RecordIR) -> None:
@@ -895,13 +948,14 @@ def _child_reference_columns(s: _Suite, record: RecordIR) -> None:
             assert before == len(rows), (
                 f"column {column.name} of the child {child.name} is empty though filled"
             )
-            real = s.world.hide(referenced)
-            with nullcontext() if real else _withheld(referenced):
-                after = filled()
-            assert after <= before - same, (
+            gone = (
                 f"column {column.name} of the child {child.name} names a record the reader "
                 "may not read"
             )
+            with _withheld(referenced):  # alone: the real way may hide the parent too
+                assert filled() <= before - same, gone
+            if s.world.hide(referenced):
+                assert filled() <= before - same, gone
 
 
 def hidden_left_out(s: _Suite) -> None:
@@ -1111,7 +1165,10 @@ def _installed(case: KitCase, db: DbTarget, *, ledger: bool, partial: bool) -> I
             assert not lines, "the review lists still need:\n" + "\n".join(lines)
             create_schema(db)
             suite.world.people()
-        yield suite
+        try:
+            yield suite
+        finally:
+            suite.world.close()
 
 
 def check(case: KitCase, rule: str, db: DbTarget, *, partial: bool = False) -> None:
