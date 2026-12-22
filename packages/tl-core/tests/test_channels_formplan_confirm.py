@@ -18,13 +18,14 @@ from tl_core.auth.queries import find_account  # noqa: E402
 from tl_core.channels.formplan import code, handle_press, handle_yes  # noqa: E402
 from tl_core.channels.grammar import Parsed  # noqa: E402
 from tl_core.channels.inbound import Received  # noqa: E402
-from tl_core.channels.notify.templates import (  # noqa: E402
+from tl_core.channels.notify.templates import (
     FORM_CHANGED,
     FORM_EXPIRED,
     FORM_LOCKED,
     FORM_REFUSED,
     FORM_VOID,
     FORM_WRONG,
+    HALT_ECHO,  # noqa: E402
     HALT_NOTHING,
     HELP,
     render,
@@ -512,25 +513,29 @@ def test_a_bare_y_and_the_halt_buttons_never_touch_a_form_plan(form_field: FormF
     assert form_field.tries_today("uma") == 0 and form_field.tries_today("rob") == 0
 
 
-def test_a_halt_replaces_a_form_plan_and_the_old_code_is_expired(form_field: FormField) -> None:
-    form_field.permit()
+def test_a_halt_replaces_a_form_plan_and_the_old_code_asks_the_stop_question(
+    form_field: FormField,
+) -> None:
+    permit = form_field.permit()
     review = form_field.review("uma")
     form_field.text("HALT crane zone B")
     assert form_field.form_plan("uma") is None
     form_field.clear()
     form_field.text(f"YES {review.typed}")
-    assert sms_lines(form_field) == [EXPIRED] and permits(form_field) == []
+    echo = render(HALT_ECHO, keys=[form_field.key(permit)])
+    assert sms_lines(form_field) == [echo] and permits(form_field) == []
     assert form_field.tries_today("uma") == 0
 
 
-def test_a_yes_over_a_halt_plan_is_expired_and_the_halt_plan_stays(form_field: FormField) -> None:
-    form_field.permit()
+def test_a_yes_over_a_halt_plan_asks_again_and_the_halt_plan_stays(form_field: FormField) -> None:
+    permit = form_field.permit()
     form_field.text("HALT crane zone B")
     plan = form_field.plan("uma")
     assert plan is not None
     form_field.clear()
     form_field.text("YES 1234")
-    assert sms_lines(form_field) == [EXPIRED] and form_field.plan("uma") is not None
+    echo = render(HALT_ECHO, keys=[form_field.key(permit)])
+    assert sms_lines(form_field) == [echo] and form_field.plan("uma") == plan
 
 
 def test_an_expired_plan_is_expired_at_its_life(form_field: FormField) -> None:

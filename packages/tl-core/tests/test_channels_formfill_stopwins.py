@@ -13,10 +13,8 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
-from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.formplan import store as form_store  # noqa: E402
-from tl_core.channels.inbound import Received  # noqa: E402
 from tl_core.channels.notify.templates import (  # noqa: E402
     FORM_IDLE,
     HALT_CANCELLED,
@@ -25,7 +23,6 @@ from tl_core.channels.notify.templates import (  # noqa: E402
     HALT_NOTHING,
     render,
 )
-from tl_core.channels.stopwork import store as halt_store  # noqa: E402
 from tl_testkit.channels.fill_world import (  # noqa: E402, I001
     CHAT_B,
     FillField,
