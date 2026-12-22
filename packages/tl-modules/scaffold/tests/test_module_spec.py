@@ -9,10 +9,13 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 from tl_core.auth.access_words import table_word
+from tl_core.kit.projector import KitProjector
 from tl_core.ledger import Event
 from tl_core.modules import ModuleSpec, load_modules
 from tl_core.projection.record import RecordProjector
 from tl_mod_scaffold import MODULE
+from tl_mod_scaffold._kit import KIT
+from tl_mod_scaffold.hooks import HOOKS
 from tl_mod_scaffold.module import (
     SCAFFOLD_COMMANDS,
     SCAFFOLD_GENERIC_COMMANDS,
@@ -26,7 +29,6 @@ from tl_mod_scaffold.names import (
     SCAFFOLD_EVENTS,
     SCAFFOLD_TABLE,
 )
-from tl_mod_scaffold.projectors import ScaffoldProjector
 
 BASE = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 STREAM = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
@@ -45,13 +47,17 @@ WORDS = {
 }
 
 
+def _projector() -> KitProjector:
+    return KitProjector(KIT, HOOKS)
+
+
 def test_spec_loads_with_both_record_types_and_one_projector() -> None:
     built = spec()
     assert isinstance(built, ModuleSpec)
     assert built.name == MODULE == "scaffold"
     assert built.record_types == frozenset({SCAFFOLD, INSPECTION})
-    assert [type(p) for p in built.projectors()] == [ScaffoldProjector]
-    assert [type(p) for p in projectors()] == [ScaffoldProjector]
+    assert [type(p) for p in built.projectors()] == [KitProjector]
+    assert [type(p) for p in projectors()] == [KitProjector]
 
 
 def test_spec_has_nine_commands_each_with_its_word_and_no_drafts_nor_proposals() -> None:
@@ -81,7 +87,7 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
 
 
 def test_projector_handles_exactly_the_nine_events() -> None:
-    assert ScaffoldProjector.handles == SCAFFOLD_EVENTS
+    assert _projector().handles == SCAFFOLD_EVENTS
     assert len(SCAFFOLD_EVENTS) == 9
 
 
@@ -118,14 +124,14 @@ class Feed:
 def engine(new_engine: Callable[[], Engine], dialect: str) -> Iterator[Engine]:
     eng = new_engine()
     with eng.begin() as conn:
-        for stmt in RecordProjector().ddl(dialect) + ScaffoldProjector().ddl(dialect):
+        for stmt in RecordProjector().ddl(dialect) + _projector().ddl(dialect):
             conn.execute(text(stmt))
     yield eng
     eng.dispose()
 
 
 def _apply(engine: Engine, *events: Event) -> None:
-    record, scaffold = RecordProjector(), ScaffoldProjector()
+    record, scaffold = RecordProjector(), _projector()
     for event in events:
         with engine.begin() as conn:
             (scaffold if event.event_type in scaffold.handles else record).apply(conn, event)
@@ -259,7 +265,7 @@ def test_reset_clears_both_tables(engine: Engine) -> None:
     feed = Feed()
     _apply(engine, _created(feed), _registered(feed))
     with engine.begin() as conn:
-        ScaffoldProjector().reset(conn)
+        _projector().reset(conn)
         assert conn.execute(text(f"SELECT count(*) FROM {SCAFFOLD_TABLE}")).scalar_one() == 0
         assert conn.execute(text(f"SELECT count(*) FROM {INSPECTION_TABLE}")).scalar_one() == 0
 

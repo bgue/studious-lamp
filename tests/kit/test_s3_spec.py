@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import fields, replace
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -16,6 +16,9 @@ from tl_mod_scaffold import _kit, module
 from tl_mod_scaffold.hooks import HOOKS
 from tl_schema.kit.ir import Hidden, KitModule, RecordIR
 from tl_testkit.scaffold.scaffold_world import World
+
+from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
 
 KIT = _kit.KIT
 REF = "tl_mod_scaffold.module:SCAFFOLD_COMMANDS"
@@ -33,17 +36,13 @@ def test_the_rows_are_in_order_with_the_word_and_the_mark() -> None:
 
 
 def test_the_spec_is_the_modules_field_by_field() -> None:
-    old = module.spec()
-    new = built(read_routers=old.read_routers, reports=old.reports)
-    skipped = {"projectors", "commands", "actions", "kit", "generic_guards"}
-    for item in fields(ModuleSpec):
-        if item.name in skipped:
-            continue
-        got, expected = getattr(new, item.name), getattr(old, item.name)
-        if item.name in ("proposable", "confidential"):
-            got, expected = tuple(got), tuple(expected)
-        assert got == expected, item.name
-    assert set(new.generic_guards) == set(old.generic_guards)
+    now = module.spec()
+    new = built(read_routers=now.read_routers, reports=now.reports)
+    s8.expect("spec", s8.spec_values(now))
+    assert (
+        s8.plain(s8.spec_values(new))
+        == s8.recorded()["spec"]["test_the_spec_is_the_modules_field_by_field"][0]
+    )
     assert new.kit is KIT and new.commands == REF
     assert set(new.actions) == {"scaffold.Scaffold"}
 
@@ -64,20 +63,21 @@ def test_the_projector_is_built_only_when_asked(monkeypatch: pytest.MonkeyPatch)
 
 @pytest.mark.parametrize("removed", [True, False])
 def test_the_guards_refuse_what_the_module_refuses(world: World, removed: bool) -> None:
-    old, new = module.spec(), built()
+    now, new = module.spec(), built()
     sid = world.register()
     if removed:
         world.call("uma", "RemoveScaffold", scaffold=sid)
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()
-        for key in old.generic_guards:
+        for key in sorted(now.generic_guards):
             said: list[str | None] = []
-            for spec in (old, new):
+            for spec in (now, new):
                 try:
                     spec.generic_guards[key](conn, sid, None)
                     said.append(None)
                 except UnsupportedRecordTypeError as error:
                     said.append(str(error))
+            s8.expect("guards", [list(key), said[0]])
             assert said[0] == said[1], key
             assert (said[1] is not None) == removed
 

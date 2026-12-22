@@ -44,6 +44,8 @@ from tl_mod_scaffold.names import (
 MSG_REQUEST_STATE = "a scaffold needs an approved scaffold request"
 MSG_ONE_PER_REQUEST = "that scaffold request already has a scaffold"
 MSG_NOT_GREEN = "a scaffold is released only with a green tag"
+#: What the kit says of a removed scaffold (``closed`` in ``kit.yaml``).
+MSG_REMOVED = "a removed scaffold accepts no further change"
 MSG_FAILED_INSPECTION = "failed inspection"
 MSG_INTERVAL = "the inspection interval setting must be 1 to 90 days"
 MSG_FUTURE = "the time is in the future"

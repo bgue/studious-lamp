@@ -35,6 +35,10 @@ Both record types are offline class `none`: a register entry, a tag and a releas
 Every event carries an optional valid-time tag `at`.
 
 ## Commands and who may run them
+The module runs on the module kit (ADR-0046): records, events and commands are declared in
+`schema/modules/scaffold/kit.yaml`, its own rules are in `tl_mod_scaffold.hooks`. A scaffold record offers the commands its
+state takes and the caller's word allows.
+
 Nine module commands. Each is one access word from `schema/settings/access-words.yaml`.
 
 | Command | Word | Table word | Moves |

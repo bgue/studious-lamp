@@ -17,7 +17,7 @@ from typing import Any
 
 from tl_adapters.db import open_uow
 from tl_core.confidentiality import use_viewer, viewer_for_actor
-from tl_mod_scaffold.commands import (
+from tl_mod_scaffold._kit import (
     DesignScaffold,
     ErectScaffold,
     InspectScaffold,
@@ -25,14 +25,7 @@ from tl_mod_scaffold.commands import (
     ReleaseScaffold,
     TagScaffoldGreen,
 )
-from tl_mod_scaffold.handlers.scaffold import (
-    handle_design_scaffold,
-    handle_erect_scaffold,
-    handle_inspect_scaffold,
-    handle_register_scaffold,
-    handle_release_scaffold,
-    handle_tag_scaffold_green,
-)
+from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
 
 from dev.seed.demo_project.core import ADMIN
 from dev.seed.demo_project.registry import register
@@ -48,6 +41,7 @@ STEPS: tuple[tuple[str, ...], ...] = (
     ("erect", "green", "release"),
     ("erect", "green", "release", "fail"),
 )
+_HANDLERS = {command.model: command.handler for command in SCAFFOLD_COMMANDS}
 NO_REQUESTS_NOTE = "scaffold: no approved scaffold requisitions"
 _REQUESTS_SQL = (
     "SELECT r.id AS id, r.title AS title FROM cur_core_record r "
@@ -56,12 +50,12 @@ _REQUESTS_SQL = (
 )
 
 
-def _run(world: World, who: str, day: date, handler: Any, model: Any, **fields: Any) -> Any:
+def _run(world: World, who: str, day: date, model: Any, **fields: Any) -> Any:
     """One command as ``who`` on ``day``, read through ``who``'s own viewer (ADR-0016)."""
     with open_uow(world.target, readonly=True) as uow:
         viewer = viewer_for_actor(uow.conn(), actor_of(who))
     with world.on(day), use_viewer(viewer):
-        return world.run(handler, model, by=who, **fields)
+        return world.run(_HANDLERS[model], model, by=who, **fields)
 
 
 def build(world: World, rng: random.Random) -> None:
@@ -72,16 +66,15 @@ def build(world: World, rng: random.Random) -> None:
     for index, request in enumerate(requests[: len(STEPS)]):
         day = min(BASE + timedelta(days=14 + 3 * index), TODAY - timedelta(days=8))
 
-        def step(who: str, handler: Any, model: Any, **fields: Any) -> None:
+        def step(who: str, model: Any, **fields: Any) -> None:
             nonlocal day
-            _run(world, who, min(day, TODAY), handler, model, **fields)
+            _run(world, who, min(day, TODAY), model, **fields)
             day += timedelta(days=1)
 
         made = _run(
             world,
             FIELD,
             day,
-            handle_register_scaffold,
             RegisterScaffold,
             request_id=str(request["id"]),
             title=str(request["title"]),
@@ -89,18 +82,17 @@ def build(world: World, rng: random.Random) -> None:
         )
         day += timedelta(days=1)
         sid = str(made.stream_id)
-        step(FIELD, handle_design_scaffold, DesignScaffold, scaffold=sid)
+        step(FIELD, DesignScaffold, scaffold=sid)
         for word in STEPS[index]:
             if word == "erect":
-                step(FIELD, handle_erect_scaffold, ErectScaffold, scaffold=sid)
+                step(FIELD, ErectScaffold, scaffold=sid)
             elif word == "green":
-                step(CONTROLLER, handle_tag_scaffold_green, TagScaffoldGreen, scaffold=sid)
+                step(CONTROLLER, TagScaffoldGreen, scaffold=sid)
             elif word == "release":
-                step(FIELD, handle_release_scaffold, ReleaseScaffold, scaffold=sid)
+                step(FIELD, ReleaseScaffold, scaffold=sid)
             elif word == "fail":
                 step(
                     FIELD,
-                    handle_inspect_scaffold,
                     InspectScaffold,
                     scaffold=sid,
                     result="fail",
