@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from tl_core.links.vocabulary import default_vocabulary
 from tl_core.modules import GENERIC_COMMANDS as CORE_GENERIC_COMMANDS
+from tl_core.services.commands import Command
 from tl_schema.kit import compile as kit_compile
 from tl_schema.kit.compile import compile_kit
 from tl_schema.kit.ir import Hidden, Value
@@ -148,6 +149,9 @@ def _spec() -> dict[str, Any]:
 
 def test_the_lists_repeated_from_core_are_the_same() -> None:
     assert kit_compile.GENERIC_COMMANDS == CORE_GENERIC_COMMANDS
+    own = {n for n in vars(Command) if not n.startswith("_") and n != "model_config"}
+    assert own <= kit_compile.MODEL_NAMES | set(kit_compile.COMMAND_FIELDS)
+    assert set(Command.model_fields) <= set(kit_compile.COMMAND_FIELDS)
     source = _scaffold_source()
     assert source.relations == set(default_vocabulary().codes())
 

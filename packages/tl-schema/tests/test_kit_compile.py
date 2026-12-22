@@ -225,6 +225,95 @@ CASES: list[tuple[str, Edit, str]] = [
         drop(f"{C}/ModifyScaffold/inputs/reason/label"),
         "commands.ModifyScaffold.inputs.reason.label: missing required key",
     ),
+    # a key that is there has a value
+    (
+        "null-with-record",
+        put(f"{R}/hidden/with_record", None),
+        "records.Scaffold.hidden.with_record: has no value",
+    ),
+    (
+        "null-own-class",
+        put(f"{R}/hidden", {"own_class": None}),
+        "records.Scaffold.hidden.own_class: has no value",
+    ),
+    (
+        "null-open",
+        put(f"{R}/hidden", {"open": None}),
+        "records.Scaffold.hidden.open: has no value",
+    ),
+    (
+        "null-root",
+        put("records/ScaffoldInspection/hidden/root", None),
+        "records.ScaffoldInspection.hidden.root: has no value",
+    ),
+    ("null-view-word", put(f"{R}/view_word", None), "records.Scaffold.view_word: has no value"),
+    ("null-noun", put(f"{R}/noun", None), "records.Scaffold.noun: has no value"),
+    (
+        "null-label",
+        put(f"{R}/columns/tag/label", None),
+        "records.Scaffold.columns.tag.label: has no value",
+    ),
+    ("null-column", put(f"{R}/columns/tag", None), "records.Scaffold.columns.tag: has no value"),
+    (
+        "null-word",
+        put(f"{C}/ModifyScaffold/word", None),
+        "commands.ModifyScaffold.word: has no value",
+    ),
+    (
+        "null-input",
+        put(f"{C}/ModifyScaffold/inputs/reason", None),
+        "commands.ModifyScaffold.inputs.reason: has no value",
+    ),
+    (
+        "null-set",
+        put(f"{E}/Scaffold.Released/set", {"tag": None}),
+        "events.Scaffold.Released.set.tag: has no value",
+    ),
+    # names the generated model already uses
+    *[
+        (
+            f"name-{name}",
+            put(f"{C}/RemoveScaffold/inputs/{name}", {"label": "X", "max": 5}),
+            f"commands.RemoveScaffold.inputs.{name}: '{name}' is taken by the generated model",
+        )
+        for name in ("model_config", "model_thing", "str", "json", "schema")
+    ],
+    (
+        "name-target",
+        put(f"{C}/RemoveScaffold/target", "dict"),
+        "commands.RemoveScaffold.target: 'dict' is taken by the generated model",
+    ),
+    (
+        "name-keyword",
+        put(f"{C}/RemoveScaffold/target", "class"),
+        "commands.RemoveScaffold.target: 'class' is not a name (lower-case letters, digits, _)",
+    ),
+    (
+        "c2-set-and-add",
+        put(f"{E}/Scaffold.Inspected/0/add", {"tagged_on": 1}),
+        "events.Scaffold.Inspected[0].add.tagged_on: 'tagged_on' is also set by this update",
+    ),
+    (
+        "c2-copied-and-add",
+        put(f"{E}/Scaffold.Inspected/0/add", {"next_due_on": 1}),
+        "events.Scaffold.Inspected[0].add.next_due_on: 'next_due_on' is also set by this update",
+    ),
+    (
+        "c4-empty-from",
+        put(f"{C}/InspectScaffold/from", []),
+        "commands.InspectScaffold.from: names no state",
+    ),
+    (
+        "c4-empty-from-map",
+        put(f"{C}/TagScaffoldGreen/from", []),
+        "commands.TagScaffoldGreen.from: names no state",
+    ),
+    (
+        "c6-optional-input",
+        put(f"{C}/ModifyScaffold/inputs/reason/required", False),
+        "commands.ModifyScaffold.inputs.reason: is optional but the event field it fills is "
+        "required",
+    ),
     # C1: the implicit fields
     (
         "c1-set",

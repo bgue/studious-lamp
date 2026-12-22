@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any, cast, get_args
 
+from pydantic import BaseModel
+
 from tl_schema.kit.ir import (
     ChildIR,
     ColumnIR,
@@ -66,6 +68,15 @@ COMMAND_FIELDS = (
     "intent",
     "expected_version",
 )
+#: A command model's own attributes, which no field may shadow: pydantic's, and the validators of
+#: ``tl_core``'s ``Command`` (a test holds these equal).
+MODEL_NAMES = frozenset(dir(BaseModel)) | {"check_scope", "check_idempotency_key"}
+#: Names an annotation of ``_kit.py`` uses: a field of the same name would hide it in the class.
+ANNOTATION_NAMES = frozenset(
+    "str int bool dict Line RecordId AwareTime Literal Any Field KitCommand".split()
+)
+#: Keys whose value may be null.
+NULLABLE = ("const", "default")
 #: Names ``_kit.py`` imports or defines, so no command may take one.
 FILE_NAMES = frozenset(
     "Any Literal Field AwareTime KitCommand Line RecordId ChildIR ColumnIR CommandIR EventIR "
@@ -77,6 +88,10 @@ SLUG = re.compile(r"[a-z][a-z0-9-]*")
 COMMAND_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
 DELEGATION = re.compile(r"eligible|excluded:[a-z_]+")
 TERM_OPS = ("ne", "lt", "lte", "gt", "gte", "null", "not_null")
+
+
+def _taken(name: str) -> bool:
+    return name.startswith("model_") or name in MODEL_NAMES | ANNOTATION_NAMES
 
 
 def snake_case(name: str) -> str:
@@ -106,14 +121,24 @@ class _Report:
                 self(path, f"key {key!r} is not text")
         return found
 
+    def entries(self, value: Any, path: str) -> dict[str, Any]:
+        """A map of named entries, without those that have no value (each reported)."""
+        found = self.mapping(value, path)
+        for key, item in found.items():
+            if item is None:
+                self(f"{path}.{key}", "has no value")
+        return {key: item for key, item in found.items() if item is not None}
+
     def keys(
         self, value: Any, path: str, known: tuple[str, ...], required: tuple[str, ...] = ()
     ) -> dict[str, Any]:
         found = self.mapping(value, path)
         prefix = f"{path}." if path else ""
-        for key in found:
+        for key, item in found.items():
             if key not in known:
                 self(prefix + key, "unknown key")
+            elif item is None and key not in NULLABLE:
+                self(prefix + key, "has no value")
         if isinstance(value, dict):
             for key in required:
                 if key not in found:
@@ -149,6 +174,14 @@ class _Report:
         if len(set(found)) != len(found):
             self(path, "names a value twice")
         return found
+
+    def field_name(self, value: str, path: str) -> bool:
+        """A name that can be a field of a generated command model."""
+        if not self.name(value, path):
+            return False
+        if _taken(value):
+            self(path, f"'{value}' is taken by the generated model")
+        return True
 
     def name(self, value: str, path: str) -> bool:
         if NAME.fullmatch(value) is None or keyword.iskeyword(value):
@@ -189,11 +222,10 @@ class _Compiler:
     # --- records, first half --------------------------------------------------------------------
 
     def bases(self, value: Any) -> None:
-        raws = self.err.mapping(value, "records")
-        if not raws:
+        self.record_names = tuple(self.err.mapping(value, "records"))
+        if not self.record_names and value is not None:
             self.err("records", "declares no record")
-        self.record_names = tuple(raws)
-        for name, raw in raws.items():
+        for name, raw in self.err.entries(value, "records").items():
             path = f"records.{name}"
             spec = self.err.keys(
                 raw,
@@ -318,7 +350,7 @@ class _Compiler:
                     self.err(f"{where}.unused", f"no payload field '{name}'")
                 unused.add(name)
             kinds = [k for k in get_args(Op) if k in spec]
-            if "custom" in spec:
+            if spec.get("custom") is not None:
                 custom = True
                 if not self.err.flag(spec["custom"], f"{where}.custom"):
                     self.err(f"{where}.custom", "is only ever true")
@@ -398,7 +430,7 @@ class _Compiler:
         table = self.target_table(kind, spec, path)
         if table is None:
             # the table is unknown; its sources still count, so there is one line, not many
-            for value in self.err.mapping(spec.get("set"), f"{path}.set").values():
+            for value in self.err.entries(spec.get("set"), f"{path}.set").values():
                 self.value(value, f"{path}.set", fields, read, kind, None)
             return None
         columns = {s.column: s for s in table.slots}
@@ -411,9 +443,9 @@ class _Compiler:
 
         explicit: dict[str, Value] = {}
         named: set[str] = set()
-        for name, raw in self.err.mapping(spec.get("set"), f"{path}.set").items():
+        named.update(self.err.mapping(spec.get("set"), f"{path}.set"))
+        for name, raw in self.err.entries(spec.get("set"), f"{path}.set").items():
             where = f"{path}.set.{name}"
-            named.add(name)
             column = column_of(name, where)
             owned = ("scope", "last_seq") if kind == "insert_rows" else TABLE_OWN
             if name in owned:
@@ -429,13 +461,13 @@ class _Compiler:
             if "key" not in spec:
                 self.err(f"{path}.key", "missing required key")
             parts: list[tuple[str, Value]] = []
-            for name, raw in self.err.mapping(raw_key, f"{path}.key").items():
+            for name, raw in self.err.entries(raw_key, f"{path}.key").items():
                 column = column_of(name, f"{path}.key.{name}")
                 value = self.value(raw, f"{path}.key.{name}", fields, read, kind, column)
                 if value is not None:
                     parts.append((name, value))
             key = tuple(parts)
-            if "key" in spec and not parts:
+            if raw_key is not None and not parts:
                 self.err(f"{path}.key", "must name at least one column")
         elif raw_key is not None:
             if "id" not in columns:
@@ -481,9 +513,11 @@ class _Compiler:
             sets = [(s.column, explicit[s.column]) for s in table.slots if s.column in explicit]
 
         add: list[tuple[str, int]] = []
-        for name, step in self.err.mapping(spec.get("add"), f"{path}.add").items():
+        for name, step in self.err.entries(spec.get("add"), f"{path}.add").items():
             where = f"{path}.add.{name}"
             column_of(name, where)
+            if name in named or name in dict(sets):
+                self.err(where, f"'{name}' is also set by this update")
             if name in TABLE_OWN:
                 self.err(where, f"'{name}' is set by the kit")
             if not isinstance(step, int) or isinstance(step, bool):
@@ -744,7 +778,7 @@ class _Compiler:
         spec = record.raw
         err = self.err
         columns: dict[str, ColumnIR] = {}
-        for name, raw in err.mapping(spec.get("columns"), f"{path}.columns").items():
+        for name, raw in err.entries(spec.get("columns"), f"{path}.columns").items():
             where = f"{path}.columns.{name}"
             entry = err.keys(
                 raw, where, ("label", "column", "envelope", "ref_key", "ref_title"), ("label",)
@@ -754,7 +788,10 @@ class _Compiler:
                 made = self.column(record.cls, record.states, name, label, entry, where)
                 if made is not None:
                     columns[name] = made
-        declared = tuple(err.mapping(spec.get("columns"), f"{path}.columns"))
+        raw_columns = spec.get("columns")
+        declared = (
+            tuple(cast("dict[str, Any]", raw_columns)) if isinstance(raw_columns, dict) else ()
+        )
 
         def names(value: Any, where: str) -> tuple[str, ...]:
             found = err.texts(value, where)
@@ -773,7 +810,7 @@ class _Compiler:
             return tuple(found)
 
         filters: list[FilterIR] = []
-        for name, raw in err.mapping(spec.get("filters"), f"{path}.filters").items():
+        for name, raw in err.entries(spec.get("filters"), f"{path}.filters").items():
             where = f"{path}.filters.{name}"
             if not err.name(name, where):
                 continue
@@ -808,7 +845,7 @@ class _Compiler:
 
         lists: list[ListIR] = []
         raw_lists = err.mapping(spec.get("lists"), f"{path}.lists")
-        for name, raw in raw_lists.items():
+        for name, raw in err.entries(spec.get("lists"), f"{path}.lists").items():
             where = f"{path}.lists.{name}"
             err.name(name, where)
             entry = err.keys(
@@ -881,7 +918,7 @@ class _Compiler:
     def children(self, record: _Record, path: str) -> tuple[ChildIR, ...]:
         err = self.err
         found: list[ChildIR] = []
-        raw_children = err.mapping(record.raw.get("children"), f"{path}.children")
+        raw_children = err.entries(record.raw.get("children"), f"{path}.children")
         for name, raw in raw_children.items():
             where = f"{path}.children.{name}"
             err.name(name, where)
@@ -914,7 +951,7 @@ class _Compiler:
             if parent and parent not in table_columns:
                 err(f"{where}.by", f"no column '{parent}' in {cls.table}")
             columns: list[ColumnIR] = []
-            for column_name, text in err.mapping(entry.get("columns"), f"{where}.columns").items():
+            for column_name, text in err.entries(entry.get("columns"), f"{where}.columns").items():
                 at = f"{where}.columns.{column_name}"
                 if not of_record and column_name not in table_columns:
                     err(at, f"no column '{column_name}' in {cls.table}")
@@ -1020,7 +1057,7 @@ class _Compiler:
 
         inputs: list[InputIR] = []
         raw_inputs = err.mapping(spec.get("inputs"), f"{path}.inputs")
-        for input_name, raw in raw_inputs.items():
+        for input_name, raw in err.entries(spec.get("inputs"), f"{path}.inputs").items():
             made = self.input(input_name, raw, f"{path}.inputs.{input_name}", record, fields)
             if made is not None:
                 inputs.append(made)
@@ -1029,7 +1066,7 @@ class _Compiler:
         if kind == "act" and not target:
             target = snake_case(record.name)
         if target:
-            err.name(target, f"{path}.target")
+            err.field_name(target, f"{path}.target")
             if target in raw_inputs or target in COMMAND_FIELDS:
                 err(f"{path}.target", f"'{target}' is already a field of the command")
 
@@ -1084,9 +1121,17 @@ class _Compiler:
                     and slot.name not in raw_inputs
                 ):
                     err(path, f"required event field '{slot.name}' is no input and not computed")
+            for slot in payload_class.slots:
+                copied = next((i for i in inputs if i.name == slot.name), None)
+                if slot.required and slot.name in payload and copied and not copied.required:
+                    err(
+                        f"{path}.inputs.{slot.name}",
+                        "is optional but the event field it fills is required",
+                    )
             ends = {link.to for link in links}
             for input_name in raw_inputs:
-                if not hooks and input_name not in (*payload, title, *ends):
+                read = input_name in (*payload, title, *ends) or _taken(input_name)
+                if not hooks and not read:
                     err(
                         f"{path}.inputs.{input_name}",
                         "is not copied, the title, a link's end or read by a hook",
@@ -1127,6 +1172,8 @@ class _Compiler:
         for state in written:
             if state not in record.states:
                 err(f"{path}.from", f"no state '{state}'")
+        if kind == "act" and flow and spec.get("from") == []:
+            err(f"{path}.from", "names no state")
         move = spec.get("move")
         if move is None:
             if kind == "act" and flow and "from" not in spec:
@@ -1148,11 +1195,11 @@ class _Compiler:
         pairs: list[tuple[str, str]] = []
         if "from" not in spec:
             err(f"{path}.from", "missing required key (move is a map)")
-        for state, transition in err.mapping(move, f"{path}.move").items():
+        for state, transition in err.entries(move, f"{path}.move").items():
             where = f"{path}.move.{state}"
             if state not in record.states:
                 err(where, f"no state '{state}'")
-            elif "from" in spec and state not in written:
+            elif written and state not in written:
                 err(where, f"state '{state}' is not in from")
             if not isinstance(transition, str) or transition not in flow.transitions:
                 err(where, f"no transition '{transition}'")
@@ -1167,10 +1214,10 @@ class _Compiler:
     ) -> InputIR | None:
         """C5."""
         err = self.err
-        if not err.name(name, path):
-            return None
         if name in COMMAND_FIELDS:
             err(path, f"'{name}' is already a field of every command")
+        elif not err.field_name(name, path):
+            return None
         spec = err.keys(
             value,
             path,
@@ -1320,7 +1367,7 @@ class _Compiler:
             slugs.add(record.slug)
         commands = [
             self.command(name, value, delegation)
-            for name, value in err.mapping(spec.get("commands"), "commands").items()
+            for name, value in err.entries(spec.get("commands"), "commands").items()
         ]
 
         first = self.record_names[0] if self.record_names else ""
