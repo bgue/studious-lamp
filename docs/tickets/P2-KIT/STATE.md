@@ -10,7 +10,7 @@ S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
 S9 p disp f - terminal, wave 3
 S10 p disp f - web, wave 3, cut at p2/kit-c2 7bea10576
-S11 p disp f - author's kit, wave 3
+S11 p disp f b63eee0a2 in review; author's kit, wave 3
 S12 p todo f - derived pins, last
 ## OPEN
 Q1 owner reviews of KIT-1 to KIT-5 pending (FANOUT Human gates)
@@ -29,3 +29,4 @@ D14 2026-12-22 checkpoint 2 runs on `p2/kit-c2` (`/home/user/wt/kit-c2`) = p2/ki
 ## TRAPS
 `just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
+`tests/tools` never runs with `-n 2`: `dev/seed/demo_project/overlay.py` deletes and rebuilds `dev/data/demo-project-schema`, so two workers break each other (19 errors in S11's gate). The whole-suite gate runs it with one process.
