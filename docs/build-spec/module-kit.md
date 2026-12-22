@@ -37,7 +37,7 @@ Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` 
 | `columns` | Name to `{label, column, envelope, ref_key, ref_title}` | see rule C3 |
 | `filters` | Name to `choice`, or `{label, when: [terms]}` for a flag | none |
 | `lists` | Name to `{label, columns, drop, where, order}`; `all` is required with a slug | |
-| `detail` | Column names of the record's page | every column |
+| `detail` | Column names of the record's page below its number, title and state, or a map from section title to column names | every column, one section |
 | `children` | Name to `{label, record or table, by, columns: {name: Label}, order}` | none |
 
 A term is `{column: value}`: a scalar is `eq`, a list is `in`, a map is one of `ne lt lte gt gte null not_null`; the word

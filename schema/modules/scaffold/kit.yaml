@@ -46,8 +46,11 @@ records:
         drop: [location, subject]
         where: [{state: [In Use, Inspected, Modify]}, {next_due_on: {lte: today}}]
         order: [next_due_on, key]
-    detail: [key, subject, state, tag, tagged_on, last_inspected_on, next_due_on, location, elevation, gridline,
-      load_class, request_key, for_key, inspection_count, modify_reason, dismantle_reason]
+    detail:
+      Status: [tag, tagged_on, last_inspected_on, next_due_on]
+      Where: [location, elevation, gridline]
+      Use: [load_class, request_key, for_key]
+      Reasons: [modify_reason, dismantle_reason]
     children:
       inspections:
         label: Inspections

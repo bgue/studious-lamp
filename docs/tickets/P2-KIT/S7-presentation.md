@@ -20,6 +20,8 @@ is built at the same time. Rely on names, words and answers, never on which hand
 `packages/tl-tui/tests/test_kit_ui*.py`, `docs/reports/P2-KIT/S7.md`.
 
 ## Rules
+0. `RecordIR.sections` (added on `p2/kit` after the first review) gives the page its sections, in order; a section with no value left
+   is dropped, and a record with no sections has one.
 1. For scaffold: `columns`, `drop_order`, `cells`, `summary` equal `scaffold_text` for the same rows. `page` has the same
    sections and order; list in the report each line that differs and why.
 2. An empty value on a page is left out, in a cell is the standard empty text. Dates, actors, enums and states go through the

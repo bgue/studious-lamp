@@ -269,9 +269,6 @@ KIT = KitModule(
                 ),
             ),
             detail=(
-                "key",
-                "subject",
-                "state",
                 "tag",
                 "tagged_on",
                 "last_inspected_on",
@@ -282,9 +279,14 @@ KIT = KitModule(
                 "load_class",
                 "request_key",
                 "for_key",
-                "inspection_count",
                 "modify_reason",
                 "dismantle_reason",
+            ),
+            sections=(
+                ("Status", ("tag", "tagged_on", "last_inspected_on", "next_due_on")),
+                ("Where", ("location", "elevation", "gridline")),
+                ("Use", ("load_class", "request_key", "for_key")),
+                ("Reasons", ("modify_reason", "dismantle_reason")),
             ),
             children=(
                 ChildIR(

@@ -246,6 +246,22 @@ CASES: list[tuple[str, Edit, str]] = [
         put("records/ScaffoldInspection/hidden/root", None),
         "records.ScaffoldInspection.hidden.root: has no value",
     ),
+    (
+        "section-twice",
+        put(f"{R}/detail", {"Status": ["tag"], "Where": ["tag"]}),
+        "records.Scaffold.detail: shows a column in two sections",
+    ),
+    (
+        "section-empty",
+        put(f"{R}/detail/Where", []),
+        "records.Scaffold.detail.Where: is a section with no title or no column",
+    ),
+    (
+        "section-column",
+        put(f"{R}/detail/Where", ["nowhere"]),
+        "records.Scaffold.detail.Where: no column 'nowhere'",
+    ),
+    ("section-null", put(f"{R}/detail/Use", None), "records.Scaffold.detail.Use: has no value"),
     ("null-view-word", put(f"{R}/view_word", None), "records.Scaffold.view_word: has no value"),
     ("null-noun", put(f"{R}/noun", None), "records.Scaffold.noun: has no value"),
     (

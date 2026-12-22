@@ -108,6 +108,7 @@ at the record's scope. Sec-7 web action and create gates still require the serve
 - D6 No kit module names a `propose_tool` yet, so the generic proposal tools wait for the first that does. The IR field and
   `module_spec`'s `ProposableCommand` stay.
 - D7 A picker offers only types whose module the person may read; the command itself still judges the id it is given.
+- D8 `detail` may be a map of sections: a flat page of fourteen lines reads worse than today's, and every module has groups.
 - D5 The old terminal scaffold screen becomes the generic one with its slug set, so its existing tests judge the generic screen.
 
 ## Plan check
