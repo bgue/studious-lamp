@@ -72,7 +72,7 @@ Wave security review 2026-12-22 (`a6338b26d..1fa3b8398`, all Sec rows): W-F1 HI,
 W-F1 HI open S10 a form answer replaces a waiting stop-work plan: `Y` then stops nothing
 S10 review HI: `FILL` while a stop waits leads the person to `NO`, which cancels the stop; ruling: an allow list decides what passes while a stop-work waits (confirm, bare yes, decline, halt, help, opt-out words), every other kind asks the stop question again
 W-F2 F3 F4 MD open S10 late answer posted to a thread after the purge; `FILL <number>` opens another project's form; the project cap picks a project unasked
-W-F5 F6 MD open S11 a stage form sent as a general form; stage answers skip lookup and signature checks
+W-F5 F6 MD fixed@daba87a2d S11 a stage form sent as a general form; stage answers skip lookup and signature checks
 W-F7 F8 F9 LO open S10 disabled account; digest outlives the answers; lists cut silently
 ## OPEN
 Q14 an opt-out word (STOP, CANCEL ...) while a stop-work waits: the person is told "cancelled. Nothing was suspended." and then the opt-out line, two messages. Carriers may allow only one after STOP: then one line with both facts, new wording. Also: `STOP work now` opts out and stops no work, by the 2026-12-19 ruling. needs owner (with the SMS provider)
