@@ -94,7 +94,9 @@ def test_my_shows_the_distribution_to_its_audience_member_only(cli: Cli) -> None
 def test_my_refuses_a_reader_without_forms_view(cli: Cli) -> None:
     refused = cli.run("my", "--project", PROJECT, who="agent:bot")
     assert refused.exit_code != 0
-    assert "forbidden" in refused.output
+    # an agent has no sign-in, so a server turns it away before the word is asked
+    on_server = str(cli.world.db).startswith("postgresql")
+    assert ("not signed in" if on_server else "forbidden") in refused.output
 
 
 # --- distribute -------------------------------------------------------------------------------
