@@ -25,10 +25,14 @@ from typing import Any
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
+from tl_api.errors import ApiError
+from tl_api.routes import registers as register_routes
+from tl_cli.scaffold import kit_lines
 from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
+from tl_core.auth.access_words import AccessWordError, table_word
 from tl_core.auth.errors import ForbiddenError
-from tl_core.auth.module_roles import holder_for_actor, normalise_word
+from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.kit import reads, registry
 from tl_core.kit.engine import closed_text
 from tl_core.kit.errors import MSG_STALE, KitStateError
@@ -272,8 +276,21 @@ def _module_root(kit: KitModule) -> ModuleRoot:
     return ModuleRoot(kit.name, schema_root() / "modules" / kit.name)
 
 
+def _review(kit: KitModule) -> list[str]:
+    """``review_lines``, and the word line of an ``export_word`` the access table does not know."""
+    lines = review_lines(kit)
+    for word in (r.export_word for r in kit.records if r.export_word):
+        try:
+            table_word(word)
+        except AccessWordError:
+            line = kit_lines.word_line(word)
+            if line not in lines:
+                lines.append(line)
+    return lines
+
+
 def review(s: _Suite) -> None:
-    lines = review_lines(s.kit)
+    lines = _review(s.kit)
     assert not lines, "the review lists still need:\n" + "\n".join(lines)
 
 
@@ -901,6 +918,61 @@ def _hidden_options(s: _Suite) -> None:
                 )
 
 
+def _export_answer(s: _Suite, actor: str, slug: str) -> tuple[str, str, str]:
+    """What the export of ``slug`` answers ``actor``: ``ran``, or the refusal's class, code and
+    text."""
+    with open_uow(s.world.db, readonly=True) as uow:
+        conn = uow.conn()
+        viewer = cf.viewer_for_actor(conn, actor)
+        with cf.use_viewer(viewer):
+            try:
+                register_routes.export_text(
+                    conn,
+                    holder_for_actor(conn, actor),
+                    SCOPE,
+                    slug,
+                    fmt="csv",
+                    list_name="all",
+                    filters=(),
+                    viewer=viewer,
+                )
+            except (ApiError, ForbiddenError) as exc:
+                return type(exc).__name__, getattr(exc, "error", ""), str(exc)
+    return "ran", "", ""
+
+
+def export_gate(s: _Suite) -> None:
+    lead, nobody = f"user:{LEAD}", "agent:nobody"
+    people = (lead, f"user:{WORKER}", f"user:{READER}", nobody)
+    for register in s.registers():
+        record, slug = register.record, register.record.slug
+        if record.export != "all":
+            for actor in (lead, nobody):
+                answer = _export_answer(s, actor, slug)
+                unknown = _export_answer(s, actor, "no-such-register")
+                assert answer == unknown, (
+                    f"the export of {slug} is off, but answers {actor} {answer}, "
+                    f"an unknown slug {unknown}"
+                )
+            continue
+        word = record.export_word or record.view_word
+        answer = _export_answer(s, lead, slug)
+        assert answer[0] == "ran", f"a person who holds {word} cannot export {slug}: {answer}"
+        for actor in people[1:]:
+            with open_uow(s.world.db, readonly=True) as uow:
+                held = holds_word(
+                    uow.conn(),
+                    holder_for_actor(uow.conn(), actor),
+                    scope=SCOPE,
+                    module=s.kit.name,
+                    word=normalise_word(word),
+                )
+            answer = _export_answer(s, actor, slug)
+            assert held or answer[0] == ForbiddenError.__name__, (
+                f"{actor} lacks {word} and is not refused the export of {slug}: {answer}"
+            )
+
+
 def _typed(fields: Mapping[str, Any]) -> dict[str, str]:
     """The answers as a person types them into a form."""
     found: dict[str, str] = {}
@@ -976,6 +1048,7 @@ RULES: Mapping[str, Callable[[_Suite], None]] = {
     "events_reached": events_reached,
     "register_reads": register_reads,
     "hidden_left_out": hidden_left_out,
+    "export_gate": export_gate,
     "screens": screens,
 }
 #: The one check over all the cases of a module with several.
@@ -1001,7 +1074,7 @@ def _installed(case: KitCase, db: DbTarget, *, ledger: bool, partial: bool) -> I
     with use_modules([*others, spec]):
         suite = _Suite(case, spec, db, partial)
         if ledger:
-            lines = review_lines(suite.kit)
+            lines = _review(suite.kit)
             assert not lines, "the review lists still need:\n" + "\n".join(lines)
             create_schema(db)
             suite.world.people()

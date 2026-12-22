@@ -57,3 +57,10 @@ event models and form metadata for a record's envelope; everything else is writt
   that every kit module runs are the answer to that.
 - The grammar will want to grow. The bar is two modules with the same need (`module-kit.md` section 4).
 - `ModuleSpec` gains one optional field, `kit`. The new routes and two agent tools change the published API once.
+
+## Addendum (P2-KIT-K1): export mode and export word
+`module-kit.md` section 4 asks two modules with the same need before the grammar grows. The record keys `export` and
+`export_word` have one user today, the technical register. Accepted because the other way is a hand-written list, route and
+screens for that module, and without `export: cli` a controller's bulk export (ADR-0019 d8, register question R19) would pass
+under the view word. The reference filter (`ref`) of the same piece is not built yet: see `docs/reports/P2-KIT/K1.md`.
+Kit verbs beside a module's own CLI group and the plurals-only group help change no grammar.

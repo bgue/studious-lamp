@@ -125,6 +125,19 @@ def _require_reader(conn: Connection, holder: Holder, register: Register, scope:
     _require_agent(holder, register)
 
 
+def _require_export_word(conn: Connection, holder: Holder, register: Register, scope: str) -> None:
+    word = register.record.export_word
+    if word:
+        require_word(
+            conn,
+            holder,
+            scope=scope,
+            module=register.kit.name,
+            word=normalise_word(word),
+            what=word,
+        )
+
+
 def _summary(register: Register) -> RegisterSummary:
     record = register.record
     columns = [RegisterColumn(name=c.name, label=c.label, kind=c.kind) for c in record.columns]
@@ -226,9 +239,13 @@ def export_text(
     filters: Sequence[tuple[str, str]],
     viewer: Viewer,
 ) -> str:
-    """The first ``reads.MAX_LIMIT`` visible rows that match, as csv or jsonl."""
+    """The first ``reads.MAX_LIMIT`` visible rows that match, as csv or jsonl. A register whose
+    export is not ``all`` answers as an unknown one, to every caller, before any word is asked."""
     register = register_of(slug)
+    if register.record.export != "all":
+        raise no_register()
     _require_reader(conn, holder, register, scope)
+    _require_export_word(conn, holder, register, scope)
     page = _page(
         conn,
         register,

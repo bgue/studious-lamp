@@ -3,9 +3,10 @@
 Columns, cells, the summary and the record page come from ``tl_tui.kit_ui``; the rows from
 ``list_register``. Each filter has its key (``kit_ui.filter_keys``): a choice filter steps through
 its values, a flag goes on and off. ``v`` shows the next named list, ``n`` creates (for a person
-who holds the command's word), ``x`` and ``X`` write the export of what is shown, Enter opens the
-record. The actions are the server's offers for the highlighted record, built with the version the
-list shows. Cursor, filters and list stay through every reload.
+who holds the command's word), ``x`` and ``X`` write the export of what is shown (where the register
+offers it and the person holds its export word), Enter opens the record. The actions are the
+server's offers for the highlighted record, built with the version the list shows. Cursor, filters
+and list stay through every reload.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from tl_core.auth.module_roles import load_role_table, normalise_word
 from tl_core.kit.reads import MAX_LIMIT
 from tl_core.kit.registry import Register, find_register
 from tl_core.services.errors import RecordNotFoundError
-from tl_schema.kit.ir import CommandIR, FilterIR
+from tl_schema.kit.ir import FilterIR
 
 from tl_tui import kit_ui
 from tl_tui.action_ui import ActionUi, FormField, stamp
@@ -73,6 +74,8 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         self.creatable: tuple[CreateUi, ...] = ()  # the creates the person holds the word of
         self._seen: dict[str, list[str]] = {}  # the values of a choice filter with no declared ones
         record = self.register.record
+        # an export word is known to be held only once the roles are read
+        self.exportable = record.export == "all" and not record.export_word
         vars(self).update(LOG_NAME=f"{record.noun.capitalize()} register", THINGS=record.plural)
         self._show_key_texts()
 
@@ -128,11 +131,14 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         if self.creatable:
             cells.append("n new")
             help_keys.append(("n", "Add a record"))
-        cells.append("x export")
-        name = f"{self.slug}-{self.project}"
-        help_keys.append(("x", f"Write the visible list as CSV to {name}.csv"))
-        help_keys.append(("X", f"Write the visible list as JSONL to {name}.jsonl"))
-        hints = "  ".join([*cells, "X export JSONL", "F5 reload", "Esc back"])
+        more: list[str] = []
+        if self.exportable:
+            cells.append("x export")
+            more.append("X export JSONL")
+            name = f"{self.slug}-{self.project}"
+            help_keys.append(("x", f"Write the visible list as CSV to {name}.csv"))
+            help_keys.append(("X", f"Write the visible list as JSONL to {name}.jsonl"))
+        hints = "  ".join([*cells, *more, "F5 reload", "Esc back"])
         vars(self).update(KEY_CELLS=tuple(cells), KEY_HINTS=hints, HELP_KEYS=tuple(help_keys))
 
     # --- the log's hooks -----------------------------------------------------------------
@@ -160,6 +166,7 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         if not filters and self.list_name == "all":
             self._note_values(page.rows)
         self.creatable = self._held_creates()
+        self.exportable = self._may_export()
         self.summary = kit_ui.summary(
             self.register,
             page.rows,
@@ -315,6 +322,8 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
 
     def _export(self, fmt: str) -> None:
         """Write the export of the list and filters to the working directory; say where."""
+        if not self.exportable:
+            return
         try:
             text = self.client.export_register(
                 self.project,
@@ -350,23 +359,38 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         rows = kit_ui.create_rows(self.register)
         if not rows or self._actor().startswith("agent:"):
             return ()
+        holds = self._holder_of_words()
+        held = {c.name for c in self.register.creates if holds(c.word)}
+        return tuple(r for r in rows if r.command in held)
+
+    def _holder_of_words(self) -> Callable[[str], bool]:
+        """Whether the person's roles hold a word here; they hold none when they cannot be read."""
         try:
             views = self.client.my_roles(self._scope())
         except CLIENT_ERRORS:
-            return ()
+            return lambda _: False
         view = next((v for v in views if v.module == self.register.kit.name), None)
         if view is None:
-            return ()
+            return lambda _: False
         words = load_role_table().words_of(frozenset(view.roles))
 
-        def holds(command: CommandIR) -> bool:
-            word = normalise_word(command.word)
+        def holds(declared: str) -> bool:
+            word = normalise_word(declared)
             if word == "admin":
                 return view.source == "admin"
             return ("user" if word == "company" else word) in words
 
-        held = {c.name for c in self.register.creates if holds(c)}
-        return tuple(r for r in rows if r.command in held)
+        return holds
+
+    def _may_export(self) -> bool:
+        record = self.register.record
+        if record.export != "all":
+            return False
+        if not record.export_word:
+            return True
+        return not self._actor().startswith("agent:") and self._holder_of_words()(
+            record.export_word
+        )
 
     def action_new(self) -> None:
         if not self.creatable:

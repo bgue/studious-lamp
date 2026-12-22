@@ -36,6 +36,7 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | `commands_work`, `other_states` | Each command runs in every state it takes and in no other |
 | `stale_version` | A command that takes a version refuses a wrong one, tried in the first state it takes |
 | `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input. Not tried: a hidden target of an `open` record, a hidden input that is `exempt`, another project for a company record |
+| `export_gate` | An export that is off answers as an unknown slug; one that is on can be used, and is refused to a person without its word |
 | `word_missing` | A reader runs no command; a plain user runs no controller's command |
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
@@ -65,6 +66,13 @@ What the scaffolder does not do, and no rule asks for:
 - An event payload with `feed_policy` is honoured only when the event type is in `POLICY_EVENT_TYPES`
   (`tl_core/feed/cards.py`); otherwise the key is ignored and the event makes an ordinary card.
 
+### The command line
+
+`tl <module>` holds the reads and verbs of the module's registers; its help is `The <plural>[, <plural>].` A module that also
+writes a CLI group of its own name (`cli_groups`) gets the kit's verbs in a copy of that group, which keeps its own help; the
+module's object is not changed. Only the module's own group is joined, never a core group or another module's. A command or
+subgroup of a kit verb's name adds no kit verb at all and logs the `cli_groups` hook message.
+
 ## 2. Grammar
 
 Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` (the default mark of every command),
@@ -84,7 +92,16 @@ Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` 
 | `filters` | Name to `choice`, or `{label, when: [terms]}` for a flag | none |
 | `lists` | Name to `{label, columns, drop, where, order}`; `all` is required with a slug | |
 | `detail` | Column names of the record's page below its number, title and state, or a map from section title to column names | every column, one section |
+| `export` | Where the bulk export is offered: `all`, `cli` (only `tl <module> export`) or `none` | `all` |
+| `export_word` | The access word the export needs beside `view_word`; needs a slug, and is an error with `export: none` | none: `view_word` alone |
 | `children` | Name to `{label, record or table, by, columns: {name: Label}, order}` | none |
+
+**The export.** With `all`, the route, the web link and the terminal keys `x` and `X` need both words; the link and the keys show
+only to a person who holds them. With `cli`, the route (and so the HTTP and embedded clients), the web link and route, and the
+terminal keys with their hints and help lines answer as if absent. This is decided before any word is asked and whatever roles
+the person has, so every caller gets the same answer. `tl <module> export` then pages every visible row, under both words. With
+`none` there is no export verb either. The export setting closes the file, not the reads: the list still gives a holder of
+`view_word` (and an agent of an `agent_read` register) the same columns, page by page.
 
 A term is `{column: value}`: a scalar is `eq`, a list is `in`, a map is one of `ne lt lte gt gte null not_null`; the word
 `today` is the caller's date. `order` entries are a column name, or `-name` for descending.

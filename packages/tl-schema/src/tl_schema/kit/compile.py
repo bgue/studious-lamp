@@ -244,6 +244,8 @@ class _Compiler:
                     "lists",
                     "detail",
                     "children",
+                    "export",
+                    "export_word",
                 ),
                 ("noun", "hidden"),
             )
@@ -876,6 +878,15 @@ class _Compiler:
                 err(f"{path}.view_word", "missing required key (the record has a slug)")
             if "all" not in raw_lists:
                 err(f"{path}.lists.all", "missing required key (the record has a slug)")
+        export = err.text(spec.get("export"), f"{path}.export") or "all"
+        if export not in ("all", "cli", "none"):
+            err(f"{path}.export", "is all, cli or none")
+            export = "all"
+        export_word = err.text(spec.get("export_word"), f"{path}.export_word")
+        if export_word and not slug:
+            err(f"{path}.export_word", "needs a slug")
+        elif export_word and export == "none":
+            err(f"{path}.export_word", "there is no export to guard")
         closed = err.texts(spec.get("closed"), f"{path}.closed")
         for state in closed:
             if state not in record.states:
@@ -926,6 +937,8 @@ class _Compiler:
             detail=detail,
             sections=sections,
             children=self.children(record, path),
+            export=cast("Any", export),
+            export_word=export_word,
         )
 
     def children(self, record: _Record, path: str) -> tuple[ChildIR, ...]:

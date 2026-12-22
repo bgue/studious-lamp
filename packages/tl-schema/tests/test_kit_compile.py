@@ -16,6 +16,7 @@ from tl_schema import generate as schema_generate
 from tl_schema.kit import generate
 from tl_schema.kit.compile import compile_kit
 from tl_schema.kit.load import KitSpecError, ModuleSource, load_module, parse_spec
+from tl_schema.kit.render import render
 from tl_schema.modules import module_roots
 
 REPO = Path(__file__).resolve().parents[3]
@@ -167,6 +168,28 @@ C = "commands"
 COPY = "events/Scaffold.Inspected/1"
 
 CASES: list[tuple[str, Edit, str]] = [
+    # the export mode and its word (P2-KIT-K1)
+    (
+        "export-mode",
+        put("records/Scaffold/export", "api"),
+        "records.Scaffold.export: is all, cli or none",
+    ),
+    (
+        "export-word-no-slug",
+        lambda spec: (
+            drop("records/Scaffold/slug")(spec),
+            put("records/Scaffold/export_word", "scaffold.design")(spec),
+        ),
+        "records.Scaffold.export_word: needs a slug",
+    ),
+    (
+        "export-word-none",
+        lambda spec: (
+            put("records/Scaffold/export", "none")(spec),
+            put("records/Scaffold/export_word", "scaffold.design")(spec),
+        ),
+        "records.Scaffold.export_word: there is no export to guard",
+    ),
     # the grammar tables: unknown keys and missing required keys
     ("top-unknown", put("extra", 1), "extra: unknown key"),
     ("top-missing", drop("kit"), "kit: missing required key"),
@@ -594,3 +617,22 @@ def test_an_explicit_set_replaces_the_same_name_copy(scaffold: ModuleSource) -> 
     kit = compile_kit(replace(scaffold, spec=spec))
     (op,) = next(e for e in kit.events if e.event_type == "Scaffold.Erecting").ops
     assert [(n, v.source) for n, v in op.set] == [("next_due_on", "const")]
+
+
+def test_the_export_keys_are_kept_and_their_defaults_render_nothing(
+    scaffold: ModuleSource,
+) -> None:
+    """P2-KIT-K1: a register that says nothing, or writes the default, is unchanged."""
+    plain = compile_kit(scaffold).record("Scaffold")
+    assert (plain.export, plain.export_word) == ("all", "")
+    spec = copy.deepcopy(scaffold.spec)
+    spec["records"]["Scaffold"]["export"] = "all"
+    written = compile_kit(replace(scaffold, spec=spec))
+    assert written == compile_kit(scaffold)
+    assert "export" not in render(written)
+    spec["records"]["Scaffold"].update(export="cli", export_word="scaffold.design")
+    kit = compile_kit(replace(scaffold, spec=spec))
+    record = kit.record("Scaffold")
+    assert (record.export, record.export_word) == ("cli", "scaffold.design")
+    text = render(kit)
+    assert 'export="cli"' in text and 'export_word="scaffold.design"' in text
