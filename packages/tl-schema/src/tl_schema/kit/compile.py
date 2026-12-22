@@ -73,13 +73,13 @@ COMMAND_FIELDS = (
 MODEL_NAMES = frozenset(dir(BaseModel)) | {"check_scope", "check_idempotency_key"}
 #: Names an annotation of ``_kit.py`` uses: a field of the same name would hide it in the class.
 ANNOTATION_NAMES = frozenset(
-    "str int bool dict Line RecordId AwareTime Literal Any Field KitCommand".split()
+    "str int bool dict Line Block RecordId AwareTime Literal Any Field KitCommand".split()
 )
 #: Keys whose value may be null.
 NULLABLE = ("const", "default")
 #: Names ``_kit.py`` imports or defines, so no command may take one.
 FILE_NAMES = frozenset(
-    "Any Literal Field AwareTime KitCommand Line RecordId ChildIR ColumnIR CommandIR EventIR "
+    "Any Literal Field AwareTime KitCommand Line Block RecordId ChildIR ColumnIR CommandIR EventIR "
     "FilterIR Hidden InputIR KitModule LinkIR ListIR RecordIR RowOp Term Value KIT MODELS".split()
 )
 DATE_PATTERN = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
@@ -92,6 +92,33 @@ TERM_OPS = ("ne", "lt", "lte", "gt", "gte", "null", "not_null")
 
 def _taken(name: str) -> bool:
     return name.startswith("model_") or name in MODEL_NAMES | ANNOTATION_NAMES
+
+
+#: The sources a hiding column may take, by the record's kind of ``hidden``. A source that is not
+#: named here is refused, a new one included.
+HIDING_SOURCES: dict[str, tuple[Source, ...]] = {
+    "with_record": ("payload", "change", "item", "stream"),
+    "own_class": ("payload", "change", "item", "const"),
+}
+_ALLOWED = {
+    "with_record": "a payload field, change.<field>, an item field or the stream of another record",
+    "own_class": "a payload field, change.<field>, an item field or a class written as const",
+}
+
+
+def hiding_refusal(kind: str, value: Value, *, classes: tuple[str, ...]) -> str:
+    """Why ``value`` may not fill a hiding column; ``""`` when it may. ``classes``: the column's
+    list in the schema, if any. A value that turns out empty in an update is the projector's to
+    hold back (``tl_core.kit.projector``)."""
+    takes = f"takes only {_ALLOWED[kind]}, with no default or conversion"
+    if value.source not in HIDING_SOURCES[kind] or value.default is not None or value.convert:
+        return takes
+    if value.source == "item" and not value.name:
+        return takes
+    if value.source == "const":
+        listed = not classes or value.const in classes
+        return "" if value.const is not None and listed else takes
+    return ""
 
 
 def snake_case(name: str) -> str:
@@ -979,6 +1006,9 @@ class _Compiler:
                 cls = self.tables.get(of_table)
                 if cls is None:
                     err(f"{where}.table", f"no table '{of_table}' in the module")
+                elif cls.record_type:  # its rows would be read past the viewer's filter
+                    err(f"{where}.table", f"'{cls.name}' is a record: use record")
+                    continue
             if cls is None:
                 continue
             table_columns = {s.column for s in cls.slots}
@@ -1013,6 +1043,75 @@ class _Compiler:
                 )
             )
         return tuple(found)
+
+    # --- who may read what a record shows or holds ------------------------------------------------
+
+    def closed_children(self, records: list[RecordIR]) -> None:
+        """A child list shows rows under the parent's words: none may be a register that is closed
+        to someone who reads the parent."""
+        by_name = {r.name: r for r in records}
+        for record in records:
+            for child in record.children:
+                of = by_name.get(child.record)
+                if not record.slug or of is None or not of.slug:
+                    continue
+                if of.view_word != record.view_word or (record.agent_read and not of.agent_read):
+                    self.err(
+                        f"records.{record.name}.children.{child.name}",
+                        f"'{of.name}' is a register closed to people or agents who read "
+                        f"'{record.name}'",
+                    )
+
+    def hiding_columns(self, records: list[RecordIR], events: list[EventIR]) -> None:
+        """The column that hides a record has a source (every declared insert for ``with_record``,
+        some write for ``own_class``: an unset class is the open one), takes only what
+        ``hiding_refusal`` allows, and never names the row itself."""
+        for record in records:
+            column = record.hidden.column
+            if not column:  # open, or a column already refused
+                continue
+            kind = record.hidden.kind
+            path = f"records.{record.name}.hidden.{kind}"
+            slot = self.records[record.name].slot(column)
+            ops = [(e.event_type, op) for e in events for op in e.ops if op.table == record.table]
+            for event_type, op in ops:
+                if column in dict(op.add):
+                    self.err(path, f"{event_type} adds to column '{column}'")
+                value = dict(op.set).get(column)
+                if value is None:
+                    continue
+                row_id = dict(op.key if op.op == "update" else op.set).get("id")
+                if kind == "with_record" and value == row_id:
+                    self.err(path, f"column '{column}' is the row's own id in {event_type}")
+                    continue
+                refusal = hiding_refusal(kind, value, classes=slot.choices if slot else ())
+                if refusal:
+                    self.err(path, f"column '{column}' in {event_type}: {refusal}")
+            written = [op for _, op in ops if op.op in ("insert", "insert_rows")]
+            if kind == "with_record":
+                if not all(column in dict(op.set) for op in written):
+                    self.err(path, f"an insert of {record.name} gives column '{column}' no source")
+            else:
+                custom = any(e.custom and record.table in e.tables for e in events)
+                if not custom and not any(column in dict(op.set) for _, op in ops):
+                    self.err(path, f"nothing writes column '{column}', so no record has a class")
+
+    def other_streams(self, records: list[RecordIR], events: list[EventIR]) -> None:
+        """A record with its own class is written only by events of its own stream: the history
+        of another record's stream is read by everyone who reads that record."""
+        classed = {r.table: r for r in records if r.hidden.kind == "own_class"}
+        for event in events:
+            for op in event.ops:
+                record = classed.get(op.table)
+                if record is None or op.op == "delete_rows":
+                    continue
+                row_id = dict(op.key if op.op == "update" else op.set).get("id")
+                if op.op == "insert_rows" or (row_id is not None and row_id.source != "stream"):
+                    self.err(
+                        f"events.{event.event_type}",
+                        f"'{record.name}' has a class of its own and is written here from another "
+                        "record's stream, whose history every reader of that record sees",
+                    )
 
     # --- commands ---------------------------------------------------------------------------------
 
@@ -1406,6 +1505,10 @@ class _Compiler:
             if record.slug and record.slug in slugs:
                 err(f"records.{record.name}.slug", f"slug '{record.slug}' is used twice")
             slugs.add(record.slug)
+        made = [e for e in events if e is not None]
+        self.closed_children(records)
+        self.hiding_columns(records, made)
+        self.other_streams(records, made)
         commands = [
             self.command(name, value, delegation)
             for name, value in err.entries(spec.get("commands"), "commands").items()

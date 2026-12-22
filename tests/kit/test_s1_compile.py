@@ -219,7 +219,7 @@ def test_a_custom_event_names_its_tables_and_keeps_no_ops() -> None:
         ),
         (
             ("events", "Box.Made"),
-            {"custom": True, "tables": ["cur_demo_nothing"]},
+            {"custom": True, "tables": ["cur_demo_box", "cur_demo_nothing"]},
             "events.Box.Made.tables: no table 'cur_demo_nothing' in the module",
         ),
     ],

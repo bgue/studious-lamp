@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 from tl_schema.kit.ir import KitModule, RecordIR
 
+from tl_core.auth.access_words import AccessWordError
 from tl_core.auth.module_roles import normalise_word
 from tl_core.confidentiality import SUBJECT_LINKS
 from tl_core.kit.engine import KitRow, closed_text, initial_state
@@ -78,6 +79,20 @@ def _confidential(kit: KitModule) -> tuple[ConfidentialSource, ...]:
     )
 
 
+def _check_words(kit: KitModule) -> None:
+    """Fail closed at load: a typo in a read or export word names the module and the record."""
+    for record in kit.records:
+        for word in (record.view_word, record.export_word):
+            try:
+                if word:
+                    normalise_word(word)
+            except AccessWordError:
+                raise ModuleLoadError(
+                    f"module {kit.name!r}: {record.record_type} names an unknown access word "
+                    f"{word!r}"
+                ) from None
+
+
 def _proposable(kit: KitModule, rows: Sequence[KitRow]) -> tuple[ProposableCommand, ...]:
     by_name = {row.model.__name__: row for row in rows}
     made: list[ProposableCommand] = []
@@ -116,6 +131,7 @@ def module_spec(
     def projectors() -> list[Projector]:
         return [KitProjector(kit, hooks)]
 
+    _check_words(kit)
     acted = {c.record for c in kit.commands if c.kind != "create" and c.target}
     fields: dict[str, Any] = {
         "name": kit.name,

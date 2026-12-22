@@ -111,7 +111,9 @@ class _Statement:
     (``if_present``, ``change``): that one is cached by the tuple of columns it sets.
     """
 
-    def __init__(self, op: RowOp) -> None:
+    def __init__(self, op: RowOp, hiding: str = "") -> None:
+        """``hiding``: the column that hides the table's records. No declared update empties
+        it: a null or empty new value keeps the stored one. Clearing it is a custom event."""
         _checked(
             (
                 op.table,
@@ -124,6 +126,7 @@ class _Statement:
         if op.op in ("update", "delete_rows") and not op.key:
             raise ModuleLoadError(f"{op.op} of {op.table!r} names no row")
         self.op = op
+        self._hiding = hiding
         self._stamped = _has_last_seq(op.table)
         self._where = " AND ".join(f"{c} = :k_{c}" for c, _ in op.key)
         self._cache: dict[tuple[str, ...], TextClause] = {}
@@ -144,10 +147,7 @@ class _Statement:
         if op.op == "delete_rows":
             return f"DELETE FROM {op.table} WHERE {self._where}"
         if op.op == "update":
-            parts = [
-                f"{c} = COALESCE(:s_{c}, {c})" if c in op.keep_if_null else f"{c} = :s_{c}"
-                for c in columns
-            ]
+            parts = [self._assignment(c) for c in columns]
             parts += [f"{c} = {c} + :a_{c}" for c, _ in op.add]
             if self._stamped:
                 parts.append("last_seq = :last_seq")
@@ -160,6 +160,13 @@ class _Statement:
             names.append("last_seq")
             values.append(":last_seq")
         return f"INSERT INTO {op.table} ({', '.join(names)}) VALUES ({', '.join(values)})"
+
+    def _assignment(self, column: str) -> str:
+        if column == self._hiding:
+            return f"{column} = COALESCE(NULLIF(:s_{column}, ''), {column})"
+        if column in self.op.keep_if_null:
+            return f"{column} = COALESCE(:s_{column}, {column})"
+        return f"{column} = :s_{column}"
 
     def run(self, conn: Connection, event: Event) -> None:
         op = self.op
@@ -201,8 +208,11 @@ class KitProjector:
         if set(custom) != {e.event_type for e in kit.events if e.custom}:
             raise ModuleLoadError(f"{kit.projector}: event hooks do not match the custom events")
         self._custom = dict(custom)
+        hiding = {r.table: r.hidden.column for r in kit.records if r.hidden.kind != "open"}
         self._ops = {
-            e.event_type: tuple(_Statement(op) for op in e.ops) for e in kit.events if not e.custom
+            e.event_type: tuple(_Statement(op, hiding.get(op.table, "")) for op in e.ops)
+            for e in kit.events
+            if not e.custom
         }
         self._records = tuple((r.table, r.view) for r in kit.records)
         record_tables = [table for table, _ in self._records]

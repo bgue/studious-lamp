@@ -155,19 +155,21 @@ def _built(raw: Mapping[Any, Any], columns: Sequence[ColumnIR]) -> dict[str, Any
     return row
 
 
-_REFS_SQL: Final = text("SELECT id, key, title FROM cur_core_record WHERE id IN :ids").bindparams(
-    bindparam("ids", expanding=True)
-)
+_REFS_SQL: Final = text(
+    "SELECT id, key, title FROM cur_core_record WHERE id IN :ids AND scope IN (:scope, 'company')"
+).bindparams(bindparam("ids", expanding=True))
 
 
 def _look_up(
     conn: Connection,
     sets: Sequence[tuple[Sequence[dict[str, Any]], Sequence[ColumnIR]]],
     viewer: confidentiality.Viewer,
+    scope: str,
 ) -> None:
     """Turn the ids of the reference columns into the key or title of their record, ``None`` when
-    the viewer may not read it or there is none. One read for all of them; the hidden ones are
-    asked about column by column, so the count of statements does not follow the rows."""
+    the viewer may not read it, there is none or it is another project's. One read for all of
+    them; the hidden ones are asked about column by column, so the count of statements does not
+    follow the rows."""
     by_column: dict[str, set[str]] = {}
     for rows, columns in sets:
         for column in columns:
@@ -179,7 +181,7 @@ def _look_up(
         shown |= ids - confidentiality.hidden_among(conn, sorted(ids), viewer)
     records: dict[str, Any] = {}
     if shown:
-        for raw in conn.execute(_REFS_SQL, {"ids": sorted(shown)}).mappings():
+        for raw in conn.execute(_REFS_SQL, {"ids": sorted(shown), "scope": scope}).mappings():
             records[str(raw["id"])] = raw
     for rows, columns in sets:
         for column in columns:
@@ -353,7 +355,7 @@ def list_register(
     )
     params.update({"k_limit": _limit(limit), "k_offset": max(int(offset), 0)})
     rows = [_built(raw, record.columns) for raw in conn.execute(page, params).mappings()]
-    _look_up(conn, [(rows, record.columns)], viewer)
+    _look_up(conn, [(rows, record.columns)], viewer, scope)
     return KitPage(rows=rows, total=int(total))
 
 
@@ -429,7 +431,7 @@ def read_register(
     }
     sets = [([row], record.columns)]
     sets += [(children[child.name], child.columns) for child in record.children]
-    _look_up(conn, sets, viewer)
+    _look_up(conn, sets, viewer, scope)
     return KitDetail(row=row, children=children)
 
 

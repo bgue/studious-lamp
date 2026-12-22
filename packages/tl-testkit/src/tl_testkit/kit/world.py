@@ -21,7 +21,13 @@ from tl_core.auth.module_roles import require_command_access
 from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
 from tl_core.intent import check_intent, intent_scope
-from tl_core.modules import ModuleCommand, confidential_sources, load_modules, module_commands
+from tl_core.modules import (
+    ConfidentialSource,
+    ModuleCommand,
+    confidential_sources,
+    load_modules,
+    module_commands,
+)
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.records import create_module_record
 from tl_core.util import new_ulid
@@ -30,6 +36,8 @@ SCOPE = "project:P123"
 OTHER_SCOPE = "project:P999"
 LEAD, WORKER, READER = "lead", "worker", "reader"
 _PASSWORD = "correct horse battery"
+#: The suite's own class table, for a record type that no source classes (``KitWorld._stand_in``).
+_STAND_IN, _WITHHELD = "kit_suite_classes", "kit_suite_withheld"
 
 
 class KitWorld:
@@ -39,6 +47,13 @@ class KitWorld:
         self.db = db
         self.module = module
         self._hidden: str | None = None
+        self._stood: set[str] = set()  # record types a stand-in source classes
+        self._listed: set[str] = set()  # the records it classes
+        self._sources = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
+
+    def close(self) -> None:
+        """Take the stand-in sources away again."""
+        cf.confidential_sources = self._sources  # pyright: ignore[reportPrivateImportUsage]
 
     @contextmanager
     def in_scope(self, scope: str) -> Generator[None]:
@@ -158,9 +173,25 @@ class KitWorld:
             return record_id not in cf.hidden_among(conn, [record_id], viewer)
 
     def hide(self, record_id: str) -> bool:
-        """Make the record unreadable by the way its module (or the core list) says it can be.
-        ``False`` for a type nothing hides. The column is written directly, not by an event."""
-        found = self.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=record_id)
+        """Make the record unreadable through the subject the module's commands stored, by that
+        subject's own way: its class column, its root, or the subject it names in turn. A module's
+        ``with_record`` column is read, never written; empty fails. A subject of a type nothing
+        hides is classed by a source of the suite's own, so the core's chain still decides.
+        ``False`` for a record with neither a way nor a subject. The record must end up hidden."""
+        chain: list[str] = []
+        if not self._hide(record_id, chain):
+            return False
+        assert not self.readable(record_id), (
+            "the subject is hidden and the record is still readable; the chain was "
+            + " -> ".join(chain)
+        )
+        return True
+
+    def _hide(self, record_id: str, chain: list[str]) -> bool:
+        found = str(self.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=record_id))
+        repeated = any(step.endswith(f" {record_id}") for step in chain)
+        chain.append(f"{found} {record_id}")
+        assert not repeated, "the chain of subjects repeats: " + " -> ".join(chain)
         for source in confidential_sources():
             if found in source.record_types:
                 self._write(source.table, source.class_column, source.id_column, record_id)
@@ -172,20 +203,57 @@ class KitWorld:
                         f"WHERE {child.id_column} = :i",
                         i=record_id,
                     )
-                    return self.hide(str(root))
+                    return self._hide(str(root), chain)
         for record_type, table, id_column, column in cf.SUBJECT_LINKS:
-            if record_type == found:
-                self._write(table, column, id_column, record_id, self.hidden_record())
-                return True
+            if record_type != found:
+                continue
+            subject = self.scalar(
+                f"SELECT s.id FROM {table} t JOIN cur_core_record s ON s.id = t.{column} "
+                f"WHERE t.{id_column} = :i",
+                i=record_id,
+            )
+            if subject is None:
+                assert found not in self._own_types(), (
+                    f"nothing fills {table}.{column}: the record is open to everyone"
+                )
+                return False
+            if not self._hide(str(subject), chain):
+                self._stand_in(str(subject))
+            return True
         return False
 
-    def _write(
-        self, table: str, column: str, id_column: str, record_id: str, value: str = "restricted"
-    ) -> None:
+    def _own_types(self) -> set[str]:
+        return {t for s in load_modules() if s.name == self.module for t in s.record_types}
+
+    def _stand_in(self, record_id: str) -> None:
+        """Class a record whose type no source classes: a view that says ``internal`` of every
+        record but the ones listed here, and a source over it for the type."""
+        if record_id in self._listed:
+            return
+        found = str(self.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=record_id))
+        with open_uow(self.db) as uow:
+            conn = uow.conn()
+            if not self._stood:
+                conn.execute(text(f"CREATE TABLE {_WITHHELD} (id TEXT PRIMARY KEY)"))
+                conn.execute(
+                    text(
+                        f"CREATE VIEW {_STAND_IN} AS SELECT r.id AS id, CASE WHEN w.id IS NULL "
+                        "THEN 'internal' ELSE 'restricted' END AS class "
+                        f"FROM cur_core_record r LEFT JOIN {_WITHHELD} w ON w.id = r.id"
+                    )
+                )
+            conn.execute(text(f"INSERT INTO {_WITHHELD} (id) VALUES (:i)"), {"i": record_id})
+        self._stood.add(found)
+        self._listed.add(record_id)
+        stood = ConfidentialSource(frozenset(self._stood), _STAND_IN, "id", "class")
+        real = self._sources
+        cf.confidential_sources = lambda: (*real(), stood)  # pyright: ignore[reportPrivateImportUsage]
+
+    def _write(self, table: str, column: str, id_column: str, record_id: str) -> None:
         with open_uow(self.db) as uow:
             uow.conn().execute(
-                text(f"UPDATE {table} SET {column} = :v WHERE {id_column} = :i"),
-                {"v": value, "i": record_id},
+                text(f"UPDATE {table} SET {column} = 'restricted' WHERE {id_column} = :i"),
+                {"i": record_id},
             )
 
     # --- reads ------------------------------------------------------------------------------

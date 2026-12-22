@@ -124,9 +124,9 @@ def test_hidden_left_out_a_reference_column_that_skips_the_viewer_filter(
 ) -> None:
     look_up = reads._look_up  # pyright: ignore[reportPrivateUsage]
 
-    def unfiltered(conn: Any, sets: Any, viewer: cf.Viewer) -> None:
+    def unfiltered(conn: Any, sets: Any, viewer: cf.Viewer, scope: str) -> None:
         with cf.system_view():
-            look_up(conn, sets, cf.current_viewer())
+            look_up(conn, sets, cf.current_viewer(), scope)
 
     monkeypatch.setattr(reads, "_look_up", unfiltered)
     fails(CASE, new_db(), "names a record the reader may not read")
@@ -165,11 +165,11 @@ def test_hidden_left_out_a_child_reference_column_that_skips_the_viewer_filter(
     check(case, "hidden_left_out", new_db())  # filled, and emptied when its record is withheld
     look_up = reads._look_up  # pyright: ignore[reportPrivateUsage]
 
-    def unfiltered(conn: Any, sets: Any, viewer: cf.Viewer) -> None:
+    def unfiltered(conn: Any, sets: Any, viewer: cf.Viewer, scope: str) -> None:
         with monkeypatch.context() as patch:
             if any(c.name == "noted" for _, columns in sets for c in columns):
                 patch.setattr(cf, "hidden_among", lambda *args, **kwargs: set[str]())
-            look_up(conn, sets, viewer)
+            look_up(conn, sets, viewer, scope)
 
     monkeypatch.setattr(reads, "_look_up", unfiltered)
     fails(case, new_db(), "column noted of the child inspections names a record")
