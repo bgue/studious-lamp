@@ -17,11 +17,13 @@ from typing import Any
 
 import pytest
 import typer
+import yaml
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_cli import kit_group
 from tl_cli.main import app
 from tl_cli.session import require_command
+from tl_core.auth import module_roles
 from tl_core.modules import ModuleSpec, load_modules
 from tl_schema.kit.ir import CommandIR, KitModule
 from tl_testkit.scaffold.scaffold_world import World
@@ -166,12 +168,18 @@ def test_every_read_refusal(cli: Cli) -> None:
         (("list", "--filter", "nope=1"), "unknown filter", 2),
         (("list", "--filter", "state"), "name=value", 2),
         (("list", "--filter", "state=Nope"), "unknown filter value", 2),
+        (("list", "--filter", "state=Removed", "--filter", "state=Requested"), "given twice", 2),
+        (("export", "--filter", "tag=green", "--filter", "tag=red"), "given twice", 2),
+        (("list", "--filter", "state=" + "q" * 129), "a filter is too long", 2),
+        (("list", "--filter", "q" * 129 + "=1"), "a filter is too long", 2),
+        (("list", *("--filter", "state=Requested") * 21), "too many filters", 2),
         (("export", "--list", "nope"), "unknown list", 2),
         (("export", "--format", "xml"), "unknown export format", 2),
         (("show", NEVER), "error: no such record", 1),
     ):
         got, out = cli.said(*argv)
         assert got == code and text_of in out, (argv, out)
+        assert "qqqq" not in out
 
 
 def test_every_write_refusal(cli: Cli) -> None:
@@ -246,6 +254,26 @@ def test_a_hidden_record_input_answers_as_a_missing_one(cli: Cli) -> None:
         for k in (key_of(cli.world, rid), "NO-1", rid)  # an id is not a key
     }
     assert said == {(1, "error: no such record\n")}
+
+
+def test_a_record_input_needs_the_read_word_of_the_module_that_owns_it(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A table with a role that works and does not read: its holder has the command's word and no
+    `read` on the module that owns the input, so the record's key answers as an invented one."""
+    table = yaml.safe_load(module_roles.DEFAULT_ROLE_TABLE_FILE.read_text(encoding="utf-8"))
+    table["roles"]["maker"] = ["user"]
+    monkeypatch.setattr(module_roles, "_default_table", module_roles.parse_role_table(table))
+    cli.world.person("max", ("user",), {"requisitions": "maker"})
+    real = request_key(cli.world)
+    events = cli.world.count()
+    said = {
+        cli.said("register", "--title", "t", "--request-id", k, who="user:max")
+        for k in (real, "NO-1")
+    }
+    assert said == {(1, "error: no such record\n")}
+    assert cli.world.count() == events
+    cli.ok("register", "--title", "t", "--request-id", real)  # a reader of it may name it
 
 
 def test_the_write_sends_the_version_read_and_goes_through_require_command(

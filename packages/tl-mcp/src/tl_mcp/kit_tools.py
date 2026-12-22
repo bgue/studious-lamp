@@ -27,6 +27,9 @@ from tl_mcp.schedule_read_tools import READ_ONLY
 #: One text for a register that does not exist and one that agents may not read.
 MSG_REGISTER = "unknown register"
 DEFAULT_LIMIT = 50
+#: The most filters of one call; a name or a value of one is at most ``MAX_PART`` long.
+MAX_FILTERS = 20
+MSG_FILTERS = f"at most {MAX_FILTERS} filters, each name and value at most {MAX_PART} characters"
 
 Project = Annotated[
     str,
@@ -55,6 +58,13 @@ def _open_register(conn: Connection, actor: str, register: str, scope: str) -> r
     return found
 
 
+def _check_filters(filters: dict[str, str]) -> None:
+    """A fixed text for filters over the bounds: nothing the caller sent is repeated."""
+    parts = (part for pair in filters.items() for part in pair)
+    if len(filters) > MAX_FILTERS or any(len(part) > MAX_PART for part in parts):
+        raise ValueError(MSG_FILTERS)
+
+
 def _only(row: dict[str, Any], columns: tuple[ColumnIR, ...]) -> dict[str, Any]:
     return {c.name: row[c.name] for c in columns}
 
@@ -68,6 +78,7 @@ def list_register_impl(
     filters: dict[str, str] | None,
     limit: int,
 ) -> dict[str, Any]:
+    _check_filters(filters or {})
     scope = f"project:{project}"
     with ctx.factory(True) as uow:
         found = _open_register(uow.conn(), ctx.actor, register, scope)

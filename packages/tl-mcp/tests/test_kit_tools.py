@@ -173,3 +173,22 @@ def test_a_hidden_record_answers_as_a_missing_one(
     else:
         assert after == before
         assert found == got(env, NEVER, actor) and "no such record" in found
+
+
+@pytest.mark.usefixtures("on")
+def test_filters_over_the_bounds_are_refused_with_a_fixed_text(
+    env: McpHarness, world: World
+) -> None:
+    world.register()
+    said = {
+        listed(env, filters=filters)
+        for filters in (
+            {"state": "q" * 129},
+            {"q" * 129: "1"},
+            {f"q{i}": "1" for i in range(21)},
+        )
+    }
+    assert len(said) == 1, said
+    refused = next(iter(said))
+    assert "at most 20 filters" in refused and "qqq" not in refused
+    assert "unknown filter value" in listed(env, filters={"state": "q" * 128})

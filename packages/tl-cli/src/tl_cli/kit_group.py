@@ -51,6 +51,9 @@ log = logging.getLogger("tl_cli")
 
 #: The most rows `list` prints by default.
 LIST_LIMIT = 200
+#: The most `--filter` options of one call, and the longest name or value of one.
+MAX_FILTERS = 20
+MAX_FILTER_PART = 128
 #: The longest value a `show` block prints.
 SHOW_WIDTH = 400
 #: Option names the verbs use themselves: an input of one of these names refuses the group.
@@ -229,11 +232,20 @@ Format = Annotated[str, typer.Option("--format", help="csv or jsonl.")]
 
 
 def _filters(given: Sequence[str] | None) -> dict[str, str]:
+    def refuse(why: str) -> typer.BadParameter:  # a fixed text: nothing the caller sent
+        return typer.BadParameter(why, param_hint="'--filter'")
+
+    if len(given or ()) > MAX_FILTERS:
+        raise refuse("too many filters")
     found: dict[str, str] = {}
     for item in given or ():
         name, separator, value = item.partition("=")
         if not separator or not name:
-            raise typer.BadParameter("a filter is name=value", param_hint="'--filter'")
+            raise refuse("a filter is name=value")
+        if max(len(name), len(value)) > MAX_FILTER_PART:
+            raise refuse("a filter is too long")
+        if name in found:
+            raise refuse("a filter is given twice")
         found[name] = value
     return found
 
