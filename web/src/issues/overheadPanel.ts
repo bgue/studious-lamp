@@ -195,9 +195,10 @@ x.appendChild(s1);x.appendChild(s2);x.addEventListener('click',function(){pick(n
 g.appendChild(ol);
 if(!n1)g.appendChild(el('p','','Nothing within '+NB.r+' m. Try a bigger radius.'));
 else if(n1>5){b=el('button','xo-nbw',NB.all?'Show the nearest 5':'Show all '+n1+' within '+NB.r+' m');b.type='button';b.id='xo-nb-all';b.addEventListener('click',function(){NB.all=!NB.all;render()});g.appendChild(b)}}
-function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:det(cur);c.textContent='';
+function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:det(cur);c.textContent='';if(window.XO_UPD)window.XO_UPD.clear();
 if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an issue to see its properties: click a pin on the plan or on the 3D picture, or a row of the table. The left and right arrow keys, or [ and ], go to the previous or next issue; Escape closes this panel.'));return}
 h.textContent='#'+cur+' '+p.ti;
+if(window.XO_UPD)window.XO_UPD.panel(c,cur);
 group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg],['Dispatch',p.rl]]);
 nbGroup(c);
 group(c,'Place',[['Level',p.lv],['Area',p.ar],['Model',p.md],['Position',p.pos]]);

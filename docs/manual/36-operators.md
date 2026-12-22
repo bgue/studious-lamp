@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-225 operators, 52 of them run without the viewer.
+226 operators, 53 of them run without the viewer.
 
 ### 4D
 
@@ -790,6 +790,7 @@ Needs: viewer.
 | `issues.createOn` | write | yes | palette, cli, mcp |
 | `issues.exportField` | export | yes | palette, cli, mcp, script |
 | `issues.filter` | view | no | palette, script, mcp |
+| `issues.importUpdates` | export | yes | cli, mcp |
 | `issues.overhead` | export | yes | palette, cli, mcp, script |
 | `issues.overheadBatch` | export | yes | palette, cli, mcp, script |
 | `issues.photoAdd` | write | yes | palette, cli, mcp |
@@ -925,6 +926,13 @@ Needs: model.
 
 Needs: viewer.
 
+**`issues.importUpdates`**: Issues: import field updates. Status sync back: read the updates files crews saved from field pages (xray-issue-updates/1), merge them (the latest mark of an issue wins; different statuses of one issue are listed as conflicts) and write one table per source system, updates-<source>.csv and .json (updates-unsourced for issues with no source), with externalId, status (mapped by statusMap), note, time, record link and guid, plus updates-summary.json. With --issues the entries are matched to that list: the record link is the one of the issue (source.recordUrl of the import) and entries that are not in the list are reported. Changes no issue. CSV cells that a spreadsheet would run as a formula get a quote mark in front.
+
+- `file` (array, required): The updates files; on the command line give --param file=... once per file. Each at most 5 MB and 10,000 entries.
+- `statusMap` (string, optional): What each status is called in the source system, such as done:Closed,blocked:On hold,info:Needs info. Default: done, blocked, info.
+
+Needs nothing but itself.
+
 **`issues.overhead`**: Issues: export overhead view (SVG or HTML). The model seen from above, north up: each element as its outline (the convex hull of its vertices, at most 24 points) in its own colour, lighter the higher its top, painted from low to high, with the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row) and a collapsible properties panel on the right with the selected issue's details (panel; panes sets the starting layout, and the viewer of the page can show, hide and resize the plan, the 3D picture and the panel); with gps (html, georeferenced models only) the HTML is a live map page that makes no network request: device position with walking direction and trail, a compass rose, Heading up, distance, bearing and a turn hint to an issue, pins that merge into count bubbles where they overlap, directions. The file name is <model>-issues-<region>.<svg\|html>. No private properties and no names of people (assignee, authors, comment authors, property values that name a person) unless the viewer's people opt-in is on; never a token or key. A subset of the issues: where (the issue query language: Type, Status, Priority, Level, unit, Field.Area...), near with radius (metres in plan, optionally on the level of the reference), region bbox:x0,y0,x1,y1; splitBy writes one file per level, unit, type, priority, status or property value, plus an index.html with the counts (in the viewer one zip). On the command line the issues come from --issues FILE.bcfzip, or a CSV or JSON list that is imported on the fly (--issues list.json), and the outlines from the vertices of the model; there is no filter state, so every issue is used. In a script: export issues.overhead(format = "html", where = "Priority = 'High'") (a downloaded file only: nothing stored changes).
 
 - `region` (string, default `"model"`): model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), bbox:x0,y0,x1,y1 (a rectangle of the plan in IFC metres, such as bbox:0,0,40,25), or box (the section box, in the viewer).
@@ -971,6 +979,7 @@ Needs: viewer.
 - `panes` (string, `both` / `plan` / `3d`, default `"both"`): html: which panes the page starts with, the 2D plan, the 3D picture (a file made with render has one) or both. The viewer of the page can show and hide them from the layout bar in its header and drag the dividers; the layout is kept in that browser.
 - `panel` (string, `open` / `closed` / `none`, default `"closed"`): html: the properties panel on the right (the selected issue's number, title, type, status, priority, level, area, position, description, dates and property sets, as key : value groups, and its own picture when the file has shots; Previous and Next follow the table). open: starts open; closed: starts collapsed to an edge tab and opens when an issue is selected; none: no panel and none of its data in the file. People (assignee, author, comment authors) and property values that name a person (assignee, owner, inspector, created by, contact, e-mail, phone) are in the file only when the export opts in to people; tokens and keys never.
 - `progress` (boolean, default `false`): html: field progress capture for the 4D schedule. The page lists, for the selected pin, the activities of the 4D plan whose elements stand nearest, and lets the person on site mark one Started, Installed or N % with today's date and a note. The marks stay in the page (localStorage), work offline, and leave only as a .progress.json the person saves (activity codes, states, dates, notes: no position, no name). The viewer reads that file (4D tab, Site progress). Needs the plan of the 4D tab or progressPlan. Activity level, not element level. Default false.
+- `updates` (boolean, default `false`): html with the panel: status sync back. In the properties panel of an issue the person on site marks it Done, Blocked or Needs info (or clears the mark), with an optional note of up to 500 characters; the mark shows on the pin and the row. The marks stay in the page (localStorage), work offline, and leave only as <page>-updates.json (xray-issue-updates/1: no name of a person). Read it with issues.importUpdates or drop it on the issues list of the viewer. Default false.
 - `progressPlan` (object, a file, optional): With progress: a 4D plan file (.4d.json from xray-4d plan) to take the activities from. Implies progress. The plan of the 4D tab when absent.
 - `since` (object, a file, optional): What is new since the last pack: an issues-state.json that an earlier issues.overheadBatch wrote (command line --since FILE\|DIR, a folder means DIR/issues-state.json). Each issue is matched by its source and external id (an issue list that is imported again has new guids; without an external id the guid), and the page marks it: a solid ring round the pin for new, a dashed ring for changed (what a page shows of it differs, such as the status: the table says "Changed (was Open)"), the meta strip says "Since <date>: 3 new · 2 changed · 1 no longer listed", the table has a sortable Since column, a checkbox "New and changed only" hides the rest, and a list under the table names the issues no longer listed (number, title, last status). A page of a file the earlier pack had compares with that file; else the issues of the earlier pack that are in no list now are the ones gone. A file of another format is refused; another model name is only noted. Without since the pages are as always. The result has since: { date, new, changed, gone }.
 - `changedOnly` (boolean, default `false`): With since: keep only the new and changed issues on the page (the list of issues no longer listed stays). Refused without since.
@@ -993,6 +1002,7 @@ Needs: model.
 - `photos` (boolean, optional): The default of photos for the jobs that do not set it (false). See issues.overhead.
 - `links` (boolean, optional): The default of links for the jobs (true). See issues.overhead.
 - `progress` (boolean, optional): The default of progress (field progress capture) for the jobs that do not set it (false). See issues.overhead.
+- `updates` (boolean, optional): The default of updates (crews mark issues done or blocked) for the jobs that do not set it (false). See issues.overhead.
 - `progressPlan` (object, a file, optional): A 4D plan file for the progress of every job. See issues.overhead.
 - `nearPin` (integer, 1.., optional): The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.
 - `nearby` (number, 5..500, optional): The default of nearby (the radius in metres of the Nearby mode of a GPS page, 25) for the jobs that do not set it. See issues.overhead.

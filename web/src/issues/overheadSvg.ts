@@ -22,6 +22,7 @@ import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotCaptionScript, shotsJson, shotsM
 import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 import { progressPart } from './overheadProgress';
+import { updatesPart } from './overheadUpdates';
 import { issueAttrs, payloadMetadata, payloadScript, readerScript } from './overheadPayload';
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
@@ -448,13 +449,13 @@ export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string 
   const lay = pageLayout(d, layout, plan, shots ? shotsMarkup(shots, d) : null);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${dispatchCss(d)}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${sincePart(d, 'css')}</style></head><body><main>
+<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${dispatchCss(d)}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${updatesPart(d.updates, 'css')}${sincePart(d, 'css')}</style></head><body><main>
 ${lay ? `${lay.bar}\n${lay.body}` : plan}
-${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
+${updatesPart(d.updates, 'block')}${progressPart(d.progress, 'block')}${sincePart(d, 'controls')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
 <p class="note">Hover a row to mark its pin; ${lay?.hasPanel ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: false, shots })}${readerScript(!!lay || !!shots)}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: false, shots })}${readerScript(!!lay || !!shots)}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${sincePart(d, 'script')}${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${updatesPart(d.updates, 'script')}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

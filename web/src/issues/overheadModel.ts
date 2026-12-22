@@ -224,6 +224,8 @@ export interface OverheadData {
   details?: Record<number, PinDetail>;
   /** Only with the `progress` export: the activities of the 4D plan and the ones near each pin (overheadProgress.ts). */
   progress?: import('./overheadProgress').PageProgress;
+  /** The page lets a crew mark issues done or blocked (the `updates` export parameter). */
+  updates?: import('./overheadUpdates').PageUpdates;
   /** Only with `since`: what is new, changed and no longer listed compared with an earlier pack (overheadSince.ts). Without it the pages are as they always were. */
   since?: import('./overheadSince').SinceInfo;
   /** Only with the `payload` option: what the public block `xray-issues` of the page says of each issue (overheadPayload.ts). */

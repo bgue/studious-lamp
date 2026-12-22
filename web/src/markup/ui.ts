@@ -2,6 +2,7 @@
 // or JSON file, and the page-level drop of such a file. The sketch panels live in src/issues/ui.ts and the drawing toolbar in
 // toolbar.ts. DOM only; logic lives in controller.ts.
 
+import { routeUpdatesFile } from '../issues/updatesDrop';
 import type { MarkupController } from './controller';
 
 export function isMarkupFile(n: string): boolean {
@@ -34,6 +35,8 @@ export function pickMarkupFile(c: MarkupController): void {
 
 export async function openFile(c: MarkupController, f: File): Promise<void> {
   try {
+    // a field page's updates file is for the issues, not for the drawings
+    if (await routeUpdatesFile(f)) return;
     const r = await c.importFile(f);
     if (r.warnings.length || !r.ok) {
       c.app.showMessage(r.ok ? `Markup opened. ${r.warnings[0]}` : (r.error ?? 'Could not open the drawings file'));
