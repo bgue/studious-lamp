@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Registers - {{ project }} - Throughline{% endblock %}
+{% block content %}
+<h1>Registers</h1>
+<ul id="registers">{% for r in registers %}<li><a href="{{ r.url }}">{{ r.label }}</a></li>{% endfor %}</ul>
+{% endblock %}

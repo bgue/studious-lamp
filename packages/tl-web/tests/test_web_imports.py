@@ -65,6 +65,7 @@ PAGE_MODULES = (
     "tl_web.viewer_open",
     "tl_web.preferences",
     "tl_web.pages.channels",
+    "tl_web.pages.registers",
 )
 
 

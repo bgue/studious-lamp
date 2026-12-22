@@ -28,7 +28,7 @@ name of the frame (``FRAME_NAMES``). Links to other pages carry ``ctx.mode_query
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import import_module
 from importlib.util import find_spec
 from typing import Any
@@ -37,6 +37,7 @@ from urllib.parse import quote
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
 from tl_api.errors import body_for
+from tl_api.routes import registers as register_routes
 from tl_core.auth.types import Principal
 
 from tl_web import present
@@ -157,7 +158,31 @@ def _details(ctx: RecordCtx) -> dict[str, Any]:
         ctx.labels,
         mode_for(ctx.technical),
     )
-    return {"lines": present.record_text.details_lines(rows)}
+    return {"lines": present.record_text.details_lines(rows), **_declared(ctx)}
+
+
+def _declared(ctx: RecordCtx) -> dict[str, Any]:
+    """The declared fields and children of a record of a register, for a person who holds the
+    register's view word (else nothing is added)."""
+    # only the registers this person may view are looked at
+    viewed = (register_routes.register_of(s.slug) for s in ctx.client.list_registers(ctx.project))
+    register = next((r for r in viewed if r.record.record_type == ctx.record["type"]), None)
+    if register is None:
+        return {}
+    slug = register.record.slug
+    try:
+        detail = ctx.client.get_register_record(ctx.project, slug, str(ctx.record["key"]))
+    except Exception as exc:
+        if body_for(exc) is None:
+            raise
+        return {}  # a record the register leaves out (a voided one): the generic rows stand
+    page = present.kit_ui.page(register, detail, ctx.labels, technical=ctx.technical)
+    return {
+        "declared": replace(page, identity="", state="", summary=""),
+        "tone": present.tone,
+        "state_tone": present.state_tone,
+        "page_blocks": present.page_blocks,
+    }
 
 
 def _properties(ctx: RecordCtx) -> dict[str, Any]:
@@ -274,7 +299,10 @@ def record_page(
             for t in shown
         ],
         actions=action_views(
-            project, record["id"], offered_actions(client.allowed_actions(record["id"]))
+            project,
+            record["id"],
+            offered_actions(client.allowed_actions(record["id"])),
+            record.get("version"),
         ),
         open_url="",
         notice=present.REFUSAL if wants and not technical else "",
