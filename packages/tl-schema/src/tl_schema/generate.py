@@ -15,6 +15,8 @@ from pathlib import Path
 from linkml_runtime.utils.schemaview import SchemaView  # pyright: ignore[reportMissingTypeStubs]
 
 from tl_schema.generators import catalog, ddl, jsonschema_gen, offline, pydantic_gen, type_labels
+from tl_schema.kit import generate as kit_generate
+from tl_schema.kit.load import KitSpecError
 from tl_schema.resources import schema_root
 
 GENERATED_DIR: Path = Path(__file__).resolve().parent / "generated"
@@ -117,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
     Flags: --check (verify only), --out DIR (default GENERATED_DIR), --schema-dir DIR
     (default SCHEMA_DIR).
 
+    With neither --out nor --schema-dir the ``_kit.py`` of every module with a ``kit.yaml`` is
+    written or verified too (``tl_schema.kit.generate``). A wrong spec prints one line per problem,
+    writes nothing and returns 1.
+
     Without --check: write and print 'wrote N files to <out>', return 0.
     With --check: print each problem to stderr, then
     'codegen drift: run `just gen` and commit the result' to stderr and return 1 when there are
@@ -124,17 +130,28 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(prog="python -m tl_schema.generate")
     parser.add_argument("--check", action="store_true", help="verify only; do not write")
-    parser.add_argument("--out", type=Path, default=GENERATED_DIR, help="output directory")
-    parser.add_argument(
-        "--schema-dir", type=Path, default=SCHEMA_DIR, help="LinkML schema root directory"
-    )
+    parser.add_argument("--out", type=Path, help="output directory")
+    parser.add_argument("--schema-dir", type=Path, help="LinkML schema root directory")
     args = parser.parse_args(argv)
-    out_dir: Path = args.out
-    schema_dir: Path = args.schema_dir
+    out_dir: Path = args.out or GENERATED_DIR
+    schema_dir: Path = args.schema_dir or SCHEMA_DIR
+    repo = SCHEMA_DIR.parent.parent
+    with_kit = args.out is None and args.schema_dir is None and (repo / "packages").is_dir()
     files = outputs(schema_dir)
+    kit_files: dict[Path, str] = {}
+    kit_drift: list[str] = []
+    try:
+        if with_kit and args.check:
+            kit_drift = kit_generate.problems(repo)
+        elif with_kit:
+            kit_files = kit_generate.outputs(repo)
+    except KitSpecError as exc:
+        for line in exc.problems:
+            print(line, file=sys.stderr)
+        return 1
 
     if args.check:
-        found = problems(out_dir, files)
+        found = problems(out_dir, files) + kit_drift
         if found:
             for line in found:
                 print(line, file=sys.stderr)
@@ -145,6 +162,9 @@ def main(argv: list[str] | None = None) -> int:
 
     write(out_dir, files)
     print(f"wrote {len(files)} files to {out_dir}")
+    if with_kit:
+        kit_generate.write(repo, kit_files)
+        print(f"wrote {len(kit_files)} module kit files")
     return 0
 
 
