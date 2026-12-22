@@ -103,6 +103,26 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
   The text is passed through `ruff format`, so the result is what a person's editor would leave.
 
 An error is one line, `kit.yaml: <path.to.key>: <what is wrong>`, all of them at once, exit 1, and no file is written.
+`just gen` and `just check` lead each line with the module's directory (`schema/modules/<m>/`).
+
+Readings the compiler applies where the rules above leave a choice:
+
+- **C2.** A column is never both set (or copied) and in `add`. Same name means the column's name: a payload field `lines` reaches `lines_json` only through `set`. `insert_rows`
+  copies nothing: its columns are its `set`, plus `scope` when the table has one; an `id` column is filled by `set`.
+- **C3.** `created_at` and `updated_at` are `datetime`. A term, a flag filter or a list order names an entry of `columns`
+  (a reference cannot be compared); a term may also name a column of the table or of the envelope. A child's `order` is
+  required.
+- **C4.** The states of `move: t` are in the order the transition writes its `from`; a `from` beside it stays within them.
+  An `act` on a record with a workflow never has an empty `from`.
+- **C5.** An enum range without `choices` is `choice` with the enum's values; a list or object range is `json`; a decimal
+  range is `decimal`. `kind` chooses among the rest, never against `record` or `choices`.
+- **C6.** An input copied to a required event field is `required`. A `create` needs a title input or the `prepare` hook; `computed` needs `prepare`. The fields of a `custom` event
+  are not counted: its function reads them.
+- **C5, names.** An input or target name is not a keyword, a `model_` name, an attribute of the command model or a name
+  `_kit.py` uses in an annotation.
+- **Every key** that is written has a value, `const` and `default` excepted.
+- **C7.** A command's event has an entry under `events`. A `custom` command may name `target`, `from` and `event`; it has
+  no `move`, `computed`, `title`, `links` or `hooks`.
 
 ## 4. When not to use a declaration
 
