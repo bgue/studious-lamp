@@ -70,6 +70,7 @@ F7 LO open S5 note: the `act_as_person` walk allows the whole channels package; 
 No security review has run; S3, S4, S5 and S9 diffs were full-reviewed by the reviewer agent only. C2 security review is now due (NEXT 5).
 Wave security review 2026-12-22 (`a6338b26d..1fa3b8398`, all Sec rows): W-F1 HI, W-F2 to W-F6 MD, W-F7 to W-F9 LO. Rows Sec-2, 5, 6, 7, 8, 10, 11, 12, 14 to 17 pass.
 W-F1 HI open S10 a form answer replaces a waiting stop-work plan: `Y` then stops nothing
+S10 review HI: `FILL` while a stop waits leads the person to `NO`, which cancels the stop; ruling: an allow list decides what passes while a stop-work waits (confirm, bare yes, decline, halt, help, opt-out words), every other kind asks the stop question again
 W-F2 F3 F4 MD open S10 late answer posted to a thread after the purge; `FILL <number>` opens another project's form; the project cap picks a project unasked
 W-F5 F6 MD open S11 a stage form sent as a general form; stage answers skip lookup and signature checks
 W-F7 F8 F9 LO open S10 disabled account; digest outlives the answers; lists cut silently
