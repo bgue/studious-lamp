@@ -1,0 +1,104 @@
+# The module kit: how to declare a module
+
+A module is a page or two of declaration plus code for its real rules. This file is the grammar of `kit.yaml` and the rules
+the compiler applies. Why it exists: `docs/adr/0046-module-kit.md`. Worked example: `schema/modules/scaffold/kit.yaml` and
+the file it compiles to, `packages/tl-modules/scaffold/src/tl_mod_scaffold/_kit.py`.
+
+## 1. What a module author writes
+
+| File | Holds |
+|---|---|
+| `schema/modules/<m>/*.yaml` (LinkML) | The fields: one class per record type and per event payload, with ranges, lengths, enums |
+| `schema/modules/<m>/kit.yaml` | The behaviour: registers, projections, commands |
+| `schema/fixtures/workflows/*.yaml` | States and transitions |
+| `packages/tl-modules/<m>/src/tl_mod_<m>/hooks.py` | The rules no declaration can say, as `check`, `prepare` and `after` functions |
+| `packages/tl-modules/<m>/src/tl_mod_<m>/module.py` | About ten lines: `command_rows(KIT, MODELS, HOOKS)` and `module_spec(KIT, ...)` |
+
+`just gen` writes `_kit.py` (typed command models and the `KIT` value). It is checked in; `just check` fails when it is stale.
+Nothing reads YAML at run time. From `_kit.py` the module gets, with no further code: its projector, one handler per command,
+the API reads and writes, a CLI group, the agent tools it opts into, a terminal log and record page with action and create
+forms, the same on the web, exports, and the conformance suite of `tl_testkit.kit`.
+
+## 2. Grammar
+
+Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` (the default mark of every command),
+`projector` (default `<module>_<first record in snake case>`), `records`, `events`, `commands`.
+
+### records
+| Key | Meaning | Default |
+|---|---|---|
+| `noun`, `plural` | Words for messages | required; `<noun>s` |
+| `slug` | The register's address on every surface | none: no register of its own |
+| `view_word` | The access word of the reads | required with `slug` |
+| `agent_read` | Agents may read the register | `false` |
+| `hidden` | Exactly one of `{own_class: column}`, `{with_record: column}`, `{open: "reason"}` | required |
+| `closed` | Workflow states that take no command and no generic command | none |
+| `while_open` | Generic commands taken while not closed; `link_life` stands for the six link commands | none |
+| `columns` | Name to `{label, column, envelope, ref_key, ref_title}` | see rule C3 |
+| `filters` | Name to `choice`, or `{label, when: [terms]}` for a flag | none |
+| `lists` | Name to `{label, columns, drop, where, order}`; `all` is required with a slug | |
+| `detail` | Column names of the record's page | every column |
+| `children` | Name to `{label, record or table, by, columns: {name: Label}, order}` | none |
+
+A term is `{column: value}`: a scalar is `eq`, a list is `in`, a map is one of `ne lt lte gt gte null not_null`; the word
+`today` is the caller's date. `order` entries are a column name, or `-name` for descending.
+
+### events
+Event type to one operation or a list of them. An operation has one of `insert: Record`, `update: Record`, `delete_rows: table`,
+`insert_rows: table` (with `rows: <payload list>`), and optionally `key` (a source, default `stream`; a map for child tables),
+`set` (column to source), `add` (column to integer), `keep_if_null`, `if_present`. `custom: true` alone hands the event to the
+module's function in `KitHooks.events`. `unused` lists payload fields no table keeps.
+
+A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `position`, `stream`, `scope`, `actor`, `seq`,
+`event_id`, `correlation_id`, `recorded_at`, `effective_at`, `{const: v}`, or `{from: <source>, default: v, convert: c}`.
+
+### commands
+| Key | Meaning |
+|---|---|
+| `create: Record`, `act: Record` or `custom: Record` | The kind and the record |
+| `word`, `label`, `doc` | Access word, button text, docstring (kept line by line) |
+| `inputs` | Name to `{label, max, pattern, choices, record, in, required, kind, help}` |
+| `move` | A transition name, or a map from state to transition |
+| `from` | The states it takes; needed only when `move` does not name one transition |
+| `event`, `computed` | The event appended, and the event fields `prepare` returns |
+| `title` | create: the input that is the title; default `title` when there is such an input |
+| `links` | create: list of `{relation: input}` |
+| `hooks` | Which of `check`, `prepare`, `after` the module supplies |
+| `delegation`, `propose_tool`, `confirm` | The ADR-0029 mark, the proposal tool, a question to ask first |
+| `target` | act: the input that names the record; default the record's name in snake case |
+
+## 3. Compile rules
+
+- **C1 Implicit fields.** `record_id`, `at` and `feed_policy` of an event payload are the engine's: never in `set`, `unused` or
+  `computed`, except `at`, which may be computed (its value then is the event's valid time). `id`, `scope` and `last_seq` of a
+  table are set by the kit.
+- **C2 Same name.** An insert or update takes every payload field whose name is a column of its table, in the table's column
+  order, before the explicit `set` entries in the order written. An explicit entry replaces the same-name copy.
+  `required` of a copied or `payload.x` value is the slot's `required`. A slot whose range is a list or an object, going to a
+  `*_json` column, gets `convert: json`.
+- **C3 Columns.** `{label}` alone: `key`, `state` (envelope `status`), `title`, `created_at`, `updated_at` are the envelope's;
+  any other name is the typed column of that name. Kind: `state` for the state; `enum` for an enum range; `int`, `decimal`,
+  `bool`, `datetime` by range; `date` for the pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`; `actor` for a column every op fills
+  from `actor`; else `text`. A `choice` filter takes its choices from the enum or the workflow states.
+- **C4 States.** `states` is the workflow whose `record_type` is the record's. With `move: t` and no `from`, a command takes the
+  `from` states of transition `t`, in the workflow's order.
+- **C5 Inputs.** `record: T` is kind `record`; `choices` is `choice`; else the kind follows the range of the event slot or the
+  record column of the same name (`datetime`, `integer`, `boolean`, the date pattern), and is `line` when neither exists or it
+  is text. `max` defaults to N of a column pattern `^.{1,N}$` or `^[\s\S]{1,N}$`; a `line` or `text` input with no length is an
+  error. A payload field is copied from the input of its name unless it is `computed`.
+- **C6 Every field is accounted for.** Each payload field is read by an op, or `unused`, or implicit; each required payload
+  field is an input or `computed`; each required column of an inserted table has a source. Each input is copied, the title,
+  a link's end, or read by a declared hook.
+- **C7 References.** Every column, state, transition, record, event, input and relation named exists. Slugs, command names and
+  event types are unique in the module. A `with_record` record needs its row in `SUBJECT_LINKS` until ADR-0041 option C lands;
+  the compiler cannot see it, the conformance suite does.
+- **C8 Order.** Output follows the order of `kit.yaml`; sets (`while_open`) are sorted. A field equal to its default is left out.
+  The text is passed through `ruff format`, so the result is what a person's editor would leave.
+
+An error is one line, `kit.yaml: <path.to.key>: <what is wrong>`, all of them at once, exit 1, and no file is written.
+
+## 4. When not to use a declaration
+
+Use a hook when a rule needs a decision; mark one event `custom` when its projection reads its own row or another stream; mark
+a command `custom` when it is not "check, append, move". The rest of the module stays declared. Do not add a key to the grammar
+for one module: two modules with the same need is the bar, and the change is an ADR-0046 addendum.

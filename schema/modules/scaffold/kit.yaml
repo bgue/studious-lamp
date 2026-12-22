@@ -1,0 +1,186 @@
+# The behaviour of the scaffold module, as data (ADR-0046; the grammar is docs/build-spec/module-kit.md).
+# Fields, ranges and lengths come from the LinkML classes beside this file; states come from the workflow.
+kit: 1
+module: scaffold
+delegation: excluded:reserved  # every command is an act on the authority or a safety act, never an agent's
+
+records:
+  Scaffold:
+    noun: scaffold
+    slug: scaffolds
+    view_word: scaffold.view
+    hidden: {with_record: for_record_id}
+    closed: [Removed]
+    while_open: [SetPsetValues, AddLink, AttachFile, link_life]
+    columns:
+      key: {label: Number}
+      subject: {label: Subject, envelope: title}
+      state: {label: State}
+      tag: {label: Tag}
+      tagged_on: {label: Tagged on}
+      last_inspected_on: {label: Last inspected}
+      next_due_on: {label: Next due}
+      location: {label: Location, column: location_text}
+      elevation: {label: Elevation}
+      gridline: {label: Gridline}
+      load_class: {label: Load class}
+      request_key: {label: Request, ref_key: request_id}
+      for_key: {label: For, ref_key: for_record_id}
+      inspection_count: {label: Inspections}
+      modify_reason: {label: Modify reason}
+      dismantle_reason: {label: Dismantle reason}
+    filters:
+      state: choice
+      tag: choice
+      overdue:
+        label: Overdue
+        when: [{state: [In Use, Inspected, Modify]}, {next_due_on: {lt: today}}]
+    lists:
+      all:
+        label: Scaffolds
+        columns: [key, subject, state, tag, last_inspected_on, next_due_on, location]
+        drop: [location, last_inspected_on, subject]
+      due:
+        label: Inspections due
+        columns: [key, subject, state, tag, next_due_on, location]
+        drop: [location, subject]
+        where: [{state: [In Use, Inspected, Modify]}, {next_due_on: {lte: today}}]
+        order: [next_due_on, key]
+    detail: [key, subject, state, tag, tagged_on, last_inspected_on, next_due_on, location, elevation, gridline,
+      load_class, request_key, for_key, inspection_count, modify_reason, dismantle_reason]
+    children:
+      inspections:
+        label: Inspections
+        record: ScaffoldInspection
+        by: scaffold_id
+        columns: {key: Number, inspected_on: Date, inspector: Inspector, result: Result, tag: Tag, note: Note}
+        order: [inspected_on, key]
+  ScaffoldInspection:
+    noun: inspection
+    hidden: {with_record: scaffold_id}
+
+# A column takes the payload field of the same name; only the rest is written. A payload field no column takes is
+# named under ``unused``: leaving it out is an error, so nothing is dropped by accident.
+events:
+  Scaffold.Registered:
+    insert: Scaffold
+    set: {inspection_count: {const: 0}}
+  Scaffold.Designed: {update: Scaffold, unused: [note]}
+  Scaffold.Erecting: {update: Scaffold, unused: [note]}
+  Scaffold.Inspected:
+    - update: Scaffold
+      set: {tagged_on: payload.inspected_on, last_inspected_on: payload.inspected_on}
+      add: {inspection_count: 1}
+    - insert: ScaffoldInspection
+      key: payload.inspection_id
+      set: {scaffold_id: stream, inspector: actor}
+  Scaffold.Released: {update: Scaffold}
+  Scaffold.Modified: {update: Scaffold, set: {modify_reason: payload.reason}}
+  Scaffold.DismantleStarted: {update: Scaffold, set: {dismantle_reason: payload.reason}}
+  Scaffold.Removed: {update: Scaffold, unused: [reason]}
+  Scaffold.InspectionDue: {update: Scaffold, set: {flagged_due_on: payload.due_on}, unused: [state]}
+
+commands:
+  RegisterScaffold:
+    create: Scaffold
+    word: scaffold.register
+    label: Register a scaffold
+    doc: |-
+      Register a scaffold (state Requested, key ``P123-SCF-0001``) from an approved scaffold
+      request: one scaffold per request; the request's elevation, gridline, load class and the record
+      it serves are copied.
+    inputs:
+      request_id:
+        label: Scaffold request
+        record: requisitions.ScaffoldRequest
+        in: [Approved, Scheduled, In progress, Done, Closed]
+        required: true
+      title: {label: Subject, max: 200, required: true}
+      location_text: {label: Location}
+    event: Scaffold.Registered
+    computed: [for_record_id, elevation, gridline, load_class]
+    links: [{belongs_to: request_id}]
+    hooks: [prepare]
+  DesignScaffold:
+    act: Scaffold
+    word: scaffold.design
+    label: Design the scaffold
+    doc: Requested to Designed.
+    move: design
+    inputs: {note: {label: Note, max: 300}}
+    event: Scaffold.Designed
+  ErectScaffold:
+    act: Scaffold
+    word: scaffold.erect
+    label: Start erecting
+    doc: Designed to Erecting; the first inspection falls due one interval after today.
+    move: erect
+    inputs: {note: {label: Note, max: 300}}
+    event: Scaffold.Erecting
+    computed: [next_due_on]
+    hooks: [prepare]
+  InspectScaffold:
+    act: Scaffold
+    word: scaffold.inspect
+    label: Record an inspection
+    doc: |-
+      Record an inspection that is not a pass (conditional: tag yellow; fail: tag red). A fail on
+      an Inspected or In Use scaffold also moves it to Modify. ``at``: when it was inspected (not in
+      the future, not before the day the scaffold was registered), else now.
+    from: [Erecting, Inspected, In Use, Modify]
+    inputs:
+      note: {label: Note, max: 300}
+      result: {label: Result, choices: [conditional, fail], required: true}
+      at: {label: Inspected at}
+    event: Scaffold.Inspected
+    computed: [inspection_id, tag, inspected_on, next_due_on, at]
+    hooks: [prepare]
+  TagScaffoldGreen:
+    act: Scaffold
+    word: scaffold.tag.green
+    label: Tag the scaffold green
+    doc: |-
+      Record a passed inspection and tag the scaffold green; from Erecting or Modify it also moves
+      to Inspected. Needs the controller word. ``at`` as for an inspection.
+    from: [Erecting, Modify, Inspected, In Use]
+    move: {Erecting: pass, Modify: pass}
+    inputs:
+      note: {label: Note, max: 300}
+      at: {label: Inspected at}
+    event: Scaffold.Inspected
+    computed: [inspection_id, result, tag, inspected_on, next_due_on, at]
+    hooks: [prepare]
+    confirm: Tag this scaffold green, safe to use?
+  ReleaseScaffold:
+    act: Scaffold
+    word: scaffold.release
+    label: Release the scaffold for use
+    doc: Inspected to In Use; refused unless the tag is green.
+    move: release
+    event: Scaffold.Released
+    hooks: [check]
+  ModifyScaffold:
+    act: Scaffold
+    word: scaffold.modify
+    label: Modify the scaffold
+    doc: Inspected or In Use to Modify; the tag stays until the next inspection.
+    move: modify
+    inputs: {reason: {label: Reason, max: 300, required: true}}
+    event: Scaffold.Modified
+  DismantleScaffold:
+    act: Scaffold
+    word: scaffold.dismantle
+    label: Start dismantling
+    doc: Start taking the scaffold down (to Dismantle) once the dismantle check passes.
+    move: dismantle
+    inputs: {reason: {label: Reason, max: 300, required: true}}
+    event: Scaffold.DismantleStarted
+    hooks: [check]
+  RemoveScaffold:
+    act: Scaffold
+    word: scaffold.remove
+    label: Remove the scaffold, or withdraw the request
+    doc: Dismantle to Removed, or Requested or Designed to Removed (the request is withdrawn).
+    move: remove
+    inputs: {reason: {label: Reason, max: 300}}
+    event: Scaffold.Removed

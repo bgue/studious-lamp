@@ -42,6 +42,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from sqlalchemy import Connection, text
+from tl_schema.kit.ir import KitModule
 
 from tl_core.numbering.config import NumberingPattern
 from tl_core.projection.types import Projector
@@ -359,6 +360,9 @@ class ModuleSpec:
     #: call time by ``resolve_package_loaders`` and run in the unit of work that publishes a schema
     #: package. A loader that raises refuses the publish and nothing is written.
     package_loaders: Sequence[str] = ()
+    #: What a module built on the module kit declares (ADR-0046): its registers, forms and actions,
+    #: read by every screen through ``tl_core.kit.registry``. ``None``: the module has its own.
+    kit: KitModule | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.package_loaders, str):  # pyright: ignore[reportUnnecessaryIsInstance]
