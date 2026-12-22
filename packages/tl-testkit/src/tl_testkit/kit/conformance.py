@@ -46,7 +46,6 @@ from tl_core.services.errors import (
 from tl_core.util import new_ulid
 from tl_schema.kit.ir import CommandIR, FilterIR, InputIR, KitModule, RecordIR
 from tl_schema.kit.load import load_module
-from tl_schema.kit.render import DATE_PATTERN
 from tl_schema.modules import ModuleRoot
 from tl_schema.resources import schema_root
 from tl_tui import kit_ui
@@ -320,8 +319,8 @@ def commands_work(s: _Suite) -> None:
             if c.source in ("ref_key", "ref_title")
         }
     )
-    stray = sorted(set(s.case.exempt) - keys)
-    assert not stray, f"exempt names no record input or reference column: {stray}"
+    stray = sorted(set(s.case.exempt) - keys - {r.name for r in s.kit.records})
+    assert not stray, f"exempt names no record, record input or reference column: {stray}"
     s.acted()
     for command in s.creates():
         made = s.act(command, "")
@@ -752,13 +751,15 @@ def _withheld(record_id: str) -> Iterator[None]:
     def hidden_sql(viewer: cf.Viewer | None = None, *, only: str | None = None) -> str | None:
         """The whole set (the list's) with this record in it."""
         found = whole(viewer, only=only)
-        if only is not None:
+        if only is not None or (viewer or cf.current_viewer()).system:
             return found
         one = f"SELECT w.id FROM cur_core_record w WHERE w.id = '{record_id}'"
         return one if found is None else f"SELECT k.id FROM ({found}) AS k UNION {one}"
 
     def not_hidden_each(id_expr: str, viewer: cf.Viewer | None = None) -> tuple[str, Any]:
         clause, params = each(id_expr, viewer)
+        if (viewer or cf.current_viewer()).system:
+            return clause, params
         return f"({clause}) AND {id_expr} <> :_kit_withheld", {
             **params,
             "_kit_withheld": record_id,
@@ -766,7 +767,8 @@ def _withheld(record_id: str) -> Iterator[None]:
 
     def hidden_among(conn: Any, ids: Any, viewer: cf.Viewer | None = None) -> set[str]:
         asked = list(ids)
-        return among(conn, asked, viewer) | ({record_id} & set(asked))
+        system = (viewer or cf.current_viewer()).system
+        return among(conn, asked, viewer) | (set() if system else {record_id} & set(asked))
 
     cf.not_hidden_each, cf.hidden_among, cf.hidden_sql = not_hidden_each, hidden_among, hidden_sql
     try:
@@ -818,34 +820,98 @@ def _children_left_out(s: _Suite, record: RecordIR) -> None:
             _history_silent(s, parent, child_id, of)
 
 
-def _history_silent(s: _Suite, parent: str, child_id: str, of: RecordIR) -> None:
-    """The history of the visible parent says nothing of a hidden child that has its own class:
-    neither its id nor a text of its row. A custom event is the one the compiler cannot read."""
+def _leaves(value: Any) -> Iterator[str]:
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _leaves(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _leaves(item)
+    elif value is not None and not isinstance(value, bool):
+        yield str(value)
+
+
+def _held(s: _Suite, table: str, record_id: str, skipped: Sequence[str] = ()) -> set[str]:
+    """What the rows of one record say, as text: its module row and its envelope."""
+    rows = s.world.rows(f"SELECT * FROM {table} WHERE id = :i", i=record_id) if table else []
+    values = [v for r in rows for k, v in r.items() if k not in skipped]
+    envelope = "SELECT key, title, description, status FROM cur_core_record WHERE id = :i"
+    values += [v for r in s.world.rows(envelope, i=record_id) for v in r.values()]
+    return {str(v) for v in values if v is not None and str(v).strip()}
+
+
+def _history_silent(s: _Suite, stream: str, child_id: str, of: RecordIR) -> None:
+    """The history of a visible stream says nothing of a hidden record with its own class: not
+    its id, nor a value of its row that neither the stream's own row nor another visible row
+    holds. A custom event is the one the compiler cannot read."""
     root = _module_root(s.kit)
     source = load_module(root, root.directory.parent.parent / "fixtures" / "workflows")
-    texts = [
-        slot.column
-        for slot in source.tables[of.name].slots
-        if slot.kind == "string"
-        and not slot.is_id
-        and slot.pattern != DATE_PATTERN
-        and slot.column not in ("id", "scope", of.hidden.column)
-    ]
-    envelope = "SELECT key, title, description FROM cur_core_record WHERE id = :i"
-    held: list[Any] = []
-    for record_id in (child_id, parent):
-        row = s.world.rows(f"SELECT * FROM {of.table} WHERE id = :i", i=record_id)
-        values = [v for r in row for k, v in r.items() if k in texts]
-        values += [v for r in s.world.rows(envelope, i=record_id) for v in r.values()]
-        held.append({v for v in values if isinstance(v, str) and len(v.strip()) > 3})
-    looked_for = {child_id, *(held[0] - held[1])}
+    flags = [slot.column for slot in source.tables[of.name].slots if slot.kind == "boolean"]
     with s.reading() as (uow, _):
-        events = queries.record_history(uow, parent)
-    said = json.dumps([[e.payload, e.intent] for e in events], default=str, ensure_ascii=False)
-    found = sorted(v for v in looked_for if json.dumps(v, ensure_ascii=False)[1:-1] in said)
+        events = queries.record_history(uow, stream)
+    said = json.loads(json.dumps([[e.payload, e.intent] for e in events], default=str))
+    leaves = set(_leaves(said))
+
+    def told(value: str) -> bool:
+        return value in leaves or (len(value) >= 8 and any(value in leaf for leaf in leaves))
+
+    skipped = ("id", "scope", "last_seq", of.hidden.column, *flags)
+    found = {v for v in _held(s, of.table, child_id, skipped) if told(v)}
+    if found:  # what a visible row holds as well is not the child's alone
+        kind = s.world.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=stream)
+        found -= _held(
+            s, next((r.table for r in s.kit.records if r.record_type == kind), ""), stream
+        )
+        for record in s.kit.records:
+            for row in s.world.rows(f"SELECT id FROM {record.table}"):
+                other = str(row["id"])
+                if found and other != child_id and s.world.readable(other):
+                    found -= _held(s, record.table, other)
+    if told(child_id):
+        found.add(child_id)
     assert not found, (
-        f"the history of {s.key(parent)} tells of its hidden {of.noun}: {', '.join(found)}"
+        f"the history of {s.key(stream)} tells of a hidden {of.noun}: {', '.join(sorted(found))}"
     )
+
+
+def _rows_of(s: _Suite, record: RecordIR) -> list[str]:
+    return [str(r["id"]) for r in s.world.rows(f"SELECT id FROM {record.table} ORDER BY id DESC")]
+
+
+def _every_record_hides(s: _Suite) -> None:
+    """A made row of every record that is not ``open``, register or not, child or not, can be
+    hidden. Where a custom event on another stream writes a record with its own class, each of
+    its rows is hidden and that stream's history read."""
+    mine = {c.record for c in s.commands()}
+    for record in s.kit.records:
+        if record.hidden.kind == "open":
+            continue
+        rows = _rows_of(s, record)
+        if not rows:
+            if s.partial and record.name not in mine:
+                continue  # ``check_union`` asks that some case makes one
+            assert _excused(s, record.name), (
+                f"make and paths give no {record.noun}, so hiding one is untested; "
+                f"name {record.name} in KitCase.exempt with why"
+            )
+            continue
+        assert record.name not in s.case.exempt, f"exempt names {record.name}, which is made"
+        types = {e.event_type for e in s.kit.events if e.custom and record.table in e.tables}
+        streams = sorted(
+            {
+                str(r["stream_id"])
+                for r in s.world.rows("SELECT stream_id, event_type FROM events")
+                if r["event_type"] in types
+            }
+        )
+        others = record.hidden.kind == "own_class" and any(x not in rows for x in streams)
+        if not others:
+            rows = [next((r for r in rows if s.world.readable(r)), rows[0])]
+        for row_id in rows:
+            assert s.world.hide(row_id), f"a {record.noun} could not be hidden"
+            for stream in streams if record.hidden.kind == "own_class" else ():
+                if stream != row_id and s.world.readable(stream):
+                    _history_silent(s, stream, row_id, record)
 
 
 def _reference_columns(s: _Suite, record: RecordIR) -> None:
@@ -987,6 +1053,7 @@ def hidden_left_out(s: _Suite) -> None:
         for child_id in children:
             assert not s.world.readable(child_id), "a child of a hidden record is still readable"
     _hidden_options(s)
+    _every_record_hides(s)
 
 
 def _hidden_options(s: _Suite) -> None:
@@ -1185,6 +1252,7 @@ def check_union(cases: Sequence[KitCase], new_db: Callable[[], DbTarget]) -> Non
         reached: set[str] = set()
         records: set[str] = set()
         unreached: set[str] = set()
+        made: set[str] = set()
         kit: KitModule | None = None
         for case in cases:
             with _installed(case, new_db(), ledger=True, partial=True) as s:
@@ -1196,12 +1264,15 @@ def check_union(cases: Sequence[KitCase], new_db: Callable[[], DbTarget]) -> Non
                     str(r["event_type"]) for r in s.world.rows("SELECT event_type FROM events")
                 }
                 unreached |= set(case.unreached)
+                made |= {r.name for r in kit.records if _rows_of(s, r)}
+                made |= {r.name for r in kit.records if _excused(s, r.name)}
         assert kit is not None, "no case"
         declared = {e.event_type for e in kit.events}
         gaps = {
             "command": {c.name for c in kit.commands} - commands,
             "event": declared - reached - unreached,
             "register of": {r.name for r in kit.records if r.slug} - records,
+            "row to hide of": {r.name for r in kit.records if r.hidden.kind != "open"} - made,
         }
         lines = [f"{what} {', '.join(sorted(found))}" for what, found in gaps.items() if found]
         assert not lines, "no case reaches the " + "; the ".join(lines)

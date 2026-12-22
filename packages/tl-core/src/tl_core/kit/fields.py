@@ -25,6 +25,8 @@ def _newlines(value: object) -> object:
 
 
 def _block(value: str) -> str:
+    if not value.strip():
+        raise ValueError("text must not be blank")
     clean_text(value.replace("\n", "").replace("\t", ""))
     return value
 
@@ -37,7 +39,7 @@ def _aware(value: datetime) -> datetime:
 
 #: A text with something in it, no control or direction characters.
 Line = Annotated[str, AfterValidator(_one_line)]
-#: Text of several lines: newline and tab, no other control or direction character.
+#: Text of several lines, not blank: newline and tab, no other control or direction character.
 Block = Annotated[str, BeforeValidator(_newlines), AfterValidator(_block)]
 #: A time that carries its zone.
 AwareTime = Annotated[datetime, AfterValidator(_aware)]

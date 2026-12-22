@@ -76,16 +76,63 @@ def test_a_child_register_closed_to_agents_is_refused(scaffold: ModuleSource) ->
         compile_kit(changed(scaffold, agents(parent, child)))
 
 
-def test_a_table_child_does_not_get_round_it(scaffold: ModuleSource) -> None:
+def test_a_record_shown_as_a_table_is_refused(scaffold: ModuleSource) -> None:
     def by_table(spec: dict[str, Any]) -> None:
-        register(spec, view_word="scaffold.tag.green")
         child = spec["records"]["Scaffold"]["children"]["inspections"]
         del child["record"]
         child["table"] = "cur_scaffold_scaffold_inspection"
         child["columns"] = {"inspected_on": "Date"}
         child["order"] = ["inspected_on"]
 
-    assert problems(scaffold, by_table) == [CLOSED]
+    assert problems(scaffold, by_table) == [
+        "kit.yaml: records.Scaffold.children.inspections.table: 'ScaffoldInspection' is a "
+        "record: use record"
+    ]
+
+
+def updated(value: Any, **more: Any) -> Change:
+    """``Scaffold.Modified`` also writes the column that hides the scaffold."""
+
+    def change(spec: dict[str, Any]) -> None:
+        event = spec["events"]["Scaffold.Modified"]
+        event["set"]["for_record_id"] = value
+        event.update(more)
+
+    return change
+
+
+def test_an_update_that_can_empty_the_hiding_column_is_refused(scaffold: ModuleSource) -> None:
+    says = (
+        "kit.yaml: records.Scaffold.hidden.with_record: the update of Scaffold.Modified can "
+        "empty column 'for_record_id'"
+    )
+    optional = "payload.feed_note"
+    events = dict(scaffold.events)
+    modified = events["Scaffold.Modified"]
+    note = Slot("feed_note", "feed_note", "string")
+    events["Scaffold.Modified"] = replace(modified, slots=(*modified.slots, note))
+    source = replace(scaffold, events=events)
+    assert problems(source, updated({"const": None}, unused=["feed_note"])) == [says]
+    assert problems(source, updated(optional)) == [says]
+    for legal in (
+        updated(optional, keep_if_null=["for_record_id"]),
+        updated(optional, if_present=["for_record_id"]),
+        updated({"from": optional, "default": "x"}),
+        updated("payload.reason", unused=["feed_note"]),  # required
+    ):
+        compile_kit(changed(source, legal))
+
+
+def test_a_record_that_would_be_its_own_subject_is_refused(scaffold: ModuleSource) -> None:
+    def itself(spec: dict[str, Any]) -> None:
+        event = spec["events"]["Scaffold.Registered"]
+        event["set"]["for_record_id"] = "stream"
+        event["unused"] = ["for_record_id"]
+
+    assert problems(scaffold, itself) == [
+        "kit.yaml: records.Scaffold.hidden.with_record: column 'for_record_id' is the row's own "
+        "id in Scaffold.Registered"
+    ]
 
 
 def test_an_insert_that_leaves_the_hiding_column_empty_is_refused(scaffold: ModuleSource) -> None:
@@ -158,6 +205,7 @@ def test_a_classed_record_updated_on_another_stream_is_refused(scaffold: ModuleS
                     "update": "ScaffoldInspection",
                     "key": key,
                     "set": {"note": "payload.note"},
+                    "keep_if_null": ["note"],
                     "unused": ["inspection_id"],
                 },
             ]
@@ -170,9 +218,8 @@ def test_a_classed_record_updated_on_another_stream_is_refused(scaffold: ModuleS
     compile_kit(changed(scaffold, update("stream")))  # its own stream
 
 
-def test_the_register_shape_still_compiles() -> None:
-    """P2-REGISTER's port: ``own_class`` filled only by a custom event, a custom create, no
-    children."""
+def register_shape(created: Any, class_set: Any) -> ModuleSource:
+    """P2-REGISTER's port: ``own_class`` class, a custom create, no children."""
     ident = Slot("id", "id", "string", required=True, is_id=True)
     item = Class(
         "Item",
@@ -191,10 +238,7 @@ def test_the_register_shape_still_compiles() -> None:
         "kit": 1,
         "module": "techreg",
         "records": {"Item": {"noun": "item", "hidden": {"own_class": "class"}}},
-        "events": {
-            "Item.Created": {"custom": True},
-            "Item.ClassSet": {"custom": True, "tables": ["cur_techreg_item"]},
-        },
+        "events": {"Item.Created": created, "Item.ClassSet": class_set},
         "commands": {
             "CreateItem": {
                 "custom": "Item",
@@ -205,7 +249,7 @@ def test_the_register_shape_still_compiles() -> None:
             }
         },
     }
-    source = ModuleSource(
+    return ModuleSource(
         "techreg",
         spec,
         {"Item": item},
@@ -214,7 +258,23 @@ def test_the_register_shape_still_compiles() -> None:
         frozenset({"techreg.Item"}),
         frozenset(),
     )
-    assert compile_kit(source).record("Item").hidden.column == "class"
+
+
+@pytest.mark.parametrize(
+    "created", [{"custom": True}, {"insert": "Item"}], ids=["custom", "insert"]
+)
+def test_the_register_shape_still_compiles(created: Any) -> None:
+    named = {"custom": True, "tables": ["cur_techreg_item"]}
+    assert compile_kit(register_shape(created, named)).record("Item").hidden.column == "class"
+
+
+def test_the_register_shape_needs_the_table_named() -> None:
+    with pytest.raises(KitSpecError) as caught:
+        compile_kit(register_shape({"insert": "Item"}, {"custom": True}))
+    assert caught.value.problems == [
+        "kit.yaml: records.Item.hidden.own_class: nothing writes column 'class', so no record "
+        "has a class"
+    ]
 
 
 def test_a_text_input_is_a_block(scaffold: ModuleSource) -> None:

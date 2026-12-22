@@ -29,6 +29,12 @@ def test_a_block_refuses_control_and_direction_characters(bad: str) -> None:
         Note(text=f"a{bad}b")
 
 
+@pytest.mark.parametrize("blank", ["", " ", "\n\t\r\n"])
+def test_a_block_refuses_blank_text(blank: str) -> None:
+    with pytest.raises(ValidationError, match="must not be blank"):
+        Note(text=blank)
+
+
 @pytest.mark.parametrize("key", ["view_word", "export_word"])
 def test_an_unknown_word_stops_the_load_and_names_the_record(key: str) -> None:
     first, *rest = KIT.records

@@ -10,16 +10,21 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.kit import reads
+from tl_core.ledger import NewEvent
+from tl_core.modules import ConfidentialSource, ModuleSpec
+from tl_core.services import queries
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
-from tl_schema.kit.ir import ColumnIR
+from tl_schema.kit.ir import ColumnIR, Hidden
 from tl_testkit.kit.conformance import (
     KitCase,
+    _every_record_hides,  # pyright: ignore[reportPrivateUsage]
     _history_silent,  # pyright: ignore[reportPrivateUsage]
     _installed,  # pyright: ignore[reportPrivateUsage]
+    check,
 )
 from tl_testkit.kit.world import OTHER_SCOPE, WORKER, KitWorld
 
@@ -37,10 +42,15 @@ REQUEST = {
 }
 
 
-def registered(world: KitWorld, subject: bool = True) -> str:
+def approved(world: KitWorld, subject: bool = True) -> str:
     fields: dict[str, Any] = {"for_record_id": world.record("awp.IWP")} if subject else {}
     request = world.call("RaiseRequisition", who=WORKER, requisition=REQUEST, **fields).stream_id
     world.call("ApproveRequisition", requisition=request, expected_version=world.version(request))
+    return request
+
+
+def registered(world: KitWorld, subject: bool = True) -> str:
+    request = approved(world, subject)
     return world.call("RegisterScaffold", request_id=request, title="Scaffold A").stream_id
 
 
@@ -92,10 +102,115 @@ def test_a_history_that_names_a_hidden_child_fails(new_db: NewDb) -> None:
             s.world.call(name, scaffold=parent)
         s.world.call("InspectScaffold", scaffold=parent, result="fail", note="One board short")
         (child,) = s.world.rows("SELECT id FROM cur_scaffold_scaffold_inspection")
-        with pytest.raises(AssertionError, match="tells of its hidden inspection") as caught:
+        with pytest.raises(AssertionError, match="tells of a hidden inspection") as caught:
             _history_silent(s, parent, str(child["id"]), INSPECTION)
         assert str(child["id"]) in str(caught.value) and "One board short" in str(caught.value)
         _history_silent(s, other, str(child["id"]), INSPECTION)  # another record says nothing
+
+
+# --- every record that is not open, and a child with a class of its own ------------------------
+
+ERECTED = ("DesignScaffold", "ErectScaffold")
+TAGGED = (*ERECTED, "TagScaffoldGreen")
+FULL = KitCase(
+    spec=spec,
+    make=registered,
+    answers={
+        "RegisterScaffold": {"request_id": lambda w: approved(w), "title": "Scaffold A"},
+        "DesignScaffold": {"note": "SD-12"},
+        "ErectScaffold": {},
+        "InspectScaffold": {"result": "conditional", "note": "internal"},
+        "TagScaffoldGreen": {},
+        "ReleaseScaffold": {},
+        "ModifyScaffold": {"reason": "A higher lift"},
+        "DismantleScaffold": {"reason": "Work done"},
+        "RemoveScaffold": {"reason": "Not needed"},
+    },
+    paths={
+        "Requested": (),
+        "Designed": ("DesignScaffold",),
+        "Erecting": ERECTED,
+        "Inspected": TAGGED,
+        "In Use": (*TAGGED, "ReleaseScaffold"),
+        "Modify": (*TAGGED, "ModifyScaffold"),
+        "Dismantle": (*TAGGED, "DismantleScaffold"),
+        "Removed": ("RemoveScaffold",),
+    },
+    unreached={"Scaffold.InspectionDue": "the inspections-due job appends it"},
+)
+
+
+def without_subject_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The inspections lose their ``SUBJECT_LINKS`` row: nothing hides them with their scaffold."""
+    links = tuple(x for x in cf.SUBJECT_LINKS if x[0] != INSPECTION.record_type)
+    monkeypatch.setattr(cf, "SUBJECT_LINKS", links)
+
+
+def test_a_record_that_is_no_register_and_no_child_must_hide(
+    new_db: NewDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> ModuleSpec:
+        found = spec()
+        kit = replace(KIT, records=(replace(SCAFFOLD, children=()), INSPECTION))
+        return replace(found, kit=kit)
+
+    without_subject_row(monkeypatch)
+    with pytest.raises(AssertionError, match="a inspection could not be hidden"):
+        check(replace(FULL, spec=broken), "hidden_left_out", new_db())
+
+
+def test_a_record_nothing_makes_a_row_of_is_named(new_db: NewDb) -> None:
+    with _installed(CASE, new_db(), ledger=True, partial=False) as s:
+        s.make()
+        with pytest.raises(AssertionError, match="make and paths give no inspection"):
+            _every_record_hides(s)
+
+
+def test_a_classed_child_told_by_its_parents_history_fails(
+    new_db: NewDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> ModuleSpec:
+        found = spec()
+        classed = replace(INSPECTION, hidden=Hidden(kind="own_class", column="note"))
+        source = ConfidentialSource(
+            frozenset({INSPECTION.record_type}), INSPECTION.table, "id", "note", "internal"
+        )
+        return replace(
+            found,
+            kit=replace(KIT, records=(SCAFFOLD, classed)),
+            confidential=(*found.confidential, source),
+        )
+
+    without_subject_row(monkeypatch)
+    with pytest.raises(AssertionError, match="tells of a hidden inspection"):
+        check(replace(FULL, spec=broken), "hidden_left_out", new_db())
+
+
+def test_an_old_event_with_a_control_character_still_loads(new_db: NewDb) -> None:
+    """Only commands refuse: a stored event is read and replayed as it is."""
+    target = new_db()
+    create_schema(target)
+    world = KitWorld(target, "scaffold")
+    world.people()
+    made = registered(world)
+    note = "before\x1bafter"
+    with open_uow(target) as uow:
+        uow.append(
+            stream_id=made,
+            stream_type=SCAFFOLD.record_type,
+            scope="project:P123",
+            expected_version=world.version(made),
+            events=[
+                NewEvent(event_type="Scaffold.Designed", payload={"record_id": made, "note": note})
+            ],
+            actor="user:lead",
+            source="test",
+            correlation_id=made,
+        )
+    rebuild_projections(target)
+    with open_uow(target, readonly=True) as uow, cf.system_view():
+        events = queries.record_history(uow, made)
+    assert events[-1].payload["note"] == note
 
 
 # --- Q2: another project's record -------------------------------------------------------------

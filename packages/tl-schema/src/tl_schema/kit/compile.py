@@ -979,6 +979,9 @@ class _Compiler:
                 cls = self.tables.get(of_table)
                 if cls is None:
                     err(f"{where}.table", f"no table '{of_table}' in the module")
+                elif cls.record_type:  # its rows would be read past the viewer's filter
+                    err(f"{where}.table", f"'{cls.name}' is a record: use record")
+                    continue
             if cls is None:
                 continue
             table_columns = {s.column for s in cls.slots}
@@ -1018,11 +1021,11 @@ class _Compiler:
 
     def closed_children(self, records: list[RecordIR]) -> None:
         """A child list shows rows under the parent's words: none may be a register that is closed
-        to someone who reads the parent. Matched by table, so ``table:`` does not get round it."""
-        by_table = {r.table: r for r in records}
+        to someone who reads the parent."""
+        by_name = {r.name: r for r in records}
         for record in records:
             for child in record.children:
-                of = by_table.get(child.table)
+                of = by_name.get(child.record)
                 if not record.slug or of is None or not of.slug:
                     continue
                 if of.view_word != record.view_word or (record.agent_read and not of.agent_read):
@@ -1033,24 +1036,44 @@ class _Compiler:
                     )
 
     def hiding_columns(self, records: list[RecordIR], events: list[EventIR]) -> None:
-        """The column that hides a record has a source: every declared insert for ``with_record``,
-        some write for ``own_class`` (an unset class is the open one)."""
+        """The column that hides a record has a source (every declared insert for ``with_record``,
+        some write for ``own_class``: an unset class is the open one), no declared update empties
+        it, and it never names the row itself."""
+
+        def null(value: Value) -> bool:
+            return value.source == "const" and value.const is None
+
+        def may_be_null(value: Value) -> bool:
+            optional = value.source in ("payload", "change") and not value.required
+            return optional and value.default is None
 
         def writes(op: RowOp, column: str) -> bool:
             value = dict(op.set).get(column)
-            return value is not None and not (value.source == "const" and value.const is None)
+            return value is not None and not null(value)
 
         for record in records:
             column = record.hidden.column
+            if not column:  # open, or a column already refused
+                continue
             path = f"records.{record.name}.hidden.{record.hidden.kind}"
-            ops = [op for e in events for op in e.ops if op.table == record.table]
+            ops = [(e.event_type, op) for e in events for op in e.ops if op.table == record.table]
+            for event_type, op in ops:
+                value = dict(op.set).get(column)
+                if value is None:
+                    continue
+                row_id = dict(op.key if op.op == "update" else op.set).get("id")
+                if record.hidden.kind == "with_record" and value == row_id:
+                    self.err(path, f"column '{column}' is the row's own id in {event_type}")
+                guarded = column in op.keep_if_null or column in op.if_present
+                if op.op == "update" and (null(value) or (may_be_null(value) and not guarded)):
+                    self.err(path, f"the update of {event_type} can empty column '{column}'")
             if record.hidden.kind == "with_record":
-                inserts = [op for op in ops if op.op in ("insert", "insert_rows")]
+                inserts = [op for _, op in ops if op.op in ("insert", "insert_rows")]
                 if not all(writes(op, column) for op in inserts):
                     self.err(path, f"an insert of {record.name} gives column '{column}' no source")
-            elif record.hidden.kind == "own_class":
+            else:
                 custom = any(e.custom and record.table in e.tables for e in events)
-                if not custom and not any(writes(op, column) for op in ops):
+                if not custom and not any(writes(op, column) for _, op in ops):
                     self.err(path, f"nothing writes column '{column}', so no record has a class")
 
     def other_streams(self, records: list[RecordIR], events: list[EventIR]) -> None:

@@ -48,6 +48,7 @@ class KitWorld:
         self.module = module
         self._hidden: str | None = None
         self._stood: set[str] = set()  # record types a stand-in source classes
+        self._listed: set[str] = set()  # the records it classes
         self._sources = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
 
     def close(self) -> None:
@@ -188,7 +189,9 @@ class KitWorld:
 
     def _hide(self, record_id: str, chain: list[str]) -> bool:
         found = str(self.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=record_id))
+        repeated = any(step.endswith(f" {record_id}") for step in chain)
         chain.append(f"{found} {record_id}")
+        assert not repeated, "the chain of subjects repeats: " + " -> ".join(chain)
         for source in confidential_sources():
             if found in source.record_types:
                 self._write(source.table, source.class_column, source.id_column, record_id)
@@ -225,6 +228,8 @@ class KitWorld:
     def _stand_in(self, record_id: str) -> None:
         """Class a record whose type no source classes: a view that says ``internal`` of every
         record but the ones listed here, and a source over it for the type."""
+        if record_id in self._listed:
+            return
         found = str(self.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=record_id))
         with open_uow(self.db) as uow:
             conn = uow.conn()
@@ -239,6 +244,7 @@ class KitWorld:
                 )
             conn.execute(text(f"INSERT INTO {_WITHHELD} (id) VALUES (:i)"), {"i": record_id})
         self._stood.add(found)
+        self._listed.add(record_id)
         stood = ConfidentialSource(frozenset(self._stood), _STAND_IN, "id", "class")
         real = self._sources
         cf.confidential_sources = lambda: (*real(), stood)  # pyright: ignore[reportPrivateImportUsage]

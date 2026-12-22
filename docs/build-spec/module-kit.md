@@ -41,8 +41,7 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
 | `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else, a reference filter what shows the key, and nothing for an unknown key. A flag filter is only shown not to add rows |
-| `not_found`, `hidden_left_out` | `KitWorld.hide` hides the subject the module's commands stored, never writing its `with_record` column: an empty one fails (`nothing fills <table>.<column>`), and the record must end up hidden. A subject of a type nothing hides is classed by a source of the suite's own, so the chain is still tested but not that production can hide it. The history of a parent says neither the id nor a text of a hidden `own_class` child. |
-| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden, and a reference filter on it then finds nothing. A row or record with no class to set is withheld from the viewer filter instead |
+| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden, and a reference filter on it then finds nothing. A row or record with no class to set is withheld from the viewer filter instead. `KitWorld.hide` (also used by `not_found`) hides the subject the module's commands stored and never writes its `with_record` column: an empty one fails (`nothing fills <table>.<column>`), and the record must end up hidden. A subject of a type nothing hides is classed by a source of the suite's own, so the chain is tested but not that production can hide it. A made row of every record that is not `open` can be hidden (or `KitCase.exempt` names the record with why). The history of another stream says neither the id nor a value of a hidden `own_class` record's row |
 | `screens` | Every function of `kit_ui` renders each state (the state shows where a column has it), and the forms take the answers |
 
 ### Make a module
@@ -183,11 +182,13 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
   The text is passed through `ruff format`, so the result is what a person's editor would leave.
 
 - **C9 What a declaration closes stays closed.** A child list's record that has a slug has its parent's `view_word`, and
-  `agent_read` true when the parent's is (matched by table, so `table:` is no way round). Every declared insert of a
-  `with_record` record gives its column a source; an `own_class` column is written by some operation, or by a `custom`
+  `agent_read` true when the parent's is; a record is listed as a child with `record`, never with `table`. Every declared
+  insert of a `with_record` record gives its column a source, never the row's own id; no declared update writes a null
+  `const` to a `with_record` or `own_class` column, nor an optional payload field without `if_present` or `keep_if_null`
+  (a module that lowers a class does it in a `custom` event); an `own_class` column is written by some operation, or by a `custom`
   event that names the table. No declared event inserts or updates an `own_class` record through a `key` other than
   `stream`, and none by `insert_rows`: that stream's history is read by everyone who reads its record.
-- **Inputs.** A `text` input is a `Block`: newline and tab, no other control or direction character (CR LF is read as a
+- **Inputs.** A `text` input is a `Block`: not blank, newline and tab, no other control or direction character (CR LF is read as a
   newline). `module_spec` refuses to load a `view_word` or `export_word` that is no access word.
 
 An error is one line, `kit.yaml: <path.to.key>: <what is wrong>`, all of them at once, exit 1, and no file is written.
