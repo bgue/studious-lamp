@@ -45,13 +45,15 @@ ABSENT = frozenset(
         "get_materials_mto_line",
         "get_traveler",
         "get_assignment",
+        "get_register_record",
     }
 )
 
 
 #: Reads the generic comparison skips: ``referrers`` needs the cursor key and navigation on, so it
 #: is walked in ``test_web_reads_referrers.py``.
-SKIPPED_BY_COMPARISON: frozenset[str] = frozenset({"referrers"})
+# ``export_register`` answers text, not JSON: compared byte for byte in ``test_registers.py``
+SKIPPED_BY_COMPARISON: frozenset[str] = frozenset({"referrers", "export_register"})
 
 
 def public_methods() -> set[str]:
@@ -79,7 +81,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 69, (
+    assert len(MIRRORS) == 75, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -223,6 +225,24 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "list_assignments": ((P,), {}, {"project": P}),
         "get_assignment": ((P, "P123-ASG-9999"), {}, {"project": P, "key": "P123-ASG-9999"}),
         "my_work_today": ((P,), {}, {"project": P}),
+        "my_roles": ((SCOPE,), {}, {"project": SCOPE}),
+        "list_registers": ((P,), {}, {"project": P}),
+        "list_register": ((P, "scaffolds"), {}, {"project": P, "slug": "scaffolds"}),
+        "get_register_record": (
+            (P, "scaffolds", "P123-SCF-9999"),
+            {},
+            {"project": P, "slug": "scaffolds", "key": "P123-SCF-9999"},
+        ),
+        "register_options": (
+            (P, "RegisterScaffold", "request_id"),
+            {},
+            {
+                "project": P,
+                "slug": "scaffolds",
+                "command": "RegisterScaffold",
+                "field": "request_id",
+            },
+        ),
     }
 
 

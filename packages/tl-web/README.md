@@ -37,6 +37,8 @@ Spec: `docs/build-spec/specs/web-client-i1.md`.
 ## Pages
 Path `/web/p/{project}/<slug>`.
 - Logs: `rfis`, `correspondence`, `documents`.
+- Registers of kit modules (`docs/build-spec/module-kit.md`): `registers` lists them, `registers/<slug>` is the log.
+  `pages/registers.py` serves every one from its declaration; a new kit module adds no page, action or create form here.
 - Twins of the register screens, one line each:
   - `cwps`: contract work packages (M3).
   - `cwas`: contract work activities (M3).

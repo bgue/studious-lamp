@@ -75,20 +75,23 @@ class WebAction:
 
 
 def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list[WebAction]:
-    """One ``WebAction`` per offer that has an ``ACTION_UI`` entry, in the order the server gave.
+    """One ``WebAction`` per offer that has a row (``ACTION_UI``, or a register's own, through
+    ``kit_ui.find_action``), in the order the server gave.
 
     Like ``log_actions`` and ``usable_actions`` of the terminal: an offer without an entry is left
     out, a key the log binds itself (``own_keys``) that meets a table key raises ``ValueError``,
     and of two offers that share a key (``VoidDraft`` and ``VoidCorrespondence``) the first wins.
+    A register's row with no key left is kept, unbound.
     """
     ui = present.without_keys(present.ACTION_UI, own_keys)
     seen: set[str] = set()
     found: list[WebAction] = []
     for offer in offers.actions:
-        entry = ui.get(offer.command)
+        entry = ui.get(offer.command) or present.kit_ui.find_action(offer.command)
         if entry is None or entry.key in seen:
             continue
-        seen.add(entry.key)
+        if entry.key:  # a register's row may have no key: it is a button, bound to nothing
+            seen.add(entry.key)
         found.append(
             WebAction(
                 entry.key,
@@ -101,23 +104,28 @@ def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list
 
 
 def action_views(
-    project: str, record_id: str, actions: Sequence[WebAction]
+    project: str, record_id: str, actions: Sequence[WebAction], version: int | None = None
 ) -> list[dict[str, Any]]:
     """The actions bar's buttons for ``actions.html``: key, label, command and the URLs of the POST
-    route (``tl_web.actions``) that runs it and of its question form."""
+    route (``tl_web.actions``) that runs it and of its question form. A register's command (one with
+    no ``ACTION_UI`` row) carries ``version``, the one the person was shown."""
     base = f"/web/p/{project}/records/{quote(record_id, safe='')}/do"
-    return [
-        {
-            "key": a.key,
-            "key_label": present.key_label(a.key),
-            "label": a.label,
-            "command": a.command,
-            "asks": a.asks,
-            "url": f"{base}/{a.command}",
-            "form_url": f"{base}/{a.command}/form",
-        }
-        for a in actions
-    ]
+    views: list[dict[str, Any]] = []
+    for a in actions:
+        shown = version is not None and a.command not in present.ACTION_UI
+        query = f"?version={version}" if shown else ""
+        views.append(
+            {
+                "key": a.key,
+                "key_label": present.key_label(a.key) if a.key else "",
+                "label": a.label,
+                "command": a.command,
+                "asks": a.asks,
+                "url": f"{base}/{a.command}{query}",
+                "form_url": f"{base}/{a.command}/form{query}",
+            }
+        )
+    return views
 
 
 class WebLog[Row]:
@@ -128,6 +136,7 @@ class WebLog[Row]:
     KEY_HINTS: ClassVar[str] = "Up/Down move  Enter open  / filter  F5 reload  Esc back"
     LABEL_TYPES: ClassVar[tuple[str, ...]] = ("core.Record",)  # types whose code lists are wanted
     OWN_KEYS: ClassVar[frozenset[str]] = frozenset()  # action keys the log binds itself
+    TEMPLATE: ClassVar[str] = "log.html"
 
     def __init__(self, request: Request, project: str, *, technical: bool = False) -> None:
         self.request = request
@@ -209,6 +218,14 @@ class WebLog[Row]:
         """The count or summary line; ``""`` when the log has none."""
         return ""
 
+    def row_version(self, row: Row) -> int | None:
+        """The version of the record the row shows, for a register's commands."""
+        return None
+
+    def page_context(self) -> dict[str, Any]:
+        """What ``TEMPLATE`` uses beyond the log's own regions (read after ``load_rows``)."""
+        return {}
+
     # --- request plumbing -------------------------------------------------------------------------
 
     @classmethod
@@ -236,8 +253,10 @@ class WebLog[Row]:
         quoted = quote(number, safe="/")
         return f"{self.page_url()}/panel/{quoted}{self._mode_query()}"
 
-    def _action_views(self, record_id: str, actions: Sequence[WebAction]) -> list[dict[str, Any]]:
-        return action_views(self.project, record_id, actions)
+    def _action_views(
+        self, record_id: str, actions: Sequence[WebAction], version: int | None
+    ) -> list[dict[str, Any]]:
+        return action_views(self.project, record_id, actions, version)
 
     def _create_views(self) -> list[dict[str, Any]]:
         """One "New <label>" button per row of ``CREATE_UI`` that this log offers (its ``page`` is
@@ -281,7 +300,9 @@ class WebLog[Row]:
             "state_tone": present.state_tone,
             "page_blocks": present.page_blocks,
             "panel_image": self.panel_image(row) if row is not None else "",
-            "actions": self._action_views(self.row_key(row), actions) if row is not None else [],
+            "actions": []
+            if row is None
+            else self._action_views(self.row_key(row), actions, self.row_version(row)),
             "creates": self._create_views(),
             "open_url": self._open_url(row) if row is not None else "",
         }
@@ -334,7 +355,8 @@ class WebLog[Row]:
         ]
         return render(
             self.request,
-            "log.html",
+            self.TEMPLATE,
+            **self.page_context(),
             project=self.project,
             log_name=self.LOG_NAME,
             page_url=self.page_url(),

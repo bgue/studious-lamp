@@ -27,7 +27,7 @@ from __future__ import annotations
 import contextvars
 import functools
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal, get_type_hints
 
@@ -49,10 +49,12 @@ from tl_api.routes import locations as locations_routes
 from tl_api.routes import materials as materials_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
+from tl_api.routes import registers as register_routes
 from tl_api.routes import requisitions as requisitions_routes
 from tl_api.routes import route as route_routes
 from tl_api.routes import settings as settings_routes
 from tl_api.routes import threads as threads_routes
+from tl_core.auth.module_roles import holder_for_principal
 from tl_core.auth.types import Principal
 from tl_mod_forms import routes as forms_routes
 from tl_mod_models import routes as models_routes
@@ -149,6 +151,12 @@ MIRRORS: dict[str, str] = {
     "list_assignments": "list_assignments",
     "get_assignment": "get_assignment",
     "my_work_today": "my_work_today",
+    "my_roles": "my_module_roles",
+    "list_registers": "list_registers",
+    "list_register": "list_register",
+    "get_register_record": "get_register_record",
+    "export_register": "export_register",
+    "register_options": "list_register_options",
 }
 
 
@@ -910,3 +918,84 @@ class WebReadClient:
                 )
 
         return self._request_context.copy().run(run)
+
+    # --- the registers of the kit modules (P2-KIT-S10) --------------------------------------
+
+    def my_roles(self, project: str) -> Any:
+        """The caller's own roles per module on ``project`` (``company`` or ``project:<id>``)."""
+        return self._call(auth_routes.my_roles, me=self._principal, project=project)
+
+    def _call_registers(self, route: Callable[..., Any], **params: Any) -> Any:
+        """A register route: ``guard("document.read")``, then the route with the caller as its
+        ``holder`` (it checks the register's own word). The route names no ``actor``, so
+        ``guard_action`` cannot see its guard."""
+        principal = self._principal
+
+        def run() -> Any:
+            self._ctx.authorizer.authorize(principal, "document.read", self._path)
+            self._ctx.authorize(principal.actor, "document.read", self._path)
+            return route(ctx=self._ctx, holder=holder_for_principal(principal), **params)
+
+        return self._request_context.copy().run(run)
+
+    def list_registers(self, project: str) -> Any:
+        """The registers whose view word the caller holds on the project."""
+        return self._call_registers(register_routes.list_registers, project=project)
+
+    def list_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> Any:
+        """One page of a register (``KitPage``)."""
+        return self._call_registers(
+            register_routes.list_register,
+            project=project,
+            slug=slug,
+            list_name=list_name,
+            filters=[f"{n}:{v}" for n, v in (filters or {}).items()],
+            limit=limit,
+            offset=offset,
+        )
+
+    def get_register_record(self, project: str, slug: str, key: str) -> Any:
+        """One record with its child rows (``KitDetail``); missing or hidden raises."""
+        return self._call_registers(
+            register_routes.get_register_record, project=project, slug=slug, key=key
+        )
+
+    def export_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        fmt: str,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+    ) -> str:
+        """The visible rows that match as csv or jsonl text."""
+        answer = self._call_registers(
+            register_routes.export_register,
+            project=project,
+            slug=slug,
+            format_=fmt,
+            list_name=list_name,
+            filters=[f"{n}:{v}" for n, v in (filters or {}).items()],
+        )
+        return bytes(answer.body).decode()
+
+    def register_options(self, project: str, command: str, field: str, *, query: str = "") -> Any:
+        """The records a command's input may name (``RecordOption``)."""
+        return self._call_registers(
+            register_routes.list_register_options,
+            project=project,
+            slug=register_routes.command_slug(command),
+            command=command,
+            field=field,
+            q=query,
+        )
