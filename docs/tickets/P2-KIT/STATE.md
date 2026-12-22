@@ -12,7 +12,7 @@ S9 p disp f - terminal, wave 3
 S10 p mrg f 612aa4874 web, wave 3, on p2/kit-c3
 S11 p mrg f 5418e4bad author's kit, wave 3, on p2/kit-c3
 S12 p disp f - derived pins, cut at kit-s11 5418e4bad
-K1 p disp f 3a6eae8a3 export and verbs built, in review; reference filter is K1b, same branch (D17)
+K1 p mrg f e00dcc5ff register needs: reference filter, export mode and word, verbs in a module group; on p2/kit-c3
 ## OPEN
 Q1 owner reviews of KIT-1 to KIT-5 pending (FANOUT Human gates)
 Q2 security review, Sec-1: a reference to a readable record of another project shows its key and title, as the old scaffold views do; keep or cut
@@ -29,7 +29,7 @@ D16 2026-12-22 K1 comes before the whole suite and the security review, so both 
 D17 2026-12-22 K1: the reference filter names the hidden set once (`WITH ... AS MATERIALIZED`) and tests the record and the referenced id against it; two copies pass the 20,000-byte cap, a correlated test may run the set for each row. `export: cli | none` closes the file, not the paged list
 ## NEXT
 1. checkpoint 2 green but for the owner's two baselines (OpenAPI, event schemas): approvals for S6, S8, S9
-2. K1b, S12: full review, merge into p2/kit-c3
+2. S12: full review, merge into p2/kit-c3
 3. whole suite and security review (Sec-1 to Sec-8, K1's export gate and reference filter, Q2) on p2/kit-c3; then p2/kit takes that tree
 ## TRAPS
 `just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
