@@ -1,4 +1,4 @@
-"""Generate tests/pins/manifest.json from the live registries (`just gen`, `--check`).
+"""Generate tests/pins/manifest.json from the schema and the workspace (`just gen`, `--check`).
 
 The manifest is committed and never typed by hand. A test reads it through `tests.pins.pin(name)`.
 """
@@ -25,10 +25,11 @@ def _workspace_members() -> int:
 
 
 def live_counts() -> dict[str, int]:
-    from tl_core.settings.registry import definitions
+    # read from the YAML, not the registry: the tests compare the registry with this count
+    from tl_testkit import schema_facts
 
     return {
-        "settings_keys": len(definitions()),
+        "settings_keys": len(schema_facts.setting_keys()),
         "workspace_members": _workspace_members(),
     }
 

@@ -10,6 +10,7 @@ from tl_schema import generate
 from tl_schema.generated.offline_classes import OFFLINE_CLASSES, OFFLINE_STREAMS
 from tl_schema.generated.type_labels import TYPE_LABELS
 from tl_schema.generators.offline import OfflineClassError
+from tl_testkit import schema_facts
 
 REPO = Path(__file__).resolve().parents[3]
 SCHEMA = REPO / "schema"
@@ -115,7 +116,8 @@ SPEC_STREAMS: dict[str, str] = {
 
 def test_every_labelled_record_type_has_a_class_and_nothing_else() -> None:
     assert set(OFFLINE_CLASSES) == set(TYPE_LABELS)
-    assert len(OFFLINE_CLASSES) == 77
+    assert len(OFFLINE_CLASSES) >= 77  # floor: an empty parse must not agree
+    assert dict(OFFLINE_CLASSES) == schema_facts.offline_classes()
 
 
 def test_the_record_table_is_the_spec_table_cell_for_cell() -> None:
