@@ -320,7 +320,7 @@ def commands_work(s: _Suite) -> None:
         }
     )
     stray = sorted(set(s.case.exempt) - keys - {r.name for r in s.kit.records})
-    assert not stray, f"exempt names no record, record input or reference column: {stray}"
+    assert not stray, f"exempt names no record input or reference column: {stray}"
     s.acted()
     for command in s.creates():
         made = s.act(command, "")
