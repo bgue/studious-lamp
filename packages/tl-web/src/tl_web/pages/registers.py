@@ -98,6 +98,8 @@ class RegisterWebLog(WebLog[Row]):
             if flt.kind == "flag":
                 if value == "true":
                     found[flt.name] = value
+            elif flt.kind == "ref" and "\x00" in value:  # no key holds it, and the read refuses it
+                continue
             elif value and (not flt.choices or value in flt.choices):
                 found[flt.name] = value
         return found

@@ -114,12 +114,13 @@ class Term:
 @dataclass(frozen=True)
 class FilterIR:
     """``choice``: equality with the caller's value, which must be in ``choices`` when there are
-    any. ``flag``: ``terms`` apply when the caller says true."""
+    any. ``flag``: ``terms`` apply when the caller says true. ``ref``: the caller gives the key of
+    the record a ``ref_key`` column names; its one term is the typed column that holds the id."""
 
     name: str
     label: str
-    kind: Literal["choice", "flag"]
-    terms: tuple[Term, ...]  # choice: exactly one ``eq`` term with no values
+    kind: Literal["choice", "flag", "ref"]
+    terms: tuple[Term, ...]  # choice, ref: exactly one ``eq`` term with no values
     choices: tuple[str, ...] = ()
 
 

@@ -40,8 +40,8 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | `word_missing` | A reader runs no command; a plain user runs no controller's command |
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
-| `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else. A flag filter is only shown not to add rows |
-| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden. A row or record with no class to set is withheld from the viewer filter instead |
+| `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else, a reference filter what shows the key, and nothing for an unknown key. A flag filter is only shown not to add rows |
+| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden, and a reference filter on it then finds nothing. A row or record with no class to set is withheld from the viewer filter instead |
 | `screens` | Every function of `kit_ui` renders each state (the state shows where a column has it), and the forms take the answers |
 
 ### Make a module
@@ -89,19 +89,25 @@ Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` 
 | `closed` | Workflow states that take no command and no generic command | none |
 | `while_open` | Generic commands taken while not closed; `link_life` stands for the six link commands | none |
 | `columns` | Name to `{label, column, envelope, ref_key, ref_title}` | see rule C3 |
-| `filters` | Name to `choice`, or `{label, when: [terms]}` for a flag | none |
+| `filters` | Name to `choice`, or `{label, when: [terms]}` for a flag; `choice` on a `ref_key` column is a reference filter | none |
 | `lists` | Name to `{label, columns, drop, where, order}`; `all` is required with a slug | |
 | `detail` | Column names of the record's page below its number, title and state, or a map from section title to column names | every column, one section |
 | `export` | Where the bulk export is offered: `all`, `cli` (only `tl <module> export`) or `none` | `all` |
 | `export_word` | The access word the export needs beside `view_word`; needs a slug, and is an error with `export: none` | none: `view_word` alone |
 | `children` | Name to `{label, record or table, by, columns: {name: Label}, order}` | none |
 
+`view_word: company` and `export_word: company` or `admin` are compile errors (`names a platform word; use a word of the module, or user`).
+
 **The export.** With `all`, the route, the web link and the terminal keys `x` and `X` need both words; the link and the keys show
 only to a person who holds them. With `cli`, the route (and so the HTTP and embedded clients), the web link and route, and the
 terminal keys with their hints and help lines answer as if absent. This is decided before any word is asked and whatever roles
 the person has, so every caller gets the same answer. `tl <module> export` then pages every visible row, under both words. With
-`none` there is no export verb either. The export setting closes the file, not the reads: the list still gives a holder of
+`none` there is no export verb either. The export setting is no confidentiality control: it closes the file, not the reads, and the list still gives a holder of
 `view_word` (and an agent of an `agent_read` register) the same columns, page by page.
+
+**The reference filter.** `choice` on a `ref_key` column takes the key of the referenced record, typed: no list of seen values is
+shown. The key is read as the viewer, inside the count and page statements, so an unknown, hidden or other project's key all give
+the same empty page. `ref_title` columns, `where`, flag terms and list orders on references stay refused.
 
 A term is `{column: value}`: a scalar is `eq`, a list is `in`, a map is one of `ne lt lte gt gte null not_null`; the word
 `today` is the caller's date. `order` entries are a column name, or `-name` for descending.

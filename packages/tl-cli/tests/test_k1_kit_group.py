@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 import sys
 import types
@@ -17,10 +18,13 @@ import pytest
 import typer
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_api.routes.registers import MSG_AGENT
 from tl_cli import kit_group
-from tl_cli.main import _add_module_groups, app
+from tl_cli.main import _add_groups, _add_module_groups
+from tl_core.auth import accounts
 from tl_core.kit import reads
 from tl_core.modules import ModuleSpec, load_modules, use_modules
+from tl_schema.kit.ir import FilterIR, Term
 from tl_testkit.scaffold.scaffold_world import World
 from typer.testing import CliRunner, Result
 
@@ -238,6 +242,69 @@ def test_a_group_that_is_not_the_modules_own_is_never_joined(
     assert "cli_groups" in caplog.text
 
 
-def test_tl_itself_hands_the_modules_groups_to_the_kit() -> None:
-    (info,) = [g for g in app.registered_groups if g.name == "scaffold"]
-    assert info.typer_instance is not None and "list" in names(info.typer_instance)
+def test_tl_adds_a_modules_group_and_then_the_kit_verbs_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``_add_groups`` is what ``app`` is built with: both verb sets in the one group."""
+    spec = with_group(monkeypatch, own_group("audit"))
+    root = typer.Typer()
+    _add_groups(root, iter([spec]))
+    (info,) = root.registered_groups
+    assert info.typer_instance is not None
+    assert {"audit", "list", "show", "export", "register"} <= set(names(info.typer_instance))
+
+
+# --- agents ----------------------------------------------------------------------------------
+
+
+AGENT = "agent:reader"
+READS = (("list",), ("show", "P123-SCF-0001"), ("export",))
+
+
+def agent_reads(spec: ModuleSpec, world: World, tmp_path: Path) -> list[Result]:
+    DB[:] = [world.db]
+    args = ("--project", "P123", "--actor", AGENT)
+    with installed(spec):
+        return [run(built(spec), world, tmp_path, "scaffold", *verb, *args) for verb in READS]
+
+
+def test_an_agent_reads_only_a_register_that_says_so(world: World, tmp_path: Path) -> None:
+    """The agent holds the view word, so only ``agent_read`` stands in its way."""
+    world.register()
+    with open_uow(world.db) as uow:
+        accounts.create_account(
+            uow,
+            username="reader",
+            display_name="Reader",
+            kind="agent",
+            roles=["user"],
+            password=None,
+            by="svc:test",
+        )
+    for done in agent_reads(changed(agent_read=False), world, tmp_path):
+        assert done.exit_code != 0, done.output
+        assert f"forbidden: {MSG_AGENT}" in done.output and "Scaffold A" not in done.output
+    for done in agent_reads(changed(agent_read=True), world, tmp_path):
+        assert done.exit_code == 0, done.output
+        assert "Scaffold A" in done.output
+
+
+def test_a_reference_filter_takes_a_typed_key(world: World, tmp_path: Path) -> None:
+    served = world.record("awp.IWP", "IWP-1")
+    world.register()
+    world.register(world.request(for_record_id=served))
+    by_served = FilterIR("for_key", "For", "ref", (Term("typed", "for_record_id", "eq"),))
+    kit = scaffold_spec().kit
+    assert kit is not None
+    filters = kit.records[0].filters
+    spec = changed(filters=(*filters, by_served))
+    DB[:] = [world.db]
+    found = {}
+    for key in ("IWP-1", "IWP-9"):
+        with installed(spec):
+            args = ("list", "--project", "P123", "--actor", "user:uma", "--json")
+            only = ("--filter", f"for_key={key}")
+            done = run(built(spec), world, tmp_path, "scaffold", *args, *only)
+        assert done.exit_code == 0, done.output
+        found[key] = json.loads(done.output)["total"]
+    assert found == {"IWP-1": 1, "IWP-9": 0}

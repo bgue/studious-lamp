@@ -822,6 +822,10 @@ class _Compiler:
                     if name not in declared:
                         err(where, f"no column '{name}'")
                     continue
+                if column.source == "ref_key":
+                    term = Term(source="typed", column=column.column, op="eq")
+                    filters.append(FilterIR(name, column.label, "ref", (term,)))
+                    continue
                 if column.source not in ("envelope", "typed"):
                     err(where, f"'{name}' is a reference and cannot be compared")
                     continue
@@ -878,6 +882,9 @@ class _Compiler:
                 err(f"{path}.view_word", "missing required key (the record has a slug)")
             if "all" not in raw_lists:
                 err(f"{path}.lists.all", "missing required key (the record has a slug)")
+        platform = "names a platform word; use a word of the module, or user"
+        if view_word == "company":  # the API refuses everyone on it
+            err(f"{path}.view_word", platform)
         export = err.text(spec.get("export"), f"{path}.export") or "all"
         if export not in ("all", "cli", "none"):
             err(f"{path}.export", "is all, cli or none")
@@ -887,6 +894,8 @@ class _Compiler:
             err(f"{path}.export_word", "needs a slug")
         elif export_word and export == "none":
             err(f"{path}.export_word", "there is no export to guard")
+        elif export_word in ("company", "admin"):  # the doors would not read it alike
+            err(f"{path}.export_word", platform)
         closed = err.texts(spec.get("closed"), f"{path}.closed")
         for state in closed:
             if state not in record.states:

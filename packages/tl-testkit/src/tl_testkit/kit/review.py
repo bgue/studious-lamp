@@ -27,7 +27,9 @@ def review_lines(kit: KitModule) -> list[str]:
     event that declares the feed policy ``full`` or ``minimal``, which is ignored unless listed
     (``none`` is not asked for). Delegation marks travel in the command rows."""
     found: list[str] = []
-    words = [r.view_word for r in kit.records if r.slug] + [c.word for c in kit.commands]
+    words = [r.view_word for r in kit.records if r.slug]
+    words += [r.export_word for r in kit.records if r.export_word]
+    words += [c.word for c in kit.commands]
     for word in dict.fromkeys(words):
         try:
             table_word(word)

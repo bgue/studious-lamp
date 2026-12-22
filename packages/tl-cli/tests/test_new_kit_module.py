@@ -31,6 +31,7 @@ from test_new_kit_module_support import (
     make_tree,
 )
 from tl_adapters.db import DbTarget
+from tl_api.routes import registers as register_routes
 from tl_core.kit.engine import command_rows, handler_for
 from tl_core.kit.errors import KitErrors, KitStateError
 from tl_core.kit.hooks import CommandHooks, KitHooks
@@ -529,6 +530,23 @@ def test_hidden_left_out_a_record_nothing_hides(
 ) -> None:
     case = _broken(generated, monkeypatch, _kit(generated), confidential=())
     _fails(case, "hidden_left_out", new_db, "could not be hidden")
+
+
+def test_export_gate_a_door_left_open(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    kit = _kit(generated)
+    (record,) = kit.records
+    off = replace(kit, records=(replace(record, export="cli"),))
+    case = _broken(generated, monkeypatch, off)
+    real = register_routes.register_of
+
+    def open_door(slug: str) -> Any:
+        found = real(slug)
+        return replace(found, record=replace(found.record, export="all"))
+
+    monkeypatch.setattr(register_routes, "register_of", open_door)
+    _fails(case, "export_gate", new_db, "is off, but answers")
 
 
 def test_screens_a_list_that_drops_a_column_it_does_not_have(

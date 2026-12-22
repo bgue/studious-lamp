@@ -6,7 +6,8 @@ reads the declaration only; a module's handlers are imported when a verb runs.
 
 The access word comes before any lookup: a read checks the register's view word, a write checks the
 command's word at the project, then ``require_command`` runs before the handler. Both read as the
-acting person, so a hidden record answers as a missing one. No record id is printed.
+acting person, so a hidden record answers as a missing one. No record id is printed. An agent reads
+only a register that says ``agent_read``, as on the API.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from typing import Annotated, Any
 import typer
 from pydantic import ValidationError
 from tl_adapters.db import DbTarget, open_uow
+from tl_api.routes.registers import MSG_AGENT
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
@@ -242,6 +244,18 @@ def _session(
             yield uow, viewer
 
 
+@contextmanager
+def _reading(
+    db: DbTarget, who: str, scope: str, module: str, record: RecordIR
+) -> Generator[tuple[UnitOfWork, cf.Viewer]]:
+    """``_session`` of the read verbs: the view word, then the agent opt-in, as the API asks."""
+    word = record.view_word
+    with _session(db, who, scope, module, word, word) as (uow, viewer):
+        if not record.agent_read and holder_for_actor(uow.conn(), who).kind == "agent":
+            fail(f"forbidden: {MSG_AGENT}")
+        yield uow, viewer
+
+
 def _find(
     uow: UnitOfWork, kit: KitModule, record: RecordIR, scope: str, key: str, viewer: cf.Viewer
 ) -> reads.KitDetail:
@@ -324,7 +338,6 @@ def _reads(
     """The read verbs of one register, by name; each adds itself under the verb it is given."""
     labels = {c.name: c.label for c in record.columns}
     everything = [c.name for c in record.columns]
-    word = record.view_word
 
     def listing(list_name: str, label: str, shown: Sequence[str]) -> Callable[..., None]:
         def add(group: typer.Typer, verb: str) -> None:
@@ -340,7 +353,7 @@ def _reads(
                 db: DbTarget = ctx.obj
                 who = acting(db, actor)
                 scope = scope_of(project)
-                with _session(db, who, scope, module, word, word) as (uow, viewer):
+                with _reading(db, who, scope, module, record) as (uow, viewer):
                     page = _page(
                         uow,
                         record,
@@ -400,7 +413,7 @@ def _reads(
             db: DbTarget = ctx.obj
             who = acting(db, actor)
             scope = scope_of(project)
-            with _session(db, who, scope, module, word, word) as (uow, viewer):
+            with _reading(db, who, scope, module, record) as (uow, viewer):
                 found = _find(uow, kit, record, scope, key, viewer)
             _show(record, found, as_json)
 
@@ -430,7 +443,7 @@ def _reads(
             who = acting(db, actor)
             scope = scope_of(project)
             rows: list[dict[str, Any]] = []
-            with _session(db, who, scope, module, word, word) as (uow, viewer):
+            with _reading(db, who, scope, module, record) as (uow, viewer):
                 if record.export_word:
                     _require(uow, who, scope, module, record.export_word, record.export_word)
                 filters = _filters(filter_)

@@ -27,10 +27,8 @@ import pytest
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_api.errors import ApiError
 from tl_api.routes import registers as register_routes
-from tl_cli.scaffold import kit_lines
 from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
-from tl_core.auth.access_words import AccessWordError, table_word
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.kit import reads, registry
@@ -45,7 +43,7 @@ from tl_core.services.errors import (
     UnsupportedRecordTypeError,
 )
 from tl_core.util import new_ulid
-from tl_schema.kit.ir import CommandIR, InputIR, KitModule, RecordIR
+from tl_schema.kit.ir import CommandIR, FilterIR, InputIR, KitModule, RecordIR
 from tl_schema.kit.load import load_module
 from tl_schema.modules import ModuleRoot
 from tl_schema.resources import schema_root
@@ -276,21 +274,8 @@ def _module_root(kit: KitModule) -> ModuleRoot:
     return ModuleRoot(kit.name, schema_root() / "modules" / kit.name)
 
 
-def _review(kit: KitModule) -> list[str]:
-    """``review_lines``, and the word line of an ``export_word`` the access table does not know."""
-    lines = review_lines(kit)
-    for word in (r.export_word for r in kit.records if r.export_word):
-        try:
-            table_word(word)
-        except AccessWordError:
-            line = kit_lines.word_line(word)
-            if line not in lines:
-                lines.append(line)
-    return lines
-
-
 def review(s: _Suite) -> None:
-    lines = _review(s.kit)
+    lines = review_lines(s.kit)
     assert not lines, "the review lists still need:\n" + "\n".join(lines)
 
 
@@ -670,6 +655,9 @@ def register_reads(s: _Suite) -> None:
                 narrowed = s.page(record, filters={flt.name: "true"})
                 assert narrowed.total <= page.total, f"filter {flt.name} widens the list"
                 continue
+            if flt.kind == "ref":
+                _ref_filter_reads(s, record, flt, page)
+                continue
             term = flt.terms[0]
             shown = next(
                 (
@@ -696,6 +684,29 @@ def register_reads(s: _Suite) -> None:
                     f"filter {flt.name}={value} lets other values through"
                 )
         _exports(record, page)
+
+
+def _ref_column(record: RecordIR, flt: FilterIR) -> str:
+    """The column that shows the key a ``ref`` filter takes."""
+    column = flt.terms[0].column
+    return next(c.name for c in record.columns if (c.source, c.column) == ("ref_key", column))
+
+
+def _ref_filter_reads(s: _Suite, record: RecordIR, flt: FilterIR, page: reads.KitPage) -> None:
+    """A reference filter keeps what shows the key and nothing else; an unknown key, nothing."""
+    shown = _ref_column(record, flt)
+    for row in page.rows:
+        if row[shown] is None:
+            continue
+        narrowed = s.page(record, filters={flt.name: row[shown]})
+        assert row["id"] in {r["id"] for r in narrowed.rows}, (
+            f"filter {flt.name}={row[shown]} loses a {record.noun} that has it"
+        )
+        assert all(r[shown] == row[shown] for r in narrowed.rows), (
+            f"filter {flt.name}={row[shown]} lets other values through"
+        )
+    unknown = s.page(record, filters={flt.name: "no-such-key"})
+    assert unknown.total == 0 and not unknown.rows, f"filter {flt.name} keeps rows for no key"
 
 
 def _key_name(record: RecordIR) -> str:
@@ -733,7 +744,16 @@ def _left_out(s: _Suite, record: RecordIR, hidden: str, key: str, before: int) -
 def _withheld(record_id: str) -> Iterator[None]:
     """The viewer filter of the reads also refuses this one record, whoever asks: for a record
     the declaration gives no way to hide on its own."""
-    each, among = cf.not_hidden_each, cf.hidden_among
+    each, among, whole = cf.not_hidden_each, cf.hidden_among, cf.hidden_sql
+    assert record_id.isalnum(), "a record id is letters and digits"
+
+    def hidden_sql(viewer: cf.Viewer | None = None, *, only: str | None = None) -> str | None:
+        """The whole set (the list's) with this record in it."""
+        found = whole(viewer, only=only)
+        if only is not None:
+            return found
+        one = f"SELECT w.id FROM cur_core_record w WHERE w.id = '{record_id}'"
+        return one if found is None else f"SELECT k.id FROM ({found}) AS k UNION {one}"
 
     def not_hidden_each(id_expr: str, viewer: cf.Viewer | None = None) -> tuple[str, Any]:
         clause, params = each(id_expr, viewer)
@@ -746,11 +766,11 @@ def _withheld(record_id: str) -> Iterator[None]:
         asked = list(ids)
         return among(conn, asked, viewer) | ({record_id} & set(asked))
 
-    cf.not_hidden_each, cf.hidden_among = not_hidden_each, hidden_among
+    cf.not_hidden_each, cf.hidden_among, cf.hidden_sql = not_hidden_each, hidden_among, hidden_sql
     try:
         yield
     finally:
-        cf.not_hidden_each, cf.hidden_among = each, among
+        cf.not_hidden_each, cf.hidden_among, cf.hidden_sql = each, among, whole
 
 
 def _parents(s: _Suite, record: RecordIR) -> Iterator[str]:
@@ -818,12 +838,25 @@ def _reference_columns(s: _Suite, record: RecordIR) -> None:
         assert row is not None and row[column.name] is not None, (
             f"column {column.name} is empty though its {column.column} is filled"
         )
+        asked = [
+            f.name
+            for f in record.filters
+            if f.kind == "ref" and column.name == _ref_column(record, f)
+        ]
+        shown = str(row[column.name])
+        for name in asked:
+            assert s.page(record, filters={name: shown}).rows, f"filter {name}={shown} finds none"
         real = s.world.hide(str(referenced))
         with nullcontext() if real else _withheld(str(referenced)):
             row = next((r for r in s.page(record).rows if r["id"] == record_id), None)
+            found = {name: s.page(record, filters={name: shown}) for name in asked}
         assert row is None or row[column.name] is None, (
             f"column {column.name} names a record the reader may not read"
         )
+        for name, narrowed in found.items():
+            assert narrowed.total == 0 and not narrowed.rows, (
+                f"filter {name} finds rows by the key of a record the reader may not read"
+            )
 
 
 def _child_reference_columns(s: _Suite, record: RecordIR) -> None:
@@ -1074,7 +1107,7 @@ def _installed(case: KitCase, db: DbTarget, *, ledger: bool, partial: bool) -> I
     with use_modules([*others, spec]):
         suite = _Suite(case, spec, db, partial)
         if ledger:
-            lines = _review(suite.kit)
+            lines = review_lines(suite.kit)
             assert not lines, "the review lists still need:\n" + "\n".join(lines)
             create_schema(db)
             suite.world.people()

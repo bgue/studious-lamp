@@ -73,11 +73,12 @@ def _refuse(record: RecordIR, what: str) -> ModuleLoadError:
 
 @cache
 def check_record(record: RecordIR) -> None:
-    """``ModuleLoadError`` unless every name that becomes SQL text is a plain name and no filter or
-    order names a reference column (its value is looked up after the page, so it cannot narrow or
-    sort one)."""
+    """``ModuleLoadError`` unless every name that becomes SQL text is a plain name and no flag, list
+    or order names a reference column (its value is looked up after the page, so it cannot narrow or
+    sort one). A ``ref`` filter alone narrows by one, by the id it holds."""
     names = [record.table, *(c.column for c in record.columns)]
-    terms = [t for f in record.filters for t in f.terms]
+    names += [t.column for f in record.filters if f.kind == "ref" for t in f.terms]
+    terms = [t for f in record.filters if f.kind != "ref" for t in f.terms]
     terms += [t for li in record.lists for t in li.where]
     names += [t.column for t in terms]
     for child in record.children:
@@ -88,6 +89,10 @@ def check_record(record: RecordIR) -> None:
     refs = {c.column for c in record.columns if _is_ref(c)}
     if any(t.source == "typed" and t.column in refs for t in terms):
         raise _refuse(record, "a filter names a reference column")
+    keys = {c.column for c in record.columns if c.source == "ref_key"}
+    for wanted in (f for f in record.filters if f.kind == "ref"):
+        if [t.source for t in wanted.terms] != ["typed"] or wanted.terms[0].column not in keys:
+            raise _refuse(record, "a reference filter is not on a reference key")
     by_name = {c.name: c for c in record.columns}
     for listing in record.lists:
         for name, direction in listing.order:
@@ -238,6 +243,16 @@ def _choice(record: RecordIR, term: Term, choices: tuple[str, ...], value: str) 
     return value
 
 
+def _ref_lookup(column: str, mark: str, hidden: bool) -> str:
+    """The record named by the key bound to ``mark``, as one the viewer may read (``hidden``: the
+    statement names the viewer's hidden set ``k_hidden``)."""
+    visible = " AND p.id NOT IN (SELECT id FROM k_hidden)" if hidden else ""
+    return (
+        f"t.{column} IN (SELECT p.id FROM cur_core_record p "
+        f"WHERE p.scope = :scope AND p.key = :{mark}{visible})"
+    )
+
+
 def _check_today(today: str) -> None:
     if _DATE.fullmatch(today) is None:
         raise ValueError(MSG_TODAY)
@@ -289,16 +304,32 @@ def list_register(
     first = _first(record)
     conds, params = _live(record.record_type, scope)
     params["k_first"] = first
-    visible, extra = confidentiality.not_hidden("r.id", viewer)
-    conds.append(visible)
-    params.update(extra)
-    conds += [_term(t, first, today, params) for t in listing.where]
     known = {f.name: f for f in record.filters}
+    # A reference filter asks about two records, the row's and the referenced one: the statement
+    # names the hidden set once and tests both against it. Without one the text is as it was.
+    by_ref = any(n in known and known[n].kind == "ref" for n in filters or ())
+    hidden = confidentiality.hidden_sql(viewer) if by_ref else None
+    prefix = ""
+    if not by_ref:
+        visible, extra = confidentiality.not_hidden("r.id", viewer)
+        conds.append(visible)
+        params.update(extra)
+    elif hidden is not None:
+        prefix = f"WITH k_hidden(id) AS MATERIALIZED ({hidden}) "
+        conds.append("r.id NOT IN (SELECT id FROM k_hidden)")
+        params.update(confidentiality.params_for(hidden, viewer))
+    conds += [_term(t, first, today, params) for t in listing.where]
     for name, value in (filters or {}).items():
         wanted = known.get(name)
         if wanted is None:
             raise ValueError(MSG_FILTER)
-        if wanted.kind == "flag":
+        if wanted.kind == "ref":
+            if _unstorable(value):
+                raise ValueError(MSG_CHOICE)
+            mark = f"k_{len(params)}"
+            params[mark] = value
+            conds.append(_ref_lookup(wanted.terms[0].column, mark, hidden is not None))
+        elif wanted.kind == "flag":
             if value not in ("true", "false"):
                 raise ValueError(MSG_FLAG)
             if value == "true":
@@ -308,7 +339,7 @@ def list_register(
             given = _choice(record, term, wanted.choices, value)
             conds.append(_term(term, first, today, params, given))
     where = f"{_from(record.table)} WHERE {' AND '.join(conds)}"
-    total = conn.execute(text(f"SELECT COUNT(*) {where}"), params).scalar_one()
+    total = conn.execute(text(f"{prefix}SELECT COUNT(*) {where}"), params).scalar_one()
     by_name = {c.name: c for c in record.columns}
     order: list[str] = []
     for name, direction in listing.order:
@@ -317,7 +348,7 @@ def list_register(
         order.append(f"({expr} IS NULL), {expr} {'DESC' if direction == 'desc' else 'ASC'}")
     order.append("r.id")
     page = text(
-        f"SELECT r.id, r.version{_selected(record.columns, first)} {where} "
+        f"{prefix}SELECT r.id, r.version{_selected(record.columns, first)} {where} "
         f"ORDER BY {', '.join(order)} LIMIT :k_limit OFFSET :k_offset"
     )
     params.update({"k_limit": _limit(limit), "k_offset": max(int(offset), 0)})

@@ -15,6 +15,7 @@ import pytest
 from tl_schema import generate as schema_generate
 from tl_schema.kit import generate
 from tl_schema.kit.compile import compile_kit
+from tl_schema.kit.ir import FilterIR, Term
 from tl_schema.kit.load import KitSpecError, ModuleSource, load_module, parse_spec
 from tl_schema.kit.render import render
 from tl_schema.modules import module_roots
@@ -189,6 +190,21 @@ CASES: list[tuple[str, Edit, str]] = [
             put("records/Scaffold/export_word", "scaffold.design")(spec),
         ),
         "records.Scaffold.export_word: there is no export to guard",
+    ),
+    (
+        "view-word-company",
+        put("records/Scaffold/view_word", "company"),
+        "records.Scaffold.view_word: names a platform word; use a word of the module, or user",
+    ),
+    (
+        "export-word-company",
+        put("records/Scaffold/export_word", "company"),
+        "records.Scaffold.export_word: names a platform word; use a word of the module, or user",
+    ),
+    (
+        "export-word-admin",
+        put("records/Scaffold/export_word", "admin"),
+        "records.Scaffold.export_word: names a platform word; use a word of the module, or user",
     ),
     # the grammar tables: unknown keys and missing required keys
     ("top-unknown", put("extra", 1), "extra: unknown key"),
@@ -636,3 +652,28 @@ def test_the_export_keys_are_kept_and_their_defaults_render_nothing(
     assert (record.export, record.export_word) == ("cli", "scaffold.design")
     text = render(kit)
     assert 'export="cli"' in text and 'export_word="scaffold.design"' in text
+
+
+@pytest.mark.parametrize(("key", "word"), [("view_word", "admin"), ("export_word", "user")])
+def test_the_words_a_record_may_name(scaffold: ModuleSource, key: str, word: str) -> None:
+    """P2-KIT-K1: of the platform words only ``company`` is refused as a view word."""
+    spec = copy.deepcopy(scaffold.spec)
+    spec["records"]["Scaffold"][key] = word
+    record = compile_kit(replace(scaffold, spec=spec)).record("Scaffold")
+    assert getattr(record, key) == word
+
+
+def test_a_choice_on_a_reference_key_is_a_ref_filter(scaffold: ModuleSource) -> None:
+    """P2-KIT-K1 G1: its term is on the typed column that holds the id; a ``ref_title`` stays
+    refused."""
+    spec = copy.deepcopy(scaffold.spec)
+    record = spec["records"]["Scaffold"]
+    record["filters"]["for_key"] = "choice"
+    kit = compile_kit(replace(scaffold, spec=spec))
+    found = next(f for f in kit.record("Scaffold").filters if f.name == "for_key")
+    assert found == FilterIR("for_key", "For", "ref", (Term("typed", "for_record_id", "eq"),))
+    assert 'kind="ref"' in render(kit)
+    record["columns"]["for_key"] = {"label": "For", "ref_title": "for_record_id"}
+    with pytest.raises(KitSpecError) as refused:
+        compile_kit(replace(scaffold, spec=spec))
+    assert "'for_key' is a reference and cannot be compared" in str(refused.value)

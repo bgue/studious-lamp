@@ -1,5 +1,6 @@
 """The export mode and word of a register on the web (P2-KIT-K1): no link, and the one 404 page
-on the route. ``uma`` is a plain user, ``sue`` holds the controller's words, ``vera`` views only.
+on the route; and the reference filter, a typed key. ``uma`` is a plain user, ``sue`` holds the
+controller's words, ``vera`` views only.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from tl_api.app import create_app
 from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore
 from tl_core.modules import load_modules, use_modules
+from tl_schema.kit.ir import FilterIR, Term
 from tl_testkit.scaffold.scaffold_world import PASSWORD, World
 
 OWN = "http://127.0.0.1"
@@ -103,3 +105,29 @@ def test_the_export_links_show_to_a_holder_of_the_export_word(site: Site, who: s
     else:
         assert "/export" not in page.text
         assert answer.status_code == 404
+
+
+def by_reference() -> Any:
+    """Scaffold with a reference filter on the record it serves."""
+    first = next(s for s in load_modules() if s.name == "scaffold").kit.records[0]  # type: ignore[union-attr]
+    more = FilterIR("for_key", "For", "ref", (Term("typed", "for_record_id", "eq"),))
+    return scaffold_register(filters=(*first.filters, more))
+
+
+def test_a_typed_key_narrows_and_no_value_is_listed(site: Site) -> None:
+    served = site.world.record("awp.IWP", "IWP-1")
+    site.world.register(site.world.request(for_record_id=served))
+    client = site.person("uma")
+    with by_reference():
+        page = client.get(LOG).text
+        assert '<input type="text" name="f_for_key" value="">' in page
+        assert '<select name="f_for_key"' not in page
+        assert 'option value="IWP-1"' not in page
+        assert "2 scaffolds" in page
+        narrowed = client.get(f"{LOG}?f_for_key=IWP-1").text
+        assert "1 scaffold" in narrowed and "for IWP-1" in narrowed
+        assert 'name="f_for_key" value="IWP-1"' in narrowed
+        assert "f_for_key=IWP-1" in narrowed  # the export link keeps it
+        assert "0 scaffolds" in client.get(f"{LOG}?f_for_key=IWP-9").text
+        answer = client.get(f"{LOG}?f_for_key=%00")  # no key holds NUL: as absent
+        assert answer.status_code == 200 and "2 scaffolds" in answer.text

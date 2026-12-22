@@ -170,6 +170,12 @@ def _add_module_groups(
     return added
 
 
+def _add_groups(root: typer.Typer, specs: Iterable[ModuleSpec]) -> None:
+    """The modules' own groups, then the kit's, whose verbs may join a module's own one."""
+    specs = tuple(specs)
+    add_kit_groups(root, specs, _add_module_groups(root, specs))
+
+
 app = typer.Typer(
     cls=TlGroup,
     name="tl",
@@ -359,5 +365,4 @@ def rebuild(
     typer.echo(f"replayed {replayed} events")
 
 
-_own = _add_module_groups(app, load_modules())  # last, so core names are taken (P2-X4, SR-X4 F1)
-add_kit_groups(app, load_modules(), _own)  # after those: kit verbs join a module's own group
+_add_groups(app, load_modules())  # last, so core names are taken (P2-X4, SR-X4 F1)

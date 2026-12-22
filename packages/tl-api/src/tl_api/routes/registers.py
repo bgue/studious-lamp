@@ -72,7 +72,7 @@ class RegisterList(BaseModel):
 class RegisterFilter(BaseModel):
     name: str
     label: str
-    kind: Literal["choice", "flag"]
+    kind: Literal["choice", "flag", "ref"]
     choices: list[str]
 
 

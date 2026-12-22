@@ -2,7 +2,8 @@
 
 Columns, cells, the summary and the record page come from ``tl_tui.kit_ui``; the rows from
 ``list_register``. Each filter has its key (``kit_ui.filter_keys``): a choice filter steps through
-its values, a flag goes on and off. ``v`` shows the next named list, ``n`` creates (for a person
+its values, a flag goes on and off, a reference filter asks for a key (again: off).
+``v`` shows the next named list, ``n`` creates (for a person
 who holds the command's word), ``x`` and ``X`` write the export of what is shown (where the register
 offers it and the person holds its export word), Enter opens the record. The actions are the
 server's offers for the highlighted record, built with the version the list shows. Cursor, filters
@@ -119,11 +120,12 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         help_keys: list[tuple[str, str]] = []
         for key, flt in self._filter_keys().items():
             cells.append(f"{key} {flt.label.lower()}")
-            what = (
-                f"Show only the {flt.label.lower()} {record.plural} (again: all)"
-                if flt.kind == "flag"
-                else f"Show the next {flt.label.lower()}: all, then each"
-            )
+            if flt.kind == "flag":
+                what = f"Show only the {flt.label.lower()} {record.plural} (again: all)"
+            elif flt.kind == "ref":
+                what = f"Type a {flt.label.lower()} key to show its {record.plural} (again: all)"
+            else:
+                what = f"Show the next {flt.label.lower()}: all, then each"
             help_keys.append((key, what))
         if len(self._list_names()) > 1:
             cells.append("v list")
@@ -249,6 +251,8 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
                 continue
             if flt.kind == "flag":
                 found.append((key, flt.label.lower()))
+            elif flt.kind == "ref":
+                found.append((key, f"{flt.label.lower()} {value}"))
             else:
                 found.append((key, f"{flt.label.lower()} {value.replace('_', ' ')}"))
         return found
@@ -282,6 +286,10 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         if flt.kind == "flag":
             if current is None:
                 self.filters[flt.name] = "true"
+        elif flt.kind == "ref":
+            if current is None:
+                self._ask_key(flt)
+                return
         else:
             options = [None, *(flt.choices or self._seen.get(flt.name, []))]
             at = options.index(current) if current in options else 0
@@ -289,6 +297,20 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
             if value is not None:
                 self.filters[flt.name] = value
         self.reload()
+
+    def _ask_key(self, flt: FilterIR) -> None:
+        """A typed key: no list of values is kept or shown."""
+
+        def answered(answers: dict[str, str] | None) -> None:
+            if answers is not None:
+                self.filters[flt.name] = answers["key"]
+                self.reload()
+
+        title = f"Filter by {flt.label.lower()}"
+        fields = (FormField("key", f"{flt.label} key"),)
+        self.app.push_screen(
+            RegisterFormScreen(self.client, self.project, "", title, fields), answered
+        )
 
     def _note_values(self, rows: Sequence[Row]) -> None:
         """The values of the unfiltered rows, for a choice filter that declares none."""

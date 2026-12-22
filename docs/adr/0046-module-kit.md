@@ -60,7 +60,7 @@ event models and form metadata for a record's envelope; everything else is writt
 
 ## Addendum (P2-KIT-K1): export mode and export word
 `module-kit.md` section 4 asks two modules with the same need before the grammar grows. The record keys `export` and
-`export_word` have one user today, the technical register. Accepted because the other way is a hand-written list, route and
+`export_word` have one user today, the technical register, and so has the reference filter (`ref`). Accepted because the other way is a hand-written list, route and
 screens for that module, and without `export: cli` a controller's bulk export (ADR-0019 d8, register question R19) would pass
-under the view word. The reference filter (`ref`) of the same piece is not built yet: see `docs/reports/P2-KIT/K1.md`.
+under the view word. `export: cli | none` closes the file, not the paged list, and is no confidentiality control.
 Kit verbs beside a module's own CLI group and the plurals-only group help change no grammar.
