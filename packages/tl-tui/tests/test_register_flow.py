@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from textual.pilot import Pilot
-from textual.widgets import Input, OptionList
+from textual.widgets import DataTable, Input, OptionList
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_api.app import create_app
 from tl_api.backend import open_backend
@@ -391,6 +391,12 @@ def test_the_screens_fit_their_width(ledger: Ledger, size: tuple[int, int]) -> N
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
         app.push_screen(ScaffoldLogScreen(app.client, PROJECT))
         await settle(pilot)
+        # Textual 8 can paint the new rows before it has measured the columns and then keep that
+        # paint; this test is about the planned widths, so the table is painted again
+        table = app.screen.query_one("#log-table", DataTable)
+        table._clear_caches()  # pyright: ignore[reportPrivateUsage]
+        table.refresh()
+        await pilot.pause()
         seen.append(screen_text(app))
         await press(pilot, "n")
         seen.append(screen_text(app))
