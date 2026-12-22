@@ -4,7 +4,7 @@ S1 p mrg f cbf702bc0 compiler, wave 1, fourth
 S2 p mrg f 3f88b5057 projector, wave 1
 S3 p mrg f a77911e4e engine, wave 1
 S4 p mrg f 58a48d892 reads, wave 1
-S5 p disp f - api and clients, wave 2
+S5 p mrg f 7382e21d2 api and clients, wave 2
 S6 p disp f - cli and mcp, wave 2, fourth
 S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
@@ -19,8 +19,9 @@ Q3 S8 budget: `hooks.py` is 211 of the 350 lines of E3
 Q4 S11: an event class of the module with no entry under `events` compiles; its first append would fail at the projector. The suite or the compiler should name it
 ## DEC
 D11 2026-12-22 S9 and S11 were cut from p2/kit plus the reviewed, not yet gated S5, S6 and S8, so wave 3 does not wait for the test slots. The combined tree showed one clash (S6 `show` against `RecordIR.sections`), fixed on that base; it comes to p2/kit with the S6 merge
+D12 2026-12-22 S9: a child line starts with the declared Number column and shows the stored result word (`fail`, `pass`); the register export is the old twelve columns, then the kit's own four. The old screen tests say so now
 ## NEXT
-1. merge S5, S8, S6 on their gates; then S9 and S11, S10
+1. merge S8, S6 on their gates; then S9 and S11, S10
 2. whole suite after S8 (checkpoint 2)
 ## TRAPS
 `just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
