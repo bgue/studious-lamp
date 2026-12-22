@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v61 - 2026-12-22
 
 - **Dispatch sheets show a walking route and the time it takes.** The "if time" issues are now ordered as a walk from the task (Stop 1, 2, 3, a dashed line on the plan; straight-line distances, not paths around walls), with a clock per stop ("Stop 3 · 4 m · +6 min · at 0:41") and totals for work and walking. Work time comes from the issue's own estimate (`estimate` in an import list, `issue.estimate` in a CSV, or `estimateFrom=Set.Name`) or else a pro forma default by type (RFI 10, Punch 20, Inspection 15, Work order 45, others 15 min; `proforma=Punch:30,*:20` overrides), and every time says which it is. `walkSpeed` (1.0 m/s) and `timeBudget` (minutes) mark the stops that do not fit. `dispatchOrder=distance` keeps the old order. The export dialog has Order and Time budget.
 - **Crews can mark issues on the page and the office sends it back.** Pages made with `updates=true` (or the dialog's "Let crews mark issues done or blocked") have Done, Blocked, Needs info and a note in the issue panel; **Save updates** downloads an updates file, with no names in it and no network use. `xray run issues.importUpdates --param file=...` merges the files of several crews (latest wins, disagreements listed) and writes a CSV and JSON per source system, with `statusMap=done:Closed,...` and the record links; the viewer applies an updates file to its issues (drop it, or Import field updates…). On the live map page the older Update mode is off on such pages, so there is one way to report.
