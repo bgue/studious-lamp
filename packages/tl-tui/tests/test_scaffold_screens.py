@@ -186,7 +186,7 @@ def test_a_client_error_on_the_register_shows_its_text(monkeypatch: pytest.Monke
     def refuse(*args: Any, **kwargs: Any) -> None:
         raise ServiceError("the register is closed")
 
-    monkeypatch.setattr(client, "list_scaffolds", refuse)
+    monkeypatch.setattr(client, "list_register", refuse)
     seen: dict[str, str] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
@@ -219,7 +219,7 @@ def test_a_client_error_on_the_record_shows_its_text(monkeypatch: pytest.MonkeyP
     def refuse(*args: Any, **kwargs: Any) -> None:
         raise ServiceError("the record is locked")
 
-    monkeypatch.setattr(client, "get_scaffold", refuse)
+    monkeypatch.setattr(client, "get_register_record", refuse)
     seen: dict[str, str] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:

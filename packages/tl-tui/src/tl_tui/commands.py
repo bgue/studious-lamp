@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from tl_core.kit.registry import registers
+
 
 @dataclass(frozen=True)
 class AppCommand:
@@ -92,5 +94,20 @@ APP_COMMANDS: tuple[AppCommand, ...] = (
 )
 
 
+def register_commands() -> tuple[AppCommand, ...]:
+    """One entry per installed register, by its label. An entry above with the register's slug
+    is that register's already."""
+    taken = {c.id for c in APP_COMMANDS}
+    return tuple(
+        AppCommand(slug, plural.capitalize(), "", f"open_register('{slug}')")
+        for slug, plural in ((r.record.slug, r.record.plural) for r in registers())
+        if slug not in taken
+    )
+
+
+def all_commands() -> tuple[AppCommand, ...]:
+    return (*APP_COMMANDS, *register_commands())
+
+
 def command_by_id(command_id: str) -> AppCommand | None:
-    return next((c for c in APP_COMMANDS if c.id == command_id), None)
+    return next((c for c in all_commands() if c.id == command_id), None)
