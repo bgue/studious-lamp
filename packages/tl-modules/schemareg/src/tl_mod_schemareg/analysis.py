@@ -107,7 +107,7 @@ def base_of(registry: PackageRegistry, doc: PackageDoc) -> PackageDoc | None:
 def lint_errors(doc: PackageDoc) -> list[LintIssue]:
     """The error-level lint issues of the package on its own: the lint rules of ``tl_schema`` and,
     for the ``when`` of a route step, the condition grammar of ``tl_core`` (R007), the rules of
-    the stage forms of a permit kind (K004 to K006) and of the forms themselves (F005)."""
+    the stage forms of a permit kind (K004 to K007) and of the forms themselves (F005)."""
     found = [issue for issue in lint_documents([doc]) if issue.severity == "error"]
     for route in doc.routes:
         for step in route.steps:

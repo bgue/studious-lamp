@@ -61,7 +61,8 @@ def load_form_sources(
 def step_claims(conn: Connection, scope: str, form_code: str) -> bool:
     """Whether a record's own step in ``scope`` names ``form_code``: the form is then filled through
     that record and is not a general form. Asked of each source that has the optional method
-    ``claims_form(conn, scope, form_code)``."""
+    ``claims_form(conn, scope, form_code)``: a source without it claims nothing. An error it raises
+    is not caught, so a source that fails stops every general form."""
     return any(
         asked(conn, scope, form_code)
         for source in load_form_sources().values()
