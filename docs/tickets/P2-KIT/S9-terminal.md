@@ -25,6 +25,8 @@ Skill `tui-layout`; `tl_tui/kit_ui.py`, `tl_tui/widgets/{log_screen,record_page}
    status line. The person's cursor, filter and list survive the reload after an action.
 3. A create form shows when the person holds the command's word (as other logs decide `can_create`, from the role word, never
    from the records). A `record` field picks from `register_options`; typing filters it; the form sends the picked option's id.
+   A required choice starts with nothing chosen, never with its first value (an inspection must not default to a result); if the
+   form widget cannot do that, extend it for kit forms only and say so.
 4. Keys come from `kit_ui.filter_keys` and `RESERVED_KEYS`: `v` the next named list, `n` new, `x` and `X` the exports. Named
    lists are chips; `choice` and `flag` filters cycle by key as the permit log does.
 5. Works against the remote client as well as the embedded one.

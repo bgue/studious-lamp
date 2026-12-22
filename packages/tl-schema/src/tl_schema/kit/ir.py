@@ -178,6 +178,8 @@ class RecordIR:
     filters: tuple[FilterIR, ...] = ()
     lists: tuple[ListIR, ...] = ()
     detail: tuple[str, ...] = ()  # ColumnIR names of the record's page, in order
+    #: (title, ColumnIR names) groups of ``detail``, in its order; empty: the page has one group
+    sections: tuple[tuple[str, tuple[str, ...]], ...] = ()
     children: tuple[ChildIR, ...] = ()
 
 
