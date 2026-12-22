@@ -1,7 +1,7 @@
 # P2-KIT STATE  r=0 base=b83268443 C=C0 ck=- gate=- wt=/home/user/wt/kit
 ## BOARD
 S1 p todo f - compiler, wave 1, fourth
-S2 p todo f - projector, wave 1
+S2 p mrg f 3f88b5057 projector, wave 1
 S3 p mrg f a77911e4e engine, wave 1
 S4 p todo f - reads, wave 1
 S5 p todo f - api and clients, wave 2
