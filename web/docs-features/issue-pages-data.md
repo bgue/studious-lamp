@@ -31,12 +31,12 @@ The JSON has no line breaks and is safe inside `<script>`: `<` is written `\u003
   "made": "2026-12-19T20:25:23.516Z",
   "generator": "X-ray viewer 57",                      the number only when the build knows it
   "model": { "name": "AC20-FZK-Haus", "files": ["AC20-FZK-Haus.ifc"] },
-  "page": { "title", "region", "regionText", "filter", "subset"?, "dispatch"?: { "tasks", "opportunistic", "radius", "levels" }, "file"?, "since"?: { "date", "new", "changed", "gone" } },
+  "page": { "title", "region", "regionText", "filter", "subset"?, "dispatch"?: { "tasks", "opportunistic", "radius", "levels", "order"?, "walk"?, "time"?, "params"? }, "file"?, "since"?: { "date", "new", "changed", "gone" } },
   "frame": { "units": "m", "crs": "ifc-project", "georef"?: { "lat", "lon", "rotation", "scale", "shift": [x, y], "source" } },
   "images"?: [ ...pictures of the whole page: the 3D overview ],
   "issues": [ {
       "n", "guid", "key", "source"?, "externalId"?,
-      "title", "type", "status", "priority"?, "due"?, "created"?, "modified"?, "level"?, "place"?, "model"?, "role"?, "distance"?, "nearTask"?, "area"?, "stage"?, "description"?,
+      "title", "type", "status", "priority"?, "due"?, "created"?, "modified"?, "level"?, "place"?, "model"?, "role"?, "distance"?, "nearTask"?, "walkStep"?, "walkLeg"?, "walkMinutes"?, "atMinute"?, "beyondBudget"?, "estimate"?: { "minutes", "basis", "rule"? }, "area"?, "stage"?, "description"?,
       "assignee"?, "createdBy"?, "modifiedBy"?,
       "position": { "x", "y", "z" }, "lat"?, "lon"?,
       "elements"?: [ GlobalIds the issue is anchored to ],
@@ -54,6 +54,7 @@ The JSON has no line breaks and is safe inside `<script>`: `<` is written `\u003
 - **`properties`** are typed as the issue model has them: a number is a JSON number (`{"set":"fzk-rfi","name":"Cost impact","value":1200,"type":"number","unit":"EUR"}`), a yes/no a boolean, a date a string `YYYY-MM-DD` with `"type":"date"`. `type` is one of `text`, `number`, `boolean`, `date`, `url`, `person`; `unit` is shown after a number and not converted. Long text values are cut at 300 characters. A page with the properties panel lists the issue's property sets; a page without it lists the property columns of its table.
 - **`model`** is there when several models are loaded together (a federation): the file of the element the issue is anchored to, one of `model.files`. A page of one model has no `model` field.
 - **`role`**, **`distance`** and **`nearTask`** are on a page made with dispatch (`--param dispatch=...`): `role` is `task` (a must-do issue) or `opportunistic` (within `dispatchRadius` metres in plan of a task, "if time"); an opportunistic issue has `distance`, the plan metres to the nearest task, and `nearTask`, that task's `n`. `page.dispatch` has the counts and the settings. A page without dispatch has none of these.
+- **Walking order** (`dispatchOrder=walk`, the default of dispatch): the order is over straight plan distances, **not** a path around walls. `page.dispatch.order` is `walk`; `walk` has per task `{ "task", "stops", "metres" }`; `time` has `taskMinutes`, `ifTimeMinutes`, `walkMinutes`, `totalMinutes`, `proformaMinutes` and `issueMinutes` (the work by basis), `stopsFitted` and `stopsBeyond`; `params` has `walkSpeed`, `timeBudget`?, `proforma` (the table that applied), `estimateFrom`? and `levelStepPenaltyM`. Every issue has `estimate`: `basis` is `issue` (`rule` is `estimate` or the property of `estimateFrom`) or `proforma` (`rule` is the row of the table; a default, not measured). An opportunistic issue has `walkStep` (1 first, counted per task), `walkLeg` (metres), `walkMinutes` and `atMinute` (when work there starts, minutes from arrival at the first task), or `beyondBudget: true` instead. Tasks have `atMinute` too, and `walkLeg`/`walkMinutes` from the second task on. With `dispatchOrder=distance` none of these are present.
 - **`description`**, **`stage`**, **`due`**, **`created`**, **`modified`**, **`area`** (the place in the partitions other than the level) and **`links`** are on pages that have the properties panel (the default). **`links`** are exactly the links the page shows (`https`, `http`, `mailto`; the "Record in..." link of an import is one of them); `--param links=false` leaves them out.
 - **`since`** and **`was`** are on pages made with `--since`: `since` is `new` or `changed`, `was` the status of the earlier pack when the status differs. `page.since` has the counts and `gone` lists what the earlier pack had and this page does not (`key`, `n`, `title`, `status`).
 

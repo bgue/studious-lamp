@@ -48,6 +48,9 @@ export interface ExportContext {
   dispatch?: string;
   dispatchRadius?: number;
   dispatchLevels?: 'same' | 'all';
+  /** `walk` is the operator's default, so only `distance` is sent; the time budget (minutes) goes with walk. */
+  dispatchOrder?: 'walk' | 'distance';
+  timeBudget?: number;
 }
 
 /** The notes of choices left out: the dialog shows them and goes on. */
@@ -67,6 +70,8 @@ export function exportParamsOf(c: ExportChoices, x: ExportContext, format: 'svg'
     p['dispatch'] = x.dispatch;
     if (x.dispatchRadius !== undefined) p['dispatchRadius'] = x.dispatchRadius;
     if (x.dispatchLevels === 'all') p['dispatchLevels'] = 'all';
+    if (x.dispatchOrder === 'distance') p['dispatchOrder'] = 'distance';
+    else if (x.timeBudget !== undefined) p['timeBudget'] = x.timeBudget;
   }
   if (format === 'html') {
     if (c.gps && x.geo) { p['gps'] = true; p['nearby'] = c.nearby; if (c.nearPin) p['nearPin'] = c.nearPin; }

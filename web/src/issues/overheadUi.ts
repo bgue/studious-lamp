@@ -332,7 +332,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let sinceFile: { name: string; bytes: Uint8Array } | null = null;
   let subsetWhere: () => string = () => '';
   let subsetSplit: () => string = () => '';
-  let subsetDispatch: () => { dispatch?: string; dispatchRadius?: number; dispatchLevels?: 'same' | 'all' } = () => ({});
+  let subsetDispatch: () => { dispatch?: string; dispatchRadius?: number; dispatchLevels?: 'same' | 'all'; dispatchOrder?: 'walk' | 'distance'; timeBudget?: number } = () => ({});
   let popClose: () => void = () => undefined;
   let popOpen: () => boolean = () => false;
   const gearBtn = (): HTMLElement | null => root?.querySelector('[data-act=overhead-gear]') ?? null;
@@ -1124,11 +1124,26 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const dispAll = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-dispatch-all' }) as HTMLInputElement;
     const dispL = el('label', undefined, { title: 'How far from a task an issue counts as "if time", in metres in plan; on the level of the task unless any level is ticked' });
     dispL.append(document.createTextNode('If time within '), dispR, document.createTextNode(' m '), dispAll, document.createTextNode(' any level'));
+    const dispOrder = el('select', undefined, { 'data-field': 'overhead-dispatch-order', 'aria-label': 'Order of the if-time issues' }) as HTMLSelectElement;
+    dispOrder.append(el('option', undefined, { value: 'walk' }, 'walking route'), el('option', undefined, { value: 'distance' }, 'by distance'));
+    const dispBudget = el('input', undefined, { type: 'number', min: '1', max: '100000', step: '15', 'data-field': 'overhead-dispatch-budget', 'aria-label': 'Time budget (min)', placeholder: 'none' }) as HTMLInputElement;
+    dispBudget.addEventListener('keydown', (e) => e.stopPropagation());
+    const orderL = el('label', undefined, { title: 'Walking route: a straight-line order from each task (not a path around walls), with work and walking times. By distance: nearest to a task first, no times.' });
+    orderL.append(document.createTextNode('Order: '), dispOrder);
+    const budgetL = el('label', undefined, { title: 'Minutes available (for example 240). If-time stops that do not fit are marked beyond budget. Walking route only.' });
+    budgetL.append(document.createTextNode('Time budget (min) '), dispBudget);
+    dispOrder.addEventListener('change', () => { dispBudget.disabled = dispOrder.value !== 'walk'; });
+    // one row, shown once there are tasks, so that the export buttons stay in reach on a phone
+    const dispRow = el('div', 'xo-prow', { 'data-overhead-dispatch-walk': '' });
+    dispRow.append(orderL, budgetL);
+    dispRow.style.display = 'none';
+    dispIn.addEventListener('input', () => { dispRow.style.display = dispIn.value.trim() ? '' : 'none'; });
     subsetDispatch = () => {
       const d = dispIn.value.trim();
       if (!d) return {};
       const r = Number(dispR.value);
-      return { dispatch: d, ...(dispR.value.trim() !== '' && Number.isFinite(r) ? { dispatchRadius: r } : {}), dispatchLevels: dispAll.checked ? 'all' : 'same' };
+      const b = Number(dispBudget.value);
+      return { dispatch: d, ...(dispR.value.trim() !== '' && Number.isFinite(r) ? { dispatchRadius: r } : {}), dispatchLevels: dispAll.checked ? 'all' : 'same', dispatchOrder: dispOrder.value === 'distance' ? 'distance' : 'walk', ...(dispBudget.value.trim() !== '' && b > 0 ? { timeBudget: b } : {}) };
     };
     subsetWhere = () => whereIn.value.trim();
     subsetSplit = () => splitSel.value;
@@ -1156,6 +1171,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       whereIn,
       dispIn,
       dispL,
+      dispRow,
       splitL,
       panesL,
       panelL,

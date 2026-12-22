@@ -26,7 +26,7 @@ import { issueAttrs, payloadMetadata, payloadScript, readerScript } from './over
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
 import type { Mark } from './overheadSince';
-import { OPP_OPACITY, dispatchCss, dispatchLine, distanceColumn, pinRadius, roleClass } from './overheadDispatchPage';
+import { OPP_OPACITY, ROUTE_DARK, ROUTE_LIGHT, dispatchCss, dispatchMeta, distanceColumn, pinRadius, roleClass, routeLines, walkColumns, workText } from './overheadDispatchPage';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export const xml = escXml;
@@ -70,16 +70,18 @@ function fixed(x: number, y: number, upx: number, dynamic: boolean, inner: strin
     : `<g transform="translate(${f2(x)} ${f2(-y)}) scale(${Number(upx.toPrecision(5))})"${attrs}>${inner}</g>`;
 }
 
-function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boolean, mark?: Mark): string {
+function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boolean, mark?: Mark, stops = ''): string {
   const s = String(p.n);
   const r = pinRadius(p, PIN_R);
   // dispatch: a task is large and solid with a heavy ring, an opportunistic issue small and light
   const fs = (s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5) * (p.role === 'task' ? 1.15 : p.role === 'opportunistic' ? 0.8 : 1);
   const role = p.role === 'task' ? 'Task: ' : p.role === 'opportunistic' ? 'If time: ' : '';
-  const tip = `${role}${p.n}. ${p.title} (${p.type}, ${p.status})${p.role === 'opportunistic' && p.distance !== undefined ? `, ${p.distance} m from #${p.nearTask ?? '?'}` : ''}`;
+  const tip = `${role}${p.n}. ${p.title} (${p.type}, ${p.status})${p.role === 'opportunistic' && p.distance !== undefined ? `, ${p.distance} m from #${p.nearTask ?? '?'}` : ''}${p.walkStep !== undefined ? `, stop ${p.walkStep}` : ''}${p.beyondBudget ? ', beyond budget' : ''}${p.estimate ? `, ${workText(p.estimate)}` : ''}`;
+  // the step of the walk, under the place of the pin, so that a printed plan can be followed
+  const stop = stops ? `<text class="xo-stop" x="${f2(-dx)}" y="${f2(r + 11 - dy)}" font-size="9" fill="${th.dark ? ROUTE_DARK : ROUTE_LIGHT}" stroke="${th.halo}" stroke-width="3" paint-order="stroke">Stop ${stops}</text>` : '';
   const fill = p.role === 'opportunistic' ? ` fill-opacity="${OPP_OPACITY}"` : '';
   const taskRing = p.role === 'task' ? `<circle r="${r + 4}" fill="none" stroke="${p.colour}" stroke-width="2.4"/>` : '';
-  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${r + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${r + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/>${taskRing}${pinRing(mark, r + 5.5)}<circle r="${r}" fill="${p.colour}"${fill}/><text dy=".35em" font-size="${f2(fs)}" fill="${inkFor(p.colour)}"${p.role === 'opportunistic' ? ' fill-opacity=".9"' : ''}>${s}</text></g>`;
+  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${r + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${r + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/>${taskRing}${pinRing(mark, r + 5.5)}<circle r="${r}" fill="${p.colour}"${fill}/><text dy=".35em" font-size="${f2(fs)}" fill="${inkFor(p.colour)}"${p.role === 'opportunistic' ? ' fill-opacity=".9"' : ''}>${s}</text>${stop}</g>`;
 }
 
 /** Pins at one place fan out in pixels (a sunflower) so that none hides another. */
@@ -94,6 +96,19 @@ function pinOffsets(pins: readonly OverheadPin[]): Array<[number, number]> {
     const r = 8 + 5 * Math.sqrt(i);
     return [Math.cos(a) * r, Math.sin(a) * r];
   });
+}
+
+/** The stop label of each place: stops at one place share one ("1, 2"), on the last pin drawn there so that no pin covers it. */
+function stopLabels(pins: readonly OverheadPin[]): Map<number, string> {
+  const at = new Map<string, { last: number; steps: number[] }>();
+  pins.forEach((p, i) => {
+    const k = `${Math.round(p.x * 10)}/${Math.round(p.y * 10)}`;
+    const g = at.get(k) ?? { last: i, steps: [] };
+    g.last = i;
+    if (p.walkStep !== undefined) g.steps.push(p.walkStep);
+    at.set(k, g);
+  });
+  return new Map([...at.values()].filter((g) => g.steps.length).map((g) => [g.last, g.steps.sort((a, b) => a - b).join(', ')]));
 }
 
 /** `data-lv` of a pin when the plan has a plan per level: the index of the level the pin stands on. */
@@ -180,6 +195,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
     for (const o of list) s += `M${f2(o.rect[0])} ${f2(o.rect[1])}h${f2(o.rect[2] - o.rect[0])}v${f2(o.rect[3] - o.rect[1])}h${f2(o.rect[0] - o.rect[2])}z`;
     flip.push(`<path class="xo-out xo-out-${k}" fill="none" stroke="${k === 'unit' ? th.unit : th.cell}" stroke-width="1.1" stroke-dasharray="${k === 'unit' ? '7 3' : '3 3'}" vector-effect="non-scaling-stroke" d="${s}"/>`);
   }
+  flip.push(routeLines(d, th.dark, th.halo));
   out.push(`<g class="xo-plan" transform="scale(1 -1)">${flip.join('')}</g>`);
   // labels of the grid and the partitions: fixed size
   const labels: string[] = [];
@@ -188,7 +204,8 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n]), ` class="xo-pin${roleClass(p)}" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic ? ` data-c="${xml(p.colour)}"${!p.level && p.levelAt ? ` data-ls="${xml(p.levelAt)}"` : ''}` : ''}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
+  const stops = stopLabels(d.pins);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow', d.since?.marks[p.n], stops.get(i)), ` class="xo-pin${roleClass(p)}" id="xo-p${p.n}" data-n="${p.n}"${markAttr(d.since?.marks[p.n])}${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${issueAttrs(d, p)}${dynamic ? ` data-c="${xml(p.colour)}"${!p.level && p.levelAt ? ` data-ls="${xml(p.levelAt)}"` : ''}` : ''}${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 
@@ -229,7 +246,7 @@ function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number
   meta('Region', d.regionLabel);
   meta('Filter', d.filtered ? d.filterText : 'Not applied: every issue in the region');
   if (d.subsetText) meta('Subset', d.subsetText);
-  if (d.dispatch) meta('Dispatch', dispatchLine(d));
+  for (const [k, v] of dispatchMeta(d)) meta(k, v);
   meta('Date', date);
   if (d.since) { y += 20; s.push(`<text class="xo-meta" x="0" y="${y}">${xml(metaText(d))}</text>`); }
   const counts = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
@@ -410,6 +427,7 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     { h: 'Priority', cell: (p) => p.priority },
     { h: 'Title', cell: (p) => p.title, chip: (p) => (levels.size > 1 ? p.levelAt ?? p.level ?? '' : '') },
     ...(dist ? [dist] : []),
+    ...walkColumns(d),
     { h: 'Level / location', cell: (p) => p.place },
     ...(d.models ? [{ h: 'Model', cell: (p: OverheadPin) => p.model ?? '' }] : []),
     ...(d.since ? [{ h: 'Since', cell: (p: OverheadPin) => sinceCell(d.since!, p.n) }] : []),
@@ -420,7 +438,8 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
     cols.push({ h: 'Distance', num: true, cell: () => '' }, { h: 'Directions', cell: () => '' });
   }
   const head = cols.map((c) => `<th scope="col"${c.num ? ' data-num="1"' : ''}><button type="button">${xml(c.h)}</button></th>`).join('');
-  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${p.role ? ` class="${roleClass(p).trim()}"` : ''}${issueAttrs(d, p)}${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
+  const cut = d.pins.find((p) => p.beyondBudget);
+  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}"${p.role ? ` class="${roleClass(p).trim()}${p === cut ? ' xo-cut' : ''}"` : ''}${issueAttrs(d, p)}${markAttr(d.since?.marks[p.n])}>${cols.map((c, i) => {
     if (live && i === cols.length - 2) return '<td class="xg-d" data-v="1000000000"></td>';
     if (live && i === cols.length - 1) return `<td class="xg-l" data-v=""><a class="xg-dir" data-n="${p.n}" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat ?? 0},${p.lon ?? 0}&amp;travelmode=walking">Directions</a></td>`;
     const v = c.cell(p);
