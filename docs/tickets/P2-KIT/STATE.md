@@ -21,4 +21,5 @@ Q4 S11: an event class of the module with no entry under `events` compiles; its 
 1. merge S5, S8, S6 on their gates; then S9 and S11, S10
 2. whole suite after S8 (checkpoint 2)
 ## TRAPS
+`just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
