@@ -1,47 +1,104 @@
-# P2-REGISTER STATE  r=1 base=03ade32e8 C=C0 ck=0 gate=n/a wt=/home/user/wt/register
-r1 (2026-12-21): plan check already answered in README (GO AFTER FIXES, F1 to F17 answered); no new PLANCHK. Plan verified against code at p2/register head (= p2/field 3d3eeb325 + one branch-list commit). Trunk p2/field; default branch lacks the held tranche; no merge there.
-Unit map (README name = piece id): U1a=S1, U1b=S2, U3a=S3, U3b=S4, U5=S5, U2=S6, U4=S7, U6=S8. Tickets keep their README names; ticket ids T01.. are numbered as cut.
-## BOARD   (all staged by r1, none dispatched yet)
-S1 p mrg f cc1ab049a U1a spine: schema techreg, 8 words, item source, FW numbering, CreateItem, depth lint, R17 text; step zero first
-T01 t mrg l - T-fix part a: 3 weld forms + weld-visual checklist; provided test committed
-S2 p todo f - U1b loader, views, walk world, LABEL test (spec r2, after S1 merge and Q3)
-S3 p blk f - U3a traveler class (needs P2-QUAL U0, Q1)
-S4 p blk f - U3b travelers, roll-up, ITP, reconfig-due (needs S2, S3, U0)
-S5 p todo f - U5 SetItemClass, five-reader walks (after S2)
-S6 p todo f - U2 import, revise, supersede, void (after S2)
-S7 p todo f - U4 register credit source, both-paths refusals (after S4)
-S8 p blk f - U6 sampling; waits RT-2a reconfigure, else REG-2
-T02 t todo l - T-fix part b: pack yaml, import maps, sample CSV/XLSX (after S2 freezes item_types, S6 freezes import_maps)
-T03 t todo f - T-cli: tl techreg ls/show/import, tl report techreg (after S2, S6)
-T04 t todo f - T-gen: generator section, seed ORDER (after S2)
-T05 t todo f - T-api1; T06 T-api2 (GET routes, walk rows, AGENT_MAY_NOT; after S2)
-T07 t todo f - T-webc; T08 T-web1; T09 T-web2; T10 T-qr (after T06)
-T11 t todo f - T-drv1; T12 T-drv2 (after all pieces); T13 T-done docs (lite)
+# P2-REGISTER STATE  r=2 base=6baf295af C=C1 ck=1 gate=n/a wt=/home/user/wt/register
+r2 (2026-12-22): planning only, no build, no suite; ck=1 is S1's recorded owner-held red, not run here. S1 and T01 merged and checked against git log. Re-planned on the module kit
+(p2/kit, ADR-0046; read in /home/user/wt/kit-s11 and kit-s10). Order of work and units in README hold except as changed here.
+
+## BOARD
+S1 p mrg f cc1ab049a spine; hand-written, ported by S1b
+T01 t mrg l - weld forms, weld-visual checklist
+S1b p stg f - port to kit; waits kit merge, PLANCHK
+S2 p stg f - register on kit + pack item_types; after S1b
+K1 p todo f - kit gaps G1 G4 G5; spec r3
+S3 p blk f - traveler class; waits QUAL U0 (Q1)
+S4 p blk f - travelers, roll-up, ITP; smaller; U0
+S5 p todo f - SetItemClass, walks; smaller; after S2
+S6 p todo f - import, revise, supersede, void; after K1
+S7 p todo f - register credit source; after S4
+S8 p abn f - sampling moved to REG-2 (Q4)
+T02 t todo l - pack yaml, maps, samples; after S2, S6
+T03 t todo f - `tl report techreg` only; after S4, K1
+T04 t todo f - generator section, seed order, budget
+T05 t todo f - roll-up and ITP routes+CLI verbs; after S4
+T06 t abn f - kit routes serve list and detail
+T07 t abn f - kit client methods exist
+T08 t abn f - kit web register page
+T09 t abn f - kit web record page
+T10 t todo f - QR card for items; after S2
+T11 t todo f - demo driver clauses 1-5
+T12 t todo f - demo driver clauses 6, 8-10
+T13 t todo l - docs (less: no surface docs)
+
+## KIT  what moves, what stays
+Moves to `kit.yaml`: item columns, filters, lists (incl. reconfiguration due), detail sections, child items and samples, projector,
+confidentiality source, closed states, CLI reads and command verbs, API reads, client, web and terminal log, record page and forms,
+conformance case. Declared commands with hooks (S6): revise, supersede, void. Declared as `custom` (own handler): CreateItem (FW key needs
+the record id before the create), SetItemClass (many streams), CreateTravelers (bulk), ApplyRegisterImport.
+Stays hand-written: pack section loader and publish checks, `PackRules`, import planner and file doors, roll-up and ITP reads with their
+two routes and verbs, `tl report`, credit source, traveler class and subject reader (route module is no kit module), QR card, generator,
+drivers, `depth_lint`, walks of the register.
+S1b ported first as its own piece (yes): S2 declares on a kit module; S1b records old events, rows and refusals before changing (S8 way).
+
+## GAPS  grammar (smallest change; clause). One user each: ADR-0046 bar is two, so Q5.
+G1 `choice` filter on a `ref_key` column: the typed key resolved as the viewer, bound on the id; unknown or hidden gives an empty page
+   (compile.py, reads.py). Clause 2 `ls --parent`. In K1.
+G4 record key `export_word` (default `view_word`) for the export route, verb and link. Clause 8, R19: generic CSV would pass under `techreg.view`. K1.
+G5 kit verbs join a module's own CLI group of the same name (verb clash refused); today the whole kit group is skipped. Clause 2
+   `tl techreg import` (kit_group.py). K1, before S6.
+G6 kit group help carries the module name; design 1.1 LABEL rule. One line, done in S2.
+Not taken: record id handed to `prepare` (CreateItem stays custom); psets on kit `show` and terminal page; IWP and step-state filters.
+
+## DIFF  design vs kit, not silently taken (owner or orch may veto, Q6)
+DF1 verbs `tl techreg list|show|export` and one per command, not `ls`; clause 2 text changes.
+DF2 reads at `/projects/{p}/registers/technical-items` and `/web/p/{p}/registers/technical-items`, no techreg GET routes or client methods.
+DF3 terminal log, record page and forms appear; command verbs and forms reach SetItemClass and Void on web and terminal (agents refused).
+DF4 until K1 (G4) the item CSV export is open to `techreg.view`.
+DF5 no IWP or step-state list filter in slice 1; parent filter from K1.
+DF6 item page: no traveler steps (traveler page has them); terminal page and `show` carry no psets or links (web tabs do).
+DF7 declared acts answer a missing or hidden target `no such record` and state refusals in kit wording.
+DF8 Superseded and Void items refuse SetPsetValues and links.
+DF9 web log and export stop at 500 rows, no paging: demo filters by type and parent.
+DF10 roll-up and ITP are API and CLI only; no web section.
+DF11 design 2.4 `views.py` is the only read layer: now `tl_core.kit.reads`; `views.py` holds roll-up and ITP only.
+DF12 commands with a `json` input (CreateItem, import) have no web or terminal form.
+
+## COUNT  estimated, not measured; hand-written production lines, tests excluded
+| | before (r1 plan) | after (r2) |
+|---|---|---|
+| open pieces | 7 (S2-S8) | 8 (S1b S2 K1 S3 S4 S5 S6 S7) |
+| open tickets | 12 (T02-T13) | 8 (T02 T03 T04 T05 T10 T11 T12 T13) |
+| lines, rest of slice | about 5,000 | about 3,100 (with K1 150 and yaml 100; 400 of the drop is S8 leaving by Q4) |
+| merged S1 spine after S1b | 326 (projector, commands, module) | about 125 Python (74 of it the kept model) + 50 yaml |
+| new surface files (routes, client, web, CLI reads) | about 12 | about 3 (roll-up and ITP route, verbs, report) |
+
 ## DEC
-D1 2026-12-21 Owner defaults answer R1 to R19; ADR-0043, ADR-0044 (and 0041, 0050, 0051) accepted (commit 6237157ca). Confidentiality test RUNS deferred, designs and walk rows stay. Holds: no compat-update, no event-schemas or openapi baseline refresh, no merge to default, no real SMS/chat.
-D2 2026-12-21 HSQL-S1 merged (9e610e3d4): headroom 1,579 bytes, next SUBJECT_LINKS row costs 809 then 831; a "second row needs 1,640". The two register source parts (item, traveler) are unmeasured: S1 step zero measures with a stop rule (over cap: return blk, owner decides ADR-0041 option C). README has no recorded cap-test figure; this is the figure (docs/reports/P2-PROCESS-V3/HSQL-S1.md).
-D3 2026-12-21 Round 1 batch is S1 and T01 only (two register slots). S3 and S4 cannot start: P2-QUAL U0 is not built (Q1). S2 waits for S1 merge (needs its tables and rules seam).
-D4 2026-12-21 T-fix split: T01 now (forms and checklist have formats in tree); T02 later (pack yaml needs the techreg section shape from S2, import maps and CSV/XLSX need the import freeze from S6). The README's "T-fix first in merge order" holds for T01 only.
-D5 2026-12-21 Seam: S1 `CreateItem` reads item types through a `PackRules` protocol (`rules.py`, `StaticRules`, `testing.use_rules`) so it needs no pack loader; S2 replaces it with the adopted package's `techreg.item_types`. Why: loader (U1b) comes after the command (U1a) in the plan.
-D6 2026-12-21 Seam with P2-SITEFORMS (branch p2/siteforms, not on this base): (a) `ModuleSpec.package_loaders` (modules.py:361) and `PackageLoader` exist only there; S2's `techreg` section loader and publish checks use that hook, so S2 needs p2/siteforms on its base (Q3). (b) `PackageDoc` sections are in tl_schema/packages.py (permits.kinds pattern with alias); S2 adds `techreg.item_types` the same way and conflicts textually with siteforms there, lint.py and schemareg analysis.py. (c) LOOKUP_TYPES (tl_core/forms/types.py, ADR-0080 d1: extending is an ADR) lacks `techreg.Item`; D6 of siteforms deferred it here: a REG ticket after S2 adds it, with an ADR-0080 amendment line and the forms depth rule (forms/subject_depth.py refuses a form subject whose own subject has a subject; a submission about a traveler is fine, about an assignment refused). (d) shared files S1 also edits: access-words.yaml (siteforms count 120), numbering/patterns.yaml, pins: S1 asserts on names, merges by the orchestrator regenerate.
-D7 2026-12-21 R17 (neutral `key not available` for every create in every module) is step 6 of S1, its own commit, so the orchestrator can split it if it moves more than ~10 outside tests.
-D8 2026-12-21 Slice 1 closed to agents as designed (every command excluded:reserved, every read AGENT_MAY_NOT); REG-2 carries R6 reads, propose tools, derived door, clause 7 if RT-2a is late.
-D9 2026-12-22 S2 onward waits for the module kit (ADR-0046, branch p2/kit): S2 is planned again on `kit.yaml` once the kit and P2-SITEFORMS are merged here.
+D1 2026-12-21 Owner defaults answer R1-R19; ADR-0043/0044/0041/0050/0051 accepted. Holds: no compat-update, no baseline refresh, no merge to default.
+D2 2026-12-21 Hidden-SQL cap: headroom 1,579 before S1; S1 measured 1,403 after the item source, 1,223 with the traveler part (S1 report). Use these (Q2).
+D5 2026-12-21 `CreateItem` reads item types through `PackRules`; S2 gives the adopted-package reader.
+D6 2026-12-21 siteforms seam (`package_loaders`, `PackageDoc` sections) arrives with p2/kit; `techreg.Item` in LOOKUP_TYPES stays a later ticket with an ADR-0080 line.
+D8 2026-12-21 Slice 1 closed to agents; REG-2 carries reads, propose tools, derived door.
+D10 2026-12-22 (Q4) clause 7 and S8 go to REG-2. (Q2) S1's measured figure stands. (Q3) p2/kit, holding p2/siteforms, merges here before S1b and S2.
+D11 2026-12-22 (Q1) b in principle; S3/S4 keep waiting. They consume of ADR-0051: d1 = the subject registry entry for `techreg.Item` and its pure
+    `when` reader (`key`, `credit_qty`, `psets.*`, `samples.*`, IWP via scope item), refusal of undeclared types (S3 needs it to have a traveler
+    on an item, S4 to create them); d2 = `applies_to.subtype` matching `item_type`, never with `commodity` (S4; also the route in T02's pack).
+    d8 is not consumed. T02's pack publishes its `routes` section only after U0.
+D12 2026-12-22 The technical register is built on the kit (S1b, S2 specs); README surface tickets T06-T09 dropped.
 ## SEC
-(none yet; reviews planned after S5 merges and at DONE, README Security rows SR1 to SR6)
+(none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 now includes the five register routes, verbs and pages for this slug)
 ## OPEN
-Q1 P2-QUAL U0 (Route subject registry, applies_to.subtype, WaiveStep/AddStep/VoidTraveler: ADR-0051 d1, d2, d8) is NOT built: docs/tickets/P2-QUAL holds only a README, no p2/qual branch exists (the name is only in dev/integration-branches.txt). S3 and S4 wait. Options: (a) wait for P2-QUAL; (b) pull U0 into p2/register as builder piece S0 (spec from ADR-0051 and QUAL README row U0; route files, owner gate on the route interface). Supervisor recommends (b) if QUAL has not started by the time S2 merges; the register consumes d1 and d2 only (d8 stays QUAL's). needs orch/owner raised r1
-Q2 Headroom contention: 1,579 bytes serves register item + traveler parts, P2-QUAL U1a (one SUBJECT_LINKS row, 809) and siteforms (must not move it). S1 step zero measures first; QUAL U1a must not merge before S1's report is read. needs orch raised r1
-Q3 Does p2/siteforms reach p2/field (or get merged into p2/register by the orchestrator) before S2? Its owner gates (compat-update, owner pins) are pending, so it may not land soon. If not: S2 waits, or the orchestrator merges the p2/siteforms head into p2/register after S1 (conflict files in D6). needs orch raised r1
-Q4 RT-2a (reconfigure, add-step, on_reject) is not built: clause 7 and S8 move to REG-2 per README unless RT-2a lands first. Confirm. needs orch raised r1
+Q5 G1, G4, G5 have one user each; ADR-0046 sets two for a grammar key. Accept an addendum for the register? needs orch/owner raised r2
+Q6 DF1-DF12 accepted? DF3 and DF4 are access matters. needs owner raised r2
+Q7 p2/kit is not DONE (S12, wave review, whole suite): merge its head now or at its DONE? S1b starts after. needs orch raised r2
 ## NEXT
-1. Orchestrator: dispatch S1 (builder, worktree /home/user/wt/register-s1, branch p2/register-s1-spine) and T01 (workflow, branch p2/register-t01-weld-forms). Disjoint paths; both outcome lines back to r2.
-2. Orchestrator: answer Q1 to Q4 in the r2 message.
-3. r2 after S1 merges (C1): write S2 spec (loader, views, walk world with a restricted item, LABEL walk test, section freeze item_types, A-REG-6) and the T03/T04/T05 tickets whose interfaces then exist; clause 9 CLI leg first.
-4. r3: S5 and S6 specs (W3) once S2 merged; T02 after S2 and S6 freezes; first security review after S5 merges.
-5. S3, S4 (traveler class, travelers) on Q1; S7 after S4; S8 only if RT-2a lands.
-6. Read-only: no supervisor-built code so far; r1 own diff is one 45-line provided test.
+1. Orchestrator: PLANCHK on this file (KIT, GAPS, DIFF); answer Q5-Q7.
+2. Orchestrator: merge p2/kit into p2/register; regenerate generated files and pins (S1 and kit both moved module pins); `uv sync`, `just check`.
+3. Dispatch S1b (piece), then S2 after it merges. Both `review: full`.
+4. r3: specs K1 (may run beside S2: disjoint but for kit_group.py help line, so merge S2 first), S5, T04.
+5. r4: S6 after K1 and S2; T02 after S6 freeze; first security review after S5.
+6. S3, S4 on QUAL U0; then S7, T05, T03.
 ## REFS
-Plan README docs/tickets/P2-REGISTER/README.md; design docs/build-spec/module-designs/technical-register.md (sections 2.5, 3.3, 5 pins, 4 clauses); ADR-0043/0044/0041/0051; specs S1-spine.md, T01-weld-forms.md; provided test packages/tl-core/tests/test_techreg_fixture_forms.py (committed). Precedent: docs/tickets/P2-RT1/S2, S4 and reports; tests/confidentiality/test_rt1_walk.py, test_qr_rows.py. siteforms: git show p2/siteforms:<path> (modules.py package_loaders, forms/types.py LOOKUP_TYPES, permits kinds_loader.py, forms/subject_depth.py). Learnings: L-P2-FIELD-5 (fence allow-lists listed file by file, no-stale-entry check), L-P2-FIELD-6 (allow-list edit needs reason, existence check, test; widening a fence = OPEN, not retry), L-P2-SITEFORMS-1 (gate packages/tl-cli/tests and tests/tools when a shared roster or fixture moves; whole suite at each checkpoint), L-P2-MOD2-1/-2/-5/-12/-13, L-P2-MOD3-1/-3/-4 (README list).
+Specs S1b-kit-port.md, S2-register-items.md; README; reports S1, T01; design technical-register.md (2.3-2.5, 3, 4, 5).
+Kit: docs/build-spec/module-kit.md, ADR-0046, P2-KIT/FANOUT.md, reports S7-S11 (p2/kit; S10 web on kit-s10).
+Precedent: scaffold `kit.yaml`, `hooks.py`, `module.py`, `tests/kit/data/scaffold_script.json` (record then port).
 ## TRAPS
-Gates take ~45 min over tests/tools or demo seeds; name explicit files; first merge after a change stales ok-keys. `just check` red only at tl_schema.compat --check until owner runs compat-update (held): every spec says so. check-pins.sh reads added `len(...) == NN` lines: assert on names. A new module event needs a tl:valid_time slot; valid_time_baseline.toml never grows. `uv sync --all-packages` after a new package or entry point. Wide `just gen` rewrites gen_pin_manifest: run before `just check`. Worktree /home/user/wt/register is the supervisor's; builders use their own named worktrees. Hidden-SQL headroom is 1 row: any unplanned SUBJECT_LINKS or source part spends it.
+Gates take ~45 min over tests/tools or demo seeds; name explicit files. `just check` red at tl_schema.compat and openapi --check (owner-held).
+check-pins reads added `len(...) == NN`: assert on names. `uv sync --all-packages` after a new package. Wide `just gen` rewrites
+gen_pin_manifest. Postgres confidentiality tree exceeds its part cap (S1): name the files. Kit gates ran with no memory cap (systemd-run missing).
