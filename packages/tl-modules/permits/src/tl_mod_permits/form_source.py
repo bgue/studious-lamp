@@ -25,7 +25,7 @@ other stages of a permit reach a person through optional methods of this source,
   for that stage, ``None`` for any other code (an issue form is never one: it is not offered);
 - ``claims_form(conn, scope, form_code)``: whether a kind names the code for any stage, in a
   package in force for ``scope`` or in the pinned version of a permit of ``scope`` that is not
-  finished; the forms side then refuses it as a general form;
+  finished and that the current viewer may read; the forms side then refuses it as a general form;
 - ``my_rows(conn, viewer, now, scope)``: the stage forms due to the viewer (the key set below).
 
 ``my_rows`` row keys (a convention, pinned by a test; ``tl_mod_forms`` T-myc reads it from every
@@ -130,14 +130,13 @@ _LIVE_ROWS = (
 )
 
 
-# No viewer filter: a rule of the company's forms, and no text or id of a permit leaves it.
-_PINNED = text(
+_PINNED = (
     "SELECT DISTINCT p.kind_package AS kind_package, p.kind_version AS kind_version "
     f"FROM {PERMIT_TABLE} p JOIN cur_core_record r ON r.id = p.id "
     "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
     "WHERE r.scope = :scope AND r.type = :type AND r.voided = :no "
-    "AND COALESCE(w.state, :requested) IN :states"
-).bindparams(bindparam("states", expanding=True))
+    "AND COALESCE(w.state, :requested) IN :states AND "
+)
 
 
 def unfinished_states(scope: str) -> frozenset[str]:
@@ -394,14 +393,19 @@ class PermitFormSource:
         of the version a permit that is not finished is pinned to (``stage_form_codes``)."""
         if not scope.startswith("project:"):
             return False
+        # a permit hidden from the caller counts as no permit: its pin claims nothing for them
+        visible, extra = confidentiality.not_hidden("r.id", confidentiality.current_viewer())
+        statement = text(f"{_PINNED}{visible}").bindparams(bindparam("states", expanding=True))
         params = {
             "scope": scope,
             "type": PERMIT,
             "no": False,
             "requested": REQUESTED,
             "states": sorted(unfinished_states(scope)),
+            **extra,
         }
-        pinned = [(str(r.kind_package), str(r.kind_version)) for r in conn.execute(_PINNED, params)]
+        rows = conn.execute(statement, params)
+        pinned = [(str(r.kind_package), str(r.kind_version)) for r in rows]
         return form_code in stage_form_codes(scope, pinned)
 
     def stage_binding(

@@ -126,3 +126,22 @@ def test_a_code_an_earlier_version_of_the_pack_names_stays_claimed(
         permits.person("sam", ("user",), grant="superuser")
         permits.call("sam", "CancelPermit", permit=permit, reason="not needed")
         distribute(world, "ptw-sign-on")
+
+
+def test_a_hidden_permit_changes_nothing_for_who_cannot_read_it(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body: dict[str, Any] = yaml.safe_load(pack_text(SHIPPED))
+    body["version"] = "1.1.0"
+    for kind in body["permits.kinds"]:
+        del kind["forms"]["sign_on"]
+    later = {"co.throughline.permits@1.1.0.yaml": yaml.safe_dump(body, sort_keys=False)}
+    template = world.template(form_code="ptw-sign-on")
+    permits = PermitWorld(world.db)
+    monkeypatch.setattr(permit_handlers, "now", lambda: permits.at)
+    permits.person("sam", ("user", "document_controller"), grant="superuser")
+    secret = permits.hidden_record()
+    permits.request(who="sam", for_record_id=secret)  # pinned to 1.0.0
+    with use_provider(kinds_provider(SHIPPED, extra=later)):
+        world.save(who="uma", template=template)
+        assert refused(lambda: world.save(who="sam", template=template)) == MSG_STEP_FORM

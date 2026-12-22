@@ -11,8 +11,12 @@ from typing import Any
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_core import confidentiality as cf
+from tl_core.ledger import NewEvent
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_mod_assign.walk_world import count_statements
 from tl_mod_permits.form_source import PermitFormSource, unfinished_states
+from tl_mod_permits.names import PERMIT
 from tl_schema.packages import PackageDoc
 from tl_testkit.permits.permit_world import (
     ACME,
@@ -166,3 +170,43 @@ def test_a_permit_claims_its_pinned_codes_until_it_is_finished(
         world.call(who, name, permit=permit, **fields)
     with use_provider(acme("1.1.0")):
         assert claims(world, "ptw-roof-two") is live
+
+
+def claims_as(world: World, who: str, code: str) -> tuple[bool, int]:
+    """The claim as ``who`` reads it, and the statements it ran on the connection."""
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        with cf.use_viewer(cf.viewer_for_actor(conn, f"user:{who}")):
+            with count_statements(conn) as seen:
+                found = SOURCE.claims_form(conn, SCOPE, code)
+    return found, len(seen)
+
+
+def test_a_permit_hidden_from_the_caller_claims_what_no_permit_claims(world: World) -> None:
+    world.provider = acme("1.2.0")
+    secret = world.hidden_record()
+    with use_provider(acme("1.1.0")):
+        none_yet = claims_as(world, "uma", "ptw-roof-two")
+    world.request(who="dora", permit_kind="roof_access", for_record_id=secret)
+    with use_provider(acme("1.1.0")):
+        assert claims_as(world, "uma", "ptw-roof-two") == none_yet == (False, 1)
+        assert claims_as(world, "dora", "ptw-roof-two") == (True, 1)
+        for who in ("uma", "dora"):  # the version in force is claimed for everyone
+            assert claims_as(world, who, "ptw-roof-one") == (True, 1)
+
+
+def test_a_voided_permit_claims_nothing(world: World) -> None:
+    permit = raised_on(world, "1.2.0")
+    with open_uow(world.db) as uow:
+        uow.append(
+            stream_id=permit,
+            stream_type=PERMIT,
+            scope=SCOPE,
+            expected_version=world.version(permit),
+            events=[NewEvent(event_type="Record.Voided", payload={"reason": "entered twice"})],
+            actor="user:sue",
+            source="test",
+            correlation_id="corr-void",
+        )
+    with use_provider(acme("1.1.0")):
+        assert not claims(world, "ptw-roof-two")
