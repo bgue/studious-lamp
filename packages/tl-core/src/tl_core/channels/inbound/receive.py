@@ -61,7 +61,7 @@ from tl_core.channels.notify.templates import (
     OPTOUT_FILL,
     UNKNOWN_KEY,
 )
-from tl_core.channels.reserved import first_word
+from tl_core.channels.reserved import first_word, normalise_word
 from tl_core.channels.types import (
     ChannelAdapter,
     ChannelRequest,
@@ -393,8 +393,9 @@ def _idle(uow: UnitOfWork, ctx: InboundContext) -> Received:
 
 #: What a message may be while a form is being filled, by the parse kind (P2-SITEFORMS-S6).
 _ANSWER_KINDS: Final = frozenset({"free", "key"})
-#: What waits behind a stop-work, besides a form press (a ``yes`` here holds a code or more words).
-_HELD_BY_STOP: Final = frozenset({"free", "key", "yes", "back", "skip", "save"})
+#: The only parse kinds that go their way while a stop-work waits (with a bare ``yes``). An allow
+#: list, so a kind added to the grammar is held until somebody lets it through.
+PASS_BY_STOP: Final = frozenset({"confirm", "decline", "halt", "help", "opt_out", "start"})
 _IDLE_KINDS: Final = frozenset({"back", "skip", "save", "free", "key", "confirm", "decline", "yes"})
 
 
@@ -409,9 +410,10 @@ def _fill_route(
 
     ====================  ===============================================================
     stop-work waiting       ``confirm``, bare ``yes``: the stop-work is confirmed;
-                            ``decline``: declined; ``free key yes back skip save``: the stop
-                            question again; ``forms``, ``fill``: as below
-    stop-work expired       ``confirm``, bare ``yes``: the confirm handler (nothing to stop)
+                            :data:`PASS_BY_STOP` goes its way; EVERY other kind, and every
+                            form press, gets the stop question again and nothing else
+    stop-work expired       ``confirm``, bare ``yes``: the confirm handler (nothing to stop);
+                            ``decline`` forgets it
     ``confirm``, ``decline``  else a live fill or form plan:
                             ``form_answer``
     ``yes``                 a live form plan: ``form_confirm`` (unchanged); else a live fill and
@@ -425,16 +427,18 @@ def _fill_route(
     from tl_core.channels.stopwork import store as halt_store
 
     conn, now, kind = uow.conn(), ctx.at, parsed.kind
-    bare_yes = kind == "yes" and len(item.text.split()) == 1
+    # the word YES alone (an emoji or punctuation after it is trimmed), never ``YES-1234``
+    bare_yes = kind == "yes" and parsed.target is None and normalise_word(item.text) == "YES"
     if halt_store.live_plan(conn, ctx.binding.id, now):
         if bare_yes:
             return _handled(uow, ctx, ctx.env.confirm, Parsed("confirm"))
-        if kind in _HELD_BY_STOP:
+        if kind not in PASS_BY_STOP:
             return _ask_stop(uow, ctx, parsed)
-        if kind in ("confirm", "decline"):
-            return None  # the stop-work wins ``Y`` and ``NO``, before a fill, live or idle
-    elif (kind == "confirm" or bare_yes) and halt_store.lapsed(conn, ctx.binding.id):
+        return None  # the stop-work wins ``Y`` and ``NO``, before a fill, live or idle
+    if (kind == "confirm" or bare_yes) and halt_store.lapsed(conn, ctx.binding.id, now):
         return _handled(uow, ctx, ctx.env.confirm, Parsed("confirm"), system=False)
+    if kind == "decline":
+        halt_store.clear_lapsed(conn, ctx.binding.id, now)
     held = fill_store.state(conn, ctx.binding.id, now)
     if held == "expired":
         if kind in ("forms", "fill"):

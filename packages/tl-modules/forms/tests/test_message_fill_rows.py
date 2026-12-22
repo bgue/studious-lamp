@@ -63,6 +63,15 @@ def test_a_typed_code_that_fits_two_rows_gets_the_list_again(fill_field: FillFie
     assert fill_field.fill_row() is None
 
 
+def test_a_code_whose_rows_are_past_the_list_gets_the_web_link(fill_field: FillField) -> None:
+    for n in range(5):
+        fill_field.template(f"form-{n}")
+        fill_field.distribute(f"form-{n}", due_time=f"05:0{n}")
+    two_rows(fill_field)  # both due later: past the five that are listed
+    got = ask(fill_field, f"FILL {CODE}")
+    assert len(got) == 1 and "/web/forms/my" in got[0] and fill_field.fill_row() is None
+
+
 def test_a_number_means_what_it_meant_when_sent(fill_field: FillField) -> None:
     fill_field.template("zz-form")
     fill_field.distribute("zz-form", due_time="08:00")

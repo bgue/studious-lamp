@@ -53,8 +53,9 @@ class FormPlan:
     echo_ref: str | None
     digest: str = field(repr=False)
     nonce: str = field(repr=False)
-    #: A stop-work of this binding expired unanswered before this review (``stopwork.store``).
-    lapsed: bool = False
+    #: A stop-work of this binding expired unanswered before this review: until when that is
+    #: remembered (``stopwork.store``), else ``None``.
+    lapsed: str | None = None
 
 
 #: One statement, so no read is between the check and the write: a live stop-work plan (unused,
@@ -87,7 +88,9 @@ def _plan_of(binding_id: str, plan_json: Any, nonce: Any) -> FormPlan | None:
     if not isinstance(digest, str) or _DIGEST.fullmatch(digest) is None:
         return None
     echo = ref if isinstance(ref, str) else None
-    return FormPlan(binding_id, fill, echo, digest, str(nonce), body.get("lapsed") is True)
+    mark = body.get("lapsed")
+    carried = mark if isinstance(mark, str) else None
+    return FormPlan(binding_id, fill, echo, digest, str(nonce), carried)
 
 
 def live(conn: Connection, binding_id: str, now: datetime) -> FormPlan | None:
@@ -123,7 +126,7 @@ def save(
     if not 0 < len(fill_id) <= MAX_FILL_CHARS or _DIGEST.fullmatch(digest) is None:
         raise ValueError("a form plan needs a fill id (at most 40 characters) and a sha-256 digest")
     nonce = new_ulid()
-    lapsed = halt_store.lapsed(conn, binding_id)
+    lapsed = halt_store.lapsed_until(conn, binding_id, now)
     done = conn.execute(
         _SAVE,
         {
@@ -141,10 +144,10 @@ def save(
     return FormPlan(binding_id, fill_id, None, digest, nonce, lapsed)
 
 
-def _body(fill_id: str, digest: str, ref: str | None, lapsed: bool) -> str:
+def _body(fill_id: str, digest: str, ref: str | None, lapsed: str | None) -> str:
     body: dict[str, Any] = {"kind": KIND, "fill": fill_id, "digest": digest, "echo_ref": ref}
-    if lapsed:
-        body["lapsed"] = True
+    if lapsed is not None:
+        body["lapsed"] = lapsed
     return dumps(body)
 
 
@@ -225,7 +228,7 @@ def blank(conn: Connection, binding_id: str) -> None:
     """The fill is gone (dropped, sent or purged): its plan keeps no fill id and no digest. The row
     stays a used plan of kind ``form``, so nothing confirms it; a stop-work plan is not touched."""
     row = conn.execute(_ROW, {"b": binding_id}).first()
-    if row is None or row.plan_json is None:
+    if row is None or row.plan_json is None or row.nonce is None:
         return
     try:
         loaded: Any = load_json(row.plan_json)
@@ -233,13 +236,17 @@ def blank(conn: Connection, binding_id: str) -> None:
         return
     if not isinstance(loaded, dict) or cast("dict[str, Any]", loaded).get("kind") != KIND:
         return
-    body: dict[str, Any] = {"kind": KIND}
-    if cast("dict[str, Any]", loaded).get("lapsed") is True:
-        body["lapsed"] = True
+    mark = cast("dict[str, Any]", loaded).get("lapsed")
     conn.execute(
         text(
-            "UPDATE ch_session SET plan_json = :plan, nonce = NULL, used = :yes "
-            "WHERE binding_id = :b"
+            "UPDATE ch_session SET plan_json = :plan, nonce = :mark, used = :yes "
+            "WHERE binding_id = :b AND nonce = :n"  # this plan only, never one saved since
         ),
-        {"b": binding_id, "plan": dumps(body), "yes": True},
+        {
+            "b": binding_id,
+            "n": row.nonce,
+            "plan": dumps({"kind": KIND}),
+            "mark": f"lapsed:{mark}" if isinstance(mark, str) else None,
+            "yes": True,
+        },
     )

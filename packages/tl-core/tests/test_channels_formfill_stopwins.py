@@ -8,21 +8,27 @@ from __future__ import annotations
 import sys
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args, get_type_hints
 
 sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.formplan import store as form_store  # noqa: E402
+from tl_core.channels.grammar import Parsed, parse_line  # noqa: E402
+from tl_core.channels.inbound import ACTION_CONFIRM, ACTION_DECLINE  # noqa: E402
+from tl_core.channels.inbound.receive import PASS_BY_STOP  # noqa: E402
+from tl_core.channels.notify import caps  # noqa: E402
 from tl_core.channels.notify.templates import (  # noqa: E402
     FORM_IDLE,
     HALT_CANCELLED,
     HALT_DONE,
     HALT_ECHO,
     HALT_NOTHING,
+    HELP,
     render,
 )
+from tl_core.channels.types import InboundAttachment  # noqa: E402
 from tl_testkit.channels.fill_world import (  # noqa: E402, I001
     CHAT_B,
     FillField,
@@ -136,10 +142,35 @@ def test_reviewer_run_a_late_y_is_nothing_to_stop_and_never_a_form_answer(
 # --- the table ----------------------------------------------------------------------------------
 
 STATES = ("no fill", "live fill", "idle fill", "review open")
-KINDS = (
-    "Y", "YES", "NO", "loose plank", "KEY note", "YES 1234", "YES please", "BACK", "SKIP",
-    "SAVE",
-)  # fmt: skip
+#: A message of every parse kind of the grammar, and the shapes beside them.
+KINDS = {
+    "opt_out": "STOP",
+    "help": "HELP",
+    "start": "START",
+    "halt": "HALT crane zone B",
+    "confirm": "Y",
+    "decline": "NO",
+    "forms": "FORMS",
+    "fill": "FILL 1",
+    "back": "BACK",
+    "skip": "SKIP",
+    "save": "SAVE",
+    "yes": "YES 1234",
+    "key": "KEY note",
+    "free": "loose plank",
+}
+SHAPES = ("YES", "YES \U0001f44d", "YES-1234", "YES please", "FILL daily-prestart", "", "media")
+WORDS = [*KINDS.values(), *SHAPES]
+CONFIRMS = ("Y", "YES", "YES \U0001f44d")
+
+
+def test_the_table_holds_every_parse_kind_and_the_allow_list_is_small() -> None:
+    kinds = set(get_args(get_type_hints(Parsed)["kind"]))
+    assert set(KINDS) == kinds
+    for kind, body in KINDS.items():
+        assert parse_line(body.replace("KEY", "PTW-1")).kind == kind
+    assert PASS_BY_STOP == {"confirm", "decline", "halt", "help", "opt_out", "start"}
+    assert PASS_BY_STOP < kinds
 
 
 def enter(f: FillField, state: str) -> str:
@@ -165,59 +196,70 @@ def enter(f: FillField, state: str) -> str:
     return permit
 
 
-def send(f: FillField, kind: str, key: str) -> list[str]:
-    return ask(f, kind.replace("KEY", key))
+def send(f: FillField, body: str, key: str) -> list[str]:
+    before = len(f.bodies(f.lab.sms))
+    if body == "media":
+        photo = InboundAttachment(kind="image", ref="m1", size_bytes=9, media_type="image/png")
+        f.text("", attachments=(photo,))
+    else:
+        f.text(body.replace("KEY", key))
+    return f.bodies(f.lab.sms)[before:]
 
 
 @pytest.mark.parametrize("state", STATES)
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("body", WORDS)
 def test_a_waiting_stop_work_holds_every_kind_of_message(
-    fill_field: FillField, state: str, kind: str
+    fill_field: FillField, state: str, body: str
 ) -> None:
     key = threads(fill_field)
     permit = enter(fill_field, state)
     fill, plan, told = fill_of(fill_field), waiting(fill_field), len(fill_field.safety())
-    got = send(fill_field, kind, key)
-    assert fill_field.posts() == [] and fill_of(fill_field) == fill
-    assert len(fill_field.safety()) == told and fill_field.draft_count() == 0
-    if kind in ("Y", "YES"):
+    got = send(fill_field, body, key)
+    assert fill_field.posts() == [] and len(fill_field.safety()) == told
+    assert fill_field.draft_count() == 0
+    if body == "STOP":
+        assert fill_field.state(permit) == "Active" and fill_field.fill_row() is None
+        return
+    assert fill_of(fill_field) == fill
+    if body in CONFIRMS:
         assert fill_field.state(permit) == "Suspended"
         assert got[-1] == render(HALT_DONE, keys=[fill_field.key(permit)])
-    elif kind == "NO":
+        return
+    if body == "NO":
         assert fill_field.state(permit) == "Active" and got == [render(HALT_CANCELLED)]
         assert fill_field.plan("uma") is None
+        return
+    if body == "HELP":
+        assert got == [render(HELP)]
+    elif body == "START":
+        assert got == []
+    elif body == KINDS["halt"]:  # a new plan of the same permit: told already, then the echo
+        assert got[-1] == echo_of(fill_field, permit)
     else:
         assert got == [echo_of(fill_field, permit)]
-        assert fill_field.state(permit) == "Active" and waiting(fill_field) == plan
-        stopped(fill_field, permit)
+    if body != KINDS["halt"]:
+        assert waiting(fill_field) == plan
+    assert fill_field.state(permit) == "Active"
+    stopped(fill_field, permit)
 
 
 @pytest.mark.parametrize("state", STATES)
-@pytest.mark.parametrize("kind", ["Y", "YES"])
-def test_an_expired_stop_work_answers_nothing_to_stop_once_in_every_state(
-    fill_field: FillField, state: str, kind: str
+@pytest.mark.parametrize("body", WORDS)
+def test_an_expired_stop_work_suspends_nothing_and_only_a_late_yes_is_told(
+    fill_field: FillField, state: str, body: str
 ) -> None:
+    key = threads(fill_field)
     permit = enter(fill_field, state)
-    fill = fill_of(fill_field)
+    fill, told = fill_of(fill_field), len(fill_field.safety())
     fill_field.lab.clock.advance(minutes=11)
-    assert ask(fill_field, kind) == [NOTHING]
-    assert fill_field.state(permit) == "Active" and fill_of(fill_field) == fill
-    assert fill_field.suspended() == []
-    assert ask(fill_field, kind) != [NOTHING] or state == "no fill"  # voided: the form goes on
-
-
-@pytest.mark.parametrize("state", STATES)
-@pytest.mark.parametrize("kind", ["loose plank", "BACK", "NO"])
-def test_an_expired_stop_work_leaves_every_other_word_to_the_form(
-    fill_field: FillField, state: str, kind: str
-) -> None:
-    permit = enter(fill_field, state)
-    fill_field.lab.clock.advance(minutes=11)
-    got = ask(fill_field, kind)
-    assert echo_of(fill_field, permit) not in got and fill_field.state(permit) == "Active"
-    assert got
-    if state == "idle fill":
-        assert got == [render(FORM_IDLE)]
+    got = send(fill_field, body, key)
+    assert fill_field.state(permit) == "Active" and fill_field.suspended() == []
+    assert len(fill_field.safety()) == told  # the parties were told at the HALT, and once
+    if body in CONFIRMS:
+        assert got == [NOTHING] and fill_of(fill_field) == fill
+        assert send(fill_field, body, key) != [NOTHING] or state == "no fill"
+    elif body != KINDS["halt"]:
+        assert echo_of(fill_field, permit) not in got and NOTHING not in got[1:]
 
 
 @pytest.mark.parametrize("state", STATES)
@@ -227,13 +269,101 @@ def test_an_answered_stop_work_leaves_the_form_to_its_words(
 ) -> None:
     permit = enter(fill_field, state)
     ask(fill_field, how)
-    echo = echo_of(fill_field, permit)
+    told = len(fill_field.safety())
+    after = "Suspended" if how == "Y" else "Active"
     got = ask(fill_field, "1")
-    assert echo not in got and got != [NOTHING]
+    assert echo_of(fill_field, permit) not in got and got != [NOTHING]
+    assert fill_field.state(permit) == after and len(fill_field.safety()) == told
+    assert len(fill_field.suspended()) == (how == "Y")
     if state == "live fill":
         assert fill_field.answered() == {"ok": "yes"}
     if state == "idle fill":
         assert got == [render(FORM_IDLE)] and fill_field.fill_row() is None
+
+
+# --- the stop-work's own buttons ----------------------------------------------------------------
+
+
+def chat_halt(f: FillField, area: str = "crane zone B") -> str:
+    f.ctext(f"HALT {area}")
+    return f.echo_ref()
+
+
+def test_the_button_of_a_replaced_stop_work_stops_nothing_and_the_new_one_does(
+    fill_field: FillField,
+) -> None:
+    crane, yard = fill_field.permit(), fill_field.permit(area="yard")
+    old = chat_halt(fill_field)
+    new = chat_halt(fill_field, "yard")
+    fill_field.press(ACTION_CONFIRM, old)
+    assert fill_field.state(crane) == fill_field.state(yard) == "Active"
+    fill_field.press(ACTION_CONFIRM, new)
+    assert fill_field.state(yard) == "Suspended" and fill_field.state(crane) == "Active"
+
+
+@pytest.mark.parametrize("button", [ACTION_CONFIRM, ACTION_DECLINE])
+def test_the_first_echos_button_still_fits_after_the_question_was_asked_again(
+    fill_field: FillField, button: str
+) -> None:
+    permit = fill_field.permit()
+    ref = chat_halt(fill_field)
+    fill_field.ctext("loose plank")
+    assert fill_field.bodies(fill_field.lab.chat)[-1] == echo_of(fill_field, permit)
+    told = len(fill_field.safety())
+    fill_field.press(button, ref)
+    assert fill_field.state(permit) == ("Suspended" if button == ACTION_CONFIRM else "Active")
+    assert len(fill_field.safety()) == told and fill_field.plan("rob") is None
+
+
+def test_the_button_of_an_expired_stop_work_stops_nothing(fill_field: FillField) -> None:
+    permit = fill_field.permit()
+    ref = chat_halt(fill_field)
+    fill_field.lab.clock.advance(minutes=11)
+    fill_field.press(ACTION_CONFIRM, ref)
+    assert fill_field.state(permit) == "Active" and fill_field.suspended() == []
+
+
+# --- the marker and the caps --------------------------------------------------------------------
+
+
+def test_the_marker_of_an_expired_stop_work_is_not_renewed_by_a_key(
+    fill_field: FillField,
+) -> None:
+    key = threads(fill_field)
+    halted(fill_field)
+    fill_field.lab.clock.advance(minutes=11)
+    ask(fill_field, f"{key} one")
+    fill_field.lab.clock.advance(hours=23)
+    ask(fill_field, f"{key} two")
+    fill_field.lab.clock.advance(hours=2)
+    ask(fill_field, "FILL 1")
+    ask(fill_field, "Y")
+    assert fill_field.answered() == {"ok": "yes"}
+
+
+def test_no_forgets_an_expired_stop_work(fill_field: FillField) -> None:
+    halted(fill_field)
+    fill_field.lab.clock.advance(minutes=11)
+    ask(fill_field, "NO")
+    ask(fill_field, "FILL 1")
+    ask(fill_field, "Y")
+    assert fill_field.answered() == {"ok": "yes"}
+
+
+def test_the_question_asked_again_uses_none_of_the_days_cap(fill_field: FillField) -> None:
+    halted(fill_field, "FILL 1")
+
+    def used() -> int:
+        now = fill_field.lab.clock.now
+        with open_uow(fill_field.lab.db, readonly=True) as uow:
+            since = caps.day_start(now, "UTC")
+            return caps.notices_since(uow.conn(), "user:uma", "sms", since)
+
+    before = used()
+    assert before > 0
+    for _ in range(7):
+        ask(fill_field, "loose plank")
+    assert used() == before
 
 
 def test_a_late_y_after_a_review_made_once_the_stop_expired_is_still_nothing_to_stop(
@@ -306,6 +436,6 @@ def test_a_form_with_nothing_to_ask_waits_behind_the_stop_work(fill_field: FillF
     permit = fill_field.permit()
     ask(fill_field, "HALT crane zone B")
     before = waiting(fill_field)
-    ask(fill_field, "FILL 1")
+    assert ask(fill_field, "FILL 1") == [echo_of(fill_field, permit)]
     assert waiting(fill_field) == before and fill_field.fill_row() is None
     stopped(fill_field, permit)

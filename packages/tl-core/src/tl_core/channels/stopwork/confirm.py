@@ -58,6 +58,8 @@ def handle_decline(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Repl
     if why is not None:
         return answer.silent(lines.NOTHING, why)
     plan = _live(uow, ctx)
+    if plan is None:
+        store.clear_lapsed(uow.conn(), ctx.binding.id, ctx.at)
     if plan is None or not store.claim(uow.conn(), ctx.binding.id, plan, ctx.at):
         return answer.say(uow, ctx, lines.fixed(lines.NOTHING))
     return answer.say(uow, ctx, lines.fixed(lines.CANCELLED))
@@ -79,7 +81,7 @@ def handle_confirm(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Repl
         },
     ).first()
     if plan is None:
-        store.clear_lapsed(conn, ctx.binding.id)
+        store.clear_lapsed(conn, ctx.binding.id, ctx.at)
     if plan is None or acted is not None:
         return answer.say(uow, ctx, lines.fixed(lines.NOTHING))
     try:

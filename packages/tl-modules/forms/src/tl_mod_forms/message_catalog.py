@@ -410,7 +410,9 @@ class MessageCatalog:
             return _keyed(conn, viewer, target, key, now)
         texted = [(s, r) for s, r in mine if r.links.message]
         if row is None and key is None and len(texted) > 1:
-            return Refused("list")  # which one is meant is the person's choice
+            # which one is meant is the person's choice; rows past the list have only the web
+            shown = {r.code for r in self.listing(conn, binding, now)}
+            return Refused("list") if target in shown else Refused("link", _MANY)
         scope, own = (texted or mine)[0]
         found = _WEB.match(own.links.web)
         if found is None:
