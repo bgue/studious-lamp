@@ -7,14 +7,20 @@ for every refusal. The fake of the screen tests serves the five scaffolds of ``s
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
 import test_client_scaffold
-from test_client_scaffold import MISSING, PEOPLE, PROJECT, Rig, plain
+from sqlalchemy import text
+from test_client_scaffold import MISSING, PEOPLE, PROJECT, Rig, load_world, plain
+from tl_adapters.db import DbTarget, open_uow
+from tl_api.backend import open_backend
 from tl_api.errors import ApiError
 from tl_core.auth.errors import ForbiddenError
+from tl_core.modules import load_modules, use_modules
 from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
@@ -153,6 +159,129 @@ def test_kit_command_keeps_the_gates(rig: Rig) -> None:
 def test_no_embedded_client_is_made_for_an_agent(rig: Rig) -> None:
     with pytest.raises(ValueError, match="agent_must_propose"):
         EmbeddedClient(rig.embedded["uma"]._uow, actor="agent:bot")  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+
+
+# --- hidden rows and missing words, in process as over HTTP -------------------------------------
+
+
+@pytest.fixture
+def targets() -> list[DbTarget]:
+    return []
+
+
+@pytest.fixture
+def new_db(new_db: Callable[[], DbTarget], targets: list[DbTarget]) -> Callable[[], DbTarget]:
+    """The suite's ``new_db``, remembering what it made, so a test can seed the rig's ledger."""
+
+    def make() -> DbTarget:
+        targets.append(new_db())
+        return targets[-1]
+
+    return make
+
+
+@dataclass
+class Hidden:
+    """A restricted scaffold and a restricted request in the rig's ledger, and one open request."""
+
+    db: DbTarget
+    key: str  # the hidden scaffold
+    request_id: str  # the hidden request
+    request_key: str
+    open_request_id: str
+
+    @contextmanager
+    def client(self, who: str) -> Iterator[EmbeddedClient]:
+        factory = open_backend(self.db)
+        try:
+            yield EmbeddedClient(factory, actor=f"user:{who}")
+        finally:
+            factory.close()
+
+
+@pytest.fixture
+def hidden(rig: Rig, targets: list[DbTarget]) -> Hidden:
+    db = targets[-1]
+    world = load_world().World(db)
+    secret = world.hidden_record()
+    scaffold = world.register(location_text="Hidden unit")
+    spare = world.request(body={"subject": "Hidden request"})
+    shown = world.request(body={"subject": "Open request"})
+    with open_uow(db) as uow:
+        for table, record in (
+            ("cur_scaffold_scaffold", scaffold),
+            ("cur_requisitions_scaffold_request", spare),
+        ):
+            uow.conn().execute(
+                text(f"UPDATE {table} SET for_record_id = :s WHERE id = :i"),
+                {"s": secret, "i": record},
+            )
+    key, request_key = (
+        str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=record))
+        for record in (scaffold, spare)
+    )
+    return Hidden(db, key, spare, request_key, shown)
+
+
+def test_a_hidden_row_is_left_out_of_every_read_of_both_clients(rig: Rig, hidden: Hidden) -> None:
+    with hidden.client("dora") as cleared:  # the rows are there for who may read them
+        assert cleared.list_register(PROJECT, SLUG).total == 6
+        offered = cleared.register_options(PROJECT, "RegisterScaffold", "request_id")
+        assert hidden.request_id in [o.id for o in offered]
+    for client in both(rig, "rob"):
+        page = client.list_register(PROJECT, SLUG)
+        assert page.total == len(page.rows) == 5
+        assert hidden.key not in [r["key"] for r in page.rows]
+        for fmt in ("csv", "jsonl"):
+            assert hidden.key not in client.export_register(PROJECT, SLUG, fmt=fmt)
+        options = client.register_options(PROJECT, "RegisterScaffold", "request_id")
+        ids = [o.id for o in options]
+        assert hidden.open_request_id in ids and hidden.request_id not in ids
+        asked = client.register_options(
+            PROJECT, "RegisterScaffold", "request_id", query=hidden.request_key
+        )
+        assert asked == []
+        assert refusal(
+            lambda c=client: c.get_register_record(PROJECT, SLUG, hidden.key)
+        ) == refusal(lambda c=client: c.get_register_record(PROJECT, SLUG, MISSING))
+
+
+@contextmanager
+def view_word(word: str) -> Iterator[None]:
+    """The installed modules, the scaffold register asking ``word`` to be viewed."""
+    specs = []
+    for spec in load_modules():
+        if spec.name == "scaffold":
+            assert spec.kit is not None
+            first, *rest = spec.kit.records
+            kit = replace(spec.kit, records=(replace(first, view_word=word), *rest))
+            spec = replace(spec, kit=kit)
+        specs.append(spec)
+    with use_modules(specs):
+        yield
+
+
+def test_in_process_a_read_without_the_view_word_is_refused(rig: Rig) -> None:
+    key = rig.keys["in_use"]
+    with view_word("scaffold.tag.green"):  # a controller's word
+        for read in (
+            lambda c: c.list_register(PROJECT, SLUG),
+            lambda c: c.get_register_record(PROJECT, SLUG, key),
+            lambda c: c.get_register_record(PROJECT, SLUG, MISSING),
+            lambda c: c.export_register(PROJECT, SLUG, fmt="csv"),
+        ):
+            with pytest.raises(ForbiddenError):
+                read(rig.embedded["uma"])
+        assert rig.embedded["sue"].list_register(PROJECT, SLUG).total == 5
+
+
+def test_in_process_the_picker_without_the_commands_word_is_refused(
+    rig: Rig, hidden: Hidden
+) -> None:
+    with hidden.client("vera") as viewer:  # a viewer of scaffold
+        assert viewer.list_register(PROJECT, SLUG).total == 5
+        with pytest.raises(ForbiddenError, match="RegisterScaffold"):
+            viewer.register_options(PROJECT, "RegisterScaffold", "request_id")
 
 
 # --- the fake of the screen tests ---------------------------------------------------------------
