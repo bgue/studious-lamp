@@ -14,6 +14,7 @@ moves it (``save``).
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal, cast
@@ -21,8 +22,9 @@ from typing import Any, Final, Literal, cast
 from sqlalchemy import Connection, text
 
 from tl_core.channels.formfill import limits
+from tl_core.channels.formfill.catalog import ListedForm
 from tl_core.channels.notify.caps import as_time
-from tl_core.settings.resolver import value_of
+from tl_core.channels.notify.templates import FORM_LIST
 from tl_core.util import new_ulid
 from tl_core.webhooks.base import iso_z
 from tl_core.webhooks.rows import dumps, load_json
@@ -196,26 +198,60 @@ def delete(conn: Connection, binding_id: str) -> bool:
     return done.rowcount > 0
 
 
+_PURGED = (
+    "FROM ch_form_fill WHERE touched_at <= :idle OR started_at <= :old "
+    "OR binding_id NOT IN (SELECT id FROM cur_channel_binding "
+    "WHERE state = 'active' AND consent = 'opted_in')"
+)
+
+
+def _purge_args(now: datetime, minutes: int, retention_days: int) -> dict[str, str]:
+    return {
+        "idle": iso_z(now - timedelta(minutes=minutes)),
+        "old": iso_z(now - timedelta(days=retention_days)),
+    }
+
+
+def purgeable(conn: Connection, now: datetime, minutes: int, retention_days: int) -> list[str]:
+    """The bindings whose fill :func:`purge` would delete now."""
+    args = _purge_args(now, minutes, retention_days)
+    return [str(r.binding_id) for r in conn.execute(text(f"SELECT binding_id {_PURGED}"), args)]
+
+
 def purge(conn: Connection, now: datetime, minutes: int, retention_days: int) -> int:
     """Delete the rows idle ``minutes`` or more, the rows older than ``retention_days``, and the
-    rows of a binding that is not ``active`` and ``opted_in``; how many. Nobody is told here, so
-    the binding's focus is cleared in the same unit: the next words, meant for the form, are not
-    posted to a thread (an empty record id, newer than any notice before it)."""
-    from tl_core.channels.inbound import session  # a cycle if read at the top
-
-    gone = conn.execute(
-        text(
-            "SELECT binding_id FROM ch_form_fill WHERE touched_at <= :idle OR started_at <= :old "
-            "OR binding_id NOT IN (SELECT id FROM cur_channel_binding "
-            "WHERE state = 'active' AND consent = 'opted_in')"
-        ),
-        {
-            "idle": iso_z(now - timedelta(minutes=minutes)),
-            "old": iso_z(now - timedelta(days=retention_days)),
-        },
-    ).all()
-    hours = int(value_of(conn, "channel.reply_max_hours"))
-    for row in gone:
-        delete(conn, str(row.binding_id))
-        session.set_focus(conn, str(row.binding_id), "", now, hours)
+    rows of a binding that is not ``active`` and ``opted_in``; how many."""
+    gone = purgeable(conn, now, minutes, retention_days)
+    for binding_id in gone:
+        delete(conn, binding_id)
     return len(gone)
+
+
+def mark_list(conn: Connection, binding_id: str, marks: list[str]) -> None:
+    """Remember what the numbers of the list just sent meant: hashes of its rows, on the list's own
+    ``ch_notice`` row (every earlier list is marked, so the unmarked one is the new one)."""
+    conn.execute(
+        text(
+            "UPDATE ch_notice SET record_key = :m "
+            "WHERE binding_id = :b AND template_id = :t AND record_key = ''"
+        ),
+        {"b": binding_id, "t": FORM_LIST, "m": ",".join(marks)},
+    )
+
+
+def listed_marks(conn: Connection, binding_id: str) -> list[str] | None:
+    """The marks of the last list the binding was sent, or ``None`` when it was never sent one."""
+    found = conn.execute(
+        text(
+            "SELECT record_key FROM ch_notice WHERE binding_id = :b AND template_id = :t "
+            "AND record_key <> '' ORDER BY created_at DESC, notice_id DESC LIMIT 1"
+        ),
+        {"b": binding_id, "t": FORM_LIST},
+    ).scalar_one_or_none()
+    return None if found is None else str(found).split(",")
+
+
+def mark_of(row: ListedForm) -> str:
+    """Which row this is (project, code, key), as a short hash: the due time may move."""
+    named = "\x00".join((row.scope or "", row.code, row.key or ""))
+    return hashlib.sha256(named.encode()).hexdigest()[:16]
