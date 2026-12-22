@@ -297,6 +297,24 @@ WALK: dict[tuple[str, str], Row] = {
         _page("work-orders"),
     ),
 
+    # --- KIT-S10 rows (the registers of kit modules): add them under this line
+    ("GET", "/web/p/{project}/registers"): Row(
+        "the register names of the project", _page("registers")
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}"): Row(
+        "a register's keys, subjects, states and typed columns, and the panel with its children",
+        _page("registers/scaffolds"),
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}/panel/{number:path}"): Row(
+        "the panel of one register record with its child rows", _panel("registers/scaffolds")
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}/export"): Row(
+        "the register's rows as csv or jsonl", _page("registers/scaffolds/export")
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}/options/{command}/{field}"): Row(
+        "keys and titles of the records a command may name",
+        _page("registers/scaffolds/options/RegisterScaffold/request_id"),
+    ),
     ("GET", "/web/p/{project}/{log}/panel/{number:path}"): Row(
         "the panel of one row of a log: details, files, clocks, links", _panels
     ),

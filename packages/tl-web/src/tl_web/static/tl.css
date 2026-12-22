@@ -163,9 +163,10 @@ main:has(.tl-sign-in) button[type="submit"] { width: 100%; justify-content: cent
 /* narrow screens give the subject room: the least needed columns go (no sideways scroll) */
 @media (max-width: 899px) { .tl-table .tl-drop { display: none; } }
 @media (min-width: 1280px) and (max-width: 1599px) { .tl-table .tl-drop { display: none; } }
-/* phone: the page padding is 12px and the key hints are hidden */
+/* phone: the page padding is 12px, a table too wide scrolls in its card, the key hints are hidden */
 @media (max-width: 899px) {
   main { padding: 12px; }
+  .tl-table { overflow-x: auto; }
   .tl-keys { display: none; }
 }
 
