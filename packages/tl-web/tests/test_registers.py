@@ -38,9 +38,11 @@ from tl_core.auth import accounts
 from tl_core.kit import reads
 from tl_core.kit.registry import find_register
 from tl_core.modules import load_modules, use_modules
+from tl_core.services.commands import Command
 from tl_schema.kit.ir import ColumnIR, FilterIR, Hidden, KitModule, ListIR, RecordIR, Term
 from tl_testkit.scaffold.scaffold_world import PASSWORD, World
 from tl_tui import kit_ui
+from tl_tui.action_ui import ActionUi, FormField
 from tl_web import actions as web_actions
 from tl_web.pages import registers as page_module
 from tl_web.reads import WebReadClient
@@ -401,6 +403,66 @@ def test_a_stale_version_is_refused_in_the_commands_words(site: Site) -> None:
     assert site.events() == before and site.world.state(made) == "Designed"
 
 
+@pytest.mark.parametrize("digits", [19, 5000])
+def test_a_version_too_long_to_be_one_is_refused(site: Site, digits: int) -> None:
+    made = site.world.register()
+    sue = site.person("sue")
+    before = site.events()
+    url = f"/web/p/{P}/records/{made}/do/DesignScaffold?version={'9' * digits}"
+    answer = sue.post(url, {"note": ""})
+    assert answer.status_code == 422 and said(answer) == f"! {web_actions.BAD_VERSION}"
+    assert site.events() == before
+
+
+# --- an act with a record field ---------------------------------------------------------------
+
+#: No scaffold act names a record, so one is given to ``DesignScaffold`` here.
+LINK = FormField("link", "Link", kind="record")
+UNLISTED = "! Link: choose one of the listed records"
+
+
+def test_an_act_takes_only_a_listed_record() -> None:
+    entry = ActionUi(
+        "d", (LINK,), build=lambda *_: Command(actor="", source="test", scope="company")
+    )
+    listed = {"link": [("R1", "one")]}
+    assert web_actions._answers(entry, {"link": "R1"}, listed) == ({"link": "R1"}, None)
+    for value, options in (("R2", listed), ("R1", {})):
+        problem = web_actions._answers(entry, {"link": value}, options)[1]
+        assert problem == UNLISTED.removeprefix("! "), (value, options)
+
+
+def test_the_acts_form_lists_and_its_run_checks_the_records(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = site.world.register()
+    real = kit_ui.find_action("DesignScaffold")
+    assert real is not None
+    sent: list[dict[str, str]] = []
+
+    def build(values: dict[str, str], record_id: str, version: int | None) -> Command:
+        sent.append(values)
+        return real.build({"note": ""}, record_id, version)
+
+    row = ActionUi(real.key, (LINK,), build=build)
+    find = kit_ui.find_action
+    monkeypatch.setattr(
+        kit_ui, "find_action", lambda name: row if name == "DesignScaffold" else find(name)
+    )
+    offered = [reads.RecordOption(id="R1", key="K-1", title="One")]
+    monkeypatch.setattr(WebReadClient, "register_options", lambda *a, **k: offered)
+    sue = site.person("sue")
+    url = f"/web/p/{P}/records/{made}/do/DesignScaffold"
+    assert options(sue.doc(f"{url}/form"), "link") == [("", "Choose"), ("R1", "K-1 · One")]
+    before = site.events()
+    refused = sue.post(url, {"link": "R2"})
+    assert refused.status_code == 422 and said(refused) == UNLISTED
+    assert sent == [] and site.events() == before
+    accepted = sue.post(url, {"link": "R1"})
+    assert accepted.status_code == 200, said(accepted)
+    assert sent == [{"link": "R1"}] and site.world.state(made) == "Designed"
+
+
 # --- create -----------------------------------------------------------------------------------
 
 NEW = f"/web/p/{P}/new/RegisterScaffold"
@@ -543,6 +605,14 @@ def test_every_register_route_walked_as_five_kinds_of_reader(site: Site) -> None
         )
     made = site.world.register(hidden, who="dora")
     key = site.key(made)
+    # a second restricted request, not yet used: what the create picker must not offer
+    spare = site.world.request(body={"subject": "Unused secret mast"})
+    with open_uow(site.world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
+            {"s": secret, "i": spare},
+        )
+    picker = f"{LOG}/options/RegisterScaffold/request_id"
     with open_uow(site.world.db) as uow:
         agent = accounts.create_account(
             uow, username="bot", display_name="Bot", kind="agent", roles=["user"],
@@ -556,11 +626,18 @@ def test_every_register_route_walked_as_five_kinds_of_reader(site: Site) -> None
         if may is None:  # an agent's token behind the cookie opens nothing
             bot = TestClient(site.app, base_url=OWN, follow_redirects=False)
             bot.headers["Cookie"] = f"tl_session={agent_token}"
-            for url in (*urls_of(key), f"/web/p/{P}/records/{made}"):
+            for url in (*urls_of(key), picker, f"/web/p/{P}/records/{made}"):
                 answer = bot.get(url)
                 assert answer.status_code == 401 and key not in answer.text, url
             continue
         person = site.person(reader)
+        picked = person.get(picker)
+        if reader == "vera":  # no word to register: no picker at all
+            assert picked.status_code == 404, reader
+        else:
+            assert picked.status_code == 200, reader
+            assert (spare in picked.text) is may, reader
+            assert ("Unused secret mast" in picked.text) is may, reader
         answers = [
             person.get(url)
             for url in (LOG, f"{LOG}/panel/{key}", f"{LOG}/export", f"/web/p/{P}/records/{made}")
@@ -638,7 +715,7 @@ def test_a_second_register_is_served_by_the_same_page(site: Site) -> None:
 # --- a phone -----------------------------------------------------------------------------------
 
 #: Opens each path at 390 px (no trace) and prints, per page, how far the document is wider than
-#: the window. The log's table clips inside its card, as every log's does; that is not measured.
+#: the window, and for a log how far its table's card scrolls and whether its end can be reached.
 _JS = """
 const { chromium } = require('playwright');
 (async () => {
@@ -654,8 +731,16 @@ const { chromium } = require('playwright');
       await page.click(click);
       await page.waitForSelector('.tl-action-form');
     }
-    found.push(await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth));
+    found.push(await page.evaluate(() => {
+      const root = document.documentElement;
+      const wide = root.scrollWidth - root.clientWidth;
+      const card = document.querySelector('#log-table');
+      if (!card) return [wide, null, null];
+      const over = card.scrollWidth - card.clientWidth;
+      card.scrollLeft = card.scrollWidth;
+      const last = card.querySelector('thead th:last-child').getBoundingClientRect();
+      return [wide, over, last.right <= card.getBoundingClientRect().right + 1];
+    }));
   }
   console.log(JSON.stringify(found));
   await browser.close();
@@ -713,4 +798,8 @@ def test_no_horizontal_scroll_on_a_phone(site: Site) -> None:
         server.should_exit = True
         thread.join(timeout=10)
     assert done.returncode == 0, done.stderr[-2000:]
-    assert json.loads(done.stdout) == [0] * len(paths)
+    found = json.loads(done.stdout)
+    assert [wide for wide, _, _ in found] == [0] * len(paths)  # the page never scrolls
+    for wide_table in found[:3]:  # the log: its card scrolls, to the last column
+        assert wide_table[1] > 0 and wide_table[2] is True, found
+    assert [over for _, over, _ in found[3:]] == [None, None]

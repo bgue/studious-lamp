@@ -41,6 +41,9 @@ NOT_OFFERED = "That action is not available on this record now."
 PATH = "/p/{project}/records/{record_id}/do/{command}"
 #: The most records ``register_options`` answers (its own default): typing narrows the list.
 PICKER_LIMIT = 50
+#: A longer ``?version=`` is no record's version (and no number a database column holds).
+MAX_VERSION_DIGITS = 18
+BAD_VERSION = "That version is not one of this record."
 
 
 def _gate(
@@ -172,6 +175,8 @@ def _run(
     options: dict[str, list[tuple[str, str]]] = {}
     if command not in present.ACTION_UI:  # a register's command
         shown = request.query_params.get("version", "")
+        if len(shown) > MAX_VERSION_DIGITS:
+            return status_fragment(request, BAD_VERSION, 422)
         version = int(shown) if shown.isascii() and shown.isdigit() else None
         options = picks(request, project, command, entry.fields, values)
     answers, problem = _answers(entry, values, options)
