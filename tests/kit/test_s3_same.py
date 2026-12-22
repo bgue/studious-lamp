@@ -1,20 +1,19 @@
-"""The kit's handlers do for scaffold's nine commands exactly what the hand-written ones do.
+"""The module's nine commands do exactly what the hand-written ones did (S3, S8).
 
-Two ledgers, one script: one runs the module's command table, the other the kit's rows over the
-real hooks. Both are projected by the hand-written projector. Ids, and the clock's times, differ
-between two ledgers, so they are replaced by the order of their first appearance.
+One script, run through the module's command table; what it leaves is compared with what the
+hand-written module left (``s8_oracle``). Ids, and the clock's times, differ between two ledgers,
+so they are replaced by the order of their first appearance.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.module_roles import require_command_access
 from tl_core.intent import check_intent, intent_scope
@@ -31,6 +30,9 @@ from tl_mod_scaffold.hooks import HOOKS
 from tl_mod_scaffold.names import INSPECTION_DUE, SCAFFOLD_EVENTS
 from tl_testkit.scaffold.scaffold_world import SCOPE, SPEC, World
 
+from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import Ids
+
 ERRORS = KitErrors(
     scope=ScaffoldScopeError,
     rule=ScaffoldRuleError,
@@ -41,8 +43,6 @@ KIT_SPEC = {
     **SPEC,
     **{r.model.__name__: r for r in command_rows(_kit.KIT, _kit.MODELS, HOOKS, ERRORS)},
 }
-_ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
-_TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d[0-9:.+Z-]*")
 
 
 class KitWorld(World):
@@ -75,24 +75,6 @@ def run(
         cmd = check_intent(cmd, conn, viewer)
         with cf.use_viewer(viewer), intent_scope(cmd.intent):
             return spec.handler(uow, cmd)
-
-
-class Ids:
-    """Every id and time as the number of its first appearance in one ledger."""
-
-    def __init__(self, keep: tuple[str, ...] = ()) -> None:
-        self.seen: dict[str, str] = {}
-        self.keep = keep
-
-    def map(self, value: Any) -> Any:
-        if isinstance(value, dict):
-            return {self.map(k): self.map(v) for k, v in sorted(value.items())}
-        if isinstance(value, list | tuple):
-            return [self.map(v) for v in value]
-        if not isinstance(value, str) or value in self.keep:
-            return value
-        value = _ULID.sub(lambda m: self.seen.setdefault(m.group(), f"<id{len(self.seen)}>"), value)
-        return _TIME.sub("<time>", value)
 
 
 def ledger(world: World, after: int, ids: Ids) -> list[Any]:
@@ -229,37 +211,27 @@ def the_dismantle_check(s: Script) -> None:
     s.refused("uma", "DismantleScaffold", scaffold=s1, reason="x")
 
 
-def both(
-    db: DbTarget,
-    new_db: Callable[[], DbTarget],
-    script: Callable[[Script], None],
-) -> list[tuple[list[Any], list[Any], dict[str, list[Any]]]]:
-    other = new_db()
-    create_schema(other)
-    at = datetime.now(UTC)
-    seen = []
-    for world in (OldWorld(db), KitWorld(other)):
-        world.people()
-        after = world.count()
-        run_ = Script(world, at)
-        script(run_)
-        ids = Ids()
-        events = ledger(world, after, ids)
-        seen.append((events, ids.map(run_.results), rows(world, ids)))
-    return seen
+def seen(
+    world: World, script: Callable[[Script], None]
+) -> tuple[list[Any], list[Any], dict[str, list[Any]]]:
+    """The events, the answers and the rows ``script`` leaves, ids and times replaced."""
+    world.people()
+    after = world.count()
+    run_ = Script(world, datetime.now(UTC))
+    script(run_)
+    ids = Ids()
+    return ledger(world, after, ids), ids.map(run_.results), rows(world, ids)
 
 
 @pytest.mark.parametrize("script", [the_life, the_dismantle_check], ids=lambda f: f.__name__)
-def test_the_kit_does_what_the_module_does(
-    db: DbTarget, new_db: Callable[[], DbTarget], script: Callable[[Script], None]
-) -> None:
-    old, new = both(db, new_db, script)
-    assert new[0] == old[0]  # events: type, stream, versions, actor, source, payload
-    assert new[1] == old[1]  # results and refusals
-    assert new[2] == old[2]  # rows
+def test_the_kit_does_what_the_module_does(db: DbTarget, script: Callable[[Script], None]) -> None:
+    events, answers, found = seen(OldWorld(db), script)
+    s8.expect("s3_events", events)  # type, stream, versions, actor, source, payload
+    s8.expect("s3_answers", answers)  # results and refusals
+    s8.expect("s3_rows", found)
     # the script compared something: every command ran, and each refusal is a rule's own
-    ran = {e[0] for e in old[0]}
-    refused = {r[0] for r in old[1] if len(r) == 2}
+    ran = {e[0] for e in events}
+    refused = {r[0] for r in answers if len(r) == 2}
     assert (
         refused
         <= {"DismantleRefused", "ScaffoldRuleError", "ScaffoldStateError", "StaleVersionError"}
@@ -270,12 +242,12 @@ def test_the_kit_does_what_the_module_does(
 
 
 def test_hidden_work_packages_are_counted_and_never_named(
-    db: DbTarget, new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch
+    db: DbTarget, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for module in ("tl_mod_scaffold.handlers.scaffold", "tl_mod_scaffold.hooks"):
         monkeypatch.setattr(f"{module}._hidden", lambda conn, ids: set(ids))
-    old, new = both(db, new_db, the_dismantle_check)
-    assert new[1] == old[1]
-    kind, message = new[1][-1]
+    _, answers, _ = seen(OldWorld(db), the_dismantle_check)
+    s8.expect("s3_answers", answers)
+    kind, message = answers[-1]
     assert kind == "DismantleRefused"
     assert "3 work packages you cannot see" in message and "IWP" not in message

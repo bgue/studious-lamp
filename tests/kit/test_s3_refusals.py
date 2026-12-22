@@ -1,6 +1,6 @@
-"""Every refusal of the kit's handlers is the hand-written one: the same class, the same text.
+"""Every refusal of the module's handlers is the hand-written one: the same class, the same text.
 
-A refusal writes nothing, so both command tables run against one ledger.
+The class and text of each were recorded from the hand-written module (``s8_oracle``).
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from tl_mod_scaffold.hooks import HOOKS
 from tl_schema.kit.ir import InputIR
 from tl_testkit.scaffold.scaffold_world import SCOPE, SPEC, World
 
-from tests.kit.test_s3_same import ERRORS, KIT_SPEC, KitWorld, run
+from tests.kit import s8_oracle as s8
+from tests.kit.test_s3_same import ERRORS, KitWorld, run
 
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PZ"
 ACTS = tuple(c for c in _kit.KIT.commands if c.kind == "act")
@@ -46,13 +47,12 @@ def refusal(
 
 
 def same(world: World, person: str, name: str, **fields: Any) -> tuple[str, str]:
-    """The refusal of both tables, which must be one; nothing is written."""
+    """The refusal of the module's table, which is the recorded one; nothing is written."""
     before = world.count()
-    old = refusal(world, SPEC, person, name, **fields)
-    new = refusal(world, KIT_SPEC, person, name, **fields)
-    assert new == old, name
+    kind, message = refusal(world, SPEC, person, name, **fields)
     assert world.count() == before
-    return old[0].__name__, old[1]
+    s8.expect("refusals", [kind.__name__, message])
+    return kind.__name__, message
 
 
 def in_state(world: World, state: str) -> str:
