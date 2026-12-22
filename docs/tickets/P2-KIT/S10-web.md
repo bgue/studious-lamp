@@ -21,6 +21,7 @@ use, the navigation list, `packages/tl-web/tests/test_registers*.py`, `docs/repo
 2. Unknown slug, missing word and hidden record follow the other logs' answers (404 page, one text).
 3. Pickers read through `register_options`; the form posts the option's id, which must be among the
    options read again as the acting person, as `create.py` does for its own reads.
+   A required choice starts empty, as in the terminal.
 4. Navigation shows a register only to a person who holds its view word.
 5. The web package's imports stay inside what `test_web_imports.py` allows: go through `present` and the API client.
 

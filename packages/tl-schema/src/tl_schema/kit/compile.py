@@ -889,11 +889,23 @@ class _Compiler:
             else:
                 err(f"{path}.while_open", f"no generic command '{name}'")
         noun = err.text(spec.get("noun"), f"{path}.noun")
-        detail = (
-            names(spec["detail"], f"{path}.detail")
-            if spec.get("detail") is not None
-            else tuple(columns)
-        )
+        raw_detail = spec.get("detail")
+        sections: tuple[tuple[str, tuple[str, ...]], ...] = ()
+        if raw_detail is None:
+            detail = tuple(columns)
+        elif isinstance(raw_detail, dict):
+            sections = tuple(
+                (title, names(listed, f"{path}.detail.{title}"))
+                for title, listed in err.entries(raw_detail, f"{path}.detail").items()
+            )
+            detail = tuple(name for _, listed in sections for name in listed)
+            for title, listed in sections:
+                if not title.strip() or not listed:
+                    err(f"{path}.detail.{title}", "is a section with no title or no column")
+            if len(set(detail)) != len(detail):
+                err(f"{path}.detail", "shows a column in two sections")
+        else:
+            detail = names(raw_detail, f"{path}.detail")
         return RecordIR(
             name=record.name,
             record_type=record.cls.record_type,
@@ -912,6 +924,7 @@ class _Compiler:
             filters=tuple(filters),
             lists=tuple(lists),
             detail=detail,
+            sections=sections,
             children=self.children(record, path),
         )
 

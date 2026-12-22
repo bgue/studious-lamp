@@ -81,6 +81,7 @@ THING = RecordIR(
         ),
     ),
     detail=("key", "n"),
+    sections=(("Main", ("key",)), ("Size", ("n",))),
     children=(
         ChildIR(
             name="parts",
