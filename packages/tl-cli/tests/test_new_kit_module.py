@@ -27,6 +27,7 @@ from test_new_kit_module_support import (
     add_printed_lines,
     forget,
     generate,
+    importable,
     install,
     make_tree,
 )
@@ -60,8 +61,7 @@ def generated(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Generated]:
     tree = make_tree(tmp_path_factory.mktemp("kit"), NAME)
     with pytest.MonkeyPatch.context() as before:
         generate(tree)
-        before.syspath_prepend(str(tree.package.parent))
-        importlib.invalidate_caches()
+        importable(tree.package.parent, before)
         before.setattr(review, "review_root", lambda: tree.root)
         needed = review_lines(importlib.import_module(f"tl_mod_{NAME}._kit").KIT)
     forget(tree)

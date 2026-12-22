@@ -95,10 +95,15 @@ class _Both:
         return found if found.is_file() else self.second.joinpath(*parts)
 
 
+def importable(tmp: Path, patch: pytest.MonkeyPatch) -> None:
+    """Let the process import the package generated under ``tmp``, a temporary directory."""
+    patch.syspath_prepend(str(tmp))
+    importlib.invalidate_caches()
+
+
 def install(tree: Tree, patch: pytest.MonkeyPatch) -> None:
     """Point the process at the tree: its package, fixtures, access words, DDL and lists."""
-    patch.syspath_prepend(str(tree.package.parent))
-    importlib.invalidate_caches()
+    importable(tree.package.parent, patch)
     patch.setenv("TL_SCHEMA_DIR", str(tree.root / "schema" / "fixtures"))
     words = access_words.load_access_words(tree.root / kit_lines.ACCESS_WORDS)
     patch.setattr(access_words, "_default", words)
