@@ -99,6 +99,7 @@ async def press(pilot: Pilot[Any], *keys: str) -> None:
     for key in keys:
         await pilot.press(key)
         await settle(pilot)
+        await settle(pilot)  # a command's worker starts the reload's: wait for that one too
 
 
 async def typed(pilot: Pilot[Any], words: str) -> None:
