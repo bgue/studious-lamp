@@ -129,7 +129,7 @@ def test_a_pset_option_must_name_a_standard_property(env: dict[str, str], bad: s
 def test_create_refuses_an_unknown_class_and_a_duplicate_number(env: dict[str, str]) -> None:
     assert "no active tag class 'Nope'" in make_fail(env, "47-FV-1001", "--class", "Nope").stderr
     make(env, "47-FV-1001")
-    assert "already used" in make_fail(env, "47-FV-1001").stderr
+    assert "key not available" in make_fail(env, "47-FV-1001").stderr
 
 
 def test_the_project_option_is_required(env: dict[str, str]) -> None:

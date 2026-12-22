@@ -208,7 +208,7 @@ def test_what_the_handler_would_refuse_is_refused_at_proposal_time(world: World)
     with pytest.raises(ConcurrencyError):
         world.submit(psets_cmd(rid, 9), "update_psets")
     other = create_cmd("P123-REC-0001")
-    with pytest.raises(Exception, match="already used"):
+    with pytest.raises(Exception, match="key not available"):
         world.submit(other, "create_record")
     link = AddLink(actor=AGENT, source="mcp:triage", scope=P1, from_id=rid, to_id="01NOSUCH")
     with pytest.raises(RecordNotFoundError):

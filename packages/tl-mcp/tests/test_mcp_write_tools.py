@@ -208,7 +208,11 @@ def test_an_agent_account_derives_no_workflow_roles() -> None:
 def test_the_handlers_own_refusals_come_back_to_the_agent(env: McpHarness) -> None:
     env.create_record("P123-REC-0001")
     cases: list[tuple[str, dict[str, Any], str]] = [
-        ("create_record", {"scope": SCOPE, "title": "x", "key": "P123-REC-0001"}, "already used"),
+        (
+            "create_record",
+            {"scope": SCOPE, "title": "x", "key": "P123-REC-0001"},
+            "key not available",
+        ),
         ("create_record", {"scope": "company", "title": "x", "record_type": "no.Such"}, "record"),
         ("update_psets", {"record": "01NOSUCH", "pset": "p", "values": {"a": 1}}, "no record"),
         (

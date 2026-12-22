@@ -106,7 +106,7 @@ def test_a_type_that_is_not_in_the_registered_list_is_refused(env: dict[str, str
 def test_the_same_number_twice_and_an_unknown_scheme_are_refused(env: dict[str, str]) -> None:
     register(env)
     again = register(env, ok=False)
-    assert again.stderr.startswith("error: key 'ISO-1234' is already used")
+    assert again.stderr.startswith("error: key not available")
     bad = register(env, "ISO-9", "--scheme", "roman", ok=False)
     assert bad.stderr.startswith("error: no revision scheme 'roman'")
 
