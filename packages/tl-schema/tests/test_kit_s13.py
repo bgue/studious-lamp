@@ -102,16 +102,14 @@ def updated(value: Any, **more: Any) -> Change:
     return change
 
 
-def test_an_update_that_can_empty_the_hiding_column_is_refused(scaffold: ModuleSource) -> None:
-    where = (
+def test_an_update_takes_only_the_allowed_sources_for_the_hiding_column(
+    scaffold: ModuleSource,
+) -> None:
+    refused = (
         "kit.yaml: records.Scaffold.hidden.with_record: column 'for_record_id' in "
-        "Scaffold.Modified: "
+        "Scaffold.Modified: takes only a payload field, change.<field>, an item field or the "
+        "stream of another record, with no default or conversion"
     )
-    takes = (
-        "takes only a payload field, change.<field>, an item field or the stream of another "
-        "record, with no default or conversion"
-    )
-    guard = "an update takes a required field, or keep_if_null names the column"
     optional = "payload.feed_note"
     events = dict(scaffold.events)
     modified = events["Scaffold.Modified"]
@@ -119,19 +117,13 @@ def test_an_update_that_can_empty_the_hiding_column_is_refused(scaffold: ModuleS
     events["Scaffold.Modified"] = replace(modified, slots=(*modified.slots, note))
     source = replace(scaffold, events=events)
     unused: Any = {"unused": ["feed_note"]}
-    assert problems(source, updated({"const": None}, **unused)) == [where + takes]
-    assert problems(source, updated("actor", **unused)) == [where + takes]
-    assert problems(source, updated(optional)) == [where + guard]
-    assert problems(source, updated(optional, if_present=["for_record_id"])) == [where + guard]
-    assert problems(source, updated({"from": optional, "default": "x"})) == [where + takes]
-    for legal in (
-        updated(optional, keep_if_null=["for_record_id"]),
-        updated("payload.reason", **unused),  # required
-    ):
-        compile_kit(changed(source, legal))
+    assert problems(source, updated({"const": None}, **unused)) == [refused]
+    assert problems(source, updated("actor", **unused)) == [refused]
+    assert problems(source, updated({"from": optional, "default": "x"})) == [refused]
+    compile_kit(changed(source, updated(optional)))  # the projector keeps the stored value
 
 
-#: (with_record, own_class): whether an insert may take the source.
+#: (with_record, own_class): whether the source is taken.
 TAKEN = {
     "payload": (True, True),
     "change": (True, True),
@@ -147,23 +139,17 @@ def test_every_source_is_refused_until_it_is_allowed(source: Source) -> None:
     for kind, taken in zip(
         ("with_record", "own_class"), TAKEN.get(source, (False, False)), strict=True
     ):
-        refused = hiding_refusal(kind, value, update=False, kept=False, classes=())
-        assert (refused == "") is taken, (source, kind, refused)
-        in_update = hiding_refusal(kind, value, update=True, kept=False, classes=())
-        assert (in_update == "") is (taken and source in ("stream", "const")), (source, kind)
-        kept = hiding_refusal(kind, value, update=True, kept=True, classes=())
-        assert (kept == "") is taken, (source, kind, kept)
+        assert (hiding_refusal(kind, value, classes=()) == "") is taken, (source, kind)
 
 
 def test_a_const_class_is_one_of_the_modules_list() -> None:
     def says(const: Any, classes: tuple[str, ...]) -> str:
-        value = Value(source="const", const=const)
-        return hiding_refusal("own_class", value, update=False, kept=False, classes=classes)
+        return hiding_refusal("own_class", Value(source="const", const=const), classes=classes)
 
     assert says("restricted", ("internal", "restricted")) == ""
     assert says("secret", ("internal", "restricted")) and says(None, ())
     converted = Value(source="payload", name="x", convert="text")
-    assert hiding_refusal("own_class", converted, update=False, kept=False, classes=())
+    assert hiding_refusal("own_class", converted, classes=())
 
 
 def test_a_record_that_would_be_its_own_subject_is_refused(scaffold: ModuleSource) -> None:

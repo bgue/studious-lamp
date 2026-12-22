@@ -13,12 +13,13 @@ from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.kit import reads
+from tl_core.kit.projector import KitProjector
 from tl_core.ledger import NewEvent
 from tl_core.modules import ConfidentialSource, ModuleSpec
 from tl_core.services import queries
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
-from tl_schema.kit.ir import ColumnIR, Hidden
+from tl_schema.kit.ir import ColumnIR, Hidden, Value
 from tl_testkit.kit.conformance import (
     KitCase,
     _every_record_hides,  # pyright: ignore[reportPrivateUsage]
@@ -140,9 +141,25 @@ FULL = KitCase(
 )
 
 
-def without_subject_row(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The inspections lose their ``SUBJECT_LINKS`` row: nothing hides them with their scaffold."""
-    links = tuple(x for x in cf.SUBJECT_LINKS if x[0] != INSPECTION.record_type)
+def append(uow: Any, record_id: str, version: int, payload: dict[str, Any]) -> None:
+    """``Scaffold.Designed`` as it is, past the compiler and the engine."""
+    uow.append(
+        stream_id=record_id,
+        stream_type=SCAFFOLD.record_type,
+        scope="project:P123",
+        expected_version=version,
+        events=[NewEvent(event_type="Scaffold.Designed", payload=payload)],
+        actor="user:lead",
+        source="test",
+        correlation_id=record_id,
+    )
+
+
+def without_subject_row(
+    monkeypatch: pytest.MonkeyPatch, record_type: str = INSPECTION.record_type
+) -> None:
+    """``record_type`` loses its ``SUBJECT_LINKS`` row: its subject no longer hides it."""
+    links = tuple(x for x in cf.SUBJECT_LINKS if x[0] != record_type)
     monkeypatch.setattr(cf, "SUBJECT_LINKS", links)
 
 
@@ -221,6 +238,69 @@ def test_any_made_row_with_an_empty_hiding_column_fails(new_db: NewDb) -> None:
             _every_record_hides(s)
 
 
+@pytest.mark.parametrize("kind", ["with_record", "own_class"])
+def test_no_declared_update_empties_a_hiding_column(
+    kind: str, new_db: NewDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``Scaffold.Designed`` declared to write the hiding column, then null and empty text
+    appended as they are: the record stays hidden, live and after a rebuild."""
+    column = "for_record_id" if kind == "with_record" else "location_text"
+    written = Value(source="payload", name=column)
+    events = tuple(
+        replace(e, ops=(replace(e.ops[0], set=((column, written),)),))
+        if e.event_type == "Scaffold.Designed"
+        else e
+        for e in KIT.events
+    )
+    record, sources = SCAFFOLD, spec().confidential
+    if kind == "own_class":
+        without_subject_row(monkeypatch, SCAFFOLD.record_type)
+        record = replace(SCAFFOLD, hidden=Hidden(kind="own_class", column=column))
+        own = ConfidentialSource(
+            frozenset({record.record_type}), record.table, "id", column, "internal"
+        )
+        sources = (*sources, own)
+    kit = replace(KIT, records=(record, INSPECTION), events=events)
+
+    def broken() -> ModuleSpec:
+        return replace(
+            spec(), kit=kit, confidential=sources, projectors=lambda: [KitProjector(kit)]
+        )
+
+    with _installed(replace(CASE, spec=broken), new_db(), ledger=True, partial=False) as s:
+        made = s.make()
+
+        def designed(value: str | None) -> None:
+            with open_uow(s.world.db) as uow:
+                append(uow, made, s.world.version(made), {"record_id": made, column: value})
+
+        stored = f"SELECT {column} FROM cur_scaffold_scaffold WHERE id = :i"
+        if kind == "own_class":
+            designed("restricted")
+            assert not s.world.readable(made)
+        else:
+            assert s.world.hide(made)
+        before = s.world.scalar(stored, i=made)
+        for value in (None, ""):
+            designed(value)
+            assert s.world.scalar(stored, i=made) == before and not s.world.readable(made)
+        rebuild_projections(s.world.db)
+        assert s.world.scalar(stored, i=made) == before and not s.world.readable(made)
+
+
+def test_a_made_row_whose_value_names_no_record_fails(new_db: NewDb) -> None:
+    with _installed(CASE, new_db(), ledger=True, partial=False) as s:
+        made = s.make()
+        with open_uow(s.world.db) as uow:
+            uow.conn().execute(
+                text("UPDATE cur_scaffold_scaffold SET for_record_id = 'nowhere' WHERE id = :i"),
+                {"i": made},
+            )
+        says = "nothing fills cur_scaffold_scaffold.for_record_id"
+        with pytest.raises(AssertionError, match=says):
+            _every_record_hides(s)
+
+
 def test_an_old_event_with_a_control_character_still_loads(new_db: NewDb) -> None:
     """Only commands refuse: a stored event is read and replayed as it is."""
     target = new_db()
@@ -230,18 +310,7 @@ def test_an_old_event_with_a_control_character_still_loads(new_db: NewDb) -> Non
     made = registered(world)
     note = "before\x1bafter"
     with open_uow(target) as uow:
-        uow.append(
-            stream_id=made,
-            stream_type=SCAFFOLD.record_type,
-            scope="project:P123",
-            expected_version=world.version(made),
-            events=[
-                NewEvent(event_type="Scaffold.Designed", payload={"record_id": made, "note": note})
-            ],
-            actor="user:lead",
-            source="test",
-            correlation_id=made,
-        )
+        append(uow, made, world.version(made), {"record_id": made, "note": note})
     rebuild_projections(target)
     with open_uow(target, readonly=True) as uow, cf.system_view():
         events = queries.record_history(uow, made)

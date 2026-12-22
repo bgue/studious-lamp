@@ -106,11 +106,10 @@ _ALLOWED = {
 }
 
 
-def hiding_refusal(
-    kind: str, value: Value, *, update: bool, kept: bool, classes: tuple[str, ...]
-) -> str:
-    """Why ``value`` may not fill a hiding column; ``""`` when it may. ``kept``: the update's
-    ``keep_if_null`` names the column. ``classes``: the column's list in the schema, if any."""
+def hiding_refusal(kind: str, value: Value, *, classes: tuple[str, ...]) -> str:
+    """Why ``value`` may not fill a hiding column; ``""`` when it may. ``classes``: the column's
+    list in the schema, if any. A value that turns out empty in an update is the projector's to
+    hold back (``tl_core.kit.projector``)."""
     takes = f"takes only {_ALLOWED[kind]}, with no default or conversion"
     if value.source not in HIDING_SOURCES[kind] or value.default is not None or value.convert:
         return takes
@@ -119,9 +118,6 @@ def hiding_refusal(
     if value.source == "const":
         listed = not classes or value.const in classes
         return "" if value.const is not None and listed else takes
-    never_null = value.source == "stream" or (value.source == "payload" and value.required)
-    if update and not never_null and not kept:
-        return "an update takes a required field, or keep_if_null names the column"
     return ""
 
 
@@ -1088,13 +1084,7 @@ class _Compiler:
                 if kind == "with_record" and value == row_id:
                     self.err(path, f"column '{column}' is the row's own id in {event_type}")
                     continue
-                refusal = hiding_refusal(
-                    kind,
-                    value,
-                    update=op.op == "update",
-                    kept=column in op.keep_if_null,
-                    classes=slot.choices if slot else (),
-                )
+                refusal = hiding_refusal(kind, value, classes=slot.choices if slot else ())
                 if refusal:
                     self.err(path, f"column '{column}' in {event_type}: {refusal}")
             written = [op for _, op in ops if op.op in ("insert", "insert_rows")]

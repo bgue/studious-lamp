@@ -20,10 +20,13 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import bindparam
+from sqlalchemy import text as sql_text
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_api.errors import ApiError
 from tl_api.routes import registers as register_routes
@@ -832,42 +835,54 @@ def _leaves(value: Any) -> Iterator[str]:
         yield str(value)
 
 
-def _held(s: _Suite, table: str, record_id: str, skipped: Sequence[str] = ()) -> set[str]:
-    """What the rows of one record say, as text: its module row and its envelope."""
-    rows = s.world.rows(f"SELECT * FROM {table} WHERE id = :i", i=record_id) if table else []
+def _held(conn: Any, table: str, ids: Sequence[str], skipped: Sequence[str] = ()) -> set[str]:
+    """What the records ``ids`` say, as text: their rows of ``table`` and their envelopes."""
+    if not ids:
+        return set()
+
+    def read(sql: str) -> list[dict[str, Any]]:
+        statement = sql_text(sql).bindparams(bindparam("ids", expanding=True))
+        return [dict(r) for r in conn.execute(statement, {"ids": list(ids)}).mappings()]
+
+    rows = read(f"SELECT * FROM {table} WHERE id IN :ids") if table else []
     values = [v for r in rows for k, v in r.items() if k not in skipped]
-    envelope = "SELECT key, title, description, status FROM cur_core_record WHERE id = :i"
-    values += [v for r in s.world.rows(envelope, i=record_id) for v in r.values()]
+    envelope = "SELECT key, title, description, status FROM cur_core_record WHERE id IN :ids"
+    values += [v for r in read(envelope) for v in r.values()]
     return {str(v) for v in values if v is not None and str(v).strip()}
+
+
+@cache
+def _flag_columns(name: str, directory: Path, record: str) -> tuple[str, ...]:
+    """The boolean columns of a record; the schema is read once."""
+    workflows = directory.parent.parent / "fixtures" / "workflows"
+    source = load_module(ModuleRoot(name, directory), workflows)
+    return tuple(slot.column for slot in source.tables[record].slots if slot.kind == "boolean")
 
 
 def _history_silent(s: _Suite, stream: str, child_id: str, of: RecordIR) -> None:
     """The history of a visible stream says nothing of a hidden record with its own class: not
-    its id, nor a value of its row that neither the stream's own row nor another visible row
+    its id, nor a value of its row that neither the stream's own record nor another visible row
     holds. A custom event is the one the compiler cannot read."""
     root = _module_root(s.kit)
-    source = load_module(root, root.directory.parent.parent / "fixtures" / "workflows")
-    flags = [slot.column for slot in source.tables[of.name].slots if slot.kind == "boolean"]
-    with s.reading() as (uow, _):
-        events = queries.record_history(uow, stream)
-    said = json.loads(json.dumps([[e.payload, e.intent] for e in events], default=str))
-    leaves = set(_leaves(said))
-
-    def told(value: str) -> bool:
-        return value in leaves or (len(value) >= 8 and any(value in leaf for leaf in leaves))
-
+    flags = _flag_columns(root.name, root.directory, of.name)
     skipped = ("id", "scope", "last_seq", of.hidden.column, *flags)
-    found = {v for v in _held(s, of.table, child_id, skipped) if told(v)}
-    if found:  # what a visible row holds as well is not the child's alone
-        kind = s.world.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=stream)
-        found -= _held(
-            s, next((r.table for r in s.kit.records if r.record_type == kind), ""), stream
-        )
-        for record in s.kit.records:
-            for row in s.world.rows(f"SELECT id FROM {record.table}"):
-                other = str(row["id"])
-                if found and other != child_id and s.world.readable(other):
-                    found -= _held(s, record.table, other)
+    with s.reading() as (uow, viewer):
+        conn = uow.conn()
+        events = queries.record_history(uow, stream)
+        said = json.loads(json.dumps([[e.payload, e.intent] for e in events], default=str))
+        leaves = set(_leaves(said))
+
+        def told(value: str) -> bool:
+            return value in leaves or (len(value) >= 8 and any(value in x for x in leaves))
+
+        found = {v for v in _held(conn, of.table, [child_id], skipped) if told(v)}
+        if found:  # what a visible record holds as well is not the child's alone
+            found -= _held(conn, "", [stream])
+            for record in s.kit.records:
+                rows = conn.execute(sql_text(f"SELECT id FROM {record.table}"))
+                ids = {str(r[0]) for r in rows} - {child_id}
+                ids -= cf.hidden_among(conn, sorted(ids), viewer)
+                found -= _held(conn, record.table, sorted(ids))
     if told(child_id):
         found.add(child_id)
     assert not found, (
@@ -889,7 +904,10 @@ def _every_record_hides(s: _Suite) -> None:
         if hidden.kind == "open":
             continue
         if hidden.kind == "with_record" and not hidden.root:
-            empty = f"SELECT id FROM {record.table} WHERE {hidden.column} IS NULL"
+            empty = (
+                f"SELECT t.id FROM {record.table} t LEFT JOIN cur_core_record s "
+                f"ON s.id = t.{hidden.column} WHERE s.id IS NULL"
+            )
             assert not s.world.rows(empty), (
                 f"nothing fills {record.table}.{hidden.column}: a made {record.noun} is open "
                 "to everyone"
