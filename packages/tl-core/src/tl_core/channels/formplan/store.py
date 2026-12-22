@@ -2,7 +2,8 @@
 
 ``plan_json`` is ``{"kind": "form", "fill": <fill id>, "digest": <64 hex>, "echo_ref": <ref or
 null>}``. The plan takes the binding's one plan slot, as the stop-work plan does (``stopwork.store``
-is blind to this kind and this module is blind to ``halt``). A ``HALT`` replaces a form plan: the
+is blind to this kind). ``save`` never replaces a stop-work plan that waits (stop wins,
+P2-SITEFORMS-S10: the guard is in the statement). A ``HALT`` replaces a form plan: the
 fill itself waits, unchanged, and a replaced plan must be re-reviewed (a new ``save``, a new code).
 
 ``nonce`` is the version of the plan, fresh on every ``save``; the code and the press id are keyed
@@ -22,6 +23,7 @@ from typing import Any, Final, cast
 from sqlalchemy import Connection, text
 
 from tl_core.channels.notify.caps import as_time
+from tl_core.channels.stopwork import store as halt_store
 from tl_core.util import new_ulid
 from tl_core.webhooks.base import iso_z
 from tl_core.webhooks.rows import dumps, load_json
@@ -51,6 +53,21 @@ class FormPlan:
     echo_ref: str | None
     digest: str = field(repr=False)
     nonce: str = field(repr=False)
+    #: A stop-work of this binding expired unanswered before this review: until when that is
+    #: remembered (``stopwork.store``), else ``None``.
+    lapsed: str | None = None
+
+
+#: One statement, so no read is between the check and the write: a live stop-work plan (unused,
+#: not expired) keeps the slot.
+_SAVE = text(
+    "INSERT INTO ch_session (binding_id, plan_json, nonce, attempts, used, expires_at) "
+    "VALUES (:b, :plan, :nonce, 0, :no, :exp) "
+    "ON CONFLICT (binding_id) DO UPDATE SET plan_json = excluded.plan_json, "
+    "nonce = excluded.nonce, attempts = 0, used = excluded.used, "
+    "expires_at = excluded.expires_at "
+    f"WHERE NOT {halt_store.WAITING_SQL}"
+)
 
 
 def _plan_of(binding_id: str, plan_json: Any, nonce: Any) -> FormPlan | None:
@@ -68,7 +85,10 @@ def _plan_of(binding_id: str, plan_json: Any, nonce: Any) -> FormPlan | None:
         return None
     if not isinstance(digest, str) or _DIGEST.fullmatch(digest) is None:
         return None
-    return FormPlan(binding_id, fill, ref if isinstance(ref, str) else None, digest, str(nonce))
+    echo = ref if isinstance(ref, str) else None
+    mark = body.get("lapsed")
+    carried = mark if isinstance(mark, str) else None
+    return FormPlan(binding_id, fill, echo, digest, str(nonce), carried)
 
 
 def live(conn: Connection, binding_id: str, now: datetime) -> FormPlan | None:
@@ -97,41 +117,41 @@ def foreign_echo(conn: Connection, adapter: str, binding_id: str, ref: str, now:
 
 def save(
     conn: Connection, binding_id: str, fill_id: str, digest: str, now: datetime, life: timedelta
-) -> FormPlan:
+) -> FormPlan | None:
     """Make the review of ``fill_id`` the one plan of the binding: a fresh nonce, no tries, unused,
-    expiring ``life`` from ``now``. A plan before it (of any kind) is gone."""
+    expiring ``life`` from ``now``. A plan before it is gone, except a stop-work plan that still
+    waits: then nothing is written and the answer is ``None``."""
     if not 0 < len(fill_id) <= MAX_FILL_CHARS or _DIGEST.fullmatch(digest) is None:
         raise ValueError("a form plan needs a fill id (at most 40 characters) and a sha-256 digest")
     nonce = new_ulid()
-    values: dict[str, Any] = {
-        "b": binding_id,
-        "plan": dumps({"kind": KIND, "fill": fill_id, "digest": digest, "echo_ref": None}),
-        "nonce": nonce,
-        "no": False,
-        "exp": iso_z(now + life),
-    }
-    if conn.execute(_ROW, {"b": binding_id}).first() is None:
-        conn.execute(
-            text(
-                "INSERT INTO ch_session (binding_id, plan_json, nonce, attempts, used, expires_at) "
-                "VALUES (:b, :plan, :nonce, 0, :no, :exp)"
-            ),
-            values,
-        )
-    else:
-        conn.execute(
-            text(
-                "UPDATE ch_session SET plan_json = :plan, nonce = :nonce, attempts = 0, "
-                "used = :no, expires_at = :exp WHERE binding_id = :b"
-            ),
-            values,
-        )
-    return FormPlan(binding_id, fill_id, None, digest, nonce)
+    lapsed = halt_store.lapsed_until(conn, binding_id, now)
+    done = conn.execute(
+        _SAVE,
+        {
+            "b": binding_id,
+            "plan": _body(fill_id, digest, None, lapsed),
+            "nonce": nonce,
+            "no": False,
+            "exp": iso_z(now + life),
+            "now": iso_z(now),
+            "halt": halt_store.WAITING_LIKE,
+        },
+    )
+    if done.rowcount != 1:
+        return None
+    return FormPlan(binding_id, fill_id, None, digest, nonce, lapsed)
+
+
+def _body(fill_id: str, digest: str, ref: str | None, lapsed: str | None) -> str:
+    body: dict[str, Any] = {"kind": KIND, "fill": fill_id, "digest": digest, "echo_ref": ref}
+    if lapsed is not None:
+        body["lapsed"] = lapsed
+    return dumps(body)
 
 
 def set_echo_ref(conn: Connection, plan: FormPlan, ref: str) -> None:
     """Record the provider ref of the review (the one message a press may answer)."""
-    body = dumps({"kind": KIND, "fill": plan.fill, "digest": plan.digest, "echo_ref": ref})
+    body = _body(plan.fill, plan.digest, ref, plan.lapsed)
     conn.execute(
         text("UPDATE ch_session SET plan_json = :plan WHERE binding_id = :b AND nonce = :n"),
         {"b": plan.binding_id, "plan": body, "n": plan.nonce},
@@ -199,4 +219,32 @@ def void(conn: Connection, plan: FormPlan) -> None:
     conn.execute(
         text("UPDATE ch_session SET used = :yes WHERE binding_id = :b AND nonce = :n"),
         {"b": plan.binding_id, "n": plan.nonce, "yes": True},
+    )
+
+
+def blank(conn: Connection, binding_id: str) -> None:
+    """The fill is gone (dropped, sent or purged): its plan keeps no fill id and no digest. The row
+    stays a used plan of kind ``form``, so nothing confirms it; a stop-work plan is not touched."""
+    row = conn.execute(_ROW, {"b": binding_id}).first()
+    if row is None or row.plan_json is None or row.nonce is None:
+        return
+    try:
+        loaded: Any = load_json(row.plan_json)
+    except ValueError:
+        return
+    if not isinstance(loaded, dict) or cast("dict[str, Any]", loaded).get("kind") != KIND:
+        return
+    mark = cast("dict[str, Any]", loaded).get("lapsed")
+    conn.execute(
+        text(
+            "UPDATE ch_session SET plan_json = :plan, nonce = :mark, used = :yes "
+            "WHERE binding_id = :b AND nonce = :n"  # this plan only, never one saved since
+        ),
+        {
+            "b": binding_id,
+            "n": row.nonce,
+            "plan": dumps({"kind": KIND}),
+            "mark": f"lapsed:{mark}" if isinstance(mark, str) else None,
+            "yes": True,
+        },
     )

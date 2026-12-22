@@ -424,9 +424,10 @@ def test_typing_a_key_after_a_halt_never_lengthens_the_plan(field: Field) -> Non
     field.text(f"HALT {AREA}")
     before = field.plan_row(field.binding("uma")).expires_at
     field.lab.clock.advance(minutes=4)
-    field.text(field.key(permit))  # sets the focus: the row keeps the plan's expiry
+    field.text(field.key(permit))  # asks the stop question again: no focus, the same expiry
     row = field.plan_row(field.binding("uma"))
-    assert row.expires_at == before and row.record_id == permit and not row.used
+    assert row.expires_at == before and row.record_id is None and not row.used
+    assert field.bodies(field.lab.sms)[-1].startswith("Throughline: stop work on ")
     field.lab.clock.advance(minutes=7)  # 11 minutes after the HALT
     field.text("Y")
     assert field.state(permit) == "Active" and field.suspended() == []

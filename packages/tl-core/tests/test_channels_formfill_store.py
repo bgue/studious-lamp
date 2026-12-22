@@ -144,7 +144,9 @@ def test_a_stub_source_that_sets_context_is_never_stored_through_the_handlers(
         def listing(self, conn: Any, binding: Any, now: Any) -> list[ListedForm]:
             return [ListedForm("stub-form")]
 
-        def open_form(self, conn: Any, binding: Any, target: str, key: Any, now: Any) -> Any:
+        def open_form(
+            self, conn: Any, binding: Any, target: str, key: Any, now: Any, row: Any = None
+        ) -> Any:
             if target != "stub-form":
                 return Refused("none")
             return self.reload(conn, binding, {"fmt": 2}, now)

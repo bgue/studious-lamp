@@ -170,6 +170,7 @@ class FormField(Field):
         with open_uow(self.lab.db) as uow:
             conn = uow.conn()
             plan = store.save(conn, binding_id, fill, digest, now, LIFE)
+            assert plan is not None
             if echo is not None:
                 store.set_echo_ref(conn, plan, echo)
                 plan = store.live(conn, binding_id, now) or plan

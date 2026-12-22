@@ -29,15 +29,22 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from tl_core.auth.queries import find_account
 from tl_core.channels.formfill import limits, lines, parse, store
-from tl_core.channels.formfill.catalog import FillCatalog, FillView, OpenedForm, Refused
+from tl_core.channels.formfill.catalog import (
+    FillCatalog,
+    FillView,
+    ListedForm,
+    OpenedForm,
+    Refused,
+)
 from tl_core.channels.formfill.prompt import prompt_of
 from tl_core.channels.formplan import lock
 from tl_core.channels.formplan import store as plan_store
 from tl_core.channels.grammar import KEY_TOKEN, Parsed
 from tl_core.channels.inbound.handlers import InboundContext, Reply
 from tl_core.channels.notify.reply import Sent, reply
-from tl_core.channels.notify.templates import FORM_LOCKED, FORM_REFUSED
+from tl_core.channels.notify.templates import FORM_LOCKED, FORM_REFUSED, UNKNOWN_KEY
 from tl_core.channels.stopwork import answer
 from tl_core.channels.types import ChannelAction
 from tl_core.forms import runner
@@ -115,7 +122,20 @@ def _gate(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
         return answer.silent(FORM_LOCKED, why)
     if lock.locked(conn, ctx.binding.id, ctx.account, ctx.at):
         return answer.say(uow, ctx, lines.fixed(FORM_LOCKED))
-    return None
+    return _inactive(uow, ctx)
+
+
+def _inactive(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
+    """An open fill of an account that is not active is dropped, with the line of an unknown key."""
+    conn = uow.conn()
+    held = store.state(conn, ctx.binding.id, ctx.at) != "none"
+    if not held and plan_store.live(conn, ctx.binding.id, ctx.at) is None:
+        return None
+    account = find_account(conn, username=ctx.account.removeprefix("user:"))
+    if account is not None and account.status == "active":
+        return None
+    forget(uow, ctx)
+    return _say(uow, ctx, lines.fixed(UNKNOWN_KEY))
 
 
 def _void_plan(uow: UnitOfWork, ctx: InboundContext) -> bool:
@@ -284,7 +304,22 @@ def _open(
 
 def _list(uow: UnitOfWork, ctx: InboundContext, door: Door) -> Reply:
     shown = door.catalog.listing(uow.conn(), ctx.binding, ctx.at)[: store.MAX_LIST]
-    return _say(uow, ctx, lines.listed(shown))
+    sent = _say(uow, ctx, lines.listed(shown))
+    if sent.sent and shown:  # a list that was held keeps the numbers of the one before
+        store.mark_list(uow.conn(), ctx.binding.id, [store.mark_of(f) for f in shown])
+    return sent
+
+
+def _numbered(uow: UnitOfWork, ctx: InboundContext, door: Door, n: int) -> ListedForm | None:
+    """The row ``FILL <n>`` means: what ``n`` meant in the list last sent, or ``None`` when that row
+    is gone; with no list ever sent, the list as it stands. Never another row."""
+    now_listed = door.catalog.listing(uow.conn(), ctx.binding, ctx.at)[: store.MAX_LIST]
+    marks = store.listed_marks(uow.conn(), ctx.binding.id)
+    if marks is None:
+        marks = [store.mark_of(f) for f in now_listed]
+    if not 1 <= n <= len(marks):
+        return None
+    return next((f for f in now_listed if store.mark_of(f) == marks[n - 1]), None)
 
 
 def _target(text: str | None) -> tuple[str, str | None] | None:
@@ -315,16 +350,19 @@ def _fill(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed, door: Door) -> R
     if wanted is None:
         return _say(uow, ctx, lines.nofill())
     first, key = wanted
+    row: ListedForm | None = None
     if _NUMBER.fullmatch(first):
-        listed = door.catalog.listing(conn, ctx.binding, ctx.at)[: store.MAX_LIST]
-        n = int(first)
-        if key is not None or not 1 <= n <= len(listed):
+        row = None if key is not None else _numbered(uow, ctx, door, int(first))
+        if row is None:
             return _say(uow, ctx, lines.nofill())
-        code = listed[n - 1].code
+        code = row.code
     else:
         code = first.lower()
-    opened = door.catalog.open_form(conn, ctx.binding, code, key, ctx.at)
+    meant = () if row is None else (row,)
+    opened = door.catalog.open_form(conn, ctx.binding, code, key, ctx.at, *meant)
     if isinstance(opened, Refused):
+        if opened.kind == "list":
+            return _list(uow, ctx, door)
         if opened.kind == "link":
             return _say(uow, ctx, lines.link(conn, opened.web_path))
         return _say(uow, ctx, lines.nofill())
@@ -542,6 +580,7 @@ say = _say
 held = _held
 state_of = _state_of
 off = _off
+inactive = _inactive
 
 
 def forget(uow: UnitOfWork, ctx: InboundContext) -> None:
