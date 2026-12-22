@@ -2,20 +2,38 @@
 
 from __future__ import annotations
 
+import atexit
 import inspect
 import json
+import shutil
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from pydantic import ValidationError
 from tl_core.auth.errors import ForbiddenError
+from tl_core.schema_provider import DirectorySchemaProvider
 from tl_mod_permits.commands import HandBackPermit, RequestPermit
 from tl_mod_permits.errors import PermitRuleError
 from tl_mod_permits.handlers.permit import MSG_NOT_PARTY
 from tl_mod_permits.module import PROPOSABLE
-from tl_mod_permits.stage_pin import MSG_NOT_A_QUESTION, MSG_PIN, MSG_RESERVED, MSG_TWICE
+from tl_mod_permits.stage_pin import (
+    MSG_NOT_A_QUESTION,
+    MSG_PIN,
+    MSG_RESERVED,
+    MSG_TWICE,
+    MSG_UNCHECKED,
+)
 from tl_mod_permits.tools import propose_permit_impl
-from tl_testkit.permits.permit_world import SCOPE, World, roof_provider, stage_pin
+from tl_testkit.permits.permit_world import (
+    SCOPE,
+    World,
+    pack_text,
+    roof_provider,
+    stage_pin,
+)
 
 HOT = {
     "permit_kind": "hot_work",
@@ -202,3 +220,54 @@ def test_a_hand_back_by_a_non_party_is_refused_as_before(world: World) -> None:
                 "answers": [],
             }
         )
+
+
+# --- a form that was published with a question no step can check (S11, finding F6) ---
+
+
+def unchecked_provider(form_code: str, kind: str) -> DirectorySchemaProvider:
+    """The shipped pack with one optional ``kind`` question, ``extra``, on ``form_code``: what a
+    package published before rule K007 looks like."""
+    body: dict[str, Any] = yaml.safe_load(pack_text())
+    form = next(f for f in body["forms"] if f["form_code"] == form_code)
+    extra: dict[str, Any] = dict.fromkeys(
+        ("unit", "min", "max", "choices", "fails_when", "section", "help", "visible_when")
+    )
+    extra |= {"id": "extra", "text": "Extra", "kind": kind, "required": False}
+    if kind == "record":
+        extra["lookup"] = {"record_type": "awp.IWP"}
+    form["fields"].append(extra)
+    folder = Path(tempfile.mkdtemp(prefix="tl-unchecked-"))
+    atexit.register(shutil.rmtree, folder, True)
+    (folder / "co.throughline.permits@1.0.0.yaml").write_text(
+        yaml.safe_dump(body, sort_keys=False), encoding="utf-8"
+    )
+    return DirectorySchemaProvider(folder)
+
+
+@pytest.mark.parametrize("kind", ["signature", "photo", "record"])
+@pytest.mark.parametrize(
+    ("command", "stage", "form_code"),
+    [
+        ("RequestPermit", "request", "ptw-general-request"),
+        ("SignOnPermit", "sign_on", "ptw-sign-on"),
+        ("HandBackPermit", "hand_back", "ptw-hand-back"),
+    ],
+)
+def test_an_answer_to_an_unchecked_question_is_refused(
+    world: World, command: str, stage: str, form_code: str, kind: str
+) -> None:
+    world.provider = unchecked_provider(form_code, kind)
+    permit = None if stage == "request" else world.active()
+    given = [{"q": "extra", "value": "01J000000000000000000000AA", "note": None}]
+    form = pin(world, stage, "general")
+    fields: dict[str, Any] = {"form_pin": form, "answers": given, "permit": permit}
+    if stage == "request":
+        fields = {**HOT, "permit_kind": "general", "request_pin": form, "answers": given}
+    if stage == "hand_back":
+        fields["handback_note"] = "done"
+    before = world.count()
+    with pytest.raises(PermitRuleError) as caught:
+        world.call("rob", command, **fields)
+    assert str(caught.value) == MSG_UNCHECKED
+    assert world.count() == before

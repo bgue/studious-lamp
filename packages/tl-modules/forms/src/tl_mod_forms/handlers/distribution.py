@@ -2,9 +2,10 @@
 
 ``DistributeForm`` checks, in this order, each with one fixed text: the scope is a project; the
 audience (one to 20 entries, each in the grammar, each naming a known role, word or active person:
-the same words for an unknown and an inactive account); the window of days; the form (a Published
-general version of the code, or the pinned one); the channel (``message`` only when that template
-holds it). It writes ``Record.Created`` with the key ``P123-FDS-0001`` and ``Distribution.Issued``,
+the same words for an unknown and an inactive account); the window of days; the form (not one a
+record's own step names; a Published general version of the code, or the pinned one); the channel
+(``message`` only when that template holds it). It writes ``Record.Created`` with the key
+``P123-FDS-0001`` and ``Distribution.Issued``,
 which carries the entries as typed, never the people they name. A distribution names no record, so
 it has no subject and no hidden check.
 """
@@ -38,6 +39,7 @@ from tl_mod_forms.handlers.common import (
     append,
     correlated,
     jsonl,
+    require_general_code,
     require_project,
     require_version,
     silent,
@@ -111,6 +113,7 @@ def handle_distribute_form(uow: UnitOfWork, cmd: DistributeForm) -> CommandResul
     audience = _check_audience(uow, cmd.audience)
     if cmd.active_until is not None and cmd.active_until < cmd.active_from:
         raise FormRuleError(MSG_ACTIVE_WINDOW)
+    require_general_code(uow, cmd.scope, cmd.form_code)
     channels = _published_channels(uow, cmd)
     if "message" in cmd.surfaces and "message" not in channels:
         raise FormRuleError(MSG_MESSAGE_CHANNEL)

@@ -301,3 +301,55 @@ def test_a_second_version_with_a_changed_flag_does_not_move_a_permits_pinned_rul
     assert kind_rule(PACKAGE, "1.1.0", "hot_work").needs_gas_test is False
     row = world.rows("SELECT kind_version FROM cur_permits_permit WHERE id = :i", i=old)[0]
     assert row["kind_version"] == "1.0.0"
+
+
+# --- no lookup and no file on a stage whose command checks neither (S11, finding F6) ---
+
+
+def _with_question(data: dict[str, Any], code: str, fid: str, kind: str) -> None:
+    extra: dict[str, Any] = dict.fromkeys(
+        ("unit", "min", "max", "choices", "fails_when", "section", "help", "visible_when")
+    )
+    extra |= {"id": fid, "text": "Extra", "kind": kind, "required": False}
+    if kind == "record":
+        extra["lookup"] = {"record_type": "awp.IWP"}
+    _form(data, code)["fields"].append(extra)
+
+
+def _staged(data: dict[str, Any]) -> None:
+    """Give the acme kind the shipped pack's sign-on and hand-back forms, as its own."""
+    shipped = _data(SHIPPED)
+    for stage, code in (("sign_on", "ptw-roof-on"), ("hand_back", "ptw-roof-back")):
+        source = "ptw-sign-on" if stage == "sign_on" else "ptw-hand-back"
+        data["forms"].append({**_form(shipped, source), "form_code": code})
+        data["permits.kinds"][0]["forms"][stage] = code
+
+
+@pytest.mark.parametrize("kind", ["signature", "photo", "record"])
+@pytest.mark.parametrize(
+    ("stage", "code"),
+    [
+        ("request", "ptw-roof-access-request"),
+        ("sign_on", "ptw-roof-on"),
+        ("hand_back", "ptw-roof-back"),
+    ],
+)
+def test_a_stage_form_holds_no_lookup_and_no_file(
+    world: RegistryWorld, stage: str, code: str, kind: str
+) -> None:
+    data = _data(ACME)
+    _staged(data)
+    _with_question(data, code, "extra", kind)
+    text, before, after = _refused(world, _text(data))
+    assert f"K007 permits.kinds.roof_access.forms.{stage}" in text, text
+    assert f"extra: the {stage} form cannot hold a {kind} question" in text, text
+    assert before == after and int(world.scalar(TEMPLATES)) == 0
+
+
+@pytest.mark.parametrize("code", ["ptw-roof-on", "ptw-roof-back"])
+def test_for_record_is_allowed_on_the_request_form_only(world: RegistryWorld, code: str) -> None:
+    data = _data(ACME)
+    _staged(data)
+    assert lint_errors(parse_content(_text(data))) == []  # the request's own for_record is there
+    _with_question(data, code, "for_record", "record")
+    assert [i.rule for i in lint_errors(parse_content(_text(data)))] == ["K007"]

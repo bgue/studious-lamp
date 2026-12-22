@@ -20,6 +20,7 @@ MSG_DRAFT_SAVES = "the draft was saved as often as it may be; submit it or disca
 MSG_SELF_REVIEW = "the person who filled a form may not review it"
 MSG_NOT_FILLABLE = "that template cannot be filled in this way"
 MSG_NOT_PUBLISHED = "that template is not published"
+MSG_STEP_FORM = "this form belongs to a record's own step"
 MSG_TEMPLATE_PROBLEMS = "the template is not complete"
 MSG_ANSWER_PROBLEMS = "the answers have problems"
 MSG_NOTHING = "nothing to change"
