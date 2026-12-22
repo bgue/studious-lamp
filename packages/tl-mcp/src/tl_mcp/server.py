@@ -42,6 +42,7 @@ from tl_mod_models import snapshot_attach
 from tl_mcp import resources, tools
 from tl_mcp.context import Authorizer, McpContext, UowFactory
 from tl_mcp.errors import MAX_PART, guarded, resource_name
+from tl_mcp.kit_tools import register_kit_tools
 from tl_mcp.models import LakeQueryOutput, SearchResult
 from tl_mcp.modes import resolve_tool_modes
 from tl_mcp.people_tools import register_people_tools
@@ -224,6 +225,7 @@ def build_server(
     register_type_tools(server, ctx)
     register_thread_tools(server, ctx)  # P1-I7 WS-B
     register_people_tools(server, ctx)  # P2-UX1-U1b (closed to agents)
+    register_kit_tools(server, ctx)  # P2-KIT-S6: the registers agents may read
 
     @server.tool(annotations=READ_ONLY)
     def search_records(

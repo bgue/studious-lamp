@@ -76,6 +76,7 @@ OLD_GROUPS = [
     "traveler",  # P2-RT1-T4 (tl traveler, the route module group by hook)
     "assign",  # P2-RT1-T4 (tl assign, the assign module group by hook)
     "channel",  # P2-FIELD T11 (tl channel, the channel module group by hook)
+    "scaffold",  # P2-KIT-S6 (tl scaffold, built from the kit declaration, not by hook)
 ]
 
 OLD_SUBGROUPS = {
