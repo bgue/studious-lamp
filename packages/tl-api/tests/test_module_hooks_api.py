@@ -92,6 +92,14 @@ SCAFFOLD_ROUTES = {
     "GET /projects/{project}/scaffold-due",
     "GET /projects/{project}/scaffold-export",
 }
+# P2-KIT-S5: one set of register reads for every kit module (tl_api.routes.registers).
+REGISTER_ROUTES = {
+    "GET /projects/{project}/registers",
+    "GET /projects/{project}/registers/{slug}",
+    "GET /projects/{project}/registers/{slug}/export",
+    "GET /projects/{project}/registers/{slug}/records/{key:path}",
+    "GET /projects/{project}/registers/{slug}/options/{command}/{field}",
+}
 
 # Baseline of ``tl_api.commands.COMMANDS`` before the hook table: sorted
 # ``(name, access, module, needs_holds, takes_roles)``.
@@ -500,6 +508,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | VIEWER_BYTES_ROUTES
         | REFERRERS_ROUTES
         | {"GET /permits/kinds"}  # P2-SITEFORMS S2
+        | REGISTER_ROUTES  # P2-KIT S5
     )
     rt1 = len(RT1_READ_ROUTES)  # P2-RT1 T0a
     assert len(route_lines(harness.app)) == (
@@ -521,6 +530,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         + len(REFERRERS_ROUTES)
         + 1  # GET /permits/kinds, P2-SITEFORMS S2
         + 1  # POST /commands/SignOnPermit, P2-SITEFORMS S3
+        + len(REGISTER_ROUTES)  # P2-KIT S5
     )
 
 
