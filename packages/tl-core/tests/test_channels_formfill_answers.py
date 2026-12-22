@@ -109,6 +109,17 @@ def test_no_text_makes_the_parse_raise_and_a_value_is_what_the_runner_accepts(
         assert problems == [] and moved.phase == "review"
 
 
+@pytest.mark.parametrize("raw", ["\u00b2", "\u00b9", "\u2460", "\u0662\u00b2"])
+def test_a_digit_that_is_no_decimal_is_no_choice_number_and_never_raises(raw: str) -> None:
+    # str.isdigit() is true for a superscript or circled digit that int() refuses
+    field = f("choice", choices=["a", "b"])
+    assert parse.value_of(field, raw) is None
+
+
+def test_a_decimal_digit_in_another_script_still_picks_the_numbered_choice() -> None:
+    assert parse.value_of(f("choice", choices=["a", "b"]), "\u0662") == "b"
+
+
 def test_the_prompt_is_the_question_and_its_numbered_choices_and_nothing_else() -> None:
     field = f("choice", text="Which tag?", choices=["Red", "Green", "Blue"])
     step = runner.step(runner.start([field]), [field])
