@@ -5,6 +5,9 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Dispatch: one task, the rest if time.** `issues.overhead` and batch jobs take `dispatch` (a where filter such as `"Type = 'Fire damper'"`, pin numbers, or `ids:PP-005,PP-009`): those issues are the tasks, drawn large, and the other issues within `dispatchRadius` (15 m by default) on the same level are shown smaller as "If time", sorted by distance ("6 m from #12"); the rest are left off. `splitBy=task` makes one sheet per task for each person sent, and index.html counts tasks and if-time issues. The page data marks each issue's `role`.
+- **Maps across several models.** `xray run` and `xray batch` with several IFC files make one map across them: levels at the same height with different names (`Erdgeschoss`, `00 groundfloor`) now draw the whole floor, each issue shows the model it is on (a Model column and `model` in the page data), `where model = "Building-Hvac.ifc"` picks issues by model, and file names read `<first>-and-2-more`.
+- **`xray batch --watch`** runs the batch again each time the jobs file, an issue list or the model changes, keeping the model loaded; a failed run prints why and the watch goes on.
 ## v59 - 2026-12-20
 
 - **Faster command-line runs.** `xray run` and `xray batch` no longer build smooth normals and render buffers they never use (the same pages, about 15% less time), and `--cache DIR` (or `XRAY_CACHE_DIR`) keeps the loaded model between runs: a second batch on the same 57 MB model takes 1.1 s instead of about 7 s. The cache is off unless asked; it holds the model's properties and geometry like the IFC, so keep it local.
