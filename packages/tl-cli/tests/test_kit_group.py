@@ -337,6 +337,20 @@ def test_two_verbs_that_clash_keep_the_full_name() -> None:
     assert "show-scaffold" in reading and reading.count("show") == 1
 
 
+def test_a_list_named_like_a_read_refuses_the_group(caplog: pytest.LogCaptureFixture) -> None:
+    kit = scaffold_spec().kit
+    assert kit is not None
+    record = kit.record("Scaffold")
+    lists = tuple(replace(li, name="show") if li.name == "due" else li for li in record.lists)
+    records = tuple(replace(r, lists=lists) if r.name == "Scaffold" else r for r in kit.records)
+    root = typer.Typer()
+    with caplog.at_level(logging.WARNING, logger="tl_cli"):
+        kit_group.add_kit_groups(
+            root, [replace(scaffold_spec(), kit=replace(kit, records=records))]
+        )
+    assert root.registered_groups == [] and "cli_groups" in caplog.text
+
+
 def test_two_registers_name_their_reads_by_register() -> None:
     kit = scaffold_spec().kit
     assert kit is not None

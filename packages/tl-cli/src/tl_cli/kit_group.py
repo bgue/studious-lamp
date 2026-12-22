@@ -433,7 +433,10 @@ def _reads(
     }
     for li in record.lists:
         if li.name != "all":
-            made[li.name.replace("_", "-")] = listing(li.name, li.label, li.columns)
+            verb = li.name.replace("_", "-")
+            if verb in ("list", "show", "export"):
+                raise ValueError("two verbs of one name")
+            made[verb] = listing(li.name, li.label, li.columns)
     made["show"] = add_show
     made["export"] = add_export
     return made
