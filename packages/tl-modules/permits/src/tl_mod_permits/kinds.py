@@ -12,7 +12,7 @@ Nothing is cached: tests swap the provider, and the provider already caches the 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -172,8 +172,8 @@ def stage_form(package: str, version: str, code: str, stage: str) -> StageForm |
     )
 
 
-def adopted_kinds(scope: str) -> list[KindRule]:
-    """The kinds of the packages in force for ``scope``, sorted by code (then package name).
+def _in_force(scope: str) -> list[PackageDoc]:
+    """The documents in force for ``scope``.
 
     In force is what the provider reads for the scope: ``registry().adopted(scope, pins)`` with the
     pins the registry holds, and the directory's versions when the pins do not fit. A scope the
@@ -193,13 +193,40 @@ def adopted_kinds(scope: str) -> list[KindRule]:
             docs = registry.adopted(scope)
     except (PackageError, ValueError):
         return []
+    return docs
+
+
+def adopted_kinds(scope: str) -> list[KindRule]:
+    """The kinds of the packages in force for ``scope``, sorted by code (then package name)."""
     found: list[KindRule] = []
-    for doc in docs:
+    for doc in _in_force(scope):
         for kind in doc.permit_kinds:
             rule = _rule(doc, kind)
             if rule is not None:
                 found.append(rule)
     return sorted(found, key=lambda r: (r.code, r.package))
+
+
+def stage_form_codes(scope: str, pinned: Iterable[tuple[str, str]] = ()) -> frozenset[str]:
+    """The form codes a kind names for any stage, in each package in force for ``scope`` and in
+    each ``(package, version)`` of ``pinned`` (what the scope's unfinished permits were requested
+    against). A pinned package that is no longer registered names none."""
+    registry = _registry()
+    if registry is None:
+        return frozenset()
+    docs = _in_force(scope)
+    for package, version in pinned:
+        try:
+            docs.append(registry.get(package, version))
+        except PackageError:
+            continue
+    found: set[str] = set()
+    for doc in docs:
+        for kind in doc.permit_kinds:
+            forms = kind.forms
+            named = (forms.request, forms.issue, forms.sign_on, forms.hand_back)
+            found.update(code for code in named if code is not None)
+    return frozenset(found)
 
 
 def carried_by_another(code: str, package: str) -> bool:

@@ -113,6 +113,10 @@ def day_start(now: datetime, zone: str) -> datetime:
     return midnight.astimezone(UTC)
 
 
+#: ``ch_notice.record_key`` of a stop-work question that was only asked again: it uses no cap.
+ASKED_AGAIN = "asked-again"
+
+
 def notices_since(
     conn: Connection,
     account: str,
@@ -128,6 +132,7 @@ def notices_since(
     """
     extra = " AND n.class = 'safety'" if safety_only else ""
     extra += " AND n.notice_id <> :x" if exclude is not None else ""
+    extra += f" AND n.record_key <> '{ASKED_AGAIN}'"
     sql = (
         "SELECT COUNT(*) FROM ch_notice n JOIN cur_channel_binding b ON b.id = n.binding_id "
         f"WHERE b.account = :a AND n.kind = :k AND n.created_at >= :s AND n.state IN {_COUNTED}"

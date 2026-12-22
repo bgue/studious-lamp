@@ -58,6 +58,8 @@ def handle_decline(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Repl
     if why is not None:
         return answer.silent(lines.NOTHING, why)
     plan = _live(uow, ctx)
+    if plan is None:
+        store.clear_lapsed(uow.conn(), ctx.binding.id, ctx.at)
     if plan is None or not store.claim(uow.conn(), ctx.binding.id, plan, ctx.at):
         return answer.say(uow, ctx, lines.fixed(lines.NOTHING))
     return answer.say(uow, ctx, lines.fixed(lines.CANCELLED))
@@ -78,6 +80,8 @@ def handle_confirm(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Repl
             "corr": f"channel:{ctx.message_id}",
         },
     ).first()
+    if plan is None:
+        store.clear_lapsed(conn, ctx.binding.id, ctx.at)
     if plan is None or acted is not None:
         return answer.say(uow, ctx, lines.fixed(lines.NOTHING))
     try:
@@ -94,6 +98,29 @@ def handle_confirm(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Repl
     if not suspended and not skipped:  # every permit is gone or hidden from the sender
         return answer.say(uow, ctx, lines.fixed(lines.NOTHING))
     return answer.say(uow, ctx, lines.result(suspended, skipped))
+
+
+def ask_again(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
+    """A message that is not an answer while a stop-work waits: the question again (the echo of the
+    same plan, same expiry, essential). No buttons, so the press the plan recorded stays the one
+    that fits. Permits the sender cannot read any more are not named (hidden equals missing)."""
+    why = answer.standing(uow, ctx)
+    if why is not None:
+        return answer.silent(lines.NOTHING, why)
+    conn = uow.conn()
+    plan = store.live_plan(conn, ctx.binding.id, ctx.at)
+    keys: list[str] = []
+    viewer = viewer_of(conn, ctx.account)
+    for permit_id in plan.permits if plan is not None else ():
+        row = conn.execute(_PERMIT, {"id": permit_id}).first()
+        if row is not None and may_read(conn, viewer, permit_id, str(row.scope)):
+            keys.append(str(row.key))
+    if not keys:
+        return answer.say(uow, ctx, lines.fixed(lines.NOTHING))
+    before = store.echo_ids(conn, ctx.binding.id)
+    sent = answer.say(uow, ctx, lines.echo(keys))
+    store.mark_asked_again(conn, ctx.binding.id, before)
+    return sent
 
 
 class _Lost(Exception):

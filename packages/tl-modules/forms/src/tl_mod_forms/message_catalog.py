@@ -25,6 +25,7 @@ Read as the binding's own account. ``today`` is the UTC date of the injected ``n
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import datetime
 from typing import Any, Final
@@ -34,6 +35,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.queries import find_account
 from tl_core.channels.formfill import limits
 from tl_core.channels.formfill.catalog import Built, Finish, ListedForm, OpenedForm, Refused
 from tl_core.channels.formfill.store import MAX_LIST
@@ -54,13 +56,19 @@ from tl_mod_forms.views import json_list, template_detail
 _WEB = re.compile(r"/web/forms/t/([A-Za-z0-9]{1,40})\?project=([A-Za-z0-9_.-]{1,64})(?:&|$)")
 _SCOPES: Final = 20  # projects read for one list
 _ROWS: Final = 100
+log = logging.getLogger(__name__)
 
 
 def _account(conn: Connection, binding: Bound) -> str | None:
+    """The actor of the binding's account, or ``None`` when that account is not active."""
     found = conn.execute(
         text("SELECT account FROM cur_channel_binding WHERE id = :i"), {"i": binding.id}
     ).first()
-    return None if found is None else str(found.account)
+    if found is None:
+        return None
+    actor = str(found.account)
+    held = find_account(conn, username=actor.removeprefix("user:"))
+    return actor if held is not None and held.status == "active" else None
 
 
 def _viewer(conn: Connection, binding: Bound) -> confidentiality.Viewer | None:
@@ -76,9 +84,9 @@ def _scopes(conn: Connection, viewer: confidentiality.Viewer) -> list[str]:
         text(
             f"SELECT DISTINCT v.scope FROM {DISTRIBUTION_VIEW} v "
             f"WHERE v.voided = :no AND v.withdrawn_at IS NULL AND {visible} "
-            "ORDER BY v.scope LIMIT :cap"
+            "ORDER BY v.scope"
         ),
-        {"no": False, "cap": _SCOPES, **extra},
+        {"no": False, **extra},
     )
     return [str(r.scope) for r in found]
 
@@ -88,11 +96,21 @@ def _own(
 ) -> list[tuple[str, MyFormRow]]:
     """Every row of the viewer's own forms (distributions and drafts), by project, in list order."""
     out: list[tuple[str, MyFormRow]] = []
-    for scope in _scopes(conn, viewer):
+    scopes = _scopes(conn, viewer)
+    left = 0
+    for scope in scopes[:_SCOPES]:
         page = my_forms(conn, viewer, now.date(), now, scope=scope, limit=_ROWS)
+        left += page.total - len(page.rows)
         out += [
             (scope, r) for r in page.rows if r.kind in ("distribution", "draft") and r.form_code
         ]
+    if left or len(scopes) > _SCOPES:  # counts only: no name, key or title
+        log.warning(
+            "a person's forms by message are cut: %d rows left out, %d of %d projects read",
+            left,
+            min(len(scopes), _SCOPES),
+            len(scopes),
+        )
     return out
 
 
@@ -154,7 +172,6 @@ _SEEN_SCOPES = text(
     "SELECT DISTINCT r.scope AS scope FROM cur_core_record r "
     "WHERE r.voided = :no AND r.scope LIKE 'project:%' AND "
 )
-_SEEN: Final = 10
 
 
 def _entry(conn: Connection, scope: str, code: str) -> tuple[str, dict[str, str]] | None:
@@ -182,12 +199,13 @@ def _record_of(
 
 
 def _seen_scopes(conn: Connection, viewer: confidentiality.Viewer) -> list[str]:
-    """The projects the viewer can read a record in, by name (where a raise may be meant)."""
+    """Every project the viewer can read a record in, by name (where a raise may be meant). Not
+    capped here: the request word is asked first, and two fits end the search."""
     visible, extra = confidentiality.not_hidden_each("r.id", viewer)
     with confidentiality.use_viewer(viewer):
         rows = conn.execute(
-            text(f"{_SEEN_SCOPES.text}{visible} ORDER BY r.scope LIMIT :cap"),
-            {"no": False, "cap": _SEEN, **extra},
+            text(f"{_SEEN_SCOPES.text}{visible} ORDER BY r.scope"),
+            {"no": False, **extra},
         )
         return [str(r.scope) for r in rows]
 
@@ -318,6 +336,8 @@ def _keyed(
             opened = _as_opened(conn, viewer, made, pin, _raise_path(scope, str(made.command)))
             if opened is not None:
                 fits.append(opened)
+            if len(fits) > 1:  # the cap: one project is named, or none is guessed
+                break
         if len(fits) == 1:
             return fits[0]
         # none: the one answer of a form that does not exist; several: no guessing which project
@@ -365,26 +385,42 @@ class MessageCatalog:
         viewer = _viewer(conn, binding)
         if viewer is None:
             return []
-        rows = [r for _, r in _own(conn, viewer, now) if r.links.message]
-        return [ListedForm(str(r.form_code), r.key, r.due_time) for r in rows][:MAX_LIST]
+        rows = [(s, r) for s, r in _own(conn, viewer, now) if r.links.message]
+        return [ListedForm(str(r.form_code), r.key, r.due_time, s) for s, r in rows][:MAX_LIST]
 
     def open_form(
-        self, conn: Connection, binding: Bound, target: str, key: str | None, now: datetime
+        self,
+        conn: Connection,
+        binding: Bound,
+        target: str,
+        key: str | None,
+        now: datetime,
+        row: ListedForm | None = None,
     ) -> OpenedForm | Refused:
         viewer = _viewer(conn, binding)
         if viewer is None:
             return Refused("none")
         mine = [(scope, r) for scope, r in _own(conn, viewer, now) if r.form_code == target]
+        if row is not None:  # the row a number meant: that one, or nothing
+            mine = [(s, r) for s, r in mine if (s, r.key) == (row.scope, row.key)]
+            mine = [(s, r) for s, r in mine if r.links.message]
+            if not mine:
+                return Refused("none")
         if not mine:  # not one of the person's own rows: a request or stage form of a source
             return _keyed(conn, viewer, target, key, now)
-        scope, row = mine[0]
-        found = _WEB.match(row.links.web)
+        texted = [(s, r) for s, r in mine if r.links.message]
+        if row is None and key is None and len(texted) > 1:
+            # which one is meant is the person's choice; rows past the list have only the web
+            shown = {r.code for r in self.listing(conn, binding, now)}
+            return Refused("list") if target in shown else Refused("link", _MANY)
+        scope, own = (texted or mine)[0]
+        found = _WEB.match(own.links.web)
         if found is None:
             return Refused("none")
-        if key is not None or not row.links.message:
-            return Refused("link", row.links.web)
+        if key is not None or not own.links.message:
+            return Refused("link", own.links.web)
         opened = _opened(conn, viewer, found.group(1), scope, target)
-        return opened if opened is not None else Refused("link", row.links.web)
+        return opened if opened is not None else Refused("link", own.links.web)
 
     def reload(
         self, conn: Connection, binding: Bound, pin: dict[str, Any], now: datetime

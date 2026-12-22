@@ -45,7 +45,13 @@ from tl_core.channels.inbound.handlers import (
 )
 from tl_core.channels.limits import segments
 from tl_core.channels.notify.classes import KIND_OF_ADDRESS
-from tl_core.channels.notify.templates import FORM_CHANGED, FORM_REFUSED, MAX_REVIEW_CHARS
+from tl_core.channels.notify.reply import Sent
+from tl_core.channels.notify.templates import (
+    FORM_CHANGED,
+    FORM_REFUSED,
+    FORM_REVIEW,
+    MAX_REVIEW_CHARS,
+)
 from tl_core.channels.types import ChannelAction
 from tl_core.forms import runner
 from tl_core.services.errors import RetryableTransactionError
@@ -65,6 +71,8 @@ _ENVELOPE: Final = {
     "intent",
 }
 _SHOWN_CHARS: Final = 40
+#: ``Sent.reason`` of a review that was not made because a stop-work waits for its answer.
+STOP_WAITS: Final = "stopwork"
 
 
 def digest_of(pin: dict[str, Any], built: Built) -> str:
@@ -134,6 +142,8 @@ def review(
     digest = digest_of(view.opened.pin, built)
     life = timedelta(minutes=limits.idle_minutes(conn))
     plan = plan_store.save(conn, ctx.binding.id, fill.fill_id, digest, ctx.at, life)
+    if plan is None:  # a stop-work waits: no review, the fill stays where it was
+        return Sent(FORM_REVIEW, False, reason=STOP_WAITS)
     link.void(conn, ctx.binding.id)  # a new review: the link of the old one reads nothing
     server = plan_code.server_key(conn, ctx.binding, ctx.at)
     if server is None:

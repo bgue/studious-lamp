@@ -11,8 +11,15 @@ from pathlib import Path
 
 import pytest
 from tl_cli.main import app
-from tl_mod_forms.errors import MSG_AUDIENCE_SIZE, MSG_AUDIENCE_UNKNOWN, MSG_MESSAGE_CHANNEL
+from tl_core.schema_provider import use_provider
+from tl_mod_forms.errors import (
+    MSG_AUDIENCE_SIZE,
+    MSG_AUDIENCE_UNKNOWN,
+    MSG_MESSAGE_CHANNEL,
+    MSG_STEP_FORM,
+)
 from tl_testkit.forms.forms_world import PASSWORD, World
+from tl_testkit.permits.permit_world import shared_provider
 from typer.testing import CliRunner, Result
 
 PROJECT = "P123"
@@ -87,7 +94,9 @@ def test_my_shows_the_distribution_to_its_audience_member_only(cli: Cli) -> None
 def test_my_refuses_a_reader_without_forms_view(cli: Cli) -> None:
     refused = cli.run("my", "--project", PROJECT, who="agent:bot")
     assert refused.exit_code != 0
-    assert "forbidden" in refused.output
+    # an agent has no sign-in, so a server turns it away before the word is asked
+    on_server = str(cli.world.db).startswith("postgresql")
+    assert ("not signed in" if on_server else "forbidden") in refused.output
 
 
 # --- distribute -------------------------------------------------------------------------------
@@ -166,3 +175,11 @@ def test_distributions_refuses_both_active_and_inactive(cli: Cli) -> None:
     both = cli.run("distributions", "--project", PROJECT, "--active", "--inactive")
     assert both.exit_code == 2
     assert "Traceback" not in both.output
+
+
+def test_distributing_a_stage_form_shows_the_text(cli: Cli) -> None:
+    cli.world.template(form_code="ptw-sign-on")
+    with use_provider(shared_provider()):
+        done = cli.distribute(form="ptw-sign-on")
+    assert done.exit_code != 0, done.output
+    assert MSG_STEP_FORM in done.output

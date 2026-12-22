@@ -27,11 +27,13 @@ from tl_core.uow import UnitOfWork
 @dataclass(frozen=True)
 class ListedForm:
     """One line of ``FORMS``: the form code, the record key (``None`` when it has none) and the due
-    time as ``HH:MM`` (``None`` when it has none)."""
+    time as ``HH:MM`` (``None`` when it has none). ``scope`` is the row's project (not shown): with
+    the code and the key it says which row a number meant."""
 
     code: str
     key: str | None = None
     due: str | None = None
+    scope: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -49,9 +51,10 @@ class OpenedForm:
 @dataclass(frozen=True)
 class Refused:
     """A form that cannot be filled by message. ``none``: the person has no such form (hidden is
-    missing). ``link``: it is theirs but web only, and ``web_path`` is where it opens."""
+    missing). ``link``: it is theirs but web only, and ``web_path`` is where it opens. ``list``: the
+    typed code fits more than one of their rows, so the list is sent again."""
 
-    kind: Literal["none", "link"]
+    kind: Literal["none", "link", "list"]
     web_path: str | None = None
 
 
@@ -93,9 +96,16 @@ class FillCatalog(Protocol):
         ...
 
     def open_form(
-        self, conn: Connection, binding: Bound, target: str, key: str | None, now: datetime
+        self,
+        conn: Connection,
+        binding: Bound,
+        target: str,
+        key: str | None,
+        now: datetime,
+        row: ListedForm | None = None,
     ) -> OpenedForm | Refused:
-        """Open the form with code ``target`` (a ``key`` goes through the record's source: S7)."""
+        """Open the form with code ``target`` (a ``key`` goes through the record's source: S7).
+        ``row`` is the listed row a number meant: that row is opened and no other."""
         ...
 
     def reload(

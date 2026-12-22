@@ -23,6 +23,9 @@ other stages of a permit reach a person through optional methods of this source,
   ``scope`` (P2-SITEFORMS S7): ``{"mode": "raise", "kind": <code>}`` for the request form of an
   adopted kind, ``{"mode": "stage", "stage": "sign_on" | "hand_back"}`` for the form a kind names
   for that stage, ``None`` for any other code (an issue form is never one: it is not offered);
+- ``claims_form(conn, scope, form_code)``: whether a kind names the code for any stage, in a
+  package in force for ``scope`` or in the pinned version of a permit of ``scope`` that is not
+  finished and that the current viewer may read; the forms side then refuses it as a general form;
 - ``my_rows(conn, viewer, now, scope)``: the stage forms due to the viewer (the key set below).
 
 ``my_rows`` row keys (a convention, pinned by a test; ``tl_mod_forms`` T-myc reads it from every
@@ -42,17 +45,25 @@ import json
 from datetime import datetime
 from typing import Any, Final
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.forms import rules
 from tl_core.forms.types import FormBinding, FormSource, TemplateRef
 from tl_core.schema_provider import get_provider
+from tl_core.workflow.provider import get_workflows
 
 from tl_mod_permits import MODULE
 from tl_mod_permits.errors import PermitRuleError
 from tl_mod_permits.guards import NEEDS, as_time
-from tl_mod_permits.kinds import StageForm, adopted_kinds, kind_questions, kind_rule, stage_form
+from tl_mod_permits.kinds import (
+    StageForm,
+    adopted_kinds,
+    kind_questions,
+    kind_rule,
+    stage_form,
+    stage_form_codes,
+)
 from tl_mod_permits.names import (
     ACTIVE,
     APPROVED,
@@ -83,6 +94,8 @@ COMMAND_OF: Final = {"sign_on": SIGN_ON_COMMAND, "hand_back": HAND_BACK_COMMAND}
 RESERVED_REQUEST: Final = ("for_record", "area", "work", "window")
 CONTEXT = "_context"
 MY_ROWS_KIND = "permit_stage"
+#: The commands of an existing permit that take a stage form (the request makes the permit).
+_STAGE_FORM_COMMANDS: Final = ("IssuePermit", "SignOnPermit", "HandBackPermit")
 #: The most rows ``my_rows`` returns, after the viewer's filter.
 MY_ROWS_LIMIT = 100
 TICKED = "yes"
@@ -115,6 +128,26 @@ _LIVE_ROWS = (
     "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
     "WHERE p.scope = :scope AND r.type = :type AND r.voided = :no AND w.state = :active AND "
 )
+
+
+_PINNED = (
+    "SELECT DISTINCT p.kind_package AS kind_package, p.kind_version AS kind_version "
+    f"FROM {PERMIT_TABLE} p JOIN cur_core_record r ON r.id = p.id "
+    "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
+    "WHERE r.scope = :scope AND r.type = :type AND r.voided = :no "
+    "AND COALESCE(w.state, :requested) IN :states AND "
+)
+
+
+def unfinished_states(scope: str) -> frozenset[str]:
+    """The states from which a permit can still take a stage form: those a stage command takes,
+    and every state the permit workflow of ``scope`` leads from to one of them."""
+    states = {state for command in _STAGE_FORM_COMMANDS for state in NEEDS[command]}
+    found = get_workflows().find(PERMIT, scope)
+    moves = [] if found is None else found.transitions
+    while more := {s for m in moves if m.to in states for s in m.from_states} - states:
+        states |= more
+    return frozenset(states)
 
 
 def _view_word_held(conn: Connection, actor: str, scope: str) -> bool:
@@ -354,6 +387,26 @@ class PermitFormSource:
                 if "message" in _channels_of(kind.package, kind.version, form_code):
                     return {"mode": "raise", "kind": kind.code}
         return None
+
+    def claims_form(self, conn: Connection, scope: str, form_code: str) -> bool:
+        """Whether ``form_code`` is a stage form of a kind of ``scope``: of a package in force, or
+        of the version a permit that is not finished is pinned to (``stage_form_codes``)."""
+        if not scope.startswith("project:"):
+            return False
+        # a permit hidden from the caller counts as no permit: its pin claims nothing for them
+        visible, extra = confidentiality.not_hidden("r.id", confidentiality.current_viewer())
+        statement = text(f"{_PINNED}{visible}").bindparams(bindparam("states", expanding=True))
+        params = {
+            "scope": scope,
+            "type": PERMIT,
+            "no": False,
+            "requested": REQUESTED,
+            "states": sorted(unfinished_states(scope)),
+            **extra,
+        }
+        rows = conn.execute(statement, params)
+        pinned = [(str(r.kind_package), str(r.kind_version)) for r in rows]
+        return form_code in stage_form_codes(scope, pinned)
 
     def stage_binding(
         self,

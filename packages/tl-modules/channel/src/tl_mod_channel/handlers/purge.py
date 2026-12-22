@@ -22,7 +22,7 @@ from tl_core.webhooks.base import iso_z
 def purge_due(conn: Connection, now: datetime) -> int:
     """Delete the addresses whose day has come; how many. The form fills go in the same run
     (P2-SITEFORMS-S6): idle ones, those of a binding that cannot be texted, and any older than
-    ``channel.retention_days``; they are not counted."""
+    ``channel.retention_days``; they are not counted (each binding's focus goes with its fill)."""
     fill_store.purge(
         conn,
         now,
