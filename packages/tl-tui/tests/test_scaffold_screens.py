@@ -136,9 +136,10 @@ def test_the_record_lists_the_inspections_oldest_first(size: tuple[int, int]) ->
     text = seen["text"]
     assert all(len(line) <= size[0] for line in text.splitlines())
     assert "Modify reason" in text and "Cracked toe board" in text
-    dated = [line.split()[0] for line in text.splitlines() if " uma " in line]
+    # the declared child columns: number, date, then the stored result word (P2-KIT D12)
+    dated = [line.split()[1] for line in text.splitlines() if " uma " in line]
     assert dated == ["2026-09-01", "2026-10-02"]
-    assert "Fail" in text and "Pass" in text
+    assert " fail " in text and " pass " in text
 
 
 def test_x_writes_the_csv_export_under_the_working_directory(
@@ -159,7 +160,8 @@ def test_x_writes_the_csv_export_under_the_working_directory(
     target = tmp_path / "scaffolds-P123.csv"
     assert target.exists()
     first = target.read_text(encoding="utf-8").splitlines()[0]
-    assert first == ",".join(EXPORT_COLUMNS)
+    # the register's export: the old columns first, then the kit's own (P2-KIT-S4, D12)
+    assert first.split(",")[: len(EXPORT_COLUMNS)] == list(EXPORT_COLUMNS)
     assert len(target.read_text(encoding="utf-8").splitlines()) == 6  # header and five rows
     assert "Wrote ./scaffolds-P123.csv" in seen["status"]
 

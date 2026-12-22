@@ -254,6 +254,7 @@ OUTSIDE_EXCLUDED: dict[str, str] = {
     "inspection_log.page": "RecordPage hook that only calls inspection_page",
     "iwp_register.page": "RecordPage hook that only calls iwp_page",
     "requisition_register.page": "RecordPage hook that only calls req_page",
+    "register_page.page": "returns kit_ui.page, which OUTSIDE sweeps as kit_ui.page",
     "item_library._projects_unread": "wraps item_page's page with a note, no text of its own",
 }
 
