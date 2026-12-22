@@ -15,8 +15,10 @@ from tl_core import confidentiality as cf
 from tl_core.kit.engine import command_rows
 from tl_core.kit.errors import MSG_STALE, MSG_UNKNOWN, KitRuleError, KitStateError
 from tl_core.kit.hooks import CommandHooks, Ctx, KitHooks, Step
+from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold import _kit
 from tl_mod_scaffold.hooks import HOOKS
+from tl_schema.kit.ir import InputIR
 from tl_testkit.scaffold.scaffold_world import SCOPE, SPEC, World
 
 from tests.kit.test_s3_same import ERRORS, KIT_SPEC, KitWorld, run
@@ -146,6 +148,42 @@ def test_hidden_missing_voided_other_type_other_project_and_company(world: World
         kind, message = same(world, "ada", command.name, scaffold=there, scope="company", **extra)
         assert kind == "ScaffoldScopeError"
         assert message == "scaffolds belong to a project; the scope is 'company'"
+
+
+def test_a_hidden_input_is_refused_before_the_state_and_the_version(world: World) -> None:
+    """Every record named is read before anything is said about the target."""
+
+    class DesignFrom(_kit.DesignScaffold):
+        request_id: str
+
+    source = InputIR(
+        name="request_id",
+        label="Scaffold request",
+        kind="record",
+        record_types=("requisitions.ScaffoldRequest",),
+    )
+    design = _kit.KIT.command("DesignScaffold")
+    command = replace(design, name="DesignFrom", inputs=(*design.inputs, source))
+    rows = command_rows(replace(_kit.KIT, commands=(command,)), (DesignFrom,))
+    table = {"DesignFrom": rows[0]}
+    seen, hidden = world.request(), world.request()
+    hidden_request(world, hidden)
+    sid = in_state(world, "Removed")
+
+    def said(request: str) -> tuple[type[Exception], str]:
+        return refusal(
+            world,
+            table,
+            "uma",
+            "DesignFrom",
+            scaffold=sid,
+            request_id=request,
+            expected_version=99,
+        )
+
+    assert said(hidden) == (RecordNotFoundError, MSG_UNKNOWN)
+    # the same call with a readable input reaches the state: the order is what hid it above
+    assert said(seen)[0] is KitStateError
 
 
 def test_register_refuses_as_the_module_does(world: World) -> None:
