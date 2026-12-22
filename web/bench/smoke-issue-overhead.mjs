@@ -248,6 +248,21 @@ try {
     return { ok: !!r, tasks: b.issues.filter((i) => i.role === 'task').map((i) => i.n), opp: b.issues.filter((i) => i.role === 'opportunistic').length, all: b.issues.length, title: /Task #\d+/.test(r?.text ?? '') };
   }, taskN);
   check('dispatch from the dialog: the task input makes one task sheet, the others near it as if time', dlg.ok && dlg.tasks.length === 1 && dlg.tasks[0] === taskN && dlg.all === 1 + dlg.opp && dlg.all <= pinned && dlg.title, JSON.stringify({ ...dlg, pinned, taskN }));
+  // the walking route and the time budget from the dialog
+  const walkDlg = await page.evaluate(async (n) => {
+    const set = (f, v) => { const i = document.querySelector(`[data-field=${f}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+    const run = async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); const text = r?.text ?? ''; return { text, b: JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(text)?.[1] ?? '{"issues":[],"page":{}}') }; };
+    set('overhead-dispatch', String(n)); set('overhead-dispatch-radius', '40');
+    const all = await run();
+    set('overhead-dispatch-budget', '60');
+    const short = await run();
+    set('overhead-dispatch', ''); set('overhead-dispatch-budget', ''); set('overhead-dispatch-radius', '15');
+    const opp = all.b.issues.filter((i) => i.role === 'opportunistic');
+    return { order: all.b.page.dispatch?.order, opp: opp.length, steps: opp.every((i, k) => i.walkStep === k + 1), route: /class="xo-route"/.test(all.text), based: all.b.issues.every((i) => i.estimate?.basis === 'proforma' || i.estimate?.basis === 'issue'),
+      budget: short.b.page.dispatch?.params?.timeBudget, total: short.b.page.dispatch?.time?.totalMinutes, beyond: short.b.issues.filter((i) => i.beyondBudget).length, cut: /class="xo-opp xo-cut"/.test(short.text) };
+  }, taskN);
+  check('dispatch from the dialog: a walking route with a step for each if-time issue, drawn on the plan, work times with their basis', walkDlg.order === 'walk' && walkDlg.opp > 1 && walkDlg.steps && walkDlg.route && walkDlg.based, JSON.stringify(walkDlg));
+  check('dispatch from the dialog: a time budget leaves stops beyond it, after a cut line', walkDlg.budget === 60 && walkDlg.total <= 60 && walkDlg.beyond > 0 && walkDlg.cut, JSON.stringify(walkDlg));
   console.log(`INFO export sizes, whole model: svg ${full.svgKB} KB, html ${full.htmlKB} KB; area: svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB`);
 
   // ---- Nearby with no GPS: select a pin, What's nearby, flip, re-centre
@@ -334,6 +349,24 @@ try {
   const index5 = cli.status === 0 ? readFileSync(join(cliOut, 'index.html'), 'utf8') : '';
   check('dispatch from the command line: one sheet per task, roles in the data block, the index counts tasks and if-time issues',
     cli.status === 0 && block5?.issues.filter((i) => i.role === 'task').length === 1 && block5.issues.every((i) => i.role === 'task' || (i.distance <= 15 && i.nearTask === 5)) && /Distance<\/button>/.test(sheet5) && /<th class="n">Tasks<\/th><th class="n">If time<\/th>/.test(index5), cli.status === 0 ? `${block5?.issues.length} issues on the sheet of #5` : cli.stderr.slice(-300));
+  // the sheet in a browser: the route is painted under the pins, the Walk column is there and the table sorts back into route order by it
+  const rp = await ctx.newPage();
+  rp.on('pageerror', (e) => errors.push(`[walk page] ${e.message}`));
+  await rp.setViewportSize({ width: 1300, height: 900 });
+  await rp.setContent(sheet5 || '<p></p>');
+  const seen = await rp.evaluate(() => {
+    const line = document.querySelector('.xo-route polyline[stroke-dasharray]');
+    const box = line?.getBoundingClientRect();
+    const th = [...document.querySelectorAll('#xo-table th button')];
+    const rows = () => [...document.querySelectorAll('#xo-table tbody tr')].map((r) => r.getAttribute('data-n')).join(',');
+    const before = rows();
+    th.find((b) => b.textContent === 'Title')?.click();
+    th.find((b) => b.textContent === 'Walk')?.click();
+    return { drawn: !!box && box.width + box.height > 20, under: !!line && !!(line.compareDocumentPosition(document.querySelector('.xo-pins')) & Node.DOCUMENT_POSITION_FOLLOWING), back: before === rows(), stops: document.querySelectorAll('.xo-stop').length, walk: /about \d+ m walk/.test(document.body.textContent), work: /pro forma \(/.test(document.body.textContent) };
+  });
+  check('dispatch sheet in a browser: a dashed route under the pins, stops numbered, the walk and the work in words, the Walk column restores the order', seen.drawn && seen.under && seen.back && seen.stops > 0 && seen.walk && seen.work, JSON.stringify(seen));
+  await rp.screenshot({ path: join(shots, 'overhead-walk.png'), fullPage: false });
+  await rp.close();
   const refused = spawnSync('node', [resolve(root, 'tools/xray.mjs'), 'run', 'issues.overhead', '--issues', resolve(root, 'public/samples/process-plant-punch.json'), '--param', "dispatch=Type = 'Nonexistent'", '--out', join(cliOut, 'x.svg'), resolve(root, '../models/Process-Plant.ifc')], { encoding: 'utf8' });
   check('dispatch from the command line: a filter that matches nothing is refused with the reason', refused.status === 1 && /no issue of the subset matches/.test(refused.stderr), refused.stderr.slice(-160));
   await page.click('[data-act=overhead-close]');

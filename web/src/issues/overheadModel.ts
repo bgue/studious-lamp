@@ -37,6 +37,8 @@ import type { PinDetail } from './overheadDetail';
 import { payloadOf } from './overheadPayload';
 import type { PagePayload } from './overheadPayload';
 import type { DispatchRole } from './overheadDispatch';
+import { applyWalk } from './overheadWalk';
+import type { DispatchData, WalkSettings } from './overheadWalk';
 import { modelOfElement, sceneModels } from './modelFiles';
 
 export interface OverheadIssueSet {
@@ -115,8 +117,8 @@ export interface OverheadOptions {
   captions?: import('./issueCaption').CaptionSpec | null;
   /** Also the per-issue part of the public payload of the page (`OverheadData.payload`, overheadPayload.ts). Off: the pages carry no `xray-issues` block. Default: on with `detail` (the properties panel reads its data from that block). Every page the operators and the viewer write has it. */
   payload?: boolean;
-  /** Dispatch mode: the role of each issue of the page (overheadDispatch.ts). The pins then carry `role`, tasks come first in the table and the opportunistic issues follow by distance. */
-  dispatch?: { roles: ReadonlyMap<string, DispatchRole>; radius: number; levels: 'same' | 'all' };
+  /** Dispatch mode: the role of each issue of the page (overheadDispatch.ts). The pins then carry `role`, tasks come first in the table and the opportunistic issues follow by distance. With `walk` the pins are ordered by walking route and carry the step, the work estimate and the clock (overheadWalk.ts). */
+  dispatch?: { roles: ReadonlyMap<string, DispatchRole>; radius: number; levels: 'same' | 'all'; walk?: WalkSettings };
 }
 
 export interface OverheadPin {
@@ -139,6 +141,13 @@ export interface OverheadPin {
   /** Opportunistic: the plan distance in metres to the nearest task, and that task's pin number. */
   distance?: number;
   nearTask?: number;
+  /** Walking order only (overheadRoute.ts): the step of the route from its task, the plan metres of the leg to here, the walking minutes of it, the clock on arrival, the work estimate. */
+  walkStep?: number;
+  walkLeg?: number;
+  walkMinutes?: number;
+  atMinute?: number;
+  beyondBudget?: boolean;
+  estimate?: import('./overheadRoute').Estimate;
   /** With several models loaded together: the file of the element the issue is anchored to (empty when it has none). */
   model?: string;
   /** The name of the issue's level (empty without one): what "same level" in Nearby compares. */
@@ -181,7 +190,7 @@ export interface OverheadData {
   outlines: OverheadOutline[];
   pins: OverheadPin[];
   /** Dispatch mode: how many tasks and opportunistic issues the page has, and the settings. */
-  dispatch?: { tasks: number; opportunistic: number; radius: number; levels: 'same' | 'all' };
+  dispatch?: DispatchData;
   /** The model files, when there are several (then each pin names its own): absent for one model. */
   models?: string[];
   /** Legend entries with the pins of this region only (empty groups left out). */
@@ -322,6 +331,9 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
       return v === undefined ? '' : String(v);
     }),
   })).sort((a, b) => (o.dispatch ? (a.role === 'task' ? 0 : 1) - (b.role === 'task' ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0) : 0) || a.n - b.n);
+
+  // walking order: the routes are made from the pins that are on this page (a bbox or changedOnly may have left some out)
+  const walked = o.dispatch?.walk ? applyWalk(pins, placed, src, o.dispatch.walk) : null;
 
   // the rectangle: the dragged one, else the elements of the region and the pins
   let rect: Rect | null = o.rect ? region.footprint : null;
@@ -486,7 +498,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     grid,
     outlines,
     pins,
-    ...(o.dispatch ? { dispatch: { tasks: pins.filter((p) => p.role === 'task').length, opportunistic: pins.filter((p) => p.role === 'opportunistic').length, radius: o.dispatch.radius, levels: o.dispatch.levels } } : {}),
+    ...(o.dispatch ? { dispatch: { tasks: pins.filter((p) => p.role === 'task').length, opportunistic: pins.filter((p) => p.role === 'opportunistic').length, radius: o.dispatch.radius, levels: o.dispatch.levels, ...(walked ?? {}) } } : {}),
     ...(several ? { models: [...models] } : {}),
     legend,
     legendBy: set.legendBy,

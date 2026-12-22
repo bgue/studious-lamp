@@ -12,7 +12,7 @@
 
 import { sunTags } from './overheadSun';
 import { metaText, ringLegend, sincePart } from './overheadSincePage';
-import { dispatchCss, dispatchLegend, dispatchLine } from './overheadDispatchPage';
+import { dispatchCss, dispatchLegend, dispatchMeta } from './overheadDispatchPage';
 import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, styleFor, lookPageCss } from './overheadSvg';
 import { themeOf } from './overheadLook';
 import { GPS_MATH_JS, contentSecurityPolicy } from './overheadGps';
@@ -540,7 +540,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg${wantCmp ? '' : ' xg-nocmp'}${wantNb ? '' : ' xg-nonb'}">
 <h1>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</h1>
-<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}${d.dispatch ? meta('Dispatch', dispatchLine(d)) : ''}</p>
+<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}${dispatchMeta(d).map(([k, v]) => meta(k, v)).join('')}</p>
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}${ringLegend(d)}${dispatchLegend(d)}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
 <ul class="xg-msg" id="xo-gps-msg" role="status" aria-live="polite"></ul>

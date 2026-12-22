@@ -35,7 +35,38 @@
             "tasks": { "type": "integer", "minimum": 0 },
             "opportunistic": { "type": "integer", "minimum": 0 },
             "radius": { "type": "number", "description": "Metres in plan round a task." },
-            "levels": { "enum": ["same", "all"] }
+            "levels": { "enum": ["same", "all"] },
+            "order": { "const": "walk", "description": "Only with the walking order (dispatchOrder = walk): the issues are listed by route. A straight-line order, not a path around walls." },
+            "walk": {
+              "type": "array",
+              "description": "Walking order: per task, the stops on its route and the plan metres of its legs (straight lines).",
+              "items": {
+                "type": "object",
+                "required": ["task", "stops", "metres"],
+                "properties": { "task": { "type": "integer" }, "stops": { "type": "integer", "minimum": 0 }, "metres": { "type": "number", "minimum": 0 } }
+              }
+            },
+            "time": {
+              "type": "object",
+              "description": "Walking order: the minutes of the sheet. total = task + walking + if time; proforma + issue = task + if time.",
+              "required": ["taskMinutes", "walkMinutes", "ifTimeMinutes", "totalMinutes", "proformaMinutes", "issueMinutes", "stopsFitted", "stopsBeyond"],
+              "properties": {
+                "taskMinutes": { "type": "number" }, "walkMinutes": { "type": "number" }, "ifTimeMinutes": { "type": "number" }, "totalMinutes": { "type": "number" },
+                "proformaMinutes": { "type": "number" }, "issueMinutes": { "type": "number" }, "stopsFitted": { "type": "integer" }, "stopsBeyond": { "type": "integer" }
+              }
+            },
+            "params": {
+              "type": "object",
+              "description": "Walking order: what the times were made with.",
+              "required": ["walkSpeed", "proforma", "levelStepPenaltyM"],
+              "properties": {
+                "walkSpeed": { "type": "number", "description": "Metres per second." },
+                "timeBudget": { "type": "number", "description": "Minutes, when one was given." },
+                "proforma": { "type": "object", "additionalProperties": { "type": "number" }, "description": "The pro forma work minutes by issue type that applied; * is every other type." },
+                "estimateFrom": { "type": "string", "description": "The property (Set.Prop) read for estimates, when one was named." },
+                "levelStepPenaltyM": { "type": "number", "description": "Plan metres a change of one level counts as." }
+              }
+            }
           }
         },
         "since": {
@@ -110,6 +141,21 @@
         "role": { "enum": ["task", "opportunistic"], "description": "Only on a page made with dispatch: a task (must do) or an opportunistic issue (near a task, if time)." },
         "distance": { "type": "number", "description": "Opportunistic: the plan distance in metres to the nearest task." },
         "nearTask": { "type": "integer", "description": "Opportunistic: the pin number (n) of the nearest task." },
+        "walkStep": { "type": "integer", "minimum": 1, "description": "Walking order, opportunistic: the stop on the route from its task (1 first)." },
+        "walkLeg": { "type": "number", "description": "Walking order: plan metres of the straight leg from the point before (also on a second or later task)." },
+        "walkMinutes": { "type": "number", "description": "Walking order: minutes of that leg, a change of level included." },
+        "atMinute": { "type": "number", "description": "Walking order: the clock when work on the issue starts, minutes from arrival at the first task." },
+        "beyondBudget": { "type": "boolean", "description": "Walking order with a time budget: the stop does not fit and is not on the route." },
+        "estimate": {
+          "type": "object",
+          "description": "Walking order: the work time of the issue and where it comes from.",
+          "required": ["minutes", "basis"],
+          "properties": {
+            "minutes": { "type": "number", "minimum": 0 },
+            "basis": { "enum": ["issue", "proforma"], "description": "issue: from the issue itself; proforma: a default by type, not measured." },
+            "rule": { "type": "string", "description": "issue: \"estimate\" or the property of estimateFrom; proforma: the row of the table." }
+          }
+        },
         "model": { "type": "string", "description": "With several models loaded together: the file of the element the issue is anchored to (one of model.files)." },
         "area": { "type": "string", "description": "The place in the partitions other than the level (area, unit, cell: \"Unit 20 › Bay C-D\"). Only on a page with the properties panel." },
         "stage": { "type": "string", "description": "Only on a page with the properties panel." },

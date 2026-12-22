@@ -319,7 +319,7 @@ A fault in the job file is named by its position (`jobs[1].radius: expected numb
 the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
 
 A job may carry `dispatch` (a where filter or a list of issue numbers that picks the must-do tasks), `dispatchRadius` (metres, default 15) and `dispatchLevels` (`same` or `all`); with `splitBy: "task"` the job writes one page per
-task, each with its tasks large and the issues within the radius as "if time" (chapter 15). For example `{ "name": "dampers", "dispatch": "Type = 'Fire damper'", "dispatchRadius": 20, "splitBy": "task", "format": "html" }`.
+task, each with its tasks large and the issues within the radius as "if time" (chapter 15). The job (or `defaults`) may also set `dispatchOrder` (`walk`, the default, or `distance`) and, for the walking order, `timeBudget` (minutes), `proforma` (`"Punch:30,*:20"`), `estimateFrom` (`Set.Name`) and `walkSpeed` (metres per second); the order is a straight-line one, not a path around walls. For example `{ "name": "dampers", "dispatch": "Type = 'Fire damper'", "dispatchRadius": 20, "splitBy": "task", "format": "html" }`.
 A job file with several models is run the same way: `xray batch jobs.json --out d/ a.ifc b.ifc c.ifc` loads the files as one federated model, so the levels and the footprints of all of them are on the pages and the index names every model (chapter 15).
 
 ### Run again when a file changes: `--watch`

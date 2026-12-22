@@ -172,7 +172,7 @@ describe('the markup of a dispatch page', () => {
     expect(html).toContain('#xo-table tbody tr.xo-opp td{color:var(--mu)}');
   });
   it('the panel names the role, the page stays self-contained and keeps its CSP', () => {
-    expect(html).toContain("rl:i.role==='task'?'Task'");
+    expect(html).toContain("rl:i.role?(i.role==='task'?'Task'");
     expect(html).toContain("['Dispatch',p.rl]");
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("connect-src 'none'");
@@ -247,7 +247,18 @@ describe('dispatch on the command line (Process-Plant, sample punch list)', () =
     const opp = b.issues.filter((i: any) => i.role === 'opportunistic');
     expect(opp.length).toBe(8);
     expect(opp.every((i: any) => i.distance <= 15 && [5, 9].includes(i.nearTask))).toBe(true);
-    expect(opp.map((i: any) => i.distance)).toEqual([...opp.map((i: any) => i.distance)].sort((a, c) => a - c));
+    // the default order is a walking route per task: steps 1, 2, ... from each, and the clock only goes on
+    for (const task of [5, 9]) expect(opp.filter((i: any) => i.nearTask === task).map((i: any) => i.walkStep)).toEqual(opp.filter((i: any) => i.nearTask === task).map((_: any, k: number) => k + 1));
+    expect(b.issues.map((i: any) => i.atMinute)).toEqual([...b.issues.map((i: any) => i.atMinute)].sort((a, c) => a - c));
+    expect(b.page.dispatch.walk.map((w: any) => w.task)).toEqual([5, 9]);
+    const d = await cli(['run', 'issues.overhead', '--param', 'format=html', '--param', 'dispatch=ids:PP-005,PP-009', '--param', 'dispatchOrder=distance', '--issues', list, '--out', join(dir, 'dist.html'), model]);
+    expect(d.code).toBe(0);
+    const dist = blockOf(readFileSync(join(dir, 'dist.html'), 'utf8'));
+    const far = dist.issues.filter((i: any) => i.role === 'opportunistic').map((i: any) => i.distance);
+    expect(far).toEqual([...far].sort((a, c) => a - c));
+    expect(dist.page.dispatch).not.toHaveProperty('walk');
+    expect(readFileSync(join(dir, 'dist.html'), 'utf8')).not.toMatch(/class="xo-route"|class="xo-stop"|>Walk</);
+    expect(dist.issues.every((i: any) => !("walkStep" in i) && !("estimate" in i))).toBe(true);
     expect(b.issues.length).toBeLessThan(81);
     expect(b.page.title).toBe('2 tasks (and 8 nearby if time)');
   });

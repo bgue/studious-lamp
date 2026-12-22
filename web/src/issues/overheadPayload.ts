@@ -59,6 +59,13 @@ export interface PayloadCore {
   /** Opportunistic: the plan distance in metres to the nearest task, and that task's `n`. */
   distance?: number;
   nearTask?: number;
+  /** Walking order (overheadRoute.ts): see the schema. */
+  walkStep?: number;
+  walkLeg?: number;
+  walkMinutes?: number;
+  atMinute?: number;
+  beyondBudget?: boolean;
+  estimate?: { minutes: number; basis: 'issue' | 'proforma'; rule?: string };
   /** With several models: the file of the element the issue is anchored to. */
   model?: string;
   assignee?: string;
@@ -129,6 +136,12 @@ export function payloadOf(t: FieldTopic, p: OverheadPin, det: PinDetail | undefi
     ...(p.role ? { role: p.role } : {}),
     ...(p.distance !== undefined ? { distance: p.distance } : {}),
     ...(p.nearTask !== undefined ? { nearTask: p.nearTask } : {}),
+    ...(p.walkStep !== undefined ? { walkStep: p.walkStep } : {}),
+    ...(p.walkLeg !== undefined ? { walkLeg: p.walkLeg } : {}),
+    ...(p.walkMinutes !== undefined ? { walkMinutes: p.walkMinutes } : {}),
+    ...(p.atMinute !== undefined ? { atMinute: p.atMinute } : {}),
+    ...(p.beyondBudget ? { beyondBudget: true } : {}),
+    ...(p.estimate ? { estimate: p.estimate } : {}),
     ...(o.people && t.assignedTo?.trim() ? { assignee: t.assignedTo.trim() } : {}),
     position: { x: r3(pos[0]), y: r3(pos[1]), z: r3(pos[2]) },
     ...(p.lat !== undefined && p.lon !== undefined ? { lat: p.lat, lon: p.lon } : {}),
@@ -219,7 +232,7 @@ export function buildPayload(d: OverheadData, o: PayloadPage): Record<string, un
       regionText: d.regionText,
       filter: d.filtered ? d.filterText : 'Not applied',
       ...(d.subsetText ? { subset: d.subsetText } : {}),
-      ...(d.dispatch ? { dispatch: { tasks: d.dispatch.tasks, opportunistic: d.dispatch.opportunistic, radius: d.dispatch.radius, levels: d.dispatch.levels } } : {}),
+      ...(d.dispatch ? { dispatch: { tasks: d.dispatch.tasks, opportunistic: d.dispatch.opportunistic, radius: d.dispatch.radius, levels: d.dispatch.levels, ...(d.dispatch.walk ? { order: d.dispatch.order, walk: d.dispatch.walk, time: d.dispatch.time, params: d.dispatch.params } : {}) } } : {}),
       ...(pl.file ? { file: pl.file } : {}),
       ...(since ? { since: { date: since.date, new: since.counts.new, changed: since.counts.changed, gone: since.counts.gone } } : {}),
     },
