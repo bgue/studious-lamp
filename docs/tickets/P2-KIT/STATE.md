@@ -6,7 +6,7 @@ S3 p mrg f a77911e4e engine, wave 1
 S4 p mrg f 58a48d892 reads, wave 1
 S5 p disp f - api and clients, wave 2
 S6 p todo f - cli and mcp, wave 2, fourth
-S7 p disp f - presentation, wave 2
+S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
 S9 p todo f - terminal, wave 3
 S10 p todo f - web, wave 3
