@@ -39,6 +39,7 @@ from tl_core.uow import UnitOfWork
 from tl_schema.kit.ir import CommandIR, InputIR, KitModule, RecordIR
 from typer.main import get_group
 
+from tl_cli.actors import refuse_agent
 from tl_cli.derive_support import (
     DEV_ACTOR,
     SOURCE,
@@ -600,8 +601,9 @@ def _add_write(
         yes: bool = False,
         **options: str | None,
     ) -> None:
+        refuse_agent(actor)  # an agent proposes and a person accepts, as on the API
         db: DbTarget = ctx.obj
-        who = acting(db, actor)
+        who = refuse_agent(acting(db, actor))
         scope = scope_of(project)
         row = _row(spec, command.name)
         answers = {

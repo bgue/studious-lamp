@@ -122,7 +122,10 @@ def _row(command: str, variant: str, project: str) -> present.CreateUi | None:
 def _hidden(request: Request, row: present.CreateUi, project: str) -> bool:
     """True when this person holds no ``row.view_word`` on the project: it is hidden from them."""
     principal: Principal = request.scope[PRINCIPAL_KEY]
-    module = row.view_word.split(".", 1)[0]
+    if _declared(row):  # a register's word may be ``user``: the register names its module
+        module = register_routes.register_of(register_routes.command_slug(row.command)).kit.name
+    else:
+        module = row.view_word.split(".", 1)[0]
     with request.app.state.ctx.backend(True) as uow:
         try:
             require_word(
