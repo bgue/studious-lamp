@@ -22,6 +22,7 @@ from tl_schema.kit.ir import InputIR
 from tl_testkit.scaffold.scaffold_world import SCOPE, SPEC, World
 
 from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
 from tests.kit.test_s3_same import ERRORS, KitWorld, run
 
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PZ"

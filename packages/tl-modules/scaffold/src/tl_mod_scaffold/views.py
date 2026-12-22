@@ -39,7 +39,7 @@ MSG_TAG: Final = "unknown tag colour"
 MSG_OVERDUE: Final = "overdue needs today (YYYY-MM-DD)"
 MSG_FORMAT: Final = reads.MSG_FORMAT
 _RECORD: Final = KIT.record("Scaffold")
-#: The record with the exported columns only.
+#: The record with the exported columns only: the rows of the lists and the export.
 _EXPORTED: Final = replace(
     _RECORD, columns=tuple(c for c in _RECORD.columns if c.name in EXPORT_COLUMNS)
 )
@@ -120,7 +120,7 @@ def scaffold_list(
         filters["overdue"] = "true"
     page = reads.list_register(
         conn,
-        _RECORD,
+        _EXPORTED,
         scope,
         today=today if overdue and today is not None else _NO_DAY,
         filters=filters,
@@ -168,7 +168,7 @@ def due_list(
     """Standing scaffolds (Inspected, In Use, Modify) whose next inspection is due on or before
     ``today``, soonest due first, then by key."""
     page = reads.list_register(
-        conn, _RECORD, scope, today=today, list_name="due", limit=limit, viewer=viewer
+        conn, _EXPORTED, scope, today=today, list_name="due", limit=limit, viewer=viewer
     )
     return [_row(r) for r in page.rows]
 

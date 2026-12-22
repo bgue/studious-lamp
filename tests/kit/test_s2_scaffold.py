@@ -24,6 +24,7 @@ from tl_mod_scaffold.names import SCAFFOLD
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
 
 TABLES = ("cur_scaffold_scaffold", "cur_scaffold_scaffold_inspection")
 OLD = s8.recorded()["s2"]

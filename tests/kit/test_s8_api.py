@@ -22,6 +22,7 @@ from tl_testkit.api.harness import Harness
 from tl_testkit.scaffold.scaffold_world import PASSWORD, SCOPE, World
 
 from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
 from tests.kit.test_s3_same import Script, the_dismantle_check, the_life
 
 COMMANDS = frozenset(c.name for c in _kit.KIT.commands)

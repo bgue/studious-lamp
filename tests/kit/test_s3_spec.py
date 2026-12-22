@@ -18,6 +18,7 @@ from tl_schema.kit.ir import Hidden, KitModule, RecordIR
 from tl_testkit.scaffold.scaffold_world import World
 
 from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
 
 KIT = _kit.KIT
 REF = "tl_mod_scaffold.module:SCAFFOLD_COMMANDS"

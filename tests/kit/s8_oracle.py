@@ -11,12 +11,13 @@ import json
 import os
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import fields
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
 from tl_core.modules import ModuleSpec
 
 DATA = Path(__file__).parent / "data" / "scaffold_script.json"
@@ -25,26 +26,47 @@ _HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 _TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?")
 _DAY = re.compile(r"\d{4}-\d\d-\d\d")
 _SEEN: defaultdict[tuple[str, str], int] = defaultdict(int)
+#: The keys a test reads whole, not value by value through ``expect``.
+WHOLE = frozenset({"contract", "s2"})
 
 
 def recorded() -> dict[str, Any]:
     return json.loads(DATA.read_text(encoding="utf-8"))
 
 
+def _node() -> str:
+    return os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
+
+
 def _test() -> str:
     """The running test, without the adapter's parameter: both adapters meet one record."""
-    name = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0].split("::", 1)[1]
+    name = _node().split("::", 1)[1]
     return re.sub(r"(?<=[\[-])(sqlite|postgres)(?=[\]-])", "", name).replace("[]", "")
 
 
 def expect(key: str, value: Any) -> None:
     """``value`` is the next one recorded under ``key`` for this test."""
-    slot = (os.environ["PYTEST_CURRENT_TEST"], key)
+    slot = (_node(), key)
     at = _SEEN[slot]
     _SEEN[slot] = at + 1
     want = recorded()[key][_test()]
     assert at < len(want), f"{key}: more values than were recorded"
     assert plain(value) == want[at], f"{key}[{at}] differs from the recorded value"
+
+
+@pytest.fixture(autouse=True)
+def every_value_used(request: pytest.FixtureRequest) -> Iterator[None]:
+    """A test that has recorded values uses every one. A module imports this to have it run."""
+    if "db" in request.fixturenames:
+        request.getfixturevalue("db")  # an adapter that is skipped is skipped before this counts
+    node = _node()
+    for slot in [s for s in _SEEN if s[0] == node]:
+        del _SEEN[slot]
+    yield
+    name = _test()
+    for key, tests in recorded().items():
+        if key not in WHOLE and name in tests:
+            assert _SEEN[(node, key)] == len(tests[name]), f"{key}: recorded values left unused"
 
 
 def plain(value: Any) -> Any:

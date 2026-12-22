@@ -21,6 +21,7 @@ from tl_mod_scaffold import _kit, views
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
 
 KIT = _kit.KIT
 RECORD = KIT.record("Scaffold")

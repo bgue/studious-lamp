@@ -31,7 +31,10 @@ from tl_mod_scaffold.names import INSPECTION_DUE, SCAFFOLD_EVENTS
 from tl_testkit.scaffold.scaffold_world import SCOPE, SPEC, World
 
 from tests.kit import s8_oracle as s8
-from tests.kit.s8_oracle import Ids
+from tests.kit.s8_oracle import (
+    Ids,
+    every_value_used,  # noqa: F401
+)
 
 ERRORS = KitErrors(
     scope=ScaffoldScopeError,

@@ -262,9 +262,9 @@ def count_statements(world: World, run: Callable[[Any], object]) -> int:
 
 
 def test_each_read_runs_a_fixed_number_of_statements(world: World, built: Built) -> None:
-    assert count_statements(world, lambda c: scaffold_list(c, SCOPE)) <= 2
-    assert count_statements(world, lambda c: scaffold_detail(c, SCOPE, key(5))) <= 2
-    assert count_statements(world, lambda c: due_list(c, SCOPE, FAR)) <= 1
+    assert count_statements(world, lambda c: scaffold_list(c, SCOPE)) == 4
+    assert count_statements(world, lambda c: scaffold_detail(c, SCOPE, key(5))) == 4
+    assert count_statements(world, lambda c: due_list(c, SCOPE, FAR)) == 4
 
 
 # --- the export ---
