@@ -489,6 +489,12 @@ the plan and on the 3D picture.
 Large models stay light: tiny parts are left out, equal outlines are drawn once, shapes of one colour and height share one path, and
 above 6,000 shapes the smallest parts go first. The file's last line says how many elements became how many shapes.
 
+**Status sync back.** With **Let crews mark issues done or blocked** ticked in the gear's Export group (`updates`, `--updates`; HTML with the properties panel), the
+panel of an issue on the page has **Done**, **Blocked**, **Needs info**, **Clear** and a note of up to 500 characters. A badge shows on the pin and the row. The marks stay in
+that browser and work offline; **Save updates** downloads `<page>-updates.json` (no name of a person, no network). Back in the office, drop the file on the viewer or
+use **Import field updates…** in the add menu of the issues list: after a confirm that lists the counts, each matched issue gets the status Done, Blocked or Needs info and a
+**Field update** set in Properties. To update the systems the issues came from, `issues.importUpdates` writes one CSV and JSON per source (chapter 32).
+
 ## 15.4b Export for the field: a page or sheets for people on site
 
 The way a person on site gets the issues is one command: **Export for the field...**. It is a full-width button at the top of the
@@ -581,6 +587,7 @@ the first row says how many changes are not sent.
 send the link that way). The choice is kept for that file on that device. In Update mode the card ends with **Your update** (the four marks, the note and
 **Add photo**), and the Next bar, the "3 of 20 done" count, **Send** and the **To do** filter come back, as described below. A mark made in Update mode
 stays when you switch back to Read; Read mode shows the mark badges but none of the buttons.
+A page made with `updates` (Done / Blocked / Needs info, saved as an updates file) has no Update mode: one way to report per page.
 
 **One Next bar (Update mode).** The bar at the bottom has **Prev** and **Next** and one line between them. With a position fix and nothing selected it reads
 **Nearest: #5** with **18 m** under it, and Next selects that issue; the next press goes to the next nearest open issue, and closed issues come last. If you

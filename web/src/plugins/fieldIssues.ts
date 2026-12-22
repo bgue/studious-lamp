@@ -78,6 +78,7 @@ import { downloadData } from '../tools/download';
 import { sampleSetFor } from '../issues/sampleLists';
 import { sourceIndexOf } from '../sourcetree/host';
 import { recordHost } from '../issues/importLinks';
+import { setUpdatesHandler } from '../issues/updatesDrop';
 
 // ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
 
@@ -328,6 +329,39 @@ export const fieldIssuesPlugin: AppPlugin = {
 
     // ---- actions of the panel
     const say = (t: string): void => bcf.setStatus(t);
+
+    // ---- status sync back: the updates file of a field page, applied after a confirm that lists the counts
+    const applyUpdates = async (file: File): Promise<void> => {
+      const { UPDATE_LIMITS, parseUpdates, problemText } = await import('../issues/updates');
+      const { VIEWER_STATUS, confirmText, planUpdates, writeUpdateSet } = await import('../issues/updatesApply');
+      const fail = (text: string): void => { say(text.split('\n')[0]!); window.alert(text); };
+      if (file.size > UPDATE_LIMITS.maxBytes) return fail(`${file.name} is larger than ${UPDATE_LIMITS.maxBytes / 1024 / 1024} MB: not an updates file of a field page`);
+      const r = parseUpdates(new Uint8Array(await file.arrayBuffer()));
+      if (!r.ok) return fail(problemText(file.name, r.problems));
+      const plan = planUpdates(r.doc.updates, bcf.currentTopics as FieldTopic[]);
+      if (!plan.apply.length) return fail(confirmText(file.name, plan).replace(/^Apply the field updates of (.*)\?/, 'Nothing to apply from $1.'));
+      if (!window.confirm(confirmText(file.name, plan))) return;
+      for (const { topic, entry } of plan.apply) {
+        writeUpdateSet(topic, entry);
+        bcf.setTopicStatus(topic.guid, VIEWER_STATUS[entry.status]);
+      }
+      bcf.touch();
+      st.invalidate();
+      issues.emit();
+      say(`${plan.apply.length} issue${plan.apply.length === 1 ? '' : 's'} updated from the field`);
+    };
+    setUpdatesHandler(applyUpdates);
+    const updatesInput = document.createElement('input');
+    updatesInput.type = 'file';
+    updatesInput.accept = '.json,application/json';
+    updatesInput.style.display = 'none';
+    updatesInput.setAttribute('data-field-updates', '');
+    document.body.appendChild(updatesInput);
+    updatesInput.addEventListener('change', () => {
+      const f = updatesInput.files?.[0];
+      updatesInput.value = '';
+      if (f) void applyUpdates(f);
+    });
     const actions = {
       quick(q: QuickCreate, place: 'selection' | 'click' | 'none'): string | null {
         if (!app.loaded) {
@@ -358,6 +392,7 @@ export const fieldIssuesPlugin: AppPlugin = {
         return true;
       },
       importAvailable: () => importPresent,
+      importUpdates: () => updatesInput.click(),
       sampleSet: () => { const l = sampleSetFor(app.modelName); return l ? { id: l.id, rows: l.rows } : null; },
       loadSample: () => { void runOp(app, 'issues.loadSample', {}, 'ui'); },
       openPartitions: () => app.services.get('partitions')?.open(),

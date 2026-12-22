@@ -32,7 +32,7 @@ function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
 }
 
 /** The switches that stand for `name=true`, as parameters. */
-const FLAG_PARAMS = [['--render', 'render'], ['--photos', 'photos'], ['--progress', 'progress'], ['--changed-only', 'changedOnly']] as const;
+const FLAG_PARAMS = [['--render', 'render'], ['--photos', 'photos'], ['--progress', 'progress'], ['--updates', 'updates'], ['--changed-only', 'changedOnly']] as const;
 function flagParams(flag: ReadonlySet<string>): Array<[string, string]> {
   return FLAG_PARAMS.filter(([f]) => flag.has(f)).map(([, name]): [string, string] => [name, 'true']);
 }
@@ -154,6 +154,12 @@ export function coerceParams(schema: OpSchema, pairs: ReadonlyArray<readonly [st
     const p = schema.properties?.[k];
     let v: OpValue = parseParamValue(raw);
     if (p?.format === 'file') v = typeof v === 'object' && v !== null && !Array.isArray(v) ? v : { $file: raw };
+    // several files: `--param file=a.json --param file=b.json` (or one JSON list of paths)
+    else if (p?.type === 'array' && p.items?.format === 'file') {
+      const list = (Array.isArray(v) ? v : [typeof v === 'object' && v !== null ? v : raw]).map((x) => (typeof x === 'string' ? { $file: x } : x));
+      const had = out[k];
+      v = [...(Array.isArray(had) ? had : []), ...list];
+    }
     else if (p?.type === 'string' && typeof v !== 'string') v = raw;
     // an array of texts may be given as `a,b` (or one text): `--param types=Inspection,RFI`
     else if (p?.type === 'array' && p.items?.type === 'string' && !Array.isArray(v)) v = raw.split(',').map((x) => x.trim()).filter(Boolean);

@@ -74,6 +74,22 @@ export const ISSUE_OPS: AnyOp[] = [
     load: () => import('./importValidateOp').then((m) => m.issuesValidateImport),
   },
   {
+    id: 'issues.importUpdates', label: 'Issues: import field updates', group: 'Issues', version: 1, effect: 'export', needs: [], undo: 'none',
+    surfaces: ['cli', 'mcp'], ledger: 'never', replay: 'note',
+    description: 'Status sync back: read the updates files crews saved from field pages (xray-issue-updates/1), merge them (the latest mark of an issue wins; different statuses of one issue are listed as conflicts) and write one table per source system, updates-<source>.csv and .json (updates-unsourced for issues with no source), with externalId, status (mapped by statusMap), note, time, record link and guid, plus updates-summary.json. With --issues the entries are matched to that list: the record link is the one of the issue (source.recordUrl of the import) and entries that are not in the list are reported. Changes no issue. CSV cells that a spreadsheet would run as a formula get a quote mark in front.',
+    params: {
+      type: 'object',
+      properties: {
+        file: { type: 'array', items: { type: 'object', format: 'file' }, maxItems: 100, description: 'The updates files; on the command line give --param file=... once per file. Each at most 5 MB and 10,000 entries.' },
+        statusMap: { type: 'string', maxLength: 300, description: 'What each status is called in the source system, such as done:Closed,blocked:On hold,info:Needs info. Default: done, blocked, info.' },
+      },
+      required: ['file'],
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { files: { type: 'integer' }, entries: { type: 'integer' }, matched: { type: 'integer' }, unknown: { type: 'array' }, conflicts: { type: 'array' }, sources: { type: 'array' } } },
+    load: () => import('./updatesOp').then((m) => m.issuesImportUpdates),
+  },
+  {
     id: 'issues.createOn', label: 'Issues: create on elements', group: 'Issues', version: 1, effect: 'write', needs: ['model'], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp'], ledger: 'run', replay: 'note',
     description: 'Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.',
@@ -165,6 +181,7 @@ export const ISSUE_OPS: AnyOp[] = [
         panes: { type: 'string', enum: ['both', 'plan', '3d'], default: 'both', description: 'html: which panes the page starts with, the 2D plan, the 3D picture (a file made with render has one) or both. The viewer of the page can show and hide them from the layout bar in its header and drag the dividers; the layout is kept in that browser.' },
         panel: { type: 'string', enum: ['open', 'closed', 'none'], default: 'closed', description: 'html: the properties panel on the right (the selected issue\'s number, title, type, status, priority, level, area, position, description, dates and property sets, as key : value groups, and its own picture when the file has shots; Previous and Next follow the table). open: starts open; closed: starts collapsed to an edge tab and opens when an issue is selected; none: no panel and none of its data in the file. People (assignee, author, comment authors) and property values that name a person (assignee, owner, inspector, created by, contact, e-mail, phone) are in the file only when the export opts in to people; tokens and keys never.' },
         progress: { type: 'boolean', default: false, description: 'html: field progress capture for the 4D schedule. The page lists, for the selected pin, the activities of the 4D plan whose elements stand nearest, and lets the person on site mark one Started, Installed or N % with today\'s date and a note. The marks stay in the page (localStorage), work offline, and leave only as a .progress.json the person saves (activity codes, states, dates, notes: no position, no name). The viewer reads that file (4D tab, Site progress). Needs the plan of the 4D tab or progressPlan. Activity level, not element level. Default false.' },
+        updates: { type: 'boolean', default: false, description: 'html with the panel: status sync back. In the properties panel of an issue the person on site marks it Done, Blocked or Needs info (or clears the mark), with an optional note of up to 500 characters; the mark shows on the pin and the row. The marks stay in the page (localStorage), work offline, and leave only as <page>-updates.json (xray-issue-updates/1: no name of a person). Read it with issues.importUpdates or drop it on the issues list of the viewer. Default false.' },
         progressPlan: { type: 'object', format: 'file', description: 'With progress: a 4D plan file (.4d.json from xray-4d plan) to take the activities from. Implies progress. The plan of the 4D tab when absent.' },
         since: { type: 'object', format: 'file', description: 'What is new since the last pack: an issues-state.json that an earlier issues.overheadBatch wrote (command line --since FILE|DIR, a folder means DIR/issues-state.json). Each issue is matched by its source and external id (an issue list that is imported again has new guids; without an external id the guid), and the page marks it: a solid ring round the pin for new, a dashed ring for changed (what a page shows of it differs, such as the status: the table says "Changed (was Open)"), the meta strip says "Since <date>: 3 new · 2 changed · 1 no longer listed", the table has a sortable Since column, a checkbox "New and changed only" hides the rest, and a list under the table names the issues no longer listed (number, title, last status). A page of a file the earlier pack had compares with that file; else the issues of the earlier pack that are in no list now are the ones gone. A file of another format is refused; another model name is only noted. Without since the pages are as always. The result has since: { date, new, changed, gone }.' },
         changedOnly: { type: 'boolean', default: false, description: 'With since: keep only the new and changed issues on the page (the list of issues no longer listed stays). Refused without since.' },
@@ -195,6 +212,7 @@ export const ISSUE_OPS: AnyOp[] = [
         photos: { type: 'boolean', description: 'The default of photos for the jobs that do not set it (false). See issues.overhead.' },
         links: { type: 'boolean', description: 'The default of links for the jobs (true). See issues.overhead.' },
         progress: { type: 'boolean', description: 'The default of progress (field progress capture) for the jobs that do not set it (false). See issues.overhead.' },
+        updates: { type: 'boolean', description: 'The default of updates (crews mark issues done or blocked) for the jobs that do not set it (false). See issues.overhead.' },
         progressPlan: { type: 'object', format: 'file', description: 'A 4D plan file for the progress of every job. See issues.overhead.' },
         nearPin: { type: 'integer', minimum: 1, description: 'The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.' },
         nearby: { type: 'number', minimum: 5, maximum: 500, description: 'The default of nearby (the radius in metres of the Nearby mode of a GPS page, 25) for the jobs that do not set it. See issues.overhead.' },

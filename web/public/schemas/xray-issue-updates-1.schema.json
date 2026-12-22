@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:xray:schema:issue-updates:1",
+  "title": "X-ray issue updates, version 1",
+  "description": "What a crew marked on a field page, saved as <page>-updates.json. Read by the operator issues.importUpdates and by the viewer. No name of a person: unknown keys are refused. A file is at most 5 MB. See docs-features/issue-updates.md.",
+  "type": "object",
+  "required": ["format", "page", "made", "updates"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "xray-issue-updates/1" },
+    "page": {
+      "type": "object",
+      "required": ["title", "made", "model", "release"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "maxLength": 2000 },
+        "made": { "type": "string", "format": "date-time", "description": "When the page was made." },
+        "model": { "type": "string", "maxLength": 2000 },
+        "release": { "type": ["integer", "null"], "minimum": 0, "description": "The release of the viewer that made the page." }
+      }
+    },
+    "made": { "type": "string", "format": "date-time", "description": "When the file was saved." },
+    "updates": {
+      "type": "array",
+      "maxItems": 10000,
+      "description": "One entry per issue.",
+      "items": {
+        "type": "object",
+        "required": ["key", "guid", "n", "status", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "maxLength": 420, "description": "\"source:externalId\" in lower case when the issue has an external id, else \"guid:<guid>\" in lower case." },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "externalId": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "guid": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "n": { "type": "integer", "minimum": 0, "description": "The pin number on the page." },
+          "status": { "enum": ["done", "blocked", "info"] },
+          "note": { "type": "string", "maxLength": 500 },
+          "at": { "type": "string", "format": "date-time", "description": "When the mark was made." }
+        }
+      }
+    }
+  }
+}

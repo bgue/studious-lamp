@@ -37,6 +37,8 @@ export interface PanelActions {
   bulk(b: BulkCreate): { created: number; skipped: number; truncated: number };
   /** Choose a file and import it; false when the import dialog is not part of this build. */
   importIssues(): boolean;
+  /** Choose the updates file of a field page and apply it. */
+  importUpdates(): void;
   importAvailable(): boolean;
   /** The label of the sample issue set of the open model ("Load sample issues"), or null when it has none. */
   sampleSet(): { id: string; rows: number } | null;
@@ -739,6 +741,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       { menu: 'plus', order: 10, label: 'Quick create', act: 'fi-quick', title: 'Make one issue with a type, level and properties', run: () => toggle('quick') },
       { menu: 'plus', order: 11, label: `Bulk create${nSel ? ` (${nSel})` : ''}`, act: 'fi-bulk', title: 'One issue per selected element, anchored to it', disabled: nSel ? false : 'Select elements in the model first', run: () => toggle('bulk') },
       { menu: 'plus', order: 12, label: 'Import issues…', act: 'fi-import', title: actions.importAvailable() ? 'Import a CSV or JSON list of issues' : 'Not available in this build', run: () => { if (!actions.importIssues()) actions.say('The import dialog is not part of this build.'); } },
+      { menu: 'plus', order: 13, label: 'Import field updates…', act: 'fi-updates', title: 'Apply the updates file a crew saved from a field page (Done, Blocked, Needs info)', run: () => actions.importUpdates() },
       ...((): FieldCommand[] => {
         const set = actions.sampleSet();
         return set ? [{ menu: 'more', order: 19, label: 'Load sample issues', act: 'fi-load-sample', title: `Add the ${set.rows} sample issues that ship for this model (a mix of types, statuses, priorities and levels), to try the views and the issue rounds`, run: () => actions.loadSample() }] : [];

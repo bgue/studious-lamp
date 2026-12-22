@@ -118,6 +118,8 @@ export type IssuesOverheadParams = {
   links?: boolean;
   /** HTML: field progress capture (the activities near each pin, marks saved as a .progress.json). Default false. */
   progress?: boolean;
+  /** HTML: crews mark issues done, blocked or needs info in the panel and save an updates file. Default false. */
+  updates?: boolean;
   /** A 4D plan file (xray-4d plan) the progress activities come from; the plan of the 4D tab when absent. Implies progress. */
   progressPlan?: { $file: string };
   /** HTML with gps: the radius in metres (5 to 500) that the Nearby mode of the page starts with. */
@@ -143,7 +145,7 @@ export type IssuesOverheadParams = {
   /** With render, in the viewer: the camera of the area picture, framed on the region (default) or the current view. */
   areaCamera?: 'frame' | 'current';
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; since?: { $file: string }; changedOnly?: boolean; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; updates?: boolean; since?: { $file: string }; changedOnly?: boolean; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -168,6 +170,8 @@ interface Run {
   photos?: boolean;
   /** `links` of the run when a job does not say (batch). */
   links?: boolean;
+  /** `updates` of the run when a job does not say (batch). */
+  updates?: boolean;
   /** `progress` and `progressPlan` of the run, and the plan once read. */
   progress?: boolean;
   progressPlan?: { $file: string };
@@ -408,6 +412,14 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
         } catch (e) { return fail('failed', `The photos could not be read: ${e instanceof Error ? e.message : String(e)}`); }
       }
     } else if (wantPhotos) ctx.log?.('[overhead] photos: the page has no properties panel (panel = none), so no photo is embedded');
+    // status sync back: only when asked for; the buttons live in the properties panel of an HTML page
+    const wantUpdates = p.updates ?? run.updates ?? false;
+    if (wantUpdates) {
+      if (format !== 'html') return fail('bad_params', 'updates is for format html');
+      if (!data.details || (p.panel ?? run.panel) === 'none') return fail('bad_params', 'updates needs the properties panel (panel = closed or open)');
+      const { progressPageId } = await import('./overheadProgress');
+      data.updates = { id: progressPageId(src.modelName, name), name: name.replace(/\.html?$/i, '') };
+    }
     // field progress capture: only when asked for, HTML only; the activities come from a 4D plan
     const planFile = p.progressPlan ?? run.progressPlan;
     const wantProgress = p.progress ?? run.progress ?? planFile !== undefined;
@@ -490,10 +502,10 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 /** The options of a subset, of a batch's defaults for the pictures, and of its defaults for the pages: copied when set, in one place each. */
 const SUBSET_KEYS = ['ids', 'where', 'near', 'radius', 'sameLevel'] as const;
 const PICTURE_KEYS = ['area', 'shots', 'shotLimit'] as const;
-const LAYOUT_KEYS = ['panes', 'panel', 'nearby', 'nearPin', 'photos', 'links', 'progress', 'progressPlan', 'model3d', 'model3dRadius'] as const;
+const LAYOUT_KEYS = ['panes', 'panel', 'nearby', 'nearPin', 'photos', 'links', 'progress', 'progressPlan', 'updates', 'model3d', 'model3dRadius'] as const;
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; links?: boolean; progress?: boolean; progressPlan?: { $file: string }; updates?: boolean; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const src = overheadSourceOf(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');

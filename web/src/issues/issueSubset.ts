@@ -252,6 +252,8 @@ export interface Job {
   photos?: boolean;
   /** HTML: carry field progress capture (activities near each pin), see issues.overhead. */
   progress?: boolean;
+  /** HTML: crews mark issues done or blocked, see issues.overhead. */
+  updates?: boolean;
   /** HTML with gps: the radius in metres the Nearby mode starts with, see issues.overhead. */
   nearby?: number;
   /** HTML with gps: the pin number the page starts in Nearby on, see issues.overhead. */
@@ -264,7 +266,7 @@ const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings' | 'bb
   name: 'string', bbox: 'bbox', grid: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', dispatch: 'string', dispatchRadius: 'number', dispatchLevels: 'string', dispatchOrder: 'string', proforma: 'string', estimateFrom: 'string', walkSpeed: 'number', timeBudget: 'number', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', area: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
-  panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number', changedOnly: 'boolean', model3d: 'string', model3dRadius: 'number', gridLines: 'boolean', units: 'boolean', cells: 'boolean', areaCamera: 'string',
+  panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', updates: 'boolean', nearby: 'number', nearPin: 'number', changedOnly: 'boolean', model3d: 'string', model3dRadius: 'number', gridLines: 'boolean', units: 'boolean', cells: 'boolean', areaCamera: 'string',
 };
 
 export const MAX_JOBS = 200;

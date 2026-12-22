@@ -25,6 +25,8 @@ export interface ExportChoices {
   panel: PanelMode;
   photos: boolean;
   progress: boolean;
+  /** Let crews mark issues done or blocked. */
+  updates?: boolean;
   area: boolean;
   areaCam: 'frame' | 'current';
   shots: boolean;
@@ -81,6 +83,10 @@ export function exportParamsOf(c: ExportChoices, x: ExportContext, format: 'svg'
     if (c.progress) {
       if (x.plan) p['progress'] = true;
       else notes.push('Field progress left out: the 4D tab has no plan yet (open a schedule, link it, press Play).');
+    }
+    if (c.updates) {
+      if (c.panel !== 'none') p['updates'] = true;
+      else notes.push('Field updates left out: they need the properties panel.');
     }
     if (x.render && (c.area || c.shots)) {
       p['render'] = true;

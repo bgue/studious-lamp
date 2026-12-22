@@ -154,6 +154,7 @@ Options of run:
   --photos       issues.overhead and batch, HTML: embed the photos of the issues (flattened, captioned) in the panel's Picture group; only pictures of 1024 px or less
   --progress     issues.overhead and batch, HTML: field progress capture for 4D: pick a pin, mark the activities near it Started, Installed or N %, save a .progress.json (needs --progress-plan)
   --progress-plan F  the 4D plan (xray-4d plan -o build.4d.json) the activities come from; implies --progress
+  --updates      issues.overhead and batch, HTML: crews mark issues Done, Blocked or Needs info in the panel and save <page>-updates.json (read it with issues.importUpdates)
   --since F      issues.overhead and batch: compare with an earlier pack: F is its issues-state.json (every batch writes one next to index.html) or its folder.
                  Pages mark what is new (solid ring) and changed (dashed ring), list what is no longer listed, and the index counts them;
                  --changed-only keeps only the new and changed issues (needs --since)
