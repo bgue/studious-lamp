@@ -25,6 +25,7 @@ Read as the binding's own account. ``today`` is the UTC date of the injected ``n
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import datetime
 from typing import Any, Final
@@ -34,6 +35,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.queries import find_account
 from tl_core.channels.formfill import limits
 from tl_core.channels.formfill.catalog import Built, Finish, ListedForm, OpenedForm, Refused
 from tl_core.channels.formfill.store import MAX_LIST
@@ -54,13 +56,19 @@ from tl_mod_forms.views import json_list, template_detail
 _WEB = re.compile(r"/web/forms/t/([A-Za-z0-9]{1,40})\?project=([A-Za-z0-9_.-]{1,64})(?:&|$)")
 _SCOPES: Final = 20  # projects read for one list
 _ROWS: Final = 100
+log = logging.getLogger(__name__)
 
 
 def _account(conn: Connection, binding: Bound) -> str | None:
+    """The actor of the binding's account, or ``None`` when that account is not active."""
     found = conn.execute(
         text("SELECT account FROM cur_channel_binding WHERE id = :i"), {"i": binding.id}
     ).first()
-    return None if found is None else str(found.account)
+    if found is None:
+        return None
+    actor = str(found.account)
+    held = find_account(conn, username=actor.removeprefix("user:"))
+    return actor if held is not None and held.status == "active" else None
 
 
 def _viewer(conn: Connection, binding: Bound) -> confidentiality.Viewer | None:
@@ -76,9 +84,9 @@ def _scopes(conn: Connection, viewer: confidentiality.Viewer) -> list[str]:
         text(
             f"SELECT DISTINCT v.scope FROM {DISTRIBUTION_VIEW} v "
             f"WHERE v.voided = :no AND v.withdrawn_at IS NULL AND {visible} "
-            "ORDER BY v.scope LIMIT :cap"
+            "ORDER BY v.scope"
         ),
-        {"no": False, "cap": _SCOPES, **extra},
+        {"no": False, **extra},
     )
     return [str(r.scope) for r in found]
 
@@ -88,11 +96,21 @@ def _own(
 ) -> list[tuple[str, MyFormRow]]:
     """Every row of the viewer's own forms (distributions and drafts), by project, in list order."""
     out: list[tuple[str, MyFormRow]] = []
-    for scope in _scopes(conn, viewer):
+    scopes = _scopes(conn, viewer)
+    left = 0
+    for scope in scopes[:_SCOPES]:
         page = my_forms(conn, viewer, now.date(), now, scope=scope, limit=_ROWS)
+        left += page.total - len(page.rows)
         out += [
             (scope, r) for r in page.rows if r.kind in ("distribution", "draft") and r.form_code
         ]
+    if left or len(scopes) > _SCOPES:  # counts only: no name, key or title
+        log.warning(
+            "a person's forms by message are cut: %d rows left out, %d of %d projects read",
+            left,
+            min(len(scopes), _SCOPES),
+            len(scopes),
+        )
     return out
 
 

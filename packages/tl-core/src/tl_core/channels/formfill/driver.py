@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from tl_core.auth.queries import find_account
 from tl_core.channels.formfill import limits, lines, parse, store
 from tl_core.channels.formfill.catalog import (
     FillCatalog,
@@ -43,7 +44,7 @@ from tl_core.channels.formplan import store as plan_store
 from tl_core.channels.grammar import KEY_TOKEN, Parsed
 from tl_core.channels.inbound.handlers import InboundContext, Reply
 from tl_core.channels.notify.reply import Sent, reply
-from tl_core.channels.notify.templates import FORM_LOCKED, FORM_REFUSED
+from tl_core.channels.notify.templates import FORM_LOCKED, FORM_REFUSED, UNKNOWN_KEY
 from tl_core.channels.stopwork import answer
 from tl_core.channels.types import ChannelAction
 from tl_core.forms import runner
@@ -121,7 +122,20 @@ def _gate(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
         return answer.silent(FORM_LOCKED, why)
     if lock.locked(conn, ctx.binding.id, ctx.account, ctx.at):
         return answer.say(uow, ctx, lines.fixed(FORM_LOCKED))
-    return None
+    return _inactive(uow, ctx)
+
+
+def _inactive(uow: UnitOfWork, ctx: InboundContext) -> Reply | None:
+    """An open fill of an account that is not active is dropped, with the line of an unknown key."""
+    conn = uow.conn()
+    held = store.state(conn, ctx.binding.id, ctx.at) != "none"
+    if not held and plan_store.live(conn, ctx.binding.id, ctx.at) is None:
+        return None
+    account = find_account(conn, username=ctx.account.removeprefix("user:"))
+    if account is not None and account.status == "active":
+        return None
+    forget(uow, ctx)
+    return _say(uow, ctx, lines.fixed(UNKNOWN_KEY))
 
 
 def _void_plan(uow: UnitOfWork, ctx: InboundContext) -> bool:
@@ -577,6 +591,7 @@ say = _say
 held = _held
 state_of = _state_of
 off = _off
+inactive = _inactive
 
 
 def forget(uow: UnitOfWork, ctx: InboundContext) -> None:

@@ -65,9 +65,12 @@ def bind_confirm(catalog: FillCatalog, *, idle_minutes: int | None = None) -> Fo
         return driver.drop_step(uow, ctx)
 
     def form_confirm(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
-        return driver.off(uow, ctx) or handle_yes(uow, ctx, parsed, run)
+        return (
+            driver.off(uow, ctx) or driver.inactive(uow, ctx) or handle_yes(uow, ctx, parsed, run)
+        )
 
     def form_press(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Reply:
-        return driver.off(uow, ctx) or handle_press(uow, ctx, parsed, run, back, drop)
+        stopped = driver.off(uow, ctx) or driver.inactive(uow, ctx)
+        return stopped or handle_press(uow, ctx, parsed, run, back, drop)
 
     return FormConfirmHandlers(form_confirm, form_press)
