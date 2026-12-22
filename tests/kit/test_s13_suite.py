@@ -186,6 +186,41 @@ def test_a_classed_child_told_by_its_parents_history_fails(
         check(replace(FULL, spec=broken), "hidden_left_out", new_db())
 
 
+def test_a_custom_event_that_tells_a_classed_record_to_another_stream_fails(
+    new_db: NewDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The scaffold's ``Inspected`` declared ``custom`` over the inspections, which have a class of
+    their own and are in no child list: only the read of the other stream's history sees it."""
+
+    def broken() -> ModuleSpec:
+        found = spec()
+        classed = replace(INSPECTION, hidden=Hidden(kind="own_class", column="note"))
+        source = ConfidentialSource(
+            frozenset({INSPECTION.record_type}), INSPECTION.table, "id", "note", "internal"
+        )
+        events = tuple(
+            replace(e, ops=(), custom=True, tables=(INSPECTION.table,))
+            if e.event_type == "Scaffold.Inspected"
+            else e
+            for e in KIT.events
+        )
+        kit = replace(KIT, records=(replace(SCAFFOLD, children=()), classed), events=events)
+        return replace(found, kit=kit, confidential=(*found.confidential, source))
+
+    without_subject_row(monkeypatch)
+    with pytest.raises(AssertionError, match="tells of a hidden inspection"):
+        check(replace(FULL, spec=broken), "hidden_left_out", new_db())
+
+
+def test_any_made_row_with_an_empty_hiding_column_fails(new_db: NewDb) -> None:
+    with _installed(CASE, new_db(), ledger=True, partial=False) as s:
+        registered(s.world, subject=False)  # not the newest row
+        s.make()
+        says = "nothing fills cur_scaffold_scaffold.for_record_id: a made scaffold is open"
+        with pytest.raises(AssertionError, match=says):
+            _every_record_hides(s)
+
+
 def test_an_old_event_with_a_control_character_still_loads(new_db: NewDb) -> None:
     """Only commands refuse: a stored event is read and replayed as it is."""
     target = new_db()

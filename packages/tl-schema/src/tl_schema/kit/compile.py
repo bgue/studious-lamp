@@ -94,6 +94,37 @@ def _taken(name: str) -> bool:
     return name.startswith("model_") or name in MODEL_NAMES | ANNOTATION_NAMES
 
 
+#: The sources a hiding column may take, by the record's kind of ``hidden``. A source that is not
+#: named here is refused, a new one included.
+HIDING_SOURCES: dict[str, tuple[Source, ...]] = {
+    "with_record": ("payload", "change", "item", "stream"),
+    "own_class": ("payload", "change", "item", "const"),
+}
+_ALLOWED = {
+    "with_record": "a payload field, change.<field>, an item field or the stream of another record",
+    "own_class": "a payload field, change.<field>, an item field or a class written as const",
+}
+
+
+def hiding_refusal(
+    kind: str, value: Value, *, update: bool, kept: bool, classes: tuple[str, ...]
+) -> str:
+    """Why ``value`` may not fill a hiding column; ``""`` when it may. ``kept``: the update's
+    ``keep_if_null`` names the column. ``classes``: the column's list in the schema, if any."""
+    takes = f"takes only {_ALLOWED[kind]}, with no default or conversion"
+    if value.source not in HIDING_SOURCES[kind] or value.default is not None or value.convert:
+        return takes
+    if value.source == "item" and not value.name:
+        return takes
+    if value.source == "const":
+        listed = not classes or value.const in classes
+        return "" if value.const is not None and listed else takes
+    never_null = value.source == "stream" or (value.source == "payload" and value.required)
+    if update and not never_null and not kept:
+        return "an update takes a required field, or keep_if_null names the column"
+    return ""
+
+
 def snake_case(name: str) -> str:
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()
 
@@ -1037,43 +1068,42 @@ class _Compiler:
 
     def hiding_columns(self, records: list[RecordIR], events: list[EventIR]) -> None:
         """The column that hides a record has a source (every declared insert for ``with_record``,
-        some write for ``own_class``: an unset class is the open one), no declared update empties
-        it, and it never names the row itself."""
-
-        def null(value: Value) -> bool:
-            return value.source == "const" and value.const is None
-
-        def may_be_null(value: Value) -> bool:
-            optional = value.source in ("payload", "change") and not value.required
-            return optional and value.default is None
-
-        def writes(op: RowOp, column: str) -> bool:
-            value = dict(op.set).get(column)
-            return value is not None and not null(value)
-
+        some write for ``own_class``: an unset class is the open one), takes only what
+        ``hiding_refusal`` allows, and never names the row itself."""
         for record in records:
             column = record.hidden.column
             if not column:  # open, or a column already refused
                 continue
-            path = f"records.{record.name}.hidden.{record.hidden.kind}"
+            kind = record.hidden.kind
+            path = f"records.{record.name}.hidden.{kind}"
+            slot = self.records[record.name].slot(column)
             ops = [(e.event_type, op) for e in events for op in e.ops if op.table == record.table]
             for event_type, op in ops:
+                if column in dict(op.add):
+                    self.err(path, f"{event_type} adds to column '{column}'")
                 value = dict(op.set).get(column)
                 if value is None:
                     continue
                 row_id = dict(op.key if op.op == "update" else op.set).get("id")
-                if record.hidden.kind == "with_record" and value == row_id:
+                if kind == "with_record" and value == row_id:
                     self.err(path, f"column '{column}' is the row's own id in {event_type}")
-                guarded = column in op.keep_if_null or column in op.if_present
-                if op.op == "update" and (null(value) or (may_be_null(value) and not guarded)):
-                    self.err(path, f"the update of {event_type} can empty column '{column}'")
-            if record.hidden.kind == "with_record":
-                inserts = [op for _, op in ops if op.op in ("insert", "insert_rows")]
-                if not all(writes(op, column) for op in inserts):
+                    continue
+                refusal = hiding_refusal(
+                    kind,
+                    value,
+                    update=op.op == "update",
+                    kept=column in op.keep_if_null,
+                    classes=slot.choices if slot else (),
+                )
+                if refusal:
+                    self.err(path, f"column '{column}' in {event_type}: {refusal}")
+            written = [op for _, op in ops if op.op in ("insert", "insert_rows")]
+            if kind == "with_record":
+                if not all(column in dict(op.set) for op in written):
                     self.err(path, f"an insert of {record.name} gives column '{column}' no source")
             else:
                 custom = any(e.custom and record.table in e.tables for e in events)
-                if not custom and not any(writes(op, column) for _, op in ops):
+                if not custom and not any(column in dict(op.set) for _, op in ops):
                     self.err(path, f"nothing writes column '{column}', so no record has a class")
 
     def other_streams(self, records: list[RecordIR], events: list[EventIR]) -> None:

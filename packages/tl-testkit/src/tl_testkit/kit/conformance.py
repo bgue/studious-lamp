@@ -71,9 +71,10 @@ class KitCase:
     paths: Mapping[str, tuple[str, ...]]  # state -> commands that reach it from ``make``
     #: event type -> who appends it, for a declared event no command reaches (a job, an import)
     unreached: Mapping[str, str] = field(default_factory=dict[str, str])
-    #: why a check cannot be made (never blank): ``"<Command>.<input>"`` (a record nothing hides),
-    #: ``"<Record>.<column>"`` or ``"<Record>.<child>.<column>"`` (a reference column that ``make``
-    #: and ``paths`` leave empty)
+    #: why a check cannot be made (never blank): ``"<Record>"`` (a record that is not ``open``
+    #: and that ``make`` and ``paths`` make no row of), ``"<Command>.<input>"`` (a record nothing
+    #: hides), ``"<Record>.<column>"`` or ``"<Record>.<child>.<column>"`` (a reference column
+    #: that ``make`` and ``paths`` leave empty)
     exempt: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
@@ -320,7 +321,7 @@ def commands_work(s: _Suite) -> None:
         }
     )
     stray = sorted(set(s.case.exempt) - keys - {r.name for r in s.kit.records})
-    assert not stray, f"exempt names no record input or reference column: {stray}"
+    assert not stray, f"exempt names no record input or reference column, and no record: {stray}"
     s.acted()
     for command in s.creates():
         made = s.act(command, "")
@@ -884,8 +885,15 @@ def _every_record_hides(s: _Suite) -> None:
     its rows is hidden and that stream's history read."""
     mine = {c.record for c in s.commands()}
     for record in s.kit.records:
-        if record.hidden.kind == "open":
+        hidden = record.hidden
+        if hidden.kind == "open":
             continue
+        if hidden.kind == "with_record" and not hidden.root:
+            empty = f"SELECT id FROM {record.table} WHERE {hidden.column} IS NULL"
+            assert not s.world.rows(empty), (
+                f"nothing fills {record.table}.{hidden.column}: a made {record.noun} is open "
+                "to everyone"
+            )
         rows = _rows_of(s, record)
         if not rows:
             if s.partial and record.name not in mine:

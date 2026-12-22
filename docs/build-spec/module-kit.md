@@ -22,9 +22,9 @@ forms, the same on the web, exports, and the conformance suite of `tl_testkit.ki
 The test file of a module is five lines: `TestConformance = kit_tests(CASE)`. `CASE` (a `KitCase`, in the module's
 `testing.py`) holds what only the author knows: `make` (a record in its first state), `answers` (valid inputs per command;
 a value may be a function of the `KitWorld`, for the id of a record a command takes, made in `world.scope`), `paths` (state
-to the commands that reach it), `unreached` (a declared event no command appends, and who does) and `exempt` (why a record
-input or a reference column, `"<Command>.<input>"`, `"<Record>.<column>"` or `"<Record>.<child>.<column>"`, cannot be
-checked; never blank). One case covers one acted
+to the commands that reach it), `unreached` (a declared event no command appends, and who does) and `exempt` (why a check
+cannot be made, never blank: `"<Record>"` for a record that is not `open` and that `make` and `paths` make no row of,
+`"<Command>.<input>"`, `"<Record>.<column>"` or `"<Record>.<child>.<column>"`). One case covers one acted
 record. A module that acts on several gives one for each, `kit_tests(CASE, OTHER)`: each runs its record's commands and
 the other creates its `answers` names, and `every_command_and_event` fails for a command, event or register none reaches.
 
@@ -183,10 +183,17 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
 
 - **C9 What a declaration closes stays closed.** A child list's record that has a slug has its parent's `view_word`, and
   `agent_read` true when the parent's is; a record is listed as a child with `record`, never with `table`. Every declared
-  insert of a `with_record` record gives its column a source, never the row's own id; no declared update writes a null
-  `const` to a `with_record` or `own_class` column, nor an optional payload field without `if_present` or `keep_if_null`
-  (a module that lowers a class does it in a `custom` event); an `own_class` column is written by some operation, or by a `custom`
-  event that names the table. No declared event inserts or updates an `own_class` record through a `key` other than
+  insert of a `with_record` record gives its column a source, and every `own_class` column is written by some operation or
+  by a `custom` event that names the table. A hiding column takes only what this list names, on insert and update alike,
+  with no default and no conversion, and `add` never touches it:
+  - `with_record`: a payload field, `change.<field>`, an `item` field, or `stream` where the row is not the stream's own
+    record. Never the row's own id.
+  - `own_class`: a payload field, `change.<field>`, an `item` field, or a `const` that is one of the column's classes (any
+    non-null one where the schema has no list).
+  In an update of either column the source is a required field (or `stream`, or a `const` class), or `keep_if_null` names
+  the column; `if_present` does not count, as an omitted input is written as null. An optional field on an insert stays
+  legal: the suite holds it (a made row with an empty `with_record` column fails). A module that lowers or clears a class
+  does it in a `custom` event. No declared event inserts or updates an `own_class` record through a `key` other than
   `stream`, and none by `insert_rows`: that stream's history is read by everyone who reads its record.
 - **Inputs.** A `text` input is a `Block`: not blank, newline and tab, no other control or direction character (CR LF is read as a
   newline). `module_spec` refuses to load a `view_word` or `export_word` that is no access word.
