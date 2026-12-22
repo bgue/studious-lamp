@@ -11,14 +11,25 @@ S8 p disp f - scaffold port, wave 2
 S9 p disp f - terminal, wave 3
 S10 p mrg f 612aa4874 web, wave 3, on p2/kit-c3
 S11 p mrg f 5418e4bad author's kit, wave 3, on p2/kit-c3
-S12 p disp f - derived pins, cut at kit-s11 5418e4bad
+S12 p mrg f e651233c6 lists that repeat the schema become checks; on p2/kit-c3
 K1 p mrg f e00dcc5ff register needs: reference filter, export mode and word, verbs in a module group; on p2/kit-c3
+S13 p disp f fe0496319 fixes of the security review, cut at p2/kit-c3 538a802ba
+## SEC
+review of b83268443..538a802ba: HI 0, MD 4, LO 7; scaffold leaks nothing new
+F1 MD open S13 a child list shows rows of a register its reader is refused
+F2 MD open S13 a hiding column no event fills leaves the record open, and the suite writes the column itself
+F3 MD open S13 a child with its own class is told by its parent's history
+F4 MD open S13 the text promises more than `view_word` and `agent_read` hold
+F5 F7 F8 F9 F10 LO open S13
+F6 LO owner Q7
+F11 LO owner Q8
 ## OPEN
 Q1 owner reviews of KIT-1 to KIT-5 pending (FANOUT Human gates)
-Q2 security review, Sec-1: a reference to a readable record of another project shows its key and title, as the old scaffold views do; keep or cut
 Q3 S8 budget: `hooks.py` is 211 of the 350 lines of E3
 Q5 S9: every terminal log (`widgets/log_screen.py`) may keep a paint made before the table measured its columns, so cells are cut to the heading width; seen in tests only, cause inferred. Own ticket: reproduce first
 Q6 scaffold events make feed cards though `events.yaml` says "a scaffold makes no feed card" (`feed_policy: none` counts only for types in `POLICY_EVENT_TYPES`); the old module did the same. Owner: silence them, or correct the text
+Q7 owner: the four old scaffold routes answer agents, the register does not (`agent_read` false). Keep, close the routes, or open the register
+Q8 owner: `agent_read: true` and `hidden: {open: ...}` open data and have no line in a reviewed list; add one before the first module uses either
 ## DEC
 D11 2026-12-22 S9 and S11 were cut from p2/kit plus the reviewed, not yet gated S5, S6 and S8, so wave 3 does not wait for the test slots. The combined tree showed one clash (S6 `show` against `RecordIR.sections`), fixed on that base; it comes to p2/kit with the S6 merge
 D12 2026-12-22 S9: a child line starts with the declared Number column and shows the stored result word (`fail`, `pass`); the register export is the old twelve columns, then the kit's own four. The old screen tests say so now
@@ -27,10 +38,12 @@ D14 2026-12-22 checkpoint 2 runs on `p2/kit-c2` (`/home/user/wt/kit-c2`) = p2/ki
 D15 2026-12-22 S11: `kit_tests(KIT, *cases)`, one case per acted record; names up to 20 characters (header docstring wrapped); the feed policy list is asked for only when an event declares `full` or `minimal`
 D16 2026-12-22 K1 comes before the whole suite and the security review, so both cover its new access path; `p2/kit-c3` (`/home/user/wt/kit-c3`) holds S1 to S11 and is the base of K1; S12 and K1 merge there, then p2/kit takes it
 D17 2026-12-22 K1: the reference filter names the hidden set once (`WITH ... AS MATERIALIZED`) and tests the record and the referenced id against it; two copies pass the 20,000-byte cap, a correlated test may run the set for each row. `export: cli | none` closes the file, not the paged list
+D18 2026-12-22 no more runs on p2/kit-c2: the parts that ran (all packages, modules, auth and confidentiality; not the last tests/* parts) were green but for the owner's baselines and the twin walk (which did not know the two agent tools, fixed on p2/kit-c3); the whole suite on p2/kit-c3 is the gate of S6, S8, S9
+D19 2026-12-22 security review: S13 fixes F1 to F5, F7 to F10 before the whole suite; a reference column shows only records of the project and company-wide ones (was Q2)
 ## NEXT
-1. checkpoint 2 green but for the owner's two baselines (OpenAPI, event schemas): approvals for S6, S8, S9
-2. S12: full review, merge into p2/kit-c3
-3. whole suite and security review (Sec-1 to Sec-8, K1's export gate and reference filter, Q2) on p2/kit-c3; then p2/kit takes that tree
+1. S13: full review, merge into p2/kit-c3
+2. whole suite on p2/kit-c3: approvals for S6, S8, S9; short re-check of the security fixes
+3. p2/kit takes that tree; report, STATUS line; one merge into p2/register, then S1b
 ## TRAPS
 `just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
