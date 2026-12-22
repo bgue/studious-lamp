@@ -121,6 +121,8 @@ def _receive(
     adapter: ChannelAdapter,
     item: InboundMessage | InboundInteraction,
 ) -> Received:
+    from tl_core.channels.stopwork import store as halt_store  # a cycle if read at the top
+
     conn = uow.conn()
     now = env.clock()
     if caps.killed(conn) or kill_switch_on(conn):
@@ -130,6 +132,7 @@ def _receive(
         conn, item.adapter, replay_key, now, int(value_of(conn, KEY_DEDUPE_HOURS))
     ):
         return Received.DUPLICATE
+    halt_store.lapse(conn, now)  # before the prune: a late ``Y`` must still be told
     session.prune(conn, now)
     if item.sender_is_bot:
         return Received.BOT
@@ -390,19 +393,26 @@ def _idle(uow: UnitOfWork, ctx: InboundContext) -> Received:
 
 #: What a message may be while a form is being filled, by the parse kind (P2-SITEFORMS-S6).
 _ANSWER_KINDS: Final = frozenset({"free", "key"})
+#: What waits behind a stop-work, besides a form press (a ``yes`` here holds a code or more words).
+_HELD_BY_STOP: Final = frozenset({"free", "key", "yes", "back", "skip", "save"})
 _IDLE_KINDS: Final = frozenset({"back", "skip", "save", "free", "key", "confirm", "decline", "yes"})
 
 
 def _fill_route(
     uow: UnitOfWork, ctx: InboundContext, item: InboundMessage, parsed: Parsed
 ) -> Received | None:
-    """The routing of a message while a form is filled, after ``HELP`` and ``HALT`` (``None``:
-    the message goes the way it always went). A read only; ``form_answer`` left ``None`` answers
-    ``help``, never the thread.
+    """The routing of a message while a stop-work waits or a form is filled, after ``HELP`` and
+    ``HALT`` (``None``: the message goes the way it always went). ``form_answer`` left ``None``
+    answers ``help``, never the thread. Stop wins (P2-SITEFORMS-S10): the first four rows come
+    before the fill is even read, and every write unit is serialised, so no ``HALT`` can come in
+    between this read and the act.
 
     ====================  ===============================================================
-    ``confirm``, ``decline``  a live stop-work plan wins (an idle fill too);
-                            else a live fill or form plan:
+    stop-work waiting       ``confirm``, bare ``yes``: the stop-work is confirmed;
+                            ``decline``: declined; ``free key yes back skip save``: the stop
+                            question again; ``forms``, ``fill``: as below
+    stop-work expired       ``confirm``, bare ``yes``: the confirm handler (nothing to stop)
+    ``confirm``, ``decline``  else a live fill or form plan:
                             ``form_answer``
     ``yes``                 a live form plan: ``form_confirm`` (unchanged); else a live fill and
                             no code: ``form_answer``; else ``form_confirm``
@@ -415,8 +425,16 @@ def _fill_route(
     from tl_core.channels.stopwork import store as halt_store
 
     conn, now, kind = uow.conn(), ctx.at, parsed.kind
-    if kind in ("confirm", "decline") and halt_store.live_plan(conn, ctx.binding.id, now):
-        return None  # the stop-work wins ``Y`` and ``NO``, before a fill, live or idle
+    bare_yes = kind == "yes" and len(item.text.split()) == 1
+    if halt_store.live_plan(conn, ctx.binding.id, now):
+        if bare_yes:
+            return _handled(uow, ctx, ctx.env.confirm, Parsed("confirm"))
+        if kind in _HELD_BY_STOP:
+            return _ask_stop(uow, ctx, parsed)
+        if kind in ("confirm", "decline"):
+            return None  # the stop-work wins ``Y`` and ``NO``, before a fill, live or idle
+    elif (kind == "confirm" or bare_yes) and halt_store.lapsed(conn, ctx.binding.id):
+        return _handled(uow, ctx, ctx.env.confirm, Parsed("confirm"), system=False)
     held = fill_store.state(conn, ctx.binding.id, now)
     if held == "expired":
         if kind in ("forms", "fill"):
@@ -436,6 +454,12 @@ def _fill_route(
     return _handled(uow, replace(ctx, text=item.text), ctx.env.form_answer, parsed, system=False)
 
 
+def _ask_stop(uow: UnitOfWork, ctx: InboundContext, parsed: Parsed) -> Received:
+    from tl_core.channels.stopwork.confirm import ask_again  # a cycle if read at the top
+
+    return _handled(uow, ctx, ask_again, parsed, system=False)
+
+
 def _press(uow: UnitOfWork, ctx: InboundContext, item: InboundInteraction) -> Received:
     if item.kind != "button":  # a reaction is not built, a leave never opts out a direct binding
         return Received.IGNORED
@@ -448,6 +472,10 @@ def _press(uow: UnitOfWork, ctx: InboundContext, item: InboundInteraction) -> Re
         return _handled(uow, ctx, ctx.env.decline, Parsed("decline"))
     base, _, press_id = (item.action_id or "").partition(":")
     if base in FORM_ACTIONS:  # the handler reads the button from ``ctx.interaction``
+        from tl_core.channels.stopwork import store as halt_store  # a cycle if read at the top
+
+        if halt_store.live_plan(uow.conn(), binding.id, ctx.at):
+            return _ask_stop(uow, ctx, Parsed("yes"))
         return _handled(
             uow, ctx, ctx.env.form_press, Parsed("yes", press_id[:16] or None), system=False
         )

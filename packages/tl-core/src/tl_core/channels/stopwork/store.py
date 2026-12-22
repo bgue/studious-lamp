@@ -7,6 +7,11 @@ moves only ``record_id`` then). ``nonce`` is the version of the plan, a fresh id
 earlier is never confirmed by a stale read. ``used`` is set by the confirm, the decline, a
 replacement that sent nothing and an echo that could not be sent; a used plan confirms nothing.
 Operational state only: it holds ids, never a message body or an address.
+
+Stop wins (P2-SITEFORMS-S10): while a plan waits, no other kind of plan takes the slot
+(``formplan.store.save`` refuses it in its own statement). One that expired unanswered leaves a
+marker (``lapse``: the nonce ``lapsed`` and no plan), so the next ``Y`` is answered "nothing to
+stop" and is never taken for a form answer.
 """
 
 from __future__ import annotations
@@ -26,6 +31,11 @@ from tl_core.webhooks.rows import dumps, load_json
 KIND: Final = "halt"
 #: How long a plan lives (the decision envelope's default; ADR note).
 PLAN_MINUTES: Final = 10
+#: How long the marker of a plan that expired unanswered waits for the late ``Y``.
+LAPSED_HOURS: Final = 24
+_LAPSED: Final = "lapsed"
+#: ``ch_notice.record_key`` of an echo that was only asked again: not one of the hour's echoes.
+_ASKED_AGAIN: Final = "asked-again"
 
 _ROW = text("SELECT plan_json, nonce, used, expires_at FROM ch_session WHERE binding_id = :b")
 
@@ -108,9 +118,9 @@ def echoes_since(conn: Connection, binding_id: str, since: datetime) -> int:
     found = conn.execute(
         text(
             "SELECT COUNT(*) FROM ch_notice WHERE binding_id = :b AND created_at >= :s "
-            "AND state = 'sent' AND template_id = :e"
+            "AND state = 'sent' AND template_id = :e AND record_key <> :again"
         ),
-        {"b": binding_id, "s": stamp, "e": HALT_ECHO},
+        {"b": binding_id, "s": stamp, "e": HALT_ECHO, "again": _ASKED_AGAIN},
     ).scalar_one()
     return int(found)
 
@@ -125,3 +135,83 @@ def claim(conn: Connection, binding_id: str, plan: Plan, now: datetime) -> bool:
         {"b": binding_id, "n": plan.nonce, "yes": True, "no": False, "now": iso_z(now)},
     )
     return done.rowcount == 1
+
+
+def echo_ids(conn: Connection, binding_id: str) -> set[str]:
+    """The notice ids of the stop-work echoes the binding was ever sent."""
+    found = conn.execute(
+        text("SELECT notice_id FROM ch_notice WHERE binding_id = :b AND template_id = :e"),
+        {"b": binding_id, "e": HALT_ECHO},
+    )
+    return {str(r.notice_id) for r in found}
+
+
+def mark_asked_again(conn: Connection, binding_id: str, before: set[str]) -> None:
+    """The echoes made since ``before`` only repeated a waiting question: they do not count toward
+    the hour's cap, so asking again never gets a later ``HALT`` refused."""
+    for notice_id in echo_ids(conn, binding_id) - before:
+        conn.execute(
+            text("UPDATE ch_notice SET record_key = :again WHERE notice_id = :n"),
+            {"n": notice_id, "again": _ASKED_AGAIN},
+        )
+
+
+def lapse(conn: Connection, now: datetime) -> None:
+    """Turn every plan that expired unanswered into its marker (before the session rows are
+    pruned): no plan, no focus, the nonce ``lapsed``, for ``LAPSED_HOURS``."""
+    rows = conn.execute(
+        text(
+            "SELECT binding_id, plan_json FROM ch_session "
+            "WHERE plan_json IS NOT NULL AND used = :no AND expires_at <= :now"
+        ),
+        {"no": False, "now": iso_z(now)},
+    ).all()
+    for row in rows:
+        if _body(row.plan_json).get("kind") != KIND:
+            continue
+        conn.execute(
+            text(
+                "UPDATE ch_session SET plan_json = NULL, record_id = NULL, nonce = :m, "
+                "expires_at = :exp WHERE binding_id = :b"
+            ),
+            {
+                "b": row.binding_id,
+                "m": _LAPSED,
+                "exp": iso_z(now + timedelta(hours=LAPSED_HOURS)),
+            },
+        )
+
+
+def lapsed(conn: Connection, binding_id: str) -> bool:
+    """Whether a stop-work of the binding expired and no ``Y`` has been answered since."""
+    row = conn.execute(_ROW, {"b": binding_id}).first()
+    if row is None:
+        return False
+    if row.plan_json is None:
+        return row.nonce == _LAPSED
+    return _body(row.plan_json).get(_LAPSED) is True  # carried by a form plan made since
+
+
+def clear_lapsed(conn: Connection, binding_id: str) -> None:
+    """The late ``Y`` was answered: forget the expired stop-work."""
+    if not lapsed(conn, binding_id):
+        return
+    row = conn.execute(_ROW, {"b": binding_id}).one()
+    body = None
+    if row.plan_json is not None:
+        body = dumps({k: v for k, v in _body(row.plan_json).items() if k != _LAPSED})
+    conn.execute(
+        text(
+            "UPDATE ch_session SET plan_json = :plan, "
+            "nonce = CASE WHEN nonce = :m THEN NULL ELSE nonce END WHERE binding_id = :b"
+        ),
+        {"b": binding_id, "plan": body, "m": _LAPSED},
+    )
+
+
+def _body(plan_json: Any) -> dict[str, Any]:
+    try:
+        loaded: Any = load_json(plan_json)
+    except ValueError:
+        return {}
+    return cast("dict[str, Any]", loaded) if isinstance(loaded, dict) else {}

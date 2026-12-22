@@ -343,8 +343,19 @@ def _start(uow: UnitOfWork, ctx: InboundContext, door: Door, opened: OpenedForm)
         nested.rollback()
         return _say(uow, ctx, lines.exists())
     if state.phase == "review":  # a form with nothing to ask
-        return _closed(nested, _review(uow, ctx, door, made, opened))
+        sent = _closed(nested, _review(uow, ctx, door, made, opened))
+        return _stop_waits(uow, ctx, sent)
     return _closed(nested, _ask(uow, ctx, door, made, opened, state))
+
+
+def _stop_waits(uow: UnitOfWork, ctx: InboundContext, sent: Reply) -> Reply:
+    """A review a waiting stop-work held back: ask the stop question in its place."""
+    from tl_core.channels.formfill import review  # a cycle if read at the top
+    from tl_core.channels.stopwork.confirm import ask_again
+
+    if sent.reason != review.STOP_WAITS:
+        return sent
+    return ask_again(uow, ctx, Parsed("fill"))
 
 
 # --- the verbs -----------------------------------------------------------------------------------
