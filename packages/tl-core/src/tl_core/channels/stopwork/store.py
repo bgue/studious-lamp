@@ -43,6 +43,15 @@ _LAPSED: Final = "lapsed"
 _MARK: Final = f"{_LAPSED}:"
 _REPLY_HOURS: Final = "channel.reply_max_hours"
 
+#: In SQL, a row holding a stop-work plan that still waits for its answer (binds ``:no``, ``:now``
+#: and ``:halt``, which is :data:`WAITING_LIKE`). The spaces go first: Postgres prints JSON with
+#: them. Every statement that would replace a row's plan of another owner carries its negation.
+WAITING_SQL: Final = (
+    "(ch_session.plan_json IS NOT NULL AND ch_session.used = :no "
+    "AND ch_session.expires_at > :now "
+    "AND REPLACE(CAST(ch_session.plan_json AS TEXT), ' ', '') LIKE :halt)"
+)
+WAITING_LIKE: Final = f'%"kind":"{KIND}"%'
 _ROW = text("SELECT plan_json, nonce, used, expires_at FROM ch_session WHERE binding_id = :b")
 
 
@@ -254,28 +263,28 @@ def clear_focus(conn: Connection, binding_id: str, now: datetime) -> None:
     """Leave the binding with no focus, newer than any notice, for the reply window. A plan that
     waits for no answer is dropped first, so its expiry cannot prune the clearing with it; a
     waiting stop-work keeps its plan and its expiry."""
-    window = _window(conn, now)
-    if live_plan(conn, binding_id, now) is not None:
-        conn.execute(
-            text("UPDATE ch_session SET record_id = '' WHERE binding_id = :b"), {"b": binding_id}
-        )
-        return
     until = lapsed_until(conn, binding_id, now)
-    conn.execute(
+    done = conn.execute(
         text(
             "INSERT INTO ch_session (binding_id, record_id, nonce, attempts, used, expires_at) "
             "VALUES (:b, '', :n, 0, :no, :exp) "
             "ON CONFLICT (binding_id) DO UPDATE SET record_id = '', plan_json = NULL, "
             "nonce = excluded.nonce, attempts = 0, used = excluded.used, "
-            "expires_at = excluded.expires_at"
+            f"expires_at = excluded.expires_at WHERE NOT {WAITING_SQL}"
         ),
         {
             "b": binding_id,
             "n": None if until is None else _MARK + until,
             "no": False,
-            "exp": window,
+            "exp": _window(conn, now),
+            "now": iso_z(now),
+            "halt": WAITING_LIKE,
         },
     )
+    if done.rowcount != 1:  # a stop-work waits: only the focus is cleared
+        conn.execute(
+            text("UPDATE ch_session SET record_id = '' WHERE binding_id = :b"), {"b": binding_id}
+        )
 
 
 def _body(plan_json: Any) -> dict[str, Any]:

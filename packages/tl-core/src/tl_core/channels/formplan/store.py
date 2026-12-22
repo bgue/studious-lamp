@@ -59,16 +59,14 @@ class FormPlan:
 
 
 #: One statement, so no read is between the check and the write: a live stop-work plan (unused,
-#: not expired) keeps the slot. The spaces go first: Postgres prints JSON with them.
+#: not expired) keeps the slot.
 _SAVE = text(
     "INSERT INTO ch_session (binding_id, plan_json, nonce, attempts, used, expires_at) "
     "VALUES (:b, :plan, :nonce, 0, :no, :exp) "
     "ON CONFLICT (binding_id) DO UPDATE SET plan_json = excluded.plan_json, "
     "nonce = excluded.nonce, attempts = 0, used = excluded.used, "
     "expires_at = excluded.expires_at "
-    "WHERE NOT (ch_session.plan_json IS NOT NULL AND ch_session.used = :no "
-    "AND ch_session.expires_at > :now "
-    "AND REPLACE(CAST(ch_session.plan_json AS TEXT), ' ', '') LIKE :halt)"
+    f"WHERE NOT {halt_store.WAITING_SQL}"
 )
 
 
@@ -136,7 +134,7 @@ def save(
             "no": False,
             "exp": iso_z(now + life),
             "now": iso_z(now),
-            "halt": '%"kind":"halt"%',
+            "halt": halt_store.WAITING_LIKE,
         },
     )
     if done.rowcount != 1:

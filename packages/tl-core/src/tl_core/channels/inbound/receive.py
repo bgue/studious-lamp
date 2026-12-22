@@ -10,7 +10,8 @@ may call this (a test scans the tree). One call is one unit of work, in this ord
    and nothing is consumed: the provider's redelivery after the switch is off is handled);
 3. dedupe by the replay row, written in this unit (a duplicate answers as success, writes nothing);
 4. a bot, and a message from a room (rooms are not built), are dropped;
-5. the reserved words, in core, before the grammar: an opt-out word (or a STOP press) is only an
+5. the reserved words, in core, before the grammar (an opt-out also voids a waiting stop-work and
+   says so first): an opt-out word (or a STOP press) is only an
    opt-out of EVERY live binding on the sender's address (a number shared by two accounts is one
    phone) and gets one confirmation, nothing else of the message is read; ``START`` re-opts in
    those that a STOP (word or press) silenced, never a web or blocked opt-out; a second STOP
@@ -32,6 +33,7 @@ posts nothing and runs nothing.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from datetime import datetime
 from enum import StrEnum
@@ -56,10 +58,12 @@ from tl_core.channels.notify import caps
 from tl_core.channels.notify.reply import Sent, reply
 from tl_core.channels.notify.templates import (
     FORM_IDLE,
+    HALT_CANCELLED,
     HELP,
     OPTOUT_CONFIRM,
     OPTOUT_FILL,
     UNKNOWN_KEY,
+    render,
 )
 from tl_core.channels.reserved import first_word, normalise_word
 from tl_core.channels.types import (
@@ -74,6 +78,7 @@ from tl_core.services.errors import RetryableTransactionError
 from tl_core.settings.resolver import value_of
 from tl_core.uow import UnitOfWork
 
+log = logging.getLogger(__name__)
 KEY_REPLY_HOURS: Final = "channel.reply_max_hours"
 KEY_DEDUPE_HOURS: Final = "channel.inbound_dedupe_hours"
 #: Replies are metered and counted under the company: the scope of a record would tell where it is.
@@ -223,6 +228,30 @@ def _confirm(
     )
 
 
+def _say_cancelled(
+    uow: UnitOfWork, env: ReceiveEnv, item: InboundMessage | InboundInteraction, to: Sender
+) -> None:
+    """``halt.cancelled`` before the opt-out line. The opt-out never waits for it or fails with it:
+    one try and no wait, in a savepoint of its own."""
+    try:
+        with uow.conn().begin_nested():
+            reply(
+                uow,
+                replace(env.notice, tries=1),
+                to.binding,
+                item.sender,
+                HALT_CANCELLED,
+                adapter=to.binding.adapter,
+                scope=REPLY_SCOPE,
+                body=render(HALT_CANCELLED),
+                essential=True,
+            )
+    except RetryableTransactionError:
+        raise
+    except Exception as exc:
+        log.warning("the stop-work line of an opt-out was not sent: %s", type(exc).__name__)
+
+
 def _stop_all(
     uow: UnitOfWork,
     env: ReceiveEnv,
@@ -233,18 +262,28 @@ def _stop_all(
     hashes: list[str] | None = None,
 ) -> bool | None:
     """Opt out every live binding of the address: ``None`` when there is none, else whether any
-    changed. One confirmation when something changed; a repeated STOP changes and says nothing."""
+    changed. One confirmation when something changed; a repeated STOP changes and says nothing. A
+    stop-work that waits for its answer is voided with it, and the person is told so just before
+    the confirmation (P2-SITEFORMS-S10)."""
+    from tl_core.channels.stopwork import store as halt_store  # a cycle if read at the top
+
     live = _live(uow, item, now, hashes)
     if not live:
         return None
     reason = "word" if isinstance(item, InboundMessage) else "press"
     changed = False
     filled = False
+    stopped = False
     for who in live:  # one OptedOut event per binding that was still opted in
         changed |= env.opt_out(uow, who.binding.id, reason, _by(item, who)).changed
         # stop wins over a form being filled: its answers go in the same unit, changed or not
         filled |= fill_store.delete(uow.conn(), who.binding.id)
+        plan = halt_store.live_plan(uow.conn(), who.binding.id, now)
+        if plan is not None:  # no later ``Y`` may act on it, not even after a START
+            stopped |= halt_store.claim(uow.conn(), who.binding.id, plan, now)
     if changed and confirm:
+        if stopped:
+            _say_cancelled(uow, env, item, live[0])
         _confirm(uow, env, item, live[0], OPTOUT_FILL if filled else OPTOUT_CONFIRM)
     return changed
 

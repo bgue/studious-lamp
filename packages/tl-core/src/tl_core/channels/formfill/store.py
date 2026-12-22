@@ -26,6 +26,7 @@ from tl_core.channels.formfill.catalog import ListedForm
 from tl_core.channels.formplan import store as plan_store
 from tl_core.channels.notify.caps import as_time
 from tl_core.channels.notify.templates import FORM_LIST
+from tl_core.channels.stopwork import store as halt_store
 from tl_core.util import new_ulid
 from tl_core.webhooks.base import iso_z
 from tl_core.webhooks.rows import dumps, load_json
@@ -223,9 +224,13 @@ def purgeable(conn: Connection, now: datetime, minutes: int, retention_days: int
 
 def purge(conn: Connection, now: datetime, minutes: int, retention_days: int) -> int:
     """Delete the rows idle ``minutes`` or more, the rows older than ``retention_days``, and the
-    rows of a binding that is not ``active`` and ``opted_in``; how many."""
+    rows of a binding that is not ``active`` and ``opted_in``; how many. Nobody is told here, so
+    each such binding's focus is cleared with its fill (P2-SITEFORMS-S10): the next words, meant
+    for the form, are not posted to a thread."""
+    halt_store.lapse(conn, now)  # an expired stop-work becomes its marker first
     gone = purgeable(conn, now, minutes, retention_days)
     for binding_id in gone:
+        halt_store.clear_focus(conn, binding_id, now)
         delete(conn, binding_id)
     return len(gone)
 

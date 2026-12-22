@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 from typing import Any, get_args, get_type_hints
 
@@ -16,7 +17,7 @@ import pytest  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.channels.formplan import store as form_store  # noqa: E402
 from tl_core.channels.grammar import Parsed, parse_line  # noqa: E402
-from tl_core.channels.inbound import ACTION_CONFIRM, ACTION_DECLINE  # noqa: E402
+from tl_core.channels.inbound import ACTION_CONFIRM, ACTION_DECLINE, ACTION_STOP  # noqa: E402
 from tl_core.channels.inbound.receive import PASS_BY_STOP  # noqa: E402
 from tl_core.channels.notify import caps  # noqa: E402
 from tl_core.channels.notify.templates import (  # noqa: E402
@@ -26,8 +27,12 @@ from tl_core.channels.notify.templates import (  # noqa: E402
     HALT_ECHO,
     HALT_NOTHING,
     HELP,
+    OPTOUT_CONFIRM,
+    OPTOUT_FILL,
     render,
 )
+from tl_core.channels.reserved import OPT_OUT_WORDS  # noqa: E402
+from tl_core.channels.stopwork import store as halt_store  # noqa: E402
 from tl_core.channels.types import InboundAttachment  # noqa: E402
 from tl_testkit.channels.fill_world import (  # noqa: E402, I001
     CHAT_B,
@@ -41,6 +46,7 @@ from tl_testkit.channels.fill_world import (  # noqa: E402, I001
 
 __all__ = ["chat", "clock", "db", "fill_field", "sms"]
 NOTHING = render(HALT_NOTHING)
+receive_module = import_module("tl_core.channels.inbound.receive")
 
 
 def ask(f: FillField, body: str) -> list[str]:
@@ -438,4 +444,91 @@ def test_a_form_with_nothing_to_ask_waits_behind_the_stop_work(fill_field: FillF
     before = waiting(fill_field)
     assert ask(fill_field, "FILL 1") == [echo_of(fill_field, permit)]
     assert waiting(fill_field) == before and fill_field.fill_row() is None
+    stopped(fill_field, permit)
+
+
+# --- an opt-out word while a stop-work waits ----------------------------------------------------
+
+
+def opted_out(f: FillField) -> bool:
+    row = f.lab.rows("SELECT consent FROM cur_channel_binding WHERE id = :i", i=f.binding("uma"))[0]
+    return str(row.consent) == "opted_out"
+
+
+@pytest.mark.parametrize("word", [*OPT_OUT_WORDS, "stop texting me"])
+def test_an_opt_out_word_over_a_waiting_stop_work_says_cancelled_first(
+    fill_field: FillField, word: str
+) -> None:
+    permit = halted(fill_field)
+    told = len(fill_field.safety())
+    assert ask(fill_field, word) == [render(HALT_CANCELLED), render(OPTOUT_CONFIRM)]
+    assert opted_out(fill_field) and fill_field.plan("uma") is None
+    assert ask(fill_field, "Y") == []
+    ask(fill_field, "START")  # back again: the voided plan is not
+    ask(fill_field, "Y")
+    assert fill_field.state(permit) == "Active" and fill_field.suspended() == []
+    assert len(fill_field.safety()) == told
+
+
+def test_an_opt_out_over_a_stop_work_and_a_fill_says_cancelled_then_the_fill_line(
+    fill_field: FillField,
+) -> None:
+    halted(fill_field, "FILL 1")
+    assert ask(fill_field, "STOP") == [render(HALT_CANCELLED), render(OPTOUT_FILL)]
+    assert fill_field.fill_row() is None
+
+
+@pytest.mark.parametrize("how", ["LEAVE", "press"])
+def test_the_chats_opt_out_word_and_button_say_cancelled_first(
+    fill_field: FillField, how: str
+) -> None:
+    permit = fill_field.permit()
+    ref = chat_halt(fill_field)
+    before = len(fill_field.bodies(fill_field.lab.chat))
+    if how == "press":
+        fill_field.press(ACTION_STOP, ref)
+    else:
+        fill_field.ctext(how)
+    got = fill_field.bodies(fill_field.lab.chat)[before:]
+    assert got == [render(HALT_CANCELLED), render(OPTOUT_CONFIRM)]
+    assert fill_field.plan("rob") is None and fill_field.state(permit) == "Active"
+
+
+@pytest.mark.parametrize("waited", [False, True])
+def test_an_opt_out_with_no_waiting_stop_work_is_one_line(
+    fill_field: FillField, waited: bool
+) -> None:
+    if waited:
+        halted(fill_field)
+        fill_field.lab.clock.advance(minutes=11)
+    assert ask(fill_field, "STOP") == [render(OPTOUT_CONFIRM)]
+
+
+def test_the_opt_out_stands_when_the_cancelled_line_fails(
+    fill_field: FillField, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    halted(fill_field)
+    real = receive_module.reply
+    tries: list[int] = []
+
+    def reply(uow: Any, env: Any, to: Any, address: Any, template_id: str, **kw: Any) -> Any:
+        if template_id == HALT_CANCELLED:
+            tries.append(env.tries)
+            raise RuntimeError("the line broke")
+        return real(uow, env, to, address, template_id, **kw)
+
+    monkeypatch.setattr(receive_module, "reply", reply)
+    assert ask(fill_field, "STOP") == [render(OPTOUT_CONFIRM)]
+    assert tries == [1] and opted_out(fill_field) and fill_field.plan("uma") is None
+
+
+def test_clearing_the_focus_never_replaces_a_waiting_stop_work_in_the_statement(
+    fill_field: FillField,
+) -> None:
+    permit = halted(fill_field)
+    before = waiting(fill_field)
+    with open_uow(fill_field.lab.db) as uow:
+        halt_store.clear_focus(uow.conn(), fill_field.binding("uma"), fill_field.lab.clock.now)
+    assert waiting(fill_field) == before
+    assert fill_field.plan_row(fill_field.binding("uma")).record_id == ""
     stopped(fill_field, permit)
