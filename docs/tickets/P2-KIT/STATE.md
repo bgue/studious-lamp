@@ -38,7 +38,7 @@ D14 2026-12-22 checkpoint 2 runs on `p2/kit-c2` (`/home/user/wt/kit-c2`) = p2/ki
 D15 2026-12-22 S11: `kit_tests(KIT, *cases)`, one case per acted record; names up to 20 characters (header docstring wrapped); the feed policy list is asked for only when an event declares `full` or `minimal`
 D16 2026-12-22 K1 comes before the whole suite and the security review, so both cover its new access path; `p2/kit-c3` (`/home/user/wt/kit-c3`) holds S1 to S11 and is the base of K1; S12 and K1 merge there, then p2/kit takes it
 D17 2026-12-22 K1: the reference filter names the hidden set once (`WITH ... AS MATERIALIZED`) and tests the record and the referenced id against it; two copies pass the 20,000-byte cap, a correlated test may run the set for each row. `export: cli | none` closes the file, not the paged list
-D18 2026-12-22 no more runs on p2/kit-c2: its suite was green but for the owner's baselines and the twin walk (which did not know the two agent tools, fixed on p2/kit-c3); the whole suite on p2/kit-c3 is the gate of S6, S8, S9
+D18 2026-12-22 no more runs on p2/kit-c2: the parts that ran (all packages, modules, auth and confidentiality; not the last tests/* parts) were green but for the owner's baselines and the twin walk (which did not know the two agent tools, fixed on p2/kit-c3); the whole suite on p2/kit-c3 is the gate of S6, S8, S9
 D19 2026-12-22 security review: S13 fixes F1 to F5, F7 to F10 before the whole suite; a reference column shows only records of the project and company-wide ones (was Q2)
 ## NEXT
 1. S13: full review, merge into p2/kit-c3
