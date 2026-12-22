@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.forms.message import message_problems, numbering_code_problem
+from tl_core.forms.registry import UNCHECKED_STEP_KINDS
 from tl_core.forms.rules import validate_questions
 from tl_core.forms.types import FORMAT_3
 from tl_core.numbering.config import get_numbering
@@ -157,7 +158,7 @@ _ANSWER_CLASSES_OPEN = (None, "internal")
 
 
 def _kind_form_issues(doc: PackageDoc) -> list[LintIssue]:
-    """K004 to K006: the rules of the stage forms of a permit kind that need the form rules of
+    """K004 to K007: the rules of the stage forms of a permit kind that need the form rules of
     ``tl_core`` (``K001`` to ``K003``, the flags and the names, are lint). A stage form that is not
     in the package is K003 and is not looked at here."""
     found: list[LintIssue] = []
@@ -203,6 +204,15 @@ def _kind_form_issues(doc: PackageDoc) -> list[LintIssue]:
             form = by_code.get(code) if code is not None else None
             if form is not None and form.answer_class not in _ANSWER_CLASSES_OPEN:
                 bad("K006", stage, f"the {stage} form has answer class {form.answer_class}")
+            # an issue form is yes_no_na only (K005); the other stages check no lookup and no file
+            if form is None or stage == "issue":
+                continue
+            for field in form.fields:
+                fid, want = field.get("id"), field.get("kind")
+                if want in UNCHECKED_STEP_KINDS and not (
+                    stage == "request" and fid == "for_record"
+                ):
+                    bad("K007", stage, f"{fid}: the {stage} form cannot hold a {want} question")
     return found
 
 

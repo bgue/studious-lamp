@@ -16,6 +16,7 @@ from collections.abc import Collection
 from typing import Any
 
 from tl_core.forms import rules
+from tl_core.forms.registry import UNCHECKED_STEP_KINDS
 
 from tl_mod_permits.errors import PermitRuleError
 from tl_mod_permits.kinds import StageForm
@@ -25,6 +26,7 @@ MSG_NOT_A_QUESTION = "an answer names a question the form does not have"
 MSG_RESERVED = "an answer names a question that has its own field"
 MSG_ANSWERS = "the answers do not fit the form"
 MSG_TWICE = "a question is answered more than once"
+MSG_UNCHECKED = "this step cannot take an answer that names a file or a record"
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 _KEYS = frozenset({"form_code", "version", "template_hash"})
 
@@ -69,6 +71,10 @@ def check_answers(
         raise PermitRuleError(MSG_RESERVED)
     if len(set(sent)) != len(sent):
         raise PermitRuleError(MSG_TWICE)
+    # nothing here looks a record up or claims a file (a package published before rule K007)
+    unchecked = {str(f["id"]) for f in form.fields if f.get("kind") in UNCHECKED_STEP_KINDS}
+    if any(q in unchecked for q in sent):
+        raise PermitRuleError(MSG_UNCHECKED)
     fields = [dict(f) for f in form.fields if str(f["id"]) not in reserved]
     problems = rules.validate_answers(fields, answers, fmt=form.format_version)
     if problems:
@@ -82,6 +88,7 @@ __all__ = [
     "MSG_PIN",
     "MSG_RESERVED",
     "MSG_TWICE",
+    "MSG_UNCHECKED",
     "check_answers",
     "check_pin",
     "pin_of",

@@ -17,6 +17,10 @@ from tl_core.forms.types import FORM_SOURCE_ENTRY_POINT, MAX_SOURCES, FormSource
 
 log = logging.getLogger(__name__)
 
+#: The question kinds a step's own command cannot take: it neither looks a record up nor claims a
+#: file.
+UNCHECKED_STEP_KINDS = ("signature", "photo", "record")
+
 
 class FormSourceLoadError(Exception):
     """An installed form source could not be loaded, or two claim one record type."""
