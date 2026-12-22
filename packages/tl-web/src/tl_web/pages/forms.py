@@ -34,11 +34,11 @@ from fastapi.responses import RedirectResponse
 from tl_api.auth import PRINCIPAL_KEY, guard
 from tl_api.commands import command_spec, run_command
 from tl_core.auth.types import Principal
-from tl_core.channels.formfill import link as fill_link
 from tl_core.confidentiality import current_viewer
 from tl_core.forms.surveyjs import surveyjs_unsupported, to_surveyjs
 from tl_mod_forms import bound
 from tl_mod_forms.errors import FormsError, FormStateError, StaleVersionError
+from tl_mod_forms.review_link import redeem_answers
 from tl_mod_forms.signature_claim import use_signature_store
 
 from tl_web import csrf
@@ -243,14 +243,13 @@ def _linked_answers(
     """The answers a review link opens, for the signed-in account, in the same unit of work that
     uses the link up; ``None`` for every refusal alike (the page answers its one 404)."""
     with request.app.state.ctx.backend(False) as uow:
-        found = fill_link.redeem(
+        return redeem_answers(
             uow.conn(),
             token,
             principal.actor,
             datetime.now(UTC),
             expect={"template_id": template_id, "scope": f"project:{project}"},
         )
-    return None if found is None else found.answers
 
 
 @router.get("/forms/t/{template_id}")
