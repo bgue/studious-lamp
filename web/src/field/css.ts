@@ -55,11 +55,11 @@ body.xf #xf-lhead{flex:none;display:flex;align-items:center;justify-content:spac
 body.xf #xf-lhead h2{margin:0;font-size:14px;font-weight:600;color:var(--mu)}
 body.xf #xf-list .tw{flex:1 1 0;min-height:0;border:0;border-radius:0;overflow:auto;overscroll-behavior:contain}
 body.xf #xf-list table,body.xf #xf-list thead,body.xf #xf-list tbody{display:block;width:100%;min-width:0}
-body.xf #xf-list :is(thead,tbody) tr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;min-height:48px;box-sizing:border-box}
-body.xf.xf-locating #xf-list :is(thead,tbody) tr{grid-template-columns:52px minmax(0,1fr) auto auto}
+body.xf #xf-list :is(thead,tbody) tr{display:grid;grid-template-columns:60px minmax(0,1fr) auto;align-items:center;min-height:48px;box-sizing:border-box}
+body.xf.xf-locating #xf-list :is(thead,tbody) tr{grid-template-columns:60px minmax(0,1fr) auto auto}
 body.xf #xf-list :is(th,td):not(:nth-child(1)):not(:nth-child(3)):not(:nth-child(5)):not(:nth-last-child(2)){display:none}
 body.xf #xf-list :is(th,td){grid-row:1;padding:0 8px;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0}
-body.xf #xf-list :is(th,td):nth-child(1){grid-column:1;padding-left:12px}
+body.xf #xf-list :is(th,td):nth-child(1){grid-column:1;padding:0 0 0 12px}
 body.xf #xf-list :is(th,td):nth-child(5){grid-column:2}
 body.xf #xf-list :is(th,td):nth-child(3){grid-column:3;color:var(--mu);font-size:14px}
 body.xf #xf-list :is(th,td):nth-last-child(2){grid-column:4;font-variant-numeric:tabular-nums;color:var(--ac)}
@@ -172,8 +172,8 @@ body.xf-phone #xf-pip:focus-visible{outline:3px solid var(--ac);outline-offset:2
 #xf-pip.xf-pip-plan{background:#f3f4f6}
 #xf-pip:not(.xf-pip-plan) #xf-pip-plan,#xf-pip.xf-pip-plan :is(#xf-pip-img,#xf-pip-mark){display:none}
 #xf-pip-img:not([src]){visibility:hidden}
-body.xf-phone:has(.xo-3d.xf3d-on) #xf-pip{bottom:68px}
-body.xf-phone:has(.xf3d-see:not([hidden])) #xf-pip{bottom:124px}
+/* the inset gives way while the options of the 3D picture are open */
+body.xf-phone:has(.xf3d-menu:not([hidden])) #xf-pip{visibility:hidden}
 #xf-loc[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:var(--oa)}
 /* the north arrow: 32 px, only the N; not a button on a phone (compass mode is in the tools) */
 body.xf .xg-nr{width:32px;height:32px;right:8px;top:8px}

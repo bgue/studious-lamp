@@ -473,7 +473,7 @@ the viewer under that name to `/home/user/xray-ref-dist/viewers/` and refreshes 
 file afterwards. To put the same name in the zip: `XRAY_VIEWER_NAME=<that name> bash tools/make_zip.sh`.
 
 **One command for a release.** `bash tools/release.sh v60 --out DIR` runs the steps above in order and leaves three files in `DIR`: the numbered
-viewer, `xray-ref-v60-source.zip` and `xray-field-sample-v60.html` (made by `web/tools/make-field-sample.mjs`). Write the release notes under
+viewer, `xray-ref-v60-source.zip`, `xray-sample-house-v60.html` and `xray-sample-process-plant-v60.html` (made by `web/tools/make-field-sample.mjs`). Write the release notes under
 `## Unreleased` in `CHANGELOG.md` and commit them first. The script refuses a dirty tree (`web/bench/*.png` aside), a number that is not the last
 release plus 1 and an empty Unreleased section; then it runs `smoke:fast` (port 5951), renames Unreleased to `## v60 - <date>` (commit
 `Changelog: v60`), builds with `RELEASE=1`, names the viewer, commits `Release v60`, makes the zip, reopens `## Unreleased` (commit

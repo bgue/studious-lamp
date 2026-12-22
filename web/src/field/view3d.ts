@@ -66,22 +66,27 @@ const CSS = `
 .xf3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 .xf3d-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;line-height:1.3}
 .xf3d-layer .xf3d-pin{position:absolute;left:0;top:0;width:44px;height:44px;min-height:0;margin:-22px 0 0 -22px;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;pointer-events:auto;cursor:pointer;display:grid;place-items:center;will-change:transform;touch-action:none}
+.xf3d-layer .xf3d-pin[hidden]{display:none}
 .xf3d-pin i{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;box-sizing:border-box;padding:0 4px;border:1.5px solid #10151c;font:700 11px/1 system-ui,sans-serif;font-style:normal}
 .xf3d-pin.sel i{border:3px solid #e5322d;box-shadow:0 0 0 2px #fff}
 .xf3d-pin:focus-visible i{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-layer .xg-cap{position:absolute;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
-.xf3d-bar{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;pointer-events:none;line-height:1}
-.xf3d-bar button{pointer-events:auto;font:inherit;font-size:14px;line-height:1;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;min-width:48px;min-height:44px;padding:0 10px;cursor:pointer;touch-action:manipulation;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.xf3d-bar{position:absolute;inset:6px;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;gap:6px;pointer-events:none;line-height:1}
+.xf3d-bar #xf3d-more{flex:none;font-size:22px}
+.xf3d-menu{pointer-events:auto;box-sizing:border-box;width:264px;max-width:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:10px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.xf3d-menu[hidden]{display:none}
+.xf3d-grp{flex:none;display:flex;flex-wrap:wrap;gap:6px}
+.xf3d-grp>span{flex:1 0 100%;font-size:13px;font-weight:600;color:#455163}
+.xf3d-grp button{flex:1 1 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xf3d-bar button{pointer-events:auto;font:inherit;font-size:14px;line-height:1;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;min-width:48px;min-height:44px;padding:0 10px;cursor:pointer;touch-action:manipulation}
+.xf3d-bar #xf3d-more{box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .xf3d-bar button[aria-pressed=true]{background:#1558c8;border-color:#1558c8;color:#fff}
 .xf3d-bar button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-bar button:disabled{opacity:.5}
-.xf3d-lvw{position:absolute;left:6px;right:6px;top:6px;display:flex;justify-content:flex-start;pointer-events:none}
-.xf3d-lvs{display:flex;gap:6px;max-width:100%;overflow-x:auto;overscroll-behavior:contain;padding:2px 2px 4px;pointer-events:auto}
-.xf3d-lvs button{flex:none;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.xf3d-see{order:-1;flex:1 0 100%;min-width:0;max-width:100%;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:44px;padding:0 10px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:auto}
+.xf3d-see{flex:1 0 100%;min-width:0;display:flex;flex-direction:column;gap:4px}
 .xf3d-see[hidden]{display:none}
-.xf3d-see select{flex:0 1 auto;min-width:0;width:60%;max-width:60%;text-overflow:ellipsis;font:inherit;font-size:16px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:6px;min-height:36px;padding:0 4px}
-.xf3d-see label{display:flex;align-items:center;gap:8px;flex:1 1 90px;min-width:0;font-size:14px;font-weight:600}
+.xf3d-see select{min-width:0;width:100%;text-overflow:ellipsis;font:inherit;font-size:16px;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:6px;min-height:44px;padding:0 4px}
+.xf3d-see label{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;font-size:14px;font-weight:600}
 .xf3d-see input[type=range]{flex:1 1 auto;min-width:0;height:36px;margin:0;accent-color:#1558c8;touch-action:manipulation}
 .xf3d-see :is(select,input):focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.xf3d-pin{transition:none}}
@@ -235,27 +240,47 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     into.append(b);
     return b;
   };
-  const topBtn = btn('xf3d-top', 'Top', 'Look from above', () => setTop(!top), false);
-  btn('xf3d-cutm', 'Cut -', 'Lower the cut by half a metre', () => moveCut(-CUT_STEP));
-  btn('xf3d-cutp', 'Cut +', 'Raise the cut by half a metre', () => moveCut(CUT_STEP));
-  btn('xf3d-home', 'Reset', 'Reset the view: all issues', () => home());
-  const seeBtn = btn('xf3d-see', 'See through', 'See through the outside of the building', () => setSee({ on: !pref.on }), pref.on);
-  seeBtn.setAttribute('aria-controls', 'xf3d-seerow');
+  // one button on the picture; everything else is in its panel, which stays open while the cut or the fade is adjusted
+  const menu = document.createElement('div');
+  menu.className = 'xf3d-menu'; menu.id = 'xf3d-menu'; menu.hidden = true;
+  menu.setAttribute('role', 'group');
+  menu.setAttribute('aria-label', '3D view options');
+  bar.append(menu);
+  const moreBtn = btn('xf3d-more', '\u22ef', '3D view options: levels, cut, see through', () => setMenu(menu.hidden));
+  moreBtn.setAttribute('aria-expanded', 'false');
+  moreBtn.setAttribute('aria-controls', 'xf3d-menu');
+  function setMenu(open: boolean): void {
+    menu.hidden = !open;
+    moreBtn.setAttribute('aria-expanded', String(open));
+  }
+  const onOutside = (e: Event): void => { if (!menu.hidden && !bar.contains(e.target as Node)) setMenu(false); };
+  document.addEventListener('pointerdown', onOutside, true);
+  bar.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { e.stopPropagation(); setMenu(false); moreBtn.focus(); } });
+  const group = (title: string): HTMLElement => {
+    const g = document.createElement('div');
+    g.className = 'xf3d-grp';
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', title);
+    const t = document.createElement('span');
+    t.textContent = title;
+    g.append(t);
+    menu.append(g);
+    return g;
+  };
   const chips: Array<{ name: string; b: HTMLButtonElement }> = [];
-  let levelWrap: HTMLElement | null = null;
-  // the level buttons are their own row along the top of the picture, one line that scrolls sideways, so that four or five storeys neither wrap the five buttons at the bottom nor cover the pins there
   if (levels.length > 1) {
-    const row = document.createElement('div');
-    row.className = 'xf3d-lvs';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', 'Levels');
-    const wrap = document.createElement('div');
-    wrap.className = 'xf3d-lvw';
-    wrap.append(row);
-    levelWrap = wrap;
+    const row = group('Level');
     for (const l of levels) chips.push({ name: l.name, b: btn(`xf3d-lv-${chips.length}`, l.name || 'No level', `Show level ${l.name || 'without a name'}`, () => showLevel(l.name), false, row) });
   }
-  // the one compact row: what to see through, and one slider that lowers the opacity and the colour together
+  const cutRow = group('Cut');
+  btn('xf3d-cutm', 'Cut -', 'Lower the cut by half a metre', () => moveCut(-CUT_STEP), undefined, cutRow);
+  btn('xf3d-cutp', 'Cut +', 'Raise the cut by half a metre', () => moveCut(CUT_STEP), undefined, cutRow);
+  const viewRow = group('View');
+  const topBtn = btn('xf3d-top', 'Top', 'Look from above', () => setTop(!top), false, viewRow);
+  btn('xf3d-home', 'Reset', 'Reset the view: all issues', () => home(), undefined, viewRow);
+  const seeBtn = btn('xf3d-see', 'See through', 'See through the outside of the building', () => setSee({ on: !pref.on }), pref.on, viewRow);
+  seeBtn.setAttribute('aria-controls', 'xf3d-seerow');
+  // shown when See through is on: what to see through, and one slider that lowers the opacity and the colour together
   const seeRow = document.createElement('div');
   seeRow.className = 'xf3d-see';
   seeRow.id = 'xf3d-seerow';
@@ -272,11 +297,10 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   seeRange.setAttribute('aria-label', 'How much the outside fades: opacity and colour together');
   seeLab.append(seeRange);
   seeRow.append(seeSel, seeLab);
-  bar.append(seeRow);
+  viewRow.append(seeRow);
   seeSel.addEventListener('change', () => setSee({ target: seeSel.value as SeeTarget }));
   seeRange.addEventListener('input', () => setSee({ s: Number(seeRange.value) }));
   host.append(canvas, layer, capLayer, bar);
-  if (levelWrap) host.append(levelWrap);
 
   // ---- state
   let cutBase = Math.max(...pins.map((p) => p.cut));
@@ -334,11 +358,11 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
       // behind the cut (the part of the model above it is gone) or behind the camera: hidden
       const hidden = tmp.z > 1 || tmp.z < -1 || p.z > cut + 0.05;
       b.hidden = hidden;
+      b.classList.toggle('sel', p.n === selected);
       if (hidden) continue;
       const sx = (tmp.x * 0.5 + 0.5) * w, sy = (-tmp.y * 0.5 + 0.5) * h;
       b.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
       b.style.opacity = dist > FADE_DISTANCE ? '0.45' : '1';
-      b.classList.toggle('sel', p.n === selected);
       all.push({ x: sx, y: sy });
       const cap = xpin.get(p.n)?.cap;
       if (cap && XCAP) capItems.push({ id: p.n, x: sx, y: sy, w: XCAP.width(cap.length), h: XCAP.height(), priority: (p.n === selected ? 1e6 : 0) + (dist > FADE_DISTANCE ? 0 : 1) });
@@ -517,6 +541,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
       if (closed) return;
       closed = true;
       cancelAnimationFrame(flight);
+      document.removeEventListener('pointerdown', onOutside, true);
       ro?.disconnect();
       controls.dispose();
       canvas.removeEventListener('webglcontextlost', onLost);

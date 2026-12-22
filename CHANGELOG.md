@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **One button on the 3D picture of a field page.** The level names, Cut - and Cut +, Top, Reset, See through and its Fade slider are now behind a single **⋯** button, so nothing else covers the model. The panel stays open while you adjust the cut or the fade, and closes on a tap outside, **⋯** or Esc.
+- **Fixes on field pages.** In the 3D picture, pins above the cut or behind the camera are hidden; before, they stayed where they were or piled up in the top left corner. The issue list shows numbers of two and three digits in full.
 ## v61 - 2026-12-22
 
 - **Dispatch sheets show a walking route and the time it takes.** The "if time" issues are now ordered as a walk from the task (Stop 1, 2, 3, a dashed line on the plan; straight-line distances, not paths around walls), with a clock per stop ("Stop 3 · 4 m · +6 min · at 0:41") and totals for work and walking. Work time comes from the issue's own estimate (`estimate` in an import list, `issue.estimate` in a CSV, or `estimateFrom=Set.Name`) or else a pro forma default by type (RFI 10, Punch 20, Inspection 15, Work order 45, others 15 min; `proforma=Punch:30,*:20` overrides), and every time says which it is. `walkSpeed` (1.0 m/s) and `timeBudget` (minutes) mark the stops that do not fit. `dispatchOrder=distance` keeps the old order. The export dialog has Order and Time budget.

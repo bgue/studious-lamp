@@ -2,10 +2,10 @@
 # One command for a viewer release, the steps of README.md "Single file and zip" in order. Run from anywhere; it works in the repo it lives in.
 #   bash tools/release.sh vN --out DIR [--check] [--no-smoke] [--no-field-sample] [--trailer 'Key: value' ...] [--dry-run]
 #   vN             the release number; must be the last released number (tools/viewer-release.txt) plus 1, which is what release_viewer.sh assigns
-#   --out DIR      where the three files go (required): the viewer html, xray-ref-vN-source.zip, xray-field-sample-vN.html
+#   --out DIR      where the files go (required): the viewer html, xray-ref-vN-source.zip, xray-sample-house-vN.html, xray-sample-process-plant-vN.html
 #   --check        first run `npx tsc --noEmit -p .` and `npx vitest run` in web/ (without it they are expected to have passed already)
 #   --no-smoke     skip `npm run smoke:fast -- --port 5951`
-#   --no-field-sample   skip the sample field page (needs Playwright and a few seconds of a browser)
+#   --no-field-sample   skip the two sample field pages (needs Playwright and a few seconds of a browser)
 #   --trailer T    a line added at the end of every commit message made here (repeatable); also RELEASE_TRAILERS, one trailer per line.
 #                  Nothing is added on its own: no author, session or tool names are built in.
 #   --dry-run      check what can be checked (clean tree, number, changelog) and print the steps; change nothing
@@ -112,8 +112,8 @@ run sed -i '6i ## Unreleased\n' CHANGELOG.md
 commit "Changelog: reopen Unreleased" CHANGELOG.md
 
 if [ "$FIELD" -eq 1 ]; then
-  step "8. sample field page (web/tools/make-field-sample.mjs, port 5821)"
-  run bash -c "cd web && OUT='$OUT_ABS/xray-field-sample-$VER.html' SMOKE_PORT=5821 node tools/make-field-sample.mjs"
+  step "8. sample field pages, house and process plant (web/tools/make-field-sample.mjs, port 5821)"
+  run bash -c "cd web && SMOKE_PORT=5821 node tools/make-field-sample.mjs fzk-haus='$OUT_ABS/xray-sample-house-$VER.html' process-plant='$OUT_ABS/xray-sample-process-plant-$VER.html'"
   if [ "$DRY" -eq 1 ]; then echo "   would stop whatever listens on port 5821, by process id"; else quiet_kill_port 5821; fi
 else echo "== 8. field sample skipped (--no-field-sample)"; fi
 
@@ -123,6 +123,6 @@ if [ "$DRY" -eq 1 ]; then echo "dry run over: nothing was changed."; exit 0; fi
 echo "release $VER is built and committed on $BRANCH. Files:"
 echo "  $OUT_ABS/$HTML"
 echo "  $OUT_ABS/xray-ref-$VER-source.zip"
-[ "$FIELD" -eq 1 ] && echo "  $OUT_ABS/xray-field-sample-$VER.html"
+if [ "$FIELD" -eq 1 ]; then echo "  $OUT_ABS/xray-sample-house-$VER.html"; echo "  $OUT_ABS/xray-sample-process-plant-$VER.html"; fi
 echo "Not pushed. When you are ready:"
 echo "  git -C '$REPO' push origin $BRANCH"

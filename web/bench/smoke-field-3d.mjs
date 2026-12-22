@@ -173,6 +173,7 @@ try {
     void px;
     const n = await page.evaluate(() => window.XO.pins.length);
     const pins = await page.locator('.xf3d-pin').count();
+    check('the list shows whole issue numbers up to three digits', await page.evaluate(() => { const td = document.querySelector('#xo-table tbody td'), t = td.lastChild, was = t.textContent; t.textContent = '128'; const ok = td.scrollWidth <= td.clientWidth; t.textContent = was; return ok; }));
     check('every issue has a 3D pin button', pins === n && n === 3, `${pins} of ${n}`);
     const st0 = await page.evaluate(() => window.XF3D.view.state());
     check('the model has triangles and the view starts at home with no issue chosen', st0.triangles > 500 && st0.selected === null, JSON.stringify({ t: st0.triangles, s: st0.selected, levels: st0.levels }));
@@ -194,6 +195,20 @@ try {
     const moved = Math.hypot(c1.cam[0] - c0[0], c1.cam[1] - c0[1], c1.cam[2] - c0[2]);
     check('selecting an issue from the page flies the camera to it', c1.selected === other && moved > 0.3, `moved ${moved.toFixed(2)} m`);
 
+    // one button on the picture: levels, cut, top, reset and see through are behind it
+    const visible = () => page.evaluate(() => [...document.querySelectorAll('#xo-3d :is(button,select,input):not(.xf3d-pin)')].filter((e) => e.getClientRects().length).map((e) => e.id));
+    const shut = await visible();
+    check('the picture has one control, the \u22ef button', shut.join() === 'xf3d-more' && (await page.getAttribute('#xf3d-more', 'aria-expanded')) === 'false', shut.join());
+    await page.click('#xf3d-more');
+    const opened = await visible();
+    check('\u22ef opens the panel with cut, top, reset and see through', ['xf3d-cutm', 'xf3d-cutp', 'xf3d-top', 'xf3d-home', 'xf3d-see'].every((x) => opened.includes(x)), opened.join());
+    await page.keyboard.press('Escape');
+    const esc = await visible();
+    await page.click('#xf3d-more');
+    await page.locator('#xo-3d canvas').click({ position: { x: 5, y: 5 } });
+    const outside = await visible();
+    check('Esc and a tap on the model close the panel', esc.join() === 'xf3d-more' && outside.join() === 'xf3d-more', `${esc.join()} / ${outside.join()}`);
+    await page.click('#xf3d-more');
     // cut
     const cut0 = (await page.evaluate(() => window.XF3D.view.state())).cut;
     await page.click('#xf3d-cutp');
@@ -203,6 +218,12 @@ try {
     await page.waitForTimeout(150);
     const cutM = (await page.evaluate(() => window.XF3D.view.state())).cut;
     check('Cut + raises and Cut - lowers the cut by 0.5 m', Math.abs(cutP - cut0 - 0.5) < 1e-6 && Math.abs(cutM - cutP + 1) < 1e-6, `${cut0} -> ${cutP} -> ${cutM}`);
+    // a pin above the cut is not drawn (it used to stay, or sit in the corner of the picture)
+    for (let i = 0; i < 40; i++) await page.click('#xf3d-cutm');
+    await page.waitForTimeout(200);
+    const low = await page.evaluate(() => ({ cut: window.XF3D.view.state().cut, shown: [...document.querySelectorAll('.xf3d-pin')].filter((e) => e.getClientRects().length).length }));
+    check('pins above the cut are not shown (the cut is under the model)', low.shown === 0, JSON.stringify(low));
+    for (let i = 0; i < 40; i++) await page.click('#xf3d-cutp');
     // See through: off by default, one compact row, one slider for opacity and colour together, remembered for the page
     const see0 = (await page.evaluate(() => window.XF3D.view.state())).see;
     check('See through is off by default and its row is hidden', see0.on === false && see0.ghosted === 0 && (await page.locator('#xf3d-seerow').isHidden()));
@@ -281,17 +302,22 @@ try {
     check('phone: a touch tap on a 3D pin selects the issue', (await page.evaluate(() => window.XO.sel())) === n);
     // after the fly-to the issue is framed with its room: the camera is not closer than 8 m, the selected pin is inside the view, the toolbar is one row at the bottom
     const fr = await page.evaluate(() => {
-      const st = window.XF3D.view.state(), host = document.getElementById('xo-3d').getBoundingClientRect(), bar = document.querySelector('.xf3d-bar').getBoundingClientRect();
+      const st = window.XF3D.view.state(), host = document.getElementById('xo-3d').getBoundingClientRect(), bar = document.getElementById('xf3d-more').getBoundingClientRect();
       const pin = document.querySelector('.xf3d-pin.sel'), pr = pin && pin.getBoundingClientRect();
       const d = Math.hypot(st.cam[0] - st.target[0], st.cam[1] - st.target[1], st.cam[2] - st.target[2]);
-      const btns = [...document.querySelectorAll('.xf3d-bar button')].map((b) => b.textContent);
+      const btns = [...document.querySelectorAll('.xf3d-bar button')].filter((b) => b.getClientRects().length).map((b) => b.id);
       return { d, inside: !!pr && pr.left > host.left && pr.right < host.right && pr.top > host.top && pr.bottom < host.bottom, barBottom: Math.abs(bar.bottom - host.bottom) < 12, btns, pic: !!document.getElementById('xf3d-pic'), home: document.getElementById('xf3d-home').textContent, overlap: !!pr && pr.bottom > bar.top && pr.top < bar.bottom && pr.right > bar.left && pr.left < bar.right };
     });
     check('phone: the fly-to keeps the room in view (camera at least 8 m away, the pin inside the pane and not under the toolbar)', fr.d >= 8 - 1e-6 && fr.inside && !fr.overlap, JSON.stringify(fr));
-    check('phone: the toolbar is one row at the bottom (Top, Cut -, Cut +, Reset), with no Picture button', fr.barBottom && fr.home === 'Reset' && !fr.pic && fr.btns.slice(0, 4).join(',') === 'Top,Cut -,Cut +,Reset', JSON.stringify(fr.btns));
-    await page.click('#xf3d-see');
-    const fit = await page.evaluate(() => { const bar = document.querySelector('.xf3d-bar'); return { row: bar.scrollWidth <= bar.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth, rows: new Set([...bar.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top))).size }; });
-    check('phone (390 px): the five buttons and the See through row fit without a sideways scroll', fit.row && fit.page && fit.rows === 1, JSON.stringify(fit));
+    check('phone: the only button is \u22ef at the bottom, with no Picture button', fr.barBottom && fr.home === 'Reset' && !fr.pic && fr.btns.join() === 'xf3d-more', JSON.stringify(fr.btns));
+    await page.tap('#xf3d-more');
+    await page.tap('#xf3d-see');
+    const fit = await page.evaluate(() => {
+      const m = document.getElementById('xf3d-menu'), r = m.getBoundingClientRect(), h = document.getElementById('xo-3d').getBoundingClientRect();
+      return { wide: m.scrollWidth <= m.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth, inside: r.left >= h.left && r.right <= h.right && r.top >= h.top && r.bottom <= h.bottom, touch: Math.min(...[...m.querySelectorAll('button,select')].map((b) => b.getBoundingClientRect().height)), pip: getComputedStyle(document.getElementById('xf-pip')).visibility };
+    });
+    check('phone (390 px): the open panel with See through fits in the picture, with 44 px targets and no sideways scroll', fit.wide && fit.page && fit.inside && fit.touch >= 44 && fit.pip === 'hidden', JSON.stringify(fit));
+    await page.screenshot({ path: join(shots, '6-phone-options.png') });
     await page.click('#xf3d-see');
     check('phone: no caption is just the number of its pin', await page.evaluate(() => ![...document.querySelectorAll('.xg-cap')].some((c) => /^#\d+$/.test(c.textContent))));
     // pinch-free zoom check through the controls: a wheel on the canvas changes the camera, and one frame is drawn for it
@@ -301,6 +327,7 @@ try {
     const lv = page.locator('[id^=xf3d-lv-]');
     if ((await lv.count()) > 1) await lv.first().tap();
     await page.waitForTimeout(500);
+    await page.tap('#xf3d-more');
     await page.screenshot({ path: join(shots, '5-phone-cut-at-level.png') });
     void d0;
     check('phone: the request log is the file only', log.filter((u) => !u.startsWith('file://')).length === 0, JSON.stringify(log.slice(0, 5)));
