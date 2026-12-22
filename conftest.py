@@ -200,8 +200,9 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
 
 
 # Known slow files keep the hang guard with a longer limit: the admin walk takes about 300 s alone,
-# the twin walks and the demo-project seed about 190 s, so 300 s fails them on a loaded box.
-_SLOW_FILES = {"test_plain_walk.py": 1200, "test_twin_walk.py": 900}
+# the demo-project seed about 190 s, so 300 s fails them on a loaded box. A twin walk takes about
+# 200 s on SQLite and 560 to 1,000 s on Postgres with other gates running (2026-12-22).
+_SLOW_FILES = {"test_plain_walk.py": 1200, "test_twin_walk.py": 1800}
 
 
 def _slow_limit(name: str) -> int | None:
