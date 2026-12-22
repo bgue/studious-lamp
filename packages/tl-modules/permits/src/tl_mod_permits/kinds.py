@@ -172,8 +172,8 @@ def stage_form(package: str, version: str, code: str, stage: str) -> StageForm |
     )
 
 
-def adopted_kinds(scope: str) -> list[KindRule]:
-    """The kinds of the packages in force for ``scope``, sorted by code (then package name).
+def _in_force(scope: str) -> list[PackageDoc]:
+    """The documents in force for ``scope``.
 
     In force is what the provider reads for the scope: ``registry().adopted(scope, pins)`` with the
     pins the registry holds, and the directory's versions when the pins do not fit. A scope the
@@ -193,13 +193,36 @@ def adopted_kinds(scope: str) -> list[KindRule]:
             docs = registry.adopted(scope)
     except (PackageError, ValueError):
         return []
+    return docs
+
+
+def adopted_kinds(scope: str) -> list[KindRule]:
+    """The kinds of the packages in force for ``scope``, sorted by code (then package name)."""
     found: list[KindRule] = []
-    for doc in docs:
+    for doc in _in_force(scope):
         for kind in doc.permit_kinds:
             rule = _rule(doc, kind)
             if rule is not None:
                 found.append(rule)
     return sorted(found, key=lambda r: (r.code, r.package))
+
+
+def stage_form_codes(scope: str) -> frozenset[str]:
+    """The form codes a kind names for any stage, in each package in force for ``scope``, at the
+    version in force and every registered version before it (a permit keeps the version it was
+    requested against)."""
+    registry = _registry()
+    if registry is None:
+        return frozenset()
+    found: set[str] = set()
+    for doc in _in_force(scope):
+        versions = registry.versions(doc.package)
+        for version in versions[: versions.index(doc.version) + 1]:
+            for kind in registry.get(doc.package, version).permit_kinds:
+                forms = kind.forms
+                named = (forms.request, forms.issue, forms.sign_on, forms.hand_back)
+                found.update(code for code in named if code is not None)
+    return frozenset(found)
 
 
 def carried_by_another(code: str, package: str) -> bool:

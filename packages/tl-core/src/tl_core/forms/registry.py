@@ -11,6 +11,8 @@ import logging
 from collections.abc import Iterable
 from importlib.metadata import EntryPoint, entry_points
 
+from sqlalchemy import Connection
+
 from tl_core.forms.types import FORM_SOURCE_ENTRY_POINT, MAX_SOURCES, FormSource
 
 log = logging.getLogger(__name__)
@@ -50,3 +52,14 @@ def load_form_sources(
             raise FormSourceLoadError(f"form source for {record_type!r} is declared twice")
         found[record_type] = produced
     return dict(sorted(found.items()))
+
+
+def step_claims(conn: Connection, scope: str, form_code: str) -> bool:
+    """Whether a record's own step in ``scope`` names ``form_code``: the form is then filled through
+    that record and is not a general form. Asked of each source that has the optional method
+    ``claims_form(conn, scope, form_code)``."""
+    return any(
+        asked(conn, scope, form_code)
+        for source in load_form_sources().values()
+        if (asked := getattr(source, "claims_form", None)) is not None
+    )

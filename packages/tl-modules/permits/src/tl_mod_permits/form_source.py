@@ -23,6 +23,9 @@ other stages of a permit reach a person through optional methods of this source,
   ``scope`` (P2-SITEFORMS S7): ``{"mode": "raise", "kind": <code>}`` for the request form of an
   adopted kind, ``{"mode": "stage", "stage": "sign_on" | "hand_back"}`` for the form a kind names
   for that stage, ``None`` for any other code (an issue form is never one: it is not offered);
+- ``claims_form(conn, scope, form_code)``: whether a kind of ``scope`` names the code for any
+  stage, at the version in force or an earlier one; the forms side then refuses it as a general
+  form;
 - ``my_rows(conn, viewer, now, scope)``: the stage forms due to the viewer (the key set below).
 
 ``my_rows`` row keys (a convention, pinned by a test; ``tl_mod_forms`` T-myc reads it from every
@@ -52,7 +55,14 @@ from tl_core.schema_provider import get_provider
 from tl_mod_permits import MODULE
 from tl_mod_permits.errors import PermitRuleError
 from tl_mod_permits.guards import NEEDS, as_time
-from tl_mod_permits.kinds import StageForm, adopted_kinds, kind_questions, kind_rule, stage_form
+from tl_mod_permits.kinds import (
+    StageForm,
+    adopted_kinds,
+    kind_questions,
+    kind_rule,
+    stage_form,
+    stage_form_codes,
+)
 from tl_mod_permits.names import (
     ACTIVE,
     APPROVED,
@@ -354,6 +364,10 @@ class PermitFormSource:
                 if "message" in _channels_of(kind.package, kind.version, form_code):
                     return {"mode": "raise", "kind": kind.code}
         return None
+
+    def claims_form(self, conn: Connection, scope: str, form_code: str) -> bool:
+        """Whether ``form_code`` is a stage form of a kind of ``scope`` (``stage_form_codes``)."""
+        return scope.startswith("project:") and form_code in stage_form_codes(scope)
 
     def stage_binding(
         self,

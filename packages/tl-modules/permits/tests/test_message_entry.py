@@ -53,3 +53,20 @@ def test_an_issue_form_is_the_webs_and_an_unknown_code_is_none(pw: World) -> Non
 
 def test_a_scope_that_is_not_a_project_has_no_kind(pw: World) -> None:
     assert entry(pw, "ptw-hot-work-request", scope="company") is None
+
+
+def claims(pw: World, code: str, scope: str = SCOPE) -> bool:
+    with open_uow(pw.db, readonly=True) as uow:
+        return SOURCE.claims_form(uow.conn(), scope, code)
+
+
+def test_every_stage_form_of_a_kind_is_claimed_web_only_ones_too(pw: World) -> None:
+    for code in (
+        "ptw-general-request",
+        "ptw-general-checks",
+        "ptw-sign-on",
+        "ptw-hand-back",
+    ):
+        assert claims(pw, code), code
+    assert not claims(pw, "daily-prestart") and not claims(pw, "")
+    assert not claims(pw, "ptw-sign-on", scope="company")

@@ -18,6 +18,9 @@ from tl_core.auth import accounts
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
+from tl_core.schema_provider import use_provider
+from tl_mod_forms.errors import MSG_STEP_FORM
+from tl_testkit.permits.permit_world import shared_provider
 
 PROJECT = "P123"
 MARK = "zq-marker-5519"
@@ -400,3 +403,22 @@ def test_a_hidden_a_missing_and_a_typeless_key_are_one_404_on_the_bound_routes(
             assert (hid.status_code, hid.content) == (missing.status_code, missing.content)
     if not may:
         assert not [e for e in events(fw) if e["source"] == "web"]
+
+
+def test_a_stage_form_shows_the_fixed_text_and_writes_nothing(forms_world: Any) -> None:
+    fw = forms_world
+    made = fw.run(
+        "boss", "DraftFormTemplate", scope="company", title="Sign-on",
+        form_code="ptw-sign-on",
+        fields=[{"id": "topic", "text": "Topic", "kind": "text", "required": True, "unit": None,
+                 "min": None, "max": None, "choices": None, "fails_when": None}],
+    )  # fmt: skip
+    fw.run("boss", "PublishFormTemplate", scope="company", template_id=made.stream_id)
+    web = fw.world.web("bob")
+    before = count(fw)
+    with use_provider(shared_provider()):
+        for verb in ("draft", "submit"):
+            got = post(web, f"/web/forms/t/{made.stream_id}/{verb}", [GOOD[0]])
+            assert got.status_code == 422, got.text
+            assert MSG_STEP_FORM.replace("'", "&#39;") in got.text
+    assert count(fw) == before

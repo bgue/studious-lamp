@@ -45,6 +45,7 @@ from tl_mod_forms.handlers.common import (
     load_submission,
     load_template,
     move,
+    require_general_code,
     require_project,
     require_subject,
     require_version,
@@ -129,7 +130,8 @@ def _check_answers(
 def _prepare(
     uow: UnitOfWork, cmd: SaveFormDraft | SubmitForm, command: str
 ) -> tuple[Template, Submission | None]:
-    """D11 steps 1 to 5: scope, subject, own submission and its state, template, version."""
+    """D11 steps 1 to 5: scope, subject, own submission and its state, template, version; then the
+    template's code is not one a record's own step names (a draft made before the claim too)."""
     require_project(cmd)
     require_subject(uow, cmd, cmd.subject_id)
     require_subject_depth(uow, cmd, cmd.subject_id)
@@ -144,6 +146,7 @@ def _prepare(
         assert cmd.template_id is not None
         template = load_template(uow, cmd.template_id)
         _require_fillable(template, existing=False)
+    require_general_code(uow, cmd.scope, template.form_code)
     return template, existing
 
 
