@@ -9,7 +9,7 @@ S6 p disp f - cli and mcp, wave 2, fourth
 S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
 S9 p disp f - terminal, wave 3
-S10 p todo f - web, wave 3
+S10 p disp f - web, wave 3, cut at p2/kit-c2 7bea10576
 S11 p disp f - author's kit, wave 3
 S12 p todo f - derived pins, last
 ## OPEN
@@ -20,9 +20,11 @@ Q4 S11: an event class of the module with no entry under `events` compiles; its 
 ## DEC
 D11 2026-12-22 S9 and S11 were cut from p2/kit plus the reviewed, not yet gated S5, S6 and S8, so wave 3 does not wait for the test slots. The combined tree showed one clash (S6 `show` against `RecordIR.sections`), fixed on that base; it comes to p2/kit with the S6 merge
 D12 2026-12-22 S9: a child line starts with the declared Number column and shows the stored result word (`fail`, `pass`); the register export is the old twelve columns, then the kit's own four. The old screen tests say so now
+D13 2026-12-22 the log panel shows every child row (terminal and web): the declared order is oldest first, so a cut panel hid the latest inspection
+D14 2026-12-22 checkpoint 2 runs on `p2/kit-c2` (`/home/user/wt/kit-c2`) = p2/kit + S6, S8, S9 (with its review fixes); green there is their gate, then p2/kit takes that tree
 ## NEXT
-1. merge S8, S6 on their gates; then S9 and S11, S10
-2. whole suite after S8 (checkpoint 2)
+1. checkpoint 2 green: fast-forward p2/kit work onto p2/kit-c2, approvals for S6, S8, S9
+2. S11 full review, S10
 ## TRAPS
 `just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
