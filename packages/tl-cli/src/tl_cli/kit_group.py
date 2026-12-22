@@ -456,7 +456,13 @@ def _reads(
 
 def _show(record: RecordIR, found: reads.KitDetail, as_json: bool) -> None:
     columns = {c.name: c for c in record.columns}
-    names = list(record.detail) or list(columns)
+    # `detail` lists what stands below the number, the title and the state; there is no heading here
+    head = [
+        c.name
+        for c in record.columns
+        if c.kind == "state" or (c.source == "envelope" and c.column in ("key", "title"))
+    ]
+    names = head + [n for n in record.detail or columns if n not in head]
     if as_json:
         row = {**_only(found.row, names), "version": found.row["version"]}
         children = {
