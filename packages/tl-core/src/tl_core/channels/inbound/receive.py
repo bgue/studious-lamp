@@ -155,7 +155,7 @@ def _receive(
         message_id=item.provider_message_id,
         replay_id=replay_key,
         at=now,
-        focus=session.focus(conn, found.binding.id, now, hours).record_id,
+        focus=session.focus(conn, found.binding.id, now, hours).record_id or None,
         interaction=item if isinstance(item, InboundInteraction) else None,
         by=by,
     )
@@ -533,7 +533,7 @@ def _thread(
             return Received.FOCUSED
     else:
         current = session.focus(conn, ctx.binding.id, now, hours)
-        if current.record_id is None:
+        if not current.record_id:  # none, or cleared by the purge of an idle fill
             _say(uow, ctx, lines.REPLY_STALE if current.stale else HELP)
             return Received.STALE if current.stale else Received.HELPED
         target = post.find_by_id(uow, ctx.account, current.record_id)

@@ -22,6 +22,7 @@ from sqlalchemy import Connection, text
 
 from tl_core.channels.formfill import limits
 from tl_core.channels.notify.caps import as_time
+from tl_core.settings.resolver import value_of
 from tl_core.util import new_ulid
 from tl_core.webhooks.base import iso_z
 from tl_core.webhooks.rows import dumps, load_json
@@ -197,10 +198,14 @@ def delete(conn: Connection, binding_id: str) -> bool:
 
 def purge(conn: Connection, now: datetime, minutes: int, retention_days: int) -> int:
     """Delete the rows idle ``minutes`` or more, the rows older than ``retention_days``, and the
-    rows of a binding that is not ``active`` and ``opted_in``; how many."""
-    done = conn.execute(
+    rows of a binding that is not ``active`` and ``opted_in``; how many. Nobody is told here, so
+    the binding's focus is cleared in the same unit: the next words, meant for the form, are not
+    posted to a thread (an empty record id, newer than any notice before it)."""
+    from tl_core.channels.inbound import session  # a cycle if read at the top
+
+    gone = conn.execute(
         text(
-            "DELETE FROM ch_form_fill WHERE touched_at <= :idle OR started_at <= :old "
+            "SELECT binding_id FROM ch_form_fill WHERE touched_at <= :idle OR started_at <= :old "
             "OR binding_id NOT IN (SELECT id FROM cur_channel_binding "
             "WHERE state = 'active' AND consent = 'opted_in')"
         ),
@@ -208,5 +213,9 @@ def purge(conn: Connection, now: datetime, minutes: int, retention_days: int) ->
             "idle": iso_z(now - timedelta(minutes=minutes)),
             "old": iso_z(now - timedelta(days=retention_days)),
         },
-    )
-    return int(done.rowcount)
+    ).all()
+    hours = int(value_of(conn, "channel.reply_max_hours"))
+    for row in gone:
+        delete(conn, str(row.binding_id))
+        session.set_focus(conn, str(row.binding_id), "", now, hours)
+    return len(gone)
