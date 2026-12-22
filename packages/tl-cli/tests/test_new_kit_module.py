@@ -392,6 +392,8 @@ def test_not_found_record_inputs_of_an_act_command(
     for rule in ("not_found", "hidden_left_out"):
         _fails(bare, rule, new_db, "answers gives StartWidget no after")
         _fails(replace(case, exempt={}), rule, new_db, "name StartWidget.after in KitCase.exempt")
+    blank = replace(case, exempt={"StartWidget.after": "  "})
+    _fails(blank, "not_found", new_db, "name StartWidget.after in KitCase.exempt")
     here = {**case.answers, "StartWidget": {"after": lambda w: w.record("awp.IWP", SCOPE)}}
     _fails(replace(case, answers=here), "not_found", new_db, "in world.scope")
 

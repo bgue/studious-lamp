@@ -1187,6 +1187,12 @@ class _Compiler:
                 err(f"{path}.from", f"no state '{state}'")
         if kind == "act" and flow and spec.get("from") == []:
             err(f"{path}.from", "names no state")
+        if kind == "act" and flow is None:
+            err(
+                f"{path}.act",
+                f"record '{record.name}': the record has no states, so no act is ever allowed",
+            )
+            return written, ()
         move = spec.get("move")
         if move is None:
             if kind == "act" and flow and "from" not in spec:

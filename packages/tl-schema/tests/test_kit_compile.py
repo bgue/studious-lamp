@@ -391,6 +391,21 @@ CASES: list[tuple[str, Edit, str]] = [
         drop(f"{C}/InspectScaffold/from"),
         "commands.InspectScaffold.from: missing required key (no move names the states)",
     ),
+    (
+        "c4-act-without-workflow",
+        put(
+            f"{C}/SignInspection",
+            {
+                "act": "ScaffoldInspection",
+                "word": "scaffold.inspect",
+                "label": "Sign",
+                "doc": "Sign the inspection.",
+                "event": "Scaffold.Released",
+            },
+        ),
+        "commands.SignInspection.act: record 'ScaffoldInspection': the record has no states, so no "
+        "act is ever allowed",
+    ),
     # C5: inputs
     (
         "c5-length",

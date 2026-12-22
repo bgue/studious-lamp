@@ -68,8 +68,9 @@ class KitCase:
     paths: Mapping[str, tuple[str, ...]]  # state -> commands that reach it from ``make``
     #: event type -> who appends it, for a declared event no command reaches (a job, an import)
     unreached: Mapping[str, str] = field(default_factory=dict[str, str])
-    #: why a check cannot be made: ``"<Command>.<input>"`` (a record nothing hides) or
-    #: ``"<Record>.<column>"`` (a reference column that ``make`` and ``paths`` leave empty)
+    #: why a check cannot be made (never blank): ``"<Command>.<input>"`` (a record nothing hides),
+    #: ``"<Record>.<column>"`` or ``"<Record>.<child>.<column>"`` (a reference column that ``make``
+    #: and ``paths`` leave empty)
     exempt: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
@@ -299,14 +300,22 @@ def commands_work(s: _Suite) -> None:
     known = {c.name for c in s.kit.commands}
     named = {*s.case.answers, *(n for path in s.case.paths.values() for n in path)}
     assert named <= known, f"answers or paths name no command: {sorted(named - known)}"
-    keys = {
-        f"{c.name}.{i.name}" for c in s.kit.commands for i in c.inputs if i.kind == "record"
-    } | {
-        f"{r.name}.{c.name}"
-        for r in s.kit.records
-        for c in r.columns
-        if c.source in ("ref_key", "ref_title")
-    }
+    keys = (
+        {f"{c.name}.{i.name}" for c in s.kit.commands for i in c.inputs if i.kind == "record"}
+        | {
+            f"{r.name}.{c.name}"
+            for r in s.kit.records
+            for c in r.columns
+            if c.source in ("ref_key", "ref_title")
+        }
+        | {
+            f"{r.name}.{child.name}.{c.name}"
+            for r in s.kit.records
+            for child in r.children
+            for c in child.columns
+            if c.source in ("ref_key", "ref_title")
+        }
+    )
     stray = sorted(set(s.case.exempt) - keys)
     assert not stray, f"exempt names no record input or reference column: {stray}"
     s.acted()
@@ -433,12 +442,17 @@ def _given(s: _Suite, command: CommandIR, item: InputIR) -> Any:
     return s.fields(command.name)[item.name]
 
 
+def _excused(s: _Suite, key: str) -> bool:
+    """``exempt`` gives a reason for ``key``; a blank one is none."""
+    return bool(s.case.exempt.get(key, "").strip())
+
+
 def _hide_value(s: _Suite, command: CommandIR, item: InputIR, value: str) -> bool:
     """Hide the record; ``False`` only for one ``exempt`` says nothing can hide."""
     key = f"{command.name}.{item.name}"
     hidden = s.world.hide(value)
     assert not (hidden and key in s.case.exempt), f"exempt names {key}, which can be hidden"
-    assert hidden or key in s.case.exempt, (
+    assert hidden or _excused(s, key), (
         f"the {item.label} of {command.name} cannot be hidden, so what a hidden one gets is "
         f"untested; name {key} in KitCase.exempt with why"
     )
@@ -777,7 +791,7 @@ def _reference_columns(s: _Suite, record: RecordIR) -> None:
             if referenced is not None:
                 break
         else:
-            assert key in s.case.exempt, (
+            assert _excused(s, key), (
                 f"make and paths fill the column {column.name} of no {record.noun}; fill it, or "
                 f"name {key} in KitCase.exempt with why"
             )
@@ -795,12 +809,58 @@ def _reference_columns(s: _Suite, record: RecordIR) -> None:
         )
 
 
+def _child_reference_columns(s: _Suite, record: RecordIR) -> None:
+    """The same for the reference columns of each child list."""
+    for child in record.children:
+        for column in child.columns:
+            if column.source not in ("ref_key", "ref_title"):
+                continue
+            key = f"{record.name}.{child.name}.{column.name}"
+            for parent in _parents(s, record):
+                rows = s.world.rows(
+                    f"SELECT {column.column} AS ref FROM {child.table} "
+                    f"WHERE {child.parent_column} = :p AND {column.column} IS NOT NULL",
+                    p=parent,
+                )
+                if rows:
+                    break
+            else:
+                assert _excused(s, key), (
+                    f"make and paths fill the column {column.name} of no row of the child "
+                    f"{child.name}; fill it, or name {key} in KitCase.exempt with why"
+                )
+                continue
+            assert key not in s.case.exempt, f"exempt names {key}, which is filled"
+            referenced = str(rows[0]["ref"])
+            same = sum(str(row["ref"]) == referenced for row in rows)
+
+            def filled() -> int:
+                found = s.detail(record, s.key(parent))  # noqa: B023
+                if found is None:
+                    return 0
+                shown = found.children[child.name]  # noqa: B023
+                return sum(row[column.name] is not None for row in shown)  # noqa: B023
+
+            before = filled()
+            assert before == len(rows), (
+                f"column {column.name} of the child {child.name} is empty though filled"
+            )
+            real = s.world.hide(referenced)
+            with nullcontext() if real else _withheld(referenced):
+                after = filled()
+            assert after <= before - same, (
+                f"column {column.name} of the child {child.name} names a record the reader "
+                "may not read"
+            )
+
+
 def hidden_left_out(s: _Suite) -> None:
     s.walk()
     for register in s.registers():
         record = register.record
-        _children_left_out(s, record)
         _reference_columns(s, record)
+        _child_reference_columns(s, record)
+        _children_left_out(s, record)
         if record.hidden.kind == "open":
             continue
         acted = record == s.acted()

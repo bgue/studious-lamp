@@ -23,7 +23,8 @@ The test file of a module is five lines: `TestConformance = kit_tests(CASE)`. `C
 `testing.py`) holds what only the author knows: `make` (a record in its first state), `answers` (valid inputs per command;
 a value may be a function of the `KitWorld`, for the id of a record a command takes, made in `world.scope`), `paths` (state
 to the commands that reach it), `unreached` (a declared event no command appends, and who does) and `exempt` (why a record
-input or a reference column, `"<Command>.<input>"` or `"<Record>.<column>"`, cannot be checked). One case covers one acted
+input or a reference column, `"<Command>.<input>"`, `"<Record>.<column>"` or `"<Record>.<child>.<column>"`, cannot be
+checked; never blank). One case covers one acted
 record. A module that acts on several gives one for each, `kit_tests(CASE, OTHER)`: each runs its record's commands and
 the other creates its `answers` names, and `every_command_and_event` fails for a command, event or register none reaches.
 
@@ -39,7 +40,7 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
 | `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else. A flag filter is only shown not to add rows |
-| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column is filled and empties when its record is hidden. A row or record with no class to set is withheld from the viewer filter instead |
+| `hidden_left_out` | A hidden record is in no row, total, export, picker or detail; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden. A row or record with no class to set is withheld from the viewer filter instead |
 | `screens` | Every function of `kit_ui` renders each state (the state shows where a column has it), and the forms take the answers |
 
 ### Make a module
@@ -101,7 +102,7 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
 ### commands
 | Key | Meaning |
 |---|---|
-| `create: Record`, `act: Record` or `custom: Record` | The kind and the record |
+| `create: Record`, `act: Record` or `custom: Record` | The kind and the record; `act` needs a record with a workflow |
 | `word`, `label`, `doc` | Access word, button text, docstring (kept line by line) |
 | `inputs` | Name to `{label, max, pattern, choices, record, in, required, kind, help}` |
 | `move` | A transition name, or a map from state to transition |

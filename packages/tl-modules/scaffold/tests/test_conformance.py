@@ -14,7 +14,7 @@ from tl_core.kit import reads
 from tl_core.modules import ModuleSpec
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
-from tl_schema.kit.ir import ChildIR
+from tl_schema.kit.ir import ChildIR, ColumnIR
 from tl_testkit.kit.conformance import KitCase, check, kit_tests
 from tl_testkit.kit.world import WORKER, KitWorld
 
@@ -137,3 +137,39 @@ def test_hidden_left_out_an_exemption_for_a_column_that_is_filled(
 ) -> None:
     case = replace(CASE, exempt={"Scaffold.for_key": "it is never filled"})
     fails(case, new_db(), "exempt names Scaffold.for_key, which is filled")
+
+
+def noted_child() -> KitCase:
+    """A list of inspections with a reference column: the record its ``note`` names."""
+    child = KIT.record("Scaffold").children[0]
+    column = ColumnIR("noted", "Noted", "ref_key", "note")
+    return broken_child(columns=(*child.columns, column))
+
+
+def test_hidden_left_out_a_child_reference_column_nothing_fills(
+    new_db: Callable[[], DbTarget],
+) -> None:
+    fails(noted_child(), new_db(), "fill the column noted of no row of the child inspections")
+    blank = replace(noted_child(), exempt={"Scaffold.inspections.noted": " "})
+    fails(blank, new_db(), "name Scaffold.inspections.noted in KitCase.exempt with why")
+
+
+def test_hidden_left_out_a_child_reference_column_that_skips_the_viewer_filter(
+    new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def subject(world: KitWorld) -> str:
+        return world.record("awp.IWP")
+
+    case = noted_child()
+    case = replace(case, answers={**case.answers, "TagScaffoldGreen": {"note": subject}})
+    check(case, "hidden_left_out", new_db())  # filled, and emptied when its record is withheld
+    look_up = reads._look_up  # pyright: ignore[reportPrivateUsage]
+
+    def unfiltered(conn: Any, sets: Any, viewer: cf.Viewer) -> None:
+        with monkeypatch.context() as patch:
+            if any(c.name == "noted" for _, columns in sets for c in columns):
+                patch.setattr(cf, "hidden_among", lambda *args, **kwargs: set[str]())
+            look_up(conn, sets, viewer)
+
+    monkeypatch.setattr(reads, "_look_up", unfiltered)
+    fails(case, new_db(), "column noted of the child inspections names a record")
