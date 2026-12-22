@@ -41,6 +41,7 @@ from tl_core.services.errors import (
 from tl_core.services.psets import SetPsetValues, conformance, handle_set_pset_values
 from tl_core.services.records import create_module_record
 from tl_core.util import new_ulid
+from tl_testkit import schema_facts
 
 FIXTURES = Path(__file__).resolve().parents[2] / "schema" / "fixtures"
 SCOPE = "project:P123"
@@ -143,27 +144,8 @@ def test_the_installed_modules_are_found_through_their_entry_points() -> None:
     from tl_core import modules
 
     found = modules._discover()  # pyright: ignore[reportPrivateUsage]
-    assert [m.name for m in found] == [
-        "assign",
-        "awp",
-        "channel",
-        "correspondence",
-        "cost",
-        "documents",
-        "engineering",
-        "forms",
-        "legacy",
-        "materials",
-        "models",
-        "permits",
-        "qr",
-        "quality",
-        "requisitions",
-        "route",
-        "scaffold",
-        "schedule",
-        "schemareg",
-    ]
+    assert len(found) >= 19  # floor: an empty parse must not agree
+    assert [m.name for m in found] == sorted(schema_facts.module_names())
     by_name = {m.name: m for m in found}
     assert "engineering.Tag" in by_name["engineering"].record_types
     assert "documents.Document" in by_name["documents"].record_types

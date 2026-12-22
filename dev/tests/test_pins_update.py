@@ -305,6 +305,12 @@ def test_the_pinned_sum_and_the_feed_size_are_read_from_the_test() -> None:
     assert (pinned, feed) == (138, 2)
 
 
+def test_the_real_test_holds_a_sum_the_tool_can_edit() -> None:
+    source = (pu.REPO / pu.PROPOSALS_TEST).read_text(encoding="utf-8")
+    pinned, feed, _ = pu.read_count(source)  # raises on a term that is not a number
+    assert pinned > 0 and feed > 0
+
+
 def test_a_missing_commands_term_is_appended_with_a_comment_above_the_assert() -> None:
     new, diff = pu.rewrite_count(COUNT_SOURCE, 149, "(commands of route)")
     assert diff == 11

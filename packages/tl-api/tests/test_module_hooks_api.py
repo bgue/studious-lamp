@@ -31,6 +31,7 @@ from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_route.module import ROUTE_COMMANDS
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
+from tl_testkit import schema_facts
 from tl_testkit.api.harness import Harness
 
 ORDER_FILE = Path(__file__).parent / "expected" / "route_order.txt"
@@ -47,8 +48,9 @@ REQUISITION_NAMES = [
     "CloseWorkOrder",
 ]
 
-# The scaffold module (P2-I4B) was added after the capture and is served from its hooks too.
-SCAFFOLD_NAMES = sorted(c.model.__name__ for c in SCAFFOLD_COMMANDS)
+# The kit modules (scaffold, P2-I4B) were added after the capture; their commands are in kit.yaml.
+KIT_WORDS = schema_facts.kit_commands()
+KIT_NAMES = schema_facts.kit_command_names()
 MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
 ROUTE_NAMES = sorted(c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS))  # P2-RT1 S3
 CHANNEL_NAMES = sorted(c.model.__name__ for c in CHANNEL_COMMANDS)  # P2-FIELD S2b
@@ -444,11 +446,12 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert [r for r in OLD_COMMANDS if r not in new] == []
     requisitions = [r for r in added if r[2] == "requisitions"]
     scaffold = [r for r in added if r[2] == "scaffold"]
+    kit = [r for r in added if r[2] in KIT_WORDS]
     models = [r for r in added if r[2] == "models"]
     schedule = [r for r in added if r[2] == "schedule"]  # P2-SCH2 S2: the certify command
     route = [r for r in added if r[2] in ("route", "assign")]  # P2-RT1 S3: eleven commands
     channel = [r for r in added if r[2] == "channel"]  # P2-FIELD S2b: six commands
-    assert len(requisitions) + len(scaffold) + len(models) + len(schedule) + len(route) + len(
+    assert len(requisitions) + len(kit) + len(models) + len(schedule) + len(route) + len(
         channel
     ) == len(added)
     assert {(r[0], r[1]) for r in channel} == {
@@ -462,6 +465,9 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert {(r[0], r[1]) for r in requisitions} == {
         (c.model.__name__, c.access) for c in REQUISITIONS_COMMANDS
     }
+    assert {(r[2], r[0], r[1]) for r in kit} == {
+        (module, name, word) for module, words in KIT_WORDS.items() for name, word in words.items()
+    }
     assert {(r[0], r[1]) for r in scaffold} == {
         (c.model.__name__, c.access) for c in SCAFFOLD_COMMANDS
     }
@@ -469,7 +475,7 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert len(new) == (
         len(OLD_COMMANDS)
         + 10
-        + len(SCAFFOLD_COMMANDS)
+        + len(KIT_NAMES)
         + len(MODELS_COMMANDS)
         + len(schedule)
         + len(route)
@@ -489,7 +495,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     assert old <= new
     assert new - old == (
         {f"POST /commands/{n}" for n in REQUISITION_NAMES}
-        | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
+        | {f"POST /commands/{n}" for n in KIT_NAMES}
         | {f"POST /commands/{n}" for n in MODELS_NAMES}
         | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
         | {f"POST /commands/{n}" for n in ROUTE_NAMES}  # P2-RT1 S3
@@ -514,7 +520,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     assert len(route_lines(harness.app)) == (
         len(old_lines())
         + 10
-        + len(SCAFFOLD_NAMES)
+        + len(KIT_NAMES)
         + len(MODELS_NAMES)
         + 1
         + len(ROUTE_NAMES)

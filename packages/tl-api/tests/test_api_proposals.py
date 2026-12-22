@@ -270,7 +270,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
     # P2-FIELD S2b: the channel module's six binding commands (excluded:reserved), refused to agents
     # P2-FIELD S5: its three relay commands (excluded:reserved), refused to agents
     # P2-I4A: the requisitions module's ten rows (REQUISITIONS_COMMANDS), all refused to agents
-    # and the scaffold module's nine (P2-I4B S1)
+    # and the scaffold module's nine (P2-I4B S1); numbers only: `just pins-update` edits this sum
     # incl. P1-I5, P1-I7 WS-A, RFIs, Commercial (P1-I6: 19), the registry (P1-I8: 14), awp (25),
     # awp IWP and scope commands (P2-I2: 10, the constraint ones left for the core; S3: 4),
     # materials (P2-I3: 24), the core constraint commands (P2-I2 C2: 4),

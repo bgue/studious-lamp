@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from tl_api.commands import COMMANDS, effective_access
 from tl_core.services.queries import get_record_by_id
+from tl_testkit import schema_facts
 from tl_testkit.api.harness import ALICE, SCOPE, Harness
 
 
@@ -69,7 +70,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         6,
         2,
         10,
-        9,
+        len(schema_facts.kit_command_names()),  # the kit modules, from their kit.yaml
         15,
         17,
         3,
