@@ -219,3 +219,27 @@ def void(conn: Connection, plan: FormPlan) -> None:
         text("UPDATE ch_session SET used = :yes WHERE binding_id = :b AND nonce = :n"),
         {"b": plan.binding_id, "n": plan.nonce, "yes": True},
     )
+
+
+def blank(conn: Connection, binding_id: str) -> None:
+    """The fill is gone (dropped, sent or purged): its plan keeps no fill id and no digest. The row
+    stays a used plan of kind ``form``, so nothing confirms it; a stop-work plan is not touched."""
+    row = conn.execute(_ROW, {"b": binding_id}).first()
+    if row is None or row.plan_json is None:
+        return
+    try:
+        loaded: Any = load_json(row.plan_json)
+    except ValueError:
+        return
+    if not isinstance(loaded, dict) or cast("dict[str, Any]", loaded).get("kind") != KIND:
+        return
+    body: dict[str, Any] = {"kind": KIND}
+    if cast("dict[str, Any]", loaded).get("lapsed") is True:
+        body["lapsed"] = True
+    conn.execute(
+        text(
+            "UPDATE ch_session SET plan_json = :plan, nonce = NULL, used = :yes "
+            "WHERE binding_id = :b"
+        ),
+        {"b": binding_id, "plan": dumps(body), "yes": True},
+    )

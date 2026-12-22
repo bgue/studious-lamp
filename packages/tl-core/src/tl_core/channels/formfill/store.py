@@ -23,6 +23,7 @@ from sqlalchemy import Connection, text
 
 from tl_core.channels.formfill import limits
 from tl_core.channels.formfill.catalog import ListedForm
+from tl_core.channels.formplan import store as plan_store
 from tl_core.channels.notify.caps import as_time
 from tl_core.channels.notify.templates import FORM_LIST
 from tl_core.util import new_ulid
@@ -193,7 +194,9 @@ def save(
 
 
 def delete(conn: Connection, binding_id: str) -> bool:
-    """Drop the binding's fill and its answers; whether there was one."""
+    """Drop the binding's fill and its answers, and blank the plan of its review; whether there
+    was a fill."""
+    plan_store.blank(conn, binding_id)
     done = conn.execute(text("DELETE FROM ch_form_fill WHERE binding_id = :b"), {"b": binding_id})
     return done.rowcount > 0
 
