@@ -34,7 +34,7 @@ NO_SCAFFOLD: Final = "this work package requires no scaffold"
 UNKNOWN: Final = "the scaffolds of this work package could not be read"
 
 #: The live ``requires`` links from the IWP to scaffolds, one statement, ordered by key then id
-#: (the link filter of ``_REQUIRING_SQL`` in ``handlers/scaffold.py``, read from the other side).
+#: (the link filter of ``_REQUIRING_SQL`` in ``hooks.py``, read from the other side).
 _REQUIRED = text(
     "SELECT cr.id, cr.key, COALESCE(cr.status, :initial) AS state, s.tag, s.next_due_on "
     "FROM cur_links l JOIN cur_core_record cr ON cr.id = l.to_id "

@@ -1,31 +1,33 @@
-"""``KitProjector`` against the hand-written ``ScaffoldProjector``, live and on a rebuild (S2).
+"""``KitProjector`` writes the rows the hand-written ``ScaffoldProjector`` wrote (S2, S8).
 
-The script runs through the hand-written module. Its events are then applied, one by one, to two
-empty ledgers' tables: one by the hand-written projector, one by ``KitProjector``. After every
-event both must hold the same rows. ``ScaffoldProjector`` is the oracle until S8 removes it.
+``s2`` of the recorded file holds a ledger the hand-written module wrote and the rows it had after
+each of its events. The module's projector applies the same events one by one, and rebuilds the
+same ledger from nothing.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_core.kit.common import version_of
-from tl_core.kit.projector import KitProjector
 from tl_core.ledger import Event, NewEvent
-from tl_core.projection.defaults import default_registry
 from tl_core.projection.record import RecordProjector
 from tl_core.projection.registry import InMemoryRegistry
 from tl_core.projection.types import Projector
 from tl_core.projection.workflow import WorkflowProjector
-from tl_mod_scaffold._kit import KIT
-from tl_mod_scaffold.names import SCAFFOLD, SCAFFOLD_EVENTS
-from tl_mod_scaffold.projectors import ScaffoldProjector
+from tl_mod_scaffold.module import spec
+from tl_mod_scaffold.names import SCAFFOLD
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
+from tests.kit import s8_oracle as s8
+from tests.kit.s8_oracle import every_value_used  # noqa: F401
+
 TABLES = ("cur_scaffold_scaffold", "cur_scaffold_scaffold_inspection")
+OLD = s8.recorded()["s2"]
 
 
 def _script(world: World) -> None:
@@ -67,9 +69,9 @@ def _script(world: World) -> None:
     world.register()  # a second scaffold, without the optional fields
 
 
-def _events(db: DbTarget) -> list[Event]:
-    with open_uow(db, readonly=True) as uow:
-        return uow.ledger.read_after(0, limit=10_000)
+def _projector() -> Projector:
+    (found,) = spec().projectors()
+    return found
 
 
 def _rows(db: DbTarget, streams: set[str]) -> dict[str, list[dict[str, Any]]]:
@@ -81,50 +83,51 @@ def _rows(db: DbTarget, streams: set[str]) -> dict[str, list[dict[str, Any]]]:
         }
         records = conn.execute(text("SELECT * FROM cur_core_record ORDER BY id")).mappings()
         found["cur_core_record"] = [dict(r) for r in records if r["id"] in streams]
-    return found
+    return s8.plain(found)
 
 
-def _registry(module: Projector) -> InMemoryRegistry:
-    return InMemoryRegistry([RecordProjector(), WorkflowProjector(), module])
+def test_the_recorded_events_give_the_recorded_rows(new_db: Callable[[], DbTarget]) -> None:
+    db = new_db()
+    create_schema(db)
+    registry = InMemoryRegistry([RecordProjector(), WorkflowProjector(), _projector()])
+    streams = set(OLD["streams"])
+    for row, want in zip(OLD["events"], OLD["rows"], strict=True):
+        event = Event.model_validate(row)
+        with open_uow(db) as uow:
+            for projector in registry.for_event(event.event_type):
+                projector.apply(uow.conn(), event)
+        assert _rows(db, streams) == want, (event.seq, event.event_type)
 
 
-def _apply(db: DbTarget, registry: InMemoryRegistry, event: Event) -> None:
-    with open_uow(db) as uow:
-        for projector in registry.for_event(event.event_type):
-            projector.apply(uow.conn(), event)
-
-
-def test_the_kit_writes_the_rows_of_the_module(
-    world: World, new_db: Callable[[], DbTarget]
-) -> None:
-    _script(world)
-    events = _events(world.db)
-    assert {e.event_type for e in events} >= SCAFFOLD_EVENTS
-    streams = {e.stream_id for e in events if e.stream_type.startswith("scaffold.")}
-
-    old, new = new_db(), new_db()
-    create_schema(old)
-    create_schema(new)
-    oracle, kit = _registry(ScaffoldProjector()), _registry(KitProjector(KIT))
-    for event in events:
-        _apply(old, oracle, event)
-        _apply(new, kit, event)
-        assert _rows(new, streams) == _rows(old, streams), (event.seq, event.event_type)
-
-    live = _rows(world.db, streams)
-    assert len(live[TABLES[0]]) == 2 and len(live[TABLES[1]]) == 3
-    assert _rows(new, streams) == live
-
-    swapped = InMemoryRegistry(
-        [KitProjector(KIT) if p.name == KIT.projector else p for p in default_registry().all()]
+def test_a_rebuild_of_an_old_ledger_gives_the_old_rows(new_db: Callable[[], DbTarget]) -> None:
+    db = new_db()
+    create_schema(db)
+    columns = list(OLD["ledger"][0])
+    insert = text(
+        f"INSERT INTO events ({', '.join(columns)}) VALUES ({', '.join(f':{c}' for c in columns)})"
     )
-    assert any(isinstance(p, KitProjector) for p in swapped.all())
-    rebuild_projections(world.db, registry=swapped)
-    assert _rows(world.db, streams) == live
+    with open_uow(db) as uow:
+        for row in OLD["ledger"]:
+            uow.conn().execute(
+                insert,
+                {k: json.dumps(v) if isinstance(v, dict | list) else v for k, v in row.items()},
+            )
+    rebuild_projections(db)
+    assert _rows(db, set(OLD["streams"])) == OLD["rows"][-1]
+
+
+def test_the_script_run_now_gives_the_same_rows(world: World) -> None:
+    _script(world)
+    streams = {
+        str(r["stream_id"])
+        for r in world.rows("SELECT stream_id FROM events WHERE stream_type LIKE 'scaffold.%'")
+    }
+    s8.expect("s2_live", s8.Ids().map(_rows(world.db, streams)))
 
 
 def test_the_ddl_is_the_modules() -> None:
+    projector = _projector()
     for dialect in ("sqlite", "postgres"):
-        assert KitProjector(KIT).ddl(dialect) == ScaffoldProjector().ddl(dialect)
-    assert KitProjector(KIT).name == ScaffoldProjector.name
-    assert KitProjector(KIT).handles == ScaffoldProjector.handles
+        assert projector.ddl(dialect) == OLD["ddl"][dialect]
+    assert projector.name == OLD["name"]
+    assert sorted(projector.handles) == OLD["handles"]
