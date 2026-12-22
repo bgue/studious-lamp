@@ -68,7 +68,14 @@ F5 LO open S5 note: a typed code outside `YES <code>` posted to the thread while
 F6 LO open S5 note: FILL and form_verb not lock-gated in S5; closed by S6 (D32), proven at S6 review
 F7 LO open S5 note: the `act_as_person` walk allows the whole channels package; DOORS covers three functions; S6 adds a formfill source walk
 No security review has run; S3, S4, S5 and S9 diffs were full-reviewed by the reviewer agent only. C2 security review is now due (NEXT 5).
+Wave security review 2026-12-22 (`a6338b26d..1fa3b8398`, all Sec rows): W-F1 HI, W-F2 to W-F6 MD, W-F7 to W-F9 LO. Rows Sec-2, 5, 6, 7, 8, 10, 11, 12, 14 to 17 pass.
+W-F1 HI open S10 a form answer replaces a waiting stop-work plan: `Y` then stops nothing
+W-F2 F3 F4 MD open S10 late answer posted to a thread after the purge; `FILL <number>` opens another project's form; the project cap picks a project unasked
+W-F5 F6 MD open S11 a stage form sent as a general form; stage answers skip lookup and signature checks
+W-F7 F8 F9 LO open S10 disabled account; digest outlives the answers; lists cut silently
 ## OPEN
+Q12 N1: `RequestPermit` and `HandBackPermit` pass without the form a kind names (ADR-0081 calls the request form required; D25 says hand-back without one only where the kind names none). Default: unchanged. needs owner
+Q13 N3: END, CANCEL, QUIT, LEAVE or ARRET as the first word of a form answer opts the person out of all texts; the prompt names only STOP. Default: unchanged. needs owner (with the SMS provider)
 Q1 dev/integration-branches.txt needs `integration p2/siteforms` (owner-class); orchestrator adds it; not blocking. raised r1
 Q3 G1 owner items (types.py contract, Template columns, package forms section, package_loaders seam, Draft default 3 in openapi, `just compat-update`); needs owner via orch raised r1
 Q4 plan demo clause 3 says `role:foreman`; no such module role; default applied (account:rgarcia and account:cbrooks). Owner may name another way. raised r2
