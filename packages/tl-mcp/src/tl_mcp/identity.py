@@ -51,6 +51,8 @@ MCP_ACTIONS = (
             "mcp.list_code_values",
             "mcp.list_tag_classes",
             "mcp.get_tag",
+            "mcp.list_register",  # P2-KIT-S6: only registers that say agent_read
+            "mcp.get_register_record",
             # P1-I7 WS-B: a thread is read and posted to; a dispatch is only proposed (ADR-0018)
             "mcp.read_thread",
             "mcp.post_thread_message",

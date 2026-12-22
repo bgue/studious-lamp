@@ -97,6 +97,7 @@ from tl_cli import (
     webhook,
     wf,
 )
+from tl_cli.kit_group import add_kit_groups
 from tl_cli.session import open_backend, session_viewer
 
 
@@ -354,3 +355,4 @@ def rebuild(
 
 
 _add_module_groups(app, load_modules())  # last, so core names are taken (P2-X4, SR-X4 F1)
+add_kit_groups(app, load_modules())  # after those: a group a module wrote keeps its name
