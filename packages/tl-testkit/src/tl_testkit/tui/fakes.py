@@ -48,6 +48,7 @@ from tl_testkit.tui.fakes_materials import FakeMaterialsSupport
 from tl_testkit.tui.fakes_permits import FakePermitSupport
 from tl_testkit.tui.fakes_punch import FakePunchSupport
 from tl_testkit.tui.fakes_query import FakeQuerySupport
+from tl_testkit.tui.fakes_registers import FakeRegisterSupport
 from tl_testkit.tui.fakes_requisitions import FakeRequisitionSupport
 from tl_testkit.tui.fakes_scaffold import FakeScaffoldSupport
 from tl_testkit.tui.fakes_schedule import FakeScheduleSupport
@@ -251,6 +252,7 @@ class FakeClient(
     FakeInspSupport,
     FakePermitSupport,
     FakePunchSupport,
+    FakeRegisterSupport,
     FakeScaffoldSupport,
     FakeWeekSupport,
     FakeFormsSupport,
@@ -298,6 +300,7 @@ class FakeClient(
         self._init_permits()
         self._init_punch()
         self._init_scaffold()
+        self._init_registers()
         self._init_week()
         self._init_forms()
 

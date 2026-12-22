@@ -211,6 +211,9 @@ def candidates(seed_data: Seed) -> dict[str, list[str]]:
         "account_id": all_ids[:1],
         "name": ["x", "cwp_status"],
         "key": ["x"],
+        "slug": ["scaffolds"],  # a register that exists (P2-KIT-S5), its picker below
+        "command": ["RegisterScaffold"],
+        "field": ["request_id"],
         "schedule": ["x"],  # a schedule code (P2-SCH2 certified routes: {schedule}/{number}, "1")
         "item_id": ["x"],  # an intake item (the forms intake routes)
         "version": ["1", "9"],  # a template version (the forms read routes)

@@ -72,6 +72,7 @@ from tl_api.routes import (
     proposals,
     records,
     reference,
+    registers,
     threads,
     viewer_bytes,
 )
@@ -414,6 +415,7 @@ def create_app(
         threads,  # P1-I7 WS-B
         constraints,  # P2-I2 T04c1: the constraint read routes
         insights,  # P2-INS S2: the Checks read and the one telemetry write
+        registers,  # P2-KIT S5: one set of reads for every kit module's register
     ):
         app.include_router(module.router)
     app.include_router(commands.router)
