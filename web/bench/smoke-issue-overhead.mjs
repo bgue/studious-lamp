@@ -237,6 +237,17 @@ try {
   check('with it the page marks what is new since (the New and changed only box, a mark on every row)', /id="xo-newonly"/.test(withSince) && (withSince.match(/<tr id="xo-r\d+"[^>]*data-sn="n"/g) ?? []).length === pinned, `${(withSince.match(/data-sn="n"/g) ?? []).length} marked, ${pinned} pinned`);
   await page.setInputFiles('[data-field=overhead-since]', []);
   await page.waitForFunction(() => window.__xrayField.overhead.view.since === null);
+  // dispatch from the dialog: the task input and the radius go to the operator; one task, the rest of the page is "if time" or left off
+  const taskN = Number(/<tr id="xo-r(\d+)"/.exec(noSince)?.[1] ?? 0);
+  const dlg = await page.evaluate(async (n) => {
+    const set = (f, v) => { const i = document.querySelector(`[data-field=${f}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+    set('overhead-dispatch', String(n)); set('overhead-dispatch-radius', '15');
+    const r = await window.__xrayField.overhead.view.exportFile('html', false);
+    set('overhead-dispatch', '');
+    const b = JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(r?.text ?? '')?.[1] ?? '{"issues":[]}');
+    return { ok: !!r, tasks: b.issues.filter((i) => i.role === 'task').map((i) => i.n), opp: b.issues.filter((i) => i.role === 'opportunistic').length, all: b.issues.length, title: /Task #\d+/.test(r?.text ?? '') };
+  }, taskN);
+  check('dispatch from the dialog: the task input makes one task sheet, the others near it as if time', dlg.ok && dlg.tasks.length === 1 && dlg.tasks[0] === taskN && dlg.all === 1 + dlg.opp && dlg.all <= pinned && dlg.title, JSON.stringify({ ...dlg, pinned, taskN }));
   console.log(`INFO export sizes, whole model: svg ${full.svgKB} KB, html ${full.htmlKB} KB; area: svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB`);
 
   // ---- Nearby with no GPS: select a pin, What's nearby, flip, re-centre

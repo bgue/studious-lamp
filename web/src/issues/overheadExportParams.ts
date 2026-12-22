@@ -44,6 +44,10 @@ export interface ExportContext {
   splitBy: string;
   /** The name of the earlier export's issues-state.json the dialog was handed: the pages mark what is new and changed since it. */
   since?: string | null;
+  /** Dispatch: the task issues (a where filter or pin numbers); the others within the radius are "if time". Empty: no dispatch. */
+  dispatch?: string;
+  dispatchRadius?: number;
+  dispatchLevels?: 'same' | 'all';
 }
 
 /** The notes of choices left out: the dialog shows them and goes on. */
@@ -59,6 +63,11 @@ export function exportParamsOf(c: ExportChoices, x: ExportContext, format: 'svg'
   if (x.where) p['where'] = x.where;
   if (x.splitBy) p['splitBy'] = x.splitBy;
   if (x.since) p['since'] = { $file: x.since };
+  if (x.dispatch) {
+    p['dispatch'] = x.dispatch;
+    if (x.dispatchRadius !== undefined) p['dispatchRadius'] = x.dispatchRadius;
+    if (x.dispatchLevels === 'all') p['dispatchLevels'] = 'all';
+  }
   if (format === 'html') {
     if (c.gps && x.geo) { p['gps'] = true; p['nearby'] = c.nearby; if (c.nearPin) p['nearPin'] = c.nearPin; }
     p['panes'] = c.panes;

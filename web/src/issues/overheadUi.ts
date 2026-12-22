@@ -332,6 +332,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let sinceFile: { name: string; bytes: Uint8Array } | null = null;
   let subsetWhere: () => string = () => '';
   let subsetSplit: () => string = () => '';
+  let subsetDispatch: () => { dispatch?: string; dispatchRadius?: number; dispatchLevels?: 'same' | 'all' } = () => ({});
   let popClose: () => void = () => undefined;
   let popOpen: () => boolean = () => false;
   const gearBtn = (): HTMLElement | null => root?.querySelector('[data-act=overhead-gear]') ?? null;
@@ -1080,7 +1081,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const whereIn = el('input', undefined, { type: 'text', 'data-field': 'overhead-where', 'aria-label': 'Only the issues where', placeholder: "Only issues where... Priority = 'High'", title: "A query on the issues columns: Type = 'RFI', Status = 'Open' AND Priority = 'High', Level = 'Deck'. Empty: all issues of the region." }) as HTMLInputElement;
     whereIn.addEventListener('keydown', (e) => e.stopPropagation());
     const splitSel = el('select', undefined, { 'data-field': 'overhead-splitby', 'aria-label': 'Split the export by', title: 'One file per level, unit, type, priority or status, with an index page (one zip)' }) as HTMLSelectElement;
-    for (const v of ['', 'level', 'unit', 'type', 'priority', 'status']) splitSel.appendChild(el('option', undefined, { value: v }, v ? v : 'one file'));
+    for (const v of ['', 'level', 'unit', 'type', 'priority', 'status', 'task']) splitSel.appendChild(el('option', undefined, { value: v }, v === 'task' ? 'task (one sheet each)' : v ? v : 'one file'));
     const splitL = el('label', undefined, { title: 'One file per value, with an index page: the files come as one zip' });
     splitL.append(document.createTextNode('Split by '), splitSel);
     // the starting layout of the HTML page: the panes and the properties panel (the viewer of the page can change both)
@@ -1115,6 +1116,20 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     });
     const sinceL = el('label', undefined, { title: 'Choose the issues-state.json that came with an earlier export (it is in the zip of a split export). The pages then mark the issues that are new and changed since, and list those no longer listed. No file: no marks.' });
     sinceL.append(document.createTextNode('Compare with an earlier export (issues-state.json) '), sinceIn);
+    // dispatch: the must-do tasks; the issues near them are shown as "if time" and the rest are left off
+    const dispIn = el('input', undefined, { type: 'text', 'data-field': 'overhead-dispatch', 'aria-label': 'Tasks to send someone to', placeholder: "Tasks... Type = 'Fire damper', or 12, 15", title: "Dispatch: the issues someone is sent to do, as a query (Type = 'Fire damper' AND Status = 'Open') or pin numbers (12, 15). The issues near a task are shown smaller as \"if time\"; all others are left off. Split by task gives one sheet per task. Empty: no dispatch." }) as HTMLInputElement;
+    dispIn.addEventListener('keydown', (e) => e.stopPropagation());
+    const dispR = el('input', undefined, { type: 'number', min: '0', max: '5000', step: '1', value: '15', 'data-field': 'overhead-dispatch-radius', 'aria-label': 'If time within (m)' }) as HTMLInputElement;
+    dispR.addEventListener('keydown', (e) => e.stopPropagation());
+    const dispAll = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-dispatch-all' }) as HTMLInputElement;
+    const dispL = el('label', undefined, { title: 'How far from a task an issue counts as "if time", in metres in plan; on the level of the task unless any level is ticked' });
+    dispL.append(document.createTextNode('If time within '), dispR, document.createTextNode(' m '), dispAll, document.createTextNode(' any level'));
+    subsetDispatch = () => {
+      const d = dispIn.value.trim();
+      if (!d) return {};
+      const r = Number(dispR.value);
+      return { dispatch: d, ...(dispR.value.trim() !== '' && Number.isFinite(r) ? { dispatchRadius: r } : {}), dispatchLevels: dispAll.checked ? 'all' : 'same' };
+    };
     subsetWhere = () => whereIn.value.trim();
     subsetSplit = () => splitSel.value;
     svgBtn.addEventListener('click', () => { void api.exportFile('svg', true); });
@@ -1139,6 +1154,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       colsBox,
       el('h3', undefined, undefined, 'Export'),
       whereIn,
+      dispIn,
+      dispL,
       splitL,
       panesL,
       panelL,
@@ -1375,7 +1392,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       if (!host.runExport) { host.say('Export is not available here.'); return null; }
       const say2 = (t: string): void => { if (ui) ui.status.textContent = t; };
       const src = host.source();
-      const ctx = { captions: captionWords(activeCaptions()), geo: !!d.geo, render: !!host.shots, plan: !!src?.progressPlan?.(), where: subsetWhere(), splitBy: subsetSplit(), since: sinceFile?.name ?? null };
+      const ctx = { captions: captionWords(activeCaptions()), geo: !!d.geo, render: !!host.shots, plan: !!src?.progressPlan?.(), where: subsetWhere(), splitBy: subsetSplit(), since: sinceFile?.name ?? null, ...subsetDispatch() };
       let { params, notes } = exportParamsOf({ ...st, rect: st.rect }, ctx, format);
       for (const n of notes) host.say(n);
       const o = { download, since: sinceFile, progress: say2 };

@@ -50,6 +50,14 @@ describe('the parameters the dialog hands the operator', () => {
     const { params } = exportParamsOf(choices(), context({ where: "Status = 'Open'", splitBy: 'level', since: 'issues-state.json' }), 'html');
     expect(params).toMatchObject({ where: "Status = 'Open'", splitBy: 'level', since: { $file: 'issues-state.json' } });
   });
+  it('carry dispatch: the tasks, the radius and any level; nothing of it without tasks', () => {
+    const on = exportParamsOf(choices(), context({ dispatch: '1, 2', dispatchRadius: 20, dispatchLevels: 'all', splitBy: 'task' }), 'html').params;
+    expect(on).toMatchObject({ dispatch: '1, 2', dispatchRadius: 20, dispatchLevels: 'all', splitBy: 'task' });
+    const same = exportParamsOf(choices(), context({ dispatch: '1', dispatchRadius: 15, dispatchLevels: 'same' }), 'svg').params;
+    expect(same['dispatchLevels']).toBeUndefined();
+    const off = exportParamsOf(choices(), context({ dispatch: '', dispatchRadius: 20, dispatchLevels: 'all' }), 'html').params;
+    for (const k of ['dispatch', 'dispatchRadius', 'dispatchLevels']) expect(off[k]).toBeUndefined();
+  });
   it('are accepted by the operator schema and the job fields (no key the operator does not know)', async () => {
     const ops = readFileSync(new URL('../src/issues/ops.ts', import.meta.url).pathname, 'utf8');
     const block = ops.slice(ops.indexOf("id: 'issues.overhead'"), ops.indexOf("id: 'issues.overheadBatch'"));
@@ -134,6 +142,22 @@ describe('the dialog export, run by the operator', () => {
     await issuesOverhead.execute(viewerCtx(s2, captureIo(plain, {})), exportParamsOf(choices(), context({ render: false }), 'html').params as never);
     expect(mainFile(plain)!.text).not.toMatch(/id="xo-newonly"/);
   });
+  it('makes a dispatch sheet, and one sheet per task with split by task', async () => {
+    const s = src();
+    const one: WrittenFile[] = [];
+    const r = await issuesOverhead.execute(viewerCtx(s, captureIo(one, {})), exportParamsOf(choices(), context({ render: false, dispatch: '1', dispatchRadius: 1000, dispatchLevels: 'all' }), 'html').params as never);
+    expect(r.ok ? '' : JSON.stringify(r)).toBe('');
+    const block = JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(mainFile(one)!.text)![1]!);
+    expect(block.issues.filter((i: { role?: string }) => i.role === 'task').map((i: { n: number }) => i.n)).toEqual([1]);
+    const split: WrittenFile[] = [];
+    const r2 = await issuesOverhead.execute(viewerCtx(s, captureIo(split, {})), exportParamsOf(choices(), context({ render: false, dispatch: '1, 2', dispatchRadius: 1000, dispatchLevels: 'all', splitBy: 'task' }), 'html').params as never);
+    expect(r2.ok ? '' : JSON.stringify(r2)).toBe('');
+    const names = readZip(split[0]!.data as Uint8Array).map((e) => e.name);
+    expect(names.filter((n) => /-task-\d+-/.test(n))).toHaveLength(2);
+    const bad: WrittenFile[] = [];
+    const r3 = await issuesOverhead.execute(viewerCtx(s, captureIo(bad, {})), exportParamsOf(choices(), context({ render: false, dispatch: "Status = 'No such status'" }), 'html').params as never);
+    expect(r3.ok).toBe(false);
+  });
   it('hands the pictures the dialog asks for to the renderer of the viewer: the camera, every issue, the overview', async () => {
     const s = src();
     const jobs: Array<Record<string, unknown>> = [];
@@ -170,6 +194,11 @@ describe('the dialog builds no page of its own for an export', () => {
   it('the viewer\'s host runs issues.overhead for it', () => {
     const f = readFileSync(new URL('../src/plugins/fieldIssues.ts', import.meta.url).pathname, 'utf8');
     expect(f).toMatch(/runExport: async \(params, o = \{\}\) =>[\s\S]{0,900}runOp\(app, 'issues\.overhead'/);
+  });
+  it('has the dispatch inputs, and task in the split choices', () => {
+    for (const f of ['overhead-dispatch', 'overhead-dispatch-radius', 'overhead-dispatch-all']) expect(ui).toContain(`'data-field': '${f}'`);
+    expect(ui).toContain("'status', 'task']");
+    expect(ui).toMatch(/since: sinceFile\?\.name \?\? null, \.\.\.subsetDispatch\(\) \}/);
   });
   it('has the file input for the earlier export, with a plain label', () => {
     expect(ui).toContain("'data-field': 'overhead-since'");

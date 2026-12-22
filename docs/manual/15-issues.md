@@ -406,6 +406,7 @@ another task keeps that one off its sheet: it has its own), named `<model>-task-
 (`task` or `opportunistic`) and, for an opportunistic one, `distance` and `nearTask` (the `n` of the task). `dispatch` is also a job key of `xray batch`. It is refused when it matches no issue,
 when the tasks have no pin, together with `near` (both pick issues by distance: use `dispatchRadius`), or with a `splitBy` other than `task`.
 `xray run issues.overhead --issues punch.json --param format=html --param "dispatch=Type = 'Fire damper'" --param splitBy=task --out crew/ plant.ifc` writes one sheet for each damper.
+In the viewer, the export options of the plan (the gear) have the same: a **Tasks** box (a filter or pin numbers), **If time within ... m** with **any level**, and **task (one sheet each)** under Split by.
 
 **The properties panel and the layout of an HTML page.** Select a pin of the plan, a pin of the 3D picture or a table row and a panel opens on the right
 with that issue: number, title, type, status, priority, level, area, position, description, dates, its property sets as key : value groups (each group
