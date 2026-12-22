@@ -576,6 +576,7 @@ the first row says how many changes are not sent.
 **Update mode.** The marking workflow is there when you turn on **Update this walk**, or open the file with `#update` at the end of its address (the office can
 send the link that way). The choice is kept for that file on that device. In Update mode the card ends with **Your update** (the four marks, the note and
 **Add photo**), and the Next bar, the "3 of 20 done" count, **Send** and the **To do** filter come back, as described below. A mark made in Update mode
+A page made with `updates` (Done / Blocked / Needs info, saved as an updates file) has no Update mode: one way to report per page.
 stays when you switch back to Read; Read mode shows the mark badges but none of the buttons.
 
 **One Next bar (Update mode).** The bar at the bottom has **Prev** and **Next** and one line between them. With a position fix and nothing selected it reads

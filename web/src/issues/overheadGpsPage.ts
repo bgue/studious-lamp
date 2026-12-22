@@ -513,7 +513,8 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const data = {
     id: h.toString(16),
     ti: d.title ?? d.modelName,
-    ...(ext.marks === false ? {} : { mk: 1 }),
+    // the older Your update (marks sent back as BCF) is off when the page has the Done / Blocked updates: one way to report per page
+    ...(ext.marks === false || d.updates ? {} : { mk: 1 }),
     nb: parseNearby(nearby) ?? NEARBY_DEFAULT,
     ...(nearPin !== undefined && wantNb && d.pins.some((p) => p.n === nearPin) ? { np: nearPin } : {}),
     ...(wantNb ? {} : { nbm: 0 }), ...(wantCmp ? {} : { cmp: 0 }), ...(ext.headingUp && wantCmp ? { hu: 1 } : {}), ...(hasCap ? { cap: 1 } : {}),

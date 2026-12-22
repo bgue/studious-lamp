@@ -242,6 +242,13 @@ describe('marking a page in a browser', () => {
       await ctx.close();
     });
   }
+  it('the live map page offers one way to report: the older Your update (marks sent as BCF) is off with the updates', () => {
+    const d = buildOverhead({ ...source, georef: georefFromSite({ lat: 49.1, lon: 8.43, trueNorth: 12 }, [0, 0, 0])!, geoStatus: 'From IfcSite' }, { region: { kind: 'model' }, filter: true, grid: false, detail: true, payload: true });
+    const geo = (h: string): Record<string, unknown> => JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(h)![1]!);
+    expect(geo(buildOverheadHtml(d, { gps: true }))['mk']).toBe(1);
+    d.updates = { id: 'one', name: 'one' };
+    expect(geo(buildOverheadHtml(d, { gps: true }))['mk']).toBeUndefined();
+  });
   it('the live map page: a mark from the panel, typing keys in the note stays in the note', async () => {
     if (!browser) return;
     const d = buildOverhead({ ...source, georef: georefFromSite({ lat: 49.1, lon: 8.43, trueNorth: 12 }, [0, 0, 0])!, geoStatus: 'From IfcSite' }, { region: { kind: 'model' }, filter: true, grid: false, detail: true, payload: true });

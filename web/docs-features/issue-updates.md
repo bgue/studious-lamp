@@ -48,3 +48,5 @@ Files are merged: the latest `at` of an issue wins, and different statuses of on
 `--issues` is optional. With it the entries are matched to the list, `recordUrl` is the record link of the issue (from `source.recordUrl` of the import) and `unknown` lists the entries that are not in the list. A CSV or JSON list needs the model; a `.bcfzip` does not. Entries that are not in the list are still written, with `matched` = `no`: look at them before loading a table into a system.
 
 CSV cells are quoted, and a cell that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front so a spreadsheet does not run it. The `.json` files hold the text as written.
+
+On the live map page the older **Update this walk** mode (marks sent back as BCF) is off when the page has these updates, so a crew has one way to report.
