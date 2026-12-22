@@ -39,7 +39,7 @@ def _choices(field: dict[str, Any]) -> list[str]:
 
 
 def _one(text: str, choices: list[str]) -> str | None:
-    if text.isdigit() and 1 <= int(text) <= len(choices):
+    if text.isdecimal() and 1 <= int(text) <= len(choices):
         return choices[int(text) - 1]
     folded = text.casefold()
     hits = [c for c in choices if c.casefold() == folded]

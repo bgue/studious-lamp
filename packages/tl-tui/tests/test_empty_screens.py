@@ -287,5 +287,6 @@ def test_domain_chips_and_things_follow_the_mode() -> None:
         await settle(pilot)
         screen.action_mode("clocks")
         assert screen.THINGS == "response clocks"  # set on the mode change, not on the empty text
+        await settle(pilot)  # the reload the mode change started ends before the app does
 
     run_pilot(app, go, size=(100, 40))

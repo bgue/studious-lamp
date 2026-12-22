@@ -127,6 +127,7 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
         "PublishFormTemplate", "RetireFormTemplate", "AcceptFormSubmission",
         "ReturnFormSubmission", "VoidFormSubmission", "IssueIntakeCode", "RevokeIntakeCode",
         "AcceptIntakeItem", "RejectIntakeItem",
+        "DistributeForm", "WithdrawDistribution",  # P2-SITEFORMS S4: forms.distribute
     }  # fmt: skip
     qr = {"RevokeScanCode"}
     permits = {
