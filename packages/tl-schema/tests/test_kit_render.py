@@ -93,6 +93,8 @@ THING = RecordIR(
             record="Part",
         ),
     ),
+    export="cli",
+    export_word="demo.export",
 )
 PART = RecordIR(
     name="Part",

@@ -1,15 +1,18 @@
 """The command group of every installed kit module with a register, built from its declaration.
 
-``tl <module> list|<named list>|show|export`` and one verb per declared command. Building the groups
+``tl <module> list|<named list>|show|export`` and one verb per declared command. A module that has
+a CLI group of its own name gets them added to a copy of that group. Building the groups
 reads the declaration only; a module's handlers are imported when a verb runs.
 
 The access word comes before any lookup: a read checks the register's view word, a write checks the
 command's word at the project, then ``require_command`` runs before the handler. Both read as the
-acting person, so a hidden record answers as a missing one. No record id is printed.
+acting person, so a hidden record answers as a missing one. No record id is printed. An agent reads
+only a register that says ``agent_read``, as on the API.
 """
 
 from __future__ import annotations
 
+import copy
 import inspect
 import json
 import logging
@@ -24,6 +27,7 @@ from typing import Annotated, Any
 import typer
 from pydantic import ValidationError
 from tl_adapters.db import DbTarget, open_uow
+from tl_api.routes.registers import MSG_AGENT
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
@@ -33,6 +37,7 @@ from tl_core.kit.offers import readable_types
 from tl_core.modules import ModuleCommand, ModuleSpec, refused_hook, resolve_hook
 from tl_core.uow import UnitOfWork
 from tl_schema.kit.ir import CommandIR, InputIR, KitModule, RecordIR
+from typer.main import get_group
 
 from tl_cli.derive_support import (
     DEV_ACTOR,
@@ -61,11 +66,17 @@ _OWN_OPTIONS = frozenset({"project", "actor", "yes", "expected_version", "help"}
 _WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+")
 
 
-def add_kit_groups(root: typer.Typer, specs: Iterable[ModuleSpec]) -> None:
+def add_kit_groups(
+    root: typer.Typer,
+    specs: Iterable[ModuleSpec],
+    own: Mapping[str, Sequence[typer.Typer]] | None = None,
+) -> None:
     """Add the group of every kit module with a register to ``root``, named by the module.
 
-    Call it after every other command and group is on ``root``: a name that is taken is refused with
-    the fixed hook message, and the module's group is skipped.
+    Call it after every other command and group is on ``root``. ``own`` holds, by module name, the
+    groups ``root`` took from that module's ``cli_groups``: the kit's verbs join the one of the
+    module's name. A name taken by anything else, or a verb or subgroup of a kit verb's name, is
+    refused with the fixed hook message, and no kit verb of the module is added.
     """
     taken = {info.name for info in root.registered_groups if info.name}
     taken |= {
@@ -75,16 +86,38 @@ def add_kit_groups(root: typer.Typer, specs: Iterable[ModuleSpec]) -> None:
     for spec in specs:
         if spec.kit is None or not any(r.slug for r in spec.kit.records):
             continue
-        if spec.name in taken:
+        mine = (own or {}).get(spec.name, ())
+        joined = next(
+            (
+                info
+                for info in root.registered_groups
+                if info.name == spec.name and any(info.typer_instance is g for g in mine)
+            ),
+            None,
+        )
+        if spec.name in taken and joined is None:
             log.warning("%s", refused_hook(spec, "cli_groups"))
             continue
         try:
             group = _group(spec, spec.kit)
+            if joined is not None:
+                assert joined.typer_instance is not None
+                joined.typer_instance = _joined(joined.typer_instance, group)
         except Exception:  # a declaration that makes no group never stops the platform
             log.warning("%s", refused_hook(spec, "cli_groups"))
             continue
-        root.add_typer(group, name=spec.name)
-        taken.add(spec.name)
+        if joined is None:
+            root.add_typer(group, name=spec.name)
+            taken.add(spec.name)
+
+
+def _joined(theirs: typer.Typer, kit: typer.Typer) -> typer.Typer:
+    """A copy of a module's group with the kit's verbs after its own; ``theirs`` is not changed."""
+    if set(get_group(theirs).commands) & set(get_group(kit).commands):
+        raise ValueError("two verbs of one name")
+    made = copy.copy(theirs)
+    made.registered_commands = [*theirs.registered_commands, *kit.registered_commands]
+    return made
 
 
 # --- names ----------------------------------------------------------------------------------------
@@ -129,7 +162,7 @@ def _option(name: str) -> str:
 def _group(spec: ModuleSpec, kit: KitModule) -> typer.Typer:
     registers = [r for r in kit.records if r.slug]
     group = typer.Typer(
-        help=f"The {', '.join(r.plural for r in registers)} of the {spec.name} module.",
+        help=f"The {', '.join(r.plural for r in registers)}.",
         no_args_is_help=True,
     )
     read_names: set[str] = set()
@@ -209,6 +242,18 @@ def _session(
         viewer = cf.viewer_for_actor(uow.conn(), who)
         with cf.use_viewer(viewer):
             yield uow, viewer
+
+
+@contextmanager
+def _reading(
+    db: DbTarget, who: str, scope: str, module: str, record: RecordIR
+) -> Generator[tuple[UnitOfWork, cf.Viewer]]:
+    """``_session`` of the read verbs: the view word, then the agent opt-in, as the API asks."""
+    word = record.view_word
+    with _session(db, who, scope, module, word, word) as (uow, viewer):
+        if not record.agent_read and holder_for_actor(uow.conn(), who).kind == "agent":
+            fail(f"forbidden: {MSG_AGENT}")
+        yield uow, viewer
 
 
 def _find(
@@ -293,7 +338,6 @@ def _reads(
     """The read verbs of one register, by name; each adds itself under the verb it is given."""
     labels = {c.name: c.label for c in record.columns}
     everything = [c.name for c in record.columns]
-    word = record.view_word
 
     def listing(list_name: str, label: str, shown: Sequence[str]) -> Callable[..., None]:
         def add(group: typer.Typer, verb: str) -> None:
@@ -309,7 +353,7 @@ def _reads(
                 db: DbTarget = ctx.obj
                 who = acting(db, actor)
                 scope = scope_of(project)
-                with _session(db, who, scope, module, word, word) as (uow, viewer):
+                with _reading(db, who, scope, module, record) as (uow, viewer):
                     page = _page(
                         uow,
                         record,
@@ -369,7 +413,7 @@ def _reads(
             db: DbTarget = ctx.obj
             who = acting(db, actor)
             scope = scope_of(project)
-            with _session(db, who, scope, module, word, word) as (uow, viewer):
+            with _reading(db, who, scope, module, record) as (uow, viewer):
                 found = _find(uow, kit, record, scope, key, viewer)
             _show(record, found, as_json)
 
@@ -399,7 +443,9 @@ def _reads(
             who = acting(db, actor)
             scope = scope_of(project)
             rows: list[dict[str, Any]] = []
-            with _session(db, who, scope, module, word, word) as (uow, viewer):
+            with _reading(db, who, scope, module, record) as (uow, viewer):
+                if record.export_word:
+                    _require(uow, who, scope, module, record.export_word, record.export_word)
                 filters = _filters(filter_)
                 while True:
                     page = _page(
@@ -450,7 +496,8 @@ def _reads(
                 raise ValueError("two verbs of one name")
             made[verb] = listing(li.name, li.label, li.columns)
     made["show"] = add_show
-    made["export"] = add_export
+    if record.export != "none":
+        made["export"] = add_export
     return made
 
 

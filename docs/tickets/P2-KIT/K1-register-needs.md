@@ -82,5 +82,18 @@ just gate-pg tests/kit
 ## Blocked
 (builder writes here)
 
-## Decision
-(supervisor writes here)
+## Decision (orchestrator, 2026-12-22; second build pass "K1b")
+K1 at `3a6eae8a3` stands (G4, G5, G6). K1b builds G1 and the two leftovers on the same branch.
+1. **G1 uses one hidden set, named once.** Only when a `ref` filter is in use, the count and the page statement start with
+   `WITH k_hidden(id) AS MATERIALIZED (<confidentiality.hidden_sql(viewer)>)`; the record's test becomes `r.id NOT IN (SELECT id FROM k_hidden)`
+   and the lookup `t.<col> IN (SELECT p.id FROM cur_core_record p WHERE p.scope = :scope AND p.key = :<bound> AND p.id NOT IN (SELECT id FROM
+   k_hidden))`. Binds from `params_for`. A viewer from whom nothing is hidden (`hidden_sql` is None) gets neither the `WITH` nor the tests.
+   Not the correlated `NOT EXISTS ... IN (r.id, t.<col>)`: it may run the set once per row. This replaces `<not_hidden_each p.id>` in *Rules*.
+2. **Without a `ref` filter the statement text is byte-identical to today's** (a test pins it for one viewer). The 20,000-byte cap is not raised; a
+   test holds both statements under it with every reference filter of a record set at once.
+3. **Plan.** On both databases, with at least 5,000 scaffold records of which some are hidden (rows inserted straight into the projection tables), the
+   filtered list takes no more than twice the unfiltered one, and the plan reads the hidden set once. Numbers in the report, no timing test.
+4. Allowed paths grow by `packages/tl-cli/tests/test_new_kit_module.py` (add `test_export_gate_a_door_left_open`, as in the report) and
+   `packages/tl-testkit/src/tl_testkit/kit/review.py` (ask for the `export_word` line when it is set, and drop the copy in `conformance.py`).
+5. **`export: cli | none` closes the file, not the list.** The paged list under `view_word` stays, as on every log of the product. `module-kit.md`
+   says so in one sentence, so nobody takes the setting for a confidentiality control. The owner sees it in the KIT-2 addendum.

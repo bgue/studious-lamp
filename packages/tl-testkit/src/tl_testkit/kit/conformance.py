@@ -25,10 +25,12 @@ from typing import Any
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
+from tl_api.errors import ApiError
+from tl_api.routes import registers as register_routes
 from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
 from tl_core.auth.errors import ForbiddenError
-from tl_core.auth.module_roles import holder_for_actor, normalise_word
+from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.kit import reads, registry
 from tl_core.kit.engine import closed_text
 from tl_core.kit.errors import MSG_STALE, KitStateError
@@ -41,7 +43,7 @@ from tl_core.services.errors import (
     UnsupportedRecordTypeError,
 )
 from tl_core.util import new_ulid
-from tl_schema.kit.ir import CommandIR, InputIR, KitModule, RecordIR
+from tl_schema.kit.ir import CommandIR, FilterIR, InputIR, KitModule, RecordIR
 from tl_schema.kit.load import load_module
 from tl_schema.modules import ModuleRoot
 from tl_schema.resources import schema_root
@@ -653,6 +655,9 @@ def register_reads(s: _Suite) -> None:
                 narrowed = s.page(record, filters={flt.name: "true"})
                 assert narrowed.total <= page.total, f"filter {flt.name} widens the list"
                 continue
+            if flt.kind == "ref":
+                _ref_filter_reads(s, record, flt, page)
+                continue
             term = flt.terms[0]
             shown = next(
                 (
@@ -679,6 +684,29 @@ def register_reads(s: _Suite) -> None:
                     f"filter {flt.name}={value} lets other values through"
                 )
         _exports(record, page)
+
+
+def _ref_column(record: RecordIR, flt: FilterIR) -> str:
+    """The column that shows the key a ``ref`` filter takes."""
+    column = flt.terms[0].column
+    return next(c.name for c in record.columns if (c.source, c.column) == ("ref_key", column))
+
+
+def _ref_filter_reads(s: _Suite, record: RecordIR, flt: FilterIR, page: reads.KitPage) -> None:
+    """A reference filter keeps what shows the key and nothing else; an unknown key, nothing."""
+    shown = _ref_column(record, flt)
+    for row in page.rows:
+        if row[shown] is None:
+            continue
+        narrowed = s.page(record, filters={flt.name: row[shown]})
+        assert row["id"] in {r["id"] for r in narrowed.rows}, (
+            f"filter {flt.name}={row[shown]} loses a {record.noun} that has it"
+        )
+        assert all(r[shown] == row[shown] for r in narrowed.rows), (
+            f"filter {flt.name}={row[shown]} lets other values through"
+        )
+    unknown = s.page(record, filters={flt.name: "no-such-key"})
+    assert unknown.total == 0 and not unknown.rows, f"filter {flt.name} keeps rows for no key"
 
 
 def _key_name(record: RecordIR) -> str:
@@ -716,7 +744,16 @@ def _left_out(s: _Suite, record: RecordIR, hidden: str, key: str, before: int) -
 def _withheld(record_id: str) -> Iterator[None]:
     """The viewer filter of the reads also refuses this one record, whoever asks: for a record
     the declaration gives no way to hide on its own."""
-    each, among = cf.not_hidden_each, cf.hidden_among
+    each, among, whole = cf.not_hidden_each, cf.hidden_among, cf.hidden_sql
+    assert record_id.isalnum(), "a record id is letters and digits"
+
+    def hidden_sql(viewer: cf.Viewer | None = None, *, only: str | None = None) -> str | None:
+        """The whole set (the list's) with this record in it."""
+        found = whole(viewer, only=only)
+        if only is not None:
+            return found
+        one = f"SELECT w.id FROM cur_core_record w WHERE w.id = '{record_id}'"
+        return one if found is None else f"SELECT k.id FROM ({found}) AS k UNION {one}"
 
     def not_hidden_each(id_expr: str, viewer: cf.Viewer | None = None) -> tuple[str, Any]:
         clause, params = each(id_expr, viewer)
@@ -729,11 +766,11 @@ def _withheld(record_id: str) -> Iterator[None]:
         asked = list(ids)
         return among(conn, asked, viewer) | ({record_id} & set(asked))
 
-    cf.not_hidden_each, cf.hidden_among = not_hidden_each, hidden_among
+    cf.not_hidden_each, cf.hidden_among, cf.hidden_sql = not_hidden_each, hidden_among, hidden_sql
     try:
         yield
     finally:
-        cf.not_hidden_each, cf.hidden_among = each, among
+        cf.not_hidden_each, cf.hidden_among, cf.hidden_sql = each, among, whole
 
 
 def _parents(s: _Suite, record: RecordIR) -> Iterator[str]:
@@ -801,12 +838,25 @@ def _reference_columns(s: _Suite, record: RecordIR) -> None:
         assert row is not None and row[column.name] is not None, (
             f"column {column.name} is empty though its {column.column} is filled"
         )
+        asked = [
+            f.name
+            for f in record.filters
+            if f.kind == "ref" and column.name == _ref_column(record, f)
+        ]
+        shown = str(row[column.name])
+        for name in asked:
+            assert s.page(record, filters={name: shown}).rows, f"filter {name}={shown} finds none"
         real = s.world.hide(str(referenced))
         with nullcontext() if real else _withheld(str(referenced)):
             row = next((r for r in s.page(record).rows if r["id"] == record_id), None)
+            found = {name: s.page(record, filters={name: shown}) for name in asked}
         assert row is None or row[column.name] is None, (
             f"column {column.name} names a record the reader may not read"
         )
+        for name, narrowed in found.items():
+            assert narrowed.total == 0 and not narrowed.rows, (
+                f"filter {name} finds rows by the key of a record the reader may not read"
+            )
 
 
 def _child_reference_columns(s: _Suite, record: RecordIR) -> None:
@@ -901,6 +951,61 @@ def _hidden_options(s: _Suite) -> None:
                 )
 
 
+def _export_answer(s: _Suite, actor: str, slug: str) -> tuple[str, str, str]:
+    """What the export of ``slug`` answers ``actor``: ``ran``, or the refusal's class, code and
+    text."""
+    with open_uow(s.world.db, readonly=True) as uow:
+        conn = uow.conn()
+        viewer = cf.viewer_for_actor(conn, actor)
+        with cf.use_viewer(viewer):
+            try:
+                register_routes.export_text(
+                    conn,
+                    holder_for_actor(conn, actor),
+                    SCOPE,
+                    slug,
+                    fmt="csv",
+                    list_name="all",
+                    filters=(),
+                    viewer=viewer,
+                )
+            except (ApiError, ForbiddenError) as exc:
+                return type(exc).__name__, getattr(exc, "error", ""), str(exc)
+    return "ran", "", ""
+
+
+def export_gate(s: _Suite) -> None:
+    lead, nobody = f"user:{LEAD}", "agent:nobody"
+    people = (lead, f"user:{WORKER}", f"user:{READER}", nobody)
+    for register in s.registers():
+        record, slug = register.record, register.record.slug
+        if record.export != "all":
+            for actor in (lead, nobody):
+                answer = _export_answer(s, actor, slug)
+                unknown = _export_answer(s, actor, "no-such-register")
+                assert answer == unknown, (
+                    f"the export of {slug} is off, but answers {actor} {answer}, "
+                    f"an unknown slug {unknown}"
+                )
+            continue
+        word = record.export_word or record.view_word
+        answer = _export_answer(s, lead, slug)
+        assert answer[0] == "ran", f"a person who holds {word} cannot export {slug}: {answer}"
+        for actor in people[1:]:
+            with open_uow(s.world.db, readonly=True) as uow:
+                held = holds_word(
+                    uow.conn(),
+                    holder_for_actor(uow.conn(), actor),
+                    scope=SCOPE,
+                    module=s.kit.name,
+                    word=normalise_word(word),
+                )
+            answer = _export_answer(s, actor, slug)
+            assert held or answer[0] == ForbiddenError.__name__, (
+                f"{actor} lacks {word} and is not refused the export of {slug}: {answer}"
+            )
+
+
 def _typed(fields: Mapping[str, Any]) -> dict[str, str]:
     """The answers as a person types them into a form."""
     found: dict[str, str] = {}
@@ -976,6 +1081,7 @@ RULES: Mapping[str, Callable[[_Suite], None]] = {
     "events_reached": events_reached,
     "register_reads": register_reads,
     "hidden_left_out": hidden_left_out,
+    "export_gate": export_gate,
     "screens": screens,
 }
 #: The one check over all the cases of a module with several.

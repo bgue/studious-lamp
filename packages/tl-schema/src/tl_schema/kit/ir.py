@@ -4,7 +4,8 @@
 is written into the module's package as ``_kit.py`` and checked in. The interpreters in
 ``tl_core.kit`` and the screens read this and nothing else: no YAML is read at run time.
 
-FROZEN for the P2-KIT fanout: a change here is the orchestrator's, never a piece's.
+FROZEN for the P2-KIT fanout: a change here is the orchestrator's, never a piece's (P2-KIT-K1 added
+``RecordIR.export`` and ``export_word``).
 """
 
 from __future__ import annotations
@@ -113,12 +114,13 @@ class Term:
 @dataclass(frozen=True)
 class FilterIR:
     """``choice``: equality with the caller's value, which must be in ``choices`` when there are
-    any. ``flag``: ``terms`` apply when the caller says true."""
+    any. ``flag``: ``terms`` apply when the caller says true. ``ref``: the caller gives the key of
+    the record a ``ref_key`` column names; its one term is the typed column that holds the id."""
 
     name: str
     label: str
-    kind: Literal["choice", "flag"]
-    terms: tuple[Term, ...]  # choice: exactly one ``eq`` term with no values
+    kind: Literal["choice", "flag", "ref"]
+    terms: tuple[Term, ...]  # choice, ref: exactly one ``eq`` term with no values
     choices: tuple[str, ...] = ()
 
 
@@ -181,6 +183,10 @@ class RecordIR:
     #: (title, ColumnIR names) groups of ``detail``, in its order; empty: the page has one group
     sections: tuple[tuple[str, tuple[str, ...]], ...] = ()
     children: tuple[ChildIR, ...] = ()
+    #: where the register's bulk export is offered. ``all``: every surface; ``cli``: only
+    #: ``tl <module> export``; ``none``: nowhere
+    export: Literal["all", "cli", "none"] = "all"
+    export_word: str = ""  # the word the export needs beside ``view_word``; empty: that one only
 
 
 # --- commands -------------------------------------------------------------------------------------

@@ -136,7 +136,8 @@ def register_kit_tools(server: MCPServer, ctx: McpContext) -> None:
         filters: Annotated[
             dict[str, FilterValue] | None,
             Field(
-                description="Filter name to value; a flag filter takes `true`.",
+                description="Filter name to value; a flag filter takes `true`, a reference "
+                "filter the key of a record.",
                 json_schema_extra={"maxProperties": MAX_FILTERS},
             ),
         ] = None,

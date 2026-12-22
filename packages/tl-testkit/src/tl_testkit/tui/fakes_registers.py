@@ -36,10 +36,9 @@ _OPS = {
 }
 
 
-def _column(term: Term) -> str:
-    return next(
-        c.name for c in _RECORD.columns if (c.source, c.column) == (term.source, term.column)
-    )
+def _column(term: Term, source: str = "") -> str:
+    wanted = (source or term.source, term.column)
+    return next(c.name for c in _RECORD.columns if (c.source, c.column) == wanted)
 
 
 def _holds(row: Mapping[str, Any], term: Term, given: str | None = None) -> bool:
@@ -102,12 +101,18 @@ class FakeRegisterSupport(FakeScaffoldSupport):
         rows = [r for r in rows if all(_holds(r, t) for t in listing.where)]
         for name, direction in reversed(listing.order):
             rows.sort(key=lambda r: (r[name] is None, r[name]), reverse=direction == "desc")
-        known = {f.name: f for f in _RECORD.filters}
+        # the installed declaration's, as the read's: a test may give the register more
+        known = {f.name: f for f in register_routes.register_of(slug).record.filters}
         for name, value in (filters or {}).items():
             wanted = known.get(name)
             if wanted is None:
                 raise ValueError(reads.MSG_FILTER)
-            if wanted.kind == "flag":
+            if wanted.kind == "ref":
+                if "\x00" in value or value.encode("utf-8", "ignore").decode() != value:
+                    raise ValueError(reads.MSG_CHOICE)  # as the read: no column holds it
+                column = _column(wanted.terms[0], "ref_key")
+                rows = [r for r in rows if r[column] == value]
+            elif wanted.kind == "flag":
                 if value not in ("true", "false"):
                     raise ValueError(reads.MSG_FLAG)
                 if value == "true":

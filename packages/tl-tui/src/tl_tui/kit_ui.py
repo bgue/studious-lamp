@@ -324,6 +324,8 @@ def summary(
             continue
         if flt.kind == "choice":
             named.append(f"{flt.label.lower()} {_words(value)}")
+        elif flt.kind == "ref":
+            named.append(f"{flt.label.lower()} {value}")  # a key, as typed
         elif value == "true":
             named.append(f"{flt.label.lower()} only")
     return ", ".join([text, *named])

@@ -9,7 +9,8 @@ routes through ``WebReadClient``. A new kit module adds nothing here.
 * The list and the filters are in the address: ``?list=`` and ``?f_<filter>=``. A value the
   declaration does not know is as absent.
 * The panel shows every child row.
-* "New" follows the person's own roles and the role table, never the records.
+* "New" and the export links follow the person's own roles and the role table, never the records.
+  A register whose export is not ``all`` has no export link and no export route.
 * Actions and create forms are run by ``tl_web.actions`` and ``tl_web.create``.
 """
 
@@ -25,6 +26,7 @@ from tl_api.routes import registers as register_routes
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import load_role_table, normalise_word
 from tl_core.auth.types import Principal
+from tl_core.kit.registry import find_register
 
 from tl_web import present
 from tl_web.app import PROJECT_ID, render
@@ -33,10 +35,10 @@ from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, web_router
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from tl_core.kit.registry import Register
-    from tl_schema.kit.ir import CommandIR, FilterIR
+    from tl_schema.kit.ir import FilterIR
 
 router = web_router()
 
@@ -96,6 +98,8 @@ class RegisterWebLog(WebLog[Row]):
             if flt.kind == "flag":
                 if value == "true":
                     found[flt.name] = value
+            elif flt.kind == "ref" and "\x00" in value:  # no key holds it, and the read refuses it
+                continue
             elif value and (not flt.choices or value in flt.choices):
                 found[flt.name] = value
         return found
@@ -199,23 +203,37 @@ class RegisterWebLog(WebLog[Row]):
         rows = present.kit_ui.create_rows(self.register)
         if not rows:
             return ()
+        holds = self._holder_of_words()
+        held = {c.name for c in self.register.creates if holds(c.word)}
+        return tuple(r for r in rows if r.command in held)
+
+    def _holder_of_words(self) -> Callable[[str], bool]:
+        """Whether the person's roles hold a word here; they hold none when they cannot be read."""
         try:
             views = self.client.my_roles(f"project:{self.project}")
         except ForbiddenError:
-            return ()
+            return lambda _: False
         view = next((v for v in views if v.module == self.register.kit.name), None)
         if view is None:
-            return ()
+            return lambda _: False
         words = load_role_table().words_of(frozenset(view.roles))
 
-        def holds(command: CommandIR) -> bool:
-            word = normalise_word(command.word)
+        def holds(declared: str) -> bool:
+            word = normalise_word(declared)
             if word == "admin":
                 return view.source == "admin"
             return ("user" if word == "company" else word) in words
 
-        held = {c.name for c in self.register.creates if holds(c)}
-        return tuple(r for r in rows if r.command in held)
+        return holds
+
+    def _exports(self) -> Sequence[tuple[str, str]]:
+        """The export formats this page offers the person."""
+        record = self.register.record
+        if record.export != "all":
+            return ()
+        if record.export_word and not self._holder_of_words()(record.export_word):
+            return ()
+        return EXPORTS
 
     def _create_views(self) -> list[dict[str, Any]]:
         base = f"/web/p/{self.project}/new"
@@ -257,7 +275,7 @@ class RegisterWebLog(WebLog[Row]):
                     "url": f"{self.page_url()}/export{self._query(format=fmt)}",
                     "label": text + capped,
                 }
-                for fmt, text in EXPORTS
+                for fmt, text in self._exports()
             ],
         }
 
@@ -317,12 +335,18 @@ def register_panel(
 @router.get("/p/{project}/registers/{slug}/export")
 def register_export(request: Request, project: str, slug: str, format: str = "csv") -> Response:  # noqa: A002
     """What the page shows (its list and filters) as a file: at most ``CAP`` rows."""
+    found = find_register(slug)
+    if found is None or found.record.export != "all":  # before anything about the person
+        return not_found_page(request)
     if not _shown(request, project, slug) or format not in register_routes.EXPORT_TYPES:
         return not_found_page(request)
     log = RegisterWebLog(request, project)
-    body = log.client.export_register(
-        project, slug, fmt=format, list_name=log.list_name, filters=log.filters
-    )
+    try:
+        body = log.client.export_register(
+            project, slug, fmt=format, list_name=log.list_name, filters=log.filters
+        )
+    except ForbiddenError:  # the export word
+        return not_found_page(request)
     media_type, extension = register_routes.EXPORT_TYPES[format]
     return Response(
         body,

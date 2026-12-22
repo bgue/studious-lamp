@@ -138,18 +138,21 @@ def _group_name(ref: str) -> str:
     raise ValueError(f"module CLI group ref names no group attribute: {module_path}")
 
 
-def _add_module_groups(root: typer.Typer, specs: Iterable[ModuleSpec]) -> None:
+def _add_module_groups(
+    root: typer.Typer, specs: Iterable[ModuleSpec]
+) -> dict[str, list[typer.Typer]]:
     """Add every module's ``cli_groups`` to ``root``. A module whose hook fails is skipped.
 
     Call it after every core command and group is on ``root``: a module group named like one is
     refused with the fixed hook message (the module is skipped, the platform is not), so a module
-    never replaces a core command (SR-X4 F1).
+    never replaces a core command (SR-X4 F1). Returns the groups added, by module name.
     """
     taken = {info.name for info in root.registered_groups if info.name}
     taken |= {
         info.name or getattr(info.callback, "__name__", "").replace("_", "-")
         for info in root.registered_commands
     }
+    added: dict[str, list[typer.Typer]] = {}
     for spec in specs:
         try:
             groups = resolve_hook(spec, "cli_groups")
@@ -162,7 +165,15 @@ def _add_module_groups(root: typer.Typer, specs: Iterable[ModuleSpec]) -> None:
             continue
         for name, group in zip(names, groups, strict=True):
             root.add_typer(cast(typer.Typer, group), name=name)
+            added.setdefault(spec.name, []).append(cast(typer.Typer, group))
         taken.update(names)
+    return added
+
+
+def _add_groups(root: typer.Typer, specs: Iterable[ModuleSpec]) -> None:
+    """The modules' own groups, then the kit's, whose verbs may join a module's own one."""
+    specs = tuple(specs)
+    add_kit_groups(root, specs, _add_module_groups(root, specs))
 
 
 app = typer.Typer(
@@ -354,5 +365,4 @@ def rebuild(
     typer.echo(f"replayed {replayed} events")
 
 
-_add_module_groups(app, load_modules())  # last, so core names are taken (P2-X4, SR-X4 F1)
-add_kit_groups(app, load_modules())  # after those: a group a module wrote keeps its name
+_add_groups(app, load_modules())  # last, so core names are taken (P2-X4, SR-X4 F1)
