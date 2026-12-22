@@ -184,5 +184,20 @@ another form):
   `DuplicateKeyError` text is owner question R17 (a small core piece, prerequisite P5), tested from a tag and a
   document create.
 
+### Second check (2026-12-22, on STATE r2: kit re-plan; GO AFTER FIXES; every finding accepted)
+- F1 no `closed` on `Item`; revise, supersede and void take `from: [Active]`; `SetItemClass` takes all three states (walk: a superseded item can still be restricted); property sets on Superseded or Void are refused by a `generic_guards` override in S6.
+- F2 R19 stands: the bulk CSV is CLI only (`export: cli`, `export_word: techreg.export`, piece K1); DF4 is gone.
+- F3, F4 K1 is a kit piece built first on p2/kit-c3, before the kit's whole suite and security review: G1, G4, G5, G6, conformance rules, ADR-0046 addendum; KIT-2 addendum, owner review PENDING (`docs/tickets/P2-KIT/K1-register-needs.md` on the kit branch).
+- F5 `route` is optional in `item_types`; pack 1.0.0 has none, 1.1.0 follows U0.
+- F6 S2 is split: S2a (`kit.yaml`, walk, labels; after S1b and K1) and S2b (section, loader, `PackRules`; after S1b).
+- F7 order: S5, S6, S4.
+- F8 S6 leaves a named seam for `ReconfigFlagged` that S4 fills; the name "S4b" is now S4.
+- F9 the S1b port has no allowed difference; custom event hooks move `last_seq`; `parent_id` is `in: [Active]`.
+- F10 the reference filter resolves its key inside the count and page statements: no extra statement; unknown and hidden give one empty page.
+- F11 T11 names the traveler step and the revision history; IWP and step-state filters get DEFERRED rows (T13).
+- F12 the kit is merged here once, after K1 and S12; the security range starts at that merge.
+- F13 the kit group help names plurals only (G6, in K1).
+- F14 STATE has a line count per item, K1 at 250 to 350.
+
 ## Blocked / Decision
 None yet. Owner questions R1 to R19: design section 6 (R16 to R19 new from the plan check).
