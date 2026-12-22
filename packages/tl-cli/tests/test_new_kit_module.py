@@ -34,7 +34,7 @@ from tl_core.kit.errors import KitErrors, KitStateError
 from tl_core.kit.hooks import CommandHooks, KitHooks
 from tl_core.kit.module import module_spec
 from tl_core.services.commands import CommandResult
-from tl_core.services.errors import RecordNotFoundError
+from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_schema.kit.ir import CommandIR, EventIR, KitModule
 from tl_testkit.kit import conformance, review
 from tl_testkit.kit.conformance import RULES, KitCase, check, review_lines
@@ -195,11 +195,12 @@ def _broken(
     patch: pytest.MonkeyPatch,
     kit: KitModule,
     hooks: KitHooks | None = None,
+    errors: KitErrors | None = None,
     **overrides: Any,
 ) -> KitCase:
     """The generated case on a module whose declaration or hooks are ``kit`` and ``hooks``."""
     models = importlib.import_module(f"tl_mod_{NAME}._kit").MODELS
-    rows = command_rows(kit, models, hooks)
+    rows = command_rows(kit, models, hooks, errors)
     patch.setattr(generated.module, "BROKEN", rows, raising=False)
     spec = module_spec(kit, rows, commands=f"tl_mod_{NAME}.module:BROKEN", hooks=hooks, **overrides)
     return replace(generated.case, spec=lambda: spec)
@@ -345,6 +346,23 @@ def test_offers_an_offered_command_refused_for_state(
 ) -> None:
     case = _refusing(generated, monkeypatch, "state", "not in this state")
     _fails(case, "offers", new_db, "StartWidget is offered", "not in this state")
+
+
+class OwnStateError(ServiceError):
+    """A module's own class for a state refusal, as scaffold has one."""
+
+
+def test_offers_a_state_refusal_in_the_modules_own_class(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    def check_hook(ctx: Any) -> None:
+        if ctx.cmd.__class__.__name__ == "StartWidget":
+            raise ctx.errors.state("not while it rains")
+
+    kit = _with_command(_kit(generated), "StartWidget", hooks=("check",))
+    hooks = KitHooks(commands={"StartWidget": CommandHooks(check=check_hook)})
+    case = _broken(generated, monkeypatch, kit, hooks, KitErrors(state=OwnStateError))
+    _fails(case, "offers", new_db, "StartWidget is offered", "not while it rains")
 
 
 def test_rebuild_rows_the_events_do_not_give(

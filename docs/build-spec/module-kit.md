@@ -19,6 +19,43 @@ Nothing reads YAML at run time. From `_kit.py` the module gets, with no further 
 the API reads and writes, a CLI group, the agent tools it opts into, a terminal log and record page with action and create
 forms, the same on the web, exports, and the conformance suite of `tl_testkit.kit`.
 
+The test file of a module is five lines: `TestConformance = kit_tests(CASE)`. `CASE` (a `KitCase`, in the module's
+`testing.py`) holds what only the author knows: `make` (a record in its first state), `answers` (valid inputs per command;
+a value may be a function of the `KitWorld`, for the id of a record a command takes), `paths` (state to the commands that
+reach it) and `unreached` (a declared event no command appends, and who does). One case covers one acted record.
+
+| Rule (a failure reads `rule <name>: ...`) | What it proves |
+|---|---|
+| `review_lines` | Every list a person reviews has the module's lines; the message is those lines, by file |
+| `events_declared` | Every event class of the module's schema has an entry under `events` (the compiler does not ask) |
+| `generated_lines` | No line of `_kit.py` is over 100 characters: a long `doc` or `label` fails ruff (E501) |
+| `commands_work`, `other_states`, `stale_version` | Each command runs in every state it takes, in no other, and not on an old version |
+| `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input |
+| `word_missing` | A reader runs no command; a plain user runs no controller's command |
+| `offers` | A record is offered what it takes; an offered command is never refused for state or word |
+| `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
+| `register_reads`, `hidden_left_out` | List, filters, detail, export; a hidden record is in no row, total, export, picker or reference |
+| `screens` | Every function of `kit_ui` renders each state, and the forms take the answers |
+
+### Make a module
+
+1. `uv run tl new module <name> --kit` (at most 18 characters). It writes the package, `schema/modules/<name>/`, a workflow
+   in `schema/fixtures/workflows/` and a module page: one record (New, Active, Closed) and three commands. It overwrites nothing.
+2. Add the lines it prints, each to the file it names: the access words (check the table word: `user` or `controller`),
+   the proposal exclusions, and the numbering pattern, above the last row of `patterns.yaml`.
+3. `uv lock && uv sync --all-packages`, then `just gen`. Commit `uv.lock`, `_kit.py` and the generated files.
+4. `uv run pytest packages/tl-modules/<name>/tests`, then `just check`.
+
+Then change it: fields in `<name>.yaml` and `events.yaml`, behaviour in `kit.yaml`, the states in the workflow, and
+`testing.py` for what the new commands take. `just gen` and the tests after each change. Add `hooks.py` only for a rule no
+declaration can say (`command_rows(KIT, MODELS, HOOKS)` and `module_spec(..., hooks=HOOKS)`).
+
+What the scaffolder does not do, and no rule asks for:
+- `agent_read: true` on a register opens it to agents; without it the agent tools answer as for an unknown register.
+- An event payload with `feed_policy` is honoured only when the event type is in `POLICY_EVENT_TYPES`
+  (`tl_core/feed/cards.py`); otherwise the key is ignored and the event makes an ordinary card.
+- New commands add `POST /commands/<Name>` to the API, so `docs/reference/openapi.json` changes (a release step).
+
 ## 2. Grammar
 
 Unknown keys are errors everywhere. Top level: `kit: 1`, `module`, `delegation` (the default mark of every command),
