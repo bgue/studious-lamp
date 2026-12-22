@@ -5,7 +5,7 @@ S2 p mrg f 3f88b5057 projector, wave 1
 S3 p mrg f a77911e4e engine, wave 1
 S4 p mrg f 58a48d892 reads, wave 1
 S5 p disp f - api and clients, wave 2
-S6 p todo f - cli and mcp, wave 2, fourth
+S6 p disp f - cli and mcp, wave 2, fourth
 S7 p mrg f 95e947c37 presentation, wave 2
 S8 p disp f - scaffold port, wave 2
 S9 p todo f - terminal, wave 3
@@ -18,7 +18,7 @@ Q2 security review, Sec-1: a reference to a readable record of another project s
 Q3 S8 budget: `hooks.py` is 211 of the 350 lines of E3
 Q4 S11: an event class of the module with no entry under `events` compiles; its first append would fail at the projector. The suite or the compiler should name it
 ## NEXT
-1. S5, S7, S8 run; S6 when a slot frees
+1. merge S5, S8, S6 on their gates; then S9 and S11, S10
 2. whole suite after S8 (checkpoint 2)
 ## TRAPS
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
