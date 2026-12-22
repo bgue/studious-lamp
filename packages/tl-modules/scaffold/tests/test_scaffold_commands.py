@@ -14,13 +14,13 @@ from tl_mod_scaffold.errors import (
     ScaffoldStateError,
     StaleVersionError,
 )
-from tl_mod_scaffold.guards import MSG_REMOVED
-from tl_mod_scaffold.handlers.scaffold import (
-    MSG_HIDDEN_IWP,
+from tl_mod_scaffold.hooks import (
     MSG_NOT_GREEN,
     MSG_ONE_PER_REQUEST,
+    MSG_REMOVED,
     MSG_REQUEST_STATE,
 )
+from tl_mod_scaffold.rules import MSG_HIDDEN_IWP
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 
@@ -404,7 +404,7 @@ def test_a_hidden_work_package_blocks_and_is_not_named(
     sid = world.advance(world.register(), "In Use")
     secret = world.iwp("IWP-SECRET", "In progress")
     world.require(secret, sid)
-    monkeypatch.setattr("tl_mod_scaffold.handlers.scaffold._hidden", lambda conn, ids: set(ids))
+    monkeypatch.setattr("tl_mod_scaffold.hooks._hidden", lambda conn, ids: set(ids))
     message = refuses(DismantleRefused, world, "uma", "DismantleScaffold", scaffold=sid, reason="x")
     assert MSG_HIDDEN_IWP in message and "IWP-SECRET" not in message
     assert "In progress" not in message and "progress" not in message
@@ -417,7 +417,7 @@ def test_two_hidden_work_packages_one_holding_still_refuse_and_say_no_state(
     world.require(world.iwp("IWP-A-HOLD", "In progress"), sid)
     world.require(world.iwp("IWP-B-IDLE", "Draft"), sid)
     world.require(world.iwp("IWP-C-HOLD", "In progress"), sid)
-    monkeypatch.setattr("tl_mod_scaffold.handlers.scaffold._hidden", lambda conn, ids: set(ids))
+    monkeypatch.setattr("tl_mod_scaffold.hooks._hidden", lambda conn, ids: set(ids))
     message = refuses(DismantleRefused, world, "uma", "DismantleScaffold", scaffold=sid, reason="x")
     assert "2 work packages you cannot see" in message
     assert "IWP-" not in message and "progress" not in message and "Draft" not in message

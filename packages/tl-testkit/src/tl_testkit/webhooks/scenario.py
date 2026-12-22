@@ -40,7 +40,7 @@ from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
 from tl_mod_models.service import ViewpointDraft, record_viewpoint
 from tl_mod_requisitions.commands import ApproveRequisition, RaiseRequisition
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
-from tl_mod_scaffold import commands as sc
+from tl_mod_scaffold import _kit as sc
 from tl_mod_scaffold.inspections_due import InspectionsDueKind
 from tl_mod_scaffold.inspections_due import request as request_inspections_due
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS

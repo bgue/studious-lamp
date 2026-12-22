@@ -244,8 +244,7 @@ def test_the_kit_does_what_the_module_does(db: DbTarget, script: Callable[[Scrip
 def test_hidden_work_packages_are_counted_and_never_named(
     db: DbTarget, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for module in ("tl_mod_scaffold.handlers.scaffold", "tl_mod_scaffold.hooks"):
-        monkeypatch.setattr(f"{module}._hidden", lambda conn, ids: set(ids))
+    monkeypatch.setattr("tl_mod_scaffold.hooks._hidden", lambda conn, ids: set(ids))
     _, answers, _ = seen(OldWorld(db), the_dismantle_check)
     s8.expect("s3_answers", answers)
     kind, message = answers[-1]

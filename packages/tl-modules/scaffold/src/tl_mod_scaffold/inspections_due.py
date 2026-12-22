@@ -19,6 +19,7 @@ from sqlalchemy import text
 from tl_adapters.queue import job_queue_for
 from tl_core.jobs import DEFAULT_MAX_ATTEMPTS, JobFailure
 from tl_core.jobs.types import Claim, Expired
+from tl_core.kit.common import version_of
 from tl_core.ledger import NewEvent
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
@@ -26,7 +27,6 @@ from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 
 from tl_mod_scaffold import rules
-from tl_mod_scaffold.handlers.common import version_of
 from tl_mod_scaffold.names import (
     FEED_NONE,
     INSPECTION_DUE,
@@ -131,7 +131,7 @@ class InspectionsDueKind:
                 stream_id=flag.scaffold_id,
                 stream_type=SCAFFOLD,
                 scope=outcome.scope,
-                expected_version=version_of(uow, flag.scaffold_id),
+                expected_version=version_of(uow.conn(), flag.scaffold_id),
                 events=[
                     NewEvent(
                         event_type=INSPECTION_DUE,

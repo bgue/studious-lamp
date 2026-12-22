@@ -1,16 +1,17 @@
 # tl-mod-scaffold (`tl_mod_scaffold`)
 
 Purpose: the scaffold register (brief §9 M9, as built for P2-I4B). A scaffold runs from request to removal through nine module
-commands; a job flags erected scaffolds that are due for inspection; two readiness checks read the scaffold and the labour
+commands, on the module kit (ADR-0046); a job flags erected scaffolds that are due for inspection; two readiness checks read the scaffold and the labour
 requisitions of a work package. Human docs: `docs/modules/scaffold/README.md` and the runbook `docs/runbooks/scaffold.md`.
 
 ## Public interface
 | Symbol | Kind | Purpose |
 |---|---|---|
-| `tl_mod_scaffold.module:spec` | entry point `throughline.modules` | `ModuleSpec`: record types, projector, generic commands, command words |
-| `module.SCAFFOLD_COMMANDS` | tuple of 9 `ScaffoldCommand` | model, handler and access word of each command (the API command door reads it) |
-| `commands.py` | 9 command classes | `RegisterScaffold`, `DesignScaffold`, `ErectScaffold`, `InspectScaffold`, `TagScaffoldGreen`, `ReleaseScaffold`, `ModifyScaffold`, `DismantleScaffold`, `RemoveScaffold` |
-| `views.py` | read functions | `scaffold_list`, `scaffold_detail`, `due_list`, `export_rows` (CSV with formula guard, or JSON lines) |
+| `tl_mod_scaffold.module:spec` | entry point `throughline.modules` | the kit's `ModuleSpec`: record types, projector, commands, offered actions, register |
+| `module.SCAFFOLD_COMMANDS` (also `COMMANDS`) | tuple of 9 `KitRow` | model, handler and access word of each command (the API command door reads it) |
+| `_kit.py` | generated from `schema/modules/scaffold/kit.yaml` | the 9 command classes and the `KIT` value: records, events, commands |
+| `hooks.py` | `HOOKS` | the rules a declaration cannot say: the request and inspection rules, release, the dismantle check |
+| `views.py` | read functions over the kit's reads | `scaffold_list`, `scaffold_detail`, `due_list`, `export_rows` (CSV with formula guard, or JSON lines) |
 | `readiness.py` | readiness check `scaffold_tagged` | the work package's requiring scaffolds are tagged green, in use and not overdue |
 | `labour.py` | readiness check `labour_requested` | an approved labour requisition serves the work package and covers its window |
 | `rules.py` | pure functions | `tag_for`, `next_due`, `due_state`, `dismantle_blockers` |
