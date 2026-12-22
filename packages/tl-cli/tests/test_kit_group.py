@@ -21,6 +21,7 @@ from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_cli import kit_group
 from tl_cli.main import app
+from tl_cli.session import require_command
 from tl_core.modules import ModuleSpec, load_modules
 from tl_schema.kit.ir import CommandIR, KitModule
 from tl_testkit.scaffold.scaffold_world import World
@@ -254,11 +255,10 @@ def test_the_write_sends_the_version_read_and_goes_through_require_command(
     cli.ok("design", key)
     version = shown(cli, key)["version"]
     sent: list[Any] = []
-    real = kit_group.require_command
 
     def spy(uow: Any, command: Any) -> None:
         sent.append(command.expected_version)
-        real(uow, command)
+        require_command(uow, command)
 
     monkeypatch.setattr(kit_group, "require_command", spy)
     cli.ok("erect", key)
