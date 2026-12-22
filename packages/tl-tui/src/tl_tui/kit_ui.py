@@ -50,6 +50,7 @@ if TYPE_CHECKING:
 RESERVED_KEYS = ("slash", "p", "n", "v", "x", "X")
 
 DETAILS_HEADING: Final = "Details"
+TECHNICAL_HEADING: Final = "Technical"
 PANEL_ROWS: Final = 3  # child rows and summary facts a panel shows
 NO_ANSWER: Final = EMPTY  # the choice that leaves an optional choice or yes-and-no unanswered
 ZONE_FORM: Final = "YYYY-MM-DDTHH:MM+HH:MM"
@@ -334,21 +335,25 @@ def summary(
 def page(
     register: Register, detail: KitDetail, labels: Labels, *, technical: bool, panel: bool = False
 ) -> Page:
-    """The record's page: identity, state, the detail columns with a value, then the children."""
+    """The record's page: identity, state, the detail columns with a value under the record's
+    section titles (one group when it declares none), then the children."""
     record, row = register.record, detail.row
     key = _name_of(record, "envelope", "key")
     title = _name_of(record, "envelope", "title")
     state = next((c.name for c in record.columns if c.kind == "state"), None)
     head = {key, title, state}
-    wanted = _named(record, record.detail) if record.detail else list(record.columns)
-    lines: list[Prop] = []
-    for column in wanted:
-        text = _text(column, row.get(column.name), labels, technical=technical)
-        if column.name not in head and text.strip() and text != EMPTY:
-            lines.append(Prop(column.label, text))
+    every = record.detail or tuple(c.name for c in record.columns)
+    sections: list[Section] = []
+    for heading, names_of in record.sections or ((DETAILS_HEADING, every),):
+        lines: list[Prop] = []
+        for column in _named(record, names_of):
+            text = _text(column, row.get(column.name), labels, technical=technical)
+            if column.name not in head and text.strip() and text != EMPTY:
+                lines.append(Prop(column.label, text))
+        if lines:
+            sections.append(Section(heading, tuple(lines)))
     if technical:
-        lines.append(prop("Version", row.get("version")))
-    sections = [Section(DETAILS_HEADING, tuple(lines))] if lines else []
+        sections.append(Section(TECHNICAL_HEADING, (prop("Version", row.get("version")),)))
     for child in record.children:
         names = tuple(c.label for c in child.columns)
         rows = [

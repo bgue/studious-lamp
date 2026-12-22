@@ -3,7 +3,8 @@ text (``scaffold_text``); a hand-written register ("gadget") has every column an
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from string import ascii_lowercase
 from typing import Any
 
 import pytest
@@ -130,10 +131,11 @@ def test_the_scaffold_page_has_the_hand_written_values_and_inspection_rows() -> 
         old = scaffold_text.detail_page(client.get_scaffold(PROJECT, row.key), labels=LABELS)
         new = kit_ui.page(register, kit_detail(client, row.key), LABELS, technical=False)
         assert (new.identity, new.state) == (old.identity, old.state)
+        # the hand-written page keeps the heading of a section with no value; this one drops it
+        held = [s.heading for s in old.sections if s.items or s.heading == "Inspections"]
+        assert [s.heading for s in new.sections] == held
         old_values = [value for _, value in props(old) if value != "—"]
-        new_values = [value for label, value in props(new) if label != "Inspections"]
-        assert new_values == old_values  # same values, same order; an empty one is left out
-        assert [s.heading for s in new.sections] == ["Details", "Inspections"]
+        assert [value for _, value in props(new)] == old_values  # same values, same order
         old_rows = [i for i in old.sections[-1].items if isinstance(i, TableRow)]
         new_rows = [i for i in new.sections[-1].items if isinstance(i, TableRow)]
         assert new.sections[-1].note == old.sections[-1].note
@@ -143,6 +145,42 @@ def test_the_scaffold_page_has_the_hand_written_values_and_inspection_rows() -> 
             assert [str(c).lower() for c in after.cells[1:]] == old_cells
         assert lint(new) == []
         assert all(len(line) <= 80 for line in plain_lines(new, width=80))
+
+
+def test_a_full_scaffold_has_the_hand_written_sections_in_their_order() -> None:
+    register = scaffolds()
+    client, rows = seeded()
+    old = client.get_scaffold(PROJECT, next(r.key for r in rows if r.state == "Modify"))
+    full = replace(
+        old,
+        row=replace(old.row, load_class="Light", request_key="P123-SR-0001"),
+        for_key="IWP-1",
+        modify_reason="Wider",
+        dismantle_reason="Done",
+    )
+    hand = scaffold_text.detail_page(full, labels=LABELS)
+    base = kit_detail(client, full.row.key)
+    detail = KitDetail(
+        row={
+            **base.row,
+            **asdict(full.row),
+            "for_key": "IWP-1",
+            "modify_reason": "Wider",
+            "dismantle_reason": "Done",
+        },
+        children=base.children,
+    )
+    new = kit_ui.page(register, detail, LABELS, technical=False)
+    headings = ["Status", "Where", "Use", "Reasons", "Inspections"]
+    assert [s.heading for s in new.sections] == [s.heading for s in hand.sections] == headings
+    renamed = {"Requested from": "Request", "Serves": "For"}
+    assert props(new) == [(renamed.get(label, label), value) for label, value in props(hand)]
+
+
+def test_a_record_with_no_sections_has_one_group() -> None:
+    row = {"key": "G-1", "note": "ok", "size": 2}
+    page = kit_ui.page(gadget(), KitDetail(row=row, children={}), LABELS, technical=False)
+    assert [s.heading for s in page.sections] == ["Details", "Parts"]
 
 
 def test_a_panel_has_a_summary_and_cuts_the_children_and_an_id_never_shows() -> None:
@@ -484,13 +522,15 @@ def test_action_keys_skip_reserved_filter_and_earlier_keys() -> None:
 
 
 def test_when_the_letters_run_out_the_row_has_no_key() -> None:
-    register = gadget(*(_command(f"C{i}", "Zed") for i in range(26)))
-    keys = [row.key for row in kit_ui.action_rows(register).values()]
+    names = [f"C{i}" for i in range(len(ascii_lowercase))]
+    register = gadget(*(_command(name, "Zed") for name in names))
+    rows = kit_ui.action_rows(register)
+    assert list(rows) == names
+    keys = [row.key for row in rows.values()]
+    free = set(ascii_lowercase) - set(kit_ui.RESERVED_KEYS)
     taken = [k for k in keys if k]
-    assert len(keys) == 26
-    assert len(set(taken)) == len(taken) == 26 - len({"n", "p", "v", "x"})
-    assert keys[len(taken) :] == [""] * 4
-    assert not set(taken) & set(kit_ui.RESERVED_KEYS)
+    assert sorted(taken) == sorted(free)
+    assert keys == [*taken, *[""] * (len(names) - len(free))]
 
 
 # --- the installed scaffold register and the two tables ---------------------------------------
@@ -502,7 +542,7 @@ def test_scaffold_keys_and_rows() -> None:
     rows = kit_ui.action_rows(register)
     assert list(rows) == [c.name for c in register.acts]
     keys = [r.key for r in rows.values()]
-    assert len(set(keys)) == len(keys) == 8
+    assert len(set(keys)) == len(keys) and "" not in keys
     assert not set(keys) & {*kit_ui.RESERVED_KEYS, "s", "t", "o"}
     assert (rows["DesignScaffold"].key, rows["ErectScaffold"].key) == ("d", "a")
     assert rows["TagScaffoldGreen"].confirm == "Tag this scaffold green, safe to use?"
@@ -562,3 +602,16 @@ def test_find_reads_whatever_modules_are_installed(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(kit_ui, "ACTION_UI", {"PolishGadget": ACTION_UI["CloseTechnical"]})
     with use_modules([spec]):
         assert kit_ui.find_action("PolishGadget") is ACTION_UI["CloseTechnical"]
+
+
+def test_a_hand_written_create_row_wins_over_a_registers(monkeypatch: pytest.MonkeyPatch) -> None:
+    kit = gadget_kit(_command("MakeGadget", "Make", kind="create", target=""))
+    spec = ModuleSpec(
+        name="gadget", record_types=frozenset({"gadget.Gadget"}), kit=kit, projectors=list
+    )
+    hand = CREATE_UI[("RaiseRequisition", "labor")]  # stands for a row of the same command
+    with use_modules([spec]):
+        made = kit_ui.find_create("MakeGadget", "")
+        assert made is not None and made.command == "MakeGadget"
+        monkeypatch.setattr(kit_ui, "CREATE_UI", {("MakeGadget", ""): hand})
+        assert kit_ui.find_create("MakeGadget", "") is hand
