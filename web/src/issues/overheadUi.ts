@@ -1144,8 +1144,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     // one row, shown once there are tasks, so that the export buttons stay in reach on a phone
     const dispRow = el('div', 'xo-prow', { 'data-overhead-dispatch-walk': '' });
     dispRow.append(orderL, budgetL);
+    // the dispatch options show once the Tasks box has something: on a phone the export buttons stay on screen
     dispRow.style.display = 'none';
-    dispIn.addEventListener('input', () => { dispRow.style.display = dispIn.value.trim() ? '' : 'none'; });
+    dispL.style.display = 'none';
+    dispIn.addEventListener('input', () => { const on = dispIn.value.trim() ? '' : 'none'; dispRow.style.display = on; dispL.style.display = on; });
     subsetDispatch = () => {
       const d = dispIn.value.trim();
       if (!d) return {};
