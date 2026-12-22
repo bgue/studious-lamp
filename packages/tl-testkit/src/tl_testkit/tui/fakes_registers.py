@@ -108,6 +108,8 @@ class FakeRegisterSupport(FakeScaffoldSupport):
             if wanted is None:
                 raise ValueError(reads.MSG_FILTER)
             if wanted.kind == "ref":
+                if "\x00" in value or value.encode("utf-8", "ignore").decode() != value:
+                    raise ValueError(reads.MSG_CHOICE)  # as the read: no column holds it
                 column = _column(wanted.terms[0], "ref_key")
                 rows = [r for r in rows if r[column] == value]
             elif wanted.kind == "flag":

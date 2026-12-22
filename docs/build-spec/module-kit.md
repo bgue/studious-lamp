@@ -107,7 +107,9 @@ the person has, so every caller gets the same answer. `tl <module> export` then 
 
 **The reference filter.** `choice` on a `ref_key` column takes the key of the referenced record, typed: no list of seen values is
 shown. The key is read as the viewer, inside the count and page statements, so an unknown, hidden or other project's key all give
-the same empty page. `ref_title` columns, `where`, flag terms and list orders on references stay refused.
+the same empty page. The filter finds a record of the same project by its key: a company-wide record shows its key in the
+column but is not found, and a voided record is still found, as the column still shows its key. `ref_title` columns, `where`,
+flag terms and list orders on references stay refused.
 
 A term is `{column: value}`: a scalar is `eq`, a list is `in`, a map is one of `ne lt lte gt gte null not_null`; the word
 `today` is the caller's date. `order` entries are a column name, or `-name` for descending.

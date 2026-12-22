@@ -22,7 +22,7 @@ from textual.binding import Binding, BindingType
 from textual.widgets import Input
 from tl_core.actions import RecordActions
 from tl_core.auth.module_roles import load_role_table, normalise_word
-from tl_core.kit.reads import MAX_LIMIT
+from tl_core.kit.reads import MAX_LIMIT, MSG_CHOICE
 from tl_core.kit.registry import Register, find_register
 from tl_core.services.errors import RecordNotFoundError
 from tl_schema.kit.ir import FilterIR
@@ -302,9 +302,15 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         """A typed key: no list of values is kept or shown."""
 
         def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self.filters[flt.name] = answers["key"]
-                self.reload()
+            if answers is None:
+                return
+            key = answers["key"]
+            # a paste can carry what no column holds; the read raises on it, past every handler
+            if "\x00" in key or key.encode("utf-8", "ignore").decode() != key:
+                self.say(MSG_CHOICE, error=True)
+                return
+            self.filters[flt.name] = key
+            self.reload()
 
         title = f"Filter by {flt.label.lower()}"
         fields = (FormField("key", f"{flt.label} key"),)
