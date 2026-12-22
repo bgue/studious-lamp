@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v62 - 2026-12-22
 
 - **One button on the 3D picture of a field page.** The level names, Cut - and Cut +, Top, Reset, See through and its Fade slider are now behind a single **⋯** button, so nothing else covers the model. The panel stays open while you adjust the cut or the fade, and closes on a tap outside, **⋯** or Esc.
 - **Fixes on field pages.** In the 3D picture, pins above the cut or behind the camera are hidden; before, they stayed where they were or piled up in the top left corner. The issue list shows numbers of two and three digits in full.
