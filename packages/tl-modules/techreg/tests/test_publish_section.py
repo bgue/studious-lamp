@@ -101,6 +101,16 @@ def _set_of_another_record(data: dict[str, Any]) -> None:
     data["psets"]["pack_weld"]["applies_to"] = ["core.Record"]
 
 
+def _credit_set_of_another_record(data: dict[str, Any]) -> None:
+    # the set the credit reads is one the type does not require
+    data["psets"]["other_set"] = dict(data["psets"]["pack_weld"], applies_to=["core.Record"])
+    _types(data)[1]["credit"]["from"] = "psets.other_set.size_in"
+
+
+def _binds_another_record(data: dict[str, Any]) -> None:
+    data["psets"]["other_set"] = dict(data["psets"]["pack_weld"], applies_to=["core.Record"])
+
+
 def _unknown_route(data: dict[str, Any]) -> None:
     data["routes"] = [route("test-route")]
     _types(data)[1]["route"] = TYPED
@@ -117,6 +127,12 @@ REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
     ("field rule", _unknown_field_rule, "T003 techreg.item_types.0.numbering: item types:"),
     ("empty field rule", _empty_field_rule, "T003 techreg.item_types.0.numbering: item types:"),
     ("set not of the item", _set_of_another_record, "T007 techreg.item_types.1.required_psets:"),
+    (
+        "credit set not of the item",
+        _credit_set_of_another_record,
+        "T007 techreg.item_types.1.credit: item types:",
+    ),
+    ("binds another record", _binds_another_record, "T008 psets.1.applies_to: item types:"),
     ("route", _unknown_route, "T006 techreg.item_types.1.route: item types: the route"),
 ]
 
