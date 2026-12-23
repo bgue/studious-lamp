@@ -445,6 +445,31 @@ def test_renewable_takes_each_term_alone_and_ignores_what_is_not_known() -> None
     assert not rules.renewable(False, then, 2, None, at)
 
 
+def renewable_of(world: World, permit: str) -> tuple[str, bool]:
+    """The shown state and ``renewable`` of the permit's detail at the world's clock."""
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        scope, key = conn.execute(
+            text("SELECT scope, key FROM cur_core_record WHERE id = :i"), {"i": permit}
+        ).one()
+        detail = views.permit_detail(conn, str(scope), str(key), now=world.at, viewer=cf.LOWEST)
+    assert detail is not None
+    return detail.row.state, detail.renewable
+
+
+def test_a_suspended_permit_past_its_window_is_not_renewable_and_resume_is_refused(
+    toronto: World,
+) -> None:
+    permit = issued(toronto, "general", "2027-01-15", "2027-01-16", "2027-01-15T12:00")
+    toronto.call("uma", "SuspendPermit", permit=permit, reason="Gas alarm")
+    toronto.at = _utc("2027-01-17T10:59")
+    assert renewable_of(toronto, permit) == ("Suspended", True)
+    toronto.at = _utc("2027-01-17T11:00")
+    assert renewable_of(toronto, permit) == ("Suspended", False)
+    with pytest.raises(PermitRuleError, match=MSG_WINDOW_OVER):
+        toronto.call("sue", "ResumePermit", permit=permit)
+
+
 def _fails(*_args: object) -> None:
     raise ValueError("unreadable")
 
@@ -455,8 +480,9 @@ def _fails(*_args: object) -> None:
         # the kind is gone: no longest validity is known, the window still counts
         ("kind_rule", "2027-01-22T12:00", "LAPSED - revalidate"),
         ("kind_rule", "2027-01-31T11:00", "LAPSED - request a new one"),
-        # the site's settings cannot be read: the one-day rule only
-        ("window_end", "2027-01-31T11:00", "LAPSED - revalidate"),
+        # the site's settings cannot be read: no window is known, the longest validity still counts
+        ("window_end", "2027-01-22T11:00", "LAPSED - revalidate"),
+        ("window_end", "2027-01-31T11:00", "LAPSED - request a new one"),
     ],
 )
 def test_a_failed_read_behind_renewable_still_gives_a_stop_card(

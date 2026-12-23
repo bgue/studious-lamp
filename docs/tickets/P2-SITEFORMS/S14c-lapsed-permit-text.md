@@ -14,7 +14,7 @@ The person at the workface is sent to do something that cannot be done.
   `at >= issued_at + timedelta(days=max_days)`. These are exactly the refusals of the handler that time causes.
 - `views.PermitDetail`: new last field `renewable: bool = True`, filled in `permit_detail` with its `now`, from
   `shifts.window_end` and `kinds.kind_rule(...).max_days` of the pinned kind. Kind unavailable: keep the
-  one-shift answer and no max-days test. A settings failure must not break the read: answer the one-shift rule.
+  one-shift answer and no max-days test. A settings failure must not break the read: no window test, the one-shift and max-days tests stay.
 - `scan_card._banner`: "LAPSED - request a new one" when not renewable.
 - `permit_text._state_line`: take `detail.renewable`, not `one_shift_window(...)`; rename `ONE_SHIFT_LAPSED`.
 - Not changed: handlers, the action offer (`actions.py`: no clock, advice only; the command refuses), events,
