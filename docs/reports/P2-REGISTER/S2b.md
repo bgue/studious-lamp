@@ -1,12 +1,10 @@
-# P2-REGISTER-S2b: the pack's `item_types` (status: blocked on one rule, the rest built)
+# P2-REGISTER-S2b: the pack's `item_types` (status: done, review fixes in; A-REG-6 pending)
 
 ## Deviations first
-1. The spec's test "a required property cannot be removed by `SetPsetValues`" is NOT committed: it can be removed (see
-   Blocked).
-2. The section is the flat key `techreg.item_types`, as `permits.kinds` is. Design 3.5 draws it nested
-   (`techreg:` then `item_types:`); that form is refused as an unknown key. T02 writes the flat key.
-3. One file beyond the spec's two test files: `techreg/tests/pack_data.py` (the test pack). `testing.py`, `analysis.py`
-   and generated output are unchanged.
+1. The section is the flat key `techreg.item_types`, as `permits.kinds` is. Design 3.5 draws it nested; that form is
+   refused as an unknown key.
+2. One file beyond the spec's test files: `techreg/tests/pack_data.py`. Added by the review ruling: `classify.py`,
+   `tl-schema/tests/test_classify.py`, `docs/build-spec/DEFERRED.md`.
 
 ## The section as frozen (A-REG-6, owner review pending)
 Company packages only. At most 50 entries, unknown keys refused.
@@ -23,38 +21,42 @@ Company packages only. At most 50 entries, unknown keys refused.
 | `tag_family` | lower case code | no |
 
 Refusals (fixed texts, path names the entry by its place): T001 duplicate key, T002 unknown parent, T003 unknown
-numbering rule, T004 required set, T005 credit source, T006 route. Lint runs them at Submit; `types_loader` again at
+numbering rule, T004 required set, T005 credit source, T006 route,
+T007 required set not applying to `techreg.Item`. Lint runs them at Submit; `types_loader` again at
 Publish. `pattern` is not checked against the numbering patterns, `local` not against anything (the import reads them).
 
 ## Done
-- `module.py`: `package_loaders` passed through `module_spec`.
-- `rules.py`: `AdoptedPackRules` is the default; it reads the pack `name@version` among the documents the scope has
-  adopted (`registry().adopted`, as `permits.kinds` does). `use_rules` still replaces it in tests.
+- `rules.py`: `AdoptedPackRules` is the default; it reads `name@version` among the documents the scope has adopted.
+  `module.py` passes `package_loaders` through `module_spec`.
+- Required values (D22, no core change): a missing or cleared required VALUE is accepted, shown as `nonconformant` and
+  kept in history; create asks for the required SETS by name. A create without `size_in` succeeds with `credit_qty`
+  NULL. S4 will refuse a traveler on such an item.
+- `classify.py` (`_keyed_section`, reusable): type dropped = `deprecation`; `parents`, `numbering`, `required_psets`,
+  `credit`, `route` changed = `constraining` (neither auto-adopts); type added, `label`, `model_map`, `tag_family` =
+  additive. A new field of the model counts as binding until listed as free.
+- Required sets must be sets of this package (T004): a set of a `depends` package is refused, though the design does
+  not ask for that. A `credit.from` set is not checked for `applies_to`.
+
+## For T02
+The piping pack goes through the registry (publish, then adopt). It is never put under `schema/fixtures`, where every
+project would adopt it.
 
 ## Blocked
-A required property can be cleared, and a create can also leave it out.
-- Probe (both `required: true` on `size_in` and `enforcement: required`): after a weld is created from an adopted pack,
-  `handle_set_pset_values(... pset="pack_weld", layer="standard", values={"size_in": None})` succeeds; expected
-  `PsetValidationError`. Run on sqlite, result `DID NOT RAISE`.
-- Why: `required` is not in `services/psets.BLOCKING_KEYWORDS`. A module pset guard cannot close it: the guards are
-  keyed by set names fixed in the module (a pack's names are not), and an all-`None` write skips them.
-- Also: the create check asks for the required SET by name, not for its required properties.
-- Smallest change proposed (`tl_core`): `ModuleSpec.keeps_required: frozenset[str]` (record types); in
-  `_set_pset_values`, for such a type, refuse a `None` for a property whose `required_in_states` holds `*` or the
-  record's state; `techreg` names `techreg.Item`. Core change, so it needs a ruling.
+Nothing.
 
 ## Open
-`classify.py` ignores this section (and `permits.kinds`): dropping an item type is not breaking and may auto-adopt.
+Deferred (`DEFERRED.md`): `permits.kinds` is not classified (F2); duplicate YAML keys (F5); unknown key echoed (F6).
 
 ## Pins moved
 None. `just pins`: `246 passed`, PASS; manifest unchanged; hidden-SQL headroom 1,403 (WARN under 2,500, as S1b).
 
-## Gates and mutants, at `c40951b5c`
-- `just gen`: no change. `just check`: ruff, format, pyright, codegen, pin manifest pass; stops at `tl_schema.compat`
-  (`Permit.Requested`, owner-held). By hand: `openapi --check` red (owner-held), `openapi --compat` and licences pass.
+## Gates and mutants, at `0c3d049e4`
+- `just check`: stops at `tl_schema.compat` (`Permit.Requested`, owner-held); the steps before pass, codegen unchanged.
+  By hand: `openapi --check` red (owner-held), `openapi --compat` and licences pass.
 - `just gate` on `techreg/tests`, `tl-schema/tests`, `schemareg/tests`, `tests/services/test_modules.py`,
-  `test_module_hooks.py`, `tl-api/tests/test_module_hooks_api.py`, `tests/confidentiality/test_techreg_rows.py`:
-  `1 failed, 1379 passed`; the one is `test_compat.py::test_committed_baseline_matches_generated_schemas` (owner-held).
-- `just gate-pg packages/tl-modules/techreg/tests`: `182 passed`, PASS.
-- Mutants on `test_publish_section.py` and `test_create_reads_pack.py` (28 tests, sqlite): sentinel (reader knows
-  nothing) killed; 5/5 killed: unknown parent, route id, reader ignoring adoption, required set at create, duplicate key.
+  `test_module_hooks.py`, `test_module_hooks_api.py`, `tests/confidentiality/test_techreg_rows.py`:
+  `1 failed, 1398 passed`; the one is `test_compat` (owner-held). No `tests/services` file names classify or auto-adopt.
+- `just gate-pg packages/tl-modules/techreg/tests`: `196 passed`, PASS.
+- Mutants (sqlite): sentinel (reader knows nothing) killed; 5/5 killed at `c40951b5c`: unknown parent, route id, reader
+  ignoring adoption, required set at create, duplicate key. 2/2 killed at `0c3d049e4`: dropped type additive, the
+  `field` check back to `or`.
