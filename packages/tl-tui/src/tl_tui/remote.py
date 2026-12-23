@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import functools
 import threading
+from collections import deque
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from typing import Any, cast
@@ -183,6 +184,8 @@ class RemoteClient:
         self._listener: Callable[[ConnectionState, str], None] | None = None
         self._state: ConnectionState = "live"
         self._detail = ""
+        self._untold: deque[tuple[ConnectionState, str]] = deque()  # in the order decided
+        self._telling = False  # a thread is delivering ``_untold``
         self._lock = threading.Lock()
 
     @classmethod
@@ -202,6 +205,8 @@ class RemoteClient:
     def connection_listener(self) -> Callable[[ConnectionState, str], None] | None:
         """Called as ``listener(state, detail)`` when reachability changes (from any thread).
 
+        Calls are made one at a time, in the order the states were decided.
+
         Setting a listener tells it the current state at once if that is not "live": the first
         failed call (the grid's load) may happen before the app has attached.
         """
@@ -211,9 +216,10 @@ class RemoteClient:
     def connection_listener(self, listener: Callable[[ConnectionState, str], None] | None) -> None:
         with self._lock:
             self._listener = listener
-            state, detail = self._state, self._detail
-        if listener is not None and state != "live":
-            listener(state, detail)
+            self._untold.clear()  # a new listener is told where things stand, not the history
+            if self._state != "live":
+                self._untold.append((self._state, self._detail))
+        self._deliver()
 
     @property
     def base_url(self) -> str:
@@ -274,9 +280,28 @@ class RemoteClient:
             if state == self._state:
                 return
             self._state, self._detail = state, detail
-            listener = self._listener
-        if listener is not None:
-            listener(state, detail)
+            self._untold.append((state, detail))
+        self._deliver()
+
+    def _deliver(self) -> None:
+        """Tell the listener what it has not heard, unless another thread is already doing so.
+
+        The listener is called outside the lock: it may wait for another thread, which may be
+        reporting. That thread leaves its state in the queue and returns.
+        """
+        while True:
+            with self._lock:
+                if self._telling or not self._untold:
+                    return
+                self._telling = True
+                state, detail = self._untold.popleft()
+                listener = self._listener
+            try:
+                if listener is not None:
+                    listener(state, detail)
+            finally:
+                with self._lock:
+                    self._telling = False
 
 
 class RemoteAuthenticator:
