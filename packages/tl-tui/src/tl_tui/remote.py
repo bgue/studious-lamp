@@ -207,8 +207,9 @@ class RemoteClient:
 
         Calls are made one at a time, in the order the states were decided.
 
-        Setting a listener tells it the current state at once if that is not "live": the first
-        failed call (the grid's load) may happen before the app has attached.
+        A new listener is told the current state if that is not "live" (by the thread that is
+        delivering, when there is one): the first failed call (the grid's load) may happen before
+        the app has attached. A listener must not raise: states queued behind it would wait.
         """
         return self._listener
 
