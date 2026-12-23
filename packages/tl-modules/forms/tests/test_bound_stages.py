@@ -21,6 +21,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.schema_provider import use_provider
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.settings.service import set_setting
 from tl_mod_forms import bound
 from tl_mod_forms.errors import MSG_UNKNOWN, FormAnswersError, FormStateError
 from tl_mod_permits.handlers import common as common_handlers
@@ -37,6 +38,11 @@ def pw(new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch) -> Itera
     create_schema(target)
     w = World(target)
     w.people()
+    with open_uow(target) as uow:  # the site on UTC: a moment written here is the wall clock
+        set_setting(
+            uow, key="project.time_zone", layer="company", value="UTC",
+            actor="user:sue", source="test", reason="test",
+        )  # fmt: skip
     monkeypatch.setattr(permit_handlers, "now", lambda: w.at)
     monkeypatch.setattr(common_handlers, "now", lambda: w.at)
     with use_provider(shared_provider()):

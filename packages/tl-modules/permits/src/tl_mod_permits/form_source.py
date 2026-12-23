@@ -46,7 +46,7 @@ from datetime import datetime
 from typing import Any, Final
 
 from sqlalchemy import Connection, bindparam, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.forms import rules
 from tl_core.forms.types import FormBinding, FormSource, TemplateRef
@@ -340,8 +340,9 @@ class PermitFormSource:
             return None
         if form is None:
             return None
-        this_shift = now.date().isoformat()
-        next_shift = shift_bounds(conn, scope, now)[1].date().isoformat()
+        this_shift = sitetime.site_day(conn, scope, now).isoformat()
+        ends = shift_bounds(conn, scope, now)[1]
+        next_shift = sitetime.site_day(conn, scope, ends).isoformat()
         return FormBinding(
             record_type=PERMIT,
             key=kind.code,

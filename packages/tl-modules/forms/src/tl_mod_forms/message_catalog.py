@@ -20,7 +20,7 @@ and anything unavailable to the person, is the one ``Refused("none")`` (nothing 
 bytes are those of a form that does not exist). The target stored with the fill holds ids and fixed
 words only (``formfill.store.TARGET_KEYS``).
 
-Read as the binding's own account. ``today`` is the UTC date of the injected ``now``.
+Read as the binding's own account. ``today`` is each project's site day at the injected ``now``.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 from pydantic import ValidationError
 from sqlalchemy import Connection, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.queries import find_account
 from tl_core.channels.formfill import limits
@@ -99,7 +99,8 @@ def _own(
     scopes = _scopes(conn, viewer)
     left = 0
     for scope in scopes[:_SCOPES]:
-        page = my_forms(conn, viewer, now.date(), now, scope=scope, limit=_ROWS)
+        local = sitetime.site_now(conn, scope, now)
+        page = my_forms(conn, viewer, local.date(), local, scope=scope, limit=_ROWS)
         left += page.total - len(page.rows)
         out += [
             (scope, r) for r in page.rows if r.kind in ("distribution", "draft") and r.form_code

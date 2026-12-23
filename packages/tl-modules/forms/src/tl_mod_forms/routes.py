@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 from tl_api.auth import current_principal, guard
 from tl_api.context import ApiContext, get_ctx
+from tl_core import sitetime
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
@@ -230,11 +231,12 @@ def list_my_forms(
     agents."""
     now = datetime.now(UTC)
     with ctx.backend(True) as uow:
+        local = sitetime.site_now(uow.conn(), f"project:{project}", now)
         return my_forms.my_forms(
             uow.conn(),
             current_viewer(),
-            now.date(),
-            now,
+            local.date(),
+            local,
             scope=f"project:{project}",
             limit=limit,
             offset=offset,
@@ -257,7 +259,7 @@ def list_form_distributions(
         return distribution_views.distribution_list(
             uow.conn(),
             f"project:{project}",
-            today=datetime.now(UTC).date(),
+            today=sitetime.site_day(uow.conn(), f"project:{project}", datetime.now(UTC)),
             active=active,
             limit=limit,
             offset=offset,
