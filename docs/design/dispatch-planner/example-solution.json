@@ -1,0 +1,976 @@
+{
+ "format": "xray-dispatch-solution/1",
+ "problem_id": "XDP-90a480f559b5d50a",
+ "outcome": "solved",
+ "made": "2026-12-23T16:45:00Z",
+ "solver": {
+  "name": "example-insertion-search",
+  "version": "0",
+  "seed": 1,
+  "seconds": 30.0
+ },
+ "plans": [
+  {
+   "id": "plan-1",
+   "label": "Most important work done",
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 24.573
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 88.744
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-028",
+       "arrive": 1.391,
+       "start": 1.391,
+       "finish": 16.391
+      },
+      {
+       "job": "process-plant-punch:pp-024",
+       "arrive": 16.966,
+       "start": 16.966,
+       "finish": 31.966
+      },
+      {
+       "job": "process-plant-punch:pp-007",
+       "arrive": 34.429,
+       "start": 34.429,
+       "finish": 49.429
+      }
+     ],
+     "finish": 50.398
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-056",
+       "arrive": 1.823,
+       "start": 1.823,
+       "finish": 16.823
+      },
+      {
+       "job": "process-plant-punch:pp-059",
+       "arrive": 17.5,
+       "start": 17.5,
+       "finish": 32.5
+      },
+      {
+       "job": "process-plant-punch:pp-048",
+       "arrive": 32.587,
+       "start": 32.587,
+       "finish": 47.587
+      },
+      {
+       "job": "process-plant-punch:pp-021",
+       "arrive": 48.595,
+       "start": 48.595,
+       "finish": 63.595
+      },
+      {
+       "job": "process-plant-punch:pp-053",
+       "arrive": 64.617,
+       "start": 64.617,
+       "finish": 79.617
+      },
+      {
+       "job": "process-plant-punch:pp-075",
+       "arrive": 79.881,
+       "start": 79.881,
+       "finish": 94.881
+      },
+      {
+       "job": "process-plant-punch:pp-061",
+       "arrive": 95.017,
+       "start": 95.017,
+       "finish": 110.017
+      },
+      {
+       "job": "process-plant-punch:pp-070",
+       "arrive": 111.167,
+       "start": 111.167,
+       "finish": 126.167
+      }
+     ],
+     "finish": 127.509
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-046",
+       "arrive": 0.407,
+       "start": 0.407,
+       "finish": 15.407
+      },
+      {
+       "job": "process-plant-punch:pp-003",
+       "arrive": 16.492,
+       "start": 16.492,
+       "finish": 31.492
+      },
+      {
+       "job": "process-plant-punch:pp-016",
+       "arrive": 31.591,
+       "start": 31.591,
+       "finish": 46.591
+      },
+      {
+       "job": "process-plant-punch:pp-034",
+       "arrive": 46.689,
+       "start": 46.689,
+       "finish": 61.689
+      },
+      {
+       "job": "process-plant-punch:pp-010",
+       "arrive": 62.499,
+       "start": 62.499,
+       "finish": 77.499
+      },
+      {
+       "job": "process-plant-punch:pp-064",
+       "arrive": 78.032,
+       "start": 78.032,
+       "finish": 93.032
+      },
+      {
+       "job": "process-plant-punch:pp-043",
+       "arrive": 93.944,
+       "start": 93.944,
+       "finish": 108.944
+      },
+      {
+       "job": "process-plant-punch:pp-040",
+       "arrive": 109.163,
+       "start": 109.163,
+       "finish": 124.163
+      }
+     ],
+     "finish": 124.904
+    },
+    {
+     "slot": "fm-piping-1",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-029",
+       "arrive": 1.955,
+       "start": 1.955,
+       "finish": 21.955
+      },
+      {
+       "job": "process-plant-punch:pp-018",
+       "arrive": 22.624,
+       "start": 22.624,
+       "finish": 42.624
+      },
+      {
+       "job": "process-plant-punch:pp-049",
+       "arrive": 42.989,
+       "start": 42.989,
+       "finish": 62.989
+      },
+      {
+       "job": "process-plant-punch:pp-026",
+       "arrive": 63.633,
+       "start": 63.633,
+       "finish": 108.633
+      },
+      {
+       "job": "process-plant-punch:pp-025",
+       "arrive": 108.799,
+       "start": 108.799,
+       "finish": 128.799
+      }
+     ],
+     "finish": 130.253
+    },
+    {
+     "slot": "fm-piping-2",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-013",
+       "arrive": 0.247,
+       "start": 0.247,
+       "finish": 20.247
+      },
+      {
+       "job": "process-plant-punch:pp-015",
+       "arrive": 20.767,
+       "start": 20.767,
+       "finish": 40.767
+      }
+     ],
+     "finish": 41.509
+    }
+   ],
+   "unassigned": [
+    {
+     "job": "process-plant-punch:pp-050",
+     "reason": "max_jobs"
+    }
+   ]
+  },
+  {
+   "id": "plan-2",
+   "label": "Most even",
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 31.29
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 0.218
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-028",
+       "arrive": 1.391,
+       "start": 1.391,
+       "finish": 16.391
+      },
+      {
+       "job": "process-plant-punch:pp-024",
+       "arrive": 16.966,
+       "start": 16.966,
+       "finish": 31.966
+      },
+      {
+       "job": "process-plant-punch:pp-007",
+       "arrive": 34.429,
+       "start": 34.429,
+       "finish": 49.429
+      }
+     ],
+     "finish": 50.398
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-003",
+       "arrive": 0.748,
+       "start": 0.748,
+       "finish": 15.748
+      },
+      {
+       "job": "process-plant-punch:pp-048",
+       "arrive": 16.774,
+       "start": 16.774,
+       "finish": 31.774
+      },
+      {
+       "job": "process-plant-punch:pp-059",
+       "arrive": 31.861,
+       "start": 31.861,
+       "finish": 46.861
+      },
+      {
+       "job": "process-plant-punch:pp-034",
+       "arrive": 47.87,
+       "start": 47.87,
+       "finish": 62.87
+      },
+      {
+       "job": "process-plant-punch:pp-016",
+       "arrive": 62.968,
+       "start": 62.968,
+       "finish": 77.968
+      },
+      {
+       "job": "process-plant-punch:pp-061",
+       "arrive": 79.777,
+       "start": 79.777,
+       "finish": 94.777
+      },
+      {
+       "job": "process-plant-punch:pp-070",
+       "arrive": 95.927,
+       "start": 95.927,
+       "finish": 110.927
+      },
+      {
+       "job": "process-plant-punch:pp-010",
+       "arrive": 112.191,
+       "start": 112.191,
+       "finish": 127.191
+      }
+     ],
+     "finish": 127.385
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-056",
+       "arrive": 1.823,
+       "start": 1.823,
+       "finish": 16.823
+      },
+      {
+       "job": "process-plant-punch:pp-053",
+       "arrive": 17.359,
+       "start": 17.359,
+       "finish": 32.359
+      },
+      {
+       "job": "process-plant-punch:pp-075",
+       "arrive": 32.623,
+       "start": 32.623,
+       "finish": 47.623
+      },
+      {
+       "job": "process-plant-punch:pp-021",
+       "arrive": 48.609,
+       "start": 48.609,
+       "finish": 63.609
+      },
+      {
+       "job": "process-plant-punch:pp-046",
+       "arrive": 64.977,
+       "start": 64.977,
+       "finish": 79.977
+      },
+      {
+       "job": "process-plant-punch:pp-064",
+       "arrive": 80.511,
+       "start": 80.511,
+       "finish": 95.511
+      },
+      {
+       "job": "process-plant-punch:pp-043",
+       "arrive": 96.423,
+       "start": 96.423,
+       "finish": 111.423
+      },
+      {
+       "job": "process-plant-punch:pp-040",
+       "arrive": 111.642,
+       "start": 111.642,
+       "finish": 126.642
+      }
+     ],
+     "finish": 127.383
+    },
+    {
+     "slot": "fm-piping-1",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-029",
+       "arrive": 1.955,
+       "start": 1.955,
+       "finish": 21.955
+      },
+      {
+       "job": "process-plant-punch:pp-049",
+       "arrive": 22.973,
+       "start": 22.973,
+       "finish": 42.973
+      },
+      {
+       "job": "process-plant-punch:pp-015",
+       "arrive": 44.991,
+       "start": 44.991,
+       "finish": 64.991
+      },
+      {
+       "job": "process-plant-punch:pp-025",
+       "arrive": 66.499,
+       "start": 66.499,
+       "finish": 86.499
+      }
+     ],
+     "finish": 87.953
+    },
+    {
+     "slot": "fm-piping-2",
+     "stops": [
+      {
+       "job": "process-plant-punch:pp-013",
+       "arrive": 0.247,
+       "start": 0.247,
+       "finish": 20.247
+      },
+      {
+       "job": "process-plant-punch:pp-018",
+       "arrive": 21.459,
+       "start": 21.459,
+       "finish": 41.459
+      },
+      {
+       "job": "process-plant-punch:pp-026",
+       "arrive": 41.741,
+       "start": 41.741,
+       "finish": 86.741
+      }
+     ],
+     "finish": 88.171
+    }
+   ],
+   "unassigned": [
+    {
+     "job": "process-plant-punch:pp-050",
+     "reason": "max_jobs"
+    }
+   ]
+  }
+ ],
+ "recommended": "plan-1",
+ "search": [
+  {
+   "seconds": 0.004,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 34.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 24.365
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 5.793
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-016"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-010"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-049"
+     ]
+    },
+    {
+     "slot": "fm-piping-2",
+     "jobs": [
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-026"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 0.182,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 28.39
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 3.758
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-016",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-043",
+      "process-plant-punch:pp-040"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-070",
+      "process-plant-punch:pp-010"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-025",
+      "process-plant-punch:pp-015"
+     ]
+    },
+    {
+     "slot": "fm-piping-2",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-026",
+      "process-plant-punch:pp-049"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 1.546,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 27.538
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 3.568
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-016",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-010",
+      "process-plant-punch:pp-040"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-070",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-043"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-049",
+      "process-plant-punch:pp-025"
+     ]
+    },
+    {
+     "slot": "fm-piping-2",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-026",
+      "process-plant-punch:pp-015"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 2.976,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 33.794
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 0.27
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-043",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-016",
+      "process-plant-punch:pp-034"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-070",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-010",
+      "process-plant-punch:pp-040"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-026",
+      "process-plant-punch:pp-025"
+     ]
+    },
+    {
+     "slot": "fm-piping-2",
+     "jobs": [
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-049",
+      "process-plant-punch:pp-015"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 6.313,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 3.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 24.865
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 150.578
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-016"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-043",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-070",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-010"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-026",
+      "process-plant-punch:pp-049",
+      "process-plant-punch:pp-025"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 7.089,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 27.814
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 2.301
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-016",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-010",
+      "process-plant-punch:pp-040"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-070",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-043"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-026",
+      "process-plant-punch:pp-025"
+     ]
+    },
+    {
+     "slot": "fm-piping-2",
+     "jobs": [
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-049",
+      "process-plant-punch:pp-015"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 9.931,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 1.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 24.573
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 88.744
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024",
+      "process-plant-punch:pp-007"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-061",
+      "process-plant-punch:pp-070"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-003",
+      "process-plant-punch:pp-016",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-010",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-043",
+      "process-plant-punch:pp-040"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-049",
+      "process-plant-punch:pp-026",
+      "process-plant-punch:pp-025"
+     ]
+    },
+    {
+     "slot": "fm-piping-2",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-015"
+     ]
+    }
+   ]
+  },
+  {
+   "seconds": 18.1,
+   "goals": [
+    {
+     "goal": "unserved_value",
+     "value": 44.0
+    },
+    {
+     "goal": "walk_minutes",
+     "value": 18.69
+    },
+    {
+     "goal": "imbalance_minutes",
+     "value": 84.483
+    }
+   ],
+   "routes": [
+    {
+     "slot": "qa-mech-1",
+     "jobs": [
+      "process-plant-punch:pp-028",
+      "process-plant-punch:pp-024"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-1",
+     "jobs": [
+      "process-plant-punch:pp-056",
+      "process-plant-punch:pp-053",
+      "process-plant-punch:pp-075",
+      "process-plant-punch:pp-021",
+      "process-plant-punch:pp-048",
+      "process-plant-punch:pp-059",
+      "process-plant-punch:pp-003"
+     ]
+    },
+    {
+     "slot": "qa-civil-ei-2",
+     "jobs": [
+      "process-plant-punch:pp-046",
+      "process-plant-punch:pp-043",
+      "process-plant-punch:pp-064",
+      "process-plant-punch:pp-034",
+      "process-plant-punch:pp-016",
+      "process-plant-punch:pp-010"
+     ]
+    },
+    {
+     "slot": "fm-piping-1",
+     "jobs": [
+      "process-plant-punch:pp-013",
+      "process-plant-punch:pp-029",
+      "process-plant-punch:pp-018",
+      "process-plant-punch:pp-049"
+     ]
+    }
+   ]
+  }
+ ]
+}
