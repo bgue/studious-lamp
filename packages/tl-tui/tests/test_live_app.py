@@ -26,6 +26,7 @@ from tl_tui.live import OwnWrites
 from tl_tui.messages import RecordChanged
 from tl_tui.widgets.connection_banner import ConnectionBanner
 from tl_tui.widgets.edit_form import EditForm
+from tl_tui.widgets.footer import TlFooter
 from tl_tui.widgets.grid import RecordGrid
 from tl_tui.widgets.record_view import RecordView
 
@@ -348,6 +349,141 @@ def failing_reads(client: FakeClient, failures: int) -> list[int]:
     return reads
 
 
+async def settled(pilot: Pilot[Any], app: TlApp, feed: FakeFeed) -> None:
+    """The feed has started and the read it asks for is done: later reads are the test's own."""
+    grid = grid_of(app)
+    await until(
+        pilot,
+        lambda: feed.started.is_set() and app._seen_live and not grid._live_running,  # pyright: ignore[reportPrivateUsage]
+    )
+
+
+def error_statuses(app: TlApp, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every error the footer is told from now on."""
+    footer = app.query_one("#footer", TlFooter)
+    original = footer.show_status
+    seen: list[str] = []
+
+    def spy(text: str, severity: Any = "info") -> None:
+        if severity == "error":
+            seen.append(text)
+        original(text, severity)
+
+    monkeypatch.setattr(footer, "show_status", spy)
+    return seen
+
+
+def test_a_refused_read_is_read_once_and_reported_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tl_api.errors import ApiError
+
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05, 0.05))
+    client = FakeClient.with_valve_example()
+    app, _, feed = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await settled(pilot, app, feed)
+        seen = error_statuses(app, monkeypatch)
+        reads = [0]
+
+        def refused(*args: Any, **kwargs: Any) -> Any:
+            reads[0] += 1
+            raise ApiError(403, "forbidden", "not allowed", {})
+
+        client.list_records = refused  # type: ignore[method-assign]
+        feed.push(*bob_updates(client, "FV-1002", title="x"))
+        await until(pilot, lambda: bool(seen))
+        await pilot.pause(0.3)
+        assert reads[0] == 1
+        assert len(seen) == 1 and "not allowed" in seen[0]
+
+    run_pilot(app, scenario)
+
+
+def test_a_timed_out_read_is_reported_once_across_its_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05, 0.05))
+    client = FakeClient.with_valve_example()
+    app, _, feed = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await settled(pilot, app, feed)
+        seen = error_statuses(app, monkeypatch)
+        reads = failing_reads(client, 3)
+        feed.push(*bob_updates(client, "FV-1002", title="x"))
+        await until(pilot, lambda: reads[0] == 3)
+        await pilot.pause(0.3)
+        assert len(seen) == 1 and "unreachable" in seen[0]
+        grid_of(app).refresh_live()  # succeeds, which ends the run of failures
+        await until(pilot, lambda: reads[0] == 4 and not grid_of(app)._live_running)  # pyright: ignore[reportPrivateUsage]
+        reads = failing_reads(client, 1)
+        grid_of(app).refresh_live()
+        await until(pilot, lambda: len(seen) == 2)
+
+    run_pilot(app, scenario)
+
+
+def test_the_server_coming_back_restarts_spent_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05,))
+    client = FakeClient.with_valve_example()
+    app, _, feed = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await settled(pilot, app, feed)
+        grid = grid_of(app)
+        record_id = row_of(grid, "FV-1002")["id"]
+        events = bob_updates(client, "FV-1002", title="while down")
+        original = client.list_records
+        spent = failing_reads(client, 1000)
+        feed.push(*events)
+        await until(pilot, lambda: spent[0] == 2)
+        await pilot.pause(0.2)
+        assert spent[0] == 2
+        client.list_records = original  # type: ignore[method-assign]
+        reads = failing_reads(client, 1)  # the server is back, but its first answer is too slow
+        feed.state("unreachable", "connection refused")
+        feed.state("live")
+        await until(pilot, lambda: grid.is_marked(record_id))
+        assert reads[0] == 2
+
+    run_pilot(app, scenario)
+
+
+def test_a_refresh_queued_behind_a_failing_read_still_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx2
+    from tl_api.client.base import ApiUnavailableError
+
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", ())
+    client = FakeClient.with_valve_example()
+    app, _, feed = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await settled(pilot, app, feed)
+        grid = grid_of(app)
+        record_id = row_of(grid, "FV-1002")["id"]
+        bob_updates(client, "FV-1002", title="x")
+        original = client.list_records
+        asked, answer = threading.Event(), threading.Event()
+
+        def slow(*args: Any, **kwargs: Any) -> Any:
+            if asked.is_set():
+                return original(*args, **kwargs)
+            asked.set()
+            answer.wait(3)
+            raise ApiUnavailableError(httpx2.ReadTimeout("timed out"))
+
+        client.list_records = slow  # type: ignore[method-assign]
+        grid.refresh_live({record_id})
+        await until(pilot, asked.is_set)
+        grid.refresh_live()  # asked while the first is still waiting
+        answer.set()
+        await until(pilot, lambda: grid.is_marked(record_id))
+
+    run_pilot(app, scenario)
+
+
 def test_a_failed_read_is_tried_again_without_another_event(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -357,7 +493,7 @@ def test_a_failed_read_is_tried_again_without_another_event(
     app, _, feed = build(client)
 
     async def scenario(pilot: Pilot[Any]) -> None:
-        await pilot.pause()
+        await settled(pilot, app, feed)
         grid = grid_of(app)
         record_id = row_of(grid, "FV-1002")["id"]
         events = bob_updates(client, "FV-1002", title="while slow")
@@ -378,7 +514,7 @@ def test_the_retries_end_and_a_later_change_gets_new_ones(
     app, _, feed = build(client)
 
     async def scenario(pilot: Pilot[Any]) -> None:
-        await pilot.pause()
+        await settled(pilot, app, feed)
         reads = failing_reads(client, 1000)
         feed.push(*bob_updates(client, "FV-1002", title="x"))
         await until(pilot, lambda: reads[0] == 3)  # the read and its two retries
@@ -393,10 +529,10 @@ def test_the_retries_end_and_a_later_change_gets_new_ones(
 def test_a_read_that_succeeds_resets_the_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05,))
     client = FakeClient.with_valve_example()
-    app, _, _ = build(client)
+    app, _, feed = build(client)
 
     async def scenario(pilot: Pilot[Any]) -> None:
-        await pilot.pause()
+        await settled(pilot, app, feed)
         grid = grid_of(app)
         for _ in range(2):  # no new marks: the refresh after an outage, twice
             reads = failing_reads(client, 1)

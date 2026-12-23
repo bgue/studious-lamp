@@ -30,6 +30,7 @@ from textual.binding import Binding, BindingType
 from textual.geometry import Size
 from textual.scroll_view import ScrollView
 from textual.strip import Strip
+from tl_api.client.base import ApiUnavailableError
 from tl_core.query import QuerySyntaxError
 from tl_schema.forms import FormMetadata
 
@@ -50,7 +51,8 @@ MARKER_WIDTH = 5  # cursor mark, "[x]", and a space
 GAP = " "
 CHANGED_MARK = "•"  # in the last marker cell: the row was changed by someone else a moment ago
 HIGHLIGHT_SECONDS = 4.0
-#: Waits before a failed live refresh is read again; after the last, the next change tries afresh.
+#: Waits before a live refresh that could not reach the server is read again; after the last, a new
+#: change or the server coming back starts the count again.
 LIVE_RETRY_DELAYS_S = (0.5, 1.0, 2.0, 4.0)
 
 Align = Literal["left", "right"]
@@ -280,7 +282,8 @@ class RecordGrid(ScrollView, can_focus=True):
         self._live_running = False
         self._live_again = False
         self._live_marks: set[str] = set()
-        self._live_failures = 0  # live reads that failed since the last new mark or good read
+        self._live_failures = 0  # retries used since the last new mark, restart or good read
+        self._live_reported = False  # the unreachable server of this run of failures was reported
 
     # --- data --------------------------------------------------------------------------------
 
@@ -297,20 +300,24 @@ class RecordGrid(ScrollView, can_focus=True):
     def _fetch(self, limit: int, offset: int) -> list[dict[str, Any]] | None:
         """One page, or ``None`` after posting an error status (the caller keeps its state)."""
         try:
-            if self.filter_text:
-                return self.client.query_records(
-                    self.scope, self.filter_text, limit=limit, offset=offset, order_by=self._order()
-                )
-            return self.client.list_records(
-                self.scope,
-                record_type=self.record_type,
-                limit=limit,
-                offset=offset,
-                order_by=self._order(),
-            )
+            return self._read(limit, offset)
         except CLIENT_ERRORS as exc:
             self.post_message(StatusMessage(describe_error(exc), "error"))
             return None
+
+    def _read(self, limit: int, offset: int) -> list[dict[str, Any]]:
+        """One page of the rows in the current filter and order; the client's errors propagate."""
+        if self.filter_text:
+            return self.client.query_records(
+                self.scope, self.filter_text, limit=limit, offset=offset, order_by=self._order()
+            )
+        return self.client.list_records(
+            self.scope,
+            record_type=self.record_type,
+            limit=limit,
+            offset=offset,
+            order_by=self._order(),
+        )
 
     def _count(self) -> int | None:
         """How many records match the filter, or ``None`` after posting an error status."""
@@ -373,7 +380,7 @@ class RecordGrid(ScrollView, can_focus=True):
             return FilterResult(False, None, "could not load the records")
         return FilterResult(True, count)
 
-    def refresh_live(self, record_ids: Collection[str] = ()) -> None:
+    def refresh_live(self, record_ids: Collection[str] = (), *, restart: bool = False) -> None:
         """Re-read the loaded rows without blocking the UI, marking ``record_ids`` that changed.
 
         The fetch runs in a worker thread and the result is applied with ``call_from_thread``;
@@ -381,10 +388,11 @@ class RecordGrid(ScrollView, can_focus=True):
         rows were replaced meanwhile (a sort, a filter, End); the marks are then put on the rows
         now shown. Rows of ``record_ids`` get a bullet for ``highlight_seconds`` (they are records
         someone else just changed, so the mark does not depend on what an earlier read showed).
-        A mark is forgotten only once it has been applied: a failed read keeps it and is tried
-        again after each of ``LIVE_RETRY_DELAYS_S``, since no other event may follow.
+        A mark is forgotten only once it has been applied: a failed read keeps it. A read that
+        could not reach the server is tried again after each of ``LIVE_RETRY_DELAYS_S``, since no
+        other event may follow; ``restart`` (the server came back) starts that count again.
         """
-        if record_ids:
+        if record_ids or restart:
             self._live_failures = 0
         self._live_marks.update(record_ids)
         if self._live_running:
@@ -408,16 +416,22 @@ class RecordGrid(ScrollView, can_focus=True):
         """
         page: list[dict[str, Any]] | None = None
         matches: int | None = None
+        error = ""
+        unreachable = False
         try:
-            page = self._fetch(count, 0)  # CLIENT_ERRORS: reported by _fetch, page is None
-            if self.filter_text and page is not None:
+            page = self._read(count, 0)
+            if self.filter_text:
                 matches = self._count()
+        except CLIENT_ERRORS as exc:
+            error, unreachable = describe_error(exc), isinstance(exc, ApiUnavailableError)
         except Exception as exc:  # a bug or an unexpected error: log it, do not lose the grid
             log.exception("live refresh failed")
             page = None
-            self.post_message(StatusMessage(f"Live refresh failed: {exc}", "error"))
+            error = f"Live refresh failed: {exc}"
         try:
-            self.app.call_from_thread(self._apply_live, generation, count, marks, page, matches)
+            self.app.call_from_thread(
+                self._apply_live, generation, count, marks, page, matches, error, unreachable
+            )
         except Exception:  # the app is shutting down, or applying the result raised
             log.warning("live refresh could not be applied", exc_info=True)
             self._live_running = False
@@ -429,14 +443,22 @@ class RecordGrid(ScrollView, can_focus=True):
         marks: frozenset[str],
         page: list[dict[str, Any]] | None,
         matches: int | None,
+        error: str,
+        unreachable: bool,
     ) -> None:
         self._live_running = False
-        if page is None:  # failed: the marks stay, and the error was reported
-            if self._live_failures < len(LIVE_RETRY_DELAYS_S):
+        if page is None:  # failed: the marks stay for a later read
+            if not (unreachable and self._live_reported):
+                self.post_message(StatusMessage(error, "error"))
+            self._live_reported = unreachable
+            if self._live_again:  # asked for while this one ran: it is not lost
+                self.refresh_live()
+            elif unreachable and self._live_failures < len(LIVE_RETRY_DELAYS_S):
                 self.set_timer(LIVE_RETRY_DELAYS_S[self._live_failures], self.refresh_live)
                 self._live_failures += 1
             return
         self._live_failures = 0
+        self._live_reported = False
         self._live_marks -= marks
         if generation == self._generation:
             current = self.cursor_record
