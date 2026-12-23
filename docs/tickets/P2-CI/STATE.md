@@ -16,6 +16,7 @@ T6   t todo l - tl-mcp one copy per module; see Q6
 T7   t abn l - demo_project files use S2 cache; needs S2
 SP1  p disp f - pg tests: no TLS, ready schema; owner approved 2026-12-23
 SP2  p disp f - one projector registry per process; owner approved
+SP4  p mrg f 9252191cf pypdf 7.3.1, docutils 0.23.1
 SP3  p todo f - demo project once (S2 + T7); after SP1 or SP2
 T8   t todo f - walks --dist load; helps ticket gates, not CI; may start any time
 ## DEC
