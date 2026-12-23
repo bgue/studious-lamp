@@ -13,13 +13,14 @@ as ``today`` (an ISO date), so a report is a pure function of the ledger and a d
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from pydantic import BaseModel
 from sqlalchemy import Connection
+from tl_core import sitetime
 
 from tl_mod_correspondence import registry_domain
-from tl_mod_correspondence.handlers.common import today as module_today
+from tl_mod_correspondence.handlers.common import site_today
 from tl_mod_correspondence.names import ST_AWAITING_RESPONSE
 
 
@@ -32,7 +33,7 @@ class RfiLogLine(BaseModel):
     subtype: str
     discipline: str | None
     state: str
-    raised_on: str  # the day the record was made
+    raised_on: str  # the day on the site the record was made
     issued_on: str | None
     required_by: str | None
     answered_on: str | None
@@ -62,6 +63,12 @@ class RfiLog(BaseModel):
     average_response_days: float | None  # over the answered lines, one decimal place
 
 
+def _instant(stored: str) -> datetime:
+    """A stored time as an aware one (it is UTC, with or without its offset)."""
+    found = datetime.fromisoformat(stored)
+    return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
+
+
 def _days_between(first: str, last: str) -> int:
     return (date.fromisoformat(last) - date.fromisoformat(first)).days
 
@@ -83,10 +90,10 @@ def rfi_log(
 
     ``subtype``, ``state`` and ``discipline`` keep the items that have them. ``only_open`` keeps
     the items that are not answered and not Closed or Void. ``only_overdue`` keeps those still
-    awaiting a response whose ``required_by`` is before ``today`` (the module's today by default).
+    awaiting a response whose ``required_by`` is before ``today`` (the site's today by default).
     ``only_impact`` keeps those whose answer said yes to cost or to schedule.
     """
-    day = today or module_today()
+    day = today or site_today(conn, scope).isoformat()
     rows = registry_domain.list_technical(
         conn, scope, subtype=subtype, state=state, discipline=discipline, limit=limit
     )
@@ -103,7 +110,7 @@ def rfi_log(
             subtype=item.subtype or "",
             discipline=data.discipline,
             state=item.state,
-            raised_on=item.created_at[:10],
+            raised_on=sitetime.site_day(conn, scope, _instant(item.created_at)).isoformat(),
             issued_on=item.issued_on,
             required_by=data.required_by,
             answered_on=data.answered_on,

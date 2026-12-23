@@ -18,6 +18,7 @@ from tl_core import confidentiality
 
 from tl_mod_correspondence import registry, registry_domain, views
 from tl_mod_correspondence.errors import ItemNotFoundError
+from tl_mod_correspondence.handlers.common import site_today
 
 
 class EscalationView(BaseModel):
@@ -47,6 +48,7 @@ class TechnicalView(views.ItemView):
     reviewed_on: str | None
     review_note: str | None
     escalations: list[EscalationView] = []
+    as_of: str | None = None  # the site day of this read; days open and overdue count from it
 
 
 class CommercialView(views.ItemView):
@@ -106,6 +108,7 @@ def technical_view(conn: Connection, scope: str, number: str) -> TechnicalView:
             )
             for e in registry_domain.derived_from_commercial(conn, row.item.id)
         ],
+        as_of=site_today(conn, scope).isoformat(),
     )
 
 

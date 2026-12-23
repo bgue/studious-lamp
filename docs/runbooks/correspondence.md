@@ -13,6 +13,7 @@ Purpose: run project correspondence day to day: log what arrives, triage it, iss
 - Access needed: a signed-in person (`tl login <name>`) receives, updates, drafts, triages, answers, closes, voids a draft, assigns a thread and runs the clock commands. A document controller or admin session is needed to issue a letter, void a received item, replace an item, set a class or name readers, run the sweep, register or retire parties and clauses, and to include a class in the register export (ADR-0013). A refusal says `needs the document_controller or admin role`. An agent only reads and proposes (`propose_triage`); a person accepts the proposal (`proposal-review-queue.md`).
 - Safe to run during business hours: yes. Each command is one unit of work. Issuing a letter stores a PDF and records `delivery: stub`: nothing is sent anywhere. Send the stored PDF yourself.
 - Commands take the ledger from `--db` or `TL_DB` and the project from `--project`. Items are named by number, for example `P123-COR-0001`. Files go to the object store at `TL_OBJECT_ROOT`.
+- Dates are the site's: today, days left and the end of an evidence day follow the project's time zone (`project.time_zone`), not UTC.
 - Confidentiality is enforced (ADR-0016): an item above your clearance is "no item" for you. A controller sees `restricted`; a `privileged` item is read by the accounts named on it.
 
 ## Steps

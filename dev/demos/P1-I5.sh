@@ -137,7 +137,7 @@ run_backend() {
   expect "needs the document_controller or admin role" "$out"
   out="$(as dora tl corr issue "$reply" --project P123)"; echo "$out"
   expect "nothing was sent" "$out"
-  due="$(python3 -c 'import datetime as d; print(d.date.today() + d.timedelta(days=14))')"
+  due="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t + d.timedelta(days=14))')"
   expect "clock $reply-C01 Reply expected due $due" "$out"
   out="$(as amy tl corr clock ls --project P123)"; echo "$out"
   expect "$reply-C01 running due $due left 14 14 calendar" "$out"

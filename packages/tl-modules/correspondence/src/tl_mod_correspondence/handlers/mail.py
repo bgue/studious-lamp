@@ -29,7 +29,11 @@ from tl_mod_correspondence import files, registry
 from tl_mod_correspondence.eml import EmlAddress, EmlRefused, ParsedMessage
 from tl_mod_correspondence.eml_isolated import parse_eml_isolated
 from tl_mod_correspondence.errors import InvalidItemError
-from tl_mod_correspondence.handlers.common import correlated, require_project, today
+from tl_mod_correspondence.handlers.common import (
+    correlated,
+    require_project,
+    site_today,
+)
 from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.handlers.threads import assign_thread
@@ -107,7 +111,7 @@ def ingest_email(
         from_party_id=party.id if party is not None else None,
         from_name=sender.name or sender.email,
         sent_on=parsed.sent_on,
-        received_on=today(),
+        received_on=site_today(uow.conn(), cmd.scope).isoformat(),
         body=parsed.body if parsed.body is not None else (HTML_ONLY if parsed.html_only else None),
         received=True,
     )

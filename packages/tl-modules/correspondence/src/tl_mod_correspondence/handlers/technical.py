@@ -36,7 +36,7 @@ from tl_mod_correspondence.handlers.common import (
     plausible_date,
     require_project,
     require_state,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.create import check_body, check_recipients, create_item
@@ -203,14 +203,15 @@ class ReturnTechnical(Command):
         return clean_text(non_blank(value))
 
 
-def _required_by(value: str | None) -> str | None:
+def _required_by(uow: UnitOfWork, cmd: Command, value: str | None) -> str | None:
     """``value`` as a plausible date that is not before today; ``InvalidItemError`` otherwise."""
     try:
         found = plausible_date(value, "required_by")
     except ValueError as exc:
         raise InvalidItemError(str(exc)) from exc
-    if found is not None and found < today():
-        raise InvalidItemError(f"required_by {found} is before today ({today()})")
+    today = site_today(uow.conn(), cmd.scope).isoformat()
+    if found is not None and found < today:
+        raise InvalidItemError(f"required_by {found} is before today ({today})")
     return found
 
 
@@ -229,7 +230,7 @@ def handle_raise_technical(uow: UnitOfWork, cmd: RaiseTechnical) -> CommandResul
     definition = catalog.check_subtype(cmd.scope, DOMAIN_TECHNICAL, cmd.subtype)
     chosen = definition.subtype(cmd.subtype)
     assert chosen is not None
-    required_by = _required_by(cmd.required_by)
+    required_by = _required_by(uow, cmd, cmd.required_by)
     check_references(uow, cmd, cmd.references, None)
     made = create_item(
         uow,
@@ -305,7 +306,7 @@ def handle_update_technical(uow: UnitOfWork, cmd: UpdateTechnical) -> CommandRes
             raise InvalidItemError(f"{name} cannot be cleared")
         new[name] = value
     if "required_by" in new:
-        new["required_by"] = _required_by(new["required_by"])
+        new["required_by"] = _required_by(uow, cmd, new["required_by"])
     register_old: dict[str, Any] = {"to": item.to, "cc": item.cc}
     register_new: dict[str, Any] = {}
     for name in ("to", "cc"):
@@ -378,8 +379,9 @@ def handle_submit_technical(uow: UnitOfWork, cmd: SubmitTechnical) -> CommandRes
         missing.append("required_by")
     if missing:
         raise InvalidItemError(f"item {item.number} needs {' and '.join(missing)} before review")
-    if data.required_by is not None and data.required_by < today():
-        raise InvalidItemError(f"required_by {data.required_by} is before today ({today()})")
+    today = site_today(uow.conn(), cmd.scope).isoformat()
+    if data.required_by is not None and data.required_by < today:
+        raise InvalidItemError(f"required_by {data.required_by} is before today ({today})")
     return transition(uow, cmd, item.id, "submit", expected=cmd.expected_version)
 
 

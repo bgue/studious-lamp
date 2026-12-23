@@ -47840,6 +47840,16 @@
         }
        ]
       },
+      "as_of": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "body": {
        "anyOf": [
         {

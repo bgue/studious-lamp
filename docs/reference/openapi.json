@@ -53623,6 +53623,17 @@
             ],
             "title": "Answering Revision Id"
           },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
           "body": {
             "anyOf": [
               {

@@ -34,7 +34,6 @@ from tl_mod_correspondence import registry, registry_domain
 from tl_mod_correspondence.domains import DomainDefinition
 from tl_mod_correspondence.errors import InvalidClockError, InvalidItemError, ItemStateError
 from tl_mod_correspondence.handlers.clocks import start_clock
-from tl_mod_correspondence.handlers.common import today_date
 from tl_mod_correspondence.limits import (
     MAX_IMPACTS,
     MAX_NUMBER,
@@ -323,10 +322,11 @@ def start_domain_clocks(
     return ids, events
 
 
-def not_after_today(value: str | None, what: str) -> str | None:
-    """``value`` (an ISO date) when it is today or earlier; otherwise ``InvalidItemError``."""
-    if value is not None and date.fromisoformat(value) > today_date():
-        raise InvalidItemError(f"{what} {value} is after today ({today_date().isoformat()})")
+def not_after_today(value: str | None, what: str, today: date) -> str | None:
+    """``value`` (an ISO date) when it is ``today`` (the site day) or earlier; otherwise
+    ``InvalidItemError``."""
+    if value is not None and date.fromisoformat(value) > today:
+        raise InvalidItemError(f"{what} {value} is after today ({today.isoformat()})")
     return value
 
 

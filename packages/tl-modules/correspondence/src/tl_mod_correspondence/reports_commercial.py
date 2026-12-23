@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection
 
 from tl_mod_correspondence import registry, registry_domain, views
-from tl_mod_correspondence.handlers.common import today as module_today
+from tl_mod_correspondence.handlers.common import site_today
 
 _CENT = Decimal("0.01")
 
@@ -93,7 +93,7 @@ def commercial_register(
     was late. ``today`` (an ISO date; the module's today by default) is the day the time bars
     are judged on.
     """
-    day = today or module_today()
+    day = today or site_today(conn, scope).isoformat()
     rows = registry_domain.list_commercial(
         conn, scope, subtype=subtype, state=state, open_only=only_open, limit=limit
     )

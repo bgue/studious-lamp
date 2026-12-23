@@ -15,12 +15,15 @@ import io
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from tl_core.auth import module_roles
 from tl_core.files import photo_window
 from tl_core.files.photo_window import TOO_LATE
 from tl_core.files.uploads import PendingUploads
+from tl_core.sitetime import DEFAULT_ZONE
+from tl_mod_correspondence.handlers import common
 from tl_tui.create_ui import CREATE_UI
 
 P = "/web/p/P123"
@@ -240,7 +243,11 @@ def test_the_same_key_twice_writes_once(env: Env, htmlkit: Any) -> None:
         {"subject": ""},
         {"question": "   "},
         {"potential_cost_impact": "maybe"},
-        {"required_by": (datetime.now(UTC).date() - timedelta(days=1)).isoformat()},
+        {
+            "required_by": (
+                common.now().astimezone(ZoneInfo(DEFAULT_ZONE)).date() - timedelta(days=1)
+            ).isoformat()
+        },
     ],
 )
 def test_a_refused_answer_shows_its_text_and_writes_nothing(
