@@ -6,7 +6,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 import pytest
-from tl_adapters.db import DbTarget
+from tl_adapters.db import DbTarget, create_schema
+from tl_core.modules import ModuleSpec
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
 from tl_mod_techreg.testing import CASE, RULES, use_rules
@@ -31,15 +32,33 @@ def item_rules() -> Iterator[None]:
 def test_a_record_no_command_acts_on_needs_no_way_to_its_later_states(
     new_db: NewDb, item_rules: None, rule: str
 ) -> None:
-    """The item's workflow has Superseded and Void, and no command acts on an item yet."""
+    """The item's workflow has Superseded and Void, which no command reaches yet."""
     check(CASE, rule, new_db())
+
+
+def test_a_record_with_no_acting_command_has_its_first_state_only(
+    new_db: NewDb, item_rules: None
+) -> None:
+    kit = CASE.spec().kit
+    assert kit is not None
+    creates = tuple(c for c in kit.commands if not c.target)
+
+    def creating_only() -> ModuleSpec:
+        return replace(CASE.spec(), kit=replace(kit, commands=creates))
+
+    case = replace(CASE, spec=creating_only, moves={})
+    with _installed(case, new_db(), ledger=False, partial=False) as s:
+        create_schema(s.world.db)
+        s.world.people()
+        assert s.states() == ("Active",)
 
 
 @pytest.mark.parametrize("rule", ["offers", "screens"])
 def test_a_named_path_that_does_not_arrive_still_fails(
     new_db: NewDb, item_rules: None, rule: str
 ) -> None:
-    wrong = replace(CASE, paths={"Active": (), "Superseded": ()})
+    moves = {k: v for k, v in CASE.moves.items() if k != "Superseded"}
+    wrong = replace(CASE, paths={"Active": (), "Superseded": ()}, moves=moves)
     with pytest.raises(AssertionError, match=r"paths\['Superseded'\] reaches the state 'Active'"):
         check(wrong, rule, new_db())
 

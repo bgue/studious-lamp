@@ -12,7 +12,7 @@ import threading
 from typing import Any
 
 import pytest
-from tl_adapters.db import open_uow, rebuild_projections
+from tl_adapters.db import DbTarget, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
 from tl_core.auth import accounts
@@ -24,11 +24,22 @@ from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError
 from tl_core.services.errors import NoChangesError, RecordNotFoundError
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
+from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
+from tl_mod_schemareg.handlers.packages import (
+    AnalyseSchemaPackage,
+    ApproveSchemaPackage,
+    DraftSchemaPackage,
+    PublishSchemaPackage,
+    SubmitSchemaPackage,
+)
+from tl_mod_schemareg.testing import ADMIN, RegistryWorld
 from tl_mod_techreg import testing
 from tl_mod_techreg.handlers import classify
 from tl_mod_techreg.names import ITEM_TABLE, T_SUPERSEDE, T_VOID
 from tl_mod_techreg.testing import PACK, ItemWorld
 from tl_testkit.quality.punch_world import SCOPE
+
+from . import pack_data
 
 LINE, ISO, WELD = "piping.line", "piping.iso", "piping.weld"
 LOWER_FIRST = "the parent of this item is restricted; lower the parent first"
@@ -295,7 +306,7 @@ def test_an_act_that_changes_nothing_is_refused(world: ItemWorld) -> None:
 def test_more_items_than_one_act_sets_are_refused_and_nothing_is_written(
     world: ItemWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert classify.MAX_SUBTREE == 5000
+    assert classify.MAX_SUBTREE == 2000
     t = Tree(world)
     set_class(world, "ada", t.a, "restricted")
     monkeypatch.setattr(classify, "MAX_SUBTREE", 3)
@@ -313,6 +324,79 @@ def test_more_items_than_one_act_sets_are_refused_and_nothing_is_written(
     assert events_in(world) == before
     monkeypatch.setattr(classify, "MAX_SUBTREE", 4)
     set_class(world, "con", t.line, "restricted")
+
+
+def test_a_tree_over_the_limit_is_restricted_and_lowered_by_parts(
+    world: ItemWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parts first, from below, then the top; lowering goes top first. No step leaves a readable
+    item under a restricted one (``set_class`` asserts it after each)."""
+    monkeypatch.setattr(classify, "MAX_SUBTREE", 3)
+    t = Tree(world)
+    with pytest.raises(KitRuleError, match="set the class by parts"):
+        set_class(world, "ada", t.line, "restricted")
+    set_class(world, "ada", t.a, "restricted")
+    set_class(world, "ada", t.b, "restricted")
+    set_class(world, "ada", t.line, "restricted")
+    assert restricted(world, *t.all) == [True] * 7
+    set_class(world, "ada", t.line, "internal")
+    set_class(world, "ada", t.a, "internal")
+    set_class(world, "ada", t.b, "internal")
+    assert restricted(world, *t.all) == [False] * 7
+
+
+def test_a_restricted_tree_that_grew_over_the_limit_is_lowered_by_parts(
+    world: ItemWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(classify, "MAX_SUBTREE", 3)
+    line = world.item("L-1", LINE)
+    set_class(world, "ada", line, "restricted")
+    isos = [world.item(f"I-{n}", ISO, line, who="dora") for n in (1, 2)]
+    welds = [weld(world, iso, "dora") for iso in isos for _ in range(2)]
+    with pytest.raises(KitRuleError, match="set the class by parts"):
+        set_class(world, "ada", line, "internal")
+    for iso in isos:  # its own act keeps each part while the top is lowered
+        set_class(world, "ada", iso, "restricted")
+    set_class(world, "ada", line, "internal")
+    assert restricted(world, line, *isos, *welds) == [False] + [True] * 6
+    for iso in isos:
+        set_class(world, "ada", iso, "internal")
+    assert restricted(world, line, *isos, *welds) == [False] * 7
+
+
+def test_the_class_of_items_of_an_adopted_pack(db: DbTarget) -> None:
+    """The item types of the pack the project adopted, with no rules of a test installed."""
+    registry = RegistryWorld(db)
+    pack_name = f"{pack_data.NAME}@1.0.0"
+    with registry.installed():
+        made = registry.do(DraftSchemaPackage, content=pack_data.text_of(pack_data.pack()))
+        package_id = made.stream_id
+        registry.do(AnalyseSchemaPackage, package_id=package_id)
+        registry.do(SubmitSchemaPackage, package_id=package_id)
+        registry.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+        registry.do(PublishSchemaPackage, ADMIN, package_id=package_id, auto_adopt=False)
+        registry.do(
+            AdoptSchemaPackage,
+            ADMIN,
+            project=SCOPE.removeprefix("project:"),
+            package=pack_data.NAME,
+            version="1.0.0",
+        )
+        world = ItemWorld(db)
+        world.people()
+        line = world.create("uma", item_type=LINE, pack=pack_name, key="6-P-200").stream_id
+        values = {"pack_weld": {"size_in": 6}}
+
+        def pack_weld(who: str) -> str:
+            made = world.create(who, item_type=WELD, pack=pack_name, parent_id=line, values=values)
+            return str(made.stream_id)
+
+        first = pack_weld("uma")
+        set_class(world, "con", line, "restricted")
+        later = pack_weld("dora")
+        assert restricted(world, line, first, later) == [True] * 3
+        set_class(world, "ada", line, "internal")
+        assert restricted(world, line, first, later) == [False] * 3
 
 
 def test_a_controller_without_clearance_restricts_and_then_cannot_read(

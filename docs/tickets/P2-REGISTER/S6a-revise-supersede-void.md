@@ -38,7 +38,7 @@ Test: the longest statement with 500 ids is under 20,000 and the answer equals t
 ## Tests
 `test_changes.py`, both databases: each command from each state (only Active passes); before/after values; envelope `updated_at` equals the event's recorded time on every item written (D21); seam called with the names (patched); supersede under a restricted parent, of a restricted item, of an own-act item then lower the parent (stays restricted); a key held by a hidden, void, superseded and foreign record: one text; the guard from API, CLI and embedded `SetPsetValues`; rebuild gives the same rows.
 Walk rows: a hidden item's three commands answer as for ids never made; `superseded_by_key` empty when the successor is hidden.
-`CASE`: drop `Item.Revised`, `Item.Superseded`, `Item.Voided` from `unreached` and `Item.superseded_by_key` from `exempt`.
+`CASE`: drop `Item.Revised`, `Item.Superseded`, `Item.Voided` from `unreached` and `Item.superseded_by_key` from `exempt`; replace `moves` by `paths`.
 
 ## Hidden-SQL cost
 0 bytes (no new source or link row); headroom stays 1,403. The next growth is S3's traveler class.

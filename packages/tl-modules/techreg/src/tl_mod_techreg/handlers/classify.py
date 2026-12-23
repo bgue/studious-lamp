@@ -36,7 +36,7 @@ from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.names import INTERNAL, ITEM, ITEM_CLASS_SET, ITEM_TABLE, RESTRICTED
 
 #: The most items one act sets; the subtrees it leaves alone are not counted.
-MAX_SUBTREE = 5000
+MAX_SUBTREE = 2000
 #: The most ids one statement of the walk names.
 BATCH = 500
 

@@ -34,7 +34,7 @@ S2a report and review F1, F5; `docs/build-spec/module-kit.md` commands table and
 3. Walk down by `parent_id` (`id, class, class_act` only, `IN` batches of 500, all states, not viewer filtered: it is the copy rule, no text of a child is read). A child is **kept** when it is restricted, has a `class_act`, and that differs from its parent's `class_act` as stored before this act. A kept child and its subtree get no event.
 4. Written set: the target and every other descendant. One new `act_id`; one `Item.ClassSet` per item on its own stream (`class`, `reason`, `act_id`), one correlation id.
 5. Nothing to do (no class in the set would change, and the target is not restricted-by-copy, i.e. restricted with no act of its own): `NoChangesError` `the class is already set`. Restricting an item that only inherited `restricted` is allowed: it makes it its own act.
-6. More than `MAX_SUBTREE = 5000` in the set: `{n} items would change; one act sets at most 5000; set the class by parts`. Nothing written. Kept subtrees are not counted, so every counted item is one the actor can read; test that.
+6. More than `MAX_SUBTREE = 2000` in the set: `{n} items would change; one act sets at most 2000; set the class by parts` (D34: an act over 2,000 items holds the Postgres write lock about 12 s). Nothing written. Kept subtrees are not counted, so every counted item is one the actor can read; test that.
 A controller without clearance may restrict and then cannot read it (no rule in the design; add none).
 
 ## Tests
