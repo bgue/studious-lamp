@@ -76,6 +76,7 @@ D32 2026-12-23 (was Q16) shop welds come from import only (S6b); `CreateItem` ma
 D33 2026-12-23 (S5 blk) `KitCase.moves` (state -> callable) in the conformance suite, only for a state no command reaches; S6a replaces it with `paths`. MAX_SUBTREE 5000 to 2000: on Postgres one act of 2,001 items holds the write lock 12 s; larger by parts
 D34 2026-12-23 permissions snapshot: the orchestrator adds the one entry of a new command by hand (the tool also rewrites the owner-held baselines), logged owner review PENDING
 D35 2026-12-23 (S5 review) an item restricted with no act under an internal parent is its own act; S6a gives such a successor a new `act_id`, so a raise and lower of its parent leaves it restricted. The class walk goes through the viewer filter (no exception to the AGENTS.md rule). One act sets at most 1,000 items: 2,000 took 12 s on Postgres, over the 10 s lock timeout
+D36 2026-12-23 (S6a) the revise command is `ReviseRegisterItem` (`ReviseItem` is a materials command; names are global); `VoidItem` stays declared and answers in the kit's texts; the kit suite excuses an act from a terminal form only for a json input, as it does a create; a successor drops links to scope items the actor may not read, silently
 ## OPEN
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
