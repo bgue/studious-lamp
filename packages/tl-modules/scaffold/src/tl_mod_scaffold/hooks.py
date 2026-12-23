@@ -6,11 +6,10 @@ raises are ``ctx.errors.rule`` (the module passes its own classes) and ``Dismant
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from sqlalchemy import Connection, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.kit.hooks import CommandHooks, Ctx, KitHooks, Step
 from tl_core.ledger import iso_utc
 from tl_core.services.records import create_module_record
@@ -90,23 +89,24 @@ def _prepare_register(ctx: Ctx[Any]) -> Step:
 
 
 def _prepare_erect(ctx: Ctx[Any]) -> Step:
-    """The first inspection falls due one interval after today."""
-    return Step(
-        values={"next_due_on": rules.next_due(ctx.now.date(), _interval_days(ctx)).isoformat()}
-    )
+    """The first inspection falls due one interval after today, the day on the site."""
+    today = sitetime.site_day(ctx.conn, ctx.cmd.scope, ctx.now)
+    return Step(values={"next_due_on": rules.next_due(today, _interval_days(ctx)).isoformat()})
 
 
 def _inspection(ctx: Ctx[Any], result: str) -> tuple[Step, dict[str, Any]]:
     """Make the inspection record and work out the tag and the days. ``at`` is now when not given,
-    never in the future and never before the day the scaffold was registered."""
+    never in the future and never before the day the scaffold was registered. The inspection is
+    dated by the day on the site; the registration guard compares two UTC days."""
     moment = ctx.now if ctx.cmd.at is None else ctx.cmd.at
     if moment > ctx.now:
         raise ctx.errors.rule(MSG_FUTURE)
     at = iso_utc(moment)
-    inspected_on = at[:10]
-    if inspected_on < ctx.on.created_on:
+    if at[:10] < ctx.on.created_on:
         raise ctx.errors.rule(MSG_BEFORE_RAISED)
-    due = rules.next_due(date.fromisoformat(inspected_on), _interval_days(ctx))
+    day = sitetime.site_day(ctx.conn, ctx.cmd.scope, moment)
+    inspected_on = day.isoformat()
+    due = rules.next_due(day, _interval_days(ctx))
     made = create_module_record(
         ctx.uow,
         ctx.cmd,

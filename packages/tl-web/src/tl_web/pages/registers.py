@@ -16,7 +16,6 @@ routes through ``WebReadClient``. A new kit module adds nothing here.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlencode
 
@@ -140,7 +139,7 @@ class RegisterWebLog(WebLog[Row]):
             self.register,
             page.rows,
             page.total,
-            today=date.today().isoformat(),
+            today=page.as_of or "",  # the read's day; with none, nothing counts as overdue
             filters=self.filters,
         )
         if page.total > len(page.rows):

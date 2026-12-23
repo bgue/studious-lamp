@@ -111,6 +111,7 @@ from tl_core.integration import registry as integration_registry
 from tl_core.integration.actor_access import held_access
 from tl_core.integration.contract import SERVER_SET_FIELDS, Access
 from tl_core.intent import redact_for_viewer
+from tl_core.kit.common import due_day
 from tl_core.kit.reads import KitDetail, KitPage, RecordOption
 from tl_core.ledger import Event
 from tl_core.links.expected import MissingLink, missing_expected_links
@@ -2008,7 +2009,7 @@ class EmbeddedClient:
     #
     # The same calls the routes make (``tl_api.routes.scaffold``), under the signed-in person's
     # viewer (``_uow`` sets it), after the same ``scaffold.view`` check. A missing or hidden
-    # scaffold is one ``RecordNotFoundError``, with the route's text. ``today`` is the clock's day.
+    # scaffold is one ``RecordNotFoundError``, with the route's text. ``today`` is the site's day.
 
     def _require_scaffold_view(self, uow: UnitOfWork, project: str) -> None:
         require_word(
@@ -2037,7 +2038,7 @@ class EmbeddedClient:
                 state=state,
                 tag=tag,
                 overdue=overdue,
-                today=date.today().isoformat(),
+                today=due_day(uow.conn(), f"project:{project}"),
                 limit=limit,
                 viewer=confidentiality.current_viewer(),
             )
@@ -2060,7 +2061,7 @@ class EmbeddedClient:
             return scaffold_views.due_list(
                 uow.conn(),
                 f"project:{project}",
-                date.today().isoformat(),
+                due_day(uow.conn(), f"project:{project}"),
                 limit=limit,
                 viewer=confidentiality.current_viewer(),
             )
@@ -2084,7 +2085,7 @@ class EmbeddedClient:
                 state=state,
                 tag=tag,
                 overdue=overdue,
-                today=date.today().isoformat(),
+                today=due_day(uow.conn(), f"project:{project}"),
                 limit=scaffold_views.MAX_LIMIT,
                 viewer=confidentiality.current_viewer(),
             )

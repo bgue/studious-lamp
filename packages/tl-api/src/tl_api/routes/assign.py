@@ -7,7 +7,7 @@ Every route first passes ``guard(VIEW_WORD)`` (authentication and the agent rule
 ``assign.view``), then the access word ``assign.view`` the caller holds on the project, through
 ``require_word``, before any lookup. A hidden, missing or other-project assignment answers the one
 404 text (the key is not echoed). ``my-work`` lists the caller's own open assignments; ``today``
-defaults to the server date. No route writes.
+defaults to the day on the project's site. No route writes.
 """
 
 from __future__ import annotations
@@ -16,10 +16,12 @@ from datetime import date
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, Query
+from tl_core import sitetime
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.util import utcnow
 from tl_mod_assign import views as assign_views
 from tl_mod_assign.views import AssignmentDetail, AssignmentPage, AssignmentRow
 
@@ -122,8 +124,12 @@ def my_work_today(
     ] = None,
 ) -> list[AssignmentDetail]:
     """The caller's open work (offered, accepted or done) whose window holds ``today``."""
-    day = today if today is not None else date.today()
     with ctx.backend(True) as uow:
+        day = (
+            today
+            if today is not None
+            else sitetime.site_day(uow.conn(), f"project:{project}", utcnow())
+        )
         return assign_views.my_work_today(
             uow.conn(),
             f"project:{project}",

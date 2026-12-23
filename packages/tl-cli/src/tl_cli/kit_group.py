@@ -21,7 +21,6 @@ import sys
 from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import date
 from typing import Annotated, Any
 
 import typer
@@ -33,6 +32,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.kit import reads
 from tl_core.kit.answers import AnswerError, parse_answers
+from tl_core.kit.common import due_day
 from tl_core.kit.offers import readable_types
 from tl_core.modules import ModuleCommand, ModuleSpec, refused_hook, resolve_hook
 from tl_core.uow import UnitOfWork
@@ -312,7 +312,7 @@ def _page(
             uow.conn(),
             record,
             scope,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), scope),
             list_name=list_name,
             filters=filters,
             limit=limit,
