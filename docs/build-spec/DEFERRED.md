@@ -350,3 +350,17 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 | S7 review notes, 2026-12-21 | (a) a budget-held `form.sent` leaves no line after the command ran, so a re-FILL can raise a duplicate: S7b `form.capped` covers it; (b) `post_system` failure in the review is swallowed with no trace; (c) a held BACK leaves a voided plan (fails closed); (d) the review of a long form gives a count and no link until S7b; (e) the day-cap exemption of review/review_long/sent bounds the BACK/answer/review loop by budget and kill switch only | P2-SITEFORMS S7b |
 | S7b review notes, 2026-12-21 | (a) S7c: the due notice's `{link}` is `/web/p/<project>/records/<FDS key>` (404 for everyone; the record screen looks up by id): `send.py` should send `/web/forms/my?project=P`, and may carry the code and due time; (b) `DueStats.left` is an upper bound; (c) the due job has no scheduler yet (S7 builds none, Q16) | P2-SITEFORMS S7c |
 | WHOLEFIX review notes, 2026-12-22 | `formfill/parse.py` `_one`: a reply of more than 4,300 ASCII digits still raises ValueError in `int()` (no length cap); the real-app Esc during a log reload can hit the same NoMatches worker race as the settled empty-screens test | later piece / S7c |
+
+## P2-SITEFORMS follow-ups (2026-12-23)
+Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows above; these are the limits of the increment.
+| Item | Why deferred | Phase |
+|---|---|---|
+| Q17: `my forms`, `FORMS` and the permit shift work out the day and shift from UTC; the due notice and quiet hours use America/Toronto. Spec written: `docs/tickets/P2-SITEFORMS/S12-site-time-zone.md`; the other places that take today from UTC are a list for after it | Staged; nothing is live | Before a site uses permits or daily forms |
+| S10 F12, Q15: with `channel.reply_max_hours` under 24, a key typed after a stop-work expired can end its marker early, so a later `Y` is read as with no stop-work. Lock the setting's floor at 24, or add a column to `ch_session` | Default is 24; needs the owner | Before that setting is lowered |
+| S11 F5: `IssueIntakeCode` does not ask whether a permit kind claims the template's form code, so a public intake template can carry a stage code and collect items under it | No item becomes a permit, sign-on or hand-back | Before public intake is built |
+| Q12 (N1): `RequestPermit` and `HandBackPermit` are accepted without the form a kind names (ADR-0081 calls the request form required) | Default: unchanged; owner question | Owner |
+| Q13 (N3): END, CANCEL, QUIT, LEAVE or ARRET as the first word of a form answer opts the person out of all texts; the prompt names only STOP | Default: unchanged; owner question with the SMS provider | Provider increment |
+| Q14: an opt-out word while a stop-work waits gets two messages (stop-work cancelled, then the opt-out line); a carrier may allow only one | Needs new wording; owner question with the SMS provider | Provider increment |
+| No scheduler calls `tl_mod_forms.due_notice.run_due`, so no due notice is sent outside tests and demos | P2 builds no scheduler (Q16) | Provider increment |
+| `form.capped` (demo clause 10, Sec-14: a fill stopped by the spend cap gets one line with the web link) is not built: a held line stays silent | Needs a seventh essential line id; owner ruling | Before message forms are turned on |
+| No server process passes the form handlers into `ReceiveEnv`; the message fill runs in tests and demos only | There is no inbound route yet | Provider increment (G8) |

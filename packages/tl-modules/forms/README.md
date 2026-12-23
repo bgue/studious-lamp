@@ -1,36 +1,45 @@
 # tl-mod-forms
 
-Forms (ADR-0031, ADR-0032, `docs/build-spec/module-designs/forms-eval.md`): templates, submissions with drafts and
-public zero-login intake. Four record types (`forms.Template`, `forms.Submission`, `forms.IntakeCode`,
-`forms.IntakeItem`) with tables `cur_forms_*`, and one operational table, `forms_intake_body`, that no event
-produces.
-
-P2-FORMS S2 holds the schema, the projectors and the names. P2-FORMS S3 holds eleven commands and the one seam that runs a
-module command inside the caller's unit of work (`tl_core.services.nested.run_nested_command`). P2-FORMS S7c adds the four
-intake commands (fifteen in all) and `tl_core/qr/codes.py`.
+Forms (ADR-0031, ADR-0032, ADR-0080; `docs/build-spec/module-designs/site-forms.md`): templates, submissions with drafts,
+distributions (asking people for a form) and intake codes. Five record types (`forms.Template`, `forms.Submission`,
+`forms.Distribution`, `forms.IntakeCode`, `forms.IntakeItem`) with tables `cur_forms_*`, and one operational table,
+`forms_intake_body`, that no event produces. Seventeen commands. How people use it: the
+[forms runbook](../../../docs/runbooks/forms.md).
 
 ## What it does
 
-A template is company-wide and is published once (the questions are checked again at publish). A submission belongs to a
-project and takes its number when it is submitted; a draft is its author's alone until then. A reviewer accepts, returns
-(with a note) or voids a submission, and the person who filled it may not review it. A record that offers a form (an
-inspection or a permit) sends its answers through that record's own command, in one unit of work. An agent may only propose
-a submission. A controller issues a signed-in intake code, and the items sent through it wait until accepted or rejected.
-The steps for people are in the [forms runbook](../../../docs/runbooks/forms.md).
+A template is company-wide and its questions are checked again at publish. A submission belongs to a project and takes its
+number when it is submitted; a draft is its author's alone until then. A reviewer (never the author) accepts, returns or
+voids it. A record that offers a form (an inspection, a permit stage) sends the answers through its own command, in one unit
+of work. An agent may only propose a submission. A controller distributes a form to an audience on a cadence, and each
+person sees what is due from them.
+
+| Feature | Rule |
+|---|---|
+| Format 3 | question kinds `record` (a lookup of one of `tl_core.forms.types.LOOKUP_TYPES`), `signature`, `time`; `numbering_code` (2 to 4 capitals, keys `P200-PSC-0001`; a record type code is refused); `channels` `web` and `message` |
+| Package forms | a schema package section `forms` is written as Published templates at publish; the template commands refuse to change one (`package form: copy it to a new form code to change it`) |
+| Stage forms | a form code a permit kind names for a stage is not a general form: distribute, draft and submit refuse it (`this form belongs to a record's own step`) |
+| Lookups | checked at `SubmitForm`, as the submitter and as the lowest reader of the submission; an unreadable target displays `not available` |
+| Signature | one PNG (1 MiB at most) held by the submitter's upload and claimed into a file of the submission at `SubmitForm`; only the web page wires the store, so the JSON API and the terminal refuse a signature answer |
+| Due notice | `due_notice.run_due(open_uow, env, now)` sends one `notice.form_due` per person and period; **no scheduler calls it** |
 
 ## Surfaces
 
 | Surface | Where |
 |---|---|
-| CLI | `tl form` (`ls`, `show`, `publish`, `fill`, `submit`, `drafts`, `review`, `for`, `record`); `tl intake` (`code` with `issue`, `revoke` and `ls`; `ls`, `show`, `accept`, `reject`, `purge`); `tl report form-submissions` and `form-templates` |
-| Terminal | palette `forms` (the Forms log: submissions and templates, the submission screen, the runner); palette `intake` (the Intake log) |
-| Web | `/web/forms` (list), `/web/forms/t/<template id>` (fill, save a draft, submit), `/web/forms/for/<key>` (the form a record offers), `/web/forms/done/<key>` |
-| API (reads) | `/forms/templates`, `/forms/templates/{key}/versions/{version}`, `/forms/for/{key}`, `/forms/submissions`, `/forms/submissions/{key}`; signed-in `/forms/intake/codes`, `/forms/intake/items`, `/forms/intake/items/{item_id}` |
-| MCP | five tools: `list_form_templates`, `get_form`, `list_form_submissions`, `get_form_submission`, `propose_form_submission` |
-| Scan card | an inspection or a permit that offers a form: its "Open record" link goes to `/web/forms/for/<key>` |
+| CLI | `tl form` (`ls`, `show`, `publish`, `fill`, `submit`, `drafts`, `my`, `distribute`, `distributions`, `review`, `for`, `record`; `for` and `record` take `--stage sign_on` or `hand_back`); `tl intake` (`code issue`, `revoke`, `ls`; `ls`, `show`, `accept`, `reject`, `purge`); `tl report form-submissions`, `form-templates` |
+| Terminal | palette `forms` (submissions, templates, runner) and `intake` |
+| Web | `/web/forms`, `/web/forms/my` (phone landing page), `/web/forms/define` (paste a template as JSON, check, save, publish), `/web/forms/t/<template id>` (`?subject=<key>`), `/web/forms/for/<key>` (`?stage=`), `/web/forms/done/<key>` |
+| API (reads) | `/forms/templates`, `/forms/templates/{key}/versions/{version}`, `/forms/for/{key}`, `/forms/submissions[/{key}]`, `/forms/my`, `/forms/distributions[/{key}]`, `/forms/intake/{codes,items}` |
+| MCP | `list_form_templates`, `get_form`, `list_form_submissions`, `get_form_submission`, `propose_form_submission` |
+| Text and chat | `message_catalog.py` is the forms side of the message fill; the verbs are in the [channel README](../channel/README.md). No server process receives messages yet |
+| Scan card | an inspection or a permit that offers a form links to `/web/forms/for/<key>` |
 
-The runbook covers the day-to-day use, the access words and the known limits (key gaps from hidden records, the 64 KiB
-body cap on `/web/`, the public intake link not built, privileged forms visible to their author only).
+`my forms` (`my_forms.py`) is, in order: the distributions that ask the person and are not yet submitted this period, the
+rows of each registered form source (permit sign-on and hand-back, route step evidence; kind `step`), then their own drafts.
+The day and the shift are worked out from UTC (see Known limits in the runbook). Forms imports no permits, assign or route
+code: a source joins through the `throughline.form_sources` entry point and optional methods (`my_rows`, `claims_form`,
+`message_entry`, `raise_binding`, `stage_binding`).
 
 ## Who reads what (P2-FORMS CR1)
 
@@ -56,12 +65,14 @@ no feed card. An intake code or item with no context is not hidden by this modul
 | `AcceptFormSubmission` | `forms.review` (controller) | Submitted only; never the author |
 | `ReturnFormSubmission` | `forms.review` | as Accept; `note` required |
 | `VoidFormSubmission` | `forms.void` (controller) | Submitted, Accepted or Returned; also `Record.Voided` on the envelope |
+| `DistributeForm` | `forms.distribute` (controller) | project scope, key `P123-FDS-0001`; audience of 1 to 20 `role:`, `word:` or `account:` entries; cadence `once`, `daily` or `each_shift`; names no record |
+| `WithdrawDistribution` | `forms.distribute` | Active to Withdrawn |
 | `IssueIntakeCode` | `forms.intake.issue` (controller) | project scope; takes `code_hash`, never a code; a Published public template (version and hash pinned); optional readable `context_id`; `heading` 1-60; `expires_on` today to today + `forms.intake.code_max_days` |
 | `RevokeIntakeCode` | `forms.intake.issue` | Active only; `reason` |
 | `AcceptIntakeItem` | `forms.intake.review` (controller) | Pending only; runs `command_type` (in the template's `accepts_as`, a module proposable) with the controller's `command_args` as the controller, then `IntakeItem.Accepted`, the `accept` move, body delete, `IntakeItem.Purged`; one unit |
 | `RejectIntakeItem` | `forms.intake.review` | Pending only; `reason` of `spam`, `duplicate`, `not_ours`, `unclear`; the body stays for retention |
 
-None of the four is proposable (`tests/tools/proposable_exclusions.toml`, `person acts directly`).
+None of the six from `DistributeForm` down is proposable (`tests/tools/proposable_exclusions.toml`, `person acts directly`).
 
 Generic commands: none on a template; on a submission `SetPsetValues`, `AddLink`, `AttachFile` and the link life, only
 once it is submitted (`guards.submitted_or_later`).
@@ -83,41 +94,19 @@ once it is submitted (`guards.submitted_or_later`).
 | `MSG_ONE_DRAFT` | that template already has a version in draft |
 | `FormAnswersError`, `FormTemplateError` | the rules' problem texts, joined (field ids, never an answer value) |
 
-## Decisions D6 to D11 (as applied)
+## Decisions applied (P2-FORMS; code comments cite these numbers)
 
-- D6 numbering at submit: the first save appends `Record.Created` with `key: null` and `Submission.DraftSaved`. `SubmitForm` of
-  a draft calls `allocate_key` and appends `Record.Updated {key: [null, KEY]}`, `Submission.Submitted` and the `submit`
-  transition in one unit of work. With no draft the number is taken at creation. A resubmit keeps its number; a discarded
-  draft never takes one.
-- D7 scope: a template is company scope, a submission project scope (`MSG_PROJECT`).
-- D8 the seam runs only module `ProposableCommand`s, never core, workflow, dispatch, action or setting commands.
-- D9 templates: one record per version; revise makes a Draft; publish does not retire the predecessor; a Draft is always clean.
-- D10 `SaveFormDraft` and `SubmitForm` take general, Published templates; an existing draft finishes after Retired.
-- D11 refusal order: scope, subject (hidden looks absent, before any answer), the actor's own submission and its state, template,
-  version, save bound, answers. A continued draft is looked up before its template (the draft's author comes first).
+- D6: the number is taken at submit. A first save appends `Record.Created` with `key: null`; `SubmitForm` allocates. A
+  resubmit keeps its number. D7: a template is company scope, a submission project scope.
+- D8: the nested seam runs only module `ProposableCommand`s. D9: one record per template version; revise makes a Draft.
+- D10: `SaveFormDraft` and `SubmitForm` take general, Published templates; a draft finishes after Retired.
+- D11: refusals go scope, subject (hidden looks absent), the actor's own submission and state, template, version, save
+  bound, answers.
+- D15, D16: intake codes come from `tl_core.qr.codes`; the server takes only `code_hash`.
+- D17, D18: accept runs the controller's own `command_args` as the controller, never the staged body; it deletes the
+  body row and appends `IntakeItem.Purged` in the same unit. Reject keeps the body until the purge.
 
-## Decisions D15 to D18 (P2-FORMS S7c, as applied)
+## Intake
 
-- D15 `tl_core.qr.codes` (frozen, pure): `ALPHABET` (32 symbols, no `I O 0 1`), `CODE_LENGTH` 16, `new_code()`,
-  `normalise_code(text) -> str | None`, `code_hash(code) -> str` (sha256 hex of the normalised code; `ValueError` on a
-  non-code), `grouped(code)`. This module imports it and never `tl_mod_qr`; the QR module imports it and defines none.
-- D16 the server never sees a code: `IssueIntakeCode` takes `code_hash`. A caller may choose a weak code; the issuer holds
-  `forms.intake.issue` and a code opens a staging door only (listed for the wave's security review).
-- D17 accept takes the controller's completed `command_type` and `command_args`. The staged body is read once, for
-  `on_behalf_of_claim` (`claim_name`, `claim_company`, each cleaned and at most 80 characters; `claim_phone` never copied).
-  The seam sets actor, scope and source (`intake:<code id>`) and the cause (the `Received` event) and gets the controller's
-  holder, so the controller needs their own word for the command. The result lists the move and purge events only: the
-  `Accepted` event (the claim) stays in the ledger.
-- D18 accept deletes the `forms_intake_body` row and appends `IntakeItem.Purged` in the same unit; reject keeps the body.
-- An intake code takes no number, so `Record.Created` is appended with `key: null` directly (as `SaveFormDraft` does);
-  `create_module_record(key=None)` would look for a numbering pattern that does not exist.
-
-## Signed-in intake (V3-F4)
-
-`tl intake code issue|revoke|ls` and `tl intake ls|show|accept|reject|purge`, `GET /forms/intake/codes`,
-`/forms/intake/items` and `/forms/intake/items/{item_id}`, the client methods `list_intake_items` and
-`get_intake_item`, and the terminal "Intake" log (palette `intake`). The code is made by the CLI (`new_code`), only its
-hash is sent, and it is printed once. A controller opens an item (`show`: the answers of a Pending item), accepts it as the
-record the template proposes (`accept --as SubmitForm --args-file F`, through S7c's command) or rejects it, and `purge`
-removes the text of items older than `forms.intake.retention_days`. A hidden item is a missing one (`no such intake
-item`); an agent is refused. The public `/i/<code>` route is not part of this piece.
+Signed-in intake is `tl intake`, `/forms/intake/` and the terminal Intake log. The code is made by the CLI, only its hash is
+sent, and it is printed once. An agent is refused. The public `/i/<code>` route is not built.

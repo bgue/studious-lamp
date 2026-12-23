@@ -47,6 +47,22 @@ Nothing here is run by the build. The confidentiality walk rows are written, not
 7. Dry run. Run a dry run with the fake adapters only (`fake-sms`, `fake-chat`). Then send to one owner number.
    Expected: the dry run completes with no real send; the one owner number receives one notice, and the owner confirms it.
 
+## Forms by message (P2-SITEFORMS): extra rows before `forms.message.enabled` is turned on
+
+The switch is off by default. None of these is done; each is a row to finish or to have the owner accept.
+
+| Row | Look at | Expected |
+|---|---|---|
+| The inbound route passes the form handlers (`formfill.bind`, `bind_confirm`) into `ReceiveEnv` | `packages/tl-core/src/tl_core/channels/formfill/bind.py` | today only tests and demos do |
+| Something calls `due_notice.run_due` | `packages/tl-modules/forms/src/tl_mod_forms/due_notice.py` | no scheduler exists |
+| The due notice link opens a page | `packages/tl-core/src/tl_core/channels/notify/send.py` | today it points at a record page that does not exist (S7c) |
+| Forms message walk rows run on both databases: `just gate tests/confidentiality/test_forms_message_walk.py` and `just gate-pg` on it | `tests/confidentiality/test_forms_message_walk.py` | pass, or "not run" |
+| Prompt, review, link and notice wording, the essential line set, message spend | `packages/tl-core/src/tl_core/channels/notify/templates.py`, `formfill/lines.py` | owner gate G4b |
+| `channel.reply_max_hours` is not set under 24 | `docs/build-spec/DEFERRED.md` | or the column of that row is added first |
+| One message after an opt-out word, with the carrier | `docs/build-spec/DEFERRED.md` | owner and provider rule on the two-line answer and on `END`, `CANCEL` as form answers |
+| Which shipped forms list `message` (today only `ptw-hot-work-request` of the permit pack; `FILL` opens the stage forms although they list `web`) | `schema/fixtures/packages/co.throughline.permits@1.0.0.yaml` | owner decides |
+| A project time zone for shifts and form days (S12) | `docs/tickets/P2-SITEFORMS/S12-site-time-zone.md` | done before a site uses permits or daily forms |
+
 ## Verify
 - Each step has one command or one file to look at, listed above.
 - The walk rows and the gate results are recorded with "not run" where they have not run.
