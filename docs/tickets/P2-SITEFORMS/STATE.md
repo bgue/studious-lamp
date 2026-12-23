@@ -28,11 +28,11 @@ T2b t esc f - done inside S9 (D21)
 T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
 S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rule: owner review pending
 S13 p mrg f 9dc0549ef permit window, readiness moment, pack kinds compare, early issue refused
-S15 p stg f - pack `forms` compare as binding (Q24)
-S14a p stg f - correspondence dates and clocks, site day (HI)
+S15 p mrg f 09577bb03 pack `forms` compare as binding (Q24)
+S14a p disp f - correspondence dates and clocks, site day (HI)
 S14b p stg f - document control dates, site day (MD)
-S14c p stg f - lapsed permit says request a new one (HI)
-S14d p stg f - scaffold due, my work, `t` shortcut (HI)
+S14c p disp f - lapsed permit says request a new one (HI)
+S14d p disp f - scaffold due, my work, `t` shortcut (HI)
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait
@@ -92,7 +92,7 @@ W-F7 F8 F9 LO fixed@5da76b070 S10 disabled account; digest outlives the answers;
 Q21 a permit asked for one day or shift is never revalidated; the next shift asks again (also a typed `--from D --until D`). Default: yes. needs owner raised r7
 Q22 dates cannot name a shift: a day-shift request issued after that shift ended runs in the later shift of the same date. Exact fix: optional UTC `needed_until_at` (end of the last shift asked) on `Permit.Requested`, `RequestPermit` and a `permits.Permit` column. Default: not added. needs owner raised r7
 Q23 the last night shift of a window now runs to its end next morning, not to midnight. Default: yes. needs owner raised r7
-Q24 (building: S15) classify compares no pack `forms`: a new version that drops a precaution question is still auto-adopted. Default: compare forms as binding, a new piece before a site uses permits. needs owner raised r7
+Q24 (built: S15) classify compares no pack `forms`: a new version that drops a precaution question is still auto-adopted. Default: compare forms as binding, a new piece before a site uses permits. needs owner raised r7
 Q25 stored readiness is as of its last evaluation and no scheduler runs the lapse job: a work package can show a permit live until the next event. Default: accept until the scheduler (permit screens judge live). needs owner raised r7
 Q26 issue does not check `needed_from`: a next-shift permit can be issued into the current shift. Default (changed by D38): refused until that shift starts. needs owner raised r7
 Q27 S15 compares every pack form, not only those a kind names; `version` and `title` are free. Default: yes. needs owner raised r8
