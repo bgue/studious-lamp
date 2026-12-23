@@ -18,9 +18,8 @@ event is hidden with it.
 from __future__ import annotations
 
 import hashlib
-import re
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import Connection
 from tl_core.ledger import NewEvent
@@ -43,7 +42,7 @@ from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
 from tl_mod_techreg.classes import child_class, normal
-from tl_mod_techreg.commands import QUANTITY_PATTERN, CreateItem
+from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.errors import (
     MSG_CREDIT,
     MSG_ITEM_TYPE,
@@ -71,20 +70,14 @@ from tl_mod_techreg.names import (
     ITEM,
     ITEM_CREATED,
     ORIGIN_CREATED,
+    ORIGIN_IMPORT,
     SCOPE_ITEM,
     SCOPE_ITEM_RELATION,
 )
-from tl_mod_techreg.rules import ItemTypeRule, current_rules
+from tl_mod_techreg.rules import ItemTypeRule, Layer, NumberingKind, current_rules
+from tl_mod_techreg.values import checked_quantity
 
-Layer = Literal["standard", "custom", "project"]
 RESERVED_KEY_CHARS = frozenset("@")
-_QUANTITY = re.compile(QUANTITY_PATTERN)
-
-
-def checked_quantity(qty: str | None) -> str | None:
-    if qty is not None and _QUANTITY.fullmatch(qty) is None:
-        raise PsetValidationError(MSG_CREDIT, [])
-    return qty
 
 
 def _counter_value(scope: str, parent_id: str) -> str:
@@ -175,12 +168,15 @@ def _check_parent(rule: ItemTypeRule, parent: ItemRef | None) -> None:
 
 
 def _key(
-    uow: UnitOfWork, cmd: CreateItem, rule: ItemTypeRule, parent: ItemRef | None, record_id: str
+    uow: UnitOfWork,
+    cmd: CreateItem,
+    kind: NumberingKind,
+    parent: ItemRef | None,
+    record_id: str,
 ) -> tuple[str, str | None]:
-    """``(key, local_no)`` by the numbering rule the field door takes; the key is not yet checked
+    """``(key, local_no)`` by the numbering ``kind`` of the door; the key is not yet checked
     against the project's keys unless it was allocated (the allocator skips a taken number)."""
     conn = uow.conn()
-    kind = rule.numbering.for_create
     if kind == "allocated":
         if cmd.key is not None:
             raise NumberingValueError(MSG_KEY_ALLOCATED)
@@ -232,11 +228,14 @@ def create_item(
     item_class: str | None = None,
     scope_item_ids: Sequence[str] | None = None,
     layered: Sequence[tuple[str, Layer, Mapping[str, Any]]] = (),
+    key_status: str = "ok",
+    pattern_code: str | None = None,
 ) -> CommandResult:
     """The create path, for every command that makes an item. ``item_class`` can only raise the
     class (a supersede of a restricted item): without it the class is the parent's.
     ``scope_item_ids`` replaces the lookup of ``cmd.scope_item``; the caller has read them as the
-    viewer. ``layered`` are ``(pset, layer, values)`` outside the standard layer."""
+    viewer. ``layered`` are ``(pset, layer, values)`` outside the standard layer. An item of
+    ``origin`` ``import`` is numbered by the type's import rule, not its field rule."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
@@ -250,7 +249,9 @@ def create_item(
         raise PsetValidationError(MSG_PSETS, [f"psets.{n}: required" for n in rule.required_psets])
     qty, unit = credit_of(rule, cmd)
     record_id = new_ulid()
-    key, local_no = _key(uow, cmd, rule, parent, record_id)
+    numbering = rule.numbering
+    kind = numbering.rule if origin == ORIGIN_IMPORT else numbering.for_create
+    key, local_no = _key(uow, cmd, kind, parent, record_id)
     if key_taken(conn, cmd.scope, key):  # any record: hidden or not, voided or not, any type
         raise DuplicateKeyError(MSG_KEY)
     if scope_item_ids is None:
@@ -294,8 +295,8 @@ def create_item(
                         "credit_unit": unit,
                         "values": cmd.values or None,
                         "origin": origin,
-                        "key_status": "ok",
-                        "pattern_code": None,
+                        "key_status": key_status,
+                        "pattern_code": pattern_code,
                         # the parent's class, copied at create (a restricted parent has restricted
                         # children); the projector writes it, a rebuild reads it from this event
                         "class": normal(item_class) or inherited,

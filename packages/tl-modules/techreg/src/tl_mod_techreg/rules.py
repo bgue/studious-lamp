@@ -20,6 +20,8 @@ from tl_schema.packages import ItemTypeDef, PackageDoc
 from tl_schema.registry import PackageError, PackageRegistry
 
 NumberingKind = Literal["external", "composed", "allocated"]
+#: The layer ``SetPsetValues`` writes a value to.
+Layer = Literal["standard", "custom", "project"]
 NUMBERING_KINDS: Final = get_args(NumberingKind)
 
 
@@ -30,11 +32,13 @@ class NumberingRule:
     ``external``: the key is given as it is. ``composed``: ``{parent.key}-{local}``. ``allocated``:
     ``{parent.key}-FW{seq:02}`` through the allocator. ``field`` is the rule a field-added item of
     the type takes when it differs from the import rule (a weld is composed by import and
-    ``allocated`` in the field); ``CreateItem`` is the field door.
+    ``allocated`` in the field); ``CreateItem`` is the field door. ``pattern`` names the numbering
+    pattern the import checks a key against.
     """
 
     rule: NumberingKind
     field: NumberingKind | None = None
+    pattern: str | None = None
 
     @property
     def for_create(self) -> NumberingKind:
@@ -106,7 +110,11 @@ def _as_rule(item: ItemTypeDef) -> ItemTypeRule | None:
     return ItemTypeRule(
         item.key,
         tuple(item.parents),
-        NumberingRule(cast(NumberingKind, kind), cast("NumberingKind | None", field_kind)),
+        NumberingRule(
+            cast(NumberingKind, kind),
+            cast("NumberingKind | None", field_kind),
+            item.numbering.pattern,
+        ),
         tuple(item.required_psets),
         CreditRule(item.credit.unit, item.credit.source),
     )
