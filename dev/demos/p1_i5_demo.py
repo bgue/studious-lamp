@@ -93,11 +93,13 @@ async def clocks_screen(db: str) -> tuple[str, str]:
 
 
 def clocks() -> None:
-    from datetime import date, timedelta
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
 
     found, detail = asyncio.run(clocks_screen(os.environ["TL_DB"]))
     key, due, left = found.splitlines()
-    assert due == (date.today() + timedelta(days=14)).isoformat(), due
+    today = datetime.now(ZoneInfo("America/Toronto")).date()  # the site's day
+    assert due == (today + timedelta(days=14)).isoformat(), due
     assert left == "14", left
     assert "calendar P123-default@1" in detail, detail
     say(f"clocks screen: {key} due {due}, {left} days left")

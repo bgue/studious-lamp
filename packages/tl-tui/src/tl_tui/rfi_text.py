@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from tl_core.util import utcnow
+from tl_core.query.clock import current_clock
 from tl_mod_correspondence.reports_technical import RfiLog, RfiLogLine
 from tl_mod_correspondence.views_domain import TechnicalView
 
@@ -119,6 +119,11 @@ def _plural(count: int, unit: str) -> str:
     return f"{count} {unit}{'' if count == 1 else 's'}"
 
 
+def _terminal_day() -> date:
+    """The day where the person sits: the site's, for a person on site."""
+    return current_clock().now().astimezone().date()
+
+
 def days_open(view: TechnicalView) -> str:
     """``12 days open`` from the issue to today, ``answered in 3 days`` once answered; empty
     before the RFI is issued."""
@@ -127,14 +132,14 @@ def days_open(view: TechnicalView) -> str:
     start = date.fromisoformat(view.issued_on)
     if view.answered_on:
         return "answered in " + _plural((date.fromisoformat(view.answered_on) - start).days, "day")
-    return _plural((utcnow().date() - start).days, "day") + " open"
+    return _plural((_terminal_day() - start).days, "day") + " open"
 
 
 def overdue_note(view: TechnicalView) -> str:
     """``overdue 3 days`` for an RFI still waiting past the day it is needed; else empty."""
     if view.answered_on or not view.required_by or view.state in ("Draft", "Closed", "Void"):
         return ""
-    late = (utcnow().date() - date.fromisoformat(view.required_by)).days
+    late = (_terminal_day() - date.fromisoformat(view.required_by)).days
     return f"overdue {_plural(late, 'day')}" if late > 0 else ""
 
 

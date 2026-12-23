@@ -19,6 +19,7 @@ from typing import ClassVar
 
 from textual.binding import Binding, BindingType
 from textual.widgets import DataTable
+from tl_core.query.clock import current_clock
 from tl_mod_correspondence.evidence import EvidenceNode, EvidenceTrail
 from tl_mod_correspondence.reports_commercial import CommercialLine, CommercialRegister
 from tl_mod_correspondence.reports_technical import RfiLog, RfiLogLine
@@ -127,7 +128,8 @@ class DomainScreen(LogScreen[Row]):
         self.only_open = False
         self.narrow = False  # RFI: overdue only; Commercial: running or late bars only
         self.impact = False  # RFI: an impact flag of yes only
-        self.today = date.today()
+        # the terminal's day, until a read with no day says which day it is on the site
+        self.today = current_clock().now().astimezone().date()
         self.as_of = self.today
         self.number: str | None = None  # the item the evidence view is about
         self.rfi_log: RfiLog | None = None
@@ -195,7 +197,10 @@ class DomainScreen(LogScreen[Row]):
         if self.number is None:
             self._summary = "Highlight an RFI or a notice and press t."
             return []
-        self.trail = self.client.get_evidence_trail(self.project, self.number, as_of=self.as_of)
+        asked = self.as_of if self.as_of < self.today else None  # today: the server says which
+        self.trail = self.client.get_evidence_trail(self.project, self.number, as_of=asked)
+        if asked is None:
+            self.today = self.as_of = date.fromisoformat(self.trail.as_of)
         count = len(self.trail.nodes)
         self._summary = f"{count} record{'s' if count != 1 else ''} in the trail" + (
             " (cut short by a bound)" if self.trail.truncated else ""

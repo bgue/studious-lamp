@@ -8,34 +8,26 @@ person's empty register and the day stepping of the evidence view.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
+from tl_core.query.clock import use_clock
 from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_testkit.tui.fakes_correspondence import seed_domains
 from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
-from tl_tui.widgets import domain_screen
 from tl_tui.widgets.domain_screen import DomainScreen
 
 WORLD_DAY = date(2026, 10, 20)  # the day `seed_domains` is as of (its trail, its last day)
 
 
-class _WorldDay(date):
-    """``date`` whose ``today()`` is the day the fake world was seeded for, not the wall clock."""
-
-    @classmethod
-    def today(cls) -> date:
-        return WORLD_DAY
-
-
 @pytest.fixture(autouse=True)
-def world_today(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """The screen's "today" is ``WORLD_DAY``: the fakes answer up to that day, refuse later ones."""
-    monkeypatch.setattr(domain_screen, "date", _WorldDay)
-    yield
+def world_today() -> Iterator[None]:
+    """The terminal's day is ``WORLD_DAY``: the fakes answer up to that day, refuse later ones."""
+    with use_clock(datetime(2026, 10, 20, 12, tzinfo=UTC)):
+        yield
 
 
 def world(*, controller: bool = True) -> FakeClient:
@@ -157,7 +149,7 @@ def test_t_opens_the_evidence_trail_of_the_highlighted_item_as_of_today() -> Non
         panel = panel_of(screen)
         assert "Link    Derived from\nStatus  active\nSince   2026-10-12" in panel
         assert "That day\nCost impact  yes" in panel
-        assert client.trail_requests == [("P123-EW-0001", screen.today)]
+        assert client.trail_requests == [("P123-EW-0001", None)]
 
     scenario(client, steps)
 
@@ -177,9 +169,27 @@ def test_the_day_keys_step_the_trail_back_and_never_past_today() -> None:
         await pilot.press("left_square_bracket", "0")
         await settle(pilot)
         assert screen.as_of == screen.today
-        assert client.trail_requests[-1] == ("P123-EW-0001", screen.today)
+        assert client.trail_requests[-1] == ("P123-EW-0001", None)
 
     scenario(client, steps)
+
+
+def test_a_terminal_a_day_ahead_of_the_site_is_not_refused() -> None:
+    """A UTC host in the site's evening: the fakes (the site) are still on ``WORLD_DAY``."""
+    client = world()
+
+    async def steps(pilot: Pilot[None], app: TlApp, screen: DomainScreen) -> None:
+        await pilot.press("2", "t")
+        await settle(pilot)
+        assert client.trail_requests == [("P123-EW-0001", None)]
+        assert screen.today == screen.as_of == WORLD_DAY
+        await pilot.press("right_square_bracket", "0")
+        await settle(pilot)
+        assert {day for _, day in client.trail_requests} == {None}
+        assert "Evidence for P123-EW-0001 as of 2026-10-20" in screen_text(app)
+
+    with use_clock(datetime(2026, 10, 21, 1, 45, tzinfo=UTC)):
+        scenario(client, steps)
 
 
 def test_an_item_the_trail_cannot_show_says_so_and_keeps_the_screen() -> None:

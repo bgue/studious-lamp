@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime
+
+import pytest
+from tl_core.query.clock import use_clock
 from tl_testkit.tui.fakes import FakeClient
 from tl_testkit.tui.fakes_correspondence import seed_domains
 from tl_tui import rfi_text as rt
@@ -168,3 +174,31 @@ def test_the_discipline_reads_as_its_label_in_plain_mode_and_stays_a_code_in_tec
     assert "Discipline       Structural works" in plain
     # the panel reads the discipline as its label in both modes; the log's cell has the code
     assert "Discipline       Structural works" in rt.rfi_lines(view, labels, technical=True)
+
+
+@pytest.fixture
+def toronto_terminal(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("TZ", "America/Toronto")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_days_open_and_overdue_count_from_the_terminals_day(toronto_terminal: None) -> None:
+    view = (
+        seeded()
+        .get_rfi("P123", "P123-RFI-0001")
+        .model_copy(
+            update={
+                "state": "Awaiting response",
+                "issued_on": "2027-01-15",
+                "required_by": "2027-01-15",
+                "answered_on": None,
+            }
+        )
+    )
+    with use_clock(datetime(2027, 1, 16, 0, 30, tzinfo=UTC)):  # 19:30 on 01-15
+        assert (rt.days_open(view), rt.overdue_note(view)) == ("0 days open", "")
+    with use_clock(datetime(2027, 1, 16, 5, 0, tzinfo=UTC)):
+        assert (rt.days_open(view), rt.overdue_note(view)) == ("1 day open", "overdue 1 day")

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from doccli_support import docs_env
@@ -24,6 +25,8 @@ from tl_cli import session
 from tl_cli.main import app
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
+from tl_core.sitetime import DEFAULT_ZONE
+from tl_mod_correspondence.handlers import common
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
 
@@ -71,6 +74,11 @@ class Cast:
                 )
             )
         return mine
+
+
+def _site_today() -> date:
+    """Today on the site (the default zone), by the module's clock."""
+    return common.now().astimezone(ZoneInfo(DEFAULT_ZONE)).date()
 
 
 @pytest.fixture
@@ -309,12 +317,12 @@ def test_a_privileged_item_left_out_is_not_offered_a_class_to_name(cast: Cast) -
 def test_the_evidence_trail_follows_the_links_as_of_a_day(cast: Cast) -> None:
     number = answered_rfi(cast)
     run(cast.dora, "rfi", "escalate", number, *PROJECT)
-    today = date.today().isoformat()
+    today = _site_today().isoformat()
     shown = run(cast.dora, "evidence", "P123-EW-0001", *PROJECT).stdout
     assert f"evidence for P123-EW-0001 as of {today}" in shown
     assert "P123-RFI-0001 [correspondence.TechnicalItem] Answered" in shown
     assert "<- derived from (active" in shown
-    earlier = (date.today() - timedelta(days=3)).isoformat()
+    earlier = (_site_today() - timedelta(days=3)).isoformat()
     refused = run(cast.dora, "evidence", "P123-EW-0001", *PROJECT, "--as-of", earlier, ok=False)
     assert "did not exist on" in refused.stderr
     as_json = json.loads(run(cast.dora, "evidence", "P123-EW-0001", *PROJECT, "--json").stdout)
@@ -322,7 +330,7 @@ def test_the_evidence_trail_follows_the_links_as_of_a_day(cast: Cast) -> None:
         "P123-EW-0001",
         "P123-RFI-0001",
     ]
-    future = (date.today() + timedelta(days=1)).isoformat()
+    future = (_site_today() + timedelta(days=1)).isoformat()
     assert (
         "after today"
         in run(cast.dora, "evidence", "P123-RFI-0001", *PROJECT, "--as-of", future, ok=False).stderr

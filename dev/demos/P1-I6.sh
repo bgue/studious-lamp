@@ -125,10 +125,10 @@ run_backend() {
   as demo tl rule enable rfi-escalation --project P123 >/dev/null
 
   local today needed late_aware yesterday
-  today="$(python3 -c 'import datetime as d; print(d.date.today())')"
-  needed="$(python3 -c 'import datetime as d; print(d.date.today() + d.timedelta(days=10))')"
-  late_aware="$(python3 -c 'import datetime as d; print(d.date.today() - d.timedelta(days=20))')"
-  yesterday="$(python3 -c 'import datetime as d; print(d.date.today() - d.timedelta(days=1))')"
+  today="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t)')"
+  needed="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t + d.timedelta(days=10))')"
+  late_aware="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t - d.timedelta(days=20))')"
+  yesterday="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t - d.timedelta(days=1))')"
 
   step "[$backend] clause 1: an RFI is raised by a person; issuing it is a controller's act"
   out="$(as amy tl rfi raise --project P123 --subject "Beam B12 clashes with line 47" --question "The isometric clashes with beam B12; confirm the routing." --discipline structural --required-by "$needed" --to "Meridian:pm@meridian.example")"; echo "$out"
@@ -173,7 +173,7 @@ run_backend() {
   expect "accepted $proposal" "$out"
   out="$(as dora tl rfi show "$rfi" --project P123)"; echo "$out"
   expect "escalated to P123-EW-0001 (early_warning, Draft)" "$out"
-  bar_due="$(python3 -c 'import datetime as d; print(d.date.today() + d.timedelta(days=14))')"
+  bar_due="$(python3 -c 'import datetime as d, zoneinfo as z; t = d.datetime.now(z.ZoneInfo("America/Toronto")).date(); print(t + d.timedelta(days=14))')"
   out="$(as dora tl comm show P123-EW-0001 --project P123)"; echo "$out"
   expect "class restricted" "$out"
   expect "Early warning time bar (time_bar) running due $bar_due" "$out"
