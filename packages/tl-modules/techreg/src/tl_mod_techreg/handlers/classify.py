@@ -3,9 +3,10 @@
 The rule: no item under a restricted one is internal. A child's key holds its parent's key, so a
 readable child of a restricted item would show that key.
 
-In order: the project check, the target read as the viewer (hidden equals missing), the version,
-the refusal to lower under a restricted parent, the walk down, the refusals of an act that changes
-nothing or too much, the refusal to restrict a successor before the item it replaced, then one ``Item.ClassSet`` per item on its own stream under one ``act_id``.
+In order: the project check, the target read as the viewer (hidden equals missing), the version, the
+refusal to lower under a restricted parent, the walk down, the refusals of an act that changes
+nothing or too much, the refusal to restrict a successor before the item it replaced, then one
+``Item.ClassSet`` per item on its own stream under one ``act_id``.
 
 An item is *restricted by its own act* when it is restricted and either its parent is not (a
 supersede under another parent can leave it so, with no act) or its ``class_act`` is one its parent
