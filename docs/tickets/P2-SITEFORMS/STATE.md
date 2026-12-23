@@ -27,9 +27,9 @@ S10 p mrg f d9508e661 stop wins over a form (W-F1 to F4, F7 to F9)
 T2b t esc f - done inside S9 (D21)
 T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
 S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rule: owner review pending
-S13 p disp f - permit window, readiness moment, pack kinds compare; spec S13-permit-time-and-kinds.md
+S13 p mrg f 9dc0549ef permit window, readiness moment, pack kinds compare, early issue refused
 S15 p todo f - classify compares pack `forms` as binding (Q24), before a site uses permits
-S14 p todo f - other UTC 'today' uses (reports S12 list), by harm: correspondence due clocks, readiness and due dates, constraints, register overdue, keyed-code lock day, display days, reports, screens
+S14 p todo f - other UTC 'today' uses (reports S12 list), by harm: correspondence due clocks, readiness and due dates, constraints, register overdue, keyed-code lock day, display days, reports, screens; also (from S13) a lapsed several-day permit past its window or `max_days` still reads `revalidate`, which is refused: say `request a new one`
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait
@@ -104,7 +104,7 @@ Q18 (was Q13) `photo` answers take any 26-character id. Q19 (was Q15) hand-back 
 Q20 (was Q14) Tmyc review notes (DEFERRED). needs orch (low)
 Closed: Q1 (integration line present), Q2, Q6, Q7, old Q12 (sources walk: green in S8), Q16 (DEFERRED row added by T7).
 ## NEXT
-1. Orchestrator: spawn a builder on S13 (branch p2/sf-s13 from p2/sf-r7-plan), review full.
+1. S13 is merged into p2/kit (9dc0549ef).
 2. Put Q21 to Q26 to the owner with the pending batch: gates G1 to G5 (G4a needs a named human reviewer), `just compat-update`, the four ADR amendment lines and the AGENTS.md row (report), Q12 to Q15, Q17 (S12 setting and expiry rule).
 3. S14 after S13 (and Q24's piece if the owner keeps the default).
 4. Later, rows in DEFERRED: S7c (due notice link), `form.capped`, scheduler, inbound route (G8) before `forms.message.enabled` is turned on.
