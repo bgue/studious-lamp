@@ -31,8 +31,8 @@ def unavailable(reason: str) -> None:
 
 
 @pytest.fixture
-def icu_url(pg_base_url: str | None) -> Iterator[str]:
-    server = os.environ.get("TL_PG_URL", admin.DEFAULT_URL)
+def icu_url(pg_base_url: str | None, pg_server_url: str) -> Iterator[str]:
+    server = pg_server_url
     if pg_base_url is None:
         unavailable("Postgres is not reachable at TL_PG_URL")
     name = admin.test_database_name("icu")
@@ -47,10 +47,9 @@ def icu_url(pg_base_url: str | None) -> Iterator[str]:
 
 
 def test_the_locale_database_really_sorts_differently_without_the_pin(icu_url: str) -> None:
-    from sqlalchemy import create_engine
-    from tl_adapters.postgres.engine import sqlalchemy_url
+    from tl_adapters.postgres.engine import make_engine
 
-    engine = create_engine(sqlalchemy_url(icu_url))
+    engine = make_engine(icu_url)
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT v FROM (VALUES ('Banana'), ('apple')) AS t(v) ORDER BY v"))
         assert [r.v for r in rows] == [

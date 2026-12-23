@@ -13,14 +13,15 @@ import re
 import time
 import uuid
 from collections.abc import Iterable
+from typing import Any
 
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from tl_core.ledger import Event
 
 from tl_adapters._restore import insert_events
-from tl_adapters.postgres.engine import is_write_connection, sqlalchemy_url
+from tl_adapters.postgres.engine import is_write_connection, split_url, sqlalchemy_url
 
 DEFAULT_URL = "postgresql://postgres:postgres@localhost:5432/tl_test"
 """The dev cluster of ADR-0002; ``TL_PG_URL`` overrides it."""
@@ -34,6 +35,14 @@ def _checked(schema: str) -> str:
     if not _SCHEMA_NAME.match(schema):
         raise ValueError(f"not a safe schema name: {schema!r}")
     return schema
+
+
+def _engine(url: str, *, connect_args: dict[str, Any] | None = None, **kwargs: Any) -> Engine:
+    """An unpooled engine; ``sslmode`` and ``options`` mean what they do in ``make_engine``."""
+    parsed, args = split_url(url)
+    return create_engine(
+        parsed, poolclass=NullPool, connect_args={**args, **(connect_args or {})}, **kwargs
+    )
 
 
 def schema_url(url: str, schema: str) -> str:
@@ -58,9 +67,10 @@ def drop_schema_namespace(url: str, schema: str) -> None:
 
 def reachable(url: str, *, timeout_s: int = 3) -> bool:
     """True when a connection to ``url`` can be opened and ``SELECT 1`` runs."""
-    engine = create_engine(
-        sqlalchemy_url(url), poolclass=NullPool, connect_args={"timeout": timeout_s}
-    )
+    try:
+        engine = _engine(url, connect_args={"timeout": timeout_s})
+    except Exception:  # an URL the driver cannot be given, such as an unsupported sslmode
+        return False
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
@@ -72,7 +82,7 @@ def reachable(url: str, *, timeout_s: int = 3) -> bool:
 
 
 def _run(url: str, statement: str) -> None:
-    engine = create_engine(sqlalchemy_url(url), poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    engine = _engine(url, isolation_level="AUTOCOMMIT")
     try:
         with engine.connect() as conn:
             conn.exec_driver_sql(statement)
@@ -140,7 +150,7 @@ def sweep_stale_databases(url: str, *, older_than_s: float = 3 * 3600) -> list[s
     connection open, and whose creating process (the pid in the name) is no longer running on this
     host are dropped, so another session's live database is never touched.
     """
-    engine = create_engine(sqlalchemy_url(url), poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    engine = _engine(url, isolation_level="AUTOCOMMIT")
     dropped: list[str] = []
     try:
         with engine.connect() as conn:

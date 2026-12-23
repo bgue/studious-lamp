@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -251,8 +252,8 @@ def test_two_schemas_do_not_see_each_other(pg_db: str, pg_base_url: str | None) 
     from tl_adapters.postgres import admin
 
     assert pg_base_url is not None
-    other = admin.schema_url(pg_base_url, "tl_t_other_" + pg_db[-8:].replace("%", "").lower())
-    name = other.split("csearch_path%3D")[1]
+    name = "tl_t_other_" + uuid.uuid4().hex[:8]
+    other = admin.schema_url(pg_base_url, name)
     admin.create_schema_namespace(pg_base_url, name)
     try:
         a, b = pg_engine.make_engine(pg_db), pg_engine.make_engine(other)
@@ -298,7 +299,7 @@ def test_a_commit_in_another_schema_does_not_wake_the_listener(
     from tl_adapters.postgres import admin
 
     assert pg_base_url is not None
-    name = "tl_t_noise_" + pg_db[-6:].replace("%", "").lower()
+    name = "tl_t_noise_" + uuid.uuid4().hex[:6]
     admin.create_schema_namespace(pg_base_url, name)
     noisy = pg_engine.make_engine(admin.schema_url(pg_base_url, name))
     try:
@@ -386,14 +387,15 @@ def test_writers_still_serialise_when_the_server_defaults_to_repeatable_read(
     from sqlalchemy import create_engine
     from sqlalchemy.engine import make_url
     from sqlalchemy.pool import NullPool
-    from tl_adapters.postgres.engine import sqlalchemy_url
+    from tl_adapters.postgres.engine import split_url
 
     assert pg_base_url is not None
-    database = make_url(sqlalchemy_url(pg_base_url)).database or ""
+    server, connect_args = split_url(pg_base_url)
+    database = make_url(server).database or ""
     if not database.startswith("tl_pytest_"):
         pytest.skip("changing the server default is only safe in the throw-away test database")
     admin_engine = create_engine(
-        sqlalchemy_url(pg_base_url), poolclass=NullPool, isolation_level="AUTOCOMMIT"
+        server, connect_args=connect_args, poolclass=NullPool, isolation_level="AUTOCOMMIT"
     )
     with admin_engine.connect() as conn:
         conn.exec_driver_sql(
