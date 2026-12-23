@@ -37,12 +37,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from pypdf import PdfReader, apply_configuration
+from pypdf.generic import _utils as _pypdf_strings  # pyright: ignore[reportPrivateUsage]
 
 from tl_extract.reading import Refusal, clean_metadata_text
 
 # pypdf reports repairs and damage through logging; a library adds a handler so that Python's
 # last-resort handler does not print them to standard error.
 logging.getLogger("pypdf").addHandler(logging.NullHandler())
+
+# pypdf 7.3 reads a hex string 256 bytes at a time, so one operation of ``MAX_STREAM_OPS`` would buy
+# 256 bytes of it; one byte at a time, it costs what any other string costs.
+_pypdf_strings._HEX_STRING_CHUNK_SIZE = 1  # pyright: ignore[reportPrivateUsage]
 
 #: A PDF whose header is not in the first kilobyte is not read as one.
 HEADER_WINDOW = 1024
@@ -121,7 +126,7 @@ class _BudgetStream(io.BytesIO):
     Each read, line read and seek costs one operation (``MAX_STREAM_OPS``), and each byte handed
     out costs one byte of a total of ``STREAM_BYTE_FACTOR`` times the file plus
     ``STREAM_BYTE_ALLOWANCE``. The ways to get the whole file at once, which pypdf's repair paths
-    use once per unparsable cross-reference entry (``getbuffer``, ``getvalue``, ``readlines``), are
+    use (``read(-1)`` from the start, ``getbuffer``, ``getvalue``, ``readlines``), are
     not allowed: a file that reaches them is ``damaged_pdf`` (its table is damaged). ``getbuffer``
     answers the size of the file (pypdf checks a declared table size against it) and nothing
     else: copying the bytes out of it is a repair.
@@ -146,7 +151,10 @@ class _BudgetStream(io.BytesIO):
             return size
         return max(self._size - self.tell(), 0)
 
-    def read(self, size: int | None = -1) -> bytes:
+    def read(self, size: int | None = None) -> bytes:
+        # pypdf 7.3 takes the whole file, to repair it, by seeking to 0 and asking for -1
+        if size == -1 and self.tell() == 0:
+            raise _NeedsRepair
         self._charge(self._ahead(size))
         return super().read(size)
 
@@ -181,9 +189,9 @@ class _BudgetStream(io.BytesIO):
         raise _NeedsRepair
 
     def getbuffer(self) -> _SizeOnly:  # pyright: ignore[reportIncompatibleMethodOverride]
-        # pypdf 6.21.4 sizes the file with ``with stream.getbuffer() as view: view.nbytes`` (the
-        # declared size of an xref table against the file); its repair paths copy the file out of
-        # the same call with ``bytes(view)``. The answer carries the size and nothing else.
+        # pypdf before 7.3 sizes the file with ``with stream.getbuffer() as view: view.nbytes``
+        # (the declared size of an xref table against the file) and copies it out of the same call
+        # with ``bytes(view)``. The answer carries the size and nothing else.
         return _SizeOnly(self._size)
 
     def getvalue(self) -> bytes:

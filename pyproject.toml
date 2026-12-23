@@ -22,7 +22,9 @@ dev = [
 package = false
 # linkml requires jsonschema[format], which pulls rfc3987 (GPL-3.0+). Copyleft dependencies are a human gate
 # (04-gates.md); format-nongpl validates the same formats with permissive packages.
-override-dependencies = ["jsonschema[format-nongpl]>=4.26"]
+# sphinx 9.1, the last release for Python 3.12, caps docutils below 0.23, which has the fixes for
+# CVE-2026-144963 and CVE-2026-144966. sphinx only comes with linkml and nothing here runs it (P2-CI-SP4).
+override-dependencies = ["jsonschema[format-nongpl]>=4.26", "docutils>=0.23.1"]
 
 [tool.uv.workspace]
 # `packages/tl-modules/<name>` holds the modules `tl new module` scaffolds (build spec 03 section 1);
