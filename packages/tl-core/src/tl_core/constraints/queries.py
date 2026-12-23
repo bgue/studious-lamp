@@ -11,7 +11,8 @@ lowest clearance (``current_viewer``); nothing here reads as the system. ``open_
 
 Aging: ``constraint_age_days(row, today)`` counts whole days from the day it began to hold
 things back (``effective_at``, else the day it was raised) to ``today`` (to ``cleared_at`` once
-cleared); the flag ``aging`` is set for an open one past the setting
+cleared); every one of these days is the site's (``tl_core.sitetime``; a date written with no
+time is taken as it stands). The flag ``aging`` is set for an open one past the setting
 ``awp.constraint.aging_days`` (the one setting that already existed for it). ``phase_ungated``
 flags a blocking one whose phase no guard of the subject's workflow names any more (it never
 blocks)."""
@@ -20,12 +21,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, text
 
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.constraints.guard import OPEN_STATES, gated_phases
 from tl_core.ledger import Event
 from tl_core.settings.layers import project_of_scope
@@ -111,19 +113,37 @@ def aging_days_of(conn: Connection, scope: str) -> int:
     return int(value_of(conn, AGING_SETTING, project=project_of_scope(scope)))
 
 
+def _day_in(zone: ZoneInfo, value: object) -> str | None:
+    """The day of a stored value in ``zone``: of a moment (UTC), the day there; a date, itself."""
+    if value is None:
+        return None
+    text_ = str(value)
+    if len(text_) == 10:
+        return text_
+    return datetime.fromisoformat(text_).astimezone(zone).date().isoformat()
+
+
 def _build(
     conn: Connection,
     rows: list[Any],
-    today: date,
+    today: date | None,
     viewer: confidentiality.Viewer | None,
 ) -> list[ConstraintView]:
     hidden = confidentiality.hidden_among(
         conn, [str(r.target_id) for r in rows if r.target_id is not None], viewer
     )
     limits: dict[str, int] = {}
+    zones: dict[str, ZoneInfo] = {}
+    days: dict[str, date] = {}
+    now = utcnow()
     gated: dict[tuple[str, str], frozenset[str] | None] = {}
     out: list[ConstraintView] = []
     for r in rows:
+        scope = str(r.scope)
+        if scope not in zones:  # the rows are the viewer's already: the day is asked after that
+            zones[scope] = sitetime.zone_of(conn, scope)
+            days[scope] = today or now.astimezone(zones[scope]).date()
+        zone = zones[scope]
         shown = r.target_id is None or str(r.target_id) not in hidden
         base = ConstraintView(
             id=str(r.id),
@@ -147,7 +167,7 @@ def _build(
             due_at=r.due_at,
             cleared_at=r.cleared_at,
             cleared_by=r.cleared_by,
-            raised_on=str(r.created_at)[:10],
+            raised_on=str(_day_in(zone, r.created_at)),
             age_days=0,
             aging=False,
             phase_ungated=False,
@@ -161,11 +181,18 @@ def _build(
             gated[which] = None if found is None else gated_phases(found)
         phases = gated[which]
         is_open = base.state in OPEN_STATES
+        on_site = {
+            "state": base.state,
+            "raised_on": base.raised_on,
+            "effective_at": _day_in(zone, base.effective_at),
+            "cleared_at": _day_in(zone, base.cleared_at),
+        }
+        day = days[scope]
         out.append(
             replace(
                 base,
-                age_days=constraint_age_days(base, today),
-                aging=is_aging(base, today, limits[base.scope]),
+                age_days=constraint_age_days(on_site, day),
+                aging=is_aging(on_site, day, limits[base.scope]),
                 phase_ungated=is_open
                 and base.severity == "blocking"
                 and (phases is None or base.phase not in phases),
@@ -236,7 +263,7 @@ def list_constraints(
     )
     statement = text(f"SELECT {_COLUMNS} {_FROM} WHERE {where} ORDER BY r.key, r.id LIMIT :limit")
     rows = conn.execute(statement, {**params, "limit": max(1, min(limit, MAX_LIMIT))}).all()
-    return _build(conn, list(rows), today or utcnow().date(), viewer)
+    return _build(conn, list(rows), today, viewer)
 
 
 def count_constraints(
@@ -277,7 +304,7 @@ def get_constraint(
     visible, params = confidentiality.not_hidden_each("c.subject_id", viewer)
     statement = text(f"SELECT {_COLUMNS} {_FROM} WHERE c.id = :id AND {visible}")
     rows = conn.execute(statement, {**params, "id": constraint_id}).all()
-    built = _build(conn, list(rows), today or utcnow().date(), viewer)
+    built = _build(conn, list(rows), today, viewer)
     return built[0] if built else None
 
 
