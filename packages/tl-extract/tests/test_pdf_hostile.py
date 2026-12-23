@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import time
 import tracemalloc
+import zlib
 
 import pytest
 from extractsupport import make_pdf, pdf_from_objects, pdf_with_object_stream
@@ -179,6 +180,44 @@ def test_the_loggers_state_is_restored() -> None:
     assert (logger.level, logger.propagate) == before
 
 
+def test_a_hex_string_is_charged_by_its_bytes_like_any_string() -> None:
+    """pypdf 7.3 reads hex strings in chunks of 256 bytes, which would let one operation buy 256."""
+    raw = make_pdf({"Title": b"<" + b"0041" * 500_000 + b">"})  # 2 MB of valid hex, offsets right
+    started = time.monotonic()
+    assert refusal(raw).code == "pdf_too_complex"
+    assert time.monotonic() - started < 3
+
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["plain", "expanding"])
+def test_an_oversized_character_map_does_not_cost_the_properties_anything(
+    compressed: bool,
+) -> None:
+    cmap = b"begincmap\n" + b"1 beginbfchar\n<0041> <0042>\nendbfchar\n" * 200_000 + b"endcmap\n"
+    extra = b""
+    if compressed:  # a few kilobytes that expand past the decompression limit
+        cmap = zlib.compress(b" " * (PYPDF_LIMIT * 8), 9)
+        extra = b" /Filter /FlateDecode"
+    raw = pdf_from_objects(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+            b"<< /Type /Font /Subtype /Type0 /BaseFont /X /ToUnicode 5 0 R >>",
+            b"<< /Length %d%s >>\nstream\n" % (len(cmap), extra) + cmap + b"\nendstream",
+        ]
+    )
+    tracemalloc.start()
+    started = time.monotonic()
+    try:
+        info = read_pdf_info(raw)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert info.page_count == 1
+    assert time.monotonic() - started < 1
+    assert peak < len(raw) + MIB  # the map is neither read nor decoded
+
+
 # --- the third review: everything pypdf can do with the file is charged -----------------------
 
 
@@ -272,8 +311,8 @@ def test_a_file_that_is_read_whole_once_is_within_the_byte_budget() -> None:
 
 
 def test_the_budget_stream_gives_a_size_view_but_never_a_copy_of_the_file() -> None:
-    """pypdf 6.21.4 sizes the file with ``getbuffer`` (a view); its repair paths copy it out of the
-    same call. Only the first is allowed (P2-TOOLS-R3b)."""
+    """pypdf sizes the file and, on its repair paths, copies it whole. Only the first is allowed
+    (P2-TOOLS-R3b)."""
     from pypdf._utils import get_stream_data, get_stream_size
     from tl_extract import pdfinfo
 
