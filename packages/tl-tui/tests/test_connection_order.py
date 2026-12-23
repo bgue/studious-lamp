@@ -8,6 +8,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 
+import httpx2
 import pytest
 from textual.pilot import Pilot
 from tl_api.client.base import ApiUnavailableError
@@ -26,7 +27,7 @@ class SplitClient(FakeClient):
 
     def count_records(self, *args: Any, **kwargs: Any) -> int:
         if threading.current_thread().name == DOWN:
-            raise ApiUnavailableError("cannot reach the server")
+            raise ApiUnavailableError(httpx2.ConnectError("refused"))
         return super().count_records(*args, **kwargs)
 
 
