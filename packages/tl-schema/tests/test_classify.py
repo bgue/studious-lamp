@@ -607,3 +607,80 @@ def test_a_waiver_a_package_adds_needs_review_and_is_never_auto_adopted() -> Non
     assert classify_packages(
         PackageDoc.model_validate(old_raw), PackageDoc.model_validate(plain)
     ).auto_adoptable
+
+
+# --- a keyed section: register item types (P2-REGISTER S2b) ------------------------------------
+
+_ITEM: dict[str, Any] = {
+    "key": "piping.weld",
+    "label": "Weld",
+    "parents": ["piping.iso", "piping.spool"],
+    "numbering": {"rule": "composed", "local": "weld_no"},
+    "required_psets": ["a", "b"],
+    "credit": {"unit": "count"},
+    "route": "butt",
+    "model_map": {"property": "Pset.Number"},
+    "tag_family": "weld",
+}
+_KEY = "techreg.item_types.piping.weld"
+
+
+def _items(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> ClassificationReport:
+    def doc(version: str, items: list[dict[str, Any]]) -> PackageDoc:
+        raw: dict[str, Any] = {
+            "package": "co.test.pipe",
+            "version": version,
+            "kind": "company",
+            "description": "Item types.",
+        }
+        if items:
+            raw["techreg.item_types"] = items
+        return PackageDoc.model_validate(raw)
+
+    return classify_packages(doc("1.0.0", before), doc("1.1.0", after))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("parents", ["piping.iso"]),
+        ("numbering", {"rule": "external"}),
+        ("required_psets", ["a"]),
+        ("credit", {"unit": "inch-dia"}),
+        ("route", None),
+    ],
+)
+def test_a_changed_binding_of_an_item_type_is_not_auto_adoptable(field: str, value: Any) -> None:
+    report = _items([_ITEM], [{**_ITEM, field: value}])
+    assert _codes(report) == {f"{_KEY}|item_type_{field}_changed": "constraining"}
+    assert not report.auto_adoptable
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("label", "Butt weld"), ("model_map", None), ("tag_family", "line")],
+)
+def test_a_changed_label_mapping_or_family_is_additive(field: str, value: Any) -> None:
+    report = _items([_ITEM], [{**_ITEM, field: value}])
+    assert _codes(report) == {f"{_KEY}|item_type_{field}_changed": "additive"}
+    assert report.auto_adoptable
+
+
+def test_an_item_type_added_is_additive_and_one_dropped_is_not_auto_adoptable() -> None:
+    other = {**_ITEM, "key": "piping.line"}
+    added = _items([_ITEM], [_ITEM, other])
+    assert _codes(added) == {"techreg.item_types.piping.line|item_type_added": "additive"}
+    assert added.auto_adoptable
+    dropped = _items([_ITEM, other], [_ITEM])
+    assert _codes(dropped) == {"techreg.item_types.piping.line|item_type_removed": "deprecation"}
+    assert not dropped.auto_adoptable
+
+
+def test_a_section_that_comes_or_goes_adds_or_drops_every_type() -> None:
+    assert _codes(_items([], [_ITEM])) == {f"{_KEY}|item_type_added": "additive"}
+    assert _codes(_items([_ITEM], [])) == {f"{_KEY}|item_type_removed": "deprecation"}
+
+
+def test_the_order_of_parents_and_sets_is_no_change() -> None:
+    turned = {**_ITEM, "parents": ["piping.spool", "piping.iso"], "required_psets": ["b", "a"]}
+    assert _items([_ITEM], [turned]).changes == ()

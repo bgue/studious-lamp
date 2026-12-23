@@ -1,9 +1,9 @@
 """The rules of an item type, read through one seam (D5; ADR-0043).
 
 ``CreateItem`` knows nothing of packages: it asks ``current_rules().rule(conn, scope, pack,
-item_type)`` and gets an ``ItemTypeRule`` or ``None``. S1 ships ``StaticRules`` (a fixed table of
-rules, for tests and for a project that adopts nothing yet); the adopted package's
-``techreg.item_types`` section replaces it in S2 without touching ``CreateItem``.
+item_type)`` and gets an ``ItemTypeRule`` or ``None``. The default is ``AdoptedPackRules``: the
+``techreg.item_types`` section of the pack (``name@version``) the project has adopted.
+``StaticRules`` is a fixed table of rules, for tests.
 """
 
 from __future__ import annotations
@@ -12,12 +12,15 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Final, Literal, Protocol
+from typing import Final, Literal, Protocol, cast, get_args
 
 from sqlalchemy import Connection
+from tl_core.schema_provider import get_provider
+from tl_schema.packages import ItemTypeDef, PackageDoc
+from tl_schema.registry import PackageError, PackageRegistry
 
 NumberingKind = Literal["external", "composed", "allocated"]
-NUMBERING_KINDS: Final = ("external", "composed", "allocated")
+NUMBERING_KINDS: Final = get_args(NumberingKind)
 
 
 @dataclass(frozen=True)
@@ -35,7 +38,7 @@ class NumberingRule:
 
     @property
     def for_create(self) -> NumberingKind:
-        return self.field or self.rule
+        return self.rule if self.field is None else self.field
 
 
 @dataclass(frozen=True)
@@ -72,14 +75,63 @@ class StaticRules:
         return self._rules.get(item_type)
 
 
+def _in_force(scope: str) -> list[PackageDoc]:
+    """The documents in force for ``scope``: ``registry().adopted(scope, pins)`` with the pins the
+    registry holds, and the directory's versions when the pins do not fit (as ``permits.kinds``
+    reads). A scope the registry cannot read, or a process with no registry, has none."""
+    provider = get_provider()
+    registry_of = getattr(provider, "registry", None)
+    if registry_of is None:
+        return []
+    registry: PackageRegistry = registry_of()
+    pins_of = getattr(provider, "pins_of", None)
+    pins: dict[str, str] = dict(pins_of(scope)) if pins_of is not None else {}
+    try:
+        try:
+            return registry.adopted(scope, pins)
+        except PackageError:
+            if not pins:
+                raise
+            return registry.adopted(scope)
+    except (PackageError, ValueError):
+        return []
+
+
+def _as_rule(item: ItemTypeDef) -> ItemTypeRule | None:
+    """The rule of one item type; ``None`` when its numbering is unknown (publish refuses that, a
+    directory file may still hold it)."""
+    kind, field_kind = item.numbering.rule, item.numbering.field
+    if kind not in NUMBERING_KINDS or field_kind not in (None, *NUMBERING_KINDS):
+        return None
+    return ItemTypeRule(
+        item.key,
+        tuple(item.parents),
+        NumberingRule(cast(NumberingKind, kind), cast("NumberingKind | None", field_kind)),
+        tuple(item.required_psets),
+        CreditRule(item.credit.unit, item.credit.source),
+    )
+
+
+class AdoptedPackRules:
+    """The item types of the package ``pack`` (``name@version``) as ``scope`` has adopted it. A pack
+    the scope has not adopted knows no item type, whoever else has adopted it."""
+
+    def rule(self, conn: Connection, scope: str, pack: str, item_type: str) -> ItemTypeRule | None:
+        for doc in _in_force(scope):
+            if doc.key() == pack:
+                found = next((i for i in doc.item_types if i.key == item_type), None)
+                return None if found is None else _as_rule(found)
+        return None
+
+
 _RULES: ContextVar[PackRules | None] = ContextVar("tl_techreg_rules", default=None)
-_NONE: Final = StaticRules()
+_ADOPTED: Final = AdoptedPackRules()
 
 
 def current_rules() -> PackRules:
-    """The rules ``CreateItem`` reads: none known until a package (S2) or a test supplies them."""
+    """The rules ``CreateItem`` reads: the adopted pack's, or what a test has installed."""
     found = _RULES.get()
-    return _NONE if found is None else found
+    return _ADOPTED if found is None else found
 
 
 @contextmanager

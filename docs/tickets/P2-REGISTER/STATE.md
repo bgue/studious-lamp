@@ -7,7 +7,7 @@ S1 p mrg f cc1ab049a spine; hand-written, ported by S1b
 T01 t mrg l - weld forms, weld-visual checklist
 K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
 S1b p mrg f c345c1ed4 port to the kit
-S2b p disp f - pack item_types, loader
+S2b p mrg f c9ec85d65 pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p disp f - SetItemClass; beside S2b
 S6a p todo f - revise, supersede, void; after S5
@@ -16,7 +16,7 @@ S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
-T02a t todo l - pack 1.0.0 only; after S2b
+T02a t mrg l d034075ce pack 1.0.0
 T02b t todo l - maps, samples; after S6b
 T03 t todo f - `tl report techreg`, full list; after S4
 T04 p todo f - generator; after T02a, S5, S6b
@@ -65,11 +65,14 @@ D25 2026-12-23 Import map is a file (`--map`), no `import_maps` pack section in 
 D26 2026-12-23 T04 fails 01-tiers section 6 (1, 4, 7): a piece. Pack 1.0.0 lives in `dev/seed/demo_project/data/`, published and adopted, never under `schema/fixtures`; T02 splits, T02a before T04
 D27 2026-12-23 `restricted` is read by admin and document_controller only: T11/T12 use mokafor or ipetrov, not lhartmann, for "visible" in clause 9
 D28 2026-12-23 Reference lookup is 20,101 bytes at 500 ids: S6a chunks `kit.reads._look_up` at 200 (kit change); list page ceiling 5 statements. Hidden-SQL: S5, S6, T02, T04 cost 0 (headroom 1,403); next growth is S3 traveler class (about 180, D2), not S4 or S5
+D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is the record type), so pack 1.0.0 has no `required` property; sets stay required at create by name
 
 ## SEC
 (none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
 
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
+D31 2026-12-23 (was Q15) Required values per item type: S4 adds an optional list `required_values` (`<set>.<property>`) to an entry of `techreg.item_types` (additive, no core change), lints it, and refuses a traveler while one is empty; pack 1.1.0 fills it. Until S4 a missing value is neither refused nor marked for pack 1.0.0
+D32 2026-12-23 (was Q16) shop welds come from import only (S6b); `CreateItem` makes field welds. T11/T12 follow
 ## OPEN
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
@@ -81,12 +84,12 @@ Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
 
 ## NEXT
-1. Merge S2b after its fixes (regenerate, never hand-merge pins or generated files).
+1. done (S2b merged). T02a: no required set with `adoption: optional` (S2b review F8: publish accepts it, create then fails)
 2. S5, with T02a beside it (disjoint: S5 has `schema/modules/techreg`, the package sources and tests, the walk and labels; T02a one YAML under `dev/seed/demo_project/data/` and one new test file of its own). `review: full` / `lite`.
 3. S6a after S5, then S6b (they edit kit.yaml, commands, hooks: never side by side with S5 or each other). First security review after S5.
 4. T04 after T02a, S5, S6b; T02b after S6b, beside T04 (disjoint: maps and samples under `dev/seed/{templates,legacy}`). T10 after S6b (edits module.py).
 5. S4 after S6a and QUAL U0 (fills `flag_reconfig`, R8 refusal on VoidItem); S3 on U0; then S7, T05, T03.
-6. Next round writes the T02a ticket (provided test: the pack publishes and P200 adopts; no `route`).
+6. T02a written: T02a-piping-pack.md, provided/test_piping_pack.py (lite).
 
 ## REFS
 Specs S1b-kit-port.md, S2a-item-register.md, S2b-pack-item-types.md, S5-set-item-class.md, S6a-revise-supersede-void.md, S6b-import.md, T04-generator-section.md; K1: docs/tickets/P2-KIT/K1-register-needs.md (p2/kit-c3, /home/user/wt/kit-c3).

@@ -1,0 +1,110 @@
+# Piping pack of the technical register (P2-REGISTER T02a). Published and adopted through the schema
+# registry; never a file of schema/fixtures. Version 1.0.0 has no routes (they come with 1.1.0).
+# No property is `required`: a set applies to every item type, so a required property of one type
+# would mark the items of every other type as not conforming.
+package: co.acme.techreg.piping
+version: 1.0.0
+kind: company
+title: Acme piping pack
+description: Item types and property sets for lines, isometrics, spools and welds.
+
+code_lists:
+  WeldType:
+    description: How the two parts of a weld joint are joined.
+    value_list_policy: closed
+    values:
+      - {code: BW, label: Butt weld}
+      - {code: SW, label: Socket weld}
+      - {code: FILLET, label: Fillet weld}
+      - {code: BRANCH, label: Branch weld}
+  WeldLocation:
+    description: Where a weld is made, in the fabrication shop or on site.
+    value_list_policy: closed
+    values:
+      - {code: shop, label: Shop}
+      - {code: field, label: Field}
+
+psets:
+  piping_line:
+    label: Line data
+    description: Design data of a piping line.
+    applies_to: [techreg.Item]
+    enforcement: required
+    adoption: mandatory
+    custom_section: {allowed: false}
+    properties:
+      class:
+        label: Piping class
+        description: Piping material class of the line, as the line list names it.
+        range: string
+      size:
+        label: Line size
+        description: Nominal pipe size of the line in inches.
+        range: decimal
+        unit: {ucum: "[in_i]"}
+        minimum: 0.25
+        maximum: 144
+      service:
+        label: Service
+        description: What the line carries or does in the process.
+        range: string
+      fluid_code:
+        label: Fluid code
+        description: Short code of the fluid in the line, as used in the line number.
+        range: string
+  weld:
+    label: Weld data
+    description: Design data of one weld joint.
+    applies_to: [techreg.Item]
+    enforcement: required
+    adoption: mandatory
+    custom_section: {allowed: false}
+    properties:
+      size_in:
+        label: Weld size
+        description: Nominal pipe size at the weld in inches.
+        range: decimal
+        unit: {ucum: "[in_i]"}
+        minimum: 0.25
+        maximum: 144
+      schedule:
+        label: Pipe schedule
+        description: Wall thickness schedule of the pipe at the weld.
+        range: string
+      weld_type:
+        label: Weld type
+        description: How the two parts of the joint are joined.
+        range: WeldType
+      shop_or_field:
+        label: Shop or field
+        description: Whether the weld is made in the shop or on site.
+        range: WeldLocation
+      pwht_required:
+        label: Heat treatment required
+        description: Whether the weld needs heat treatment after welding.
+        range: bool
+
+techreg.item_types:
+  - key: piping.line
+    label: Line
+    parents: []
+    numbering: {rule: external, pattern: line-number}
+    required_psets: [piping_line]
+    credit: {unit: count}
+  - key: piping.iso
+    label: Isometric
+    parents: [piping.line]
+    numbering: {rule: external}
+    credit: {unit: count}
+  - key: piping.spool
+    label: Spool
+    parents: [piping.iso]
+    numbering: {rule: composed, local: spool_no}
+    credit: {unit: count}
+  - key: piping.weld
+    label: Weld
+    parents: [piping.iso, piping.spool]
+    numbering: {rule: composed, local: weld_no, field: allocated}
+    required_psets: [weld]
+    credit: {unit: inch-dia, from: psets.weld.size_in}
+    model_map: {property: Pset_Throughline.WeldNumber}

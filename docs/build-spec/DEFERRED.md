@@ -86,6 +86,9 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | `tl_web.create` answers 200 to a well-formed project id that does not exist (`packages/tl-web/src/tl_web/create.py`; P2-VP2 T14 O1, LO), 2026-12-09 | The create command itself refuses it; only the form page is wrong | A Haiku ticket if a slot is free |
 | `CreateFromFragment` is named in the Models gate-3 line but is not in `offline_drafts` yet (P2-VP2 D24), 2026-12-09 | Its validator needs the command, which is MOD-3's; the phone outbox is Phase 3 | MOD-3 adds the command and the `offline_drafts` entry together |
 | The inspection create form with photos (T14c), 2026-12-09 | T14c is dropped (Q17): `RecordInspectionResult` needs its own route. The RFI create form with photos (T14b) is done: Q16 was answered 2026-12-10 and T14b merged (P2-VP2) | T14c in a later wave as its own ticket |
+| `classify.py` does not look at `permits.kinds`: a later permit pack version that drops or changes a kind can be auto-adopted (P2-REGISTER-S2b F2; `_keyed_section` is there to reuse) | A separate ticket; S2b changes no permit behaviour | Before a site uses permits |
+| A package file with a duplicate YAML key is read with the last one winning, silently (`tl_schema/plain_yaml.py`) (P2-REGISTER-S2b F5) | Platform-wide loader change | With the next package format change |
+| A refused package echoes an unknown key the caller typed in the error location (`tl_schema/registry.py`, `parse_package`) (P2-REGISTER-S2b F6) | Platform-wide message change; the echo goes to the person who typed it | With the next package format change |
 
 ## Platform features (owner, 2026-11-07, parts B to E)
 | Item | Why deferred | Phase |
