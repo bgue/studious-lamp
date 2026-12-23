@@ -171,6 +171,19 @@ def test_the_publish_loader_refuses_the_same_without_the_typed_text(
     assert TYPED not in str(caught.value) and str(caught.value).startswith("item types: ")
 
 
+def test_a_draft_with_a_repeated_key_is_refused_and_writes_nothing(
+    registry_world: RegistryWorld,
+) -> None:
+    content = text_of(pack()) + f"description: {TYPED}\n"
+    world = registry_world
+    before = int(world.scalar("SELECT COUNT(*) FROM events"))
+    with pytest.raises(InvalidSchemaPackageError) as caught:
+        world.do(DraftSchemaPackage, content=content)
+    message = str(caught.value)
+    assert "a mapping key is repeated" in message and TYPED not in message, message
+    assert int(world.scalar("SELECT COUNT(*) FROM events")) == before
+
+
 def test_publish_itself_refuses_a_bad_section_and_writes_nothing(
     registry_world: RegistryWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
