@@ -36,7 +36,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -96,6 +96,8 @@ _ADOPTION_RANK = {"optional": 0, "default": 1, "mandatory": 2}
 _POLICY_RANK = {"project_defined": 0, "extensible": 1, "closed": 2}
 _MODE_RANK = {"lenient": 0, "strict_with_waivers": 1, "strict": 2}
 _ALWAYS = "*"
+#: Fields of a permit kind that only name it (``_keyed_section``).
+_PERMIT_KIND_FREE: frozenset[str] = frozenset({"label"})
 
 
 class Change(BaseModel):
@@ -190,11 +192,65 @@ def classify_packages(old: PackageDoc | None, new: PackageDoc) -> Classification
     if version_tuple(new.version) <= version_tuple(old.version):
         raise ValueError(f"{new.key()} must be a higher version than {old.key()}")
     _package_level(old, new, sink)
+    _keyed_section(
+        "permits.kinds",
+        "permit_kind",
+        {k.code: k for k in old.permit_kinds},
+        {k.code: k for k in new.permit_kinds},
+        _PERMIT_KIND_FREE,
+        sink,
+    )
     _code_lists(old.code_lists, new.code_lists, sink)
     _psets(old, new, sink)
     _extends(old.extends, new.extends, sink)
     _conformance(old.conformance, new.conformance, sink)
     return build_report(old.key(), new.key(), sink.items)
+
+
+# --- keyed sections ---------------------------------------------------------------------------
+
+#: Fields of an item type that only name or map it. Every other field binds what a project's items
+#: must be, so a field added to the model later is binding until it is listed here.
+_ITEM_TYPE_FREE: frozenset[str] = frozenset({"label", "model_map", "tag_family"})
+
+
+def _keyed_section(
+    section: str,
+    noun: str,
+    old: Mapping[str, BaseModel],
+    new: Mapping[str, BaseModel],
+    free: frozenset[str],
+    sink: _Sink,
+) -> None:
+    """A section that is a list of entries with a key, compared entry by entry. An entry added is
+    additive; one removed is a deprecation, as a removed property is; a changed field is
+    constraining, as a tightened property is, unless the field is in ``free`` (then additive). The
+    order of a list in a field means nothing."""
+    words = noun.replace("_", " ")
+    for key in sorted(set(old) | set(new)):
+        path = f"{section}.{key}"
+        before, after = old.get(key), new.get(key)
+        if before is None:
+            sink.add("additive", f"{noun}_added", path, f"{words} {key} added")
+        elif after is None:
+            sink.add("deprecation", f"{noun}_removed", path, f"{words} {key} removed")
+        else:
+            was, now = before.model_dump(mode="json"), after.model_dump(mode="json")
+            for name in sorted(set(was) | set(now)):
+                if _unordered(was.get(name)) == _unordered(now.get(name)):
+                    continue
+                sink.add(
+                    "additive" if name in free else "constraining",
+                    f"{noun}_{name}_changed",
+                    path,
+                    f"{name} of {words} {key} changed",
+                )
+
+
+def _unordered(value: object) -> object:
+    if isinstance(value, list):
+        return sorted(json.dumps(entry, sort_keys=True) for entry in cast("list[object]", value))
+    return value
 
 
 # --- package ---------------------------------------------------------------------------------
