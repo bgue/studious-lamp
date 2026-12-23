@@ -280,9 +280,10 @@ def test_the_command_line_plans_and_applies(world: ItemWorld, tmp_path: Path) ->
         with mock.patch.dict(os.environ, env):
             return CliRunner().invoke(cli_app, [*argv, *more])
 
-    if is_postgres(world.db):  # a database server takes a signed-in actor only
-        pytest.skip("the command line needs a session on a server")
     out = run()
+    if is_postgres(world.db):  # a database server takes a signed-in actor only
+        assert out.exit_code == 1 and "tl login" in out.output, out.output
+        return
     assert out.exit_code == 0, out.output
     assert out.output.splitlines() == [
         "new=3  changed=0  unchanged=0  removed=0  invalid=1",

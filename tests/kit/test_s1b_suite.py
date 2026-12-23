@@ -44,7 +44,9 @@ def test_a_record_no_command_acts_on_needs_no_way_to_its_later_states(
 
 def creating_only() -> ModuleSpec:
     """The register without its acting command: no command acts on an item."""
-    creates = replace(KIT_ITEM, commands=tuple(c for c in KIT_ITEM.commands if not c.target))
+    creates = replace(
+        KIT_ITEM, commands=tuple(c for c in KIT_ITEM.commands if c.name == "CreateItem")
+    )
     hooks = KitHooks(handlers={"CreateItem": HOOKS.handlers["CreateItem"]}, events=HOOKS.events)
     rows = tuple(row for row in TECHREG_COMMANDS if row.model.__name__ == "CreateItem")
     return module_spec(
