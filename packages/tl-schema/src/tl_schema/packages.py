@@ -588,6 +588,105 @@ class PermitKindDef(StrictModel):
         return _text(value, "label", MAX_KIND_LABEL)
 
 
+# ---- register item types (P2-REGISTER S2b, design technical-register 1.2 and 3.4) --------------
+#: Item types per package, parents and required property sets per item type.
+MAX_ITEM_TYPES = 50
+MAX_ITEM_TYPE_PARENTS = 10
+MAX_ITEM_TYPE_PSETS = 20
+MAX_ITEM_LABEL = 60
+MAX_CREDIT_UNIT = 16  # ``CreateItem.credit_unit``
+MAX_ITEM_REF = 120
+#: ``<discipline>.<type>``, at most 65 characters: the shape ``CreateItem.item_type`` takes (this
+#: package imports no module; ``test_publish_section`` keeps the two equal).
+ITEM_TYPE_KEY_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}")
+#: The name of a key pattern, a file column or a tag family: a lower case code.
+ITEM_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,39}")
+#: The closed list of numbering rules; a value outside it is lint ``T003``.
+ITEM_NUMBERING_RULES: tuple[str, ...] = ("external", "composed", "allocated")
+
+
+class ItemNumbering(StrictModel):
+    """How the key of an item is made. ``field`` is the rule of a field-added item when it differs
+    from ``rule``; ``pattern`` and ``local`` are read by the import. The rules are plain strings so
+    that lint ``T003`` refuses an unknown one with its own fixed text."""
+
+    rule: str
+    field: str | None = None
+    pattern: str | None = None
+    local: str | None = None
+
+    @field_validator("pattern", "local")
+    @classmethod
+    def _code(cls, value: str | None) -> str | None:
+        if value is not None and ITEM_CODE_PATTERN.fullmatch(value) is None:
+            raise ValueError("a numbering pattern or column is a lower case code")
+        return value
+
+
+class ItemCredit(StrictModel):
+    """The unit of the credit quantity and, optionally, ``psets.<pset>.<property>`` it is read
+    from (YAML key ``from``)."""
+
+    unit: str
+    source: str | None = Field(default=None, alias="from", max_length=MAX_ITEM_REF)
+
+    @model_serializer(mode="wrap")
+    def _dump_with_the_yaml_key(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if "source" in data:
+            data["from"] = data.pop("source")
+        return data
+
+    @field_validator("unit")
+    @classmethod
+    def _unit(cls, value: str) -> str:
+        return _text(value, "unit", MAX_CREDIT_UNIT)
+
+
+class ItemModelMap(StrictModel):
+    """The model property that names the item (design 1.6)."""
+
+    property: str
+
+    @field_validator("property")
+    @classmethod
+    def _property(cls, value: str) -> str:
+        return _text(value, "model map property", MAX_ITEM_REF)
+
+
+class ItemTypeDef(StrictModel):
+    """One item type of a discipline pack. ``route`` is the id of a route of the same package."""
+
+    key: str
+    label: str
+    parents: list[str] = Field(default=[], max_length=MAX_ITEM_TYPE_PARENTS)
+    numbering: ItemNumbering
+    required_psets: list[str] = Field(default=[], max_length=MAX_ITEM_TYPE_PSETS)
+    credit: ItemCredit
+    route: str | None = None
+    model_map: ItemModelMap | None = None
+    tag_family: str | None = None
+
+    @field_validator("key")
+    @classmethod
+    def _key(cls, value: str) -> str:
+        if ITEM_TYPE_KEY_PATTERN.fullmatch(value) is None:
+            raise ValueError("an item type key is <discipline>.<type> in lower case")
+        return value
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, value: str) -> str:
+        return _text(value, "label", MAX_ITEM_LABEL)
+
+    @field_validator("tag_family")
+    @classmethod
+    def _tag_family(cls, value: str | None) -> str | None:
+        if value is not None and ITEM_CODE_PATTERN.fullmatch(value) is None:
+            raise ValueError("a tag family is a lower case code")
+        return value
+
+
 class PackageDoc(StrictModel):
     """One package version."""
 
@@ -610,13 +709,19 @@ class PackageDoc(StrictModel):
     permit_kinds: list[PermitKindDef] = Field(
         default=[], alias="permits.kinds", max_length=MAX_PERMIT_KINDS
     )
+    # The YAML key is ``techreg.item_types``, a flat key with a dot, as ``permits.kinds`` is.
+    item_types: list[ItemTypeDef] = Field(
+        default=[], alias="techreg.item_types", max_length=MAX_ITEM_TYPES
+    )
 
     @model_serializer(mode="wrap")
-    def _dump_with_the_yaml_key(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """A dump reads back: the kinds are written under the one YAML key, ``permits.kinds``."""
+    def _dump_with_the_yaml_keys(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A dump reads back: each dotted section is written under its one YAML key."""
         data: dict[str, Any] = handler(self)
         if "permit_kinds" in data:
             data["permits.kinds"] = data.pop("permit_kinds")
+        if "item_types" in data:
+            data["techreg.item_types"] = data.pop("item_types")
         return data
 
     @field_validator("routes")
@@ -665,6 +770,8 @@ class PackageDoc(StrictModel):
                 raise ValueError("only a company package can carry forms")
             if self.permit_kinds:
                 raise ValueError("only a company package can carry permit kinds")
+            if self.item_types:
+                raise ValueError("only a company package can carry item types")
         if self.kind == "extension" and self.psets:
             raise ValueError("an extension package declares 'extends', not 'psets'")
         if self.kind == "project" and self.extends:

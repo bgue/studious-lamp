@@ -7,7 +7,8 @@ The entry point ``throughline.modules`` / ``techreg`` in this package's ``pyproj
 internal), so the module adds no ``SUBJECT_LINKS`` row. ``techreg.Item`` is online only (offline
 class ``none``). ``CreateItem`` only, not proposable and ``delegation: excluded:reserved``
 (the first slice is closed to agents). The only generic command an item takes is ``SetPsetValues``
-(the values of its property sets); no pack guards it before S2.
+(the values of its property sets); no pack guards it. The item types come from the adopted pack
+(``rules.AdoptedPackRules``); ``types_loader`` checks the section when a package is published.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ def spec() -> ModuleSpec:
         TECHREG_COMMANDS,
         commands="tl_mod_techreg.module:TECHREG_COMMANDS",
         hooks=HOOKS,
+        package_loaders=("tl_mod_techreg.types_loader:load_package_item_types",),
     )
 
 

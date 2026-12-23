@@ -1,10 +1,9 @@
 """Lint rules over package documents (brief 27.6).
 
 The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
-permit kinds) is the
-specification. Rules that look at one document or one property are plain loops; the
-cross-package rules (L003 orphan code lists, L005 similar names) see the whole document set at
-once.
+permit kinds, T001 to T007 for register item types) is the specification. Rules that look at one
+document or one property are plain loops; the cross-package rules (L003 orphan code lists, L005
+similar names) see the whole document set at once.
 """
 
 from __future__ import annotations
@@ -18,6 +17,7 @@ from typing import Literal
 from tl_schema.packages import (
     GAS_TEST_FLAGS,
     ISOLATION_FLAGS,
+    ITEM_NUMBERING_RULES,
     UNBUILT_KEYS,
     CodeList,
     PackageDoc,
@@ -44,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001" ... "L008", "R001" ... "R007", "F001" ... "F005", "K001" ... "K006"
+    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T007"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -73,6 +73,7 @@ def lint_documents(docs: Sequence[PackageDoc]) -> list[LintIssue]:
         issues.extend(_route_issues(doc))
         issues.extend(_form_issues(doc))
         issues.extend(_kind_issues(doc))
+        issues.extend(item_type_issues(doc))
         for list_name, code_list in doc.code_lists.items():
             issues.extend(_code_list_issues(doc.key(), list_name, code_list))
     issues.extend(_property_issues(properties))
@@ -253,6 +254,54 @@ def _kind_issues(doc: PackageDoc) -> list[LintIssue]:
                 )
                 error("K003", f".forms.{stage}", message)
     return issues
+
+
+#: The record type the property sets of an item type must apply to.
+_REGISTER_ITEM = "techreg.Item"
+
+
+def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
+    """T001 to T007: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
+    path names an item type by its place in the list: nothing typed is repeated."""
+    issues: list[LintIssue] = []
+    keys = {item.key for item in doc.item_types}
+    routes = {route.id for route in doc.routes}
+    seen: set[str] = set()
+    for place, item in enumerate(doc.item_types):
+
+        def error(rule: str, path: str, message: str, at: int = place) -> None:
+            where = f"techreg.item_types.{at}.{path}"
+            text = f"item types: {message}"
+            issues.append(_issue(rule, doc.key(), where, text, severity="error"))
+
+        if item.key in seen:
+            error("T001", "key", "a key is used twice")
+        seen.add(item.key)
+        if any(parent not in keys for parent in item.parents):
+            error("T002", "parents", "a parent is not an item type of this package")
+        rules = (item.numbering.rule, item.numbering.field)
+        if any(rule is not None and rule not in ITEM_NUMBERING_RULES for rule in rules):
+            allowed = ", ".join(ITEM_NUMBERING_RULES)
+            error("T003", "numbering", f"a numbering rule is not one of {allowed}")
+        if any(name not in doc.psets for name in item.required_psets):
+            error("T004", "required_psets", "a required property set is not in this package")
+        sets = [doc.psets[name] for name in item.required_psets if name in doc.psets]
+        if any(_REGISTER_ITEM not in pset.applies_to for pset in sets):
+            error("T007", "required_psets", "a required property set does not apply to the item")
+        if item.credit.source is not None and not _is_property(doc, item.credit.source):
+            error("T005", "credit", "the credit source is not a property of this package")
+        if item.route is not None and item.route not in routes:
+            error("T006", "route", "the route is not a route of this package")
+    return issues
+
+
+def _is_property(doc: PackageDoc, source: str) -> bool:
+    """``source`` is ``psets.<pset>.<property>`` of a property set of the package."""
+    parts = source.split(".")
+    if len(parts) != 3 or parts[0] != "psets":
+        return False
+    pset = doc.psets.get(parts[1])
+    return pset is not None and parts[2] in pset.properties
 
 
 _UNBUILT_TEXT = {
