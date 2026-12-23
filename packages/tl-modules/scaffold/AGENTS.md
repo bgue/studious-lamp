@@ -2,10 +2,11 @@
 
 Rules of the root `AGENTS.md` apply. Local rules:
 
-- Tables `cur_scaffold_scaffold` and `cur_scaffold_scaffold_inspection` are generated; never hand-write DDL (use `ddl_for`).
-- Events are immutable. A scaffold's tag and state change only through the module's nine commands (`by_module=True`); the
+- Tables `cur_scaffold_scaffold` and `cur_scaffold_scaffold_inspection` are generated; never hand-write DDL (the kit's projector reads them).
+- Events are immutable. A scaffold's tag and state change only through the module's nine commands (the kit's engine, `by_module=True`); the
   inspections-due job never changes a tag or a state, it only appends `Scaffold.InspectionDue`.
-- An inspection is a fact: it takes no generic commands. A removed scaffold refuses every generic command (`guards.not_removed`).
+- An inspection is a fact: it takes no generic commands. A removed scaffold refuses every generic command (`closed` in `kit.yaml`).
+- Commands, events and columns are declared in `schema/modules/scaffold/kit.yaml` (`just gen` writes `_kit.py`); rules go in `hooks.py`.
 - `TagScaffoldGreen` (`scaffold.tag.green`) is the one controller word. Do not add an account role for it.
 - Read the requisitions through `tl_mod_requisitions.api` (`open_requisitions_for`, `viewer=LOWEST`) and its `names`. Never import
   a requisitions handler. The one direct read is `cur_requisitions_scaffold_request` (`names.REQUEST_TABLE`, decision S1-F4).

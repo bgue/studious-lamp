@@ -16,10 +16,12 @@ import json
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
-from tl_core.forms.types import MAX_FIELDS
+from pydantic import ConfigDict, Field, StrictInt, field_validator, model_validator
+from tl_core.forms.types import CHANNELS, MAX_FIELDS, NUMBERING_CODE_PATTERN
 from tl_core.services.commands import Command
 from tl_core.text import clean_text
+
+from tl_mod_forms.audience import MAX_AUDIENCE_BODY
 
 MAX_TITLE = 200
 MAX_NOTE = 300
@@ -34,7 +36,18 @@ MAX_COMMAND_ARGS_BYTES = 64 * 1024
 CODE_HASH_PATTERN = r"^[0-9a-f]{64}$"
 
 AnswerClass = Literal["internal", "restricted", "privileged"]
-EDIT_FIELDS = ("title", "fields", "form_code", "answer_class", "intake", "purpose", "accepts_as")
+Channel = Literal["web", "message"]  # the members of ``tl_core.forms.types.CHANNELS``
+EDIT_FIELDS = (
+    "title",
+    "fields",
+    "form_code",
+    "answer_class",
+    "intake",
+    "purpose",
+    "accepts_as",
+    "numbering_code",
+    "channels",
+)
 #: The code a route step names a form by: the route code of ADR-0040 (``ROUTE_CODE_PATTERN``).
 FORM_CODE_PATTERN = r"^[a-z][a-z0-9_-]{0,39}$"
 
@@ -59,6 +72,14 @@ def _clean_tree(value: Any) -> None:
             _clean_tree(item)
 
 
+def _channels(value: list[str] | None) -> list[str] | None:
+    """One to two distinct channels from ``CHANNELS``."""
+    if value is not None:
+        if not value or len(set(value)) != len(value) or not set(value) <= set(CHANNELS):
+            raise ValueError("channels are web, message or both, each once")
+    return value
+
+
 def _field_list(value: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
     if value is not None:
         _clean_tree(value)
@@ -77,7 +98,7 @@ class DraftFormTemplate(_Strict):
     (``validate_questions``): an incomplete template is not stored."""
 
     title: str = Field(min_length=1, max_length=MAX_TITLE)
-    format_version: Literal[1, 2] = 2
+    format_version: Literal[1, 2, 3] = 3
     fields: list[dict[str, Any]] = Field(max_length=MAX_FIELD_LIST)
     form_code: str | None = Field(default=None, pattern=FORM_CODE_PATTERN)
     bound_record_type: str | None = Field(default=None, min_length=1, max_length=MAX_TYPE)
@@ -85,6 +106,13 @@ class DraftFormTemplate(_Strict):
     intake: Literal["public"] | None = None
     purpose: Literal["request", "sign_on"] | None = None
     accepts_as: list[str] | None = Field(default=None, max_length=MAX_ACCEPTS)
+    numbering_code: str | None = Field(default=None, pattern=NUMBERING_CODE_PATTERN)
+    channels: list[Channel] = Field(default_factory=lambda: ["web"], max_length=len(CHANNELS))
+
+    @field_validator("channels")
+    @classmethod
+    def _channel_list(cls, value: list[str]) -> list[str]:
+        return _channels(value) or []
 
     @field_validator("title", "bound_record_type")
     @classmethod
@@ -121,11 +149,18 @@ class EditFormTemplate(_OnTemplate):
     intake: Literal["public"] | None = None
     purpose: Literal["request", "sign_on"] | None = None
     accepts_as: list[str] | None = Field(default=None, max_length=MAX_ACCEPTS)
+    numbering_code: str | None = Field(default=None, pattern=NUMBERING_CODE_PATTERN)
+    channels: list[Channel] | None = Field(default=None, max_length=len(CHANNELS))
 
     @field_validator("title")
     @classmethod
     def _one_line(cls, value: str | None) -> str | None:
         return None if value is None else _text(value)
+
+    @field_validator("channels")
+    @classmethod
+    def _channel_list(cls, value: list[str] | None) -> list[str] | None:
+        return _channels(value)
 
     @field_validator("fields")
     @classmethod
@@ -145,7 +180,7 @@ class EditFormTemplate(_OnTemplate):
         sent = [f for f in EDIT_FIELDS if f in self.model_fields_set]
         if not sent:
             raise ValueError("name at least one field to change")
-        for required in ("title", "fields"):
+        for required in ("title", "fields", "channels"):
             if required in sent and getattr(self, required) is None:
                 raise ValueError(f"{required} cannot be cleared")
         return self
@@ -189,8 +224,9 @@ class SaveFormDraft(_Fill):
 
 
 class SubmitForm(_Fill):
-    """Submit a form: answers are complete. Takes the number (``P123-FRM-0001``) at submit; a
-    resubmit of a returned form keeps it."""
+    """Submit a form: answers are complete. Takes the number (``P123-FRM-0001``, or
+    ``P123-PSC-0001`` when the lineage has a numbering code) at submit; a resubmit of a returned
+    form keeps it."""
 
 
 class _OnSubmission(_Strict):
@@ -234,6 +270,64 @@ class VoidFormSubmission(_OnSubmission):
     @classmethod
     def _reason(cls, value: str) -> str:
         return _text(value)
+
+
+# --- distributions (ADR-0080 decision 2) ---------------------------------------------------------
+
+Cadence = Literal["once", "daily", "each_shift"]
+MAX_VERSION = 999_999
+DUE_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+
+
+class DistributeForm(_Strict):
+    """Ask people for a form: the form code, the audience (entries, resolved when read), how often,
+    the time of day, the days it runs and where it is shown (``web``, ``message``). A distribution
+    names no record. Takes the key ``P123-FDS-0001``."""
+
+    form_code: str = Field(pattern=FORM_CODE_PATTERN)
+    version_policy: Literal["latest"] | StrictInt = "latest"
+    audience: list[str] = Field(max_length=MAX_AUDIENCE_BODY)
+    cadence: Cadence
+    due_time: str | None = Field(default=None, pattern=DUE_TIME_PATTERN)
+    surfaces: list[Channel] = Field(
+        default_factory=lambda: ["web"], min_length=1, max_length=len(CHANNELS)
+    )
+    active_from: date
+    active_until: date | None = None
+    heading: str = Field(min_length=1, max_length=MAX_HEADING)
+
+    @field_validator("version_policy")
+    @classmethod
+    def _version(cls, value: str | int) -> str | int:
+        if isinstance(value, int) and not 1 <= value <= MAX_VERSION:
+            raise ValueError("a pinned version is a number from 1 to 999999, or latest")
+        return value
+
+    @field_validator("audience")
+    @classmethod
+    def _entries(cls, value: list[str]) -> list[str]:
+        for entry in value:
+            if len(entry) > 100:
+                raise ValueError("an audience entry is at most 100 characters")
+            clean_text(entry)
+        return value
+
+    @field_validator("surfaces")
+    @classmethod
+    def _surface_list(cls, value: list[str]) -> list[str]:
+        return _channels(value) or []
+
+    @field_validator("heading")
+    @classmethod
+    def _one_line(cls, value: str) -> str:
+        return _text(value)
+
+
+class WithdrawDistribution(_Strict):
+    """An Active distribution to Withdrawn, the final state."""
+
+    distribution_id: str = Field(min_length=1, max_length=MAX_ID)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 # --- intake (S7c) --------------------------------------------------------------------------------
@@ -302,6 +396,7 @@ __all__ = [
     "AcceptFormSubmission",
     "AcceptIntakeItem",
     "DiscardFormDraft",
+    "DistributeForm",
     "DraftFormTemplate",
     "EditFormTemplate",
     "IntakeRejectReason",
@@ -315,4 +410,5 @@ __all__ = [
     "SaveFormDraft",
     "SubmitForm",
     "VoidFormSubmission",
+    "WithdrawDistribution",
 ]

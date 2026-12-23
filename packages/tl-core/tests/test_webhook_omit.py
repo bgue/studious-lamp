@@ -77,6 +77,10 @@ def test_the_catalog_lists_the_forms_slots() -> None:
     assert catalog.webhook_omit("Template.Created") == {"form_fields"}
     assert catalog.webhook_omit("Template.Edited") == {"changes"}
     assert catalog.webhook_omit("IntakeCode.Issued") == {"heading"}
+    # P2-SITEFORMS S4 and S7: a distribution's audience and heading, a permit's form answers
+    assert catalog.webhook_omit("Distribution.Issued") == {"audience", "heading"}
+    for event_type in ("Permit.Requested", "Permit.SignedOn", "Permit.HandedBack"):
+        assert catalog.webhook_omit(event_type) == {"answers"}, event_type
     assert catalog.webhook_omit("Record.Created") == frozenset()
 
 
@@ -100,4 +104,19 @@ def test_the_tag_only_sits_on_event_payload_slots() -> None:
             assert "tl:webhook" not in (cls or {}).get("annotations", {}), cname
         for sname, slot in ((doc or {}).get("slots") or {}).items():
             assert "tl:webhook" not in ((slot or {}).get("annotations") or {}), sname
-    assert len(tagged) == 6  # the catalog test above names the same six
+    # the catalog test above names the same eleven, by slot
+    assert sorted(tagged) == sorted(
+        [
+            "DistributionIssuedPayload.audience",
+            "DistributionIssuedPayload.heading",
+            "TemplateCreatedPayload.form_fields",
+            "TemplateEditedPayload.changes",
+            "SubmissionDraftSavedPayload.answers",
+            "SubmissionSubmittedPayload.answers",
+            "IntakeCodeIssuedPayload.heading",
+            "IntakeItemAcceptedPayload.on_behalf_of_claim",
+            "PermitRequestedPayload.answers",
+            "PermitHandedBackPayload.answers",
+            "PermitSignedOnPayload.answers",
+        ]
+    )

@@ -25,7 +25,7 @@ VIEW_WORD: Final = "permits.view"
 #: The page size the lists are read with (a monkeypatched value in the tests).
 _PAGE: Final = 100
 PERMIT_COLUMNS: Final = (
-    "key", "subject", "permit_type", "state", "area", "holder", "issued_at", "valid_until",
+    "key", "subject", "permit_kind", "state", "area", "holder", "issued_at", "valid_until",
     "revalidation_count", "closed_by", "for_key",
 )  # fmt: skip
 ISOLATION_COLUMNS: Final = (

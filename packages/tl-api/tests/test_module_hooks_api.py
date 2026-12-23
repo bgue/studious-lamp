@@ -31,6 +31,7 @@ from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_route.module import ROUTE_COMMANDS
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
+from tl_testkit import schema_facts
 from tl_testkit.api.harness import Harness
 
 ORDER_FILE = Path(__file__).parent / "expected" / "route_order.txt"
@@ -47,8 +48,9 @@ REQUISITION_NAMES = [
     "CloseWorkOrder",
 ]
 
-# The scaffold module (P2-I4B) was added after the capture and is served from its hooks too.
-SCAFFOLD_NAMES = sorted(c.model.__name__ for c in SCAFFOLD_COMMANDS)
+# The kit modules (scaffold, P2-I4B) were added after the capture; their commands are in kit.yaml.
+KIT_WORDS = schema_facts.kit_commands()
+KIT_NAMES = schema_facts.kit_command_names()
 MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
 ROUTE_NAMES = sorted(c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS))  # P2-RT1 S3
 CHANNEL_NAMES = sorted(c.model.__name__ for c in CHANNEL_COMMANDS)  # P2-FIELD S2b
@@ -68,6 +70,9 @@ VIEWER_BYTES_ROUTES = {
 # P2-MOD3 S4: the reverse read (ADR-0033 decision 9), a GET so the twin walk reaches it.
 REFERRERS_ROUTES = {"GET /projects/{project}/locations/records"}
 FORMS_ROUTES = {
+    "GET /forms/distributions",
+    "GET /forms/distributions/{key}",
+    "GET /forms/my",
     "GET /forms/for/{key}",
     "GET /forms/intake/codes",
     "GET /forms/intake/items",
@@ -90,6 +95,14 @@ SCAFFOLD_ROUTES = {
     "GET /projects/{project}/scaffolds/{key}",
     "GET /projects/{project}/scaffold-due",
     "GET /projects/{project}/scaffold-export",
+}
+# P2-KIT-S5: one set of register reads for every kit module (tl_api.routes.registers).
+REGISTER_ROUTES = {
+    "GET /projects/{project}/registers",
+    "GET /projects/{project}/registers/{slug}",
+    "GET /projects/{project}/registers/{slug}/export",
+    "GET /projects/{project}/registers/{slug}/records/{key:path}",
+    "GET /projects/{project}/registers/{slug}/options/{command}/{field}",
 }
 
 # Baseline of ``tl_api.commands.COMMANDS`` before the hook table: sorted
@@ -320,6 +333,7 @@ OLD_COMMANDS = [
     ("SetIntegrationAppEnabled", "admin", None, False, False),
     ("SetPsetValues", "user", None, False, False),
     ("SignOffIwp", "awp.iwp.signoff", "awp", False, False),
+    ("SignOnPermit", "permits.signon", "permits", False, False),
     ("SplitIwp", "awp.iwp.edit", "awp", False, False),
     ("StartClock", "user", "correspondence", False, False),
     ("StartCwpDevelopment", "awp.cwp.edit", "awp", False, False),
@@ -372,6 +386,7 @@ OLD_COMMANDS = [
     ("AcceptFormSubmission", "forms.review", "forms", False, False),
     ("AcceptIntakeItem", "forms.intake.review", "forms", False, False),
     ("DiscardFormDraft", "forms.submit", "forms", False, False),
+    ("DistributeForm", "forms.distribute", "forms", False, False),
     ("DraftFormTemplate", "forms.template.edit", "forms", False, False),
     ("EditFormTemplate", "forms.template.edit", "forms", False, False),
     ("IssueIntakeCode", "forms.intake.issue", "forms", False, False),
@@ -384,6 +399,7 @@ OLD_COMMANDS = [
     ("SaveFormDraft", "forms.submit", "forms", False, False),
     ("SubmitForm", "forms.submit", "forms", False, False),
     ("VoidFormSubmission", "forms.void", "forms", False, False),
+    ("WithdrawDistribution", "forms.distribute", "forms", False, False),
 ]
 
 
@@ -432,12 +448,13 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert [r for r in OLD_COMMANDS if r not in new] == []
     requisitions = [r for r in added if r[2] == "requisitions"]
     scaffold = [r for r in added if r[2] == "scaffold"]
+    kit = [r for r in added if r[2] in KIT_WORDS]
     models = [r for r in added if r[2] == "models"]
     schedule = [r for r in added if r[2] == "schedule"]  # P2-SCH2 S2: the certify command
     route = [r for r in added if r[2] in ("route", "assign")]  # P2-RT1 S3: eleven commands
     channel = [r for r in added if r[2] == "channel"]  # P2-FIELD S2b: six commands
     techreg = [r for r in added if r[2] == "techreg"]  # P2-REGISTER S1: CreateItem
-    assert len(requisitions) + len(scaffold) + len(models) + len(schedule) + len(route) + len(
+    assert len(requisitions) + len(kit) + len(models) + len(schedule) + len(route) + len(
         channel
     ) + len(techreg) == len(added)
     assert {(r[0], r[1]) for r in techreg} == {("CreateItem", "techreg.item.create")}
@@ -452,6 +469,9 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert {(r[0], r[1]) for r in requisitions} == {
         (c.model.__name__, c.access) for c in REQUISITIONS_COMMANDS
     }
+    assert {(r[2], r[0], r[1]) for r in kit} == {
+        (module, name, word) for module, words in KIT_WORDS.items() for name, word in words.items()
+    }
     assert {(r[0], r[1]) for r in scaffold} == {
         (c.model.__name__, c.access) for c in SCAFFOLD_COMMANDS
     }
@@ -459,7 +479,7 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert len(new) == (
         len(OLD_COMMANDS)
         + 10
-        + len(SCAFFOLD_COMMANDS)
+        + len(KIT_NAMES)
         + len(MODELS_COMMANDS)
         + len(schedule)
         + len(route)
@@ -480,12 +500,17 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     assert old <= new
     assert new - old == (
         {f"POST /commands/{n}" for n in REQUISITION_NAMES}
-        | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
+        | {f"POST /commands/{n}" for n in KIT_NAMES}
         | {f"POST /commands/{n}" for n in MODELS_NAMES}
         | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
         | {f"POST /commands/{n}" for n in ROUTE_NAMES}  # P2-RT1 S3
         | {f"POST /commands/{n}" for n in CHANNEL_NAMES}  # P2-FIELD S2b
         | {f"POST /commands/{n}" for n in TECHREG_NAMES}  # P2-REGISTER S1
+        | {
+            "POST /commands/DistributeForm",
+            "POST /commands/WithdrawDistribution",
+        }  # P2-SITEFORMS S4
+        | {"POST /commands/SignOnPermit"}  # P2-SITEFORMS S3
         | SCAFFOLD_ROUTES
         | RT1_READ_ROUTES  # P2-RT1 T0a
         | FORMS_ROUTES
@@ -494,17 +519,20 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | PROJECT_ADMIN_ROUTES
         | VIEWER_BYTES_ROUTES
         | REFERRERS_ROUTES
+        | {"GET /permits/kinds"}  # P2-SITEFORMS S2
+        | REGISTER_ROUTES  # P2-KIT S5
     )
     rt1 = len(RT1_READ_ROUTES)  # P2-RT1 T0a
     assert len(route_lines(harness.app)) == (
         len(old_lines())
         + 10
-        + len(SCAFFOLD_NAMES)
+        + len(KIT_NAMES)
         + len(MODELS_NAMES)
         + 1
         + len(ROUTE_NAMES)
         + len(CHANNEL_NAMES)
         + len(TECHREG_NAMES)
+        + 2  # the forms distribution commands (P2-SITEFORMS S4)
         + len(SCAFFOLD_ROUTES)
         + rt1
         + len(FORMS_ROUTES)
@@ -513,6 +541,9 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         + len(PROJECT_ADMIN_ROUTES)
         + len(VIEWER_BYTES_ROUTES)
         + len(REFERRERS_ROUTES)
+        + 1  # GET /permits/kinds, P2-SITEFORMS S2
+        + 1  # POST /commands/SignOnPermit, P2-SITEFORMS S3
+        + len(REGISTER_ROUTES)  # P2-KIT S5
     )
 
 

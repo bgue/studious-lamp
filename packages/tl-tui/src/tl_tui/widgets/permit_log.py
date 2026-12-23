@@ -37,7 +37,7 @@ from tl_mod_permits.commands import (
     SuspendPermit,
 )
 from tl_mod_permits.iso_views import GasRow
-from tl_mod_permits.types_table import load_types
+from tl_mod_permits.kinds import adopted_kinds
 from tl_mod_permits.views import SHOWN_STATES, PermitDetail, PermitRow
 
 from tl_tui.action_ui import FormField
@@ -73,11 +73,6 @@ def _next_value(current: str | None, values: Iterable[str]) -> str | None:
     options: list[str | None] = [None, *values]
     index = options.index(current) if current in options else 0
     return options[(index + 1) % len(options)]
-
-
-def permit_types() -> tuple[str, ...]:
-    """The permit type names, as the type table reads them (at runtime)."""
-    return tuple(load_types())
 
 
 class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
@@ -118,6 +113,7 @@ class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
         self.mine = False  # True: only the permits whose holder is the signed-in actor
         self.total = 0  # the page total, as last read
         self.areas: list[str] = []  # the areas of the unfiltered rows, as last read
+        self.kinds: list[str] = []  # the kinds of the unfiltered rows, as last read
 
     # --- the log's hooks -----------------------------------------------------------------
 
@@ -137,7 +133,7 @@ class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
         page = self.client.list_permits(
             self.project,
             state=self.state_filter,
-            permit_type=self.type_filter,
+            permit_kind=self.type_filter,
             area=self.area_filter,
             holder=self._actor() if self.mine else None,
         )
@@ -150,6 +146,7 @@ class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
         )
         if unfiltered:
             self.areas = sorted({row.area for row in page.rows if row.area})
+            self.kinds = sorted({row.permit_kind for row in page.rows})
         return page.rows
 
     def row_key(self, row: PermitRow) -> str:
@@ -187,7 +184,7 @@ class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
                 self.total,
                 len(self.shown),
                 state=self.state_filter,
-                permit_type=self.type_filter,
+                permit_kind=self.type_filter,
             )
         named: list[str] = []
         if self.state_filter is not None:
@@ -227,10 +224,10 @@ class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
         self.reload()
 
     def action_type(self) -> None:
-        """Show the next permit type: all, then each name of the type table."""
+        """Show the next permit type: all, then each kind of the rows in code order."""
         if isinstance(self.focused, Input):
             return  # the key is text
-        self.type_filter = _next_value(self.type_filter, permit_types())
+        self.type_filter = _next_value(self.type_filter, self.kinds)
         self.reload()
 
     def action_area(self) -> None:
@@ -288,7 +285,7 @@ class PermitScreen(RecordPage[tuple[PermitDetail, list[GasRow]]], PeopleLabelled
 
     def ask_for(self, command: str, record: tuple[PermitDetail, list[GasRow]]) -> Ask:
         if command == ISSUE:
-            return Ask("Issue permit", (self._precautions(record[0].row.permit_type),))
+            return Ask("Issue permit", (self._precautions(record[0].row.permit_kind),))
         if command == CANCEL:
             return Ask("Cancel permit", (FormField("reason", "Reason"),))
         if command in (REJECT, SUSPEND):
@@ -321,10 +318,11 @@ class PermitScreen(RecordPage[tuple[PermitDetail, list[GasRow]]], PeopleLabelled
         plain = {APPROVE: ApprovePermit, RESUME: ResumePermit, REVALIDATE: RevalidatePermit}
         return plain.get(command, ClosePermit)(**env)
 
-    @staticmethod
-    def _precautions(permit_type: str) -> FormField:
-        """The question of an issue: which of the type's precautions are ticked (their ids)."""
-        asked = load_types().get(permit_type)
+    def _precautions(self, permit_kind: str) -> FormField:
+        """The question of an issue: which of the kind's precautions are ticked (their ids)."""
+        asked = next(
+            (k for k in adopted_kinds(f"project:{self.project}") if k.code == permit_kind), None
+        )
         lines = [f"  {p.id}  {p.text}" for p in asked.precautions] if asked else []
         label = "Precautions ticked (ids, separated by commas)"
         return FormField("precautions", "\n".join([label, *lines]), required=False)

@@ -18,14 +18,18 @@ from typing import Any
 from tl_core.forms.types import (
     FORMAT_1,
     FORMAT_2,
+    FORMAT_3,
     INTAKE_MAX_ACCEPTS,
     INTAKE_MAX_FIELDS,
     INTAKE_PURPOSES,
     INTAKE_TEXT_MAX,
     KEYS_1,
     KEYS_2,
+    KEYS_3,
     KINDS_1,
     KINDS_2,
+    KINDS_3,
+    LOOKUP_TYPES,
     MAX_ANSWER_TEXT,
     MAX_CHOICES,
     MAX_CONDITION_DEPTH,
@@ -42,13 +46,15 @@ _ID_1 = re.compile(r"^q[0-9]+$")
 _ID_2 = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+_TIME = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+_NEW_KINDS = ("time", "signature", "record")
 _COMMAND = re.compile(r"^[A-Z][A-Za-z0-9]{2,63}$")
 _YES_NO_NA = ("yes", "no", "na")
 _SCALAR = (str, int, float, bool)
 
 
 def _check_fmt(fmt: int) -> None:
-    if fmt not in (FORMAT_1, FORMAT_2):
+    if fmt not in (FORMAT_1, FORMAT_2, FORMAT_3):
         raise ValueError(f"unknown form format {fmt!r}")
 
 
@@ -79,8 +85,8 @@ def validate_questions(fields: list[dict[str, Any]], *, fmt: int = 1) -> list[st
     problems: list[str] = []
     if len(fields) > MAX_FIELDS:
         problems.append(f"question list: at most {MAX_FIELDS} questions")
-    keys = KEYS_1 if fmt == FORMAT_1 else KEYS_2
-    kinds = KINDS_1 if fmt == FORMAT_1 else KINDS_2
+    keys = {FORMAT_1: KEYS_1, FORMAT_2: KEYS_2, FORMAT_3: KEYS_3}[fmt]
+    kinds = {FORMAT_1: KINDS_1, FORMAT_2: KINDS_2, FORMAT_3: KINDS_3}[fmt]
     seen: list[str] = []
     for i, field in enumerate(fields, start=1):
         label = _label(field, i, fmt)
@@ -147,8 +153,34 @@ def _question_problems(
                 out.append(f"{label}: fails_when 'out_of_range' needs min or max")
         else:
             out.append(f"{label}: bad fails_when")
-    if fmt == FORMAT_2:
+    if fmt >= FORMAT_2:
         out.extend(_format2_problems(field, label, fields_before=seen))
+    if fmt == FORMAT_3:
+        out.extend(_format3_problems(field, label))
+    return out
+
+
+def _format3_problems(field: dict[str, Any], label: str) -> list[str]:
+    """What format 3 adds: ``lookup`` on a ``record`` question only, and no bounds, unit, choices
+    or ``fails_when`` on a ``time``, ``signature`` or ``record`` question."""
+    out: list[str] = []
+    kind = field.get("kind")
+    if kind == "record":
+        lookup = field.get("lookup")
+        if not isinstance(lookup, dict) or not lookup:
+            out.append(f"{label}: a record question needs a lookup")
+        elif set(lookup) != {"record_type"}:
+            out.append(f"{label}: lookup holds record_type only")
+        elif lookup["record_type"] not in LOOKUP_TYPES:
+            out.append(
+                f"{label}: lookup record_type is not one of the record types a form may look up"
+            )
+    elif "lookup" in field:
+        out.append(f"{label}: lookup belongs to a record question only")
+    if kind in _NEW_KINDS:
+        for key in ("unit", "min", "max", "fails_when"):
+            if field.get(key) is not None:
+                out.append(f"{label}: a {kind} question takes no {key}")
     return out
 
 
@@ -366,7 +398,7 @@ def validate_answers(
         note = ans.get("note")
         if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
             problems.append(f"{qid}: note must be text of at most {MAX_NOTE} characters")
-        problem = _value_problem(by_id[qid], ans.get("value"), intake)
+        problem = _value_problem(by_id[qid], ans.get("value"), intake, fmt)
         if problem:
             problems.append(f"{qid}: {problem}")
     if not partial:
@@ -376,8 +408,12 @@ def validate_answers(
     return problems
 
 
-def _value_problem(field: dict[str, Any], value: Any, intake: bool) -> str | None:
+def _value_problem(
+    field: dict[str, Any], value: Any, intake: bool, fmt: int = FORMAT_2
+) -> str | None:
     kind = field.get("kind")
+    if fmt == FORMAT_3 and kind in _NEW_KINDS:
+        return _format3_value_problem(kind, value)
     if kind == "yes_no_na":
         return None if value in _YES_NO_NA and isinstance(value, str) else "must be yes, no or na"
     if kind == "number":
@@ -412,6 +448,22 @@ def _value_problem(field: dict[str, Any], value: Any, intake: bool) -> str | Non
             return "must be photo file ids"
         return None if len(set(value)) == len(value) else "photos must be distinct"
     return "unknown kind"
+
+
+def _format3_value_problem(kind: str, value: Any) -> str | None:
+    """The value of a ``time``, ``signature`` or ``record`` answer: one id or one time, never text
+    copied from elsewhere."""
+    if kind == "time":
+        if isinstance(value, str) and _TIME.fullmatch(value):
+            return None
+        return "must be a time as HH:MM from 00:00 to 23:59"
+    if kind == "signature":
+        if isinstance(value, str) and _ULID.fullmatch(value):
+            return None
+        return "must be one signature file id"
+    if isinstance(value, str) and _ULID.fullmatch(value):
+        return None
+    return "must be one record id"
 
 
 # ---- content_hash ---------------------------------------------------------------------------

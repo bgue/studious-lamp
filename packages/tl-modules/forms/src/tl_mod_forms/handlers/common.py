@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy import text
 from tl_core import confidentiality
+from tl_core.forms.registry import step_claims
 from tl_core.ledger import AppendResult, NewEvent
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
@@ -25,7 +26,9 @@ from tl_core.util import new_ulid, utcnow
 from tl_mod_forms.errors import (
     MSG_PROJECT,
     MSG_STALE,
+    MSG_STEP_FORM,
     MSG_UNKNOWN,
+    FormRuleError,
     FormsScopeError,
     StaleVersionError,
 )
@@ -154,6 +157,17 @@ class Template:
     supersedes_id: str | None
     content_hash: str | None
     form_code: str | None = None
+    numbering_code: str | None = None
+    channels: tuple[str, ...] = ("web",)
+    package_id: str | None = None
+    package_version: str | None = None
+
+
+def require_general_code(uow: UnitOfWork, scope: str, form_code: str | None) -> None:
+    """``FormRuleError`` (``MSG_STEP_FORM``) for a form that a record's own step names in ``scope``:
+    it is filled through that record, never distributed, drafted or submitted as a general form."""
+    if form_code is not None and step_claims(uow.conn(), scope, form_code):
+        raise FormRuleError(MSG_STEP_FORM)
 
 
 def load_template(uow: UnitOfWork, template_id: str) -> Template:
@@ -180,6 +194,10 @@ def load_template(uow: UnitOfWork, template_id: str) -> Template:
         supersedes_id=row["supersedes_id"],
         content_hash=row["content_hash"],
         form_code=row["form_code"],
+        numbering_code=row["numbering_code"],
+        channels=tuple(jsonl(row["channels_json"], ["web"])),
+        package_id=row["package_id"],
+        package_version=row["package_version"],
     )
 
 

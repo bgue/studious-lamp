@@ -1,0 +1,66 @@
+# The behaviour of the ${name} module, as data (ADR-0046; the grammar is docs/build-spec/module-kit.md).
+# Keep a doc or label line short: one over 100 characters in _kit.py fails ruff.
+kit: 1
+module: ${name}
+delegation: excluded:reserved  # no command is an agent's until someone decides otherwise
+
+records:
+  ${cls}:
+    noun: ${noun}
+    slug: ${slug}
+    view_word: ${name}.view
+    hidden: {own_class: confidentiality}
+    closed: [Closed]
+    while_open: [AddLink, AttachFile, link_life]
+    columns:
+      key: {label: Number}
+      title: {label: Title}
+      state: {label: State}
+      note: {label: Note}
+      close_reason: {label: Close reason}
+      confidentiality: {label: Class}
+    filters:
+      state: choice
+    lists:
+      all:
+        label: ${title_plural}
+        columns: [key, title, state]
+        drop: [title]
+      open:
+        label: Open ${plural}
+        columns: [key, title, state]
+        drop: [title]
+        where: [{state: [New, Active]}]
+    detail: [note, close_reason, confidentiality]
+
+events:
+  ${cls}.Created: {insert: ${cls}}
+  ${cls}.Started: {update: ${cls}}
+  ${cls}.Closed: {update: ${cls}, set: {close_reason: payload.reason}}
+
+commands:
+  Create${cls}:
+    create: ${cls}
+    word: ${name}.create
+    label: Create a ${noun}
+    doc: Create a record in state New.
+    inputs:
+      title: {label: Title, max: 200, required: true}
+      note: {label: Note}
+      confidentiality: {label: Class, choices: [internal, restricted]}
+    event: ${cls}.Created
+  Start${cls}:
+    act: ${cls}
+    word: ${name}.start
+    label: Start the ${noun}
+    doc: New to Active.
+    move: start
+    event: ${cls}.Started
+  Close${cls}:
+    act: ${cls}
+    word: ${name}.close
+    label: Close the ${noun}
+    doc: Active to Closed.
+    move: close
+    inputs: {reason: {label: Reason, max: 300, required: true}}
+    event: ${cls}.Closed

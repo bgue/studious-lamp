@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import mimetypes
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -25,6 +25,7 @@ from tl_api.insights_sources import sources_for
 from tl_api.routes import constraints as constraint_routes
 from tl_api.routes import insp as insp_routes
 from tl_api.routes import punch as punch_routes
+from tl_api.routes import registers as register_routes
 from tl_api.routes import requisitions as requisition_routes
 from tl_api.routes import scaffold as scaffold_routes
 from tl_api.routes.awp import CheckBody, CwpDetailView, ReadinessBody, TimelineRow, _note
@@ -110,6 +111,7 @@ from tl_core.integration import registry as integration_registry
 from tl_core.integration.actor_access import held_access
 from tl_core.integration.contract import SERVER_SET_FIELDS, Access
 from tl_core.intent import redact_for_viewer
+from tl_core.kit.reads import KitDetail, KitPage, RecordOption
 from tl_core.ledger import Event
 from tl_core.links.expected import MissingLink, missing_expected_links
 from tl_core.links.provider import get_vocabulary
@@ -2088,6 +2090,85 @@ class EmbeddedClient:
             )
         return scaffold_views.export_rows(page.rows, fmt)
 
+    # --- the registers of the kit modules (P2-KIT-S5) -------------------------------------------
+    #
+    # The calls the routes make (``tl_api.routes.registers``), with the same gates in the same
+    # order, under the signed-in person's viewer (``_uow`` sets it).
+
+    def list_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> KitPage:
+        with self._uow(True) as uow:
+            return register_routes.list_rows(
+                uow.conn(),
+                holder_for_actor(uow.conn(), self.actor),
+                f"project:{project}",
+                slug,
+                list_name=list_name,
+                filters=list((filters or {}).items()),
+                limit=limit,
+                offset=offset,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_register_record(self, project: str, slug: str, key: str) -> KitDetail:
+        with self._uow(True) as uow:
+            return register_routes.record_detail(
+                uow.conn(),
+                holder_for_actor(uow.conn(), self.actor),
+                f"project:{project}",
+                slug,
+                key,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def export_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        fmt: str,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+    ) -> str:
+        with self._uow(True) as uow:
+            return register_routes.export_text(
+                uow.conn(),
+                holder_for_actor(uow.conn(), self.actor),
+                f"project:{project}",
+                slug,
+                fmt=fmt,
+                list_name=list_name,
+                filters=list((filters or {}).items()),
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def register_options(
+        self, project: str, command: str, field: str, *, query: str = ""
+    ) -> list[RecordOption]:
+        slug = register_routes.command_slug(command)
+        with self._uow(True) as uow:
+            return register_routes.record_choices(
+                uow.conn(),
+                holder_for_actor(uow.conn(), self.actor),
+                f"project:{project}",
+                slug,
+                command,
+                field,
+                query=query,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def kit_command(self, name: str, cmd: Command) -> CommandResult:
+        return self._module_command(name, cmd, register_routes.kit_commands(), "kit")
+
     # --- permits: permits, isolations and gas tests (P2-PTW-T10) -----------------------------
     #
     # The same calls the routes make (``tl_mod_permits.routes``), under the signed-in person's
@@ -2110,7 +2191,7 @@ class EmbeddedClient:
         project: str,
         *,
         state: str | None = None,
-        permit_type: str | None = None,
+        permit_kind: str | None = None,
         area: str | None = None,
         holder: str | None = None,
         limit: int = 100,
@@ -2123,7 +2204,7 @@ class EmbeddedClient:
                 f"project:{project}",
                 now=utcnow(),
                 state=state,
-                permit_type=permit_type,
+                permit_kind=permit_kind,
                 area=area,
                 holder=holder,
                 limit=limit,

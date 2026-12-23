@@ -234,6 +234,8 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         assert refused, (spec.name, response.status_code, response.text)
         assert response.json()["message"] == MESSAGE
         seen.add(spec.name)
+    # pins-update: + 2 (commands of assign, channel, forms, models, route, schedule)
+    # pins-update: + 1 (commands of permits)
     assert (
         len(seen)
         == len(COMMANDS) - len(FEED_COMMANDS)
@@ -259,6 +261,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 11
         + 6
         + 3
+        + 2
         + 1
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
@@ -268,7 +271,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
     # P2-FIELD S5: its three relay commands (excluded:reserved), refused to agents
     # P2-REGISTER S1: the techreg module's CreateItem (excluded:reserved), refused to agents
     # P2-I4A: the requisitions module's ten rows (REQUISITIONS_COMMANDS), all refused to agents
-    # and the scaffold module's nine (P2-I4B S1)
+    # and the scaffold module's nine (P2-I4B S1); numbers only: `just pins-update` edits this sum
     # incl. P1-I5, P1-I7 WS-A, RFIs, Commercial (P1-I6: 19), the registry (P1-I8: 14), awp (25),
     # awp IWP and scope commands (P2-I2: 10, the constraint ones left for the core; S3: 4),
     # materials (P2-I3: 24), the core constraint commands (P2-I2 C2: 4),

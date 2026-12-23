@@ -1,10 +1,11 @@
-"""The permits module spec: three record types, their projectors, sixteen commands and the hooks.
+"""The permits module spec: three record types, their projectors, seventeen commands and the hooks.
 
 Every hook ref names this package only (``tl_core.modules``; P2-X4). Marks live in the row's
-``meta``: permits, isolations and gas tests are safety acts, so all sixteen commands are
+``meta``: permits, isolations and gas tests are safety acts, so all seventeen commands are
 ``excluded:reserved`` (a policy that auto-accepts a permit request is an owner decision;
 ``RequestPermit`` has its agent row below and flipping it is a one-line ``meta`` change). The other
-fifteen are in ``tests/tools/proposable_exclusions.toml``.
+sixteen are in ``tests/tools/proposable_exclusions.toml`` (``SignOnPermit`` too: a person signs on
+in person).
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from tl_mod_permits.commands import (
     RequestPermit,
     ResumePermit,
     RevalidatePermit,
+    SignOnPermit,
     SuspendPermit,
 )
 from tl_mod_permits.handlers.gas_test import handle_record_gas_test
@@ -49,6 +51,7 @@ from tl_mod_permits.handlers.permit import (
     handle_request_permit,
     handle_resume_permit,
     handle_revalidate_permit,
+    handle_sign_on_permit,
     handle_suspend_permit,
 )
 from tl_mod_permits.iso_commands import (
@@ -72,6 +75,7 @@ from tl_mod_permits.names import (
     REQUEST,
     RESUME,
     REVALIDATE,
+    SIGNON,
     SUSPEND,
 )
 from tl_mod_permits.projectors import GasTestProjector, IsolationProjector, PermitProjector
@@ -98,6 +102,7 @@ COMMANDS: tuple[PermitCommand, ...] = (
     PermitCommand(SuspendPermit, handle_suspend_permit, SUSPEND, _RESERVED),
     PermitCommand(ResumePermit, handle_resume_permit, RESUME, _RESERVED),
     PermitCommand(HandBackPermit, handle_hand_back_permit, HANDBACK, _RESERVED),
+    PermitCommand(SignOnPermit, handle_sign_on_permit, SIGNON, _RESERVED),
     PermitCommand(ClosePermit, handle_close_permit, CLOSE, _RESERVED),
     PermitCommand(CancelPermit, handle_cancel_permit, CLOSE, _RESERVED),
     PermitCommand(ApplyIsolation, handle_apply_isolation, ISOLATION_APPLY, _RESERVED),
@@ -128,6 +133,7 @@ def spec() -> ModuleSpec:
         commands="tl_mod_permits.module:COMMANDS",
         read_routers=("tl_mod_permits.routes:router",),
         reports=("tl_mod_permits.report_rows:REPORTS",),
+        package_loaders=("tl_mod_permits.kinds_loader:load_package_kinds",),
         tools=("tl_mod_permits.tools:register_tools",),
         cli_groups=(
             "tl_mod_permits.cli:permit_app",

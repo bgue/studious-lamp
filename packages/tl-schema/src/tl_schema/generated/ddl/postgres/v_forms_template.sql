@@ -25,6 +25,10 @@ SELECT
   t.intake AS intake,
   t.purpose AS purpose,
   t.accepts_as_json AS accepts_as_json,
+  t.numbering_code AS numbering_code,
+  t.channels_json AS channels_json,
+  t.package_id AS package_id,
+  t.package_version AS package_version,
   t.published_on AS published_on,
   t.retired_on AS retired_on
 FROM cur_forms_template AS t

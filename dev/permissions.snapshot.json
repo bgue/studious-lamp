@@ -460,6 +460,11 @@
    "module": "scaffold",
    "word": "scaffold.dismantle"
   },
+  "DistributeForm": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.distribute"
+  },
   "DraftCorrespondence": {
    "delegation": "excluded:reserved",
    "module": "correspondence",
@@ -1415,6 +1420,11 @@
    "module": "awp",
    "word": "awp.iwp.signoff"
   },
+  "SignOnPermit": {
+   "delegation": "excluded:reserved",
+   "module": "permits",
+   "word": "permits.signon"
+  },
   "SplitIwp": {
    "delegation": "excluded:reserved",
    "module": "awp",
@@ -1679,6 +1689,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "core.constraint.edit"
+  },
+  "WithdrawDistribution": {
+   "delegation": "excluded:reserved",
+   "module": "forms",
+   "word": "forms.distribute"
   }
  },
  "proposable": {

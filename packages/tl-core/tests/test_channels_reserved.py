@@ -20,6 +20,8 @@ from tl_core.channels.reserved import (
 
 CHAT = CHAT_OPT_OUT_WORDS
 GRAMMAR = ("YES", "NO", "EDIT", "HALT", "CLEAR", "HELP", "START")
+#: The verbs P2-SITEFORMS-S5 adds to the grammar (``YES`` was a confirm word already).
+FORM_VERBS = ("FORMS", "FILL", "BACK", "SKIP", "SAVE")
 
 
 def test_the_sets_are_the_decided_words() -> None:
@@ -218,3 +220,53 @@ def test_stop_work_is_an_opt_out_by_design() -> None:
     # The first word is the first run of letters and digits (kept on purpose, S1 report).
     for text in ("Stop-work", "End-of-shift", "Cancel-all"):
         assert is_opt_out(text)
+
+
+# P2-SITEFORMS-S5: the form verbs
+def test_the_form_verbs_are_in_the_grammar_and_none_collides_with_a_reserved_word() -> None:
+    from tl_core.channels.grammar import GRAMMAR_VERBS
+
+    assert set(FORM_VERBS) <= set(GRAMMAR_VERBS)
+    for verbs in (FORM_VERBS, GRAMMAR_VERBS):
+        check_grammar_verbs(verbs)
+        check_grammar_verbs(verbs, CHAT)  # (d) re-checked with the chat adapter's words
+        check_grammar_verbs([v.lower() for v in verbs], CHAT)
+        check_grammar_verbs([f" {v}. " for v in verbs])
+        check_grammar_verbs([v.translate(FULL_WIDTH) for v in verbs])
+    for verb in (*FORM_VERBS, "YES"):
+        word = normalise_word(verb)
+        assert not any(word == r or word.startswith(r) for r in reserved_set(CHAT)), verb
+        assert not is_opt_out(verb, CHAT)
+    assert reserved_set(CHAT).isdisjoint(GRAMMAR_VERBS_EXTRA)
+
+
+GRAMMAR_VERBS_EXTRA = (*FORM_VERBS, "YES", "NO", "HALT")
+FULL_WIDTH = {ord(c): chr(ord(c) + 0xFEE0) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+
+
+@pytest.mark.parametrize("word", [*OPT_OUT_WORDS, "HELP", "INFO", "START", "UNSTOP", "LEAVE"])
+def test_a_form_verb_that_began_with_a_reserved_word_would_fail_the_check(word: str) -> None:
+    """(e) adding a colliding verb fails: the way the new verbs could have gone wrong."""
+    from tl_core.channels.grammar import GRAMMAR_VERBS
+
+    for bad in (word, f"{word}FORM", f"{word}S", word.lower()):
+        if bad.upper() in ("HELP", "START"):
+            continue  # the two core words pass exactly, by design
+        with pytest.raises(ReservedWordError):
+            check_grammar_verbs([*GRAMMAR_VERBS, bad], CHAT)
+
+
+def test_form_message_verbs_match_the_grammar() -> None:
+    """The publish check of the forms package and the grammar read the same words."""
+    from tl_core.channels.grammar import GRAMMAR_VERBS
+    from tl_core.forms.message import FORM_GRAMMAR_VERBS
+
+    core = {"Y", "HELP", "START"}  # the grammar's own words, not a form's
+    assert set(FORM_GRAMMAR_VERBS) == set(GRAMMAR_VERBS) - core
+    assert set(FORM_GRAMMAR_VERBS) == {*FORM_VERBS, "NO", "YES", "HALT"}
+
+
+def test_no_form_verb_is_an_opt_out_in_any_adapter_spelling() -> None:
+    for verb in FORM_VERBS:
+        for text in (verb, verb.lower(), f"{verb} 2", f"{verb}."):
+            assert not is_opt_out(text, CHAT), text

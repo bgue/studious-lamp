@@ -3,8 +3,10 @@
 The hook ref ``tl_mod_forms.cli:form_app`` names the group ``form``. Verbs: ``ls`` (templates, or
 submissions with ``--submissions``), ``show`` (a template version, as JSON Schema or SurveyJS on
 request, or one submission), ``publish`` (a template file: draft, then publish), ``fill`` (save a
-draft), ``drafts`` (the signed-in person's own), ``submit`` (a draft or a template with answers) and
-``review`` (accept, return or void a submission); ``for`` and ``record`` (V3-F1s: the form a record
+draft), ``drafts`` (the signed-in person's own), ``submit`` (a draft or a template with answers),
+``review`` (accept, return or void a submission), ``my`` (what is asked of the signed-in person),
+``distribute`` (ask an audience to fill a form on a cadence) and ``distributions`` (list them);
+``for`` and ``record`` (V3-F1s: the form a record
 such as an inspection or a permit offers, and the answers sent through that record's own typed
 command).
 
@@ -19,7 +21,7 @@ Answers are given as ``--answer q1=yes`` (typed by the template's question: a nu
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Final
 
@@ -49,9 +51,10 @@ from tl_core.forms.surveyjs import surveyjs_unsupported, to_surveyjs
 from tl_core.forms.types import FormBinding
 from tl_core.services.commands import Command
 
-from tl_mod_forms import MODULE, bound, views
+from tl_mod_forms import MODULE, bound, distribution_views, my_forms, views
 from tl_mod_forms.commands import (
     AcceptFormSubmission,
+    DistributeForm,
     DraftFormTemplate,
     PublishFormTemplate,
     ReturnFormSubmission,
@@ -59,6 +62,7 @@ from tl_mod_forms.commands import (
     SubmitForm,
     VoidFormSubmission,
 )
+from tl_mod_forms.handlers.distribution import handle_distribute_form
 from tl_mod_forms.handlers.review import (
     handle_accept_form_submission,
     handle_return_form_submission,
@@ -394,6 +398,8 @@ def form_publish(
             "intake",
             "purpose",
             "accepts_as",
+            "numbering_code",
+            "channels",
         )
         and v is not None
     }
@@ -602,6 +608,137 @@ def form_drafts(
         )
 
 
+# --- my, distribute, distributions ----------------------------------------------------------
+
+
+@form_app.command("my")
+def form_my(
+    ctx: typer.Context,
+    project: Project,
+    limit: Annotated[
+        int, typer.Option("--limit", min=1, help="The most rows (default 200).")
+    ] = LIST_LIMIT,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """What is due from you in the project: `my forms: <n>`, then `<kind>  <due>  <form>  <label>
+    <web link>` (a step row has no due time and its stage in the link)."""
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    now = datetime.now(UTC)
+
+    def due(conn: Connection, viewer: Viewer) -> views.Page[my_forms.MyFormRow]:
+        return my_forms.my_forms(conn, viewer, now.date(), now, scope=scope, limit=limit)
+
+    page = _read(db, actor, scope, due)
+    typer.echo(f"my forms: {page.total}")
+    for row in page.rows:
+        typer.echo(
+            f"{row.kind}  {cell(row.due_time)}  {cell(row.form_code)}  "
+            f"{cell(row.label, 40)}  {row.links.web}"
+        )
+
+
+def _version(raw: str) -> str | int:
+    """``latest`` or a whole number; the model refuses a number out of range."""
+    if raw == "latest":
+        return raw
+    if raw.isdigit():
+        return int(raw)
+    raise typer.BadParameter("latest or a whole number", param_hint="'--version'")
+
+
+def _day(raw: str, param: str) -> date:
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise typer.BadParameter("a day as YYYY-MM-DD", param_hint=f"'{param}'") from None
+
+
+@form_app.command("distribute")
+def form_distribute(
+    ctx: typer.Context,
+    form_code: Annotated[str, typer.Argument(help="The form code of the template to ask for.")],
+    project: Project,
+    to: Annotated[list[str], typer.Option("--to", help="An audience entry; repeat for more.")],
+    cadence: Annotated[str, typer.Option("--cadence", help="once, daily or each_shift.")],
+    start: Annotated[str, typer.Option("--from", help="The first day, YYYY-MM-DD.")],
+    heading: Annotated[
+        str, typer.Option("--heading", help="The heading the people asked see (at most 60).")
+    ],
+    until: Annotated[str | None, typer.Option("--until", help="The last day, YYYY-MM-DD.")] = None,
+    due: Annotated[str | None, typer.Option("--due", help="The time due, HH:MM.")] = None,
+    surface: Annotated[
+        list[str] | None,
+        typer.Option("--surface", help="web or message; repeat for more (default web)."),
+    ] = None,
+    version: Annotated[
+        str, typer.Option("--version", help="latest, or a whole version number.")
+    ] = "latest",
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Ask people for a form: prints `distributed <key>`."""
+    db: DbTarget = ctx.obj
+    who = acting(db, actor)
+    scope = scope_of(project)
+    with service_errors(), open_uow(db) as uow:
+        viewer = cf.viewer_for_actor(uow.conn(), who)
+        with cf.use_viewer(viewer):
+            cmd = _model(
+                DistributeForm,
+                actor=who,
+                source=SOURCE,
+                scope=scope,
+                form_code=form_code,
+                version_policy=_version(version),
+                audience=to,
+                cadence=cadence,
+                due_time=due,
+                surfaces=surface or ["web"],
+                active_from=_day(start, "--from"),
+                active_until=None if until is None else _day(until, "--until"),
+                heading=heading,
+            )
+            require_command(uow, cmd)
+            done = handle_distribute_form(uow, cmd)
+    typer.echo(f"distributed {done.key}")
+
+
+@form_app.command("distributions")
+def form_distributions(
+    ctx: typer.Context,
+    project: Project,
+    active: Annotated[bool, typer.Option("--active", help="Only those running today.")] = False,
+    inactive: Annotated[
+        bool, typer.Option("--inactive", help="Only those ended or withdrawn.")
+    ] = False,
+    limit: Annotated[
+        int, typer.Option("--limit", min=1, help="The most rows (default 200).")
+    ] = LIST_LIMIT,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """The project's distributions: `form distributions: <n>`, then `<key>  <state>  <cadence>
+    <due>  <heading>  <form>  <audience>`."""
+    if active and inactive:
+        raise typer.BadParameter("give --active or --inactive, not both")
+    flag: bool | None = True if active else (False if inactive else None)
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    today = datetime.now(UTC).date()
+
+    def listing(conn: Connection, viewer: Viewer) -> views.Page[distribution_views.DistributionRow]:
+        return distribution_views.distribution_list(
+            conn, scope, today=today, active=flag, limit=limit, viewer=viewer
+        )
+
+    page = _read(db, actor, scope, listing)
+    typer.echo(f"form distributions: {page.total}")
+    for d in page.rows:
+        typer.echo(
+            f"{cell(d.key)}  {d.state}  {d.cadence}  {cell(d.due_time)}  "
+            f"{cell(d.heading, 40)}  {d.form_code}  {','.join(d.audience) or '-'}"
+        )
+
+
 # --- review ---------------------------------------------------------------------------------
 
 
@@ -656,6 +793,10 @@ def form_review(
 # --- a record's own form (V3-F1s) -------------------------------------------------------------
 
 MSG_NO_FORM = "no form for"
+STAGE = typer.Option(
+    "--stage",
+    help="sign_on or hand_back: the form of that stage of a permit (default: the record's form).",
+)
 
 
 def _record_id(conn: Connection, scope: str, key: str, viewer: Viewer) -> str | None:
@@ -675,10 +816,12 @@ def form_for(
     ctx: typer.Context,
     key: Annotated[str, typer.Argument(help="The key of an inspection or a permit.")],
     project: Project,
+    stage: Annotated[str | None, STAGE] = None,
     actor: Actor = DEV_ACTOR,
 ) -> None:
     """Show the form a record offers: its template and the typed command that takes the answers.
-    A record that is hidden, absent or has no form prints the same `error: no form for <key>`."""
+    A record that is hidden, absent, has no form or has no such stage prints the same
+    `error: no form for <key>`."""
     scope = scope_of(project)
     now = datetime.now(UTC)
 
@@ -686,7 +829,7 @@ def form_for(
         record_id = _record_id(conn, scope, key, viewer)
         if record_id is None:
             return None
-        found = bound.binding_of(conn, record_id, now=now, viewer=viewer)
+        found = bound.binding_of(conn, record_id, now=now, viewer=viewer, stage=stage)
         return None if found is None else (found, bound.fields_of(conn, found, viewer))
 
     got = _read(ctx.obj, actor, scope, one)
@@ -715,11 +858,13 @@ def form_record(
     project: Project,
     answer: Annotated[list[str] | None, ANSWER] = None,
     answers_file: Annotated[Path | None, ANSWERS_FILE] = None,
+    stage: Annotated[str | None, STAGE] = None,
     actor: Actor = DEV_ACTOR,
 ) -> None:
     """Fill a record's form and send it through the record's own typed command, in one unit of
-    work: an inspection's result, a permit's precaution ticks. The command's own access word
-    decides, and its own rules apply; a refusal writes nothing."""
+    work: an inspection's result, a permit's precaution ticks, with `--stage` a permit's sign-on or
+    hand-back. The command's own access word decides, and its own rules apply; a refusal writes
+    nothing."""
     who = acting(ctx.obj, actor)
     scope = scope_of(project)
     now = datetime.now(UTC)
@@ -731,7 +876,7 @@ def form_record(
             found = (
                 None
                 if record_id is None
-                else bound.binding_of(conn, record_id, now=now, viewer=viewer)
+                else bound.binding_of(conn, record_id, now=now, viewer=viewer, stage=stage)
             )
             if record_id is None or found is None:
                 fail(f"{MSG_NO_FORM} {key}")
@@ -747,6 +892,7 @@ def form_record(
                     source=SOURCE,
                     now=now,
                     viewer=viewer,
+                    stage=stage,
                 )
             except ForbiddenError as exc:
                 fail(f"forbidden: {exc}")

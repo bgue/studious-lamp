@@ -1,0 +1,121 @@
+# Acme permits, as a schema package (P2-SITEFORMS S2; ADR-0081 decision 1): one company kind, `roof_access` (no gas test, no
+# isolation, valid up to seven days), with its request form and its precaution form (`edge_protection`, `anchor_points`,
+# `roof_load_checked`); no sign-on and no hand-back form. Published through the registry and pinned by a project (the demo,
+# clause 2); kept out of the directory the registry reads at start, as `co.acme.routes@1.0.0.yaml` is, so no scope adopts it unasked.
+package: co.acme.permits
+version: 1.1.0
+kind: company
+title: Acme permits
+description: 'Acme permits: the roof access kind.'
+permits.kinds:
+- code: roof_access
+  label: Roof access
+  gas_test: none
+  isolation: none
+  validity: days:7
+  forms:
+    request: ptw-roof-access-request
+    issue: ptw-roof-access-checks
+forms:
+- form_code: ptw-roof-access-request
+  version: 1
+  title: Roof access permit request
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: for_record
+    text: Which work package is the work for?
+    kind: record
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+    lookup:
+      record_type: awp.IWP
+  - id: area
+    text: Where on site is the work?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: work
+    text: What work will be done?
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+  - id: window
+    text: When is the work?
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - this_shift
+    - next_shift
+    fails_when: null
+    section: null
+    help: null
+    visible_when: null
+- form_code: ptw-roof-access-checks
+  version: 1
+  title: Roof access precautions
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: edge_protection
+    text: Edge protection in place
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: anchor_points
+    text: Anchor points checked
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null
+  - id: roof_load_checked
+    text: Roof load checked
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: null
+    help: null
+    visible_when: null

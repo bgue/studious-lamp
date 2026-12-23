@@ -95,7 +95,7 @@ def permit_cells(row: PermitRow, labels: Labels | None = None) -> tuple[str, ...
         row.key,
         _val(row.subject),
         humanize(row.state),
-        humanize(row.permit_type),
+        humanize(row.permit_kind),
         _val(row.area),
         _holder(_labels(labels), row.holder),
         until,
@@ -116,12 +116,12 @@ def permit_summary(
     shown: int,
     *,
     state: str | None = None,
-    permit_type: str | None = None,
+    permit_kind: str | None = None,
 ) -> str:
     """``8 permits: 1 Active, 1 Lapsed (STOP), 1 Suspended (STOP), ...``; with a filter
     ``2 of 8 permits, state Active, type hot work``. The counts are the rows the log holds;
     ``total`` is the page total."""
-    if state is None and permit_type is None:
+    if state is None and permit_kind is None:
         if total == 0:
             return permit_count(0)
         counts = _tally(rows)
@@ -133,15 +133,15 @@ def permit_summary(
     named: list[str] = []
     if state is not None:
         named.append(f"state {humanize(state)}")
-    if permit_type is not None:
-        named.append(f"type {humanize(permit_type).lower()}")
+    if permit_kind is not None:
+        named.append(f"type {humanize(permit_kind).lower()}")
     return ", ".join([f"{shown} of {permit_count(total)}", *named])
 
 
 def _state_line(row: PermitRow) -> str:
     """``Active · hot work · until 18:00 UTC``; ``Lapsed · STOP, revalidate``;
     ``Suspended · STOP``; any other state with its type."""
-    kind = humanize(row.permit_type).lower()
+    kind = humanize(row.permit_kind).lower()
     if row.state in STOP_TEXT:
         return join_facts(humanize(row.state), STOP_TEXT[row.state])
     if row.state == ACTIVE:

@@ -45,13 +45,15 @@ ABSENT = frozenset(
         "get_materials_mto_line",
         "get_traveler",
         "get_assignment",
+        "get_register_record",
     }
 )
 
 
 #: Reads the generic comparison skips: ``referrers`` needs the cursor key and navigation on, so it
 #: is walked in ``test_web_reads_referrers.py``.
-SKIPPED_BY_COMPARISON: frozenset[str] = frozenset({"referrers"})
+# ``export_register`` answers text, not JSON: compared byte for byte in ``test_registers.py``
+SKIPPED_BY_COMPARISON: frozenset[str] = frozenset({"referrers", "export_register"})
 
 
 def public_methods() -> set[str]:
@@ -79,7 +81,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 68, (
+    assert len(MIRRORS) == 75, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -199,6 +201,7 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "get_form_template_version": (("TPL-0001", 1), {}, {"key": "TPL-0001", "version": 1}),
         "get_form_for_record": ((P, "P123-INS-0001"), {}, {"project": P, "key": "P123-INS-0001"}),
         "list_form_submissions": ((P,), {}, {"project": P}),
+        "list_my_forms": ((P,), {}, {"project": P}),
         "get_form_submission": ((P, "P123-FRM-0001"), {}, {"project": P, "key": "P123-FRM-0001"}),
         "get_setting": (
             ("ui.people_source",),
@@ -222,6 +225,24 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "list_assignments": ((P,), {}, {"project": P}),
         "get_assignment": ((P, "P123-ASG-9999"), {}, {"project": P, "key": "P123-ASG-9999"}),
         "my_work_today": ((P,), {}, {"project": P}),
+        "my_roles": ((SCOPE,), {}, {"project": SCOPE}),
+        "list_registers": ((P,), {}, {"project": P}),
+        "list_register": ((P, "scaffolds"), {}, {"project": P, "slug": "scaffolds"}),
+        "get_register_record": (
+            (P, "scaffolds", "P123-SCF-9999"),
+            {},
+            {"project": P, "slug": "scaffolds", "key": "P123-SCF-9999"},
+        ),
+        "register_options": (
+            (P, "RegisterScaffold", "request_id"),
+            {},
+            {
+                "project": P,
+                "slug": "scaffolds",
+                "command": "RegisterScaffold",
+                "field": "request_id",
+            },
+        ),
     }
 
 
@@ -272,6 +293,25 @@ def test_list_code_lists_is_every_list_with_its_usable_values(world: Any, reader
     for name, values in lists.items():
         sent = api.get(f"/code-lists/{name}/values", params={"project": P})
         assert values == {str(v["code"]): str(v["label"]) for v in sent.json()}, name
+
+
+def test_get_form_for_record_takes_the_stage_query_of_its_route(world: Any) -> None:
+    """The one mirror row, called a second time with a stage (P2-SITEFORMS S9): the same route,
+    the same query, the same 404."""
+    from tl_mod_forms import routes as forms_routes
+
+    key = "P123-INS-0001"
+    sent = world.api("bob").get("/forms/for/" + key, params={"project": P, "stage": "sign_on"})
+    assert sent.status_code == 404
+    with mock.patch.object(
+        forms_routes, "get_form_for_record", wraps=forms_routes.get_form_for_record
+    ) as spy:
+        with pytest.raises(Exception, match="no "):
+            world.reads("bob").get_form_for_record(P, key, "sign_on")
+        with pytest.raises(Exception, match="no "):
+            world.reads("bob").get_form_for_record(P, key)
+    assert [c.kwargs["stage"] for c in spy.call_args_list] == ["sign_on", None]
+    assert MIRRORS["get_form_for_record"] == "get_form_for_record"
 
 
 def test_a_plain_user_may_not_list_accounts_and_an_admin_may(world: Any) -> None:

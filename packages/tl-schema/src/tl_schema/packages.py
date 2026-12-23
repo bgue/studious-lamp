@@ -18,7 +18,15 @@ import re
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 Enforcement = Literal["advisory", "required", "locked"]
 ValueListPolicy = Literal["closed", "extensible", "project_defined"]
@@ -465,6 +473,121 @@ class RouteDef(StrictModel):
         return _text(value, "title")
 
 
+# ---- forms (P2-SITEFORMS S1, ADR-0080 decision 4) ----------------------------------------------
+#: Forms per package and fields per form.
+MAX_FORMS = 20
+MAX_FORM_FIELDS = 60
+MAX_FORM_TITLE = 200
+#: The code a form is named by: copied from ``tl_mod_forms.commands.FORM_CODE_PATTERN`` because this
+#: package imports no module.
+FORM_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,39}")
+FORM_CHANNELS: tuple[str, ...] = ("web", "message")
+FormAnswerClass = Literal["internal", "restricted", "privileged"]
+
+
+def _web_only() -> list[str]:
+    return ["web"]
+
+
+class FormDef(StrictModel):
+    """One version of a form a package carries: written as a Published ``forms.Template`` when the
+    package is published (the field rules are checked by ``tl_mod_schemareg``, which may import
+    ``tl_core``; the shape of the document is checked here). A package form has no ``intake``."""
+
+    form_code: str
+    version: int = Field(ge=1)
+    title: str
+    format_version: Literal[3]
+    fields: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_FORM_FIELDS)
+    numbering_code: str | None = None  # two to four capitals; F004 reports any other text
+    channels: list[str] = Field(default_factory=_web_only, min_length=1, max_length=2)
+    answer_class: FormAnswerClass | None = None
+    bound_record_type: str | None = None
+
+    @field_validator("form_code")
+    @classmethod
+    def _form_code(cls, value: str) -> str:
+        if FORM_CODE_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"form code {value!r} must be a lower case code")
+        return value
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        return _text(value, "title", MAX_FORM_TITLE)
+
+    @field_validator("channels")
+    @classmethod
+    def _channels(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value) or not set(value) <= set(FORM_CHANNELS):
+            raise ValueError("channels are web, message or both, each once")
+        return value
+
+
+# ---- permit kinds (P2-SITEFORMS S2, ADR-0081 decisions 1 and 2) --------------------------------
+#: Kinds per package.
+MAX_PERMIT_KINDS = 20
+MAX_KIND_LABEL = 60
+#: A kind code: lower case, two to 32 characters (the same shape as ``RequestPermit.permit_kind``).
+KIND_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_]{1,31}")
+#: The closed lists of the flags; a value outside them is lint ``K002`` (names kind and flag).
+GAS_TEST_FLAGS: tuple[str, ...] = ("none", "before_issue")
+ISOLATION_FLAGS: tuple[str, ...] = ("none", "verified_before_issue")
+VALIDITY_SHIFT = "shift"
+VALIDITY_DAYS_PATTERN = re.compile(r"days:([2-7])")
+
+
+def validity_days(value: str) -> int | None:
+    """The longest validity in days a ``validity`` flag allows (``shift`` is 1, ``days:N`` is N for
+    N from 2 to 7); ``None`` for any other text."""
+    if value == VALIDITY_SHIFT:
+        return 1
+    found = VALIDITY_DAYS_PATTERN.fullmatch(value)
+    return int(found.group(1)) if found is not None else None
+
+
+class PermitKindForms(StrictModel):
+    """The stage forms of a kind, each the ``form_code`` of a ``forms`` entry of the same package
+    (lint ``K003``). ``request`` and ``issue`` are required; the other two stages are optional."""
+
+    request: str
+    issue: str
+    sign_on: str | None = None
+    hand_back: str | None = None
+
+    @field_validator("request", "issue", "sign_on", "hand_back")
+    @classmethod
+    def _form_code(cls, value: str | None) -> str | None:
+        if value is not None and FORM_CODE_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"form code {value!r} must be a lower case code")
+        return value
+
+
+class PermitKindDef(StrictModel):
+    """One permit kind a package carries. The flags are plain strings here so that lint ``K002``
+    can name the kind and the flag; the closed lists are ``GAS_TEST_FLAGS``, ``ISOLATION_FLAGS``
+    and ``validity_days``. A new flag, stage or state is code and an ADR, never package data."""
+
+    code: str
+    label: str
+    gas_test: str
+    isolation: str
+    validity: str
+    forms: PermitKindForms
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, value: str) -> str:
+        if KIND_CODE_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"kind code {value!r} must be lower case, 2 to 32 characters")
+        return value
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, value: str) -> str:
+        return _text(value, "label", MAX_KIND_LABEL)
+
+
 class PackageDoc(StrictModel):
     """One package version."""
 
@@ -481,6 +604,20 @@ class PackageDoc(StrictModel):
     conformance: ConformanceDef | None = None
     rules_of_credit: list[CreditRule] = Field(default=[], max_length=MAX_RULE_ENTRIES)
     routes: list[RouteDef] = Field(default=[], max_length=MAX_ROUTES)
+    forms: list[FormDef] = Field(default=[], max_length=MAX_FORMS)
+    # The YAML key is ``permits.kinds`` (ADR-0081, D1: a pydantic alias with a dot, read as a flat
+    # key); only the alias reads it, so the document has one spelling.
+    permit_kinds: list[PermitKindDef] = Field(
+        default=[], alias="permits.kinds", max_length=MAX_PERMIT_KINDS
+    )
+
+    @model_serializer(mode="wrap")
+    def _dump_with_the_yaml_key(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A dump reads back: the kinds are written under the one YAML key, ``permits.kinds``."""
+        data: dict[str, Any] = handler(self)
+        if "permit_kinds" in data:
+            data["permits.kinds"] = data.pop("permit_kinds")
+        return data
 
     @field_validator("routes")
     @classmethod
@@ -524,6 +661,10 @@ class PackageDoc(StrictModel):
         else:
             if self.project is None:
                 raise ValueError(f"a {self.kind} package must name its project")
+            if self.forms:
+                raise ValueError("only a company package can carry forms")
+            if self.permit_kinds:
+                raise ValueError("only a company package can carry permit kinds")
         if self.kind == "extension" and self.psets:
             raise ValueError("an extension package declares 'extends', not 'psets'")
         if self.kind == "project" and self.extends:

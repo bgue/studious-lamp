@@ -35,15 +35,19 @@ EDITABLE: dict[str, str] = {
     "accepts_as": "accepts_as_json",
     "supersedes_id": "supersedes_id",
     "form_code": "form_code",
+    "numbering_code": "numbering_code",
+    "channels": "channels_json",
 }
-_JSON = frozenset({"form_fields", "accepts_as"})
+_JSON = frozenset({"form_fields", "accepts_as", "channels"})
 
 _INSERT = text(
     f"INSERT INTO {TEMPLATE_TABLE} (id, scope, template_version, format_version, form_fields_json, "
     "field_count, supersedes_id, form_code, bound_record_type, answer_class, intake, purpose, "
-    "accepts_as_json, last_seq) VALUES (:id, :scope, :template_version, :format_version, "
+    "accepts_as_json, numbering_code, channels_json, package_id, package_version, last_seq) "
+    "VALUES (:id, :scope, :template_version, :format_version, "
     ":form_fields_json, :field_count, :supersedes_id, :form_code, :bound_record_type, "
-    ":answer_class, :intake, :purpose, :accepts_as_json, :last_seq)"
+    ":answer_class, :intake, :purpose, :accepts_as_json, :numbering_code, :channels_json, "
+    ":package_id, :package_version, :last_seq)"
 )
 _PUBLISH = text(
     f"UPDATE {TEMPLATE_TABLE} SET published_on = :on, content_hash = :content_hash, "
@@ -81,6 +85,10 @@ class TemplateProjector:
                     "intake": payload.get("intake"),
                     "purpose": payload.get("purpose"),
                     "accepts_as_json": dump_json(payload.get("accepts_as")),
+                    "numbering_code": payload.get("numbering_code"),
+                    "channels_json": dump_json(payload.get("channels") or ["web"]),
+                    "package_id": payload.get("package_id"),
+                    "package_version": payload.get("package_version"),
                     "last_seq": event.seq,
                 },
             )

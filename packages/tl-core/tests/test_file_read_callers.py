@@ -33,6 +33,10 @@ PENDING_PINNED: dict[tuple[str, str], str] = {
     # P2-MOD3 S2: snapshot attach opens the held upload as the signed-in person who filed the
     # command (by_module: same account and same project, kind snapshot), then re-encodes it
     ("packages/tl-modules/models/src/tl_mod_models/snapshot_attach.py", "open"): "person",
+    # P2-SITEFORMS S9: the signature claim opens the held PNG as the submitter (PendingUploads.find
+    # by actor and project: another account's, another project's and expired ids answer None),
+    # sniffs it and copies it into a file of the submission, then releases the held row
+    ("packages/tl-modules/forms/src/tl_mod_forms/signature_claim.py", "open"): "person",
 }
 
 PENDING_OWNER = "packages/tl-core/src/tl_core/files/uploads.py"

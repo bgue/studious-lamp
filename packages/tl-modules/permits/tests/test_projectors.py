@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -94,7 +95,9 @@ def _requested(db: DbTarget) -> str:
         "P123-PTW-0001",
         "Permit.Requested",
         "user:rob",
-        permit_type="hot_work",
+        permit_kind="hot_work",
+        kind_package="co.throughline.permits",
+        kind_version="1.0.0",
         for_record_id=None,
         area="A1",
         location_text="Pump room",
@@ -107,7 +110,7 @@ def _requested(db: DbTarget) -> str:
 def test_a_permit_through_its_whole_life(db: DbTarget) -> None:
     permit = _requested(db)
     row = _row(db, PERMIT_TABLE, permit)
-    assert (row["permit_type"], row["area"], row["holder"], row["requested_by"]) == (
+    assert (row["permit_kind"], row["area"], row["holder"], row["requested_by"]) == (
         "hot_work",
         "A1",
         "Rob",
@@ -189,7 +192,14 @@ def test_reject_and_cancel_and_the_link_events(db: DbTarget) -> None:
     _step(db, PERMIT, rejected, "Permit.Rejected", "user:sue", reason="Not this week")
     assert _row(db, PERMIT_TABLE, rejected)["reject_reason"] == "Not this week"
     cancelled = _make(
-        db, PERMIT, "P123-PTW-0002", "Permit.Requested", "user:rob", permit_type="general"
+        db,
+        PERMIT,
+        "P123-PTW-0002",
+        "Permit.Requested",
+        "user:rob",
+        permit_kind="general",
+        kind_package="co.throughline.permits",
+        kind_version="1.0.0",
     )
     _step(db, PERMIT, cancelled, "Permit.IsolationLinked", "user:rob", isolation_id="X")
     before = _row(db, PERMIT_TABLE, cancelled)
@@ -290,6 +300,19 @@ def test_a_rebuild_of_the_three_tables_equals_the_live_rows(db: DbTarget) -> Non
         at="2026-12-01T17:50:00Z",
         valid_until="2026-12-02T06:00:00Z",
     )
+    for person in ("user:uma", "user:rob"):  # P2-SITEFORMS S3: the sign-ons are in the rebuild
+        _step(
+            db,
+            PERMIT,
+            permit,
+            "Permit.SignedOn",
+            person,
+            person=person,
+            shift="2026-12-01T06:00:00Z",
+            at="2026-12-01T07:00:00Z",
+            form_pin={"form_code": "ptw-sign-on", "version": 1, "template_hash": "a" * 64},
+            answers=[],
+        )
     iso = _make(
         db,
         ISOLATION,
@@ -315,6 +338,11 @@ def test_a_rebuild_of_the_three_tables_equals_the_live_rows(db: DbTarget) -> Non
     )
     live = _all(db)
     assert all(len(rows) == 1 for rows in live.values())
+    raw = live[PERMIT_TABLE][0]["signons_json"]
+    signed = json.loads(raw) if isinstance(raw, str) else raw
+    assert [s["person"] for s in signed] == ["user:uma", "user:rob"]
+    assert all(s["shift"].startswith("2026-12-01T06:00:00") for s in signed)
+    assert set(signed[0]) == {"person", "shift", "at"}  # the answers stay in the event
     rebuild_projections(db)
     rebuilt = _all(db)
     assert rebuilt.keys() == live.keys()

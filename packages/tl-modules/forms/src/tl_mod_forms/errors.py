@@ -9,15 +9,18 @@ of an id the viewer may not read, a draft of another author or an absent id is c
 
 from __future__ import annotations
 
+from tl_core.services.errors import RecordNotFoundError as RecordNotFoundError
 from tl_core.services.errors import ServiceError
 
 MSG_UNKNOWN = "no record with that id"
+MSG_LOOKUP_UNKNOWN = "no record {given} found for you"
 MSG_PROJECT = "a form is filled in a project"
 MSG_STALE = "the record changed since it was read"
 MSG_DRAFT_SAVES = "the draft was saved as often as it may be; submit it or discard it"
 MSG_SELF_REVIEW = "the person who filled a form may not review it"
 MSG_NOT_FILLABLE = "that template cannot be filled in this way"
 MSG_NOT_PUBLISHED = "that template is not published"
+MSG_STEP_FORM = "this form belongs to a record's own step"
 MSG_TEMPLATE_PROBLEMS = "the template is not complete"
 MSG_ANSWER_PROBLEMS = "the answers have problems"
 MSG_NOTHING = "nothing to change"
@@ -25,10 +28,24 @@ MSG_ONE_DRAFT = "that template already has a version in draft"
 MSG_INTAKE_FIELDS = "purpose and accepts_as belong to a public intake template only"
 MSG_CODE_TAKEN = "that code is already in use"
 MSG_FORM_CODE_TAKEN = "that form code belongs to another template"
+MSG_NUMBERING_CODE_TAKEN = "that numbering code belongs to another form"
+MSG_NUMBERING_CODE_FIXED = "the numbering code is the same on every version of a form"
+MSG_PACKAGE_FORM = "package form: copy it to a new form code to change it"
+MSG_FORMAT_3_KEYS = "numbering_code and channels belong to a format 3 template"
 MSG_NOT_INTAKE = "that template is not open to public intake"
 MSG_EXPIRY = "the expiry is in the past or beyond the days a code may last"
 MSG_NOT_ACCEPTED_AS = "that template does not accept an item as that command"
 MSG_FIELD_LIST = "the field list is not a list of objects"
+MSG_NO_PUBLISHED_FORM = "that form has no published version to distribute"
+MSG_VERSION_NOT_PUBLISHED = "that version of the form is not published"
+MSG_MESSAGE_CHANNEL = "that form is not sent by message"
+MSG_AUDIENCE_SIZE = "an audience has one to 20 entries"
+MSG_AUDIENCE_GRAMMAR = "an audience entry is role:<role>, word:<word> or account:<name>"
+MSG_AUDIENCE_UNKNOWN = "an audience entry names no known role, word or account"
+MSG_ACTIVE_WINDOW = "a distribution cannot end before it starts"
+MSG_NOT_A_SUBJECT = "that record cannot be a form's subject"
+#: One text for every cause of a refused signature (Sec-18): no id, size or type is named.
+MSG_SIGNATURE = "that signature could not be used"
 
 
 #: At most this many problems are listed in a text; the rest are counted.

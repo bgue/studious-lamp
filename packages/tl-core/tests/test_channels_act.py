@@ -25,7 +25,13 @@ from tl_core.auth import accounts
 from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
 from tl_core.channels import act as act_module
-from tl_core.channels.act import REFUSALS, ActAsPersonRefused, act_as_person
+from tl_core.channels.act import (
+    MESSAGE_FILL_COMMANDS,
+    REFUSALS,
+    ActAsPersonRefused,
+    act_as_person,
+    message_fill_allowed,
+)
 from tl_core.integration.errors import CommandAccessError
 from tl_core.integration.rules.service import CreateRule
 from tl_core.intent import Intent
@@ -383,6 +389,60 @@ def test_a_command_the_caller_did_not_list_is_refused_even_as_a_subclass(
     refused(db, binding, "not_allowed", cmd=Sub(**create().model_dump()))
     # the list is checked before anything is read: a dead binding answers not_allowed too
     refused(db, "no-such-binding", "not_allowed", allowed=frozenset())
+
+
+# --- the closed list of a form's confirm (P2-SITEFORMS-S5; ADR-0080 d9) -----------------------
+
+OUTSIDE_THE_LIST = (
+    "IssuePermit",
+    "ApprovePermit",
+    "ClosePermit",
+    "RevalidatePermit",
+    "SuspendPermit",
+    "DistributeForm",
+    "PublishFormTemplate",
+)
+
+
+def test_the_message_fill_list_is_exactly_these_five_names_in_order() -> None:
+    assert MESSAGE_FILL_COMMANDS == (
+        "SubmitForm",
+        "SaveFormDraft",
+        "RequestPermit",
+        "SignOnPermit",
+        "HandBackPermit",
+    )
+    assert not set(MESSAGE_FILL_COMMANDS) & set(OUTSIDE_THE_LIST)
+
+
+def test_the_allowed_set_is_the_runners_models_of_those_names_and_no_others() -> None:
+    allowed = message_fill_allowed(RUNNER)
+    assert {m.__name__ for m in allowed} <= set(MESSAGE_FILL_COMMANDS)
+    assert allowed == frozenset(
+        m for n in MESSAGE_FILL_COMMANDS if (m := RUNNER.model_of(n)) is not None
+    )
+    for name in OUTSIDE_THE_LIST:
+        model = RUNNER.model_of(name)
+        assert model is None or model not in allowed, name
+
+    class Unknown:  # a runner that knows none of them allows none
+        def model_of(self, name: str) -> None:
+            return None
+
+    assert message_fill_allowed(Unknown()) == frozenset()  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("name", OUTSIDE_THE_LIST)
+def test_a_command_outside_the_list_is_refused_not_allowed_and_writes_nothing(
+    db: DbTarget, bind: Callable[..., str], name: str
+) -> None:
+    binding = bind("rgarcia")
+    real = RUNNER.model_of(name)
+    stand_in = real or type(name, (Command,), {})
+    fields: dict[str, Any] = {"actor": "x", "source": "x", "scope": "company"}
+    cmd = stand_in.model_construct(**fields)
+    assert type(cmd).__name__ == name
+    refused(db, binding, "not_allowed", cmd=cmd, allowed=message_fill_allowed(RUNNER))
 
 
 def test_a_bad_message_id_is_a_caller_error_and_writes_nothing(

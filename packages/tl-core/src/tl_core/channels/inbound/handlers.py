@@ -34,6 +34,14 @@ if TYPE_CHECKING:
 ACTION_STOP: Final = "stop"
 ACTION_CONFIRM: Final = "confirm"
 ACTION_DECLINE: Final = "decline"
+#: The three buttons of a form's review (P2-SITEFORMS-S5). A button's opaque id is the action id,
+#: a colon, and the press id of the plan (``fsend:<16 hex>``): the base routes, the rest is checked.
+ACTION_FORM_SEND: Final = "fsend"
+ACTION_FORM_BACK: Final = "fback"
+ACTION_FORM_DROP: Final = "fdrop"
+FORM_ACTIONS: Final = frozenset({ACTION_FORM_SEND, ACTION_FORM_BACK, ACTION_FORM_DROP})
+#: The kinds of the parse that belong to a form: the verbs of U4b1 and the keyed ``YES``.
+FORM_VERB_KINDS: Final = frozenset({"forms", "fill", "back", "skip", "save"})
 
 #: What a handler answers: the reply it sent (``Sent.ref`` is the provider message ref).
 Reply = Sent
@@ -51,7 +59,8 @@ class By:
 
 @dataclass(frozen=True)
 class InboundContext:
-    """What one inbound message gives a handler. Only ``text`` of a ``HALT`` holds message text."""
+    """What one inbound message gives a handler. Only ``text`` of a ``HALT`` and of an answer to a
+    form being filled (``form_answer``) holds message text."""
 
     env: ReceiveEnv
     binding: Bound
@@ -68,8 +77,9 @@ class InboundContext:
     #: The press, when the act is a press (``None`` for a text).
     interaction: InboundInteraction | None
     by: By
-    #: The text of the message, for a ``HALT`` only (the area is matched on the typed words; the
-    #: parse hands over a folded target). ``None`` for every other act; never in ``repr``.
+    #: The text of the message, for a ``HALT`` (the area is matched on the typed words; the parse
+    #: hands over a folded target) and for an answer routed to ``form_answer`` (the typed text:
+    #: the parse folds case). ``None`` for every other act; never in ``repr``.
     text: str | None = field(default=None, repr=False)
 
 

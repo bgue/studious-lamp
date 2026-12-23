@@ -10,6 +10,7 @@ in the one ``no record with that id`` text, byte for byte the text of an absent 
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from tl_adapters.db import create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.constraints.commands import RaiseConstraint  # noqa: E402
 from tl_core.constraints.handlers import handle_raise_constraint  # noqa: E402
+from tl_core.schema_provider import use_provider
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.settings import resolver
 from tl_core.util import new_ulid
@@ -31,6 +33,7 @@ from tl_mod_qr.commands import IssueScanCode  # noqa: E402
 from tl_mod_quality.commands import PlanInspection  # noqa: E402
 from tl_mod_quality.handlers.inspection import handle_plan_inspection  # noqa: E402
 from tl_testkit.forms.forms_world import SCOPE, World, answer  # noqa: E402
+from tl_testkit.permits.permit_world import shared_provider
 from tl_testkit.qr.qr_world import BASE  # noqa: E402
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
@@ -38,12 +41,13 @@ UNKNOWN = "no record with that id"
 
 
 @pytest.fixture
-def world(tmp_path: Path) -> World:
+def world(tmp_path: Path) -> Iterator[World]:
     db = tmp_path / "tl.db"
     create_schema(db)
     w = World(db)
     w.people()
-    return w
+    with use_provider(shared_provider()):  # permit kinds are package data (ADR-0081)
+        yield w
 
 
 def _as_system(w: World, who: str, name: str, **fields: Any) -> Any:
@@ -128,7 +132,7 @@ def test_other_link_columns_refuse_a_submission(
 
     def permit(record: str) -> Any:
         cmd = RequestPermit(
-            actor="user:dora", source="test", scope=scope, permit_type="general",
+            actor="user:dora", source="test", scope=scope, permit_kind="general",
             for_record_id=record, area="A", location_text="L", work_description="W",
             holder="H", needed_from="2026-01-01", needed_until="2026-01-02",
         )  # fmt: skip

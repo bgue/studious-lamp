@@ -775,6 +775,24 @@
       },
       "title": "A content revision was checked against a document schema version."
     },
+    "Distribution.Issued": {
+      "address": "Distribution.Issued",
+      "messages": {
+        "Distribution.Issued": {
+          "$ref": "#/components/messages/Distribution.Issued"
+        }
+      },
+      "title": "A form was distributed: who is asked for it, how often and until when."
+    },
+    "Distribution.Withdrawn": {
+      "address": "Distribution.Withdrawn",
+      "messages": {
+        "Distribution.Withdrawn": {
+          "$ref": "#/components/messages/Distribution.Withdrawn"
+        }
+      },
+      "title": "A distribution was withdrawn; the form is no longer due from anyone through it."
+    },
     "Document.CurrentRevisionChanged": {
       "address": "Document.CurrentRevisionChanged",
       "messages": {
@@ -1908,6 +1926,15 @@
         }
       },
       "title": "The holder confirmed conditions are unchanged for the next shift."
+    },
+    "Permit.SignedOn": {
+      "address": "Permit.SignedOn",
+      "messages": {
+        "Permit.SignedOn": {
+          "$ref": "#/components/messages/Permit.SignedOn"
+        }
+      },
+      "title": "A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard)."
     },
     "Permit.Suspended": {
       "address": "Permit.Suspended",
@@ -27180,6 +27207,593 @@
         },
         "summary": "A content revision was checked against a document schema version.",
         "title": "A content revision was checked against a document schema version."
+      },
+      "Distribution.Issued": {
+        "contentType": "application/json",
+        "description": "A form was distributed: who is asked for it, how often and until when. The audience is the controller's entries, never the people they resolve to. Stream type `forms.Distribution`.",
+        "examples": [
+          {
+            "headers": {
+              "webhook-id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "webhook-signature": "v1,ZXhhbXBsZS1zaWduYXR1cmU=",
+              "webhook-timestamp": "1760000047"
+            },
+            "name": "sample",
+            "payload": {
+              "data": {
+                "changes": {},
+                "detail": {
+                  "active_from": "2026-12-21",
+                  "active_until": null,
+                  "audience": [
+                    "account:cbrooks"
+                  ],
+                  "cadence": "each_shift",
+                  "due_time": "06:30",
+                  "feed_policy": "none",
+                  "form_code": "daily-prestart",
+                  "heading": "Daily pre-start",
+                  "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+                  "surfaces": [
+                    "web"
+                  ],
+                  "version_policy": "latest"
+                },
+                "links": [],
+                "origin": {
+                  "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "key": "47-1234-W012",
+                  "type": "core.Record",
+                  "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+                  "version": 7
+                }
+              },
+              "datacontenttype": "application/json",
+              "dataschema": "https://tl.example.com/schema/events/Distribution.Issued/1",
+              "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "source": "https://tl.example.com/c/acme/p/P123",
+              "specversion": "1.0",
+              "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+              "time": "2026-10-09T03:14:07.000000Z",
+              "tlactor": "user:jsmith",
+              "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+              "tlseq": 48211933,
+              "tlstreamversion": 7,
+              "type": "tl.core.Distribution.Issued.v1"
+            }
+          }
+        ],
+        "headers": {
+          "$ref": "#/components/schemas/WebhookHeaders"
+        },
+        "name": "tl.core.Distribution.Issued.v1",
+        "payload": {
+          "additionalProperties": false,
+          "description": "The CloudEvents 1.0 envelope (brief 18.3) used for webhooks, streams, the events API and exports. Extension attributes are lower-case as CloudEvents requires: `tlseq`, `tlstreamversion`, `tlcorrelationid`, `tlactor`.",
+          "properties": {
+            "data": {
+              "additionalProperties": true,
+              "description": "The `data` member of a webhook CloudEvent.",
+              "properties": {
+                "changes": {
+                  "description": "Delta and full modes. Object of field path to `[old, new]`; `old` is null when the event does not carry it."
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
+                  "properties": {
+                    "active_from": {
+                      "description": "First day, `YYYY-MM-DD`.",
+                      "type": "string"
+                    },
+                    "active_until": {
+                      "description": "Last day, `YYYY-MM-DD`, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "at": {
+                      "description": "When it happened in the field; absent means the recorded time.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "audience": {},
+                    "cadence": {
+                      "description": "once, daily or each_shift.",
+                      "enum": [
+                        "once",
+                        "daily",
+                        "each_shift"
+                      ],
+                      "title": "DistributionCadence",
+                      "type": "string"
+                    },
+                    "due_time": {
+                      "description": "`HH:MM` in the project zone, or null.",
+                      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "feed_policy": {
+                      "const": "none",
+                      "description": "Always `none`: no feed card.",
+                      "type": "string"
+                    },
+                    "form_code": {
+                      "description": "The form code of the lineage.",
+                      "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+                      "type": "string"
+                    },
+                    "heading": {
+                      "description": "What the list shows, typed by the controller.",
+                      "type": "string"
+                    },
+                    "record_id": {
+                      "description": "The distribution.",
+                      "type": "string"
+                    },
+                    "surfaces": {},
+                    "version_policy": {
+                      "description": "`latest`, or the number of one Published version.",
+                      "pattern": "^(latest|[1-9][0-9]{0,5})$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "record_id",
+                    "form_code",
+                    "version_policy",
+                    "cadence",
+                    "surfaces",
+                    "active_from",
+                    "feed_policy"
+                  ],
+                  "title": "DistributionIssuedPayload",
+                  "type": "object"
+                },
+                "links": {
+                  "description": "Delta and full modes. Immediate links.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One immediate link of the origin record (delta mode).",
+                    "properties": {
+                      "id": {
+                        "description": "`urn:tl:<ulid>` of the record at the other end.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rel": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rel"
+                    ],
+                    "title": "EventLinkRef",
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "origin": {
+                  "additionalProperties": false,
+                  "description": "Pointer to the originating record at the version of the event (brief 18.3, `RecordRef`).",
+                  "properties": {
+                    "api": {
+                      "description": "API URL of the record.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`urn:tl:<ulid>` of the record.",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Human-readable key.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "Record type.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uri": {
+                      "description": "Resolvable URI of the record at this version (`...@v7`).",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Version of the record after the event.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "uri",
+                    "version"
+                  ],
+                  "title": "EventOrigin",
+                  "type": "object"
+                },
+                "record": {
+                  "description": "Full mode only. The record projection as of delivery preparation, with its `version`."
+                }
+              },
+              "required": [
+                "origin"
+              ],
+              "title": "CloudEventData",
+              "type": "object"
+            },
+            "datacontenttype": {
+              "const": "application/json",
+              "type": "string"
+            },
+            "dataschema": {
+              "const": "https://tl.example.com/schema/events/Distribution.Issued/1",
+              "description": "URI of the catalog schema of this event type.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The ledger event id. Receivers dedupe on it.",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "source": {
+              "description": "URI of the company and project the event came from.",
+              "type": "string"
+            },
+            "specversion": {
+              "const": "1.0",
+              "type": "string"
+            },
+            "subject": {
+              "description": "`urn:tl:<ulid>` of the subject record, the ordering key.",
+              "type": "string"
+            },
+            "time": {
+              "description": "When the ledger committed the event (UTC).",
+              "format": "date-time",
+              "type": "string"
+            },
+            "tlactor": {
+              "type": "string"
+            },
+            "tlcorrelationid": {
+              "type": "string"
+            },
+            "tlseq": {
+              "description": "Ledger `seq`.",
+              "type": "integer"
+            },
+            "tlstreamversion": {
+              "description": "Version within the event's stream.",
+              "type": "integer"
+            },
+            "type": {
+              "const": "tl.core.Distribution.Issued.v1",
+              "description": "`tl.<module>.<Class>.<Verb>.v<schema version>`, for example `tl.core.Record.Created.v1`.",
+              "pattern": "^tl\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.v[0-9]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "source",
+            "type",
+            "time",
+            "subject",
+            "dataschema",
+            "datacontenttype",
+            "tlseq",
+            "tlstreamversion",
+            "tlcorrelationid",
+            "tlactor",
+            "data"
+          ],
+          "title": "CloudEvent",
+          "type": "object"
+        },
+        "summary": "A form was distributed: who is asked for it, how often and until when.",
+        "title": "A form was distributed: who is asked for it, how often and until when."
+      },
+      "Distribution.Withdrawn": {
+        "contentType": "application/json",
+        "description": "A distribution was withdrawn; the form is no longer due from anyone through it. Stream type `forms.Distribution`.",
+        "examples": [
+          {
+            "headers": {
+              "webhook-id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "webhook-signature": "v1,ZXhhbXBsZS1zaWduYXR1cmU=",
+              "webhook-timestamp": "1760000047"
+            },
+            "name": "sample",
+            "payload": {
+              "data": {
+                "changes": {},
+                "detail": {
+                  "feed_policy": "none",
+                  "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+                },
+                "links": [],
+                "origin": {
+                  "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "key": "47-1234-W012",
+                  "type": "core.Record",
+                  "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+                  "version": 7
+                }
+              },
+              "datacontenttype": "application/json",
+              "dataschema": "https://tl.example.com/schema/events/Distribution.Withdrawn/1",
+              "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "source": "https://tl.example.com/c/acme/p/P123",
+              "specversion": "1.0",
+              "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+              "time": "2026-10-09T03:14:07.000000Z",
+              "tlactor": "user:jsmith",
+              "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+              "tlseq": 48211933,
+              "tlstreamversion": 7,
+              "type": "tl.core.Distribution.Withdrawn.v1"
+            }
+          }
+        ],
+        "headers": {
+          "$ref": "#/components/schemas/WebhookHeaders"
+        },
+        "name": "tl.core.Distribution.Withdrawn.v1",
+        "payload": {
+          "additionalProperties": false,
+          "description": "The CloudEvents 1.0 envelope (brief 18.3) used for webhooks, streams, the events API and exports. Extension attributes are lower-case as CloudEvents requires: `tlseq`, `tlstreamversion`, `tlcorrelationid`, `tlactor`.",
+          "properties": {
+            "data": {
+              "additionalProperties": true,
+              "description": "The `data` member of a webhook CloudEvent.",
+              "properties": {
+                "changes": {
+                  "description": "Delta and full modes. Object of field path to `[old, new]`; `old` is null when the event does not carry it."
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
+                  "properties": {
+                    "at": {
+                      "description": "When it happened in the field; absent means the recorded time.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "feed_policy": {
+                      "const": "none",
+                      "description": "Always `none`: no feed card.",
+                      "type": "string"
+                    },
+                    "record_id": {
+                      "description": "The distribution.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "record_id",
+                    "feed_policy"
+                  ],
+                  "title": "DistributionWithdrawnPayload",
+                  "type": "object"
+                },
+                "links": {
+                  "description": "Delta and full modes. Immediate links.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One immediate link of the origin record (delta mode).",
+                    "properties": {
+                      "id": {
+                        "description": "`urn:tl:<ulid>` of the record at the other end.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rel": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rel"
+                    ],
+                    "title": "EventLinkRef",
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "origin": {
+                  "additionalProperties": false,
+                  "description": "Pointer to the originating record at the version of the event (brief 18.3, `RecordRef`).",
+                  "properties": {
+                    "api": {
+                      "description": "API URL of the record.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`urn:tl:<ulid>` of the record.",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Human-readable key.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "Record type.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uri": {
+                      "description": "Resolvable URI of the record at this version (`...@v7`).",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Version of the record after the event.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "uri",
+                    "version"
+                  ],
+                  "title": "EventOrigin",
+                  "type": "object"
+                },
+                "record": {
+                  "description": "Full mode only. The record projection as of delivery preparation, with its `version`."
+                }
+              },
+              "required": [
+                "origin"
+              ],
+              "title": "CloudEventData",
+              "type": "object"
+            },
+            "datacontenttype": {
+              "const": "application/json",
+              "type": "string"
+            },
+            "dataschema": {
+              "const": "https://tl.example.com/schema/events/Distribution.Withdrawn/1",
+              "description": "URI of the catalog schema of this event type.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The ledger event id. Receivers dedupe on it.",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "source": {
+              "description": "URI of the company and project the event came from.",
+              "type": "string"
+            },
+            "specversion": {
+              "const": "1.0",
+              "type": "string"
+            },
+            "subject": {
+              "description": "`urn:tl:<ulid>` of the subject record, the ordering key.",
+              "type": "string"
+            },
+            "time": {
+              "description": "When the ledger committed the event (UTC).",
+              "format": "date-time",
+              "type": "string"
+            },
+            "tlactor": {
+              "type": "string"
+            },
+            "tlcorrelationid": {
+              "type": "string"
+            },
+            "tlseq": {
+              "description": "Ledger `seq`.",
+              "type": "integer"
+            },
+            "tlstreamversion": {
+              "description": "Version within the event's stream.",
+              "type": "integer"
+            },
+            "type": {
+              "const": "tl.core.Distribution.Withdrawn.v1",
+              "description": "`tl.<module>.<Class>.<Verb>.v<schema version>`, for example `tl.core.Record.Created.v1`.",
+              "pattern": "^tl\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.v[0-9]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "source",
+            "type",
+            "time",
+            "subject",
+            "dataschema",
+            "datacontenttype",
+            "tlseq",
+            "tlstreamversion",
+            "tlcorrelationid",
+            "tlactor",
+            "data"
+          ],
+          "title": "CloudEvent",
+          "type": "object"
+        },
+        "summary": "A distribution was withdrawn; the form is no longer due from anyone through it.",
+        "title": "A distribution was withdrawn; the form is no longer due from anyone through it."
       },
       "Document.CurrentRevisionChanged": {
         "contentType": "application/json",
@@ -59162,6 +59776,9 @@
                   "additionalProperties": true,
                   "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
                   "properties": {
+                    "answers": {
+                      "description": "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+                    },
                     "at": {
                       "description": "When it happened in the field; absent means the recorded time (D19).",
                       "format": "date-time",
@@ -59174,6 +59791,9 @@
                       "const": "none",
                       "description": "Always `none`: permits make no feed card here.",
                       "type": "string"
+                    },
+                    "form_pin": {
+                      "description": "The pin of the hand-back form the answers were given to: `{form_code, version, template_hash}`, or absent."
                     },
                     "note": {
                       "description": "The hand-back note.",
@@ -60735,10 +61355,12 @@
                   "feed_policy": "none",
                   "for_record_id": null,
                   "holder": "Rob",
+                  "kind_package": "co.throughline.permits",
+                  "kind_version": "1.0.0",
                   "location_text": "Pump room",
                   "needed_from": "2026-12-01",
                   "needed_until": "2026-12-01",
-                  "permit_type": "hot_work",
+                  "permit_kind": "hot_work",
                   "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
                 },
                 "links": [],
@@ -60785,6 +61407,9 @@
                   "additionalProperties": true,
                   "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
                   "properties": {
+                    "answers": {
+                      "description": "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+                    },
                     "area": {
                       "description": "Area, or null.",
                       "type": [
@@ -60819,6 +61444,16 @@
                         "null"
                       ]
                     },
+                    "kind_package": {
+                      "description": "The schema package the kind was read from.",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*$",
+                      "type": "string"
+                    },
+                    "kind_version": {
+                      "description": "The version of that package, pinned on the permit.",
+                      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+                      "type": "string"
+                    },
                     "location_text": {
                       "description": "Where the work is, or null.",
                       "type": [
@@ -60840,27 +61475,24 @@
                         "null"
                       ]
                     },
-                    "permit_type": {
-                      "description": "The type (`PermitType`).",
-                      "enum": [
-                        "hot_work",
-                        "confined_space",
-                        "work_at_height",
-                        "excavation",
-                        "isolation",
-                        "general"
-                      ],
-                      "title": "PermitType",
+                    "permit_kind": {
+                      "description": "The kind code (a `permits.kinds` entry of the package named next).",
+                      "pattern": "^[a-z][a-z0-9_]{1,31}$",
                       "type": "string"
                     },
                     "record_id": {
                       "description": "The permit.",
                       "type": "string"
+                    },
+                    "request_pin": {
+                      "description": "The pin of the request form the answers were given to: `{form_code, version, template_hash}`, or absent."
                     }
                   },
                   "required": [
                     "record_id",
-                    "permit_type",
+                    "permit_kind",
+                    "kind_package",
+                    "kind_version",
                     "feed_policy"
                   ],
                   "title": "PermitRequestedPayload",
@@ -61576,6 +62208,287 @@
         },
         "summary": "The holder confirmed conditions are unchanged for the next shift.",
         "title": "The holder confirmed conditions are unchanged for the next shift."
+      },
+      "Permit.SignedOn": {
+        "contentType": "application/json",
+        "description": "A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard). Stream type `permits.Permit`.",
+        "examples": [
+          {
+            "headers": {
+              "webhook-id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "webhook-signature": "v1,ZXhhbXBsZS1zaWduYXR1cmU=",
+              "webhook-timestamp": "1760000047"
+            },
+            "name": "sample",
+            "payload": {
+              "data": {
+                "changes": {},
+                "detail": {
+                  "feed_policy": "none",
+                  "person": "user:rob",
+                  "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+                  "shift": "2026-12-01T06:00:00Z"
+                },
+                "links": [],
+                "origin": {
+                  "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "key": "47-1234-W012",
+                  "type": "core.Record",
+                  "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+                  "version": 7
+                }
+              },
+              "datacontenttype": "application/json",
+              "dataschema": "https://tl.example.com/schema/events/Permit.SignedOn/1",
+              "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "source": "https://tl.example.com/c/acme/p/P123",
+              "specversion": "1.0",
+              "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+              "time": "2026-10-09T03:14:07.000000Z",
+              "tlactor": "user:jsmith",
+              "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+              "tlseq": 48211933,
+              "tlstreamversion": 7,
+              "type": "tl.core.Permit.SignedOn.v1"
+            }
+          }
+        ],
+        "headers": {
+          "$ref": "#/components/schemas/WebhookHeaders"
+        },
+        "name": "tl.core.Permit.SignedOn.v1",
+        "payload": {
+          "additionalProperties": false,
+          "description": "The CloudEvents 1.0 envelope (brief 18.3) used for webhooks, streams, the events API and exports. Extension attributes are lower-case as CloudEvents requires: `tlseq`, `tlstreamversion`, `tlcorrelationid`, `tlactor`.",
+          "properties": {
+            "data": {
+              "additionalProperties": true,
+              "description": "The `data` member of a webhook CloudEvent.",
+              "properties": {
+                "changes": {
+                  "description": "Delta and full modes. Object of field path to `[old, new]`; `old` is null when the event does not carry it."
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
+                  "properties": {
+                    "answers": {
+                      "description": "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+                    },
+                    "at": {
+                      "description": "When the person signed on.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "feed_policy": {
+                      "const": "none",
+                      "description": "Always `none`: permits make no feed card here.",
+                      "type": "string"
+                    },
+                    "form_pin": {
+                      "description": "The pin of the sign-on form the answers were given to: `{form_code, version, template_hash}`, or absent (an attendance sign-on)."
+                    },
+                    "person": {
+                      "description": "Actor text of the person who signed on (the actor of the command).",
+                      "type": "string"
+                    },
+                    "record_id": {
+                      "description": "The permit.",
+                      "type": "string"
+                    },
+                    "shift": {
+                      "description": "The start of the shift signed on to (UTC).",
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "record_id",
+                    "person",
+                    "shift",
+                    "feed_policy"
+                  ],
+                  "title": "PermitSignedOnPayload",
+                  "type": "object"
+                },
+                "links": {
+                  "description": "Delta and full modes. Immediate links.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One immediate link of the origin record (delta mode).",
+                    "properties": {
+                      "id": {
+                        "description": "`urn:tl:<ulid>` of the record at the other end.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rel": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rel"
+                    ],
+                    "title": "EventLinkRef",
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "origin": {
+                  "additionalProperties": false,
+                  "description": "Pointer to the originating record at the version of the event (brief 18.3, `RecordRef`).",
+                  "properties": {
+                    "api": {
+                      "description": "API URL of the record.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`urn:tl:<ulid>` of the record.",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Human-readable key.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "Record type.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uri": {
+                      "description": "Resolvable URI of the record at this version (`...@v7`).",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Version of the record after the event.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "uri",
+                    "version"
+                  ],
+                  "title": "EventOrigin",
+                  "type": "object"
+                },
+                "record": {
+                  "description": "Full mode only. The record projection as of delivery preparation, with its `version`."
+                }
+              },
+              "required": [
+                "origin"
+              ],
+              "title": "CloudEventData",
+              "type": "object"
+            },
+            "datacontenttype": {
+              "const": "application/json",
+              "type": "string"
+            },
+            "dataschema": {
+              "const": "https://tl.example.com/schema/events/Permit.SignedOn/1",
+              "description": "URI of the catalog schema of this event type.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The ledger event id. Receivers dedupe on it.",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "source": {
+              "description": "URI of the company and project the event came from.",
+              "type": "string"
+            },
+            "specversion": {
+              "const": "1.0",
+              "type": "string"
+            },
+            "subject": {
+              "description": "`urn:tl:<ulid>` of the subject record, the ordering key.",
+              "type": "string"
+            },
+            "time": {
+              "description": "When the ledger committed the event (UTC).",
+              "format": "date-time",
+              "type": "string"
+            },
+            "tlactor": {
+              "type": "string"
+            },
+            "tlcorrelationid": {
+              "type": "string"
+            },
+            "tlseq": {
+              "description": "Ledger `seq`.",
+              "type": "integer"
+            },
+            "tlstreamversion": {
+              "description": "Version within the event's stream.",
+              "type": "integer"
+            },
+            "type": {
+              "const": "tl.core.Permit.SignedOn.v1",
+              "description": "`tl.<module>.<Class>.<Verb>.v<schema version>`, for example `tl.core.Record.Created.v1`.",
+              "pattern": "^tl\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.v[0-9]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "source",
+            "type",
+            "time",
+            "subject",
+            "dataschema",
+            "datacontenttype",
+            "tlseq",
+            "tlstreamversion",
+            "tlcorrelationid",
+            "tlactor",
+            "data"
+          ],
+          "title": "CloudEvent",
+          "type": "object"
+        },
+        "summary": "A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard).",
+        "title": "A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard)."
       },
       "Permit.Suspended": {
         "contentType": "application/json",
@@ -94355,6 +95268,9 @@
                         "null"
                       ]
                     },
+                    "channels": {
+                      "description": "List of channels, `web` and `message`; omitted means `[\"web\"]`."
+                    },
                     "feed_policy": {
                       "const": "none",
                       "description": "Always `none`: no feed card.",
@@ -94374,7 +95290,7 @@
                     },
                     "form_fields": {},
                     "format_version": {
-                      "description": "Document format, 1 or 2.",
+                      "description": "Document format, 1, 2 or 3.",
                       "type": "integer"
                     },
                     "intake": {
@@ -94392,6 +95308,28 @@
                         }
                       ],
                       "description": "public, or null."
+                    },
+                    "numbering_code": {
+                      "description": "Two to four capitals that number the lineage, or null.",
+                      "pattern": "^[A-Z]{2,4}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "package_id": {
+                      "description": "The schema package that brought the template, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "package_version": {
+                      "description": "The version of that package, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "purpose": {
                       "anyOf": [
@@ -106656,6 +107594,30 @@
       ],
       "summary": "A content revision was checked against a document schema version."
     },
+    "receiveDistributionIssued": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/Distribution.Issued"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/Distribution.Issued/messages/Distribution.Issued"
+        }
+      ],
+      "summary": "A form was distributed: who is asked for it, how often and until when."
+    },
+    "receiveDistributionWithdrawn": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/Distribution.Withdrawn"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/Distribution.Withdrawn/messages/Distribution.Withdrawn"
+        }
+      ],
+      "summary": "A distribution was withdrawn; the form is no longer due from anyone through it."
+    },
     "receiveDocumentCurrentRevisionChanged": {
       "action": "receive",
       "channel": {
@@ -108167,6 +109129,18 @@
         }
       ],
       "summary": "The holder confirmed conditions are unchanged for the next shift."
+    },
+    "receivePermitSignedOn": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/Permit.SignedOn"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/Permit.SignedOn/messages/Permit.SignedOn"
+        }
+      ],
+      "summary": "A person signed on to an Active permit for a shift (the person's own act, recorded and shown; it counts toward no guard)."
     },
     "receivePermitSuspended": {
       "action": "receive",

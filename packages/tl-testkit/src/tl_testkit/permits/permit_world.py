@@ -7,13 +7,26 @@ run them: the access word is checked first (``require_command_access``), then th
 the handler as that person's viewer, one unit of work each, as the API dispatcher does. The clock
 is ``world.at``; a test moves it. Gas tests and isolations are seeded through ledger events (S3 owns
 their commands); a restricted record is made through the correspondence module's own commands.
+
+The permit kinds come from schema packages (ADR-0081): ``World.call`` runs every command under
+``world.provider``, a schema provider over a directory that holds the shipped pack
+``co.throughline.permits@1.0.0`` (a directory package is in force for every project). A test that
+needs another set of packs passes its own provider (``kinds_provider``) or installs it with
+``use_provider`` for the whole test.
 """
 
 from __future__ import annotations
 
+import atexit
+import shutil
+import tempfile
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
+import yaml
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
@@ -23,6 +36,7 @@ from tl_core.auth.module_roles import require_command_access
 from tl_core.auth.password import prepare_password
 from tl_core.intent import check_intent, intent_scope
 from tl_core.ledger import NewEvent, iso_utc
+from tl_core.schema_provider import DirectorySchemaProvider, RegistryState, use_provider
 from tl_core.services.commands import Command
 from tl_core.services.records import create_module_record
 from tl_mod_correspondence.handlers.confidentiality import (
@@ -33,8 +47,12 @@ from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.testing import frozen_today
 from tl_mod_permits.handlers.common import move
+from tl_mod_permits.kinds import stage_form
 from tl_mod_permits.module import COMMANDS
 from tl_mod_permits.names import GAS_TEST, ISOLATION, PERMIT, PERMIT_TABLE
+from tl_mod_permits.stage_pin import pin_of
+from tl_schema.packages import PackageDoc
+from tl_schema.registry import parse_package
 
 SCOPE = "project:P123"
 PASSWORD = "correct horse battery"
@@ -47,13 +65,108 @@ ALL_TICKS = {
     "general": ["jha_attached"],
     "confined_space": ["attendant", "rescue_plan", "ventilation", "entry_log"],
     "work_at_height": ["fall_protection", "exclusion_zone", "tool_lanyards", "scaffold_tag"],
+    "excavation": ["services_located", "shoring", "barriers", "spoil_set_back"],
+    "loto": ["points_listed", "locks_tags_applied", "zero_energy_proven"],
+    "roof_access": ["edge_protection", "anchor_points", "roof_load_checked"],
 }
+PACKS = Path(__file__).resolve().parents[5] / "schema" / "fixtures" / "packages"
+SHIPPED = "co.throughline.permits@1.0.0"
+ACME = "co.acme.permits@1.1.0"
+
+
+def pack_text(name: str = SHIPPED) -> str:
+    """The text of a pack of ``schema/fixtures/packages`` (``name@version``)."""
+    return (PACKS / f"{name}.yaml").read_text(encoding="utf-8")
+
+
+def pack(name: str = SHIPPED) -> PackageDoc:
+    """A pack of ``schema/fixtures/packages``, parsed."""
+    return parse_package(pack_text(name), source=name)
+
+
+def variant(
+    name: str = SHIPPED, *, version: str, kinds: Mapping[str, Mapping[str, Any]] | None = None
+) -> PackageDoc:
+    """The pack ``name`` as another version, with ``kinds`` (code to the keys to replace on that
+    kind, a flag say) changed: what a later edition of a pack looks like."""
+    body: dict[str, Any] = yaml.safe_load(pack_text(name))
+    body["version"] = version
+    for kind in body["permits.kinds"]:
+        kind.update((kinds or {}).get(kind["code"], {}))
+    return parse_package(yaml.safe_dump(body, sort_keys=False), source=f"{name} as {version}")
+
+
+PACKAGE = "co.throughline.permits"
+PACKAGE_VERSION = "1.0.0"
+
+
+def stage_pin(
+    provider: DirectorySchemaProvider,
+    stage: str,
+    kind: str = "general",
+    package: str = PACKAGE,
+    version: str = PACKAGE_VERSION,
+) -> dict[str, Any]:
+    """The pin of the form ``kind`` names for ``stage`` (``request``, ``sign_on``, ``hand_back``),
+    read from ``provider``: what a command that carries answers to that form sends."""
+    with use_provider(provider):
+        form = stage_form(package, version, kind, stage)
+    assert form is not None, f"{kind} names no {stage} form"
+    return pin_of(form)
+
+
+def kinds_provider(*packs: str, extra: Mapping[str, str] | None = None) -> DirectorySchemaProvider:
+    """A schema provider whose directory holds the named packs (``name@version`` of the fixture
+    directory, the shipped pack when none) and the files of ``extra`` (file name to text). A
+    directory package is in force for every project."""
+    folder = Path(tempfile.mkdtemp(prefix="tl-kinds-"))
+    atexit.register(shutil.rmtree, folder, True)
+    for name in packs or (SHIPPED,):
+        (folder / f"{name}.yaml").write_text(pack_text(name), encoding="utf-8")
+    for file, body in (extra or {}).items():
+        (folder / file).write_text(body, encoding="utf-8")
+    return DirectorySchemaProvider(folder)
+
+
+@lru_cache(maxsize=1)
+def shared_provider() -> DirectorySchemaProvider:
+    """The provider of a world that names none: the shipped pack, built once per process."""
+    return kinds_provider()
+
+
+class FixedRegistry:
+    """A ``RegistrySource`` that answers a fixed set of ledger packages and pins: what a
+    published package and a project's pin look like to the provider, with no ledger."""
+
+    def __init__(
+        self,
+        documents: Sequence[PackageDoc] = (),
+        pins: Mapping[str, Mapping[str, str]] | None = None,
+    ) -> None:
+        self._state = RegistryState(documents=tuple(documents), pins=dict(pins or {}))
+
+    def token(self) -> str:
+        return "fixed"
+
+    def snapshot(self) -> RegistryState:
+        return self._state
+
+
+def roof_provider() -> DirectorySchemaProvider:
+    """The shipped pack plus the company pack ``co.acme.permits@1.1.0`` pinned for the project: the
+    kind ``roof_access`` is in force, and it names no sign-on or hand-back form."""
+    provider = kinds_provider(SHIPPED)
+    provider.attach_registry(
+        FixedRegistry([variant(ACME, version="1.1.0")], {SCOPE: {"co.acme.permits": "1.1.0"}})
+    )
+    return provider
 
 
 class World:
-    def __init__(self, db: DbTarget) -> None:
+    def __init__(self, db: DbTarget, provider: DirectorySchemaProvider | None = None) -> None:
         self.db = db
         self.at = START
+        self.provider = provider if provider is not None else shared_provider()
 
     # --- people and data -------------------------------------------------------------------
 
@@ -137,7 +250,7 @@ class World:
         reading as that person's viewer."""
         spec = SPEC[name]
         cmd = spec.model(actor=f"user:{who}", source="test", scope=SCOPE, **fields)
-        with open_uow(self.db) as uow:
+        with use_provider(self.provider), open_uow(self.db) as uow:
             conn = uow.conn()
             require_command_access(conn, cmd)
             viewer = cf.viewer_for_actor(conn, cmd.actor)
@@ -145,10 +258,10 @@ class World:
             with cf.use_viewer(viewer), intent_scope(cmd.intent):
                 return spec.handler(uow, cmd)
 
-    def request(self, who: str = "rob", permit_type: str = "general", **more: Any) -> str:
+    def request(self, who: str = "rob", permit_kind: str = "general", **more: Any) -> str:
         """A new permit (its id)."""
         fields: dict[str, Any] = {
-            "permit_type": permit_type,
+            "permit_kind": permit_kind,
             "area": "A1",
             "location_text": "Pump room",
             "work_description": "Weld repair, rack 12",
@@ -158,18 +271,18 @@ class World:
         }
         return str(self.call(who, "RequestPermit", **{**fields, **more}).stream_id)
 
-    def approved(self, permit_type: str = "general", **more: Any) -> str:
-        permit = self.request(permit_type=permit_type, **more)
+    def approved(self, permit_kind: str = "general", **more: Any) -> str:
+        permit = self.request(permit_kind=permit_kind, **more)
         self.call("sue", "ApprovePermit", permit=permit)
         return permit
 
     def issue(self, permit: str, who: str = "pam", **more: Any) -> Any:
-        fields: dict[str, Any] = {"precautions": ALL_TICKS[self.row(permit)["permit_type"]]}
+        fields: dict[str, Any] = {"precautions": ALL_TICKS[self.row(permit)["permit_kind"]]}
         return self.call(who, "IssuePermit", permit=permit, **{**fields, **more})
 
-    def active(self, permit_type: str = "general", **more: Any) -> str:
-        """A permit made Active (general and the types that need nothing else)."""
-        permit = self.approved(permit_type, **more)
+    def active(self, permit_kind: str = "general", **more: Any) -> str:
+        """A permit made Active (general and the kinds that need nothing else)."""
+        permit = self.approved(permit_kind, **more)
         self.issue(permit)
         return permit
 
@@ -304,7 +417,9 @@ class World:
                 requested = {
                     "record_id": probe.stream_id,
                     "feed_policy": "none",
-                    "permit_type": "general",
+                    "permit_kind": "general",
+                    "kind_package": "co.throughline.permits",
+                    "kind_version": "1.0.0",
                     "for_record_id": None,
                     "area": "A1",
                     "location_text": "Yard",
@@ -372,4 +487,23 @@ class World:
         return int(self.scalar(f"SELECT count(*) FROM {table}"))
 
 
-__all__ = ["ALL_TICKS", "IWP", "SCOPE", "START", "World"]
+__all__ = [
+    "ACME",
+    "ALL_TICKS",
+    "IWP",
+    "PACKS",
+    "SCOPE",
+    "SHIPPED",
+    "START",
+    "PACKAGE",
+    "PACKAGE_VERSION",
+    "FixedRegistry",
+    "World",
+    "kinds_provider",
+    "pack",
+    "pack_text",
+    "roof_provider",
+    "shared_provider",
+    "stage_pin",
+    "variant",
+]

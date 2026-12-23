@@ -110,6 +110,33 @@ def test_the_budget_stops_a_reply_but_not_an_essential_one(inbox: Inbox) -> None
     assert meter(inbox)[0][3] == 2  # counted though over the cap
 
 
+def test_the_day_cap_holds_a_reply_unless_the_caller_leaves_only_that_cap_out(
+    inbox: Inbox,
+) -> None:
+    binding_id = bound_sms(inbox)
+    inbox.lab.set("channel.notices.per_person_per_day", 1)
+    assert send(inbox, binding_id, HELP).sent  # type: ignore[attr-defined]
+    held = send(inbox, binding_id, HELP)  # the default: every existing caller meets the cap
+    assert (held.sent, held.reason) == (False, "day_cap")  # type: ignore[attr-defined]
+    explicit = send(inbox, binding_id, HELP, day_cap=True)
+    assert (explicit.sent, explicit.reason) == (False, "day_cap")  # type: ignore[attr-defined]
+    assert send(inbox, binding_id, HELP, day_cap=False).sent  # type: ignore[attr-defined]
+
+
+def test_leaving_the_day_cap_out_keeps_the_budget_and_the_kill_switch(inbox: Inbox) -> None:
+    binding_id = bound_sms(inbox)
+    inbox.lab.set("channel.notices.per_person_per_day", 1)
+    inbox.lab.set("channel.volume.monthly_cap_units", 2)
+    assert send(inbox, binding_id, HELP).sent  # type: ignore[attr-defined]
+    assert send(inbox, binding_id, HELP, day_cap=False).sent  # type: ignore[attr-defined]
+    stopped = send(inbox, binding_id, HELP, day_cap=False)  # over the monthly cap
+    assert (stopped.sent, stopped.reason) == (False, "budget")  # type: ignore[attr-defined]
+    inbox.lab.set("channel.volume.monthly_cap_units", 1000)
+    inbox.lab.set("channel.kill_switch", True)
+    killed = send(inbox, binding_id, HELP, day_cap=False)
+    assert (killed.sent, killed.reason) == (False, "kill_switch")  # type: ignore[attr-defined]
+
+
 def test_buttons_go_with_the_message(inbox: Inbox) -> None:
     binding_id = bound_chat(inbox)
     with open_uow(inbox.lab.db) as uow:

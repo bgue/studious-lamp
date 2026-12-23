@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
 from tl_core.forms.rules import validate_answers
-from tl_core.ledger import NewEvent
+from tl_core.ledger import Event, NewEvent
 from tl_core.numbering.allocator import allocate_key, segment_values
 from tl_core.numbering.config import numbering_for
 from tl_core.services.commands import CommandResult
@@ -45,12 +45,14 @@ from tl_mod_forms.handlers.common import (
     load_submission,
     load_template,
     move,
+    require_general_code,
     require_project,
     require_subject,
     require_version,
     silent,
     today,
 )
+from tl_mod_forms.lookups import check_lookups
 from tl_mod_forms.names import (
     DRAFT,
     DRAFT_SAVES_MAX,
@@ -64,10 +66,14 @@ from tl_mod_forms.names import (
     T_DISCARD,
     T_SUBMIT,
 )
+from tl_mod_forms.signature_claim import claim_signatures, signature_ids
+from tl_mod_forms.subject_depth import require_subject_depth
 
 if TYPE_CHECKING:
     from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft, SubmitForm
 
+#: The numbering pattern of a lineage with a numbering code (``patterns.yaml``).
+CODED_PATTERN = "forms.SubmissionCoded"
 _TAKEN_SQL = text("SELECT 1 FROM cur_core_record WHERE scope = :scope AND key = :key")
 _FILLABLE_STATES = (DRAFT, RETURNED)
 _UNKNOWN_KEY = re.compile(r"unknown key .* in answer$", re.DOTALL)
@@ -100,21 +106,35 @@ def _safe(problem: str, ids: set[str]) -> str:
     return f"{head if head in ids or head in ('answer', 'answers') else 'an answer'}: {rest}"
 
 
-def _check_answers(template: Template, answers: list[dict[str, Any]], *, partial: bool) -> None:
+def _check_answers(
+    uow: UnitOfWork,
+    cmd: SaveFormDraft | SubmitForm,
+    template: Template,
+    answers: list[dict[str, Any]],
+    *,
+    partial: bool,
+) -> None:
+    """The rules' check of the answers; at submit, also the lookups (a ``record`` answer must be
+    readable by the submitter and by the lowest reader of the submission). A draft is not checked
+    for lookups: it may hold an id that is not valid yet."""
     problems = validate_answers(
         template.fields, answers, fmt=template.format_version, partial=partial
     )
     if problems:
         ids = {str(f.get("id")) for f in template.fields}
         raise FormAnswersError(tuple(_safe(p, ids) for p in problems))
+    if not partial:
+        check_lookups(uow, cmd, template, answers)
 
 
 def _prepare(
     uow: UnitOfWork, cmd: SaveFormDraft | SubmitForm, command: str
 ) -> tuple[Template, Submission | None]:
-    """D11 steps 1 to 5: scope, subject, own submission and its state, template, version."""
+    """D11 steps 1 to 5: scope, subject, own submission and its state, template, version; then the
+    template's code is not one a record's own step names (a draft made before the claim too)."""
     require_project(cmd)
     require_subject(uow, cmd, cmd.subject_id)
+    require_subject_depth(uow, cmd, cmd.subject_id)
     existing: Submission | None = None
     if cmd.draft_id is not None:
         existing = load_submission(uow, cmd, cmd.draft_id, own=True)
@@ -126,6 +146,7 @@ def _prepare(
         assert cmd.template_id is not None
         template = load_template(uow, cmd.template_id)
         _require_fillable(template, existing=False)
+    require_general_code(uow, cmd.scope, template.form_code)
     return template, existing
 
 
@@ -156,7 +177,7 @@ def handle_save_form_draft(uow: UnitOfWork, cmd: SaveFormDraft) -> CommandResult
     limit = int(value_of(uow.conn(), DRAFT_SAVES_MAX, project=project_of_scope(cmd.scope)))
     if saves >= limit:
         raise FormRuleError(MSG_DRAFT_SAVES)
-    _check_answers(template, cmd.answers, partial=True)
+    _check_answers(uow, cmd, template, cmd.answers, partial=True)
     saved = NewEvent(
         event_type=SUBMISSION_DRAFT_SAVED,
         payload=silent(
@@ -202,10 +223,17 @@ def handle_save_form_draft(uow: UnitOfWork, cmd: SaveFormDraft) -> CommandResult
     )
 
 
-def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str) -> str:
-    """The number of a submission, taken at submit."""
+def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str, template: Template) -> str:
+    """The number of a submission, taken at submit: ``P123-FRM-0001``, or ``P123-PSC-0001`` when the
+    template's lineage has a numbering code (its own counter per project and code; the pattern
+    ``forms.SubmissionCoded`` is read by id because ``find`` answers the first one registered)."""
     conn = uow.conn()
-    pattern = numbering_for(conn).find(cmd.scope, SUBMISSION)
+    extra: dict[str, str] | None = None
+    if template.numbering_code is None:
+        pattern = numbering_for(conn).find(cmd.scope, SUBMISSION)
+    else:
+        pattern = numbering_for(conn).get(CODED_PATTERN)
+        extra = {"form": template.numbering_code}
     if pattern is None:
         raise NoNumberingPatternError(
             f"no numbering pattern for {SUBMISSION!r} in scope {cmd.scope!r}"
@@ -214,7 +242,7 @@ def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str) -> str:
         uow,
         pattern=pattern,
         scope=cmd.scope,
-        values=segment_values(pattern, cmd.scope, None),
+        values=segment_values(pattern, cmd.scope, extra),
         record_id=sub_id,
         record_type=SUBMISSION,
         actor=cmd.actor,
@@ -227,25 +255,14 @@ def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str) -> str:
     ).key
 
 
-def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
-    """Submit a form: the answers are complete. A draft takes its number here; a form with no draft
-    takes it at creation; a returned form keeps the one it has."""
-    cmd = correlated(cmd)
-    template, existing = _prepare(uow, cmd, "SubmitForm")
-    _check_answers(template, cmd.answers, partial=False)
-    submitted = NewEvent(
-        event_type=SUBMISSION_SUBMITTED,
-        payload=silent(
-            {
-                **_pin(template, existing),
-                "subject_id": cmd.subject_id,
-                "answers": cmd.answers,
-                "submitted_on": today(),
-            }
-        ),
-    )
-    if existing is None:
-        made = create_module_record(
+def _create_submitted(
+    uow: UnitOfWork, cmd: SubmitForm, template: Template, submitted: NewEvent
+) -> CommandResult:
+    """A submit with no draft makes the record and takes the number at creation. A lineage with no
+    numbering code uses the module-record path (``P123-FRM-0001``); one with a code takes its own
+    pattern, so the key is allocated here and written on ``Record.Created``."""
+    if template.numbering_code is None:
+        return create_module_record(
             uow,
             cmd,
             record_type=SUBMISSION,
@@ -253,6 +270,107 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
             key=None,
             extra_events=[submitted],
         )
+    stream_id = new_ulid()
+    key = _allocate(uow, cmd, stream_id, template)
+    made = uow.append(
+        stream_id=stream_id,
+        stream_type=SUBMISSION,
+        scope=cmd.scope,
+        expected_version=0,
+        events=[
+            NewEvent(
+                event_type="Record.Created",
+                payload={
+                    "record_type": SUBMISSION,
+                    "key": key,
+                    "title": template.title,
+                    "description": None,
+                    "psets": {},
+                },
+            ),
+            submitted,
+        ],
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id or new_ulid(),
+        causation_id=cmd.causation_id,
+    )
+    return CommandResult(stream_id=stream_id, key=key, version=made.new_version, events=made.events)
+
+
+def _open_draft(
+    uow: UnitOfWork, cmd: SubmitForm, template: Template, answers: list[dict[str, Any]]
+) -> tuple[Submission, list[Event]]:
+    """The draft a submit with no draft starts from when it carries a signature: the same two events
+    as a first ``SaveFormDraft`` (the record, the pin and the answers as sent), so a file can be
+    attached to a record that exists. The caller goes on as for a submit of that draft."""
+    stream_id = new_ulid()
+    made = uow.append(
+        stream_id=stream_id,
+        stream_type=SUBMISSION,
+        scope=cmd.scope,
+        expected_version=0,
+        events=[
+            NewEvent(
+                event_type="Record.Created",
+                payload={
+                    "record_type": SUBMISSION,
+                    "key": None,
+                    "title": template.title,
+                    "description": None,
+                    "psets": {},
+                },
+            ),
+            NewEvent(
+                event_type=SUBMISSION_DRAFT_SAVED,
+                payload=silent(
+                    {
+                        **_pin(template, None),
+                        "subject_id": cmd.subject_id,
+                        "answers": answers,
+                        "save_no": 1,
+                    }
+                ),
+            ),
+        ],
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id or new_ulid(),
+        causation_id=cmd.causation_id,
+    )
+    return load_submission(uow, cmd, stream_id, own=True), list(made.events)
+
+
+def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
+    """Submit a form: the answers are complete. A draft takes its number here; a form with no draft
+    takes it at creation; a returned form keeps the one it has. A ``signature`` answer is the id of
+    the submitter's held upload: it is claimed into a file of the submission here (Sec-18), and the
+    event keeps the file id."""
+    cmd = correlated(cmd)
+    template, existing = _prepare(uow, cmd, "SubmitForm")
+    _check_answers(uow, cmd, template, cmd.answers, partial=False)
+    answers = cmd.answers
+    signing = signature_ids(template.fields) & {str(a.get("q")) for a in answers}
+    prior: list[Event] = []
+    if signing:
+        if existing is None:
+            existing, prior = _open_draft(uow, cmd, template, answers)
+        answers = claim_signatures(
+            uow, cmd, submission_id=existing.id, ids=signing, answers=answers
+        )
+    submitted = NewEvent(
+        event_type=SUBMISSION_SUBMITTED,
+        payload=silent(
+            {
+                **_pin(template, existing),
+                "subject_id": cmd.subject_id,
+                "answers": answers,
+                "submitted_on": today(),
+            }
+        ),
+    )
+    if existing is None:
+        made = _create_submitted(uow, cmd, template, submitted)
         moved = move(uow, cmd, made.stream_id, T_SUBMIT)
         return CommandResult(
             stream_id=made.stream_id,
@@ -263,7 +381,7 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
     key = existing.key
     events: list[NewEvent] = []
     if key is None:
-        key = _allocate(uow, cmd, existing.id)
+        key = _allocate(uow, cmd, existing.id, template)
         events.append(
             NewEvent(event_type="Record.Updated", payload={"changes": {"key": [None, key]}})
         )
@@ -271,7 +389,10 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
     done = append(uow, cmd, existing.id, SUBMISSION, events)
     moved = move(uow, cmd, existing.id, T_SUBMIT)
     return CommandResult(
-        stream_id=existing.id, key=key, version=moved.version, events=[*done.events, *moved.events]
+        stream_id=existing.id,
+        key=key,
+        version=moved.version,
+        events=[*prior, *done.events, *moved.events],
     )
 
 

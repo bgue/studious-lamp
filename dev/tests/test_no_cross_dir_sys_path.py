@@ -209,6 +209,9 @@ _SKIPPED_PINNED = {
         "test_new_module_spec",
         "test_new_module_surfaces",
     )
+} | {
+    # the kit module the test generates: `importable` gets the temporary tree's package directory
+    ("packages/tl-cli/tests/test_new_kit_module_support.py", "str(tmp)"),
 }
 
 _RUNTIME_NAMES = {"tmp_path", "tmp_path_factory", "tmpdir", "tmp", "tmpdir_factory"}

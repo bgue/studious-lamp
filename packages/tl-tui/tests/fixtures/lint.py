@@ -211,10 +211,37 @@ def _source_page(kind: str, technical: bool) -> Any:
     return CorrespondenceScreen._source_page(fake(RegisterLineView, kind))  # noqa: SLF001
 
 
+def _kit_page(kind: str, technical: bool) -> Any:
+    from tl_core.kit.reads import KitDetail
+    from tl_core.kit.registry import find_register
+    from tl_tui import kit_ui
+    from tl_tui.display import Labels
+
+    register = find_register("scaffolds")
+    assert register is not None
+    words = {"key": "P123-SCF-0001", "subject": "Scaffold at unit 4", "state": "In Use"}
+    filled = {"date": "2026-11-02", "actor": "user:uma", "int": 2, "enum": "green"}
+
+    def row(columns: Any, held: bool) -> dict[str, Any]:
+        return {
+            c.name: words.get(c.name, filled.get(c.kind, f"Alpha {c.name}") if held else None)
+            for c in columns
+        }
+
+    held = kind == "full"
+    children = {
+        child.name: [row(child.columns, held) for _ in range(4 if held else 0)]
+        for child in register.record.children
+    }
+    detail = KitDetail(row={**row(register.record.columns, held), "version": 1}, children=children)
+    return kit_ui.page(register, detail, Labels(), technical=technical, panel=True)
+
+
 # Page builders outside ``*_text.py``, swept by name.
 OUTSIDE: dict[str, Callable[[], list[tuple[str, bool, Callable[[], Any]]]]] = {
     "details.rows_page": _typed_calls(_rows_page),
     "correspondence_screen._source_page": _typed_calls(_source_page),
+    "kit_ui.page": _typed_calls(_kit_page),
 }
 CUSTOM.update(OUTSIDE)
 
@@ -227,6 +254,7 @@ OUTSIDE_EXCLUDED: dict[str, str] = {
     "inspection_log.page": "RecordPage hook that only calls inspection_page",
     "iwp_register.page": "RecordPage hook that only calls iwp_page",
     "requisition_register.page": "RecordPage hook that only calls req_page",
+    "register_page.page": "returns kit_ui.page, which OUTSIDE sweeps as kit_ui.page",
     "item_library._projects_unread": "wraps item_page's page with a note, no text of its own",
 }
 

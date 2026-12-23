@@ -19,6 +19,7 @@ from tl_adapters.db import DbTarget, open_uow
 from tl_api.auth import Forbidden
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
+from tl_core.schema_provider import use_provider
 from tl_core.services import proposals
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
@@ -38,7 +39,7 @@ READERS = (AGENT, "user:uma", "user:vera", "user:rob", "user:dora")
 CONTROLLER = "user:dora"
 PERMIT_TOOLS = frozenset({"list_permits", "get_permit", "permit_board", "propose_permit"})
 PROPOSAL = {
-    "permit_type": "general",
+    "permit_kind": "general",
     "area": "A1",
     "location_text": "Pump room",
     "work_description": "Weld repair, rack 12",
@@ -63,10 +64,13 @@ def env(tmp_path: Path, db: DbTarget) -> Iterator[McpHarness]:
 
 
 @pytest.fixture
-def world(env: McpHarness) -> Any:
+def world(env: McpHarness) -> Iterator[Any]:
+    """The permits world; its provider (the shipped kinds pack) is the one the tools read too, since
+    permit kinds are package data (ADR-0081) and ``propose_permit`` names a kind in force."""
     made = load_world().World(env.db)
     made.people()
-    return made
+    with use_provider(made.provider):
+        yield made
 
 
 def call(env: McpHarness, tool: str, **arguments: Any) -> Any:
@@ -121,13 +125,14 @@ def permit_count(env: McpHarness) -> int:
 
 def test_the_reads_return_rows_and_totals(env: McpHarness, world: Any) -> None:
     world.request("rob", area="A1")
-    world.request("rob", area="A2", permit_type="hot_work")
+    world.request("rob", area="A2", permit_kind="hot_work")
     page = call(env, "list_permits", project=PROJECT)
     assert page["total"] == 2
     assert [r["key"] for r in page["rows"]] == ["P123-PTW-0001", "P123-PTW-0002"]
     only = call(env, "list_permits", project=PROJECT, area="A2")
     assert only["total"] == 1
-    assert only["rows"][0]["permit_type"] == "hot_work"
+    assert only["rows"][0]["permit_kind"] == "hot_work"
+    assert call(env, "list_permits", project=PROJECT, permit_kind="hot_work")["total"] == 1
     assert call(env, "list_permits", project=PROJECT, state="Active")["total"] == 0
     assert call(env, "list_permits", project=PROJECT, limit=1)["total"] == 2
     detail = call(env, "get_permit", project=PROJECT, key="P123-PTW-0001")
@@ -168,8 +173,8 @@ def test_an_agent_with_no_allow_row_is_refused_every_tool(tmp_path: Path, db: Db
             raise Forbidden("closed")
 
     env = McpHarness.build(tmp_path, target=db, authorize_hook=authorizer)
+    world = load_world().World(env.db)
     try:
-        world = load_world().World(env.db)
         world.people()
         permit = world.request("rob")
         for tool, arguments in (
@@ -185,7 +190,8 @@ def test_an_agent_with_no_allow_row_is_refused_every_tool(tmp_path: Path, db: Db
         assert call(env, "get_permit", project=PROJECT, key="P123-PTW-0001")["row"]["id"] == (
             permit
         )
-        filed = propose(env, area="A9")
+        with use_provider(world.provider):  # the kind is read from the provider in force
+            filed = propose(env, area="A9")
         assert filed["proposal"]["status"] == "pending"
         assert filed["proposal"]["command_type"] == "RequestPermit"
         assert permit_count(env) == 1

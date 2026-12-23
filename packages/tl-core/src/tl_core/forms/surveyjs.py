@@ -11,8 +11,10 @@ from __future__ import annotations
 from typing import Any
 
 from tl_core.forms.rules import validate_questions
-from tl_core.forms.types import FORMAT_1, FORMAT_2, MAX_ANSWER_TEXT
+from tl_core.forms.types import FORMAT_1, FORMAT_2, FORMAT_3, MAX_ANSWER_TEXT
 
+#: Kinds the model leaves out: the web page fills them in (a photo, a drawn signature, a record).
+_LEFT_OUT = ("photo", "signature", "record")
 _RADIO_MAX = 4  # a choice with more choices than this is a dropdown
 _YES_NO_NA = (("yes", "Yes"), ("no", "No"), ("na", "Not applicable"))
 
@@ -23,7 +25,7 @@ def to_surveyjs(fields: list[dict[str, Any]], fmt: int = FORMAT_2) -> dict[str, 
     Raises ``ValueError`` for an unknown format, or for fields that ``validate_questions`` refuses
     (the first problem is the message).
     """
-    if fmt not in (FORMAT_1, FORMAT_2):
+    if fmt not in (FORMAT_1, FORMAT_2, FORMAT_3):
         raise ValueError(f"unknown form format {fmt!r}")
     problems = validate_questions(fields, fmt=fmt)
     if problems:
@@ -38,7 +40,7 @@ def to_surveyjs(fields: list[dict[str, Any]], fmt: int = FORMAT_2) -> dict[str, 
 
 def surveyjs_unsupported(fields: list[dict[str, Any]]) -> list[str]:
     """Ids of the fields left out of the model, in field order (today: photo fields)."""
-    return [str(f["id"]) for f in fields if f.get("kind") == "photo"]
+    return [str(f["id"]) for f in fields if f.get("kind") in _LEFT_OUT]
 
 
 # ---- elements -------------------------------------------------------------------------------
@@ -84,7 +86,7 @@ def _panel(run: list[dict[str, Any]], section: str | None, panels: int) -> dict[
 
 def _element_of(field: dict[str, Any]) -> dict[str, Any] | None:
     kind = field["kind"]
-    if kind == "photo":
+    if kind in _LEFT_OUT:
         return None
     title = field["text"]
     if kind == "number" and field.get("unit") is not None:
@@ -114,6 +116,8 @@ def _kind_part(field: dict[str, Any]) -> dict[str, Any]:
         return {"type": "checkbox", "choices": list(field["choices"])}
     if kind == "date":
         return {"type": "text", "inputType": "date"}
+    if kind == "time":
+        return {"type": "text", "inputType": "time"}
     # validate_questions has already refused any other kind
     raise ValueError(f"unknown kind {kind!r}")
 

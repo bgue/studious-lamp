@@ -1,0 +1,448 @@
+# Site forms, first edition, as a schema package (P2-SITEFORMS S1; ADR-0080 decision 4). It carries four form templates
+# (`pre-use-check`, `toolbox-talk`, `job-hazard-assessment`, `concrete-pour-record`), each version 1, format 3. At publish each
+# form is written as a Published, read-only `forms.Template` with `package_id` and `package_version`; a company copies one to a
+# new form code to change it. The fields are those of the fixtures in `schema/fixtures/forms/templates/` (a test keeps the two
+# in step). A numbering code (`PUC`, `TBT`, `JHA`) numbers a form's submissions as `{project}-{form}-{seq:4}`; the pour record has
+# none. `toolbox-talk` may be answered by message: it passes `message_problems`. `pre-use-check` stays web only because the
+# labels of `fit_for_use` (Yes, Yes with limits, No) begin with a word the message line reads as a command. Kept out of the
+# directory the registry reads at start, as `co.acme.routes@1.0.0.yaml` is: published through the registry (`PublishSchemaPackage`).
+package: co.throughline.site-forms
+version: 1.0.0
+kind: company
+title: Site forms
+description: 'Site forms, first edition: the pre-use check, the toolbox talk, the job hazard assessment and the concrete pour record.'
+forms:
+- form_code: pre-use-check
+  version: 1
+  title: Pre-use equipment check
+  format_version: 3
+  numbering_code: PUC
+  channels:
+  - web
+  fields:
+  - id: equipment
+    text: Equipment and tag
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Equipment
+    help: The tag number is on the plate.
+    visible_when: null
+  - id: check_date
+    text: Date of the check
+    kind: date
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Equipment
+    help: null
+    visible_when: null
+  - id: guards_fitted
+    text: Guards fitted?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: Condition
+    help: null
+    visible_when: null
+  - id: leaks
+    text: Any leaks?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Condition
+    help: null
+    visible_when: null
+  - id: leak_photo
+    text: Photo of the leak
+    kind: photo
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Condition
+    help: null
+    visible_when:
+      q: leaks
+      is: 'yes'
+  - id: fault_kinds
+    text: Faults seen
+    kind: multi
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices:
+    - Cracks
+    - Wear
+    - Loose parts
+    - Noise
+    - Heat
+    fails_when: null
+    section: Condition
+    help: null
+    visible_when: null
+  - id: run_hours
+    text: Hours on the meter
+    kind: number
+    required: true
+    unit: h
+    min: 0
+    max: 100000
+    choices: null
+    fails_when: null
+    section: Condition
+    help: null
+    visible_when: null
+  - id: fit_for_use
+    text: Fit for use
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - 'Yes'
+    - Yes with limits
+    - 'No'
+    fails_when: null
+    section: Result
+    help: null
+    visible_when: null
+  - id: remarks
+    text: Remarks
+    kind: text
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Result
+    help: null
+    visible_when: null
+- form_code: toolbox-talk
+  version: 1
+  title: Toolbox talk
+  format_version: 3
+  numbering_code: TBT
+  channels:
+  - web
+  - message
+  fields:
+  - id: topic
+    text: Topic of the talk
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Talk
+    help: One line, for example Working at height.
+    visible_when: null
+  - id: talk_date
+    text: Date of the talk
+    kind: date
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Talk
+    help: null
+    visible_when: null
+  - id: led_by
+    text: Led by
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Talk
+    help: null
+    visible_when: null
+  - id: hazards_covered
+    text: Hazards covered
+    kind: multi
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - Falls
+    - Lifting
+    - Electrical
+    - Hot work
+    - Traffic
+    - Weather
+    fails_when: null
+    section: Content
+    help: null
+    visible_when: null
+  - id: ppe_checked
+    text: PPE checked?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Content
+    help: null
+    visible_when: null
+  - id: ppe_notes
+    text: Which PPE was missing?
+    kind: text
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Content
+    help: null
+    visible_when:
+      q: ppe_checked
+      is: 'no'
+  - id: questions_raised
+    text: Questions raised by the crew
+    kind: text
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Close
+    help: null
+    visible_when: null
+  - id: attendees
+    text: Number of attendees
+    kind: number
+    required: true
+    unit: people
+    min: 1
+    max: 200
+    choices: null
+    fails_when: null
+    section: Close
+    help: null
+    visible_when: null
+- form_code: job-hazard-assessment
+  version: 1
+  title: Job hazard assessment
+  format_version: 3
+  numbering_code: JHA
+  channels:
+  - web
+  answer_class: restricted
+  fields:
+  - id: task
+    text: Task being assessed
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Task
+    help: null
+    visible_when: null
+  - id: work_area
+    text: Work area
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Task
+    help: null
+    visible_when: null
+  - id: assess_date
+    text: Date of the assessment
+    kind: date
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Task
+    help: null
+    visible_when: null
+  - id: hazard_type
+    text: Main hazard
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - Height
+    - Energy
+    - Chemical
+    - Mechanical
+    - Environment
+    - Other
+    fails_when: null
+    section: Hazards
+    help: null
+    visible_when: null
+  - id: hazard_other
+    text: Describe the other hazard
+    kind: text
+    required: false
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Hazards
+    help: null
+    visible_when:
+      q: hazard_type
+      is: Other
+  - id: controls_in_place
+    text: Controls in place?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: 'no'
+    section: Controls
+    help: null
+    visible_when: null
+  - id: controls_notes
+    text: Controls and who owns them
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Controls
+    help: List each control and its owner.
+    visible_when: null
+  - id: residual_risk
+    text: Residual risk
+    kind: choice
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices:
+    - Low
+    - Medium
+    - High
+    fails_when: null
+    section: Controls
+    help: null
+    visible_when: null
+  - id: workers_briefed
+    text: Workers briefed?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Sign-off
+    help: null
+    visible_when: null
+- form_code: concrete-pour-record
+  version: 1
+  title: Concrete pour record
+  format_version: 3
+  channels:
+  - web
+  fields:
+  - id: truck_ticket
+    text: Truck ticket number
+    kind: text
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Delivery
+    help: The number printed on the batch ticket.
+    visible_when: null
+  - id: slump_mm
+    text: Slump
+    kind: number
+    required: true
+    unit: mm
+    min: 25
+    max: 250
+    choices: null
+    fails_when: out_of_range
+    section: Fresh concrete
+    help: Measured at the point of discharge.
+    visible_when: null
+  - id: air_pct
+    text: Air content
+    kind: number
+    required: true
+    unit: '%'
+    min: 0
+    max: 10
+    choices: null
+    fails_when: out_of_range
+    section: Fresh concrete
+    help: null
+    visible_when: null
+  - id: cylinders_taken
+    text: Cylinders taken?
+    kind: yes_no_na
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Samples
+    help: Answer no only when the engineer waived the cylinders.
+    visible_when: null
+  - id: pour_photo
+    text: Photo of the placed concrete
+    kind: photo
+    required: true
+    unit: null
+    min: null
+    max: null
+    choices: null
+    fails_when: null
+    section: Samples
+    help: null
+    visible_when: null

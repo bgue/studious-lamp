@@ -17,6 +17,7 @@ from typing import Any
 
 import yaml
 from linkml_runtime.utils.schemaview import SchemaView
+from tl_schema.kit.load import SPEC_FILE
 
 REPO = Path(__file__).resolve().parents[3]
 MODULES = REPO / "schema" / "modules"
@@ -262,7 +263,7 @@ def _annotation(obj: Any, tag: str) -> str | None:
 
 
 def module_files() -> list[Path]:
-    return sorted(MODULES.rglob("*.yaml"))
+    return sorted(p for p in MODULES.rglob("*.yaml") if p.name != SPEC_FILE)
 
 
 def inventory(paths: list[Path]) -> Inventory:

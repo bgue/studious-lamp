@@ -40,11 +40,11 @@ from tl_mcp.write_tools import (  # pyright: ignore[reportPrivateUsage]
 from tl_mod_permits import iso_views
 from tl_mod_permits import views as permit_views
 from tl_mod_permits.commands import (
+    KIND_CODE_PATTERN,
     MAX_AREA,
     MAX_DESCRIPTION,
     MAX_HOLDER,
     MAX_LOCATION,
-    PermitType,
     RequestPermit,
 )
 
@@ -120,7 +120,7 @@ def list_permits_impl(
     *,
     project: str,
     state: str | None,
-    permit_type: str | None,
+    permit_kind: str | None,
     area: str | None,
     holder: str | None,
     limit: int,
@@ -133,7 +133,7 @@ def list_permits_impl(
             _scope(project),
             now=now,
             state=state,
-            permit_type=permit_type,
+            permit_kind=permit_kind,
             area=area,
             holder=holder,
             limit=limit,
@@ -232,7 +232,7 @@ def propose_permit_impl(
     ctx: McpContext,
     *,
     project: str,
-    permit_type: PermitType,
+    permit_kind: str,
     area: str,
     location_text: str,
     work_description: str,
@@ -253,7 +253,7 @@ def propose_permit_impl(
         source=proposals.source_for(ctx.actor),
         scope=scope,
         intent=intent,
-        permit_type=permit_type,
+        permit_kind=permit_kind,
         for_record_id=for_id,
         area=area,
         location_text=location_text,
@@ -267,7 +267,7 @@ def propose_permit_impl(
         tool="propose_permit",
         agent=ctx.actor,
         command=command,
-        summary=summary or f"Request {permit_type} permit: {area}",
+        summary=summary or f"Request {permit_kind} permit: {area}",
     )
     return _result(view)
 
@@ -289,9 +289,9 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
                 ),
             ),
         ] = None,
-        permit_type: Annotated[
+        permit_kind: Annotated[
             str | None,
-            Field(min_length=1, max_length=MAX_PART, description="Only permits of this type."),
+            Field(min_length=1, max_length=MAX_PART, description="Only permits of this kind."),
         ] = None,
         area: Annotated[
             str | None,
@@ -316,7 +316,7 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
                 ctx,
                 project=project,
                 state=state,
-                permit_type=permit_type,
+                permit_kind=permit_kind,
                 area=area,
                 holder=holder,
                 limit=limit,
@@ -396,13 +396,15 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
     @server.tool(annotations=PROPOSES)
     def propose_permit(
         project: Project,
-        permit_type: Annotated[
-            PermitType,
+        permit_kind: Annotated[
+            str,
             Field(
+                pattern=KIND_CODE_PATTERN,
+                max_length=MAX_PART,
                 description=(
-                    "The type: hot_work, confined_space, work_at_height, excavation, isolation "
-                    "or general."
-                )
+                    "The kind code, one of the kinds in force for the project "
+                    "(`GET /permits/kinds`): hot_work, confined_space, loto and so on."
+                ),
             ),
         ],
         area: Annotated[
@@ -449,7 +451,7 @@ def register_tools(server: MCPServer, ctx: McpContext) -> None:
             return propose_permit_impl(
                 ctx,
                 project=project,
-                permit_type=permit_type,
+                permit_kind=permit_kind,
                 area=area,
                 location_text=location_text,
                 work_description=work_description,

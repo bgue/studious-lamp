@@ -61,6 +61,7 @@ from tl_mod_schedule.commands import API_COMMANDS as SCHEDULE
 from tl_mod_schedule.handlers.publish import PublishScheduleSnapshot
 from tl_mod_schemareg.commands import API_COMMANDS as SCHEMAREG
 from tl_mod_techreg.module import TECHREG_COMMANDS as TECHREG
+from tl_testkit import schema_facts
 
 FIXTURES = Path(__file__).resolve().parents[2] / "schema" / "fixtures"
 P1, P2 = "project:P1", "project:P2"
@@ -87,13 +88,20 @@ API_COMMANDS_OF = {
 }
 
 
+# A kit module's commands are declared in its kit.yaml, so a new one needs no row above.
+KIT_WORDS = schema_facts.kit_commands()
+
+
 # --- the word tables ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("module", sorted(API_COMMANDS_OF))
+@pytest.mark.parametrize("module", sorted({*API_COMMANDS_OF, *KIT_WORDS}))
 def test_command_words_equal_the_modules_api_commands(module: str) -> None:
     spec = next(s for s in load_modules() if s.name == module)
-    declared = {c.model.__name__: c.access for c in API_COMMANDS_OF[module]}
+    declared = {c.model.__name__: c.access for c in API_COMMANDS_OF.get(module, ())}
+    if module in KIT_WORDS:
+        assert module not in API_COMMANDS_OF or declared == KIT_WORDS[module]
+        declared = KIT_WORDS[module]
     assert dict(spec.command_words) == declared and declared
     wrapped = {s.name: s.access for s in COMMANDS if s.module == module}
     assert wrapped == declared  # the API's table carries the same rows, module by module
@@ -112,7 +120,12 @@ def test_every_module_row_of_the_api_table_is_in_the_index_and_nothing_else_is()
     assert any(m == "requisitions" for m, _ in full.values())
     assert any(s.module == "requisitions" for s in COMMANDS)
     assert {s.name for s in COMMANDS if s.module is not None} == set(full)
-    assert {m for m, _ in full.values()} == {"awp", "requisitions", *API_COMMANDS_OF}
+    assert {m for m, _ in full.values()} == {
+        "awp",
+        "requisitions",
+        *API_COMMANDS_OF,
+        *KIT_WORDS,
+    }
     assert {w for _, w in full.values()} <= {"admin", "company", "read", "user", "controller"}
 
 

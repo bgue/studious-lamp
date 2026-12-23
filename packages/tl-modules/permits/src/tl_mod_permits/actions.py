@@ -5,10 +5,11 @@ to the table word of the command's access word) and takes the states in which it
 ``guards.NEEDS``, the one table the handlers use, so the two cannot drift. The state is the one the
 handlers see, with one difference that changes nothing here: the stored state is read, so a permit
 shown Lapsed is Active, and every command that takes Active takes Lapsed (``guards.NEEDS``; a test
-pins it). ``permit_actions`` is the hook the module gives ``ModuleSpec.actions``. An offer is
-advice: the handler still checks who may act (the requester does not approve or issue their own
-permit; the holder or a controller revalidates or hands back) and the access word when the command
-runs.
+pins it) but ``SignOnPermit``, which takes Active only and is not an offer (a person signs on in
+person; ``RULES`` has no row for it). ``permit_actions`` is the hook the module gives
+``ModuleSpec.actions``. An offer is advice: the handler still checks who may act (the requester
+does not approve or issue their own permit; the holder or a controller revalidates or hands back)
+and the access word when the command runs.
 ``RequestPermit`` needs no record and is not an offer.
 """
 
@@ -38,6 +39,7 @@ class Rule:
     level: Level
 
 
+#: ``SignOnPermit`` is not offered: see the module docstring.
 RULES: tuple[Rule, ...] = (
     Rule("ApprovePermit", "Approve", "controller"),
     Rule("RejectPermit", "Reject", "controller"),

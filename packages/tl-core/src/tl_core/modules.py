@@ -39,9 +39,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from sqlalchemy import Connection, text
+from tl_schema.kit.ir import KitModule
 
 from tl_core.numbering.config import NumberingPattern
 from tl_core.projection.types import Projector
@@ -88,6 +89,12 @@ GenericGuard = Callable[[Connection, str, "str | None"], None]
 #: A per-pset write guard (``ModuleSpec.pset_guards``): ``(uow, command, record row, psets as they
 #: will be after the write)``. It returns, or raises the module's refusal.
 PsetGuard = Callable[[UnitOfWork, Any, Any, Mapping[str, Any]], None]
+
+#: ``(uow, publish command, package document)`` to the events it appended, run by the schema
+#: registry inside ``PublishSchemaPackage`` (P2-SITEFORMS S1, ADR-0080 decision 4). The document is
+#: a
+#: ``tl_schema.packages.PackageDoc``; the loader reads the section it owns and writes records.
+PackageLoader = Callable[[UnitOfWork, Command, Any], Sequence[Any]]
 
 ProjectorFactory = Callable[[], Sequence[Projector]]
 #: ``(conn, record_type, record_id)`` to the names of the psets the record's class binds, in order.
@@ -349,8 +356,19 @@ class ModuleSpec:
     #: own ``tl_mod_<name>`` package; an in-tree module may name ``tl_cli.`` for a report that needs
     #: another module's views.
     reports: Sequence[str] = ()
+    #: Each names a ``PackageLoader`` in the module's own ``tl_mod_<name>`` package, resolved at
+    #: call time by ``resolve_package_loaders`` and run in the unit of work that publishes a schema
+    #: package. A loader that raises refuses the publish and nothing is written.
+    package_loaders: Sequence[str] = ()
+    #: What a module built on the module kit declares (ADR-0046): its registers, forms and actions,
+    #: read by every screen through ``tl_core.kit.registry``. ``None``: the module has its own.
+    kit: KitModule | None = None
 
     def __post_init__(self) -> None:
+        if isinstance(self.package_loaders, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ModuleLoadError(f"module {self.name!r}: package_loaders must be a sequence")
+        for ref in self.package_loaders:
+            _check_ref(self.name, "package_loaders", ref)
         if self.commands is not None:
             _check_ref(self.name, "commands", self.commands)
         for kind in ("read_routers", "tools", "cli_groups", "reports"):
@@ -714,6 +732,26 @@ def resolve_hook(spec: ModuleSpec, kind: str) -> tuple[object, ...]:
         return tuple(_as_command(spec, row) for row in table)  # type: ignore[attr-defined]
     except Exception:
         raise _unresolved(spec, kind) from None
+
+
+def resolve_package_loaders() -> list[PackageLoader]:
+    """The package loaders of every installed module, in module name order.
+
+    Resolved at call time. A ref that does not import or is not callable raises ``ModuleHookError``
+    with a fixed text that carries neither the ref nor the exception: the publish is refused.
+    """
+    found: list[PackageLoader] = []
+    for spec in load_modules():
+        for ref in spec.package_loaders:
+            try:
+                package, attr = ref.split(":", 1)
+                loader = getattr(importlib.import_module(package), attr)
+            except Exception:
+                raise _unresolved(spec, "package_loaders") from None
+            if not callable(loader):
+                raise _unresolved(spec, "package_loaders")
+            found.append(cast("PackageLoader", loader))
+    return found
 
 
 def resolve_pset_guard(pset: str) -> PsetGuard | None:

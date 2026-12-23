@@ -83,7 +83,7 @@ def test_format_2_limits_and_ids() -> None:
 
 def test_unknown_format_is_refused() -> None:
     with pytest.raises(ValueError):
-        r.validate_questions([f("q1")], fmt=3)
+        r.validate_questions([f("q1")], fmt=4)
 
 
 # ---- visible_when -------------------------------------------------------------------------------

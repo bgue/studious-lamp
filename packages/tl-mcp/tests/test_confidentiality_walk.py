@@ -46,6 +46,7 @@ def values(hidden: Hidden) -> dict[str, list[Any]]:
     all_ids = [*hidden.ids.values(), *hidden.extra_ids.values()]
     return {
         "project": ["P123"],
+        "register": ["scaffolds", "x"],  # P2-KIT-S6: list_register, get_register_record
         "scope": [SCOPE],
         "number": [*hidden.numbers.values(), "P123-THR-0001", "P123-CWP-CIV-0001"],
         "record": [*all_ids, *hidden.numbers.values()],

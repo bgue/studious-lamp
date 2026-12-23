@@ -8,8 +8,8 @@ miss prints ``FAIL <what>`` and exits 1; the shell prints ``PASS clause N`` afte
 Modes (first argument):
 
 * ``ledger DEST``: copy the cached full demo ledger (tests/perf, built once) to DEST (SQLite).
-* ``template-file DEST``: write the template file clause 1 publishes (a copy of the toolbox talk
-  with its own title).
+* ``template-file DEST``: write the template file clause 1 publishes (a copy of the site induction
+  form with its own title and form code).
 * ``clause1 KEY``: the API gives template KEY version 1 as JSON Schema and as SurveyJS; both equal
   the projection of the file's fields computed here, the ETag answers 304, and a miss is a 404.
 * ``clause2 KEY DRAFT``: the submission KEY has a new, latest number, is Submitted, and the
@@ -21,6 +21,7 @@ Modes (first argument):
   ``tl form fill --resume``) became: it has a number only now, and its answers hold the ones of the
   first save and of the resume.
 * ``clause5 KEY OWN``: KEY is Accepted by the controller; OWN is Accepted by a second controller.
+* ``privileged-key``: prints the key of the seed's one privileged submission, read as its author.
 * ``clause7 KEY``: KEY is a submission only its author may read: every other reader gets, on the
   detail route, the bytes a missing key gets, and no list holds it.
 * ``clause7-mcp KEY``: the MCP tools (in-process server, no model) as an agent and as three people:
@@ -90,6 +91,7 @@ MISSING_ID = "01J000000000000000000000"
 BUDGET_SECONDS = 1.0
 FIXTURE = ROOT / "schema" / "fixtures" / "forms" / "templates" / "toolbox-talk.yaml"
 TITLE = "Site induction check"
+FORM_CODE = "site-induction"  # not a seeded code (dev/seed/demo_project/forms.py CODES)
 
 
 def ok(text: str) -> None:
@@ -146,6 +148,7 @@ def same(a: httpx2.Response, b: httpx2.Response) -> bool:
 def fixture_body() -> dict[str, Any]:
     body = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
     body["title"] = TITLE
+    body["form_code"] = FORM_CODE
     return body
 
 
@@ -199,12 +202,19 @@ def keys_of(world: World, who: str, **params: Any) -> list[dict[str, Any]]:
 def clause2(key: str, draft: str) -> None:
     world = World()
     rows = keys_of(world, "cbrooks")
-    numbers = sorted(int(r["key"].rsplit("-", 1)[1]) for r in rows if r["key"])
+    # each form code has its own number series (P200-TBT-, P200-FRM-, ...): compare within one
+    series = key.rsplit("-", 1)[0]
+    numbers = sorted(
+        int(r["key"].rsplit("-", 1)[1])
+        for r in rows
+        if r["key"] and r["key"].rsplit("-", 1)[0] == series
+    )
     check(key in {r["key"] for r in rows}, f"{key} is in the list")
     check(int(key.rsplit("-", 1)[1]) == numbers[-1], f"{key} has the latest number")
     others = [n for n in numbers if n != int(key.rsplit("-", 1)[1])]
-    check(len(numbers) == len(set(numbers)), "the numbers are unique")
-    ok(f"{key} took a number after the {len(others)} the reader sees (the last is {max(others)})")
+    check(len(numbers) == len(set(numbers)), "the numbers of the series are unique")
+    last = max(others, default=0)
+    ok(f"{key} took a number after the {len(others)} the reader sees in {series} (last {last})")
     got = world.get("cbrooks", f"/forms/submissions/{key}", project=PROJECT).json()
     check(got["row"]["state"] == "Submitted", "the submission is Submitted")
     first = world.get("cbrooks", f"/forms/submissions/{got['row']['id']}", project=PROJECT).json()
@@ -389,6 +399,21 @@ def clause5(key: str, own: str) -> None:
     mine = world.get("ipetrov", f"/forms/submissions/{own}", project=PROJECT).json()
     check(mine["row"]["reviewed_by"] == "user:mokafor", "a second controller accepted the own form")
     ok(f"{own}, filled by a controller, was accepted by another")
+    world.close()
+
+
+def privileged_key() -> None:
+    """Print the key of the seed's one privileged submission (the near-miss report, no numbering
+    code, so ``FRM``), found as its author ``hsato``; it must exist for the author, and be alone."""
+    world = World()
+    found = [
+        str(r["key"])
+        for r in keys_of(world, "hsato")
+        if r["answer_class"] == "privileged" and r["key"]
+    ]
+    check(len(found) == 1, f"the author sees {len(found)} privileged submissions, want 1")
+    check(found[0].startswith(f"{PROJECT}-FRM-"), f"{found[0]} is not a code-less form number")
+    print(found[0])
     world.close()
 
 
@@ -766,6 +791,7 @@ def main() -> None:
         "clause6-pick": clause6_pick,
         "clause6-answers": clause6_answers,
         "clause6": clause6,
+        "privileged-key": privileged_key,
         "clause7": clause7,
         "clause7-mcp": clause7_mcp,
         "clause8": clause8,

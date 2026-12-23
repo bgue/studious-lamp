@@ -42,6 +42,7 @@ TYPE_LABELS: Final[dict[str, str]] = {
     "engineering.NumberingPattern": "Numbering pattern",
     "engineering.Tag": "Tag",
     "engineering.TagClass": "Tag class",
+    "forms.Distribution": "Form distribution",
     "forms.IntakeCode": "Intake code",
     "forms.IntakeItem": "Intake item",
     "forms.Submission": "Form submission",

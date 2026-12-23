@@ -123,6 +123,7 @@ PERMITS = {
     "permits.revalidate": "user",
     "permits.suspend": "user",
     "permits.handback": "user",
+    "permits.signon": "user",
     "permits.isolation.apply": "user",
     "permits.gastest.record": "user",
     "permits.approve": "controller",
@@ -141,6 +142,7 @@ FORMS = {
     "forms.void": "controller",
     "forms.intake.issue": "controller",
     "forms.intake.review": "controller",
+    "forms.distribute": "controller",
 }
 #: The two words of certified schedules (P2-SCH2 S1); the six commands keep their coarse words.
 SCHEDULE = {"schedule.view": "read", "schedule.certify": "controller"}

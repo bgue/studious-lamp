@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from pydantic import ConfigDict, Field
 from tl_core.ledger import NewEvent
+from tl_core.modules import resolve_package_loaders
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.records import create_module_record
 from tl_core.text import clean_optional_text
@@ -468,6 +469,10 @@ def handle_publish_schema_package(uow: UnitOfWork, cmd: PublishSchemaPackage) ->
         ],
     )
     events = [*moved.events, *published.events]
+    # a module that reads a section of the package (forms: its templates) writes it here, in this
+    # unit of work: a loader that refuses leaves nothing stored (ADR-0080 decision 4)
+    for loader in resolve_package_loaders():
+        events.extend(loader(uow, cmd, doc))
     for pin in pins:
         events.extend(
             append(

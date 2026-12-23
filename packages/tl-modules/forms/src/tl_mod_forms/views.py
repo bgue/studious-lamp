@@ -13,7 +13,7 @@ the count. The JSON columns are decoded here; a column that is not valid JSON gi
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final
 
@@ -23,11 +23,13 @@ from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_wo
 from tl_core.forms.registry import load_form_sources
 from tl_core.forms.types import FormBinding
 
+from tl_mod_forms.lookups import lookup_display
 from tl_mod_forms.names import (
     DRAFT,
     SUBMISSION_STATES,
     SUBMISSION_VIEW,
     TEMPLATE_STATES,
+    TEMPLATE_TABLE,
     TEMPLATE_VIEW,
 )
 
@@ -110,6 +112,9 @@ class SubmissionDetail:
     """Whether the viewer wrote it, decided by the server (owner D49)."""
     has_working_draft: bool = False
     """True for the author alone, and only while a working draft is kept on a submitted form."""
+    lookups: dict[str, str] = field(default_factory=dict)
+    """Question id to what this viewer is shown for each ``record`` answer: the record's key, or
+    ``not available`` (hidden from this viewer, voided, retired or gone; ADR-0080 decision 1)."""
 
 
 @dataclass(frozen=True)
@@ -136,7 +141,7 @@ def _opt_int(value: object) -> int | None:
     return None if value is None else int(str(value))
 
 
-def _json_list(value: object) -> list[Any]:
+def json_list(value: object) -> list[Any]:
     """The decoded JSON list of a column; anything else (NULL, not JSON, not a list) is empty."""
     if value is None:
         return []
@@ -191,6 +196,24 @@ def _submission(row: Row[Any], viewer: confidentiality.Viewer) -> SubmissionRow:
         draft_saves=saves,
         version=int(row.version),
     )
+
+
+def _lookups(
+    conn: Connection,
+    viewer: confidentiality.Viewer,
+    template_id: object,
+    answers: list[dict[str, Any]],
+    scope: str,
+) -> dict[str, str]:
+    """What the viewer is shown for each ``record`` answer (``lookups.lookup_display``)."""
+    if template_id is None or not answers:
+        return {}
+    fields_json = conn.execute(
+        text(f"SELECT form_fields_json FROM {TEMPLATE_TABLE} WHERE id = :id"),
+        {"id": str(template_id)},
+    ).scalar_one_or_none()
+    fields = [item for item in json_list(fields_json) if isinstance(item, dict)]
+    return lookup_display(conn, viewer, fields, answers, scope)
 
 
 def template_list(
@@ -256,8 +279,8 @@ def template_detail(
         return None
     return TemplateDetail(
         row=_template(row),
-        fields=[item for item in _json_list(row.form_fields_json) if isinstance(item, dict)],
-        accepts_as=[item for item in _json_list(row.accepts_as_json) if isinstance(item, str)],
+        fields=[item for item in json_list(row.form_fields_json) if isinstance(item, dict)],
+        accepts_as=[item for item in json_list(row.accepts_as_json) if isinstance(item, str)],
     )
 
 
@@ -335,9 +358,11 @@ def submission_detail(
     # submitted answers (owner D46)
     own_draft = _is_author(row, viewer) and row.draft_answers_json is not None
     shown = row.draft_answers_json if own_draft else row.answers_json
+    answers = [item for item in json_list(shown) if isinstance(item, dict)]
     return SubmissionDetail(
         row=_submission(row, viewer),
-        answers=[item for item in _json_list(shown) if isinstance(item, dict)],
+        answers=answers,
+        lookups=_lookups(conn, viewer, row.template_id, answers, scope),
         review_note=_opt(row.review_note),
         void_reason=_opt(row.void_reason),
         is_author=_is_author(row, viewer),

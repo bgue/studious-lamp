@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from tl_core import modules
 from tl_core.modules import ModuleLoadError, ModuleSpec, check_offline, load_modules
+from tl_testkit import schema_facts
 
 
 def stand_in(**kw: Any) -> ModuleSpec:
@@ -108,7 +109,8 @@ def test_a_consistent_spec_passes() -> None:
 
 def test_the_real_modules_load_and_declare_only_draft_only_types() -> None:
     specs = load_modules()
-    assert {"assign", "route", "techreg"} <= {s.name for s in specs}
+    assert len(specs) >= 19  # floor: an empty parse must not agree
+    assert [s.name for s in specs] == sorted(schema_facts.module_names())
     from tl_schema.generated.offline_classes import OFFLINE_CLASSES
 
     for spec in specs:
@@ -129,27 +131,5 @@ def test_discovery_runs_the_check_on_every_module(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(modules, "check_offline", spy)
     monkeypatch.setattr(modules, "_loaded", None)
     monkeypatch.setattr(modules, "_override", None)
-    installed = [
-        "assign",
-        "awp",
-        "channel",
-        "correspondence",
-        "cost",
-        "documents",
-        "engineering",
-        "forms",
-        "legacy",
-        "materials",
-        "models",
-        "permits",
-        "qr",
-        "quality",
-        "requisitions",
-        "route",
-        "scaffold",
-        "schedule",
-        "schemareg",
-        "techreg",
-    ]
-    assert {m.name for m in modules.load_modules()} == set(installed)
-    assert sorted(seen) == installed
+    assert len(modules.load_modules()) >= 19
+    assert sorted(seen) == sorted(schema_facts.module_names())

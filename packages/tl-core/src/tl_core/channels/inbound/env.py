@@ -44,6 +44,15 @@ class ReceiveEnv:
     halt: Handler | None = None
     confirm: Handler | None = None
     decline: Handler | None = None
+    #: A form's keyed ``YES <code>`` and a press of its ``Send``, ``Back`` and ``Drop`` buttons
+    #: (P2-SITEFORMS-S5: ``formplan.handle_yes`` and ``handle_press`` bound to the form's run).
+    form_confirm: Handler | None = None
+    form_press: Handler | None = None
+    #: ``FORMS``, ``FILL``, ``BACK``, ``SKIP`` and ``SAVE`` (U4b1). ``None`` answers ``help``.
+    form_verb: Handler | None = None
+    #: A typed answer to a form being filled, ``Y``, ``YES`` alone and ``NO`` (U4b1;
+    #: ``tl_core.channels.formfill.bind``). ``None`` answers ``help``; the text is never posted.
+    form_answer: Handler | None = None
 
     @property
     def adapters(self) -> Mapping[str, ChannelAdapter]:

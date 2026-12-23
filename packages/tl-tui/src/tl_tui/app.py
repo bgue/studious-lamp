@@ -20,7 +20,7 @@ from textual.widgets import Input, TextArea
 from tl_core.ledger import Event
 
 from tl_tui.client import ClientInterface
-from tl_tui.commands import command_by_id
+from tl_tui.commands import all_commands, command_by_id
 from tl_tui.display import DisplayMode
 from tl_tui.extension_columns import columns_for_type, form_for_type, type_warning
 from tl_tui.labels_load import ensure_signed_in, peek_labels, signed_in_name
@@ -403,7 +403,7 @@ class TlApp(App[None]):
                 if command is not None:
                     await self.run_action(command.action)
 
-        self.push_screen(CommandPalette(self.client, self.scope), chosen)
+        self.push_screen(CommandPalette(self.client, self.scope, all_commands()), chosen)
 
     def _feed_pane(self) -> FeedPane | None:
         main = self.query_one("#main", MainArea)
@@ -851,6 +851,20 @@ class TlApp(App[None]):
     def action_punch(self) -> None:
         """The punch list of this project: items by state, area and system (palette only)."""
         self._push_awp("punch")
+
+    def action_open_register(self, slug: str) -> None:
+        """A register of an installed module, from its palette entry."""
+        if self._modal_open():
+            return
+        from tl_core.settings.layers import project_of_scope
+
+        from tl_tui.widgets.register_log import RegisterLogScreen
+
+        project = project_of_scope(self.scope)
+        if project is None:
+            self.notify("The registers need a project.", severity="warning")
+            return
+        self.push_screen(RegisterLogScreen(self.client, project, slug))
 
     def action_scaffolds(self) -> None:
         """The scaffold register of this project: what stands, its state and next inspection

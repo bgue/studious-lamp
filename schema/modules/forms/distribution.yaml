@@ -1,0 +1,113 @@
+id: https://example.org/throughline/modules/forms/distribution
+name: tl_mod_forms_distribution
+title: Form distributions (ADR-0080 decision 2)
+description: >-
+  A distribution says that a form is due from some people: a controller names the form code, the people (an
+  audience of roles, access words and accounts, resolved when it is read and never copied), how often it is due, the
+  time of day and the days it runs. It is not about a record and holds no record text. Its life is two facts: issued
+  and withdrawn (`withdrawn_at`).
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: forms
+
+enums:
+  DistributionCadence:
+    description: How often a distributed form is due from each person in the audience (ADR-0080 decision 2).
+    permissible_values:
+      once:
+        description: Once, ever.
+      daily:
+        description: Once each day.
+      each_shift:
+        description: Once each shift (settings `permits.shift_start` and `permits.shift_hours`).
+
+classes:
+  Distribution:
+    title: Form distribution
+    description: >-
+      One distribution. Record type `forms.Distribution`; its key is the number the allocator gives it
+      (`P123-FDS-0001`, project scope). Offline class `none`: a distribution is issued and withdrawn centrally. It
+      names no record, so it has no confidentiality subject and is at the lowest class. `audience` is a JSON list of
+      at most 20 entries `role:<module role>`, `word:<access word>` or `account:<username>`; `surfaces` a JSON list
+      of `web` and `message`. `version_policy` is `latest` (the newest Published version when a fill starts) or the
+      number of one version. `heading` is typed by the controller and is never record text.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "forms.Distribution"
+      tl:offline: none
+      tl:table: cur_forms_distribution
+      tl:ix_form_code: "form_code"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      form_code:
+        pattern: "^[a-z][a-z0-9_-]{0,39}$"
+        required: true
+        description: "The form code of the lineage the distribution is for (a template's `form_code`)."
+      version_policy:
+        pattern: "^(latest|[1-9][0-9]{0,5})$"
+        required: true
+        description: "`latest`, or the number of one Published version."
+      audience:
+        range: Any
+        required: true
+        ifabsent: string([])
+        annotations:
+          tl:json: true
+        description: 'JSON list of at most 20 entries `role:<module role>`, `word:<access word>` or `account:<username>`. Column `audience_json`.'
+      cadence:
+        range: DistributionCadence
+        required: true
+        description: "once, daily or each_shift."
+      due_time:
+        pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        description: "Time of day the form is due, `HH:MM` in the project zone; null when none."
+      surfaces:
+        range: Any
+        required: true
+        ifabsent: string(["web"])
+        annotations:
+          tl:json: true
+        description: 'JSON list of `web` and `message`. Column `surfaces_json`.'
+      active_from:
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        required: true
+        description: "First day the distribution runs, `YYYY-MM-DD`."
+      active_until:
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        description: "Last day the distribution runs, `YYYY-MM-DD`; null when open."
+      heading:
+        pattern: "^.{1,60}$"
+        required: true
+        description: "What the list shows, at most 60 characters, typed by the controller; never record text."
+      issued_by:
+        pattern: "^.{1,64}$"
+        description: "Actor text of who issued it, at most 64 characters."
+      issued_at:
+        range: datetime
+        description: "When it was issued."
+      withdrawn_at:
+        range: datetime
+        description: "When it was withdrawn; null unless withdrawn."
+      withdrawn_by:
+        pattern: "^.{1,64}$"
+        description: "Actor who withdrew it; null unless withdrawn."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."

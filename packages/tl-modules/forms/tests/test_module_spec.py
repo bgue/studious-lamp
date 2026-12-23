@@ -7,6 +7,8 @@ from tl_mod_forms import MODULE
 from tl_mod_forms.commands import SubmitForm
 from tl_mod_forms.module import FORMS_COMMANDS, FORMS_GENERIC_COMMANDS, projectors, spec
 from tl_mod_forms.names import (
+    DISTRIBUTE,
+    DISTRIBUTION,
     EVENTS,
     INTAKE_ACTOR,
     INTAKE_CODE,
@@ -25,13 +27,20 @@ from tl_mod_forms.names import (
     WORDS,
 )
 from tl_mod_forms.projectors import (
+    DistributionProjector,
     IntakeCodeProjector,
     IntakeItemProjector,
     SubmissionProjector,
     TemplateProjector,
 )
 
-ALL = [TemplateProjector, SubmissionProjector, IntakeCodeProjector, IntakeItemProjector]
+ALL = [
+    TemplateProjector,
+    SubmissionProjector,
+    IntakeCodeProjector,
+    IntakeItemProjector,
+    DistributionProjector,
+]
 
 
 def test_spec_loads_with_the_record_types_and_the_projectors() -> None:
@@ -39,13 +48,15 @@ def test_spec_loads_with_the_record_types_and_the_projectors() -> None:
     assert isinstance(built, ModuleSpec)
     assert built.name == MODULE == "forms"
     assert built.record_types == RECORD_TYPES
-    assert RECORD_TYPES == {TEMPLATE, SUBMISSION, INTAKE_CODE, INTAKE_ITEM}
+    assert RECORD_TYPES == {TEMPLATE, SUBMISSION, INTAKE_CODE, INTAKE_ITEM, DISTRIBUTION}
     assert [type(p) for p in built.projectors()] == ALL
     assert [type(p) for p in projectors()] == ALL
     assert INTAKE_ACTOR == "svc:intake"
 
 
-def test_fifteen_commands_with_their_words_the_one_proposable_row_and_the_offline_drafts() -> None:
+def test_seventeen_commands_with_their_words_the_one_proposable_row_and_the_offline_drafts() -> (
+    None
+):
     built = spec()
     assert dict(built.command_words) == {
         "DraftFormTemplate": TEMPLATE_EDIT,
@@ -63,9 +74,12 @@ def test_fifteen_commands_with_their_words_the_one_proposable_row_and_the_offlin
         "RevokeIntakeCode": INTAKE_ISSUE,
         "AcceptIntakeItem": INTAKE_REVIEW,
         "RejectIntakeItem": INTAKE_REVIEW,
+        "DistributeForm": DISTRIBUTE,
+        "WithdrawDistribution": DISTRIBUTE,
     }
-    assert len(FORMS_COMMANDS) == 15
-    assert {c.model.__name__ for c in FORMS_COMMANDS} == set(built.command_words)
+    names = [c.model.__name__ for c in FORMS_COMMANDS]
+    assert len(set(names)) == len(names)  # the 17 of the table above, each once
+    assert set(names) == set(built.command_words)
     assert {c.access for c in FORMS_COMMANDS} <= set(WORDS)
     (row,) = built.proposable
     assert (row.tool, row.model, row.access) == ("propose_form_submission", SubmitForm, "user")
@@ -100,12 +114,12 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
     assert by_name["forms"].record_types == RECORD_TYPES
 
 
-def test_the_projectors_handle_the_sixteen_events_once_each() -> None:
+def test_the_projectors_handle_the_eighteen_events_once_each() -> None:
     handled = [e for p in projectors() for e in p.handles]
-    assert len(handled) == 16 == len(set(handled))
+    assert len(handled) == 18 == len(set(handled))
     assert set(handled) == EVENTS
 
 
-def test_eight_words_and_seven_settings() -> None:
-    assert len(WORDS) == 8 and all(w.startswith("forms.") for w in WORDS)
+def test_nine_words_and_seven_settings() -> None:
+    assert len(WORDS) == 9 and all(w.startswith("forms.") for w in WORDS)
     assert len(SETTINGS) == 7 and all(s.startswith("forms.") for s in SETTINGS)

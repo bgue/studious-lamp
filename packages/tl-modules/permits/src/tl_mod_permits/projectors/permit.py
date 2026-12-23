@@ -4,11 +4,13 @@
 the same append and makes this module's row. The workflow state is the envelope ``status``. Who
 did a step is the event's actor. ``Revalidated`` and ``Resumed`` set ``valid_until`` and clear
 nothing else; ``Lapsed`` sets ``lapse_flagged_for`` and nothing else. The two link events change
-no column but keep ``last_seq`` and the envelope in step.
+no column but keep ``last_seq`` and the envelope in step. ``SignedOn`` appends ``{person, shift,
+at}`` to ``signons_json`` (the answers stay in the event); nothing reads that list but the views.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -28,6 +30,7 @@ from tl_mod_permits.names import (
     PERMIT_REQUESTED,
     PERMIT_RESUMED,
     PERMIT_REVALIDATED,
+    PERMIT_SIGNED_ON,
     PERMIT_SUSPENDED,
     PERMIT_TABLE,
     PERMIT_VIEW,
@@ -35,11 +38,11 @@ from tl_mod_permits.names import (
 from tl_mod_permits.projectors._common import aware, ddl_for, dumps, require_row, touch_record
 
 _INSERT = text(
-    f"INSERT INTO {PERMIT_TABLE} (id, scope, permit_type, for_record_id, area, location_text, "
-    "holder, requested_by, needed_from, needed_until, precautions_json, revalidation_count, "
-    "last_seq) "
-    "VALUES (:id, :scope, :permit_type, :for_record_id, :area, :location_text, :holder, "
-    ":requested_by, :needed_from, :needed_until, '[]', 0, :last_seq)"
+    f"INSERT INTO {PERMIT_TABLE} (id, scope, permit_kind, kind_package, kind_version, "
+    "for_record_id, area, location_text, holder, requested_by, needed_from, needed_until, "
+    "precautions_json, revalidation_count, last_seq) "
+    "VALUES (:id, :scope, :permit_kind, :kind_package, :kind_version, :for_record_id, :area, "
+    ":location_text, :holder, :requested_by, :needed_from, :needed_until, '[]', 0, :last_seq)"
 )
 
 
@@ -60,6 +63,8 @@ _REVALIDATE = _set(
 _SUSPEND = _set("suspend_reason = :reason")
 _RESUME = _set("valid_until = :valid_until")
 _HAND_BACK = _set("handback_note = :note")
+_SIGNONS = text(f"SELECT signons_json FROM {PERMIT_TABLE} WHERE id = :id")
+_SIGN_ON = _set("signons_json = :signons")
 _CLOSE = _set("closed_by = :actor")
 _CANCEL = _set("cancel_reason = :reason")
 _LAPSE = _set("lapse_flagged_for = :valid_until")
@@ -81,7 +86,9 @@ class PermitProjector:
                 {
                     "id": event.stream_id,
                     "scope": event.scope,
-                    "permit_type": payload["permit_type"],
+                    "permit_kind": payload["permit_kind"],
+                    "kind_package": payload["kind_package"],
+                    "kind_version": payload["kind_version"],
                     "for_record_id": payload.get("for_record_id"),
                     "area": payload.get("area"),
                     "location_text": payload.get("location_text"),
@@ -123,6 +130,17 @@ class PermitProjector:
             return conn.execute(_RESUME, {**base, **params}).rowcount
         if kind == PERMIT_HANDED_BACK:
             return conn.execute(_HAND_BACK, {**base, "note": payload["note"]}).rowcount
+        if kind == PERMIT_SIGNED_ON:
+            kept = conn.execute(_SIGNONS, {"id": event.stream_id}).scalar_one_or_none()
+            if kept is None:
+                return 0
+            item = {
+                "person": payload["person"],
+                "shift": aware(payload["shift"]),
+                "at": aware(payload.get("at") or event.recorded_at),
+            }
+            signons = [*(json.loads(kept) if isinstance(kept, str) else kept), item]
+            return conn.execute(_SIGN_ON, {**base, "signons": dumps(signons)}).rowcount
         if kind == PERMIT_CLOSED:
             return conn.execute(_CLOSE, {**base, "actor": event.actor}).rowcount
         if kind == PERMIT_CANCELLED:

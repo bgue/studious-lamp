@@ -6,7 +6,7 @@ process; the remote implementation (P0-I4) calls the API. Same methods, same ret
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -35,6 +35,7 @@ from tl_core.files.queries import FileInfo
 from tl_core.files.service import FileResult
 from tl_core.forms.types import FormBinding
 from tl_core.insights.types import ActivityPage, CheckFinding
+from tl_core.kit.reads import KitDetail, KitPage, RecordOption
 from tl_core.ledger import Event
 from tl_core.links.expected import MissingLink
 from tl_core.numbering.detect import KeyChip
@@ -1167,6 +1168,52 @@ class ClientInterface(Protocol):
         """The visible scaffolds matching the filters as csv or jsonl text."""
         ...
 
+    # --- the registers of the kit modules (P2-KIT-S5) -----------------------------------------
+    #
+    # The same names and signatures as ``tl_api.client.ApiClient``. A register is named by its
+    # slug. The reads need the register's view word and show what the signed-in person may read; a
+    # missing or hidden record is ``RecordNotFoundError`` with one text. An unknown list, filter,
+    # choice or export format is ``ValueError``.
+
+    def list_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> KitPage:
+        """One page of a register; ``total`` counts the visible matches."""
+        ...
+
+    def get_register_record(self, project: str, slug: str, key: str) -> KitDetail:
+        """One record with its child rows."""
+        ...
+
+    def export_register(
+        self,
+        project: str,
+        slug: str,
+        *,
+        fmt: str,
+        list_name: str = "all",
+        filters: Mapping[str, str] | None = None,
+    ) -> str:
+        """The visible rows that match as csv or jsonl text."""
+        ...
+
+    def register_options(
+        self, project: str, command: str, field: str, *, query: str = ""
+    ) -> list[RecordOption]:
+        """The records a command's input may name: show key and title, send the id."""
+        ...
+
+    def kit_command(self, name: str, cmd: Command) -> CommandResult:
+        """Run a kit module's command by name (as the person)."""
+        ...
+
     # --- permits: permits, isolations and gas tests (P2-PTW-T10) -----------------------------
     #
     # The same names and signatures as ``tl_api.client.ApiClient``. The reads answer the module's
@@ -1180,7 +1227,7 @@ class ClientInterface(Protocol):
         project: str,
         *,
         state: str | None = None,
-        permit_type: str | None = None,
+        permit_kind: str | None = None,
         area: str | None = None,
         holder: str | None = None,
         limit: int = 100,

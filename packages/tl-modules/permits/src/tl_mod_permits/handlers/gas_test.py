@@ -2,7 +2,7 @@
 
 A gas test is one record of ``permits.GasTest``, a fact nothing changes. Its ``result`` is computed
 by ``rules.gas_result`` from the five limits of the settings ``permits.gas.*`` read at project
-scope; it is never typed. A failing test of an Active or Lapsed permit whose type needs a gas test
+scope; it is never typed. A failing test of an Active or Lapsed permit whose kind needs a gas test
 suspends the permit in the same unit of work (``Permit.Suspended`` through ``common.move``),
 without the suspend word: the safety rule outranks the actor's words.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import UTC
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import CommandResult
@@ -21,7 +21,8 @@ from tl_core.settings.resolver import value_of
 from tl_core.uow import UnitOfWork
 
 from tl_mod_permits import rules
-from tl_mod_permits.errors import GasTestRuleError, PermitStateError
+from tl_mod_permits.errors import GasTestRuleError, PermitRuleError, PermitStateError
+from tl_mod_permits.guards import row_rule
 from tl_mod_permits.handlers import common
 from tl_mod_permits.handlers.common import append, correlated, move, require_project, silent
 from tl_mod_permits.handlers.permit import load_permit
@@ -36,7 +37,6 @@ from tl_mod_permits.names import (
     SUSPENDED,
     T_SUSPEND,
 )
-from tl_mod_permits.types_table import load_types
 
 if TYPE_CHECKING:
     from tl_mod_permits.iso_commands import RecordGasTest
@@ -54,6 +54,15 @@ LIMIT_KEYS = {
     "h2s_max_ppm": "permits.gas.h2s_max_ppm",
     "co_max_ppm": "permits.gas.co_max_ppm",
 }
+
+
+def _needs_gas_test(row: dict[str, Any]) -> bool:
+    """Whether the permit's pinned kind demands a gas test. A kind that is no longer registered
+    answers yes: a failing test then stops the work, as it would for a kind that needs one."""
+    try:
+        return row_rule(row).needs_gas_test
+    except PermitRuleError:
+        return True
 
 
 def gas_limits(uow: UnitOfWork, scope: str) -> rules.GasLimits:
@@ -122,7 +131,7 @@ def handle_record_gas_test(uow: UnitOfWork, cmd: RecordGasTest) -> CommandResult
         ],
     )
     events = [*made.events, *done.events]
-    needs = load_types()[str(permit.row["permit_type"])].needs_gas_test
+    needs = _needs_gas_test(permit.row)
     if result == "fail" and needs and permit.state in STOPPABLE:
         stopped = append(
             uow,

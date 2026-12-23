@@ -37,6 +37,7 @@ from tl_testkit.api.walk import (
     walk_every_get_route,
 )
 from tl_testkit.models.walk_seed import MODEL_TOKEN, seed_restricted_model
+from tl_testkit.scaffold.scaffold_world import World
 
 
 @pytest.fixture
@@ -110,6 +111,13 @@ def test_the_walk_finds_the_routes_and_the_seed_is_what_the_walk_assumes(
         "/projects/{project}/scaffolds/{key}",
         "/projects/{project}/scaffold-due",
         "/projects/{project}/scaffold-export",
+    } <= paths
+    assert {  # P2-KIT-S5: walked with hidden scaffolds below
+        "/projects/{project}/registers",
+        "/projects/{project}/registers/{slug}",
+        "/projects/{project}/registers/{slug}/export",
+        "/projects/{project}/registers/{slug}/records/{key}",
+        "/projects/{project}/registers/{slug}/options/{command}/{field}",
     } <= paths
     assert (
         {  # P2-I4A-T04c1: the requisition and work order reads, walked in test_api_requisitions.py
@@ -720,3 +728,103 @@ def test_the_awp_commands_that_take_an_id_answer_a_hidden_record_as_nothing(
             ]
             assert answers[0].status_code == answers[1].status_code, (name, answers[0].text[:200])
             assert answers[0].text.replace(hidden_id, FAKE_ID) == answers[1].text, (name, hidden_id)
+
+
+# --- the register routes (P2-KIT-S5) -------------------------------------------------------------
+
+#: A scaffold, and an approved request nobody has used, per class: each served record is one of the
+#: walk's items, so each is hidden from exactly the readers who may not read that item.
+_KINDS = ("open", "restricted", "privileged", "bogus")
+
+
+def _seed_scaffolds(harness: Harness, seeded: Seed) -> dict[str, dict[str, str]]:
+    target = harness.target or harness.db
+    world = World(target)
+    world.people()
+    made: dict[str, dict[str, str]] = {}
+    for kind in _KINDS:
+        used = world.request(body={"subject": f"Used {kind}"})
+        scaffold = str(
+            world.call("uma", "RegisterScaffold", request_id=used, title=f"SCFMARK{kind}").stream_id
+        )
+        spare = world.request(body={"subject": f"REQMARK{kind}"})
+        with open_uow(target) as uow:
+            for table, record in (
+                ("cur_scaffold_scaffold", scaffold),
+                ("cur_requisitions_scaffold_request", spare),
+            ):
+                uow.conn().execute(
+                    text(f"UPDATE {table} SET for_record_id = :s WHERE id = :i"),
+                    {"s": seeded.ids[kind], "i": record},
+                )
+        key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=scaffold))
+        number = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=spare))
+        made[kind] = {"id": scaffold, "key": key, "request": spare, "request_key": number}
+    return made
+
+
+def test_the_register_routes_show_each_reader_only_what_they_may_read(
+    harness: Harness, seeded: Seed
+) -> None:
+    """The five routes with a slug that exists and hidden rows behind it, as the five readers."""
+    made = _seed_scaffolds(harness, seeded)
+    client = harness.client_for(None)
+    base = "/projects/P123/registers"
+    listing = f"{base}/scaffolds"
+    options = f"{listing}/options/RegisterScaffold/request_id"
+    missing = "P123-SCF-9999"
+
+    for reader, may in MAY_READ.items():
+        headers = {"Authorization": f"Bearer {seeded.tokens[reader]}"}
+
+        def get(path: str, **params: Any) -> Any:
+            return client.get(path, params=params, headers=headers)  # noqa: B023
+
+        if reader == "bot":  # an agent: the register is not open to it
+            assert get(base).json() == []
+            for path in (listing, f"{listing}/export", options, f"{listing}/records/{missing}"):
+                assert get(path).status_code == 403, path
+            for row in made.values():
+                assert get(f"{listing}/records/{row['key']}").status_code == 403
+            continue
+
+        shown = {kind for kind in _KINDS if kind in may}
+        hidden = [made[k] for k in _KINDS if k not in shown]
+        secrets = [f"SCFMARK{k}" for k in _KINDS if k not in shown]
+        secrets += [f"REQMARK{k}" for k in _KINDS if k not in shown]
+        secrets += [row[n] for row in hidden for n in ("id", "key", "request", "request_key")]
+        assert hidden, reader  # every reader has something to be kept from (the unknown class)
+
+        assert [r["slug"] for r in get(base).json()] == ["scaffolds"]
+        answers = [get(base)]
+        for params in ({}, {"list": "due"}, {"filter": "state:Requested"}, {"limit": "1"}):
+            found = get(listing, **params)
+            assert found.status_code == 200, (reader, params)
+            answers.append(found)
+            if params.get("list") != "due":
+                assert found.json()["total"] == len(shown), (reader, params)
+        assert {r["key"] for r in get(listing).json()["rows"]} == {made[k]["key"] for k in shown}
+        for fmt in ("csv", "jsonl"):
+            exported = get(f"{listing}/export", format=fmt)
+            assert exported.status_code == 200
+            assert all(f"SCFMARK{k}" in exported.text for k in shown), (reader, fmt)
+            answers.append(exported)
+        for kind, row in made.items():
+            found = get(f"{listing}/records/{row['key']}")
+            if kind in shown:
+                assert found.status_code == 200, (reader, kind)
+                answers.append(found)
+                continue
+            invented = get(f"{listing}/records/{missing}")
+            assert found.status_code == invented.status_code == 404, (reader, kind)
+            assert found.content == invented.content, (reader, kind)
+        picked = get(options)
+        assert picked.status_code == 200
+        offered = {o["title"] for o in picked.json() if o["title"].startswith("REQMARK")}
+        assert offered == {f"REQMARK{k}" for k in shown}, reader
+        answers.append(picked)
+        for row, kind in ((made[k], k) for k in _KINDS if k not in shown):
+            for query in (f"REQMARK{kind}", row["request_key"]):
+                assert get(options, q=query).content == get(options, q="NOSUCH").content
+        for answer in answers:
+            assert not [s for s in secrets if s in answer.text], (reader, answer.url)

@@ -499,3 +499,7 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-FIELD-6** · 2026-12-20 · tags: tests, process
   A builder that fixes a guard test edits its allow-list only with a one-line reason, an existence check, and a test of what the entry lets through and refuses; the guard's own message names the remedy (move the helper into `tl_testkit`). An edit that widens a security fence is refused in auto mode: record an OPEN question instead of retrying.
   Evidence: fx5 report (item 3); Q14 (STATE). Status: active
+
+- **L-P2-SITEFORMS-1** · 2026-12-21 · tags: gates, process
+  Ticket gates named test dirs of the touched packages and missed `packages/tl-cli/tests` and `tests/tools`: 13 tests sat red on the integration branch for several merges (a permit-kind fixture without the pack provider; a demo roster tail pinned as `ORDER[-2:]`). When a ticket changes a shared roster, a fixture world or a command's inputs, grep the other test trees for it and gate them; run the whole suite at each checkpoint, not only at DONE.
+  Evidence: BASEFIX report (docs/reports/P2-SITEFORMS/BASEFIX.md); T3 gate summary. Status: active

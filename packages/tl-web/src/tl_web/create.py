@@ -3,14 +3,17 @@
 ``POST /web/p/{project}/new/{command}/form`` answers the questions of a create form (htmx into
 ``#log-panel``) and ``POST /web/p/{project}/new/{command}`` runs the command (ADR-0033 decision 8).
 The form is a row of the terminal's ``CREATE_UI`` (``tl_tui.create_ui``, one row per
-``(command, variant)``); the command's model is the one source of field rules, the forms engine is
+``(command, variant)``) or of a register's declaration (``kit_ui.find_create``, whose ``record``
+fields are picked from ``register_options``); the command's model is the one source of field
+rules, the forms engine is
 not used. Both routes are POST, both carry ``csrf.verify``, and both take the person from the
 web's session cookie only (an agent token behind the cookie is the existing 401).
 
 The order of refusals, each before any write:
 
 a. CSRF: 403 ``csrf_refused`` (the router dependency, before anything below);
-b. a command that is not a key of ``CREATE_UI`` (any variant), a ``variant`` that is not a row of
+b. a command that has no row (``CREATE_UI``, any variant, or a register's), a ``variant`` that
+   is not a row of
    it, a command no module declares, or a project id that is not one: the one 404 page;
 c. a person who holds no ``row.view_word`` on the project: the same 404 page, byte for byte (a
    project that is hidden from you is a missing one);
@@ -47,6 +50,8 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from tl_api.auth import PRINCIPAL_KEY
 from tl_api.commands import command_spec, run_command
+from tl_api.errors import ApiError
+from tl_api.routes import registers as register_routes
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
@@ -57,7 +62,7 @@ from tl_mod_models.create_from_fragment import CreateFromFragment, ViewpointInpu
 from tl_mod_models.prefill import prefill_for_fragment
 
 from tl_web import csrf, present
-from tl_web.actions import field_views
+from tl_web.actions import field_views, find_base, picks
 from tl_web.app import PROJECT_ID, render
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, status_fragment, web_router
@@ -95,10 +100,20 @@ TARGET_EXCLUDE: set[str] = set(
 )
 
 
+def _register_row(command: str, variant: str) -> present.CreateUi | None:
+    """The row a register's declaration gives ``(command, variant)``, or ``None``."""
+    try:
+        register = register_routes.register_of(register_routes.command_slug(command))
+    except ApiError:  # not a command of a register
+        return None
+    rows = present.kit_ui.create_rows(register)
+    return next((r for r in rows if (r.command, r.variant) == (command, variant)), None)
+
+
 def _row(command: str, variant: str, project: str) -> present.CreateUi | None:
     """The row for ``(command, variant)``, or ``None`` for everything the one 404 page covers: no
     such row, no such command, an id that is not a project."""
-    row = present.CREATE_UI.get((command, variant))
+    row = present.CREATE_UI.get((command, variant)) or _register_row(command, variant)
     if row is None or command_spec(command) is None or not PROJECT_ID.fullmatch(project):
         return None
     return row
@@ -107,7 +122,10 @@ def _row(command: str, variant: str, project: str) -> present.CreateUi | None:
 def _hidden(request: Request, row: present.CreateUi, project: str) -> bool:
     """True when this person holds no ``row.view_word`` on the project: it is hidden from them."""
     principal: Principal = request.scope[PRINCIPAL_KEY]
-    module = row.view_word.split(".", 1)[0]
+    if _declared(row):  # a register's word may be ``user``: the register names its module
+        module = register_routes.register_of(register_routes.command_slug(row.command)).kit.name
+    else:
+        module = row.view_word.split(".", 1)[0]
     with request.app.state.ctx.backend(True) as uow:
         try:
             require_word(
@@ -133,15 +151,24 @@ def _gate(
     return None, row
 
 
+def _declared(row: present.CreateUi) -> bool:
+    """True for a row made from a register's declaration."""
+    return present.CREATE_UI.get((row.command, row.variant)) is not row
+
+
 def _options(
-    request: Request, project: str, row: present.CreateUi
+    request: Request, project: str, row: present.CreateUi, values: dict[str, str]
 ) -> dict[str, list[tuple[str, str, str]]]:
     """For each ``record`` field, the ``(value, label, record id)`` this reader may pick.
 
     The value is the record's key (its number); it is the type and the key when two of the field's
     types hold the same key. The records are read through ``WebReadClient`` (the viewer's own
     reads), so a hidden record is not among them. A reader refused the list picks nothing.
+    A register's row picks from ``register_options``: there the value is the record's id.
     """
+    if _declared(row):
+        picked = picks(request, project, row.command, row.fields, values)
+        return {n: [(i, label, i) for i, label in rows] for n, rows in picked.items()}
     principal: Principal = request.scope[PRINCIPAL_KEY]
     client = WebReadClient(request.app.state.ctx, principal, path=request.url.path)
     found: dict[str, list[tuple[str, str, str]]] = {}
@@ -313,8 +340,13 @@ def _form(request: Request, project: str, command: str, values: dict[str, str]) 
     refusal, row = _gate(request, project, command, values)
     if refusal is not None or row is None:
         return refusal or not_found_page(request)
-    found = _options(request, project, row)
-    picks = {name: [(value, label) for value, label, _ in rows] for name, rows in found.items()}
+    found = _options(request, project, row, {})
+    shown = {name: [(value, label) for value, label, _ in rows] for name, rows in found.items()}
+    confirm = find = ""
+    if _declared(row):
+        find = find_base(project, row.command)
+        register = register_routes.register_of(register_routes.command_slug(row.command))
+        confirm = next(c.confirm for c in register.creates if c.name == row.command)
     fragment = values.get("fragment", "")
     filled: dict[str, str] = {}
     hidden: list[tuple[str, str]] = []
@@ -325,8 +357,8 @@ def _form(request: Request, project: str, command: str, values: dict[str, str]) 
         request,
         "action_form.html",
         label=row.label,
-        confirm=None,
-        fields=field_views(row.fields, picks, filled),
+        confirm=confirm or None,
+        fields=field_views(row.fields, shown, filled, find=find),
         variant=row.variant,
         hidden=hidden,
         url=f"/web/p/{project}/new/{command}",
@@ -373,7 +405,7 @@ def _run(
         return refusal or not_found_page(request)
     spec = command_spec(command)
     assert spec is not None  # _gate checked it
-    answers, problem = _answers(row, values, _options(request, project, row))
+    answers, problem = _answers(row, values, _options(request, project, row, values))
     if problem is not None:
         return status_fragment(request, problem, 422)
     upload_ids, captured, problem = _photos(row, values, uploads)

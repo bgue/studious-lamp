@@ -79,15 +79,31 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Run]:
     return made
 
 
-def test_four_templates_are_published(runs: dict[str, Run]) -> None:
+def test_five_templates_are_published(runs: dict[str, Run]) -> None:
+    """Four come from the package ``co.throughline.site-forms@1.0.0`` (the loader), the near-miss
+    report is drafted by command (P2-SITEFORMS S1)."""
     found = rows(
         runs["main"].db,
         "SELECT r.key AS key, r.status AS status, t.answer_class AS cls, t.content_hash AS h "
         "FROM cur_core_record r JOIN cur_forms_template t ON t.id = r.id ORDER BY r.key",
     )
-    assert [f["key"] for f in found] == ["TPL-0001", "TPL-0002", "TPL-0003", "TPL-0004"]
+    assert [f["key"] for f in found] == [f"TPL-000{n}" for n in range(1, 6)]
     assert all(f["status"] == "Published" and f["h"] for f in found)
-    assert [f["cls"] for f in found] == [None, None, "restricted", "privileged"]
+    assert [f["cls"] for f in found] == [None, None, "restricted", None, "privileged"]
+    packaged = rows(
+        runs["main"].db,
+        "SELECT form_code, package_id, package_version FROM cur_forms_template "
+        "WHERE package_id IS NOT NULL ORDER BY form_code",
+    )
+    assert [p["form_code"] for p in packaged] == [
+        "concrete-pour-record",
+        "job-hazard-assessment",
+        "pre-use-check",
+        "toolbox-talk",
+    ]
+    assert {(p["package_id"], p["package_version"]) for p in packaged} == {
+        ("co.throughline.site-forms", "1.0.0")
+    }
 
 
 def test_the_submissions_by_state(runs: dict[str, Run]) -> None:
@@ -112,7 +128,23 @@ def test_drafts_have_no_number_and_the_rest_have_unique_keys(runs: dict[str, Run
             assert f["key"] is None and f["submitted_on"] is None
     keys = [str(f["key"]) for f in found if f["key"]]
     assert len(keys) == len(set(keys)) == 12
-    assert keys == [f"P200-FRM-{n:04d}" for n in range(1, 13)]
+    # the package templates carry a numbering code (P2-SITEFORMS S4): each code counts on its own,
+    # a template without one keeps FRM
+    by_code: dict[str, list[int]] = {}
+    for key in keys:
+        project, code, number = key.split("-")
+        assert project == "P200"
+        by_code.setdefault(code, []).append(int(number))
+    # 5 toolbox talks, 4 pre-use checks (one voided) and 2 hazard assessments carry their form's
+    # code; the privileged near-miss report has none and keeps FRM, so it is P200-FRM-0001
+    assert {code: sorted(numbers) for code, numbers in by_code.items()} == {
+        "TBT": [1, 2, 3, 4, 5],
+        "PUC": [1, 2, 3, 4],
+        "JHA": [1, 2],
+        "FRM": [1],
+    }
+    privileged = [f for f in found if f["answer_class"] == "privileged"]
+    assert [f["key"] for f in privileged] == ["P200-FRM-0001"]
 
 
 def test_one_submission_is_privileged_and_the_default_viewer_reads_the_rest_but_drafts(
@@ -146,7 +178,7 @@ def test_no_event_of_the_section_holds_a_secret(runs: dict[str, Run]) -> None:
 
 
 def test_the_section_line_is_printed(runs: dict[str, Run]) -> None:
-    assert any(line.startswith("forms: 19 records, ") for line in runs["main"].stdout.splitlines())
+    assert any(line.startswith("forms: 21 records, ") for line in runs["main"].stdout.splitlines())
 
 
 def test_two_runs_with_one_seed_agree(runs: dict[str, Run]) -> None:
@@ -169,7 +201,7 @@ def test_without_forms_the_other_types_do_not_move(runs: dict[str, Run]) -> None
         return {
             str(r["type"]): int(str(r["n"]))
             for r in found
-            if not str(r["type"]).startswith("forms.")
+            if not str(r["type"]).startswith(("forms.", "schemareg."))
         }
 
     assert per_type(runs["main"].db) == per_type(runs["without"].db)

@@ -11,9 +11,15 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.forms.message import message_problems, numbering_code_problem
+from tl_core.forms.registry import UNCHECKED_STEP_KINDS
+from tl_core.forms.rules import validate_questions
+from tl_core.forms.types import FORMAT_3
+from tl_core.numbering.config import get_numbering
 from tl_core.routes import condition_problems
 from tl_core.schema_provider import DirectorySchemaProvider, get_provider
 from tl_schema.classify import ClassificationReport, classify_packages
@@ -100,7 +106,8 @@ def base_of(registry: PackageRegistry, doc: PackageDoc) -> PackageDoc | None:
 
 def lint_errors(doc: PackageDoc) -> list[LintIssue]:
     """The error-level lint issues of the package on its own: the lint rules of ``tl_schema`` and,
-    for the ``when`` of a route step, the condition grammar of ``tl_core`` (R007)."""
+    for the ``when`` of a route step, the condition grammar of ``tl_core`` (R007), the rules of
+    the stage forms of a permit kind (K004 to K007) and of the forms themselves (F005)."""
     found = [issue for issue in lint_documents([doc]) if issue.severity == "error"]
     for route in doc.routes:
         for step in route.steps:
@@ -109,7 +116,110 @@ def lint_errors(doc: PackageDoc) -> list[LintIssue]:
             path = f"routes.{route.id}.v{route.version}.steps.{step.key}.when"
             for message in condition_problems(step.when, label=f"step {step.key}"):
                 found.append(LintIssue("error", "R007", doc.key(), path, message))
+    found.extend(_form_field_issues(doc))
+    found.extend(_kind_form_issues(doc))
     return found
+
+
+def _form_field_issues(doc: PackageDoc) -> list[LintIssue]:
+    """F005: the rules of a form that need ``tl_core`` (the questions at format 3, the message check
+    when the form lists ``message``, a numbering code that is another record type's key)."""
+    found: list[LintIssue] = []
+    taken = {pattern.type_code for pattern in get_numbering().all()}
+    for form in doc.forms:
+        base = f"forms.{form.form_code}.v{form.version}"
+        problems = validate_questions(form.fields, fmt=FORMAT_3)
+        if "message" in form.channels:
+            problems += message_problems(form.fields, answer_class=form.answer_class)
+        for problem in problems:
+            head = problem.split(":", 1)[0]
+            where = f"{base}.fields.{head}" if " " not in head else f"{base}.fields"
+            found.append(LintIssue("error", "F005", doc.key(), where, f"forms: {problem}"))
+        clash = numbering_code_problem(form.numbering_code, taken)
+        if clash is not None and form.numbering_code in taken:  # the shape of a code is F004
+            found.append(
+                LintIssue("error", "F005", doc.key(), f"{base}.numbering_code", f"forms: {clash}")
+            )
+    return found
+
+
+#: The ids the request form of a permit kind holds (ADR-0081 decision 2) and the kind of each.
+_REQUEST_IDS: tuple[tuple[str, str], ...] = (
+    ("for_record", "record"),
+    ("area", "text"),
+    ("work", "text"),
+    ("window", "choice"),
+)
+_REQUEST_SUBJECTS = ("awp.IWP", "awp.ScopeItem")
+_WINDOW_CHOICES = ["next_shift", "this_shift"]  # sorted
+#: ``IssuePermit.precautions`` takes at most this many ticks (``commands.MAX_TICKS``).
+_MAX_PRECAUTIONS = 20
+_ANSWER_CLASSES_OPEN = (None, "internal")
+
+
+def _kind_form_issues(doc: PackageDoc) -> list[LintIssue]:
+    """K004 to K007: the rules of the stage forms of a permit kind that need the form rules of
+    ``tl_core`` (``K001`` to ``K003``, the flags and the names, are lint). A stage form that is not
+    in the package is K003 and is not looked at here."""
+    found: list[LintIssue] = []
+    by_code = {form.form_code: form for form in doc.forms}
+    for kind in doc.permit_kinds:
+
+        def bad(rule: str, stage: str, message: str, code: str = kind.code) -> None:
+            path = f"permits.kinds.{code}.forms.{stage}"
+            found.append(
+                LintIssue("error", rule, doc.key(), path, f"permit kind {code}: {message}")
+            )
+
+        request = by_code.get(kind.forms.request)
+        if request is not None:
+            by_id = {str(f.get("id")): f for f in request.fields}
+            for fid, want in _REQUEST_IDS:
+                field = by_id.get(fid)
+                if field is None:
+                    bad("K004", "request", f"the request form has no question {fid}")
+                elif field.get("kind") != want:
+                    bad("K004", "request", f"{fid} must be a {want} question")
+                elif fid == "for_record" and _lookup_of(field) not in _REQUEST_SUBJECTS:
+                    bad("K004", "request", "for_record must look up awp.IWP or awp.ScopeItem")
+                elif fid == "window" and sorted(field.get("choices") or []) != _WINDOW_CHOICES:
+                    bad("K004", "request", "window must offer this_shift and next_shift only")
+        issue = by_code.get(kind.forms.issue)
+        if issue is not None:
+            for field in issue.fields:
+                fid = field.get("id")
+                if field.get("kind") != "yes_no_na":
+                    bad("K005", "issue", f"{fid}: an issue form holds yes_no_na questions only")
+                elif field.get("required") is not True or field.get("fails_when") != "no":
+                    bad("K005", "issue", f"{fid}: a precaution is required and fails on no")
+            if len(issue.fields) > _MAX_PRECAUTIONS:
+                bad("K005", "issue", f"an issue form has at most {_MAX_PRECAUTIONS} questions")
+        stages = (
+            ("request", kind.forms.request),
+            ("issue", kind.forms.issue),
+            ("sign_on", kind.forms.sign_on),
+            ("hand_back", kind.forms.hand_back),
+        )
+        for stage, code in stages:
+            form = by_code.get(code) if code is not None else None
+            if form is not None and form.answer_class not in _ANSWER_CLASSES_OPEN:
+                bad("K006", stage, f"the {stage} form has answer class {form.answer_class}")
+            # an issue form is yes_no_na only (K005); the other stages check no lookup and no file
+            if form is None or stage == "issue":
+                continue
+            for field in form.fields:
+                fid, want = field.get("id"), field.get("kind")
+                if want in UNCHECKED_STEP_KINDS and not (
+                    stage == "request" and fid == "for_record"
+                ):
+                    bad("K007", stage, f"{fid}: the {stage} form cannot hold a {want} question")
+    return found
+
+
+def _lookup_of(field: dict[str, Any]) -> object:
+    """The record type a ``record`` question looks up, or ``None``."""
+    lookup = field.get("lookup")
+    return lookup.get("record_type") if isinstance(lookup, dict) else None
 
 
 def trial_schemas(doc: PackageDoc) -> tuple[EffectiveSchema | None, EffectiveSchema, str]:

@@ -21,6 +21,7 @@ imports:
   - submission
   - intake_code
   - intake_item
+  - distribution
 default_range: string
 annotations:
   tl:module: forms
@@ -38,7 +39,7 @@ classes:
         description: "The template."
         required: true
       format_version:
-        description: "Document format, 1 or 2."
+        description: "Document format, 1, 2 or 3."
         range: integer
         required: true
       form_fields:
@@ -77,6 +78,18 @@ classes:
         range: Any
         annotations:
           tl:json: true
+      numbering_code:
+        description: "Two to four capitals that number the lineage, or null."
+        pattern: "^[A-Z]{2,4}$"
+      channels:
+        description: "List of channels, `web` and `message`; omitted means `[\"web\"]`."
+        range: Any
+        annotations:
+          tl:json: true
+      package_id:
+        description: "The schema package that brought the template, or null."
+      package_version:
+        description: "The version of that package, or null."
       feed_policy:
         equals_string: none
         description: "Always `none`: no feed card."
@@ -485,3 +498,86 @@ classes:
         required: true
     examples:
       - value: "{\"feed_policy\": \"none\", \"purged_at\": \"2026-12-31T00:00:00Z\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  DistributionIssuedPayload:
+    is_a: EventPayload
+    description: >-
+      A form was distributed: who is asked for it, how often and until when. The audience is the controller's
+      entries, never the people they resolve to. Stream type `forms.Distribution`.
+    annotations:
+      tl:event_type: Distribution.Issued
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The distribution."
+        required: true
+      form_code:
+        description: "The form code of the lineage."
+        required: true
+        pattern: "^[a-z][a-z0-9_-]{0,39}$"
+      version_policy:
+        description: "`latest`, or the number of one Published version."
+        required: true
+        pattern: "^(latest|[1-9][0-9]{0,5})$"
+      audience:
+        description: "List of at most 20 entries `role:<role>`, `word:<word>` or `account:<username>`."
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+          tl:webhook: omit
+      cadence:
+        description: "once, daily or each_shift."
+        range: DistributionCadence
+        required: true
+      due_time:
+        description: "`HH:MM` in the project zone, or null."
+        pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      surfaces:
+        description: "List of `web` and `message`."
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+      active_from:
+        description: "First day, `YYYY-MM-DD`."
+        required: true
+      active_until:
+        description: "Last day, `YYYY-MM-DD`, or null."
+      heading:
+        description: "What the list shows, typed by the controller."
+        required: true
+        annotations:
+          tl:webhook: omit
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: no feed card."
+        required: true
+    examples:
+      - value: "{\"active_from\": \"2026-12-21\", \"active_until\": null, \"audience\": [\"account:cbrooks\"], \"cadence\": \"each_shift\", \"due_time\": \"06:30\", \"feed_policy\": \"none\", \"form_code\": \"daily-prestart\", \"heading\": \"Daily pre-start\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"surfaces\": [\"web\"], \"version_policy\": \"latest\"}"
+  DistributionWithdrawnPayload:
+    is_a: EventPayload
+    description: >-
+      A distribution was withdrawn; the form is no longer due from anyone through it. Stream type `forms.Distribution`.
+    annotations:
+      tl:event_type: Distribution.Withdrawn
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The distribution."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: no feed card."
+        required: true
+    examples:
+      - value: "{\"feed_policy\": \"none\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"

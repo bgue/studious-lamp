@@ -3,10 +3,12 @@
 {% block content %}
 <div class="tl-log" data-project="{{ project }}">
 {% include "crumb.html" %}
+{% block nav %}{% endblock %}
 <form id="log-filter" class="tl-filter" method="get" action="{{ page_url }}" role="search">
 <input type="search" name="q" value="{{ q }}" placeholder="Filter" aria-label="Filter">
 {% if mode %}<input type="hidden" name="mode" value="{{ mode }}">
-{% endif %}</form>
+{% endif %}{% block controls %}{% endblock %}</form>
+{% block exports %}{% endblock %}
 <div id="log-body" class="tl-body">
 <div id="log-table" class="tl-table">
 {% if rows %}<table>

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -37,6 +38,8 @@ from tl_core.confidentiality import current_viewer
 from tl_core.forms.surveyjs import surveyjs_unsupported, to_surveyjs
 from tl_mod_forms import bound
 from tl_mod_forms.errors import FormsError, FormStateError, StaleVersionError
+from tl_mod_forms.review_link import redeem_answers
+from tl_mod_forms.signature_claim import use_signature_store
 
 from tl_web import csrf
 from tl_web.app import PROJECT_ID, render
@@ -46,8 +49,14 @@ from tl_web.webroute import not_found_page, status_fragment, web_router
 router = web_router()
 Reader = Annotated[str, Depends(guard("forms.read"))]
 Project = Annotated[str | None, Query(max_length=64)]
+#: The stage of a permit's form (``sign_on``, ``hand_back``); any other word is the one 404 page.
+Stage = Annotated[str | None, Query(max_length=20)]
+#: The key of the record a general form is about (a traveler): at most a key's length.
+Subject = Annotated[str | None, Query(max_length=64)]
 
 SOURCE = "web"
+SIGNATURE = "signature"
+MAX_SUBJECT = 64
 #: Under the app's /web body cap (``tl_api.auth.BODY_LIMITS``, 64 KiB), so it can be reached.
 MAX_ANSWERS_JSON = 60_000
 NOT_UNDERSTOOD = "the answers did not come through; reload the page and try again"
@@ -59,6 +68,8 @@ REASONS = {
     "cancelled": "this record was cancelled",
     "not_scheduled": "this record is not scheduled",
     "not_approved": "this permit is not approved",
+    "not_active": "this permit is not active now",
+    "already_signed_on": "you have already signed on for this shift",
 }
 
 
@@ -155,13 +166,30 @@ async def forms_list(request: Request, _actor: Reader, project: Project = None) 
 # --- a general form -------------------------------------------------------------------------------
 
 
+def _subject_id(client: WebReadClient, chosen: str, key: str | None) -> str | None | bool:
+    """The id of the record a form is about, read as the viewer of this request: ``None`` when none
+    is named, ``False`` when the viewer cannot read it (hidden, absent, another project's)."""
+    if not key:
+        return None
+    found = client.get_record(f"project:{chosen}", key)
+    return False if found is None else str(found["id"])
+
+
 def _fill_page(
-    request: Request, template_id: str, project: str | None, draft: str | None
+    request: Request,
+    template_id: str,
+    project: str | None,
+    draft: str | None,
+    subject: str | None,
+    linked: str | None = None,
 ) -> Response:
     chosen = _project(project)
     if chosen is None:
         return not_found_page(request)
     client, principal = _client(request)
+    subject_id = _subject_id(client, chosen, subject)
+    if subject_id is False:
+        return not_found_page(request)
     found = next(
         (t for t in client.list_form_templates(limit=500).rows if t.id == template_id), None
     )
@@ -170,6 +198,13 @@ def _fill_page(
     detail = client.get_form_template_version(found.key, found.version)
     projection = client.get_form_template_version(found.key, found.version, "surveyjs")
     saved: list[dict[str, Any]] = []
+    if linked:  # the one-use link of a long review: the answers of the fill, once (S7b)
+        if draft:
+            return not_found_page(request)
+        answers = _linked_answers(request, principal, linked, found.id, chosen)
+        if answers is None:
+            return not_found_page(request)
+        saved = _plain(answers)
     if draft:
         got = client.get_form_submission(chosen, draft)  # another author's draft: the route's 404
         row = got.row
@@ -177,20 +212,44 @@ def _fill_page(
             return not_found_page(request)
         saved = _plain(got.answers)
     texts = {f["id"]: f["text"] for f in detail["fields"]}
+    signatures = [  # drawn on the page (``signature.js``); the SurveyJS model leaves them out
+        {"id": f["id"], "text": f["text"], "required": bool(f["required"])}
+        for f in detail["fields"]
+        if f["kind"] == SIGNATURE
+    ]
+    drawn = {f["id"] for f in signatures}
     return render(
         request,
         "forms/fill.html",
         title=found.title,
         meta=f"{found.key}, version {found.version}",
         model=projection["model"],
-        unsupported=[texts[q] for q in projection["unsupported"] if q in texts],
+        unsupported=[texts[q] for q in projection["unsupported"] if q in texts and q not in drawn],
         answers_json=json.dumps(saved),
         draft_id=draft or "",
+        subject_id=subject_id or "",
         fmt=detail["row"]["format_version"] or 2,
         draftable=True,
         submit_url=f"/web/forms/t/{found.id}/submit?project={chosen}",
         draft_url=f"/web/forms/t/{found.id}/draft?project={chosen}",
+        signatures=signatures,
+        upload_url=f"/web/uploads/p/{chosen}",
     )
+
+
+def _linked_answers(
+    request: Request, principal: Principal, token: str, template_id: str, project: str
+) -> list[dict[str, Any]] | None:
+    """The answers a review link opens, for the signed-in account, in the same unit of work that
+    uses the link up; ``None`` for every refusal alike (the page answers its one 404)."""
+    with request.app.state.ctx.backend(False) as uow:
+        return redeem_answers(
+            uow.conn(),
+            token,
+            principal.actor,
+            datetime.now(UTC),
+            expect={"template_id": template_id, "scope": f"project:{project}"},
+        )
 
 
 @router.get("/forms/t/{template_id}")
@@ -200,8 +259,33 @@ async def fill_general(
     _actor: Reader,
     project: Project = None,
     draft: Annotated[str | None, Query(max_length=60)] = None,
+    subject: Subject = None,
+    fill: Annotated[str | None, Query(max_length=40)] = None,
 ) -> Response:
-    return await run_in_threadpool(_fill_page, request, template_id, project, draft)
+    return await run_in_threadpool(_fill_page, request, template_id, project, draft, subject, fill)
+
+
+def _posted_subject(request: Request, chosen: str, posted: str) -> str | None | bool:
+    """The subject a form posts back: read again as this request's viewer, never trusted as sent.
+    ``None`` when none is posted, ``False`` when it is not a record this person reads in this
+    project (hidden, absent, another project's and over-long alike)."""
+    if not posted:
+        return None
+    if len(posted) > MAX_SUBJECT:
+        return False
+    found = _client(request)[0].get_record_by_id(posted)
+    if found is None or found.get("scope") != f"project:{chosen}":
+        return False
+    return str(found["id"])
+
+
+def _claiming(request: Request) -> AbstractContextManager[None]:
+    """Where a submit may claim a signature: the file service and held-upload store of this app. An
+    app with none refuses a signature answer (the module's one text), it never stores the id."""
+    ctx = request.app.state.ctx
+    if ctx.files is None or ctx.objects is None:
+        return nullcontext()
+    return use_signature_store(ctx.files, ctx.objects)
 
 
 def _run_fill(
@@ -218,6 +302,9 @@ def _run_fill(
     assert spec is not None  # the module's commands are in the table
     principal: Principal = request.scope[PRINCIPAL_KEY]
     draft_id = form.get("draft_id", "").strip()
+    subject_id = _posted_subject(request, chosen, form.get("subject_id", "").strip())
+    if subject_id is False:
+        return not_found_page(request), None
     command = spec.model.model_validate(
         {
             "actor": principal.actor,
@@ -225,12 +312,14 @@ def _run_fill(
             "scope": f"project:{chosen}",
             "answers": answers,
             **({"draft_id": draft_id} if draft_id else {"template_id": template_id}),
+            **({"subject_id": subject_id} if subject_id else {}),
         }
     )
     try:
-        result = run_command(
-            request.app.state.ctx, spec, command, principal=principal, path=request.url.path
-        )
+        with _claiming(request) if name == "SubmitForm" else nullcontext():
+            result = run_command(
+                request.app.state.ctx, spec, command, principal=principal, path=request.url.path
+            )
     except FormsError as exc:
         return _refused(request, exc), None
     return None, result.key or result.stream_id
@@ -288,12 +377,17 @@ async def done(request: Request, key: str, _actor: Reader, project: Project = No
 # --- the form a record offers ---------------------------------------------------------------------
 
 
-def _bound_page(request: Request, key: str, project: str | None) -> Response:
+def _stage_query(chosen: str, stage: str | None) -> str:
+    """``?project=...`` with the stage when the page is for one (``&stage=...``)."""
+    return f"?project={chosen}" + (f"&stage={stage}" if stage else "")
+
+
+def _bound_page(request: Request, key: str, project: str | None, stage: str | None) -> Response:
     chosen = _project(project)
     if chosen is None:
         return not_found_page(request)
     client, _principal = _client(request)
-    binding = client.get_form_for_record(chosen, key)
+    binding = client.get_form_for_record(chosen, key, stage)
     record = client.get_record(f"project:{chosen}", key)
     if record is None:
         return not_found_page(request)
@@ -315,26 +409,29 @@ def _bound_page(request: Request, key: str, project: str | None) -> Response:
         draft_id="",
         fmt=fmt,
         draftable=False,
-        submit_url=f"/web/forms/for/{key}/submit?project={chosen}",
+        submit_url=f"/web/forms/for/{key}/submit{_stage_query(chosen, stage)}",
         draft_url="",
+        subject_id="",
+        signatures=[],
+        upload_url="",
     )
 
 
 @router.get("/forms/for/{key}")
 async def fill_bound(
-    request: Request, key: str, _actor: Reader, project: Project = None
+    request: Request, key: str, _actor: Reader, project: Project = None, stage: Stage = None
 ) -> Response:
-    return await run_in_threadpool(_bound_page, request, key, project)
+    return await run_in_threadpool(_bound_page, request, key, project, stage)
 
 
 def _bound_submit(
-    request: Request, key: str, project: str | None, form: dict[str, str]
+    request: Request, key: str, project: str | None, stage: str | None, form: dict[str, str]
 ) -> Response:
     chosen = _project(project)
     if chosen is None:
         return not_found_page(request)
     client, principal = _client(request)
-    binding = client.get_form_for_record(chosen, key)  # a miss is the one 404 page
+    binding = client.get_form_for_record(chosen, key, stage)  # a miss is the one 404 page
     record = client.get_record(f"project:{chosen}", key)
     if record is None or binding is None:
         return not_found_page(request)
@@ -352,6 +449,7 @@ def _bound_submit(
                 source=SOURCE,
                 now=datetime.now(UTC),
                 viewer=current_viewer(),
+                stage=stage,
             )
     except FormsError as exc:
         return _refused(request, exc)
@@ -360,7 +458,7 @@ def _bound_submit(
 
 @router.post("/forms/for/{key}/submit", dependencies=[Depends(csrf.verify)])
 async def submit_bound(
-    request: Request, key: str, _actor: Reader, project: Project = None
+    request: Request, key: str, _actor: Reader, project: Project = None, stage: Stage = None
 ) -> Response:
     values = await _form(request)
-    return await run_in_threadpool(_bound_submit, request, key, project, values)
+    return await run_in_threadpool(_bound_submit, request, key, project, stage, values)

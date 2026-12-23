@@ -15,6 +15,9 @@
           "additionalProperties": true,
           "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
           "properties": {
+            "answers": {
+              "description": "The answers of the stage form that are not typed fields, a list of `{q, value, note}` (at most 20), or absent."
+            },
             "area": {
               "description": "Area, or null.",
               "type": [
@@ -49,6 +52,16 @@
                 "null"
               ]
             },
+            "kind_package": {
+              "description": "The schema package the kind was read from.",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*$",
+              "type": "string"
+            },
+            "kind_version": {
+              "description": "The version of that package, pinned on the permit.",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+              "type": "string"
+            },
             "location_text": {
               "description": "Where the work is, or null.",
               "type": [
@@ -70,27 +83,24 @@
                 "null"
               ]
             },
-            "permit_type": {
-              "description": "The type (`PermitType`).",
-              "enum": [
-                "hot_work",
-                "confined_space",
-                "work_at_height",
-                "excavation",
-                "isolation",
-                "general"
-              ],
-              "title": "PermitType",
+            "permit_kind": {
+              "description": "The kind code (a `permits.kinds` entry of the package named next).",
+              "pattern": "^[a-z][a-z0-9_]{1,31}$",
               "type": "string"
             },
             "record_id": {
               "description": "The permit.",
               "type": "string"
+            },
+            "request_pin": {
+              "description": "The pin of the request form the answers were given to: `{form_code, version, template_hash}`, or absent."
             }
           },
           "required": [
             "record_id",
-            "permit_type",
+            "permit_kind",
+            "kind_package",
+            "kind_version",
             "feed_policy"
           ],
           "title": "PermitRequestedPayload",

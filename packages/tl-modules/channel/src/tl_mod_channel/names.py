@@ -23,6 +23,9 @@ NOTICE_TABLE: Final = "ch_notice"
 METER_TABLE: Final = "ch_meter"
 INSTANCE_TABLE: Final = "ch_instance"
 CURSOR_TABLE: Final = "ch_cursor"
+FORM_TRY_TABLE: Final = "ch_form_try"
+FORM_FILL_TABLE: Final = "ch_form_fill"
+FORM_LINK_TABLE: Final = "ch_form_link"
 OPERATIONAL_TABLES: Final = (
     ADDRESS_TABLE,
     PROOF_TABLE,
@@ -31,6 +34,9 @@ OPERATIONAL_TABLES: Final = (
     METER_TABLE,
     INSTANCE_TABLE,
     CURSOR_TABLE,
+    FORM_TRY_TABLE,
+    FORM_FILL_TABLE,
+    FORM_LINK_TABLE,
 )
 
 # --- events of the binding's life (the projector's) ---

@@ -40,7 +40,7 @@ from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
 from tl_mod_models.service import ViewpointDraft, record_viewpoint
 from tl_mod_requisitions.commands import ApproveRequisition, RaiseRequisition
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
-from tl_mod_scaffold import commands as sc
+from tl_mod_scaffold import _kit as sc
 from tl_mod_scaffold.inspections_due import InspectionsDueKind
 from tl_mod_scaffold.inspections_due import request as request_inspections_due
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
@@ -335,6 +335,7 @@ MODULE_STREAMS = (
         (
             "Permit.Approved",
             "Permit.Issued",
+            "Permit.SignedOn",
             "Permit.Suspended",
             "Permit.Resumed",
             "Permit.Revalidated",
@@ -387,6 +388,7 @@ MODULE_STREAMS = (
             "Permit.Approved",
             "Permit.Rejected",
             "Permit.Issued",
+            "Permit.SignedOn",
             "Permit.Revalidated",
             "Permit.Suspended",
             "Permit.Resumed",
@@ -459,6 +461,8 @@ MODULE_STREAMS = (
         ),
     ),
     ("forms.IntakeCode", "IntakeCode.Issued", ("IntakeCode.Revoked",)),
+    # distributions (P2-SITEFORMS S4)
+    ("forms.Distribution", "Distribution.Issued", ("Distribution.Withdrawn",)),
     (
         "forms.IntakeItem",
         "IntakeItem.Received",

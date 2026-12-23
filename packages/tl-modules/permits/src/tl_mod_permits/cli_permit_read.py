@@ -1,4 +1,4 @@
-"""`tl permit ls|show|board|export`: the permit register reads (P2-PTW-T05).
+"""`tl permit ls|show|board|export|kinds`: the permit register reads (P2-PTW-T05).
 
 None of these writes anything. Every verb first checks the access word `permits.view` on the
 project for the invoking actor (`--actor`, default the dev actor), before any permit is read; a
@@ -27,7 +27,7 @@ from tl_core.uow import UnitOfWork
 from tl_mod_permits import MODULE, views
 from tl_mod_permits.cli import permit_app
 from tl_mod_permits.iso_views import GasRow, gas_export_rows, gas_tests_for
-from tl_mod_permits.names import PERMIT_TYPES, VIEW
+from tl_mod_permits.names import VIEW
 
 #: The most rows `ls` prints by default.
 LIST_LIMIT = 200
@@ -42,8 +42,8 @@ Actor = Annotated[
 State = Annotated[
     str | None, typer.Option("--state", help="A shown state, for example Active or Lapsed.")
 ]
-PermitType = Annotated[
-    str | None, typer.Option("--type", help="A permit type, for example hot_work.")
+PermitKind = Annotated[
+    str | None, typer.Option("--type", help="A permit kind code, for example hot_work.")
 ]
 Area = Annotated[str | None, typer.Option("--area", help="Only this area.")]
 Holder = Annotated[str | None, typer.Option("--holder", help="Only this holder.")]
@@ -103,7 +103,7 @@ def _every_row(
             scope,
             now=now,
             state=filters["state"],
-            permit_type=filters["permit_type"],
+            permit_kind=filters["permit_kind"],
             area=filters["area"],
             holder=filters["holder"],
             limit=views.MAX_LIMIT,
@@ -120,7 +120,7 @@ def permit_ls(
     project: Project,
     actor: Actor = DEV_ACTOR,
     state: State = None,
-    permit_type: PermitType = None,
+    permit_kind: PermitKind = None,
     area: Area = None,
     holder: Holder = None,
     limit: Annotated[
@@ -133,7 +133,6 @@ def permit_ls(
     Columns: key, subject, state, type, area, holder, valid until, for. `-` for none.
     """
     _choice(state, views.SHOWN_STATES, "--state")
-    _choice(permit_type, PERMIT_TYPES, "--type")
     db: DbTarget = ctx.obj
     scope = scope_of(project)
     viewer = enter(db, scope, actor)
@@ -144,7 +143,7 @@ def permit_ls(
             scope,
             now=now,
             state=state,
-            permit_type=permit_type,
+            permit_kind=permit_kind,
             area=area,
             holder=holder,
             limit=limit,
@@ -153,7 +152,7 @@ def permit_ls(
     typer.echo("key  subject  state  type  area  holder  valid until  for")
     for r in page.rows:
         typer.echo(
-            f"{r.key}  {cell(r.subject, 50)}  {r.state}  {r.permit_type}  {cell(r.area, 64)}  "
+            f"{r.key}  {cell(r.subject, 50)}  {r.state}  {r.permit_kind}  {cell(r.area, 64)}  "
             f"{cell(r.holder, 120)}  {cell(_when(r.valid_until))}  {cell(r.for_key)}"
         )
     typer.echo(f"{len(page.rows)} of {page.total}")
@@ -165,7 +164,7 @@ def _detail_lines(found: views.PermitDetail) -> list[tuple[str, str | None]]:
     return [
         ("Subject", r.subject),
         ("State", r.state),
-        ("Type", r.permit_type),
+        ("Type", r.permit_kind),
         ("Area", r.area),
         ("Location", found.location_text),
         ("Holder", r.holder),
@@ -233,7 +232,7 @@ def permit_board(
         typer.echo(f"area {cell(block.area)}")
         for r in block.rows:
             typer.echo(
-                f"{r.key}  {r.permit_type}  {cell(r.holder, 120)}  "
+                f"{r.key}  {r.permit_kind}  {cell(r.holder, 120)}  "
                 f"{cell(_when(r.valid_until))}  {r.state}"
             )
 
@@ -244,7 +243,7 @@ def permit_export(
     fmt: Annotated[str, typer.Option("--format", help="csv or jsonl.")],
     actor: Actor = DEV_ACTOR,
     state: State = None,
-    permit_type: PermitType = None,
+    permit_kind: PermitKind = None,
     area: Area = None,
     holder: Holder = None,
     gas_tests: Annotated[
@@ -258,14 +257,13 @@ def permit_export(
     if fmt not in views.EXPORT_FORMATS:
         raise typer.BadParameter("must be csv or jsonl", param_hint="'--format'")
     _choice(state, views.SHOWN_STATES, "--state")
-    _choice(permit_type, PERMIT_TYPES, "--type")
     db: DbTarget = ctx.obj
     scope = scope_of(project)
     viewer = enter(db, scope, actor)
     now = util.utcnow()
     filters: dict[str, str | None] = {
         "state": state,
-        "permit_type": permit_type,
+        "permit_kind": permit_kind,
         "area": area,
         "holder": holder,
     }
@@ -284,4 +282,31 @@ def permit_export(
 permit_app.command("ls")(permit_ls)
 permit_app.command("show")(permit_show)
 permit_app.command("board")(permit_board)
+
+
+def permit_kinds(
+    ctx: typer.Context,
+    project: Project,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """The permit kinds in force for the project: `permit kinds: <n>`, then one line per kind.
+
+    A line is `<code>  <package>@<version>  gas <gas_test>  isolation <isolation>  validity
+    <validity>  forms <stage>=<form_code or ->...`, the stages in the order request, issue,
+    sign_on, hand_back. Reference data: no viewer filter applies.
+    """
+    db: DbTarget = ctx.obj
+    scope = scope_of(project)
+    enter(db, scope, actor)
+    kinds = views.permit_kinds(scope)
+    typer.echo(f"permit kinds: {len(kinds)}")
+    for k in kinds:
+        stages = "  ".join(f"{stage}={cell(code)}" for stage, code in k.forms.items())
+        typer.echo(
+            f"{k.code}  {k.package}@{k.version}  gas {k.gas_test}  isolation {k.isolation}  "
+            f"validity {k.validity}  forms {stages}"
+        )
+
+
 permit_app.command("export")(permit_export)
+permit_app.command("kinds")(permit_kinds)

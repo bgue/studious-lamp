@@ -147,6 +147,11 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "channel.proof.ttl_minutes",
         "channel.proof.max_attempts",
         "channel.proof.sends_per_hour",
+        "forms.message.enabled",  # P2-SITEFORMS S7
+        "forms.message.max_fields",
+        "forms.message.max_text_fields",
+        "forms.message.idle_minutes",
+        "forms.message.review_segments",
     }
 
 

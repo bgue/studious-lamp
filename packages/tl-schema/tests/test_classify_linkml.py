@@ -49,6 +49,12 @@ def test_the_real_tree_against_itself_is_clean() -> None:
     assert classify_trees(SCHEMA, SCHEMA).changes == ()
 
 
+def test_a_kit_yaml_is_not_read_as_linkml(base: Path, work: Path) -> None:
+    """It holds behaviour, no class: ``SchemaView`` cannot load it, and that is no broken schema."""
+    _edit(work, "modules/scaffold/kit.yaml", "label: Start erecting", "label: Erect")
+    assert classify_trees(base, work).changes == ()
+
+
 def test_an_optional_slot_is_additive(base: Path, work: Path) -> None:
     _edit(
         work,

@@ -17,6 +17,9 @@ route = "tl_mod_route.module:spec"
 [project.entry-points."throughline.scan_cards"]
 route_traveler = "tl_mod_route.scan_card:provider"
 
+[project.entry-points."throughline.form_sources"]
+route_traveler = "tl_mod_route.form_source:source"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

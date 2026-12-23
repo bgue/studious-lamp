@@ -15,23 +15,6 @@ default_range: string
 annotations:
   tl:module: permits
 
-enums:
-  PermitType:
-    description: "What the permit is for; the type table (`schema/fixtures/permits/types.yaml`) says what each type demands."
-    permissible_values:
-      hot_work:
-        description: Hot work (flammables; a gas test).
-      confined_space:
-        description: Confined space entry (a gas test and an isolation).
-      work_at_height:
-        description: Work at height.
-      excavation:
-        description: Excavation.
-      isolation:
-        description: Lockout of energy (an isolation).
-      general:
-        description: Cold work, the catch-all.
-
 classes:
   Permit:
     title: Permit
@@ -45,7 +28,7 @@ classes:
       tl:record_types: "permits.Permit"
       tl:offline: none
       tl:table: cur_permits_permit
-      tl:ix_permit_type: "permit_type"
+      tl:ix_permit_kind: "permit_kind"
       tl:ix_for_record: "for_record_id"
       tl:ix_area: "area"
       tl:ix_valid_until: "valid_until"
@@ -59,10 +42,18 @@ classes:
         range: ScopeId
         required: true
         description: "The project scope, `project:<id>`."
-      permit_type:
-        range: PermitType
+      permit_kind:
+        pattern: "^[a-z][a-z0-9_]{1,31}$"
         required: true
-        description: "The type of permit (`PermitType`)."
+        description: "The kind of permit: a `code` of the `permits.kinds` section of the package it is pinned to (`kind_package`, `kind_version`)."
+      kind_package:
+        pattern: "^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*$"
+        required: true
+        description: "Name of the schema package the kind was read from when the permit was requested; the permit keeps that kind's rules."
+      kind_version:
+        pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        required: true
+        description: "Version of `kind_package` pinned on the permit."
       for_record_id:
         range: Ulid
         description: "The record the work belongs to (an IWP, say); null when none. The confidentiality subject."
@@ -103,6 +94,13 @@ classes:
         annotations:
           tl:json: true
         description: "JSON list of the precautions ticked at issue; default `[]`. Column `precautions_json`."
+      signons:
+        range: Any
+        required: true
+        ifabsent: string([])
+        annotations:
+          tl:json: true
+        description: "JSON list of the sign-ons of the permit, `{person, shift, at}`, at most 200 (the answers stay in the `Permit.SignedOn` event). Counts toward no guard. Default `[]`. Column `signons_json`."
       revalidation_count:
         range: integer
         required: true

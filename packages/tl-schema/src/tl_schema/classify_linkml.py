@@ -30,6 +30,7 @@ from linkml_runtime.linkml_model.meta import ClassDefinition, EnumDefinition, Sl
 from linkml_runtime.utils.schemaview import SchemaView
 
 from tl_schema.classify import Change, ChangeClass, ClassificationReport, build_report
+from tl_schema.kit.load import SPEC_FILE
 
 #: Directories (below the schema root) whose files are LinkML. ``fixtures`` holds packages and data.
 LINKML_DIRS = ("core", "modules")
@@ -50,7 +51,8 @@ def _files(root: Path) -> dict[str, Path]:
         base = root / top
         if base.is_dir():
             for path in sorted(base.rglob("*.yaml")):
-                found[path.relative_to(root).as_posix()] = path
+                if path.name != SPEC_FILE:  # the behaviour of a kit module: no class, not LinkML
+                    found[path.relative_to(root).as_posix()] = path
     return found
 
 

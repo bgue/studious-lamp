@@ -36,20 +36,20 @@ class PermitsApi(ApiClientBase):
         project: str,
         *,
         state: str | None = None,
-        permit_type: str | None = None,
+        permit_kind: str | None = None,
         area: str | None = None,
         holder: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> permit_views.PermitPage:
-        """A project's permits by key (``GET /permits?project=``; ``type`` is the permit type);
+        """A project's permits by key (``GET /permits?project=``; ``permit_kind`` is the kind code);
         ``total`` counts the visible matches."""
         data: Any = self._get_json(
             "/permits",
             {
                 "project": project,
                 "state": state,
-                "type": permit_type,
+                "permit_kind": permit_kind,
                 "area": area,
                 "holder": holder,
                 "limit": limit,

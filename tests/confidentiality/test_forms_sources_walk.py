@@ -30,6 +30,7 @@ from tl_core.auth.module_roles import require_command_access
 from tl_core.auth.queries import find_account
 from tl_core.forms import rules
 from tl_core.modules import module_commands
+from tl_core.schema_provider import use_provider
 from tl_core.services.commands import Command
 from tl_mod_correspondence.handlers.confidentiality import (
     SetCorrespondenceConfidentiality,
@@ -40,6 +41,7 @@ from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.testing import frozen_today
 from tl_testkit.api.harness import Harness
 from tl_testkit.forms.forms_world import PASSWORD, SCOPE, World  # noqa: E402
+from tl_testkit.permits.permit_world import shared_provider
 from typer.testing import CliRunner
 
 PROJECT = "P123"
@@ -178,6 +180,12 @@ def _grant(rig: Rig, name: str, module: str, role: str) -> None:
 
 @pytest.fixture(scope="module")
 def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
+    # permit kinds are package data (ADR-0081): the shipped pack must be in force for the permits
+    with use_provider(shared_provider()):
+        yield from _rig(tmp_path_factory)
+
+
+def _rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
     h = Harness.build(tmp_path_factory.mktemp("forms-sources"))
     world = World(h.target or h.db)
     world.people()
@@ -227,7 +235,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
         made = r.call(
             who,
             "RequestPermit",
-            permit_type="general",
+            permit_kind="general",
             area="A1",
             location_text="Pump room",
             work_description=f"Work {name}",
@@ -246,7 +254,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Rig]:
         r.call(
             "rob",
             "RequestPermit",
-            permit_type="general",
+            permit_kind="general",
             area="A1",
             location_text="Pump room",
             work_description="Not approved",
@@ -307,7 +315,7 @@ def test_an_inspection_and_a_permit_offer_their_form(rig: Rig, who: str) -> None
     assert got.status_code == 200, got.text
     body = got.json()
     assert body["command"] == "IssuePermit" and body["answers_arg"] == "precautions"
-    assert body["template"]["source_type"] == "permits.PermitType"
+    assert body["template"]["source_type"] == "permits.Kind"
     assert body["template"]["source_id"] == "general"
 
 

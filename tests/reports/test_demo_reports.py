@@ -96,7 +96,7 @@ HEADERS = {
     "punch": "key,subject,state,category,area,system,due_on,assignee,raised_by,source_key",
     "inspections": "key,title,subject_key,for_key,state,point,area,planned_on,scheduled_for,"
     "inspector,result,done_on,punch_count",
-    "permits": "key,subject,permit_type,state,area,holder,issued_at,valid_until,"
+    "permits": "key,subject,permit_kind,state,area,holder,issued_at,valid_until,"
     "revalidation_count,closed_by,for_key",
     "isolations": "key,point_text,energy,method,lock_number,tag_number,state,applied_by,"
     "applied_at,verified_by,verified_at,depends",

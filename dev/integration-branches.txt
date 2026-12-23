@@ -9,3 +9,4 @@ integration p2/siteforms
 integration p2/ci
 integration p2/register
 integration p2/qual
+integration p2/kit

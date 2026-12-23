@@ -18,7 +18,9 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from textual.screen import ModalScreen
 from tl_core.actions import RecordActions
+from tl_core.kit.registry import find_command
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.psets import SetPsetValues
 from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING_COMMANDS
@@ -49,6 +51,7 @@ __all__ = [
     "ActionUi",
     "Build",
     "FormField",
+    "FormOf",
     "Prepare",
     "Runner",
     "add_property_actions",
@@ -61,6 +64,8 @@ __all__ = [
 
 #: ``(label, ui, prepare)``: asks what ``ui`` asks (if anything), then sends ``prepare(values)``.
 Runner = Callable[[str, "ActionUi", Prepare], None]
+#: ``(label, ui)``: the form that asks what ``ui`` asks, when the plain one does not do.
+FormOf = Callable[[str, "ActionUi"], ModalScreen[dict[str, str] | None]]
 
 
 _ENGINEERING = frozenset(spec.model.__name__ for spec in ENGINEERING_COMMANDS)
@@ -68,13 +73,14 @@ _unknown_logged: set[str] = set()
 
 
 def run_module_command(client: ClientInterface, name: str, cmd: Command) -> CommandResult:
-    """Run a command of the engineering or the correspondence table (the client checks both the
-    name and the access; a name in neither raises ``ForbiddenError``)."""
-    done = (
-        client.engineering_command(name, cmd)
-        if name in _ENGINEERING
-        else client.correspondence_command(name, cmd)
-    )
+    """Run a command of a kit module, or of the engineering or the correspondence table (the
+    client checks both the name and the access; a name in none raises ``ForbiddenError``)."""
+    if find_command(name) is not None:
+        done = client.kit_command(name, cmd)
+    elif name in _ENGINEERING:
+        done = client.engineering_command(name, cmd)
+    else:
+        done = client.correspondence_command(name, cmd)
     forget_labels(client)  # a code list, a mnemonic or a domain may have changed
     return done
 
@@ -122,10 +128,16 @@ def _runner_of(
 
 
 def screen_runner(
-    screen: LogScreen[Any], client: ClientInterface, *, actor: str, scope: str
+    screen: LogScreen[Any],
+    client: ClientInterface,
+    *,
+    actor: str,
+    scope: str,
+    form: FormOf | None = None,
 ) -> Runner:
-    """The runner of a log: asks through ``ActionFormScreen`` when the action asks anything, then
-    sends the stamped command through ``screen.command`` so a refusal reaches the status line."""
+    """The runner of a log: asks through ``ActionFormScreen`` (or the screen ``form`` makes) when
+    the action asks anything, then sends the stamped command through ``screen.command`` so a
+    refusal reaches the status line."""
 
     def send(label: str, prepare: Prepare, values: dict[str, str]) -> None:
         name, cmd = prepare(values)  # built on the UI thread; only the client call goes off it
@@ -141,11 +153,14 @@ def screen_runner(
             if values is not None:
                 screen.attempt(lambda: send(label, prepare, values))
 
-        screen.app.push_screen(
-            ActionFormScreen(label, entry.fields, confirm=entry.confirm), answered
-        )
+        asked = (form or _plain_form)(label, entry)
+        screen.app.push_screen(asked, answered)
 
     return run
+
+
+def _plain_form(label: str, entry: ActionUi) -> ActionFormScreen:
+    return ActionFormScreen(label, entry.fields, confirm=entry.confirm)
 
 
 #: The key of ``Add property`` in every log of records (``plus``: the ``+`` key).

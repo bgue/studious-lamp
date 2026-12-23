@@ -297,6 +297,24 @@ WALK: dict[tuple[str, str], Row] = {
         _page("work-orders"),
     ),
 
+    # --- KIT-S10 rows (the registers of kit modules): add them under this line
+    ("GET", "/web/p/{project}/registers"): Row(
+        "the register names of the project", _page("registers")
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}"): Row(
+        "a register's keys, subjects, states and typed columns, and the panel with its children",
+        _page("registers/scaffolds"),
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}/panel/{number:path}"): Row(
+        "the panel of one register record with its child rows", _panel("registers/scaffolds")
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}/export"): Row(
+        "the register's rows as csv or jsonl", _page("registers/scaffolds/export")
+    ),
+    ("GET", "/web/p/{project}/registers/{slug}/options/{command}/{field}"): Row(
+        "keys and titles of the records a command may name",
+        _page("registers/scaffolds/options/RegisterScaffold/request_id"),
+    ),
     ("GET", "/web/p/{project}/{log}/panel/{number:path}"): Row(
         "the panel of one row of a log: details, files, clocks, links", _panels
     ),
@@ -465,5 +483,26 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "it names no record text, and the traveler and step come from the server's read; the "
         "readers, the one 404 and the closed agent answer are walked in "
         "test_web_assignment_confirm.py"
+    ),
+    # --- P2-SITEFORMS T1 rows (/web/forms/define): the ticket adds its entries under this line
+    **{
+        (method, path): (
+            "the definition page shows what the person pasted back, escaped, and the command's own "
+            "refusal text; no record text; the readers and agents are walked in "
+            "test_web_forms_define.py"
+        )
+        for method, path in (
+            ("GET", "/web/forms/define"),
+            ("POST", "/web/forms/define/check"),
+            ("POST", "/web/forms/define/draft"),
+            ("POST", "/web/forms/define/publish"),
+        )
+    },
+    # --- P2-SITEFORMS T2a rows (/web/forms/my): the ticket adds its entries under this line
+    ("GET", "/web/forms/my"): (
+        "the page lists the viewer's own rows of GET /forms/my: a distribution heading is "
+        "controller text (never record text), a step row shows a record key the source already "
+        "filtered for the viewer, a draft shows its template title; the five readers and the agent "
+        "are walked in test_web_forms_my.py"
     ),
 }

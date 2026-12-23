@@ -19,6 +19,7 @@ import pytest
 from tl_adapters.db import as_target, create_schema, open_uow
 from tl_cli.main import app
 from tl_core import confidentiality as cf
+from tl_core.schema_provider import use_provider
 from tl_core.services.queries import get_record
 from tl_mod_permits import cli_permit_write
 from tl_mod_permits.handlers.permit import MSG_SELF_APPROVE
@@ -102,7 +103,9 @@ def cli(tmp_path: Path) -> Iterator[Cli]:
     world = load_world().World(target)
     world.people()
     world.record("awp.IWP", IWP)
-    yield Cli(path, tmp_path, world)
+    # permit kinds are package data (ADR-0081): the commands the CLI runs read the shipped pack
+    with use_provider(world.provider):
+        yield Cli(path, tmp_path, world)
 
 
 # --- the walk -------------------------------------------------------------------------------------

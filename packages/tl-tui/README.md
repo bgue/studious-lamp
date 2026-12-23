@@ -173,6 +173,10 @@ log never lays out its own screen and never adds a second standard.
   `tests/test_log_screen.py` (host pattern, stale answer, refusal, layout switch at 159/160, snapshots at 80 and 170).
 - Every log uses `LogScreen`: the document register, tag register, correspondence (register, triage inbox, clocks), RFI log, Commercial register and evidence trail, schedules, review queue, integration registry and schema workbench. `just demo P1-UX2` drives the standard on the RFI log and the document log; PHASE-1-TOUR section 24 shows it.
 
+### Registers of kit modules (P2-KIT)
+
+Every register a kit module declares has one log (`widgets/register_log.py`) and one record page (`widgets/register_page.py`), drawn from the declaration through `kit_ui`, and one palette entry by its plural label (`commands.register_commands`); no screen code is needed for a new one. Keys: one per filter (`kit_ui.filter_keys`), `v` the next named list, `n` create (shown when the person's role words allow the command), `x` and `X` export the list and filters shown. Actions are the server's offers, sent with the version on screen. Forms (`widgets/register_form.py`) start a required choice empty and pick a record from `register_options`. Scaffold's screens are these with the slug set.
+
 ## File preview (P1-UX2)
 - `widgets.file_panel.FilePanel` lists a record's current files (`list_record_files`) as `file_text.file_line` rows; Up and
   Down choose a file, `v` or Enter opens it. It is in the document log's panel and in the **Files** tab (key `6`) of the

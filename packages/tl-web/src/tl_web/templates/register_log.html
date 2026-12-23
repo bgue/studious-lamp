@@ -1,0 +1,10 @@
+{% extends "log.html" %}
+{% block nav %}<nav id="registers" aria-label="Registers">{% for r in registers %}<a href="{{ r.url }}"{% if r.current %} aria-current="page"{% endif %}>{{ r.label }}</a> {% endfor %}</nav>{% endblock %}
+{% block controls %}
+{% if lists|length > 1 %}<select name="list" aria-label="List">{% for li in lists %}<option value="{{ li.name }}"{% if li.current %} selected{% endif %}>{{ li.label }}</option>{% endfor %}</select>
+{% endif %}{% for f in filters %}{% if f.kind == "flag" %}<label><input type="checkbox" name="{{ f.name }}" value="true"{% if f.value %} checked{% endif %}> {{ f.label }}</label>
+{% elif f.kind == "ref" %}<label>{{ f.label }} <input type="text" name="{{ f.name }}" value="{{ f.value }}"></label>
+{% else %}<select name="{{ f.name }}" aria-label="{{ f.label }}"><option value="">{{ f.label }}: all</option>{% for value, text in f.options %}<option value="{{ value }}"{% if value == f.value %} selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+{% endif %}{% endfor %}<button type="submit">Show</button>
+{% endblock %}
+{% block exports %}<p id="log-exports">{% for e in exports %}<a href="{{ e.url }}" download>{{ e.label }}</a> {% endfor %}</p>{% endblock %}

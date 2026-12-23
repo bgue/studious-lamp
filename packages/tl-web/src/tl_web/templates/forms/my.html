@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}My forms - Throughline{% endblock %}
+{% block content %}
+<div class="tl-card tl-forms">
+<h1>My forms</h1>
+{% if not (due or records or drafts) %}<p>Nothing is due.</p>
+{% endif %}
+{% if due %}<h2>Due</h2>
+<ul class="tl-forms-list">
+{% for r in due %}<li>{{ r.label }}{% if r.due_time %} <span class="tl-forms-meta">due {{ r.due_time }}</span>{% endif %}{% if r.message %} <span class="tl-forms-meta">also by text</span>{% endif %}{% if r.href %} <a href="{{ r.href }}">Open</a>{% endif %}</li>
+{% endfor %}</ul>
+{% endif %}
+{% if records %}<h2>On your records</h2>
+<ul class="tl-forms-list">
+{% for r in records %}<li>{{ r.label }}{% if r.form_code %} · {{ r.form_code }}{% endif %}{% if r.href %} <a href="{{ r.href }}">Open</a>{% endif %}</li>
+{% endfor %}</ul>
+{% endif %}
+{% if drafts %}<h2>Your drafts</h2>
+<ul class="tl-forms-list">
+{% for r in drafts %}<li>{{ r.label }}{% if r.href %} <a href="{{ r.href }}">Continue</a>{% endif %}</li>
+{% endfor %}</ul>
+{% endif %}
+<p><a href="/web/forms?project={{ project }}">All forms</a></p>
+</div>
+{% endblock %}
