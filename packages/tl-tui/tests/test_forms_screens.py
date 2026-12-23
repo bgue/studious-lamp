@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -14,7 +14,7 @@ from textual.widgets import DataTable, Input
 from tl_core.query.clock import use_clock
 from tl_mod_forms.commands import SubmitForm
 from tl_testkit.tui.fakes import SCOPE, FakeClient
-from tl_testkit.tui.fakes_forms import fld, seed_forms
+from tl_testkit.tui.fakes_forms import fld, seed_forms, submission
 from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
@@ -455,3 +455,51 @@ def test_t_in_a_date_question_is_the_day_of_the_terminal(monkeypatch: pytest.Mon
     (sent,) = client.form_commands
     assert isinstance(sent, SubmitForm)
     assert [a["value"] for a in sent.answers] == ["2027-01-15"]
+
+
+@pytest.mark.parametrize("resume", [False, True], ids=["new form", "resumed draft"])
+def test_t_counts_from_the_day_the_server_sends_and_keeps_the_shift(
+    monkeypatch: pytest.MonkeyPatch, resume: bool
+) -> None:
+    """Terminal in UTC, site in Toronto: 00:30Z on the 16th is still the 15th on site. A day
+    later, with no new read, the screen says the 16th."""
+    now = [datetime(2027, 1, 16, 0, 30, tzinfo=UTC)]
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.action_forms()
+        await settle(pilot)
+        if resume:
+            log = app.screen
+            assert isinstance(log, FormsLogScreen)
+            client.form_as_of = "2027-01-15"
+            log.open_row(client.list_form_submissions("P123", state="Draft").rows[0])
+        else:
+            await pilot.press("2")
+            await settle(pilot)
+            await pilot.press("f")
+        await settle(pilot)
+        screen = app.screen
+        assert isinstance(screen, FormRunnerScreen)
+        for _ in range(2):
+            await pilot.press("t")
+            await settle(pilot)
+            seen.append(static_of(screen, "#fr-status"))
+            await pilot.press("backspace")
+            now[0] += timedelta(days=1)
+
+    app, client = make_app()
+    template = client.list_form_templates().rows[0]
+    client.load_form_templates([(replace(template), [fld("when", "date")])])
+    draft = submission(3, template, "Draft", "user:uma", [])
+    client.load_form_submissions("P123", [draft])
+    client.form_as_of = None if resume else "2027-01-15"
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    try:
+        with use_clock(lambda: now[0]):
+            run(app, steps)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert seen == ["t -> 2027-01-15 (Fri)", "t -> 2027-01-16 (Sat)"]

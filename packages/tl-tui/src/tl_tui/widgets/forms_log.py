@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, timedelta
 from typing import Any, ClassVar
 
 from textual.app import ComposeResult
@@ -46,6 +46,20 @@ DRAFT = "Draft"
 LIST_LIMIT = 500
 SENT = "Submitted "
 Row = SubmissionRow | TemplateRow
+
+
+def terminal_day() -> date:
+    """Today without the server's word: in the zone of the installed clock when one is set (not
+    UTC, the default), else the terminal's own day."""
+    clock = current_clock()
+    now = clock.now()
+    return (now.astimezone() if clock.tz is UTC else now.astimezone(clock.tz)).date()
+
+
+def day_shift(as_of: str | None) -> timedelta:
+    """How far the site's day (``as_of``, from a read) is from the terminal's. The shift is kept,
+    not the day, so a screen left open past midnight moves on with the clock."""
+    return date.fromisoformat(as_of) - terminal_day() if as_of else timedelta(0)
 
 
 class FormsLogScreen(LogScreen[Row]):
@@ -79,6 +93,7 @@ class FormsLogScreen(LogScreen[Row]):
         self._summary = ""
         self._sent = ""  # the number just sent, named in the status line until the view changes
         self._labels = Labels()  # names of the page's authors (U1c), read once per page
+        self._day_shift = timedelta(0)  # site day against terminal day, at the last read
 
     # --- the log's hooks -----------------------------------------------------------------
 
@@ -113,6 +128,7 @@ class FormsLogScreen(LogScreen[Row]):
         except CLIENT_ERRORS:
             self.templates = {}  # the titles are a convenience; the submissions still list
         subs = self.client.list_form_submissions(self.project, limit=LIST_LIMIT)
+        self._day_shift = day_shift(subs.as_of)
         self.total = subs.total
         self._labels = with_authors(
             self.client,
@@ -200,7 +216,10 @@ class FormsLogScreen(LogScreen[Row]):
     # --- filling -------------------------------------------------------------------------
 
     def _fill_form(self, row: TemplateRow) -> None:
-        self.app.push_screen(FormRunnerScreen(self.client, self.project, row), self._filled)
+        self.app.push_screen(
+            FormRunnerScreen(self.client, self.project, row, day_shift=self._day_shift),
+            self._filled,
+        )
 
     def _resumable(self, row: SubmissionRow) -> bool:
         """A draft (only its author lists it), or a returned form whose author the server says the
@@ -222,7 +241,10 @@ class FormsLogScreen(LogScreen[Row]):
             self.say("The form of this draft could not be read.", error=True)
             return
         self.app.push_screen(
-            FormRunnerScreen(self.client, self.project, template, draft=row), self._filled
+            FormRunnerScreen(
+                self.client, self.project, template, draft=row, day_shift=self._day_shift
+            ),
+            self._filled,
         )
 
     def _filled(self, number: str | None) -> None:
@@ -359,6 +381,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         template: TemplateRow,
         draft: SubmissionRow | None = None,
         today: Callable[[], date] | None = None,
+        day_shift: timedelta = timedelta(0),
     ) -> None:
         super().__init__()
         self.client = client
@@ -368,9 +391,10 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.fields: list[dict[str, Any]] = []
         self.state: runner.RunnerState | None = None
         self.ready = False
-        # "today" is the terminal's own day (the TUI holds no database, so no project setting);
-        # the instant comes through the clock (tests install their own)
-        self.today = today or (lambda: current_clock().now().astimezone().date())
+        # "today" is the site's day, as the server's reads give it (the TUI holds no project
+        # setting): the terminal's day moved by ``day_shift``
+        self.day_shift = day_shift
+        self.today = today or (lambda: terminal_day() + self.day_shift)
         self._baseline: list[dict[str, Any]] = []  # the answers as last loaded or saved
         self._shown = ""  # what the line showed when the question was drawn
         self._asking = False  # the leave question (or the discard question) is up
@@ -400,6 +424,8 @@ class FormRunnerScreen(ModalScreen[str | None]):
             return body, []
         found = self.client.get_form_submission(self.project, self.draft.key or self.draft.id)
         self.draft = found.row  # the version read now is the one the send expects
+        if found.as_of:
+            self.day_shift = day_shift(found.as_of)
         self._note = found.review_note
         self._author = found.is_author
         self._working = found.has_working_draft

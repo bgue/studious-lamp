@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.kit import common
+from tl_core.settings.service import set_setting
 from tl_mod_forms import cli, routes
 from tl_testkit.forms.forms_world import World
 
@@ -110,3 +112,35 @@ def test_a_list_of_distributions_takes_today_from_the_site(
     assert _web(world, True) == yes and _web(world, False) == no
     assert _command_line(world, True, monkeypatch, capsys) == yes
     assert _command_line(world, False, monkeypatch, capsys) == no
+
+
+@pytest.mark.parametrize(
+    ("zone", "moment", "day"),
+    [
+        ("America/Toronto", datetime(2027, 1, 16, 0, 30, tzinfo=UTC), "2027-01-15"),
+        ("Australia/Perth", datetime(2027, 1, 15, 17, 30, tzinfo=UTC), "2027-01-16"),
+    ],
+)
+def test_the_submission_reads_send_the_site_day(
+    world: World, monkeypatch: pytest.MonkeyPatch, zone: str, moment: datetime, day: str
+) -> None:
+    """The terminal form runner counts ``t`` and ``+N`` from it (P2-SITEFORMS-S14e)."""
+    world.template()
+    saved = world.save("uma", world.rows("SELECT id FROM cur_forms_template")[0]["id"])
+    with open_uow(world.db) as uow:
+        set_setting(
+            uow, key="project.time_zone", layer="company", value=zone,
+            actor="user:sue", source="test", reason="test",
+        )  # fmt: skip
+    monkeypatch.setattr(common, "utcnow", lambda: moment)
+
+    @contextmanager
+    def backend(readonly: bool) -> Iterator[Any]:
+        with open_uow(world.db, readonly=readonly) as uow:
+            yield uow
+
+    ctx: Any = SimpleNamespace(backend=backend)
+    with cf.use_viewer(cf.Viewer(actor="user:uma", level=0, account="user:uma")):
+        page = routes.list_form_submissions(ctx, "user:uma", project=PROJECT, limit=100, offset=0)
+        detail = routes.get_form_submission(saved.stream_id, ctx, "user:uma", project=PROJECT)
+    assert (page.as_of, detail.as_of) == (day, day)

@@ -115,6 +115,8 @@ class SubmissionDetail:
     lookups: dict[str, str] = field(default_factory=dict)
     """Question id to what this viewer is shown for each ``record`` answer: the record's key, or
     ``not available`` (hidden from this viewer, voided, retired or gone; ADR-0080 decision 1)."""
+    as_of: str | None = None
+    """The site day of the read; a screen counts date shortcuts from it."""
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,7 @@ class Page[T]:
 
     rows: list[T]
     total: int
+    as_of: str | None = None  # the site day of a submissions read (P2-SITEFORMS-S14e)
 
 
 def _clamp(limit: int) -> int:

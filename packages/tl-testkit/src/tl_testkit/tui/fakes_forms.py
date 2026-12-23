@@ -54,6 +54,7 @@ class FakeFormsSupport:
         self._form_submissions: dict[str, list[forms_views.SubmissionDetail]] = {}
         self.form_commands: list[Command] = []
         self.form_viewer = "user:uma"  # who reads: only the author reads a working draft
+        self.form_as_of: str | None = None  # the site day the reads send (None: an older server)
         self._working: dict[str, list[dict[str, Any]]] = {}  # a returned form's working draft
         self._intake_items: dict[str, list[intake_read.ItemDetail]] = {}
 
@@ -106,7 +107,7 @@ class FakeFormsSupport:
         ]
         rows.sort(key=lambda r: r.key or r.id)
         cut = rows[offset : offset + max(1, min(int(limit), forms_views.MAX_LIMIT))]
-        return forms_views.Page(rows=cut, total=len(rows))
+        return forms_views.Page(rows=cut, total=len(rows), as_of=self.form_as_of)
 
     def get_form_submission(self, project: str, key: str) -> forms_views.SubmissionDetail:
         for d in self._form_submissions.get(project, []):
@@ -114,8 +115,9 @@ class FakeFormsSupport:
                 work = self._working.get(d.row.id)
                 mine = bool(d.row.author) and d.row.author == self.form_viewer
                 if work is not None and mine:
-                    return replace(d, answers=list(work), is_author=True, has_working_draft=True)
-                return replace(d, is_author=mine)  # V3-FD: the server says who the author is
+                    d = replace(d, answers=list(work), has_working_draft=True)
+                # V3-FD: the server says who the author is
+                return replace(d, is_author=mine, as_of=self.form_as_of)
         raise RecordNotFoundError(MSG_SUBMISSION)
 
     def get_form_for(self, project: str, key: str) -> Any:

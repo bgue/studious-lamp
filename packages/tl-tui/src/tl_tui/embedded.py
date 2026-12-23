@@ -2371,7 +2371,7 @@ class EmbeddedClient:
     ) -> forms_views.Page[forms_views.SubmissionRow]:
         with self._uow(True) as uow:
             self._require_forms_view(uow, f"project:{project}")
-            return forms_views.submission_list(
+            page = forms_views.submission_list(
                 uow.conn(),
                 f"project:{project}",
                 state=state,
@@ -2382,6 +2382,7 @@ class EmbeddedClient:
                 offset=offset,
                 viewer=confidentiality.current_viewer(),
             )
+            return dataclasses.replace(page, as_of=due_day(uow.conn(), f"project:{project}"))
 
     def get_form_submission(self, project: str, key: str) -> forms_views.SubmissionDetail:
         with self._uow(True) as uow:
@@ -2392,9 +2393,9 @@ class EmbeddedClient:
                 key,
                 viewer=confidentiality.current_viewer(),
             )
-        if detail is None:
-            raise RecordNotFoundError(forms_routes.MSG_SUBMISSION)
-        return detail
+            if detail is None:
+                raise RecordNotFoundError(forms_routes.MSG_SUBMISSION)
+            return dataclasses.replace(detail, as_of=due_day(uow.conn(), f"project:{project}"))
 
     def form_command(self, name: str, cmd: Command) -> CommandResult:
         """Run a forms command by name (a model of ``FORMS_COMMANDS``, as the person)."""
