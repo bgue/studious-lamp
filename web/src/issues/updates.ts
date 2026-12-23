@@ -7,7 +7,7 @@
 
 import type { FieldTopic } from './fieldTypes';
 import { issueKey } from './overheadSince';
-import { REASONS, UPDATE_STATUSES, isReason } from './updateWords';
+import { REASONS, UPDATE_STATUSES, isReason, keyOf } from './updateWords';
 import type { Reason, UpdateStatus } from './updateWords';
 
 export { UPDATE_STATUSES };
@@ -25,9 +25,7 @@ export interface UpdatesDoc { format: typeof UPDATES_FORMAT; page: { title: stri
 export interface Problem { pointer: string; problem: string }
 export type Parsed = { ok: true; doc: UpdatesDoc } | { ok: false; problems: Problem[] };
 
-/** The key of an issue as the pages and this file say it: `source:externalId` in lower case, else `guid:<guid>`. */
-export const keyOf = (e: { source?: string; externalId?: string; guid: string }): string =>
-  (e.externalId ? `${(e.source ?? '').trim().toLowerCase()}:${e.externalId.trim().toLowerCase()}` : `guid:${e.guid.trim().toLowerCase()}`);
+export { keyOf };
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 const isoTime = (v: string): boolean => {

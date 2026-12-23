@@ -510,7 +510,7 @@ above 6,000 shapes the smallest parts go first. The file's last line says how ma
 
 **Status sync back.** With **Let crews mark issues done or constrained** ticked in the gear's Export group (`updates`, `--updates`; HTML with the properties panel), the
 panel of an issue on the page has **Done**, **Not done**, **Constrained**, **Question**, **Clear** and a note of up to 500 characters. **Constrained** asks why: access, material, equipment, labour, earlier work not finished, design or information, permit, safety, weather or other. A badge shows on the pin and the row. The marks stay in
-that browser and work offline; **Save updates** downloads `<page>-updates.json` (no name of a person, no network). Back in the office, drop the file on the viewer or
+that browser and work offline; **Save updates** downloads `<page>-updates.json` (no name of a person, no network; to send them without a file, see 15.4d). Back in the office, drop the file on the viewer or
 use **Import field updates…** in the add menu of the issues list: after a confirm that lists the counts, each matched issue gets the status Done, Open, Constrained or Question, `Constraint.Reason` when it is constrained, and a
 **Field update** set in Properties. To update the systems the issues came from, `issues.importUpdates` writes one CSV and JSON per source (chapter 32).
 
@@ -728,6 +728,41 @@ file has the choices of the dialog; without it, each kind goes to its usual team
   "minutes": { "Inspection": 20 }, "walking": { "access_factor": 1.3, "zones": { "Rack tier 2": 1.5 } },
   "goal": "options", "order": "first", "list_size": 10 }
 ```
+
+## 15.4d Updates sent straight to the office (optional)
+
+A page brings its updates back as a file that somebody sends. It can also send them itself, to one address of yours. **This is off**: an exported page has no
+way to send until you give it an address, from the command line.
+
+```
+xray serve --register ./register
+xray responses add ./crew --register ./register --to https://updates.example.com
+xray responses list --register ./register
+xray responses apply --register ./register --out updates.bcfzip
+```
+
+1. **`xray serve`** takes in what the pages send and keeps it in a folder, the register. It speaks plain http on this computer, port 8787. Phones on site
+   need a public https address that leads to it, such as a reverse proxy or a tunnel. Setting that up is yours to do.
+2. **`responses add`** changes the pages in place: a page, or every page in a folder. It takes pages with update buttons (`updates=true`) and GPS pages with
+   marks, from the viewer or the command line. Hand out the pages after this step. A page can send for 90 days (`--days`).
+3. **On the phone**, **Send** shows how many updates and photos go and to which address. The person types their initials and can add a selfie. Then the page
+   says **Received 14:02**. **Save file** still works.
+4. **`responses list`** shows what came in. **`responses apply`** writes it to one file: `.bcfzip` with the photos for **Open BCF**, or `.json` for **Import
+   field updates**. A response never changes an issue by itself.
+
+**Without a signal** the updates stay on the phone and the page shows **1 update waiting**. They go when there is a signal and the page is open. A page that
+is closed sends nothing. When the page can send no more, because its time is over or you stopped it with `responses revoke R-0001`, it says so and asks for
+the file.
+
+**Who can send.** Each page carries a secret token, so anybody who has the file can send with it. They can only add updates about the issues on that page. They
+can not read or change anything. Initials and a selfie are a statement, not proof of who it was.
+
+**What is kept.** `--signoff none`, `initials` or `initials+selfie` (the default) sets what is asked for. The selfie goes to the server only, never into a file
+or an issue, and is deleted after 30 days (`--selfie-days`) while the server runs, or with `responses clean`. The table `responses.csv` has one row for each
+update and does not say who signed. No position is sent. `responses verify` finds lines of the register that were changed or removed.
+
+**Try it on the phones of your crew first.** It is tested in Chromium with pages opened from a file. It is not tested on a real iPhone or Android phone,
+where a page opened from Mail or a chat app may not be allowed to send or to keep anything. Ask whoever is responsible for privacy before you use selfies.
 
 ## 15.5 Older files
 

@@ -21,6 +21,10 @@ export const reasonLabel = (r: Reason | undefined): string => REASONS.find((x) =
 /** "Constrained: Material". */
 export const updateText = (s: UpdateStatus, r?: Reason): string => (s === 'constrained' && r ? `${UPDATE_LABEL[s]}: ${reasonLabel(r)}` : UPDATE_LABEL[s]);
 
+/** The key of an issue as the pages and this file say it: `source:externalId` in lower case, else `guid:<guid>`. */
+export const keyOf = (e: { source?: string; externalId?: string; guid: string }): string =>
+  (e.externalId ? `${(e.source ?? '').trim().toLowerCase()}:${e.externalId.trim().toLowerCase()}` : `guid:${e.guid.trim().toLowerCase()}`);
+
 /** The property sets an update writes on its issue. */
 export const UPDATE_SET = 'Field update';
 export const CONSTRAINT_SET = 'Constraint';

@@ -43,7 +43,7 @@ export const UPDATES_MARKUP = `<div class="xu-bar" id="xu-bar" role="region" ari
 export const UPDATES_SCRIPT = `(function(){
 'use strict';
 var raw=document.getElementById('xo-upd-data');if(!raw||typeof XP==='undefined'||!XP.page)return;
-var D=JSON.parse(raw.textContent),KEY='xo-upd:'+D.id,M=Object.create(null),DR=Object.create(null),kept=true,shown=null,
+var D=JSON.parse(raw.textContent),KEY='xo-upd:'+D.id,L=[],M=Object.create(null),DR=Object.create(null),kept=true,shown=null,
 NS='http://www.w3.org/2000/svg',LAB=${JSON.stringify(UPDATE_LABEL)},WHY=${JSON.stringify(REASONS)},COL={done:'#1a7f37',notdone:'#556071',constrained:'#a86200',question:'#1a5fb4'},
 ICON={done:'M-3.2 0l2.4 2.6L3.4-2.4',notdone:'M-2.6 0a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0',constrained:'M-3 0h6',question:'M-2.2-1.8a2.2 2 0 1 1 2.6 2v1M.4 3.4v.2'};
 function $(i){return document.getElementById(i)}
@@ -59,7 +59,7 @@ g=document.createElementNS(NS,'g');g.setAttribute('class','xu-badge');g.setAttri
 if(r){old=r.querySelector('.xu-rb');if(old)old.parentNode.removeChild(old);td=r.cells[0];if(m&&td){b=el('span','xu-rb');b.setAttribute('data-s',m.status);b.setAttribute('role','img');b.setAttribute('aria-label',say(m));b.title=say(m);td.appendChild(b)}}}
 function count(){var n=Object.keys(M).length,b=$('xu-save'),c=$('xu-count'),t=n?n+' issue'+(n===1?'':'s')+' marked':'No issue marked yet';if(n&&!kept)t+='. This browser does not keep the marks: save the file before you close the page';
 if(b){b.disabled=!n;b.textContent=n?'Save updates ('+n+')':'Save updates'}if(c)c.textContent=t;
-var pb=$('xu-psave');if(pb){pb.disabled=!n;pb.textContent=n?'Save updates ('+n+')':'Save updates'}}
+var pb=$('xu-psave');if(pb){pb.disabled=!n;pb.textContent=n?'Save updates ('+n+')':'Save updates'}L.forEach(function(f){f()})}
 function download(){var keys=Object.keys(M),now=new Date(),P=XP.page,f,u,a;if(!keys.length)return;
 f={format:'${UPDATES_FORMAT}',page:{title:String(P.page.title).slice(0,${UPDATE_LIMITS.textChars}),made:P.made,model:String(P.model.name).slice(0,${UPDATE_LIMITS.textChars}),viewer:D.viewer},made:now.toISOString(),updates:keys.map(function(k){return M[k]}).sort(function(x,y){return x.n-y.n})};
 u=URL.createObjectURL(new Blob([JSON.stringify(f,null,2)+'\\n'],{type:'application/json'}));a=document.createElement('a');a.href=u;a.download=D.name+'-updates.json';a.style.display='none';document.body.appendChild(a);a.click();a.parentNode.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u)},10000);
@@ -69,7 +69,7 @@ var s=el('section','xu-sec'),row=el('div','xu-row'),ta=el('textarea'),msg=el('p'
 sl.id='xu-why';sl.setAttribute('aria-label','Why is it constrained?');o0.value='';sl.appendChild(o0);WHY.forEach(function(w){var o=el('option','',w[1]);o.value=w[0];sl.appendChild(o)});
 s.id='xu-sec';s.setAttribute('aria-label','Field update');s.appendChild(el('h4','','Field update'));
 ta.maxLength=${UPDATE_LIMITS.noteChars};ta.id='xu-note';ta.placeholder='Note (optional)';ta.setAttribute('aria-label','Note');ta.value=DR[i.key]!==undefined?DR[i.key]:m&&m.note||'';
-function draw(){var v=M[i.key],k;for(k in btns)btns[k].setAttribute('aria-pressed',String(ask?k==='constrained':!!v&&v.status===k));cl.disabled=!v&&!ask;sl.hidden=!(ask||v&&v.status==='constrained');sl.value=ask?'':v&&v.reason||'';msg.textContent=ask?'Choose why. It is not marked yet.':v?'Marked '+say(v)+'. Save the file to send it.':'Not marked.'}
+function draw(){var v=M[i.key],k;for(k in btns)btns[k].setAttribute('aria-pressed',String(ask?k==='constrained':!!v&&v.status===k));cl.disabled=!v&&!ask;sl.hidden=!(ask||v&&v.status==='constrained');sl.value=ask?'':v&&v.reason||'';msg.textContent=ask?'Choose why. It is not marked yet.':v?'Marked '+say(v)+(window.XR_CONFIG?'. Press Send when you are ready.':'. Save the file to send it.'):'Not marked.'}
 function after(){ask=false;save();badge(i);count();draw()}
 ${JSON.stringify(UPDATE_STATUSES)}.forEach(function(k){var b=el('button','',LAB[k]);b.type='button';b.setAttribute('data-xu',k);b.addEventListener('click',function(){if(k==='constrained'){ask=!(M[i.key]&&M[i.key].status===k);draw();sl.focus();return}M[i.key]=entry(i,k,ta.value);after()});btns[k]=b;row.appendChild(b)});
 sl.addEventListener('change',function(){if(!sl.value)return draw();M[i.key]=entry(i,'constrained',ta.value,sl.value);after()});sl.addEventListener('keydown',function(e){e.stopPropagation()});
@@ -81,7 +81,7 @@ s.appendChild(row);s.appendChild(sl);s.appendChild(ta);s.appendChild(sv);s.appen
 // the live map page shows the panel's groups behind a closed "Details": the buttons go in its card, above them
 var det=$('xf-details');if(det)det.parentNode.insertBefore(s,det);else box.appendChild(s);draw();count()}
 function clear(){var o=$('xu-sec');if(o)o.parentNode.removeChild(o);shown=null}
-window.XO_UPD={panel:panel,clear:clear,marks:function(){return Object.keys(M).map(function(k){return M[k]})},shown:function(){return shown}};
+window.XO_UPD={panel:panel,clear:clear,marks:function(){return Object.keys(M).map(function(k){return M[k]})},shown:function(){return shown},on:function(f){L.push(f)},file:download};
 var b=$('xu-save');if(b)b.addEventListener('click',download);
 XP.list.forEach(badge);count();
 })();`;

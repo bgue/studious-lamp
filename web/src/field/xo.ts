@@ -1,6 +1,8 @@
 // The part of the page script (UI_JS of src/issues/overheadGpsPage.ts) that the field runtime may use: `window.XO`.
 // Privacy: the device position is not part of it. The runtime gets, for an issue, a distance and a bearing, in memory, and nothing else.
 
+import type { Reason, UpdateStatus } from '../issues/updateWords';
+
 export interface XoPin {
   n: number;
   /** The topic GUID (BCF). */
@@ -43,8 +45,23 @@ export interface XoApi {
   refit(): void;
 }
 
+/** The marks as the sender of a page reads them (src/respond/page.ts, only in a page that has one). */
+export interface FieldMarks {
+  list(): Array<{ guid: string; status: UpdateStatus | null; reason?: Reason; note: string; at: string; photos: Array<{ id: string; taken: string }> }>;
+  photo(id: string): Promise<ArrayBuffer | null>;
+  on(f: () => void): void;
+  /** The number of events now, and "these went out". */
+  mark(): number;
+  sent(n: number): void;
+  /** The sheet that shares or saves the marks as a file. */
+  file(): void;
+  /** What the Send button opens instead of that sheet. */
+  send?: () => void;
+}
+
 declare global {
   interface Window {
+    XF_MARKS?: FieldMarks;
     XO?: XoApi;
   }
 }

@@ -1,6 +1,6 @@
 # Issue pages: links, updates, attachments, register and responses
 
-Status: section 2 (updates without a server) and the record link in section 6 are built. The rest is design.
+Status: section 2 (updates without a server), the record link in section 6 and a first version of sections 4 and 5 (responses) are built. The rest is design. Section 4 starts with what the first version does and leaves out.
 
 **The issue page comes first.** It is made from a model and an issue list, and needs nothing else. Everything here is optional:
 
@@ -143,6 +143,16 @@ xray register list | show R-0042 | recall R-0042 | verify
 
 ## 4. Responses
 
+**Built, off by default.** `xray responses add | list | apply | revoke | clean | verify` and `xray serve` (manual 15.4d). Code: `web/src/respond/`, `web/tools/xray/responses.mjs`. Tests: `tests/respond.test.ts`, `bench/smoke-respond.mjs`.
+
+Different from the text below:
+
+- A page gets its address **after** it was made. No export has an option for it, so no export can turn it on by accident.
+- The register holds releases, revocations, responses and what was applied. It holds no projects, models or series, so a page cannot say that a newer one exists.
+- No forms: a send is updates and the sign-off. No forwarding to another destination.
+- The file from Save file does not carry the initials.
+- The real-phone test below was a condition for building it. It was built first, on request. **The test is still open, and comes before a crew uses it.**
+
 ### Flow
 
 1. The export names a destination and a form. The register creates the release and a random token for it.
@@ -157,7 +167,7 @@ Step 5 is why the two parts belong together: a file on a phone cannot know that 
 
 A page has one way to report. With an endpoint, **Send** joins **Share** and **Save file** in the same place.
 
-**Tested in Chromium:** a page opened from a file can post this way, and a second address on the same server is blocked. **Not tested: iPhone, and pages opened from Files, Mail or a chat app.** This is a gate. Sending is not built until it has worked on a real iPhone and a real Android phone, opened in each of those ways.
+**Tested in Chromium:** a page opened from a file can post this way, and a second address on the same server is blocked. **Not tested: iPhone, and pages opened from Files, Mail or a chat app.** This is a gate: it has to work on a real iPhone and a real Android phone, opened in each of those ways, before a crew uses it.
 
 ### Photos
 

@@ -112,6 +112,8 @@ Usage:
   xray dispatch solve problem.json [--effort 1..100 | --solver "python solve.py"] --out solution.json
   xray dispatch check problem.json solution.json [--json]
   xray dispatch pages problem.json solution.json [--plan plan-1] --issues FILE --out DIR [model.ifc ...]
+  xray responses add|list|apply|revoke|clean|verify --register DIR ...
+  xray serve --register DIR [--port 8787]
   xray extract <page.html|page.svg> --out DIR
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
@@ -128,6 +130,9 @@ Commands:
   dispatch     plan who does which issues, in which order: export writes the problem (who may do what, where, how long), solve finds plans with the
                small planner built in or with the program of --solver (run as <command> problem.json solution.json; the command comes only from here,
                never from a file), check works every rule and number of a solution out again, pages writes one issue page for each walk of a plan
+  responses    optional: give exported pages an address, so that people on site can send their updates to the office; then list them and take them in
+               (xray responses --help). A page that did not go through "responses add" cannot send anything
+  serve        the server these pages send to: it stores what comes in, in the folder of --register
   extract      read the public data block (xray-issues-page/1) of an exported issue page, HTML or SVG: DIR/issues.json (guid, key, position, typed
                properties, links) and DIR/images/<issue>-<id>.jpg (the pictures); no browser needed; exit 1 when the page has no block; xray extract --help
   film         record a script as a film: video, subtitles and chapters (.vtt), stills (.png) and film.json; xray film --help
@@ -185,6 +190,8 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     if (argv[0] === 'live') return (await import('./xray/live.mjs')).runLive(argv.slice(1), { out: io.out, err: io.err });
     if (argv[0] === 'check') return (await import('./xray/check.mjs')).runCheck(argv.slice(1), io);
     if (argv[0] === 'extract') return (await import('./xray/extract.mjs')).runExtract(argv.slice(1), io);
+    if (argv[0] === 'responses') return (await import('./xray/responses.mjs')).runResponses(argv.slice(1), io, loadLib);
+    if (argv[0] === 'serve') return (await import('./xray/responses.mjs')).runServe(argv.slice(1), io, loadLib);
     if (argv[0] === 'film') return (await import('./xray/film.mjs')).runFilm(argv.slice(1), io);
     if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
       io.out(HELP);

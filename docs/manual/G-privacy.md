@@ -175,6 +175,9 @@ free text, so keep names of people out of it.
 
 **Save cleaned copy** writes your IFC without the elements that cleanup hid. It is a derived file and says so in its comment.
 
+**Issue pages that send updates** are made on the command line only (chapter 15.4d). Such a page sends marks, notes, photos, initials and maybe a selfie to
+your own server when somebody presses **Send**. No position is sent. The viewer has no part in it, and every other issue page still sends nothing.
+
 ## What you can do
 
 - To remove all stored data: clear site data for the viewer's address in your browser. That deletes local storage, session storage and IndexedDB for that address.

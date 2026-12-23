@@ -85,7 +85,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   });
 
   // ---- the bar, the list, the plan
-  const sendBtn = button('xf-send-btn', 'Send', 'Send the marks back as a file', () => openSend(), 'xf-send');
+  const sendBtn = button('xf-send-btn', 'Send', 'Send the marks back as a file', () => { if (window.XF_MARKS?.send) window.XF_MARKS.send(); else openSend(); }, 'xf-send');
   const filter = button('xf-filter', 'To do', 'Show only the issues still to do', () => { todoOnly = !todoOnly; refresh(); }, 'xf-filter');
   filter.setAttribute('aria-pressed', 'false');
   shell.addTop(sendBtn);
@@ -93,7 +93,9 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   const hidden = (n: number): boolean => { const p = pinOf(n); return todoOnly && !!p?.g && markOf(store.ev, p.g) === 'done'; };
   shell.nav.setFilter((n) => !hidden(n));
 
+  const heard: Array<() => void> = [];
   function refresh(): void {
+    for (const f of heard) f();
     const c = counts(store);
     shell.setCount(doneText(c.done, xo.pins.length), unsentText(c.unsent));
     sendBtn.textContent = c.unsent > 0 ? `Send ${c.unsent}` : 'Send';
@@ -224,6 +226,15 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     downloadFile(built.file);
     sent();
   }
+  // for the sender of a page that has one (src/respond/page.ts); nothing on this page uses it
+  window.XF_MARKS = {
+    list: () => [...new Set(store.ev.map((e) => e.g))].map((g) => { const m = lastMark(store.ev, g), last = store.ev.filter((e) => e.g === g).pop()!; return { guid: g, status: (m?.v ?? null) as MarkKind | null, ...(m?.r ? { reason: m.r } : {}), note: noteOf(store.ev, g), at: last.t, photos: photosOf(store.ev, g).map((e) => ({ id: e.id, taken: e.t })) }; }),
+    photo: (id) => getPhoto(page.id, id),
+    on: (f) => { heard.push(f); },
+    mark: () => store.ev.length,
+    sent: (n) => { store = { ...store, sent: Math.max(store.sent, Math.min(n, store.ev.length)), sentAt: new Date().toISOString() }; persist(); refresh(); },
+    file: () => openSend(),
+  };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) dlg.hidden = true; });
   window.addEventListener('beforeunload', (e) => { if (counts(store).unsent > 0) { e.preventDefault(); e.returnValue = ''; } });
   refresh();
