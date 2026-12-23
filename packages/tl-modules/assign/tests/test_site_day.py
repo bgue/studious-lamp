@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from tl_adapters.db import DbTarget
+from tl_cli import session
 from tl_cli.main import app
 from tl_core.auth import sessions
 from tl_mod_assign.testing import PASSWORD, RtWorld
@@ -75,10 +76,28 @@ def test_the_route_lists_the_work_of_the_site_day(
     assert [item["row"]["key"] for item in response.json()] == ([key] if listed else [])
 
 
-def cli_today(db: DbTarget, tmp_path: Path, *extra: str) -> list[str]:
-    env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp_path / "session.json")}
+def sign_in(db: DbTarget) -> None:
+    """Sign ``rob`` in as ``tl login`` does (``--actor`` alone works on a dev SQLite file only)."""
+    principal, token = sessions.sign_in(session.open_backend(db), username="rob", password=PASSWORD)
+    session.save(
+        session.StoredSession(
+            target=session.db_target(db),
+            username="rob",
+            actor=principal.actor,
+            expires_at=session.expires_at_from(sessions.SESSION_TTL),
+            token=token,
+        )
+    )
+
+
+def cli_today(
+    db: DbTarget, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *extra: str
+) -> list[str]:
+    monkeypatch.setenv("TL_ENV", "dev")
+    monkeypatch.setenv("TL_SESSION_FILE", str(tmp_path / "session.json"))
+    sign_in(db)
     argv = ["--db", str(db), "assign", "today", "--project", "P123", "--actor", "user:rob"]
-    result = CliRunner().invoke(app, [*argv, *extra], env=env)
+    result = CliRunner().invoke(app, [*argv, *extra])
     assert result.exit_code == 0, result.output
     return result.stdout.splitlines()
 
@@ -94,7 +113,7 @@ def test_the_command_lists_the_work_of_the_site_day(
 ) -> None:
     key = offered(world, day)
     clock(monkeypatch, "tl_mod_assign.cli", now)
-    lines = cli_today(world.db, tmp_path)
+    lines = cli_today(world.db, tmp_path, monkeypatch)
     assert lines[0] == f"today: {int(listed)}"
     assert any(line.startswith(f"{key}  ") for line in lines) is listed
 
@@ -104,4 +123,4 @@ def test_a_given_day_is_taken_as_it_is(
 ) -> None:
     offered(world, "2027-01-15")
     clock(monkeypatch, "tl_mod_assign.cli", "2027-01-16T00:30")
-    assert cli_today(world.db, tmp_path, "--day", "2027-01-16") == ["today: 0"]
+    assert cli_today(world.db, tmp_path, monkeypatch, "--day", "2027-01-16") == ["today: 0"]
