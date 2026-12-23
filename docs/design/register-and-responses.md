@@ -1,13 +1,41 @@
-# Register and responses
+# Issue pages: links, attachments, register and responses
 
-Status: design, nothing built. Two optional parts that share one record:
+Status: design, nothing built except where it says so.
 
-1. **Register**: which model revision is current, for what purpose, and which issue pages were released from it.
-2. **Responses**: a released page can send a button press or a form back to one place chosen when it was made.
+**The issue page comes first.** It is made from a model and an issue list, and needs nothing else. Everything here is optional, and each part works without the others:
 
-Without a register everything works as today: no page changes, and every page still makes no network request.
+| Part | Needs | Without it |
+|---|---|---|
+| Links and attachments | Only the issue list | The page has none |
+| Register | A folder or a server | The page has no release number |
+| Responses | A server | The page has **Save file** and **Send** (share) as today |
 
-"Release" here means one issued file: a field page, a sheet set or a PDF.
+## 0. When something does not work
+
+One rule: **a register, endpoint or sign-in problem never stops a page from being made, opened or read, and never loses an answer.**
+
+### While making the page
+
+| Problem | What happens |
+|---|---|
+| No register given | Nothing. This is the normal case |
+| Register cannot be reached, or is locked | The page is made without a release number, with a warning. `xray register add page.html` records it later |
+| The model is not registered | The same: the page is made, with a warning that names the command to register the model |
+| Endpoint cannot be reached, or has no such destination | The page is made. Its form saves to a file instead of sending |
+| An attachment is missing, too large or not allowed | The page is made. The issue lists it as "not included" and says why |
+
+The export ends with success and lists the warnings. A pipeline that must have a registered page adds `--strict`, and then a warning stops it.
+
+### While using the page
+
+| Problem | What the person sees |
+|---|---|
+| No signal, server down, or no reply in 10 seconds | "Saved on this phone, will send later". It tries again at growing intervals |
+| Token expired or revoked, or sign-in refused | "This page can no longer send. Save the file and send it to the office". The answers stay; it does not keep trying |
+| The server refuses an answer | The question that is wrong is marked, and the answers stay |
+| The browser cannot keep data (private window, mail app) | "Not kept on this phone: send or save before closing" |
+
+The plan, list, 3D, links and attachments never wait for the network. Problems show as one line at the Send button, never as a pop-up.
 
 ## 1. The register
 
@@ -18,7 +46,7 @@ Without a register everything works as today: no page changes, and every page st
 | Project | code (`PLANT`) | name, its lists of statuses and purposes, numbering pattern |
 | Model | document number (`PLANT-PR-M3-0001`) | title, discipline |
 | Model revision | number + revision (`P03`) | SHA-256 and size of the IFC, file name, IFC schema, element count, **status**, **purpose**, what it supersedes |
-| Release | `R-0042` | the model revision(s) it came from, purpose, SHA-256 of the file, issue keys on it, SHA-256 of the issue list it read, producer version, destination, state |
+| Release | `R-0042` | the model revision(s) it came from, purpose, SHA-256 of the file, issue keys on it, SHA-256 of the issue list and of each attachment, producer version, destination, state |
 | Destination | name (`punch-responses`) | kind (CSV, table, sheet...), form id and version |
 
 One release can come from several models (a federated set), so it lists each revision.
@@ -37,12 +65,12 @@ These are defaults. A project can replace both lists, for example with its ISO 1
 1. The file's SHA-256 is what identifies a model. A renamed copy is the same revision.
 2. A revision code never points at different bytes: `P03` with new content is refused, make `P04`.
 3. Publishing a revision marks the previously published one superseded.
-4. A release needs a registered revision. If the open model is not registered, the export says so and gives the command that registers it.
+4. A release points at a registered revision. If the model is not registered, the page is still made, without a release number (section 0).
 5. A release records the status and purpose **at the time of issue**. A later change does not rewrite it.
 6. When a model revision is superseded or withdrawn, its releases are listed as **out of date**. They are not deleted.
 7. Nothing is edited or removed. A correction is a new entry.
 
-A project can also set a gate, such as "a page for construction needs a published model". By default this is a warning.
+A project can also set a rule such as "a page for construction needs a published model". It warns; only `--strict` stops the export.
 
 ### Release states
 
@@ -92,7 +120,7 @@ Step 5 is why the two parts belong together: a file on a phone cannot know that 
 
 - The security policy allows that one exact address and nothing else. Pages without a destination keep `connect-src 'none'`.
 - No signal: the response waits on the phone ("1 waiting to send") and goes when there is a connection. Each has its own id, so a repeat is stored once.
-- **Save file** stays as the fallback, and `xray responses import` reads the same format.
+- **Save file** is always there, and `xray responses import` reads the same format.
 - A page has one way to report. With a form, the form takes the place of **Your update**.
 
 Tested in Chromium: a page opened from a file can post this way, and a second address on the same server is blocked. Safari on iPhone, and pages opened inside mail apps, still need a test on a real phone.
@@ -171,16 +199,51 @@ Two facts for later:
 - **Challenge** needs a connection to get the question, so waiting responses ask for the code when they are sent. The code itself is never sent.
 - **SAML** cannot run inside a file on a phone, because sign-in must return to a web address. The button will open the same form on the server, where the person signs in.
 
-## 4. Build order
+## 4. Links and attachments
 
-1. **Register** on the command line: projects, models, releases, the title line on pages. Useful alone.
-2. **One button and the token**: endpoint, waiting list, table file, "newer page exists".
-3. **Forms**, the inbox and `apply`.
-4. **In the viewer**: status of the open model, Register and Release in the export dialog.
-5. Roadmap: Sheets and SharePoint, open access, challenge, SAML, photos.
+### Back to the system of record
 
-## 5. To decide
+**Exists today:** an issue can carry links, and `source.recordUrl` makes a link to each issue's own record (`https://system/items/{externalId}`). On the page they sit inside **Details**, so they are easy to miss.
 
-1. **Where the endpoint runs** (before step 2). Phones on site need a public `https` address. Recommendation: your own server first, since the register is then in one place.
-2. **Codes** (before step 1). The plain lists above, or your project's ISO 19650 codes and numbering. Recommendation: start plain; each project can replace them.
-3. **The gate**. Warn or refuse when a construction page is made from a model that is not published. Recommendation: warn.
+**Change:** the record link moves to the front of the issue card as **Open in <system>**, using the name of the source system. Other links stay in Details. It is a plain link: the system asks for its own sign-in, and nothing on the page depends on it. Links with a token or password in them are still refused.
+
+### Attachments
+
+New in the issue list, as a field of `xray-issue-import/2`:
+
+```json
+"attachments": [
+  { "file": "details/PP-048-railing.pdf", "label": "Railing detail" },
+  { "file": "details/PP-048-bolts.xlsx" },
+  { "url": "https://docs.example.com/A-201.pdf", "label": "Drawing A-201" }
+]
+```
+
+- **`file`** is packed into the page, so it opens with no signal. The path is relative to the list, and may not leave its folder.
+- **`url`** is only a link, so it adds nothing to the size but needs a connection.
+
+Types: PDF, HTML and XLSX. The content must match the type. Files with macros (`.xlsm`) are refused.
+
+On the card: **Railing detail · PDF · 240 KB**. A tap saves it, or opens the share sheet on a phone. Tested in Chromium: PDF and HTML files packed in a page save correctly under the page's current security policy. iPhone needs a test on a real phone.
+
+An HTML attachment is only saved, never opened inside the page, because its script could then read what the page keeps.
+
+**Size:** 5 MB for each file and 25 MB for each page by default. A packed file takes about a third more space than the original. The same file on several issues is packed once.
+
+**Privacy:** our filters for private properties and names cannot look inside a file. So attachments are off until the export asks for them, like photos, and the dialog shows how many files and how large.
+
+## 5. Build order
+
+1. **Links and attachments.** No server, useful at once.
+2. **Register** on the command line: projects, models, releases, the title line on pages.
+3. **One button and the token**: endpoint, waiting list, table file, "newer page exists".
+4. **Forms**, the inbox and `apply`.
+5. **In the viewer**: status of the open model, Register and Release in the export dialog.
+6. Roadmap: Sheets and SharePoint, open access, challenge, SAML, photos in responses.
+
+Each step includes tests for its row in section 0: the page is made and usable with the register missing, the endpoint down and the token refused.
+
+## 6. To decide
+
+1. **Codes** (before step 2). The plain lists above, or your project's ISO 19650 codes and numbering. Recommendation: start plain; each project can replace them.
+2. **Where the endpoint runs** (before step 3). Phones on site need a public `https` address. Recommendation: your own server first, since the register is then in one place.
