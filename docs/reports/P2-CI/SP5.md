@@ -56,3 +56,7 @@ at most 1,500 s. `DEFERRED.md`: the T4b F2 row is dropped.
 
 ## Blocked / open
 1. Shard count: raise to 25, or accept about 43 min? Owner or orchestrator.
+
+## After the second hosted run (orchestrator, 2026-12-23)
+Run 51423936237 (with SP1): 57 min wall, tl-core whole 2,396 s, all parts 38,131 s (before: 50,745 s estimated). Rows refreshed from it; the
+tl-core chunks are SP5's shares scaled by 0.464. Plan with 20 shards: longest 2,219 s (37 min), shortest 2,162 s. Shards stay 20.
