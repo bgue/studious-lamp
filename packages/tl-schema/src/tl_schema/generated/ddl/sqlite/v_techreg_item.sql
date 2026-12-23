@@ -24,6 +24,7 @@ SELECT
   t.credit_qty AS credit_qty,
   t.credit_unit AS credit_unit,
   t.class AS class,
+  t.class_act AS class_act,
   t.key_status AS key_status,
   t.pattern_code AS pattern_code,
   t.origin AS origin,

@@ -17,6 +17,7 @@ from tl_core.services.errors import KEY_NOT_AVAILABLE
 # --- what is not there (RecordNotFoundError; one text for hidden, other project and absent) ----
 MSG_ITEM_TYPE: Final = "item type not found"
 MSG_PARENT: Final = "parent not found"
+MSG_ITEM: Final = "item not found"
 MSG_SCOPE_ITEM: Final = "scope item not found"
 
 # --- the key (DuplicateKeyError, KeyRequiredError, NumberingValueError) ------------------------
@@ -31,3 +32,10 @@ MSG_PARENT_NEEDED: Final = "that item type needs a parent"
 MSG_PSETS: Final = "a property set the item type requires is missing"
 MSG_CREDIT: Final = "the credit does not fit the item type"
 MSG_SCOPE: Final = "register items belong to a project"
+
+# --- the class of a subtree (KitRuleError, NoChangesError) ---------------------------------------
+MSG_LOWER_PARENT: Final = "the parent of this item is restricted; lower the parent first"
+MSG_CLASS_SAME: Final = "the class is already set"
+MSG_TOO_MANY: Final = (
+    "{count} items would change; one act sets at most {most}; set the class by parts"
+)

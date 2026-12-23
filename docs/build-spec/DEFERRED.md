@@ -354,6 +354,11 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 | S7b review notes, 2026-12-21 | (a) S7c: the due notice's `{link}` is `/web/p/<project>/records/<FDS key>` (404 for everyone; the record screen looks up by id): `send.py` should send `/web/forms/my?project=P`, and may carry the code and due time; (b) `DueStats.left` is an upper bound; (c) the due job has no scheduler yet (S7 builds none, Q16) | P2-SITEFORMS S7c |
 | WHOLEFIX review notes, 2026-12-22 | `formfill/parse.py` `_one`: a reply of more than 4,300 ASCII digits still raises ValueError in `int()` (no length cap); the real-app Esc during a log reload can hit the same NoMatches worker race as the settled empty-screens test | later piece / S7c |
 
+## P2-REGISTER follow-ups
+| Item | Why deferred | Phase |
+|---|---|---|
+| Faster class act for larger subtrees (batch append): `SetItemClass` sets at most 1,000 items, since 2,001 held the Postgres write lock about 12 s, over the 10 s lock timeout; a faster batched append would allow more | Parts set one at a time reach any tree; a batch append is a ledger change | When a register needs one act over more than 1,000 items |
+
 ## P2-SITEFORMS follow-ups (2026-12-23)
 Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows above; these are the limits of the increment.
 | Item | Why deferred | Phase |

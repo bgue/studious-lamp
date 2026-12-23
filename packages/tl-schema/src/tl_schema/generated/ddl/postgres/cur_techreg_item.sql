@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS cur_techreg_item (
   credit_qty TEXT COLLATE "C",
   credit_unit TEXT COLLATE "C",
   class TEXT COLLATE "C",
+  class_act TEXT COLLATE "C",
   key_status TEXT COLLATE "C" NOT NULL DEFAULT 'ok',
   pattern_code TEXT COLLATE "C",
   origin TEXT COLLATE "C" NOT NULL,

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS cur_techreg_item (
   credit_qty TEXT,
   credit_unit TEXT,
   class TEXT,
+  class_act TEXT,
   key_status TEXT NOT NULL DEFAULT 'ok',
   pattern_code TEXT,
   origin TEXT NOT NULL,

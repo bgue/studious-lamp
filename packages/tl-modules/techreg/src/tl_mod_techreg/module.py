@@ -3,12 +3,14 @@
 The entry point ``throughline.modules`` / ``techreg`` in this package's ``pyproject.toml`` names
 ``spec``. The record, the events and the command are declared in
 ``schema/modules/techreg/kit.yaml`` (compiled to ``_kit.py``); what a declaration cannot say is in
-``hooks.py``. An item is its own confidentiality source (``cur_techreg_item.class``, NULL means
-internal), so the module adds no ``SUBJECT_LINKS`` row. ``techreg.Item`` is online only (offline
-class ``none``). ``CreateItem`` only, not proposable and ``delegation: excluded:reserved``
-(the first slice is closed to agents). The only generic command an item takes is ``SetPsetValues``
-(the values of its property sets); no pack guards it. The item types come from the adopted pack
-(``rules.AdoptedPackRules``); ``types_loader`` checks the section when a package is published.
+``hooks.py``. ``SetItemClass`` (``handlers/classify.py``) sets the class of an item and of
+everything under it. An item is its own confidentiality source (``cur_techreg_item.class``, NULL
+means internal), so the module adds no ``SUBJECT_LINKS`` row. ``techreg.Item`` is online only
+(offline class ``none``). Neither command is proposable; both are ``delegation:
+excluded:reserved`` (the first slice is closed to agents). The only generic command an item takes
+is ``SetPsetValues`` (the values of its property sets); no pack guards it. The item types come from
+the adopted pack (``rules.AdoptedPackRules``); ``types_loader`` checks the section when a package
+is published.
 """
 
 from __future__ import annotations
@@ -19,11 +21,11 @@ from tl_core.modules import ModuleSpec
 from tl_core.projection.types import Projector
 
 from tl_mod_techreg._kit import KIT
-from tl_mod_techreg.commands import CreateItem
+from tl_mod_techreg.commands import CreateItem, SetItemClass
 from tl_mod_techreg.hooks import HOOKS
 
 #: The model is the hand-written one: its text and property-set validators are rules.
-TECHREG_COMMANDS = command_rows(KIT, (CreateItem,), HOOKS)
+TECHREG_COMMANDS = command_rows(KIT, (CreateItem, SetItemClass), HOOKS)
 
 
 def spec() -> ModuleSpec:

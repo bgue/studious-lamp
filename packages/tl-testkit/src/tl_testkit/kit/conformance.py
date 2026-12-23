@@ -81,6 +81,11 @@ class KitCase:
     #: hides), ``"<Record>.<column>"`` or ``"<Record>.<child>.<column>"`` (a reference column
     #: that ``make`` and ``paths`` leave empty)
     exempt: Mapping[str, str] = field(default_factory=dict[str, str])
+    #: state -> how to bring a record of ``make`` there, only for a state that no command of the
+    #: kit reaches and ``paths`` does not name: through the workflow transition, never a row write
+    moves: Mapping[str, Callable[[KitWorld, str], None]] = field(
+        default_factory=dict[str, Callable[[KitWorld, str], None]]
+    )
 
 
 class _Suite:
@@ -146,6 +151,16 @@ class _Suite:
                     f"{command.name} acts on {command.record}, but make gives a {record.name}: "
                     "one case covers one acted record (kit_tests takes one case for each)"
                 )
+        for state in self.case.moves:
+            assert state in record.states, (
+                f"moves names {state!r}, which is no state of a {record.noun}"
+            )
+            assert state != record.states[0], (
+                f"moves[{state!r}] is not used: make gives a record in that state"
+            )
+            assert state not in self.case.paths, (
+                f"{state!r} is in paths and in moves; keep the paths entry"
+            )
         return record
 
     def states(self) -> tuple[str, ...]:
@@ -154,11 +169,16 @@ class _Suite:
         found = self.acted().states or ("",)
         if self.acts():
             return found
-        return (*found[:1], *(state for state in found[1:] if state in self.case.paths))
+        named = {*self.case.paths, *self.case.moves}
+        return (*found[:1], *(state for state in found[1:] if state in named))
 
     def reach(self, state: str) -> str:
         record_id = self.make()
         first = self.record_of(record_id).states[:1]
+        move = self.case.moves.get(state)
+        if move is not None:
+            self._move(move, state, record_id)
+            return record_id
         path = self.case.paths.get(state)
         if path is None:
             assert state == "".join(first), f"paths has no way to the state {state!r}"
@@ -169,6 +189,28 @@ class _Suite:
             f"paths[{state!r}] reaches the state {self.state(record_id)!r}"
         )
         return record_id
+
+    def _move(self, move: Callable[[KitWorld, str], None], state: str, record_id: str) -> None:
+        move(self.world, record_id)
+        assert self.state(record_id) == state, (
+            f"moves[{state!r}] reaches the state {self.state(record_id)!r}"
+        )
+        transitions = self.world.rows(
+            "SELECT payload FROM events WHERE stream_id = :i "
+            "AND event_type = 'Workflow.Transitioned'",
+            i=record_id,
+        )
+        payloads = [r["payload"] for r in transitions]
+        assert any(
+            (json.loads(p) if isinstance(p, str) else p)["to_state"] == state for p in payloads
+        ), f"moves[{state!r}] set the state without a workflow transition"
+
+    def not_moved(self, command: CommandIR, record_id: str, before: str) -> None:
+        """A command that brings a record to a state of ``moves`` makes the move needless."""
+        state = self.state(record_id)
+        assert state == before or state not in self.case.moves, (
+            f"moves[{state!r}] is not needed: {command.name} reaches that state; name it in paths"
+        )
 
     def commands(self) -> tuple[CommandIR, ...]:
         """What this case runs: every command, or as one of several cases those that act on its
@@ -380,6 +422,7 @@ def commands_work(s: _Suite) -> None:
         record = s.kit.record(command.record)
         assert s.record_of(made.stream_id) == record, f"{command.name} made another record"
         if record.states:
+            s.not_moved(command, made.stream_id, record.states[0])
             assert s.state(made.stream_id) == record.states[0], (
                 f"{command.name} did not leave the record in {record.states[0]}"
             )
@@ -399,6 +442,7 @@ def commands_work(s: _Suite) -> None:
             assert result.version == s.world.version(record_id) > before, (
                 f"{command.name} in {state} did not move the record's version"
             )
+            s.not_moved(command, record_id, state)
             types = [e.event_type for e in result.events]
             assert not command.event or command.event in types, (
                 f"{command.name} in {state} appended no {command.event}"

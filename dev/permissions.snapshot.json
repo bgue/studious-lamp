@@ -1405,6 +1405,11 @@
    "module": null,
    "word": "admin"
   },
+  "SetItemClass": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.item.classify"
+  },
   "SetNoticesOnly": {
    "delegation": "excluded:reserved",
    "module": "channel",

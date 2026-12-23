@@ -8,15 +8,15 @@ commands, run as the dispatcher runs them: the access word first, the intent, th
 that person's viewer, one unit of work each. People: ``ada`` admin; ``uma`` and ``rob`` users;
 ``vera`` a viewer (no create word); ``dora`` the document controller (reads restricted items);
 ``con`` a register controller. The test package binds the property set ``weld`` to ``techreg.Item``.
-A restricted item is made by appending the item's own ``Item.ClassSet`` event (the classify command
-is not built yet).
+``set_class`` appends the item's own ``Item.ClassSet`` for one item alone, for tests of the reads;
+``SetItemClass`` is the command.
 """
 
 from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -27,15 +27,17 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.module_roles import require_command_access
 from tl_core.intent import check_intent, intent_scope
+from tl_core.kit.common import version_of
 from tl_core.ledger import NewEvent
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
 from tl_testkit.kit.conformance import KitCase
 from tl_testkit.kit.world import KitWorld
 from tl_testkit.quality.punch_world import SCOPE, World
 
 from tl_mod_techreg.module import TECHREG_COMMANDS, spec
-from tl_mod_techreg.names import ITEM, ITEM_CLASS_SET
+from tl_mod_techreg.names import ITEM, ITEM_CLASS_SET, T_SUPERSEDE, T_VOID
 from tl_mod_techreg.rules import (
     CreditRule,
     ItemTypeRule,
@@ -176,7 +178,7 @@ class ItemWorld(World):
         return str(made.stream_id)
 
     def set_class(self, item_id: str, to: str, act: str | None = None) -> None:
-        """Append the item's own ``Item.ClassSet`` (what ``SetItemClass`` will write in S5)."""
+        """Append the item's own ``Item.ClassSet`` (what ``SetItemClass`` writes per item)."""
         with cf.system_view(), open_uow(self.db) as uow:
             version = int(
                 uow.conn()
@@ -254,6 +256,28 @@ def _iso(world: KitWorld) -> str:
     return str(iso)
 
 
+def _transition(transition: str) -> Callable[[KitWorld, str], None]:
+    """Move an item by the register workflow's ``transition``, as the module's own command will."""
+
+    def move(world: KitWorld, record_id: str) -> None:
+        with cf.system_view(), open_uow(world.db) as uow:
+            handle_transition_workflow(
+                uow,
+                TransitionWorkflow(
+                    actor="user:lead",
+                    source="test",
+                    scope=world.scope,
+                    stream_id=record_id,
+                    expected_version=version_of(uow.conn(), record_id),
+                    transition=transition,
+                    reason="test",
+                ),
+                by_module=True,
+            )
+
+    return move
+
+
 CASE = KitCase(
     spec=spec,
     make=_iso,
@@ -263,12 +287,14 @@ CASE = KitCase(
             "pack": PACK,
             "key": lambda world: f"I-{new_ulid()}",
             "parent_id": _line,
-        }
+        },
+        "SetItemClass": {"item_class": "restricted", "reason": "Held for the client"},
     },
     paths={"Active": ()},
+    # no command supersedes or voids an item before S6a, which names its commands in ``paths``
+    moves={"Superseded": _transition(T_SUPERSEDE), "Void": _transition(T_VOID)},
     unreached={
         "Item.ReconfigFlagged": "P2-REGISTER-S4 appends it",
-        "Item.ClassSet": "P2-REGISTER-S5 appends it (SetItemClass)",
         "Item.Revised": "P2-REGISTER-S6 appends it",
         "Item.Superseded": "P2-REGISTER-S6 appends it",
         "Item.Voided": "P2-REGISTER-S6 appends it",

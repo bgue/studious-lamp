@@ -118,3 +118,16 @@ commands:
       credit_qty: {label: Credit quantity, max: 19, pattern: "^[0-9]{1,12}(\\.[0-9]{1,6})?$"}
       credit_unit: {label: Credit unit}
     event: Item.Created
+  SetItemClass:
+    custom: Item
+    target: item
+    from: [Active, Superseded, Void]
+    word: techreg.item.classify
+    label: Set the class
+    confirm: Set the class of this item and of every item under it?
+    doc: |-
+      Set the class of one item and of every item under it.
+    inputs:
+      item_class: {label: Class, choices: [internal, restricted], required: true}
+      reason: {label: Reason, max: 500, required: true}
+    event: Item.ClassSet

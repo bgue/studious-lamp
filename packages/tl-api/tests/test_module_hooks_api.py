@@ -455,7 +455,10 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
         channel
     ) == len(added)
     # the register's access word is reviewed by hand, not only read from its kit.yaml
-    assert KIT_WORDS["techreg"] == {"CreateItem": "techreg.item.create"}
+    assert KIT_WORDS["techreg"] == {
+        "CreateItem": "techreg.item.create",
+        "SetItemClass": "techreg.item.classify",
+    }
     assert {(r[0], r[1]) for r in channel} == {
         (c.model.__name__, c.access) for c in CHANNEL_COMMANDS
     }

@@ -7,8 +7,14 @@ from dataclasses import replace
 
 import pytest
 from tl_adapters.db import DbTarget
+from tl_core.kit.hooks import KitHooks
+from tl_core.kit.module import module_spec
+from tl_core.modules import ModuleSpec
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
+from tl_mod_techreg._kit import KIT as KIT_ITEM
+from tl_mod_techreg.hooks import HOOKS
+from tl_mod_techreg.module import TECHREG_COMMANDS
 from tl_mod_techreg.testing import CASE, RULES, use_rules
 from tl_testkit.kit.conformance import (
     KitCase,
@@ -31,15 +37,39 @@ def item_rules() -> Iterator[None]:
 def test_a_record_no_command_acts_on_needs_no_way_to_its_later_states(
     new_db: NewDb, item_rules: None, rule: str
 ) -> None:
-    """The item's workflow has Superseded and Void, and no command acts on an item yet."""
+    """The item's workflow has Superseded and Void, which no command reaches yet."""
     check(CASE, rule, new_db())
+
+
+def creating_only() -> ModuleSpec:
+    """The register without its acting command: no command acts on an item."""
+    creates = replace(KIT_ITEM, commands=tuple(c for c in KIT_ITEM.commands if not c.target))
+    hooks = KitHooks(handlers={"CreateItem": HOOKS.handlers["CreateItem"]}, events=HOOKS.events)
+    rows = tuple(row for row in TECHREG_COMMANDS if row.model.__name__ == "CreateItem")
+    return module_spec(
+        creates, rows, commands="tl_mod_techreg.module:TECHREG_COMMANDS", hooks=hooks
+    )
+
+
+@pytest.mark.parametrize("rule", ["offers", "screens"])
+def test_a_record_with_no_acting_command_passes_with_its_first_state_only(
+    new_db: NewDb, item_rules: None, rule: str
+) -> None:
+    case = replace(
+        CASE,
+        spec=creating_only,
+        moves={},
+        answers={"CreateItem": CASE.answers["CreateItem"]},
+    )
+    check(case, rule, new_db())
 
 
 @pytest.mark.parametrize("rule", ["offers", "screens"])
 def test_a_named_path_that_does_not_arrive_still_fails(
     new_db: NewDb, item_rules: None, rule: str
 ) -> None:
-    wrong = replace(CASE, paths={"Active": (), "Superseded": ()})
+    moves = {k: v for k, v in CASE.moves.items() if k != "Superseded"}
+    wrong = replace(CASE, paths={"Active": (), "Superseded": ()}, moves=moves)
     with pytest.raises(AssertionError, match=r"paths\['Superseded'\] reaches the state 'Active'"):
         check(wrong, rule, new_db())
 
