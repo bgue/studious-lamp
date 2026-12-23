@@ -22,3 +22,9 @@ value misses; a killed build is not used; two processes build once; a write to t
 No assertion changed, no test removed. SQLite only. Class: `tests/tools` non-test file (owner approved the piece 2026-12-23).
 Never `-n 2` in `tests/tools`. Mutants: sentinel plus 5. Gate: `just check`; `just gate tests/tools` as its three parts, before and
 after times from the summary; `dev/tests`.
+
+## Added 2026-12-23
+- P2-CI-SP1 review F1 to F3 (DEFERRED row): after the template is built, forbid connections to it and end the ones it has; count schemas
+  in the blank check; register a database as owned before building it and forget it after the drop. Remove the row.
+- `dev/lib/heavy.sh`: when both slots are busy a run waits on slot 1 only, even if slot 2 frees first. Wait for whichever frees first
+  (short timed tries on both, no busy loop); the limit stays two. Test with a lock folder of its own.

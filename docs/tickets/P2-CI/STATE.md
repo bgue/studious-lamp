@@ -14,7 +14,7 @@ S2   p abn f - world cache tests/tools/conftest.py; see Q6
 T5   t todo l - tl-schema generate-once; see Q6
 T6   t todo l - tl-mcp one copy per module; see Q6
 T7   t abn l - demo_project files use S2 cache; needs S2
-SP1  p disp f - pg tests: no TLS, ready schema; owner approved 2026-12-23
+SP1  p mrg f 7eeab12d0 - pg tests: no TLS, ready schema; owner approved 2026-12-23
 SP2  p disp f - one projector registry per process; owner approved
 SP4  p mrg f 9252191cf pypdf 7.3.1, docutils 0.23.1
 SP5  p disp f - tl-core chunks, weights of run 51376642991

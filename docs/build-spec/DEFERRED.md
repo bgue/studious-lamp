@@ -354,6 +354,7 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 | S7b review notes, 2026-12-21 | (a) S7c: the due notice's `{link}` is `/web/p/<project>/records/<FDS key>` (404 for everyone; the record screen looks up by id): `send.py` should send `/web/forms/my?project=P`, and may carry the code and due time; (b) `DueStats.left` is an upper bound; (c) the due job has no scheduler yet (S7 builds none, Q16) | P2-SITEFORMS S7c |
 | WHOLEFIX review notes, 2026-12-22 | `formfill/parse.py` `_one`: a reply of more than 4,300 ASCII digits still raises ValueError in `int()` (no length cap); the real-app Esc during a log reload can hit the same NoMatches worker race as the settled empty-screens test | later piece / S7c |
 | P2-CI-T4b review F2, 2026-12-21 | `dev/tests/test_ci_weights.py::test_measured_file_is_used_without_scale` hard-codes the heavy part `tl-core`; when tl-core is chunked (the next candidate) it fails again: key it on a part that is never chunked (`dev-tests`) and assert it is in `parts`; chunking nested dirs needs the chunk list to recurse (a gate.sh engine change, owner class) | Orchestrator, next CI round | Open |
+| P2-CI-SP1 review F1-F3, 2026-12-23 | `conftest.py`: a pooled connection can stay on the template, so the copy fails after about 5 s and the slow way runs; an empty schema made before `create_schema` is lost in the copy; a database whose set-up or drop fails waits for the 3 h sweep | Results stay right; only time and disk | With P2-CI-SP3 |
 
 ## P2-REGISTER follow-ups
 | Item | Why deferred | Phase |
