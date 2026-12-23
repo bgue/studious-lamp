@@ -21,6 +21,7 @@ T3 t todo f - DISPATCH NOW in W5: tl form my, distribute, distributions, tl perm
 S7 p todo f - [U4b2] spec written r5 (S7-fill-bindings-review.md); DISPATCH AFTER S6 MERGED; two commit parts, cut point named; G4b with S6
 T2b t esc f - escalated into S9 (D21): done
 T7 t todo l - docs; last; AGENTS.md row is OWNER (G5); add Sec-18 to the plan, the CLI reference lines for T3, the JSON-only define page
+S12 p stg f - site time zone for shifts, form days, notices (Q17)
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/: S1 to S9 (S7 = S7-fill-bindings-review.md), T0, T0b, T0c, T0d, T1, T2a, T3, Tmyc, Trp (.md; full names in the directory).
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait
@@ -92,6 +93,7 @@ Q13 `photo` answers of format 1 and 2 have the same unchecked file id as the sig
 Q14 Tmyc review notes (DEFERRED row "With S8"): `links.message` is true for an intake template (S6 `open_form` re-checks, so no leak), `ORDER BY template_version` ambiguity, the 1000 cap still calls later sources, a `FormSourceLoadError` fails the whole page. Default: a small Haiku ticket `Tmyc-fx` after S8 only if the owner wants it. needs orch (low) raised r5
 Q15 S9 Q1: pin the hand-back with `expected_version`? As built a hand-back after a suspension goes through; S7 then detects "that changed" by the rebuilt binding and the digest only. Default: unchanged. needs owner (low) raised r5
 Q16 S7 builds no scheduler for the due-notice run (no scheduler exists in P2; the world calls it after the clock moves, as it calls `NoticeWorker.run_once`): orchestrator adds a DEFERRED row at S7 merge. needs orch (low) raised r5
+Q17 my forms and permit shifts use the UTC day, notices use Toronto: a 06:00 shift starts at 01:00 local. Default: a project time zone setting (S12), before any site is live. needs owner (may change the defaults in S12) raised by the demo at 01:45 UTC 2026-12-23
 ## NEXT
 1. Orchestrator, now, three heavy slots: W5 workflow [T2a, T3] (review full, disjoint paths: tl-web pages and reads vs tl_mod_forms cli and permits cli; two worktrees, one slot); S6 builder (sf-s6; paths channels/formfill, receive.py, templates.py, channel module names and purge, testkit; heavy gate on test_channels_*); S8 builder (sf-s8; route module only) in the third slot, or the slot T0d frees. At most two heavy test runs at once: S6 and S8 gates do not run beside the C2 whole suite (L-P2-FIELD-4: queue or name paths with -n 4 and say so).
 2. When S6 merges: r6 supervisor reads docs/reports/P2-SITEFORMS/S6.md, amends only the (S6?) line of S7 (and any name that moved), then dispatches S7. S7 needs S3, S4, S5, S6 merged: all but S6 are.
