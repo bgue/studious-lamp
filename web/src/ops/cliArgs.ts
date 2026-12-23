@@ -17,10 +17,12 @@ export type CliCommand =
   | { cmd: 'help' }
   | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
   | { cmd: 'show'; id: string; json: boolean }
+  /** An outside solver: its command comes from here only, never from a file. */
+  | { cmd: 'solver'; solver: string; problem: string; out: string; json: boolean }
   | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; config?: string; yes: boolean; json: boolean; files: string[] }
   | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; /** `--cache DIR`: the model cache (opt-in). */ cache?: string; /** `--config FILE`: its `issues` section (the words for issue types) applies to this run. */ config?: string; /** `--watch` (batch): run again when an input changes. */ watch?: boolean; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--since', '--answer', '--cache', '--config']);
+const VALUE_OPTS = new Set(['--solver', '--plan', '--effort', '--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--since', '--answer', '--cache', '--config']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress', '--changed-only', '--watch']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
@@ -95,6 +97,41 @@ export function parseCli(argv: readonly string[]): CliCommand {
       return { cmd: 'show', id: pos[1], json: flag.has('--json') };
     }
     throw new CliArgError(`ops needs list or show; got ${sub ? `"${sub}"` : 'nothing'}`);
+  }
+  if (head === 'dispatch') {
+    // short for the operators dispatch.export, solve, check and pages; here --config is the file of dispatch settings
+    const [sub, ...files] = pos;
+    const c = { cmd: 'run', issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: false, files: [] as string[], params: [] as Array<[string, string]> } as CliCommand & { cmd: 'run' };
+    const extra = (opt.get('--param') ?? []).map((kv): [string, string] => { const eq = kv.indexOf('='); if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`); return [kv.slice(0, eq), kv.slice(eq + 1)]; });
+    for (const [k, key] of [['--out', 'out'], ['--cache', 'cache']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, only] of [['--solver', 'solve'], ['--effort', 'solve'], ['--plan', 'pages'], ['--config', 'export']] as const) if (one(k) !== undefined && sub !== only) throw new CliArgError(`${k} is for dispatch ${only}`);
+    if (sub === 'export') {
+      issueFiles(c as unknown as Record<string, unknown>);
+      const settings = one('--config');
+      return { ...c, op: 'dispatch.export', params: [...(settings ? [['config', settings] as [string, string]] : []), ...extra], files };
+    }
+    if (sub === 'solve') {
+      if (files.length !== 1) throw new CliArgError('dispatch solve needs the problem file: xray dispatch solve problem.json [--solver "python solve.py"] --out solution.json');
+      const solver = one('--solver');
+      if (solver !== undefined) {
+        if (!solver.trim()) throw new CliArgError('--solver needs a command, such as --solver "python solve.py"');
+        return { cmd: 'solver', solver, problem: files[0]!, out: one('--out') ?? 'dispatch-solution.json', json: flag.has('--json') };
+      }
+      const effort = one('--effort');
+      return { ...c, op: 'dispatch.solve', params: [['problem', files[0]!], ...(effort ? [['effort', effort] as [string, string]] : []), ...extra] };
+    }
+    if (sub === 'check' || sub === 'pages') {
+      if (files.length < 2 || (sub === 'check' && files.length > 2)) throw new CliArgError(sub === 'check' ? 'dispatch check needs the two files: xray dispatch check problem.json solution.json' : 'dispatch pages needs the two files and the model: xray dispatch pages problem.json solution.json --issues FILE --out DIR model.ifc');
+      const plan = one('--plan');
+      if (sub === 'pages') {
+        issueFiles(c as unknown as Record<string, unknown>);
+        const out = one('--out');
+        if (!out) throw new CliArgError('dispatch pages needs --out DIR: one page for each walk, and an index');
+        c.out = /[\\/]$/.test(out) ? out : `${out}/`;
+      }
+      return { ...c, op: `dispatch.${sub}`, params: [['problem', files[0]!], ['solution', files[1]!], ...(plan ? [['plan', plan] as [string, string]] : []), ...extra], files: files.slice(2) };
+    }
+    throw new CliArgError(`dispatch needs export, solve, check or pages; got ${sub ? `"${sub}"` : 'nothing'}`);
   }
   if (head === 'batch') {
     const jobs = pos[0];

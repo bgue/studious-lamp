@@ -336,6 +336,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   })).sort((a, b) => (o.dispatch ? (a.role === 'task' ? 0 : 1) - (b.role === 'task' ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0) : 0) || a.n - b.n);
 
   // walking order: the routes are made from the pins that are on this page (a bbox or changedOnly may have left some out)
+  const roles = { tasks: pins.filter((p) => p.role === 'task').length, opportunistic: pins.filter((p) => p.role === 'opportunistic').length };
   const walked = o.dispatch?.walk ? applyWalk(pins, placed, src, o.dispatch.walk, !(o.dispatch.radius > 0)) : null;
 
   // the rectangle: the dragged one, else the elements of the region and the pins
@@ -501,7 +502,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     grid,
     outlines,
     pins,
-    ...(o.dispatch ? { dispatch: { tasks: pins.filter((p) => p.role === 'task').length, opportunistic: pins.filter((p) => p.role === 'opportunistic').length, radius: o.dispatch.radius, levels: o.dispatch.levels, ...(walked ?? {}) } } : {}),
+    ...(o.dispatch ? { dispatch: { ...roles, radius: o.dispatch.radius, levels: o.dispatch.levels, ...(walked ?? {}) } } : {}),
     ...(several ? { models: [...models] } : {}),
     legend,
     legendBy: set.legendBy,

@@ -1,11 +1,12 @@
 // The walking order of a dispatch sheet (overheadDispatch.ts): per task, a route through its "if time" issues (nearest neighbour, then 2-opt), and a
-// clock over the whole sheet with the work time of each issue. Distances are straight lines in plan, NOT paths around walls, stairs or doors. Pure and
-// deterministic (ties go to the lower pin number); tested in tests/issues-route.test.ts.
+// clock over the whole sheet with the work time of each issue. Distances run along the building grid (dispatch/travel.ts), NOT around walls, stairs or
+// doors. Pure and deterministic (ties go to the lower pin number); tested in tests/issues-route.test.ts.
 
+import { LEVEL_CHANGE_METRES, manhattan } from '../dispatch/travel';
 import { typesShownAs } from './typeWords';
 
 /** Plan metres a change of one level counts as, in the choice of the order and in the walking time. */
-export const LEVEL_STEP_PENALTY_M = 10;
+export const LEVEL_STEP_PENALTY_M = LEVEL_CHANGE_METRES;
 export const WALK_SPEED_DEFAULT = 1;
 const TWO_OPT_PASSES = 40;
 
@@ -55,10 +56,11 @@ export function proformaFor(type: string, table: Readonly<Record<string, number>
   return { minutes: table[key]!, basis: 'proforma', rule: key };
 }
 
+/** `x`, `y`: metres in the two directions of the building grid. */
 export interface RoutePoint { key: string; n: number; x: number; y: number; /** The index of the level, 0 the lowest. */ level: number; /** Stops of a lower band all come before those of a higher one (the priority). */ band?: number }
 
-const plan = (a: RoutePoint, b: RoutePoint): number => Math.hypot(a.x - b.x, a.y - b.y);
-/** Plan distance plus the penalty of the level steps: what the order minimises and the walking time is made of. */
+const plan = (a: RoutePoint, b: RoutePoint): number => manhattan(a.x, a.y, b.x, b.y);
+/** Walking distance in plan plus the penalty of the level steps: what the order minimises and the walking time is made of. */
 export const walkCost = (a: RoutePoint, b: RoutePoint): number => plan(a, b) + LEVEL_STEP_PENALTY_M * Math.abs(a.level - b.level);
 
 export function pathCost(start: RoutePoint, order: readonly RoutePoint[]): number {
@@ -131,7 +133,7 @@ export interface TimedPoint extends RoutePoint { estimate: Estimate }
 export interface SheetRoute { task: TimedPoint; stops: TimedPoint[] }
 
 export interface WalkResult {
-  /** Opportunistic, on the route: 1, 2, ... from its task. */
+  /** Opportunistic, on the route: 1, 2, ... from its task. In a given order: the place of every issue in it, the tasks too. */
   step?: number;
   /** Plan metres from the point before (for a later task: from the last point of the route before it). */
   leg?: number;
@@ -161,9 +163,10 @@ const r1 = (v: number): number => Math.round(v * 10) / 10;
 /**
  * Order every route and run the clock over the sheet: the tasks one after the other as given, each followed by its stops. With a `budget` (minutes) a
  * stop is taken only when its walk and work, the walk on to the next task and everything the later tasks need still fit (greedy, along the route: a
- * stop that does not fit is skipped and a later one may still be taken). The tasks are always kept, also when they alone exceed the budget.
+ * stop that does not fit is skipped and a later one may still be taken). The tasks are always kept, also when they alone exceed the budget. `given`: the
+ * stops are already in their order, and every point is numbered.
  */
-export function scheduleSheet(routes: readonly SheetRoute[], o: { walkSpeed: number; budget?: number }): SheetWalk {
+export function scheduleSheet(routes: readonly SheetRoute[], o: { walkSpeed: number; budget?: number; given?: boolean }): SheetWalk {
   const minutes = (a: RoutePoint, b: RoutePoint): number => walkCost(a, b) / o.walkSpeed / 60;
   // what the tasks after task k need once the walker stands at task k + 1
   const reserve = new Array<number>(routes.length + 1).fill(0);
@@ -176,12 +179,13 @@ export function scheduleSheet(routes: readonly SheetRoute[], o: { walkSpeed: num
   const work = (e: Estimate): void => { if (e.basis === 'issue') time.issueMinutes += e.minutes; else time.proformaMinutes += e.minutes; };
   let clock = 0;
   let at: RoutePoint | null = null;
+  let place = 0;
   routes.forEach((r, k) => {
     const t = r.task;
     const w = at ? minutes(at, t) : 0;
     clock += w;
     time.walkMinutes += w;
-    results.set(t.key, { ...(at ? { leg: r1(plan(at, t)), walkMinutes: r1(w) } : {}), atMinute: r1(clock) });
+    results.set(t.key, { ...(o.given ? { step: ++place } : {}), ...(at ? { leg: r1(plan(at, t)), walkMinutes: r1(w) } : {}), atMinute: r1(clock) });
     order.push(t.key);
     clock += t.estimate.minutes;
     time.taskMinutes += t.estimate.minutes;
@@ -190,7 +194,7 @@ export function scheduleSheet(routes: readonly SheetRoute[], o: { walkSpeed: num
     const next = routes[k + 1]?.task;
     let step = 0;
     let metres = 0;
-    for (const s of orderBands(t, r.stops)) {
+    for (const s of o.given ? r.stops : orderBands(t, r.stops)) {
       const ws = minutes(at, s);
       if (o.budget !== undefined && clock + ws + s.estimate.minutes + (next ? minutes(s, next) + reserve[k + 1]! : 0) > o.budget + 1e-9) {
         results.set(s.key, { beyondBudget: true });
@@ -200,7 +204,8 @@ export function scheduleSheet(routes: readonly SheetRoute[], o: { walkSpeed: num
       }
       clock += ws;
       time.walkMinutes += ws;
-      results.set(s.key, { step: ++step, leg: r1(plan(at, s)), walkMinutes: r1(ws), atMinute: r1(clock) });
+      step++;
+      results.set(s.key, { step: o.given ? ++place : step, leg: r1(plan(at, s)), walkMinutes: r1(ws), atMinute: r1(clock) });
       order.push(s.key);
       metres += plan(at, s);
       clock += s.estimate.minutes;

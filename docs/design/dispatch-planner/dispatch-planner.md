@@ -20,6 +20,7 @@ configure  ->  problem.json  ->  solver  ->  solution.json  ->  check, choose a 
 | `xray-dispatch-solution-1.schema.json` | JSON Schema of the solution, generated from it |
 | `example-problem.json` | 27 inspections and piping jobs of the process plant, 3 teams, 5 slots of 4 hours |
 | `example-solution.json` | Two plans for it, with search frames. From a throwaway search, not optimal |
+| `solver-kit/` | Everything to build an outside solver without X-ray: the specification, interfaces, an exact reference, a checker, 9 test problems. `bash solver-kit/pack.sh OUT` makes one zip of it |
 
 ## 1. Words
 
@@ -125,7 +126,7 @@ A plan that breaks one is refused.
 | H9 | In a slot, with `priority_order` = `bands`: no job comes before one of a more urgent priority. With `first`: no job comes before a priority 1 job. With `free`: no rule |
 | H10 | Every `mandatory` job is done |
 
-Arriving early means waiting. When every slot of a team lists zones, a job of that team without a zone is left out before solving (`no_zone`).
+Arriving early means waiting, also for a job of another slot (`after`). When every slot of a team lists zones, a job of that team without a zone is left out before solving (`no_zone`).
 
 No job is mandatory unless the planner says so, so a crowded day still gives a plan, with a list of what did not fit.
 
@@ -179,7 +180,7 @@ The solver command comes only from the command line, never from a file, so openi
 - On a site this size walking is small: 20 to 45 minutes against 465 of work. Who gets what matters more than the exact path.
 - An early version of the example had a limit of 8 jobs for each slot. It left one job out although two people were finished after half their shift. That is why time is the limit now.
 
-A good start is OR-Tools for tiers, repeated with a limit on one goal at a time for Pareto. That is a suggestion; the files do not depend on it.
+[solver-kit/SPEC.md](solver-kit/SPEC.md) is the full specification for whoever builds one, with NSGA-II or III in mind. The files do not depend on the method.
 
 ## 7. The animated visualizer
 

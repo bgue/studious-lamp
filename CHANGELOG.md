@@ -6,6 +6,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 ## Unreleased
 
 - **Choose the word for an issue type.** The setting `issues.typeWords` changes the word people see: `{"Work order": "Task"}` shows Task everywhere, and `{"Work order": ""}` shows plain Issue. It covers the lists, filters, menus, maps, field pages, PDF sheets and CSV files. Stored issues, BCF files and imports keep their type, and filters accept either word. Set it in Settings, in a configuration file, in the site's `xray.config.json`, or with `--config` on the command line.
+- **Plan who does which issues (command line).** `xray dispatch` makes a plan for several people: `export` writes the problem, `solve` finds plans with the small planner that is built in or with a program of your own (`--solver`), `check` works every rule and number of a solution out again, and `pages` writes one issue page for each walk, in the order of the plan. The file formats and a kit for writing a solver are in `docs/design/dispatch-planner/`.
+- **Walks are measured along the grid of the building.** The walking order of a dispatch page now counts the distance along the two grid directions instead of the straight line, and a change of level counts as 30 m. Some lists change their order.
 
 ## v64 - 2026-12-23
 

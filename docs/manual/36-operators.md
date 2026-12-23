@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-226 operators, 53 of them run without the viewer.
+230 operators, 57 of them run without the viewer.
 
 ### 4D
 
@@ -779,6 +779,10 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `dispatch.check` | read | yes | palette, cli, script |
+| `dispatch.export` | export | yes | palette, cli, mcp, script |
+| `dispatch.pages` | export | yes | palette, cli, script |
+| `dispatch.solve` | export | yes | palette, cli, script |
 | `issue.bulkUpdate` | write | yes | palette, cli, mcp |
 | `issue.comment` | write | yes | palette, cli, mcp |
 | `issue.delete` | destructive | yes | palette, cli, mcp |
@@ -806,6 +810,44 @@ Needs: viewer.
 | `issues.select` | view | yes | palette, cli, mcp, script |
 | `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
+
+**`dispatch.check`**: Dispatch: check a solution. Whether the plans of a solution keep every rule of the problem, with the goals worked out again. Fails when no plan is allowed.
+
+- `problem` (object, a file, required): The problem file (xray-dispatch-problem/1) that dispatch.export wrote.
+- `solution` (object, a file, required): The solution file (xray-dispatch-solution/1). It is not trusted: every rule and every number is worked out again.
+
+Needs nothing but itself.
+
+**`dispatch.export`**: Dispatch: export the problem. The dispatch problem of the issues, for a solver: who may do which job, where, how long, and what counts. config holds the settings (xray-dispatch-config/1), such as the dialog saves; without it each kind of issue goes to its usual team, one person each, 4 hours. The file has issue keys, titles, places, kinds and priorities; no descriptions, comments, assignees or names.
+
+- `config` (object, a file, optional): The settings: a JSON file, xray-dispatch-config/1.
+- `where` (string, optional): Only the issues that pass this query. Added to the issues filter of the settings.
+- `filter` (boolean, default `true`): Viewer: only the issues the list shows. False: every issue.
+- `fileName` (string, optional): The file name (default the model name and dispatch-problem.json).
+
+Needs: model.
+
+**`dispatch.pages`**: Dispatch: make the pages of a plan. One issue page for each walk of a plan, in the order of the plan, with an index. A long walk becomes several lists. The issues are compared with today's: closed ones are left off. Times are not on the pages.
+
+- `problem` (object, a file, required): The problem file (xray-dispatch-problem/1) that dispatch.export wrote.
+- `solution` (object, a file, required): The solution file (xray-dispatch-solution/1). It is not trusted: every rule and every number is worked out again.
+- `plan` (string, optional): The id of the plan, such as plan-2. Default: the recommended one, else the first that is allowed.
+- `listSize` (integer, 1..200, default `10`): Jobs on one page, about.
+- `gps` (boolean, optional): The live map with You are here. Default: when the model has a location.
+- `photos` (boolean, default `false`): Embed the photos of the issues.
+- `look` (string, optional): How the plan is drawn (default cutaway). See issues.overhead.
+- `filter` (boolean, default `false`): Viewer: keep only the issues the list shows.
+- `zipName` (string, optional): Viewer: the name of the zip.
+
+Needs: model.
+
+**`dispatch.solve`**: Dispatch: quick plan. A plan from the small planner that is built in: good, not the best there is. An outside solver takes the same file; on the command line xray dispatch solve --solver runs one.
+
+- `problem` (object, a file, required): The problem file (xray-dispatch-problem/1) that dispatch.export wrote.
+- `effort` (number, 1..100, default `10`): How hard to try: 1 is a second or so, 100 a few minutes for a large problem.
+- `fileName` (string, optional): The file name (default dispatch-solution.json).
+
+Needs nothing but itself.
 
 **`issue.bulkUpdate`**: Issue: update many. Sets the same fields on every issue that matches a query, or on a list of ids. Up to 2000 issues in one run. Every value is checked before any issue changes.
 
@@ -948,10 +990,10 @@ Needs nothing but itself.
 - `dispatchRadius` (number, 0..5000, optional): With dispatch: metres in plan round a task within which an issue is opportunistic. Default 15.
 - `dispatchLevels` (string, `same` / `all`, optional): With dispatch: same (default) keeps only the opportunistic issues on the level of their task, all takes any level.
 - `dispatchAll` (boolean, default `false`): With dispatch: every other issue of the subset is "if time", at any distance and on any level, so nothing is left off and the region stays as it is. The walking order takes all the tasks first, then one route through the rest: by priority (1, then high, medium, low), the shortest walk within each. Not with dispatchRadius or dispatchLevels.
-- `dispatchOrder` (string, `walk` / `distance`, optional): With dispatch: walk (default) lists the opportunistic issues as a walking route from their task (nearest neighbour, then 2-opt, on straight plan distance; NOT a path around walls), and draws it on the plan; the work and walking times it works with are in the data block and decide what fits a timeBudget; distance lists them by distance to the nearest task.
+- `dispatchOrder` (string, `walk` / `given` / `distance`, optional): With dispatch: walk (default) lists the opportunistic issues as a walking route from their task (nearest neighbour, then 2-opt, on the distance along the building grid; NOT a path around walls), and draws it on the plan; the work and walking times it works with are in the data block and decide what fits a timeBudget; given keeps the order of ids, the tasks first and the rest if time (the dispatch planner writes such pages); distance lists them by distance to the nearest task.
 - `proforma` (string, optional): Walking order: the pro forma work minutes by issue type for issues without their own estimate, such as Punch:30,RFI:5,*:20 (* is every other type). Added to the defaults RFI 10, Punch 20, Inspection 15, Work order 45, Defect 20, Clash 15, * 15.
 - `estimateFrom` (string, optional): Walking order: an issue property (Set.Name) that holds the work estimate, in minutes or as a duration such as PT45M. Read before the property Issue.Estimate (the estimate of xray-issue-import/2). Private properties are refused.
-- `walkSpeed` (number, 0.1..5, optional): Walking order: metres per second for the walking time. Default 1.0. Stairs and ladders are not modelled; a change of level counts as 10 m per level.
+- `walkSpeed` (number, 0.1..5, optional): Walking order: metres per second for the walking time. Default 1.0. Stairs and ladders are not modelled; a change of level counts as 30 m.
 - `timeBudget` (number, 1..100000, optional): Walking order: minutes available, such as 240. If-time stops that do not fit are marked beyond budget and left off the route; the tasks always stay.
 - `title` (string, optional): The title of the page and the title block. {group} and {model} are replaced.
 - `fileName` (string, optional): A template for the file name without folders: {model} {region} {group} {look} {job} {n}, such as {model}-{group}-open. The extension is added.

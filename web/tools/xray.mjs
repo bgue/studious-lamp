@@ -16,6 +16,7 @@
 // rebuilt when its sources are newer.
 // Exit codes: 0 done; 1 bad input (usage, unknown operator, bad parameters, unreadable file); 2 refused (needs the viewer, no model, the
 // operator's poll, not allowed, needs --yes); 3 the operator failed. A JSON result goes to standard output, progress and the summary to standard error.
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -107,6 +108,10 @@ Usage:
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [--cache DIR] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
   xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [--cache DIR] [--watch] [model.ifc ...]
+  xray dispatch export [--config settings.json] [--issues FILE] --out problem.json [model.ifc ...]
+  xray dispatch solve problem.json [--effort 1..100 | --solver "python solve.py"] --out solution.json
+  xray dispatch check problem.json solution.json [--json]
+  xray dispatch pages problem.json solution.json [--plan plan-1] --issues FILE --out DIR [model.ifc ...]
   xray extract <page.html|page.svg> --out DIR
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose] [--tree FILE.tree.json ...]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
@@ -120,6 +125,9 @@ Commands:
   ops show     one operator with its parameters
   run          run one operator on the model files given
   batch        run the overhead jobs of a job file (issues.overheadBatch) on one load of the model and the issues; --watch runs it again when an input changes
+  dispatch     plan who does which issues, in which order: export writes the problem (who may do what, where, how long), solve finds plans with the
+               small planner built in or with the program of --solver (run as <command> problem.json solution.json; the command comes only from here,
+               never from a file), check works every rule and number of a solution out again, pages writes one issue page for each walk of a plan
   extract      read the public data block (xray-issues-page/1) of an exported issue page, HTML or SVG: DIR/issues.json (guid, key, position, typed
                properties, links) and DIR/images/<issue>-<id>.jpg (the pictures); no browser needed; exit 1 when the page has no block; xray extract --help
   film         record a script as a film: video, subtitles and chapters (.vtt), stills (.png) and film.json; xray film --help
@@ -189,6 +197,7 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     if (cmd.cmd === 'help') { io.out(HELP); return EXIT_OK; }
     if (cmd.cmd === 'list') return opsList(lib, cmd, io);
     if (cmd.cmd === 'show') return opsShow(lib, cmd, io);
+    if (cmd.cmd === 'solver') return await runSolver(lib, cmd, io);
     applyConfig(lib, cmd);
     if (cmd.cmd === 'task') return await runTaskCmd(lib, cmd, io);
     if (cmd.watch) return await runWatchCmd(lib, cmd, io);
@@ -201,6 +210,33 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     io.err(`xray: ${e?.stack ?? e}`);
     return 70;
   }
+}
+
+/** The words of a command line: spaces part them, quotes keep them together. No shell reads it. */
+export function commandWords(text) {
+  const out = [];
+  for (const m of text.matchAll(/((?:"[^"]*"|'[^']*'|[^\s"'])+)/g)) out.push(m[1].replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b));
+  return out;
+}
+
+/** `xray dispatch solve --solver CMD`: run an outside solver on the problem, then check what it wrote as any untrusted file. */
+async function runSolver(lib, cmd, io) {
+  const problemPath = resolve(cmd.problem);
+  let problem;
+  try { problem = lib.readProblem(Buffer.from(readFileArg(cmd.problem, 'problem').bytes).toString('utf8')); } catch (e) { throw e instanceof CliError ? e : bad(`${cmd.problem}: ${e.message}`); }
+  const out = resolve(cmd.out);
+  if (existsSync(out) && statSync(out).isDirectory()) throw bad(`--out ${cmd.out} is a folder; give the solution file`);
+  const had = existsSync(out) ? statSync(out).mtimeMs : -1;
+  const [program, ...args] = commandWords(cmd.solver);
+  const limit = (problem.goals.max_seconds ?? 60) * 1.1 + 15;
+  const child = spawn(program, [...args, problemPath, out], { stdio: ['ignore', 'ignore', 'pipe'], shell: false });
+  child.stderr.on('data', (b) => { if (!cmd.json) process.stderr.write(b); });
+  let late = false;
+  const stop = setTimeout(() => { late = true; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 5000).unref(); }, (io.solverSeconds ?? limit) * 1000);
+  const code = await new Promise((done, no) => { child.on('error', (e) => no(new CliError(`the solver could not be started: ${e.message}`, EXIT_FAILED))); child.on('close', done); }).finally(() => clearTimeout(stop));
+  if (code !== 0 && !late) throw new CliError(`the solver ended with exit code ${code}`, EXIT_FAILED);
+  if (!existsSync(out) || statSync(out).mtimeMs === had) throw new CliError(late ? 'the solver did not stop in time and wrote no solution' : 'the solver wrote no solution', EXIT_FAILED);
+  return runOp(lib, { cmd: 'run', op: 'dispatch.check', params: [['problem', cmd.problem], ['solution', cmd.out]], issuesParams: [], yes: false, json: cmd.json, render: false, files: [] }, io);
 }
 
 const headless = (op) => !op.needs.includes('viewer');

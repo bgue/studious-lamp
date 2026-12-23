@@ -221,6 +221,13 @@ export async function modelPart(ctx: OpContext, src: OverheadSource, view: Overh
   return { part: m ? { text: m.text, runtime, triangles: m.triangles, bytes: m.bytes, elements: m.elements } : null, notes };
 }
 
+/** The guids of the topics in the order of `ids` (pin numbers, external ids or guids). */
+function inGivenOrder(topics: readonly FieldTopic[], ids: readonly string[]): string[] {
+  const at = new Map(ids.map((id, i) => [id.trim().replace(/^#(?=\d+$)/, '').toLowerCase(), i]));
+  const place = (t: FieldTopic): number => at.get(t.guid.toLowerCase()) ?? at.get(t.field?.externalId?.toLowerCase() ?? '') ?? at.get(String(t.pinNumber)) ?? Infinity;
+  return [...topics].sort((a, b) => place(a) - place(b)).map((t) => t.guid);
+}
+
 /** Render one job (one operator call, or one entry of a job file) into `run.files`. Returns an outcome only on failure. */
 async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }): Promise<OpOutcome | null> {
   const { ctx, src } = run;
@@ -299,12 +306,13 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (p.sameLevel) return fail('bad_params', 'sameLevel: is for near; with dispatch use dispatchLevels = same or all');
     if (splitBy && !bySheet) return fail('bad_params', `splitBy: with dispatch only splitBy=task is possible (one page per task), not ${splitBy}`);
     if (words(dispatchText)) return fail('bad_params', 'dispatch: the filter uses a private property, which is not exported');
-    try { dplan = planDispatch(subset.topics, src.scene, { dispatch: dispatchText, ...(p.dispatchRadius !== undefined ? { radius: p.dispatchRadius } : {}), ...(p.dispatchLevels !== undefined ? { levels: p.dispatchLevels } : {}), ...(p.dispatchAll ? { all: true } : {}) }); } catch (e) { return asError(e); }
+    try { dplan = planDispatch(subset.topics, src.scene, { dispatch: dispatchText, ...(p.dispatchRadius !== undefined ? { radius: p.dispatchRadius } : {}), ...(p.dispatchLevels !== undefined ? { levels: p.dispatchLevels } : {}), ...(p.dispatchAll || p.dispatchOrder === 'given' ? { all: true } : {}) }); } catch (e) { return asError(e); }
     if (dplan.unplaced) ctx.log?.(`[overhead] dispatch: ${dplan.unplaced} task issue${dplan.unplaced === 1 ? ' has' : 's have'} no pin and cannot be placed, so ${dplan.unplaced === 1 ? 'it is' : 'they are'} left off`);
   }
   // the walking order and its times; the values are checked also when nothing uses them, so that a typo in the defaults of a job list is told
   const orderText = (p.dispatchOrder ?? 'walk').trim() || 'walk';
-  if (orderText !== 'walk' && orderText !== 'distance') return fail('bad_params', `dispatchOrder: walk (a walking route) or distance, not ${orderText}`);
+  if (orderText !== 'walk' && orderText !== 'distance' && orderText !== 'given') return fail('bad_params', `dispatchOrder: walk (a walking route), given (the order of ids) or distance, not ${orderText}`);
+  if (orderText === 'given' && !p.ids?.length) return fail('bad_params', 'dispatchOrder=given: needs ids, the issues in the order to do them');
   if (p.walkSpeed !== undefined && !(Number.isFinite(p.walkSpeed) && p.walkSpeed >= 0.1 && p.walkSpeed <= 5)) return fail('bad_params', `walkSpeed: metres per second, from 0.1 to 5 (got ${String(p.walkSpeed)}); default ${WALK_SPEED_DEFAULT}`);
   if (p.timeBudget !== undefined && !(Number.isFinite(p.timeBudget) && p.timeBudget > 0 && p.timeBudget <= 100000)) return fail('bad_params', `timeBudget: minutes, greater than 0 (got ${String(p.timeBudget)}), for example 240`);
   let table: Record<string, number>;
@@ -316,7 +324,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (words(estimateFrom) || src.isPrivate(estimateFrom.slice(0, dot), estimateFrom.slice(dot + 1))) return fail('bad_params', 'estimateFrom: a private property is not exported');
   }
   let walk: WalkSettings | undefined;
-  if (dplan && orderText === 'walk') walk = { walkSpeed: p.walkSpeed ?? WALK_SPEED_DEFAULT, proforma: table, ...(p.timeBudget !== undefined ? { timeBudget: p.timeBudget } : {}), ...(estimateFrom ? { estimateFrom } : {}) };
+  if (dplan && orderText !== 'distance') walk = { ...(orderText === 'given' ? { given: inGivenOrder(subset.topics, p.ids!) } : {}), walkSpeed: p.walkSpeed ?? WALK_SPEED_DEFAULT, proforma: table, ...(p.timeBudget !== undefined ? { timeBudget: p.timeBudget } : {}), ...(estimateFrom ? { estimateFrom } : {}) };
   else {
     const unused = (['walkSpeed', 'timeBudget', 'proforma', 'estimateFrom'] as const).filter((k) => p[k] !== undefined);
     if (unused.length) ctx.log?.(`[overhead] ${unused.join(', ')}: for dispatch with dispatchOrder=walk; not used here`);
@@ -494,7 +502,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     } else if (rr) ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s`);
     run.files.push({ name, text: out, row: { file: name, label: sheet ? dispatchTitleText! : g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, dText].filter(Boolean).join(' · '), ...(data.dispatch ? { dispatch: { tasks: data.dispatch.tasks, opportunistic: data.dispatch.opportunistic } } : {}), ...(data.since ? { since: data.since.counts } : {}), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras, entries, ...(rr ? { pictures: rr.report } : {}) });
     ctx.log?.(`[overhead] ${name}: ${data.regionLabel}${g ? `, ${g.label}` : ''}, ${data.pins.length} issues, ${(out.length / 1024).toFixed(0)} KB. ${data.footNote}${data.since ? ` ${sinceText(data.since)}.` : ''}`);
-    if (data.dispatch?.walk && data.dispatch.time) ctx.log?.(`[overhead] ${name}: walk ${data.dispatch.time.stopsFitted} stops, about ${Math.round(data.dispatch.walk.reduce((a, w) => a + w.metres, 0))} m (straight lines), ${clockText(data.dispatch.time.totalMinutes)} total${data.dispatch.time.stopsBeyond ? `, ${data.dispatch.time.stopsBeyond} beyond the budget` : ''}`);
+    if (data.dispatch?.walk && data.dispatch.time) ctx.log?.(`[overhead] ${name}: walk ${data.dispatch.order === 'given' ? data.pins.length : data.dispatch.time.stopsFitted} stops, about ${Math.round(data.dispatch.order === 'given' ? data.pins.reduce((a, q) => a + (q.walkLeg ?? 0), 0) : data.dispatch.walk.reduce((a, w) => a + w.metres, 0))} m (along the building grid), ${clockText(data.dispatch.time.totalMinutes)} total${data.dispatch.time.stopsBeyond ? `, ${data.dispatch.time.stopsBeyond} beyond the budget` : ''}`);
     if (data.dispatch?.unreadable) ctx.log?.(`[overhead] ${name}: the estimate of ${data.dispatch.unreadable.map((n) => `#${n}`).join(', ')} could not be read (minutes or a duration such as PT45M): pro forma used`);
     if (data.droppedProps.length) ctx.log?.(`[overhead] properties left out (private or on no issue): ${data.droppedProps.join(', ')}`);
   }

@@ -5,6 +5,7 @@ import type { OverheadPin, OverheadSource } from './overheadModel';
 import type { FieldTopic } from './fieldTypes';
 import { levelOfZ } from './fieldLevel';
 import { LEVEL_STEP_PENALTY_M, orderStops, parseMinutes, proformaFor, scheduleSheet } from './overheadRoute';
+import { gridAngle } from '../dispatch/travel';
 import { priorityRank } from './priorityRank';
 import type { Estimate, SheetWalk, TimedPoint } from './overheadRoute';
 
@@ -20,15 +21,19 @@ export interface WalkSettings {
   proforma: Record<string, number>;
   /** `Set.Prop` read for the estimate of an issue before `Issue.Estimate`. */
   estimateFrom?: string;
+  /** The order somebody else worked out (the dispatch planner): the guids, first to last. Nothing is ordered here then. */
+  given?: readonly string[];
 }
 
 export interface DispatchData {
   tasks: number; opportunistic: number; radius: number; levels: 'same' | 'all';
   /** Walking order only. */
-  order?: 'walk';
+  order?: 'walk' | 'given';
+  /** A given order in which nothing is more urgent than the rest: a plain numbered list, without Do now and If time. */
+  plain?: boolean;
   walk?: SheetWalk['walk'];
   time?: SheetWalk['time'];
-  params?: WalkSettings & { levelStepPenaltyM: number };
+  params?: Omit<WalkSettings, 'given'> & { levelStepPenaltyM: number };
   /** Pin numbers whose estimate could not be read (pro forma used): for the log, never on a page. */
   unreadable?: number[];
 }
@@ -50,20 +55,49 @@ export function estimateOf(t: FieldTopic, s: Pick<WalkSettings, 'proforma' | 'es
   return { estimate: proformaFor(t.topicType, s.proforma), unreadable };
 }
 
-export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], src: OverheadSource, s: WalkSettings, tasksFirst = false): Pick<DispatchData, 'order' | 'walk' | 'time' | 'params' | 'unreadable'> {
-  const byGuid = new Map(topics.map((t) => [t.guid, t]));
-  const storeys = src.scene.storeys ?? [];
-  const elevationOf = (t: FieldTopic): number | undefined => t.field?.level?.elevation ?? (typeof t.pin?.position[2] === 'number' ? levelOfZ(storeys, t.pin.position[2])?.elevation : undefined);
-  // the levels, lowest first: the storeys of the model, else the elevations the issues name
-  const heights = [...new Set((storeys.length ? storeys.map((x) => x.elevation) : topics.map(elevationOf)).filter((z): z is number => typeof z === 'number'))].sort((a, b) => a - b);
-  const levelIndex = (t: FieldTopic): number => {
-    const z = elevationOf(t);
-    if (z === undefined || !heights.length) return 0;
+export interface LevelLadder {
+  levels: Array<{ id: string; label: string; index: number; elevation?: number }>;
+  indexOf(t: FieldTopic): number;
+  idOf(t: FieldTopic): string;
+  idAt(z: number | undefined): string;
+  elevationOf(name: string): number | undefined;
+}
+
+/** The levels, lowest first: the storeys of the model and the levels the issues name at another height. The planner (src/dispatch) uses the same ones. */
+export function levelLadder(storeys: ReadonlyArray<{ name: string; elevation: number }>, topics: readonly FieldTopic[]): LevelLadder {
+  const known: Array<{ name: string; z: number }> = [];
+  const add = (name: string, z: number | undefined): void => { if (typeof z === 'number' && Number.isFinite(z) && !known.some((k) => Math.abs(k.z - z) < 0.5)) known.push({ name: name.trim(), z }); };
+  for (const s of storeys) add(s.name, s.elevation);
+  for (const t of topics) add(t.field?.level?.name ?? '', t.field?.level?.elevation);
+  if (!known.length) known.push({ name: 'Level', z: 0 });
+  known.sort((a, b) => a.z - b.z);
+  const at = (z: number | undefined): number => {
+    if (z === undefined) return 0;
     let best = 0;
-    heights.forEach((h, i) => { if (Math.abs(h - z) < Math.abs(heights[best]! - z)) best = i; });
+    known.forEach((k, i) => { if (Math.abs(k.z - z) < Math.abs(known[best]!.z - z)) best = i; });
     return best;
   };
+  const heightOf = (t: FieldTopic): number | undefined => t.field?.level?.elevation ?? (typeof t.pin?.position[2] === 'number' ? levelOfZ(storeys as never, t.pin.position[2])?.elevation ?? t.pin.position[2] : undefined);
+  const id = (i: number): string => `level-${i + 1}`;
+  return {
+    levels: known.map((k, i) => ({ id: id(i), label: k.name || `Level ${i + 1}`, index: i, elevation: Math.round(k.z * 1000) / 1000 })),
+    indexOf: (t) => at(heightOf(t)),
+    idOf: (t) => id(at(heightOf(t))),
+    idAt: (z) => id(at(z)),
+    elevationOf: (name) => known.find((k) => k.name.toLowerCase() === name.trim().toLowerCase())?.z,
+  };
+}
+
+export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], src: OverheadSource, s: WalkSettings, tasksFirst = false): Pick<DispatchData, 'order' | 'plain' | 'walk' | 'time' | 'params' | 'unreadable'> {
+  const byGuid = new Map(topics.map((t) => [t.guid, t]));
+  const storeys = src.scene.storeys ?? [];
+  const ladder = levelLadder(storeys, topics);
   const unreadable: number[] = [];
+  // the walk goes along the building grid, so the points are measured in its two directions
+  const turn = (-gridAngle((src.scene.spatial?.grids ?? []).flatMap((g) => [...g.u, ...g.v])) * Math.PI) / 180;
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  const place = new Map((s.given ?? []).map((g, i) => [g, i]));
+  const inOrder = (a: { key: string }, b: { key: string }): number => (place.get(a.key) ?? Infinity) - (place.get(b.key) ?? Infinity);
   const points = new Map<string, TimedPoint>();
   for (const p of pins) {
     if (!p.role) continue;
@@ -71,20 +105,23 @@ export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], sr
     const e = estimateOf(t, s, src.isPrivate);
     if (e.unreadable) unreadable.push(p.n);
     p.estimate = e.estimate;
-    points.set(p.guid, { key: p.guid, n: p.n, x: p.x, y: p.y, level: levelIndex(t), estimate: e.estimate, ...(tasksFirst ? { band: /closed|resolved|done/i.test(p.status) ? Infinity : priorityRank(p.priority) } : {}) });
+    points.set(p.guid, { key: p.guid, n: p.n, x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos, level: ladder.indexOf(t), estimate: e.estimate, ...(tasksFirst ? { band: /closed|resolved|done/i.test(p.status) ? Infinity : priorityRank(p.priority) } : {}) });
   }
   const tasks = pins.filter((p) => p.role === 'task').sort((a, b) => a.n - b.n);
   if (!tasks.length) return {};
   let routes = tasks.map((k) => ({ task: points.get(k.guid)!, stops: [] as TimedPoint[] }));
   // every task before anything else (dispatchAll): a walk through the tasks from the first one, then one route through all the rest from the last task,
   // the higher priority first (the band of a point), the closed ones last
-  if (tasksFirst) { const [a, ...more] = routes.map((r) => r.task); routes = [a!, ...orderStops(a!, more)].map((task) => ({ task, stops: [] })); }
+  if (s.given) routes.sort((a, b) => inOrder(a.task, b.task));
+  else if (tasksFirst) { const [a, ...more] = routes.map((r) => r.task); routes = [a!, ...orderStops(a!, more)].map((task) => ({ task, stops: [] })); }
   for (const p of pins) {
     if (p.role !== 'opportunistic') continue;
-    const k = tasksFirst ? routes.length - 1 : Math.max(0, tasks.findIndex((x) => x.n === p.nearTask));
+    const k = tasksFirst || s.given ? routes.length - 1 : Math.max(0, tasks.findIndex((x) => x.n === p.nearTask));
     routes[k]!.stops.push(points.get(p.guid)!);
   }
-  const sheet = scheduleSheet(routes, { walkSpeed: s.walkSpeed, ...(s.timeBudget !== undefined ? { budget: s.timeBudget } : {}) });
+  if (s.given) for (const r of routes) r.stops.sort(inOrder);
+  const { given, ...settings } = s;
+  const sheet = scheduleSheet(routes, { walkSpeed: s.walkSpeed, ...(given ? { given: true } : {}), ...(s.timeBudget !== undefined ? { budget: s.timeBudget } : {}) });
   for (const p of pins) {
     const r = sheet.results.get(p.guid);
     if (!r) continue;
@@ -96,5 +133,7 @@ export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], sr
   }
   const at = new Map(sheet.order.map((k, i) => [k, i]));
   pins.sort((a, b) => (at.get(a.guid) ?? Infinity) - (at.get(b.guid) ?? Infinity) || a.n - b.n);
-  return { order: 'walk', walk: sheet.walk, time: sheet.time, params: { ...s, levelStepPenaltyM: LEVEL_STEP_PENALTY_M }, ...(unreadable.length ? { unreadable } : {}) };
+  const plain = !!given && pins.every((p) => p.role !== 'opportunistic') && !tasks.every((p) => priorityRank(p.priority) === 1);
+  if (plain) for (const p of pins) delete p.role;
+  return { order: given ? 'given' : 'walk', ...(plain ? { plain } : {}), walk: sheet.walk, time: sheet.time, params: { ...settings, levelStepPenaltyM: LEVEL_STEP_PENALTY_M }, ...(unreadable.length ? { unreadable } : {}) };
 }

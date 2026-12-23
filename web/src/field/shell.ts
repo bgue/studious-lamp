@@ -224,7 +224,7 @@ export function mountShell(xo: XoApi): Shell | null {
     const row = $(`xo-r${n}`) as HTMLTableRowElement | null;
     const role = row?.classList.contains('xo-task') ? 'task' : row?.classList.contains('xo-opp') ? 'opp' : null;
     const cells: Record<string, string> = {};
-    if (role) document.querySelectorAll('#xo-table thead th').forEach((h, i) => { cells[(h.textContent || '').trim()] = row!.cells[i]?.textContent || ''; });
+    document.querySelectorAll('#xo-table thead th').forEach((h, i) => { cells[(h.textContent || '').trim()] = row?.cells[i]?.textContent || ''; });
     shRole.textContent = roleLine(role, cells);
     shRole.className = role ? `xf-r-${role}` : '';
     const r = readProps(n);

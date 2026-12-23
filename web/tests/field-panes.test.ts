@@ -32,6 +32,9 @@ describe('a dispatch page', () => {
     expect(roleLine('opp', { Walk: 'Stop 2 \u00b7 4 m', 'From task': '9 m from #1' })).toBe('If time \u00b7 Stop 2 \u00b7 4 m');
     expect(roleLine('opp', { 'From task': '9 m from #1' })).toBe('If time \u00b7 9 m from #1');
     expect(roleLine(null, {})).toBe('');
+    // a page with an order worked out by the planner
+    expect(roleLine(null, { Walk: 'Stop 2 \u00b7 4 m' })).toBe('Stop 2 \u00b7 4 m');
+    expect(roleLine('task', { Walk: 'Stop 1' })).toBe('Do now \u00b7 Stop 1');
   });
 });
 

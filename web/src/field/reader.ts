@@ -54,9 +54,10 @@ export function factsLines(r: Pick<Reading, 'type' | 'status' | 'priority' | 'du
  * `cells` are the cells of the table row by the heading of their column. Empty on a page without dispatch.
  */
 export function roleLine(role: 'task' | 'opp' | null, cells: Readonly<Record<string, string>>): string {
-  if (!role) return '';
   const walk = clean(cells['Walk']), from = clean(cells['From task']);
-  if (role === 'task') return 'Do now';
+  if (!role) return /^Stop \d/.test(walk) ? walk : '';
+  // an order worked out for the page numbers the tasks too
+  if (role === 'task') return /^Stop \d/.test(walk) ? `Do now \u00b7 ${walk}` : 'Do now';
   return ['If time', walk || from].filter((x) => x).join(' \u00b7 ');
 }
 

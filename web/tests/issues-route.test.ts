@@ -61,7 +61,7 @@ describe('the order of the stops', () => {
     expect(ns(orderStops(start, [P(2, -5, 0), P(1, 5, 0)]))).toEqual([1, 2]);
   });
   it('a change of level costs the penalty, so a level is finished before the walk moves on', () => {
-    expect(LEVEL_STEP_PENALTY_M).toBe(10);
+    expect(LEVEL_STEP_PENALTY_M).toBe(30);
     // by plan distance alone the order would hop up and down; with the penalty the grade is done first
     const stops = [P(1, 2, 0, 1), P(2, 4, 0, 0), P(3, 6, 0, 1), P(4, 8, 0, 0)];
     expect(orderStops(start, stops).map((p) => p.level)).toEqual([0, 0, 1, 1]);
@@ -173,6 +173,27 @@ describe('dispatchAll: every task first, then one walk through the rest', () => 
     const d = buildOverhead({ ...src, issues: () => plainIssueSet(list, scene) }, { region: { kind: 'model' }, filter: false, dispatch: { roles: plan.sheet.roles, radius: 0, levels: 'all', walk } });
     expect(d.pins.map((p) => p.n)).toEqual([1, 4, 3, 5, 2, 6]);
   });
+  it('a given order is kept as it is, every issue is numbered, and nothing is left if time when all are tasks', () => {
+    const given = (dispatch: string, order: number[]) => {
+      const plan = planDispatch(topics, scene, { dispatch, all: true });
+      return buildOverhead(src, { region: { kind: 'model' }, filter: false, payload: true, detail: true, dispatch: { roles: plan.sheet.roles, radius: 0, levels: 'all', walk: { ...walk, given: order.map((n) => topics[n - 1]!.guid) } } });
+    };
+    const mixed = given('3, 1', [3, 1, 2, 4]);
+    expect(mixed.pins.map((p) => [p.n, p.role, p.walkStep])).toEqual([[3, 'task', 1], [1, 'task', 2], [2, 'opportunistic', 3], [4, 'opportunistic', 4]]);
+    const all = given('1, 2, 3, 4', [4, 2, 1, 3]);
+    expect(all.pins.map((p) => [p.n, p.walkStep])).toEqual([[4, 1], [2, 2], [1, 3], [3, 4]]);
+    expect(all.dispatch!.order).toBe('given');
+    expect(all.dispatch!.params).not.toHaveProperty('given');
+    const html = buildOverheadHtml(all);
+    expect(html).toContain('4 issues, in the order to do them');
+    expect(html).toContain('4 stops, about 20 m walk');
+    expect(html).toContain('points="8,0 12,0 0,0 4,0"');
+    expect(html).toContain('>Stop 1</td>');
+    // nothing is more urgent than the rest: no tasks, no if time
+    expect(all.pins.every((p) => p.role === undefined)).toBe(true);
+    const markup = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '');
+    expect(/class="xo-task|If time|Do now/.test(markup)).toBe(false);
+  });
   it('is not given with a radius or levels', () => {
     expect(() => planDispatch(topics, scene, { dispatch: '1', all: true, radius: 5 })).toThrow(/dispatchAll/);
     expect(() => planDispatch(topics, scene, { dispatch: '1', all: true, levels: 'same' })).toThrow(/dispatchAll/);
@@ -195,7 +216,7 @@ describe('a page with the walking order', () => {
       expect(out.match(/class="xo-ra"/g), 'an arrowhead on every leg').toHaveLength(3);
       expect(out.indexOf('xo-route')).toBeLessThan(out.indexOf('class="xo-pins"'));
       expect(out).toContain('>Stop 1</text>');
-      expect(out).toContain('about 12 m walk (straight lines, not round walls)');
+      expect(out).toContain('about 12 m walk (along the grid of the building, not round walls)');
       // the times are for the order and the budget: in the data block, not on the page
       expect(out.replace(/<script[\s\S]*?<\/script>/g, '')).not.toMatch(/pro forma|issue estimate|\d min\b/);
     }
@@ -223,7 +244,7 @@ describe('a page with the walking order', () => {
   });
   it('the public data has the estimate, the walk fields, the totals and the parameters', () => {
     const b = blockOf(html);
-    expect(b.page.dispatch).toMatchObject({ order: 'walk', walk: [{ task: 1, stops: 3, metres: 12 }], time: { totalMinutes: 100.2 }, params: { walkSpeed: 1, levelStepPenaltyM: 10, proforma: { Punch: 20, '*': 15 } } });
+    expect(b.page.dispatch).toMatchObject({ order: 'walk', walk: [{ task: 1, stops: 3, metres: 12 }], time: { totalMinutes: 100.2 }, params: { walkSpeed: 1, levelStepPenaltyM: 30, proforma: { Punch: 20, '*': 15 } } });
     const by = Object.fromEntries(b.issues.map((i: any) => [i.n, i]));
     expect(by[3]).toMatchObject({ walkStep: 1, walkLeg: 4, walkMinutes: 0.1, atMinute: 15.1, estimate: { minutes: 45, basis: 'issue', rule: 'estimate' } });
     expect(by[1]).toMatchObject({ estimate: { minutes: 15, basis: 'proforma', rule: 'Inspection' }, atMinute: 0 });

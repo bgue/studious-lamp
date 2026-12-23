@@ -21,6 +21,7 @@ export const pinRadius = (p: Pick<OverheadPin, 'role'>, base: number): number =>
 export function dispatchLine(d: OverheadData): string {
   const x = d.dispatch;
   if (!x) return '';
+  if (x.plain) return `${x.tasks} issue${x.tasks === 1 ? '' : 's'}, in the order to do them`;
   if (!(x.radius > 0)) return `${x.tasks} task${x.tasks === 1 ? '' : 's'} first, the other ${x.opportunistic} if time`;
   return `${x.tasks} task${x.tasks === 1 ? '' : 's'}, ${x.opportunistic} if time within ${x.radius} m of a task (${x.levels === 'same' ? 'same level' : 'any level'}); the rest of the issues are left off`;
 }
@@ -30,7 +31,8 @@ export function walkText(p: OverheadPin): string {
   if (p.beyondBudget) return 'Beyond budget';
   if (p.atMinute === undefined) return '';
   const leg = p.walkLeg !== undefined ? (p.walkLeg > 0 && p.walkLeg < 0.5 ? '<1 m' : `${Math.round(p.walkLeg)} m`) : '';
-  return p.role === 'task' ? leg || 'Start' : `Stop ${p.walkStep} \u00b7 ${leg}`;
+  if (p.walkStep === undefined) return leg || 'Start';
+  return `Stop ${p.walkStep}${leg ? ` \u00b7 ${leg}` : ''}`;
 }
 
 /** The lines of the title block of a dispatch page: what is on it and, with the walking order, the walk and the budget. */
@@ -41,7 +43,9 @@ export function dispatchMeta(d: OverheadData): Array<[string, string]> {
   const t = x.time;
   if (!x.walk || !t) return out;
   const metres = x.walk.reduce((a, w) => a + w.metres, 0);
-  out.push(['Walk', `${t.stopsFitted} stop${t.stopsFitted === 1 ? '' : 's'}, about ${Math.round(metres)} m walk (straight lines, not round walls)`]);
+  const stops = x.order === 'given' ? d.pins.filter((p) => p.walkStep !== undefined).length : t.stopsFitted;
+  const all = x.order === 'given' ? d.pins.reduce((a, p) => a + (p.walkLeg ?? 0), 0) : metres;
+  out.push(['Walk', `${stops} stop${stops === 1 ? '' : 's'}, about ${Math.round(all)} m walk (along the grid of the building, not round walls)`]);
   const budget = x.params?.timeBudget;
   if (budget !== undefined) {
     const all = t.stopsFitted + t.stopsBeyond;
@@ -71,7 +75,7 @@ export function routeLines(d: OverheadData, dark: boolean, halo: string, upx: nu
   const one = !(d.dispatch.radius > 0);
   let out = '';
   for (const k of d.pins) {
-    if (k.role !== 'task' || (one && out)) continue;
+    if ((k.role !== 'task' && !d.dispatch.plain) || (one && out)) continue;
     const stops = one ? d.pins.filter((p) => p !== k && p.atMinute !== undefined) : d.pins.filter((p) => p.walkStep !== undefined && p.nearTask === k.n).sort((a, b) => a.walkStep! - b.walkStep!);
     if (!stops.length) continue;
     const at = [k, ...stops];
@@ -103,7 +107,7 @@ export function walkColumns(d: OverheadData): Array<{ h: string; num: boolean; c
 
 /** The Distance column of the table: "Task", "6 m from #12". Sorts by metres (tasks first). */
 export function distanceColumn(d: OverheadData, live: boolean): { h: string; num: boolean; cell: (p: OverheadPin) => string; val: (p: OverheadPin) => string } | null {
-  if (!d.dispatch) return null;
+  if (!d.dispatch || d.dispatch.plain) return null;
   return { h: live ? 'From task' : 'Distance', num: true, cell: (p) => distanceText(p.role, p.distance, p.nearTask), val: (p) => String(p.role === 'task' ? 0 : p.distance ?? 0) };
 }
 
@@ -118,7 +122,7 @@ const WALK_CSS = `#xo-table:not(:has(th[aria-sort])) tbody tr.xo-cut td{border-t
 /** The legend spans of the two roles, for the strip and the GPS page legend. */
 export function dispatchLegend(d: OverheadData): string {
   const x = d.dispatch;
-  if (!x) return '';
+  if (!x || x.plain) return '';
   return `<span><i class="xo-dl xo-dl-t"></i>${xml(`Task ${x.tasks}`)}</span><span><i class="xo-dl xo-dl-o"></i>${xml(`If time ${x.opportunistic}`)}</span>`;
 }
 
