@@ -458,6 +458,9 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert KIT_WORDS["techreg"] == {
         "CreateItem": "techreg.item.create",
         "SetItemClass": "techreg.item.classify",
+        "ReviseRegisterItem": "techreg.item.revise",
+        "SupersedeItem": "techreg.item.revise",
+        "VoidItem": "techreg.item.void",
     }
     assert {(r[0], r[1]) for r in channel} == {
         (c.model.__name__, c.access) for c in CHANNEL_COMMANDS
