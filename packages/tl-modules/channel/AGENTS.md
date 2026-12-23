@@ -14,7 +14,7 @@ Rules of the root `AGENTS.md` apply. Local rules:
 - A command that sends (`RelayThreadMessage`) is the last write of its unit, because a rollback after the send repeats it.
 - Commands run inbound only through `tl_core.channels.act.act_as_person`; never import a handler from outside this module.
 - The refusal texts are fixed (`handlers/texts.py`) and never name the cause of a hidden or missing record.
-- A new operational table needs `names.OPERATIONAL_TABLES` and its column list in `tests/test_tables.py`. Nothing
+- A new operational table needs `names.OPERATIONAL_TABLES` and its column list in `packages/tl-modules/channel/tests/test_tables.py`. Nothing
   operational outlives a plan in `ch_session`: it is pruned on every receive.
 - Answers of a form live only in `ch_form_fill.answers_json`: never in an event, a log or a thread.
 - Stop wins: while a stop-work waits only `receive.PASS_BY_STOP` passes. A new grammar kind is held until it is added there.
