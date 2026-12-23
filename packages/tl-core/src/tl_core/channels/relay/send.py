@@ -253,7 +253,7 @@ def _one(
         return None, "done"  # once per message and recipient, however often it is asked
     if caps.killed(conn, req.scope) or kill_switch_on(conn):
         return None, "kill_switch"
-    kind, zone = to.kind, env.zone_of(req.scope)
+    kind, zone = to.kind, env.zone(conn, req.scope)
     sent_today = caps.notices_since(conn, who.account, kind, caps.day_start(now, zone))
     if sent_today >= limits.number(caps.KEY_PER_DAY):
         return None, "day_cap"

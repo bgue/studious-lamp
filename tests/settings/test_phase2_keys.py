@@ -133,6 +133,7 @@ P2_SITEFORMS = {
     "forms.message.max_text_fields",
     "forms.message.idle_minutes",
     "forms.message.review_segments",
+    "project.time_zone",  # S12: the site's zone
 }
 
 #: P2-FIELD S2a: the channel module (proof, notices, relay, spend and volume caps, retention).

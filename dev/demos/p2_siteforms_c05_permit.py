@@ -25,10 +25,11 @@ shipped pack (``form_code``, ``template_version``, ``content_hash``), as a clien
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from p2_siteforms_world import FORM_CODES, PEOPLE, PROJECT, SCOPE, World, check
+from p2_siteforms_world import FORM_CODES, PEOPLE, PROJECT, SCOPE, ZONE, World, check
 
 HOT_WORK = "hot_work"
 REQUEST_FORM = "ptw-hot-work-request"
@@ -64,7 +65,7 @@ def key_of(world: World, permit: str) -> str:
 
 
 def typed(**more: Any) -> dict[str, Any]:
-    today = date.today().isoformat()
+    today = datetime.now(ZoneInfo(ZONE)).date().isoformat()  # the day on the site
     return {
         "area": "Pipe rack, bay 4",
         "location_text": "Pipe rack, bay 4",

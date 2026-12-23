@@ -144,6 +144,18 @@ settings:
     risk: advanced
     since: "0.1.0"
 
+  - key: project.time_zone
+    type: string
+    default: America/Toronto
+    description: The time zone of the site, an IANA name such as America/Toronto.
+    docs: >-
+      What day and which shift it is on the site are worked out on this zone's wall clock: forms due, permit shifts and
+      the days a permit is needed, text notices and quiet hours. Stored times stay UTC and a permit already issued keeps
+      its end. A name the zone database does not know is refused.
+    scopes: [platform, company, project]
+    lockable: true
+    since: "0.1.0"
+
   - key: ui.tui.keymap
     type: enum
     default: default

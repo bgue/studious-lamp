@@ -7,7 +7,8 @@ stages), and (d) the viewer's own drafts, in that order. A source's rows come al
 the viewer; this module adds nothing to that filter and reads no record text.
 
 Read as the given viewer and filtered before any limit and count: a row is in ``total`` only if the
-viewer would be shown it. ``today`` and ``now`` come in; nothing here reads the clock (L-P1-UX-3).
+viewer would be shown it. ``today`` and ``now`` come in, as the site's day and site time
+(``tl_core.sitetime``); nothing here reads the clock (L-P1-UX-3).
 The period of a distribution is the day of ``today`` (``daily``), the shift that holds ``now``
 (``each_shift``, from the settings ``permits.shift_start`` and ``permits.shift_hours``) or all time
 (``once``). A person has submitted it when they submitted any version of the form code in the period
@@ -24,7 +25,7 @@ from typing import Any, Final, Literal
 from urllib.parse import quote
 
 from sqlalchemy import Connection, bindparam, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.auth.queries import list_accounts
 from tl_core.forms.registry import load_form_sources
 from tl_core.settings.layers import project_of_scope
@@ -85,17 +86,22 @@ def _moment(value: Any) -> datetime:
 
 
 def shift_window(now: datetime, start: str, hours: int) -> tuple[datetime, datetime]:
-    """The shift that holds ``now`` as ``[begin, end)``: blocks of ``hours`` counted from the latest
+    """The shift that holds ``now`` as ``[begin, end)``, on the wall clock of ``now``'s zone and
+    in that zone: blocks of ``hours`` counted from the latest
     ``start`` (``HH:MM``) at or before ``now``; the last block before the next start is cut short
     when ``hours`` does not divide 24 (the rule ``permits`` applies to a permit's validity)."""
     now = _aware(now)
     hour, minute = (int(part) for part in start.split(":"))
-    day_start = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    anchor = day_start if now >= day_start else day_start - _DAY
     block = timedelta(hours=hours)
-    index = (now - anchor) // block
-    begin = anchor + index * block
-    return begin, min(begin + block, anchor + _DAY)
+
+    def on_the_wall(wall: datetime) -> tuple[datetime, datetime]:
+        day_start = wall.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        anchor = day_start if wall >= day_start else day_start - _DAY
+        begin = anchor + (wall - anchor) // block * block
+        return begin, min(begin + block, anchor + _DAY)
+
+    begin, end = sitetime.wall_block(now, on_the_wall)
+    return begin.astimezone(now.tzinfo), end.astimezone(now.tzinfo)
 
 
 def period_of(
