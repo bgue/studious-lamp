@@ -27,7 +27,7 @@ export interface FieldExportOpen {
   near?: number;
 }
 
-const CSS = `
+export const FX_CSS = `
 .fx-back{position:fixed;inset:0;z-index:2100;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:8px}
 .fx{background:var(--panel,#1b1f24);color:var(--fg,#e8edf2);border:1px solid var(--border,#4a525c);border-radius:10px;width:min(780px,100%);max-height:calc(100vh - 16px);overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.5);font:13px/1.4 system-ui,sans-serif}
 .fx h2{margin:0;padding:12px 16px 2px;font-size:16px}
@@ -112,7 +112,7 @@ export function openFieldExport(o: FieldExportOpen): void {
     if (n > 0) choice.nearIssue = n;
   }
 
-  if (!document.getElementById('fx-css')) { const st = el('style', undefined, { id: 'fx-css' }); st.textContent = CSS; document.head.append(st); }
+  if (!document.getElementById('fx-css')) { const st = el('style', undefined, { id: 'fx-css' }); st.textContent = FX_CSS; document.head.append(st); }
   const back = el('div', 'fx-back', { 'data-fx': 'backdrop' });
   const box = el('form', 'fx', { role: 'dialog', 'aria-label': 'Export for the field', 'aria-modal': 'true', 'data-fx': 'dialog' });
   back.append(box);

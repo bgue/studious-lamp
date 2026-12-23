@@ -388,6 +388,7 @@ export const fieldIssuesPlugin: AppPlugin = {
         return { created: r.topics.length, skipped: r.skipped, truncated: r.truncated };
       },
       exportField: () => { void api.exportField(); },
+      planDispatch: () => { void planDispatch(); },
       importIssues(): boolean {
         fileInput.click();
         return true;
@@ -1046,6 +1047,11 @@ export const fieldIssuesPlugin: AppPlugin = {
     };
 
     // ---- scripting
+    const planDispatch = async (): Promise<void> => {
+      const source = api.overhead.source();
+      if (!source) { say('Load a model with issues first.'); return; }
+      (await import('../dispatch/ui')).openDispatch({ app, source, say });
+    };
     const api: NonNullable<Window['__xrayField']> = {
       state: st,
       panel,
@@ -1360,6 +1366,7 @@ export const fieldIssuesPlugin: AppPlugin = {
     onCaptionPrefs(() => { bcf.markup?.invalidate(); app.renderer.markDirty(); });
     // Ctrl/Cmd/Shift-click on a pin of the 3D view or the plan toggles the issue in the picked set
     document.addEventListener('xray:pin-pick', (e) => { const d = (e as CustomEvent<{ guid: string; mode: 'toggle' }>).detail; if (d?.guid) api.pick([d.guid], d.mode); });
+    registerAction({ id: 'issues.dispatchDialog', label: 'Issues: Plan who does what…', group: 'Panels', keys: [], description: 'Open the dispatch planner: share the issues the list shows out over people or zones, put each walk in order, and make a page for each', run: () => { void planDispatch(); } });
     registerAction({ id: 'issues.exportDialog', label: 'Issues: Export for the field…', group: 'Panels', keys: [], description: 'Open the dialog that makes an interactive HTML page or PDF sheets of the selected issues (or those the list shows, or those near an issue) for people on site', run: () => { void api.exportField(); } });
     registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });
     // The bar shows the size of the selection (Bulk create): redraw the panel when it changes while the panel is up.

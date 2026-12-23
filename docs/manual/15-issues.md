@@ -680,6 +680,55 @@ Every pane can be resized. On a computer, drag the divider beside the list, besi
 The chevron on a side divider folds that column and brings it back; dragging it shut does the same, and a double click gives the usual width. On a phone, drag the grip of the list
 or of the card to the height you want; on its side, the phone has one divider beside the issue. The page remembers the sizes in the browser, as numbers only.
 
+## 15.4c Plan who does what
+
+**Plan who does what...** (Issues list, the **...** menu, or the command palette) shares the issues the list shows out over people or zones, puts each
+walk in order, and makes one page for each walk. Filter the list first to plan a part of it.
+
+1. **Who.** Each kind of issue gets a team, such as QA for inspections and Foreman for punch items. Leave the team empty to leave that kind out. **A team
+   of its own for each Discipline** turns QA into QA Mechanical, QA Civil and so on.
+2. **How many.** **People**: each person of a team gets one walk. **Zones**: each team gets one walk in each zone; a zone is a level or a property such as
+   Area. Also the hours of a walk and where it starts and ends.
+3. **Times.** The standard minutes for each kind, and how much longer than the straight grid distance people have to walk. They are used to share out the
+   work. They are never on the pages.
+4. **What counts.** One plan, or a few to choose from between the least walking and the most even. **Order in each walk** decides whether priority 1
+   goes first.
+5. **Plans.** **Quick plan** shows the plans with their walks on the plan of the building. Click a walk to see it alone. Issues that did not fit are listed
+   and grey. **Make the pages** saves a zip with a page for each walk and an index. A long walk becomes lists of about ten.
+
+The line at the bottom counts the jobs, teams and walks and says what is left out and why: closed, constrained, without a position, without a team. The
+settings are kept in this browser for each model. They are in no export and no link.
+
+When priority 1 jobs lead a list, they are **Do now** and the others **If time**. Otherwise the page is a plain numbered list. When the pages are made,
+issues closed since the plan are left off, and you are told which ones moved.
+
+**A stronger plan.** The quick plan is good, not the best there is. **Save problem** writes a file for a solver outside, and **Open solution...** reads what
+it found. Every rule and every number of a solution is worked out again, and a plan that breaks a rule makes no pages. When the issues or settings have changed
+since the problem was saved, choose the problem file and the solution together. The files hold issue keys, titles, places, kinds and priorities. They hold
+no descriptions, comments, assignees or names. The formats and a kit for writing a solver are in `docs/design/dispatch-planner/`.
+
+**From the command line:**
+
+```
+xray dispatch export --config settings.json --issues punch.json --out problem.json model.ifc
+xray dispatch solve problem.json --out solution.json
+xray dispatch solve problem.json --solver "python solve.py" --out solution.json
+xray dispatch check problem.json solution.json
+xray dispatch pages problem.json solution.json --plan plan-2 --issues punch.json --out crew/ model.ifc
+```
+
+`--solver` runs your program as `<command> problem.json solution.json`. The command comes from the command line only, never from a file. It is stopped when it
+runs well past the time in the problem (`goals.max_seconds`, 60 seconds when absent). `--effort` (1 to 100) makes the built-in planner try harder. The settings
+file has the choices of the dialog; without it, each kind goes to its usual team with one person for 4 hours:
+
+```json
+{ "format": "xray-dispatch-config/1", "issues": "Status = 'Open'",
+  "teams": [{ "where": "type = 'Inspection'", "team": "QA", "by": "Discipline" }, { "where": "type = 'Punch'", "team": "Foreman" }],
+  "divide": "people", "people": { "QA Civil": 2, "Foreman": 3 }, "shift_hours": 6, "start": "#12",
+  "minutes": { "Inspection": 20 }, "walking": { "access_factor": 1.3, "zones": { "Rack tier 2": 1.5 } },
+  "goal": "options", "order": "first", "list_size": 10 }
+```
+
 ## 15.5 Older files
 
 Drawing sets from before the two-noun change could carry comments, a resolved flag, an assignee and a due date. A view has none

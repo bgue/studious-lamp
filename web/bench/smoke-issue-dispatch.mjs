@@ -1,0 +1,182 @@
+// Smoke test of "Plan who does what" (src/dispatch/ui.ts) on /?model=process-plant with its sample issues:
+//   - it opens from the Issues menu with a line for each kind of issue; at most 8 controls on a step besides the lines of its table;
+//   - a team left empty leaves its issues out; two people in a team give two walks; the settings are still there the next time it opens;
+//   - Save problem downloads a problem file without assignees or descriptions; Quick plan gives a plan that keeps every rule, with its walks drawn;
+//   - "A few to choose from" gives several plans; Open solution takes the file of a solver, refuses one of another problem and one that breaks a rule;
+//   - Make the pages downloads a zip with a page for each walk, in the order of the plan, and an index;
+//   - it fits a phone; no console errors. Screenshots in $DP_SHOTS: dispatch-1.png ... dispatch-5.png, dispatch-phone.png.
+// Usage: SMOKE_PORT=5957 node bench/smoke-issue-dispatch.mjs
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+const port = Number(process.env.SMOKE_PORT ?? 5957);
+const shots = process.env.DP_SHOTS ?? join(tmpdir(), 'xray-dp-shots');
+mkdirSync(shots, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), 'xray-dp-smoke-'));
+
+function loadPlaywright() {
+  const candidates = [process.env.PLAYWRIGHT_MODULE, resolve(root, 'node_modules/playwright'), '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright', 'playwright'].filter(Boolean);
+  for (const c of candidates) { try { return createRequire(import.meta.url)(c); } catch { /* next */ } }
+  throw new Error('playwright not found; set PLAYWRIGHT_MODULE');
+}
+const { chromium } = loadPlaywright();
+const vite = spawn(resolve(root, 'node_modules/.bin/vite'), ['--config', 'bench/vite.smoke.config.mjs', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+let viteLog = '';
+vite.stdout.on('data', (d) => (viteLog += d));
+vite.stderr.on('data', (d) => (viteLog += d));
+async function waitForServer() {
+  for (let i = 0; i < 150; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/`); if (r.ok) return; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 200)); }
+  throw new Error('vite did not start:\n' + viteLog);
+}
+let failed = false;
+function check(name, ok, detail = '') { if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); }
+const errors = [];
+const watch = (page, tag) => {
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${tag}] ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`[${tag} pageerror] ${e.message}`));
+};
+
+let browser;
+try {
+  await waitForServer();
+  browser = await chromium.launch({ args: ['--disable-gpu'] });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 860 }, deviceScaleFactor: 1, acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT ?? 120000));
+  watch(page, 'viewer');
+  await page.goto(`http://127.0.0.1:${port}/?model=process-plant`);
+  await page.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+  const err = await page.evaluate('window.__xrayError');
+  if (err) throw new Error(`startup failed: ${err}`);
+  await page.evaluate(() => window.__xrayIssues.open('issues'));
+  await page.locator('[data-act=fi-menu-more]').click();
+  await page.locator('[data-act=fi-load-sample]').click();
+  await page.waitForFunction(() => window.__xrayBcf.currentTopics.length > 50);
+  const openIt = async () => {
+    await page.locator('[data-act=fi-menu-more]').click();
+    await page.locator('[data-act=fi-dispatch]').click();
+    await page.waitForSelector('[data-dp=dialog]');
+  };
+  const D = (n) => page.locator(`[data-dp="${n}"]`);
+  const status = () => D('status').textContent();
+  const settled = async () => { await page.waitForTimeout(350); return status(); };
+  const shot = (n) => page.locator('[data-dp=dialog]').screenshot({ path: join(shots, `${n}.png`) });
+  const controls = () => page.evaluate(() => [...document.querySelectorAll('[data-dp=dialog] :is(input,select,button)')].filter((e) => e.getClientRects().length && !e.closest('table') && !e.closest('.dp-steps') && !e.closest('.dp-walks')).length);
+  const save = async (click) => { const [d] = await Promise.all([page.waitForEvent('download'), click()]); const f = join(tmp, d.suggestedFilename()); await d.saveAs(f); return f; };
+  const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
+
+  // ---- who
+  await openIt();
+  const first = await settled();
+  check('it opens with the jobs, teams and walks counted', /^\d+ jobs, \d+ teams, \d+ walks/.test(first), first);
+  const kinds = await page.evaluate(() => [...document.querySelectorAll('[data-dp=page] tr')].slice(1).map((r) => [r.cells[0].textContent, r.cells[2].querySelector('input').value]));
+  check('each kind of issue has a line with its usual team', kinds.some(([k, t]) => k === 'Inspection' && t === 'QA') && kinds.some(([k, t]) => /Punch/.test(k) && t === 'Foreman'), JSON.stringify(kinds));
+  await shot('dispatch-1');
+  const most = [await controls()];
+  await D('each-discipline').uncheck();
+  check('without a team for each discipline there are two teams', / 2 teams, 2 walks/.test(await settled()), await status());
+  const punch = kinds.findIndex(([k]) => /Punch/.test(k));
+  await D('team').nth(punch).fill('');
+  const fewer = await settled();
+  await D('team').nth(punch).fill('Foreman');
+  check('a kind without a team is left out', /no team \d+/.test(fewer) && fewer !== (await settled()), fewer);
+
+  // ---- how many
+  await D('next').click();
+  await D('people').first().fill('0');
+  const none = await settled();
+  await D('people').first().fill('2');
+  await D('people').nth(1).fill('2');
+  check('people in a team are walks; nobody leaves its jobs out', / 1 team, 1 walk/.test(none) && / 2 teams, 4 walks/.test(await settled()), `${none} | ${await status()}`);
+  await D('start').fill('the gate');
+  const bad = await settled();
+  await D('start').fill('12, 10');
+  check('a start that is not there is told', /^Start: /.test(bad) && / 4 walks/.test(await settled()), bad);
+  await shot('dispatch-2'); most.push(await controls());
+  await D('divide-zones').click();
+  check('zones: one walk for each team in each zone', (await settled()) !== first && (await D('zone-by').inputValue()) === 'level', await status());
+  await D('divide-people').click();
+  await D('hours').fill('8');
+
+  // ---- times and what counts
+  await D('next').click();
+  await settled();
+  check('the standard minutes of the kinds are shown', (await D('minutes').count()) >= 2, String(await D('minutes').count()));
+  await D('minutes').first().fill('30');
+  await shot('dispatch-3'); most.push(await controls());
+  await D('next').click();
+  await settled();
+  await shot('dispatch-4'); most.push(await controls());
+  const problemFile = await save(() => D('save-problem').click());
+  const problem = json(problemFile);
+  check('Save problem writes the problem', problem.format === 'xray-dispatch-problem/1' && problem.slots.length === 4 && problem.slots.every((s) => s.to_minute === 480) && problem.jobs.some((j) => j.work_minutes === 30), `${problem.jobs.length} jobs`);
+  const people = await page.evaluate(() => [...new Set(window.__xrayBcf.currentTopics.flatMap((t) => [t.assignedTo, t.creationAuthor]).filter((x) => x && x.length > 3))]);
+  check('the problem names nobody', people.every((n) => !readFileSync(problemFile, 'utf8').includes(n)), `${people.length} names looked for`);
+
+  // ---- the quick plan
+  await D('next').click();
+  await page.waitForSelector('[data-dp=map] polyline', { timeout: 20000 });
+  check('Quick plan: one plan, a line for each walk, its lines on the plan', (await page.locator('[data-dp^=plan-]').count()) === 1 && (await D('walk').count()) === (await page.locator('[data-dp=map] polyline').count()), `${await D('walk').count()} walks`);
+  await D('walk').first().click();
+  check('a walk can be shown alone', (await page.evaluate(() => [...document.querySelectorAll('[data-dp=map] g[data-walk]')].filter((g) => Number(g.getAttribute('opacity')) > 0.5).length)) === 1);
+  await D('walk').first().click();
+  await shot('dispatch-5'); most.push(await controls());
+  const solutionFile = await save(() => D('save-solution').click());
+  const solution = json(solutionFile);
+  check('at most 8 controls on a step besides its table', most.every((n) => n <= 8), most.join(', '));
+
+  // ---- the pages
+  const zip = await save(() => D('next').click());
+  const inside = await page.evaluate(async (b) => { const m = await import('/src/bcf/zip.ts'); const f = await m.readZip(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); return Promise.all(f.map(async (x) => [x.name, new TextDecoder().decode(await x.read())])); }, readFileSync(zip).toString('base64'));
+  const pages = inside.filter(([n]) => /\.html$/.test(n) && n !== 'index.html');
+  check('Make the pages: a zip with a page for each list and an index', pages.length >= solution.plans[0].routes.length && inside.some(([n]) => n === 'index.html'), inside.map(([n]) => n).join(', '));
+  const number = new Map(problem.jobs.map((j) => [j.id, j.number]));
+  const routes = solution.plans[0].routes.map((r) => r.stops.map((s) => number.get(s.job)).join());
+  const orders = pages.map(([, t]) => [...t.matchAll(/<tr id="xo-r(\d+)"/g)].map((m) => m[1]).join());
+  check('the pages have the order of the plan', orders.every((x) => x && routes.some((r) => `,${r},`.includes(`,${x},`))), orders[0]);
+  check('no times on the pages', pages.every(([, t]) => !/\d+ (min|h)\b/.test(t.replace(/<(script|style)[\s\S]*?<\/\1>/g, ''))));
+
+  // ---- several plans, and the file of a solver
+  await D('step-4').click();
+  await D('goal-options').click();
+  await D('next').click();
+  await page.waitForSelector('[data-dp=map] polyline', { timeout: 20000 });
+  check('A few to choose from: several plans', (await page.locator('[data-dp^=plan-]').count()) > 1, String(await page.locator('[data-dp^=plan-]').count()));
+  await shot('dispatch-options');
+  await D('step-4').click();
+  await D('file').setInputFiles(solutionFile);
+  await page.waitForFunction(() => /changed since/.test(document.querySelector('[data-dp=status]').textContent));
+  check('a solution of another problem is refused, and says what to do', /both|together/.test(await status()), await status());
+  await D('file').setInputFiles([problemFile, solutionFile]);
+  await page.waitForSelector('[data-dp=map] polyline');
+  check('with its problem file it opens', (await page.locator('[data-dp^=plan-]').count()) === 1);
+  const wrong = structuredClone(solution);
+  wrong.plans[0].routes[0].stops.push(wrong.plans[0].routes[1].stops[0]);
+  const wrongFile = join(tmp, 'wrong.json');
+  writeFileSync(wrongFile, JSON.stringify(wrong));
+  await D('step-4').click();
+  await D('file').setInputFiles([problemFile, wrongFile]);
+  await page.waitForFunction(() => /Not allowed/.test(document.querySelector('[data-dp=page]').textContent));
+  check('a plan that breaks a rule is shown as not allowed and makes no pages', await D('next').isDisabled(), (await page.locator('[data-dp^=plan-]').textContent()).slice(0, 120));
+
+  // ---- again, and on a phone
+  await page.keyboard.press('Escape');
+  check('Escape closes it', (await page.locator('[data-dp=dialog]').count()) === 0);
+  await openIt();
+  await D('step-2').click();
+  check('the settings are still there', (await D('people').first().inputValue()) === '2' && (await D('start').inputValue()) === '12, 10' && (await D('hours').inputValue()) === '8');
+  await page.setViewportSize({ width: 390, height: 780 });
+  const over = await page.evaluate(() => { const d = document.querySelector('[data-dp=dialog]'); return [d.scrollWidth - d.clientWidth, Math.round(d.getBoundingClientRect().width)]; });
+  check('it fits a phone', over[0] <= 0 && over[1] <= 390, over.join());
+  await shot('dispatch-phone');
+  check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+} catch (e) { failed = true; console.log(`FAIL ${e.stack ?? e}`); }
+finally { await browser?.close(); vite.kill(); }
+console.log(failed ? 'SMOKE FAILED' : 'SMOKE OK');
+process.exit(failed ? 1 : 0);

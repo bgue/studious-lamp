@@ -58,6 +58,8 @@ export interface PanelActions {
   openSplit(): void;
   /** The "Export for the field" dialog (interactive HTML and PDF sheets of the selected or shown issues). */
   exportField(): void;
+  /** "Plan who does what": the dispatch planner for the shown issues. */
+  planDispatch(): void;
   /** Change the level or one property of an issue. */
   edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void;
   /** Replace the field block of issues (properties, sets): `fn` gets the block and gives the new one. Returns how many changed. */
@@ -750,6 +752,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       { menu: 'more', order: 20, label: 'Templates', act: 'fi-templates', title: 'Property sets an issue can have', run: () => toggle('templates') },
       { menu: 'more', order: 21, label: 'Partitions…', act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename', run: () => actions.openPartitions() },
       { menu: 'more', order: 28, label: 'Export for the field…', act: 'fi-export-field', title: 'An interactive page (plan, 3D, GPS, compass) or PDF sheets for people on site', run: () => actions.exportField() },
+      { menu: 'more', order: 29, label: 'Plan who does what…', act: 'fi-dispatch', title: 'Share the issues out over people or zones, put each walk in order, and make a page for each', run: () => actions.planDispatch() },
       { menu: 'more', order: 30, label: 'Export list (CSV)', act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)', run: () => actions.csv() },
       {
         menu: 'more', order: 40, label: 'Select anchored elements', act: 'fi-select-anchored', title: 'Select and frame the elements the visible issues are pinned to',

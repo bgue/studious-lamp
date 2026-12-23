@@ -40,6 +40,7 @@ const EXPECT = {
   'smoke-issue-clash': 110,
   'smoke-issue-props': 90, // est
   'smoke-issue-field-export': 120, // est
+  'smoke-issue-dispatch': 30, // est
   'smoke-4d-play': 142,
   'smoke-4d-gantt': 120, // est
   'smoke-animation-script': 100,

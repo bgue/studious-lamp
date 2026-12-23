@@ -1,6 +1,6 @@
 # Dispatch planner
 
-Status: design. The formats below are complete and checked with an example; no part of X-ray writes or reads them yet. Section 9 says which parts the example does not test.
+Status: built, except the outside solver, the visualizer and taking updates into account (section 9). How to use it: manual chapter 15.4c. The kit for a solver is in [solver-kit/](solver-kit/SPEC.md).
 
 It shares its words, issue key and build order with [register-and-responses.md](../register-and-responses.md) (sections 0 and 7).
 
@@ -209,12 +209,17 @@ This needs one new page option, an order given from outside. Today's pages alway
 
 ## 9. Build order
 
+Built:
+
 1. `export` and `check` on the command line, with the formats here.
-2. `solve` with a **small built-in split** as the default: it gives jobs to slots by zone and priority, then orders each walk. Not optimal, but it is enough to use the planner, and it gives a real solver something to beat.
-3. The order from outside, and `pages`: one crew page for each slot. **Can stop here.**
-4. An outside solver and the visualizer. They need only the files, so they can start after step 1.
-5. The next problem takes updates into account.
-6. The configurator and the plan comparison in the viewer.
+2. `solve` with a small built-in planner. Not optimal, but it is enough to use the planner, and it gives a real solver something to beat.
+3. The order from outside, and `pages`: one page for each walk.
+4. The configurator and the plan comparison in the viewer.
+
+Open:
+
+5. An outside solver and the visualizer. They need only the files.
+6. The next problem takes updates into account: work already given out and work reported done from the field.
 
 **In the format, but not in version 1 of X-ray, and not tested by the example:** skills, time windows, `after`, `mandatory`, `fixed_slot`, a walking speed for each slot, the distance matrix, backdrops, search frames, and the goals `late_minutes`, `longest_minutes`, `zone_changes`, `slots_used` and `value_delay`. X-ray does not write them yet. Each gets a small example of its own before it is used.
 
