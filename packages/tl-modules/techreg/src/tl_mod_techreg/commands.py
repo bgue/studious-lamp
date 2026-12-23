@@ -9,7 +9,7 @@ before a handler reads it. ``CreateItem`` has no class field (it takes the paren
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import ConfigDict, Field, field_validator
 from tl_core.services.commands import Command
@@ -79,7 +79,20 @@ def _checked_values(value: dict[str, dict[str, Any]] | None) -> dict[str, dict[s
             raise ValueError("a property set is named by a lower case name")
         if not props:
             raise ValueError("a property set needs a value")
+        _clean_strings(props)
     return value
+
+
+def _clean_strings(value: object) -> None:
+    """Every string in a property value, at any depth, is one line of clean text."""
+    if isinstance(value, str):
+        clean_text(value)
+    elif isinstance(value, dict):
+        for inner in cast("dict[str, object]", value).values():
+            _clean_strings(inner)
+    elif isinstance(value, list):
+        for inner in cast("list[object]", value):
+            _clean_strings(inner)
 
 
 class ReviseRegisterItem(_Strict):
