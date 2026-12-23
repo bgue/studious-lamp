@@ -3418,7 +3418,7 @@ requires-dist = [
 
 [[package]]
 name = "tl-mod-requisitions"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "packages/tl-modules/requisitions" }
 dependencies = [
     { name = "pydantic" },

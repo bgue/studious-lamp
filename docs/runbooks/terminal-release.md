@@ -22,7 +22,7 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 | Axis | Supported | Tested how, where |
 |---|---|---|
 | Release | One version for every package; the app and the server of the same `major.minor` talk; a different minor shows a warning at sign-in and is not supported; patch is free | T01, T02; unit tests |
-| Install | `uv tool install tl-cli --find-links <release dir or URL>` from the release wheels; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
+| Install | `uv tool install tl-cli --with-executables-from tl-tui --find-links <release dir or URL>` from the release wheels; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
 | Platforms | Linux x86-64 and arm64, macOS 13 or later (Apple silicon and Intel), Windows 11 **through WSL2** (the Linux install, nothing native) | Linux: the whole suite and the smoke. macOS: smoke in CI only (T07; "best effort" until T07 has run green once). WSL2: manual, once, by the owner; not automated |
 | Terminals | 256 colours, 80x24 or larger: GNOME Terminal, iTerm2, Windows Terminal (WSL2), kitty. Anything else: not refused, not supported | Textual snapshot tests at 80x24 and 120x40 (existing); a person on each named terminal once before the release is tagged |
 | Server | Postgres 16 for shared use (several people, remote clients); SQLite only for one person on one machine (try-it and personal use), never behind `TL_ENV=prod` on a non-loopback bind | parity suite on touched dirs; T05 real-server path on Postgres 16 |
@@ -48,11 +48,10 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 
 3. Install the release. Pin the version: PyPI has an unrelated project called `tl-cli` (version 0.2), and without the pin `uv` may pick it.
    ```
-   uv tool install "tl-cli==0.1.0" --find-links /path/to/release
+   uv tool install --python 3.12 "tl-cli==0.1.0" --with-executables-from "tl-tui==0.1.0" --find-links /path/to/release
    ```
-   Expected: `uv` installs `tl-cli` 0.1.0 and puts the `tl` and `tl-tui` commands on the path (unverified: the smoke script
-   installs the same wheels with `uv venv` and `uv pip install`, not with `uv tool`).
-   To force the interpreter, add `--python 3.12` to the same command (unverified).
+   Expected: the last lines name one executable from `tl-tui` (`tl-tui`) and one more (`tl`) (recorded run,
+   Linux, 2026-12-23). Without `--with-executables-from` only `tl` is on the path.
 
 4. Verify the version of both commands:
    ```
@@ -63,7 +62,7 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 
 5. Upgrade to a newer release: put the new folder in place and install its pinned version again (unverified):
    ```
-   uv tool install --force "tl-cli==0.2.0" --find-links /path/to/new-release
+   uv tool install --force --python 3.12 "tl-cli==0.2.0" --with-executables-from "tl-tui==0.2.0" --find-links /path/to/new-release
    ```
    Expected: `tl --version` prints the new version. The ledger is not changed by an install; a ledger keeps its `major.minor`.
 
@@ -294,7 +293,7 @@ Run these in a checkout of the release commit, from the repository root. Replace
 - `tl admin user ls` shows your accounts and no `demo` account on a real server.
 
 ## Roll back
-- A bad install: `uv tool install --force "tl-cli==<previous version>" --find-links <folder>`.
+- A bad install: `uv tool install --force --python 3.12 "tl-cli==<previous version>" --with-executables-from "tl-tui==<previous version>" --find-links <folder>`.
 - A leaked password or token: accounts runbook, "Roll back" (`tl admin user reset-password`, `tl admin token revoke`).
 - A wrong ledger: restore from the archive (`docs/runbooks/restore-from-archive.md`); do not edit events in place.
 
