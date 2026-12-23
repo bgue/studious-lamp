@@ -86,6 +86,7 @@ Q11 D22 against the design line "the pack's required psets are guards on every w
 Q12 Children of a superseded or voided item stay under it; supersede does not move them: default yes. needs owner raised r4
 Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
+Q15 Hidden-SQL statement is 18,597 bytes for `user:treyes`: under the 20,000 cap, 97 over the 1,500 warning margin (ADR-0041), so tl-core `test_the_alias_saving_keeps_headroom` is red since S1. Not loosened. Choices: ADR-0041 option C (HSQL-S2, stored subject column; schema, interface and confidentiality gates; first step a spike) or a smaller margin until then. needs owner raised checkpoint 2026-12-23
 
 ## NEXT
 1. done (S2b merged). T02a: no required set with `adoption: optional` (S2b review F8: publish accepts it, create then fails)
