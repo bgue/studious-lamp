@@ -138,6 +138,7 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
     models = {"RetireModel", "RetireScope"}
     # the technical register (P2-REGISTER S5, S6a; design section 6): class, revise, replace, void
     techreg = {"SetItemClass", "ReviseRegisterItem", "SupersedeItem", "VoidItem"}
+    techreg.add("ApplyRegisterImport")  # P2-REGISTER S6b: techreg.import
     # the scaffold module (P2-I4B S1): tagging a scaffold green (scaffold.tag.green)
     scaffold = {"TagScaffoldGreen"}
     # P2-I4A: approve/reject a requisition, assign/schedule/close a work order

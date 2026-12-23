@@ -8,6 +8,8 @@ dependencies = [
   "tl-core",
   "tl-schema",
   "tl-adapters",
+  "tl-cli",
+  "tl-extract",
 ]
 
 [project.entry-points."throughline.modules"]

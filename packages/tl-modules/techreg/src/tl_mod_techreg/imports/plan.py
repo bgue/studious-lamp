@@ -1,0 +1,293 @@
+"""The plan of a register file (design 3.1, 3.3): pure, no database.
+
+``existing`` holds the Active items the viewer may read, ``taken_keys`` every record key of the
+project (a key in it that is not such an item of the row's type answers ``key not available`` and
+nothing more), ``scope_items`` the keys of the scope items the viewer may read. A row whose parent
+is not found is asked nothing else, so it reads the same whether the parent is hidden or absent.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
+from typing import Any
+
+from tl_core.numbering.pattern import Pattern
+from tl_core.services.errors import PsetValidationError
+
+from tl_mod_techreg.errors import (
+    MSG_ITEM_TYPE,
+    MSG_KEY,
+    MSG_KEY_ALLOCATED,
+    MSG_KEY_COMPOSED,
+    MSG_KEY_REPEATED,
+    MSG_PARENT,
+    MSG_PARENT_FIXED,
+    MSG_PARENT_TYPE,
+    MSG_SCOPE_ITEM,
+)
+from tl_mod_techreg.imports.mapping import ImportRow, RegisterMapping
+from tl_mod_techreg.rules import ItemTypeRule
+from tl_mod_techreg.values import (
+    checked_quantity,
+    item_changes,
+    local_no_refused,
+    source_path,
+    value_at,
+)
+
+
+@dataclass(frozen=True)
+class Existing:
+    """One Active item the viewer may read, with the rules of its own pack."""
+
+    id: str
+    key: str
+    item_type: str
+    rule: ItemTypeRule | None
+    parent_key: str | None = None
+    local_no: str | None = None
+    revision: str | None = None
+    credit_qty: str | None = None
+    credit_unit: str | None = None
+    psets: Mapping[str, Any] = field(default_factory=dict[str, Any])
+
+
+@dataclass(frozen=True)
+class NewRow:
+    line: int
+    key: str
+    item_type: str
+    parent_key: str | None
+    local_no: str | None
+    revision: str | None
+    credit_qty: str | None
+    scope_item: str | None
+    values: dict[str, dict[str, Any]]
+    key_status: str = "ok"
+    pattern_code: str | None = None
+
+
+@dataclass(frozen=True)
+class ChangedRow:
+    line: int
+    key: str
+    item_id: str
+    revision: str
+    local_no: str | None
+    credit_qty: str | None
+    values: dict[str, dict[str, Any]]
+    changes: dict[str, list[Any]]
+
+
+@dataclass(frozen=True)
+class InvalidRow:
+    line: int
+    problems: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Plan:
+    """``new`` is in an order in which a parent stands before its children."""
+
+    new: tuple[NewRow, ...] = ()
+    changed: tuple[ChangedRow, ...] = ()
+    unchanged: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
+    invalid: tuple[InvalidRow, ...] = ()
+
+    def counts(self) -> dict[str, int]:
+        return {name: len(getattr(self, name)) for name in asdict(self)}
+
+    def digest(self) -> str:
+        text = json.dumps(asdict(self), sort_keys=True, default=str)
+        return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _keyed(row: ImportRow, rule: ItemTypeRule | None) -> ImportRow:
+    """``row`` with its composed key when the file gives none."""
+    if row.key is not None or rule is None or rule.numbering.rule != "composed":
+        return row
+    if row.parent is None or row.local_no is None:
+        return row
+    return replace(row, key=f"{row.parent}-{row.local_no}")
+
+
+def plan_register_import(
+    rows: Sequence[ImportRow],
+    rules: Mapping[str, ItemTypeRule],
+    existing: Mapping[str, Existing],
+    taken_keys: Collection[str],
+    scope_items: Collection[str],
+    *,
+    mapping: RegisterMapping,
+    patterns: Mapping[str, Pattern] | None = None,
+) -> Plan:
+    keyed = [_keyed(row, rules.get(row.item_type)) for row in rows]
+    repeated = {k for k, n in Counter(r.key for r in keyed if r.key).items() if n > 1}
+    in_file = {r.key: i for i, r in enumerate(keyed) if r.key and r.key not in repeated}
+    new: dict[str, NewRow] = {}
+    changed: list[ChangedRow] = []
+    unchanged: list[str] = []
+    invalid: dict[int, tuple[str, ...]] = {}
+    done: set[int] = set()
+
+    def plan_row(row: ImportRow) -> NewRow | ChangedRow | str | tuple[str, ...]:
+        """A new or changed row, the key of an unchanged one, or the problems of an invalid one."""
+        if row.problems:
+            return row.problems
+        rule = rules.get(row.item_type)
+        if rule is None:
+            return (f"{mapping.header('type')}: {MSG_ITEM_TYPE}",)
+        key = row.key
+        if key is None:
+            composed = rule.numbering.rule == "composed"
+            missing = "key"
+            if composed:
+                missing = "parent" if row.parent is None else "local_no"
+            return (f"{mapping.header(missing)}: blank",)
+        if key in repeated:
+            return (MSG_KEY_REPEATED,)
+        item = existing.get(key)
+        if item is not None and item.item_type == row.item_type:
+            return _existing_row(row, item, mapping)
+        parent_type: str | None = None
+        if row.parent is not None:
+            found = existing.get(row.parent)
+            made = new.get(row.parent)
+            if found is None and made is None:
+                return (MSG_PARENT,)
+            parent_type = found.item_type if found is not None else made.item_type  # type: ignore[union-attr]
+            if parent_type not in rule.parents:
+                return (MSG_PARENT_TYPE,)
+        elif rule.parents:
+            return (f"{mapping.header('parent')}: blank",)
+        if key in taken_keys:
+            return (MSG_KEY,)
+        return _new_row(row, key, rule, scope_items, mapping, patterns or {})
+
+    def keep(
+        index: int, row: ImportRow, found: NewRow | ChangedRow | str | tuple[str, ...]
+    ) -> None:
+        done.add(index)
+        if isinstance(found, NewRow):
+            new[found.key] = found
+        elif isinstance(found, ChangedRow):
+            changed.append(found)
+        elif isinstance(found, str):
+            unchanged.append(found)
+        else:
+            invalid[row.line] = found
+
+    for start in range(len(keyed)):
+        stack = [start]
+        waiting: set[int] = set()
+        while stack:  # parents from the file first; a loop of parents resolves none of them
+            index = stack[-1]
+            if index in done:
+                stack.pop()
+                continue
+            row = keyed[index]
+            above = None if row.parent in existing else in_file.get(row.parent or "")
+            if above is not None and above not in done and above not in waiting:
+                waiting.add(index)
+                stack.append(above)
+                continue
+            keep(index, row, plan_row(row))
+            stack.pop()
+
+    types = {r.item_type for r in keyed}
+    in_keys = {r.key for r in keyed}
+    return Plan(
+        new=tuple(new.values()),
+        changed=tuple(sorted(changed, key=lambda c: c.line)),
+        unchanged=tuple(sorted(unchanged)),
+        removed=tuple(
+            sorted(k for k, i in existing.items() if i.item_type in types and k not in in_keys)
+        ),
+        invalid=tuple(InvalidRow(line, invalid[line]) for line in sorted(invalid)),
+    )
+
+
+def _existing_row(
+    row: ImportRow, item: Existing, mapping: RegisterMapping
+) -> ChangedRow | str | tuple[str, ...]:
+    if row.parent is not None and row.parent != item.parent_key:
+        return (MSG_PARENT_FIXED,)
+    if row.local_no is not None and local_no_refused(
+        item.rule, item.key, item.parent_key, item.local_no, row.local_no
+    ):
+        return (f"{mapping.header('local_no')}: {MSG_KEY_COMPOSED}",)
+    revision = row.revision or item.revision
+    try:
+        changes, _ = item_changes(
+            asdict(replace(item, rule=None, psets={})),
+            item.psets,
+            item.rule,
+            revision=revision,
+            local_no=row.local_no,
+            credit_qty=row.credit_qty,
+            values=row.values,
+        )
+    except PsetValidationError:
+        return (_quantity_problem(item.rule, mapping),)
+    if not changes:
+        return item.key
+    if revision is None:  # Item.Revised carries the design revision label
+        return (f"{mapping.header('revision')}: blank",)
+    return ChangedRow(
+        row.line, item.key, item.id, revision, row.local_no, row.credit_qty, row.values, changes
+    )
+
+
+def _quantity_problem(rule: ItemTypeRule | None, mapping: RegisterMapping) -> str:
+    path = source_path(rule) or ()
+    return f"{mapping.header('.'.join(('psets', *path)))}: not a quantity"
+
+
+def _new_row(
+    row: ImportRow,
+    key: str,
+    rule: ItemTypeRule,
+    scope_items: Collection[str],
+    mapping: RegisterMapping,
+    patterns: Mapping[str, Pattern],
+) -> NewRow | tuple[str, ...]:
+    kind = rule.numbering.rule
+    if kind == "allocated":
+        return (f"{mapping.header('key')}: {MSG_KEY_ALLOCATED}",)
+    if kind == "composed" and row.local_no is not None and key != f"{row.parent}-{row.local_no}":
+        return (f"{mapping.header('key')}: {MSG_KEY_COMPOSED}",)
+    missing = tuple(
+        f"{mapping.pset_header(n)}: blank" for n in rule.required_psets if n not in row.values
+    )
+    if missing:
+        return missing
+    path = source_path(rule)
+    if row.credit_qty is None and path is not None:
+        found = value_at(row.values, path)
+        try:
+            checked_quantity(None if found is None else str(found))
+        except PsetValidationError:
+            return (_quantity_problem(rule, mapping),)
+    if row.scope_item is not None and row.scope_item not in scope_items:
+        return (MSG_SCOPE_ITEM,)
+    code = rule.numbering.pattern
+    pattern = None if code is None else patterns.get(code)
+    broken = pattern is not None and pattern.parse(key) is None
+    return NewRow(
+        row.line,
+        key,
+        row.item_type,
+        row.parent,
+        row.local_no,
+        row.revision,
+        row.credit_qty,
+        row.scope_item,
+        row.values,
+        "violation" if broken else "ok",
+        code if broken else None,
+    )

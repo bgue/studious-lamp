@@ -31,9 +31,11 @@ from tl_core.ledger import NewEvent
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.util import new_ulid
 from tl_testkit.kit.conformance import KitCase
-from tl_testkit.kit.world import KitWorld
+from tl_testkit.kit.world import LEAD, KitWorld
 from tl_testkit.quality.punch_world import SCOPE, World
 
+from tl_mod_techreg.handlers.imports import make_plan
+from tl_mod_techreg.imports.mapping import parse_mapping
 from tl_mod_techreg.module import TECHREG_COMMANDS, spec
 from tl_mod_techreg.names import ITEM, ITEM_CLASS_SET
 from tl_mod_techreg.rules import (
@@ -267,6 +269,25 @@ def _iso(world: KitWorld) -> str:
     return str(iso)
 
 
+#: The import of one new line. The rows are made for each ask (a key is used once); the digest
+#: is the plan of the same rows as the suite's lead reads it (a read, no write).
+_IMPORT_MAP = {"name": "lines", "item_type": LINE.key, "columns": [{"column": "Key", "to": "key"}]}
+_IMPORT_ROWS: list[dict[str, Any]] = []
+
+
+def _import_rows(world: KitWorld) -> list[dict[str, Any]]:
+    _IMPORT_ROWS[:] = [{"line": 2, "cells": {"Key": f"L-{new_ulid()}"}}]
+    return list(_IMPORT_ROWS)
+
+
+def _import_digest(world: KitWorld) -> str:
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        with cf.use_viewer(cf.viewer_for_actor(conn, f"user:{LEAD}")):
+            mapping = parse_mapping(_IMPORT_MAP)
+            return make_plan(conn, world.scope, PACK, mapping, _IMPORT_ROWS).plan.digest()
+
+
 CASE = KitCase(
     spec=spec,
     make=_iso,
@@ -285,6 +306,14 @@ CASE = KitCase(
             "parent_id": _new_parent,
         },
         "VoidItem": {"reason": "Entered twice"},
+        "ApplyRegisterImport": {
+            "pack": PACK,
+            "mapping": _IMPORT_MAP,
+            "rows": _import_rows,
+            "plan_digest": _import_digest,
+            "skip_invalid": False,
+            "run": "kit",
+        },
     },
     paths={"Active": (), "Superseded": ("SupersedeItem",), "Void": ("VoidItem",)},
     unreached={

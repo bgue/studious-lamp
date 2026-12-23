@@ -5,11 +5,18 @@ from __future__ import annotations
 import pytest
 from tl_core.services.commands import Command
 from tl_mod_techreg._kit import KIT, VoidItem
-from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SetItemClass, SupersedeItem
+from tl_mod_techreg.commands import (
+    ApplyRegisterImport,
+    CreateItem,
+    ReviseRegisterItem,
+    SetItemClass,
+    SupersedeItem,
+)
 
 
 @pytest.mark.parametrize(
-    "model", [CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem]
+    "model",
+    [CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem, ApplyRegisterImport],
 )
 def test_the_model_and_the_declaration_have_the_same_fields(model: type[Command]) -> None:
     command = KIT.command(model.__name__)

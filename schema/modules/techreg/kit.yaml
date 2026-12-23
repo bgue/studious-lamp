@@ -159,7 +159,7 @@ commands:
       reason: {label: Reason, max: 500, required: true}
       local_no: {label: Local number, max: 64}
       revision: {label: Revision, max: 16}
-      parent_id: {label: Parent, record: techreg.Item, in: [Active]}
+      parent_id: {label: Parent, record: techreg.Item, in: [Active], help: Needed when the old parent is no longer Active.}
       values: {label: Property values, kind: json}
     event: Item.Superseded
   VoidItem:
@@ -173,3 +173,17 @@ commands:
     inputs:
       reason: {label: Reason, max: 500, required: true}
     event: Item.Voided
+  ApplyRegisterImport:
+    custom: Item
+    word: techreg.import
+    label: Apply a register import
+    doc: |-
+      Apply a register file: the rows are planned again under the applier.
+    inputs:
+      pack: {label: Pack, max: 80, required: true}
+      mapping: {label: Column map, kind: json, required: true}
+      rows: {label: File rows, kind: json, required: true}
+      plan_digest: {label: Plan digest, max: 64, required: true}
+      skip_invalid: {label: Skip invalid rows, kind: bool}
+      run: {label: Import run, max: 64, required: true}
+    event: Item.Created

@@ -11,9 +11,16 @@ from tl_core.kit.projector import KitProjector
 from tl_core.modules import load_modules, module_commands, module_proposables, resolve_hook
 from tl_mod_techreg import MODULE
 from tl_mod_techreg._kit import VoidItem
-from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SetItemClass, SupersedeItem
+from tl_mod_techreg.commands import (
+    ApplyRegisterImport,
+    CreateItem,
+    ReviseRegisterItem,
+    SetItemClass,
+    SupersedeItem,
+)
 from tl_mod_techreg.module import CONFIDENTIAL, TECHREG_COMMANDS, projectors, spec
 from tl_mod_techreg.names import (
+    IMPORT,
     ITEM,
     ITEM_CLASSIFY,
     ITEM_CREATE,
@@ -48,11 +55,23 @@ def test_the_eight_words_and_their_levels() -> None:
 
 def test_create_item_uses_the_create_word_and_every_command_is_excluded_reserved() -> None:
     built = spec()
-    models = [CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem]
+    models = [
+        CreateItem,
+        SetItemClass,
+        ReviseRegisterItem,
+        SupersedeItem,
+        VoidItem,
+        ApplyRegisterImport,
+    ]
     assert [c.model for c in TECHREG_COMMANDS] == models
-    words = [ITEM_CREATE, ITEM_CLASSIFY, ITEM_REVISE, ITEM_REVISE, ITEM_VOID]
+    words = [ITEM_CREATE, ITEM_CLASSIFY, ITEM_REVISE, ITEM_REVISE, ITEM_VOID, IMPORT]
     assert [c.access for c in TECHREG_COMMANDS] == words
-    assert words[2:] == ["techreg.item.revise", "techreg.item.revise", "techreg.item.void"]
+    assert words[2:] == [
+        "techreg.item.revise",
+        "techreg.item.revise",
+        "techreg.item.void",
+        "techreg.import",
+    ]
     assert built.command_words == dict(zip([m.__name__ for m in models], words, strict=True))
     assert all(c.meta == {"delegation": "excluded:reserved"} for c in TECHREG_COMMANDS)
     rows = resolve_hook(built, "commands")
@@ -60,13 +79,14 @@ def test_create_item_uses_the_create_word_and_every_command_is_excluded_reserved
     assert built.commands == "tl_mod_techreg.module:TECHREG_COMMANDS"
 
 
-def test_no_command_is_proposable_and_no_surface_is_hooked() -> None:
+def test_no_command_is_proposable_and_only_the_command_line_is_hooked() -> None:
     built = spec()
     assert tuple(built.proposable) == ()
     assert dict(built.offline_drafts) == {}
     assert not built.company_roles
     assert tuple(built.read_routers) == () and tuple(built.tools) == ()
-    assert tuple(built.cli_groups) == () and tuple(built.reports) == ()
+    assert tuple(built.cli_groups) == ("tl_mod_techreg.cli:techreg_app",)
+    assert tuple(built.reports) == ()
     assert dict(built.generic_commands) == {ITEM: frozenset({"SetPsetValues"})}
 
 
@@ -115,6 +135,7 @@ def test_the_command_is_indexed_for_the_role_check_and_named_in_the_exclusions()
         "ReviseRegisterItem",
         "SupersedeItem",
         "VoidItem",
+        "ApplyRegisterImport",
     }
     assert (
         command_index()["CreateItem"] == ("techreg", table_word(ITEM_CREATE)) == ("techreg", "user")

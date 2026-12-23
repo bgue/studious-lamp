@@ -266,6 +266,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 1
         + 1
         + 3
+        + 1
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
     # the schedule module's certify command (P2-SCH2 S2: 1)
@@ -275,6 +276,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
     # P2-REGISTER S1: the techreg module's CreateItem (excluded:reserved), refused to agents
     # P2-REGISTER S5: its SetItemClass (excluded:reserved), refused to agents
     # P2-REGISTER S6a: its ReviseRegisterItem, SupersedeItem and VoidItem, refused to agents
+    # P2-REGISTER S6b: its ApplyRegisterImport, refused to agents
     # P2-I4A: the requisitions module's ten rows (REQUISITIONS_COMMANDS), all refused to agents
     # and the scaffold module's nine (P2-I4B S1); numbers only: `just pins-update` edits this sum
     # incl. P1-I5, P1-I7 WS-A, RFIs, Commercial (P1-I6: 19), the registry (P1-I8: 14), awp (25),

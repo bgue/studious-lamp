@@ -166,3 +166,4 @@ SetItemClass = "a controller classes an item and its subtree; closed to agents (
 ReviseRegisterItem = "a controller revises a register item; closed to agents (excluded:reserved)"
 SupersedeItem = "a controller replaces a register item; closed to agents (excluded:reserved)"
 VoidItem = "a controller voids a register item; closed to agents (excluded:reserved)"
+ApplyRegisterImport = "a controller imports a register file; closed to agents (excluded:reserved)"
