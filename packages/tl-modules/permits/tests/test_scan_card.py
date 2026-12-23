@@ -18,7 +18,10 @@ from tl_core.qr.types import (
     SCAN_CARD_ENTRY_POINT,
     ScanCard,
 )
-from tl_mod_permits import views
+from tl_core.settings.service import set_setting
+from tl_mod_permits import rules, views
+from tl_mod_permits.errors import PermitRuleError
+from tl_mod_permits.handlers.permit import MSG_MAX_DAYS, MSG_WINDOW_OVER
 from tl_mod_permits.names import PERMIT
 from tl_mod_permits.scan_card import PermitScanCard, provider
 from tl_testkit.contract.scan_card_harness import check_scan_card_contract  # noqa: E402
@@ -349,3 +352,121 @@ def test_the_card_opens_the_form_page_only_for_an_approved_permit(cards: World) 
     for other in (cards.request(), cards.active()):
         card = card_of(cards, other)
         assert card is not None and card.open_path is None
+
+
+# --- a lapsed permit that cannot be revalidated (P2-SITEFORMS-S14c) ------------------------------
+
+
+def _utc(text_: str) -> datetime:
+    return datetime.fromisoformat(f"{text_}+00:00")
+
+
+@pytest.fixture
+def toronto(cards: World) -> World:
+    """The site on the setting's default zone."""
+    with open_uow(cards.db) as uow:
+        set_setting(
+            uow, key="project.time_zone", layer="company", value="America/Toronto",
+            actor="user:sue", source="test", reason="test",
+        )  # fmt: skip
+    return cards
+
+
+def issued(world: World, kind: str, first: str, last: str, at: str) -> str:
+    """A permit of ``kind`` for the window ``first``..``last``, issued at ``at`` (UTC)."""
+    world.at = _utc(at)
+    permit = world.approved(kind, needed_from=first, needed_until=last)
+    if kind == "hot_work":
+        world.gas_test(permit)
+    world.issue(permit)
+    return permit
+
+
+#: kind, needed_from, needed_until, issued at, the moment, the handler's refusal (None: accepted).
+MOMENTS = {
+    "window-before": ("general", "2027-01-15", "2027-01-16", "2027-01-15T12:00",
+                      "2027-01-17T10:59", None),
+    "window-at": ("general", "2027-01-15", "2027-01-16", "2027-01-15T12:00",
+                  "2027-01-17T11:00", MSG_WINDOW_OVER),
+    "window-night": ("general", "2027-01-15", "2027-01-16", "2027-01-15T12:00",
+                     "2027-01-17T07:00", None),
+    "days-before": ("general", "2027-01-15", "2027-01-30", "2027-01-15T12:00",
+                    "2027-01-22T11:59", None),
+    "days-at": ("general", "2027-01-15", "2027-01-30", "2027-01-15T12:00",
+                "2027-01-22T12:00", MSG_MAX_DAYS),
+    "shift-kind-before": ("hot_work", "2027-01-15", "2027-01-30", "2027-01-15T12:00",
+                          "2027-01-16T11:59", None),
+    "shift-kind-at": ("hot_work", "2027-01-15", "2027-01-30", "2027-01-15T12:00",
+                      "2027-01-16T12:00", MSG_MAX_DAYS),
+    "spring-before": ("general", "2027-03-12", "2027-03-13", "2027-03-12T12:00",
+                      "2027-03-14T09:59", None),
+    "spring-at": ("general", "2027-03-12", "2027-03-13", "2027-03-12T12:00",
+                  "2027-03-14T10:00", MSG_WINDOW_OVER),
+    "fall-before": ("general", "2027-11-05", "2027-11-06", "2027-11-05T11:00",
+                    "2027-11-07T10:59", None),
+    "fall-at": ("general", "2027-11-05", "2027-11-06", "2027-11-05T11:00",
+                "2027-11-07T11:00", MSG_WINDOW_OVER),
+    "days-spring-before": ("general", "2027-03-10", "2027-03-30", "2027-03-10T12:00",
+                           "2027-03-17T11:59", None),
+    "days-spring-at": ("general", "2027-03-10", "2027-03-30", "2027-03-10T12:00",
+                       "2027-03-17T12:00", MSG_MAX_DAYS),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", list(MOMENTS))
+def test_the_card_asks_to_revalidate_only_when_the_command_takes_it(
+    toronto: World, case: str
+) -> None:
+    kind, first, last, issued_at, moment, refusal = MOMENTS[case]
+    permit = issued(toronto, kind, first, last, issued_at)
+    toronto.at = _utc(moment)
+    if kind == "hot_work":
+        toronto.gas_test(permit)  # the command asks for a fresh test before it looks at time
+    card = card_of(toronto, permit)
+    assert card is not None
+    word = "revalidate" if refusal is None else "request a new one"
+    assert (card.banner, card.tone) == (f"LAPSED - {word}", "stop")
+    if refusal is None:
+        toronto.call("rob", "RevalidatePermit", permit=permit)
+    else:
+        with pytest.raises(PermitRuleError, match=refusal):
+            toronto.call("rob", "RevalidatePermit", permit=permit)
+
+
+def test_renewable_takes_each_term_alone_and_ignores_what_is_not_known() -> None:
+    at = _utc("2027-01-20T12:00")
+    then = at - timedelta(days=2)
+    assert rules.renewable(False, None, None, None, at)
+    assert rules.renewable(False, then, None, None, at)
+    assert rules.renewable(False, None, 2, None, at)
+    assert rules.renewable(False, then, 3, at + timedelta(seconds=1), at)
+    assert not rules.renewable(True, None, None, None, at)
+    assert not rules.renewable(False, None, None, at, at)
+    assert not rules.renewable(False, then, 2, None, at)
+
+
+def _fails(*_args: object) -> None:
+    raise ValueError("unreadable")
+
+
+@pytest.mark.parametrize(
+    ("broken", "moment", "banner"),
+    [
+        # the kind is gone: no longest validity is known, the window still counts
+        ("kind_rule", "2027-01-22T12:00", "LAPSED - revalidate"),
+        ("kind_rule", "2027-01-31T11:00", "LAPSED - request a new one"),
+        # the site's settings cannot be read: the one-day rule only
+        ("window_end", "2027-01-31T11:00", "LAPSED - revalidate"),
+    ],
+)
+def test_a_failed_read_behind_renewable_still_gives_a_stop_card(
+    toronto: World, monkeypatch: pytest.MonkeyPatch, broken: str, moment: str, banner: str
+) -> None:
+    permit = issued(toronto, "general", "2027-01-15", "2027-01-30", "2027-01-15T12:00")
+    one_day = issued(toronto, "general", "2027-01-15", "2027-01-15", "2027-01-15T12:00")
+    toronto.at = _utc(moment)
+    monkeypatch.setattr(views, broken, _fails)
+    card, of_one_day = card_of(toronto, permit), card_of(toronto, one_day)
+    assert card is not None and of_one_day is not None
+    assert (card.banner, card.tone) == (banner, "stop")
+    assert of_one_day.banner == "LAPSED - request a new one"

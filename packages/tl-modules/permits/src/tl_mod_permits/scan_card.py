@@ -24,7 +24,7 @@ from tl_core.qr.types import (
     Tone,
 )
 
-from tl_mod_permits import guards, iso_views, rules, views
+from tl_mod_permits import guards, iso_views, views
 from tl_mod_permits.form_source import source as form_source
 from tl_mod_permits.names import (
     APPROVED,
@@ -61,8 +61,8 @@ def _banner(detail: views.PermitDetail, now: datetime) -> tuple[str, Tone]:
         until = row.valid_until.astimezone(UTC).strftime("%H:%M")
         return f"ACTIVE until {until} UTC", "go"
     if state == "Lapsed":
-        # a one-day window is one shift: revalidate is refused, so it is not asked for
-        if rules.one_shift_window(detail.needed_from, detail.needed_until):
+        # revalidate would be refused, so it is not asked for
+        if not detail.renewable:
             return "LAPSED - request a new one", "stop"
         return "LAPSED - revalidate", "stop"
     if state == SUSPENDED:

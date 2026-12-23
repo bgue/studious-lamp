@@ -14,7 +14,7 @@ import io
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Final
 
 from sqlalchemy import Connection, text
@@ -24,8 +24,9 @@ from tl_core.actions import ActionOffer
 from tl_core.ledger import iso_utc
 
 from tl_mod_permits import rules
-from tl_mod_permits.kinds import STAGES, adopted_kinds
+from tl_mod_permits.kinds import STAGES, adopted_kinds, kind_rule
 from tl_mod_permits.names import ACTIVE, LAPSED, PERMIT_TABLE, REQUESTED
+from tl_mod_permits.shifts import window_end
 
 #: The most rows one list returns.
 MAX_LIMIT: Final = 500
@@ -104,6 +105,9 @@ class PermitDetail:
     actions: list[ActionOffer] | None = None
     #: Who signed on, in order (OQ3: shown only, counts toward no guard).
     signons: list[SignOnRow] = field(default_factory=list[SignOnRow])
+    #: ``False`` when time no longer lets the permit be revalidated (``rules.renewable``): a person
+    #: is then told to request a new one.
+    renewable: bool = True
 
 
 @dataclass(frozen=True)
@@ -171,7 +175,7 @@ _ROW_COLUMNS = (
 _DETAIL_COLUMNS = (
     "r.description, r.version, p.location_text, p.requested_by, p.needed_from, p.needed_until, "
     "p.approved_by, p.issued_by, p.precautions_json, p.suspend_reason, p.handback_note, "
-    "p.reject_reason, p.cancel_reason, p.signons_json"
+    "p.reject_reason, p.cancel_reason, p.signons_json, p.kind_package, p.kind_version"
 )
 _LIVE_IN = "(" + ", ".join(f"'{state}'" for state in LIVE_STATES) + ")"
 
@@ -230,6 +234,26 @@ def _signons(stored: Any) -> list[SignOnRow]:
         if shift is not None and at is not None:
             found.append(SignOnRow(person=str(item["person"]), shift=shift, at=at))
     return found
+
+
+def _renewable(
+    conn: Connection, scope: str, raw: RowMapping, issued_at: datetime | None, now: datetime
+) -> bool:
+    """``rules.renewable`` for one permit row. It never fails the read: with its kind unavailable no
+    longest validity is tested, and with the site's settings unreadable only the one-shift rule."""
+    one_shift = rules.one_shift_window(raw["needed_from"], raw["needed_until"])
+    try:
+        max_days = kind_rule(
+            str(raw["kind_package"]), str(raw["kind_version"]), str(raw["permit_kind"])
+        ).max_days
+    except Exception:  # noqa: BLE001  (a safety card is still shown)
+        max_days = None
+    try:
+        last = raw["needed_until"]
+        ends = window_end(conn, scope, date.fromisoformat(str(last))) if last else None
+        return rules.renewable(one_shift, issued_at, max_days, ends, now)
+    except Exception:  # noqa: BLE001  (a safety card is still shown)
+        return not one_shift
 
 
 def permit_kinds(scope: str) -> list[PermitKindRow]:
@@ -314,8 +338,9 @@ def permit_detail(
     raw = conn.execute(statement, params).mappings().first()
     if raw is None:
         return None
+    row = _row(raw, now)
     return PermitDetail(
-        row=_row(raw, now),
+        row=row,
         description=_text(raw["description"]),
         location_text=_text(raw["location_text"]),
         requested_by=_text(raw["requested_by"]),
@@ -330,6 +355,7 @@ def permit_detail(
         cancel_reason=_text(raw["cancel_reason"]),
         version=int(raw["version"]),
         signons=_signons(raw["signons_json"]),
+        renewable=_renewable(conn, scope, raw, row.issued_at, now),
     )
 
 
