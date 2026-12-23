@@ -18,12 +18,14 @@ from typing import Any
 import pytest
 import typer
 import yaml
+from auth_support import sign_in_agent
 from sqlalchemy import text
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
 from tl_cli import kit_group
 from tl_cli.main import app
 from tl_cli.session import require_command
-from tl_core.auth import module_roles
+from tl_core.auth import module_roles, queries
+from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.modules import ModuleSpec, load_modules
 from tl_schema.kit.ir import CommandIR, KitModule
 from tl_testkit.scaffold.scaffold_world import World
@@ -31,7 +33,7 @@ from typer.testing import CliRunner, Result
 
 PROJECT = "P123"
 NEVER = "P123-SCF-9999"
-NO_WORD = "agent:nobody"  # no account: no word at all
+NO_WORD = "agent:nobody"  # no word at all (see no_word)
 HEX32 = re.compile(r"\b[0-9a-f]{32}\b")
 ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
 
@@ -206,7 +208,30 @@ def test_every_write_refusal(cli: Cli) -> None:
     assert cli.world.count() == events
 
 
-def test_the_word_comes_before_any_lookup(cli: Cli) -> None:
+def no_word(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a ledger file ``NO_WORD`` has no account. A database server takes ``--actor`` only from
+    that actor's session, and a live account derives words: there the agent is signed in and holds
+    an explicit grant of a role with no word."""
+    if not is_postgres(cli.world.db):
+        return
+    table = yaml.safe_load(module_roles.DEFAULT_ROLE_TABLE_FILE.read_text(encoding="utf-8"))
+    table["roles"]["mute"] = []
+    table["agent_roles"].append("mute")
+    monkeypatch.setattr(module_roles, "_default_table", module_roles.parse_role_table(table))
+    sign_in_agent(cli.env, NO_WORD)
+    with open_uow(cli.world.db) as uow:
+        found = queries.find_account(uow.conn(), username=NO_WORD.removeprefix("agent:"))
+        assert found is not None
+        grant_module_role(
+            uow,
+            GrantModuleRole(
+                actor="user:ada", source="test", scope="company", account_id=found.account_id,
+                project=f"project:{PROJECT}", module="scaffold", role="mute", reason="test",
+            ),
+        )  # fmt: skip
+
+
+def test_the_word_comes_before_any_lookup(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
     key = registered(cli)
     hidden = registered(cli, "Secret one")
     hide(cli.world, hidden)
@@ -219,6 +244,7 @@ def test_the_word_comes_before_any_lookup(cli: Cli) -> None:
         for k in (wanted, "NO-1")
     }
     assert len(answers) == 1 and "forbidden" in next(iter(answers))[1], answers
+    no_word(cli, monkeypatch)
     for argv in (("list",), ("due",), ("export",), ("show", key), ("show", NEVER)):
         code, out = cli.said(*argv, who=NO_WORD)
         assert code == 1 and "error: forbidden:" in out and "scaffold.view" in out, out

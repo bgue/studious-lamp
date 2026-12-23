@@ -585,6 +585,12 @@ AGENT_MAY_NOT = {
     "control.command.CloseWeek",  # P2-I5-S4a: closing a weekly plan is a controller act
     # P2-I4B: a green tag says a scaffold is safe to use; a person's safety act, never an agent's
     "control.command.TagScaffoldGreen",
+    # the technical register (P2-REGISTER S5, S6a): class, revise, replace and void are the
+    # controller's decisions, never an agent's (excluded:reserved)
+    "control.command.SetItemClass",
+    "control.command.ReviseRegisterItem",
+    "control.command.SupersedeItem",
+    "control.command.VoidItem",
 }
 FEED_COMMANDS = {
     "PostToFeed",
