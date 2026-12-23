@@ -12,6 +12,7 @@ import re
 from datetime import date
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import Connection, text
 from tl_core import sitetime
 from tl_core.ledger import AppendResult, NewEvent
@@ -68,21 +69,52 @@ MAX_DAYS_AHEAD = 366
 MAX_DAYS_BACK = 366 * 50
 
 
+def _out_of_bounds(found: str, what: str, today: date, *, spare: int = 0) -> str | None:
+    offset = (date.fromisoformat(found) - today).days
+    if offset > MAX_DAYS_AHEAD + spare:
+        return f"{what} {found} is more than a year ahead of today"
+    if offset < -(MAX_DAYS_BACK + spare):
+        return f"{what} {found} is more than 50 years back"
+    return None
+
+
 def plausible_date(value: str | None, what: str) -> str | None:
     """``check_date``, and the day is at most a year ahead and 50 years back of today.
 
     A typo like ``2062-10-13`` or ``1926-10-13`` would put a revision or a due date where no report
-    looks (P1-I2 security review). The bound is coarse, so its today is the UTC date.
+    looks (P1-I2 security review). A command's field check has no project, so it counts from the
+    UTC date with a day to spare (no site is further from it); the handler holds the value to the
+    site's day with ``check_bounds``.
     """
     found = check_date(value, what)
     if found is None:
         return None
-    offset = (date.fromisoformat(found) - utcnow().date()).days
-    if offset > MAX_DAYS_AHEAD:
-        raise ValueError(f"{what} {found} is more than a year ahead of today")
-    if offset < -MAX_DAYS_BACK:
-        raise ValueError(f"{what} {found} is more than 50 years back")
+    problem = _out_of_bounds(found, what, utcnow().date(), spare=1)
+    if problem:
+        raise ValueError(problem)
     return found
+
+
+def check_bounds(
+    cmd: Command, value: str | None, what: str, *, today: str, at: tuple[str | int, ...] = ()
+) -> None:
+    """The bounds of ``plausible_date`` from ``today``, the site's day. Refused as the field
+    check refuses: a ``ValidationError`` at ``at`` (the field ``what`` when not given)."""
+    if value is None:
+        return
+    problem = _out_of_bounds(value, what, date.fromisoformat(today))
+    if problem:
+        raise ValidationError.from_exception_data(
+            type(cmd).__name__,
+            [
+                {
+                    "type": "value_error",
+                    "loc": at or (what,),
+                    "input": value,
+                    "ctx": {"error": ValueError(problem)},
+                }
+            ],
+        )
 
 
 def resolve_date(

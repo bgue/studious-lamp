@@ -39,6 +39,7 @@ from tl_mod_documents.errors import (
 )
 from tl_mod_documents.handlers.common import (
     append,
+    check_bounds,
     correlated,
     load_revision,
     open_document,
@@ -223,6 +224,12 @@ def handle_open_review_cycle(uow: UnitOfWork, cmd: OpenReviewCycle) -> CommandRe
             f"revision {rev.code} of {doc.number} is {rev.state}; "
             "only a draft can be sent for review"
         )
+    if cmd.due_date or any(r.due_date for r in cmd.reviewers):
+        today = site_today(uow.conn(), cmd.scope)
+        check_bounds(cmd, cmd.due_date, "due_date", today=today)
+        for i, r in enumerate(cmd.reviewers):
+            at = ("reviewers", i, "due_date")
+            check_bounds(cmd, r.due_date, "due_date", today=today, at=at)
     names = [_person(uow, r.reviewer) for r in cmd.reviewers]
     if len(set(names)) != len(names):
         raise InvalidReviewError("a reviewer can be listed only once")

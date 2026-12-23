@@ -11,9 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
 
 from sqlalchemy import Connection
+from tl_core import sitetime
 from tl_mod_documents import registry as documents
 
 from tl_mod_correspondence.names import DOMAIN_DOCUMENT_CONTROL
@@ -45,6 +47,11 @@ class RegisterLine:
 Source = Callable[[Connection, str, int], list[RegisterLine]]
 
 
+def _site_day_of(conn: Connection, scope: str, instant: str) -> str:
+    """The day on the site at ``instant``, a stored UTC time: the register day of a draft."""
+    return sitetime.site_day(conn, scope, datetime.fromisoformat(instant)).isoformat()
+
+
 def _transmittals(conn: Connection, scope: str, limit: int) -> list[RegisterLine]:
     lines: list[RegisterLine] = []
     for row in documents.list_transmittals(conn, scope, limit=limit):
@@ -60,7 +67,7 @@ def _transmittals(conn: Connection, scope: str, limit: int) -> list[RegisterLine
                 subtype="transmittal",
                 direction="out" if row.direction == "outgoing" else "in",
                 state=row.state,
-                on=row.issued_on or row.created_at[:10],
+                on=row.issued_on or _site_day_of(conn, row.scope, row.created_at),
                 counterparty=names[0] if names else None,
                 response_due=row.due_date,
                 confidentiality="internal",

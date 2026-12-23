@@ -8,15 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 from docworld import BASE, PROJECT, World
+from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.settings.service import set_setting
 from tl_mod_documents import reports
-from tl_mod_documents.errors import BackdatedError
+from tl_mod_documents.errors import BackdatedError, InvalidDocumentTypeError
 from tl_mod_documents.handlers import common
 from tl_mod_documents.handlers.reviews import (
     CloseReviewCycle,
@@ -35,6 +36,13 @@ from tl_mod_documents.handlers.transmittals import (
     handle_create_transmittal,
     handle_issue_transmittal,
     handle_record_transmittal_response,
+)
+from tl_mod_documents.names import DISCIPLINE_LIST
+from tl_mod_engineering.handlers.standards import (
+    AddCodeValue,
+    RegisterCodeList,
+    handle_add_code_value,
+    handle_register_code_list,
 )
 
 EVENING = "2027-01-16T00:30"  # 19:30 on 01-15 in Toronto
@@ -237,3 +245,95 @@ def test_the_reports_of_a_project_with_no_records_answer_empty(world: World) -> 
     with open_uow(world.db, readonly=True) as uow:
         assert reports.overdue_reviews(uow.conn(), "project:NOPE") == []
         assert reports.transmittal_log(uow.conn(), "project:NOPE") == []
+
+
+PERTH_MORNING = "2027-01-15T17:30"  # 01:30 on 01-16 in Perth, still 01-15 in UTC
+
+
+def perth(world: World) -> None:
+    with open_uow(world.db) as uow:
+        set_setting(
+            uow, key="project.time_zone", layer=PROJECT, value="Australia/Perth",
+            actor="user:ada", source="test", reason="t",
+        )  # fmt: skip
+
+
+def test_a_site_east_of_utc_is_a_day_ahead_in_its_morning(draft: World) -> None:
+    perth(draft)
+    with clock(PERTH_MORNING):
+        issued = draft.issue("ISO-1234", "A", issued_on="2027-01-16")
+    assert payload(issued, "Revision.Issued")["issued_on"] == "2027-01-16"
+
+
+@pytest.mark.parametrize(
+    ("moment", "today"), [(EVENING, "2027-01-15"), (PERTH_MORNING, "2027-01-15")]
+)
+def test_the_year_ahead_bound_counts_from_the_site_day(
+    world: World, moment: str, today: str
+) -> None:
+    """366 days ahead of the site's day is the last one taken: a day more is refused in the
+    words of the field check. In Perth the site's day is one past ``today`` (the UTC day)."""
+    world.people("u")
+    world.register()
+    day = date.fromisoformat(today)
+    if moment == PERTH_MORNING:
+        perth(world)
+        day += timedelta(days=1)
+    last = (day + timedelta(days=366)).isoformat()
+    past = (day + timedelta(days=367)).isoformat()
+    with clock(moment):
+        with pytest.raises(ValidationError, match=f"revision_date\n.*{past} is more than a year"):
+            world.create_revision(revision_date=past)
+        made = world.create_revision(revision_date=last)
+    assert payload(made, "Revision.Defined")["revision_date"] == last
+
+
+def test_the_year_ahead_bound_of_a_transmittal_and_a_review_is_the_site_day(
+    draft: World,
+) -> None:
+    past = "2028-01-17"  # 367 days after 01-15, the site's day in the evening
+    with clock(EVENING):
+        with pytest.raises(ValidationError, match="due_date"):
+            open_review(draft, due=past)
+        with pytest.raises(ValidationError, match=r"reviewers\.0\.due_date"):
+            run(
+                draft,
+                handle_open_review_cycle,
+                OpenReviewCycle(
+                    **BASE,
+                    revision_id=draft.revision("ISO-1234", "A").id,
+                    reviewers=[ReviewerRequest(reviewer="user:ana", due_date=past)],
+                ),
+            )
+        with pytest.raises(ValidationError, match="due_date"):
+            transmittal(draft, due_date=past)
+
+
+@pytest.mark.parametrize(("moment", "taken"), [(EVENING, True), ("2027-01-16T05:00", False)])
+def test_a_code_list_date_is_judged_on_the_site_day(world: World, moment: str, taken: bool) -> None:
+    """The discipline ``PIP`` is in use up to 01-15: on the site's 15th it still is."""
+    company = {**BASE, "scope": "company"}
+    run(
+        world,
+        handle_register_code_list,
+        RegisterCodeList(
+            **company, code=DISCIPLINE_LIST, label="Disciplines", edition="co.acme.standards@1.0.0"
+        ),
+    )
+    run(
+        world,
+        handle_add_code_value,
+        AddCodeValue(
+            **company,
+            code_list=DISCIPLINE_LIST,
+            code="PIP",
+            label="Piping",
+            effective_to="2027-01-15",
+        ),
+    )
+    with clock(moment):
+        if taken:
+            world.register(discipline="PIP")
+        else:
+            with pytest.raises(InvalidDocumentTypeError, match="no longer in use"):
+                world.register(discipline="PIP")
