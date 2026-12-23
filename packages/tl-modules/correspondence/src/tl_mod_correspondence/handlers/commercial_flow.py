@@ -33,7 +33,7 @@ from tl_mod_correspondence.handlers.common import (
     correlated,
     require_state,
     resolve_date,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.domain import (
@@ -165,7 +165,12 @@ def handle_issue_commercial(uow: UnitOfWork, cmd: IssueCommercial) -> CommandRes
         raise InvalidItemError(f"item {item.number} has no recipient")
 
     definition = catalog.check_subtype(cmd.scope, DOMAIN_COMMERCIAL, item.subtype or "")
-    day, date_reason = resolve_date(cmd.issued_on, cmd.date_reason, "the issue day")
+    day, date_reason = resolve_date(
+        cmd.issued_on,
+        cmd.date_reason,
+        "the issue day",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     if data.aware_on is not None and day < data.aware_on:
         raise InvalidItemError(
             f"the issue day {day} is before the day the contractor became aware ({data.aware_on})"
@@ -296,7 +301,12 @@ def handle_assess_commercial(uow: UnitOfWork, cmd: AssessCommercial) -> CommandR
             f"item {item.number} states no currency; update it before recording a value"
         )
 
-    day, date_reason = resolve_date(cmd.assessed_on, cmd.date_reason, "the assessment day")
+    day, date_reason = resolve_date(
+        cmd.assessed_on,
+        cmd.date_reason,
+        "the assessment day",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     definition = catalog.check_subtype(cmd.scope, DOMAIN_COMMERCIAL, item.subtype or "")
 
     append(
@@ -352,7 +362,12 @@ def handle_close_commercial(uow: UnitOfWork, cmd: CloseCommercial) -> CommandRes
 
     moved = transition(uow, cmd, item.id, "close", reason=cmd.reason, expected=cmd.expected_version)
     cancelled = close_clocks_of_item(
-        uow, cmd, item.id, how="cancelled", day=today(), reason=cmd.reason or "item closed"
+        uow,
+        cmd,
+        item.id,
+        how="cancelled",
+        day=site_today(uow.conn(), cmd.scope).isoformat(),
+        reason=cmd.reason or "item closed",
     )
     return CommandResult(
         stream_id=item.id,
@@ -377,7 +392,12 @@ def handle_refer_commercial_to_legal(uow: UnitOfWork, cmd: ReferCommercialToLega
         uow, cmd, item.id, "escalate", reason=cmd.reason, expected=cmd.expected_version
     )
     cancelled = close_clocks_of_item(
-        uow, cmd, item.id, how="cancelled", day=today(), reason="referred to the legal route"
+        uow,
+        cmd,
+        item.id,
+        how="cancelled",
+        day=site_today(uow.conn(), cmd.scope).isoformat(),
+        reason="referred to the legal route",
     )
     return CommandResult(
         stream_id=item.id,

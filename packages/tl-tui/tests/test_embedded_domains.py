@@ -9,13 +9,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from tl_adapters.db import as_target
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_core.sitetime import DEFAULT_ZONE
 from tl_mod_correspondence.errors import EvidenceDateError, ItemNotFoundError
+from tl_mod_correspondence.handlers import common
 from tl_mod_correspondence.testing import CorrWorld, frozen_today
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
@@ -56,7 +59,9 @@ def test_the_commercial_register_is_empty_and_a_notice_is_not_found_for_a_plain_
 
 
 def test_the_evidence_trail_follows_the_day_asked_for(client: ClientInterface) -> None:
-    trail = client.get_evidence_trail(P, "P123-RFI-0001", as_of=date.today())
+    trail = client.get_evidence_trail(
+        P, "P123-RFI-0001", as_of=common.now().astimezone(ZoneInfo(DEFAULT_ZONE)).date()
+    )
     assert [n.key for n in trail.nodes] == ["P123-RFI-0001"]
     with pytest.raises(ItemNotFoundError):  # the commercial item is not readable
         client.get_evidence_trail(P, "P123-EW-0001")

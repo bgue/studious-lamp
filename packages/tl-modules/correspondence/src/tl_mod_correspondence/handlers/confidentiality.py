@@ -43,7 +43,7 @@ from tl_mod_correspondence.handlers.common import (
     correlated,
     load_item,
     load_item_for_control,
-    today,
+    site_today,
 )
 from tl_mod_correspondence.handlers.models import non_blank
 from tl_mod_correspondence.limits import MAX_CLEARANCES, MAX_NUMBER, MAX_REASON
@@ -125,11 +125,11 @@ def require_person(uow: UnitOfWork, account: str) -> str:
     return account
 
 
-def granted_events(accounts: list[str], reason: str) -> list[NewEvent]:
+def granted_events(accounts: list[str], reason: str, granted_on: str) -> list[NewEvent]:
     return [
         NewEvent(
             event_type=CORR_CLEARANCE_GRANTED,
-            payload={"account": account, "granted_on": today(), "reason": reason},
+            payload={"account": account, "granted_on": granted_on, "reason": reason},
         )
         for account in accounts
     ]
@@ -166,7 +166,7 @@ def handle_set_confidentiality(
             raise ClearanceError(f"at most {MAX_CLEARANCES} accounts may be named on an item")
         for account in named:
             require_person(uow, account)
-        events += granted_events(named, cmd.reason)
+        events += granted_events(named, cmd.reason, site_today(uow.conn(), cmd.scope).isoformat())
     elif cmd.grant:
         raise ClearanceError("only a privileged item names accounts (grant)")
     if item.confidentiality == "privileged":
@@ -226,7 +226,13 @@ def handle_grant_clearance(uow: UnitOfWork, cmd: GrantClearance) -> CommandResul
         raise ClearanceError(f"{cmd.account} is already named on this item")
     if len(named) >= MAX_CLEARANCES:
         raise ClearanceError(f"at most {MAX_CLEARANCES} accounts may be named on an item")
-    done = append(uow, cmd, item.id, item.record_type, granted_events([cmd.account], cmd.reason))
+    done = append(
+        uow,
+        cmd,
+        item.id,
+        item.record_type,
+        granted_events([cmd.account], cmd.reason, site_today(uow.conn(), cmd.scope).isoformat()),
+    )
     return _result(uow, item, done)
 
 
@@ -322,7 +328,11 @@ def inherit_from_matches(
         for source in sources:
             if source.confidentiality == "privileged":
                 named |= {row.account for row in registry.clearances_of(uow.conn(), source.id)}
-        events += granted_events(sorted(named), "inherited from the item it answers")
+        events += granted_events(
+            sorted(named),
+            "inherited from the item it answers",
+            site_today(uow.conn(), cmd.scope).isoformat(),
+        )
     return list(append(uow, cmd, item.id, item.record_type, events).events)
 
 

@@ -20,7 +20,7 @@ from tl_core.uow import UnitOfWork
 
 from tl_mod_correspondence import catalog, registry
 from tl_mod_correspondence.errors import InvalidItemError
-from tl_mod_correspondence.handlers.common import append, plausible_date, transition
+from tl_mod_correspondence.handlers.common import append, plausible_date, site_today, transition
 from tl_mod_correspondence.handlers.confidentiality import granted_events
 from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.limits import MAX_BODY, MAX_RECIPIENTS
@@ -144,7 +144,11 @@ def create_item(
         "subtype": subtype,
     }
     events = [NewEvent(event_type=CORR_DEFINED, payload=payload)]
-    events += granted_events(list(clearances), "named when the item was made")
+    events += granted_events(
+        list(clearances),
+        "named when the item was made",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     events += list(domain_events)
     done = append(uow, cmd, made.stream_id, record_type, events, expected=made.version)
     version, all_events = done.new_version, [*made.events, *done.events]

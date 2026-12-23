@@ -4,8 +4,8 @@ Every figure of a clock comes from its events and the calendar version named in 
 (D4). A handler replays the clock's events with ``clocks.replay`` plus the event it is about to
 append: if the engine refuses the result (a date that moves back, an event the state does not allow,
 a due date that differs from the engine's), nothing is appended and the caller gets
-``ClockStateError``. Time comes only from ``today()`` (the injectable clock), and a date a caller
-states is today or earlier, with a reason when it is earlier.
+``ClockStateError``. Time comes only from ``site_today`` (the injectable clock
+in the site's zone), and a date a caller states is today or earlier, with a reason when earlier.
 
 ``start_clock`` is the one place a clock record is made; triage, issue and the person's own
 ``StartClock`` all call it. ``sweep_clocks`` records ``Warned`` and ``Expired`` for the clocks it
@@ -55,8 +55,7 @@ from tl_mod_correspondence.handlers.common import (
     require_controller_for,
     require_project,
     resolve_date,
-    today,
-    today_date,
+    site_today,
 )
 from tl_mod_correspondence.handlers.models import non_blank
 from tl_mod_correspondence.limits import (
@@ -239,7 +238,9 @@ def figures_of(uow: UnitOfWork, clock: registry.ClockRow) -> tuple[list[Fact], F
         raise ClockStateError(f"clock {clock.id} cannot be recomputed: {exc}") from exc
 
 
-def _day(cmd_on: str | None, reason: str | None, what: str) -> tuple[str, str | None]:
+def _day(
+    uow: UnitOfWork, cmd: Command, cmd_on: str | None, reason: str | None, what: str
+) -> tuple[str, str | None]:
     """Today, or the day the caller states (never later than today; earlier needs a reason)."""
     if cmd_on is not None:
         try:
@@ -248,7 +249,7 @@ def _day(cmd_on: str | None, reason: str | None, what: str) -> tuple[str, str | 
             raise InvalidClockError(
                 f"{what} must be a date written YYYY-MM-DD: {cmd_on!r}"
             ) from exc
-    return resolve_date(cmd_on, reason, what)
+    return resolve_date(cmd_on, reason, what, site_today(uow.conn(), cmd.scope).isoformat())
 
 
 def _check_with(facts: Sequence[Fact], fact: Fact, clock: registry.ClockRow) -> Figures:
@@ -347,7 +348,7 @@ def handle_start_clock(uow: UnitOfWork, cmd: StartClock) -> CommandResult:
     cmd = correlated(cmd)
     item = open_item(uow, cmd, cmd.item_id)
     require_controller_for(item)
-    start_on, _ = _day(cmd.start_on, cmd.start_reason, "the start day")
+    start_on, _ = _day(uow, cmd, cmd.start_on, cmd.start_reason, "the start day")
     return start_clock(
         uow,
         cmd,
@@ -369,7 +370,7 @@ def handle_pause_clock(uow: UnitOfWork, cmd: PauseClock) -> CommandResult:
     cmd = correlated(cmd)
     clock = load_clock(uow, cmd, cmd.clock_id)
     facts, _ = figures_of(uow, clock)
-    day, _reason = _day(cmd.on, cmd.reason, "the pause day")
+    day, _reason = _day(uow, cmd, cmd.on, cmd.reason, "the pause day")
     payload = {"day": day, "reason": cmd.reason}
     _check_with(facts, Fact(CLOCK_PAUSED, payload), clock)
     done = append(uow, cmd, clock.id, CLOCK, [NewEvent(event_type=CLOCK_PAUSED, payload=payload)])
@@ -381,7 +382,7 @@ def handle_resume_clock(uow: UnitOfWork, cmd: ResumeClock) -> CommandResult:
     cmd = correlated(cmd)
     clock = load_clock(uow, cmd, cmd.clock_id)
     facts, fig = figures_of(uow, clock)
-    day, reason = _day(cmd.on, cmd.reason, "the resume day")
+    day, reason = _day(uow, cmd, cmd.on, cmd.reason, "the resume day")
     calendar = catalog.calendar_for(clock.calendar, clock.scope)
     if fig.state != "paused":
         raise ClockStateError(f"clock {clock.id} is {fig.state}; only a paused clock resumes")
@@ -420,7 +421,7 @@ def handle_restart_clock(uow: UnitOfWork, cmd: RestartClock) -> CommandResult:
     clock = load_clock(uow, cmd, cmd.clock_id)
     require_controller_for_bar(clock)
     facts, fig = figures_of(uow, clock)
-    start, _ = _day(cmd.on, cmd.reason, "the new start day")
+    start, _ = _day(uow, cmd, cmd.on, cmd.reason, "the new start day")
     calendar = catalog.calendar_for(clock.calendar, clock.scope)
     due = catalog.due_for(calendar, date.fromisoformat(start), fig.duration_days, fig.day_type)
     payload = {"start_on": start, "due_on": due.isoformat(), "reason": cmd.reason}
@@ -448,7 +449,7 @@ def handle_meet_clock(uow: UnitOfWork, cmd: MeetClock) -> CommandResult:
     """Append ``ResponseClock.Met``. A late answer is allowed (the date says so)."""
     cmd = correlated(cmd)
     clock = load_clock(uow, cmd, cmd.clock_id)
-    day, _ = _day(cmd.on, cmd.reason, "the answer day")
+    day, _ = _day(uow, cmd, cmd.on, cmd.reason, "the answer day")
     if cmd.response_id is not None:
         answer = registry.get_item(uow.conn(), cmd.response_id)
         if answer is None or answer.scope != cmd.scope:
@@ -468,7 +469,7 @@ def handle_cancel_clock(uow: UnitOfWork, cmd: CancelClock) -> CommandResult:
     cmd = correlated(cmd)
     clock = load_clock(uow, cmd, cmd.clock_id)
     require_controller_for_bar(clock)
-    day, _ = _day(cmd.on, cmd.reason, "the day")
+    day, _ = _day(uow, cmd, cmd.on, cmd.reason, "the day")
     return _close(uow, cmd, clock, CLOCK_CANCELLED, {"day": day, "reason": cmd.reason})
 
 
@@ -530,7 +531,7 @@ def sweep_clocks(uow: UnitOfWork, cmd: SweepClocks) -> SweepOutcome:
     others, and nobody should find out only when a deadline passes.
     """
     require_project(cmd)
-    now = today_date()
+    now = site_today(uow.conn(), cmd.scope)
     judged = now
     if cmd.on is not None:
         try:
@@ -538,7 +539,7 @@ def sweep_clocks(uow: UnitOfWork, cmd: SweepClocks) -> SweepOutcome:
         except ValueError as exc:
             raise InvalidClockError(f"on must be a date written YYYY-MM-DD: {cmd.on!r}") from exc
         if judged > now:
-            raise InvalidClockError(f"on {cmd.on} is in the future; today is {today()}")
+            raise InvalidClockError(f"on {cmd.on} is in the future; today is {now.isoformat()}")
     events: list[Event] = []
     skipped: list[str] = []
     with confidentiality.system_view():

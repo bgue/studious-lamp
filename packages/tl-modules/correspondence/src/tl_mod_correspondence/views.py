@@ -22,7 +22,7 @@ from sqlalchemy import Connection
 from tl_mod_correspondence import catalog, registry, sources
 from tl_mod_correspondence.clocks import days_left, effective_state, replay
 from tl_mod_correspondence.errors import ItemNotFoundError, PartyNotFoundError, ThreadNotFoundError
-from tl_mod_correspondence.handlers.common import today_date
+from tl_mod_correspondence.handlers.common import site_today
 from tl_mod_correspondence.suggest import suggest
 
 
@@ -224,13 +224,13 @@ def _thread_number(conn: Connection, thread_id: str | None) -> str | None:
 
 
 def clock_view(conn: Connection, row: registry.ClockRow, today: date | None = None) -> ClockView:
-    """One clock with its figures as of ``today`` (the module's today by default).
+    """One clock with its figures as of ``today`` (the site's today by default).
 
     The dates, state and days left are recomputed from the clock's events and its calendar; when
     that fails (the calendar file is gone, an event does not fit the engine) the stored values are
     shown and ``problem`` says why, so a damaged clock is visible, not hidden.
     """
-    day = today or today_date()
+    day = today or site_today(conn, row.scope)
     state, left, problem = row.state, None, None
     due, warned, paused, closed = row.due_on, row.warned_level, row.paused_on, row.closed_on
     try:
@@ -461,7 +461,7 @@ def clock_views(
 
     ``overdue_only`` keeps those whose effective state is expired.
     """
-    day = today or today_date()
+    day = today or site_today(conn, scope)
     rows = registry.list_clocks(conn, scope, open_only=open_only, due_to=due_to)
     views = [clock_view(conn, r, day) for r in rows]
     if overdue_only:
