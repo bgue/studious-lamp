@@ -683,17 +683,35 @@ def test_only_act_py_of_the_top_level_channels_files_imports_sqlalchemy() -> Non
     assert importers <= SQLALCHEMY_ALLOWED
 
 
-def test_no_package_source_imports_the_testkit_except_two_assign_helpers() -> None:
-    allowed = {
-        "packages/tl-modules/assign/src/tl_mod_assign/testing.py",
-        "packages/tl-modules/assign/src/tl_mod_assign/walk_world.py",
-    }
+def test_only_test_helpers_import_the_testkit_and_no_other_source_imports_them() -> None:
+    """The testkit is not shipped. ``tl new-kit-module`` writes a module's ``KitCase`` to its
+    ``testing.py``, so that one file name may import it (and assign's walk world); in return no
+    other package source may import such a helper, by any spelling."""
+    walk_world = REPO / "packages/tl-modules/assign/src/tl_mod_assign/walk_world.py"
+    modules = list((REPO / "packages" / "tl-modules").glob("*/src"))
     roots = [p for p in (REPO / "packages").glob("*/src") if p.parent.name != "tl-testkit"]
-    roots += list((REPO / "packages" / "tl-modules").glob("*/src"))
-    assert roots
-    offenders: set[str] = set()
-    for root in roots:
-        for path in root.rglob("*.py"):
-            if any(n.split(".")[0] == "tl_testkit" for n in imported(path)):
-                offenders.add(path.relative_to(REPO).as_posix())
-    assert offenders == allowed
+    assert roots and modules
+    allowed = {path for root in modules for path in root.glob("tl_mod_*/testing.py")} | {walk_world}
+    sources = {path: root for root in [*roots, *modules] for path in root.rglob("*.py")}
+    helpers = {p for p in sources if any(n.split(".")[0] == "tl_testkit" for n in imported(p))}
+    assert walk_world in helpers
+    assert helpers <= allowed, sorted(str(p) for p in helpers - allowed)
+    dotted = {".".join(p.relative_to(sources[p]).with_suffix("").parts) for p in helpers}
+    for path in sources.keys() - helpers:
+        assert not dotted & imported_modules(path), path
+
+
+def imported_modules(path: Path) -> set[str]:
+    """Every module name ``path`` may import: ``from a import b`` counts as ``a`` and ``a.b``."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:  # a relative import, counted from the file's own package
+                src = next(p for p in path.parents if p.name == "src")
+                parts = path.relative_to(src).parts[: -node.level]
+                base = ".".join([*parts, *([base] if base else [])])
+            names |= {base, *(f"{base}.{a.name}" for a in node.names)}
+    return names
