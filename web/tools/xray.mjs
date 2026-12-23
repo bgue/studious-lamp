@@ -546,5 +546,7 @@ async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say, s
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  // `xray ... | head`: the reader has what it wants
+  process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); throw e; });
   process.exitCode = await run(process.argv.slice(2));
 }

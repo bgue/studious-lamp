@@ -26,10 +26,9 @@ export function pageFacts(html: string): PageFacts {
   const policy = POLICY.exec(html)?.[1];
   if (!policy || policy.split(CLOSED_POLICY).length !== 2) throw new RespondError('its security policy is not the one X-ray writes');
   const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-  return {
-    title: text(d.page?.['title']), made: text(d.made), model: text(d.model?.['name']),
-    issues: (d.issues ?? []).map((i) => ({ key: text(i['key']), guid: text(i['guid']), n: Number(i['n']) || 0, title: text(i['title']), status: text(i['status']) })).filter((i) => i.key && i.guid),
-  };
+  const issues = (d.issues ?? []).map((i) => ({ key: text(i['key']), guid: text(i['guid']), n: Number(i['n']) || 0, title: text(i['title']), status: text(i['status']) })).filter((i) => i.key && i.guid);
+  if (!issues.length) throw new RespondError('it has no issues');
+  return { title: text(d.page?.['title']), made: text(d.made), model: text(d.model?.['name']), issues };
 }
 
 /** The address updates go to: https, or http on this computer only. The path of the release is added to it. */

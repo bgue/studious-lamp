@@ -97,6 +97,8 @@ describe('a page can send only when it was given an address', () => {
     expect(r.code).toBe(3);
     expect(r.err).toMatch(/other\.html is as it was: it is not an issue page/);
     expect(readFileSync(at('other.html'), 'utf8')).toBe('<html><body>hello</body></html>');
+    writeFileSync(at('empty.html'), plain.replace(/(<script\b[^>]*id="xray-issues"[^>]*>)[\s\S]*?<\/script>/, '$1{"page":{},"issues":[]}</script>'));
+    expect((await cli('add', at('empty.html'), '--register', at('none'), '--to', 'https://h.example')).err).toMatch(/it has no issues/);
   });
 });
 
