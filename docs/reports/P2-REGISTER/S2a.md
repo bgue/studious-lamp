@@ -1,5 +1,4 @@
 # P2-REGISTER-S2a: the item register on the kit (status: blocked on two conformance rules)
-
 ## Deviations first
 1. `TestConformance` is red in `hidden_left_out` and `screens` (see Blocked). Nothing was skipped or worked around.
 2. Column `class` is declared as `item_class: {label: Class, column: class}`: `just gen` refuses `class` as a name. The
