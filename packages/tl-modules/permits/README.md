@@ -28,6 +28,23 @@ Purpose: permit to work (brief §7.1, §9 M3, §9 M9; ADR-0081). Three record ty
 `form_source.py` offers the stage forms: `raise_binding`, `stage_binding`, `my_rows` (my forms), `message_entry`
 (`FILL` by text or chat) and `claims_form` (a stage form is not a general form).
 
+## Window and shifts
+- Shifts are on the site's wall clock (`project.time_zone`, `permits.shift_start`, `permits.shift_hours`; `shifts.py`).
+- `needed_from` and `needed_until` are dates. A date names the shifts that **start** on that day, so the window ends with
+  the last of them (`shifts.window_end`): with the defaults a night permit for 15 January runs to 06:00 on the 16th.
+- The request form's "this shift" is the day the current shift started: at 02:00 it is the day before.
+- Issue, revalidate and resume are the only commands that set `valid_until`. None goes past the window's end, or past
+  the kind's longest validity for revalidate and resume.
+- A one-day window (`needed_from` equals `needed_until`; every form request is one) is one shift. After issue,
+  revalidate is refused and not offered, and resume never moves the end later.
+- A permit already issued keeps the end stored in its event.
+
+## Readiness (`permits_planned`)
+- A permit is judged at the clock's now. For a plan day later than today's UTC date it is judged at the start of that
+  day's first shift on the site (never before now). A past day is judged now.
+- An Active permit whose end has passed, and an Approved one whose window has ended (it can no longer be issued), count
+  as Lapsed: blocking, unless another live permit of its type exists.
+
 ## Surfaces
 CLI `tl permit` (`ls`, `show`, `board`, `export`, `kinds`, `request`, `approve`, `reject`, `issue`, `revalidate`,
 `suspend`, `resume`, `handback`, `close`, `cancel`), `tl isolation`, `tl gastest`; API reads `/permits` (`board`, `kinds`,
@@ -48,4 +65,9 @@ Suspended, Handed back, Closed, Rejected, Cancelled (Lapsed is derived). Isolati
 - `my_rows` offers the hand-back to the requester or the person named as holder; the command accepts the requester or a
   controller. A holder who did not request the permit sees a row the command refuses.
 - A hand-back is not pinned to a permit version, so one begun before a suspension still goes through.
-- A shift is worked out from UTC, not the project's time zone (Q17).
+- A day-shift request that is issued only after that shift ended is issued for the later shift that starts the same date
+  (the two store the same dates; owner question Q22).
+- A one-day request issued before its own shift starts (for example "next shift", issued ahead) ends with the shift it
+  was issued in and cannot be revalidated: request a new one.
+- A stored readiness result stays as last evaluated; it does not change when a permit expires until the work package is
+  evaluated again (Q25).
