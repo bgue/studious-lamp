@@ -379,8 +379,5 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | S14: expiry by UTC date ends a few hours early (schema waiver, QR label, code list effective dates, intake code bounds) | Fails closed | With the next change to each |
 | S14: daily limits (wrong keyed codes `formplan/lock.py`, agent proposals) turn at 00:00 UTC | A rate limit, not a site day; stays UTC | None |
 | S15 review F1: a pack read from a directory may list one form code twice (lint F001 allows two versions); the kind serves the first, the compare reads the last | Publish refuses duplicates, so ledger releases are safe; refuse the duplicate in `PackageDoc` | With the next change to `PackageDoc` |
-<<<<<<< HEAD
 | Register supersede: a successor made by a reader without clearance loses the link to a scope item it may not read, without saying so (P2-REGISTER-S6a, D36) | Copying the link would pass on what the actor may not read; saying so would name it | With the register security review |
-=======
 | S14a r3: the RFI panel's overdue note counts states that are not Draft but not yet issued; the log row does not, so the two can differ for such an RFI | Not a date matter; the rule of the row should be the panel's (send `overdue` with the detail) | With the next change to the RFI page |
->>>>>>> p2/kit
