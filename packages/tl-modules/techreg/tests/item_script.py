@@ -281,9 +281,10 @@ def _company(w: ItemWorld) -> None:
     from tl_mod_techreg.module import TECHREG_COMMANDS
 
     row = TECHREG_COMMANDS[0]
-    cmd = row.model(
-        actor="user:uma", source="t", scope="company", item_type="piping.line", pack=PACK, key="L"
-    )
+    cmd = row.model.model_validate(
+        {"actor": "user:uma", "source": "t", "scope": "company", "item_type": "piping.line",
+         "pack": PACK, "key": "L"}
+    )  # fmt: skip
     with open_uow(w.db) as uow:
         row.handler(uow, cmd)
 
