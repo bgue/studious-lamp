@@ -18,3 +18,8 @@ Rules of the root `AGENTS.md` apply. Local rules:
 - A sign-on (`SignOnPermit`, `Permit.SignedOn`, `signons_json`) is recorded and shown only: no guard, no rule and no other
   handler reads it (OQ3). The person is the actor of the command, never a field. A stage form is reached through its pin
   (`stage_pin.check_pin`); a pin that is not exactly the kind's form is one fixed refusal.
+- A new kind, or a change to a kind, is package data. The kind flags are a closed list; a new flag value is code and a
+  review.
+- Forms does not import this module. Stage forms are offered through the optional methods of `form_source.py`;
+  `tl_core/forms/types.py` is frozen and `fixed_args["_context"]` of a binding is never serialised or stored.
+- `message_entry` and `my_rows` answer a hidden permit as a missing one, and filter before any cap.

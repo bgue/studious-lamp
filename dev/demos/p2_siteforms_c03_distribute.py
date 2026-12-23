@@ -37,7 +37,9 @@ SHIFT = timedelta(hours=12)  # the shipped shift: 06:00 start, 12 hours
 
 
 def today() -> str:
-    return datetime.now(UTC).date().isoformat()
+    """The site's day: in the evening the UTC day is already the next one, and the text notice, that
+    reads the site's zone, would not send for a distribution that starts then."""
+    return datetime.now(ZoneInfo(ZONE)).date().isoformat()
 
 
 def ensure_prestart(world: World) -> None:

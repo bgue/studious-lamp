@@ -85,6 +85,22 @@ All three live in the module's own package, `tl_mod_<name>`, and are named by a 
 - Known limit: keys come from one sequence per project, so hidden records leave gaps in key numbering (ADR-0016, Known limits). Do not try to hide the gaps per module.
 - Worked example: `tests/ext_demo/` (see `tests/ext_demo/README.md`). It is a test fixture and is never installed. Its tests are `tests/services/test_ext_demo_conformance.py`, `packages/tl-api/tests/test_ext_demo_api.py` and `packages/tl-mcp/tests/test_ext_demo_mcp.py`.
 
+## Offering a form (optional)
+A module whose record offers a form declares a `tl_core.forms.types.FormSource` under the entry-point group
+`throughline.form_sources` in its `pyproject.toml`, then `uv sync --all-packages`. Forms imports no module; it asks the
+source. The frozen protocol is `record_type`, `view_word` and `binding`. These methods are optional and found by name:
+
+| Method | Answers |
+|---|---|
+| `my_rows(conn, viewer, now, scope)` | the forms due from the viewer, filtered before any cap |
+| `raise_binding`, `stage_binding` | a form that raises a record, or a later stage of one |
+| `message_entry(conn, scope, form_code)` | what `FILL <code>` opens by text or chat |
+| `claims_form(conn, scope, form_code)` | whether a record's step names the code, so it is not a general form |
+
+Without `claims_form` a source claims nothing: its step forms can then be distributed and submitted as general forms. An
+error it raises is not caught, so a failing source stops every general form. Examples:
+`packages/tl-modules/permits/src/tl_mod_permits/form_source.py`, `packages/tl-modules/route/src/tl_mod_route/form_source.py`.
+
 ## Errors
 - `ModuleSpec` has no `errors` hook. A new module raises the core error classes, which already have rows in `packages/tl-api/src/tl_api/errors.py`.
 - `docs/build-spec/DEFERRED.md` (row P2-X4) says when to add an errors hook.

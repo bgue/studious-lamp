@@ -1,9 +1,11 @@
 # Runbook — forms: publish a template, fill and review submissions, bound forms, agents, signed-in intake
 
-Purpose: run forms day to day: publish a template, fill and submit it from the command line, the terminal, or the web,
-review what came in, use a form that an inspection or a permit offers, let an agent propose a submission, and handle
-intake items that signed-in people send in. Module: [forms](../../packages/tl-modules/forms/README.md). Design:
-[ADR-0031](../adr/0031-forms-engine.md) (forms engine) and [ADR-0032](../adr/0032-public-intake-forms.md) (public intake).
+Purpose: run forms day to day: publish a template, ask people for it, fill and submit it from the command line, the
+terminal, the web or (once a provider exists) by message, review what came in, use a form that an inspection or a permit
+offers, let an agent propose a submission, and handle intake items. Module: [forms](../../packages/tl-modules/forms/README.md). Design:
+[ADR-0031](../adr/0031-forms-engine.md) (forms engine), [ADR-0032](../adr/0032-public-intake-forms.md) (public intake),
+[ADR-0080](../adr/0080-site-forms-format-3-distribution-message-fill.md) (site forms) and
+[ADR-0081](../adr/0081-permit-kinds-as-package-data.md) (permit kinds).
 Source of the access words: `schema/settings/access-words.yaml` (the `forms.*` rows).
 
 ## When to use
@@ -20,7 +22,7 @@ Source of the access words: `schema/settings/access-words.yaml` (the `forms.*` r
 - Words (`schema/settings/access-words.yaml`): reading needs `forms.view`. Filling, saving drafts, discarding drafts and
   editing a Draft template need `user` (`forms.submit`, `forms.template.edit`). Publishing and retiring a template, reviewing
   (accept or return), voiding, and issuing or revoking an intake code need `controller` (`forms.template.publish`,
-  `forms.review`, `forms.void`, `forms.intake.issue`). Reviewing an intake item needs `controller` (`forms.intake.review`).
+  `forms.review`, `forms.void`, `forms.intake.issue`). Distributing and withdrawing need `controller` (`forms.distribute`). Reviewing an intake item needs `controller` (`forms.intake.review`).
 - Who holds which word: an account with the platform role `user` holds the `user` word on every module. The `controller` word
   needs an explicit grant on the `forms` module:
   `uv run tl admin roles grant <username> --project P200 --module forms --role superuser --reason "<why>"`.
@@ -39,8 +41,47 @@ Source of the access words: `schema/settings/access-words.yaml` (the `forms.*` r
    publish again.
 4. A published template never changes. To change one, `ReviseFormTemplate` makes a Draft (version + 1); publish the Draft
    when it is ready. Only one open Draft per template is allowed.
-5. Read them: `uv run tl form ls` (templates) and `uv run tl form show TPL-0001` (its questions). Add `--as jsonschema` or
+5. A format 3 file may also name `numbering_code` (submissions are numbered `P200-PSC-0001`) and `channels`
+   (`web`, `message`). On the web, `/web/forms/define` takes the same template as JSON (not YAML): paste, check (problems
+   are listed by question id), save a draft, publish. Publishing needs the `forms` controller word at company scope; only
+   an administrator holds it, because `forms` has no company roles.
+6. A schema package may carry forms (section `forms`). They are Published at package publish and are read-only: copy one to
+   a new form code to change it.
+7. Read them: `uv run tl form ls` (templates) and `uv run tl form show TPL-0001` (its questions). Add `--as jsonschema` or
    `--as surveyjs` to `show` to print the form in one of those formats.
+
+## Ask people for a form (distributions)
+1. Distribute a published general form by its form code:
+   ```
+   uv run tl form distribute toolbox-talk --project P200 --to account:rgarcia --cadence daily --from 2026-12-23 --due 06:30 --heading "Morning talk"
+   ```
+   Prints `distributed P200-FDS-0001`. `--to` repeats and takes `role:`, `word:` or `account:` (20 at most). `--cadence` is
+   `once`, `daily` or `each_shift`. `--surface web` is the default; add `--surface message` only when the template lists
+   `message`. `--until` ends it; `--version` pins a template version (default `latest`).
+2. List them: `uv run tl form distributions --project P200` (`--active` or `--inactive`). The heading is what people see:
+   put no record text in it.
+3. Each person sees what is due: `uv run tl form my --project P200`, or `/web/forms/my?project=P200` on a phone. The list
+   holds distributions, then permit and route step forms, then their drafts. A submission of the form code in the period
+   settles the distribution.
+4. Withdrawing a distribution is the command `WithdrawDistribution`; it has no CLI verb or page.
+
+## Permit kinds and stage forms
+1. Put a kind set in force: publish the package in the schema registry ([schema package change](schema-package-change.md)),
+   then `uv run tl schema adopt <project> co.throughline.permits 1.0.0`.
+2. List the kinds: `uv run tl permit kinds --project P200`.
+3. See and fill a stage form: `uv run tl form for P200-PTW-0001 --project P200 --stage sign_on`, then
+   `uv run tl form record P200-PTW-0001 --project P200 --stage sign_on --answers-file answers.json` (`hand_back` likewise).
+   On the web: `/web/forms/for/<key>?project=P200&stage=sign_on`.
+4. A stage form is not a general form: `distribute`, `fill` and `submit` refuse it with
+   `this form belongs to a record's own step`.
+5. A sign-on is recorded and shown. No permit rule reads it.
+
+## Fill by text or chat
+Not live: there is no provider or inbound route, and `forms.message.enabled` is off by default. The verbs, the codes, what
+passes while a stop-work waits and the limits are in the [channel README](../../packages/tl-modules/channel/README.md).
+Before it is turned on, follow [field channel pre-live](field-channel-prelive.md). A template can be filled by message only
+when it lists `message`, has no answer class, no required photo, signature or lookup, and stays within
+`forms.message.max_fields` (15) and `max_text_fields` (5).
 
 ## Fill and submit from the command line
 1. Start a draft. Answers may be partial:
@@ -186,6 +227,13 @@ The public link `/i/<code>` (a sender filling the form with no sign-in) is not b
 - A privileged form (for example a near-miss report) is visible to its author only (decision D40). A controller who did not
   fill it does not see it, and `tl form ls` does not list it for them.
 - A draft is read by its author alone, and an agent never reads one.
+- A day and a shift are worked out from UTC in `my forms`, `FORMS` and the permit shift, while the due notice uses
+  America/Toronto. In Toronto in winter a 06:00 shift starts at 01:00 local (S12 is written to fix it; not built).
+- No scheduler runs the due notices (`due_notice.run_due`).
+- A public intake code can still be issued for an intake template that carries a permit stage code. It collects items under
+  that code; none becomes a permit, sign-on or hand-back.
+- A distribution made before a kind claimed its code stays in "my forms" and is refused only at submit.
+- Signature answers are taken on the web page only. A `photo` answer's file id is not checked against an upload.
 
 ## Related
 - [Package README](../../packages/tl-modules/forms/README.md), [ADR-0031](../adr/0031-forms-engine.md),
