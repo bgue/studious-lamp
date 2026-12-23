@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 
 from tl_core import confidentiality
 from tl_core.auth import module_roles
-from tl_core.modules import load_modules
+from tl_core.modules import load_modules, module_commands
 from tl_core.services.commands import Command
 from tl_core.services.errors import QueueFullError, RecordNotFoundError
 from tl_core.settings.resolver import value_of
@@ -42,18 +42,58 @@ def _holds_any_role(conn: Connection, holder: module_roles.Holder, scope: str) -
     )
 
 
+_RESERVED = "excluded:reserved"
+_TYPES_SQL = text("SELECT type FROM cur_core_record WHERE id IN :ids").bindparams(
+    bindparam("ids", expanding=True)
+)
+
+
+def _closed_record_types() -> frozenset[str]:
+    """The record types of the modules closed to agents: every command of the module is
+    ``excluded:reserved`` and it gives an agent none to propose."""
+    commands = module_commands()
+    open_ = {c.module for c in commands if c.meta.get("delegation") != _RESERVED}
+    closed = {c.module for c in commands} - open_
+    return frozenset(
+        record_type
+        for spec in load_modules()
+        if spec.name in closed and not spec.proposable
+        for record_type in spec.record_types
+    )
+
+
+def _names_a_closed_record(conn: Connection, agent: str, command: Command) -> bool:
+    """Whether the command carries the id of a record, one the agent may read, of a module closed
+    to agents. A hidden record is not looked at: it answers as one that was never made."""
+    # lazy: actor_access imports services; proposals imports this module
+    from tl_core.integration.actor_access import viewer_of
+    from tl_core.services.proposals import _carried_ids  # pyright: ignore[reportPrivateUsage]
+
+    carried: set[str] = set()
+    _carried_ids(command.model_dump(mode="json"), carried)
+    hidden = confidentiality.hidden_among(conn, sorted(carried), viewer_of(conn, agent))
+    readable = sorted(carried - hidden)
+    if not readable:
+        return False
+    closed = _closed_record_types()
+    return any(str(row[0]) in closed for row in conn.execute(_TYPES_SQL, {"ids": readable}))
+
+
 def check_filing(conn: Connection, agent: str, command: Command) -> None:
     """Refuse a filing the agent has no explicit module ``user`` grant for (ADR-0027 F1).
 
     Only an explicit grant counts (``granted``, ``granted_all_modules``, ``admin``); a role derived
     from the account role does not. The command's own word is checked at accept, not here. A core
-    command (no module declares it) needs any explicitly granted module role on the scope. A
-    refusal reads as a scope that does not exist.
+    command (no module declares it) needs any explicitly granted module role on the scope, and is
+    refused on a record of a module closed to agents (SX1 F3). A refusal reads as a scope that
+    does not exist.
     """
     holder = module_roles.holder_for_actor(conn, agent)
     found = module_roles.command_index().get(type(command).__name__)
     if found is None:
-        if not _holds_any_role(conn, holder, command.scope):
+        if not _holds_any_role(conn, holder, command.scope) or _names_a_closed_record(
+            conn, agent, command
+        ):
             raise _refusal(command.scope)
         return
     module, _word = found
