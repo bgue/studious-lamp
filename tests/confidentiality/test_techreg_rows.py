@@ -14,20 +14,23 @@ import asyncio
 import csv
 import io
 import json
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import text
 from tl_adapters.backend import open_backend
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
 from tl_api.errors import ApiError
 from tl_api.routes import registers as routes
+from tl_cli import session
 from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
-from tl_core.auth import accounts
+from tl_core.auth import accounts, sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.kit import reads, registry
@@ -37,7 +40,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
 from tl_mcp.server import build_server
 from tl_mod_techreg.testing import PACK, RULES, ItemWorld, provider, use_rules
-from tl_testkit.quality.punch_world import SCOPE
+from tl_testkit.quality.punch_world import PASSWORD, SCOPE
 from typer.testing import CliRunner, Result
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
@@ -251,8 +254,30 @@ def _offered(world: ItemWorld, viewer: cf.Viewer) -> set[str]:
     return {o.key for o in found}
 
 
+def _sign_in(target: DbTarget, who: str, env: dict[str, str]) -> None:
+    """A database server takes ``--actor`` only from that person's own session (ADR-0009): sign
+    ``who`` in as ``tl login`` would. A ledger file needs none; an agent has no password."""
+    name = who.removeprefix("user:")
+    if not is_postgres(target) or name == who:
+        return
+    with mock.patch.dict(os.environ, env):
+        principal, token = sessions.sign_in(
+            session.open_backend(target), username=name, password=PASSWORD
+        )
+        session.save(
+            session.StoredSession(
+                target=session.db_target(target),
+                username=name,
+                actor=principal.actor,
+                expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                token=token,
+            )
+        )
+
+
 def _cli(world: ItemWorld, tmp: Path, who: str, *argv: str) -> Result:
     env = {"TL_ENV": "dev", "TL_DB": str(world.db), "TL_SESSION_FILE": str(tmp / "session.json")}
+    _sign_in(world.db, who, env)
     return CliRunner().invoke(
         cli_app, ["techreg", *argv, "--project", "P123", "--actor", who], env=env
     )
@@ -378,7 +403,9 @@ def test_an_agent_is_refused_on_every_register_read(
         )
     for argv in (["list"], ["reconfiguration"], ["show", "I-2"], ["export"]):
         done = _cli(world, tmp_path, "agent:bot", *argv)
-        assert done.exit_code != 0 and routes.MSG_AGENT in done.output, argv
+        assert done.exit_code != 0, argv
+        # on a database server the agent is stopped earlier, with no session to act from
+        assert is_postgres(world.db) or routes.MSG_AGENT in done.output, argv
         assert "I-2" not in done.output, argv
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()

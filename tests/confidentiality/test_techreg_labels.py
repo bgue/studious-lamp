@@ -6,21 +6,25 @@ in the platform's refusal of a missing word, which names every module by its cod
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable, Iterator
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 from textual.pilot import Pilot
 from tl_adapters.backend import open_backend
-from tl_adapters.db import DbTarget, create_schema
+from tl_adapters.db import DbTarget, create_schema, is_postgres
 from tl_api.app import create_app
 from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore
+from tl_cli import session
 from tl_cli.main import app as cli_app
+from tl_core.auth import sessions
 from tl_mod_techreg.testing import RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
 from tl_testkit.tui.helpers import run_pilot, screen_text, settle
@@ -82,6 +86,27 @@ def world(new_db: Callable[[], DbTarget], tmp_path: Path) -> Iterator[ItemWorld]
             yield made
 
 
+def _sign_in(target: DbTarget, who: str, env: dict[str, str]) -> None:
+    """A database server takes ``--actor`` only from that person's own session (ADR-0009): sign
+    ``who`` in as ``tl login`` would. A ledger file needs none; an agent has no password."""
+    name = who.removeprefix("user:")
+    if not is_postgres(target) or name == who:
+        return
+    with mock.patch.dict(os.environ, env):
+        principal, token = sessions.sign_in(
+            session.open_backend(target), username=name, password=PASSWORD
+        )
+        session.save(
+            session.StoredSession(
+                target=session.db_target(target),
+                username=name,
+                actor=principal.actor,
+                expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                token=token,
+            )
+        )
+
+
 def _cli(world: ItemWorld, tmp: Path, *argv: str, who: str = "user:con") -> Result:
     env = {
         "TL_ENV": "dev",
@@ -90,6 +115,8 @@ def _cli(world: ItemWorld, tmp: Path, *argv: str, who: str = "user:con") -> Resu
         "COLUMNS": "200",
     }
     tail = [] if "--help" in argv else ["--project", "P123", "--actor", who]
+    if tail:
+        _sign_in(world.db, who, env)
     return CliRunner().invoke(cli_app, ["techreg", *argv, *tail], env=env, prog_name="tl")
 
 

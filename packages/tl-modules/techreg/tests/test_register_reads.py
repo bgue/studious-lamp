@@ -9,22 +9,26 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from textual.pilot import Pilot
 from tl_adapters.backend import open_backend
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
 from tl_api.app import create_app
 from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore
+from tl_cli import session
 from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
+from tl_core.auth import sessions
 from tl_core.kit import reads, registry
 from tl_mod_techreg.testing import RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
@@ -56,6 +60,27 @@ COLUMNS = [
 ]
 
 
+def _sign_in(target: DbTarget, who: str, env: dict[str, str]) -> None:
+    """A database server takes ``--actor`` only from that person's own session (ADR-0009): sign
+    ``who`` in as ``tl login`` would. A ledger file needs none; an agent has no password."""
+    name = who.removeprefix("user:")
+    if not is_postgres(target) or name == who:
+        return
+    with mock.patch.dict(os.environ, env):
+        principal, token = sessions.sign_in(
+            session.open_backend(target), username=name, password=PASSWORD
+        )
+        session.save(
+            session.StoredSession(
+                target=session.db_target(target),
+                username=name,
+                actor=principal.actor,
+                expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                token=token,
+            )
+        )
+
+
 @dataclass
 class Rig:
     world: ItemWorld
@@ -69,6 +94,7 @@ class Rig:
             "TL_DB": str(self.target),
             "TL_SESSION_FILE": str(self.tmp / "session.json"),
         }
+        _sign_in(self.target, who, env)
         return CliRunner().invoke(
             cli_app, ["techreg", *argv, "--project", "P123", "--actor", who], env=env
         )
