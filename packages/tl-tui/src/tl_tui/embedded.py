@@ -1907,7 +1907,7 @@ class EmbeddedClient:
                 category=category,
                 source_key=from_key,
                 overdue=overdue,
-                today=date.today().isoformat(),
+                today=due_day(uow.conn(), f"project:{project}"),
                 limit=limit,
                 viewer=confidentiality.current_viewer(),
             )

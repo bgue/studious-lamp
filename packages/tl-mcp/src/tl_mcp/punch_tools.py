@@ -12,13 +12,13 @@ text. There is no tool that clears, verifies, reopens or voids a punch item.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 from tl_core import confidentiality
 from tl_core.intent import Intent
+from tl_core.kit.common import due_day
 from tl_core.services import proposals
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.queries import get_record
@@ -106,7 +106,7 @@ def list_punch_items_impl(
             assignee=assignee,
             category=category,
             overdue=overdue,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), _scope(project)),
             viewer=confidentiality.current_viewer(),
         )
 

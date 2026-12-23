@@ -271,9 +271,10 @@ def _name_of(record: RecordIR, source: str, column: str) -> str | None:
 
 
 def _meets(record: RecordIR, term: Term, row: Mapping[str, Any], today: str) -> bool:
-    """``term`` on a held row, as the database judges it: a NULL compares with nothing."""
+    """``term`` on a held row, as the database judges it: a NULL compares with nothing. A term
+    on the day is not judged without one (an older server sends none), so its flag counts no row."""
     name = _name_of(record, term.source, term.column)
-    if name is None or name not in row:
+    if name is None or name not in row or (term.today and not today):
         return False
     value = row[name]
     if term.op == "null":
