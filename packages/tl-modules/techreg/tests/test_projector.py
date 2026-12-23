@@ -1,4 +1,4 @@
-"""ItemProjector: the seven events, the rebuild, and what the module keeps (P2-REGISTER S1)."""
+"""The register projection: the seven events, the rebuild, what it keeps (P2-REGISTER S1)."""
 
 from __future__ import annotations
 

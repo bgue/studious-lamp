@@ -147,7 +147,12 @@ class _Suite:
         return record
 
     def states(self) -> tuple[str, ...]:
-        return self.acted().states or ("",)
+        """The states of the acted record; where no command acts on it, the first and those
+        ``paths`` names, as nothing can reach another."""
+        found = self.acted().states or ("",)
+        if self.acts():
+            return found
+        return (*found[:1], *(state for state in found[1:] if state in self.case.paths))
 
     def reach(self, state: str) -> str:
         record_id = self.make()

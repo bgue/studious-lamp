@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tl_core.auth.access_words import load_access_words, table_word
 from tl_core.auth.module_roles import command_index
+from tl_core.kit.projector import KitProjector
 from tl_core.modules import load_modules, module_commands, module_proposables, resolve_hook
 from tl_mod_techreg import MODULE
 from tl_mod_techreg.commands import CreateItem
@@ -19,7 +20,6 @@ from tl_mod_techreg.names import (
     RECORD_TYPES,
     WORDS,
 )
-from tl_mod_techreg.projectors import ItemProjector
 from tl_schema.generated.offline_classes import OFFLINE_CLASSES
 
 #: Level of each word (the table word it needs): one read, one user, six controller acts.
@@ -67,10 +67,10 @@ def test_one_record_type_one_projector_seven_events_offline_none() -> None:
     built = spec()
     assert built.name == MODULE == "techreg"
     assert built.record_types == RECORD_TYPES == frozenset({"techreg.Item"})
-    assert (
-        [type(p) for p in built.projectors()] == [ItemProjector] == [type(p) for p in projectors()]
-    )
-    assert ItemProjector.handles == ITEM_EVENTS
+    assert [type(p) for p in built.projectors()] == [KitProjector]
+    assert [p.name for p in projectors()] == [p.name for p in built.projectors()]
+    assert [p.name for p in projectors()] == ["techreg_item"]
+    assert built.projectors()[0].handles == ITEM_EVENTS
     assert ITEM_EVENTS == {
         "Item.Created",
         "Item.Revised",

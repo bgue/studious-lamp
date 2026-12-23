@@ -54,8 +54,6 @@ KIT_NAMES = schema_facts.kit_command_names()
 MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
 ROUTE_NAMES = sorted(c.model.__name__ for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS))  # P2-RT1 S3
 CHANNEL_NAMES = sorted(c.model.__name__ for c in CHANNEL_COMMANDS)  # P2-FIELD S2b
-# P2-REGISTER S1: the one register command; named here, as the module is not a tl-api dependency
-TECHREG_NAMES = ["CreateItem"]
 # P2-TOOLS-SW1: the settings form asks which layers the signed-in person may write.
 SETTINGS_ROUTES = {"GET /settings/writable"}
 # P2-UX2-PA1: the grant capability and the exact-name person find.
@@ -453,11 +451,11 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     schedule = [r for r in added if r[2] == "schedule"]  # P2-SCH2 S2: the certify command
     route = [r for r in added if r[2] in ("route", "assign")]  # P2-RT1 S3: eleven commands
     channel = [r for r in added if r[2] == "channel"]  # P2-FIELD S2b: six commands
-    techreg = [r for r in added if r[2] == "techreg"]  # P2-REGISTER S1: CreateItem
     assert len(requisitions) + len(kit) + len(models) + len(schedule) + len(route) + len(
         channel
-    ) + len(techreg) == len(added)
-    assert {(r[0], r[1]) for r in techreg} == {("CreateItem", "techreg.item.create")}
+    ) == len(added)
+    # the register's access word is reviewed by hand, not only read from its kit.yaml
+    assert KIT_WORDS["techreg"] == {"CreateItem": "techreg.item.create"}
     assert {(r[0], r[1]) for r in channel} == {
         (c.model.__name__, c.access) for c in CHANNEL_COMMANDS
     }
@@ -484,7 +482,6 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
         + len(schedule)
         + len(route)
         + len(channel)
-        + len(techreg)
     )
 
 
@@ -505,7 +502,6 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
         | {f"POST /commands/{n}" for n in ROUTE_NAMES}  # P2-RT1 S3
         | {f"POST /commands/{n}" for n in CHANNEL_NAMES}  # P2-FIELD S2b
-        | {f"POST /commands/{n}" for n in TECHREG_NAMES}  # P2-REGISTER S1
         | {
             "POST /commands/DistributeForm",
             "POST /commands/WithdrawDistribution",
@@ -531,7 +527,6 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         + 1
         + len(ROUTE_NAMES)
         + len(CHANNEL_NAMES)
-        + len(TECHREG_NAMES)
         + 2  # the forms distribution commands (P2-SITEFORMS S4)
         + len(SCAFFOLD_ROUTES)
         + rt1
