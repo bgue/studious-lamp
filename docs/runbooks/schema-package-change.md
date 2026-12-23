@@ -42,6 +42,8 @@ For a ledgered package (not a file in the package directory), use the registry i
 1. `tl schema package draft FILE --changelog "..."`, then `analyse` and `classify` (a breaking or forbidden draft cannot be submitted).
 2. `submit` (author); `approve` (a different admin); `publish` (admin). The TUI does the same: `Ctrl+O`, `v`.
 3. `tl schema package impact NAME@VERSION --project P`, then `tl schema adopt P NAME VERSION --impact-sha256 DIGEST`.
+   A package's forms are compared too: a changed question or a removed form is not auto-adopted, so the project stays on the old version until it is adopted with the impact digest.
+   A permit already requested keeps the forms of the version it pinned, adopted or not; forms that no permit kind names are company templates and change for every project at publish.
 4. A waiver is the time-limited exception: `tl schema waiver request|approve|revoke`; read the state with `tl schema conformance --project P`.
 5. Back up or review in git: `tl schema export-git DIR`; `tl schema import-git DIR --dry-run` then without `--dry-run` drafts the files (it never publishes).
 Roll back: `tl schema package deprecate|retire` (retire is refused while a project pins the version) and re-pin with `adopt`.

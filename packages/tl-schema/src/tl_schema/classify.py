@@ -26,6 +26,8 @@ Rules of thumb the code applies, so a reviewer can predict a result:
   non-conformant.
 * A text whose words changed (description) is ``additive`` with ``review`` set: the meaning must
   not change and only a person can tell.
+* A package form is compared by its code, whether a permit kind names it or not: a changed
+  question or setting is ``constraining``, a new version number or title is ``additive``.
 * The report is deterministic: changes are sorted by path and code, and ``digest`` is the SHA-256
   of the canonical JSON of the base, the target and the changes. A review that approved a digest
   has approved exactly those changes.
@@ -98,6 +100,9 @@ _MODE_RANK = {"lenient": 0, "strict_with_waivers": 1, "strict": 2}
 _ALWAYS = "*"
 #: Fields of a permit kind that only name it (``_keyed_section``).
 _PERMIT_KIND_FREE: frozenset[str] = frozenset({"label"})
+#: Fields of a package form that bind nothing. ``version`` must rise on every republish (the forms
+#: loader requires it), so a binding version would block every release.
+_FORM_FREE: frozenset[str] = frozenset({"version", "title"})
 
 
 class Change(BaseModel):
@@ -198,6 +203,14 @@ def classify_packages(old: PackageDoc | None, new: PackageDoc) -> Classification
         {k.code: k for k in old.permit_kinds},
         {k.code: k for k in new.permit_kinds},
         _PERMIT_KIND_FREE,
+        sink,
+    )
+    _keyed_section(
+        "forms",
+        "form",
+        {f.form_code: f for f in old.forms},
+        {f.form_code: f for f in new.forms},
+        _FORM_FREE,
         sink,
     )
     _code_lists(old.code_lists, new.code_lists, sink)
