@@ -7,6 +7,8 @@ F2/F3; at 80 columns or less they become overlays (sketch 11).
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import Sequence
 from typing import Any, ClassVar
 
@@ -190,6 +192,7 @@ class TlApp(App[None]):
         self.query_one("#grid", RecordGrid).focus()
         # A remote client reports unreachable/live from whichever thread made the call.
         if hasattr(self.client, "connection_listener"):
+            self._loop_for_states = asyncio.get_running_loop()
             setattr(self.client, "connection_listener", self._connection_from_client)  # noqa: B010
         if self._live is not None:
             self._live.start()
@@ -219,7 +222,12 @@ class TlApp(App[None]):
             self._live.stop()
 
     def _connection_from_client(self, state: ConnectionState, detail: str) -> None:
-        self.post_message(ConnectionChanged(state, detail))
+        # Not `post_message` directly: from the UI thread it queues at once, ahead of a state a
+        # worker or the feed posted earlier. Through the loop, every thread's posts keep order.
+        with contextlib.suppress(RuntimeError):  # the loop closed under a late worker
+            self._loop_for_states.call_soon_threadsafe(
+                self.post_message, ConnectionChanged(state, detail)
+            )
 
     @property
     def narrow(self) -> bool:
@@ -1045,7 +1053,7 @@ class TlApp(App[None]):
         if came_back or first_live:
             # Rows read during an outage, or between the first read and the feed's start, may be
             # stale; the feed replays from its cursor, and this read is the safety net.
-            self.query_one("#grid", RecordGrid).refresh_live()
+            self.query_one("#grid", RecordGrid).refresh_live(restart=True)
 
     def on_ledger_reset(self, message: LedgerReset) -> None:
         """The server's ledger went backwards: nothing shown can be trusted, so read it again."""
