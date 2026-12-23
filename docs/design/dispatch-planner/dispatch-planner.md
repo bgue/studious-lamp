@@ -49,7 +49,7 @@ Both: the start point, the length of the shift, and the most jobs in one dispatc
 
 X-ray turns both choices into slots, so **a solver never needs to know which one was used.**
 
-**3. Times.** The standard minutes for each kind of job, which can be changed here. An issue's own estimate comes first. Walking speed is under **More**.
+**3. Times.** The standard minutes for each kind of job, which can be changed here. An issue's own estimate comes first. Walking speed and the access factors, for the site and for each zone, are under **More**.
 
 **4. Goal.** One choice:
 
@@ -62,20 +62,26 @@ Then **Save problem**. Later, **Open solution** shows the plans side by side, dr
 
 ## 3. Walking and work time
 
-Walking is site walking: no roads, no aisles.
+Walking is site walking: along the two directions of the building grid (**Manhattan distance**), not a straight line. No roads, no aisles.
 
 ```
-metres(a, b)  = straight line in plan x detour_factor + level_change_metres x |level index a - level index b|
-minutes(a, b) = metres / walk_speed / 60
+manhattan(a, b) = |difference along the grid| + |difference across the grid|     (axes turned by grid_angle)
+access(a, b)    = access_factor of the site x the larger access_factor of the two places
+metres(a, b)    = manhattan x access + level_change_metres x |level index a - level index b|
+minutes(a, b)   = metres / walk_speed / 60
 ```
 
 | Setting | Default | |
 |---|---|---|
 | `walk_speed` | 1.0 m/s | A site pace |
-| `detour_factor` | 1.3 | For walking round things |
+| `grid_angle` | From the model's grid, else 0 | Without it, a building at an angle would get the wrong distances |
+| `access_factor`, site | 1.0 | Raise it for detours everywhere: fences, excavations, one-way routes |
+| `access_factor`, zone | 1.0 | Raise it for a zone that is hard to get to: scaffold, ladders, congested. X-ray puts it on each place in the zone |
 | `level_change_metres` | 30 | For each level, to the stairs and up |
 
 These are planning assumptions, not measurements. When measured walking distances exist, `travel.method` is `matrix` and the file carries them; -1 means there is no way through. A solver uses whichever the file names and does not make up its own.
+
+Today's pages order stops by straight-line distance. They change to this same calculation when the planner is built, so a page and a plan never disagree.
 
 Standard minutes are today's table: RFI 10, Inspection 15, Punch 20, Defect 20, Clash 15, Work order 45, other 15.
 
@@ -121,7 +127,7 @@ All are minimised. X-ray works them out again when it reads a solution.
 
 **Tiers** gives one plan: settle tier 1, then improve tier 2 without making tier 1 worse than its `slack` allows, and so on. **Pareto** gives several, none better than another in every goal.
 
-In the example, making the two crews even costs 7 minutes more walking (24.6 to 31.3) and cuts the difference in their workload from 89 minutes to almost none. That is a choice for a person, which is why options are offered.
+In the example, making the two crews even costs 8 minutes more walking (25 to 33) and cuts the difference in their workload from 89 minutes to almost none. That is a choice for a person, which is why options are offered.
 
 ## 6. The solver
 

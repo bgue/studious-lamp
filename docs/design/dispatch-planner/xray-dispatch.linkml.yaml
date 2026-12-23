@@ -58,6 +58,7 @@ classes:
       label: { required: true }
       level: { range: Level }
       outline: { multivalued: true, range: Point2, inlined_as_list: true, description: "For drawing only. The zone of a job is already on the job." }
+      access_factor: { range: float, minimum_value: 1, description: "What the planner set for the zone. For information: X-ray has already put it on the locations." }
 
   Point2:
     attributes:
@@ -77,6 +78,7 @@ classes:
       y: { required: true, range: float }
       z: { required: true, range: float }
       level: { required: true, range: Level }
+      access_factor: { range: float, minimum_value: 1, description: "Harder to get to than the rest of the site (ladder, scaffold, congested). Absent: 1." }
 
   Job:
     description: One issue, inspection or work order to do in one visit by one slot.
@@ -118,16 +120,17 @@ classes:
       balance_group: { description: "Slots with the same text should get a similar amount of work. Absent: not balanced." }
 
   Travel:
-    description: Walking on site. No roads and no aisles.
+    description: Walking on site, along the two directions of the building grid (Manhattan). No roads and no aisles.
     attributes:
       method: { required: true, range: TravelMethod }
       walk_speed: { required: true, range: float, minimum_value: 0.1, unit: { ucum_code: m/s } }
-      detour_factor: { range: float, minimum_value: 1, description: "Formula: the straight line in plan times this." }
+      grid_angle: { range: float, minimum_value: -45, maximum_value: 45, unit: { ucum_code: deg }, description: "Formula: the walking directions, counter-clockwise from the x axis. The angle of the building grid." }
+      access_factor: { range: float, minimum_value: 1, description: "Formula: the Manhattan distance times this, for detours over the whole site. 1: none." }
       level_change_metres: { range: float, minimum_value: 0, description: "Formula: metres added for each level up or down." }
       matrix: { multivalued: true, range: TravelRow, inlined_as_list: true, description: "Matrix: measured walking metres, one row for each location." }
     rules:
       - preconditions: { slot_conditions: { method: { equals_string: formula } } }
-        postconditions: { slot_conditions: { detour_factor: { required: true }, level_change_metres: { required: true } } }
+        postconditions: { slot_conditions: { grid_angle: { required: true }, access_factor: { required: true }, level_change_metres: { required: true } } }
       - preconditions: { slot_conditions: { method: { equals_string: matrix } } }
         postconditions: { slot_conditions: { matrix: { required: true } } }
 

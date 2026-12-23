@@ -397,6 +397,14 @@
             "additionalProperties": false,
             "description": "",
             "properties": {
+                "access_factor": {
+                    "description": "Harder to get to than the rest of the site (ladder, scaffold, congested). Absent: 1.",
+                    "minimum": 1,
+                    "type": [
+                        "number",
+                        "null"
+                    ]
+                },
                 "id": {
                     "type": "string"
                 },
@@ -1017,11 +1025,13 @@
                     },
                     "then": {
                         "properties": {
-                            "detour_factor": {},
+                            "access_factor": {},
+                            "grid_angle": {},
                             "level_change_metres": {}
                         },
                         "required": [
-                            "detour_factor",
+                            "grid_angle",
+                            "access_factor",
                             "level_change_metres"
                         ]
                     }
@@ -1050,11 +1060,20 @@
                     }
                 }
             ],
-            "description": "Walking on site. No roads and no aisles.",
+            "description": "Walking on site, along the two directions of the building grid (Manhattan). No roads and no aisles.",
             "properties": {
-                "detour_factor": {
-                    "description": "Formula: the straight line in plan times this.",
+                "access_factor": {
+                    "description": "Formula: the Manhattan distance times this, for detours over the whole site. 1: none.",
                     "minimum": 1,
+                    "type": [
+                        "number",
+                        "null"
+                    ]
+                },
+                "grid_angle": {
+                    "description": "Formula: the walking directions, counter-clockwise from the x axis. The angle of the building grid.",
+                    "maximum": 45,
+                    "minimum": -45,
                     "type": [
                         "number",
                         "null"
@@ -1174,6 +1193,14 @@
             "additionalProperties": false,
             "description": "",
             "properties": {
+                "access_factor": {
+                    "description": "What the planner set for the zone. For information: X-ray has already put it on the locations.",
+                    "minimum": 1,
+                    "type": [
+                        "number",
+                        "null"
+                    ]
+                },
                 "id": {
                     "type": "string"
                 },

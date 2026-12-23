@@ -1,6 +1,6 @@
 {
  "format": "xray-dispatch-problem/1",
- "id": "XDP-90a480f559b5d50a",
+ "id": "XDP-73d01b5bc8d446f1",
  "title": "Process plant: inspections and piping punch, morning",
  "made": "2026-12-23T16:40:00Z",
  "horizon_start": "2027-01-11T07:00:00+01:00",
@@ -37,7 +37,8 @@
  "zones": [
   {
    "id": "column-area-t-401",
-   "label": "Column area (T-401)"
+   "label": "Column area (T-401)",
+   "access_factor": 1.5
   },
   {
    "id": "compressor",
@@ -210,7 +211,8 @@
    "x": 29,
    "y": 28.5,
    "z": 4,
-   "level": "platform"
+   "level": "platform",
+   "access_factor": 1.5
   },
   {
    "id": "at-49",
@@ -231,21 +233,24 @@
    "x": 26,
    "y": 33.996,
    "z": 11.83,
-   "level": "rack-2"
+   "level": "rack-2",
+   "access_factor": 1.5
   },
   {
    "id": "at-56",
    "x": 27.542,
    "y": 34.581,
    "z": 9.55,
-   "level": "rack-1"
+   "level": "rack-1",
+   "access_factor": 1.5
   },
   {
    "id": "at-59",
    "x": 33,
    "y": 28.5,
    "z": 4,
-   "level": "platform"
+   "level": "platform",
+   "access_factor": 1.5
   },
   {
    "id": "at-61",
@@ -273,7 +278,8 @@
    "x": 30,
    "y": 22.5,
    "z": 12.69,
-   "level": "rack-2"
+   "level": "rack-2",
+   "access_factor": 1.5
   }
  ],
  "jobs": [
@@ -752,7 +758,8 @@
  "travel": {
   "method": "formula",
   "walk_speed": 1.0,
-  "detour_factor": 1.3,
+  "grid_angle": 0.0,
+  "access_factor": 1.0,
   "level_change_metres": 30.0
  },
  "rules": {
