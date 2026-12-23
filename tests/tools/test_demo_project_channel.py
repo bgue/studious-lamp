@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 LINE = "channel 5 people 2 permits"
 
 
@@ -28,9 +30,9 @@ class Run:
     returncode: int
 
 
-def generate(db: Path, objects: Path, sections: str) -> Run:
+def generate(db: Path, objects: Path, sections: str, run: Runner = subprocess.run) -> Run:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    done = subprocess.run(
+    done = run(
         [
             sys.executable,
             "-m",
@@ -81,14 +83,14 @@ def _ledger_rows(run: Run) -> list[tuple[str, str, str, str]]:
     ]
 
 
-def _run_section(db: Path, objects: Path, sections: str) -> Run:
-    run = generate(db, objects, sections)
+def _run_section(db: Path, objects: Path, sections: str, build: Runner = subprocess.run) -> Run:
+    run = generate(db, objects, sections, run=build)
     assert run.returncode == 0, f"{sections} failed: {run.stdout[-500:]}"
     return run
 
 
-def test_section_alone_builds_its_two_permits(tmp_path: Path) -> None:
-    run = _run_section(tmp_path / "main.db", tmp_path / "o-main", "core,channel")
+def test_section_alone_builds_its_two_permits(tmp_path: Path, demo_world: Runner) -> None:
+    run = _run_section(tmp_path / "main.db", tmp_path / "o-main", "core,channel", demo_world)
     assert LINE in run.stdout.splitlines()
 
     people = {str(r["username"]): str(r["kind"]) for r in rows(run.db, ACCOUNTS)}
@@ -117,20 +119,26 @@ def test_section_alone_builds_its_two_permits(tmp_path: Path) -> None:
     assert [p[2] for p in permits] == ["user:mokafor", "user:mokafor"]
 
 
-def test_no_binding_and_no_channel_event(tmp_path: Path) -> None:
-    run = _run_section(tmp_path / "bindings.db", tmp_path / "o-bindings", "core,channel")
+def test_no_binding_and_no_channel_event(tmp_path: Path, demo_world: Runner) -> None:
+    run = _run_section(
+        tmp_path / "bindings.db", tmp_path / "o-bindings", "core,channel", demo_world
+    )
     assert int(str(rows(run.db, BINDINGS)[0]["n"])) == 0
     assert int(str(rows(run.db, CHANNEL_EVENTS)[0]["n"])) == 0
 
 
-def test_a_second_run_gives_the_same_permits(tmp_path: Path) -> None:
-    first = _run_section(tmp_path / "first.db", tmp_path / "o-first", "core,channel")
+def test_a_second_run_gives_the_same_permits(tmp_path: Path, demo_world: Runner) -> None:
+    first = _run_section(tmp_path / "first.db", tmp_path / "o-first", "core,channel", demo_world)
     second = _run_section(tmp_path / "second.db", tmp_path / "o-second", "core,channel")
     assert _ledger_rows(first) == _ledger_rows(second)
     assert len(_ledger_rows(second)) == 2
 
 
-def test_after_the_permits_section_the_area_still_has_two(tmp_path: Path) -> None:
-    run = _run_section(tmp_path / "full.db", tmp_path / "o-full", "core,permits,channel")
+def test_after_the_permits_section_the_area_still_has_two(
+    tmp_path: Path, demo_world: Runner
+) -> None:
+    run = _run_section(
+        tmp_path / "full.db", tmp_path / "o-full", "core,permits,channel", demo_world
+    )
     assert LINE in run.stdout.splitlines()
     assert len(_ledger_rows(run)) == 2

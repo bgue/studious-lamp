@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 # The fixed names (dev/seed/demo_project/anchors.py); written out here so the test checks them.
 ANCHOR_TAGS = ("200-V-1027", "300-T-101")
 ANCHOR_DOCUMENTS = ("P200-200-PID-4701", "P200-200-PID-4702")
@@ -27,11 +29,11 @@ def rows(db: Path, sql: str, **params: object) -> list[dict[str, object]]:
 
 
 @pytest.fixture(scope="module")
-def ledger(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def ledger(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> Path:
     base = tmp_path_factory.mktemp("demo-anchors")
     db = base / "p200.db"
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    done = subprocess.run(
+    done = demo_world(
         [
             sys.executable,
             "-m",

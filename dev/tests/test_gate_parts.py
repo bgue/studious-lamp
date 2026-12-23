@@ -13,6 +13,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 PASS_TEST = "def test_ok() -> None:\n    pass\n"
 FAIL_TEST = "def test_bad() -> None:\n    assert False\n"
@@ -273,6 +275,29 @@ def test_held_heavy_slots_make_a_run_wait(tmp_path: Path) -> None:
     out, _ = proc.communicate(timeout=60)
     assert proc.returncode == 0, out
     assert not (fx.locks / "tl-heavy.3.lock").exists()
+
+
+@pytest.mark.parametrize("freed", [0, 1])
+def test_a_waiting_run_takes_whichever_slot_frees_first(tmp_path: Path, freed: int) -> None:
+    fx = Fixture(tmp_path)
+    fx.locks.mkdir()
+    fds = []
+    for name in ("tl-heavy.lock", "tl-heavy.2.lock"):
+        fds.append(os.open(fx.locks / name, os.O_RDWR | os.O_CREAT))
+        fcntl.flock(fds[-1], fcntl.LOCK_EX)
+    proc = fx.start("--part", "tl-a")
+    try:
+        time.sleep(3)
+        assert proc.poll() is None, "ran while both slots were held"
+        os.close(fds.pop(freed))  # the other slot stays held
+        out, _ = proc.communicate(timeout=60)
+        assert proc.returncode == 0, out
+        assert not (fx.locks / "tl-heavy.3.lock").exists()
+    finally:
+        for fd in fds:
+            os.close(fd)
+        if proc.poll() is None:
+            proc.kill()
 
 
 def test_one_free_slot_runs_at_once(tmp_path: Path) -> None:

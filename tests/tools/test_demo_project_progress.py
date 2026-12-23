@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from tl_adapters.db import open_uow
 from tl_mod_awp.progress import engine
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 BASE_SECTIONS = "core,engineering,awp,constraints"
 RELEASE_SECTIONS = f"{BASE_SECTIONS},release"
 FULL_SECTIONS = f"{BASE_SECTIONS},release,progress"
@@ -26,9 +28,11 @@ RELEASED_STATES = ("Issued", "In progress", "Field complete")
 PROJECT = "project:P200"
 
 
-def generate(db: Path, objects: Path, sections: str) -> subprocess.CompletedProcess[str]:
+def generate(
+    db: Path, objects: Path, sections: str, run: Runner = subprocess.run
+) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    return subprocess.run(
+    return run(
         [
             sys.executable,
             "-m",
@@ -96,16 +100,16 @@ def scope_counts(db: Path) -> dict[str, int]:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("demo-project-progress")
     made = {
         "first": base / "a.db",
         "second": base / "b.db",
         "plain": base / "c.db",
     }
-    first = generate(made["first"], base / "objects-a", FULL_SECTIONS)
+    first = generate(made["first"], base / "objects-a", FULL_SECTIONS, run=demo_world)
     second = generate(made["second"], base / "objects-b", FULL_SECTIONS)
-    plain = generate(made["plain"], base / "objects-c", RELEASE_SECTIONS)
+    plain = generate(made["plain"], base / "objects-c", RELEASE_SECTIONS, run=demo_world)
     for result in (first, second, plain):
         assert result.returncode == 0, result.stderr[-2000:]
     assert "progress:" in first.stdout

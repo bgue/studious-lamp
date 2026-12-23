@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from dev.seed.demo_project.models import (
 from dev.seed.demo_project.registry import ORDER, SECTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 BASE = "core,engineering,documents"
 WITH = f"{BASE},awp,constraints,models"
 MINIMAL = f"{BASE},models"
@@ -45,9 +47,9 @@ class Run:
     returncode: int
 
 
-def generate(db: Path, objects: Path, sections: str) -> Run:
+def generate(db: Path, objects: Path, sections: str, run: Runner = subprocess.run) -> Run:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    done = subprocess.run(
+    done = run(
         [
             sys.executable,
             "-m",
@@ -74,12 +76,12 @@ def rows(db: Path, sql: str, **params: object) -> list[dict[str, object]]:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Run]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> dict[str, Run]:
     base = tmp_path_factory.mktemp("demo-project-models")
     made = {
-        "with": generate(base / "with.db", base / "o-with", WITH),
-        "minimal": generate(base / "minimal.db", base / "o-minimal", MINIMAL),
-        "without": generate(base / "without.db", base / "o-without", BASE),
+        "with": generate(base / "with.db", base / "o-with", WITH, run=demo_world),
+        "minimal": generate(base / "minimal.db", base / "o-minimal", MINIMAL, run=demo_world),
+        "without": generate(base / "without.db", base / "o-without", BASE, run=demo_world),
     }
     for name, run in made.items():
         assert run.returncode == 0, f"{name} failed: {run.stdout[-500:]}"
