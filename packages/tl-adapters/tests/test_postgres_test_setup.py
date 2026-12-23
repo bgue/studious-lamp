@@ -236,6 +236,7 @@ def test_two_copies_do_not_see_each_others_rows(conf: ModuleType, targets: Any) 
         "CREATE SCHEMA other; CREATE TABLE other.mine (x int)",
         "CREATE FUNCTION mine() RETURNS int LANGUAGE sql AS 'SELECT 1'",
         "CREATE TYPE mine AS ENUM ('a')",
+        "CREATE SCHEMA empty_one",
     ],
 )
 def test_a_target_with_content_keeps_it(conf: ModuleType, targets: Any, setup: str) -> None:
@@ -246,6 +247,8 @@ def test_a_target_with_content_keeps_it(conf: ModuleType, targets: Any, setup: s
     _wrapped(conf)(target)  # the real function: the database stays
     assert _database_oid(target) == before
     assert _query(target, "SELECT to_regclass('events') IS NOT NULL") == [(1,)]
+    if setup == "CREATE SCHEMA empty_one":
+        assert _query(target, "SELECT to_regnamespace('empty_one') IS NOT NULL") == [(1,)]
 
 
 def test_a_target_with_an_open_connection_falls_back(conf: ModuleType, targets: Any) -> None:
@@ -356,3 +359,68 @@ def test_the_key_follows_the_projectors(conf: ModuleType, monkeypatch: pytest.Mo
         RecordProjector, "ddl", lambda self, dialect: [*original(self, dialect), "SELECT 1"]
     )
     assert conf._pg_template_key() != before
+
+
+def test_the_template_takes_no_connection_and_keeps_none(conf: ModuleType, targets: Any) -> None:
+    held: list[Any] = []
+    real = _real()
+
+    def keeps_a_connection(url: str) -> None:
+        real(url)
+        engine = make_engine(url)
+        held.append((engine, engine.connect()))
+
+    target = targets.new()
+    try:
+        assert targets.copy_template(keeps_a_connection, target) is True
+        (template,) = targets.templates.values()
+        assert _query(
+            targets.url,
+            f"SELECT datallowconn FROM pg_database WHERE datname = '{template}'",
+        ) == [(False,)]
+        assert _query(
+            targets.url,
+            f"SELECT count(*) FROM pg_stat_activity WHERE datname = '{template}'",
+        ) == [(0,)]
+    finally:
+        for engine, connection in held:
+            connection.invalidate()
+            engine.dispose()
+
+
+def _databases(url: str, names: list[str]) -> int:
+    listed = ", ".join(f"'{name}'" for name in names)
+    return _query(url, f"SELECT count(*) FROM pg_database WHERE datname IN ({listed})")[0][0]
+
+
+def test_a_database_is_owned_before_its_set_up(
+    conf: ModuleType, targets: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(url: str, schema: str) -> None:
+        raise RuntimeError("no schema")
+
+    monkeypatch.setattr(admin, "create_schema_namespace", fails)
+    with pytest.raises(RuntimeError, match="no schema"):
+        targets.new()
+    (database,) = targets.owned.values()
+    assert _databases(targets.url, [database]) == 1
+    targets.close()
+    assert _databases(targets.url, [database]) == 0
+
+
+def test_a_database_whose_drop_fails_stays_owned(
+    conf: ModuleType, targets: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = targets.new()
+    database = targets.owned[target]
+    with monkeypatch.context() as patch:
+
+        def fails(url: str, name: str) -> None:
+            raise RuntimeError("no drop")
+
+        patch.setattr(admin, "drop_database", fails)
+        with pytest.raises(RuntimeError, match="no drop"):
+            targets.drop(target)
+    assert targets.owned == {target: database}
+    targets.close()
+    assert _databases(targets.url, [database]) == 0

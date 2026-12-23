@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -17,14 +18,17 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 BASE_SECTIONS = "core,engineering,awp,constraints,release"
 WEEKLY_SECTIONS = f"{BASE_SECTIONS},weekly"
 PLAN_TYPE = "awp.WeeklyPlan"
 
 
-def generate(db: Path, objects: Path, sections: str) -> subprocess.CompletedProcess[str]:
+def generate(
+    db: Path, objects: Path, sections: str, run: Runner = subprocess.run
+) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    return subprocess.run(
+    return run(
         [
             sys.executable,
             "-m",
@@ -71,16 +75,16 @@ def plans(db: Path) -> list[dict[str, object]]:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("demo-project-weekly")
     made = {
         "first": base / "a.db",
         "second": base / "b.db",
         "plain": base / "c.db",
     }
-    first = generate(made["first"], base / "objects-a", WEEKLY_SECTIONS)
+    first = generate(made["first"], base / "objects-a", WEEKLY_SECTIONS, run=demo_world)
     second = generate(made["second"], base / "objects-b", WEEKLY_SECTIONS)
-    plain = generate(made["plain"], base / "objects-c", BASE_SECTIONS)
+    plain = generate(made["plain"], base / "objects-c", BASE_SECTIONS, run=demo_world)
     for result in (first, second, plain):
         assert result.returncode == 0, result.stderr[-2000:]
     assert "weekly:" in first.stdout and "skipped" not in first.stdout

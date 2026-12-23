@@ -12,6 +12,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,15 +21,18 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 SECTIONS = "core,engineering,awp,materials"
 # documents.ProcessingJob keys are machine ids (``JOB-<ulid>``, new per extraction job), so they
 # differ between two runs by design; every other record type must match.
 RANDOM_KEY_TYPES = ("documents.ProcessingJob",)
 
 
-def generate(db: Path, objects: Path) -> subprocess.CompletedProcess[str]:
+def generate(
+    db: Path, objects: Path, run: Runner = subprocess.run
+) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    return subprocess.run(
+    return run(
         [
             sys.executable,
             "-m",
@@ -82,10 +86,10 @@ def movement_hash(db: Path) -> str:
 
 @pytest.fixture(scope="module")
 def runs(
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path_factory: pytest.TempPathFactory, demo_world: Runner
 ) -> tuple[Path, Path, subprocess.CompletedProcess[str]]:
     base = tmp_path_factory.mktemp("demo-project-materials")
-    first = generate(base / "a.db", base / "objects-a")
+    first = generate(base / "a.db", base / "objects-a", run=demo_world)
     second = generate(base / "b.db", base / "objects-b")
     assert first.returncode == 0, first.stderr[-2000:]
     assert second.returncode == 0, second.stderr[-2000:]

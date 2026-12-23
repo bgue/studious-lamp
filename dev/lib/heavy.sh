@@ -2,7 +2,7 @@
 # Slots are fd locks on tl-heavy.lock and tl-heavy.2.lock in TL_HEAVY_LOCK_DIR (default /tmp/claude-0).
 # There is no third lock file.
 
-# run_heavy <command...>: runs the command in the first free heavy slot, else waits on the first. The
+# run_heavy <command...>: runs the command in the first free heavy slot, else in the first to free. The
 # slot is held on fd 9 of this shell; the command runs with fd 9 closed (9>&-), so it cannot keep the
 # slot or misread a busy slot.
 run_heavy() {
@@ -22,8 +22,13 @@ run_heavy() {
       return "$rc"
     fi
   done
-  exec 9>"$heavy_dir/tl-heavy.lock"
-  flock 9
+  # both busy: short timed tries on the two in turn (flock sleeps in each), so the first to free is taken
+  while :; do
+    for slot in tl-heavy.lock tl-heavy.2.lock; do
+      exec 9>"$heavy_dir/$slot"
+      ! flock -w 2 9 || break 2
+    done
+  done
   [ -n "${TL_GATE_XDIST:-}" ] || export TL_GATE_XDIST=1 # both slots were busy: the other one probably still is
   "$@" 9>&- || rc=$?
   exec 9>&-

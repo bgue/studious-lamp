@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from tl_adapters.db import open_uow
 from dev.seed.demo_project import ORDER, SECTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 LINE = "siteforms 1 person 1 grant"
 NOT_WRITTEN = ("forms.Template", "forms.Submission", "permits.Permit")
 
@@ -32,9 +34,9 @@ class Run:
     returncode: int
 
 
-def generate(db: Path, objects: Path, sections: str) -> Run:
+def generate(db: Path, objects: Path, sections: str, run: Runner = subprocess.run) -> Run:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    done = subprocess.run(
+    done = run(
         [
             sys.executable,
             "-m",
@@ -60,8 +62,8 @@ def rows(db: Path, sql: str) -> list[dict[str, object]]:
         return [dict(r) for r in uow.conn().execute(text(sql)).mappings()]
 
 
-def _run_section(db: Path, objects: Path, sections: str) -> Run:
-    run = generate(db, objects, sections)
+def _run_section(db: Path, objects: Path, sections: str, build: Runner = subprocess.run) -> Run:
+    run = generate(db, objects, sections, run=build)
     assert run.returncode == 0, f"{sections} failed: {run.stdout[-500:]}"
     return run
 
@@ -88,8 +90,10 @@ def test_the_section_is_last_and_needs_the_forms_template() -> None:
     assert SECTIONS["siteforms"].needs == ("forms.Template",)
 
 
-def test_section_alone_makes_jdoe_and_the_controller_grant(tmp_path: Path) -> None:
-    run = _run_section(tmp_path / "main.db", tmp_path / "o-main", "core,siteforms")
+def test_section_alone_makes_jdoe_and_the_controller_grant(
+    tmp_path: Path, demo_world: Runner
+) -> None:
+    run = _run_section(tmp_path / "main.db", tmp_path / "o-main", "core,siteforms", demo_world)
     assert LINE in run.stdout.splitlines()
 
     people = rows(run.db, ACCOUNTS)
@@ -101,15 +105,19 @@ def test_section_alone_makes_jdoe_and_the_controller_grant(tmp_path: Path) -> No
     assert all(user != "jdoe" for user, _ in grants)
 
 
-def test_the_section_writes_no_template_submission_or_permit(tmp_path: Path) -> None:
-    base = _run_section(tmp_path / "base.db", tmp_path / "o-base", "core")
-    with_section = _run_section(tmp_path / "with.db", tmp_path / "o-with", "core,siteforms")
+def test_the_section_writes_no_template_submission_or_permit(
+    tmp_path: Path, demo_world: Runner
+) -> None:
+    base = _run_section(tmp_path / "base.db", tmp_path / "o-base", "core", demo_world)
+    with_section = _run_section(
+        tmp_path / "with.db", tmp_path / "o-with", "core,siteforms", demo_world
+    )
     assert _counts(with_section) == _counts(base)
     assert _counts(with_section) == dict.fromkeys(NOT_WRITTEN, 0)
 
 
-def test_a_second_run_gives_the_same_people_and_grants(tmp_path: Path) -> None:
-    first = _run_section(tmp_path / "first.db", tmp_path / "o-first", "core,siteforms")
+def test_a_second_run_gives_the_same_people_and_grants(tmp_path: Path, demo_world: Runner) -> None:
+    first = _run_section(tmp_path / "first.db", tmp_path / "o-first", "core,siteforms", demo_world)
     second = _run_section(tmp_path / "second.db", tmp_path / "o-second", "core,siteforms")
     assert rows(first.db, ACCOUNTS) == rows(second.db, ACCOUNTS)
     assert rows(first.db, FORMS_GRANTS) == rows(second.db, FORMS_GRANTS)

@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -21,6 +22,7 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 TODAY = date(2026, 11, 6)  # world.TODAY: the fixed "today" of the demo project
 DAY = TODAY.isoformat()
 SECTIONS = "core,engineering,awp,constraints,quality"
@@ -34,9 +36,9 @@ class Run:
     returncode: int
 
 
-def generate(db: Path, objects: Path, sections: str) -> Run:
+def generate(db: Path, objects: Path, sections: str, run: Runner = subprocess.run) -> Run:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    done = subprocess.run(
+    done = run(
         [
             sys.executable,
             "-m",
@@ -102,13 +104,13 @@ def inspection_punch(db: Path) -> list[dict[str, object]]:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Run]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> dict[str, Run]:
     base = tmp_path_factory.mktemp("demo-project-inspections")
     made = {
-        "main": generate(base / "main.db", base / "objects-main", SECTIONS),
+        "main": generate(base / "main.db", base / "objects-main", SECTIONS, run=demo_world),
         "again": generate(base / "again.db", base / "objects-again", SECTIONS),
-        "without": generate(base / "without.db", base / "objects-without", SOURCED),
-        "bare": generate(base / "bare.db", base / "objects-bare", "core,quality"),
+        "without": generate(base / "without.db", base / "objects-without", SOURCED, run=demo_world),
+        "bare": generate(base / "bare.db", base / "objects-bare", "core,quality", run=demo_world),
     }
     for name, run in made.items():
         assert run.returncode == 0, f"{name} failed"
