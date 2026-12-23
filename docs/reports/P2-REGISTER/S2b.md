@@ -27,9 +27,9 @@ numbering rule, T004 required set, T005 credit source, T006 route. Lint runs the
 Publish. `pattern` is not checked against the numbering patterns, `local` not against anything (the import reads them).
 
 ## Done
+- `module.py`: `package_loaders` passed through `module_spec`.
 - `rules.py`: `AdoptedPackRules` is the default; it reads the pack `name@version` among the documents the scope has
   adopted (`registry().adopted`, as `permits.kinds` does). `use_rules` still replaces it in tests.
-- `module.py`: `package_loaders` passed through `module_spec`.
 
 ## Blocked
 A required property can be cleared, and a create can also leave it out.
@@ -44,8 +44,7 @@ A required property can be cleared, and a create can also leave it out.
   record's state; `techreg` names `techreg.Item`. Core change, so it needs a ruling.
 
 ## Open
-`classify.py` does not look at this section (nor at `permits.kinds`): a later pack version that drops an item type is
-not classed as breaking and may auto-adopt.
+`classify.py` ignores this section (and `permits.kinds`): dropping an item type is not breaking and may auto-adopt.
 
 ## Pins moved
 None. `just pins`: `246 passed`, PASS; manifest unchanged; hidden-SQL headroom 1,403 (WARN under 2,500, as S1b).
