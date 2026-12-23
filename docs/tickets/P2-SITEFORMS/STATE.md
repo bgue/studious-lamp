@@ -25,7 +25,7 @@ WHOLEFIX p mrg f a3b9ee8a4 six whole-suite reds
 S11 p mrg f ce03de8b5 stage form is not a general form, K007 (W-F5, F6)
 S10 p mrg f d9508e661 stop wins over a form (W-F1 to F4, F7 to F9)
 T2b t esc f - done inside S9 (D21)
-T7 t rvw l - docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
+T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
 S12 p stg f - project time zone for shifts and form days (Q17); base is the combined tree after P2-KIT
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
@@ -88,7 +88,7 @@ Q17 UTC day and shift against Toronto notices. S12 staged with defaults the owne
 Q3 G1 owner items; Q5 `just compat-update` and the G2, G2b, G3c, G4a lines (p2/siteforms is not pushed until then). needs owner raised r1, r2
 G4b items: S6, S7, S7b reports (essential line ids, prompt class, `form.expired` wording, `ch_form_fill` and `ch_form_link`, `form.capped`, the dead `{link}` of the due notice, pack `message` lists)
 Q4 demo clause 3 `role:foreman` names no module role; default account entries. Q8 permits pack bootstrap only if asked. Q9 "type" wording in the TUI register. Q10 define page JSON only. needs owner (low)
-Q11 a controller cannot reach the hand-back form from my forms; a named holder who did not request sees a row the command refuses. needs owner (low)
+Q11 a controller cannot reach the hand-back form from my forms; a named holder who did not request sees a row the command refuses. needs owner (low) `is_party` takes the requester or a controller, while its text says "the permit holder or a controller". An access rule, so unchanged; proposed: the holder may hand back (asked 2026-12-23).
 Q18 (was Q13) `photo` answers take any 26-character id. Q19 (was Q15) hand-back is not pinned with `expected_version`. needs owner (low)
 Q20 (was Q14) Tmyc review notes (DEFERRED). needs orch (low)
 Closed: Q1 (integration line present), Q2, Q6, Q7, old Q12 (sources walk: green in S8), Q16 (DEFERRED row added by T7).
