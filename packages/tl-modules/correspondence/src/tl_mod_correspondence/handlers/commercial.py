@@ -47,7 +47,7 @@ from tl_mod_correspondence.handlers.common import (
     plausible_date,
     require_project,
     require_state,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.create import check_body, check_recipients, create_item
@@ -278,13 +278,14 @@ def resolve_clause(uow: UnitOfWork, cmd: Command, ref: str | None) -> str | None
     return found.id
 
 
-def _aware_on(value: str | None) -> str:
+def _aware_on(uow: UnitOfWork, cmd: Command, value: str | None) -> str:
+    today = site_today(uow.conn(), cmd.scope).isoformat()
     try:
-        found = plausible_date(value, "aware_on") or today()
+        found = plausible_date(value, "aware_on") or today
     except ValueError as exc:
         raise InvalidItemError(str(exc)) from exc
-    if found > today():
-        raise InvalidItemError(f"aware_on {found} is after today ({today()})")
+    if found > today:
+        raise InvalidItemError(f"aware_on {found} is after today ({today})")
     return found
 
 
@@ -309,7 +310,7 @@ def create_commercial(
     chosen = definition.subtype(cmd.subtype)
     assert chosen is not None
     clause_id = resolve_clause(uow, cmd, cmd.clause)
-    aware_on = _aware_on(cmd.aware_on)
+    aware_on = _aware_on(uow, cmd, cmd.aware_on)
     impacts = check_impacts(cmd.cost_code_impacts or [])
     check_references(uow, cmd, cmd.references, None)
     direction = chosen.direction or "out"
@@ -322,7 +323,7 @@ def create_commercial(
         received_via="manual",
         to=cmd.to,
         cc=cmd.cc,
-        received_on=today() if direction == "in" else None,
+        received_on=site_today(uow.conn(), cmd.scope).isoformat() if direction == "in" else None,
         body=cmd.body,
         confidentiality=confidentiality_class or definition.confidentiality_default,
         clearances=clearances or [],

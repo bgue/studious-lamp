@@ -36,7 +36,7 @@ from tl_core.auth.errors import ForbiddenError
 
 from tl_mod_correspondence import registry, registry_domain, views
 from tl_mod_correspondence.errors import ExportClassError, ExportTooLargeError
-from tl_mod_correspondence.handlers.common import today as module_today
+from tl_mod_correspondence.handlers.common import site_today
 from tl_mod_correspondence.names import (
     ST_AWAITING_ASSESSMENT,
     ST_DISPUTED,
@@ -128,7 +128,7 @@ def commercial_export(
     than ``MAX_ROWS`` items).
     """
     named = _check_classes(classes)
-    day = date.fromisoformat(today or module_today())
+    day = date.fromisoformat(today) if today else site_today(conn, scope)
     rows: list[list[str]] = []
     left_out: dict[str, int] = {}
     found = registry_domain.list_commercial(conn, scope, limit=MAX_ROWS + 1)

@@ -5,8 +5,9 @@ instructions, photos, daily records, schedule activities, and cost codes, all as
 dates (time-travel reads)." ``evidence_trail`` is that view. It answers a question a claim turns
 on: *what did we know, and what was linked to what, on the day we gave notice?*
 
-**As of a date** means every event recorded up to the end of that day (UTC). The trail is a replay
-of the ledger, not a read of today's tables: a record that did not exist yet is absent; its title,
+**As of a date** means every event recorded before the site's midnight that ends
+that day. The trail is a replay of the ledger, not a read of today's tables: a record that did not
+exist yet is absent; its title,
 state and void flag are the ones its events had reached; a link is as its own events left it (a link
 made later is absent, one retracted later is still there with the status it had); and the figures
 of an item are folded from its events. Time is the ledger's ``recorded_at`` (what the system knew),
@@ -27,12 +28,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
 from tl_core.links.lifecycle import CREATING_EVENTS, next_status
 from tl_core.links.provider import get_vocabulary
 from tl_core.services.errors import ServiceError
@@ -40,7 +42,7 @@ from tl_core.workflow.provider import get_workflows
 
 from tl_mod_correspondence import registry
 from tl_mod_correspondence.errors import EvidenceDateError, ItemNotFoundError
-from tl_mod_correspondence.handlers.common import today_date
+from tl_mod_correspondence.handlers.common import site_today
 from tl_mod_correspondence.names import (
     COMM_ASSESSED,
     COMM_DEFINED,
@@ -147,13 +149,14 @@ def _events_upto(conn: Connection, stream_id: str, cutoff: datetime) -> tuple[li
     return events, len(rows) > MAX_STREAM_EVENTS
 
 
-def _fold(events: list[_Event]) -> _Folded | None:
+def _fold(events: list[_Event], zone: ZoneInfo) -> _Folded | None:
     """The record as its events had made it; ``None`` when none of them is its creation."""
     found: _Folded | None = None
     for ev in events:
         p = ev.payload
         if ev.event_type == "Record.Created":
-            found = _Folded(ev.recorded_at.date().isoformat(), p.get("key"), str(p.get("title")))
+            made_on = ev.recorded_at.astimezone(zone).date().isoformat()
+            found = _Folded(made_on, p.get("key"), str(p.get("title")))
             continue
         if found is None:
             continue
@@ -236,7 +239,9 @@ def _facts(folded: _Folded) -> dict[str, str]:
     return shown
 
 
-def _link_as_of(events: list[_Event]) -> tuple[str, str | None, str | None, str] | None:
+def _link_as_of(
+    events: list[_Event], zone: ZoneInfo
+) -> tuple[str, str | None, str | None, str] | None:
     """``(status, pin, note, since)`` of a link on the date, ``None`` when it was not a link to
     show (not made yet, suggested, declined, retracted, or a history the rules refuse)."""
     status: Any = None
@@ -248,7 +253,7 @@ def _link_as_of(events: list[_Event]) -> tuple[str, str | None, str | None, str]
             status = next_status(status, ev.event_type, flag=ev.payload.get("status"))
             if ev.event_type in CREATING_EVENTS:
                 pin, note = ev.payload.get("pin"), ev.payload.get("note")
-                since = ev.recorded_at.date().isoformat()
+                since = ev.recorded_at.astimezone(zone).date().isoformat()
             elif ev.event_type == "Link.Repinned":
                 pin = ev.payload.get("pin")
     except ServiceError:
@@ -265,10 +270,11 @@ def _label(relation: str, direction: str) -> str:
         return relation.replace("_", " ")
 
 
-def cutoff_of(as_of: str | None) -> tuple[str, datetime]:
-    """The day (ISO) and the instant that ends it. ``as_of`` defaults to today and is never later
-    than today; ``EvidenceDateError`` for a text that is not a calendar date or a day to come."""
-    today = today_date()
+def cutoff_of(conn: Connection, scope: str, as_of: str | None) -> tuple[str, datetime]:
+    """The day (ISO) and the last instant of it on the site of ``scope``. ``as_of`` defaults to
+    today there and is never later than today; ``EvidenceDateError`` for a text that is not a
+    calendar date or a day to come."""
+    today = site_today(conn, scope)
     if as_of is None:
         day = today
     else:
@@ -284,7 +290,8 @@ def cutoff_of(as_of: str | None) -> tuple[str, datetime]:
             raise EvidenceDateError(f"as_of {as_of} is after today ({today.isoformat()})")
         if day.year < 2000:
             raise EvidenceDateError(f"as_of {as_of} is before the system existed")
-    return day.isoformat(), datetime.combine(day, time.max, tzinfo=UTC)
+    last = sitetime.day_end(conn, scope, day) - timedelta(microseconds=1)
+    return day.isoformat(), last
 
 
 def _initial_state(kind: str, scope: str) -> str | None:
@@ -333,13 +340,14 @@ def evidence_trail(
     read (the same message), and ``EvidenceDateError`` for a bad date or one before the item
     existed.
     """
-    day, cutoff = cutoff_of(as_of)
+    day, cutoff = cutoff_of(conn, scope, as_of)
+    zone = sitetime.zone_of(conn, scope)
     limit_depth, limit_nodes = max(0, min(depth, MAX_DEPTH)), max(1, min(max_nodes, MAX_NODES))
     root = registry.find_item(conn, scope, number)
     if root is None:
         raise ItemNotFoundError(f"no correspondence item {number!r} in scope {scope!r}")
     events, cut = _events_upto(conn, root.id, cutoff)
-    folded = _fold(events)
+    folded = _fold(events, zone)
     if folded is None:
         raise EvidenceDateError(f"item {number} did not exist on {day}")
     truncated = cut
@@ -368,11 +376,11 @@ def evidence_trail(
                 if other in seen:
                     continue
                 link_events, link_cut = _events_upto(conn, str(row.link_id), cutoff)
-                shown = _link_as_of(link_events)
+                shown = _link_as_of(link_events, zone)
                 if shown is None:
                     continue
                 node_events, node_cut = _events_upto(conn, other, cutoff)
-                other_folded = _fold(node_events)
+                other_folded = _fold(node_events, zone)
                 if other_folded is None:  # the record did not exist yet
                     continue
                 truncated = truncated or link_cut or node_cut

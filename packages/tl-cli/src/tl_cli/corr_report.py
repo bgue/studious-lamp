@@ -21,8 +21,8 @@ from typing import Annotated
 
 import typer
 from tl_adapters.db import DbTarget, open_uow
-from tl_core.util import utcnow
 from tl_mod_correspondence import views
+from tl_mod_correspondence.handlers.common import site_today
 
 from tl_cli.corr_clock import _line as clock_line
 from tl_cli.doc import _fail, _Project, _service_errors
@@ -137,7 +137,8 @@ def due(
 ) -> None:
     """Items that want an answer, earliest due first: number, due, days left, who, subject."""
     db: DbTarget = ctx.obj
-    today = utcnow().date()
+    with _service_errors(), open_uow(db, readonly=True) as uow:
+        today = site_today(uow.conn(), f"project:{project}")
     lines = _register(db, project, awaiting=True, include_void=False, domain=None)
     keyed: list[tuple[str, int | None, views.RegisterLineView]] = []
     for line in lines:

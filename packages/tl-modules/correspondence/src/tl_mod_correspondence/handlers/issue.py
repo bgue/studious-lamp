@@ -29,6 +29,7 @@ from tl_mod_correspondence.handlers.common import (
     require_core,
     require_state,
     resolve_date,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.responses import mark_responded
@@ -94,7 +95,12 @@ def handle_issue_correspondence(uow: UnitOfWork, cmd: IssueCorrespondence) -> Co
     if not recipients:
         raise InvalidItemError(f"item {item.number} has no recipient")
     definition = catalog.check_subtype(cmd.scope, item.domain, item.subtype)
-    day, date_reason = resolve_date(cmd.issued_on, cmd.date_reason, "the issue day")
+    day, date_reason = resolve_date(
+        cmd.issued_on,
+        cmd.date_reason,
+        "the issue day",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     wanted = cmd.template
     templates = [t for t in definition.templates if wanted is None or t.code == wanted]
     if wanted is None:
