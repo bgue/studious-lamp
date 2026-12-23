@@ -12,6 +12,7 @@ import yaml
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.modules import resolve_package_loaders
 from tl_core.services.errors import UnsupportedFieldError
+from tl_mod_schemareg import analysis
 from tl_mod_schemareg.analysis import parse_content
 from tl_mod_schemareg.errors import InvalidSchemaPackageError
 from tl_mod_schemareg.handlers.packages import (
@@ -92,6 +93,14 @@ def _unknown_field_rule(data: dict[str, Any]) -> None:
     _types(data)[0]["numbering"] = {"rule": "external", "field": TYPED}
 
 
+def _empty_field_rule(data: dict[str, Any]) -> None:
+    _types(data)[0]["numbering"] = {"rule": "external", "field": ""}
+
+
+def _set_of_another_record(data: dict[str, Any]) -> None:
+    data["psets"]["pack_weld"]["applies_to"] = ["core.Record"]
+
+
 def _unknown_route(data: dict[str, Any]) -> None:
     data["routes"] = [route("test-route")]
     _types(data)[1]["route"] = TYPED
@@ -106,6 +115,8 @@ REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
     ("duplicate", _twice, "T001 techreg.item_types.2.key: item types: a key is used twice"),
     ("rule", _unknown_rule, "T003 techreg.item_types.0.numbering: item types:"),
     ("field rule", _unknown_field_rule, "T003 techreg.item_types.0.numbering: item types:"),
+    ("empty field rule", _empty_field_rule, "T003 techreg.item_types.0.numbering: item types:"),
+    ("set not of the item", _set_of_another_record, "T007 techreg.item_types.1.required_psets:"),
     ("route", _unknown_route, "T006 techreg.item_types.1.route: item types: the route"),
 ]
 
@@ -142,6 +153,24 @@ def test_the_publish_loader_refuses_the_same_without_the_typed_text(
     with pytest.raises(UnsupportedFieldError) as caught:
         loaders[0](None, None, doc)  # type: ignore[arg-type]
     assert TYPED not in str(caught.value) and str(caught.value).startswith("item types: ")
+
+
+def test_publish_itself_refuses_a_bad_section_and_writes_nothing(
+    registry_world: RegistryWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = pack()
+    _unknown_parent(data)
+    world = registry_world
+    with monkeypatch.context() as patched:  # as if approved before the rule existed
+        patched.setattr(analysis, "lint_errors", lambda doc: [])
+        package_id = _submit(world, data)
+    world.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    before = int(world.scalar("SELECT COUNT(*) FROM events"))
+    with pytest.raises(UnsupportedFieldError) as caught:
+        world.do(PublishSchemaPackage, ADMIN, package_id=package_id)
+    assert str(caught.value) == "item types: a parent is not an item type of this package"
+    assert int(world.scalar("SELECT COUNT(*) FROM events")) == before
+    assert world.package(package_id).state == "Approved"
 
 
 def test_a_pack_with_no_route_publishes(registry_world: RegistryWorld) -> None:

@@ -38,7 +38,7 @@ class NumberingRule:
 
     @property
     def for_create(self) -> NumberingKind:
-        return self.field or self.rule
+        return self.rule if self.field is None else self.field
 
 
 @dataclass(frozen=True)

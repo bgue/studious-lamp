@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from tl_adapters.db import DbTarget
+from tl_adapters.db import DbTarget, open_uow
 from tl_core.services.errors import (
     PsetValidationError,
     RecordNotFoundError,
     UnsupportedRecordTypeError,
 )
+from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -37,11 +39,11 @@ def _publish(registry: RegistryWorld, data: dict[str, Any]) -> None:
     registry.do(AnalyseSchemaPackage, package_id=package_id)
     registry.do(SubmitSchemaPackage, package_id=package_id)
     registry.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
-    registry.do(PublishSchemaPackage, ADMIN, package_id=package_id)
+    registry.do(PublishSchemaPackage, ADMIN, package_id=package_id, auto_adopt=False)
 
 
-def _adopt(registry: RegistryWorld, project: str = PROJECT) -> None:
-    registry.do(AdoptSchemaPackage, ADMIN, project=project, package=NAME, version="1.0.0")
+def _adopt(registry: RegistryWorld, project: str = PROJECT, version: str = "1.0.0") -> None:
+    registry.do(AdoptSchemaPackage, ADMIN, project=project, package=NAME, version=version)
 
 
 @pytest.fixture
@@ -130,3 +132,63 @@ def test_a_create_without_the_required_pset_writes_nothing(
         _weld(people, line, values={})
     assert str(caught.value) == e.MSG_PSETS
     assert people.scalar("SELECT count(*) FROM events") == before
+
+
+def test_a_newer_version_is_read_only_once_the_pin_moves(
+    registry: RegistryWorld, people: ItemWorld
+) -> None:
+    _adopt(registry)
+    newer = f"{NAME}@1.1.0"
+    _publish(registry, pack("1.1.0"))
+
+    def refused(named: str) -> None:
+        with pytest.raises(RecordNotFoundError) as caught:
+            people.create("uma", item_type="piping.line", pack=named, key="L-NO")
+        assert str(caught.value) == e.MSG_ITEM_TYPE
+
+    refused(newer)
+    _line(people, "L-OLD")
+    _adopt(registry, version="1.1.0")
+    refused(PACK)
+    assert people.create("uma", item_type="piping.line", pack=newer, key="L-NEW").key == "L-NEW"
+
+
+def test_a_cleared_required_value_is_accepted_and_shown_as_not_conforming(
+    registry: RegistryWorld, people: ItemWorld
+) -> None:
+    """Platform rule (D22): a required value is not a refusal; history keeps the old one."""
+    _adopt(registry)
+    weld = _weld(people, _line(people))
+    with open_uow(people.db) as uow:
+        written = handle_set_pset_values(
+            uow,
+            SetPsetValues(
+                actor="user:uma",
+                source="test",
+                scope=SCOPE,
+                stream_id=weld.stream_id,
+                expected_version=weld.version,
+                pset="pack_weld",
+                layer="standard",
+                values={"size_in": None},
+            ),
+        )
+    assert written.events[0].payload["conformance"] == "nonconformant"
+    history = people.rows(
+        "SELECT payload FROM events WHERE stream_id = :i AND event_type = 'Pset.ValuesSet' "
+        "ORDER BY stream_version",
+        i=weld.stream_id,
+    )
+    values = [
+        (json.loads(p) if isinstance(p, str) else p)["values"]
+        for p in (row["payload"] for row in history)
+    ]
+    assert values == [{"size_in": 6}, {"size_in": None}]
+
+
+def test_a_create_without_the_required_value_succeeds_with_no_credit_quantity(
+    registry: RegistryWorld, people: ItemWorld
+) -> None:
+    _adopt(registry)
+    weld = _weld(people, _line(people), values={"pack_weld": {"welder": "AB"}})
+    assert people.item_row(weld.stream_id)["credit_qty"] is None

@@ -1,7 +1,7 @@
 """Lint rules over package documents (brief 27.6).
 
 The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
-permit kinds, T001 to T006 for register item types) is the specification. Rules that look at one
+permit kinds, T001 to T007 for register item types) is the specification. Rules that look at one
 document or one property are plain loops; the cross-package rules (L003 orphan code lists, L005
 similar names) see the whole document set at once.
 """
@@ -44,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T006"
+    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T007"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -256,8 +256,12 @@ def _kind_issues(doc: PackageDoc) -> list[LintIssue]:
     return issues
 
 
+#: The record type the property sets of an item type must apply to.
+_REGISTER_ITEM = "techreg.Item"
+
+
 def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
-    """T001 to T006: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
+    """T001 to T007: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
     path names an item type by its place in the list: nothing typed is repeated."""
     issues: list[LintIssue] = []
     keys = {item.key for item in doc.item_types}
@@ -275,12 +279,15 @@ def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
         seen.add(item.key)
         if any(parent not in keys for parent in item.parents):
             error("T002", "parents", "a parent is not an item type of this package")
-        rules = (item.numbering.rule, item.numbering.field or item.numbering.rule)
-        if any(rule not in ITEM_NUMBERING_RULES for rule in rules):
+        rules = (item.numbering.rule, item.numbering.field)
+        if any(rule is not None and rule not in ITEM_NUMBERING_RULES for rule in rules):
             allowed = ", ".join(ITEM_NUMBERING_RULES)
             error("T003", "numbering", f"a numbering rule is not one of {allowed}")
         if any(name not in doc.psets for name in item.required_psets):
             error("T004", "required_psets", "a required property set is not in this package")
+        sets = [doc.psets[name] for name in item.required_psets if name in doc.psets]
+        if any(_REGISTER_ITEM not in pset.applies_to for pset in sets):
+            error("T007", "required_psets", "a required property set does not apply to the item")
         if item.credit.source is not None and not _is_property(doc, item.credit.source):
             error("T005", "credit", "the credit source is not a property of this package")
         if item.route is not None and item.route not in routes:
