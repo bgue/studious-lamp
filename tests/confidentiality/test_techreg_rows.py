@@ -649,6 +649,24 @@ def test_children_made_first_are_hidden_from_every_api_get(
                         _plain(missing.text),
                     ), (name, path)
                     assert child not in missing.text and PARENT not in missing.text, (name, path)
+            if not clear:  # the one write: a hidden item answers as an id never made
+                for item in (raised.parent, *raised.children):
+                    answers = []
+                    for wanted in (item, new_ulid()):
+                        said = client.post(
+                            "/commands/SetItemClass",
+                            headers=header,
+                            json={
+                                "scope": SCOPE,
+                                "item": wanted,
+                                "item_class": "internal",
+                                "reason": "open again",
+                            },
+                        )
+                        assert PARENT not in said.text, name
+                        answers.append((said.status_code, _plain(said.text)))
+                    assert answers[0] == answers[1], name
+                    assert answers[0][0] == (404 if name == "controller" else 403), answers
             if clear:  # the walk reaches what is there
                 page = client.get(f"/projects/P123/registers/{SLUG}", headers=header)
                 assert page.status_code == 200 and all(k in page.text for k in raised.keys)
