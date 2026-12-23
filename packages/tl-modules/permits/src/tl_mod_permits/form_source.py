@@ -340,8 +340,9 @@ class PermitFormSource:
             return None
         if form is None:
             return None
-        this_shift = sitetime.site_day(conn, scope, now).isoformat()
-        ends = shift_bounds(conn, scope, now)[1]
+        # a date names the shifts that start on it: at 02:00 this shift began yesterday
+        began, ends = shift_bounds(conn, scope, now)
+        this_shift = sitetime.site_day(conn, scope, began).isoformat()
         next_shift = sitetime.site_day(conn, scope, ends).isoformat()
         return FormBinding(
             record_type=PERMIT,

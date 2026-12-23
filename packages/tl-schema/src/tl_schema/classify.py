@@ -96,6 +96,8 @@ _ADOPTION_RANK = {"optional": 0, "default": 1, "mandatory": 2}
 _POLICY_RANK = {"project_defined": 0, "extensible": 1, "closed": 2}
 _MODE_RANK = {"lenient": 0, "strict_with_waivers": 1, "strict": 2}
 _ALWAYS = "*"
+#: Fields of a permit kind that only name it (``_keyed_section``).
+_PERMIT_KIND_FREE: frozenset[str] = frozenset({"label"})
 
 
 class Change(BaseModel):
@@ -190,6 +192,14 @@ def classify_packages(old: PackageDoc | None, new: PackageDoc) -> Classification
     if version_tuple(new.version) <= version_tuple(old.version):
         raise ValueError(f"{new.key()} must be a higher version than {old.key()}")
     _package_level(old, new, sink)
+    _keyed_section(
+        "permits.kinds",
+        "permit_kind",
+        {k.code: k for k in old.permit_kinds},
+        {k.code: k for k in new.permit_kinds},
+        _PERMIT_KIND_FREE,
+        sink,
+    )
     _code_lists(old.code_lists, new.code_lists, sink)
     _psets(old, new, sink)
     _extends(old.extends, new.extends, sink)

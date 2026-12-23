@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
 from tl_mod_permits.names import ACTIVE, LAPSED, SUSPENDED
+from tl_mod_permits.rules import one_shift_window
 from tl_mod_permits.views import SHOWN_STATES
 
 from tl_tui.details import DetailRow, rows_page
@@ -31,6 +32,8 @@ PERMIT_RIGHT: tuple[str, ...] = ()
 
 #: The states a permit is not valid for work in: a stop, said in words on the line.
 STOP_TEXT: Final[Mapping[str, str]] = {LAPSED: "STOP, revalidate", SUSPENDED: "STOP"}
+#: A lapsed one-day permit cannot be revalidated.
+ONE_SHIFT_LAPSED: Final = "STOP, request a new one"
 
 NOUN = "permit"
 WHERE = "Where"
@@ -138,10 +141,13 @@ def permit_summary(
     return ", ".join([f"{shown} of {permit_count(total)}", *named])
 
 
-def _state_line(row: PermitRow) -> str:
-    """``Active · hot work · until 18:00 UTC``; ``Lapsed · STOP, revalidate``;
-    ``Suspended · STOP``; any other state with its type."""
+def _state_line(row: PermitRow, one_shift: bool) -> str:
+    """``Active · hot work · until 18:00 UTC``; ``Lapsed · STOP, revalidate`` (``Lapsed · STOP,
+    request a new one`` for a one-day window); ``Suspended · STOP``; any other state with its
+    type."""
     kind = humanize(row.permit_kind).lower()
+    if row.state == LAPSED and one_shift:
+        return join_facts(humanize(row.state), ONE_SHIFT_LAPSED)
     if row.state in STOP_TEXT:
         return join_facts(humanize(row.state), STOP_TEXT[row.state])
     if row.state == ACTIVE:
@@ -199,7 +205,9 @@ def permit_page(
     page = rows_page(
         collapse_empty(rows, NOTHING),
         identity=identity_line(row.key, row.subject),
-        state=state_line(_state_line(row)),
+        state=state_line(
+            _state_line(row, one_shift_window(detail.needed_from, detail.needed_until))
+        ),
         summary=summary,
         technical=technical,
         panel=panel,

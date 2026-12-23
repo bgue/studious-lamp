@@ -107,11 +107,11 @@ def _until(world: World, permit: str) -> datetime:
     return found if found.tzinfo else found.replace(tzinfo=UTC)
 
 
-def test_the_window_ends_at_midnight_on_the_site(world: World) -> None:
-    """19:30 Toronto on the last day needed: the night shift runs to midnight, not to 19:00."""
+def test_the_window_ends_with_the_last_shift_that_starts_on_its_day(world: World) -> None:
+    """19:30 Toronto on the last day needed: the night shift runs to 06:00 the next morning."""
     world.at = utc(1, 16, 0, 30)
     permit = world.active(needed_from="2027-01-15", needed_until="2027-01-15")
-    assert _until(world, permit) == utc(1, 16, 5)
+    assert _until(world, permit) == utc(1, 16, 11)
 
 
 def test_a_sign_on_counts_for_the_site_shift(world: World) -> None:

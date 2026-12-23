@@ -17,6 +17,7 @@ from tl_mod_permits.errors import PermitRuleError
 from tl_mod_permits.handlers.permit import handle_request_permit
 from tl_mod_permits.kinds import MSG_UNKNOWN_KIND, adopted_kinds, kind_rule
 from tl_mod_permits.kinds_loader import MSG_CODE_TAKEN
+from tl_mod_schemareg import analysis
 from tl_mod_schemareg.analysis import lint_errors, parse_content
 from tl_mod_schemareg.errors import InvalidSchemaPackageError
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
@@ -293,7 +294,16 @@ def test_a_second_version_with_a_changed_flag_does_not_move_a_permits_pinned_rul
     for form in data["forms"]:
         form["version"] = 2
     _publish(world, _text(data))
-    world.do(AdoptSchemaPackage, ADMIN, project="P123", package=PACKAGE, version="1.1.0")
+    with open_uow(world.db, readonly=True) as uow:  # a changed flag is not adopted unseen
+        report, _before, _after = analysis.project_impact(uow.conn(), "P123", PACKAGE, "1.1.0")
+    world.do(
+        AdoptSchemaPackage,
+        ADMIN,
+        project="P123",
+        package=PACKAGE,
+        version="1.1.0",
+        impact_sha256=report.digest,
+    )
     new = _request(world, "hot_work")
     assert _pinned(world, old) == ("hot_work", PACKAGE, "1.0.0")
     assert _pinned(world, new) == ("hot_work", PACKAGE, "1.1.0")
