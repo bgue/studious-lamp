@@ -26857,6 +26857,10 @@
         }
        ]
       },
+      "renewable": {
+       "default": true,
+       "type": "boolean"
+      },
       "requested_by": {
        "anyOf": [
         {

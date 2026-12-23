@@ -29999,6 +29999,11 @@
             ],
             "title": "Reject Reason"
           },
+          "renewable": {
+            "default": true,
+            "title": "Renewable",
+            "type": "boolean"
+          },
           "requested_by": {
             "anyOf": [
               {
