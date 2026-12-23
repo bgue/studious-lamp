@@ -8,7 +8,7 @@ delegation: excluded:reserved  # the first slice is closed to agents
 records:
   Item:
     noun: item
-    plural: items
+    plural: technical items
     slug: technical-items
     view_word: techreg.view
     export: cli  # the bulk file of this register is command line only (R19)

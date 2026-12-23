@@ -171,6 +171,8 @@ def test_the_web_register_pages_and_errors(world: ItemWorld, tmp_path: Path) -> 
             page = client.get(url)
             assert page.status_code == code, (url, page.status_code)
             assert named(visible(page.text)) == [], url
+        # the plural names the register apart from the company item library
+        assert "Technical items" in visible(client.get(LOG).text)
     finally:
         factory.close()
 

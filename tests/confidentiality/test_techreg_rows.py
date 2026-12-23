@@ -375,7 +375,7 @@ def test_the_command_line_leaves_a_restricted_item_out(
         assert (found.exit_code, found.output) == (missing.exit_code, missing.output)
     under = _cli(world, tmp_path, who, "list", "--filter", "parent_key=I-1")
     unknown = _cli(world, tmp_path, who, "list", "--filter", "parent_key=never-made")
-    assert unknown.output == "no items\n"
+    assert unknown.output == "no technical items\n"
     assert (under.output == unknown.output) != cleared
     exported = _cli(world, tmp_path, who, "export")
     if name in ("user", "cleared"):  # no export word

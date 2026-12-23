@@ -148,7 +148,7 @@ def test_the_register_is_declared_closed_to_agents_and_exported_by_command_only(
     record = _record().record
     assert (record.view_word, record.agent_read) == ("techreg.view", False)
     assert (record.export, record.export_word) == ("cli", "techreg.export")
-    assert not record.closed and record.plural == "items"
+    assert not record.closed and record.plural == "technical items"
     assert [c.name for c in record.columns] == COLUMNS
     assert [(li.name, li.label) for li in record.lists] == [
         ("all", "Technical register"),

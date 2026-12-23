@@ -62,6 +62,8 @@ __all__ = ["KitCase", "RULES", "UNION", "check", "check_union", "kit_tests", "re
 MAX_LINE = 100
 #: The types a "wrong type" id may have, the first the module does not declare.
 _OTHER_TYPES = ("awp.IWP", "engineering.Tag")
+#: The most records hidden together with one above them.
+MAX_BELOW = 1000
 
 
 @dataclass(frozen=True)
@@ -208,6 +210,48 @@ class _Suite:
         mine = {r.record_type for r in self.kit.records} | set(taken)
         installed = {t for spec in load_modules() for t in spec.record_types}
         return self.world.record(next(t for t in _OTHER_TYPES if t in installed - mine))
+
+    # --- hiding -----------------------------------------------------------------------------
+
+    def hide(self, record_id: str) -> tuple[str, ...]:
+        """Hide the record as ``KitWorld.hide`` does, and with it every record below it that
+        holds a class of its own, as the module copies the class down: the ids hidden, none when
+        nothing hides the record."""
+        below = self._classed_below(record_id)
+        if not self.world.hide(record_id):
+            return ()
+        for child_id in below:
+            assert self.world.hide(child_id), f"the record {child_id} below could not be hidden"
+        return (record_id, *below)
+
+    def _classed_below(self, record_id: str) -> list[str]:
+        """The ids of the child records with their own class under a record with its own class,
+        theirs too, whatever their table."""
+        found: dict[str, None] = {}
+
+        def walk(parent: str, above: tuple[str, ...]) -> None:
+            of = self.world.scalar("SELECT type FROM cur_core_record WHERE id = :i", i=parent)
+            record = next((r for r in self.kit.records if r.record_type == of), None)
+            if record is None or record.hidden.kind != "own_class":
+                return
+            for child in record.children:
+                if not child.record or self.kit.record(child.record).hidden.kind != "own_class":
+                    continue
+                for row in self.world.rows(
+                    f"SELECT id FROM {child.table} WHERE {child.parent_column} = :p", p=parent
+                ):
+                    child_id = str(row["id"])
+                    assert child_id not in (*above, parent), (
+                        f"the child records repeat: {child_id} is under itself"
+                    )
+                    if child_id in found:
+                        continue
+                    found[child_id] = None
+                    assert len(found) <= MAX_BELOW, f"more than {MAX_BELOW} records below one"
+                    walk(child_id, (*above, parent))
+
+        walk(record_id, ())
+        return list(found)
 
     # --- reads ------------------------------------------------------------------------------
 
@@ -462,7 +506,7 @@ def _excused(s: _Suite, key: str) -> bool:
 def _hide_value(s: _Suite, command: CommandIR, item: InputIR, value: str) -> bool:
     """Hide the record; ``False`` only for one ``exempt`` says nothing can hide."""
     key = f"{command.name}.{item.name}"
-    hidden = s.world.hide(value)
+    hidden = bool(s.hide(value))
     assert not (hidden and key in s.case.exempt), f"exempt names {key}, which can be hidden"
     assert hidden or _excused(s, key), (
         f"the {item.label} of {command.name} cannot be hidden, so what a hidden one gets is "
@@ -734,12 +778,13 @@ def _exports(record: RecordIR, page: reads.KitPage) -> None:
         assert row["id"] not in as_csv + as_jsonl or row["id"] in keys, "an export carries an id"
 
 
-def _left_out(s: _Suite, record: RecordIR, hidden: str, key: str, before: int) -> None:
+def _left_out(s: _Suite, record: RecordIR, hidden: str, key: str, left: int) -> None:
+    """``hidden`` is in no list, total, detail, export or picker; ``left`` records stay."""
     for name in ("all", *(li.name for li in record.lists if li.name != "all")):
         page = s.page(record, name)
         assert hidden not in {r["id"] for r in page.rows}, f"list {name} shows a hidden record"
     page = s.page(record)
-    assert page.total == before - 1, "the total counts a hidden record"
+    assert page.total == left, f"the total counts a hidden record: {page.total}, not {left}"
     assert s.detail(record, key) is None, "the detail shows a hidden record"
     assert key not in reads.export_register(record, page, "csv"), "an export holds a hidden one"
     for command in s.commands():
@@ -818,7 +863,7 @@ def _children_left_out(s: _Suite, record: RecordIR) -> None:
         before = len(found.children[child.name])
         real = of.hidden.kind == "own_class"
         if real:
-            assert s.world.hide(child_id), f"a row of {child.name} could not be hidden"
+            assert s.hide(child_id), f"a row of {child.name} could not be hidden"
         with nullcontext() if real else _withheld(child_id):
             after = s.detail(record, key)
         assert after is not None, f"hiding a row of {child.name} hid its parent {key}"
@@ -939,7 +984,7 @@ def _every_record_hides(s: _Suite) -> None:
         if not others:
             rows = [next((r for r in rows if s.world.readable(r)), rows[0])]
         for row_id in rows:
-            assert s.world.hide(row_id), f"a {record.noun} could not be hidden"
+            assert s.hide(row_id), f"a {record.noun} could not be hidden"
             for stream in streams if record.hidden.kind == "own_class" else ():
                 if stream != row_id and s.world.readable(stream):
                     _history_silent(s, stream, row_id, record)
@@ -1005,7 +1050,7 @@ def _emptied(
 
     with _withheld(referenced):
         looked()
-    if s.world.hide(referenced):
+    if s.hide(referenced):
         looked()
 
 
@@ -1051,7 +1096,7 @@ def _child_reference_columns(s: _Suite, record: RecordIR) -> None:
             )
             with _withheld(referenced):  # alone: the real way may hide the parent too
                 assert filled() <= before - same, gone
-            if s.world.hide(referenced):
+            if s.hide(referenced):
                 assert filled() <= before - same, gone
 
 
@@ -1076,11 +1121,13 @@ def hidden_left_out(s: _Suite) -> None:
             if child.record
             for row in found.children[child.name]
         ]
-        before = s.page(record).total
-        assert s.world.hide(visible) and not s.world.readable(visible), (
+        before = s.page(record)
+        hidden = s.hide(visible)
+        assert hidden and not s.world.readable(visible), (
             f"a {record.noun} could not be hidden: nothing classes it, so everyone reads it"
         )
-        _left_out(s, record, visible, key, before)
+        gone = {r["id"] for r in before.rows} & set(hidden)  # of this register, exactly
+        _left_out(s, record, visible, key, before.total - len(gone))
         for child_id in children:
             assert not s.world.readable(child_id), "a child of a hidden record is still readable"
     _hidden_options(s)
@@ -1215,6 +1262,9 @@ def screens(s: _Suite) -> None:
             assert type(built_command).__name__ == command.name
         forms = {row.command: row for row in kit_ui.create_rows(register)}
         for command in (c for c in register.creates if c.name in mine):
+            if command.name not in forms:  # as ``kit_ui``: only a json input takes the form away
+                assert any(i.kind == "json" for i in command.inputs), f"{command.name} has no form"
+                continue
             made = forms[command.name].build(_typed(s.fields(command.name)))
             assert type(made).__name__ == command.name
 

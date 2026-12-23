@@ -53,7 +53,7 @@ KIT = KitModule(
             table="cur_techreg_item",
             view="v_techreg_item",
             noun="item",
-            plural="items",
+            plural="technical items",
             hidden=Hidden(kind="own_class", column="class"),
             slug="technical-items",
             view_word="techreg.view",
