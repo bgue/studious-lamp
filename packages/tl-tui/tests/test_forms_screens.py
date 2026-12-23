@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input
+from tl_core.query.clock import use_clock
 from tl_mod_forms.commands import SubmitForm
 from tl_testkit.tui.fakes import SCOPE, FakeClient
-from tl_testkit.tui.fakes_forms import seed_forms
+from tl_testkit.tui.fakes_forms import fld, seed_forms
 from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
@@ -419,3 +424,34 @@ def test_a_draft_that_cannot_be_read_says_so_and_the_runner_stays_empty() -> Non
     run(app, steps)
     assert seen["status"].startswith("! ") and "no such submission" in seen["status"]
     assert seen["input"] is False
+
+
+def test_t_in_a_date_question_is_the_day_of_the_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """19:30 in Toronto is already the next day in UTC; the answer is the terminal's own day."""
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.action_forms()
+        await settle(pilot)
+        await pilot.press("2")
+        await settle(pilot)
+        await pilot.press("f")
+        await settle(pilot)
+        assert isinstance(app.screen, FormRunnerScreen)
+        await type_line(pilot, "t")
+        await pilot.press("enter")  # send
+        await settle(pilot)
+
+    app, client = make_app()
+    template = client.list_form_templates().rows[0]
+    client.load_form_templates([(replace(template), [fld("when", "date")])])
+    monkeypatch.setenv("TZ", "America/Toronto")
+    time.tzset()
+    try:
+        with use_clock(datetime(2027, 1, 16, 0, 30, tzinfo=UTC)):
+            run(app, steps)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    (sent,) = client.form_commands
+    assert isinstance(sent, SubmitForm)
+    assert [a["value"] for a in sent.answers] == ["2027-01-15"]

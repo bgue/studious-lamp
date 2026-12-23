@@ -46,6 +46,7 @@ class KitPage:
 
     rows: list[dict[str, Any]]
     total: int  # visible rows that match, before the limit
+    as_of: str | None = None  # the site day a route compared with; a screen counts from it
 
 
 @dataclass(frozen=True)

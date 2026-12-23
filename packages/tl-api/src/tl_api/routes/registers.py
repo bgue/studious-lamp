@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
-from datetime import date
+from dataclasses import replace
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -31,6 +31,7 @@ from tl_core.auth.module_roles import (
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import Viewer, current_viewer
 from tl_core.kit import reads
+from tl_core.kit.common import due_day
 from tl_core.kit.offers import readable_types
 from tl_core.kit.registry import Register, find_command, find_register, registers
 from tl_core.modules import ModuleCommand, load_modules, resolve_hook
@@ -189,17 +190,19 @@ def _page(
     given = dict(filters)
     if len(given) != len(filters):
         raise ValueError(MSG_TWICE)
-    return reads.list_register(
+    day = due_day(conn, scope)
+    page = reads.list_register(
         conn,
         register.record,
         scope,
-        today=date.today().isoformat(),
+        today=day,
         list_name=list_name,
         filters=given,
         limit=limit,
         offset=min(offset, _MAX_OFFSET),
         viewer=viewer,
     )
+    return replace(page, as_of=day)
 
 
 def list_rows(

@@ -368,8 +368,9 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.fields: list[dict[str, Any]] = []
         self.state: runner.RunnerState | None = None
         self.ready = False
-        # "today" is the project's day, through the clock (tests install their own)
-        self.today = today or (lambda: current_clock().today())
+        # "today" is the terminal's own day (the TUI holds no database, so no project setting);
+        # the instant comes through the clock (tests install their own)
+        self.today = today or (lambda: current_clock().now().astimezone().date())
         self._baseline: list[dict[str, Any]] = []  # the answers as last loaded or saved
         self._shown = ""  # what the line showed when the question was drawn
         self._asking = False  # the leave question (or the discard question) is up

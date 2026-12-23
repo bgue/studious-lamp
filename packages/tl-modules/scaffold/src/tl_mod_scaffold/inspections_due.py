@@ -1,13 +1,14 @@
 """The inspections-due job: kind ``scaffold.inspections_due``, one run per project and day.
 
 Job id ``inspdue:<project>:<YYYY-MM-DD>`` (the date is ``today``, a parameter of the run, not the
-clock). ``prepare`` reads each standing scaffold of the project and the interval setting, and picks
-those that ``rules.due_state`` calls ``due`` or ``overdue`` and that were not flagged for the same
-``next_due_on``; ``settle`` appends one ``Scaffold.InspectionDue`` for each (source
-``job:scaffold.inspections_due``, the projector sets ``flagged_due_on``). A run the same day finds
-nothing left to flag and writes nothing. The job never changes a tag or a state. A job has no
-record, so ``started``, ``failed`` and ``expired`` write nothing; the queue row keeps the error
-code.
+clock; the caller passes the day on the site, ``tl_core.sitetime.site_day``, because
+``next_due_on`` is a site day). ``prepare`` reads each standing scaffold of the project and the
+interval setting, and picks those that ``rules.due_state`` calls ``due`` or ``overdue`` and that
+were not flagged for the same ``next_due_on``; ``settle`` appends one ``Scaffold.InspectionDue`` for
+each (source ``job:scaffold.inspections_due``, the projector sets ``flagged_due_on``). A run the
+same day finds nothing left to flag and writes nothing. The job never changes a tag or a state. A
+job has no record, so ``started``, ``failed`` and ``expired`` write nothing; the queue row keeps the
+error code.
 """
 
 from __future__ import annotations

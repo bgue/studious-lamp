@@ -8,9 +8,10 @@ from typing import Any
 from sqlalchemy import Connection, text
 from tl_schema.ddl_loader import statements
 
+from tl_core import sitetime
 from tl_core.ledger import Event, iso_utc
 from tl_core.services.commands import Command
-from tl_core.util import new_ulid
+from tl_core.util import new_ulid, utcnow
 
 FEED_NONE = "none"
 _TOUCH_SQL = text(
@@ -20,6 +21,13 @@ _TOUCH_SQL = text(
 )
 _VERSION_SQL = text("SELECT version FROM cur_core_record WHERE id = :id")
 _STATUS_SQL = text("SELECT status FROM cur_core_record WHERE id = :id")
+
+
+def due_day(conn: Connection, scope: str) -> str:
+    """The day due and overdue are counted from, as ``YYYY-MM-DD``: the calendar day on the site
+    of ``scope``, never the machine's. A ``company`` list takes the company's zone: its records
+    belong to no one site. Ask after the access check."""
+    return sitetime.site_day(conn, scope, utcnow()).isoformat()
 
 
 def ddl_for(table: str, dialect: str) -> list[str]:

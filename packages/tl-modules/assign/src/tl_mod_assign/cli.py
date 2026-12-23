@@ -18,10 +18,12 @@ import typer
 from tl_adapters.db import DbTarget, open_uow
 from tl_cli.derive_support import DEV_ACTOR, acting, cell, fail, scope_of, service_errors
 from tl_cli.session import session_viewer
+from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.confidentiality import Viewer
 from tl_core.uow import UnitOfWork
+from tl_core.util import utcnow
 
 from tl_mod_assign import views
 from tl_mod_assign.names import VIEW
@@ -182,12 +184,13 @@ def assign_today(
     ] = None,
 ) -> None:
     """The open assignments of the actor whose window holds the day, each with its lines."""
-    chosen = day_option(day, "'--day'") or date.today().isoformat()
+    chosen = day_option(day, "'--day'")
     db: DbTarget = ctx.obj
     scope = scope_of(project)
     checked, viewer = enter(db, scope, actor)
     with service_errors(), open_uow(db, readonly=True) as uow:
-        found = views.my_work_today(uow.conn(), scope, checked, chosen, viewer=viewer)
+        on = chosen or sitetime.site_day(uow.conn(), scope, utcnow()).isoformat()
+        found = views.my_work_today(uow.conn(), scope, checked, on, viewer=viewer)
     typer.echo(f"today: {len(found)}")
     for detail in found:
         typer.echo(assignment_line(detail.row))
