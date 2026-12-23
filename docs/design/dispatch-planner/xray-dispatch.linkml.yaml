@@ -264,7 +264,8 @@ enums:
   PriorityOrder:
     permissible_values:
       bands: { description: "In a slot, no job comes before one of a more urgent priority." }
-      free: { description: "The goals decide." }
+      first: { description: "In a slot, every priority 1 job comes before all others. The goals decide the rest." }
+      free: { description: "The goals decide the whole order." }
   Approach:
     permissible_values:
       tiers: { description: "One plan: settle tier 1, then tier 2 without making tier 1 worse, and so on." }

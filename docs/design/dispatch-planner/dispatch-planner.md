@@ -58,6 +58,16 @@ X-ray turns both choices into slots, so **a solver never needs to know which one
 | **Most important first** (default) | Tiers: jobs left out, then walking, then evenness |
 | **Show me options** | Pareto: the same three goals, up to 5 plans |
 
+**Order in each walk**, also one choice, saved with the settings:
+
+| Choice | `priority_order` | Walking in the example |
+|---|---|---|
+| **High, then medium, then low** (default) | `bands` | About 25 minutes. As on today's pages |
+| **Priority 1 first, then the best route** | `first` | About 22 minutes |
+| **Best route** | `free` | About 20 minutes |
+
+This is only the order inside a walk. Which jobs are left out when time is short always follows their priority.
+
 Then **Save problem**. Later, **Open solution** shows the plans side by side, draws the routes on the plan, and has **Make the pages**.
 
 ## 3. Walking and work time
@@ -101,12 +111,12 @@ A plan that breaks one is refused.
 | H6 | A slot has at most `max_jobs` |
 | H7 | A job starts at or after `earliest`, finishes by `latest`, and starts after every job in `after` is finished. If one of those is not done, neither is this |
 | H8 | With `one_zone_per_slot`: all jobs of a slot are in one zone |
-| H9 | With `priority_order` = `bands`: in a slot, no job comes before one of a more urgent priority |
+| H9 | In a slot, with `priority_order` = `bands`: no job comes before one of a more urgent priority. With `first`: no job comes before a priority 1 job. With `free`: no rule |
 | H10 | Every `mandatory` job is done |
 
 Arriving early means waiting. Jobs without a zone count as one zone of their own.
 
-`bands` is the default, as on today's pages: High before Medium before Low. No job is mandatory unless the planner says so, so a crowded day still gives a plan, with a list of what did not fit.
+No job is mandatory unless the planner says so, so a crowded day still gives a plan, with a list of what did not fit.
 
 ## 5. Goals
 
@@ -190,7 +200,29 @@ This needs one new page option, an order given from outside. Today's pages alway
 
 Not in version 1: jobs that need two teams at once, lunch breaks, tools or permits as shared resources, moving a plan during the day. A new plan is made from what is left, and jobs already given out are held with `fixed_slot`.
 
-## 10. To decide
+## 10. Later: calibrate walking from real walks
 
-1. **Priority order.** High strictly before Medium before Low in each walk, or priority 1 first and then whatever walks best? Strict is today's rule and the default here; the second walks less.
-2. **People and zones together.** Should "people" keep each person in one zone when possible? It is available as the goal `zone_changes`, but is not in the default.
+The walking numbers above are assumptions. A special version of the issue page can measure them, a bit like Strava for a site walk.
+
+**For the person:** Start, Pause and Finish. Afterwards, their own route on the plan with distance and moving time. Never the default page; the office chooses this version, and the person presses Start.
+
+**For the planner:** one line for each leg between two stops: the metres walked, the moving minutes and the GPS accuracy. `xray dispatch calibrate` reads many walks and proposes:
+
+| Setting | From |
+|---|---|
+| `walk_speed` | Metres walked / moving time |
+| `access_factor`, site and zone | Metres walked / Manhattan distance |
+| `level_change_metres` | Extra time on legs that change level |
+| Distance `matrix` | Legs walked often enough |
+
+It proposes and a person accepts. Standard task times are not taken from it.
+
+**Privacy.** Our rule is that a phone's position never leaves the page. So the page works out the legs itself, and **only those legs are sent, never the track**, and without a name. Sending a full track would be a separate choice by the person. Legs with times can still show how somebody worked, so they are used only in totals over many walks.
+
+**Limits to test on real phones first:** the page has to stay open with the screen on, GPS is poor indoors and under steel, and it does not tell levels apart well. Legs with poor accuracy are dropped; the level comes from the stop, not from GPS.
+
+The formats need no change: calibration only fills in numbers that are already there.
+
+## 11. To decide
+
+**People and zones together.** Should "people" keep each person in one zone when possible? It is available as the goal `zone_changes`, but is not in the default.

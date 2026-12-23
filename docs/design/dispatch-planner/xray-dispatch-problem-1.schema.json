@@ -565,6 +565,7 @@
             "description": "",
             "enum": [
                 "bands",
+                "first",
                 "free"
             ],
             "title": "PriorityOrder",
