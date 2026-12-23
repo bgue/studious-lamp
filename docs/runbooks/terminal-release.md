@@ -287,6 +287,10 @@ Run these in a checkout of the release commit, from the repository root. Replace
    default is a folder or release page used with `--find-links`; there is no PyPI upload and no signing (Q-REL1).
    Expected: the published `SHA256SUMS` matches the files you published (section 1, step 2).
 
+An install resolves third-party versions afresh: `uv.lock` and the root `override-dependencies` do not travel with the wheels.
+A library whose internals we guard needs an upper bound in its package (`pypdf` in `tl-extract`: `<7.4`; raise it only after the
+budget tests pass on the new version). `docutils` comes with linkml and may install below 0.23.1; nothing we ship calls it.
+
 ## Verify
 - `tl --version` and `tl-tui --version` print the release version.
 - `curl -s https://<host>/health` answers `{"status":"ok","version":"<version>"}`.

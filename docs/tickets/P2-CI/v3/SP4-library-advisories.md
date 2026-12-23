@@ -7,7 +7,7 @@ character maps are loaded, fixed in 7.2.0), docutils 0.22.4 (CVE-2026-144963, CV
 docutils comes with linkml, nothing uses ImageMath.
 
 ## Build
-1. `packages/tl-extract/pyproject.toml`: `pypdf>=7.2.0`; lock `pypdf==7.3.1` and `docutils==0.23.1` (releases at least two weeks
+1. `packages/tl-extract/pyproject.toml`: `pypdf>=7.3.1,<7.4` (capped after review: a later release may rename the constant a guard sets); lock `pypdf==7.3.1` and `docutils==0.23.1` (releases at least two weeks
    old). If the resolver needs another version, say which and why; no other package moves except what these need. One docutils
    version in the lock, not two by Python version, if the resolver allows it.
 2. pypdf 7 is a major release and `pdfinfo.py` leans on its internals (`_BudgetStream`, `apply_configuration`, `getbuffer`,
