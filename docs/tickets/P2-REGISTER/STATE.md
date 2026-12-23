@@ -16,7 +16,7 @@ S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
-T02a t todo l - ticket and provided test written (r5); ready
+T02a t disp l - ticket and provided test written (r5); ready
 T02b t todo l - maps, samples; after S6b
 T03 t todo f - `tl report techreg`, full list; after S4
 T04 p todo f - generator; after T02a, S5, S6b
@@ -71,6 +71,8 @@ D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is 
 (none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
 
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
+D31 2026-12-23 (was Q15) Required values per item type: S4 adds an optional list `required_values` (`<set>.<property>`) to an entry of `techreg.item_types` (additive, no core change), lints it, and refuses a traveler while one is empty; pack 1.1.0 fills it. Until S4 a missing value is neither refused nor marked for pack 1.0.0
+D32 2026-12-23 (was Q16) shop welds come from import only (S6b); `CreateItem` makes field welds. T11/T12 follow
 ## OPEN
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
@@ -79,8 +81,6 @@ Q11 D22 against the design line "the pack's required psets are guards on every w
 
 Q12 Children of a superseded or voided item stay under it; supersede does not move them: default yes. needs owner raised r4
 Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
-Q15 D30 leaves the piping pack without required values, so S4 (Q11) has none to refuse on. Per-type required values need a core change (sets bound per item type). needs owner raised r5
-Q16 `CreateItem` takes the field rule, so it cannot make a composed (shop) weld; only S6b import does. T11/T12 use import or FW keys. needs orch raised r5
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
 
 ## NEXT
