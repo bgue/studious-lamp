@@ -5,12 +5,16 @@ readable child of a restricted item would show that key.
 
 In order: the project check, the target read as the viewer (hidden equals missing), the version,
 the refusal to lower under a restricted parent, the walk down, the refusals of an act that changes
-nothing or too much, then one ``Item.ClassSet`` per item on its own stream under one ``act_id``.
+nothing or too much, the refusal to restrict a successor before the item it replaced, then one ``Item.ClassSet`` per item on its own stream under one ``act_id``.
 
 An item is *restricted by its own act* when it is restricted and either its parent is not (a
 supersede under another parent can leave it so, with no act) or its ``class_act`` is one its parent
 does not hold. The walk leaves such an item and everything under it alone, so that lowering an item
 above does not lower it.
+
+A successor is restricted no earlier than the item it replaced (SX1 F2): that item's act holds the
+successor's id. The item replaced is restricted in the same act or before it, one step of a chain
+per act. One the viewer cannot read is restricted already and refuses nothing.
 
 The walk reads ids and classes only, and no item the viewer may not read: ``hidden_among`` takes
 them out of each batch. That changes no result. It descends only from items it writes, which a
@@ -34,7 +38,13 @@ from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
 from tl_mod_techreg.commands import SetItemClass
-from tl_mod_techreg.errors import MSG_CLASS_SAME, MSG_ITEM, MSG_LOWER_PARENT, MSG_TOO_MANY
+from tl_mod_techreg.errors import (
+    MSG_CLASS_SAME,
+    MSG_ITEM,
+    MSG_LOWER_PARENT,
+    MSG_REPLACED_FIRST,
+    MSG_TOO_MANY,
+)
 from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.names import INTERNAL, ITEM, ITEM_CLASS_SET, ITEM_TABLE, RESTRICTED
 
@@ -51,6 +61,11 @@ _CHILDREN_SQL = text(
     f"SELECT id, parent_id, class AS item_class, class_act FROM {ITEM_TABLE} "
     "WHERE scope = :scope AND parent_id IN :parents ORDER BY id"
 ).bindparams(bindparam("parents", expanding=True))
+#: The internal items that one of ``ids`` replaced.
+_REPLACED_SQL = text(
+    f"SELECT id FROM {ITEM_TABLE} WHERE scope = :scope AND superseded_by IN :ids "
+    "AND (class IS NULL OR class = :internal)"
+).bindparams(bindparam("ids", expanding=True))
 
 
 @dataclass(frozen=True)
@@ -116,6 +131,18 @@ def _subtree(conn: Connection, scope: str, item_id: str, target: _Target) -> dic
     return found
 
 
+def _leaves_replaced_internal(conn: Connection, scope: str, items: dict[str, str | None]) -> bool:
+    """Whether an item of ``items`` replaced an internal item the viewer can read that the act
+    does not write."""
+    ids = list(items)
+    for start in range(0, len(ids), BATCH):
+        params = {"scope": scope, "ids": ids[start : start + BATCH], "internal": INTERNAL}
+        found = {str(row.id) for row in conn.execute(_REPLACED_SQL, params)} - items.keys()
+        if found - confidentiality.hidden_among(conn, sorted(found)):
+            return True
+    return False
+
+
 def handle_set_item_class(uow: UnitOfWork, cmd: SetItemClass) -> CommandResult:
     """Set the class of the item and of everything under it that follows it."""
     require_project(cmd)
@@ -136,6 +163,8 @@ def handle_set_item_class(uow: UnitOfWork, cmd: SetItemClass) -> CommandResult:
         raise NoChangesError(MSG_CLASS_SAME)
     if len(items) > MAX_SUBTREE:
         raise KitRuleError(MSG_TOO_MANY.format(count=len(items), most=MAX_SUBTREE))
+    if cmd.item_class == RESTRICTED and _leaves_replaced_internal(conn, cmd.scope, items):
+        raise KitRuleError(MSG_REPLACED_FIRST)
     act_id = new_ulid()
     events = []
     version = 0
