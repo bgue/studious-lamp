@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 from tl_core.kit.fields import KitCommand, Line, RecordId
@@ -41,6 +41,15 @@ class CreateItem(KitCommand):
         default=None, min_length=1, max_length=19, pattern=r"^[0-9]{1,12}(\.[0-9]{1,6})?$"
     )
     credit_unit: Line | None = Field(default=None, min_length=1, max_length=16)
+
+
+class SetItemClass(KitCommand):
+    """Set the class of one item and of every item under it."""
+
+    item: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    item_class: Literal["internal", "restricted"]
+    reason: Line = Field(min_length=1, max_length=500)
 
 
 KIT = KitModule(
@@ -368,7 +377,30 @@ KIT = KitModule(
             event="Item.Created",
             delegation="excluded:reserved",
         ),
+        CommandIR(
+            name="SetItemClass",
+            kind="custom",
+            record="Item",
+            word="techreg.item.classify",
+            label="Set the class",
+            doc=SetItemClass.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="item_class",
+                    label="Class",
+                    kind="choice",
+                    required=True,
+                    choices=("internal", "restricted"),
+                ),
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=500),
+            ),
+            target="item",
+            states=("Active", "Superseded", "Void"),
+            event="Item.ClassSet",
+            delegation="excluded:reserved",
+            confirm="Set the class of this item and of every item under it?",
+        ),
     ),
 )
 
-MODELS = (CreateItem,)
+MODELS = (CreateItem, SetItemClass)

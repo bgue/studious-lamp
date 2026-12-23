@@ -10,10 +10,11 @@ from tl_core.auth.module_roles import command_index
 from tl_core.kit.projector import KitProjector
 from tl_core.modules import load_modules, module_commands, module_proposables, resolve_hook
 from tl_mod_techreg import MODULE
-from tl_mod_techreg.commands import CreateItem
+from tl_mod_techreg.commands import CreateItem, SetItemClass
 from tl_mod_techreg.module import CONFIDENTIAL, TECHREG_COMMANDS, projectors, spec
 from tl_mod_techreg.names import (
     ITEM,
+    ITEM_CLASSIFY,
     ITEM_CREATE,
     ITEM_EVENTS,
     ITEM_TABLE,
@@ -44,9 +45,11 @@ def test_the_eight_words_and_their_levels() -> None:
 
 def test_create_item_uses_the_create_word_and_every_command_is_excluded_reserved() -> None:
     built = spec()
-    assert [c.model for c in TECHREG_COMMANDS] == [CreateItem]
-    assert [c.access for c in TECHREG_COMMANDS] == [ITEM_CREATE] == ["techreg.item.create"]
-    assert built.command_words == {"CreateItem": ITEM_CREATE}
+    assert [c.model for c in TECHREG_COMMANDS] == [CreateItem, SetItemClass]
+    words = [ITEM_CREATE, ITEM_CLASSIFY]
+    assert [c.access for c in TECHREG_COMMANDS] == words
+    assert words == ["techreg.item.create", "techreg.item.classify"]
+    assert built.command_words == {"CreateItem": ITEM_CREATE, "SetItemClass": ITEM_CLASSIFY}
     assert all(c.meta == {"delegation": "excluded:reserved"} for c in TECHREG_COMMANDS)
     rows = resolve_hook(built, "commands")
     assert [getattr(r, "meta") for r in rows] == [{"delegation": "excluded:reserved"}] * len(rows)  # noqa: B009
@@ -102,12 +105,15 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
 
 def test_the_command_is_indexed_for_the_role_check_and_named_in_the_exclusions() -> None:
     mine = {r.name for r in module_commands() if r.module == "techreg"}
-    assert mine == {"CreateItem"}
+    assert mine == {"CreateItem", "SetItemClass"}
     assert (
         command_index()["CreateItem"] == ("techreg", table_word(ITEM_CREATE)) == ("techreg", "user")
     )
     exclusions = tomllib.loads(
         (Path(__file__).resolve().parents[4] / "tests/tools/proposable_exclusions.toml").read_text()
     )
-    assert exclusions["commands"]["CreateItem"].strip()
-    assert "CreateItem" not in {p.model.__name__ for p in module_proposables().values()}
+    proposable = {p.model.__name__ for p in module_proposables().values()}
+    for name in mine:
+        assert exclusions["commands"][name].strip()
+        assert name not in proposable
+    assert command_index()["SetItemClass"] == ("techreg", "controller")

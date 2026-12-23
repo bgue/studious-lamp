@@ -162,3 +162,4 @@ OptInRelay = "a person agrees to relay on their own address"
 OptOutRelay = "a person withdraws the relay opt-in of their own address"
 # P2-REGISTER S1 technical register (slice 1 is closed to agents, ADR-0043; REG-2 may open a propose tool)
 CreateItem = "a person creates the field item they plan; slice 1 is closed to agents (excluded:reserved), a propose tool is a later unit"
+SetItemClass = "a controller classes an item and its subtree; closed to agents (excluded:reserved)"

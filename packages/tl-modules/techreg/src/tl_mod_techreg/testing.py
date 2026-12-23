@@ -8,8 +8,8 @@ commands, run as the dispatcher runs them: the access word first, the intent, th
 that person's viewer, one unit of work each. People: ``ada`` admin; ``uma`` and ``rob`` users;
 ``vera`` a viewer (no create word); ``dora`` the document controller (reads restricted items);
 ``con`` a register controller. The test package binds the property set ``weld`` to ``techreg.Item``.
-A restricted item is made by appending the item's own ``Item.ClassSet`` event (the classify command
-is not built yet).
+``set_class`` appends the item's own ``Item.ClassSet`` for one item alone, for tests of the reads;
+``SetItemClass`` is the command.
 """
 
 from __future__ import annotations
@@ -176,7 +176,7 @@ class ItemWorld(World):
         return str(made.stream_id)
 
     def set_class(self, item_id: str, to: str, act: str | None = None) -> None:
-        """Append the item's own ``Item.ClassSet`` (what ``SetItemClass`` will write in S5)."""
+        """Append the item's own ``Item.ClassSet`` (what ``SetItemClass`` writes per item)."""
         with cf.system_view(), open_uow(self.db) as uow:
             version = int(
                 uow.conn()
@@ -263,12 +263,12 @@ CASE = KitCase(
             "pack": PACK,
             "key": lambda world: f"I-{new_ulid()}",
             "parent_id": _line,
-        }
+        },
+        "SetItemClass": {"item_class": "restricted", "reason": "Held for the client"},
     },
     paths={"Active": ()},
     unreached={
         "Item.ReconfigFlagged": "P2-REGISTER-S4 appends it",
-        "Item.ClassSet": "P2-REGISTER-S5 appends it (SetItemClass)",
         "Item.Revised": "P2-REGISTER-S6 appends it",
         "Item.Superseded": "P2-REGISTER-S6 appends it",
         "Item.Voided": "P2-REGISTER-S6 appends it",

@@ -5,7 +5,8 @@ ADR-0043).
 adds no ``SUBJECT_LINKS`` row. Five readers walk a restricted item and the items made under it: the
 user with no clearance, the register controller (a module grant raises no clearance), the agent
 token, a reader with no name (``LOWEST``) hidden; the cleared reader and the admin read it. Records
-are made through the module's own command; the class by the item's own ``Item.ClassSet``.
+are made through the module's own command; the class by the item's own ``Item.ClassSet``, and in the
+last part by ``SetItemClass`` over a whole subtree.
 """
 
 from __future__ import annotations
@@ -15,32 +16,49 @@ import csv
 import io
 import json
 import os
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
+from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import text
+from textual.pilot import Pilot
 from tl_adapters.backend import open_backend
 from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
+from tl_api.app import create_app
 from tl_api.errors import ApiError
 from tl_api.routes import registers as routes
+from tl_api.settings import ApiSettings
+from tl_api.tokens import TokenStore
 from tl_cli import session
 from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
+from tl_core.actions import allowed_actions
 from tl_core.auth import accounts, sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.kit import reads, registry
+from tl_core.kit.common import version_of
+from tl_core.ledger import NewEvent
 from tl_core.modules import confidential_sources
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.services.links import AddLink, handle_add_link
 from tl_core.util import new_ulid
 from tl_mcp.server import build_server
+from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
 from tl_mod_techreg.testing import PACK, RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle
+from tl_tui import kit_ui
+from tl_tui.app import TlApp
+from tl_tui.embedded import EmbeddedClient
+from tl_tui.widgets.register_log import RegisterLogScreen
 from typer.testing import CliRunner, Result
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
@@ -432,3 +450,363 @@ def test_an_agent_is_refused_on_every_register_read(
                 asyncio.run(server.call_tool(tool, {"project": "P123", "register": SLUG, **extra}))
     finally:
         factory.close()
+
+
+# --- children made first, their parent raised by SetItemClass (P2-REGISTER S5) --------------------
+
+#: A key no other key or text of these tests holds: it stands in the key of every child.
+PARENT = "200-1045-77"
+SPOOL = ItemTypeRule("piping.spool", ("piping.iso",), NumberingRule("composed"))
+CLEAR_NAMES = ("cleared", "admin")
+
+
+@dataclass
+class Raised:
+    parent: str  # ids
+    children: list[str]
+    keys: list[str]  # of the children: the composed one and the field weld
+
+
+@pytest.fixture
+def raised(world: ItemWorld) -> Iterator[Raised]:
+    """A composed child and a field weld made while their iso is internal, one of them flagged for
+    reconfiguration and linked from a visible item; then the iso is raised by the command."""
+    with use_rules((*RULES, SPOOL)):
+        line = world.item("L-1", "piping.line")
+        parent = world.item(PARENT, "piping.iso", line)
+        other = world.item("I-2", "piping.iso", line)
+        spool = world.item(f"{PARENT}-S01", "piping.spool", parent, local_no="S01")
+        weld = str(
+            world.create("uma", item_type="piping.weld", pack=PACK, parent_id=parent).stream_id
+        )
+        with cf.system_view(), open_uow(world.db) as uow:
+            conn = uow.conn()
+            uow.append(
+                stream_id=weld,
+                stream_type="techreg.Item",
+                scope=SCOPE,
+                expected_version=version_of(conn, weld),
+                events=[
+                    NewEvent(
+                        event_type="Item.ReconfigFlagged",
+                        payload={
+                            "record_id": weld,
+                            "traveler_id": new_ulid(),
+                            "inputs": ["psets.weld.size_in"],
+                            "feed_policy": "none",
+                        },
+                    )
+                ],
+                actor="user:con",
+                source="test",
+                correlation_id=new_ulid(),
+                causation_id=None,
+            )
+            handle_add_link(
+                uow,
+                AddLink(
+                    actor="user:con",
+                    source="test",
+                    scope=SCOPE,
+                    from_id=other,
+                    to_id=spool,
+                    relation="belongs_to",
+                    link_source="rule",
+                ),
+                by_module=True,
+            )
+        world.run("ada", "SetItemClass", item=parent, item_class="restricted", reason="held")
+        children = [spool, weld]
+        yield Raised(parent, children, [_key(world, c) for c in children])
+
+
+def test_children_made_first_are_hidden_from_the_reads_once_the_parent_is_raised(
+    world: ItemWorld, raised: Raised
+) -> None:
+    assert all(key.startswith(f"{PARENT}-") for key in raised.keys)
+    with open_uow(world.db, readonly=True) as uow:
+        events = uow.ledger.read_after(0, scope=SCOPE, limit=1000)
+    for name, viewer in EVERY.items():
+        clear = name in CLEAR_NAMES
+        for list_name in ("all", "reconfiguration"):
+            with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+                page = reads.list_register(
+                    uow.conn(),
+                    _register().record,
+                    SCOPE,
+                    today="2026-12-23",
+                    list_name=list_name,
+                    viewer=viewer,
+                )
+                exported = reads.export_register(_register().record, page, "csv")
+            assert page.total == len(page.rows), name
+            assert (PARENT in exported) == clear, (name, list_name)
+            assert (PARENT in json.dumps(page.rows, default=str)) == clear, (name, list_name)
+        line = _shown(world, viewer, "L-1")
+        other = _shown(world, viewer, "I-2")
+        assert line is not None and other is not None
+        assert (PARENT in json.dumps([line.children, other.children], default=str)) == clear, name
+        assert all((_shown(world, viewer, k) is None) != clear for k in raised.keys), name
+        assert bool(_listed(world, viewer, parent_key=PARENT).rows) == clear, name
+        assert any(PARENT in key for key in _offered(world, viewer)) == clear, name
+        ghost = new_ulid()
+        with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+            for child in raised.children:
+                same = queries.record_history(uow, child) == queries.record_history(uow, ghost)
+                assert same != clear, name
+                assert (queries.get_record_by_id(uow, child) is None) != clear, name
+            shown = cf.filter_events(uow.conn(), events, viewer)
+            said = json.dumps([[e.stream_id, e.payload] for e in shown], default=str)
+            assert (PARENT in said) == clear, name
+            assert all((child in said) == clear for child in raised.children), name
+
+
+def _api_paths(ids: dict[str, str], keys: dict[str, str]) -> list[str]:
+    register = f"/projects/P123/registers/{SLUG}"
+    scope = "scope=project:P123"
+    record = f"/records/{ids['child']}"
+    return [
+        "/projects/P123/registers",
+        register,
+        f"{register}?list=reconfiguration",
+        f"{register}?filter=parent_key:{keys['parent']}",
+        f"{register}/export",
+        f"{register}/records/{keys['child']}",
+        f"{register}/records/I-2",
+        f"{register}/records/L-1",
+        f"{register}/options/CreateItem/parent_id",
+        record,
+        f"{record}/history",
+        f"{record}/links",
+        f"{record}/trace",
+        f"{record}/actions",
+        f"/records/{ids['other']}/links",
+        f"/records/{ids['other']}/trace",
+        f"/records/{ids['other']}/history",
+        f"/records?{scope}&limit=200",
+        f"/records/lookup?{scope}&key={keys['child']}",
+        f"/links/counts?ids={ids['other']}&ids={ids['child']}",
+        f"/events?{scope}&limit=1000",
+        f"/events?{scope}&record_id={ids['child']}",
+        f"/feed?{scope}",
+        f"/feed?{scope}&record_id={ids['child']}",
+    ]
+
+
+def test_children_made_first_are_hidden_from_every_api_get(
+    world: ItemWorld, raised: Raised, tmp_path: Path
+) -> None:
+    with open_uow(world.db) as uow:
+        bot = accounts.create_account(
+            uow,
+            username="bot",
+            display_name="Bot",
+            kind="agent",
+            roles=["user"],
+            password=None,
+            by="svc:test",
+        )
+        _, token = accounts.issue_agent_token(
+            uow, account_id=bot.account_id, label="walk", expires_at=None, by="svc:test"
+        )
+    factory = open_backend(world.db)
+    tokens = tmp_path / "tokens.json"
+    settings = ApiSettings(db_path=world.db, tokens_path=tokens)  # type: ignore[arg-type]
+    app = create_app(factory, settings=settings, tokens=TokenStore(tokens))
+    other = world.item_id("I-2")
+    seen: dict[str, set[int]] = {}
+    try:
+        client = TestClient(app, follow_redirects=False)
+        readers = {"user": "vera", "controller": "con", "cleared": "dora", "admin": "ada"}
+        bearers = {
+            name: client.post("/auth/sign-in", json={"username": who, "password": PASSWORD}).json()[
+                "token"
+            ]
+            for name, who in readers.items()
+        }
+        for name, bearer in {**bearers, "agent": token}.items():
+            clear = name in CLEAR_NAMES
+            header = {"Authorization": f"Bearer {bearer}"}
+            for child, key in zip(raised.children, raised.keys, strict=True):
+                ghost, never = new_ulid(), "never-made"
+                real = _api_paths(
+                    {"child": child, "other": other}, {"child": key, "parent": PARENT}
+                )
+                unknown = _api_paths(
+                    {"child": ghost, "other": other}, {"child": never, "parent": never}
+                )
+                for path, twin in zip(real, unknown, strict=True):
+                    found = client.get(path, headers=header)
+                    assert found.status_code < 500, (name, path)
+                    seen.setdefault(name, set()).add(found.status_code)
+                    if clear:
+                        continue
+                    missing = client.get(twin, headers=header)
+                    said = found.text.replace(child, ghost).replace(key, never)
+                    said = said.replace(PARENT, never)
+                    assert (found.status_code, _plain(said)) == (
+                        missing.status_code,
+                        _plain(missing.text),
+                    ), (name, path)
+                    assert child not in missing.text and PARENT not in missing.text, (name, path)
+            if clear:  # the walk reaches what is there
+                page = client.get(f"/projects/P123/registers/{SLUG}", headers=header)
+                assert page.status_code == 200 and all(k in page.text for k in raised.keys)
+                events = client.get("/events?scope=project:P123&limit=1000", headers=header)
+                assert all(child in events.text for child in raised.children)
+    finally:
+        factory.close()
+    assert all(200 in codes for codes in seen.values()), seen
+
+
+def _plain(body: str) -> str:
+    """An answer without what differs from call to call."""
+    return re.sub(r'"(request_id|trace_id)":\s*"[^"]*"', "", body)
+
+
+@pytest.mark.parametrize("who", ["vera", "con", "dora", "ada"])
+def test_children_made_first_are_hidden_from_the_web_and_the_terminal(
+    world: ItemWorld, raised: Raised, tmp_path: Path, who: str
+) -> None:
+    clear = who in ("dora", "ada")
+    factory = open_backend(world.db)
+    tokens = tmp_path / "tokens.json"
+    settings = ApiSettings(db_path=world.db, tokens_path=tokens)  # type: ignore[arg-type]
+    app = create_app(factory, settings=settings, tokens=TokenStore(tokens))
+    log = f"/web/p/P123/registers/{SLUG}"
+    origin = "http://127.0.0.1"
+    try:
+        client = TestClient(app, base_url=origin, follow_redirects=False)
+        answer = client.post(
+            "/web/sign-in",
+            data={"username": who, "password": PASSWORD},
+            headers={"Origin": origin},
+        )
+        client.headers["Cookie"] = answer.headers["set-cookie"].split(";")[0]
+        visible = world.item_id("I-2")
+        line = world.item_id("L-1")
+        pages = [log, f"{log}?list=reconfiguration", f"{log}/panel/I-2", f"{log}/panel/L-1"]
+        for record in (visible, line):
+            pages += [f"/web/p/P123/records/{record}{tail}" for tail in ("", "/links", "/trace")]
+        for url in pages:
+            found = client.get(url)
+            assert found.status_code < 500, url
+            if not clear:
+                assert PARENT not in found.text, url
+                assert not any(child in found.text for child in raised.children), url
+        assert (PARENT in client.get(log).text) == clear
+        for child, key in zip(raised.children, raised.keys, strict=True):
+            for url, twin in (
+                (f"{log}/panel/{key}", f"{log}/panel/never-made"),
+                (f"/web/p/P123/records/{child}", f"/web/p/P123/records/{new_ulid()}"),
+            ):
+                found, missing = client.get(url), client.get(twin)
+                assert (found.status_code == 200) == clear, url
+                if not clear:
+                    assert found.status_code == missing.status_code == 404, url
+                    assert PARENT not in found.text, url
+
+        seen: list[str] = []
+        terminal = EmbeddedClient(factory, actor=f"user:{who}")
+
+        async def go(pilot: Pilot[Any]) -> None:
+            await settle(pilot)
+            screens.push_screen(RegisterLogScreen(terminal, "P123", SLUG))
+            await settle(pilot)
+            seen.append(screen_text(screens))
+            await pilot.press("enter")
+            await settle(pilot)
+            seen.append(screen_text(screens))
+
+        screens = TlApp(terminal, scope=SCOPE, actor=f"user:{who}")
+        run_pilot(screens, go, size=(160, 44))
+    finally:
+        factory.close()
+    assert "I-2" in seen[0]
+    assert (PARENT in "".join(seen)) == clear
+
+
+@pytest.mark.parametrize("name", PEOPLE)
+def test_the_command_line_after_a_raise(
+    world: ItemWorld, raised: Raised, tmp_path: Path, name: str
+) -> None:
+    who, clear = PEOPLE[name], name in CLEAR_NAMES
+    for argv in (["list"], ["reconfiguration"]):
+        done = _cli(world, tmp_path, who, *argv, "--all-columns")
+        assert done.exit_code == 0, done.output
+        assert (PARENT in done.output) == clear, argv
+    for key in raised.keys:
+        found = _cli(world, tmp_path, who, "show", key)
+        missing = _cli(world, tmp_path, who, "show", "never-made")
+        assert (found.exit_code == 0) == clear
+        if not clear:
+            assert (found.exit_code, found.output) == (missing.exit_code, missing.output)
+    create = ["create", "--item-type", "piping.weld", "--pack", PACK, "--parent-id"]
+    before = len(world.rows("SELECT event_id FROM events"))
+    if clear:
+        return
+    for parent in (PARENT, *raised.keys, raised.parent):
+        found = _cli(world, tmp_path, who, *create, parent)
+        missing = _cli(world, tmp_path, who, *create, new_ulid())
+        assert found.exit_code != 0, parent
+        assert (found.exit_code, found.output) == (missing.exit_code, missing.output), parent
+    assert len(world.rows("SELECT event_id FROM events")) == before
+
+
+def test_the_record_pages_ask_before_they_set_a_class(world: ItemWorld, raised: Raised) -> None:
+    """The web form and the terminal offer the act to a controller, with its question."""
+    del raised
+    for who, offered in (("con", True), ("uma", False)):
+        with open_uow(world.db, readonly=True) as uow:
+            viewer = cf.viewer_for_actor(uow.conn(), f"user:{who}")
+            with cf.use_viewer(viewer):
+                found = allowed_actions(
+                    uow,
+                    world.item_id("I-2"),
+                    actor=f"user:{who}",
+                    holds=lambda level: False,
+                    holder=holder_for_actor(uow.conn(), f"user:{who}"),
+                )
+        assert [a.command for a in found.actions] == (["SetItemClass"] if offered else [])
+    entry = kit_ui.find_action("SetItemClass")
+    assert entry is not None
+    assert entry.confirm == "Set the class of this item and of every item under it?"
+    assert [f.label for f in entry.fields] == ["Class", "Reason"]
+
+
+def test_set_class_on_the_command_line(world: ItemWorld, raised: Raised, tmp_path: Path) -> None:
+    lower = ["set-class", PARENT, "--item-class", "internal", "--reason", "open again"]
+    for who in ("user:con", "user:uma"):
+        found = _cli(world, tmp_path, who, *lower, "--yes")
+        missing = _cli(world, tmp_path, who, *["set-class", "never-made", *lower[2:]], "--yes")
+        assert found.exit_code != 0 and PARENT not in found.output
+        assert (found.exit_code, found.output) == (missing.exit_code, missing.output)
+    asked = _cli(world, tmp_path, "user:ada", *lower)  # no terminal to confirm on
+    assert asked.exit_code != 0 and "--yes" in asked.output
+    done = _cli(world, tmp_path, "user:ada", *lower, "--yes")
+    assert done.exit_code == 0 and done.output.startswith(f"set-class {PARENT}"), done.output
+    shown = _cli(world, tmp_path, "user:con", "show", raised.keys[0])
+    assert shown.exit_code == 0, shown.output
+    with open_uow(world.db) as uow:
+        accounts.create_account(
+            uow,
+            username="bot",
+            display_name="Bot",
+            kind="agent",
+            roles=["user"],
+            password=None,
+            by="svc:test",
+        )
+    refused = _cli(world, tmp_path, "agent:bot", *lower, "--yes")
+    assert refused.exit_code != 0 and PARENT not in refused.output
+
+
+def test_an_external_key_outside_the_subtree_is_not_covered(world: ItemWorld) -> None:
+    """A key a person typed on another item may hold the key of a restricted one: the rule is
+    about the subtree, and nothing here changes that."""
+    line = world.item("L-1", "piping.line")
+    parent = world.item(PARENT, "piping.iso", line)
+    world.item(f"{PARENT}-SPARE", "piping.iso", line)
+    world.run("ada", "SetItemClass", item=parent, item_class="restricted", reason="held")
+    keys = [r["key"] for r in _listed(world, LOW).rows]
+    assert keys == [f"{PARENT}-SPARE", "L-1"]

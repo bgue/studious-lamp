@@ -324,7 +324,10 @@ def run(world: ItemWorld, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             ids.map({k: v for k, v in r.items() if k not in drop}) for r in sorted(found, key=by)
         ]
 
-    items = table("SELECT * FROM cur_techreg_item", (), lambda r: (r["item_key"], r["id"]))
+    # `class_act` came with S5: left out of the comparison, the recording is as S1b made it
+    items = table(
+        "SELECT * FROM cur_techreg_item", ("class_act",), lambda r: (r["item_key"], r["id"])
+    )
     samples = table("SELECT * FROM cur_techreg_sample", (), lambda r: (r["item_id"], r["exam"]))
     envelope = table(
         "SELECT * FROM cur_core_record",

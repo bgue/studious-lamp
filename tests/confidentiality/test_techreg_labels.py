@@ -34,6 +34,7 @@ from tl_tui.widgets.register_log import RegisterLogScreen
 from typer.testing import CliRunner, Result
 
 SLUG = "technical-items"
+SET_CLASS = ("set-class", "--item-class", "restricted", "--reason", "held")
 LOG = f"/web/p/P123/registers/{SLUG}"
 OWN = "http://127.0.0.1"
 #: A command, an access word or a record type name, and the platform's word refusal.
@@ -126,7 +127,8 @@ def test_the_check_itself_finds_the_code_name() -> None:
 
 
 def test_the_command_line_help_and_errors(world: ItemWorld, tmp_path: Path) -> None:
-    for argv in ([], ["list"], ["reconfiguration"], ["show"], ["export"]):
+    verbs = ("list", "reconfiguration", "show", "export", "create", "set-class")
+    for argv in ([], *([verb] for verb in verbs)):
         done = _cli(world, tmp_path, *argv, "--help")
         assert done.exit_code == 0 and "Usage" in done.output, argv
         assert named(done.output) == [], argv
@@ -136,6 +138,9 @@ def test_the_command_line_help_and_errors(world: ItemWorld, tmp_path: Path) -> N
         _cli(world, tmp_path, "list", "--filter", "item_type"),
         _cli(world, tmp_path, "export", "--format", "xml"),
         _cli(world, tmp_path, "export", who="user:uma"),
+        _cli(world, tmp_path, *SET_CLASS, "NOPE", "--yes"),
+        _cli(world, tmp_path, *SET_CLASS, "I-1", "--yes", who="user:uma"),
+        _cli(world, tmp_path, *SET_CLASS, "I-1"),
     )
     for done in errors:
         assert done.exit_code != 0, done.output

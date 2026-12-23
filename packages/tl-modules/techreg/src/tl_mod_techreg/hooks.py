@@ -1,13 +1,14 @@
 """The register's own code on the module kit (ADR-0046): what no declaration can say.
 
-``CreateItem`` is custom (``handlers/create.py``). Two events are custom too: ``Item.ClassSet``
+``CreateItem`` (``handlers/create.py``) and ``SetItemClass`` (``handlers/classify.py``) are
+custom. Two events are custom too: ``Item.ClassSet``
 stores NULL for ``internal``, and ``Item.SampleSelected`` replaces the row of one item and exam.
 Each moves the ``last_seq`` of the item's row, which the kit does for declared operations only.
 
 The class is written from the events of the item's own stream only: ``Item.Created`` sets it (the
-parent's class when the item was made), each ``Item.ClassSet`` replaces it. A rebuild therefore
-recomputes every class from the ledger and reads no other row. The module keeps no total derived
-from children.
+parent's class when the item was made), each ``Item.ClassSet`` replaces it and names its act in
+``class_act``. A rebuild therefore recomputes every class from the ledger and reads no other row.
+The module keeps no total derived from children.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from tl_core.kit.hooks import KitHooks
 from tl_core.ledger import Event
 
 from tl_mod_techreg.classes import normal
+from tl_mod_techreg.handlers.classify import handle_set_item_class
 from tl_mod_techreg.handlers.create import handle_create_item
 from tl_mod_techreg.names import (
     ITEM_CLASS_SET,
@@ -26,7 +28,10 @@ from tl_mod_techreg.names import (
     SAMPLE_TABLE,
 )
 
-_SET_CLASS = text(f"UPDATE {ITEM_TABLE} SET class = :class, last_seq = :last_seq WHERE id = :id")
+_SET_CLASS = text(
+    f"UPDATE {ITEM_TABLE} SET class = :class, class_act = :class_act, "
+    "last_seq = :last_seq WHERE id = :id"
+)
 _BUMP = text(f"UPDATE {ITEM_TABLE} SET last_seq = :last_seq WHERE id = :id")
 _SAMPLE_DELETE = text(f"DELETE FROM {SAMPLE_TABLE} WHERE item_id = :item AND exam = :exam")
 _SAMPLE_INSERT = text(
@@ -39,6 +44,7 @@ def _class_set(conn: Connection, event: Event) -> None:
     params = {
         "id": event.stream_id,
         "class": normal(event.payload["class"]),
+        "class_act": event.payload["act_id"],
         "last_seq": event.seq,
     }
     require_row(conn.execute(_SET_CLASS, params).rowcount, ITEM_TABLE, event)
@@ -57,6 +63,6 @@ def _sample_selected(conn: Connection, event: Event) -> None:
 
 
 HOOKS = KitHooks(
-    handlers={"CreateItem": handle_create_item},
+    handlers={"CreateItem": handle_create_item, "SetItemClass": handle_set_item_class},
     events={ITEM_CLASS_SET: _class_set, ITEM_SAMPLE_SELECTED: _sample_selected},
 )

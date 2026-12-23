@@ -1,13 +1,14 @@
-"""The register commands (P2-REGISTER S1): create one item.
+"""The register commands (P2-REGISTER S1, S5): create one item, set the class of a subtree.
 
 Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text``
-before a handler reads it. The class of an item is never a field: ``CreateItem`` takes the parent's.
+before a handler reads it. ``CreateItem`` has no class field (it takes the parent's); only
+``SetItemClass`` names a class.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator
 from tl_core.services.commands import Command
@@ -20,6 +21,7 @@ MAX_REVISION = 16
 MAX_SOURCE_REF = 120
 MAX_UNIT = 16
 MAX_PSETS = 20
+MAX_REASON = 500
 ITEM_TYPE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}$"
 QUANTITY_PATTERN = r"^[0-9]{1,12}(\.[0-9]{1,6})?$"
 _PSET_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_]{0,63}){0,2}$")
@@ -72,3 +74,17 @@ class CreateItem(_Strict):
             if not props:
                 raise ValueError("a property set needs a value")
         return value
+
+
+class SetItemClass(_Strict):
+    """Set the class of one item and of every item under it."""
+
+    item: str = Field(min_length=1, max_length=MAX_ID)
+    expected_version: int | None = None
+    item_class: Literal["internal", "restricted"]
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _one_line(value)

@@ -109,6 +109,11 @@ classes:
       class:
         range: ItemClass
         description: "The class; null reads as `internal`."
+      class_act:
+        range: Ulid
+        description: >-
+          The `act_id` of the item's last `Item.ClassSet`; null when none. An item restricted by an act other than
+          its parent's is restricted by its own act. It hides nothing and is on no surface.
       key_status:
         range: KeyStatus
         required: true
