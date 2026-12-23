@@ -2,7 +2,7 @@
 
 Deviations: the plan had seven builder pieces and twelve ran (S1 to S9, S7b, S10, S11); T2b went into S9; the line of
 demo clause 10 at the spend cap (`form.capped`) is not built; the ADR amendment lines and the `AGENTS.md` row are still owner items.
-Branch `p2/siteforms`. Owner gates are pending; nothing here is an owner approval. S12 is staged, not built.
+Branch `p2/siteforms`. Owner gates are pending; nothing here is an owner approval. S12 was built after the close, on `p2/kit`.
 
 ## Units (merge commits on `p2/siteforms`; approvals in `docs/reports/APPROVALS.md`; reports in `docs/reports/P2-SITEFORMS/`)
 | Unit | What | Merge |
@@ -34,7 +34,7 @@ Branch `p2/siteforms`. Owner gates are pending; nothing here is an owner approva
 ## Known limits (rows in `docs/build-spec/DEFERRED.md`)
 | Id | Limit |
 |---|---|
-| Q17 | `my forms`, `FORMS` and permit shifts use the UTC day and shift; the due notice uses America/Toronto. S12 staged |
+| Q17 | closed by S12 for forms, permit shifts and notices; other "today" uses are UTC (list in `P2-SITEFORMS/S12.md`), among them a night shift permit that ends at midnight and permit readiness |
 | S10 F12, Q15 | with a reply window under 24 h a late `Y` can be read as with no stop-work |
 | S11 F5 | a public intake code can be issued for a template that carries a stage code |
 | Q12, N1 | request and hand-back are accepted without the form the kind names |

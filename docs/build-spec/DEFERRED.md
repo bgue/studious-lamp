@@ -355,7 +355,6 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows above; these are the limits of the increment.
 | Item | Why deferred | Phase |
 |---|---|---|
-| Q17: `my forms`, `FORMS` and the permit shift work out the day and shift from UTC; the due notice and quiet hours use America/Toronto. Spec written: `docs/tickets/P2-SITEFORMS/S12-site-time-zone.md`; the other places that take today from UTC are a list for after it | Staged; nothing is live | Before a site uses permits or daily forms |
 | S12 F3: a night-shift permit asked with "this shift" ends at the site's midnight (`needed_until`), not at the shift end (06:00), and revalidation is refused. Before S12 it was cut at 19:00 in Toronto in winter | `needed_until` is a day, not a shift; changing what "this shift" asks for is a product rule | S13, before a night shift uses permits |
 | S10 F12, Q15: with `channel.reply_max_hours` under 24, a key typed after a stop-work expired can end its marker early, so a later `Y` is read as with no stop-work. Lock the setting's floor at 24, or add a column to `ch_session` | Default is 24; needs the owner | Before that setting is lowered |
 | S11 F5: `IssueIntakeCode` does not ask whether a permit kind claims the template's form code, so a public intake template can carry a stage code and collect items under it | No item becomes a permit, sign-on or hand-back | Before public intake is built |

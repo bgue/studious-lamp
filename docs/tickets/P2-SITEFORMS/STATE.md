@@ -26,7 +26,8 @@ S11 p mrg f ce03de8b5 stage form is not a general form, K007 (W-F5, F6)
 S10 p mrg f d9508e661 stop wins over a form (W-F1 to F4, F7 to F9)
 T2b t esc f - done inside S9 (D21)
 T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
-S12 p stg f - project time zone for shifts and form days (Q17); base is the combined tree after P2-KIT
+S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rule: owner review pending
+S13 p todo f - the other "today" uses, list in reports S12; first: night shift permit ends at midnight, readiness at UTC midnight
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait
@@ -84,7 +85,7 @@ Q15 with `channel.reply_max_hours` under 24 (default 24) a key typed after a sto
 Q14 an opt-out word while a stop-work waits sends two messages; carriers may allow one. `STOP work now` opts out and stops no work (2026-12-19 ruling). needs owner (SMS provider)
 Q12 N1: request and hand-back pass without the form a kind names. Default: unchanged. needs owner
 Q13 N3: END, CANCEL, QUIT, LEAVE or ARRET first in an answer opts out; the prompt names only STOP. Default: unchanged. needs owner (SMS provider)
-Q17 UTC day and shift against Toronto notices. S12 staged with defaults the owner may change. needs owner
+Q17 built with defaults (S12); the owner may change them. needs owner
 Q3 G1 owner items; Q5 `just compat-update` and the G2, G2b, G3c, G4a lines (p2/siteforms is not pushed until then). needs owner raised r1, r2
 G4b items: S6, S7, S7b reports (essential line ids, prompt class, `form.expired` wording, `ch_form_fill` and `ch_form_link`, `form.capped`, the dead `{link}` of the due notice, pack `message` lists)
 Q4 demo clause 3 `role:foreman` names no module role; default account entries. Q8 permits pack bootstrap only if asked. Q9 "type" wording in the TUI register. Q10 define page JSON only. needs owner (low)
