@@ -1,0 +1,67 @@
+# The behaviour of the register module, as data (ADR-0046; the grammar is docs/build-spec/module-kit.md).
+# Fields come from the LinkML classes beside this file; states come from the workflow. CreateItem is custom: the
+# FW number needs the record id before the create, so its handler is in hooks.py.
+kit: 1
+module: techreg
+delegation: excluded:reserved  # the first slice is closed to agents
+
+records:
+  Item:
+    noun: item
+    hidden: {own_class: class}
+    while_open: [SetPsetValues]
+
+events:
+  Item.Created:
+    insert: Item
+    set:
+      item_key: payload.key
+      key_status: {from: payload.key_status, default: ok}
+      reconfig_due: {const: false}
+    unused: [scope_item_id, values]
+  Item.Revised:
+    update: Item
+    set:
+      local_no: change.local_no
+      tag_id: change.tag_id
+      credit_qty: change.credit_qty
+      credit_unit: change.credit_unit
+      key_status: change.key_status
+      pattern_code: change.pattern_code
+  Item.Superseded:
+    update: Item
+    set: {superseded_by: payload.by_item_id}
+    unused: [reason]
+  Item.Voided: {update: Item, unused: [reason]}
+  Item.ReconfigFlagged:
+    update: Item
+    set: {reconfig_due: {const: true}}
+    unused: [traveler_id, inputs]
+  # stores NULL for internal (classes.normal), which no declared source may do to a hiding column
+  Item.ClassSet: {custom: true, tables: [cur_techreg_item]}
+  Item.SampleSelected: {custom: true, tables: [cur_techreg_sample]}
+
+commands:
+  CreateItem:
+    custom: Item
+    word: techreg.item.create
+    label: Create an item
+    doc: |-
+      Create one register item (a field-added one when its type numbers its own items).
+    inputs:
+      item_type:
+        label: Item type
+        max: 64
+        pattern: "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9_-]{0,31}$"
+        required: true
+      pack: {label: Pack, required: true}
+      parent_id: {label: Parent, record: techreg.Item, in: [Active]}
+      key: {label: Key, max: 64}
+      local_no: {label: Local number}
+      revision: {label: Revision}
+      source_ref: {label: Source}
+      scope_item: {label: Scope item, max: 64}
+      values: {label: Property values, kind: json}
+      credit_qty: {label: Credit quantity, max: 19, pattern: "^[0-9]{1,12}(\\.[0-9]{1,6})?$"}
+      credit_unit: {label: Credit unit}
+    event: Item.Created
