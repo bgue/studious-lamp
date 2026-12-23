@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.sitetime import DEFAULT_ZONE
 from tl_mod_scaffold.errors import (
     DismantleRefused,
     ScaffoldRuleError,
@@ -148,7 +150,8 @@ def test_the_whole_life_from_request_to_removed(world: World) -> None:
     assert world.state(sid) == "Inspected"
     row = world.row(sid)
     assert row["tag"] == "green" and row["inspection_count"] == 1
-    assert row["last_inspected_on"] == row["tagged_on"] == datetime.now(UTC).date().isoformat()
+    today = datetime.now(ZoneInfo(DEFAULT_ZONE)).date().isoformat()
+    assert row["last_inspected_on"] == row["tagged_on"] == today
     inspection = world.rows("SELECT * FROM cur_scaffold_scaffold_inspection")[0]
     assert (inspection["scaffold_id"], inspection["result"], inspection["tag"]) == (
         sid,
