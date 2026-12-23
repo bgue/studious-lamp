@@ -128,9 +128,10 @@ class DomainScreen(LogScreen[Row]):
         self.only_open = False
         self.narrow = False  # RFI: overdue only; Commercial: running or late bars only
         self.impact = False  # RFI: an impact flag of yes only
-        # the terminal's day, until a read with no day says which day it is on the site
+        # the terminal's day, until the first read says which day it is on the site
         self.today = current_clock().now().astimezone().date()
         self.as_of = self.today
+        self._site_day_read = False
         self.number: str | None = None  # the item the evidence view is about
         self.rfi_log: RfiLog | None = None
         self.notices: CommercialRegister | None = None
@@ -155,6 +156,14 @@ class DomainScreen(LogScreen[Row]):
     def drop_order(self) -> Sequence[str]:
         return {"rfi": RFI_DROP, "commercial": COMMERCIAL_DROP, "evidence": ()}[self.mode]
 
+    def _take_site_day(self, day: str) -> None:
+        """The first log read's day replaces the terminal's; days already stepped back stay."""
+        if not self._site_day_read:
+            shift = date.fromisoformat(day) - self.today
+            self.today += shift
+            self.as_of += shift
+            self._site_day_read = True
+
     def load_rows(self) -> Sequence[Row]:
         """Read the current view (off the UI thread) and work out its summary line."""
         self._panels = {}
@@ -173,6 +182,7 @@ class DomainScreen(LogScreen[Row]):
                 only_impact=self.impact,
                 limit=MAX_LINES,
             )
+            self._take_site_day(self.rfi_log.as_of)
             self._summary = rfi_summary(
                 self.rfi_log,
                 only_open=self.only_open,
@@ -187,6 +197,7 @@ class DomainScreen(LogScreen[Row]):
                 time_bars_only=self.narrow,
                 limit=MAX_LINES,
             )
+            self._take_site_day(self.notices.as_of)
             self._summary = commercial_summary(
                 self.notices, only_open=self.only_open, time_bars_only=self.narrow
             )
@@ -201,6 +212,7 @@ class DomainScreen(LogScreen[Row]):
         self.trail = self.client.get_evidence_trail(self.project, self.number, as_of=asked)
         if asked is None:
             self.today = self.as_of = date.fromisoformat(self.trail.as_of)
+            self._site_day_read = True
         count = len(self.trail.nodes)
         self._summary = f"{count} record{'s' if count != 1 else ''} in the trail" + (
             " (cut short by a bound)" if self.trail.truncated else ""

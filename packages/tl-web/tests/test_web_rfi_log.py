@@ -7,9 +7,13 @@ count, not in the status line and not in a link.
 
 from __future__ import annotations
 
+import time
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from tl_core.query.clock import use_clock
+from tl_mod_correspondence.handlers import common
 from tl_web import present, routers
 from tl_web.log import LOGS
 
@@ -236,3 +240,34 @@ def test_no_cookie_is_a_redirect_to_sign_in(world: Any) -> None:
 def test_a_bad_project_name_is_the_404_page(world: Any, name: str) -> None:
     bob = world.web("bob").client
     assert bob.get(f"/web/p/{name}/rfis").content == bob.get("/web/nowhere").content
+
+
+@pytest.mark.parametrize(("hour", "late"), [(1, False), (5, True)])
+def test_the_row_and_the_panel_count_from_the_site_day_on_a_utc_host(
+    fresh_world: Any, htmlkit: Any, monkeypatch: pytest.MonkeyPatch, hour: int, late: bool
+) -> None:
+    w = fresh_world
+    made = w.corr.forge_technical(
+        "P123-RFI-0009",
+        scope="project:P123",
+        state="Awaiting response",
+        issued_on="2027-01-15",
+        required_by="2027-01-15",
+    )
+    moment = datetime(2027, 1, 16, hour, 0, tzinfo=UTC)  # 20:00 and 00:00 on the site
+    monkeypatch.setattr(common, "now", lambda: moment)
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    try:
+        client = w.web("bob").client
+        with use_clock(moment):
+            doc = htmlkit.parse(client.get(f"{P}/rfis?sel={made}").text)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    row = next(r for r in doc.log_rows() if r.get("data-number") == "P123-RFI-0009")
+    shown = " ".join(" ".join(doc.cells(row)).split())
+    page = doc.region_text("log-panel")
+    assert ("overdue 1d" in shown) is late
+    assert ("overdue 1 day" in page) is late
+    assert ("1 day open" if late else "0 days open") in page

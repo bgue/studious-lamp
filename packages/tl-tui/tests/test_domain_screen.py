@@ -192,6 +192,20 @@ def test_a_terminal_a_day_ahead_of_the_site_is_not_refused() -> None:
         scenario(client, steps)
 
 
+def test_a_day_stepped_back_before_the_first_trail_read_counts_from_the_site_day() -> None:
+    client = world()
+
+    async def steps(pilot: Pilot[None], app: TlApp, screen: DomainScreen) -> None:
+        await pilot.press("2", "left_square_bracket", "t")
+        await settle(pilot)
+        yesterday = WORLD_DAY - timedelta(days=1)
+        assert client.trail_requests == [("P123-EW-0001", yesterday)]
+        assert (screen.today, screen.as_of) == (WORLD_DAY, yesterday)
+
+    with use_clock(datetime(2026, 10, 21, 1, 45, tzinfo=UTC)):
+        scenario(client, steps)
+
+
 def test_an_item_the_trail_cannot_show_says_so_and_keeps_the_screen() -> None:
     async def steps(pilot: Pilot[None], app: TlApp, screen: DomainScreen) -> None:
         await pilot.press("down", "t")  # P123-RFI-0002 has no trail in the fake

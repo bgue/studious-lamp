@@ -176,16 +176,30 @@ def test_the_discipline_reads_as_its_label_in_plain_mode_and_stays_a_code_in_tec
     assert "Discipline       Structural works" in rt.rfi_lines(view, labels, technical=True)
 
 
-@pytest.fixture
-def toronto_terminal(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setenv("TZ", "America/Toronto")
+@pytest.fixture(params=["UTC", "Asia/Tokyo"])
+def machine_elsewhere(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """A UTC server, and a terminal a day ahead of the site: at 01:00Z both are on 01-16."""
+    monkeypatch.setenv("TZ", request.param)
     time.tzset()
-    yield
+    with use_clock(datetime(2027, 1, 16, 1, 0, tzinfo=UTC)):  # 20:00 on 01-15 on the site
+        yield
     monkeypatch.undo()
     time.tzset()
 
 
-def test_days_open_and_overdue_count_from_the_terminals_day(toronto_terminal: None) -> None:
+@pytest.mark.parametrize(
+    ("as_of", "opened", "late"),
+    [
+        ("2027-01-15", "0 days open", ""),
+        ("2027-01-16", "1 day open", "overdue 1 day"),
+        (None, "", ""),  # an older server: no count rather than one on the machine's day
+    ],
+)
+def test_days_open_and_overdue_count_from_the_day_the_server_judged_with(
+    machine_elsewhere: None, as_of: str | None, opened: str, late: str
+) -> None:
     view = (
         seeded()
         .get_rfi("P123", "P123-RFI-0001")
@@ -195,10 +209,8 @@ def test_days_open_and_overdue_count_from_the_terminals_day(toronto_terminal: No
                 "issued_on": "2027-01-15",
                 "required_by": "2027-01-15",
                 "answered_on": None,
+                "as_of": as_of,
             }
         )
     )
-    with use_clock(datetime(2027, 1, 16, 0, 30, tzinfo=UTC)):  # 19:30 on 01-15
-        assert (rt.days_open(view), rt.overdue_note(view)) == ("0 days open", "")
-    with use_clock(datetime(2027, 1, 16, 5, 0, tzinfo=UTC)):
-        assert (rt.days_open(view), rt.overdue_note(view)) == ("1 day open", "overdue 1 day")
+    assert (rt.days_open(view), rt.overdue_note(view)) == (opened, late)

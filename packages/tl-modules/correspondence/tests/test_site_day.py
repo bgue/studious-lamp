@@ -21,7 +21,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
 from tl_core.settings.service import set_setting
 from tl_mod_correspondence import evidence as ev
-from tl_mod_correspondence import export, views
+from tl_mod_correspondence import export, views, views_domain
 from tl_mod_correspondence import reports_commercial as rc
 from tl_mod_correspondence import reports_technical as rt
 from tl_mod_correspondence.errors import (
@@ -231,6 +231,24 @@ def test_an_answer_needed_today_is_not_overdue_in_the_evening(world: CorrWorld) 
     with clock("2027-01-16T05:00"), open_uow(world.db, readonly=True) as uow:
         [late] = rt.rfi_log(uow.conn(), PROJECT).lines
     assert (late.overdue, late.days_overdue) == (True, 1)
+
+
+@pytest.mark.parametrize(
+    ("moment", "day", "late"),
+    [("2027-01-16T01:00", "2027-01-15", False), ("2027-01-16T05:00", "2027-01-16", True)],
+)
+def test_the_detail_read_names_the_day_the_log_row_is_judged_on(
+    world: CorrWorld, moment: str, day: str, late: bool
+) -> None:
+    with clock("2027-01-14T15:00"), cf.use_viewer(CONTROLLER):
+        raised = world.raise_technical(required_by="2027-01-15")
+        world.submit_technical(raised.stream_id)
+        world.issue_technical(raised.stream_id)
+    with clock(moment), open_uow(world.db, readonly=True) as uow:
+        log = rt.rfi_log(uow.conn(), PROJECT)
+        [line] = log.lines
+        view = views_domain.technical_view(uow.conn(), PROJECT, line.number)
+    assert (view.as_of, log.as_of, line.overdue) == (day, day, late)
 
 
 def test_a_time_bar_is_judged_on_the_site_day(world: CorrWorld) -> None:
