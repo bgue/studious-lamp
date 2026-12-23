@@ -244,9 +244,19 @@ def _line(world: KitWorld) -> str:
     return str(made)
 
 
+def _iso(world: KitWorld) -> str:
+    """An iso under a new line with one weld under it: the record page has a parent key and a row
+    of its items."""
+    iso = world.call(
+        "CreateItem", item_type=ISO.key, pack=PACK, key=f"I-{new_ulid()}", parent_id=_line(world)
+    ).stream_id
+    world.call("CreateItem", item_type=WELD.key, pack=PACK, parent_id=str(iso))
+    return str(iso)
+
+
 CASE = KitCase(
     spec=spec,
-    make=_line,
+    make=_iso,
     answers={
         "CreateItem": {
             "item_type": ISO.key,
@@ -264,6 +274,7 @@ CASE = KitCase(
         "Item.Voided": "P2-REGISTER-S6 appends it",
         "Item.SampleSelected": "P2-REGISTER REG-2 (sampling) appends it",
     },
+    exempt={"Item.superseded_by_key": "nothing supersedes an item before P2-REGISTER-S6"},
 )
 
 __all__ = ["CASE", "PACK", "RULES", "ItemWorld", "provider", "use_rules"]

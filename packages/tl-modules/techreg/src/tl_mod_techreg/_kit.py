@@ -6,7 +6,21 @@ from typing import Any
 
 from pydantic import Field
 from tl_core.kit.fields import KitCommand, Line, RecordId
-from tl_schema.kit.ir import CommandIR, EventIR, Hidden, InputIR, KitModule, RecordIR, RowOp, Value
+from tl_schema.kit.ir import (
+    ChildIR,
+    ColumnIR,
+    CommandIR,
+    EventIR,
+    FilterIR,
+    Hidden,
+    InputIR,
+    KitModule,
+    ListIR,
+    RecordIR,
+    RowOp,
+    Term,
+    Value,
+)
 
 
 class CreateItem(KitCommand):
@@ -41,8 +55,171 @@ KIT = KitModule(
             noun="item",
             plural="items",
             hidden=Hidden(kind="own_class", column="class"),
+            slug="technical-items",
+            view_word="techreg.view",
             states=("Active", "Superseded", "Void"),
             while_open=("SetPsetValues",),
+            columns=(
+                ColumnIR(name="key", label="Key", source="envelope", column="key"),
+                ColumnIR(name="item_type", label="Type", source="typed", column="item_type"),
+                ColumnIR(
+                    name="state", label="State", source="envelope", column="status", kind="state"
+                ),
+                ColumnIR(name="revision", label="Revision", source="typed", column="revision"),
+                ColumnIR(name="parent_key", label="Parent", source="ref_key", column="parent_id"),
+                ColumnIR(
+                    name="credit_qty", label="Credit quantity", source="typed", column="credit_qty"
+                ),
+                ColumnIR(
+                    name="credit_unit", label="Credit unit", source="typed", column="credit_unit"
+                ),
+                ColumnIR(
+                    name="item_class", label="Class", source="typed", column="class", kind="enum"
+                ),
+                ColumnIR(name="local_no", label="Local number", source="typed", column="local_no"),
+                ColumnIR(name="pack", label="Pack", source="typed", column="pack"),
+                ColumnIR(name="source_ref", label="Source", source="typed", column="source_ref"),
+                ColumnIR(
+                    name="reconfig_due",
+                    label="Reconfiguration due",
+                    source="typed",
+                    column="reconfig_due",
+                    kind="bool",
+                ),
+                ColumnIR(
+                    name="superseded_by_key",
+                    label="Superseded by",
+                    source="ref_key",
+                    column="superseded_by",
+                ),
+            ),
+            filters=(
+                FilterIR(
+                    name="item_type",
+                    label="Type",
+                    kind="choice",
+                    terms=(Term(source="typed", column="item_type", op="eq"),),
+                ),
+                FilterIR(
+                    name="state",
+                    label="State",
+                    kind="choice",
+                    terms=(Term(source="envelope", column="status", op="eq"),),
+                    choices=("Active", "Superseded", "Void"),
+                ),
+                FilterIR(
+                    name="revision",
+                    label="Revision",
+                    kind="choice",
+                    terms=(Term(source="typed", column="revision", op="eq"),),
+                ),
+                FilterIR(
+                    name="parent_key",
+                    label="Parent",
+                    kind="ref",
+                    terms=(Term(source="typed", column="parent_id", op="eq"),),
+                ),
+            ),
+            lists=(
+                ListIR(
+                    name="all",
+                    label="Technical register",
+                    columns=(
+                        "key",
+                        "item_type",
+                        "state",
+                        "revision",
+                        "parent_key",
+                        "credit_qty",
+                        "credit_unit",
+                    ),
+                    drop=("credit_unit", "credit_qty", "parent_key"),
+                ),
+                ListIR(
+                    name="reconfiguration",
+                    label="Reconfiguration due",
+                    columns=("key", "item_type", "state", "revision", "parent_key"),
+                    drop=("parent_key", "revision"),
+                    where=(Term(source="typed", column="reconfig_due", op="eq", values=(True,)),),
+                ),
+            ),
+            detail=(
+                "item_type",
+                "revision",
+                "parent_key",
+                "local_no",
+                "item_class",
+                "reconfig_due",
+                "superseded_by_key",
+                "credit_qty",
+                "credit_unit",
+                "pack",
+                "source_ref",
+            ),
+            sections=(
+                (
+                    "Item",
+                    (
+                        "item_type",
+                        "revision",
+                        "parent_key",
+                        "local_no",
+                        "item_class",
+                        "reconfig_due",
+                        "superseded_by_key",
+                    ),
+                ),
+                ("Credit", ("credit_qty", "credit_unit")),
+                ("Source", ("pack", "source_ref")),
+            ),
+            children=(
+                ChildIR(
+                    name="items",
+                    label="Items",
+                    table="cur_techreg_item",
+                    parent_column="parent_id",
+                    columns=(
+                        ColumnIR(name="key", label="Key", source="envelope", column="key"),
+                        ColumnIR(
+                            name="item_type", label="Type", source="typed", column="item_type"
+                        ),
+                        ColumnIR(
+                            name="revision", label="Revision", source="typed", column="revision"
+                        ),
+                        ColumnIR(
+                            name="state",
+                            label="State",
+                            source="envelope",
+                            column="status",
+                            kind="state",
+                        ),
+                    ),
+                    order=("key",),
+                    record="Item",
+                ),
+                ChildIR(
+                    name="samples",
+                    label="Samples",
+                    table="cur_techreg_sample",
+                    parent_column="item_id",
+                    columns=(
+                        ColumnIR(
+                            name="exam", label="Exam", source="typed", column="exam", kind="enum"
+                        ),
+                        ColumnIR(name="lot", label="Lot", source="typed", column="lot"),
+                        ColumnIR(
+                            name="reason",
+                            label="Reason",
+                            source="typed",
+                            column="reason",
+                            kind="enum",
+                        ),
+                    ),
+                    order=("exam",),
+                ),
+            ),
+            export="cli",
+            export_word="techreg.export",
         ),
     ),
     events=(

@@ -8,8 +8,61 @@ delegation: excluded:reserved  # the first slice is closed to agents
 records:
   Item:
     noun: item
+    plural: items
+    slug: technical-items
+    view_word: techreg.view
+    export: cli  # the bulk file of this register is command line only (R19)
+    export_word: techreg.export
     hidden: {own_class: class}
     while_open: [SetPsetValues]
+    columns:
+      key: {label: Key}
+      item_type: {label: Type}
+      state: {label: State}
+      revision: {label: Revision}
+      parent_key: {label: Parent, ref_key: parent_id}
+      credit_qty: {label: Credit quantity}
+      credit_unit: {label: Credit unit}
+      item_class: {label: Class, column: class}
+      local_no: {label: Local number}
+      pack: {label: Pack}
+      source_ref: {label: Source}
+      reconfig_due: {label: Reconfiguration due}
+      superseded_by_key: {label: Superseded by, ref_key: superseded_by}
+    filters:
+      item_type: choice
+      state: choice
+      revision: choice
+      parent_key: choice  # a typed key: no list of parents is shown
+    lists:
+      all:
+        label: Technical register
+        columns: [key, item_type, state, revision, parent_key, credit_qty, credit_unit]
+        drop: [credit_unit, credit_qty, parent_key]
+        order: [key]
+      reconfiguration:
+        label: Reconfiguration due
+        columns: [key, item_type, state, revision, parent_key]
+        drop: [parent_key, revision]
+        where: [{reconfig_due: true}]
+        order: [key]
+    detail:
+      Item: [item_type, revision, parent_key, local_no, item_class, reconfig_due, superseded_by_key]
+      Credit: [credit_qty, credit_unit]
+      Source: [pack, source_ref]
+    children:
+      items:
+        label: Items
+        record: Item
+        by: parent_id
+        columns: {key: Key, item_type: Type, revision: Revision, state: State}
+        order: [key]
+      samples:
+        label: Samples
+        table: cur_techreg_sample
+        by: item_id
+        columns: {exam: Exam, lot: Lot, reason: Reason}
+        order: [exam]
 
 events:
   Item.Created:
