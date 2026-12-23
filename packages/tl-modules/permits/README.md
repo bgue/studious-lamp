@@ -47,7 +47,7 @@ Purpose: permit to work (brief §7.1, §9 M3, §9 M9; ADR-0081). Three record ty
   day's first shift on the site (never before now). A past day is judged now.
 - An Active permit whose end has passed, and a Requested or Approved one whose window has ended (it can no longer be
   issued), count as Lapsed: blocking, unless another live permit of its type exists.
-- A lapsed one-day permit reads "request a new one" on the scan card and the terminal page, not "revalidate".
+- A lapsed permit that cannot be revalidated (one day, window ended, longest validity) reads "request a new one".
 
 ## Surfaces
 CLI `tl permit` (`ls`, `show`, `board`, `export`, `kinds`, `request`, `approve`, `reject`, `issue`, `revalidate`,
