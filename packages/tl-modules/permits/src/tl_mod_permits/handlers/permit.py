@@ -10,6 +10,12 @@ Issue, Resume and Revalidate run ``guards.issue_guards``, one function. A sign-o
 own act on an Active permit: recorded and shown, and read by no guard (OQ3). The stage forms of a
 kind (request, sign-on, hand-back; ``kinds.stage_form``) are answered through the pin they carry
 (``stage_pin``); a command with no pin is the typed command it always was.
+
+A permit's end (``valid_until``) is set by Issue, Revalidate and Resume only, never past the last
+shift that starts on ``needed_until`` (``shifts.window_end``). A one-day window is one shift:
+Revalidate refuses it and Resume never moves its end later. Issue is refused until the first
+shift of ``needed_from`` has started; Resume and Revalidate follow an Issue, and ``needed_from``
+never changes, so they need no such check.
 """
 
 from __future__ import annotations
@@ -20,7 +26,6 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
-from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.ledger import NewEvent, iso_utc
@@ -72,7 +77,7 @@ from tl_mod_permits.names import (
     T_SUSPEND,
 )
 from tl_mod_permits.parties import is_party, may_decide
-from tl_mod_permits.shifts import shift_bounds
+from tl_mod_permits.shifts import shift_bounds, window_end
 from tl_mod_permits.stage_pin import MSG_PIN, check_answers, check_pin
 
 if TYPE_CHECKING:
@@ -106,6 +111,8 @@ MSG_ISSUE_REFUSED = "the permit cannot be made live: "
 MSG_MAX_DAYS = "the permit has reached the longest validity of its kind; hand it back"
 MSG_SELF_ISSUE = "the person who requested a permit may not issue it"
 MSG_WINDOW_OVER = "the permit's window has ended"
+MSG_NOT_STARTED = "the shift the permit was asked for has not started"
+MSG_ONE_SHIFT = "the permit was asked for one shift or one day; request a new one"
 MSG_ALREADY_SIGNED_ON = "you have already signed on this shift"
 MSG_SIGNONS_FULL = "the permit has reached the most sign-ons it keeps"
 MSG_SIGN_ON_FORM = "this kind of permit is signed on to with its form"
@@ -177,8 +184,8 @@ def shift_start(uow: UnitOfWork, scope: str, at: datetime) -> datetime:
 
 
 def _window_end(uow: UnitOfWork, scope: str, day: str) -> datetime:
-    """The end of the calendar day ``needed_until`` on the site."""
-    return sitetime.day_end(uow.conn(), scope, date.fromisoformat(day))
+    """The end of the window ``needed_until`` names: of the last shift that starts that day."""
+    return window_end(uow.conn(), scope, date.fromisoformat(day))
 
 
 def _longest(permit: Permit) -> datetime:
@@ -194,6 +201,18 @@ def _capped(uow: UnitOfWork, scope: str, permit: Permit, until: datetime, at: da
     if until <= at:
         raise PermitRuleError(MSG_WINDOW_OVER)
     return until
+
+
+def _require_started(uow: UnitOfWork, scope: str, permit: Permit, at: datetime) -> None:
+    """The first shift of ``needed_from`` has started: it starts where the window of the day
+    before ends (``shifts.window_end``)."""
+    first = permit.row["needed_from"]
+    if first and at < window_end(uow.conn(), scope, date.fromisoformat(str(first)) - timedelta(1)):
+        raise PermitRuleError(MSG_NOT_STARTED)
+
+
+def _one_shift(permit: Permit) -> bool:
+    return rules.one_shift_window(permit.row["needed_from"], permit.row["needed_until"])
 
 
 def _refuse_blockers(uow: UnitOfWork, row: dict[str, Any], at: datetime) -> None:
@@ -335,12 +354,13 @@ def handle_reject_permit(uow: UnitOfWork, cmd: RejectPermit) -> CommandResult:
 
 
 def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
-    """Approved to Active: the issue guards pass, ``valid_until`` is the end of the shift (or the
-    window's end if sooner) and the ticked precautions are stored."""
+    """Approved to Active: the asked shift has started, the issue guards pass, ``valid_until`` is
+    the end of the shift (or the window's end if sooner) and the ticked precautions are stored."""
     cmd, permit, at = _open(uow, cmd, "IssuePermit")
     if not may_decide(permit.row["requested_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_ISSUE)
     require_version(uow, permit.id, cmd.expected_version)
+    _require_started(uow, cmd.scope, permit, at)
     asked = {p.id: p for p in row_rule(permit.row).precautions}
     if any(tick not in asked for tick in cmd.precautions):
         raise PermitRuleError(MSG_UNKNOWN_PRECAUTION)
@@ -358,10 +378,12 @@ def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
 def handle_revalidate_permit(uow: UnitOfWork, cmd: RevalidatePermit) -> CommandResult:
     """Active or Lapsed: the holder or a controller moves ``valid_until`` to the end of the next
     shift, never past the kind's longest validity from issue (a gas-test kind needs a fresh
-    passing test: the issue guards again)."""
+    passing test: the issue guards again). A one-day window is refused: it is one shift."""
     cmd, permit, at = _open(uow, cmd, "RevalidatePermit")
     _require_party(uow, cmd, permit)
     require_version(uow, permit.id, cmd.expected_version)
+    if _one_shift(permit):
+        raise PermitRuleError(MSG_ONE_SHIFT)
     _refuse_blockers(uow, permit.row, at)
     ends = as_time(permit.row["valid_until"]) if permit.row["valid_until"] else at
     longest = _longest(permit)
@@ -390,14 +412,20 @@ def handle_suspend_permit(uow: UnitOfWork, cmd: SuspendPermit) -> CommandResult:
 
 def handle_resume_permit(uow: UnitOfWork, cmd: ResumePermit) -> CommandResult:
     """Suspended to Active; the issue guards run again and ``valid_until`` is the end of the
-    shift, never past the kind's longest validity."""
+    shift, never past the kind's longest validity or the window; for a one-day window never past
+    the end it already had."""
     cmd, permit, at = _open(uow, cmd, "ResumePermit")
     require_version(uow, permit.id, cmd.expected_version)
     _refuse_blockers(uow, permit.row, at)
     longest = _longest(permit)
     if at >= longest:
         raise PermitRuleError(MSG_MAX_DAYS)
-    until = _capped(uow, cmd.scope, permit, min(_shift_end(uow, cmd.scope, at), longest), at)
+    until = min(_shift_end(uow, cmd.scope, at), longest)
+    if _one_shift(permit):
+        if not permit.row["valid_until"]:
+            raise PermitRuleError(MSG_WINDOW_OVER)
+        until = min(until, as_time(permit.row["valid_until"]))
+    until = _capped(uow, cmd.scope, permit, until, at)
     return _step(
         uow,
         cmd,

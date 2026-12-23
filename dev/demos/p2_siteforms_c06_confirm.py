@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from p2_field_world import NUMBERS
-from p2_siteforms_world import PEOPLE, SCOPE, World, check
+from p2_siteforms_world import PEOPLE, SCOPE, World, check, shift_day
 from tl_core.channels.formfill import bind, bind_confirm
 from tl_mod_forms import message_catalog
 
@@ -157,8 +157,8 @@ def leg_changed() -> str:
             location_text="Laydown yard",
             work_description="Move the pipe racks",
             holder="user:cbrooks",
-            needed_from=world.clock().date().isoformat(),
-            needed_until=world.clock().date().isoformat(),
+            needed_from=shift_day(world.clock()),
+            needed_until=shift_day(world.clock()),
         )
         permit, key = str(made["stream_id"]), str(made["key"])
         world.api(APPROVER).ok("ApprovePermit", SCOPE, permit=permit)

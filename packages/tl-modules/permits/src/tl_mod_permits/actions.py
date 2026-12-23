@@ -10,7 +10,8 @@ person; ``RULES`` has no row for it). ``permit_actions`` is the hook the module 
 ``ModuleSpec.actions``. An offer is advice: the handler still checks who may act (the requester
 does not approve or issue their own permit; the holder or a controller revalidates or hands back)
 and the access word when the command runs.
-``RequestPermit`` needs no record and is not an offer.
+``RequestPermit`` needs no record and is not an offer. ``RevalidatePermit`` is not offered for a
+one-day window (``rules.one_shift_window``): the handler refuses it.
 """
 
 from __future__ import annotations
@@ -23,9 +24,10 @@ from tl_core.actions import ActionOffer, Holds, Level
 from tl_mod_permits.guards import NEEDS
 from tl_mod_permits.names import PERMIT, PERMIT_TABLE, REQUESTED
 from tl_mod_permits.parties import is_party, may_decide
+from tl_mod_permits.rules import one_shift_window
 
 _STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
-_BY_SQL = text(f"SELECT requested_by FROM {PERMIT_TABLE} WHERE id = :id")
+_BY_SQL = text(f"SELECT requested_by, needed_from, needed_until FROM {PERMIT_TABLE} WHERE id = :id")
 _DECIDE = frozenset({"ApprovePermit", "RejectPermit", "IssuePermit"})
 _PARTY = frozenset({"RevalidatePermit", "HandBackPermit"})
 
@@ -62,7 +64,9 @@ def permit_actions(
     if row is None or row.type != PERMIT or bool(row.voided):
         return []
     state = REQUESTED if row.status is None else str(row.status)
-    requested_by = conn.execute(_BY_SQL, {"id": record_id}).scalar()
+    permit = conn.execute(_BY_SQL, {"id": record_id}).first()
+    requested_by = None if permit is None else permit.requested_by
+    one_shift = permit is not None and one_shift_window(permit.needed_from, permit.needed_until)
     controller = holds("controller")
 
     def party_ok(command: str) -> bool:
@@ -75,7 +79,10 @@ def permit_actions(
     return [
         ActionOffer(command=rule.command, label=rule.label)
         for rule in RULES
-        if state in NEEDS[rule.command] and holds(rule.level) and party_ok(rule.command)
+        if state in NEEDS[rule.command]
+        and holds(rule.level)
+        and party_ok(rule.command)
+        and not (one_shift and rule.command == "RevalidatePermit")
     ]
 
 

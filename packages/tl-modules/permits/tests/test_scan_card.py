@@ -117,6 +117,16 @@ def test_an_active_permit_is_lapsed_once_now_is_past_its_end(cards: World) -> No
     assert shown_state(cards, permit, cards.at) == "Active"
 
 
+def test_a_lapsed_one_day_permit_says_request_a_new_one(cards: World) -> None:
+    """Revalidate is refused for a one-day window (S13), so the card does not ask for it."""
+    permit = cards.active(needed_from="2026-12-01", needed_until="2026-12-01")
+    card = card_of(cards, permit)
+    assert card is not None and card.valid_until is not None
+    lapsed = card_of(cards, permit, now=card.valid_until)
+    assert lapsed is not None
+    assert (lapsed.banner, lapsed.tone) == ("LAPSED - request a new one", "stop")
+
+
 def test_a_suspended_permit_is_stop(cards: World) -> None:
     permit = cards.active()
     cards.call("uma", "SuspendPermit", permit=permit, reason="Gas alarm")

@@ -60,6 +60,9 @@ SPEC = {c.model.__name__: c for c in COMMANDS}
 IWP = "awp.IWP"
 #: 07:00 UTC on a day whose shifts run 06:00-18:00 and 18:00-06:00 (the defaults).
 START = datetime(2026, 12, 1, 7, 0, tzinfo=UTC)
+#: The default first day of a window. On the default site zone ``START`` is 02:00 on 1 December, in
+#: the night shift of 30 November, and a permit is not issued before its first day's shifts start.
+FIRST_DAY = "2026-11-30"
 ALL_TICKS = {
     "hot_work": ["fire_watch", "extinguisher", "combustibles_cleared", "spark_containment"],
     "general": ["jha_attached"],
@@ -266,7 +269,7 @@ class World:
             "location_text": "Pump room",
             "work_description": "Weld repair, rack 12",
             "holder": "Rob",
-            "needed_from": "2026-12-01",
+            "needed_from": FIRST_DAY,
             "needed_until": "2026-12-31",
         }
         return str(self.call(who, "RequestPermit", **{**fields, **more}).stream_id)
@@ -424,7 +427,7 @@ class World:
                     "area": "A1",
                     "location_text": "Yard",
                     "holder": "Rob",
-                    "needed_from": "2026-12-01",
+                    "needed_from": FIRST_DAY,
                     "needed_until": "2026-12-31",
                 }
                 issued = {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -156,6 +157,15 @@ def test_each_state_has_its_identity_and_state_line(client: FakeClient) -> None:
         lines = page_of(client, key)
         assert lines[0] == f"{key} · {subject}"
         assert state in lines, f"{key} state line"
+
+
+def test_a_lapsed_one_day_permit_says_request_a_new_one(client: FakeClient) -> None:
+    detail = client.get_permit(PROJECT, KEY_LAPSED)
+    one_day = replace(detail, needed_until=detail.needed_from)
+    assert "Lapsed · STOP, request a new one" in plain_lines(permit_page(one_day, []))
+    suspended = client.get_permit(PROJECT, KEY_SUSPENDED)
+    one_day = replace(suspended, needed_until=suspended.needed_from)
+    assert "Suspended · STOP" in plain_lines(permit_page(one_day, []))
 
 
 def test_lapsed_and_suspended_pages_say_stop_in_the_state_line(client: FakeClient) -> None:

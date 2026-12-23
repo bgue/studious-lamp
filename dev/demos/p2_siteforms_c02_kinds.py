@@ -16,12 +16,12 @@ the JSON API as a roster person.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import yaml
-from p2_siteforms_world import PEOPLE, PROJECT, SCOPE, World, check
+from p2_siteforms_world import PEOPLE, PROJECT, SCOPE, World, check, shift_day
 
 REPO = Path(__file__).resolve().parents[2]
 ACME_FILE = REPO / "schema" / "fixtures" / "packages" / "co.acme.permits@1.1.0.yaml"
@@ -49,7 +49,7 @@ def request_fields(**more: Any) -> dict[str, Any]:
         "location_text": "Substation roof",
         "work_description": "Replace the flashing on the north edge",
         "holder": "C. Brooks",
-        "needed_from": date.today().isoformat(),
+        "needed_from": shift_day(datetime.now(UTC)),
         "needed_until": (date.today() + timedelta(days=2)).isoformat(),
         **more,
     }
