@@ -358,3 +358,20 @@ def test_with_no_clock_given_the_check_reads_utcnow_at_each_call(
             found.append(check.evaluate(conn, facts(iwp), DAY).state)
     assert found == ["ok", "blocked"]
     assert check.version == VERSION == "2"
+
+
+def test_a_requested_permit_past_its_window_does_not_cover_a_lapsed_one(
+    world: World, engine: Engine
+) -> None:
+    """It can no longer be issued, so it is Lapsed too: blocked stays blocked (S13)."""
+    iwp = iwp_of(world)
+    lapsed = for_iwp(world, iwp, "general", "active")  # ends 18:00Z on DAY
+    asked = world.request(
+        for_record_id=iwp, needed_from="2026-12-01", needed_until="2026-12-01"
+    )  # its window ends 06:00Z on NEXT_DAY
+    before = datetime(2026, 12, 2, 5, 59, tzinfo=UTC)
+    open_still = answer(engine, iwp, DAY, before)
+    assert (open_still.state, open_still.count_ok, open_still.count_total) == ("pending", 0, 2)
+    gone = answer(engine, iwp, DAY, before.replace(hour=6, minute=0))
+    assert (gone.state, gone.count_ok, gone.count_total) == ("blocked", 0, 2)
+    assert {r.record_id for r in gone.resolve_via} == {lapsed, asked}

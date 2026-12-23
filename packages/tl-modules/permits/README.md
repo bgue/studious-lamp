@@ -37,13 +37,17 @@ Purpose: permit to work (brief §7.1, §9 M3, §9 M9; ADR-0081). Three record ty
   the kind's longest validity for revalidate and resume.
 - A one-day window (`needed_from` equals `needed_until`; every form request is one) is one shift. After issue,
   revalidate is refused and not offered, and resume never moves the end later.
+- Issue is refused until the first shift of `needed_from` has started ("the shift the permit was asked for has not
+  started"): "next shift" asked at 19:30 is issued from 06:00. Resume and revalidate need no such check, because they
+  follow an issue and `needed_from` never changes. The offered actions still list Issue (they read no clock).
 - A permit already issued keeps the end stored in its event.
 
 ## Readiness (`permits_planned`)
 - A permit is judged at the clock's now. For a plan day later than today's UTC date it is judged at the start of that
   day's first shift on the site (never before now). A past day is judged now.
-- An Active permit whose end has passed, and an Approved one whose window has ended (it can no longer be issued), count
-  as Lapsed: blocking, unless another live permit of its type exists.
+- An Active permit whose end has passed, and a Requested or Approved one whose window has ended (it can no longer be
+  issued), count as Lapsed: blocking, unless another live permit of its type exists.
+- A lapsed one-day permit reads "request a new one" on the scan card and the terminal page, not "revalidate".
 
 ## Surfaces
 CLI `tl permit` (`ls`, `show`, `board`, `export`, `kinds`, `request`, `approve`, `reject`, `issue`, `revalidate`,
@@ -67,7 +71,7 @@ Suspended, Handed back, Closed, Rejected, Cancelled (Lapsed is derived). Isolati
 - A hand-back is not pinned to a permit version, so one begun before a suspension still goes through.
 - A day-shift request that is issued only after that shift ended is issued for the later shift that starts the same date
   (the two store the same dates; owner question Q22).
-- A one-day request issued before its own shift starts (for example "next shift", issued ahead) ends with the shift it
-  was issued in and cannot be revalidated: request a new one.
+- The issue check is by date: "next shift" asked during a day shift (tonight) stores the same date as "this shift" and
+  can be issued during the day. It then ends with the day shift and cannot be revalidated: request a new one.
 - A stored readiness result stays as last evaluated; it does not change when a permit expires until the work package is
   evaluated again (Q25).

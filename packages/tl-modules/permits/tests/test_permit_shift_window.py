@@ -16,9 +16,9 @@ from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.settings.service import set_setting
 from tl_mod_permits.actions import permit_actions
-from tl_mod_permits.errors import PermitRuleError
+from tl_mod_permits.errors import PermitRuleError, StaleVersionError
 from tl_mod_permits.form_source import PermitFormSource
-from tl_mod_permits.handlers.permit import MSG_WINDOW_OVER
+from tl_mod_permits.handlers.permit import MSG_NOT_STARTED, MSG_SELF_ISSUE, MSG_WINDOW_OVER
 from tl_mod_permits.shifts import shift_bounds, window_end
 from tl_testkit.permits.permit_world import SCOPE, World
 
@@ -237,3 +237,75 @@ def test_revalidate_is_offered_only_for_a_window_of_several_days(
 def test_the_site_zone_of_these_tests_is_the_default(world: World) -> None:
     with open_uow(world.db, readonly=True) as uow:
         assert sitetime.zone_of(uow.conn(), SCOPE) == ZoneInfo("America/Toronto")
+
+
+def not_started(world: World, permit: str) -> None:
+    """The issue is refused at ``world.at`` because the asked shift has not started."""
+    events = world.count()
+    with pytest.raises(PermitRuleError) as caught:
+        world.issue(permit)
+    assert str(caught.value) == MSG_NOT_STARTED
+    assert world.state(permit) == "Approved" and world.count() == events
+
+
+@pytest.mark.parametrize(
+    ("asked", "day", "starts", "ends"),
+    [
+        (utc(1, 16, 0, 30), "2027-01-16", utc(1, 16, 11), utc(1, 16, 23)),
+        (utc(3, 14, 0, 30), "2027-03-14", utc(3, 14, 10), utc(3, 14, 22)),  # clocks forward
+        (utc(11, 6, 23, 30), "2027-11-07", utc(11, 7, 11), utc(11, 7, 23)),  # clocks back
+    ],
+)
+def test_next_shift_is_not_issued_before_it_starts(
+    world: World, asked: datetime, day: str, starts: datetime, ends: datetime
+) -> None:
+    world.at = asked  # 19:30: "next shift" is the day shift from 06:00
+    assert offered_day(world, asked, "next_shift") == day
+    permit = world.approved(needed_from=day, needed_until=day)
+    for early in (asked + 15 * MINUTE, starts - MINUTE):
+        world.at = early
+        not_started(world, permit)
+    world.at = starts
+    world.issue(permit)
+    assert until(world, permit) == ends
+
+
+def test_a_window_that_began_earlier_is_issued(world: World) -> None:
+    world.at = utc(1, 15, 12)
+    permit = world.active(needed_from="2027-01-10", needed_until="2027-01-20")
+    assert until(world, permit) == utc(1, 15, 23)
+
+
+def test_a_two_day_window_is_not_issued_before_its_first_shift(world: World) -> None:
+    world.at = utc(1, 16, 10, 59)  # 05:59 Jan 16
+    permit = world.approved(needed_from="2027-01-16", needed_until="2027-01-17")
+    not_started(world, permit)
+    world.at = utc(1, 16, 11)
+    world.issue(permit)
+    assert until(world, permit) == utc(1, 16, 23)
+
+
+def test_with_shifts_from_midnight_a_day_starts_at_midnight(world: World) -> None:
+    put(world, "permits.shift_start", "00:00")
+    world.at = utc(1, 16, 4, 59)  # 23:59 Jan 15
+    permit = world.approved(needed_from="2027-01-16", needed_until="2027-01-16")
+    not_started(world, permit)
+    world.at = utc(1, 16, 5)
+    world.issue(permit)
+    assert until(world, permit) == utc(1, 16, 17)
+
+
+def test_self_issue_is_refused_before_the_start_is_looked_at(world: World) -> None:
+    world.at = utc(1, 15, 12)
+    permit = world.request("sue", needed_from="2027-01-16", needed_until="2027-01-16")
+    world.call("pam", "ApprovePermit", permit=permit)
+    with pytest.raises(ForbiddenError) as caught:
+        world.issue(permit, who="sue")
+    assert str(caught.value) == MSG_SELF_ISSUE
+
+
+def test_a_stale_version_is_refused_before_the_start_is_looked_at(world: World) -> None:
+    world.at = utc(1, 15, 12)
+    permit = world.approved(needed_from="2027-01-16", needed_until="2027-01-16")
+    with pytest.raises(StaleVersionError):
+        world.issue(permit, expected_version=1)

@@ -13,7 +13,9 @@ kind (request, sign-on, hand-back; ``kinds.stage_form``) are answered through th
 
 A permit's end (``valid_until``) is set by Issue, Revalidate and Resume only, never past the last
 shift that starts on ``needed_until`` (``shifts.window_end``). A one-day window is one shift:
-Revalidate refuses it and Resume never moves its end later.
+Revalidate refuses it and Resume never moves its end later. Issue is refused until the first
+shift of ``needed_from`` has started; Resume and Revalidate follow an Issue, and ``needed_from``
+never changes, so they need no such check.
 """
 
 from __future__ import annotations
@@ -109,6 +111,7 @@ MSG_ISSUE_REFUSED = "the permit cannot be made live: "
 MSG_MAX_DAYS = "the permit has reached the longest validity of its kind; hand it back"
 MSG_SELF_ISSUE = "the person who requested a permit may not issue it"
 MSG_WINDOW_OVER = "the permit's window has ended"
+MSG_NOT_STARTED = "the shift the permit was asked for has not started"
 MSG_ONE_SHIFT = "the permit was asked for one shift or one day; request a new one"
 MSG_ALREADY_SIGNED_ON = "you have already signed on this shift"
 MSG_SIGNONS_FULL = "the permit has reached the most sign-ons it keeps"
@@ -198,6 +201,14 @@ def _capped(uow: UnitOfWork, scope: str, permit: Permit, until: datetime, at: da
     if until <= at:
         raise PermitRuleError(MSG_WINDOW_OVER)
     return until
+
+
+def _require_started(uow: UnitOfWork, scope: str, permit: Permit, at: datetime) -> None:
+    """The first shift of ``needed_from`` has started: it starts where the window of the day
+    before ends (``shifts.window_end``)."""
+    first = permit.row["needed_from"]
+    if first and at < window_end(uow.conn(), scope, date.fromisoformat(str(first)) - timedelta(1)):
+        raise PermitRuleError(MSG_NOT_STARTED)
 
 
 def _one_shift(permit: Permit) -> bool:
@@ -343,12 +354,13 @@ def handle_reject_permit(uow: UnitOfWork, cmd: RejectPermit) -> CommandResult:
 
 
 def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
-    """Approved to Active: the issue guards pass, ``valid_until`` is the end of the shift (or the
-    window's end if sooner) and the ticked precautions are stored."""
+    """Approved to Active: the asked shift has started, the issue guards pass, ``valid_until`` is
+    the end of the shift (or the window's end if sooner) and the ticked precautions are stored."""
     cmd, permit, at = _open(uow, cmd, "IssuePermit")
     if not may_decide(permit.row["requested_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_ISSUE)
     require_version(uow, permit.id, cmd.expected_version)
+    _require_started(uow, cmd.scope, permit, at)
     asked = {p.id: p for p in row_rule(permit.row).precautions}
     if any(tick not in asked for tick in cmd.precautions):
         raise PermitRuleError(MSG_UNKNOWN_PRECAUTION)

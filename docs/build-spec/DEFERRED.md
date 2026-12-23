@@ -356,6 +356,7 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Item | Why deferred | Phase |
 |---|---|---|
 | Q22 (from S12 F3, closed by S13): a day-shift permit request that is issued only after that shift ended is issued for the night shift that starts the same date | `needed_from` / `needed_until` are dates, so the day "this shift" and the night "next shift" asked by day store the same values; naming the shift needs a command and schema change | Owner answer to Q22 |
+| S13 F2: a permit with `needed_until` 9999-12-31 overflows the window arithmetic: readiness answers `unknown` and no end is written (fails safe) | no real permit asks for that date; a bound on the date is a command model change | If a form or import can produce such a date |
 | S10 F12, Q15: with `channel.reply_max_hours` under 24, a key typed after a stop-work expired can end its marker early, so a later `Y` is read as with no stop-work. Lock the setting's floor at 24, or add a column to `ch_session` | Default is 24; needs the owner | Before that setting is lowered |
 | S11 F5: `IssueIntakeCode` does not ask whether a permit kind claims the template's form code, so a public intake template can carry a stage code and collect items under it | No item becomes a permit, sign-on or hand-back | Before public intake is built |
 | Q12 (N1): `RequestPermit` and `HandBackPermit` are accepted without the form a kind names (ADR-0081 calls the request form required) | Default: unchanged; owner question | Owner |

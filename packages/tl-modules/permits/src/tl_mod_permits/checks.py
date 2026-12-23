@@ -17,10 +17,11 @@ Approved or Active and not Lapsed.
 The moment a permit is judged at comes from the check's clock (``now``). When ``today`` is not
 later than the UTC date of ``now`` (the job's "as of now", and any past day) it is ``now``. For a
 later ``today`` (a plan day) it is the start of the first shift of that day on the site, and never
-before ``now``. Lapsed is an Active permit that no longer runs then (``rules.effective_state``),
-or an Approved one that can no longer be issued (the last shift starting on ``needed_until`` has
-ended by then). The check is read-only, takes no viewer (a job runs it) and answers with keys and
-counts only, never a description or a holder. A failed read is ``unknown`` with a fixed detail.
+before ``now``. Lapsed is an Active permit that no longer runs then (``rules.effective_state``), or
+a Requested or Approved one that can no longer be issued (the last shift starting on
+``needed_until`` has ended by then). The check is read-only, takes no viewer (a job runs it) and
+answers with keys and counts only, never a description or a holder. A failed read is ``unknown``
+with a fixed detail.
 """
 
 from __future__ import annotations
@@ -116,7 +117,7 @@ def _shown(conn: Connection, scope: str, raw: Any, at: datetime) -> dict[str, An
     """The row with its state as shown at ``at`` (Lapsed derived, never stored)."""
     row = dict(raw)
     state = rules.effective_state(str(raw["state"]), _when(raw["valid_until"]), at)
-    if state == APPROVED and raw["needed_until"]:
+    if state in (REQUESTED, APPROVED) and raw["needed_until"]:
         if at >= window_end(conn, scope, date.fromisoformat(str(raw["needed_until"]))):
             state = LAPSED
     row["state"] = state

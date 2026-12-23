@@ -24,7 +24,7 @@ from tl_core.qr.types import (
     Tone,
 )
 
-from tl_mod_permits import guards, iso_views, views
+from tl_mod_permits import guards, iso_views, rules, views
 from tl_mod_permits.form_source import source as form_source
 from tl_mod_permits.names import (
     APPROVED,
@@ -51,8 +51,9 @@ def _cut(value: str, limit: int) -> str:
     return value[:limit]
 
 
-def _banner(row: views.PermitRow, now: datetime) -> tuple[str, Tone]:
+def _banner(detail: views.PermitDetail, now: datetime) -> tuple[str, Tone]:
     """The banner and tone of a shown state. A safety card fails to the stop side."""
+    row = detail.row
     state = row.state
     if state == "Active":
         if row.valid_until is None:
@@ -60,6 +61,9 @@ def _banner(row: views.PermitRow, now: datetime) -> tuple[str, Tone]:
         until = row.valid_until.astimezone(UTC).strftime("%H:%M")
         return f"ACTIVE until {until} UTC", "go"
     if state == "Lapsed":
+        # a one-day window is one shift: revalidate is refused, so it is not asked for
+        if rules.one_shift_window(detail.needed_from, detail.needed_until):
+            return "LAPSED - request a new one", "stop"
         return "LAPSED - revalidate", "stop"
     if state == SUSPENDED:
         return "SUSPENDED", "stop"
@@ -136,7 +140,7 @@ def _card(
     open_path: str | None,
 ) -> ScanCard:
     row = detail.row
-    banner, tone = _banner(row, now)
+    banner, tone = _banner(detail, now)
     return ScanCard(
         record_type=PERMIT,
         key=row.key,
