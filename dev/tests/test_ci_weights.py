@@ -74,11 +74,13 @@ def _files(part: str, siblings: dict[str, int]) -> int:
 def test_measured_file_is_used_without_scale(tmp_path: Path) -> None:
     parts = _parts()
     secs = {p: 30 for p in parts}
-    secs["tl-core"] = 1600  # over the budget with its overhead: alone in its shard
+    heavy = "dev-tests"  # never chunked, so the name stays a part
+    assert heavy in parts
+    secs[heavy] = 1600  # over the budget with its overhead: alone in its shard
     shards = _plan(_write(tmp_path / "m.txt", secs))
     assert sum(s["seconds"] for s in shards) == sum(secs.values()) + OVERHEAD * len(parts)
-    home = next(s for s in shards if "tl-core" in s["parts"].split())
-    assert home["parts"] == "tl-core" and home["seconds"] == 1600 + OVERHEAD
+    home = next(s for s in shards if heavy in s["parts"].split())
+    assert home["parts"] == heavy and home["seconds"] == 1600 + OVERHEAD
 
 
 def test_missing_measured_file_gives_the_baseline_plan(tmp_path: Path) -> None:

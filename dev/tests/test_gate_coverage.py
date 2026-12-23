@@ -1,6 +1,6 @@
 """Every test file of the repository is in some gate part (P2-TOOLS-TF1). A chunked directory takes
-the top-level test_*.py files only, so a test directory nested inside one would be dropped without
-a word; dev/tests was in no part at all."""
+its test_*.py files at any depth (P2-CI-SP5); this proves none is dropped, and dev/tests was in no
+part at all."""
 
 from __future__ import annotations
 
@@ -33,10 +33,21 @@ def test_every_test_file_is_in_a_gate_part() -> None:
             if not any(rel == t or rel.startswith(t.rstrip("/") + "/") for t in targets):
                 missing.append(rel)
     assert not missing, (
-        f"test files in no gate part (nested in a chunked directory?): {missing[:5]}"
+        f"test files in no gate part (left out of its directory's chunks?): {missing[:5]}"
     )
 
 
 def test_dev_tests_is_a_part() -> None:
     assert "dev-tests" in _gate("--list-parts")
     assert _gate("--part", "dev-tests", "--list-targets") == ["dev/tests"]
+
+
+def test_no_test_file_has_a_name_the_chunks_do_not_take() -> None:
+    """pytest also runs ``*_test.py``; the chunks and the check above take ``test_*.py`` only."""
+    odd = [
+        f.relative_to(REPO).as_posix()
+        for d in _test_dirs()
+        for f in sorted(d.rglob("*_test.py"))
+        if not f.name.startswith("test_")
+    ]
+    assert not odd, f"name these test_*.py, or no chunk runs them: {odd[:5]}"
