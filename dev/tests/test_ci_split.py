@@ -1,8 +1,7 @@
 """The three longest flat test directories are split in two chunks each, and the committed durations
 file is the T3a tool's output (P2-CI, T4b): whole names are gone from the part list, the header is
-present, and measured rows number at least 60. tl-core and tl-web stay whole: their test trees nest
-test directories, which the chunk list does not recurse into; `test_gate_coverage.py` fails if a
-chunked directory ever holds a nested test file."""
+present, and measured rows number at least 60. tl-core is split too (P2-CI-SP5): its chunks take the
+nested test directories, and its slowest file is a part of its own. tl-web stays whole."""
 
 from __future__ import annotations
 
@@ -36,6 +35,50 @@ def test_whole_split_names_are_gone() -> None:
     parts = _parts()
     for name in SPLIT:
         assert name not in parts, f"{name} still a whole part"
+
+
+CORE = REPO / "packages" / "tl-core" / "tests"
+STOPWINS = "test_channels_formfill_stopwins.py"
+BUDGET = 1500  # seconds: 25 minutes on both adapters
+
+
+def _targets(part: str) -> list[str]:
+    out = subprocess.run(
+        ["bash", "dev/gate.sh", "--part", part, "--list-targets"],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.split()
+
+
+def _core_parts() -> list[str]:
+    return [p for p in _parts() if p == "tl-core" or p.startswith("tl-core-")]
+
+
+def test_every_tl_core_file_runs_in_exactly_one_part() -> None:
+    parts = _core_parts()
+    assert "tl-core" not in parts and len(parts) >= 3, parts
+    files = sorted(p.relative_to(REPO).as_posix() for p in CORE.rglob("test_*.py"))
+    assert any(f.count("/") > 3 for f in files), "no nested test file: the recursion is untested"
+    assert sorted(t for p in parts for t in _targets(p)) == files
+
+
+def test_the_stop_wins_file_is_a_part_of_its_own() -> None:
+    assert _targets("tl-core-stopwins") == [f"packages/tl-core/tests/{STOPWINS}"]
+
+
+def test_no_tl_core_part_is_estimated_over_25_minutes() -> None:
+    rows = {
+        line.split()[0]: int(line.split()[1])
+        for line in DURATIONS.read_text().splitlines()
+        if line and not line.startswith("#")
+    }
+    core_rows = {name for name in rows if name == "tl-core" or name.startswith("tl-core-")}
+    assert core_rows == set(_core_parts()), "re-chunked without fresh rows"
+    for part in _core_parts():
+        assert rows[part] <= BUDGET, (part, rows[part])
 
 
 def test_durations_file_has_header_and_well_formed_rows() -> None:

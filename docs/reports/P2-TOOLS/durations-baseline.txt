@@ -53,6 +53,7 @@ tl-cli-3 611.76
 tl-cli-4 675.48
 tl-cli-5 759.24
 tl-core 165.23
+tl-core-stopwins 400
 tl-extract 30.36
 tl-lake 317.63
 tl-mcp 847.26
