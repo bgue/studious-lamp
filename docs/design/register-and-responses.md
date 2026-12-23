@@ -125,6 +125,40 @@ Step 5 is why the two parts belong together: a file on a phone cannot know that 
 
 Tested in Chromium: a page opened from a file can post this way, and a second address on the same server is blocked. Safari on iPhone, and pages opened inside mail apps, still need a test on a real phone.
 
+### What an update can say
+
+An update reports where the work stands. "Done" is only one answer.
+
+| Update | Asks for | Badge on the pin | What `apply` does |
+|---|---|---|---|
+| **Done** | Photo of the finished work | Green tick | Proposes closing the issue |
+| **Not finished** | What is left | Half circle | Issue stays open, note added |
+| **Constrained** | **Why**, what would clear it, photo of what is in the way | Amber bar | Issue stays open, the constraint is recorded on it |
+| **Question** | The question | ? | Issue stays open, note added |
+
+**Reasons for Constrained:** access, material, equipment, labour, earlier work not finished, design or information, permit, safety, weather, other. A project can replace the list. Two more optional answers: who has to act (a trade or company, not a person) and the date it is expected to clear.
+
+The reason is a fixed choice, not only text, so the office can count constraints and sort them by reason. On the issue it becomes three properties: `Constraint.Reason`, `Constraint.Needs` and `Constraint.Expected`. A later update that is not constrained clears them; the history stays in the responses.
+
+Today's page has Done, Not done, Cannot reach and Question. **Cannot reach becomes Constrained with the reason access.** The same choices go into the **Save file** and share routes, so they do not depend on an endpoint.
+
+### Photos with the update
+
+Evidence photos and the selfie go **with the update**, as small copies:
+
+| Picture | Longest side | About (to be measured) | Most |
+|---|---|---|---|
+| Evidence | 1024 px | 150 KB | 6 for each update |
+| Selfie | 480 px | 40 KB | 1 |
+
+- **The words go first, then the pictures one by one.** On a weak signal the office has the update at once, and the page shows "Sent, 1 of 3 photos". Each picture is tried again by itself.
+- The inbox shows an update as incomplete until its pictures are in. Accepting it does not have to wait.
+- The page keeps its larger copy (1600 px today) for **Save file**. If the browser cannot keep pictures, the page says so.
+- A photo is asked for, not demanded: without one the update still sends, marked "no photo". A form can make it required.
+- The small copy carries no camera data and no position. The time it was taken goes in the update.
+
+On `apply`, evidence photos are added to the issue. The selfie is not; it stays with the response.
+
 ### Forms
 
 A form belongs to the whole page or to each issue.
@@ -139,7 +173,7 @@ A form belongs to the whole page or to each issue.
 
 So a form can be designed in a SurveyJS editor and moved to the full library later. The full library is not embedded because it adds about 3 MB (0.6 MB compressed) to every page; the house sample is 0.6 MB in total.
 
-Later: photos, signature.
+The update types above, photos and sign-off are parts every form can use. Later: signature on a drawing.
 
 ### What is sent
 
@@ -151,11 +185,19 @@ Later: photos, signature.
   "form": { "id": "punch-close", "version": 2 },
   "issue": { "key": "punch:pp-048", "n": 9 },
   "at": "2026-12-23T14:02:11Z",
-  "answers": { "result": "done", "note": "Railing raised to 1100" },
+  "update": "constrained",
+  "constraint": { "reason": "material", "needs": "Railing contractor", "expected": "2027-01-08" },
+  "answers": { "note": "Posts delivered 950 high, 1100 needed" },
+  "photos": [
+    { "id": "a41f…", "kind": "evidence", "taken": "2026-12-23T13:58:40Z", "sha256": "…", "bytes": 148211 },
+    { "id": "c07e…", "kind": "selfie", "sha256": "…", "bytes": 38120 }
+  ],
   "signoff": { "initials": "JM", "statement": "I certify this update is correct" },
   "token": "…"
 }
 ```
+
+The update lists its pictures with their hashes. Each picture then follows in its own message with the same token, and the server accepts only pictures the update listed.
 
 The server adds the time received, the project, the model revisions, whether the release was out of date, and `trust` (section 3). The token is removed before anything is stored.
 
@@ -167,7 +209,7 @@ No name and no position are added. Initials are there because the person enters 
 
 - It checks answers against the form **in the register**, not the one in the page.
 - It writes the response to its own append-only file first, then passes it to the destination. If a sheet is down, it retries and nothing is lost.
-- Limits: 64 KB for each response (300 KB with a selfie), a rate limit and a maximum for each release.
+- Limits: 64 KB for each update, 400 KB for each picture and only real JPEG content, a rate limit and a maximum for each release.
 - Every refusal gives the same answer, so it cannot be used to guess tokens. Addresses are not stored.
 
 ### Destinations
@@ -176,7 +218,7 @@ No name and no position are added. Initials are there because the person enters 
 |---|---|---|
 | Table file (JSONL and CSV) | SQLite, forward to a web address | Google Sheets, SharePoint list |
 
-One row for each response, one column for each question. Text that a spreadsheet would run as a formula is neutralised. Credentials for a destination stay on the server and never enter a page or the register.
+One row for each response, one column for each question. Evidence photos are saved in a folder beside the table and the row names them; a selfie is not named in the table. Text that a spreadsheet would run as a formula is neutralised. Credentials for a destination stay on the server and never enter a page or the register.
 
 **A response never changes an issue by itself.** It waits in an inbox. `xray responses apply` turns accepted ones into issue updates through the existing import, which already reports conflicts.
 
@@ -202,8 +244,8 @@ The table above is about access. Sign-off is about a person standing behind the 
 | Sign-off | The person | Used for |
 |---|---|---|
 | `none` | Just presses the button | "Seen" |
-| `initials` (**default**) | Types or draws initials under "I certify this update is correct" | Work reported as done, inspections |
-| `initials+selfie` | Also takes a selfie | Only when a project asks for it |
+| `initials` | Types or draws initials under "I certify this update is correct" | Projects that do not want selfies |
+| `initials+selfie` (**default**) | Also takes a selfie | Every update: done, constrained or not finished |
 
 - One sign-off covers everything in one send. It is asked for every time and never filled in from last time, because phones are shared.
 - Stored with it: the sentence they agreed to, the time, and a hash of the answers and the sign-off together, so a later change shows.
@@ -213,11 +255,9 @@ The table above is about access. Sign-off is about a person standing behind the 
 A selfie is personal data, so it has its own rules:
 
 - The page says before the camera opens who receives the picture and how long it is kept.
-- It is made small (about 60 KB) and its location is removed. There is no face recognition.
+- It is sent with the update as a small copy, with no location. There is no face recognition.
 - It is stored as a separate file, never in the table, the issue, the register or the ledger. It is deleted after a set time (30 days by default); the response keeps only its hash.
 - No camera, or the person says no: the update still sends with initials and is marked "no selfie".
-
-For showing that work is done, a photo of the work is better evidence than a photo of the person. A form can ask for one once photos in responses are built.
 
 Two facts for later:
 
@@ -261,14 +301,15 @@ An HTML attachment is only saved, never opened inside the page, because its scri
 
 1. **Links and attachments.** No server, useful at once.
 2. **Register** on the command line: projects, models, releases, the title line on pages.
-3. **One button, initials and the token**: endpoint, waiting list, table file, "newer page exists".
-4. **Forms**, the inbox and `apply`.
-5. **In the viewer**: status of the open model, Register and Release in the export dialog.
-6. Roadmap: Sheets and SharePoint, open access, challenge, SAML, photos in responses, selfie.
+3. **Update types**: Constrained with its reasons, on the page and in the return file. No server.
+4. **Sending**: token, sign-off, small photos and selfie, waiting list, table file, "newer page exists".
+5. **Forms**, the inbox and `apply`.
+6. **In the viewer**: status of the open model, Register and Release in the export dialog.
+7. Roadmap: Sheets and SharePoint, open access, challenge, SAML.
 
 Each step includes tests for its row in section 0: the page is made and usable with the register missing, the endpoint down and the token refused.
 
 ## 6. To decide
 
 1. **Codes** (before step 2). The plain lists above, or your project's ISO 19650 codes and numbering. Recommendation: start plain; each project can replace them.
-2. **Where the endpoint runs** (before step 3). Phones on site need a public `https` address. Recommendation: your own server first, since the register is then in one place.
+2. **Where the endpoint runs** (before step 4). Phones on site need a public `https` address. Recommendation: your own server first, since the register is then in one place.
