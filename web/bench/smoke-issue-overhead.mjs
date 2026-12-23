@@ -362,9 +362,9 @@ try {
     const before = rows();
     th.find((b) => b.textContent === 'Title')?.click();
     th.find((b) => b.textContent === 'Walk')?.click();
-    return { drawn: !!box && box.width + box.height > 20, under: !!line && !!(line.compareDocumentPosition(document.querySelector('.xo-pins')) & Node.DOCUMENT_POSITION_FOLLOWING), back: before === rows(), stops: document.querySelectorAll('.xo-stop').length, walk: /about \d+ m walk/.test(document.body.textContent), work: /pro forma \(/.test(document.body.textContent) };
+    return { drawn: !!box && box.width + box.height > 20, under: !!line && !!(line.compareDocumentPosition(document.querySelector('.xo-pins')) & Node.DOCUMENT_POSITION_FOLLOWING), back: before === rows(), stops: document.querySelectorAll('.xo-stop').length, walk: /about \d+ m walk/.test(document.body.textContent), times: /pro forma|issue estimate|\b\d+ min\b/.test(document.body.innerText) };
   });
-  check('dispatch sheet in a browser: a dashed route under the pins, stops numbered, the walk and the work in words, the Walk column restores the order', seen.drawn && seen.under && seen.back && seen.stops > 0 && seen.walk && seen.work, JSON.stringify(seen));
+  check('dispatch sheet in a browser: a dashed route under the pins, stops numbered, the walk in words and no work times, the Walk column restores the order', seen.drawn && seen.under && seen.back && seen.stops > 0 && seen.walk && !seen.times, JSON.stringify(seen));
   await rp.screenshot({ path: join(shots, 'overhead-walk.png'), fullPage: false });
   await rp.close();
   const refused = spawnSync('node', [resolve(root, 'tools/xray.mjs'), 'run', 'issues.overhead', '--issues', resolve(root, 'public/samples/process-plant-punch.json'), '--param', "dispatch=Type = 'Nonexistent'", '--out', join(cliOut, 'x.svg'), resolve(root, '../models/Process-Plant.ifc')], { encoding: 'utf8' });

@@ -80,7 +80,7 @@ try {
   await page.waitForSelector('.xm-menu [data-act=fi-import]');
   check('the "+" menu has New issue, Quick create, Bulk create and Import issues', await page.evaluate(() => ['new', 'fi-quick', 'fi-bulk', 'fi-import'].every((a) => !!document.querySelector(`.xm-menu [data-act=${a}]`))));
   await page.keyboard.press('Escape');
-  check('the header is one row: search, Filter, +, ⋯', await page.evaluate(() => { const h = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-issues-header]'); const k = [...h.children]; return k.length === 4 && h.getBoundingClientRect().height < 34 && new Set(k.map((e) => Math.round(e.getBoundingClientRect().top))).size <= 2; }));
+  check('the header is one row: search, Filter, +, camera, ⋯', await page.evaluate(() => { const h = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-issues-header]'); const k = [...h.children]; return k.length === 5 && h.getBoundingClientRect().height < 34 && new Set(k.map((e) => Math.round(e.getBoundingClientRect().top))).size <= 2; }));
 
   // ------------------------------------------------------------------ bulk create on 20 selected elements (the form)
   const guids = await page.evaluate(() => window.__xray.app.loaded.model.elements.map((e) => e.globalId));
