@@ -30,7 +30,7 @@ S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rul
 S13 p mrg f 9dc0549ef permit window, readiness moment, pack kinds compare, early issue refused
 S15 p mrg f 09577bb03 pack `forms` compare as binding (Q24)
 S14a p mrg f 3d012f503 correspondence dates and clocks, site day (HI)
-S14b p stg f - document control dates, site day (MD)
+S14b p mrg f 8ef6529dc document control dates, site day (MD)
 S14c p mrg f bd3363154 lapsed permit says request a new one (HI)
 S14d p disp f - scaffold due, my work, `t` shortcut (HI)
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
