@@ -13,7 +13,7 @@ S10 p mrg f 612aa4874 web, wave 3, on p2/kit-c3
 S11 p mrg f 5418e4bad author's kit, wave 3, on p2/kit-c3
 S12 p mrg f e651233c6 lists that repeat the schema become checks; on p2/kit-c3
 K1 p mrg f e00dcc5ff register needs: reference filter, export mode and word, verbs in a module group; on p2/kit-c3
-S13 p disp f fe0496319 fixes of the security review, cut at p2/kit-c3 538a802ba
+S13 p pass f d08a16adf fixes of the security review; on p2/kit-c3
 ## SEC
 review of b83268443..538a802ba: HI 0, MD 4, LO 7; scaffold leaks nothing new
 F1 MD open S13 a child list shows rows of a register its reader is refused
@@ -40,10 +40,14 @@ D16 2026-12-22 K1 comes before the whole suite and the security review, so both 
 D17 2026-12-22 K1: the reference filter names the hidden set once (`WITH ... AS MATERIALIZED`) and tests the record and the referenced id against it; two copies pass the 20,000-byte cap, a correlated test may run the set for each row. `export: cli | none` closes the file, not the paged list
 D18 2026-12-22 no more runs on p2/kit-c2: the parts that ran (all packages, modules, auth and confidentiality; not the last tests/* parts) were green but for the owner's baselines and the twin walk (which did not know the two agent tools, fixed on p2/kit-c3); the whole suite on p2/kit-c3 is the gate of S6, S8, S9
 D19 2026-12-22 security review: S13 fixes F1 to F5, F7 to F10 before the whole suite; a reference column shows only records of the project and company-wide ones (was Q2)
+D20 2026-12-22 S13 ruling: a hiding column takes only the sources an allow list names, and the projector keeps the stored value when a declared update brings null or empty text, so no module and no hook can open a hidden record by an update; clearing is a `custom` event. Three review rounds of compile rules each left one more way in; the guard now sits where the row is written
+D21 2026-12-22 the whole suite on p2/kit-c3 (460f69eff) covers S6, S8, S9, S13 and the merged P2-SITEFORMS S10, S11; Postgres runs after it on kit, scaffold, forms, permits and channel tests
+## OPEN (added)
+Q9 the compile rule "a `with_record` column takes an id slot" waits for `for_record_id` of `Scaffold.Registered` to get `range: Ulid` (`schema/modules/scaffold/events.yaml`): an event schema line, needs owner. Until then the suite fails a made row whose value names no record
 ## NEXT
-1. S13: full review, merge into p2/kit-c3
-2. whole suite on p2/kit-c3: approvals for S6, S8, S9; short re-check of the security fixes
-3. p2/kit takes that tree; report, STATUS line; one merge into p2/register, then S1b
+1. whole suite on p2/kit-c3 green but for the owner's two baselines: approvals for S6, S8, S9, S13
+2. Postgres run (D21), then p2/kit takes that tree; remove kit-c2, kit-c3, kit-s13
+3. report, STATUS line; one merge into p2/register, then S1b
 ## TRAPS
 `just gate PATHS` runs one process whatever the slots: export `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"` for tl-api, tl-cli, tl-tui, tl-web paths. A background run dies at 2 h, waiting for a slot included.
 compat check red on the base, owner-held. The container restarts when idle: gates run harness-tracked.
