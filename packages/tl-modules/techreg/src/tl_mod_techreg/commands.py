@@ -1,4 +1,5 @@
-"""The register commands (P2-REGISTER S1, S5): create one item, set the class of a subtree.
+"""The register commands (P2-REGISTER S1, S5, S6a): create, revise and replace one item, set the
+class of a subtree. ``VoidItem`` is declared only: its model is the generated one.
 
 Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text``
 before a handler reads it. ``CreateItem`` has no class field (it takes the parent's); only
@@ -68,12 +69,64 @@ class CreateItem(_Strict):
     @field_validator("values")
     @classmethod
     def _values(cls, value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        for name, props in value.items():
-            if _PSET_NAME.fullmatch(name) is None:
-                raise ValueError("a property set is named by a lower case name")
-            if not props:
-                raise ValueError("a property set needs a value")
+        _checked_values(value)
         return value
+
+
+def _checked_values(value: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]] | None:
+    for name, props in (value or {}).items():
+        if _PSET_NAME.fullmatch(name) is None:
+            raise ValueError("a property set is named by a lower case name")
+        if not props:
+            raise ValueError("a property set needs a value")
+    return value
+
+
+class ReviseRegisterItem(_Strict):
+    """Revise one item: its design revision label and what changed with it. ``parent_id`` and the
+    key are never changed."""
+
+    item: str = Field(min_length=1, max_length=MAX_ID)
+    expected_version: int | None = None
+    revision: str = Field(min_length=1, max_length=MAX_REVISION)
+    source_ref: str | None = Field(default=None, min_length=1, max_length=MAX_SOURCE_REF)
+    local_no: str | None = Field(default=None, min_length=1, max_length=MAX_KEY)
+    credit_qty: str | None = Field(default=None, pattern=QUANTITY_PATTERN)
+    values: dict[str, dict[str, Any]] | None = Field(default=None, max_length=MAX_PSETS)
+
+    @field_validator("revision", "source_ref", "local_no")
+    @classmethod
+    def _text(cls, value: str | None) -> str | None:
+        return None if value is None else _one_line(value)
+
+    @field_validator("values")
+    @classmethod
+    def _values(cls, value: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]] | None:
+        return _checked_values(value)
+
+
+class SupersedeItem(_Strict):
+    """Replace one item by a new one. ``key`` is left out when the item type allocates it;
+    ``values`` are laid over the values copied from the old item."""
+
+    item: str = Field(min_length=1, max_length=MAX_ID)
+    expected_version: int | None = None
+    key: str | None = Field(default=None, min_length=1, max_length=MAX_KEY)
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+    local_no: str | None = Field(default=None, min_length=1, max_length=MAX_KEY)
+    revision: str | None = Field(default=None, min_length=1, max_length=MAX_REVISION)
+    parent_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
+    values: dict[str, dict[str, Any]] | None = Field(default=None, max_length=MAX_PSETS)
+
+    @field_validator("key", "reason", "local_no", "revision")
+    @classmethod
+    def _text(cls, value: str | None) -> str | None:
+        return None if value is None else _one_line(value)
+
+    @field_validator("values")
+    @classmethod
+    def _values(cls, value: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]] | None:
+        return _checked_values(value)
 
 
 class SetItemClass(_Strict):

@@ -131,3 +131,45 @@ commands:
       item_class: {label: Class, choices: [internal, restricted], required: true}
       reason: {label: Reason, max: 500, required: true}
     event: Item.ClassSet
+  ReviseRegisterItem:
+    custom: Item
+    target: item
+    from: [Active]
+    word: techreg.item.revise
+    label: Revise
+    doc: |-
+      Revise one item: its design revision label and what changed with it.
+    inputs:
+      revision: {label: Revision, max: 16, required: true}
+      source_ref: {label: Source, max: 120}
+      local_no: {label: Local number, max: 64}
+      credit_qty: {label: Credit quantity, max: 19, pattern: "^[0-9]{1,12}(\\.[0-9]{1,6})?$"}
+      values: {label: Property values, kind: json}
+    event: Item.Revised
+  SupersedeItem:
+    custom: Item
+    target: item
+    from: [Active]
+    word: techreg.item.revise
+    label: Replace
+    doc: |-
+      Replace one item by a new one; the old item becomes Superseded.
+    inputs:
+      key: {label: Key, max: 64}
+      reason: {label: Reason, max: 500, required: true}
+      local_no: {label: Local number, max: 64}
+      revision: {label: Revision, max: 16}
+      parent_id: {label: Parent, record: techreg.Item, in: [Active]}
+      values: {label: Property values, kind: json}
+    event: Item.Superseded
+  VoidItem:
+    act: Item
+    move: void
+    word: techreg.item.void
+    label: Void
+    confirm: Void this item? This cannot be undone.
+    doc: |-
+      Void one item. Items under it stay where they are.
+    inputs:
+      reason: {label: Reason, max: 500, required: true}
+    event: Item.Voided

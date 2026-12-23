@@ -15,13 +15,14 @@ from tl_mod_scaffold.module import spec
 from tl_mod_techreg._kit import KIT as KIT_ITEM
 from tl_mod_techreg.hooks import HOOKS
 from tl_mod_techreg.module import TECHREG_COMMANDS
-from tl_mod_techreg.testing import CASE, RULES, use_rules
+from tl_mod_techreg.testing import RULES, use_rules
 from tl_testkit.kit.conformance import (
     KitCase,
     _installed,  # pyright: ignore[reportPrivateUsage]
     check,
 )
 
+from tests.kit.register_before_s6a import BEFORE as CASE
 from tests.kit.test_s13_suite import registered
 
 NewDb = Callable[[], DbTarget]
@@ -37,7 +38,7 @@ def item_rules() -> Iterator[None]:
 def test_a_record_no_command_acts_on_needs_no_way_to_its_later_states(
     new_db: NewDb, item_rules: None, rule: str
 ) -> None:
-    """The item's workflow has Superseded and Void, which no command reaches yet."""
+    """The item's workflow has Superseded and Void, which no command of this register reaches."""
     check(CASE, rule, new_db())
 
 

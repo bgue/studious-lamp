@@ -19,13 +19,14 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal
 
 from sqlalchemy import Connection
 from tl_core.ledger import NewEvent
 from tl_core.numbering.allocator import allocate_key, segment_values
 from tl_core.numbering.config import numbering_for
-from tl_core.services.commands import CommandResult
+from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import (
     DuplicateKeyError,
     KeyRequiredError,
@@ -41,7 +42,7 @@ from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
-from tl_mod_techreg.classes import child_class
+from tl_mod_techreg.classes import child_class, normal
 from tl_mod_techreg.commands import QUANTITY_PATTERN, CreateItem
 from tl_mod_techreg.errors import (
     MSG_CREDIT,
@@ -75,8 +76,15 @@ from tl_mod_techreg.names import (
 )
 from tl_mod_techreg.rules import ItemTypeRule, current_rules
 
+Layer = Literal["standard", "custom", "project"]
 RESERVED_KEY_CHARS = frozenset("@")
 _QUANTITY = re.compile(QUANTITY_PATTERN)
+
+
+def checked_quantity(qty: str | None) -> str | None:
+    if qty is not None and _QUANTITY.fullmatch(qty) is None:
+        raise PsetValidationError(MSG_CREDIT, [])
+    return qty
 
 
 def _counter_value(scope: str, parent_id: str) -> str:
@@ -84,7 +92,7 @@ def _counter_value(scope: str, parent_id: str) -> str:
     return hashlib.sha256(f"{scope}:{parent_id}".encode()).hexdigest()[:24]
 
 
-def _credit(rule: ItemTypeRule, cmd: CreateItem) -> tuple[str | None, str | None]:
+def credit_of(rule: ItemTypeRule, cmd: CreateItem) -> tuple[str | None, str | None]:
     """``(credit_qty, credit_unit)``: the unit is the type's; a quantity is given, read from a
     value of the item (``psets.<pset>.<property>``), or 1 for a count."""
     unit = rule.credit.unit
@@ -100,9 +108,55 @@ def _credit(rule: ItemTypeRule, cmd: CreateItem) -> tuple[str | None, str | None
             qty = None if found is None else str(found)  # pyright: ignore[reportUnknownArgumentType]
     if qty is None and unit == "count":
         qty = "1"
-    if qty is not None and _QUANTITY.fullmatch(qty) is None:
-        raise PsetValidationError(MSG_CREDIT, [])
-    return qty, unit
+    return checked_quantity(qty), unit
+
+
+def write_values(
+    uow: UnitOfWork,
+    cmd: Command,
+    record_id: str,
+    version: int,
+    pset: str,
+    layer: Layer,
+    values: Mapping[str, Any],
+) -> CommandResult:
+    """``SetPsetValues`` as part of a register command."""
+    return handle_set_pset_values(
+        uow,
+        SetPsetValues(
+            actor=cmd.actor,
+            source=cmd.source,
+            scope=cmd.scope,
+            correlation_id=cmd.correlation_id,
+            causation_id=cmd.causation_id,
+            stream_id=record_id,
+            expected_version=version,
+            pset=pset,
+            layer=layer,
+            values=dict(values),
+        ),
+    )
+
+
+def link_from(
+    uow: UnitOfWork, cmd: Command, from_id: str, to_id: str, relation: str
+) -> CommandResult:
+    """A link a register command makes (source ``rule``)."""
+    return handle_add_link(
+        uow,
+        AddLink(
+            actor=cmd.actor,
+            source=cmd.source,
+            scope=cmd.scope,
+            correlation_id=cmd.correlation_id,
+            causation_id=cmd.causation_id,
+            from_id=from_id,
+            to_id=to_id,
+            relation=relation,
+            link_source="rule",
+        ),
+        by_module=True,
+    )
 
 
 def _parent(conn: Connection, cmd: CreateItem) -> ItemRef | None:
@@ -167,6 +221,22 @@ def _key(
 
 def handle_create_item(uow: UnitOfWork, cmd: CreateItem) -> CommandResult:
     """Create one item (state Active) with its ``Item.Created`` event, its values and its link."""
+    return create_item(uow, cmd)
+
+
+def create_item(
+    uow: UnitOfWork,
+    cmd: CreateItem,
+    *,
+    origin: str = ORIGIN_CREATED,
+    item_class: str | None = None,
+    scope_item_ids: Sequence[str] | None = None,
+    layered: Sequence[tuple[str, Layer, Mapping[str, Any]]] = (),
+) -> CommandResult:
+    """The create path, for every command that makes an item. ``item_class`` can only raise the
+    class (a supersede of a restricted item): without it the class is the parent's.
+    ``scope_item_ids`` replaces the lookup of ``cmd.scope_item``; the caller has read them as the
+    viewer. ``layered`` are ``(pset, layer, values)`` outside the standard layer."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
@@ -175,18 +245,21 @@ def handle_create_item(uow: UnitOfWork, cmd: CreateItem) -> CommandResult:
     if rule is None:
         raise RecordNotFoundError(MSG_ITEM_TYPE)
     _check_parent(rule, parent)
-    if any(name not in cmd.values for name in rule.required_psets):
+    present = {*cmd.values, *(name for name, _, _ in layered)}
+    if any(name not in present for name in rule.required_psets):
         raise PsetValidationError(MSG_PSETS, [f"psets.{n}: required" for n in rule.required_psets])
-    qty, unit = _credit(rule, cmd)
+    qty, unit = credit_of(rule, cmd)
     record_id = new_ulid()
     key, local_no = _key(uow, cmd, rule, parent, record_id)
     if key_taken(conn, cmd.scope, key):  # any record: hidden or not, voided or not, any type
         raise DuplicateKeyError(MSG_KEY)
-    scope_item_id = (
-        None
-        if cmd.scope_item is None
-        else load_by_key(conn, cmd.scope, cmd.scope_item, SCOPE_ITEM, MSG_SCOPE_ITEM)
-    )
+    if scope_item_ids is None:
+        scope_item_ids = (
+            []
+            if cmd.scope_item is None
+            else [load_by_key(conn, cmd.scope, cmd.scope_item, SCOPE_ITEM, MSG_SCOPE_ITEM)]
+        )
+    inherited = None if parent is None else child_class(conn, parent.id)
     made = uow.append(
         stream_id=record_id,
         stream_type=ITEM,
@@ -214,18 +287,18 @@ def handle_create_item(uow: UnitOfWork, cmd: CreateItem) -> CommandResult:
                         "local_no": local_no,
                         "parent_id": None if parent is None else parent.id,
                         "tag_id": None,
-                        "scope_item_id": scope_item_id,
+                        "scope_item_id": next(iter(scope_item_ids), None),
                         "revision": cmd.revision,
                         "source_ref": cmd.source_ref,
                         "credit_qty": qty,
                         "credit_unit": unit,
                         "values": cmd.values or None,
-                        "origin": ORIGIN_CREATED,
+                        "origin": origin,
                         "key_status": "ok",
                         "pattern_code": None,
                         # the parent's class, copied at create (a restricted parent has restricted
                         # children); the projector writes it, a rebuild reads it from this event
-                        "class": None if parent is None else child_class(conn, parent.id),
+                        "class": normal(item_class) or inherited,
                     }
                 ),
             ),
@@ -237,39 +310,14 @@ def handle_create_item(uow: UnitOfWork, cmd: CreateItem) -> CommandResult:
     )
     events = list(made.events)
     version = made.new_version
-    for pset, values in sorted(cmd.values.items()):
-        written = handle_set_pset_values(
-            uow,
-            SetPsetValues(
-                actor=cmd.actor,
-                source=cmd.source,
-                scope=cmd.scope,
-                correlation_id=cmd.correlation_id,
-                causation_id=cmd.causation_id,
-                stream_id=record_id,
-                expected_version=version,
-                pset=pset,
-                layer="standard",
-                values=values,
-            ),
-        )
+    written_values: list[tuple[str, Layer, Mapping[str, Any]]] = [
+        (pset, "standard", values) for pset, values in sorted(cmd.values.items())
+    ]
+    for pset, layer, values in (*written_values, *layered):
+        written = write_values(uow, cmd, record_id, version, pset, layer, values)
         events.extend(written.events)
         version = written.version
-    if scope_item_id is not None:
-        linked = handle_add_link(
-            uow,
-            AddLink(
-                actor=cmd.actor,
-                source=cmd.source,
-                scope=cmd.scope,
-                correlation_id=cmd.correlation_id,
-                causation_id=cmd.causation_id,
-                from_id=record_id,
-                to_id=scope_item_id,
-                relation=SCOPE_ITEM_RELATION,
-                link_source="rule",
-            ),
-            by_module=True,
-        )
+    for scope_item_id in scope_item_ids:
+        linked = link_from(uow, cmd, record_id, scope_item_id, SCOPE_ITEM_RELATION)
         events.extend(linked.events)
     return CommandResult(stream_id=record_id, key=key, version=version, events=events)

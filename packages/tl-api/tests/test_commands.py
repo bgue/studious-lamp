@@ -320,6 +320,9 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "ReferCommercialToLegal",
             # the technical register (P2-REGISTER S5): the class of an item and its subtree
             "SetItemClass",
+            "ReviseRegisterItem",
+            "SupersedeItem",
+            "VoidItem",
             # the schema registry: a project's superuser adopts an optional set
             "AdoptSchemaSet",
             # the awp module (P2-I1): fine words that read as the table word controller

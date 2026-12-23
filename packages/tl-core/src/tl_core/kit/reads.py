@@ -160,6 +160,10 @@ _REFS_SQL: Final = text(
 ).bindparams(bindparam("ids", expanding=True))
 
 
+#: The most ids one hidden-set statement of the reference lookup names (its text grows with them).
+_HIDDEN_CHUNK: Final = 200
+
+
 def _look_up(
     conn: Connection,
     sets: Sequence[tuple[Sequence[dict[str, Any]], Sequence[ColumnIR]]],
@@ -168,8 +172,8 @@ def _look_up(
 ) -> None:
     """Turn the ids of the reference columns into the key or title of their record, ``None`` when
     the viewer may not read it, there is none or it is another project's. One read for all of
-    them; the hidden ones are asked about column by column, so the count of statements does not
-    follow the rows."""
+    them; the hidden ones are asked about column by column, ``_HIDDEN_CHUNK`` ids at a time, so a
+    page of up to that many rows takes one statement for each column."""
     by_column: dict[str, set[str]] = {}
     for rows, columns in sets:
         for column in columns:
@@ -178,7 +182,10 @@ def _look_up(
                 found.update(r[column.name] for r in rows if r[column.name] is not None)
     shown: set[str] = set()
     for ids in by_column.values():
-        shown |= ids - confidentiality.hidden_among(conn, sorted(ids), viewer)
+        asked = sorted(ids)
+        for start in range(0, len(asked), _HIDDEN_CHUNK):
+            chunk = asked[start : start + _HIDDEN_CHUNK]
+            shown |= set(chunk) - confidentiality.hidden_among(conn, chunk, viewer)
     records: dict[str, Any] = {}
     if shown:
         for raw in conn.execute(_REFS_SQL, {"ids": sorted(shown), "scope": scope}).mappings():

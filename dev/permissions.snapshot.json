@@ -1310,6 +1310,11 @@
    "module": "materials",
    "word": "materials.receive"
   },
+  "ReviseRegisterItem": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.item.revise"
+  },
   "ReviseRule": {
    "delegation": "unmarked (closed to agents)",
    "module": null,
@@ -1520,6 +1525,11 @@
    "module": "documents",
    "word": "controller"
   },
+  "SupersedeItem": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.item.revise"
+  },
   "SupersedeRevision": {
    "delegation": "excluded:reserved",
    "module": "documents",
@@ -1659,6 +1669,11 @@
    "delegation": "excluded:reserved",
    "module": "forms",
    "word": "forms.void"
+  },
+  "VoidItem": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.item.void"
   },
   "VoidPunchItem": {
    "delegation": "excluded:reserved",

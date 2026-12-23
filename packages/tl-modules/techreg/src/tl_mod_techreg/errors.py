@@ -33,6 +33,11 @@ MSG_PSETS: Final = "a property set the item type requires is missing"
 MSG_CREDIT: Final = "the credit does not fit the item type"
 MSG_SCOPE: Final = "register items belong to a project"
 
+# --- what a state allows (KitStateError, UnsupportedRecordTypeError, NoChangesError) -------------
+MSG_NOT_ACTIVE: Final = "only an Active item can be changed"
+MSG_FROZEN_VALUES: Final = "the item is superseded or void; its property values cannot change"
+MSG_NOTHING: Final = "nothing differs from the item"
+
 # --- the class of a subtree (KitRuleError, NoChangesError) ---------------------------------------
 MSG_LOWER_PARENT: Final = "the parent of this item is restricted; lower the parent first"
 MSG_CLASS_SAME: Final = "the class is already set"

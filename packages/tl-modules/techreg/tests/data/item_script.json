@@ -476,10 +476,8 @@
   ],
   [
    "psets on superseded",
-   "ran",
-   [
-    "Pset.ValuesSet"
-   ]
+   "UnsupportedRecordTypeError",
+   "the item is superseded or void; its property values cannot change"
   ],
   [
    "link on superseded",
@@ -488,10 +486,8 @@
   ],
   [
    "psets on void",
-   "ran",
-   [
-    "Pset.ValuesSet"
-   ]
+   "UnsupportedRecordTypeError",
+   "the item is superseded or void; its property values cannot change"
   ],
   [
    "link on void",
@@ -759,7 +755,7 @@
    "effective_schema_hash": "<hex7>",
    "id": "<id26>",
    "key": "6-P-901",
-   "last_seq": 56,
+   "last_seq": 52,
    "pset__valve_data__body_material": null,
    "pset__valve_data__size_in": null,
    "pset__xref__document_id": null,
@@ -768,12 +764,12 @@
    "pset__xref__revision_id": null,
    "pset__xref__scope_id": null,
    "pset__xref__viewpoint_id": null,
-   "psets_json": "{\"weld\":{\"size_in\":3}}",
+   "psets_json": "{}",
    "scope": "project:P123",
    "status": "Void",
    "title": "6-P-901",
    "type": "techreg.Item",
-   "version": 5,
+   "version": 4,
    "voided": 0
   },
   {
@@ -782,7 +778,7 @@
    "effective_schema_hash": "<hex7>",
    "id": "<id27>",
    "key": "6-P-902",
-   "last_seq": 55,
+   "last_seq": 54,
    "pset__valve_data__body_material": null,
    "pset__valve_data__size_in": null,
    "pset__xref__document_id": null,
@@ -791,12 +787,12 @@
    "pset__xref__revision_id": null,
    "pset__xref__scope_id": null,
    "pset__xref__viewpoint_id": null,
-   "psets_json": "{\"weld\":{\"size_in\":3}}",
+   "psets_json": "{}",
    "scope": "project:P123",
    "status": "Superseded",
    "title": "6-P-902",
    "type": "techreg.Item",
-   "version": 5,
+   "version": 4,
    "voided": 0
   },
   {
@@ -2126,48 +2122,6 @@
     4
    ],
    "type": "Workflow.Transitioned"
-  },
-  {
-   "actor": "user:uma",
-   "payload": {
-    "conformance": "ok",
-    "effective_schema_hash": "<hex7>",
-    "layer": "standard",
-    "pset": "weld",
-    "units": {},
-    "values": {
-     "size_in": 3
-    }
-   },
-   "scope": "project:P123",
-   "source": "test",
-   "stream": [
-    "techreg.Item",
-    "<id27>",
-    5
-   ],
-   "type": "Pset.ValuesSet"
-  },
-  {
-   "actor": "user:uma",
-   "payload": {
-    "conformance": "ok",
-    "effective_schema_hash": "<hex7>",
-    "layer": "standard",
-    "pset": "weld",
-    "units": {},
-    "values": {
-     "size_in": 3
-    }
-   },
-   "scope": "project:P123",
-   "source": "test",
-   "stream": [
-    "techreg.Item",
-    "<id26>",
-    5
-   ],
-   "type": "Pset.ValuesSet"
   }
  ],
  "items": [
