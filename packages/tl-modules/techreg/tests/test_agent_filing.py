@@ -98,8 +98,10 @@ def test_a_hidden_item_answers_as_an_id_never_made(world: ItemWorld) -> None:
 @pytest.mark.parametrize("end", ["from_id", "to_id"])
 def test_a_link_with_an_item_at_either_end_is_refused(world: ItemWorld, end: str) -> None:
     item, other = _item(world), _record(world, "correspondence.TechnicalItem")
-    ends = {"from_id": other, "to_id": other, end: item}
-    command = AddLink(actor=AGENT, source="mcp:bot", scope=SCOPE, relation="relates_to", **ends)
+    command = AddLink(
+        actor=AGENT, source="mcp:bot", scope=SCOPE, relation="relates_to",
+        from_id=item if end == "from_id" else other, to_id=item if end == "to_id" else other,
+    )  # fmt: skip
     assert _filed(world, command, "link_records") == REFUSED
 
 
