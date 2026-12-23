@@ -1,0 +1,186 @@
+# Register and responses
+
+Status: design, nothing built. Two optional parts that share one record:
+
+1. **Register**: which model revision is current, for what purpose, and which issue pages were released from it.
+2. **Responses**: a released page can send a button press or a form back to one place chosen when it was made.
+
+Without a register everything works as today: no page changes, and every page still makes no network request.
+
+"Release" here means one issued file: a field page, a sheet set or a PDF.
+
+## 1. The register
+
+### What it holds
+
+| Record | Identity | Main fields |
+|---|---|---|
+| Project | code (`PLANT`) | name, its lists of statuses and purposes, numbering pattern |
+| Model | document number (`PLANT-PR-M3-0001`) | title, discipline |
+| Model revision | number + revision (`P03`) | SHA-256 and size of the IFC, file name, IFC schema, element count, **status**, **purpose**, what it supersedes |
+| Release | `R-0042` | the model revision(s) it came from, purpose, SHA-256 of the file, issue keys on it, SHA-256 of the issue list it read, producer version, destination, state |
+| Destination | name (`punch-responses`) | kind (CSV, table, sheet...), form id and version |
+
+One release can come from several models (a federated set), so it lists each revision.
+
+### Status and purpose
+
+Status is where the revision is in its life. Purpose is what people may use it for. They are separate because the same revision can move from one purpose to another.
+
+- Status: `wip`, `shared`, `published`, `superseded`, `withdrawn`
+- Purpose: `information`, `coordination`, `review`, `construction`, `fabrication`, `as-built`
+
+These are defaults. A project can replace both lists, for example with its ISO 19650 suitability codes.
+
+### Rules
+
+1. The file's SHA-256 is what identifies a model. A renamed copy is the same revision.
+2. A revision code never points at different bytes: `P03` with new content is refused, make `P04`.
+3. Publishing a revision marks the previously published one superseded.
+4. A release needs a registered revision. If the open model is not registered, the export says so and gives the command that registers it.
+5. A release records the status and purpose **at the time of issue**. A later change does not rewrite it.
+6. When a model revision is superseded or withdrawn, its releases are listed as **out of date**. They are not deleted.
+7. Nothing is edited or removed. A correction is a new entry.
+
+A project can also set a gate, such as "a page for construction needs a published model". By default this is a warning.
+
+### Release states
+
+`reserved` -> `issued` -> `superseded` or `recalled`
+
+The number is reserved first because the page carries its own number, and its hash can only be taken once it is written. A crash in between leaves a `reserved` entry, never a missing number.
+
+### On the page
+
+One line in the title block: `PLANT-PR-M3-0001 rev P03 · Construction · R-0042`, and the same facts in the page's data block.
+
+### Storage
+
+A folder with one append-only file, `register.jsonl`. Each line carries the hash of the line before it, like the activity ledger, so `verify` finds an edit or a lost line. Current state is always computed from the lines. It can sit in git, on a share or on the server, and a backup is a copy.
+
+- One writer at a time, held by a lock file.
+- Code uses it through an interface (`append`, `read`, `verify`), so a database can replace the file later.
+- When there is a server, **the server owns the register**. Then the command line talks to it, and there is only one truth.
+
+### Commands (proposed)
+
+```
+xray register init ./register --project PLANT
+xray register model plant.ifc --register ./register --as PLANT-PR-M3-0001 --rev P03 --status shared --purpose coordination
+xray register set PLANT-PR-M3-0001 P03 --register ./register --status published --purpose construction
+xray run issues.exportField --register ./register ... plant.ifc
+xray register list | show R-0042 | recall R-0042 | verify
+```
+
+`show` answers both directions: which model made this page, and which pages came from this model.
+
+## 2. Responses
+
+### Flow
+
+1. The export names a destination and a form. The register creates the release and a random token for it.
+2. The page is written with the address, the token and the form.
+3. The person presses the button or fills in the form, then **Send**.
+4. The endpoint checks the token and the answers, stores the response, then replies.
+5. The page shows "Received 14:02". If the release is out of date, the reply says so and the page shows "A newer page exists: R-0051".
+
+Step 5 is why the two parts belong together: a file on a phone cannot know that it is out of date until it talks to the register.
+
+### On the page
+
+**Nothing is sent by opening the page.** A send starts with a press. The page says where answers go before the first one.
+
+- The security policy allows that one exact address and nothing else. Pages without a destination keep `connect-src 'none'`.
+- No signal: the response waits on the phone ("1 waiting to send") and goes when there is a connection. Each has its own id, so a repeat is stored once.
+- **Save file** stays as the fallback, and `xray responses import` reads the same format.
+- A page has one way to report. With a form, the form takes the place of **Your update**.
+
+Tested in Chromium: a page opened from a file can post this way, and a second address on the same server is blocked. Safari on iPhone, and pages opened inside mail apps, still need a test on a real phone.
+
+### Forms
+
+A form belongs to the whole page or to each issue.
+
+**The smallest form is one button** with no questions, such as "Seen" or "Done".
+
+**Larger forms use the SurveyJS JSON format, a named subset of it**, drawn by our own small code:
+
+- Questions: text, comment, yes/no, single choice, multiple choice, number, date, rating
+- Required questions, several pages, and simple "show if" rules
+- Anything outside the subset is refused at export with the name of the question
+
+So a form can be designed in a SurveyJS editor and moved to the full library later. The full library is not embedded because it adds about 3 MB (0.6 MB compressed) to every page; the house sample is 0.6 MB in total.
+
+Later: photos, signature.
+
+### What is sent
+
+```json
+{
+  "format": "xray-response/1",
+  "id": "5b0c…",
+  "release": "R-0042",
+  "form": { "id": "punch-close", "version": 2 },
+  "issue": { "key": "punch:pp-048", "n": 9 },
+  "at": "2026-12-23T14:02:11Z",
+  "answers": { "result": "done", "note": "Railing raised to 1100" },
+  "token": "…"
+}
+```
+
+The server adds the time received, the project, the model revisions, whether the release was out of date, and `trust` (section 3). The token is removed before anything is stored.
+
+No name and no position are added. A form can ask for a name; then the person sees it and types it.
+
+### The endpoint
+
+`xray serve --register ./register`: one public route, `POST /r/<release>`. It is written as a plain request-to-response function, so the same code can run on a server or as a cloud function.
+
+- It checks answers against the form **in the register**, not the one in the page.
+- It writes the response to its own append-only file first, then passes it to the destination. If a sheet is down, it retries and nothing is lost.
+- Limits: 64 KB for each response, a rate limit and a maximum for each release.
+- Every refusal gives the same answer, so it cannot be used to guess tokens. Addresses are not stored.
+
+### Destinations
+
+| First | Next | Later |
+|---|---|---|
+| Table file (JSONL and CSV) | SQLite, forward to a web address | Google Sheets, SharePoint list |
+
+One row for each response, one column for each question. Text that a spreadsheet would run as a formula is neutralised. Credentials for a destination stay on the server and never enter a page or the register.
+
+**A response never changes an issue by itself.** It waits in an inbox. `xray responses apply` turns accepted ones into issue updates through the existing import, which already reports conflicts.
+
+## 3. Who is sending
+
+Every response is stored with how it was checked, so methods can be added without changing the format.
+
+| `trust` | How | Proves | When |
+|---|---|---|---|
+| `token` | Random token in the page | The sender has the file | **First** |
+| `open` | No check | Nothing | Roadmap |
+| `challenge` | Shared code that changes, for example daily; the page answers a one-time question from the server with it | The sender has the file and today's code | Roadmap |
+| `saml` | Company sign-in | Who the person is | Roadmap |
+
+**The token is weak on purpose.** Anyone who is forwarded the file can use it. So it can only add a response to one release: it cannot read, change or delete anything. It expires (90 days by default) and can be revoked. The register keeps only its hash. It travels in the message, never in a web address.
+
+This is an exception to our rule that pages carry no tokens. It covers this one kind only, and it stays out of the page's data block, links, logs and the ledger.
+
+Two facts for later:
+
+- **Challenge** needs a connection to get the question, so waiting responses ask for the code when they are sent. The code itself is never sent.
+- **SAML** cannot run inside a file on a phone, because sign-in must return to a web address. The button will open the same form on the server, where the person signs in.
+
+## 4. Build order
+
+1. **Register** on the command line: projects, models, releases, the title line on pages. Useful alone.
+2. **One button and the token**: endpoint, waiting list, table file, "newer page exists".
+3. **Forms**, the inbox and `apply`.
+4. **In the viewer**: status of the open model, Register and Release in the export dialog.
+5. Roadmap: Sheets and SharePoint, open access, challenge, SAML, photos.
+
+## 5. To decide
+
+1. **Where the endpoint runs** (before step 2). Phones on site need a public `https` address. Recommendation: your own server first, since the register is then in one place.
+2. **Codes** (before step 1). The plain lists above, or your project's ISO 19650 codes and numbering. Recommendation: start plain; each project can replace them.
+3. **The gate**. Warn or refuse when a construction page is made from a model that is not published. Recommendation: warn.
