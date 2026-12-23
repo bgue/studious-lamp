@@ -27,7 +27,8 @@ S10 p mrg f d9508e661 stop wins over a form (W-F1 to F4, F7 to F9)
 T2b t esc f - done inside S9 (D21)
 T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
 S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rule: owner review pending
-S13 p stg f - permit window, readiness moment, pack kinds compare; spec S13-permit-time-and-kinds.md
+S13 p disp f - permit window, readiness moment, pack kinds compare; spec S13-permit-time-and-kinds.md
+S15 p todo f - classify compares pack `forms` as binding (Q24), before a site uses permits
 S14 p todo f - other UTC 'today' uses (reports S12 list), by harm: correspondence due clocks, readiness and due dates, constraints, register overdue, keyed-code lock day, display days, reports, screens
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
