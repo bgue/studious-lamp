@@ -28,7 +28,7 @@ summary. The DONE gate of an increment is the hosted CI run on the push of its i
 `gate-green` job of `.github/workflows/ci.yml`: plan, the sharded suite, check-and-test); the orchestrator reads it
 with `gh api repos/{owner}/{repo}/commits/<sha>/check-runs?per_page=100` (page with `page=N`) and does not poll.
 The local whole-suite `just gate` plus `just gate-pg <touched directories>` stays the fallback when CI is
-unavailable, and the owner-held rows (baseline refreshes, `just compat-update`) stay red in CI until the owner acts.
+unavailable, and the owner-held rows (`just compat-update`, an API change that is not an addition) stay red in CI until the owner acts.
 Nobody polls a log.
 
 | Check | Cap (skill rule 4) |
