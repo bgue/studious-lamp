@@ -16,7 +16,7 @@ S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
-T02a t disp l - ticket and provided test written (r5); ready
+T02a t mrg l d034075ce pack 1.0.0
 T02b t todo l - maps, samples; after S6b
 T03 t todo f - `tl report techreg`, full list; after S4
 T04 p todo f - generator; after T02a, S5, S6b
