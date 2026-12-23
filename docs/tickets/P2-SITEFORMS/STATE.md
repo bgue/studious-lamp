@@ -1,5 +1,5 @@
-# P2-SITEFORMS STATE  r=7 base=9b9f21e17 C=C4 ck=1 gate=owner-compat wt=/home/user/wt/sf-r7
-r7 (2026-12-23): planning only, S13 spec written; board checked against git log (T7 and S12 are in; P2-KIT closed 109c3e44f). `tl_schema.compat --check` stays red until the owner runs `just compat-update` (Q5). Owner gates are all pending. Increment report: docs/reports/P2-SITEFORMS.md. Plan: README.md.
+# P2-SITEFORMS STATE  r=8 base=3d0c91ea2 C=C4 ck=1 gate=n/a wt=/home/user/wt/sf-r8
+r8 (2026-12-23): planning only, S15 and S14a to S14d specs written, DEFERRED rows for the LO UTC uses; board matches git log (S13 9dc0549ef). `tl_schema.compat --check` stays red until the owner runs `just compat-update` (Q5). Owner gates are all pending. Increment report: docs/reports/P2-SITEFORMS.md. Plan: README.md.
 ## BOARD   <id> <t|p> <state> <l|f> <sha|-> <note>   (unit in README in brackets)
 S1 p mrg f 8a5592898 [U1] format 3, numbering code, message check, package forms; G1 pending
 T0 t mrg l e11363c16 demo script, world, text test
@@ -28,8 +28,11 @@ T2b t esc f - done inside S9 (D21)
 T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text in the report
 S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rule: owner review pending
 S13 p mrg f 9dc0549ef permit window, readiness moment, pack kinds compare, early issue refused
-S15 p todo f - classify compares pack `forms` as binding (Q24), before a site uses permits
-S14 p todo f - other UTC 'today' uses (reports S12 list), by harm: correspondence due clocks, readiness and due dates, constraints, register overdue, keyed-code lock day, display days, reports, screens; also (from S13) a lapsed several-day permit past its window or `max_days` still reads `revalidate`, which is refused: say `request a new one`
+S15 p stg f - pack `forms` compare as binding (Q24)
+S14a p stg f - correspondence dates and clocks, site day (HI)
+S14b p stg f - document control dates, site day (MD)
+S14c p stg f - lapsed permit says request a new one (HI)
+S14d p stg f - scaffold due, my work, `t` shortcut (HI)
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait
@@ -70,6 +73,7 @@ D35 2026-12-21 (r5) S7 is one spec in two commit parts (part 1: keyed open, revi
 D36 2026-12-21 (r5) T2a keeps the cheapest tier with 7 files (three are one-line pin edits; the demo leg may be cut to a DEFERRED line); a bare `FILL` lists like `FORMS` in S6 and starts the form of the last due notice in S7
 D37 2026-12-23 (r7) S13: a window date names the shifts starting that site day; a one-day window is one shift (no revalidate); readiness judges at now, or at the first shift start of a later plan day; kinds compare reuses p2/register `_keyed_section` byte for byte. No schema change (spec)
 D38 2026-12-23 (S13 review) before merge: IssuePermit is refused before the first shift of `needed_from` starts (a next-shift permit issued ahead was live in a shift nobody asked for, then could not be extended); a Requested permit past its window counts as Lapsed in readiness; the card and terminal say `request a new one` for a one-day permit. Q26 default changed, owner may reverse
+D39 2026-12-23 (r8) S14 is four pieces with disjoint files, no Haiku ticket (each needs a clock and zone world, none has a provided test); LO uses are DEFERRED rows committed here so no piece edits that file; every stored date is written by a handler, no projector reads a setting; rate limits stay UTC
 ## SEC   (Sec-1, 8 to 12 at C2; the rest at DONE; Sec-18 new, S9, G3c)
 F1 MD fixed@14665f8af S5 review: try charged before the code check (the old order let a burst of guesses pass the cap)
 F2 MD fixed@14665f8af S5 review: day count was read-then-write (lost increments, index collision); now one atomic statement
@@ -88,9 +92,13 @@ W-F7 F8 F9 LO fixed@5da76b070 S10 disabled account; digest outlives the answers;
 Q21 a permit asked for one day or shift is never revalidated; the next shift asks again (also a typed `--from D --until D`). Default: yes. needs owner raised r7
 Q22 dates cannot name a shift: a day-shift request issued after that shift ended runs in the later shift of the same date. Exact fix: optional UTC `needed_until_at` (end of the last shift asked) on `Permit.Requested`, `RequestPermit` and a `permits.Permit` column. Default: not added. needs owner raised r7
 Q23 the last night shift of a window now runs to its end next morning, not to midnight. Default: yes. needs owner raised r7
-Q24 classify compares no pack `forms`: a new version that drops a precaution question is still auto-adopted. Default: compare forms as binding, a new piece before a site uses permits. needs owner raised r7
+Q24 (building: S15) classify compares no pack `forms`: a new version that drops a precaution question is still auto-adopted. Default: compare forms as binding, a new piece before a site uses permits. needs owner raised r7
 Q25 stored readiness is as of its last evaluation and no scheduler runs the lapse job: a work package can show a permit live until the next event. Default: accept until the scheduler (permit screens judge live). needs owner raised r7
 Q26 issue does not check `needed_from`: a next-shift permit can be issued into the current shift. Default (changed by D38): refused until that shift starts. needs owner raised r7
+Q27 S15 compares every pack form, not only those a kind names; `version` and `title` are free. Default: yes. needs owner raised r8
+Q28 'my work today' is the site calendar day, not the shift that began yesterday (at 02:00 it shows the new date). Default: yes. needs owner raised r8
+Q29 a lapsed permit that cannot be revalidated may still offer the Revalidate action (refused when tried); only the text changes. Default: yes. needs owner raised r8
+Q30 evidence `as_of` a day means the site day (cut-off at site midnight). Default: yes. needs owner raised r8
 Q15 with `channel.reply_max_hours` under 24 (default 24) a key typed after a stop-work expired can end its marker early, so a later `Y` is read as with no stop; lock the floor at 24 or add a `ch_session` column. needs owner before the setting is lowered
 Q14 an opt-out word while a stop-work waits sends two messages; carriers may allow one. `STOP work now` opts out and stops no work (2026-12-19 ruling). needs owner (SMS provider)
 Q12 N1: request and hand-back pass without the form a kind names. Default: unchanged. needs owner
@@ -104,10 +112,11 @@ Q18 (was Q13) `photo` answers take any 26-character id. Q19 (was Q15) hand-back 
 Q20 (was Q14) Tmyc review notes (DEFERRED). needs orch (low)
 Closed: Q1 (integration line present), Q2, Q6, Q7, old Q12 (sources walk: green in S8), Q16 (DEFERRED row added by T7).
 ## NEXT
-1. S13 is merged into p2/kit (9dc0549ef).
-2. Put Q21 to Q26 to the owner with the pending batch: gates G1 to G5 (G4a needs a named human reviewer), `just compat-update`, the four ADR amendment lines and the AGENTS.md row (report), Q12 to Q15, Q17 (S12 setting and expiry rule).
-3. S14 after S13 (and Q24's piece if the owner keeps the default).
-4. Later, rows in DEFERRED: S7c (due notice link), `form.capped`, scheduler, inbound route (G8) before `forms.message.enabled` is turned on.
+1. Dispatch S15, S14a, S14c, S14d (disjoint files; 3 slots, so S14d and then S14b as slots free).
+2. Each from p2/sf-r8-plan (specs and DEFERRED rows) once merged into p2/kit; merge order free.
+3. S15: `git merge-tree` with p2/register before merge.
+4. Put Q21 to Q30 to the owner with the pending batch: G1 to G5 (G4a needs a named human reviewer), `just compat-update`, the ADR amendment lines and the AGENTS.md row (report), Q12 to Q15, Q17.
+5. Later, rows in DEFERRED: S7c, `form.capped`, scheduler, inbound route (G8).
 ## REFS
 Reports: docs/reports/P2-SITEFORMS/ and docs/reports/P2-SITEFORMS.md. Docs: packages/tl-modules/{forms,permits,channel}/README.md and AGENTS.md, docs/runbooks/{forms,field-channel-prelive,new-module}.md. Design: docs/build-spec/module-designs/site-forms.md; ADR-0080, ADR-0081. Code: tl_mod_forms/{my_forms,due_notice,message_catalog,bound,signature_claim}.py, tl_mod_permits/{kinds,form_source}.py, tl_core/{forms/registry.py,channels/{formfill,formplan,inbound/receive.py}}.
 ## TRAPS
