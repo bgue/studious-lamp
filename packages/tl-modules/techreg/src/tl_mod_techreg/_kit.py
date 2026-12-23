@@ -52,6 +52,41 @@ class SetItemClass(KitCommand):
     reason: Line = Field(min_length=1, max_length=500)
 
 
+class ReviseItem(KitCommand):
+    """Revise one item: its design revision label and what changed with it."""
+
+    item: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    revision: Line = Field(min_length=1, max_length=16)
+    source_ref: Line | None = Field(default=None, min_length=1, max_length=120)
+    local_no: Line | None = Field(default=None, min_length=1, max_length=64)
+    credit_qty: Line | None = Field(
+        default=None, min_length=1, max_length=19, pattern=r"^[0-9]{1,12}(\.[0-9]{1,6})?$"
+    )
+    values: dict[str, Any] | None = None
+
+
+class SupersedeItem(KitCommand):
+    """Replace one item by a new one; the old item becomes Superseded."""
+
+    item: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    key: Line | None = Field(default=None, min_length=1, max_length=64)
+    reason: Line = Field(min_length=1, max_length=500)
+    local_no: Line | None = Field(default=None, min_length=1, max_length=64)
+    revision: Line | None = Field(default=None, min_length=1, max_length=16)
+    parent_id: RecordId | None = None
+    values: dict[str, Any] | None = None
+
+
+class VoidItem(KitCommand):
+    """Void one item. Items under it stay where they are."""
+
+    item: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    reason: Line = Field(min_length=1, max_length=500)
+
+
 KIT = KitModule(
     name="techreg",
     projector="techreg_item",
@@ -400,7 +435,78 @@ KIT = KitModule(
             delegation="excluded:reserved",
             confirm="Set the class of this item and of every item under it?",
         ),
+        CommandIR(
+            name="ReviseItem",
+            kind="custom",
+            record="Item",
+            word="techreg.item.revise",
+            label="Revise",
+            doc=ReviseItem.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="revision", label="Revision", kind="line", required=True, max_length=16
+                ),
+                InputIR(name="source_ref", label="Source", kind="line", max_length=120),
+                InputIR(name="local_no", label="Local number", kind="line", max_length=64),
+                InputIR(
+                    name="credit_qty",
+                    label="Credit quantity",
+                    kind="line",
+                    max_length=19,
+                    pattern="^[0-9]{1,12}(\\.[0-9]{1,6})?$",
+                ),
+                InputIR(name="values", label="Property values", kind="json"),
+            ),
+            target="item",
+            states=("Active",),
+            event="Item.Revised",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="SupersedeItem",
+            kind="custom",
+            record="Item",
+            word="techreg.item.revise",
+            label="Replace",
+            doc=SupersedeItem.__doc__ or "",
+            inputs=(
+                InputIR(name="key", label="Key", kind="line", max_length=64),
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=500),
+                InputIR(name="local_no", label="Local number", kind="line", max_length=64),
+                InputIR(name="revision", label="Revision", kind="line", max_length=16),
+                InputIR(
+                    name="parent_id",
+                    label="Parent",
+                    kind="record",
+                    record_types=("techreg.Item",),
+                    record_states=("Active",),
+                ),
+                InputIR(name="values", label="Property values", kind="json"),
+            ),
+            target="item",
+            states=("Active",),
+            event="Item.Superseded",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="VoidItem",
+            kind="act",
+            record="Item",
+            word="techreg.item.void",
+            label="Void",
+            doc=VoidItem.__doc__ or "",
+            inputs=(
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=500),
+            ),
+            target="item",
+            states=("Active",),
+            transitions=(("Active", "void"),),
+            event="Item.Voided",
+            payload=("reason",),
+            delegation="excluded:reserved",
+            confirm="Void this item? This cannot be undone.",
+        ),
     ),
 )
 
-MODELS = (CreateItem, SetItemClass)
+MODELS = (CreateItem, SetItemClass, ReviseItem, SupersedeItem, VoidItem)

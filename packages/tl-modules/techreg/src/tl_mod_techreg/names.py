@@ -82,4 +82,9 @@ FW_CODE: Final = "FW"
 SCOPE_ITEM_RELATION: Final = "belongs_to"
 SCOPE_ITEM: Final = "awp.ScopeItem"
 
+#: The relation from a new item to the one it replaced.
+SUPERSEDES_RELATION: Final = "supersedes"
+#: The reason of the ``Item.ClassSet`` a supersede writes on the successor of a restricted item.
+SUPERSEDED_REASON: Final = "superseded item"
+
 FEED_NONE: Final = "none"

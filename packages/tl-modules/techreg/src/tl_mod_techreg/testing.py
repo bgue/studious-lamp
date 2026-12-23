@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -27,17 +27,15 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.module_roles import require_command_access
 from tl_core.intent import check_intent, intent_scope
-from tl_core.kit.common import version_of
 from tl_core.ledger import NewEvent
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
-from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
 from tl_testkit.kit.conformance import KitCase
 from tl_testkit.kit.world import KitWorld
 from tl_testkit.quality.punch_world import SCOPE, World
 
 from tl_mod_techreg.module import TECHREG_COMMANDS, spec
-from tl_mod_techreg.names import ITEM, ITEM_CLASS_SET, T_SUPERSEDE, T_VOID
+from tl_mod_techreg.names import ITEM, ITEM_CLASS_SET
 from tl_mod_techreg.rules import (
     CreditRule,
     ItemTypeRule,
@@ -246,6 +244,18 @@ def _line(world: KitWorld) -> str:
     return str(made)
 
 
+#: One new parent for each ledger and project: ``KitCase.answers`` are asked between two event
+#: counts, so the parent a supersede names is made with the record, not when it is asked for.
+_PARENTS: dict[tuple[str, str], str] = {}
+
+
+def _new_parent(world: KitWorld) -> str:
+    key = (str(world.db), world.scope)
+    if key not in _PARENTS:
+        _PARENTS[key] = _line(world)
+    return _PARENTS[key]
+
+
 def _iso(world: KitWorld) -> str:
     """An iso under a new line with one weld under it: the record page has a parent key and a row
     of its items."""
@@ -253,29 +263,8 @@ def _iso(world: KitWorld) -> str:
         "CreateItem", item_type=ISO.key, pack=PACK, key=f"I-{new_ulid()}", parent_id=_line(world)
     ).stream_id
     world.call("CreateItem", item_type=WELD.key, pack=PACK, parent_id=str(iso))
+    _new_parent(world)
     return str(iso)
-
-
-def _transition(transition: str) -> Callable[[KitWorld, str], None]:
-    """Move an item by the register workflow's ``transition``, as the module's own command will."""
-
-    def move(world: KitWorld, record_id: str) -> None:
-        with cf.system_view(), open_uow(world.db) as uow:
-            handle_transition_workflow(
-                uow,
-                TransitionWorkflow(
-                    actor="user:lead",
-                    source="test",
-                    scope=world.scope,
-                    stream_id=record_id,
-                    expected_version=version_of(uow.conn(), record_id),
-                    transition=transition,
-                    reason="test",
-                ),
-                by_module=True,
-            )
-
-    return move
 
 
 CASE = KitCase(
@@ -289,18 +278,19 @@ CASE = KitCase(
             "parent_id": _line,
         },
         "SetItemClass": {"item_class": "restricted", "reason": "Held for the client"},
+        "ReviseItem": {"revision": "D"},
+        "SupersedeItem": {
+            "key": lambda world: f"I-{new_ulid()}",
+            "reason": "Key change",
+            "parent_id": _new_parent,
+        },
+        "VoidItem": {"reason": "Entered twice"},
     },
-    paths={"Active": ()},
-    # no command supersedes or voids an item before S6a, which names its commands in ``paths``
-    moves={"Superseded": _transition(T_SUPERSEDE), "Void": _transition(T_VOID)},
+    paths={"Active": (), "Superseded": ("SupersedeItem",), "Void": ("VoidItem",)},
     unreached={
         "Item.ReconfigFlagged": "P2-REGISTER-S4 appends it",
-        "Item.Revised": "P2-REGISTER-S6 appends it",
-        "Item.Superseded": "P2-REGISTER-S6 appends it",
-        "Item.Voided": "P2-REGISTER-S6 appends it",
         "Item.SampleSelected": "P2-REGISTER REG-2 (sampling) appends it",
     },
-    exempt={"Item.superseded_by_key": "nothing supersedes an item before P2-REGISTER-S6"},
 )
 
 __all__ = ["CASE", "PACK", "RULES", "ItemWorld", "provider", "use_rules"]
