@@ -5,8 +5,8 @@ Plan check on r2: GO AFTER FIXES, all accepted (README, second check). K1 spec i
 ## BOARD
 S1 p mrg f cc1ab049a spine; hand-written, ported by S1b
 T01 t mrg l - weld forms, weld-visual checklist
-K1 p stg f - kit needs G1 G4 G5 G6; FIRST
-S1b p stg f - port; after kit suite, review, merge
+K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
+S1b p disp f - port to the kit
 S2b p stg f - pack item_types, loader; after S1b
 S2a p stg f - kit.yaml, walk, labels; after S1b, K1
 S5 p todo f - SetItemClass all three states; after S2a
@@ -54,6 +54,7 @@ D16 2026-12-22 (F5, F6) `route` optional; pack 1.0.0 without, 1.1.0 after U0. S2
 D17 2026-12-22 (F8) S6 leaves the seam `flag_reconfig(uow, item_id, inputs)` in `tl_mod_techreg/reconfig.py`, a no-op; S4 fills it (`Item.ReconfigFlagged`).
 D18 2026-12-22 (F12) One merge of p2/kit, after K1 and S12; the register's security range starts at that merge.
 D19 2026-12-22 (Q5) G1, G4 accepted with one user each (ADR-0046 addendum, in K1). (Q6) CreateItem stays custom; DF2, DF5-DF12 accepted as corrected. (Q7) S1b starts when the kit's whole suite and review are done.
+D20 2026-12-23 p2/kit (closed) merged into p2/register: the one merge of D18, the register security range starts at that merge. The merge took the kit's schema-derived lists; `patterns.yaml` keeps both patterns, each `gap_free: true`
 
 ## SEC
 (none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
@@ -64,9 +65,9 @@ Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) t
 Q10 KIT-2 addendum (K1 grammar) review PENDING; orchestrator adds the APPROVALS line at merge. needs owner raised r3
 
 ## NEXT
-1. Orchestrator: dispatch K1 (piece) from p2/kit-c3; finish S12; then the kit's whole suite and security review.
-2. Orchestrator: one merge of p2/kit into p2/register; regenerate generated files and pins; `uv sync`, `just check`. Security range starts here.
-3. Dispatch S1b; then S2b and S2a (may run beside each other). All `review: full`.
+1. done (K1, S12, kit suite and review).
+2. done (D20).
+3. S1b is out; then S2b and S2a (may run beside each other). All `review: full`.
 4. Next round: specs S5, S6, T04; order S5, S6, S4. S5 and S6 confirm forms carry `confirm` (DF3); S6 carries D13, D17.
 5. T02 after S2b and S6; first security review after S5.
 6. S3, S4 on QUAL U0; then S7, T05, T03.
