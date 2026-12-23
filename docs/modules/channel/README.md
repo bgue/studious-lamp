@@ -7,6 +7,9 @@ Decisions: [ADR-0035](../../adr/0035-channel-contract-and-adapter-registry.md) (
 
 ## Purpose
 The channel module lets a person receive and answer work texts (SMS) and chat messages, and lets the platform send fixed-template notices to them. It holds:
+
+Forms filled by text or chat (`FORMS`, `FILL`, `YES <code>`) are described in the
+[channel package README](../../../packages/tl-modules/channel/README.md).
 self-service bindings of a person to an address (a phone number or a chat user); a short inbound grammar; `HALT` for tier A; and an option-B relay, where a person
 sends one thread message as a text or chat message to people who opted in. No real provider is connected. The build uses fakes only (`fake-sms`, `fake-chat`).
 

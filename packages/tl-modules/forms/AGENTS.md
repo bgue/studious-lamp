@@ -25,7 +25,7 @@ Rules of the root `AGENTS.md` apply. Local rules:
 - Every id a command is given goes through `handlers/common.load_submission` or `require_subject`: hidden, absent, other
   project and another author's draft answer one text, `MSG_UNKNOWN`, and the subject is checked before any answer (D11).
 - A state move is a `by_module` transition in the same unit of work as the module's own event. The record fields and the
-  state change only through the fifteen commands (`FORMS_GENERIC_COMMANDS` is the short list that may touch a submission).
+  state change only through the seventeen commands (`FORMS_GENERIC_COMMANDS` is the short list that may touch a submission).
 - The reviewer is never the author (`MSG_SELF_REVIEW`), whatever the role.
 - The seam (`tl_core.services.nested`) runs only a module's `ProposableCommand`; the only forms row is `SubmitForm`. A
   stored body never names its actor.
@@ -43,3 +43,12 @@ Rules of the root `AGENTS.md` apply. Local rules:
   S7c's accept handler are the only code that deletes `forms_intake_body` rows (a test pins it).
 - A new command is a `FORMS_COMMANDS` row and either a `PROPOSABLE` row or a line in `tests/tools/proposable_exclusions.toml`.
 - Tests live in `tests/`; `forms_world.py` runs commands as a person would (access word, intent, handler as that viewer).
+- Forms imports no permits, assign or route code and adds no dependency on them. A record's form reaches people only through
+  the optional methods of a `throughline.form_sources` source. `tl_core/forms/types.py` stays frozen.
+- A form code a permit kind names for a stage is refused by distribute, draft and submit (`require_general_code`).
+- `SubmitForm` is the only command that claims a signature upload; a process that wires no store refuses the answer.
+- A person's forms are read by `my_forms` alone (CLI, API, web, `FORMS`, the due notice). It takes `today` and `now`; it
+  never reads the clock.
+- The message catalog answers a missing form and one the person may not fill with the same `Refused("none")`. It never
+  trusts `links.message` of a row; it reads the template again as the person.
+- A distribution names no record. Its heading is controller text and holds no record text.
