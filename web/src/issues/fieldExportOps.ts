@@ -97,7 +97,7 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
         sitePlan: { type: 'boolean', default: true, description: 'pdf: a small plan of the pins around each issue.' },
         modelViews: { type: 'boolean', default: true, description: 'pdf: a 3D picture of the model for an issue that has no stored snapshot.' },
         captions: CAPTIONS,
-        priorityFirst: { type: 'boolean', default: false, description: 'html: the open priority 1 issues (1, P1, immediate, critical, urgent) are the tasks to do now and every other issue is "if time", in a walking order with times (issues.overhead dispatch with dispatchAll). Nothing changes when no issue, or every issue, is priority 1.' },
+        priorityFirst: { type: 'boolean', default: false, description: 'html: the open priority 1 issues (1, P1, immediate, critical, urgent) are the tasks to do now and every other issue is "if time", by priority and then by the shortest walk (issues.overhead dispatch with dispatchAll). Nothing changes when no issue, or every issue, is priority 1.' },
         perLevel: { type: 'boolean', default: false, description: 'html: one page per level, in one zip with an index.' },
       },
       additionalProperties: false,

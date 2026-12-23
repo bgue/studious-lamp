@@ -10,6 +10,7 @@
 
 import { captionWords, parseCaptionSpec } from './issueCaption';
 import { model3dBytes, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
+import { isPriorityOne } from './priorityRank';
 import type { PageSize } from './reportPdf';
 
 /** The radii of the interactive 3D (metres round each pin) and the one it starts with. */
@@ -105,13 +106,6 @@ export interface FieldIssue {
   pin: boolean;
   /** How many photos it has (absent: not known, taken as none). */
   photos?: number;
-}
-
-/** Priority 1: "1", "P1", "Priority 1", "1 - Immediate", or a word for it (immediate, critical, urgent, emergency). Not "10", not "non-critical". */
-export function isPriorityOne(text: string | undefined): boolean {
-  const t = (text ?? '').trim().toLowerCase();
-  if (/^(?:p(?:rio(?:rity)?)?)?[\s.:#-]*0*1(?!\d|\.\d)/.test(t)) return true;
-  return /\b(?:immediate(?:ly)?|critical|urgent|emergency)\b/.test(t) && !/\b(?:non|not|un)\b/.test(t);
 }
 
 /** The tasks of the page: the open priority 1 issues with a pin. None when there is nothing else to be second to them. */
@@ -284,6 +278,8 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
   const wantHtml = c.format === 'html' || c.format === 'both';
   const wantPdf = c.format === 'pdf' || c.format === 'both';
   if (wantHtml && pinned.length < issues.length) notes.push(noPinNote(issues.filter((i) => !i.pin), wantPdf));
+  const nFirst = wantHtml && c.priorityFirst ? firstIssues(pinned).length : 0;
+  if (nFirst) notes.push(`${nFirst} priority 1 first, the other ${pinned.length - nFirst} if time.`);
   const gps = c.html.gps && o.located;
   if (wantHtml && c.html.gps && !o.located) notes.push(NO_LOCATION_NOTE);
   const name = c.name.trim() || 'Field issues';

@@ -85,7 +85,7 @@ try {
   await page.click('[data-act=fi-export-field-btn]');
   await page.waitForSelector('[data-fx=dialog]');
   await page.selectOption('[data-fx=which]', 'filter');
-  check('dialog: "Priority 1 first, the rest if time" is there and on', await page.locator('[data-fx=priority-first]').isChecked());
+  check('dialog: "Priority 1 first" is on, under More options, and the first screen says so', (await page.evaluate(() => { const i = document.querySelector('[data-fx=more] [data-fx=priority-first]'); return !!i && i.checked && !i.disabled; })) && /2 priority 1 first, the other 2 if time/.test(await page.textContent('[data-fx=notes]')));
   const dl = page.waitForEvent('download', { timeout: 240000 });
   await page.click('[data-fx=export]');
   const file = join(tmp, 'page.html');
@@ -105,10 +105,10 @@ try {
   {
     const p = await openPage({ viewport: { width: 1400, height: 900 } });
     const rows = await p.evaluate(() => [...document.querySelectorAll('#xo-table tbody tr')].map((r) => { const h = getComputedStyle(r, '::before').content; return [r.classList.contains('xo-task') ? 'task' : 'opp', h === 'none' ? '' : h.replace(/"/g, ''), r.cells[3].textContent]; }));
-    check('page: the priority 1 issues are first under Do now, the others once under If time', rows.map((r) => r[0]).join() === 'task,task,opp,opp' && rows.map((r) => r[1]).join() === 'Do now,,If time,', JSON.stringify(rows));
+    check('page: the priority 1 issues are first under Do now, the others once under If time', rows.map((r) => r[0]).join() === 'task,task,opp,opp' && rows.map((r) => r[1]).join() === 'Do now,,If time,' && rows.slice(2).map((r) => r[2]).join() === 'High,Low', JSON.stringify(rows));
     const role = async (i) => { await p.evaluate((k) => window.XO.select(Number(document.querySelectorAll('#xo-table tbody tr')[k].dataset.n)), i); await sleep(150); return p.textContent('#xf-sh-role'); };
     const a = await role(0), b = await role(2);
-    check('page: the card says Do now, or If time with the stop and the time', /^Do now \u00b7 \d+ min/.test(a) && /^If time \u00b7 Stop 1 /.test(b), `${a} / ${b}`);
+    check('page: the card says Do now, or If time with the stop and the walk, no times', a === 'Do now' && /^If time \u00b7 Stop 1 \u00b7 <?\d+ m$/.test(b), `${a} / ${b}`);
     await p.screenshot({ path: join(shots, '1-desktop.png') });
     const w = async () => ({ list: await widthOf(p, 'xf-list'), stage: await widthOf(p, 'xf-stage'), card: await widthOf(p, 'xf-sheet') });
     const s0 = await w();

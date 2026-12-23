@@ -27,9 +27,9 @@ describe('a dispatch page', () => {
     expect(navOrder(pins)).toEqual([2, 3, 1]);
     expect(navOrder(pins.map((p, i) => ({ ...p, d: [1, 50, 9][i]! })))).toEqual([2, 1, 3]);
   });
-  it('the line of the card says Do now or If time with the stop and the times', () => {
-    expect(roleLine('task', { Walk: 'Start', Work: '20 min pro forma (Punch)' })).toBe('Do now \u00b7 20 min pro forma (Punch)');
-    expect(roleLine('opp', { Walk: 'Stop 2 \u00b7 4 m', Work: 'x', 'From task': '9 m from #1' })).toBe('If time \u00b7 Stop 2 \u00b7 4 m');
+  it('the line of the card says Do now or If time with the stop and the walk', () => {
+    expect(roleLine('task', { Walk: 'Start' })).toBe('Do now');
+    expect(roleLine('opp', { Walk: 'Stop 2 \u00b7 4 m', 'From task': '9 m from #1' })).toBe('If time \u00b7 Stop 2 \u00b7 4 m');
     expect(roleLine('opp', { 'From task': '9 m from #1' })).toBe('If time \u00b7 9 m from #1');
     expect(roleLine(null, {})).toBe('');
   });

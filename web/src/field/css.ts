@@ -210,7 +210,7 @@ body.xf:not(.xf-phone) .xf-dv{display:block;grid-row:1/3}
 body.xf:not(.xf-phone) #xf-dv-l{grid-column:2}
 body.xf:not(.xf-phone) #xf-dv-r{grid-column:4}
 body.xf-land #xf-dv-r{display:block;position:fixed;z-index:31;width:16px;right:calc(var(--rw) - 8px);top:var(--top);bottom:calc(var(--bar) + var(--sb))}
-body.xf-land.xf-cc #xf-dv-r{right:0}
+body.xf-land.xf-cc #xf-dv-r{right:14px}
 .xf-dvs{position:absolute;inset:0;cursor:col-resize;touch-action:none}
 .xf-dvs::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;border-radius:1px;background:var(--bs);opacity:.55}
 .xf-dvs:hover::after,.xf-dv.drag .xf-dvs::after{background:var(--ac);opacity:1}
@@ -219,8 +219,8 @@ body.xf-land.xf-cc #xf-dv-r{right:0}
 .xf-dv .xf-dvb::before{content:"";position:absolute;inset:-4px -6px}
 .xf-dv .xf-dvb:hover{border-color:var(--ac);color:var(--ac)}
 .xf-dv .xf-dvb:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
-body.xf-land #xf-dv-r .xf-dvb{width:24px;margin-left:-16px}
-body.xf-land #xf-dv-r .xf-dvb::before{inset:0 -4px 0 -16px}
+body.xf-land #xf-dv-r .xf-dvb{width:44px;height:56px;margin:-28px 0 0 -22px;border:0;background:none;z-index:0}
+body.xf-land #xf-dv-r .xf-dvb::before{inset:2px 11px;z-index:-1;background:var(--sf);border:1px solid var(--bs);border-radius:8px}
 @media print{.xf-dv{display:none!important}}
 /* a phone held up: the height the grip was dragged to */
 #xf-grab,#xf-lgrab{touch-action:none}

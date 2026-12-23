@@ -312,8 +312,7 @@ export function openFieldExport(o: FieldExportOpen): void {
   const firstText = document.createTextNode('Priority 1 first, the rest if time');
   const firstRow = gate(['priorityFirst'], '', () => choice.priorityFirst, (v) => { choice.priorityFirst = v; }, 'priority-first');
   firstRow.querySelector('label')!.append(firstText);
-  firstRow.title = 'The open priority 1 issues (1, immediate, critical, urgent) are listed first as Do now, with large pins. Every other issue is If time, in a walking order from them.';
-  whichBox.append(firstRow);
+  firstRow.title = 'The open priority 1 issues (1, immediate, critical, urgent) are listed first as Do now, with large pins. Every other issue is If time, by priority and then by the shortest walk.';
   main.append(whichBox, countEl, warnEl, prevEl, noteEl, noPinBtn);
 
   // ---- 3. what it shows
@@ -360,7 +359,7 @@ export function openFieldExport(o: FieldExportOpen): void {
 
   // ---- 4. more options, closed
   const more = el('details', undefined, { 'data-fx': 'more' });
-  more.append(el('summary', undefined, undefined, 'More options'));
+  more.append(el('summary', undefined, undefined, 'More options'), firstRow);
   const lookSel = select<FieldLook>([['cutaway', 'Cutaway: roofs and upper floors off'], ['current', 'As on screen'], ['solid', 'Solid'], ['ghost', 'Ghost'], ['xray', 'X-ray'], ['glow', 'Glow'], ['seethrough', 'See-through: outer walls faded']], choice.html.look, (v) => { choice.html.look = v; }, 'html-look', 'Look of the plan and pictures');
   // Interactive 3D: the parts near each issue, packed into the page (off by default); the label says what it adds
   const m3Row = el('div');

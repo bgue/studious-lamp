@@ -5,6 +5,7 @@ import type { OverheadPin, OverheadSource } from './overheadModel';
 import type { FieldTopic } from './fieldTypes';
 import { levelOfZ } from './fieldLevel';
 import { LEVEL_STEP_PENALTY_M, orderStops, parseMinutes, proformaFor, scheduleSheet } from './overheadRoute';
+import { priorityRank } from './priorityRank';
 import type { Estimate, SheetWalk, TimedPoint } from './overheadRoute';
 
 /** The property an issue's own estimate is stored in (the top-level `estimate` of xray-issue-import/2, the CSV header `issue.estimate`). */
@@ -70,12 +71,13 @@ export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], sr
     const e = estimateOf(t, s, src.isPrivate);
     if (e.unreadable) unreadable.push(p.n);
     p.estimate = e.estimate;
-    points.set(p.guid, { key: p.guid, n: p.n, x: p.x, y: p.y, level: levelIndex(t), estimate: e.estimate });
+    points.set(p.guid, { key: p.guid, n: p.n, x: p.x, y: p.y, level: levelIndex(t), estimate: e.estimate, ...(tasksFirst ? { band: /closed|resolved|done/i.test(p.status) ? Infinity : priorityRank(p.priority) } : {}) });
   }
   const tasks = pins.filter((p) => p.role === 'task').sort((a, b) => a.n - b.n);
   if (!tasks.length) return {};
   let routes = tasks.map((k) => ({ task: points.get(k.guid)!, stops: [] as TimedPoint[] }));
-  // every task before anything else (dispatchAll): a walk through the tasks from the first one, then one route through all the rest from the last task
+  // every task before anything else (dispatchAll): a walk through the tasks from the first one, then one route through all the rest from the last task,
+  // the higher priority first (the band of a point), the closed ones last
   if (tasksFirst) { const [a, ...more] = routes.map((r) => r.task); routes = [a!, ...orderStops(a!, more)].map((task) => ({ task, stops: [] })); }
   for (const p of pins) {
     if (p.role !== 'opportunistic') continue;

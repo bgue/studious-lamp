@@ -5,7 +5,6 @@
 import type { OverheadData, OverheadPin } from './overheadModel';
 import { distanceText } from './overheadDispatch';
 import { clockText } from './overheadRoute';
-import type { Estimate } from './overheadRoute';
 import { xml } from './overheadSvg';
 
 /** Pin radius in pixels: a task is larger than the usual 9, an opportunistic issue smaller. */
@@ -26,22 +25,15 @@ export function dispatchLine(d: OverheadData): string {
   return `${x.tasks} task${x.tasks === 1 ? '' : 's'}, ${x.opportunistic} if time within ${x.radius} m of a task (${x.levels === 'same' ? 'same level' : 'any level'}); the rest of the issues are left off`;
 }
 
-const min = (m: number): string => (m > 0 && m < 0.5 ? '<1' : String(Math.round(m)));
-
-/** "20 min pro forma (Punch)", "45 min issue estimate". */
-export const workText = (e: Estimate | undefined): string => (!e ? '' : `${min(e.minutes)} min ${e.basis === 'issue' ? 'issue estimate' : `pro forma (${e.rule === '*' ? 'other types' : e.rule ?? ''})`}`);
-
-/** "Stop 3 \u00b7 4 m \u00b7 +6 min \u00b7 at 0:41": the leg, the time the stop adds (walk and work) and the clock when its work starts. */
+/** "Stop 3 \u00b7 4 m": the place on the route and the walk to it. The times behind the order (estimate, clock) are in the data block only. */
 export function walkText(p: OverheadPin): string {
   if (p.beyondBudget) return 'Beyond budget';
   if (p.atMinute === undefined) return '';
-  const leg = p.walkLeg !== undefined ? `${p.walkLeg} m` : '';
-  const head = p.role === 'task' ? (leg || 'Start') : `Stop ${p.walkStep} \u00b7 ${leg}`;
-  const adds = p.role === 'task' ? '' : ` \u00b7 +${min((p.walkMinutes ?? 0) + (p.estimate?.minutes ?? 0))} min`;
-  return `${head}${adds} \u00b7 at ${clockText(p.atMinute)}`;
+  const leg = p.walkLeg !== undefined ? (p.walkLeg > 0 && p.walkLeg < 0.5 ? '<1 m' : `${Math.round(p.walkLeg)} m`) : '';
+  return p.role === 'task' ? leg || 'Start' : `Stop ${p.walkStep} \u00b7 ${leg}`;
 }
 
-/** The lines of the title block of a dispatch page: what is on it and, with the walking order, the walk, the time and the budget. */
+/** The lines of the title block of a dispatch page: what is on it and, with the walking order, the walk and the budget. */
 export function dispatchMeta(d: OverheadData): Array<[string, string]> {
   const x = d.dispatch;
   if (!x) return [];
@@ -50,7 +42,6 @@ export function dispatchMeta(d: OverheadData): Array<[string, string]> {
   if (!x.walk || !t) return out;
   const metres = x.walk.reduce((a, w) => a + w.metres, 0);
   out.push(['Walk', `${t.stopsFitted} stop${t.stopsFitted === 1 ? '' : 's'}, about ${Math.round(metres)} m walk (straight lines, not round walls)`]);
-  out.push(['Time', `${clockText(t.totalMinutes)} total: tasks ${min(t.taskMinutes)} min, if time ${min(t.ifTimeMinutes)} min, walking ${min(t.walkMinutes)} min; work ${min(t.proformaMinutes)} min pro forma, ${min(t.issueMinutes)} min issue estimate`]);
   const budget = x.params?.timeBudget;
   if (budget !== undefined) {
     const all = t.stopsFitted + t.stopsBeyond;
@@ -80,13 +71,12 @@ export function routeLines(d: OverheadData, dark: boolean, halo: string): string
   return out;
 }
 
-/** The Walk and Work columns of the table (walking order only). */
+/** The Walk column of the table (walking order only). */
 export function walkColumns(d: OverheadData): Array<{ h: string; num: boolean; cell: (p: OverheadPin) => string; val: (p: OverheadPin) => string }> {
   if (!d.dispatch?.walk) return [];
   const at = new Map(d.pins.map((p, i) => [p.n, i]));
   return [
     { h: 'Walk', num: true, cell: walkText, val: (p) => String(at.get(p.n) ?? 0) },
-    { h: 'Work', num: true, cell: (p) => workText(p.estimate), val: (p) => String(p.estimate?.minutes ?? 0) },
   ];
 }
 

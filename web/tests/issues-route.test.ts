@@ -165,6 +165,14 @@ describe('dispatchAll: every task first, then one walk through the rest', () => 
     expect(svg).toContain('points="0,0 8,0 12,0 4,0"');
     expect(svg).toContain('2 tasks first, the other 2 if time');
   });
+  it('the rest goes by priority, the shortest walk within each, and closed issues come last', () => {
+    const list = [mk(1, 'Punch', 0, 0), mk(2, 'Punch', 1, 0), mk(3, 'Punch', 50, 0), mk(4, 'Punch', 30, 0), mk(5, 'Punch', 2, 0), mk(6, 'Punch', 3, 0)];
+    ['Critical', 'Low', 'High', 'High', undefined, 'High'].forEach((priority, i) => { if (priority) list[i]!.priority = priority; });
+    list[5]!.topicStatus = 'Closed';
+    const plan = planDispatch(list, scene, { dispatch: '1', all: true });
+    const d = buildOverhead({ ...src, issues: () => plainIssueSet(list, scene) }, { region: { kind: 'model' }, filter: false, dispatch: { roles: plan.sheet.roles, radius: 0, levels: 'all', walk } });
+    expect(d.pins.map((p) => p.n)).toEqual([1, 4, 3, 5, 2, 6]);
+  });
   it('is not given with a radius or levels', () => {
     expect(() => planDispatch(topics, scene, { dispatch: '1', all: true, radius: 5 })).toThrow(/dispatchAll/);
     expect(() => planDispatch(topics, scene, { dispatch: '1', all: true, levels: 'same' })).toThrow(/dispatchAll/);
@@ -187,19 +195,19 @@ describe('a page with the walking order', () => {
       expect(out.indexOf('xo-route')).toBeLessThan(out.indexOf('class="xo-pins"'));
       expect(out).toContain('>Stop 1</text>');
       expect(out).toContain('about 12 m walk (straight lines, not round walls)');
-      expect(out).toContain('1:40 total: tasks 15 min, if time 85 min, walking &lt;1 min; work 55 min pro forma, 45 min issue estimate'.replace('walking &lt;1 min', 'walking &lt;1 min'));
+      // the times are for the order and the budget: in the data block, not on the page
+      expect(out.replace(/<script[\s\S]*?<\/script>/g, '')).not.toMatch(/pro forma|issue estimate|\d min\b/);
     }
     const live = buildOverheadHtml(page({ georef: true }), { gps: true });
     expect(live).toContain('class="xo-route"');
     expect(live).toContain('about 12 m walk');
   });
-  it('the table has Walk and Work columns with the basis of each time', () => {
+  it('the table has a Walk column, and the estimate with its basis is in the data block only', () => {
     expect(html).toContain('<button type="button">Walk</button>');
-    expect(html).toContain('<button type="button">Work</button>');
-    expect(html).toContain('>Stop 1 \u00b7 4 m \u00b7 +45 min \u00b7 at 0:15</td>');
-    expect(html).toContain('>Start \u00b7 at 0:00</td>');
-    expect(html).toContain('>45 min issue estimate</td>');
-    expect(html).toContain('>20 min pro forma (Punch)</td>');
+    expect(html).not.toContain('<button type="button">Work</button>');
+    expect(html).toContain('>Stop 1 \u00b7 4 m</td>');
+    expect(html).toContain('>Start</td>');
+    expect(blockOf(html).issues.map((i: any) => i.estimate.basis)).toEqual(['proforma', 'issue', 'proforma', 'proforma']);
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("connect-src 'none'");
   });

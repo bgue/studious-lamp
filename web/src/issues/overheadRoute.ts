@@ -53,7 +53,7 @@ export function proformaFor(type: string, table: Readonly<Record<string, number>
   return { minutes: table[key]!, basis: 'proforma', rule: key };
 }
 
-export interface RoutePoint { key: string; n: number; x: number; y: number; /** The index of the level, 0 the lowest. */ level: number }
+export interface RoutePoint { key: string; n: number; x: number; y: number; /** The index of the level, 0 the lowest. */ level: number; /** Stops of a lower band all come before those of a higher one (the priority). */ band?: number }
 
 const plan = (a: RoutePoint, b: RoutePoint): number => Math.hypot(a.x - b.x, a.y - b.y);
 /** Plan distance plus the penalty of the level steps: what the order minimises and the walking time is made of. */
@@ -114,6 +114,13 @@ export function orderStops<T extends RoutePoint>(start: RoutePoint, stops: reado
   if (stops.every((s) => s.level === start.level)) return a;
   const b = twoOpt(start, nearestNeighbour(start, stops, true));
   return pathCost(start, b) < pathCost(start, a) - 1e-9 ? b : a;
+}
+
+/** The stops band by band (the lowest first), each band a shortest walk from where the band before it ended. Without bands: `orderStops`. */
+export function orderBands<T extends RoutePoint>(start: RoutePoint, stops: readonly T[]): T[] {
+  const out: T[] = [];
+  for (const b of [...new Set(stops.map((s) => s.band ?? 0))].sort((a, c) => a - c)) out.push(...orderStops(out[out.length - 1] ?? start, stops.filter((s) => (s.band ?? 0) === b)));
+  return out;
 }
 
 // ---------------------------------------------------------------- the clock of a sheet
@@ -181,7 +188,7 @@ export function scheduleSheet(routes: readonly SheetRoute[], o: { walkSpeed: num
     const next = routes[k + 1]?.task;
     let step = 0;
     let metres = 0;
-    for (const s of orderStops(t, r.stops)) {
+    for (const s of orderBands(t, r.stops)) {
       const ws = minutes(at, s);
       if (o.budget !== undefined && clock + ws + s.estimate.minutes + (next ? minutes(s, next) + reserve[k + 1]! : 0) > o.budget + 1e-9) {
         results.set(s.key, { beyondBudget: true });

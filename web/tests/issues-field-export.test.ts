@@ -1,7 +1,8 @@
 // "Export for the field": the choice, the operator calls it builds (the dialog and a script give the same ones), the remembered options, the
 // page counts and the issue choice of the operator (selection, near an issue, same level).
 import { describe, expect, it } from 'vitest';
-import { CHOICE_PATH, REASON, firstIssues, isPriorityOne, applyReasons, buildPlan, estimate, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, defaultTitle, fileBase, noPinNote, projectChoicePath, projectStorable, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { CHOICE_PATH, REASON, firstIssues, applyReasons, buildPlan, estimate, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, defaultTitle, fileBase, noPinNote, projectChoicePath, projectStorable, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { isPriorityOne, priorityRank } from '../src/issues/priorityRank';
 import { nearIssueError, subsetTopicsMessage } from '../src/issues/fieldExportMsg';
 import type { FieldChoice, FieldIssue } from '../src/issues/fieldExport';
 import { choiceOfParams, chooseIssues } from '../src/issues/fieldExportOpImpl';
@@ -90,9 +91,13 @@ describe('priority 1 first', () => {
     for (const t of ['1', 'P1', 'p-1', 'Priority 1', 'Prio 1', '1 - Immediate', '1. Now', '01', 'Immediate', 'CRITICAL', 'Urgent repair', 'emergency']) expect([t, isPriorityOne(t)]).toEqual([t, true]);
     for (const t of ['', undefined, '2', '10', 'P12', '1.5', 'High', 'Normal', 'Low', 'Non-critical', 'not urgent', 'Level 1']) expect([t, isPriorityOne(t)]).toEqual([t, false]);
   });
+  it('ranks the others: a number as it is, high 2, medium or none 3, low 4', () => {
+    expect(['2 - High', 'P3', '10', 'High', 'Major', 'Medium', 'Normal', '', undefined, 'Non-critical', 'Low', 'Minor'].map(priorityRank)).toEqual([2, 3, 10, 2, 2, 3, 3, 3, 3, 3, 4, 4]);
+  });
   it('the open priority 1 issues are the tasks and every other issue is if time', () => {
     const q = buildPlan(defaultChoice(), p1, { located: true }).html!.params;
     expect(q).toMatchObject({ ids: ['1', '2', '3'], dispatch: 'ids:2', dispatchAll: true });
+    expect(buildPlan(defaultChoice(), p1, { located: true }).notes).toEqual(['1 priority 1 first, the other 2 if time.']);
     const c = defaultChoice(); c.priorityFirst = false;
     expect(buildPlan(c, p1, { located: true }).html!.params['dispatch']).toBeUndefined();
   });

@@ -27,7 +27,7 @@ import { issueAttrs, payloadMetadata, payloadScript, readerScript } from './over
 import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 import { markAttr, metaText, pinRing, ringKinds, ringLabel, sinceCell, sincePart } from './overheadSincePage';
 import type { Mark } from './overheadSince';
-import { OPP_OPACITY, ROUTE_DARK, ROUTE_LIGHT, dispatchCss, dispatchMeta, distanceColumn, pinRadius, roleClass, routeLines, walkColumns, workText } from './overheadDispatchPage';
+import { OPP_OPACITY, ROUTE_DARK, ROUTE_LIGHT, dispatchCss, dispatchMeta, distanceColumn, pinRadius, roleClass, routeLines, walkColumns } from './overheadDispatchPage';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export const xml = escXml;
@@ -77,7 +77,7 @@ function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boole
   // dispatch: a task is large and solid with a heavy ring, an opportunistic issue small and light
   const fs = (s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5) * (p.role === 'task' ? 1.15 : p.role === 'opportunistic' ? 0.8 : 1);
   const role = p.role === 'task' ? 'Task: ' : p.role === 'opportunistic' ? 'If time: ' : '';
-  const tip = `${role}${p.n}. ${p.title} (${p.type}, ${p.status})${p.role === 'opportunistic' && p.distance !== undefined ? `, ${p.distance} m from #${p.nearTask ?? '?'}` : ''}${p.walkStep !== undefined ? `, stop ${p.walkStep}` : ''}${p.beyondBudget ? ', beyond budget' : ''}${p.estimate ? `, ${workText(p.estimate)}` : ''}`;
+  const tip = `${role}${p.n}. ${p.title} (${p.type}, ${p.status})${p.role === 'opportunistic' && p.distance !== undefined ? `, ${p.distance} m from #${p.nearTask ?? '?'}` : ''}${p.walkStep !== undefined ? `, stop ${p.walkStep}` : ''}${p.beyondBudget ? ', beyond budget' : ''}`;
   // the step of the walk, under the place of the pin, so that a printed plan can be followed
   const stop = stops ? `<text class="xo-stop" x="${f2(-dx)}" y="${f2(r + 11 - dy)}" font-size="9" fill="${th.dark ? ROUTE_DARK : ROUTE_LIGHT}" stroke="${th.halo}" stroke-width="3" paint-order="stroke">Stop ${stops}</text>` : '';
   const fill = p.role === 'opportunistic' ? ` fill-opacity="${OPP_OPACITY}"` : '';

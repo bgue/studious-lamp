@@ -5,7 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
-- **Priority 1 first on field pages.** Export for the field has a new choice, on by default: the open priority 1 issues (1, P1, immediate, critical, urgent) are listed first as **Do now** with large pins, and every other issue is **If time**, in a walking order with times. The card of an issue says which it is. Scripts: `issues.exportField priorityFirst`, and `issues.overhead dispatchAll` with `dispatch`.
+- **Priority 1 first on field pages.** Export for the field has a new choice, on by default: the open priority 1 issues (1, P1, immediate, critical, urgent) are listed first as **Do now** with large pins, and every other issue is **If time**: by priority, and the shortest walk within each priority. The card of an issue says which it is. Scripts: `issues.exportField priorityFirst`, and `issues.overhead dispatchAll` with `dispatch`.
+- **Work times are no longer shown on issue maps.** The estimates and the clock still decide what fits a time budget, and they stay in the data block of the page with where they come from. The Work column, the times in the Walk column and the Time line are gone.
 - **Every pane of a field page can be resized, and the side columns fold.** Drag the dividers beside the list and the issue; their chevrons fold a column away and bring it back. On a phone, drag the grip of the list or the card to the height you want. The page remembers the sizes.
 - **The sidebars of the viewer can be resized.** Drag the inner edge of the left or right sidebar; a double click gives the usual width back.
 
