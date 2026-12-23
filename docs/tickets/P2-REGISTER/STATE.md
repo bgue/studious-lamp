@@ -10,7 +10,7 @@ S1b p mrg f c345c1ed4 port to the kit
 S2b p mrg f c9ec85d65 pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
-S6a p disp f - revise, supersede, void
+S6a p mrg f 924ee3285 revise, supersede, void
 S6b p todo f - import; after S6a
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
@@ -68,7 +68,8 @@ D28 2026-12-23 Reference lookup is 20,101 bytes at 500 ids: S6a chunks `kit.read
 D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is the record type), so pack 1.0.0 has no `required` property; sets stay required at create by name
 
 ## SEC
-(none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
+F1 LO open (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
+(reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
 
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
 D31 2026-12-23 (was Q15) Required values per item type: S4 adds an optional list `required_values` (`<set>.<property>`) to an entry of `techreg.item_types` (additive, no core change), lints it, and refuses a traveler while one is empty; pack 1.1.0 fills it. Until S4 a missing value is neither refused nor marked for pack 1.0.0
@@ -86,6 +87,7 @@ Q11 D22 against the design line "the pack's required psets are guards on every w
 Q12 Children of a superseded or voided item stay under it; supersede does not move them: default yes. needs owner raised r4
 Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
+Q16 Revising `local_no` leaves a composed or allocated key as it was (FW09 on a key ending FW01), which create refuses. Default: S6b makes revise refuse it with create's text; a new number is a replacement. needs owner raised S6a review
 Q15 Hidden-SQL statement is 18,597 bytes for `user:treyes`: under the 20,000 cap, 97 over the 1,500 warning margin (ADR-0041), so tl-core `test_the_alias_saving_keeps_headroom` is red since S1. Not loosened. Choices: ADR-0041 option C (HSQL-S2, stored subject column; schema, interface and confidentiality gates; first step a spike) or a smaller margin until then. needs owner raised checkpoint 2026-12-23
 
 ## NEXT

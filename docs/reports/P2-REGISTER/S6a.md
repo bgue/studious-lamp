@@ -20,7 +20,7 @@
 
 ## For the security review
 The bare id of a hidden successor is in `Item.Superseded.by_item_id` of a readable old item: the core scans no
-record stream for ids (`SCANNED_STREAM_TYPES`); `Item.Created.parent_id` already behaves so. No key or text
+record stream for ids (`SCANNED_STREAM_TYPES`). No key or text
 leaks, and the id answers as one never made. A walk row pins exactly this. Smallest change, if wanted: scan
 `techreg.Item` (it would hide the whole event from those readers).
 

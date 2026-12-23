@@ -54,3 +54,9 @@ A change in `tl_core` or the grammar; a count or text that differs for a hidden 
 
 ## Decision
 (supervisor writes here)
+
+## Added from the S6a review (2026-12-23)
+- `ReviseRegisterItem`: a changed `local_no` on an item whose key was composed or allocated is refused with the text create uses for
+  that mismatch (Q16 default). `+t` both key kinds, and a free key where the change is allowed. Import rows follow the same rule.
+- `SupersedeItem` without `parent_id` when the old parent is no longer Active answers `parent not found` though the person named
+  none: say in the command's help that `parent_id` is then needed. No new refusal text.
