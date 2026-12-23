@@ -19,7 +19,7 @@ from tl_mod_documents.errors import (
     TransmittalNotFoundError,
     TransmittalStateError,
 )
-from tl_mod_documents.handlers.common import today
+from tl_mod_documents.handlers.common import site_today
 from tl_mod_documents.handlers.transmittals import (
     CloseTransmittal,
     CreateTransmittal,
@@ -354,10 +354,12 @@ def test_an_issue_or_answer_date_is_today_unless_a_reason_backs_an_earlier_one(
                 IssueTransmittal(**BASE, stream_id=made.stream_id, issued_on=day),
             )
     assert transmittal(issued).state == "Draft"
+    with open_uow(issued.db, readonly=True) as uow:
+        today = site_today(uow.conn(), BASE["scope"])
     run(
         issued,
         handle_issue_transmittal,
-        IssueTransmittal(**BASE, stream_id=made.stream_id, issued_on=today()),
+        IssueTransmittal(**BASE, stream_id=made.stream_id, issued_on=today),
     )
     for day in ("2999-01-01", "2026-10-12"):
         with pytest.raises(BackdatedError):

@@ -42,7 +42,7 @@ from tl_mod_documents.handlers.common import (
     plausible_date,
     require_project,
     resolve_date,
-    today,
+    site_today,
     transition,
     version_of,
 )
@@ -227,7 +227,7 @@ def handle_create_revision(uow: UnitOfWork, cmd: CreateRevision) -> CommandResul
                     "previous_revision_id": None if last is None else last.id,
                     "purpose": cmd.purpose,
                     "change_note": cmd.change_note,
-                    "revision_date": cmd.revision_date or today(),
+                    "revision_date": cmd.revision_date or site_today(uow.conn(), cmd.scope),
                     "intended_status": cmd.intended_status,
                 },
             )
@@ -270,7 +270,9 @@ def handle_issue_revision(uow: UnitOfWork, cmd: IssueRevision) -> CommandResult:
         raise NoRenditionError(
             f"revision {rev.code} of {doc.number} has no PDF or native rendition; attach one first"
         )
-    issued_on, date_reason = resolve_date(cmd.issued_on, cmd.date_reason, "the issue date")
+    issued_on, date_reason = resolve_date(
+        cmd.issued_on, cmd.date_reason, "the issue date", today=site_today(conn, cmd.scope)
+    )
     replaced = [r for r in registry.current_revisions(conn, doc.id) if r.status_class == cls]
     events: list[Event] = []
 
