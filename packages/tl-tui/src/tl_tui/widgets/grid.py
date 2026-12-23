@@ -50,6 +50,8 @@ MARKER_WIDTH = 5  # cursor mark, "[x]", and a space
 GAP = " "
 CHANGED_MARK = "•"  # in the last marker cell: the row was changed by someone else a moment ago
 HIGHLIGHT_SECONDS = 4.0
+#: Waits before a failed live refresh is read again; after the last, the next change tries afresh.
+LIVE_RETRY_DELAYS_S = (0.5, 1.0, 2.0, 4.0)
 
 Align = Literal["left", "right"]
 
@@ -278,6 +280,7 @@ class RecordGrid(ScrollView, can_focus=True):
         self._live_running = False
         self._live_again = False
         self._live_marks: set[str] = set()
+        self._live_failures = 0  # live reads that failed since the last new mark or good read
 
     # --- data --------------------------------------------------------------------------------
 
@@ -378,8 +381,11 @@ class RecordGrid(ScrollView, can_focus=True):
         rows were replaced meanwhile (a sort, a filter, End); the marks are then put on the rows
         now shown. Rows of ``record_ids`` get a bullet for ``highlight_seconds`` (they are records
         someone else just changed, so the mark does not depend on what an earlier read showed).
-        A mark is forgotten only once it has been applied: a failed read keeps it for the next one.
+        A mark is forgotten only once it has been applied: a failed read keeps it and is tried
+        again after each of ``LIVE_RETRY_DELAYS_S``, since no other event may follow.
         """
+        if record_ids:
+            self._live_failures = 0
         self._live_marks.update(record_ids)
         if self._live_running:
             self._live_again = True
@@ -425,8 +431,12 @@ class RecordGrid(ScrollView, can_focus=True):
         matches: int | None,
     ) -> None:
         self._live_running = False
-        if page is None:
-            return  # failed: the marks stay for the next refresh; the error was reported
+        if page is None:  # failed: the marks stay, and the error was reported
+            if self._live_failures < len(LIVE_RETRY_DELAYS_S):
+                self.set_timer(LIVE_RETRY_DELAYS_S[self._live_failures], self.refresh_live)
+                self._live_failures += 1
+            return
+        self._live_failures = 0
         self._live_marks -= marks
         if generation == self._generation:
             current = self.cursor_record

@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import pytest
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_core.ledger import Event
@@ -325,6 +326,83 @@ def test_a_failed_read_keeps_the_marks_for_the_next_refresh() -> None:
         client.list_records = original  # type: ignore[method-assign]
         grid.refresh_live()  # the next refresh, for any reason, carries the mark that was kept
         await until(pilot, lambda: grid.is_marked(record_id))
+
+    run_pilot(app, scenario)
+
+
+def failing_reads(client: FakeClient, failures: int) -> list[int]:
+    """Make the next ``failures`` reads of the rows time out; count every read."""
+    import httpx2
+    from tl_api.client.base import ApiUnavailableError
+
+    original = client.list_records
+    reads = [0]
+
+    def flaky(*args: Any, **kwargs: Any) -> Any:
+        reads[0] += 1
+        if reads[0] <= failures:
+            raise ApiUnavailableError(httpx2.ReadTimeout("timed out"))
+        return original(*args, **kwargs)
+
+    client.list_records = flaky  # type: ignore[method-assign]
+    return reads
+
+
+def test_a_failed_read_is_tried_again_without_another_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One slow answer must not lose the mark: nothing else may ever ask for a refresh."""
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05, 0.05))
+    client = FakeClient.with_valve_example()
+    app, _, feed = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await pilot.pause()
+        grid = grid_of(app)
+        record_id = row_of(grid, "FV-1002")["id"]
+        events = bob_updates(client, "FV-1002", title="while slow")
+        reads = failing_reads(client, 2)
+        feed.push(*events)
+        await until(pilot, lambda: grid.is_marked(record_id))
+        assert row_of(grid, "FV-1002")["title"] == "while slow"
+        assert reads[0] == 3
+
+    run_pilot(app, scenario)
+
+
+def test_the_retries_end_and_a_later_change_gets_new_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05, 0.05))
+    client = FakeClient.with_valve_example()
+    app, _, feed = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await pilot.pause()
+        reads = failing_reads(client, 1000)
+        feed.push(*bob_updates(client, "FV-1002", title="x"))
+        await until(pilot, lambda: reads[0] == 3)  # the read and its two retries
+        await pilot.pause(0.3)
+        assert reads[0] == 3
+        feed.push(*bob_updates(client, "FV-1003", title="y"))
+        await until(pilot, lambda: reads[0] == 6)
+
+    run_pilot(app, scenario)
+
+
+def test_a_read_that_succeeds_resets_the_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tl_tui.widgets.grid.LIVE_RETRY_DELAYS_S", (0.05,))
+    client = FakeClient.with_valve_example()
+    app, _, _ = build(client)
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await pilot.pause()
+        grid = grid_of(app)
+        for _ in range(2):  # no new marks: the refresh after an outage, twice
+            reads = failing_reads(client, 1)
+            grid.refresh_live()
+            await until(pilot, lambda seen=reads: seen[0] == 2)
+            await until(pilot, lambda: not grid._live_running)  # pyright: ignore[reportPrivateUsage]
 
     run_pilot(app, scenario)
 
