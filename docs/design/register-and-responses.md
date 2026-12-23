@@ -152,13 +152,14 @@ Later: photos, signature.
   "issue": { "key": "punch:pp-048", "n": 9 },
   "at": "2026-12-23T14:02:11Z",
   "answers": { "result": "done", "note": "Railing raised to 1100" },
+  "signoff": { "initials": "JM", "statement": "I certify this update is correct" },
   "token": "…"
 }
 ```
 
 The server adds the time received, the project, the model revisions, whether the release was out of date, and `trust` (section 3). The token is removed before anything is stored.
 
-No name and no position are added. A form can ask for a name; then the person sees it and types it.
+No name and no position are added. Initials are there because the person enters them (section 3). A form can also ask for a full name.
 
 ### The endpoint
 
@@ -166,7 +167,7 @@ No name and no position are added. A form can ask for a name; then the person se
 
 - It checks answers against the form **in the register**, not the one in the page.
 - It writes the response to its own append-only file first, then passes it to the destination. If a sheet is down, it retries and nothing is lost.
-- Limits: 64 KB for each response, a rate limit and a maximum for each release.
+- Limits: 64 KB for each response (300 KB with a selfie), a rate limit and a maximum for each release.
 - Every refusal gives the same answer, so it cannot be used to guess tokens. Addresses are not stored.
 
 ### Destinations
@@ -193,6 +194,30 @@ Every response is stored with how it was checked, so methods can be added withou
 **The token is weak on purpose.** Anyone who is forwarded the file can use it. So it can only add a response to one release: it cannot read, change or delete anything. It expires (90 days by default) and can be revoked. The register keeps only its hash. It travels in the message, never in a web address.
 
 This is an exception to our rule that pages carry no tokens. It covers this one kind only, and it stays out of the page's data block, links, logs and the ledger.
+
+### Sign-off
+
+The table above is about access. Sign-off is about a person standing behind the update. Each form sets one:
+
+| Sign-off | The person | Used for |
+|---|---|---|
+| `none` | Just presses the button | "Seen" |
+| `initials` (**default**) | Types or draws initials under "I certify this update is correct" | Work reported as done, inspections |
+| `initials+selfie` | Also takes a selfie | Only when a project asks for it |
+
+- One sign-off covers everything in one send. It is asked for every time and never filled in from last time, because phones are shared.
+- Stored with it: the sentence they agreed to, the time, and a hash of the answers and the sign-off together, so a later change shows.
+- It also goes into the file from **Save file**, so an offline update is certified too.
+- **It is a statement, not proof of identity.** Anyone can type someone else's initials, and a selfie is not checked against anything. Only company sign-in (`saml`) shows who it was.
+
+A selfie is personal data, so it has its own rules:
+
+- The page says before the camera opens who receives the picture and how long it is kept.
+- It is made small (about 60 KB) and its location is removed. There is no face recognition.
+- It is stored as a separate file, never in the table, the issue, the register or the ledger. It is deleted after a set time (30 days by default); the response keeps only its hash.
+- No camera, or the person says no: the update still sends with initials and is marked "no selfie".
+
+For showing that work is done, a photo of the work is better evidence than a photo of the person. A form can ask for one once photos in responses are built.
 
 Two facts for later:
 
@@ -236,10 +261,10 @@ An HTML attachment is only saved, never opened inside the page, because its scri
 
 1. **Links and attachments.** No server, useful at once.
 2. **Register** on the command line: projects, models, releases, the title line on pages.
-3. **One button and the token**: endpoint, waiting list, table file, "newer page exists".
+3. **One button, initials and the token**: endpoint, waiting list, table file, "newer page exists".
 4. **Forms**, the inbox and `apply`.
 5. **In the viewer**: status of the open model, Register and Release in the export dialog.
-6. Roadmap: Sheets and SharePoint, open access, challenge, SAML, photos in responses.
+6. Roadmap: Sheets and SharePoint, open access, challenge, SAML, photos in responses, selfie.
 
 Each step includes tests for its row in section 0: the page is made and usable with the register missing, the endpoint down and the token refused.
 
