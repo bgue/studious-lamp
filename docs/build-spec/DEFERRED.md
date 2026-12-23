@@ -361,6 +361,7 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 | Item | Why deferred | Phase |
 |---|---|---|
 | Faster class act for larger subtrees (batch append): `SetItemClass` sets at most 1,000 items, since 2,001 held the Postgres write lock about 12 s, over the 10 s lock timeout; a faster batched append would allow more | Parts set one at a time reach any tree; a batch append is a ledger change | When a register needs one act over more than 1,000 items |
+| The generic `SetPsetValues` stores direction, escape and newline characters in text values (P2-REGISTER security review F7); `tl record show` prints a direction mark raw | A rule for every module, and old values must still rebuild | Before the first deployment, with a check of what is stored |
 
 ## P2-SITEFORMS follow-ups (2026-12-23)
 Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows above; these are the limits of the increment.
