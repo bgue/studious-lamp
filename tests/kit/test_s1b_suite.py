@@ -6,10 +6,15 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 import pytest
-from tl_adapters.db import DbTarget, create_schema
+from tl_adapters.db import DbTarget
+from tl_core.kit.hooks import KitHooks
+from tl_core.kit.module import module_spec
 from tl_core.modules import ModuleSpec
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
+from tl_mod_techreg._kit import KIT as KIT_ITEM
+from tl_mod_techreg.hooks import HOOKS
+from tl_mod_techreg.module import TECHREG_COMMANDS
 from tl_mod_techreg.testing import CASE, RULES, use_rules
 from tl_testkit.kit.conformance import (
     KitCase,
@@ -36,21 +41,27 @@ def test_a_record_no_command_acts_on_needs_no_way_to_its_later_states(
     check(CASE, rule, new_db())
 
 
-def test_a_record_with_no_acting_command_has_its_first_state_only(
-    new_db: NewDb, item_rules: None
+def creating_only() -> ModuleSpec:
+    """The register without its acting command: no command acts on an item."""
+    creates = replace(KIT_ITEM, commands=tuple(c for c in KIT_ITEM.commands if not c.target))
+    hooks = KitHooks(handlers={"CreateItem": HOOKS.handlers["CreateItem"]}, events=HOOKS.events)
+    rows = tuple(row for row in TECHREG_COMMANDS if row.model.__name__ == "CreateItem")
+    return module_spec(
+        creates, rows, commands="tl_mod_techreg.module:TECHREG_COMMANDS", hooks=hooks
+    )
+
+
+@pytest.mark.parametrize("rule", ["offers", "screens"])
+def test_a_record_with_no_acting_command_passes_with_its_first_state_only(
+    new_db: NewDb, item_rules: None, rule: str
 ) -> None:
-    kit = CASE.spec().kit
-    assert kit is not None
-    creates = tuple(c for c in kit.commands if not c.target)
-
-    def creating_only() -> ModuleSpec:
-        return replace(CASE.spec(), kit=replace(kit, commands=creates))
-
-    case = replace(CASE, spec=creating_only, moves={})
-    with _installed(case, new_db(), ledger=False, partial=False) as s:
-        create_schema(s.world.db)
-        s.world.people()
-        assert s.states() == ("Active",)
+    case = replace(
+        CASE,
+        spec=creating_only,
+        moves={},
+        answers={"CreateItem": CASE.answers["CreateItem"]},
+    )
+    check(case, rule, new_db())
 
 
 @pytest.mark.parametrize("rule", ["offers", "screens"])

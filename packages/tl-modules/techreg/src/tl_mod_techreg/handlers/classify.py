@@ -7,13 +7,16 @@ In order: the project check, the target read as the viewer (hidden equals missin
 the refusal to lower under a restricted parent, the walk down, the refusals of an act that changes
 nothing or too much, then one ``Item.ClassSet`` per item on its own stream under one ``act_id``.
 
-An item is *restricted by its own act* when it is restricted and its ``class_act`` is one its parent
+An item is *restricted by its own act* when it is restricted and either its parent is not (a
+supersede under another parent can leave it so, with no act) or its ``class_act`` is one its parent
 does not hold. The walk leaves such an item and everything under it alone, so that lowering an item
 above does not lower it.
 
-The walk reads ids and classes only and is not filtered by the viewer: it is the copy rule, and no
-text of an item is read. What it counts, the actor can read: an item it takes is restricted only
-where the item above it is, up to the target, which the actor reads.
+The walk reads ids and classes only, and no item the viewer may not read: ``hidden_among`` takes
+them out of each batch. That changes no result. It descends only from items it writes, which a
+viewer without clearance reads as internal, and under an internal item every restricted child is
+its own act and would be left alone anyway. So what is counted and written, the actor can read. (A
+row with a class the register never writes is hidden from everyone and is left as it is.)
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.names import INTERNAL, ITEM, ITEM_CLASS_SET, ITEM_TABLE, RESTRICTED
 
 #: The most items one act sets; the subtrees it leaves alone are not counted.
-MAX_SUBTREE = 2000
+MAX_SUBTREE = 1000
 #: The most ids one statement of the walk names.
 BATCH = 500
 
@@ -59,8 +62,15 @@ class _Target:
     class_act: str | None
 
 
-def _own_act(item_class: str | None, class_act: str | None, parent_act: str | None) -> bool:
-    return item_class == RESTRICTED and class_act is not None and class_act != parent_act
+def _own_act(
+    item_class: str | None,
+    class_act: str | None,
+    parent_class: str | None,
+    parent_act: str | None,
+) -> bool:
+    if item_class != RESTRICTED:
+        return False
+    return parent_class != RESTRICTED or (class_act is not None and class_act != parent_act)
 
 
 def _target(conn: Connection, scope: str, item_id: str) -> _Target:
@@ -73,11 +83,12 @@ def _target(conn: Connection, scope: str, item_id: str) -> _Target:
     parent = None
     if row.parent_id is not None:
         parent = conn.execute(_ITEM_SQL, {"id": row.parent_id}).one()
+    above = (None, None) if parent is None else (parent.item_class, parent.class_act)
     return _Target(
         key=str(row.item_key),
         item_class=row.item_class,
-        own_act=_own_act(row.item_class, row.class_act, parent.class_act if parent else None),
-        parent_restricted=parent is not None and parent.item_class == RESTRICTED,
+        own_act=_own_act(row.item_class, row.class_act, *above),
+        parent_restricted=above[0] == RESTRICTED,
         class_act=row.class_act,
     )
 
@@ -86,16 +97,21 @@ def _subtree(conn: Connection, scope: str, item_id: str, target: _Target) -> dic
     """``{id: class}`` of the items the act writes: the target first, then level by level every
     item below it that is not restricted by its own act, nor below one that is."""
     found = {item_id: target.item_class}
-    level = {item_id: target.class_act}  # id to the act it held before this one
+    # id to the class and the act it held before this one
+    level = {item_id: (target.item_class, target.class_act)}
     while level:
         parents = list(level)
-        below: dict[str, str | None] = {}
+        below: dict[str, tuple[str | None, str | None]] = {}
         for start in range(0, len(parents), BATCH):
             params = {"scope": scope, "parents": parents[start : start + BATCH]}
-            for row in conn.execute(_CHILDREN_SQL, params):
-                if not _own_act(row.item_class, row.class_act, level[row.parent_id]):
+            rows = conn.execute(_CHILDREN_SQL, params).all()
+            hidden = confidentiality.hidden_among(conn, [str(row.id) for row in rows])
+            for row in rows:
+                if str(row.id) in hidden:
+                    continue
+                if not _own_act(row.item_class, row.class_act, *level[row.parent_id]):
                     found[str(row.id)] = row.item_class
-                    below[str(row.id)] = row.class_act
+                    below[str(row.id)] = (row.item_class, row.class_act)
         level = below
     return found
 

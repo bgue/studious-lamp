@@ -38,7 +38,7 @@ through the existing progress-source interface, with the scope item as the budge
 4. **Items and travelers are `ConfidentialSource`s; zero new `SUBJECT_LINKS` rows.** Item class column `class`,
    NULL = `internal`, only `internal` or `restricted` (no clearance table, so `privileged` would hide from everyone);
    carried in `Item.Created` from `child_class(parent)`, set on a subtree by `SetItemClass` with one `Item.ClassSet`
-   per item (a lowering never lowers a child restricted by its own act; at most 5,000 items per unit); a supersede
+   per item (a lowering never lowers a child restricted by its own act; at most 1,000 items per unit); a supersede
    copies the class; `parent_id` never changes. `route.Traveler` gains a `class` column written by the route projector
    from its subject (scope-item travelers stay NULL), so any chain that ends at a traveler, such as a QR code on a hold
    inspection, is governed by the item's class; a `ChildSource` was rejected because a child with no root is hidden,

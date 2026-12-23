@@ -17,7 +17,7 @@ from tl_core import confidentiality as cf
 from tl_core.actions import allowed_actions
 from tl_core.auth import accounts
 from tl_core.auth.errors import ForbiddenError
-from tl_core.auth.module_roles import holder_for_actor
+from tl_core.auth.module_roles import holder_for_actor, require_command_access
 from tl_core.intent import intent_scope
 from tl_core.kit.common import version_of
 from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError
@@ -306,7 +306,7 @@ def test_an_act_that_changes_nothing_is_refused(world: ItemWorld) -> None:
 def test_more_items_than_one_act_sets_are_refused_and_nothing_is_written(
     world: ItemWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert classify.MAX_SUBTREE == 2000
+    assert classify.MAX_SUBTREE == 1000
     t = Tree(world)
     set_class(world, "ada", t.a, "restricted")
     monkeypatch.setattr(classify, "MAX_SUBTREE", 3)
@@ -399,6 +399,48 @@ def test_the_class_of_items_of_an_adopted_pack(db: DbTarget) -> None:
         assert restricted(world, line, first, later) == [False] * 3
 
 
+def _reparent(world: ItemWorld, item: str, parent: str) -> None:
+    """A projection write: how a supersede with another parent (S6a) leaves an item."""
+    world.run_sql("UPDATE cur_techreg_item SET parent_id = :p WHERE id = :i", p=parent, i=item)
+
+
+def test_a_restricted_item_with_no_act_under_an_internal_parent_is_its_own(
+    world: ItemWorld,
+) -> None:
+    old, new = world.item("L-1", LINE), world.item("L-2", LINE)
+    set_class(world, "ada", old, "restricted")
+    moved = world.item("I-1", ISO, old, who="dora")  # restricted by copy
+    under = weld(world, moved, "dora")
+    stays = world.item("I-2", ISO, new)
+    _reparent(world, moved, new)
+    assert act_of(world, moved) is None
+    with pytest.raises(NoChangesError, match=ALREADY):
+        set_class(world, "ada", moved, "restricted")
+    before = events_in(world)
+    with pytest.raises(NoChangesError, match=ALREADY):  # nothing under it is to be lowered
+        set_class(world, "ada", new, "internal")
+    assert events_in(world) == before and restricted(world, moved, under) == [True, True]
+    done = set_class(world, "ada", new, "restricted")
+    assert {e.stream_id for e in done.events} == {new, stays}
+
+
+@pytest.mark.parametrize("who", ["con", "ada"])
+def test_a_child_the_actor_may_not_read_is_neither_written_nor_counted(
+    world: ItemWorld, monkeypatch: pytest.MonkeyPatch, who: str
+) -> None:
+    """A class the register never writes is hidden from everyone: the walk leaves it alone."""
+    line = world.item("L-1", LINE)
+    shown, odd = world.item("I-1", ISO, line), world.item("I-2", ISO, line)
+    world.run_sql("UPDATE cur_techreg_item SET class = 'privileged' WHERE id = :i", i=odd)
+    monkeypatch.setattr(classify, "MAX_SUBTREE", 1)
+    with pytest.raises(KitRuleError, match="^2 items would change"):
+        world.run(who, "SetItemClass", item=line, item_class="restricted", reason="why")
+    monkeypatch.setattr(classify, "MAX_SUBTREE", 2)
+    done = world.run(who, "SetItemClass", item=line, item_class="restricted", reason="why")
+    assert {e.stream_id for e in done.events} == {line, shown}
+    assert world.item_row(odd)["class"] == "privileged"
+
+
 def test_a_controller_without_clearance_restricts_and_then_cannot_read(
     world: ItemWorld,
 ) -> None:
@@ -433,9 +475,19 @@ def test_only_a_controller_sets_a_class(world: ItemWorld) -> None:
     for who in ("uma", "vera", "dora"):
         with pytest.raises(ForbiddenError):
             set_class(world, who, t.a, "restricted")
-    with pytest.raises(ForbiddenError):
-        world.run("uma", "SetItemClass", item=t.a, item_class="restricted", reason="why")
     spec = testing.SPEC["SetItemClass"]
+    cmd = spec.model.model_validate(
+        {
+            "actor": "agent:bot",
+            "source": "test",
+            "scope": SCOPE,
+            "item": t.a,
+            "item_class": "restricted",
+            "reason": "why",
+        }
+    )
+    with open_uow(world.db) as uow, pytest.raises(ForbiddenError):
+        require_command_access(uow.conn(), cmd)
     assert spec.meta["delegation"] == "excluded:reserved"
     assert events_in(world) == before
 

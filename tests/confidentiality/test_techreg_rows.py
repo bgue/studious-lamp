@@ -49,6 +49,7 @@ from tl_core.modules import confidential_sources
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.links import AddLink, handle_add_link
+from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
 from tl_mcp.server import build_server
 from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
@@ -769,6 +770,36 @@ def test_the_command_line_after_a_raise(
         assert found.exit_code != 0, parent
         assert (found.exit_code, found.output) == (missing.exit_code, missing.output), parent
     assert len(world.rows("SELECT event_id FROM events")) == before
+
+
+def test_a_superseded_item_restricted_afterwards_is_hidden(world: ItemWorld) -> None:
+    line = world.item("L-1", "piping.line")
+    old = world.item(PARENT, "piping.iso", line)
+    with cf.system_view(), open_uow(world.db) as uow:
+        handle_transition_workflow(
+            uow,
+            TransitionWorkflow(
+                actor="user:con",
+                source="test",
+                scope=SCOPE,
+                stream_id=old,
+                expected_version=version_of(uow.conn(), old),
+                transition="supersede",
+                reason="replaced",
+            ),
+            by_module=True,
+        )
+    assert world.state(old) == "Superseded"
+    assert [r["key"] for r in _listed(world, LOW).rows] == [PARENT, "L-1"]
+    world.run("ada", "SetItemClass", item=old, item_class="restricted", reason="held")
+    for name, viewer in EVERY.items():
+        clear = name in CLEAR_NAMES
+        with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+            history = queries.record_history(uow, old)
+            assert (queries.get_record_by_id(uow, old) is not None) == clear, name
+            assert bool(history) == clear, name
+        assert (PARENT in [r["key"] for r in _listed(world, viewer).rows]) == clear, name
+        assert (_shown(world, viewer, PARENT) is not None) == clear, name
 
 
 def test_the_record_pages_ask_before_they_set_a_class(world: ItemWorld, raised: Raised) -> None:

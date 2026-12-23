@@ -172,7 +172,7 @@ One stream per item (the record id). Events, with the fact-or-act rule of ADR-00
 
 Class rules (F7): `SetItemClass` raising a subtree writes one `ClassSet` per item; lowering a subtree never lowers a
 child that was restricted by its own act (its last `ClassSet` names another `act_id` than the parent's); a unit sets
-at most 5,000 items (a larger subtree is refused with a count, and set by parts). Import never writes a class
+at most 1,000 items (a larger subtree is refused with a count, and set by parts). Import never writes a class
 (it takes `child_class(parent)`). Import runs write the ordinary events with source `import:<run>` and one
 correlation id (as the tag import does).
 

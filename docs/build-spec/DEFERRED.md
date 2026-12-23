@@ -357,7 +357,7 @@ review rows); these RUNS wait until before the first deployment. Gate wording: `
 ## P2-REGISTER follow-ups
 | Item | Why deferred | Phase |
 |---|---|---|
-| Faster class act for larger subtrees (batch append): `SetItemClass` sets at most 2,000 items (D34), since 2,001 held the Postgres write lock about 12 s | Parts set one at a time reach any tree; a batch append is a ledger change | When a register needs one act over more than 2,000 items |
+| Faster class act for larger subtrees (batch append): `SetItemClass` sets at most 1,000 items, since 2,001 held the Postgres write lock about 12 s, over the 10 s lock timeout; a faster batched append would allow more | Parts set one at a time reach any tree; a batch append is a ledger change | When a register needs one act over more than 1,000 items |
 
 ## P2-SITEFORMS follow-ups (2026-12-23)
 Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows above; these are the limits of the increment.
