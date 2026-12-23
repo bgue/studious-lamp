@@ -28,7 +28,6 @@ A live read that cannot reach the server (`ApiUnavailableError`) is read again a
 retried and is reported as before; the marks wait. A new mark, a good read or the server coming back
 (`refresh_live(restart=True)`, one call in `app.py`) restarts the count. A refresh queued behind a
 failing read runs at once.
-
 Limit: the outage test waits 5 s for the mark. That covers one timeout (2.0 s) plus one delay
 (0.5 s), not two timeouts in a row.
 
@@ -57,6 +56,3 @@ was not run.
 - Stale "unreachable" banner from two-thread ordering (DEFERRED).
 - Product calls made on the UI thread froze it for 2 s in the same traces (`peek_labels` for the
   status line); this is the known P0-I8 follow-up named in `remote.py`.
-
-## Blocked
-none
