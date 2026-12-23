@@ -23,29 +23,36 @@ Leads: (a) banner cleared early, no; (b) mark dropped or expired, never applied;
 classed own/pending, no; (d) stream drops again, no.
 
 ## Fix
-A failed live read is read again after 0.5, 1, 2 and 4 s (`LIVE_RETRY_DELAYS_S`). A new mark or a
-good read restarts the count. After the last try the marks wait for the next refresh, as before.
+A live read that cannot reach the server (`ApiUnavailableError`) is read again after 0.5, 1, 2 and
+4 s (`LIVE_RETRY_DELAYS_S`), and reported once per run of failures. A refused or broken read is not
+retried and is reported as before; the marks wait. A new mark, a good read or the server coming back
+(`refresh_live(restart=True)`, one call in `app.py`) restarts the count. A refresh queued behind a
+failing read runs at once.
+Limit: the outage test waits 5 s for the mark. That covers one timeout (2.0 s) plus one delay
+(0.5 s), not two timeouts in a row.
 
-## Tests (`packages/tl-tui/tests/test_live_app.py`, +3)
-- `test_a_failed_read_is_tried_again_without_another_event`
-- `test_the_retries_end_and_a_later_change_gets_new_ones`
-- `test_a_read_that_succeeds_resets_the_retries`
+## Tests (`packages/tl-tui/tests/test_live_app.py`)
+Retry without another event; retries end and a new change gets new ones; a good read resets; a
+refused read is read and reported once; a timed-out one is reported once across its retries; the
+server coming back restarts spent retries; a queued refresh survives a failing read. The patched
+reads now start after the feed is up and the grid is idle. `test_live_app.py`: 26 passed.
 
-The three fail without the fix. Mutants: sentinel (no retry) killed; unbounded, no reset on new
-mark, no reset on success, one retry short: 4/4 killed. `test_live_app.py`: 22 passed.
+Mutants, all killed: sentinel (no retry), retry any failure, report every time, good read keeps the
+"reported" flag, came-back without restart, restart ignored, queued pass dropped. Before review:
+unbounded retries, no reset on new mark, no reset on good read, one retry short.
 
 ## Runs
-`test_live_remote_app.py`, 30 consecutive single-process runs: 30/30, 4 passed each, load 2.0 to
-3.8 on 4 cores. `ruff check` and `ruff format --check` on `packages/tl-tui`, pyright on the two
-changed files: clean. `just check` was not run (the box held two other heavy runs).
-Gate at c2b5129aa, `just gate packages/tl-tui/tests` (`-n 2 --dist loadfile`): PASS, 2804 passed,
-2 skipped, 16 min. A first run was cut off by a container restart. `packages/tl-client` does not
-exist (the client is `tl_api/client`, unchanged here), so no client path was gated.
+All on 4 cores, `test_live_remote_app.py` single process, 30 consecutive runs, 4 passed each.
+- At c2b5129aa: 30/30 (load 2.0 to 3.8). Gate on c2b5129aa: PASS, 2804 passed, 2 skipped. A first
+  attempt was cut off by a container restart.
+- At f407f2753: 30/30 (load 2.8 to 4.0). Gate on f407f2753: PASS, 2808 passed, 2 skipped.
+
+Both gates: `just gate packages/tl-tui/tests` (`-n 2 --dist loadfile`). `packages/tl-client` does
+not exist (the client is `tl_api/client`, unchanged), so no client path was gated. `ruff check`,
+`ruff format --check` on `packages/tl-tui` and pyright on the changed files: clean. `just check`
+was not run.
 
 ## Open
 - Stale "unreachable" banner from two-thread ordering (DEFERRED).
 - Product calls made on the UI thread froze it for 2 s in the same traces (`peek_labels` for the
   status line); this is the known P0-I8 follow-up named in `remote.py`.
-
-## Blocked
-none

@@ -1053,7 +1053,7 @@ class TlApp(App[None]):
         if came_back or first_live:
             # Rows read during an outage, or between the first read and the feed's start, may be
             # stale; the feed replays from its cursor, and this read is the safety net.
-            self.query_one("#grid", RecordGrid).refresh_live()
+            self.query_one("#grid", RecordGrid).refresh_live(restart=True)
 
     def on_ledger_reset(self, message: LedgerReset) -> None:
         """The server's ledger went backwards: nothing shown can be trusted, so read it again."""
