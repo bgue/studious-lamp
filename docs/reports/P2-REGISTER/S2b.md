@@ -26,8 +26,7 @@ T007 required set not applying to `techreg.Item`. Lint runs them at Submit; `typ
 Publish. `pattern` is not checked against the numbering patterns, `local` not against anything (the import reads them).
 
 ## Done
-- `rules.py`: `AdoptedPackRules` is the default; it reads `name@version` among the documents the scope has adopted.
-  `module.py` passes `package_loaders` through `module_spec`.
+- `rules.py` default is `AdoptedPackRules` (`name@version` among the scope's adopted documents); `module.py` loader.
 - Required values (D22, no core change): a missing or cleared required VALUE is accepted, shown as `nonconformant` and
   kept in history; create asks for the required SETS by name. A create without `size_in` succeeds with `credit_qty`
   NULL. S4 will refuse a traveler on such an item.
@@ -42,7 +41,6 @@ The piping pack goes through the registry (publish, then adopt). It is never put
 project would adopt it.
 
 ## Blocked
-Nothing.
 
 ## Open
 Deferred (`DEFERRED.md`): `permits.kinds` is not classified (F2); duplicate YAML keys (F5); unknown key echoed (F6).
