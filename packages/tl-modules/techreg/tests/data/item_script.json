@@ -1,0 +1,2504 @@
+{
+ "answers": [
+  [
+   "made",
+   "<id1>",
+   "6-P-200",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id1>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id1>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id2>",
+   "200-1045-01",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id2>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id2>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id3>",
+   "200-1045-01-S1",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id3>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id3>",
+     2
+    ],
+    [
+     "Link.Added",
+     "<id4>",
+     1
+    ]
+   ]
+  ],
+  [
+   "composed mismatch",
+   "NumberingValueError",
+   "the key does not match its parent and local number"
+  ],
+  [
+   "composed no parent",
+   "RecordNotFoundError",
+   "that item type needs a parent"
+  ],
+  [
+   "made",
+   "<id6>",
+   "200-1045-01-FW01",
+   3,
+   [
+    [
+     "Record.Created",
+     "<id6>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id6>",
+     2
+    ],
+    [
+     "Pset.ValuesSet",
+     "<id6>",
+     3
+    ],
+    [
+     "Link.Added",
+     "<id8>",
+     1
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id9>",
+   "200-1045-01-FW02",
+   3,
+   [
+    [
+     "Record.Created",
+     "<id9>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id9>",
+     2
+    ],
+    [
+     "Pset.ValuesSet",
+     "<id9>",
+     3
+    ]
+   ]
+  ],
+  [
+   "iso under iso",
+   "UnsupportedRecordTypeError",
+   "parent type not allowed"
+  ],
+  [
+   "line with parent",
+   "UnsupportedRecordTypeError",
+   "parent type not allowed"
+  ],
+  [
+   "iso no parent",
+   "RecordNotFoundError",
+   "that item type needs a parent"
+  ],
+  [
+   "unknown item type",
+   "RecordNotFoundError",
+   "item type not found"
+  ],
+  [
+   "key needed",
+   "KeyRequiredError",
+   "that item type needs a key"
+  ],
+  [
+   "allocated with key",
+   "NumberingValueError",
+   "that item type numbers its own items; give no key"
+  ],
+  [
+   "reserved character",
+   "ReservedKeyError",
+   "a key may not hold '@'"
+  ],
+  [
+   "viewer",
+   "ForbiddenError",
+   "CreateItem needs the user access word for techreg on project:P123"
+  ],
+  [
+   "credit unit",
+   "PsetValidationError",
+   "the credit does not fit the item type"
+  ],
+  [
+   "extra class",
+   "ValidationError",
+   "1 validation error for CreateItem\nclass\n  Extra inputs are not permitted [type=extra_forbidden]"
+  ],
+  [
+   "extra class_",
+   "ValidationError",
+   "1 validation error for CreateItem\nclass_\n  Extra inputs are not permitted [type=extra_forbidden]"
+  ],
+  [
+   "extra created_by",
+   "ValidationError",
+   "1 validation error for CreateItem\ncreated_by\n  Extra inputs are not permitted [type=extra_forbidden]"
+  ],
+  [
+   "extra origin",
+   "ValidationError",
+   "1 validation error for CreateItem\norigin\n  Extra inputs are not permitted [type=extra_forbidden]"
+  ],
+  [
+   "extra key_status",
+   "ValidationError",
+   "1 validation error for CreateItem\nkey_status\n  Extra inputs are not permitted [type=extra_forbidden]"
+  ],
+  [
+   "blank key",
+   "ValidationError",
+   "1 validation error for CreateItem\nkey\n  Value error, text must not be blank [type=value_error]"
+  ],
+  [
+   "control key",
+   "ValidationError",
+   "1 validation error for CreateItem\nkey\n  Value error, text must not hold control, line-break or text-direction characters [type=value_error]"
+  ],
+  [
+   "bad pset name",
+   "ValidationError",
+   "1 validation error for CreateItem\nvalues\n  Value error, a property set is named by a lower case name [type=value_error]"
+  ],
+  [
+   "empty pset",
+   "ValidationError",
+   "1 validation error for CreateItem\nvalues\n  Value error, a property set needs a value [type=value_error]"
+  ],
+  [
+   "bad item type",
+   "ValidationError",
+   "1 validation error for CreateItem\nitem_type\n  String should match pattern '^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9_-]{0,31}$' [type=string_pattern_mismatch]"
+  ],
+  [
+   "bad quantity",
+   "ValidationError",
+   "1 validation error for CreateItem\ncredit_qty\n  String should match pattern '^[0-9]{1,12}(\\.[0-9]{1,6})?$' [type=string_pattern_mismatch]"
+  ],
+  [
+   "made",
+   "<id10>",
+   "HELD",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id10>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id10>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id11>",
+   "VOIDED",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id11>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id11>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id12>",
+   "SUPERSEDED",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id12>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id12>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id14>",
+   "SECRET",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id14>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id14>",
+     2
+    ]
+   ]
+  ],
+  [
+   "key HELD uma",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key HELD dora",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key VOIDED uma",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key VOIDED dora",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key SUPERSEDED uma",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key SUPERSEDED dora",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key OTHER-TYPE uma",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key OTHER-TYPE dora",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key SECRET uma",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "key SECRET dora",
+   "DuplicateKeyError",
+   "key not available"
+  ],
+  [
+   "parent hidden",
+   "RecordNotFoundError",
+   "parent not found"
+  ],
+  [
+   "parent voided",
+   "RecordNotFoundError",
+   "parent not found"
+  ],
+  [
+   "parent superseded",
+   "RecordNotFoundError",
+   "parent not found"
+  ],
+  [
+   "parent missing",
+   "RecordNotFoundError",
+   "parent not found"
+  ],
+  [
+   "made",
+   "<id17>",
+   "SECRET-FW01",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id17>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id17>",
+     2
+    ]
+   ]
+  ],
+  [
+   "restricted parent",
+   "RecordNotFoundError",
+   "parent not found"
+  ],
+  [
+   "scope item NOPE",
+   "RecordNotFoundError",
+   "scope item not found"
+  ],
+  [
+   "scope item P123-SCI-000002",
+   "RecordNotFoundError",
+   "scope item not found"
+  ],
+  [
+   "scope item P123-IWP-PIP-0001",
+   "RecordNotFoundError",
+   "scope item not found"
+  ],
+  [
+   "scope item P123-SCI-000003",
+   "RecordNotFoundError",
+   "scope item not found"
+  ],
+  [
+   "scope item HELD",
+   "RecordNotFoundError",
+   "scope item not found"
+  ],
+  [
+   "psets required",
+   "PsetValidationError",
+   "a property set the item type requires is missing"
+  ],
+  [
+   "company scope",
+   "InvalidScopeError",
+   "register items belong to a project"
+  ],
+  [
+   "made",
+   "<id25>",
+   "6-P-900",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id25>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id25>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id26>",
+   "6-P-901",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id26>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id26>",
+     2
+    ]
+   ]
+  ],
+  [
+   "made",
+   "<id27>",
+   "6-P-902",
+   2,
+   [
+    [
+     "Record.Created",
+     "<id27>",
+     1
+    ],
+    [
+     "Item.Created",
+     "<id27>",
+     2
+    ]
+   ]
+  ],
+  [
+   "psets on superseded",
+   "ran",
+   [
+    "Pset.ValuesSet"
+   ]
+  ],
+  [
+   "link on superseded",
+   "UnsupportedRecordTypeError",
+   "AddLink cannot change a techreg.Item record: it changes through the techreg module's own commands"
+  ],
+  [
+   "psets on void",
+   "ran",
+   [
+    "Pset.ValuesSet"
+   ]
+  ],
+  [
+   "link on void",
+   "UnsupportedRecordTypeError",
+   "AddLink cannot change a techreg.Item record: it changes through the techreg module's own commands"
+  ]
+ ],
+ "envelope": [
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id13>",
+   "key": "OTHER-TYPE",
+   "last_seq": 24,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "OTHER-TYPE",
+   "type": "awp.IWP",
+   "version": 1,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id19>",
+   "key": "P123-IWP-PIP-0001",
+   "last_seq": 33,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "P123-IWP-PIP-0001",
+   "type": "awp.IWP",
+   "version": 1,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id0>",
+   "key": "P123-SCI-000001",
+   "last_seq": 1,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "P123-SCI-000001",
+   "type": "awp.ScopeItem",
+   "version": 1,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id18>",
+   "key": "P123-SCI-000002",
+   "last_seq": 32,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "P123-SCI-000002",
+   "type": "awp.ScopeItem",
+   "version": 1,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id20>",
+   "key": "P123-SCI-000003",
+   "last_seq": 34,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "P123-SCI-000003",
+   "type": "awp.ScopeItem",
+   "version": 1,
+   "voided": 1
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id2>",
+   "key": "200-1045-01",
+   "last_seq": 38,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "200-1045-01",
+   "type": "techreg.Item",
+   "version": 3,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": "<hex7>",
+   "id": "<id6>",
+   "key": "200-1045-01-FW01",
+   "last_seq": 44,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{\"weld\":{\"size_in\":6,\"welder\":\"J1\"}}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "200-1045-01-FW01",
+   "type": "techreg.Item",
+   "version": 7,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": "<hex7>",
+   "id": "<id9>",
+   "key": "200-1045-01-FW02",
+   "last_seq": 17,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{\"weld\":{\"size_in\":2.5}}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "200-1045-01-FW02",
+   "type": "techreg.Item",
+   "version": 3,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id3>",
+   "key": "200-1045-01-S1",
+   "last_seq": 7,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "200-1045-01-S1",
+   "type": "techreg.Item",
+   "version": 2,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id1>",
+   "key": "6-P-200",
+   "last_seq": 3,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "6-P-200",
+   "type": "techreg.Item",
+   "version": 2,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id25>",
+   "key": "6-P-900",
+   "last_seq": 46,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "6-P-900",
+   "type": "techreg.Item",
+   "version": 2,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": "<hex7>",
+   "id": "<id26>",
+   "key": "6-P-901",
+   "last_seq": 56,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{\"weld\":{\"size_in\":3}}",
+   "scope": "project:P123",
+   "status": "Void",
+   "title": "6-P-901",
+   "type": "techreg.Item",
+   "version": 5,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": "<hex7>",
+   "id": "<id27>",
+   "key": "6-P-902",
+   "last_seq": 55,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{\"weld\":{\"size_in\":3}}",
+   "scope": "project:P123",
+   "status": "Superseded",
+   "title": "6-P-902",
+   "type": "techreg.Item",
+   "version": 5,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id10>",
+   "key": "HELD",
+   "last_seq": 41,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "HELD",
+   "type": "techreg.Item",
+   "version": 6,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id14>",
+   "key": "SECRET",
+   "last_seq": 27,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "SECRET",
+   "type": "techreg.Item",
+   "version": 3,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id17>",
+   "key": "SECRET-FW01",
+   "last_seq": 39,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "SECRET-FW01",
+   "type": "techreg.Item",
+   "version": 3,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": "<hex7>",
+   "id": "<id12>",
+   "key": "SUPERSEDED",
+   "last_seq": 28,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": "Superseded",
+   "title": "SUPERSEDED",
+   "type": "techreg.Item",
+   "version": 3,
+   "voided": 0
+  },
+  {
+   "conformance": "ok",
+   "description": null,
+   "effective_schema_hash": null,
+   "id": "<id11>",
+   "key": "VOIDED",
+   "last_seq": 21,
+   "pset__valve_data__body_material": null,
+   "pset__valve_data__size_in": null,
+   "pset__xref__document_id": null,
+   "pset__xref__kind": null,
+   "pset__xref__page": null,
+   "pset__xref__revision_id": null,
+   "pset__xref__scope_id": null,
+   "pset__xref__viewpoint_id": null,
+   "psets_json": "{}",
+   "scope": "project:P123",
+   "status": null,
+   "title": "VOIDED",
+   "type": "techreg.Item",
+   "version": 2,
+   "voided": 1
+  }
+ ],
+ "events": [
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "P123-SCI-000001",
+    "psets": {},
+    "record_type": "awp.ScopeItem",
+    "title": "P123-SCI-000001"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "awp.ScopeItem",
+    "<id0>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "6-P-200",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "6-P-200"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id1>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.line",
+    "key": "6-P-200",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": null,
+    "pattern_code": null,
+    "record_id": "<id1>",
+    "revision": "C",
+    "scope_item_id": null,
+    "source_ref": "rev C",
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id1>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "200-1045-01",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "200-1045-01"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id2>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.iso",
+    "key": "200-1045-01",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id1>",
+    "pattern_code": null,
+    "record_id": "<id2>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id2>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "200-1045-01-S1",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "200-1045-01-S1"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id3>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.spool",
+    "key": "200-1045-01-S1",
+    "key_status": "ok",
+    "local_no": "S1",
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id2>",
+    "pattern_code": null,
+    "record_id": "<id3>",
+    "revision": null,
+    "scope_item_id": "<id0>",
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id3>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "from_ref": "<id3>",
+    "link_id": "<id4>",
+    "note": null,
+    "pin": null,
+    "relation": "belongs_to",
+    "source": "rule",
+    "to_ref": "<id0>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "core.Link",
+    "<id4>",
+    1
+   ],
+   "type": "Link.Added"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "key": "<hex5>-FW01",
+    "pattern": "techreg.Item.FW",
+    "prefix": "<hex5>-FW",
+    "record_id": "<id6>",
+    "record_type": "techreg.Item",
+    "sequence": 1
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "numbering.Counter",
+    "numbering:project:P123:techreg.Item.FW:<hex5>-FW",
+    1
+   ],
+   "type": "Numbering.Allocated"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "200-1045-01-FW01",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "200-1045-01-FW01"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "6",
+    "credit_unit": "inch-dia",
+    "feed_policy": "none",
+    "item_type": "piping.weld",
+    "key": "200-1045-01-FW01",
+    "key_status": "ok",
+    "local_no": "FW01",
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id2>",
+    "pattern_code": null,
+    "record_id": "<id6>",
+    "revision": null,
+    "scope_item_id": "<id0>",
+    "source_ref": null,
+    "tag_id": null,
+    "values": {
+     "weld": {
+      "size_in": 6,
+      "welder": "J1"
+     }
+    }
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "layer": "standard",
+    "pset": "weld",
+    "units": {},
+    "values": {
+     "size_in": 6,
+     "welder": "J1"
+    }
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    3
+   ],
+   "type": "Pset.ValuesSet"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "from_ref": "<id6>",
+    "link_id": "<id8>",
+    "note": null,
+    "pin": null,
+    "relation": "belongs_to",
+    "source": "rule",
+    "to_ref": "<id0>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "core.Link",
+    "<id8>",
+    1
+   ],
+   "type": "Link.Added"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "key": "<hex5>-FW02",
+    "pattern": "techreg.Item.FW",
+    "prefix": "<hex5>-FW",
+    "record_id": "<id9>",
+    "record_type": "techreg.Item",
+    "sequence": 2
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "numbering.Counter",
+    "numbering:project:P123:techreg.Item.FW:<hex5>-FW",
+    2
+   ],
+   "type": "Numbering.Allocated"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "200-1045-01-FW02",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "200-1045-01-FW02"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id9>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "4.25",
+    "credit_unit": "inch-dia",
+    "feed_policy": "none",
+    "item_type": "piping.weld",
+    "key": "200-1045-01-FW02",
+    "key_status": "ok",
+    "local_no": "FW02",
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id2>",
+    "pattern_code": null,
+    "record_id": "<id9>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": {
+     "weld": {
+      "size_in": 2.5
+     }
+    }
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id9>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "layer": "standard",
+    "pset": "weld",
+    "units": {},
+    "values": {
+     "size_in": 2.5
+    }
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id9>",
+    3
+   ],
+   "type": "Pset.ValuesSet"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "HELD",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "HELD"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id10>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.iso",
+    "key": "HELD",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id1>",
+    "pattern_code": null,
+    "record_id": "<id10>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id10>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "VOIDED",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "VOIDED"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id11>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.iso",
+    "key": "VOIDED",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id1>",
+    "pattern_code": null,
+    "record_id": "<id11>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id11>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "SUPERSEDED",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "SUPERSEDED"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id12>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.iso",
+    "key": "SUPERSEDED",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id1>",
+    "pattern_code": null,
+    "record_id": "<id12>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id12>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "OTHER-TYPE",
+    "psets": {},
+    "record_type": "awp.IWP",
+    "title": "OTHER-TYPE"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "awp.IWP",
+    "<id13>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "SECRET",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "SECRET"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id14>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.iso",
+    "key": "SECRET",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id1>",
+    "pattern_code": null,
+    "record_id": "<id14>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id14>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "act_id": "<id15>",
+    "class": "restricted",
+    "feed_policy": "none",
+    "reason": "r",
+    "record_id": "<id14>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id14>",
+    3
+   ],
+   "type": "Item.ClassSet"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "from_state": "Active",
+    "guards_evaluated": [],
+    "reason": null,
+    "signature": null,
+    "to_state": "Superseded",
+    "transition": "supersede",
+    "workflow": "techreg.item",
+    "workflow_version": 1
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id12>",
+    3
+   ],
+   "type": "Workflow.Transitioned"
+  },
+  {
+   "actor": "user:dora",
+   "payload": {
+    "key": "<hex16>-FW01",
+    "pattern": "techreg.Item.FW",
+    "prefix": "<hex16>-FW",
+    "record_id": "<id17>",
+    "record_type": "techreg.Item",
+    "sequence": 1
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "numbering.Counter",
+    "numbering:project:P123:techreg.Item.FW:<hex16>-FW",
+    1
+   ],
+   "type": "Numbering.Allocated"
+  },
+  {
+   "actor": "user:dora",
+   "payload": {
+    "description": null,
+    "key": "SECRET-FW01",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "SECRET-FW01"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id17>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:dora",
+   "payload": {
+    "class": "restricted",
+    "credit_qty": null,
+    "credit_unit": "inch-dia",
+    "feed_policy": "none",
+    "item_type": "piping.weld",
+    "key": "SECRET-FW01",
+    "key_status": "ok",
+    "local_no": "FW01",
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": "<id14>",
+    "pattern_code": null,
+    "record_id": "<id17>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id17>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "P123-SCI-000002",
+    "psets": {},
+    "record_type": "awp.ScopeItem",
+    "title": "P123-SCI-000002"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "awp.ScopeItem",
+    "<id18>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "P123-IWP-PIP-0001",
+    "psets": {},
+    "record_type": "awp.IWP",
+    "title": "P123-IWP-PIP-0001"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "awp.IWP",
+    "<id19>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "P123-SCI-000003",
+    "psets": {},
+    "record_type": "awp.ScopeItem",
+    "title": "P123-SCI-000003"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "awp.ScopeItem",
+    "<id20>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "changes": {
+     "credit_qty": [
+      "6",
+      "8"
+     ],
+     "credit_unit": [
+      "inch-dia",
+      "m"
+     ],
+     "key_status": [
+      "ok",
+      "violation"
+     ],
+     "local_no": [
+      "FW01",
+      "FW09"
+     ],
+     "parent_id": [
+      "<id2>",
+      "<id1>"
+     ],
+     "pattern_code": [
+      null,
+      "PAT"
+     ],
+     "tag_id": [
+      null,
+      "<id0>"
+     ]
+    },
+    "feed_policy": "none",
+    "record_id": "<id6>",
+    "revision": "D",
+    "source_ref": "rev D"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    4
+   ],
+   "type": "Item.Revised"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "changes": {},
+    "feed_policy": "none",
+    "record_id": "<id10>",
+    "revision": "E",
+    "source_ref": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id10>",
+    3
+   ],
+   "type": "Item.Revised"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "changes": {
+     "tag_id": [
+      null,
+      null
+     ]
+    },
+    "feed_policy": "none",
+    "record_id": "<id10>",
+    "revision": "F"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id10>",
+    4
+   ],
+   "type": "Item.Revised"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "act_id": "<id21>",
+    "class": "restricted",
+    "feed_policy": "none",
+    "reason": "r",
+    "record_id": "<id2>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id2>",
+    3
+   ],
+   "type": "Item.ClassSet"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "act_id": "<id22>",
+    "class": "internal",
+    "feed_policy": "none",
+    "reason": "r",
+    "record_id": "<id17>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id17>",
+    3
+   ],
+   "type": "Item.ClassSet"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "by_item_id": "<id6>",
+    "feed_policy": "none",
+    "reason": "key change",
+    "record_id": "<id10>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id10>",
+    5
+   ],
+   "type": "Item.Superseded"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "feed_policy": "none",
+    "inputs": [
+     "psets.weld.size_in"
+    ],
+    "record_id": "<id10>",
+    "traveler_id": "<id23>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id10>",
+    6
+   ],
+   "type": "Item.ReconfigFlagged"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "exam": "rt",
+    "feed_policy": "none",
+    "lot": "J1",
+    "reason": "random",
+    "record_id": "<id6>",
+    "rule": "r1"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    5
+   ],
+   "type": "Item.SampleSelected"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "exam": "rt",
+    "feed_policy": "none",
+    "lot": "J1",
+    "reason": "penalty",
+    "record_id": "<id6>",
+    "trigger": "<id24>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    6
+   ],
+   "type": "Item.SampleSelected"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "exam": "ut",
+    "feed_policy": "none",
+    "lot": null,
+    "reason": "full",
+    "record_id": "<id6>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id6>",
+    7
+   ],
+   "type": "Item.SampleSelected"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "6-P-900",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "6-P-900"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id25>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.line",
+    "key": "6-P-900",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": null,
+    "pattern_code": null,
+    "record_id": "<id25>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id25>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "6-P-901",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "6-P-901"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id26>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.line",
+    "key": "6-P-901",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": null,
+    "pattern_code": null,
+    "record_id": "<id26>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id26>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "description": null,
+    "key": "6-P-902",
+    "psets": {},
+    "record_type": "techreg.Item",
+    "title": "6-P-902"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id27>",
+    1
+   ],
+   "type": "Record.Created"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "class": null,
+    "credit_qty": "1",
+    "credit_unit": "count",
+    "feed_policy": "none",
+    "item_type": "piping.line",
+    "key": "6-P-902",
+    "key_status": "ok",
+    "local_no": null,
+    "origin": "created",
+    "pack": "co.test.register@1.0.0",
+    "parent_id": null,
+    "pattern_code": null,
+    "record_id": "<id27>",
+    "revision": null,
+    "scope_item_id": null,
+    "source_ref": null,
+    "tag_id": null,
+    "values": null
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id27>",
+    2
+   ],
+   "type": "Item.Created"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "feed_policy": "none",
+    "reason": "entered twice",
+    "record_id": "<id26>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id26>",
+    3
+   ],
+   "type": "Item.Voided"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "from_state": "Active",
+    "guards_evaluated": [],
+    "reason": null,
+    "signature": null,
+    "to_state": "Void",
+    "transition": "void",
+    "workflow": "techreg.item",
+    "workflow_version": 1
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id26>",
+    4
+   ],
+   "type": "Workflow.Transitioned"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "by_item_id": "<id25>",
+    "feed_policy": "none",
+    "reason": "moved",
+    "record_id": "<id27>"
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id27>",
+    3
+   ],
+   "type": "Item.Superseded"
+  },
+  {
+   "actor": "user:con",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "from_state": "Active",
+    "guards_evaluated": [],
+    "reason": null,
+    "signature": null,
+    "to_state": "Superseded",
+    "transition": "supersede",
+    "workflow": "techreg.item",
+    "workflow_version": 1
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id27>",
+    4
+   ],
+   "type": "Workflow.Transitioned"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "layer": "standard",
+    "pset": "weld",
+    "units": {},
+    "values": {
+     "size_in": 3
+    }
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id27>",
+    5
+   ],
+   "type": "Pset.ValuesSet"
+  },
+  {
+   "actor": "user:uma",
+   "payload": {
+    "conformance": "ok",
+    "effective_schema_hash": "<hex7>",
+    "layer": "standard",
+    "pset": "weld",
+    "units": {},
+    "values": {
+     "size_in": 3
+    }
+   },
+   "scope": "project:P123",
+   "source": "test",
+   "stream": [
+    "techreg.Item",
+    "<id26>",
+    5
+   ],
+   "type": "Pset.ValuesSet"
+  }
+ ],
+ "items": [
+  {
+   "class": "restricted",
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id2>",
+   "item_key": "200-1045-01",
+   "item_type": "piping.iso",
+   "key_status": "ok",
+   "last_seq": 38,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id1>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "8",
+   "credit_unit": "m",
+   "id": "<id6>",
+   "item_key": "200-1045-01-FW01",
+   "item_type": "piping.weld",
+   "key_status": "violation",
+   "last_seq": 44,
+   "local_no": "FW09",
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id2>",
+   "pattern_code": "PAT",
+   "reconfig_due": 0,
+   "revision": "D",
+   "scope": "project:P123",
+   "source_ref": "rev D",
+   "superseded_by": null,
+   "tag_id": "<id0>"
+  },
+  {
+   "class": null,
+   "credit_qty": "4.25",
+   "credit_unit": "inch-dia",
+   "id": "<id9>",
+   "item_key": "200-1045-01-FW02",
+   "item_type": "piping.weld",
+   "key_status": "ok",
+   "last_seq": 16,
+   "local_no": "FW02",
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id2>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id3>",
+   "item_key": "200-1045-01-S1",
+   "item_type": "piping.spool",
+   "key_status": "ok",
+   "last_seq": 7,
+   "local_no": "S1",
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id2>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id1>",
+   "item_key": "6-P-200",
+   "item_type": "piping.line",
+   "key_status": "ok",
+   "last_seq": 3,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": null,
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": "C",
+   "scope": "project:P123",
+   "source_ref": "rev C",
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id25>",
+   "item_key": "6-P-900",
+   "item_type": "piping.line",
+   "key_status": "ok",
+   "last_seq": 46,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": null,
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id26>",
+   "item_key": "6-P-901",
+   "item_type": "piping.line",
+   "key_status": "ok",
+   "last_seq": 51,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": null,
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id27>",
+   "item_key": "6-P-902",
+   "item_type": "piping.line",
+   "key_status": "ok",
+   "last_seq": 53,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": null,
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": "<id25>",
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id10>",
+   "item_key": "HELD",
+   "item_type": "piping.iso",
+   "key_status": "ok",
+   "last_seq": 41,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id1>",
+   "pattern_code": null,
+   "reconfig_due": 1,
+   "revision": "F",
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": "<id6>",
+   "tag_id": null
+  },
+  {
+   "class": "restricted",
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id14>",
+   "item_key": "SECRET",
+   "item_type": "piping.iso",
+   "key_status": "ok",
+   "last_seq": 27,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id1>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": null,
+   "credit_unit": "inch-dia",
+   "id": "<id17>",
+   "item_key": "SECRET-FW01",
+   "item_type": "piping.weld",
+   "key_status": "ok",
+   "last_seq": 39,
+   "local_no": "FW01",
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id14>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id12>",
+   "item_key": "SUPERSEDED",
+   "item_type": "piping.iso",
+   "key_status": "ok",
+   "last_seq": 23,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id1>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  },
+  {
+   "class": null,
+   "credit_qty": "1",
+   "credit_unit": "count",
+   "id": "<id11>",
+   "item_key": "VOIDED",
+   "item_type": "piping.iso",
+   "key_status": "ok",
+   "last_seq": 21,
+   "local_no": null,
+   "origin": "created",
+   "pack": "co.test.register@1.0.0",
+   "parent_id": "<id1>",
+   "pattern_code": null,
+   "reconfig_due": 0,
+   "revision": null,
+   "scope": "project:P123",
+   "source_ref": null,
+   "superseded_by": null,
+   "tag_id": null
+  }
+ ],
+ "links": [
+  {
+   "confidence": null,
+   "created_by": "user:uma",
+   "declined": 0,
+   "from_id": "<id3>",
+   "last_seq": 8,
+   "link_id": "<id4>",
+   "note": null,
+   "pin": null,
+   "reason": null,
+   "relation": "belongs_to",
+   "scope": "project:P123",
+   "source": "rule",
+   "status": "active",
+   "to_id": "<id0>",
+   "verified_at": null,
+   "verified_by": null,
+   "version": 1
+  },
+  {
+   "confidence": null,
+   "created_by": "user:uma",
+   "declined": 0,
+   "from_id": "<id6>",
+   "last_seq": 13,
+   "link_id": "<id8>",
+   "note": null,
+   "pin": null,
+   "reason": null,
+   "relation": "belongs_to",
+   "scope": "project:P123",
+   "source": "rule",
+   "status": "active",
+   "to_id": "<id0>",
+   "verified_at": null,
+   "verified_by": null,
+   "version": 1
+  }
+ ],
+ "samples": [
+  {
+   "exam": "rt",
+   "item_id": "<id6>",
+   "lot": "J1",
+   "reason": "penalty",
+   "selected_by_event": "<id28>"
+  },
+  {
+   "exam": "ut",
+   "item_id": "<id6>",
+   "lot": null,
+   "reason": "full",
+   "selected_by_event": "<id29>"
+  }
+ ]
+}
