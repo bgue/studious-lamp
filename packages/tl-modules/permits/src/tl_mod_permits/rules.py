@@ -81,6 +81,12 @@ def effective_state(state: str, valid_until: datetime | None, now: datetime) -> 
     return state
 
 
+def one_shift_window(needed_from: object, needed_until: object) -> bool:
+    """Whether a permit's window is one day (``needed_from`` equals ``needed_until``): it was asked
+    for one shift or one day, and no command moves its end later once it is issued."""
+    return bool(needed_until) and str(needed_from) == str(needed_until)
+
+
 def gas_result(
     limits: GasLimits,
     *,

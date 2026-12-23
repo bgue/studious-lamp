@@ -6,8 +6,9 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from tl_adapters.db import open_uow
@@ -249,9 +250,10 @@ def test_a_changed_target_answers_that_changed_and_the_new_review_has_a_new_code
     fill_field: FillField,
 ) -> None:
     now = fill_field.lab.clock.now
-    fill_field.lab.clock.set(now.replace(hour=23, minute=50))
+    site = now.astimezone(ZoneInfo("America/Toronto")).replace(hour=5, minute=50)
+    fill_field.lab.clock.set(site.astimezone(UTC))
     code = code_of(to_review(fill_field))
-    later(fill_field, 15)  # past midnight: this_shift is another day than the one shown
+    later(fill_field, 15)  # past 06:00 on the site: this_shift is another day than the one shown
     changed, again = ask(fill_field, f"YES {code}")
     assert changed == render(FORM_CHANGED) and "Reply YES " in again
     assert requested(fill_field) == [] and code_of(again) != code
