@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v63 - 2026-12-23
 
 - **Priority 1 first on field pages.** Export for the field has a new choice, on by default: the open priority 1 issues (1, P1, immediate, critical, urgent) are listed first as **Do now** with large pins, and every other issue is **If time**: by priority, and the shortest walk within each priority. The card of an issue says which it is. Scripts: `issues.exportField priorityFirst`, and `issues.overhead dispatchAll` with `dispatch`.
 - **Work times are no longer shown on issue maps.** The estimates and the clock still decide what fits a time budget, and they stay in the data block of the page with where they come from. The Work column, the times in the Walk column and the Time line are gone.
