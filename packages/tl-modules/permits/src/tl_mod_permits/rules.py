@@ -87,6 +87,25 @@ def one_shift_window(needed_from: object, needed_until: object) -> bool:
     return bool(needed_until) and str(needed_from) == str(needed_until)
 
 
+def renewable(
+    one_shift: bool,
+    issued_at: datetime | None,
+    max_days: int | None,
+    window_end: datetime | None,
+    at: datetime,
+) -> bool:
+    """Whether time still lets an issued permit be revalidated at ``at``: these are the refusals of
+    ``RevalidatePermit`` that time causes (one shift, the window has ended, the kind's longest
+    validity from issue is reached). A term that is not known (``None``) refuses nothing."""
+    if one_shift:
+        return False
+    if window_end is not None and at >= window_end:
+        return False
+    if issued_at is None or max_days is None:
+        return True
+    return at < issued_at + timedelta(days=max_days)
+
+
 def gas_result(
     limits: GasLimits,
     *,

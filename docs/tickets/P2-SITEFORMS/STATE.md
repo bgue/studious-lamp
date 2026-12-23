@@ -31,7 +31,7 @@ S13 p mrg f 9dc0549ef permit window, readiness moment, pack kinds compare, early
 S15 p mrg f 09577bb03 pack `forms` compare as binding (Q24)
 S14a p disp f - correspondence dates and clocks, site day (HI)
 S14b p stg f - document control dates, site day (MD)
-S14c p disp f - lapsed permit says request a new one (HI)
+S14c p mrg f bd3363154 lapsed permit says request a new one (HI)
 S14d p disp f - scaffold due, my work, `t` shortcut (HI)
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
