@@ -8,6 +8,7 @@ Ctrl+D must bring technical text up and take it away again.
 
 from __future__ import annotations
 
+import difflib
 import re
 from typing import Any, NamedTuple
 
@@ -17,7 +18,7 @@ from tl_testkit.tui import rows_integration as rows
 from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_testkit.tui.fakes_correspondence import seed_correspondence, seed_domains
 from tl_testkit.tui.fakes_schemareg import make_package
-from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.display import Labels, find_technical, key_hits
 from tl_tui.keymap import KEYMAP, KeyEntry, help_text
@@ -176,11 +177,6 @@ def read(app: TlApp, binding: str) -> Seen:
     return Seen(binding, screen, screen_text(app))
 
 
-async def settle(pilot: Pilot[Any]) -> None:
-    await pilot.pause()
-    await pilot.pause()
-
-
 def at_grid(app: TlApp) -> bool:
     """No modal on the stack and no record open (a record view leaves the DOM when closed)."""
     return len(app.screen_stack) == 1 and not app.query(RecordView)
@@ -245,6 +241,19 @@ def content(text: str) -> str:
     return " ".join(TAB_UNDERLINE.sub("", MODE_STATUS.sub("", text)).split())
 
 
+def reading_diff(plain: str, back: str, context: int = 4) -> str:
+    """The words that differ between two readings of one screen, so that a red run names them.
+
+    A hosted run once failed this walk with only the keys named (P2-CI-fx3); the words say whether
+    the difference is a footer note, a loading state or a technical cell.
+    """
+    lines = difflib.unified_diff(
+        content(plain).split(" "), content(back).split(" "), lineterm="", n=context
+    )
+    body = [line for line in lines if not line.startswith(("---", "+++"))]
+    return "\n" + " ".join(body)[:600] if body else ""
+
+
 def unexpected_hits(seen: list[Seen], labels: Labels, keys: list[str]) -> list[str]:
     """Technical tokens and schema keys in the walk that no KNOWN_LEAKS entry explains."""
     problems: dict[str, None] = {}
@@ -254,6 +263,16 @@ def unexpected_hits(seen: list[Seen], labels: Labels, keys: list[str]) -> list[s
             if token != known:
                 problems[f"{step.binding} on {step.screen}: {token!r}"] = None
     return list(problems)
+
+
+def test_reading_diff_names_the_words_that_changed() -> None:
+    same = "Added FV-1001 to the tray (1)"
+    assert reading_diff(same, same) == ""
+    # the mode line and the sliding underline are not differences
+    assert reading_diff(same, same + " Technical details off") == ""
+    diff = reading_diff("Added FV-1001 to the tray (1)", "Already in the tray (1)")
+    assert "-Added" in diff
+    assert "+Already" in diff
 
 
 def test_every_app_key_is_walked_or_excluded() -> None:
@@ -325,7 +344,7 @@ def test_admin_ctrl_d_walk_shows_technical_text_then_hides_it() -> None:
 
     # Ctrl+D on then off gives back the plain screens, reading for reading.
     mismatched = [
-        f"{a.binding} on {a.screen}"
+        f"{a.binding} on {a.screen}{reading_diff(a.text, b.text)}"
         for a, b in zip(plain, back, strict=True)
         if content(a.text) != content(b.text)
     ]

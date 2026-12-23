@@ -7,6 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -42,6 +43,9 @@ def test_every_part_is_in_exactly_one_shard() -> None:
 
 BUDGET = 1500  # seconds: a shard's hosted-runner estimate (25 min); the job timeout is twice that
 BASELINE = REPO / "docs" / "reports" / "P2-TOOLS" / "durations-baseline.txt"
+MEASURED = (
+    REPO / "docs" / "reports" / "P2-CI" / "ci-durations.txt"
+)  # the committed seed (T3a); never edited here
 
 
 def _baseline() -> dict[str, float]:
@@ -60,7 +64,11 @@ def test_default_plan_has_unique_ids_and_estimates_within_budget() -> None:
     assert all(s["seconds"] <= 50 * 60 for s in shards if s["timeout"] == 50), over
 
 
-def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
+def test_baseline_names_every_part_and_estimates_are_scaled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # the baseline path: the measured file (T3b) is pointed at a missing path
+    monkeypatch.setenv("TL_CI_MEASURED", str(tmp_path / "missing.txt"))
     base = _baseline()
     parts = _parts()
     # chunked parts are named by the baseline either directly or through their whole directory
@@ -79,9 +87,43 @@ def test_tl_tui_is_split_into_file_chunks() -> None:
     assert sorted(placed) == sorted(tui)
 
 
-def test_tl_tui_chunks_spread_over_shards() -> None:
+def test_tl_tui_chunks_spread_over_shards(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # baseline path (T3b): the measured file points at a missing path, so the x3.4 baseline applies
+    monkeypatch.setenv("TL_CI_MEASURED", str(tmp_path / "missing.txt"))
     homes = {s["id"] for s in _shards() for p in s["parts"].split() if p.startswith("tl-tui-")}
     assert len(homes) >= 3  # one 1500 s shard cannot hold the whole directory at runner speed
+
+
+def _measured_shards(measured: Path = MEASURED) -> list[dict]:
+    """The plan under the measured seconds (T3b measured path); the committed seed by default."""
+    env = {k: v for k, v in os.environ.items() if k != "TL_CI_DURATIONS"}
+    env["TL_CI_MEASURED"] = str(measured)
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
+    )
+    return json.loads(out.stdout)
+
+
+def test_tl_tui_chunks_fit_the_budget_under_measured_weights(tmp_path: Path) -> None:
+    """T3b: under measured seconds every shard holding a tl-tui chunk is within the budget, and all
+    four chunks are placed exactly once. A total that fits one budget (the measured tl-tui total,
+    1238 s, does) may share one shard; first-fit may put the chunks in one shard or several, so the
+    test does not require a spread. The tl-tui rows are fixed here (tl-tui-1..4 sum to 1238 s);
+    every other row is the committed seed, so the packing may move when the seed is refreshed."""
+    rows = [ln.split() for ln in MEASURED.read_text().splitlines() if ln.strip() and ln[0] != "#"]
+    lines = ["# fixture: tl-tui chunks sum to 1238 s, the rest from the committed seed"]
+    lines += [f"{r[0]} {r[1]} {r[2]}" for r in rows if not r[0].startswith("tl-tui")]
+    lines += ["tl-tui-1 310 h", "tl-tui-2 310 h", "tl-tui-3 309 h", "tl-tui-4 309 h"]
+    measured = tmp_path / "measured.txt"
+    measured.write_text("\n".join(lines) + "\n")
+    homes = [
+        s
+        for s in _measured_shards(measured)
+        if any(p.startswith("tl-tui-") for p in s["parts"].split())
+    ]
+    placed = [p for s in homes for p in s["parts"].split() if p.startswith("tl-tui-")]
+    assert len(placed) == 4 and set(placed) == {f"tl-tui-{i}" for i in range(1, 5)}, placed
+    assert all(s["seconds"] <= BUDGET for s in homes), homes
 
 
 def test_shard_count_argument() -> None:
@@ -91,7 +133,18 @@ def test_shard_count_argument() -> None:
 def test_workflow_parses_and_triggers() -> None:
     wf = _workflow()
     on = wf.get("on", wf.get(True))
-    assert on["push"]["branches"] == ["main", "p2/v3-forms", "p2/tools", "p2/ux1", "p2/ux2"]
+    assert on["push"]["branches"] == [
+        "main",
+        "p2/rt1",
+        "p2/process-v3",
+        "p2/field",
+        "p2/siteforms",
+        "p2/ci",
+        "p2/register",
+        "p2/qual",
+        "p2/kit",
+        "claude/wizardly-allen-m2v96s",
+    ]
     assert "pull_request" in on and "schedule" in on and "workflow_dispatch" in on
 
 
@@ -101,7 +154,7 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     assert suite["needs"] == "plan"
     assert suite["timeout-minutes"] == "${{ matrix.shard.timeout }}"
     assert suite["strategy"]["fail-fast"] is False
-    assert suite["strategy"]["max-parallel"] == 16
+    assert suite["strategy"]["max-parallel"] == 20
     assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
     assert suite["services"]["postgres"]["image"].startswith("postgres:")
     assert suite["env"]["TL_REQUIRE_POSTGRES"] == "1"
@@ -143,9 +196,13 @@ def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() ->
 def test_plan_job_uses_the_script_and_main_runs_the_shards_not_the_serial_suite() -> None:
     jobs = _workflow()["jobs"]
     assert "dev/ci-shards.sh" in str(jobs["plan"]["steps"])
-    assert jobs["plan"]["if"] == "github.event_name == 'push'"  # main included
+    full = (
+        "github.event_name == 'push' || github.event_name == 'schedule' "
+        "|| (github.event_name == 'workflow_dispatch' && inputs.parts == '')"
+    )
+    assert jobs["plan"]["if"] == full  # main, the nightly and a full-suite dispatch
     test_step = next(st for st in jobs["check-and-test"]["steps"] if st.get("run") == "just test")
-    assert "!= 'push'" in test_step["if"] and "main" not in test_step["if"]
+    assert test_step["if"] == "github.event_name == 'pull_request'"  # not on push, main or nightly
 
 
 def test_durations_balance_when_present(tmp_path: Path) -> None:
@@ -200,7 +257,7 @@ def test_serial_duplicates_are_off_on_push_and_contract_stays_on_main() -> None:
 def test_one_branch_list_unit_branches_stay_out_and_pushes_are_never_cancelled() -> None:
     wf = _workflow()
     branches = (wf.get("on") or wf[True])["push"]["branches"]
-    assert "p2/ux2" in branches
+    assert "p2/ci" in branches
     assert not any("*" in b or b.startswith("p2/ux2-") for b in branches)
     text = WORKFLOW.read_text()
     assert text.count("refs/heads/p2/") == 0  # no second copy of the list
@@ -229,10 +286,11 @@ def test_the_token_reaches_only_the_base_fetch_before_any_repo_code_runs() -> No
 def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
     wf = _workflow()
     inputs = (wf.get("on") or wf[True])["workflow_dispatch"]["inputs"]
-    assert inputs["parts"]["type"] == "string" and inputs["parts"]["required"] is True
+    assert inputs["parts"]["type"] == "string" and inputs["parts"]["required"] is False
+    assert inputs["parts"]["default"] == ""  # empty means the whole suite
     assert inputs["postgres"]["type"] == "boolean"
     job = wf["jobs"]["parts"]
-    assert job["if"] == "github.event_name == 'workflow_dispatch'"
+    assert job["if"] == "github.event_name == 'workflow_dispatch' && inputs.parts != ''"
     run = next(st["run"] for st in job["steps"] if "dev/gate.sh" in str(st.get("run", "")))
     assert "--postgres" in run and '--part "$part"' in run and "dev/gate-red-tail.sh" in run
     # every name is checked against the part list before anything runs
@@ -246,15 +304,20 @@ def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
     assert "INPUT_PARTS" in job["env"] and "INPUT_POSTGRES" in job["env"]
     # a dispatch starts none of the other jobs
     for name, other in wf["jobs"].items():
-        if name in ("parts", "plan", "suite"):  # suite needs plan, which is push-only
+        # plan and gate-green run on a full-suite dispatch
+        if name in ("parts", "plan", "suite", "gate-green"):
             continue
         cond = other.get("if", "")
         assert "!= 'workflow_dispatch'" in cond or "'pull_request'" in cond, name
         assert "github.ref == 'refs/heads/main'" not in cond.replace("push' && github.ref", "")
 
 
-def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> None:
+def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """test_paths_equal_old.py (85 cases, about 20 s each on Postgres) outran 50 min in a chunk."""
+    # baseline path (T3b): the measured file points at a missing path, so the x3.4 baseline applies
+    monkeypatch.setenv("TL_CI_MEASURED", str(tmp_path / "missing.txt"))
     shards = _shards()
     own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
     assert len(own) == 1 and own[0]["parts"] == "tests-confidentiality-paths"
@@ -262,7 +325,23 @@ def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> No
     twin = [sh for sh in shards if "tests-confidentiality-twin" in sh["parts"].split()]
     assert len(twin) == 1 and twin[0]["parts"] == "tests-confidentiality-twin"
     assert twin[0]["timeout"] == 100 and twin[0]["step_timeout"] == 92
-    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0] and sh is not twin[0])
+    # T4a: other shards follow the estimate: step = ceil(seconds / 40) within 42..92, job = step + 8
+    others = [sh for sh in shards if sh is not own[0] and sh is not twin[0]]
+    for sh in others:
+        step = min(92, max(42, -(-sh["seconds"] // 40)))
+        assert sh["timeout"] == step + 8, sh
+
+
+def test_the_slow_file_shard_fits_its_job_timeout_under_measured_weights() -> None:
+    """T3b: under the committed measured seconds the slow file (tests-confidentiality-paths, 862 s)
+    sits in exactly one shard, which may share it with other parts; that shard's estimate plus
+    overhead stays below the 100-minute job timeout; the gate step still stops before the job."""
+    shards = _measured_shards()
+    own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
+    assert len(own) == 1, own
+    assert own[0]["timeout"] == 100 and own[0]["step_timeout"] == 92
+    assert own[0]["seconds"] < own[0]["timeout"] * 60, own[0]
+    assert own[0]["step_timeout"] < own[0]["timeout"]
 
 
 def _targets(part: str) -> list[str]:
