@@ -73,6 +73,8 @@ D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is 
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
 D31 2026-12-23 (was Q15) Required values per item type: S4 adds an optional list `required_values` (`<set>.<property>`) to an entry of `techreg.item_types` (additive, no core change), lints it, and refuses a traveler while one is empty; pack 1.1.0 fills it. Until S4 a missing value is neither refused nor marked for pack 1.0.0
 D32 2026-12-23 (was Q16) shop welds come from import only (S6b); `CreateItem` makes field welds. T11/T12 follow
+D33 2026-12-23 (S5 blk) `KitCase.moves` (state -> callable) in the conformance suite, only for a state no command reaches; S6a replaces it with `paths`. MAX_SUBTREE 5000 to 2000: on Postgres one act of 2,001 items holds the write lock 12 s; larger by parts
+D34 2026-12-23 permissions snapshot: the orchestrator adds the one entry of a new command by hand (the tool also rewrites the owner-held baselines), logged owner review PENDING
 ## OPEN
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
