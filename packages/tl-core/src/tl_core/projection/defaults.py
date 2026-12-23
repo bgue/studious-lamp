@@ -99,8 +99,9 @@ def default_registry() -> InMemoryRegistry:
 def _shared(specs: tuple[ModuleSpec, ...]) -> list[Projector]:
     """The instances of ``specs``: those built before for these very objects, or new ones."""
     with _lock:
-        for held, projectors in _sets:
+        for i, (held, projectors) in enumerate(_sets):
             if len(held) == len(specs) and all(a is b for a, b in zip(held, specs, strict=True)):
+                _sets.append(_sets.pop(i))  # the least recently used is dropped first
                 return projectors
         made = _build(specs)
         _sets.append((specs, made))

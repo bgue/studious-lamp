@@ -102,10 +102,11 @@ def test_only_a_few_sets_are_kept() -> None:
 
     most = defaults._MAX_SETS  # pyright: ignore[reportPrivateUsage]
     specs = [numbered(n) for n in range(most + 1)]
-    for one in [*specs, specs[-1], specs[1], specs[0]]:
+    for one in [*specs, specs[1], specs[0], specs[1]]:
         with use_modules([one]):
             default_registry()
-    assert built == [*range(most + 1), 0]  # only the oldest set was dropped
+    # the first was dropped for the last; the one just used outlived that rebuild
+    assert built == [*range(most + 1), 0]
 
 
 def test_threads_that_meet_a_new_set_get_one_build() -> None:
