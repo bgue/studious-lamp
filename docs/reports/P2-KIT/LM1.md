@@ -35,7 +35,12 @@ The three fail without the fix. Mutants: sentinel (no retry) killed; unbounded, 
 mark, no reset on success, one retry short: 4/4 killed. `test_live_app.py`: 22 passed.
 
 ## Runs
-RUNS
+`test_live_remote_app.py`, 30 consecutive single-process runs: 30/30, 4 passed each, load 2.0 to
+3.8 on 4 cores. `ruff check` and `ruff format --check` on `packages/tl-tui`, pyright on the two
+changed files: clean. `just check` was not run (the box held two other heavy runs).
+Gate at c2b5129aa, `just gate packages/tl-tui/tests` (`-n 2 --dist loadfile`): PASS, 2804 passed,
+2 skipped, 16 min. A first run was cut off by a container restart. `packages/tl-client` does not
+exist (the client is `tl_api/client`, unchanged here), so no client path was gated.
 
 ## Open
 - Stale "unreachable" banner from two-thread ordering (DEFERRED).
