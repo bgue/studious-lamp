@@ -8,9 +8,11 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time
 
 import pytest
-from tl_adapters.db import open_uow
+from tl_adapters.db import make_engine, open_uow
+from tl_core.readiness import IwpFacts
 from tl_core.settings import set_setting
 from tl_core.uow import UnitOfWork
+from tl_mod_scaffold.readiness import scaffold_tagged
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 
@@ -104,3 +106,59 @@ def put_zone(uow: UnitOfWork, zone: str) -> None:
         source="test",
         reason="t",
     )
+
+
+def readiness(
+    world: World, monkeypatch: pytest.MonkeyPatch, sid: str, now: str, job_day: date
+) -> str:
+    """The check's answer for a work package that requires ``sid``, at the instant ``now``."""
+    iwp = world.iwp("IWP-1", "Issued")
+    world.require(iwp, sid)
+    monkeypatch.setattr("tl_mod_scaffold.readiness.utcnow", lambda: utc(now))
+    engine = make_engine(world.db)
+    try:
+        with engine.connect() as conn:
+            facts = IwpFacts(record_id=iwp, scope=SCOPE, key="IWP-1", status="Issued")
+            return scaffold_tagged().evaluate(conn, facts, job_day).state
+    finally:
+        engine.dispose()
+
+
+def tagged(world: World, monkeypatch: pytest.MonkeyPatch, zone: str, at: str) -> str:
+    """A scaffold tagged green at ``at`` on a site in ``zone``."""
+    with open_uow(world.db) as uow:
+        put_zone(uow, zone)
+    sid = erecting(world)
+    clock(monkeypatch, utc(at))
+    world.call("sue", "TagScaffoldGreen", scaffold=sid, at=utc(at))
+    return sid
+
+
+@pytest.mark.parametrize(
+    ("now", "job_day", "state"),
+    [
+        # site 24th 07:00, the job's day still the 23rd: overdue on site
+        ("2027-01-23T23:00", date(2027, 1, 23), "blocked"),
+        ("2027-01-23T15:00", date(2027, 1, 23), "ok"),  # site 23rd 23:00, the due day
+        ("2027-01-23T15:00", date(2027, 1, 24), "blocked"),  # never more permissive than asked
+    ],
+)
+def test_readiness_east_of_the_server_reads_overdue_on_the_site_day(
+    world: World, monkeypatch: pytest.MonkeyPatch, now: str, job_day: date, state: str
+) -> None:
+    sid = tagged(world, monkeypatch, "Australia/Perth", "2027-01-15T22:00")  # site 16th 06:00
+    assert days(world, sid) == ("2027-01-16", "2027-01-23")
+    assert readiness(world, monkeypatch, sid, now, job_day) == state
+
+
+@pytest.mark.parametrize(
+    ("job_day", "state"),
+    [(date(2027, 7, 24), "blocked"), (date(2027, 7, 23), "ok")],
+)
+def test_readiness_west_of_the_server_errs_on_the_blocked_side_only(
+    world: World, monkeypatch: pytest.MonkeyPatch, job_day: date, state: str
+) -> None:
+    """Toronto 23rd 21:00 on the due day; the UTC server's day is already the 24th."""
+    sid = tagged(world, monkeypatch, "America/Toronto", "2027-07-16T16:00")
+    assert days(world, sid)[1] == "2027-07-23"
+    assert readiness(world, monkeypatch, sid, "2027-07-24T01:00", job_day) == state

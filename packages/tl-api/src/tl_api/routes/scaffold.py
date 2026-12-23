@@ -11,13 +11,13 @@ visible rows as CSV or JSON lines, with no ``id`` column.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
+from tl_core.kit.common import due_day
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold import MODULE
 from tl_mod_scaffold import views as scaffold_views
@@ -97,7 +97,7 @@ def list_scaffolds(
             state=state,
             tag=tag,
             overdue=overdue,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), f"project:{project}"),
             limit=limit,
             viewer=current_viewer(),
         )
@@ -126,7 +126,7 @@ def list_scaffolds_due(
         return scaffold_views.due_list(
             uow.conn(),
             f"project:{project}",
-            date.today().isoformat(),
+            due_day(uow.conn(), f"project:{project}"),
             limit=limit,
             viewer=current_viewer(),
         )
@@ -161,7 +161,7 @@ def export_scaffolds(
             state=state,
             tag=tag,
             overdue=overdue,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), f"project:{project}"),
             limit=SCAFFOLD_LIMIT,
             viewer=current_viewer(),
         )
