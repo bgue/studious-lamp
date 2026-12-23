@@ -1,6 +1,6 @@
 # Fanout plan — P2-KIT the module kit
 
-Status: ready; wave 1 may start
+Status: done 2026-12-23; result per exit criterion in `docs/reports/P2-KIT.md`
 Orchestrator session: 2026-12-22
 Decision: `docs/adr/0046-module-kit.md`. Grammar and compile rules: `docs/build-spec/module-kit.md`. Branch `p2/kit`, cut from
 `p2/siteforms` at `b83268443`. Pieces: `p2/kit-s<n>-<slug>`, worktree `/home/user/wt/kit-s<n>`, report `docs/reports/P2-KIT/S<n>.md`.

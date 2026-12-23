@@ -503,3 +503,15 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-SITEFORMS-1** · 2026-12-21 · tags: gates, process
   Ticket gates named test dirs of the touched packages and missed `packages/tl-cli/tests` and `tests/tools`: 13 tests sat red on the integration branch for several merges (a permit-kind fixture without the pack provider; a demo roster tail pinned as `ORDER[-2:]`). When a ticket changes a shared roster, a fixture world or a command's inputs, grep the other test trees for it and gate them; run the whole suite at each checkpoint, not only at DONE.
   Evidence: BASEFIX report (docs/reports/P2-SITEFORMS/BASEFIX.md); T3 gate summary. Status: active
+
+- **L-P2-KIT-1** · 2026-12-23 · tags: tests, time
+  A test that takes "an hour ago" and also needs "today" fails in the first hour after midnight UTC: use `max(now - 1h, start of the day)`. A script that asks for "today" uses the site's day, not the UTC day: in the Toronto evening they differ.
+  Evidence: `3f340a1b8`, `0840b98cb`. Status: active
+
+- **L-P2-KIT-2** · 2026-12-23 · tags: gates
+  A piece that touches a package others guard runs that package's rule tests, not only the tests of its page. K1 added an import the web may not have; it showed only in the whole suite.
+  Evidence: `f2c15e121`. Status: active
+
+- **L-P2-KIT-3** · 2026-12-23 · tags: security, design
+  Three review rounds of compile rules for one hole each left another way in. Put the guard where the value is written, and let the compile rule be an allow list.
+  Evidence: P2-KIT D20, S13 report. Status: active

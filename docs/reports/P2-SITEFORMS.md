@@ -27,7 +27,7 @@ Branch `p2/siteforms`. Owner gates are pending; nothing here is an owner approva
   process receives messages, `forms.message.enabled` is off, and no scheduler runs the due notice.
 
 ## Demo and security
-- `dev/demos/P2-SITEFORMS.sh`: all ten clauses passed on SQLite (S11 report). No Postgres run of the demo is recorded.
+- `dev/demos/P2-SITEFORMS.sh`: all ten clauses passed on SQLite and on Postgres (2026-12-23).
 - Wave security review 2026-12-22 over all Sec rows: one HI, five MD, three LO; fixed by S10 and S11.
 - Confidentiality walk rows for forms are written; the pre-live runs are not done.
 
@@ -58,7 +58,9 @@ Branch `p2/siteforms`. Owner gates are pending; nothing here is an owner approva
   `| Site forms and permit kinds (P2-SITEFORMS: format 3, package forms, distributions, my forms, permit stage forms, fill by text or chat; ADR-0080, ADR-0081; runbook docs/runbooks/forms.md; demo dev/demos/P2-SITEFORMS.sh) | packages/tl-modules/forms/, permits/, channel/; packages/tl-core/src/tl_core/forms/, channels/formfill/, channels/formplan/; web packages/tl-web/src/tl_web/pages/forms*.py; packs schema/fixtures/packages/co.throughline.{permits,site-forms}@1.0.0.yaml |`
 
 ## Gates at DONE
-filled in by the orchestrator
+S1 to S11 were gated in the combined tree with P2-KIT (`docs/reports/P2-KIT.md`, Gates): whole suite 27,052 passed, 3 failed, none
+from this increment but the owner's `test_compat`. Postgres: forms and permits 1,708 passed; channel 405 passed, 1 skipped;
+`tests/confidentiality` 1,006 passed. `p2/siteforms` is not pushed until the owner runs `just compat-update`.
 
 ## Learnings
 L-P2-SITEFORMS-1 (in `docs/memory/LEARNINGS.md`): a pinned count hides which entry is new; run the whole suite at each
