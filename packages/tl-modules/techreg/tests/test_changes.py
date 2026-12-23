@@ -330,6 +330,8 @@ def test_the_successor_of_a_restricted_item_is_restricted(world: ItemWorld) -> N
     done = supersede(world, b.iso, key="I-2")
     new = successor(done)
     assert klass(world, new) == "restricted"
+    # restricted from its first event, not only by the act that follows
+    assert world.created_payload(new)["class"] == "restricted"
     (carried,) = payloads(done, "Item.ClassSet")
     assert carried["reason"] == "superseded item"
     assert carried["act_id"] == world.item_row(b.iso)["class_act"]
