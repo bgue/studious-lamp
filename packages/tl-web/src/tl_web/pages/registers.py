@@ -22,11 +22,11 @@ from urllib.parse import quote, urlencode
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
+from tl_api.errors import ApiError
 from tl_api.routes import registers as register_routes
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import load_role_table, normalise_word
 from tl_core.auth.types import Principal
-from tl_core.kit.registry import find_register
 
 from tl_web import present
 from tl_web.app import PROJECT_ID, render
@@ -335,8 +335,11 @@ def register_panel(
 @router.get("/p/{project}/registers/{slug}/export")
 def register_export(request: Request, project: str, slug: str, format: str = "csv") -> Response:  # noqa: A002
     """What the page shows (its list and filters) as a file: at most ``CAP`` rows."""
-    found = find_register(slug)
-    if found is None or found.record.export != "all":  # before anything about the person
+    try:  # both before anything about the person
+        exported = register_routes.register_of(slug).record.export == "all"
+    except ApiError:  # no such register
+        exported = False
+    if not exported:
         return not_found_page(request)
     if not _shown(request, project, slug) or format not in register_routes.EXPORT_TYPES:
         return not_found_page(request)
