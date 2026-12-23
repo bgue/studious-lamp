@@ -8,7 +8,7 @@ T01 t mrg l - weld forms, weld-visual checklist
 K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
 S1b p mrg f c345c1ed4 port to the kit
 S2b p disp f - pack item_types, loader
-S2a p disp f - kit.yaml, walk, labels
+S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p todo f - SetItemClass all three states; after S2a
 S6 p todo f - import, revise, supersede, void; after S5
 S3 p blk f - traveler class; waits QUAL U0

@@ -19,7 +19,7 @@
 
 ## The suite, as ruled
 - A record with its own class is hidden with its classed child records, whole subtree; every check stays, and the total
-  drops by exactly the records of the register hidden. `not_found` still hides the one record. Cycles and more than
+  drops by exactly the records of the register hidden. `not_found` hides its target alone; a hidden record input is hidden with its subtree. Cycles and more than
   1,000 records below one fail in plain words. A create without a form passes only with a `json` input.
 - The copy down is the module's to prove (`module-kit.md` C9). Create half: S1's `test_child_class.py`. Class change:
   owed by S5 for `SetItemClass`.
@@ -34,7 +34,8 @@
 
 ## Longest list statement
 18,610 bytes (cleared reader, the hidden set of a reference column); with the `parent_key` filter 15,137. A list page is
-4 read statements (count, page, hidden set, references). `just pins` headroom 1,403 of 20,000 (WARN under 2,500).
+4 read statements (count, page, hidden set, references), 5 once `superseded_by_key` is filled (S6). The reference lookup
+grows with its distinct ids: 20,101 bytes at 500 ids (review F2; the pin checks the per-row text). `just pins` headroom 1,403 of 20,000 (WARN under 2,500).
 
 ## Gates and mutants, at `64dc2e156`
 - `just check`: stops at `tl_schema.compat` (`Permit.Requested`, owner-held); the steps before it pass.
