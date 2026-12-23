@@ -186,7 +186,7 @@ def list_form_submissions(
     author: Annotated[str | None, Query(max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=views.MAX_LIMIT)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> views.Page[views.SubmissionRow]:
+) -> views.SubmissionListPage:
     """The submissions of a project, the latest first. A draft is listed for its author alone and
     a hidden submission is left out of the rows and of ``total``."""
     with ctx.backend(True) as uow:

@@ -2368,7 +2368,7 @@ class EmbeddedClient:
         author: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> forms_views.Page[forms_views.SubmissionRow]:
+    ) -> forms_views.SubmissionListPage:
         with self._uow(True) as uow:
             self._require_forms_view(uow, f"project:{project}")
             page = forms_views.submission_list(

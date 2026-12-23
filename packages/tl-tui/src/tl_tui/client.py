@@ -1312,7 +1312,7 @@ class ClientInterface(Protocol):
         author: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> forms_views.Page[forms_views.SubmissionRow]:
+    ) -> forms_views.SubmissionListPage:
         """A project's submissions, latest first; a draft is listed for its author alone."""
         ...
 

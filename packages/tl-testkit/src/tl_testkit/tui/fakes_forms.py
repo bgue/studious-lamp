@@ -97,7 +97,7 @@ class FakeFormsSupport:
         author: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> forms_views.Page[forms_views.SubmissionRow]:
+    ) -> forms_views.SubmissionListPage:
         rows = [
             d.row
             for d in self._form_submissions.get(project, [])
@@ -107,7 +107,7 @@ class FakeFormsSupport:
         ]
         rows.sort(key=lambda r: r.key or r.id)
         cut = rows[offset : offset + max(1, min(int(limit), forms_views.MAX_LIMIT))]
-        return forms_views.Page(rows=cut, total=len(rows), as_of=self.form_as_of)
+        return forms_views.SubmissionListPage(rows=cut, total=len(rows), as_of=self.form_as_of)
 
     def get_form_submission(self, project: str, key: str) -> forms_views.SubmissionDetail:
         for d in self._form_submissions.get(project, []):
