@@ -10,10 +10,13 @@ T4a  t stg f - plan fit: 20 slots/20 shards, heaviest first, timeouts, part cap;
 T4b  t stg f - split 5 dirs in 2 chunks + durations by tool; v3/T4b-split-refresh.md
 T9   o mrg - rule text written by orchestrator after green runs 50751469849, 50766506171; OWNER pending
 S1   t todo f - xdist table; see Q6
-S2   p todo f - world cache tests/tools/conftest.py; see Q6
+S2   p abn f - world cache tests/tools/conftest.py; see Q6
 T5   t todo l - tl-schema generate-once; see Q6
 T6   t todo l - tl-mcp one copy per module; see Q6
-T7   t todo l - demo_project files use S2 cache; needs S2
+T7   t abn l - demo_project files use S2 cache; needs S2
+SP1  p disp f - pg tests: no TLS, ready schema; owner approved 2026-12-23
+SP2  p disp f - one projector registry per process; owner approved
+SP3  p todo f - demo project once (S2 + T7); after SP1 or SP2
 T8   t todo f - walks --dist load; helps ticket gates, not CI; may start any time
 ## DEC
 D1-D8 2026-12-20 owner defaults accepted (README Human gates; plan section 8)
