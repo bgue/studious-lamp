@@ -9,6 +9,7 @@ import { BULK_LIMIT, createOnTopics } from './fieldCreate';
 import type { CreateCtx } from './fieldCreate';
 import { BUILTIN_TEMPLATES } from './fieldModel';
 import type { FieldTopic } from './fieldTypes';
+import { PLAIN_WORD, typeLabel } from './typeWords';
 
 export type CreateOnParams = {
   globalIds: string[];
@@ -32,7 +33,7 @@ function outcome(p: CreateOnParams, r: CreateOnResult, extra: Record<string, unk
   return {
     ok: true,
     value: { created: n, missing: r.missing, unplaced: r.unplaced, guids: r.guids, type: p.type, ...extra } as never,
-    summary: `Created ${plural(n, `${p.type} issue`)} on ${plural(n, 'element')}${r.missing ? `, ${r.missing} not in the model` : ''}`,
+    summary: `Created ${plural(n, typeLabel(p.type) === PLAIN_WORD ? 'issue' : `${typeLabel(p.type)} issue`)} on ${plural(n, 'element')}${r.missing ? `, ${r.missing} not in the model` : ''}`,
     facts: { created: n, missing: r.missing, unplaced: r.unplaced },
   };
 }

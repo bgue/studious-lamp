@@ -7,6 +7,7 @@ import type { SceneModel } from '../types';
 import { issueTable } from './issueTable';
 import type { PinRule } from './pinRules';
 import type { FieldTopic, FieldValue, IssueTable, LegendEntry } from './fieldTypes';
+import { typeLabel } from './typeWords';
 
 export const MAX_GROUP_LEVELS = 3;
 export const NONE_LABEL = 'None';
@@ -269,7 +270,7 @@ export function priorityMark(p: string | undefined): string {
 /** Everything the row knows, for its tooltip. */
 export function issueTitleTip(t: FieldTopic, distance?: string): string {
   const lines = [`${t.pinNumber !== undefined ? `${t.pinNumber}. ` : ''}${t.title}`];
-  const bits = [t.topicType, t.topicStatus, t.priority, t.field?.level?.name, t.assignedTo].filter(Boolean);
+  const bits = [typeLabel(t.topicType), t.topicStatus, t.priority, t.field?.level?.name, t.assignedTo].filter(Boolean);
   if (bits.length) lines.push(bits.join(' · '));
   if (distance) lines.push(`Distance ${distance}`);
   if (t.description) lines.push(t.description.length > 140 ? `${t.description.slice(0, 140)}...` : t.description);

@@ -29,6 +29,7 @@ import { buildGroupByRow } from './issueGroupBy';
 import type { GroupByHost, GroupByView } from './issueGroupBy';
 import { groupFields, usablePresets } from './issueTreeState';
 import type { BulkCreate, ColourBy, FieldHost, FieldPropDef, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueField, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
+import { optionOf, typeLabel, typeOptions } from './typeWords';
 
 /** What the panel asks the plugin to do. */
 export interface PanelActions {
@@ -349,7 +350,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
 
   function typeAndTemplate(): HTMLElement {
     const wrap = el('div', 'fi-grid');
-    const typeSel = select('type', types().map((t) => [t, t] as [string, string]), draft.type, (v) => {
+    const typeSel = select('type', typeOptions(types()), optionOf(types(), draft.type), (v) => {
       draft.type = v;
       draft.template = lastTemplates()[v] ?? '';
       rerender();
@@ -398,7 +399,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       f.appendChild(r);
     }
     const go = btn('Create', () => {
-      const q: QuickCreate = { type: draft.type, title: draft.title.trim() || draft.type, psets: draftPsets() };
+      const q: QuickCreate = { type: draft.type, title: draft.title.trim() || typeLabel(draft.type), psets: draftPsets() };
       const lv = levelFromChoice(draft.level);
       if (lv) q.level = lv;
       const g = selectedGuid();
@@ -912,7 +913,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       chips.appendChild(b);
     };
     chip('Any type', related.types.length === 0, () => { related.types = []; rerender(); }, '');
-    for (const ty of types()) chip(ty, related.types.includes(ty), () => { related.types = related.types.includes(ty) ? related.types.filter((x) => x !== ty) : [...related.types, ty]; rerender(); }, ty);
+    for (const [ty, word] of typeOptions(types())) chip(word, related.types.includes(ty), () => { related.types = related.types.includes(ty) ? related.types.filter((x) => x !== ty) : [...related.types, ty]; rerender(); }, ty);
     const rels: Array<[string, string]> = [['level', 'On the same level'], ['unit', 'In the same unit'], ['part', 'In the same part'], ['cell', 'In the same cell'], ['distance', 'Within N metres'], ['planDistance', 'Within N metres in plan']];
     const sel = select('related-relation', rels, related.relation, (v) => { related.relation = v as RelationName; rerender(); });
     const dist = related.relation === 'distance' || related.relation === 'planDistance';

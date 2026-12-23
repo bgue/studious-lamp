@@ -2,6 +2,8 @@
 // clock over the whole sheet with the work time of each issue. Distances are straight lines in plan, NOT paths around walls, stairs or doors. Pure and
 // deterministic (ties go to the lower pin number); tested in tests/issues-route.test.ts.
 
+import { typesShownAs } from './typeWords';
+
 /** Plan metres a change of one level counts as, in the choice of the order and in the walking time. */
 export const LEVEL_STEP_PENALTY_M = 10;
 export const WALK_SPEED_DEFAULT = 1;
@@ -42,7 +44,7 @@ export function proformaTable(text?: string): Record<string, number> {
     const type = part.slice(0, Math.max(0, i)).trim();
     const min = i < 0 ? null : parseMinutes(part.slice(i + 1));
     if (!type || min === null) throw new Error(`proforma: "${part.trim()}" is not Type:minutes (for example proforma=Punch:30,RFI:5,*:20)`);
-    const same = Object.keys(out).find((k) => k.toLowerCase() === type.toLowerCase());
+    const same = Object.keys(out).find((k) => k.toLowerCase() === type.toLowerCase()) ?? typesShownAs(type).find((k) => k in out);
     out[same ?? type] = min;
   }
   return out;

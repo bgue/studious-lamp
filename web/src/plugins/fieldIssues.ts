@@ -79,6 +79,7 @@ import { sampleSetFor } from '../issues/sampleLists';
 import { sourceIndexOf } from '../sourcetree/host';
 import { recordHost } from '../issues/importLinks';
 import { setUpdatesHandler } from '../issues/updatesDrop';
+import { onTypeWords, typeLabel, typeWordsRev } from '../issues/typeWords';
 
 // ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
 
@@ -225,7 +226,7 @@ export const fieldIssuesPlugin: AppPlugin = {
     const phoneMq = window.matchMedia ? window.matchMedia(PHONE) : null;
 
     // ---- topics in scope, cached per revision (the panel asks several times per render)
-    const rev = (): string => `${bcf.markupRev}:${bcf.topics.length}:${templateRev}:${app.modelName}`;
+    const rev = (): string => `${bcf.markupRev}:${bcf.topics.length}:${templateRev}:${app.modelName}:${typeWordsRev()}`;
     let topicsAt = '';
     let topicsCache: FieldTopic[] = [];
     const topics = (): readonly FieldTopic[] => {
@@ -506,6 +507,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       issues.emit();
       scheduleSync();
     });
+    onTypeWords(() => st.emit());
 
     // ---- the level follows the pin (design section 3): only issues that have a field block, never a manual level or one from a file
     const pinSeen = new WeakMap<BcfTopic, BcfPin | undefined>();
@@ -997,7 +999,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       let rows: Map<string, number> | null = null;
       return {
         list: () => c.all.map((t): IssueRef => ({
-          guid: t.guid, number: bcf.pinNumber(t), title: t.title, type: t.topicType, status: t.topicStatus, priority: t.priority ?? '', level: (t as FieldTopic).field?.level?.name ?? '', elevation: (t as FieldTopic).field?.level?.elevation ?? null,
+          guid: t.guid, number: bcf.pinNumber(t), title: t.title, type: typeLabel(t.topicType), status: t.topicStatus, priority: t.priority ?? '', level: (t as FieldTopic).field?.level?.name ?? '', elevation: (t as FieldTopic).field?.level?.elevation ?? null,
           x: t.pin?.position[0] ?? null, y: t.pin?.position[1] ?? null, z: t.pin?.position[2] ?? null,
         })),
         filter: (q) => {

@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Choose the word for an issue type.** The setting `issues.typeWords` changes the word people see: `{"Work order": "Task"}` shows Task everywhere, and `{"Work order": ""}` shows plain Issue. It covers the lists, filters, menus, maps, field pages, PDF sheets and CSV files. Stored issues, BCF files and imports keep their type, and filters accept either word. Set it in Settings, in a configuration file, in the site's `xray.config.json`, or with `--config` on the command line.
+
 ## v64 - 2026-12-23
 
 - **Constrained, with a reason.** On a field page an issue can be marked **Done**, **Not done**, **Constrained** or **Question**. Constrained asks why: access, material, equipment, labour, earlier work not finished, design or information, permit, safety, weather or other. It replaces "Cannot reach" and "Blocked". The issue stays open, and the office gets the reason as the property `Constraint.Reason`, to filter and count.

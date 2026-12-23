@@ -14,6 +14,8 @@ export interface ConfigSection<T = unknown> {
   readonly name: string;
   /** Current content version of this section (whole number, 1 or more). */
   readonly version: number;
+  /** Left out of a resolved or collected configuration while it holds only its defaults: a section added later then leaves every existing hash as it was. */
+  readonly optional?: boolean;
   /** Fresh built-in defaults (a new object on every call). */
   readonly defaults: () => T;
   /** Validate resolved (defaults merged) content. Report unknown keys as errors with their path. `path` is the section name. */
@@ -60,7 +62,11 @@ export function createRegistry(): SectionRegistry {
     secretAllowPaths: () => [...map.values()].flatMap((s) => s.secretAllowPaths ?? []),
     collect() {
       const out: Record<string, unknown> = {};
-      for (const s of map.values()) if (s.collect) out[s.name] = s.collect();
+      for (const s of map.values()) {
+        if (!s.collect) continue;
+        const v = s.collect();
+        if (!s.optional || JSON.stringify(v) !== JSON.stringify(s.defaults())) out[s.name] = v;
+      }
       return out;
     },
     apply(config) {

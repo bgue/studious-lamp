@@ -101,6 +101,22 @@ a heading with the set name, and one row for each property with the key, the val
 
 The properties are queried as `Set.Prop` (`Field.Specialty`) or by the bare key when only one set has it.
 
+### Choose the word for an issue type
+
+A site may not want to say "Work order". The setting `issues.typeWords` is a map from the stored type to the word people see:
+
+```json
+{ "issues": { "typeWords": { "Work order": "Task" } } }
+```
+
+An empty word (`"Work order": ""`) shows the type as plain **Issue**, and it leaves the pick lists. The word is used in the lists, filters, menus, maps, field pages, PDF sheets and CSV files. The stored type does not change: imports, BCF files and saved filters keep working, and a filter accepts either word.
+
+- **For yourself**: set `issues.typeWords` in Settings, or load a configuration file with the lines above. This browser remembers it.
+- **For a site**: put the lines in `xray.config.json` next to the viewer, or in `web/public/xray.config.json` before a build. It applies until someone sets their own.
+- **On the command line**: `xray run`, `run-task` and `batch` take `--config FILE`.
+
+It does not change text that people wrote, such as titles and descriptions, or names in the file formats.
+
 ## 15.2b Pins: colour, hide, show only
 
 The **Pins** row of the Issues tab is always in view. **Colour by** picks what the pin colours mean: Type, Status, Level, a

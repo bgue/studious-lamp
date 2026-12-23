@@ -120,7 +120,7 @@ export class ConfigSession {
 
   private defaultsConfig(): Obj {
     const out: Obj = {};
-    for (const s of this.registry.sections()) out[s.name] = s.defaults();
+    for (const s of this.registry.sections()) if (!s.optional) out[s.name] = s.defaults();
     return out;
   }
 

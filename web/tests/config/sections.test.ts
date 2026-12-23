@@ -8,7 +8,7 @@ import { bindViewerLive } from '../../src/config/sections/viewer';
 import { type ClassifySettings, defaultDraft, toDraft, toSettings, validateSettings } from '../../src/classify/settings';
 import { defaultRules } from '../../src/cleanup/analysis';
 
-const NAMES = ['identity', 'classify', 'concrete', 'review', 'ifcSave', 'fourd', 'cleanup', 'viewer'];
+const NAMES = ['identity', 'classify', 'concrete', 'review', 'ifcSave', 'fourd', 'cleanup', 'viewer', 'issues'];
 const resolve = (overrides?: Record<string, unknown>, text?: string) => resolveConfig({ registry: configRegistry, overrides, files: text ? [{ name: 'f.yaml', text }] : [] });
 const paths = async (text: string) => (await resolve(undefined, text)).issues.filter((i) => i.severity === 'error').map((i) => i.path);
 
@@ -39,7 +39,8 @@ describe('every section is registered, with defaults that validate', () => {
     const r = await resolve();
     expect(r.ok).toBe(true);
     expect(r.issues).toEqual([]);
-    for (const n of NAMES) expect(r.config[n]).toEqual(configRegistry.get(n)!.defaults());
+    // an optional section that holds only its defaults is left out, so the hash of older files stays
+    for (const n of NAMES) expect(r.config[n]).toEqual(configRegistry.get(n)!.optional ? undefined : configRegistry.get(n)!.defaults());
     const asJson = stringifyConfig(r.config, { registry: configRegistry });
     const asYaml = stringifyConfig(r.config, { registry: configRegistry, format: 'yaml' });
     expect((await resolveConfig({ registry: configRegistry, files: [{ name: 'a.json', text: asJson }] })).hash).toBe(r.hash);

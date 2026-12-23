@@ -7,5 +7,6 @@ import './ifcSave';
 import './fourd';
 import './cleanup';
 import './viewer';
+import './issues';
 
 export { configRegistry } from '../registry';

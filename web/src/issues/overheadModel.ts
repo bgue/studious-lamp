@@ -40,6 +40,7 @@ import type { DispatchRole } from './overheadDispatch';
 import { applyWalk } from './overheadWalk';
 import type { DispatchData, WalkSettings } from './overheadWalk';
 import { modelOfElement, sceneModels } from './modelFiles';
+import { typeLabel } from './typeWords';
 
 export interface OverheadIssueSet {
   /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
@@ -311,7 +312,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     ...(geo ? (() => { const [lat, lon] = planToLatLon(geo, t.pin!.position[0], t.pin!.position[1]); return { lat: Math.round(lat * 1e7) / 1e7, lon: Math.round(lon * 1e7) / 1e7 }; })() : {}),
     colour: set.colours.get(t.guid)!,
     group: colourGroup.get(set.colours.get(t.guid)!) ?? '',
-    type: t.topicType,
+    type: typeLabel(t.topicType),
     status: t.topicStatus,
     priority: t.priority ?? '',
     ...(several ? { model: modelOfElement(src.scene, t.pin!.elementGuid) ?? '' } : {}),

@@ -4,6 +4,7 @@
 
 import { el } from '../ui/dom';
 import type { BcfTopic } from '../bcf/model';
+import { typeLabel, typeOptions } from './typeWords';
 
 export type SummaryKey = 'status' | 'priority' | 'type' | 'assignee';
 
@@ -19,7 +20,7 @@ export interface SummaryRow {
 const FIELDS: ReadonlyArray<{ key: SummaryKey; label: string; of(t: BcfTopic): string }> = [
   { key: 'status', label: 'Status', of: (t) => t.topicStatus ?? '' },
   { key: 'priority', label: 'Priority', of: (t) => t.priority ?? '' },
-  { key: 'type', label: 'Type', of: (t) => t.topicType ?? '' },
+  { key: 'type', label: 'Type', of: (t) => typeLabel(t.topicType ?? '') },
   { key: 'assignee', label: 'Assignee', of: (t) => t.assignedTo ?? '' },
 ];
 
@@ -63,7 +64,7 @@ export function buildMultiSummary(topics: readonly BcfTopic[], env: SummaryEnv):
     if (opts.length) {
       const sel = el('select', 'is-in', { 'aria-label': `Set the ${r.label.toLowerCase()} of the ${topics.length} selected issues`, 'data-act': `multi-set-${r.key}` }) as HTMLSelectElement;
       sel.append(el('option', undefined, { value: '' }, `Set ${r.label.toLowerCase()}…`));
-      for (const o of opts) sel.append(el('option', undefined, { value: o }, o));
+      for (const [o, text] of r.key === 'type' ? typeOptions(opts) : opts.map((x) => [x, x] as const)) sel.append(el('option', undefined, { value: o }, text));
       sel.addEventListener('change', () => { if (sel.value) env.set(r.key, sel.value); });
       row.append(sel);
     }

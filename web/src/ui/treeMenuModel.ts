@@ -8,6 +8,7 @@ import { SEED_TYPES } from '../issues/fieldModel';
 import type { ElementId, SceneModel } from '../types';
 import type { MenuItem } from './popupMenu';
 import type { TreeNode } from './treeModel';
+import { typeOptions } from '../issues/typeWords';
 
 export type TargetKind = 'element' | 'group' | 'selection';
 
@@ -97,7 +98,7 @@ export function buildMenu(inp: MenuInput): MenuModel {
   if (issueTypes) {
     if (one) {
       items.push({ label: 'New issue on this element…', act: 'new-form', title: 'Open the quick create form for this element' });
-      items.push({ label: 'New issue', act: 'new-type', sub: issueTypes.map((t) => ({ label: t, act: `new-type:${t}` })), title: 'Create an issue of a type at once, anchored to this element' });
+      items.push({ label: 'New issue', act: 'new-type', sub: typeOptions(issueTypes).map(([t, label]) => ({ label, act: `new-type:${t}` })), title: 'Create an issue of a type at once, anchored to this element' });
       items.push({
         label: `Issues on this element (${inp.issueCount})`, act: 'issues-on', disabled: inp.issueCount === 0,
         title: inp.issueCount === 0 ? 'No issue is anchored to this element' : 'Filter the Issues list and the pins to the issues on this element',

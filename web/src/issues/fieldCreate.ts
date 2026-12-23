@@ -12,6 +12,7 @@ import { locationOfTopic } from './fieldLocation';
 import type { IssueLocator } from './fieldLocation';
 import type { BulkCreate, FieldHost, FieldTemplate, FieldTopic, IssueField, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
 import { isClosedStatus } from './issueTable';
+import { typeLabel } from './typeWords';
 
 /** At most this many issues per bulk action. */
 export const BULK_LIMIT = 2000;
@@ -151,7 +152,7 @@ export function quickTopic(ctx: CreateCtx, q: QuickCreate, number = ctx.nextPinN
   const templates = ctx.templates();
   const el = elementOf(model, q.elementGuid);
   const position = q.position ?? (model && el ? elementCentreIfc(model, el) ?? undefined : undefined);
-  const t = baseTopic(ctx, q.type, q.title || titleOf(DEFAULT_TITLE_TEMPLATE, { type: q.type, name: el?.name, tag: el ? String(elementColumn(model, el, 'tag') ?? '') : '' }), number);
+  const t = baseTopic(ctx, q.type, q.title || titleOf(DEFAULT_TITLE_TEMPLATE, { type: typeLabel(q.type), name: el?.name, tag: el ? String(elementColumn(model, el, 'tag') ?? '') : '' }), number);
   if (position) {
     t.pin = { position: [position[0], position[1], position[2]] };
     if (el && !q.position) {
@@ -210,7 +211,7 @@ export function bulkTopics(ctx: CreateCtx, b: BulkCreate): BulkResult {
     const centre = elementCentreIfc(model, el);
     const level = deriveLevel(model, { elementGuid: el.globalId, ...(centre ? { z: centre[2] } : {}) });
     const tag = String(elementColumn(model, el, 'tag') ?? '');
-    const title = titleOf(b.titleTemplate, { type: b.type, name: el.name ?? '', tag, class: el.ifcClass, level: level?.name ?? '' });
+    const title = titleOf(b.titleTemplate, { type: typeLabel(b.type), name: el.name ?? '', tag, class: el.ifcClass, level: level?.name ?? '' });
     const t = baseTopic(ctx, b.type, title, number++);
     if (centre) t.pin = { position: centre, elementGuid: el.globalId, local: [0, 0, 0] };
     const f = fieldBlock(level, tidyPsets(templates, psetsWithElement(templates, model, el, b.psets)), centre ? 'manual' : 'none');

@@ -298,5 +298,8 @@
     "keymap": {
       "bindings": {}
     }
+  },
+  "issues": {
+    "typeWords": {}
   }
 }

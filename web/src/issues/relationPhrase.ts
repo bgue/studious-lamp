@@ -3,6 +3,7 @@
 // Design: docs/design/issue-relations.md section 5.
 
 import type { RelationName, RelationSpec } from './relationQuery';
+import { PLAIN_WORD, typeLabel, typeWords } from './typeWords';
 
 const WORD = '(?:inspections?|rfis?|punch(?:es| items?| list items?| lists?)?|work orders?|issues?|items?)';
 const TYPES = `${WORD}(?:\\s*(?:,|and|or|/|&)\\s*${WORD})*`;
@@ -43,9 +44,19 @@ export interface RelationPhrase {
 
 const REL_OF: Record<string, RelationName> = { level: 'level', storey: 'level', floor: 'level', unit: 'unit', part: 'part', cell: 'cell', zone: 'zone', system: 'system' };
 
+/** A renamed type in the search text ("tasks" for "work orders", typeWords.ts), read back as the stored one. */
+function readShown(text: string): string {
+  let out = text;
+  for (const [k, w] of Object.entries(typeWords())) {
+    const word = w.trim();
+    if (word && word.toLowerCase() !== PLAIN_WORD.toLowerCase()) out = out.replace(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=s?\\s)`, 'gi'), k);
+  }
+  return out;
+}
+
 /** Parse a search text as a relation phrase; null when it is not one. */
 export function parseRelationPhrase(text: string): RelationPhrase | null {
-  const t = text.trim().replace(/\s+/g, ' ').replace(/[.?!]+$/, '');
+  const t = readShown(text.trim().replace(/\s+/g, ' ').replace(/[.?!]+$/, ''));
   if (t.length < 8 || t.length > 200) return null;
   let types: string[];
   let relation: RelationName;
@@ -72,6 +83,6 @@ export function parseRelationPhrase(text: string): RelationPhrase | null {
   if (!ref || ref.length > 120) return null;
   const alt = ref.replace(REF_TAIL, '').trim();
   const refAlts = alt && alt !== ref ? [alt] : [];
-  const noun = types.length ? types.map((x) => (x === 'RFI' ? 'RFIs' : x === 'Punch' ? 'Punch items' : `${x}s`)).join(' and ') : 'Issues';
+  const noun = types.length ? types.map((x) => (x === 'RFI' ? 'RFIs' : x === 'Punch' ? 'Punch items' : `${typeLabel(x)}s`)).join(' and ') : 'Issues';
   return { spec: { ref, relation, ...(within !== undefined ? { within } : {}), types }, refAlts, title: `${noun} ${how} ${ref}` };
 }

@@ -1,8 +1,10 @@
 // Field issues: the filter (chips -> query text), evaluation, grouping and the anchored elements. Pure. Design section 6.
 
 import { QueryError, compile, literal, parseQuery, quoteIdent } from '../query';
+import type { Expr, Operand } from '../query';
 import type { SceneModel, ElementId } from '../types';
-import { issueTable } from './issueTable';
+import { STORED_TYPE, issueTable } from './issueTable';
+import { storedTypesOf, typeWords } from './typeWords';
 import type { FieldTopic, FieldValue, IssueFilter, IssueGroup, GroupBy, IssueTable } from './fieldTypes';
 
 const escLike = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -25,6 +27,25 @@ export function filterQuery(f: IssueFilter): string {
   return parts.join(' AND ');
 }
 
+/** With renamed types (typeWords.ts) a filter may use the stored type or the word people see: comparisons of `type` go to the stored types either means. */
+function eitherWord(x: Expr): Expr {
+  if (!Object.keys(typeWords()).length) return x;
+  const isType = (o: Operand): boolean => o.kind === 'col' && /^\s*(?:topic)?type\s*$/i.test(o.name);
+  const stored = (o: Operand): Operand => ({ kind: 'col', name: STORED_TYPE, quoted: true, pos: o.pos });
+  const mean = (o: Operand): Operand[] => (o.kind === 'lit' && typeof o.value === 'string' ? (storedTypesOf(o.value) ?? [o.value]).map((value) => ({ kind: 'lit', value, pos: o.pos })) : [o]);
+  const go = (e: Expr): Expr => {
+    switch (e.kind) {
+      case 'and': case 'or': return { kind: e.kind, items: e.items.map(go) };
+      case 'not': return { kind: 'not', expr: go(e.expr) };
+      case 'cmp': return isType(e.left) && e.right.kind === 'lit' && (e.op === '=' || e.op === '!=') ? { kind: 'in', neg: e.op === '!=', left: stored(e.left), list: mean(e.right) } : e;
+      case 'in': return isType(e.left) ? { ...e, left: stored(e.left), list: e.list.flatMap(mean) } : e;
+      case 'like': return isType(e.left) ? { kind: e.neg ? 'and' : 'or', items: [e, { ...e, left: stored(e.left) }] } : e;
+      default: return e;
+    }
+  };
+  return go(x);
+}
+
 export interface FilterResult {
   /** Row indices of the table (also indices into `table.topics`). */
   rows: number[];
@@ -41,7 +62,7 @@ export function applyFilter(table: IssueTable, filter: IssueFilter | string): Fi
   const T = table.topics;
   if (!text) return { rows: T.map((_, i) => i), guids: T.map((t) => t.guid), unknown: [], error: null };
   try {
-    const c = compile(parseQuery(text), table);
+    const c = compile(eitherWord(parseQuery(text)), table);
     const rows: number[] = [];
     for (let r = 0; r < table.size; r++) if (c.test(r)) rows.push(r);
     return { rows, guids: rows.map((r) => T[r]!.guid), unknown: c.unknown, error: null };

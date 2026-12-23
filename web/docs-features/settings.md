@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 298 settings, 185 of them can be changed by a film.
+There are 299 settings, 185 of them can be changed by a film.
 
 ## Tree
 
@@ -35,13 +35,14 @@ There are 298 settings, 185 of them can be changed by a film.
   - `minimizeGizmo`
   - `split`
   - `style` (25)
-- `issues` (10)
+- `issues` (11)
   - `bcf` (2)
   - `captions` (2)
   - `field` (1)
   - `fieldExport` (1)
   - `split` (1)
   - `tree` (3)
+  - `typeWords`
 - `keys` (10)
   - `bindings`
   - `navigation` (9)
@@ -321,6 +322,14 @@ The clearance tool.
 | `fourd.style.window` | json | {"kind":"all"} | project |  | `config:fourd.config.style.window` | The whole job, a lookahead from a date, or a range, as a map. |
 | `fourd.style.xrayFocus` | yes/no | true | project |  | `config:fourd.config.style.xrayFocus` | The active elements are the x-ray focus. |
 | `fourd.style.zoneCameras` | json | {} | project |  | `config:fourd.config.style.zoneCameras` | Saved view per storey or zone, as a map of name to view name. |
+
+## issues
+
+Issues and BCF.
+
+| path | type | default | scope | film | aliases | help |
+| --- | --- | --- | --- | --- | --- | --- |
+| `issues.typeWords` | json | {} | project |  | `config:issues.typeWords` | The word people see for an issue type, as a map: {"Work order": "Task"}. An empty word shows it as plain Issue. The stored type does not change. |
 
 ## issues.bcf
 

@@ -238,3 +238,5 @@ viewer:
   materialAliases: {}
   keymap:
     bindings: {}
+issues:
+  typeWords: {}

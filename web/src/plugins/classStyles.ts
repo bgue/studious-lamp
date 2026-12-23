@@ -16,6 +16,7 @@ import {
   toConfig,
   type MaterialAliases,
 } from '../styles';
+import { setSiteTypeWords } from '../issues/typeWords';
 
 const CONFIG_URL = '/xray.config.json';
 const STORAGE_PREFIX = 'xray.classStyles.';
@@ -138,6 +139,7 @@ export const classStylesPlugin: AppPlugin = {
     configReady = (embedded ? Promise.resolve(embedded) : fetch(CONFIG_URL).then((r) => (r.ok ? r.json() : null)))
       .then((j: unknown) => {
         if (!j) return;
+        setSiteTypeWords((j as { issues?: { typeWords?: unknown } }).issues?.typeWords);
         const c = parseConfig(j);
         configStyles = c.classStyles;
         configAliases = c.materialAliases;

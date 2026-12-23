@@ -17,10 +17,10 @@ export type CliCommand =
   | { cmd: 'help' }
   | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
   | { cmd: 'show'; id: string; json: boolean }
-  | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] }
-  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; /** `--cache DIR`: the model cache (opt-in). */ cache?: string; /** `--watch` (batch): run again when an input changes. */ watch?: boolean; files: string[] };
+  | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; config?: string; yes: boolean; json: boolean; files: string[] }
+  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; /** Further `--issues` lists (CSV or JSON), one per system, imported after the first, each under its own source. */ moreIssues?: string[]; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; /** `--cache DIR`: the model cache (opt-in). */ cache?: string; /** `--config FILE`: its `issues` section (the words for issue types) applies to this run. */ config?: string; /** `--watch` (batch): run again when an input changes. */ watch?: boolean; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--since', '--answer', '--cache']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--since', '--answer', '--cache', '--config']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress', '--changed-only', '--watch']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
@@ -100,7 +100,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
     const jobs = pos[0];
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
     const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...flagParams(flag), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
-    for (const [k, key] of [['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer'], ['--cache', 'cache']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, key] of [['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer'], ['--cache', 'cache'], ['--config', 'config']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     issueFiles(c as Record<string, unknown>);
     if (flag.has('--watch')) {
       if (flag.has('--json')) throw new CliArgError('--watch cannot be combined with --json: a watch prints one line per run, not a JSON result');
@@ -119,7 +119,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
       return [kv.slice(0, eq), kv.slice(eq + 1)];
     });
     const c: CliCommand = { cmd: 'task', file, params, answers: opt.get('--answer') ?? [], yes: flag.has('--yes'), json: flag.has('--json'), files: pos.slice(1) };
-    for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--config', 'config']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     return c;
   }
   if (head === 'run') {
@@ -132,7 +132,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
       return [kv.slice(0, eq), kv.slice(eq + 1)] as [string, string];
     })];
     const c: CliCommand = { cmd: 'run', op, params, issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
-    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer'], ['--cache', 'cache']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--out', 'out'], ['--viewer', 'viewer'], ['--cache', 'cache'], ['--config', 'config']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     issueFiles(c as Record<string, unknown>);
     return c;
   }

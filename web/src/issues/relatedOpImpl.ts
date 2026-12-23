@@ -7,6 +7,7 @@ import type { OpContext, OpImpl, OpOutcome } from '../ops/types';
 import type { FieldHost, FieldTopic } from './fieldTypes';
 import { issueTable } from './issueTable';
 import { relatedIssues } from './relationQuery';
+import { typeLabel } from './typeWords';
 
 export type IssuesRelatedParams = { ref: string; relation: string; within?: number; types?: string[] };
 
@@ -36,7 +37,7 @@ export const issuesRelated: OpImpl<IssuesRelatedParams> = {
     const rows = res.rows.map((r) => ({
       ...(r.topic.pinNumber !== undefined ? { number: r.topic.pinNumber } : {}),
       ...(r.topic.field?.externalId ? { externalId: r.topic.field.externalId } : {}),
-      guid: r.topic.guid, title: r.topic.title, type: r.topic.topicType, status: r.topic.topicStatus,
+      guid: r.topic.guid, title: r.topic.title, type: typeLabel(r.topic.topicType), status: r.topic.topicStatus,
       ...(r.topic.field?.level ? { level: r.topic.field.level.name } : {}),
       ...(r.distance !== null ? { distance: Math.round(r.distance * 100) / 100 } : {}),
     }));

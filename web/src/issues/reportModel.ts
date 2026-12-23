@@ -12,6 +12,7 @@ import type { IssueField } from './fieldTypes';
 import { labelOfLink, safeHref } from './importLinks';
 import { toCsv } from '../tools/csv';
 import type { CsvCell } from '../tools/csv';
+import { typeLabel } from './typeWords';
 
 export interface ReportTarget {
   globalId: string;
@@ -125,7 +126,7 @@ export function buildReportModel(src: ReportSource): ReportModel {
       status: t.topicStatus,
       open: src.isOpen(t.topicStatus),
       priority: t.priority ?? '',
-      type: t.topicType,
+      type: typeLabel(t.topicType),
       assignee: t.assignedTo ?? '',
       level: (t.field?.level?.name ?? src.levelOf?.(t)?.name ?? '').trim(),
       due: (t.dueDate ?? '').slice(0, 10),

@@ -138,6 +138,8 @@ Options of run:
   --out PATH     where results go. A directory (existing, or ending in /): result.json, selection.json and any file the
                  operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
   --yes          confirm a destructive operator
+  --config FILE  run, run-task and batch: a configuration (JSON or YAML); its issues.typeWords says which word people see for an issue type,
+                 such as {"Work order": "Task"} ("" shows plain Issue)
   --cache DIR    run and batch: keep what the model load made in DIR (or set XRAY_CACHE_DIR), so the next run of the same file skips the load; one stderr line
                  "[cache] hit|stored <file>". Off unless given. The entries hold the model's properties and geometry like the IFC: keep DIR local, never share it.
   --json         JSON only: no summary line on standard error
@@ -187,6 +189,7 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     if (cmd.cmd === 'help') { io.out(HELP); return EXIT_OK; }
     if (cmd.cmd === 'list') return opsList(lib, cmd, io);
     if (cmd.cmd === 'show') return opsShow(lib, cmd, io);
+    applyConfig(lib, cmd);
     if (cmd.cmd === 'task') return await runTaskCmd(lib, cmd, io);
     if (cmd.watch) return await runWatchCmd(lib, cmd, io);
     return await runOp(lib, cmd, io);
@@ -259,6 +262,18 @@ function readFileArg(p, what) {
   const f = resolve(p);
   if (!existsSync(f) || !statSync(f).isFile()) throw bad(`cannot read ${what} ${p}`);
   return { name: basename(f), bytes: new Uint8Array(readFileSync(f)) };
+}
+
+/** `--config FILE` (JSON or YAML, xray-config/2 or xray.config.json): the words for issue types of this run. The other sections belong to the viewer. */
+function applyConfig(lib, cmd) {
+  let words = {};
+  if (cmd.config) {
+    const f = readFileArg(cmd.config, 'configuration');
+    let doc;
+    try { doc = lib.parseConfigText(Buffer.from(f.bytes).toString('utf8'), f.name); } catch (e) { throw bad(`${cmd.config}: ${e.message}`); }
+    words = doc?.issues?.typeWords ?? {};
+  }
+  try { lib.setTypeWords(words); } catch (e) { throw bad(`${cmd.config}: ${e.message}`); }
 }
 
 async function runOp(lib, cmd, io, session) {

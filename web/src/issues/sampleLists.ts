@@ -7,6 +7,8 @@
 // dropped file: `{ name, bytes }` is the shape of `OpFileRef` resolved by `IoPort.read` (`ops/types.ts`).
 // No DOM at import.
 
+import { typeText } from './typeWords';
+
 export interface SampleIssueList {
   id: string;
   label: string;
@@ -56,7 +58,7 @@ export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
 /** What the picker offers: only the lists written for the loaded sample model, or, for any other model, all of them with their model's name. */
 export function pickerLists(modelName: string): Array<{ id: string; text: string; description: string }> {
   const own = SAMPLE_ISSUE_LISTS.filter((l) => l.model === modelName);
-  return (own.length ? own : SAMPLE_ISSUE_LISTS).map((l) => ({ id: l.id, text: own.length ? `${l.label} (${l.rows} rows)` : `${l.label} (${l.rows} rows, for ${l.model})`, description: l.description }));
+  return (own.length ? own : SAMPLE_ISSUE_LISTS).map((l) => ({ id: l.id, text: own.length ? `${typeText(l.label)} (${l.rows} rows)` : `${typeText(l.label)} (${l.rows} rows, for ${l.model})`, description: typeText(l.description) }));
 }
 
 /** The sample issue set written for a sample project: the JSON list (what "Load sample issues" and `issues.loadSample` add), else the first list; null for a model without one. */

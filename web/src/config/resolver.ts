@@ -229,6 +229,8 @@ export async function resolveConfig(opts0: ResolveOptions): Promise<ResolvedConf
   const config: Obj = {};
   const origins: Record<string, Origin> = {};
   for (const s of opts.registry.sections()) {
+    // an optional section that says nothing is left out, so it does not change the hash
+    if (s.optional && (user[s.name] === undefined || JSON.stringify(user[s.name]) === JSON.stringify(s.defaults()))) { delete user[s.name]; continue; }
     const d = s.defaults();
     config[s.name] = clone(d);
     setLeafOrigins(d, s.name, () => 'default', origins);

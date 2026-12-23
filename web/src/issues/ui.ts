@@ -27,6 +27,7 @@ import { topicTargets } from './reportModel';
 import { propRowsOf } from '../ui/propsView';
 import { buildMultiSummary, FIELD_NAME } from './multiSummary';
 import type { SummaryKey } from './multiSummary';
+import { optionOf, typeLabel, typeOptions } from './typeWords';
 
 const STYLE_ID = 'issues-styles';
 const CSS = `
@@ -328,9 +329,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
 
   /** The type of an issue as a badge with the colour its pin has now (the colouring of the pins, by type unless it was changed). */
   function typeBadge(t: BcfTopic): HTMLElement {
-    const b = el('span', 'is-tag typ', { 'data-type-badge': t.topicType, title: `Type: ${t.topicType}` });
+    const b = el('span', 'is-tag typ', { 'data-type-badge': t.topicType, title: `Type: ${typeLabel(t.topicType)}` });
     const dot = el('i');
-    b.append(dot, document.createTextNode(t.topicType));
+    b.append(dot, document.createTextNode(typeLabel(t.topicType)));
     return b;
   }
 
@@ -537,9 +538,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     prSel.addEventListener('change', () => bcf.setTopicFields(t.guid, { priority: prSel.value }));
     const typeSel = el('select', 'is-in', { 'aria-label': 'Type', 'data-field': 'type' });
     const types = [...new Set([...DEFAULT_TYPES, ...bcf.project.extensions.topicTypes, ...bcf.currentTopics.map((x) => x.topicType), t.topicType].filter(Boolean))];
-    for (const ty of types) typeSel.appendChild(el('option', undefined, { value: ty }, ty));
+    for (const [ty, text] of typeOptions(types)) typeSel.appendChild(el('option', undefined, { value: ty }, text));
     typeSel.appendChild(el('option', undefined, { value: ADD_TYPE }, 'Add type…'));
-    typeSel.value = t.topicType || types[0] || '';
+    typeSel.value = optionOf(types, t.topicType) || types[0] || '';
     typeSel.addEventListener('change', () => {
       if (typeSel.value === ADD_TYPE) { addingType = t.guid; c.emit(); }
       else bcf.setTopicFields(t.guid, { topicType: typeSel.value });

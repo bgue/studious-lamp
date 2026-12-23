@@ -15,6 +15,10 @@ import { ROLE_OF_KIND } from '../partition/types';
 import type { SceneModel } from '../types';
 import type { FieldTopic, FieldValue, IssueColumn, IssueTable } from './fieldTypes';
 import { modelOfElement, sceneModels } from './modelFiles';
+import { typeLabel } from './typeWords';
+
+/** The type as it is stored, for filters (fieldFilter.ts). Never listed: the `type` column holds the word people see. */
+export const STORED_TYPE = '\u0000type';
 
 export const ISSUE_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['type', 'Topic type'],
@@ -98,6 +102,7 @@ class Table implements IssueTable {
     const l = name.trim().toLowerCase();
     const core = CORE_LOWER.get(l) ?? ALIASES[l];
     if (core) return core;
+    if (name === STORED_TYPE) return name;
     if (l === 'model' && this.model) return 'model';
     if (l.startsWith('element.')) {
       if (!this.model) return null;
@@ -129,7 +134,8 @@ class Table implements IssueTable {
     const T = this.topics;
     const s = (f: (t: FieldTopic) => string | undefined): Accessor => (r) => f(T[r]!) ?? null;
     switch (col) {
-      case 'type': return s((t) => t.topicType || undefined);
+      case 'type': return s((t) => typeLabel(t.topicType) || undefined);
+      case STORED_TYPE: return s((t) => t.topicType || undefined);
       case 'status': return s((t) => t.topicStatus || undefined);
       case 'priority': return s((t) => t.priority || undefined);
       case 'title': return s((t) => t.title || undefined);

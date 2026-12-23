@@ -8,3 +8,5 @@ export { parseCli, coerceParams, exitFor, EXIT, CliArgError } from '../../src/op
 export { privacyProblems } from '../../src/ledger/privacy';
 export { parseJobs } from '../../src/issues/issueSubset';
 export { runTaskHeadless } from '../../src/anim/script/taskHeadless';
+export { parseConfigText } from '../../src/config/io';
+export { setTypeWords } from '../../src/issues/typeWords';

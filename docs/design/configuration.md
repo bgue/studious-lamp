@@ -85,6 +85,7 @@ viewer:
 | `ifcSave` | defaults of the save dialog boxes (never `includeReviewers`: that stays a per-save choice) | save dialog |
 | `fourd` | the 4D configuration (inline or reference) | `.4d.json` (`xray-4d-config/1`) |
 | `cleanup` | cleanup rules | `xray-cleanup/1` |
+| `issues` | the word people see for an issue type (`typeWords`); left out of the hash while empty | |
 | `viewer` | class styles, material aliases, the params document (sections of `docs/SETTINGS.md`), presets, keymap | `xray-config/1`, params export, presets file, keymap export |
 
 Every section has its own JSON Schema; unknown sections are kept on save and reported as warnings (a newer tool may know them);
