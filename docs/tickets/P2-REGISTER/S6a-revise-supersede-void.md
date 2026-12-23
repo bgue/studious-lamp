@@ -1,6 +1,6 @@
 # P2-REGISTER-S6a: revise, supersede, void (first half of S6)
 
-Status: waits for S5 merged (r4, 2026-12-23)
+Status: ready, S5 merged (2026-12-23)
 kind: piece
 tier: builder
 review: full
@@ -22,7 +22,7 @@ S5 report; design 2.2, 2.3, 3.2; `schema/modules/techreg/kit.yaml`; `packages/tl
   Writes `Item.Revised` with `revision`, `source_ref`, `changes = {field: [before, after]}` for what differs (`revision`, `local_no`, `credit_qty`, `credit_unit`, `key_status`, `pattern_code`, `psets.<pset>.<property>`), then the changed values by `SetPsetValues`. Credit is derived again when the type reads it from a value. `key_status` is in `changes` only as `ok` or `violation`, never `""` or null (D21). Nothing differs: `NoChangesError` `nothing differs from the item`. Then `flag_reconfig(uow, item_id, inputs)` with the sorted changed field names.
 - `reconfig.py`: `def flag_reconfig(uow: UnitOfWork, item_id: str, inputs: tuple[str, ...]) -> None:` does nothing (D17; S4 fills it).
 - `SupersedeItem`: `custom: Item`, `target: item`, word `techreg.item.revise`, label `Replace`. Inputs `key` (left out when the type allocates), `reason` (required, max 500), `local_no`, `revision`, `parent_id` (record `techreg.Item`, `in: [Active]`, default the old parent), `values` (json, over the copied ones).
-  One unit: the new item through the create path (same `pack`, `item_type`, values, credit, `scope_item` link; `origin` `supersede`), link new `supersedes` old, `Item.Superseded{by_item_id, reason}` and transition `supersede` on the old one. Type and key checks are `CreateItem`'s, so a held key answers `key not available` whatever holds it. New class: `restricted` if the old item or the new parent is, else null, through `classes.normal` (never an internal child under a restricted parent). If the old item is restricted and has a `class_act`, append `Item.ClassSet` to the new one with that `act_id` (reason `superseded item`), so S5's kept rule holds.
+  One unit: the new item through the create path (same `pack`, `item_type`, values, credit, `scope_item` link; `origin` `supersede`), link new `supersedes` old, `Item.Superseded{by_item_id, reason}` and transition `supersede` on the old one. Type and key checks are `CreateItem`'s, so a held key answers `key not available` whatever holds it. New class: `restricted` if the old item or the new parent is, else null, through `classes.normal` (never an internal child under a restricted parent). If the old item is restricted, append `Item.ClassSet` to the new one (reason `superseded item`) with: the old item's `class_act` when it has one; a new `act_id` when it has none and the new parent is not restricted (D35); nothing when it has none and the new parent is restricted (it inherits). So S5's kept rule holds after any later raise and lower of the parent.
 - `VoidItem`: `act: Item`, `move: void`, word `techreg.item.void`, label `Void`, input `reason` (required), `event: Item.Voided`, `confirm: Void this item? This cannot be undone.` (DF3). Terminal and web forms come from it; `revise` and `replace` have a json input, so no form.
 - Children of a voided or superseded item stay where they are (Q12). The traveler refusal of R8 is S4's.
 Refusals: hidden, absent or other project `item not found`; readable but not Active `only an Active item can be changed`; hidden parent `parent not found`; stale version as the kit's.
@@ -36,7 +36,7 @@ Supersede fills `superseded_by_key`, so a list page is then 5 read statements (c
 Test: the longest statement with 500 ids is under 20,000 and the answer equals the unchunked one (hidden and visible mixed).
 
 ## Tests
-`test_changes.py`, both databases: each command from each state (only Active passes); before/after values; envelope `updated_at` equals the event's recorded time on every item written (D21); seam called with the names (patched); supersede under a restricted parent, of a restricted item, of an own-act item then lower the parent (stays restricted); a key held by a hidden, void, superseded and foreign record: one text; the guard from API, CLI and embedded `SetPsetValues`; rebuild gives the same rows.
+`test_changes.py`, both databases: each command from each state (only Active passes); before/after values; envelope `updated_at` equals the event's recorded time on every item written (D21); seam called with the names (patched); supersede under a restricted parent, of a restricted item, of an own-act item then lower the parent (stays restricted), of an item restricted by copy (no act) under an internal parent, then raise and lower that parent (stays restricted); a key held by a hidden, void, superseded and foreign record: one text; the guard from API, CLI and embedded `SetPsetValues`; rebuild gives the same rows.
 Walk rows: a hidden item's three commands answer as for ids never made; `superseded_by_key` empty when the successor is hidden.
 `CASE`: drop `Item.Revised`, `Item.Superseded`, `Item.Voided` from `unreached` and `Item.superseded_by_key` from `exempt`; replace `moves` by `paths`.
 

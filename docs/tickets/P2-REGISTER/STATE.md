@@ -9,8 +9,8 @@ K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
 S1b p mrg f c345c1ed4 port to the kit
 S2b p mrg f c9ec85d65 pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
-S5 p disp f - SetItemClass; beside S2b
-S6a p todo f - revise, supersede, void; after S5
+S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
+S6a p disp f - revise, supersede, void
 S6b p todo f - import; after S6a
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
@@ -75,6 +75,7 @@ D31 2026-12-23 (was Q15) Required values per item type: S4 adds an optional list
 D32 2026-12-23 (was Q16) shop welds come from import only (S6b); `CreateItem` makes field welds. T11/T12 follow
 D33 2026-12-23 (S5 blk) `KitCase.moves` (state -> callable) in the conformance suite, only for a state no command reaches; S6a replaces it with `paths`. MAX_SUBTREE 5000 to 2000: on Postgres one act of 2,001 items holds the write lock 12 s; larger by parts
 D34 2026-12-23 permissions snapshot: the orchestrator adds the one entry of a new command by hand (the tool also rewrites the owner-held baselines), logged owner review PENDING
+D35 2026-12-23 (S5 review) an item restricted with no act under an internal parent is its own act; S6a gives such a successor a new `act_id`, so a raise and lower of its parent leaves it restricted. The class walk goes through the viewer filter (no exception to the AGENTS.md rule). One act sets at most 1,000 items: 2,000 took 12 s on Postgres, over the 10 s lock timeout
 ## OPEN
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
@@ -87,7 +88,7 @@ Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised 
 
 ## NEXT
 1. done (S2b merged). T02a: no required set with `adoption: optional` (S2b review F8: publish accepts it, create then fails)
-2. S5, with T02a beside it (disjoint: S5 has `schema/modules/techreg`, the package sources and tests, the walk and labels; T02a one YAML under `dev/seed/demo_project/data/` and one new test file of its own). `review: full` / `lite`.
+2. done (S5, T02a merged).
 3. S6a after S5, then S6b (they edit kit.yaml, commands, hooks: never side by side with S5 or each other). First security review after S5.
 4. T04 after T02a, S5, S6b; T02b after S6b, beside T04 (disjoint: maps and samples under `dev/seed/{templates,legacy}`). T10 after S6b (edits module.py).
 5. S4 after S6a and QUAL U0 (fills `flag_reconfig`, R8 refusal on VoidItem); S3 on U0; then S7, T05, T03.
