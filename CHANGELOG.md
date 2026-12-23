@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v65 - 2026-12-23
 
 - **Choose the word for an issue type.** The setting `issues.typeWords` changes the word people see: `{"Work order": "Task"}` shows Task everywhere, and `{"Work order": ""}` shows plain Issue. It covers the lists, filters, menus, maps, field pages, PDF sheets and CSV files. Stored issues, BCF files and imports keep their type, and filters accept either word. Set it in Settings, in a configuration file, in the site's `xray.config.json`, or with `--config` on the command line.
 - **Plan who does what.** A new command in the Issues menu shares the issues out over people or zones, puts each walk in order, and makes one page for each walk. Four short steps say who does which kind of issue, how many people, the standard times and what counts; then **Quick plan** shows the plans on the plan of the building. A stronger solver can be used through two files. The same from the command line: `xray dispatch export`, `solve`, `check` and `pages`. Manual chapter 15.4c.
