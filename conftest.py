@@ -3,10 +3,12 @@
 Parity fixtures (P0-I5). A test that asks for ``new_db`` (or ``db``, ``adapter``) runs once per
 adapter named by ``--adapters`` (default ``sqlite``; ``just test-parity`` passes
 ``sqlite,postgres``). Each call to ``new_db()`` returns an empty, isolated database target: a file
-under ``tmp_path`` for SQLite, a fresh schema for Postgres. The Postgres schemas live in one
-throw-away database per pytest session, so concurrent runs never share state or the ledger lock.
-``TL_PG_URL`` names the server; when it is unreachable the Postgres runs skip, unless
-``TL_REQUIRE_POSTGRES=1`` (CI) turns that into a failure.
+under ``tmp_path`` for SQLite, a fresh schema for Postgres. Everything Postgres lives in
+throw-away databases of the pytest session (one per ``new_db`` target, so it can be a copy of a
+ready-made schema; ``pg_db`` schemas share one), so concurrent runs never share state or the
+ledger lock. ``TL_PG_URL`` names the server; when it is unreachable the Postgres runs skip, unless
+``TL_REQUIRE_POSTGRES=1`` (CI) turns that into a failure. A loopback server is used without TLS
+(P2-CI-SP1).
 """
 
 from __future__ import annotations
@@ -163,7 +165,213 @@ def install_schema_template(directory: Path) -> None:
     uow.create_schema = create_schema  # type: ignore[assignment]
 
 
+# --- Postgres: the server URL, and ready-made schemas (P2-CI-SP1) ----------------------------
+# A loopback link needs no TLS, and each TLS connection costs about 50 ms. A schema of the default
+# registry costs about 0.7 s of DDL on the server however it is sent, so `Adapter.new_db` hands out
+# a schema in a database of its own, and `tl_adapters.postgres.uow.create_schema`, wrapped as the
+# SQLite one is, replaces that database with a copy of a template database (built once per session
+# from the real function). Only targets made here are ever dropped.
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+PG_TEMPLATE_SCHEMA = "tl_template"
+
+# Objects a test made, and settings it gave the database, would be lost with the database.
+_PG_NOT_BLANK = """
+SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_')
+    OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_')
+    OR EXISTS (SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+               WHERE n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_')
+    OR EXISTS (SELECT 1 FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase
+               WHERE d.datname = current_database())
+"""
+
+
+def loopback_without_tls(url: str) -> str:
+    """``url`` plus ``sslmode=disable`` for a loopback host that names no ``sslmode``."""
+    from sqlalchemy.engine import make_url
+    from tl_adapters.postgres.engine import sqlalchemy_url
+
+    parsed = make_url(sqlalchemy_url(url))
+    # a `host` in the query would send the driver somewhere else than the netloc says
+    if (parsed.host or "").lower() not in _LOOPBACK_HOSTS:
+        return url
+    if "sslmode" in parsed.query or "host" in parsed.query:
+        return url
+    changed = parsed.update_query_dict({"sslmode": "disable"})
+    return changed.render_as_string(hide_password=False).replace(
+        "postgresql+pg8000://", "postgresql://"
+    )
+
+
+def checked_server_url(server: str) -> str:
+    """The URL the tests use for ``server``; fails when only its ``sslmode`` makes it unusable.
+
+    Without this a server that insists on TLS would look unreachable and every test would skip.
+    """
+    from sqlalchemy.engine import make_url
+    from tl_adapters.postgres import admin
+    from tl_adapters.postgres.engine import sqlalchemy_url
+
+    url = loopback_without_tls(server)
+    parsed = make_url(sqlalchemy_url(url))
+    if "sslmode" not in parsed.query or admin.reachable(url):
+        return url
+    plain = parsed.difference_update_query(["sslmode"]).render_as_string(hide_password=False)
+    if admin.reachable(plain):
+        pytest.fail(
+            f"Postgres at {parsed.host} answers without sslmode but not with "
+            f"sslmode={parsed.query['sslmode']}: set an sslmode in TL_PG_URL that it accepts",
+            pytrace=False,
+        )
+    return url
+
+
+def _pg_template_key() -> str:
+    """Hash of the default registry's Postgres DDL, its projectors and the build path."""
+    from tl_adapters import _unit
+    from tl_adapters.postgres import ddl, engine, ledger, uow
+
+    digest = hashlib.sha256()
+    for statement in (*ddl.EVENTS_DDL, ddl.INTENT_DDL):
+        digest.update(b"\0" + statement.encode())
+    for func in (
+        getattr(uow.create_schema, "__wrapped__", uow.create_schema),
+        ledger.PostgresLedger.create_schema,
+        _unit.create_projection_tables,
+        engine.make_engine,
+        engine.write_tx,
+    ):
+        digest.update(b"\0" + inspect.getsource(func).encode())
+    for projector in uow.default_registry().all():
+        digest.update(f"\0{projector.name}@{getattr(projector, 'version', '')}".encode())
+        for statement in projector.ddl("postgres"):
+            digest.update(b"\0" + statement.encode())
+    return digest.hexdigest()[:24]
+
+
+class PgTargets:
+    """The throw-away databases of one session: schema targets and their templates."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url  # the session database: where CREATE and DROP DATABASE are run from
+        self.owned: dict[str, str] = {}  # target URL -> its database
+        self.templates: dict[str, str | None] = {}  # key -> database; None: the build failed
+
+    def _create(self, database: str, schema: str, *, template: str | None = None) -> str:
+        """Create ``database`` and give the URL of ``schema`` in it (a template's is renamed)."""
+        from tl_adapters.postgres import admin
+
+        inside = admin.database_url(self.url, database)
+        if template is None:
+            admin.create_database(self.url, database)
+            admin.create_schema_namespace(inside, schema)
+        else:
+            admin._run(self.url, f"CREATE DATABASE {database} TEMPLATE {template}")  # pyright: ignore[reportPrivateUsage]
+            admin._run(inside, f"ALTER SCHEMA {PG_TEMPLATE_SCHEMA} RENAME TO {schema}")  # pyright: ignore[reportPrivateUsage]
+        return admin.schema_url(inside, schema)
+
+    def new(self) -> str:
+        """An empty schema in a database of its own."""
+        from tl_adapters.postgres import admin
+
+        database = admin.test_database_name()
+        target = self._create(database, "tl_t_" + uuid.uuid4().hex[:16])
+        self.owned[target] = database
+        return target
+
+    def drop(self, target: str) -> None:
+        from tl_adapters.postgres import admin
+
+        database = self.owned.pop(target, None)
+        if database is not None:
+            admin.drop_database(self.url, database)
+
+    def close(self) -> None:
+        from tl_adapters.postgres import admin
+
+        for target in list(self.owned):
+            self.drop(target)
+        for database in self.templates.values():
+            if database is not None:
+                admin.drop_database(self.url, database)
+        self.templates.clear()
+
+    def _template(self, real: Callable[..., None]) -> str | None:
+        from tl_adapters.postgres import admin
+
+        key = _pg_template_key()
+        if key not in self.templates:
+            database = admin.test_database_name()
+            self.templates[key] = None  # a build that fails is not tried again
+            try:
+                real(self._create(database, PG_TEMPLATE_SCHEMA))
+            except BaseException:
+                admin.drop_database(self.url, database)
+                raise
+            self.templates[key] = database
+        return self.templates[key]
+
+    def copy_template(self, real: Callable[..., None], target: str) -> bool:
+        """Give the blank ``target`` the default schema; False: the real function has to."""
+        from sqlalchemy import text
+        from tl_adapters.postgres import admin
+        from tl_adapters.postgres.engine import make_engine
+
+        try:
+            template = self._template(real)
+            if template is None:
+                return False
+            engine = make_engine(target)
+            try:
+                with engine.connect() as conn:
+                    if conn.execute(text(_PG_NOT_BLANK)).scalar_one():
+                        return False
+                    schema = str(conn.execute(text("SELECT current_schema()")).scalar_one())
+            finally:
+                engine.dispose()
+            database = self.owned[target]
+            # no FORCE: a target with an open connection stays, and the real function runs
+            admin._run(self.url, f"DROP DATABASE {database}")  # pyright: ignore[reportPrivateUsage]
+        except Exception:  # the template is an optimisation: never a reason for a red test
+            return False
+        try:
+            self._create(database, schema, template=template)
+        except Exception:
+            admin.drop_database(self.url, database)
+            self._create(database, schema)  # empty again, for the real function
+            return False
+        return True
+
+
+_PG_TARGETS: dict[str, PgTargets] = {}  # by session database URL
+
+
+def install_pg_schema_template() -> None:
+    """Wrap ``tl_adapters.postgres.uow.create_schema`` (idempotent)."""
+    if os.environ.get("TL_TEST_SCHEMA_TEMPLATE") == "0":
+        return
+    from tl_adapters.postgres import uow
+
+    real = getattr(uow.create_schema, "__wrapped__", uow.create_schema)
+
+    def create_schema(url: str, *, registry: Any = None) -> None:
+        if registry is None:
+            owner = next((t for t in _PG_TARGETS.values() if url in t.owned), None)
+            if owner is not None and owner.copy_template(real, url):
+                return
+        real(url, registry=registry)
+
+    create_schema.__wrapped__ = real  # type: ignore[attr-defined]
+    create_schema.__doc__ = real.__doc__
+    uow.create_schema = create_schema  # type: ignore[assignment]
+
+
 def pytest_configure(config: pytest.Config) -> None:
+    try:
+        install_pg_schema_template()
+    except Exception:  # no adapters in this session
+        pass
     try:
         directory = Path(str(config.rootpath)) / ".gate" / TEMPLATE_DIRNAME
         install_schema_template(directory)
@@ -236,7 +444,15 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture(scope="session")
-def pg_base_url() -> Iterator[str | None]:
+def pg_server_url() -> str:
+    """``TL_PG_URL`` (or the dev cluster) as tests hand it on: no TLS on the loopback."""
+    from tl_adapters.postgres import admin
+
+    return checked_server_url(os.environ.get("TL_PG_URL", admin.DEFAULT_URL))
+
+
+@pytest.fixture(scope="session")
+def pg_base_url(pg_server_url: str) -> Iterator[str | None]:
     """URL of a throw-away database on the server ``TL_PG_URL`` names; ``None`` if unreachable.
 
     The database is dropped when the session ends, on SIGTERM, and at interpreter exit. Databases
@@ -245,7 +461,7 @@ def pg_base_url() -> Iterator[str | None]:
     """
     from tl_adapters.postgres import admin
 
-    server = os.environ.get("TL_PG_URL", admin.DEFAULT_URL)
+    server = pg_server_url
     if not admin.reachable(server):
         yield None
         return
@@ -260,7 +476,14 @@ def pg_base_url() -> Iterator[str | None]:
         yield server  # no CREATE DATABASE right: isolate by schema in the given database
         return
 
+    url = admin.database_url(server, name)
+    targets = _PG_TARGETS[url] = PgTargets(url)
+
     def drop() -> None:
+        try:
+            targets.close()
+        except Exception:
+            pass  # a leftover database is swept by a later session
         try:
             admin.drop_database(server, name)
         except Exception:
@@ -282,9 +505,10 @@ def pg_base_url() -> Iterator[str | None]:
     except ValueError:  # not the main thread
         pass
     try:
-        yield admin.database_url(server, name)
+        yield url
     finally:
         drop()
+        _PG_TARGETS.pop(url, None)
         atexit.unregister(drop)
         try:
             signal.signal(signal.SIGTERM, previous)
@@ -300,6 +524,7 @@ class Adapter:
     tmp_path: Path
     pg_url: str | None = None
     _schemas: list[str] = field(default_factory=list)
+    _targets: list[str] = field(default_factory=list)  # schemas in databases of their own
     _count: int = 0
 
     def new_db(self) -> str | Path:
@@ -310,6 +535,15 @@ class Adapter:
         from tl_adapters.postgres import admin
 
         assert self.pg_url is not None
+        targets = _PG_TARGETS.get(self.pg_url)
+        if targets is not None and os.environ.get("TL_TEST_SCHEMA_TEMPLATE") != "0":
+            try:
+                target = targets.new()
+            except Exception:  # fall back to a schema of the session database
+                pass
+            else:
+                self._targets.append(target)
+                return target
         schema = "tl_t_" + uuid.uuid4().hex[:16]
         admin.create_schema_namespace(self.pg_url, schema)
         self._schemas.append(schema)
@@ -319,6 +553,10 @@ class Adapter:
         if self.pg_url is not None:
             from tl_adapters.postgres import admin
 
+            targets = _PG_TARGETS.get(self.pg_url)
+            if targets is not None:
+                for target in self._targets:
+                    targets.drop(target)
             for schema in self._schemas:
                 admin.drop_schema_namespace(self.pg_url, schema)
 
