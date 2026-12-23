@@ -1,27 +1,51 @@
 # tl-mod-permits
 
-Purpose: permit to work (brief §7.1, §9 M3, §9 M9). Three record types: `permits.Permit` (`P123-PTW-0001`),
+Purpose: permit to work (brief §7.1, §9 M3, §9 M9; ADR-0081). Three record types: `permits.Permit` (`P123-PTW-0001`),
 `permits.Isolation` (`P123-ISL-0001`) and `permits.GasTest` (`P123-GAS-0001`). Design:
-`docs/build-spec/module-designs/permits.md`. This piece (P2-PTW S1) is the schema, workflows, numbering, words,
-settings, projectors and the module skeleton. P2-PTW S2 adds the ten permit commands, the issue
-guards and the hooks (commands, read router, tools, three CLI groups). P2-SITEFORMS S3 adds the stages
-of a permit that take the answers of a kind's form: `SignOnPermit` (word `permits.signon`, event `Permit.SignedOn`,
-column `signons_json`), `RequestPermit` and `HandBackPermit` with a form pin and answers, and the optional methods of
-the form source (`raise_binding`, `stage_binding`, `my_rows`; `form_source.py`) that `tl_mod_forms.bound` finds.
+`docs/build-spec/module-designs/permits.md`. People's steps for kinds and stage forms: the
+[forms runbook](../../../docs/runbooks/forms.md).
+
+## Permit kinds are package data
+- A kind is a row of the `permits.kinds` section of a schema package: `gas_test`, `isolation`, `validity` and the form
+  codes of the stages `request`, `issue`, `sign_on`, `hand_back`. The flags are closed lists; a new kind needs no code.
+- The shipped pack `schema/fixtures/packages/co.throughline.permits@1.0.0.yaml` holds six kinds (`hot_work`,
+  `confined_space`, `work_at_height`, `excavation`, `loto`, `general`). A project has them after the pack is published in
+  the registry and adopted (`tl schema adopt <project> co.throughline.permits 1.0.0`). `co.acme.permits@1.1.0` adds
+  `roof_access`.
+- A permit pins the package and version of its kind (`kinds.kind_rule`). `tl permit kinds` and `GET /permits/kinds` list
+  the kinds in force.
+- Publish is refused by lint rules K001 to K007 (`tl_schema.lint`, `tl_mod_schemareg.analysis`). K007: a request, sign-on
+  or hand-back form holds no `signature`, `photo` or `record` question, except the request's `for_record`.
+
+## Stages
+| Stage | Command and word | Notes |
+|---|---|---|
+| request | `RequestPermit`, `permits.request` | form pin and answers are optional in the command (see Known limits) |
+| issue | `IssuePermit`, `permits.issue` | ticks of the kind's precautions; `guards.issue_guards`; web and CLI only, never by message |
+| sign-on | `SignOnPermit`, `permits.signon` (user) | Active only; once per person and shift; recorded and shown, read by no guard |
+| hand-back | `HandBackPermit`, `permits.handback` | the requester or a controller |
+
+`form_source.py` offers the stage forms: `raise_binding`, `stage_binding`, `my_rows` (my forms), `message_entry`
+(`FILL` by text or chat) and `claims_form` (a stage form is not a general form).
+
+## Surfaces
+CLI `tl permit` (`ls`, `show`, `board`, `export`, `kinds`, `request`, `approve`, `reject`, `issue`, `revalidate`,
+`suspend`, `resume`, `handback`, `close`, `cancel`), `tl isolation`, `tl gastest`; API reads `/permits` (`board`, `kinds`,
+`export`, `isolations`, `gas-tests`); MCP `list_permits`, `get_permit`, `list_isolations`, `list_gas_tests`,
+`propose_permit`. A sign-on has no `tl permit` verb: use `tl form record <key> --stage sign_on`.
 
 ## Files
-- Schema `schema/modules/permits/` (`module.yaml`, `permit.yaml`, `isolation.yaml`, `gas_test.yaml`, `events.yaml`);
-  workflows `schema/fixtures/workflows/permits-{permit,isolation}.yaml`.
-  The permit kinds are package data (ADR-0081): `schema/fixtures/packages/co.throughline.permits@1.0.0.yaml`.
-- `names.py`: record types, states, words, event names. `kinds.py`: `KindRule`, `kind_rule()`, `adopted_kinds()`; `kinds_loader.py`: the package loader.
-- `projectors/`: `PermitProjector`, `IsolationProjector`, `GasTestProjector`. `module.py`: `COMMANDS`, `PROPOSABLE`, `spec()`.
-- `stage_pin.py` (the pin of a stage form, `check_pin`, `check_answers`), `shifts.py` (the shift of a moment).
-- `commands.py` (eleven models), `handlers/permit.py` (handlers; the clock is `handlers.common.now`), `guards.py`
-  (`issue_guards`, `NEEDS`), `errors.py`. `views.py`: stub until T01.
-- Surfaces: `routes.py`, `tools.py` (empty until T05 and later), `cli.py` (the three Typer groups `permit`, `isolation`,
-  `gastest`; each ticket adds commands in its own `cli_*.py`, imported at the bottom of `cli.py`).
+- Schema `schema/modules/permits/`; workflows `schema/fixtures/workflows/permits-{permit,isolation}.yaml`.
+- `names.py`, `kinds.py`, `kinds_loader.py`, `commands.py`, `handlers/`, `guards.py`, `projectors/`, `views.py`,
+  `stage_pin.py`, `shifts.py`, `form_source.py`, `routes.py`, `tools.py`, `cli.py` and `cli_*.py`.
 
 ## Names
-Record types `permits.Permit`, `permits.Isolation`, `permits.GasTest`; tables `cur_permits_permit`,
-`cur_permits_isolation`, `cur_permits_gas_test`. Permit states: Requested, Approved, Active, Suspended, Handed back,
-Closed, Rejected, Cancelled (Lapsed is derived, not a state). Isolation states: Applied, Verified, Removed.
+Tables `cur_permits_permit`, `cur_permits_isolation`, `cur_permits_gas_test`. Permit states: Requested, Approved, Active,
+Suspended, Handed back, Closed, Rejected, Cancelled (Lapsed is derived). Isolation states: Applied, Verified, Removed.
+
+## Known limits
+- `RequestPermit` and `HandBackPermit` are accepted without the form a kind names (owner question Q12/N1).
+- `my_rows` offers the hand-back to the requester or the person named as holder; the command accepts the requester or a
+  controller. A holder who did not request the permit sees a row the command refuses.
+- A hand-back is not pinned to a permit version, so one begun before a suspension still goes through.
+- A shift is worked out from UTC, not the project's time zone (Q17).

@@ -1,6 +1,7 @@
 # Increment plan — P2-SITEFORMS Site forms: define on one side, publish to the field (web on a phone and by message)
 
-Status: planning (design v0.2, 2026-12-19; plan checked 2026-12-19, F1 to F18 answered under `## Plan check`; no unit is dispatched before the owner answers G0)
+Status: units merged on `p2/siteforms`, owner gates pending (report `docs/reports/P2-SITEFORMS.md`, board `STATE.md`). The plan below
+is as written on 2026-12-19; where it differs from the code, the report and the package READMEs hold.
 Purpose: the units, order, gates and security rows that build the owner request of 2026-12-19 ("a generic forms
 module for permits and other site forms - define on one side, publish (including mobile / message completion) on the
 other"), the way of `docs/build-spec/process-v3.md` (demo first, units not tickets, stack do not wait).
@@ -143,6 +144,7 @@ C3 every item merged; C4 DONE.
 | Sec-15 | A distribution heading leaks record text | no record on a distribution; heading is controller text (runbook); walk row | U3 |
 | Sec-16 | The review line or its link shows answers to the wrong person | echo only to the bound sender of the fill, `internal` templates, within `review_segments`; the link has 80 random bits, lives 10 minutes, is used once, stores only its hash, opens only for the binding's own signed-in account (ADR-0037 d8); checked against ADR-0038 d1 at G4b | U4b2 |
 | Sec-17 | A redelivered or repeated `YES` writes twice | `int_replay` dedupe of the inbound message; the fill row is consumed in the confirm unit of work; a second `YES` gets the expired line and writes nothing | U4a, U4b2 |
+| Sec-18 | A signature answer names a file the submitter may not name | only `SubmitForm` claims the submitter's own held PNG into a file of the submission; added 2026-12-21 (STATE D21), gate G3c | S9 |
 
 ## Human gates (approver: the owner; one APPROVALS line each naming the commit range; the orchestrator never approves them)
 | Gate | Item | What the owner approves | APPROVALS id |
