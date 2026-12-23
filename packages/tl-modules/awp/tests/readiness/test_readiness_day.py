@@ -7,11 +7,13 @@ The days are in 2027 so an inspection is never dated before its scaffold was reg
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from importlib.metadata import entry_points
 from typing import Any
 
 import pytest
 from tl_adapters.db import DbTarget, open_uow, rebuild_projections
-from tl_core.readiness import CheckResult, registry
+from tl_core.readiness import CheckResult
+from tl_core.readiness.types import CheckState
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.settings.service import set_setting
 from tl_mod_awp import errors
@@ -132,12 +134,11 @@ class Site:
 @pytest.fixture(autouse=True)
 def installed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every installed check but ``labour_requested``, which would need a requisition."""
-    found = registry.entry_points
 
     def without(**kw: Any) -> list[Any]:
-        return [e for e in found(**kw) if e.name != "labour_requested"]
+        return [e for e in entry_points(**kw) if e.name != "labour_requested"]
 
-    monkeypatch.setattr(registry, "entry_points", without)
+    monkeypatch.setattr("tl_core.readiness.registry.entry_points", without)
 
 
 @pytest.fixture
@@ -201,7 +202,7 @@ class Stand:
     """A check that answers ``state``, or raises when ``state`` is None."""
 
     name, version, watches = "zz_stand", "1", frozenset({"awp.IWP"})
-    state: str | None = "ok"
+    state: CheckState | None = "ok"
 
     def evaluate(self, conn: Any, iwp: Any, today: date) -> CheckResult:
         if self.state is None:
@@ -236,7 +237,7 @@ def test_a_saved_not_ready_answer_is_refused_though_the_checks_pass_now(
 
 @pytest.mark.parametrize("state", [None, "unknown", "pending", "blocked"])
 def test_a_fresh_answer_follows_the_unknown_setting(
-    site: Site, stand: Stand, state: str | None
+    site: Site, stand: Stand, state: CheckState | None
 ) -> None:
     i = site.iwp()
     _ready_by_stand(site, i, stand)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,6 @@ from tl_adapters.db import open_uow, rebuild_projections
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import require_command_access
 from tl_core.links.expected import missing_expected_links
-from tl_core.readiness import registry
 from tl_core.settings.service import set_setting
 from tl_mod_awp import actions, errors
 from tl_testkit.awp.awp_world import SCOPE, World, refuses
@@ -23,12 +23,11 @@ from tl_testkit.awp.s3_checks import MINE, ROLES, build, hash_of, permit_registr
 def installed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every installed check but ``labour_requested``: the gate runs them again, and these worlds
     raise no labour requisition."""
-    found = registry.entry_points
 
     def without(**kw: Any) -> list[Any]:
-        return [e for e in found(**kw) if e.name != "labour_requested"]
+        return [e for e in entry_points(**kw) if e.name != "labour_requested"]
 
-    monkeypatch.setattr(registry, "entry_points", without)
+    monkeypatch.setattr("tl_core.readiness.registry.entry_points", without)
 
 
 @pytest.fixture

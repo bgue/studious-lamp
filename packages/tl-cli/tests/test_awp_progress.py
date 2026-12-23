@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,6 @@ import pytest
 from sqlalchemy import text
 from test_cli_awp import Cli, load_world, seed_copy
 from tl_adapters.db import as_target, open_uow
-from tl_core.readiness import registry
 from tl_mod_awp.handlers.signoff import iwp_record_hash
 
 NUMBER_SQL = "SELECT key FROM cur_core_record WHERE id = :i"
@@ -43,12 +43,11 @@ def issue_the_real_way(w: Any, iwp: str) -> None:
 def installed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every installed check but ``labour_requested``: issue runs them again, and this world
     raises no labour requisition."""
-    found = registry.entry_points
 
     def without(**kw: Any) -> list[Any]:
-        return [e for e in found(**kw) if e.name != "labour_requested"]
+        return [e for e in entry_points(**kw) if e.name != "labour_requested"]
 
-    monkeypatch.setattr(registry, "entry_points", without)
+    monkeypatch.setattr("tl_core.readiness.registry.entry_points", without)
 
 
 class Built:
