@@ -42,6 +42,7 @@ from tl_core.actions import allowed_actions
 from tl_core.auth import accounts, sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor
+from tl_core.insights.activity import record_activity
 from tl_core.kit import reads, registry
 from tl_core.kit.common import version_of
 from tl_core.ledger import NewEvent
@@ -52,6 +53,7 @@ from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
 from tl_mcp.server import build_server
+from tl_mod_techreg.names import ITEM
 from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
 from tl_mod_techreg.testing import PACK, RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
@@ -932,9 +934,9 @@ def test_a_hidden_successor_is_named_to_no_reader_without_clearance(
             shown = cf.filter_events(uow.conn(), events, viewer)
         seen = [*history, *shown]
         assert (PARENT in json.dumps([e.payload for e in seen], default=str)) == clear, name
-        if not clear:  # the core scans no record stream: the bare id stays in the old item's act
+        if not clear:  # an item event that names a hidden record is not given (SX1 F1)
             named = {e.event_type for e in seen if new in json.dumps(e.payload, default=str)}
-            assert named == {"Item.Superseded"}, name
+            assert named == set(), name
             assert new not in {e.stream_id for e in seen}, name
 
     factory = open_backend(world.db)
@@ -951,7 +953,42 @@ def test_a_hidden_successor_is_named_to_no_reader_without_clearance(
                 found = client.get(path, headers=header)
                 assert found.status_code < 500, (who, path)
                 assert PARENT not in found.text, (who, path)
-                said = re.sub(rf'"by_item_id":\s*"{new}"', "", found.text)
-                assert new not in said, (who, path)
+                assert new not in found.text, (who, path)
     finally:
         factory.close()
+
+
+@pytest.mark.parametrize("parent_restricted", [True, False])
+def test_an_event_that_names_a_restricted_successor_is_given_by_no_door(
+    world: ItemWorld, parent_restricted: bool
+) -> None:
+    """The successor restricted with the replacement (its parent is restricted) and after it (by
+    its own event): events, history, activity, the stream and a webhook's judge agree."""
+    line = world.item("L-1", "piping.line")
+    old = world.item("200-1045-01", "piping.iso", line)
+    closed = world.item("L-9", "piping.line")
+    world.run("ada", "SetItemClass", item=closed, item_class="restricted", reason="held")
+    parent = closed if parent_restricted else line
+    world.run("ada", "SupersedeItem", item=old, key=PARENT, parent_id=parent, reason="moved")
+    new = world.item_row(old)["superseded_by"]
+    if not parent_restricted:
+        world.set_class(new, "restricted")
+    with open_uow(world.db, readonly=True) as uow:
+        events = uow.ledger.read_after(0, scope=SCOPE, limit=1000)
+    (superseded,) = [e for e in events if e.event_type == "Item.Superseded"]
+    assert new in json.dumps(superseded.payload)
+    for name, viewer in EVERY.items():
+        clear = name in CLEAR_NAMES
+        with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+            conn = uow.conn()
+            history = queries.record_history(uow, old)
+            shown = cf.filter_events(conn, events, viewer)  # the events route and the stream
+            activity = record_activity(uow, old)
+            judged = cf.names_hidden_record(conn, ITEM, superseded.payload, viewer)
+        for given in (history, shown):
+            assert (superseded.event_id in {e.event_id for e in given}) == clear, name
+            if not clear:
+                assert new not in json.dumps([e.payload for e in given], default=str), name
+        assert ("Item.Superseded" in {r.event.event_type for r in activity.rows}) == clear, name
+        assert judged != clear, name
+        assert old in {e.stream_id for e in shown}, name  # the old item itself is still read
