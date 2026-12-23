@@ -12,7 +12,8 @@ import re
 from datetime import date
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
+from tl_core import sitetime
 from tl_core.ledger import AppendResult, NewEvent
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
@@ -44,8 +45,9 @@ def correlated[C: Command](cmd: C) -> C:
     return cmd.model_copy(update={"correlation_id": new_ulid()})
 
 
-def today() -> str:
-    return utcnow().date().isoformat()
+def site_today(conn: Connection, scope: str) -> str:
+    """Today on the site of ``scope`` (``YYYY-MM-DD``): the day a controller's entry is dated."""
+    return sitetime.site_day(conn, scope, utcnow()).isoformat()
 
 
 def check_date(value: str | None, what: str) -> str | None:
@@ -70,12 +72,12 @@ def plausible_date(value: str | None, what: str) -> str | None:
     """``check_date``, and the day is at most a year ahead and 50 years back of today.
 
     A typo like ``2062-10-13`` or ``1926-10-13`` would put a revision or a due date where no report
-    looks (P1-I2 security review).
+    looks (P1-I2 security review). The bound is coarse, so its today is the UTC date.
     """
     found = check_date(value, what)
     if found is None:
         return None
-    offset = (date.fromisoformat(found) - date.fromisoformat(today())).days
+    offset = (date.fromisoformat(found) - utcnow().date()).days
     if offset > MAX_DAYS_AHEAD:
         raise ValueError(f"{what} {found} is more than a year ahead of today")
     if offset < -MAX_DAYS_BACK:
@@ -83,22 +85,23 @@ def plausible_date(value: str | None, what: str) -> str | None:
     return found
 
 
-def resolve_date(value: str | None, reason: str | None, what: str) -> tuple[str, str | None]:
-    """``(date, reason)`` for an issue or answer date: today by default, never in the future.
+def resolve_date(
+    value: str | None, reason: str | None, what: str, *, today: str
+) -> tuple[str, str | None]:
+    """``(date, reason)`` for an issue or answer date: ``today`` by default, never in the future.
 
     A date before today is a back-dated entry and needs a non-blank ``reason``, which the event
     keeps (P1-I2 security review): the controlled record says when something really happened.
     """
-    now = today()
     if value is None:
-        return now, None
-    if value > now:
-        raise BackdatedError(f"{what} {value} is in the future; today is {now}")
-    if value < now and not (reason and reason.strip()):
+        return today, None
+    if value > today:
+        raise BackdatedError(f"{what} {value} is in the future; today is {today}")
+    if value < today and not (reason and reason.strip()):
         raise BackdatedError(
-            f"{what} {value} is before today ({now}); give the reason for the date"
+            f"{what} {value} is before today ({today}); give the reason for the date"
         )
-    return value, (reason.strip() if value < now and reason else None)
+    return value, (reason.strip() if value < today and reason else None)
 
 
 def version_of(uow: UnitOfWork, record_id: str) -> int:

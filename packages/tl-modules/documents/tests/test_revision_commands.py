@@ -298,10 +298,12 @@ def test_the_issue_date_is_today_never_future_and_a_past_date_needs_a_reason(wor
     from datetime import date, timedelta
 
     from tl_mod_documents.errors import BackdatedError
+    from tl_mod_documents.handlers.common import site_today
 
-    today = date.today().isoformat()
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    with open_uow(world.db, readonly=True) as uow:
+        today = site_today(uow.conn(), BASE["scope"])
+    tomorrow = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
+    yesterday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
     world.register()
     world.create_revision()
     world.attach("ISO-1234", "A")
