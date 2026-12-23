@@ -7,19 +7,21 @@ the revisions under test are made with the CLI.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from doccli_support import admin_session, docs_env, world
 from engcli_support import ordinary_env
 from tl_adapters.db import DbTarget
 from tl_cli.main import app
+from tl_core.sitetime import DEFAULT_ZONE
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
 
 runner = CliRunner()
-TODAY = datetime.now(UTC).date().isoformat()
+TODAY = datetime.now(ZoneInfo(DEFAULT_ZONE)).date().isoformat()  # the site day
 
 
 @pytest.fixture

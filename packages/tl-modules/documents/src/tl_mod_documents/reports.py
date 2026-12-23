@@ -5,7 +5,8 @@ Every function takes a connection (``uow.conn()`` inside a unit of work, a read 
 elsewhere) and a project scope, reads the flat views (``v_documents_<class>``) and the review and
 transmittal tables, and returns frozen lines in a stable order. Nothing here writes. A void record
 is left out. Dates are ISO text (``YYYY-MM-DD``); "today" is a parameter (``on``) so a report is
-repeatable.
+repeatable;
+without it, today is the day on the site of the project.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import Connection, text
-from tl_core import confidentiality
+from tl_core import confidentiality, sitetime
+from tl_core.util import utcnow
 
 from tl_mod_documents import registry
 from tl_mod_documents.errors import DocumentNotFoundError
@@ -220,7 +222,7 @@ def overdue_reviews(conn: Connection, scope: str, *, on: date | None = None) -> 
     never overdue. The reviewers of a void or superseded document are left out: nobody is waiting
     for them. Ordered by due date, then cycle key, then reviewer.
     """
-    day = (on or date.today()).isoformat()
+    day = (on or sitetime.site_day(conn, scope, utcnow())).isoformat()
     sql = (
         "SELECT c.key AS cycle_key, r.reviewer AS reviewer, r.due_date AS due_date, "
         "rv.document_number AS document_number, rv.code AS code "
@@ -261,7 +263,7 @@ def transmittal_log(
 
     ``overdue`` is true for an issued transmittal that has no answer and whose due date has passed.
     """
-    day = (on or date.today()).isoformat()
+    day = (on or sitetime.site_day(conn, scope, utcnow())).isoformat()
     item_visible, item_params = confidentiality.not_hidden("i.revision_id")
     sql = (
         "SELECT t.key AS key, t.title AS title, t.direction AS direction, "

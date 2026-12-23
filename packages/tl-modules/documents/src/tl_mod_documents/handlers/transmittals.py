@@ -48,6 +48,7 @@ from tl_mod_documents.handlers.common import (
     plausible_date,
     require_project,
     resolve_date,
+    site_today,
     transition,
 )
 from tl_mod_documents.limits import (
@@ -316,7 +317,12 @@ def handle_issue_transmittal(uow: UnitOfWork, cmd: IssueTransmittal) -> CommandR
             raise RevisionNotFoundError(f"revision {item.revision_id!r} is gone")
         revisions.append(rev)
     _check_revisions(revisions)
-    issued_on, date_reason = resolve_date(cmd.issued_on, cmd.date_reason, "the issue date")
+    issued_on, date_reason = resolve_date(
+        cmd.issued_on,
+        cmd.date_reason,
+        "the issue date",
+        today=site_today(uow.conn(), cmd.scope),
+    )
     done = append(
         uow,
         cmd,
@@ -350,7 +356,12 @@ def handle_record_transmittal_response(
     cmd = correlated(cmd)
     row = _load(uow, cmd, cmd.stream_id)
     _require_state(row, *states_for("RecordTransmittalResponse", TRANSMITTAL), doing="answered")
-    responded_on, date_reason = resolve_date(cmd.responded_on, cmd.date_reason, "the answer date")
+    responded_on, date_reason = resolve_date(
+        cmd.responded_on,
+        cmd.date_reason,
+        "the answer date",
+        today=site_today(uow.conn(), cmd.scope),
+    )
     done = append(
         uow,
         cmd,
