@@ -7,7 +7,7 @@ S1 p mrg f cc1ab049a spine; hand-written, ported by S1b
 T01 t mrg l - weld forms, weld-visual checklist
 K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
 S1b p mrg f c345c1ed4 port to the kit
-S2b p disp f - pack item_types, loader
+S2b p mrg f c9ec85d65 pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p disp f - SetItemClass; beside S2b
 S6a p todo f - revise, supersede, void; after S5
@@ -81,7 +81,7 @@ Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
 
 ## NEXT
-1. Merge S2b after its fixes (regenerate, never hand-merge pins or generated files).
+1. done (S2b merged). T02a: no required set with `adoption: optional` (S2b review F8: publish accepts it, create then fails)
 2. S5, with T02a beside it (disjoint: S5 has `schema/modules/techreg`, the package sources and tests, the walk and labels; T02a one YAML under `dev/seed/demo_project/data/` and one new test file of its own). `review: full` / `lite`.
 3. S6a after S5, then S6b (they edit kit.yaml, commands, hooks: never side by side with S5 or each other). First security review after S5.
 4. T04 after T02a, S5, S6b; T02b after S6b, beside T04 (disjoint: maps and samples under `dev/seed/{templates,legacy}`). T10 after S6b (edits module.py).
