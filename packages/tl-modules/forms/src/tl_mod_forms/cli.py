@@ -43,6 +43,7 @@ from tl_cli.derive_support import (
 )
 from tl_cli.session import require_command, session_viewer
 from tl_core import confidentiality as cf
+from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.confidentiality import Viewer
@@ -627,7 +628,8 @@ def form_my(
     now = datetime.now(UTC)
 
     def due(conn: Connection, viewer: Viewer) -> views.Page[my_forms.MyFormRow]:
-        return my_forms.my_forms(conn, viewer, now.date(), now, scope=scope, limit=limit)
+        local = sitetime.site_now(conn, scope, now)
+        return my_forms.my_forms(conn, viewer, local.date(), local, scope=scope, limit=limit)
 
     page = _read(db, actor, scope, due)
     typer.echo(f"my forms: {page.total}")
@@ -723,9 +725,10 @@ def form_distributions(
     flag: bool | None = True if active else (False if inactive else None)
     db: DbTarget = ctx.obj
     scope = scope_of(project)
-    today = datetime.now(UTC).date()
+    now = datetime.now(UTC)
 
     def listing(conn: Connection, viewer: Viewer) -> views.Page[distribution_views.DistributionRow]:
+        today = sitetime.site_day(conn, scope, now)
         return distribution_views.distribution_list(
             conn, scope, today=today, active=flag, limit=limit, viewer=viewer
         )

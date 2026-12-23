@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Connection, text
 from ulid import ULID
 
+from tl_core import sitetime
 from tl_core.channels.limits import in_quiet, segments, window_open
 from tl_core.channels.notify import caps, feed, meter
 from tl_core.channels.notify.classes import (
@@ -70,8 +71,8 @@ from tl_core.webhooks.base import UowFactory, iso_z
 
 log = logging.getLogger(__name__)
 
-#: The project zone has no setting yet (S2a owns settings); a caller injects the zone of a project.
-DEFAULT_ZONE: Final = "America/Toronto"
+#: The default of ``project.time_zone``, for a caller that needs a zone with no ledger.
+DEFAULT_ZONE: Final = sitetime.DEFAULT_ZONE
 BINDING_STREAM: Final = "channel.Binding"
 #: The label of the body MAC: the same as ``tl_mod_channel.handlers.hashing.LABEL_BODY`` (a test
 #: holds them equal). The server key is read, never issued: no key means no send.
@@ -79,10 +80,6 @@ LABEL_BODY: Final = b"tl-channel-body-v1"
 SECRET_KIND: Final = "action"
 KEY_PUBLIC_BASE_URL: Final = "api.public_base_url"
 KIND_BY_TYPE: Final = {"quality.PunchItem": "punch item", "permits.Permit": "permit"}
-
-
-def _default_zone(scope: str) -> str:
-    return DEFAULT_ZONE
 
 
 @dataclass(frozen=True)
@@ -93,10 +90,14 @@ class NoticeEnv:
     clock: Callable[[], datetime]
     #: ``sleep(seconds)``: a test moves its clock; the default really waits.
     sleep: Callable[[float], None] = time.sleep
-    #: The IANA zone of a project (its scope text).
-    zone_of: Callable[[str], str] = _default_zone
+    #: A zone to use in place of the project's setting (a test or a demo); ``None`` reads it.
+    zone_of: Callable[[str], str] | None = None
     #: The send budget: tries per message, default 3.
     tries: int = 3
+
+    def zone(self, conn: Connection, scope: str) -> str:
+        """The IANA zone of the project of ``scope`` (``project.time_zone``)."""
+        return self.zone_of(scope) if self.zone_of else sitetime.zone_of(conn, scope).key
 
 
 @dataclass(frozen=True)
@@ -344,7 +345,7 @@ def _plan(
     """Judge a notice; write its row (``queued`` and counted, ``held`` or ``feed_only``)."""
     conn = uow.conn()
     safety = req.klass == "safety"
-    zone = env.zone_of(req.scope)
+    zone = env.zone(conn, req.scope)
     kind = to.kind
 
     def refuse(reason: str, state: str = "feed_only") -> tuple[RouteName, str | None]:
@@ -639,7 +640,7 @@ def report_fallbacks(
     uow: UnitOfWork, env: NoticeEnv, scope: str, limits: caps.Limits, now: datetime
 ) -> None:
     """One admin line per project per day for each setting that fell back (F2)."""
-    day = now.astimezone(ZoneInfo(env.zone_of(scope))).date().isoformat()
+    day = now.astimezone(ZoneInfo(env.zone(uow.conn(), scope))).date().isoformat()
     for key in limits.fallbacks:
         feed.alert(
             uow,
@@ -812,7 +813,7 @@ def release(
     limits = caps.Limits(conn, req.scope)
     if caps.killed(conn, req.scope) or kill_switch_on(conn):
         return None
-    if in_quiet(limits.quiet(held.kind), now, env.zone_of(req.scope)):
+    if in_quiet(limits.quiet(held.kind), now, env.zone(conn, req.scope)):
         return None
     to = binding(conn, held.binding_id)
     if to is None:

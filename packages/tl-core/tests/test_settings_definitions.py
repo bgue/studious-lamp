@@ -152,6 +152,7 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "forms.message.max_text_fields",
         "forms.message.idle_minutes",
         "forms.message.review_segments",
+        "project.time_zone",  # P2-SITEFORMS S12
     }
 
 

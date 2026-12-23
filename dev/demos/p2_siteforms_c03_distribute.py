@@ -232,6 +232,7 @@ def leg_web_my() -> str:
 def _next_shift(world: World, submission: str) -> None:
     """The injected clock: the form just sent is not due this shift, and is due the next."""
     from tl_core import confidentiality as cf
+    from tl_core import sitetime
     from tl_mod_forms.my_forms import my_forms
 
     sent_at = world.scalar(
@@ -250,7 +251,8 @@ def _next_shift(world: World, submission: str) -> None:
         viewer = cf.viewer_for_actor(uow.conn(), f"user:{PEOPLE['web_foreman']}")
 
         def listed(now: datetime) -> bool:
-            page = my_forms(uow.conn(), viewer, now.date(), now, scope=SCOPE)
+            local = sitetime.site_now(uow.conn(), SCOPE, now)
+            page = my_forms(uow.conn(), viewer, local.date(), local, scope=SCOPE)
             return any(r.label == HEADING for r in page.rows)
 
         check(not listed(moment), "the same shift: not listed again")

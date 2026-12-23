@@ -16,17 +16,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
+from tl_core import sitetime
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.records import create_module_record
-from tl_core.settings.layers import project_of_scope
-from tl_core.settings.resolver import value_of
 from tl_core.uow import UnitOfWork
 
 from tl_mod_permits import MODULE, rules
@@ -73,7 +72,7 @@ from tl_mod_permits.names import (
     T_SUSPEND,
 )
 from tl_mod_permits.parties import is_party, may_decide
-from tl_mod_permits.shifts import SHIFT_HOURS, SHIFT_START, shift_bounds
+from tl_mod_permits.shifts import shift_bounds
 from tl_mod_permits.stage_pin import MSG_PIN, check_answers, check_pin
 
 if TYPE_CHECKING:
@@ -169,23 +168,17 @@ def _require_party(uow: UnitOfWork, cmd: Command, permit: Permit) -> None:
 
 
 def _shift_end(uow: UnitOfWork, scope: str, at: datetime) -> datetime:
-    project = project_of_scope(scope)
-    conn = uow.conn()
-    return rules.shift_end(
-        at,
-        str(value_of(conn, SHIFT_START, project=project)),
-        int(value_of(conn, SHIFT_HOURS, project=project)),
-    )
+    return shift_bounds(uow.conn(), scope, at)[1]
 
 
 def shift_start(uow: UnitOfWork, scope: str, at: datetime) -> datetime:
-    """The start of the shift that contains ``at`` (the settings read of ``_shift_end``)."""
+    """The start of the shift that contains ``at``."""
     return shift_bounds(uow.conn(), scope, at)[0]
 
 
-def _window_end(day: str) -> datetime:
-    """The end of the calendar day ``needed_until`` (UTC)."""
-    return datetime.combine(date.fromisoformat(day) + timedelta(days=1), datetime.min.time(), UTC)
+def _window_end(uow: UnitOfWork, scope: str, day: str) -> datetime:
+    """The end of the calendar day ``needed_until`` on the site."""
+    return sitetime.day_end(uow.conn(), scope, date.fromisoformat(day))
 
 
 def _longest(permit: Permit) -> datetime:
@@ -194,10 +187,10 @@ def _longest(permit: Permit) -> datetime:
     return as_time(permit.row["issued_at"]) + timedelta(days=days)
 
 
-def _capped(permit: Permit, until: datetime, at: datetime) -> datetime:
+def _capped(uow: UnitOfWork, scope: str, permit: Permit, until: datetime, at: datetime) -> datetime:
     """``until`` cut at the end of the window ``needed_until`` names; refused if nothing is left."""
     if permit.row["needed_until"]:
-        until = min(until, _window_end(str(permit.row["needed_until"])))
+        until = min(until, _window_end(uow, scope, str(permit.row["needed_until"])))
     if until <= at:
         raise PermitRuleError(MSG_WINDOW_OVER)
     return until
@@ -355,7 +348,7 @@ def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
     _refuse_blockers(uow, {**permit.row, "precautions_json": json.dumps(ticked)}, at)
     until = _shift_end(uow, cmd.scope, at)
     if permit.row["needed_until"]:
-        until = min(until, _window_end(str(permit.row["needed_until"])))
+        until = min(until, _window_end(uow, cmd.scope, str(permit.row["needed_until"])))
     if until <= at:
         raise PermitRuleError(MSG_WINDOW_OVER)
     payload = {"issued_at": iso_utc(at), "valid_until": iso_utc(until), "precautions": ticked}
@@ -375,7 +368,7 @@ def handle_revalidate_permit(uow: UnitOfWork, cmd: RevalidatePermit) -> CommandR
     if at >= longest:
         raise PermitRuleError(MSG_MAX_DAYS)
     base = min(max(ends, at), _shift_end(uow, cmd.scope, at))  # never chain ahead of this shift
-    until = _capped(permit, min(_shift_end(uow, cmd.scope, base), longest), at)
+    until = _capped(uow, cmd.scope, permit, min(_shift_end(uow, cmd.scope, base), longest), at)
     return _step(
         uow,
         cmd,
@@ -404,7 +397,7 @@ def handle_resume_permit(uow: UnitOfWork, cmd: ResumePermit) -> CommandResult:
     longest = _longest(permit)
     if at >= longest:
         raise PermitRuleError(MSG_MAX_DAYS)
-    until = _capped(permit, min(_shift_end(uow, cmd.scope, at), longest), at)
+    until = _capped(uow, cmd.scope, permit, min(_shift_end(uow, cmd.scope, at), longest), at)
     return _step(
         uow,
         cmd,

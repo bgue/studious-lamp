@@ -129,7 +129,7 @@ def reply(
     if caps.killed(conn, scope) or kill_switch_on(conn):
         return Sent(template_id, False, reason="kill_switch")
     units = segments(line, kind)
-    month = caps.month_of(now, env.zone_of(scope))
+    month = caps.month_of(now, env.zone(conn, scope))
     usd = meter.cost_micro(units, limits.price(adapter))
     account = None
     if to is not None:
@@ -139,7 +139,7 @@ def reply(
         account = None if found is None else str(found.account)
     if not essential:
         if account is not None and day_cap:
-            since = caps.day_start(now, env.zone_of(scope))
+            since = caps.day_start(now, env.zone(conn, scope))
             used = caps.notices_since(conn, account, kind, since)
             if used >= limits.number(caps.KEY_PER_DAY):
                 return Sent(template_id, False, reason="day_cap")

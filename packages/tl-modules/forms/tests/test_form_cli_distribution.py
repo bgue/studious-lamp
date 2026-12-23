@@ -6,8 +6,9 @@ Each read runs signed in as the person it names (``session_viewer`` is the reade
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from tl_cli.main import app
@@ -23,7 +24,7 @@ from tl_testkit.permits.permit_world import shared_provider
 from typer.testing import CliRunner, Result
 
 PROJECT = "P123"
-TODAY = datetime.now(UTC).date().isoformat()
+TODAY = datetime.now(ZoneInfo("America/Toronto")).date().isoformat()  # the site's day
 
 
 class Cli:

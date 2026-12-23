@@ -12,6 +12,7 @@ import dataclasses
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from tl_core.auth import accounts, module_roles, sessions
@@ -19,7 +20,7 @@ from tl_testkit.api.harness import Harness
 from tl_testkit.forms.forms_world import PASSWORD, World
 
 PROJECT = "P123"
-TODAY = datetime.now(UTC).date()
+TODAY = datetime.now(ZoneInfo("America/Toronto")).date()  # the site's day
 READERS = ("uma", "rob", "dora", "ada")
 
 

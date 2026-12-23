@@ -149,7 +149,7 @@ def run_due(open_uow: UowFactory, env: NoticeEnv, now: datetime) -> DueStats:
     for scope in scopes:
         with open_uow(readonly=True) as uow:
             conn = uow.conn()
-            zone = ZoneInfo(env.zone_of(scope))
+            zone = ZoneInfo(env.zone(conn, scope))
             local = now.astimezone(zone)
             project = project_of_scope(scope)
             start = str(value_of(conn, SHIFT_START, project=project))
