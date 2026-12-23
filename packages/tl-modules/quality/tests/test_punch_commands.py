@@ -269,12 +269,13 @@ def test_valid_time_is_not_in_the_future_nor_before_the_raise_day(world: World) 
     raises(PunchRuleError, world, "rob", "ClearPunchItem", punch_item=item, note="n", at=past)
     with pytest.raises(ValidationError):  # no zone
         world.call("rob", "ClearPunchItem", punch_item=item, note="n", at=datetime(2026, 1, 1))
+    now = datetime.now(UTC)  # an hour ago, but never yesterday (before 01:00)
     world.call(
         "rob",
         "ClearPunchItem",
         punch_item=item,
         note="n",
-        at=datetime.now(UTC) - timedelta(hours=1),
+        at=max(now - timedelta(hours=1), now.replace(hour=0, minute=0, second=0, microsecond=0)),
     )
     raises(PunchRuleError, world, "sue", "VerifyPunchItem", punch_item=item, at=future)
     assert world.row(item)["cleared_on"] is not None

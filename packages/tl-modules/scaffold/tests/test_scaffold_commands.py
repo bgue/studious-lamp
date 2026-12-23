@@ -308,7 +308,8 @@ def test_the_inspection_time_is_not_in_the_future_nor_before_registration(world:
     refuses(ScaffoldRuleError, world, "sue", "TagScaffoldGreen", scaffold=sid, at=long_ago)
     with pytest.raises(ValidationError):
         world.call("sue", "TagScaffoldGreen", scaffold=sid, at=datetime(2026, 1, 1))
-    earlier = datetime.now(UTC) - timedelta(hours=1)
+    now = datetime.now(UTC)  # an hour ago, but never yesterday (before 01:00)
+    earlier = max(now - timedelta(hours=1), now.replace(hour=0, minute=0, second=0, microsecond=0))
     world.call("sue", "TagScaffoldGreen", scaffold=sid, at=earlier)
     assert world.rows("SELECT count(*) AS n FROM cur_scaffold_scaffold_inspection")[0]["n"] == 1
 
