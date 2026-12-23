@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v64 - 2026-12-23
 
 - **Constrained, with a reason.** On a field page an issue can be marked **Done**, **Not done**, **Constrained** or **Question**. Constrained asks why: access, material, equipment, labour, earlier work not finished, design or information, permit, safety, weather or other. It replaces "Cannot reach" and "Blocked". The issue stays open, and the office gets the reason as the property `Constraint.Reason`, to filter and count.
 - **One set of answers for both ways back.** The updates file is now `xray-issue-updates/2`; files of older pages are still read. The shared `.bcfzip` carries the same answers and reasons. The tables for source systems have a new last column, `reason`.
