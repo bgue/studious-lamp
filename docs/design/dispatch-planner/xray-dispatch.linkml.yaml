@@ -43,7 +43,7 @@ classes:
   ModelInfo:
     attributes:
       name: { required: true }
-      sha256: { pattern: "^[0-9a-f]{64}$" }
+      sha256: { pattern: "^[0-9a-f]{64}$", description: "Of the IFC file. X-ray always writes it, so a plan can be traced to the model and its register entry." }
 
   Level:
     attributes:
@@ -90,7 +90,7 @@ classes:
       discipline: { }
       team: { required: true, range: Team }
       location: { required: true, range: Location }
-      zone: { range: Zone }
+      zone: { range: Zone, description: "Absent: in no zone. Such a job does not fit a slot that lists zones." }
       work_minutes: { required: true, range: float, minimum_value: 0, unit: { ucum_code: min } }
       work_basis: { required: true, range: WorkBasis }
       priority: { required: true, range: integer, minimum_value: 1, description: "1 is the most urgent." }
@@ -115,7 +115,7 @@ classes:
       end: { range: Location, description: "Where the walk has to finish. Absent: at the last job." }
       from_minute: { required: true, range: float, unit: { ucum_code: min } }
       to_minute: { required: true, range: float, unit: { ucum_code: min } }
-      max_jobs: { range: integer, minimum_value: 1 }
+      max_jobs: { range: integer, minimum_value: 1, description: "A hard limit, only when the planner asks for one. Absent: time is the limit." }
       walk_speed: { range: float, minimum_value: 0.1, unit: { ucum_code: m/s }, description: "Instead of travel.walk_speed." }
       balance_group: { description: "Slots with the same text should get a similar amount of work. Absent: not balanced." }
 
@@ -155,9 +155,9 @@ classes:
   GoalTerm:
     attributes:
       goal: { required: true, range: Goal }
-      tier: { range: integer, minimum_value: 1, description: "Tiers: 1 is settled first." }
+      tier: { range: integer, minimum_value: 1, description: "1 is settled first. Pareto: goals with a tier are settled as in tiers, and the plans trade only the goals without one." }
       weight: { range: float, minimum_value: 0, description: "Tiers: weight among the goals of the same tier. Default 1." }
-      slack: { range: float, minimum_value: 0, description: "Tiers: how much worse, as a share, a later tier may make this goal. Default 0." }
+      slack: { range: float, minimum_value: 0, description: "Tiers: how much worse, as a share, a later tier may make this goal. Of a value of 0, nothing. Default 0." }
 
   Excluded:
     attributes:
@@ -269,7 +269,7 @@ enums:
   Approach:
     permissible_values:
       tiers: { description: "One plan: settle tier 1, then tier 2 without making tier 1 worse, and so on." }
-      pareto: { description: "Several plans, none better than another in every goal." }
+      pareto: { description: "The goals with a tier are settled first. Then several plans, none better than another in every other goal." }
   Goal:
     description: All are minimised.
     permissible_values:
@@ -285,15 +285,17 @@ enums:
     permissible_values:
       no_position: { }
       closed: { }
-      constrained: { }
+      constrained: { description: "Reported constrained, and not cleared." }
+      reported_done: { description: "Reported done from site, not accepted yet." }
+      given_out: { description: "On a crew page that is still running." }
       no_team: { }
-      no_zone: { }
+      no_zone: { description: "In no zone, while every slot of its team lists zones." }
       other: { }
   Outcome:
     permissible_values:
       solved: { }
       infeasible: { description: "The mandatory jobs cannot all be done under the rules." }
-      failed: { }
+      failed: { description: "Also when the problem has a goal the solver does not know." }
   UnassignedReason:
     permissible_values:
       no_time: { }

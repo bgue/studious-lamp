@@ -1,12 +1,13 @@
 {
  "format": "xray-dispatch-problem/1",
- "id": "XDP-73d01b5bc8d446f1",
+ "id": "XDP-f930e4455a14792b",
  "title": "Process plant: inspections and piping punch, morning",
  "made": "2026-12-23T16:40:00Z",
  "horizon_start": "2027-01-11T07:00:00+01:00",
  "mode": "assignees",
  "model": {
-  "name": "Process-Plant"
+  "name": "Process-Plant",
+  "sha256": "696df24338459f57edc8e12226d9126dab254952733fe6a97d8f2852ff965b6e"
  },
  "levels": [
   {
@@ -699,8 +700,7 @@
    "start": "gate",
    "end": "gate",
    "from_minute": 0.0,
-   "to_minute": 240.0,
-   "max_jobs": 8
+   "to_minute": 240.0
   },
   {
    "id": "qa-civil-ei-1",
@@ -712,7 +712,6 @@
    "end": "gate",
    "from_minute": 0.0,
    "to_minute": 240.0,
-   "max_jobs": 8,
    "balance_group": "qa-civil-ei"
   },
   {
@@ -725,7 +724,6 @@
    "end": "gate",
    "from_minute": 0.0,
    "to_minute": 240.0,
-   "max_jobs": 8,
    "balance_group": "qa-civil-ei"
   },
   {
@@ -738,7 +736,6 @@
    "end": "gate",
    "from_minute": 0.0,
    "to_minute": 240.0,
-   "max_jobs": 8,
    "balance_group": "fm-piping"
   },
   {
@@ -751,7 +748,6 @@
    "end": "gate",
    "from_minute": 0.0,
    "to_minute": 240.0,
-   "max_jobs": 8,
    "balance_group": "fm-piping"
   }
  ],
@@ -763,7 +759,7 @@
   "level_change_metres": 30.0
  },
  "rules": {
-  "priority_order": "bands",
+  "priority_order": "first",
   "one_zone_per_slot": false
  },
  "goals": {
@@ -773,7 +769,8 @@
   "seed": 1,
   "terms": [
    {
-    "goal": "unserved_value"
+    "goal": "unserved_value",
+    "tier": 1
    },
    {
     "goal": "walk_minutes"

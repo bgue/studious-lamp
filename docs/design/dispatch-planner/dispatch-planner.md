@@ -1,6 +1,8 @@
 # Dispatch planner
 
-Status: design. The formats below are complete and checked with an example; no part of X-ray writes or reads them yet.
+Status: design. The formats below are complete and checked with an example; no part of X-ray writes or reads them yet. Section 9 says which parts the example does not test.
+
+It shares its words, issue key and build order with [register-and-responses.md](../register-and-responses.md) (sections 0 and 7).
 
 Turns a pile of issues into dispatches: **"Do these 8 in this zone, in this order. Go."**
 
@@ -16,7 +18,7 @@ configure  ->  problem.json  ->  solver  ->  solution.json  ->  check, choose a 
 | `xray-dispatch.linkml.yaml` | The model of both files in LinkML. The source; edit this one |
 | `xray-dispatch-problem-1.schema.json` | JSON Schema of the problem, generated from it |
 | `xray-dispatch-solution-1.schema.json` | JSON Schema of the solution, generated from it |
-| `example-problem.json` | 27 inspections and piping jobs of the process plant, 3 teams, 5 slots |
+| `example-problem.json` | 27 inspections and piping jobs of the process plant, 3 teams, 5 slots of 4 hours |
 | `example-solution.json` | Two plans for it, with search frames. From a throwaway search, not optimal |
 
 ## 1. Words
@@ -24,7 +26,8 @@ configure  ->  problem.json  ->  solver  ->  solution.json  ->  check, choose a 
 - **Job**: one issue, inspection or work order, done in one visit.
 - **Team**: a responsibility, such as QA Mechanical or Foreman Piping. Not a person.
 - **Slot**: one dispatch to fill: one walk, by one person or crew, in one period. Two people are two slots; one person with two shifts is also two.
-- **Plan**: every slot with its jobs in order. A solution can hold several plans to choose from.
+- **Plan**: every slot with its jobs in order. A solution can hold several plans to choose from. Here it never means a floor plan or the 4D plan.
+- **Crew page**: the issue page of one slot.
 
 ## 2. Configurator
 
@@ -38,14 +41,18 @@ One dialog, four short steps. The same settings can be saved as a file and used 
 | Punch and work order, by discipline | Foreman + the discipline |
 | Anything else | left out, and listed |
 
-Each line is an ordinary issue filter. Closed, constrained and unplaced issues are left out with the reason.
+Each line is an ordinary issue filter. Left out, each with its reason: closed issues, issues with no position, **issues reported done but not yet accepted**, **constrained ones** until the constraint is cleared, and **issues already given out** on a page that is still running.
+
+Work orders for foremen usually need zones, not minutes: the foreman decides the day. For those teams, choose **Zones** and leave evenness out.
 
 **2. Zones or people.**
 
-- **Zones**: choose areas of the model (levels, areas, grid bays, or drawn). Each gets as many slots as it needs, and a slot stays in its zone.
+- **Zones**: choose areas of the model (levels, areas, grid bays, or drawn). **One slot for each zone and team**, and a slot stays in its zone. What does not fit in the shift is listed. The planner adds a slot or takes a smaller zone; X-ray does not add people by itself.
 - **People**: a number for each team. The solver divides the work.
 
-Both: the start point, the length of the shift, and the most jobs in one dispatch (10).
+Both: the start point and the length of the shift.
+
+**Time is the limit, not a number of jobs.** A long walk is split into lists of about 10 when the pages are made: "QA Civil 1, list 1 of 2". A person who finishes early takes the next list. So nobody is idle while work is left over.
 
 X-ray turns both choices into slots, so **a solver never needs to know which one was used.**
 
@@ -55,16 +62,20 @@ X-ray turns both choices into slots, so **a solver never needs to know which one
 
 | Choice | Sent to the solver as |
 |---|---|
-| **Most important first** (default) | Tiers: jobs left out, then walking, then evenness |
-| **Show me options** | Pareto: the same three goals, up to 5 plans |
+| **Best plan** (default) | Tiers: jobs left out, then walking and evenness together (4 minutes of unevenness count as 1 of walking) |
+| **Show me options** | Pareto: jobs left out first, as above; then up to 5 plans that trade walking against evenness |
+
+**Work left out is always settled first.** Without that, a plan that skips half the work wins on walking, and would be offered as an equal choice.
 
 **Order in each walk**, also one choice, saved with the settings:
 
 | Choice | `priority_order` | Walking in the example |
 |---|---|---|
-| **High, then medium, then low** (default) | `bands` | About 25 minutes. As on today's pages |
-| **Priority 1 first, then the best route** | `first` | About 22 minutes |
-| **Best route** | `free` | About 20 minutes |
+| **Priority 1 first, then the best route** (default) | `first` | About 21 minutes |
+| **High, then medium, then low** | `bands` | About 25 minutes |
+| **Best route** | `free` | About 19 minutes |
+
+The default is the order today's dispatch pages use: priority 1 is "Do now", the rest "If time". Within "If time", today's pages still go by priority.
 
 This is only the order inside a walk. Which jobs are left out when time is short always follows their priority.
 
@@ -105,16 +116,16 @@ A plan that breaks one is refused.
 |---|---|
 | H1 | A job is done at most once |
 | H2 | The slot has the job's team and all its skills |
-| H3 | The job's zone is one of the slot's zones, when the slot lists any |
+| H3 | The job's zone is one of the slot's zones, when the slot lists any. A job with no zone does not fit such a slot |
 | H4 | A job with `fixed_slot` is done by that slot or not at all |
 | H5 | A slot leaves `start` at `from_minute`, and is finished, back at `end` if it has one, by `to_minute` |
-| H6 | A slot has at most `max_jobs` |
+| H6 | A slot has at most `max_jobs`, when it is given. X-ray does not set it unless the planner asks for a hard limit |
 | H7 | A job starts at or after `earliest`, finishes by `latest`, and starts after every job in `after` is finished. If one of those is not done, neither is this |
-| H8 | With `one_zone_per_slot`: all jobs of a slot are in one zone |
+| H8 | With `one_zone_per_slot`: all jobs of a slot are in one zone. Jobs with no zone count as one zone of their own |
 | H9 | In a slot, with `priority_order` = `bands`: no job comes before one of a more urgent priority. With `first`: no job comes before a priority 1 job. With `free`: no rule |
 | H10 | Every `mandatory` job is done |
 
-Arriving early means waiting. Jobs without a zone count as one zone of their own.
+Arriving early means waiting. When every slot of a team lists zones, a job of that team without a zone is left out before solving (`no_zone`).
 
 No job is mandatory unless the planner says so, so a crowded day still gives a plan, with a list of what did not fit.
 
@@ -133,11 +144,13 @@ All are minimised. X-ray works them out again when it reads a solution.
 | `slots_used` | Slots with at least one job |
 | `value_delay` | Sum of `value` x start minute of the jobs done |
 
-`value` comes from the priority: 1 is 1000, then 100, 10 and 1. So ten lower jobs weigh the same as one from the priority above.
+`value` comes from the priority: 1 is 1000, then 100, 10, and 1 for priority 4 and everything below it. So ten lower jobs weigh the same as one from the priority above.
 
-**Tiers** gives one plan: settle tier 1, then improve tier 2 without making tier 1 worse than its `slack` allows, and so on. **Pareto** gives several, none better than another in every goal.
+A solver that does not know a goal in the file stops with `failed` and names it. It never leaves a goal out silently.
 
-In the example, making the two crews even costs 8 minutes more walking (25 to 33) and cuts the difference in their workload from 89 minutes to almost none. That is a choice for a person, which is why options are offered.
+**Tiers** gives one plan: settle tier 1, then improve tier 2 without making tier 1 worse than its `slack` allows, and so on. `slack` is a share of the tier's value, so when that value is 0 there is no room. **Pareto** first settles the goals that have a `tier`, in the same way; then it gives several plans, equal on those, none better than another in every other goal.
+
+In the example every job fits. The plan with the least walking (21 minutes) gives one of the two QA people nearly all the work and one foreman crew nothing: a difference of 170 minutes. The most even plan walks 43 minutes and brings that to almost none. So walking alone is a bad goal, which is why the default weighs both, and why options are offered. (From a throwaway search; a real solver may do better.)
 
 ## 6. The solver
 
@@ -163,8 +176,8 @@ The solver command comes only from the command line, never from a file, so openi
 **What kind of problem it is:** vehicle routing with teams, time windows and optional jobs. Three notes from trying it:
 
 - Teams that share no slot and no `after` can be solved separately, and that makes it much smaller. Goals that span teams (`longest_minutes`) are put together afterwards.
-- On a site this size walking is small: 25 minutes against 450 of work. Who gets what matters more than the exact path.
-- The number of slots and `max_jobs` often decide what is left out, not time. In the example one job is left out by `max_jobs`.
+- On a site this size walking is small: 20 to 45 minutes against 465 of work. Who gets what matters more than the exact path.
+- An early version of the example had a limit of 8 jobs for each slot. It left one job out although two people were finished after half their shift. That is why time is the limit now.
 
 A good start is OR-Tools for tiers, repeated with a limit on one goal at a time for Pareto. That is a suggestion; the files do not depend on it.
 
@@ -178,14 +191,16 @@ Also separate, and needs only the two files.
 
 ## 8. Reading a solution
 
-1. It fits the schema and belongs to this problem (`problem_id`).
+1. It fits the schema and the size limits (20 MB, 50 plans, 200 search frames), and belongs to this problem (`problem_id`). The file is untrusted, like any file from outside.
 2. Every rule holds. A plan that breaks one is shown with the rule and the job, and cannot be used. Other plans still can.
 3. Times and goals are worked out again. If the file says something else, ours are used and it says so.
 4. The issues are compared with today's. An issue closed since is left off, a moved or changed one is marked, and the planner sees both before making pages.
 
-**The page of a dispatch** is a normal issue page, titled "QA Civil and E&I 1: 8 jobs". Its list, its route line and **Next** follow the plan. It shows no times. The person may do them in any order; it is a suggestion.
+**The page of a dispatch** is a normal issue page, titled "QA Civil and E&I 1: 8 jobs". Its list, its route line and **Next** follow the plan. It shows no times. Its page id and, with a register, its release name the problem, plan and slot. The person may do them in any order; it is a suggestion.
 
 This needs one new page option, an order given from outside. Today's pages always work out their own.
+
+**What comes back.** Updates from the crew pages (done, constrained with a reason) are applied to the issues as usual. The next problem then leaves those jobs out, and jobs on a page that is still running are either left out as given out or held with `fixed_slot` when the same slots are planned again.
 
 **Nothing here is needed to make pages.** Without a solver, the export works as today.
 
@@ -193,12 +208,16 @@ This needs one new page option, an order given from outside. Today's pages alway
 
 ## 9. Build order
 
-1. `export` and `check` on the command line, with the formats here. Then the solver and the visualizer can be started.
-2. The order from outside, and `pages`.
-3. `solve`, with a small built-in search as the default. It is not optimal, but works before a real solver exists and gives it something to beat.
-4. The configurator and the plan comparison in the viewer.
+1. `export` and `check` on the command line, with the formats here.
+2. `solve` with a **small built-in split** as the default: it gives jobs to slots by zone and priority, then orders each walk. Not optimal, but it is enough to use the planner, and it gives a real solver something to beat.
+3. The order from outside, and `pages`: one crew page for each slot. **Can stop here.**
+4. An outside solver and the visualizer. They need only the files, so they can start after step 1.
+5. The next problem takes updates into account.
+6. The configurator and the plan comparison in the viewer.
 
-Not in version 1: jobs that need two teams at once, lunch breaks, tools or permits as shared resources, moving a plan during the day. A new plan is made from what is left, and jobs already given out are held with `fixed_slot`.
+**In the format, but not in version 1 of X-ray, and not tested by the example:** skills, time windows, `after`, `mandatory`, `fixed_slot`, a walking speed for each slot, the distance matrix, backdrops, search frames, and the goals `late_minutes`, `longest_minutes`, `zone_changes`, `slots_used` and `value_delay`. X-ray does not write them yet. Each gets a small example of its own before it is used.
+
+Not planned: jobs that need two teams at once, lunch breaks, tools or permits as shared resources, moving a plan during the day. A new plan is made from what is left.
 
 ## 10. Later: calibrate walking from real walks
 
@@ -215,7 +234,9 @@ The walking numbers above are assumptions. A special version of the issue page c
 | `level_change_metres` | Extra time on legs that change level |
 | Distance `matrix` | Legs walked often enough |
 
-It proposes and a person accepts. Standard task times are not taken from it.
+It proposes and a person accepts.
+
+**Standard task times** can be corrected in the same way, from the time between arriving at a stop and leaving it. Only as the middle value for a kind of job over many jobs (at least 20), never for a person, a team or a day.
 
 **Privacy.** Our rule is that a phone's position never leaves the page. So the page works out the legs itself, and **only those legs are sent, never the track**, and without a name. Sending a full track would be a separate choice by the person. Legs with times can still show how somebody worked, so they are used only in totals over many walks.
 

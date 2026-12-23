@@ -92,6 +92,8 @@
                 "no_position",
                 "closed",
                 "constrained",
+                "reported_done",
+                "given_out",
                 "no_team",
                 "no_zone",
                 "other"
@@ -143,7 +145,7 @@
                     "$ref": "#/$defs/Goal"
                 },
                 "slack": {
-                    "description": "Tiers: how much worse, as a share, a later tier may make this goal. Default 0.",
+                    "description": "Tiers: how much worse, as a share, a later tier may make this goal. Of a value of 0, nothing. Default 0.",
                     "minimum": 0,
                     "type": [
                         "number",
@@ -151,7 +153,7 @@
                     ]
                 },
                 "tier": {
-                    "description": "Tiers: 1 is settled first.",
+                    "description": "1 is settled first. Pareto: goals with a tier are settled as in tiers, and the plans trade only the goals without one.",
                     "minimum": 1,
                     "type": [
                         "integer",
@@ -344,6 +346,7 @@
                     "type": "number"
                 },
                 "zone": {
+                    "description": "Absent: in no zone. Such a job does not fit a slot that lists zones.",
                     "type": [
                         "string",
                         "null"
@@ -448,6 +451,7 @@
                     "type": "string"
                 },
                 "sha256": {
+                    "description": "Of the IFC file. X-ray always writes it, so a plan can be traced to the model and its register entry.",
                     "pattern": "^[0-9a-f]{64}$",
                     "type": [
                         "string",
@@ -800,6 +804,7 @@
                     "type": "string"
                 },
                 "max_jobs": {
+                    "description": "A hard limit, only when the planner asks for one. Absent: time is the limit.",
                     "minimum": 1,
                     "type": [
                         "integer",
