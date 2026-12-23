@@ -213,6 +213,17 @@ class World:
                 self.call("uma", "ReleaseScaffold", scaffold=scaffold)
         return scaffold
 
+    def standing_due(self, day: str) -> str:
+        """A scaffold In Use whose next inspection day is ``day`` (the day is a projection write,
+        so a test can put it on a fixed date whatever day it runs)."""
+        sid = self.advance(self.register(), "In Use")
+        with open_uow(self.db) as uow:
+            uow.conn().execute(
+                text(f"UPDATE {SCAFFOLD_TABLE} SET next_due_on = :d WHERE id = :i"),
+                {"d": day, "i": sid},
+            )
+        return sid
+
     def scalar(self, sql: str, **params: Any) -> Any:
         with open_uow(self.db, readonly=True) as uow:
             return uow.conn().execute(text(sql), params).scalar_one()

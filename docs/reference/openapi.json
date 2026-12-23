@@ -24196,6 +24196,17 @@
       "KitPage": {
         "description": "``rows``: per record its ``id``, ``version`` and every ``RecordIR.columns`` name.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
           "rows": {
             "items": {
               "additionalProperties": true,
@@ -53622,6 +53633,17 @@
               }
             ],
             "title": "Answering Revision Id"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "body": {
             "anyOf": [

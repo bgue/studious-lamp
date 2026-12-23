@@ -13,7 +13,6 @@ and list stay through every reload.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -173,7 +172,7 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
             self.register,
             page.rows,
             page.total,
-            today=date.today().isoformat(),
+            today=page.as_of or "",  # the read's day; with none, nothing counts as overdue
             filters=filters,
         )
         if page.total > len(page.rows):

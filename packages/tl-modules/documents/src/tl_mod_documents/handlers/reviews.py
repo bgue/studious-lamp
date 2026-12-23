@@ -44,7 +44,7 @@ from tl_mod_documents.handlers.common import (
     open_document,
     plausible_date,
     require_project,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_documents.limits import (
@@ -247,7 +247,7 @@ def handle_open_review_cycle(uow: UnitOfWork, cmd: OpenReviewCycle) -> CommandRe
                     "document_id": doc.id,
                     "round": round_number,
                     "due_date": cmd.due_date,
-                    "opened_on": today(),
+                    "opened_on": site_today(uow.conn(), cmd.scope),
                     "reviewers": [
                         {"reviewer": name, "due_date": r.due_date}
                         for name, r in zip(names, cmd.reviewers, strict=True)
@@ -297,7 +297,7 @@ def _record(
                     "reviewer": reviewer,
                     "outcome": outcome,
                     "comment": comment,
-                    "responded_on": today(),
+                    "responded_on": site_today(uow.conn(), cmd.scope),
                     "recorded_by": recorded_by,
                 },
             )
@@ -374,7 +374,7 @@ def _close(
                 event_type=REVIEW_CLOSED,
                 payload={
                     "outcome": outcome,
-                    "closed_on": today(),
+                    "closed_on": site_today(uow.conn(), cmd.scope),
                     "reason": reason,
                     "worst_answer": worst,
                 },

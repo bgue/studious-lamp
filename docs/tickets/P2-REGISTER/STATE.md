@@ -11,7 +11,8 @@ S2b p mrg f c9ec85d65 pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
-S6b p todo f - import; after S6a
+S6b p disp f - import; after S6a
+SX1 p disp f - fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
@@ -69,6 +70,11 @@ D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is 
 
 ## SEC
 F1 LO open (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
+First review 2026-12-23 @9801e05bb: 0 HI, 2 MD, 5 LO; SR6 pass; not covered: Postgres, a person with a grant in another project only, live webhooks and stream, S6b.
+F2 MD open -> SX1: a restricted successor leaves the replaced item and its children readable
+F3 MD open -> SX1 (filing); generic agent reads Q17
+F4 LO open -> Q18: a plain user changes a value by SetPsetValues, no controller word
+F5 LO F6 LO F7 LO open -> SX1: pack binds sets elsewhere; repeated YAML key; control characters in values
 (reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
 
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
@@ -88,6 +94,8 @@ Q12 Children of a superseded or voided item stay under it; supersede does not mo
 Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
 Q16 Revising `local_no` leaves a composed or allocated key as it was (FW09 on a key ending FW01), which create refuses. Default: S6b makes revise refuse it with create's text; a new number is a replacement. needs owner raised S6a review
+Q17 Agents read internal items through the generic `get_record` and `search_records` though D8 closes slice 1 to agents. Default: as every record type, lowest class only. needs owner raised SX1
+Q18 A user without `techreg.item.revise` can change an Active item's property value by `SetPsetValues` (kit `while_open`; in the history, credit quantity not updated). Recommended: controller only; until answered it stays. needs owner raised SX1
 Q15 Hidden-SQL statement is 18,597 bytes for `user:treyes`: under the 20,000 cap, 97 over the 1,500 warning margin (ADR-0041), so tl-core `test_the_alias_saving_keeps_headroom` is red since S1. Not loosened. Choices: ADR-0041 option C (HSQL-S2, stored subject column; schema, interface and confidentiality gates; first step a spike) or a smaller margin until then. needs owner raised checkpoint 2026-12-23
 
 ## NEXT

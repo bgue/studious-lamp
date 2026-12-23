@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +51,11 @@ class Rig:
 
 
 @pytest.fixture
-def rig(world: World) -> Iterator[Rig]:
+def rig(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Rig]:
+    # the site day of the check is the later of it and the caller's: fixed at the past day
+    monkeypatch.setattr(
+        "tl_mod_scaffold.readiness.utcnow", lambda: datetime.combine(PAST, time(12), UTC)
+    )
     r = Rig(world)
     yield r
     r.engine.dispose()

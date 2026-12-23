@@ -13,9 +13,10 @@ import io
 import json
 import os
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from doccli_support import docs_env
@@ -24,6 +25,8 @@ from tl_cli import session
 from tl_cli.main import app
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
+from tl_core.sitetime import DEFAULT_ZONE
+from tl_mod_correspondence.handlers import common
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
 
@@ -80,6 +83,11 @@ class Cast:
             from sqlalchemy import text
 
             return int(uow.conn().execute(text("SELECT COUNT(*) FROM events")).scalar_one())
+
+
+def _site_today() -> date:
+    """Today on the site (the default zone), by the module's clock."""
+    return common.now().astimezone(ZoneInfo(DEFAULT_ZONE)).date()
 
 
 @pytest.fixture
@@ -198,12 +206,24 @@ def test_the_register_csv_leaves_out_what_is_not_internal_and_quotes_formulas(
 
 def test_responses_due_lists_the_items_that_want_an_answer(cast: Cast, tmp_path: Path) -> None:
     number = receive(cast.ursula, tmp_path)
-    due = (date.today() + timedelta(days=5)).isoformat()
+    due = (_site_today() + timedelta(days=5)).isoformat()
     run(cast.ursula, "update", number, *PROJECT, "--response-required", "--due", due)
     out = run(cast.ursula, "report", "due", *PROJECT).stdout
     assert out.startswith(f"{number} due {due} left 5 ")
     assert run(cast.ursula, "report", "due", *PROJECT, "--within", "3").stdout == ""
     assert number in run(cast.ursula, "report", "due", *PROJECT, "--within", "5").stdout
+
+
+def test_responses_due_counts_from_the_site_day_in_the_evening(
+    cast: Cast, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    number = receive(cast.ursula, tmp_path)
+    evening = datetime(2027, 1, 16, 0, 30, tzinfo=UTC)  # 19:30 on 01-15 in Toronto
+    monkeypatch.setattr(common, "now", lambda: evening)
+    run(cast.ursula, "update", number, *PROJECT, "--response-required", "--due", "2027-01-15")
+    out = run(cast.ursula, "report", "due", *PROJECT).stdout
+    assert out.startswith(f"{number} due 2027-01-15 left 0 ")
+    assert number in run(cast.ursula, "report", "due", *PROJECT, "--within", "0").stdout
 
 
 # Each site is a template over real records (`{one}`, `{two}` are items, `ACME` a party, `CT-1` a

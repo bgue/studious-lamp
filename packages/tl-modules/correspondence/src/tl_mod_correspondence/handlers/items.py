@@ -33,7 +33,7 @@ from tl_mod_correspondence.handlers.common import (
     require_core,
     require_project,
     require_state,
-    today,
+    site_today,
 )
 from tl_mod_correspondence.handlers.create import (
     check_body,
@@ -135,9 +135,10 @@ def handle_receive_correspondence(uow: UnitOfWork, cmd: ReceiveCorrespondence) -
     """
     require_project(cmd)
     cmd = correlated(cmd)
-    arrived = cmd.received_on or today()
-    if arrived > today():
-        raise InvalidItemError(f"received_on {arrived} is after today ({today()})")
+    today = site_today(uow.conn(), cmd.scope).isoformat()
+    arrived = cmd.received_on or today
+    if arrived > today:
+        raise InvalidItemError(f"received_on {arrived} is after today ({today})")
     message_id = normalise_message_id(cmd.message_id)
     if cmd.message_id is not None and message_id is None:
         raise InvalidItemError("message_id is not a usable Message-ID")
@@ -215,8 +216,9 @@ def handle_update_correspondence(uow: UnitOfWork, cmd: UpdateCorrespondence) -> 
             except ValueError as exc:
                 raise InvalidItemError(str(exc)) from exc
     later = new.get("received_on")
-    if "received_on" in new and later is not None and later > today():
-        raise InvalidItemError(f"received_on {later} is after today ({today()})")
+    today = site_today(uow.conn(), cmd.scope).isoformat()
+    if "received_on" in new and later is not None and later > today:
+        raise InvalidItemError(f"received_on {later} is after today ({today})")
     if "body" in new:
         new["body"] = check_body(new["body"])
     register = changes_of(old, new)

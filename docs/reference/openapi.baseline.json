@@ -21782,6 +21782,16 @@
     },
     "KitPage": {
      "properties": {
+      "as_of": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "rows": {
        "items": {
         "additionalProperties": true,
@@ -47831,6 +47841,16 @@
        ]
       },
       "answering_revision_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "as_of": {
        "anyOf": [
         {
          "type": "string"

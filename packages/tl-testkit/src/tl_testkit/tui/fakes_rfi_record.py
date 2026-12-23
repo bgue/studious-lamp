@@ -78,7 +78,7 @@ def _rfi(number: str, rfi_id: str, state: str, **more: Any) -> views_domain.Tech
         "answer": None, "answered_on": None, "answer_cost_impact": None,
         "answer_schedule_impact": None, "answer_item_id": None, "answer_item_number": None,
         "answering_revision_id": None, "review_decision": None, "reviewed_on": None,
-        "review_note": None,
+        "review_note": None, "as_of": "2026-10-20",
     }  # fmt: skip
     return views_domain.TechnicalView(**{**fields, **more})
 

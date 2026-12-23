@@ -53,3 +53,27 @@ beside those named, the report. `p2/register*` changes `tl-web/tests/test_regist
 ## What a person on site sees
 Before: An evening scaffold check is dated tomorrow; tonight's job is gone from "my work".
 After: Both use the date on the site.
+
+## Round 2 (from the full review of ce4539bd2; safety)
+
+Finding F1 HI, proven: `next_due_on` is a site day, but `readiness.py` compares it with the job's UTC day. Australia/Perth, inspected at site
+16th 06:00, due 23rd: at site 24th 07:00 the job's day is still the 23rd, so an overdue scaffold reads usable. This piece brought it in.
+
+1. `tl_mod_scaffold/readiness.py`: a scaffold is in date only while `next_due_on` is on or after **the later of** the caller's `today` and the
+   site day now (`sitetime.site_day(conn, iwp.scope, <the module's clock>)`). Never more permissive than before, whatever the caller passes.
+   Correct the docstring of `evaluate` (it says no other clock is read). One clock seam, so tests fix it. Existing tests keep their
+   assertions; where one passes a past `today`, fix the clock in its fixture.
+2. The day that due and overdue are counted from is the site day, by one helper, in: API `routes/scaffold.py` (3) and `routes/registers.py`; CLI
+   `kit_group.py`; MCP `kit_tools.py`; TUI `embedded.py` (the 3 scaffold reads) and `widgets/register_log.py`; web `pages/registers.py`.
+   A screen that has no connection takes the day from the read it shows (as the RFI panel does with `as_of`), not from the machine. If that
+   needs a new response field, add it as optional and last, and say so; do not refresh `openapi.json` or its baseline.
+   For a list over several projects (scope `company` or none), say which day is used and why.
+3. `inspections_due.py`: `today` stays a parameter of the run. Its docstring says the caller passes the site day. No production caller exists.
+4. Report: correct "Mixed day comparisons" (east of the server too). Run `dev/demos/p2_rt1_demo.py` once.
+
+Also allowed: the files above, their tests, `packages/tl-core/src/tl_core/kit/` or `sitetime.py` for the one helper, testkit fakes.
+Not in this piece: punch, permits, materials, quality and labour checks; list any that compare a site day with a UTC day in the report, one line each.
+Tests, fixed clocks: Perth at the instant above gives blocked; Toronto on a UTC server in the evening of the due day: the lists do not say
+overdue, and readiness errs on the blocked side only; one test per surface in 2 that fails if the machine's day comes back; both adapters for 1.
+Mutants: sentinel, `later of` -> `earlier of`, `later of` -> caller's day only, one surface back to `date.today()`.
+Gate: `just check`; `just gate` on scaffold, kit, and the touched API, CLI, MCP, TUI and web test paths; `just gate-pg` on scaffold.

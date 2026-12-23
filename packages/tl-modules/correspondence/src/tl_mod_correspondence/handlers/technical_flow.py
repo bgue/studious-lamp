@@ -35,7 +35,7 @@ from tl_mod_correspondence.handlers.common import (
     correlated,
     require_state,
     resolve_date,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.domain import (
@@ -221,7 +221,12 @@ def handle_issue_technical(uow: UnitOfWork, cmd: IssueTechnical) -> CommandResul
     if not recipients:
         raise InvalidItemError(f"item {item.number} has no recipient")
     definition = catalog.check_subtype(cmd.scope, DOMAIN_TECHNICAL, item.subtype or "")
-    day, date_reason = resolve_date(cmd.issued_on, cmd.date_reason, "the issue day")
+    day, date_reason = resolve_date(
+        cmd.issued_on,
+        cmd.date_reason,
+        "the issue day",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     wanted = cmd.template
     templates = [t for t in definition.templates if wanted is None or t.code == wanted]
     if wanted is None:
@@ -333,7 +338,12 @@ def handle_answer_technical(uow: UnitOfWork, cmd: AnswerTechnical) -> CommandRes
     if cmd.answering_revision_id is not None:
         _check_revision(uow, cmd, cmd.answering_revision_id, item.id)
         require_readers_may_read(uow, item, cmd.answering_revision_id)
-    day, date_reason = resolve_date(cmd.answered_on, cmd.date_reason, "the answer day")
+    day, date_reason = resolve_date(
+        cmd.answered_on,
+        cmd.date_reason,
+        "the answer day",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     definition = catalog.check_subtype(cmd.scope, DOMAIN_TECHNICAL, item.subtype or "")
     done = append(
         uow,
@@ -412,7 +422,11 @@ def handle_review_technical_answer(uow: UnitOfWork, cmd: ReviewTechnicalAnswer) 
         [
             NewEvent(
                 event_type=TECH_REVIEWED,
-                payload={"decision": cmd.decision, "note": cmd.note, "reviewed_on": today()},
+                payload={
+                    "decision": cmd.decision,
+                    "note": cmd.note,
+                    "reviewed_on": site_today(uow.conn(), cmd.scope).isoformat(),
+                },
             )
         ],
         expected=cmd.expected_version or item.version,
@@ -484,7 +498,7 @@ def handle_close_technical(uow: UnitOfWork, cmd: CloseTechnical) -> CommandResul
         cmd,
         item.id,
         how="cancelled",
-        day=today(),
+        day=site_today(uow.conn(), cmd.scope).isoformat(),
         reason=cmd.reason or "item closed",
     )
     return CommandResult(

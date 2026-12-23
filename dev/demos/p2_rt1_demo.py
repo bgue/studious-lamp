@@ -193,12 +193,13 @@ def offer(world: World) -> str:
     akey = assignment_key(world, work.id, OFFERED[0])
     lh = world.web("lhartmann")
     if akey is None:
-        today, tomorrow = TODAY.isoformat(), (TODAY + timedelta(days=1)).isoformat()
+        # from yesterday: "my work" asks for the day on the site, behind UTC in the evening
+        first, last = (TODAY + timedelta(days=n) for n in (-1, 1))
         fields = [
             ("csrf", lh.csrf()),
             ("assignee", "user:pnair"),
-            ("window_start", today),
-            ("window_end", tomorrow),
+            ("window_start", first.isoformat()),
+            ("window_end", last.isoformat()),
             *[("step", step) for step in OFFERED],
         ]
         status, headers, _ = lh.post(f"/web/p/{PROJECT}/travelers/{work.key}/offer", fields)

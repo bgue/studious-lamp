@@ -35,7 +35,7 @@ from tl_mod_correspondence.handlers.common import (
     require_project,
     require_state,
     resolve_date,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.confidentiality import inherited_class
@@ -248,7 +248,12 @@ def handle_record_response(uow: UnitOfWork, cmd: RecordResponse) -> CommandResul
         raise RecordNotFoundError(f"no record {cmd.response_id!r}")
     if answer.id == item.id:
         raise InvalidItemError("an item cannot be its own answer")
-    day, reason = resolve_date(cmd.responded_on, cmd.reason, "the answer day")
+    day, reason = resolve_date(
+        cmd.responded_on,
+        cmd.reason,
+        "the answer day",
+        site_today(uow.conn(), cmd.scope).isoformat(),
+    )
     return mark_responded(uow, cmd, item, response_id=answer.id, day=day, reason=reason)
 
 
@@ -269,7 +274,12 @@ def handle_close_correspondence(uow: UnitOfWork, cmd: CloseCorrespondence) -> Co
         )
     moved = transition(uow, cmd, item.id, "close", reason=cmd.reason, expected=cmd.expected_version)
     cancelled = close_clocks_of_item(
-        uow, cmd, item.id, how="cancelled", day=today(), reason=cmd.reason or "item closed"
+        uow,
+        cmd,
+        item.id,
+        how="cancelled",
+        day=site_today(uow.conn(), cmd.scope).isoformat(),
+        reason=cmd.reason or "item closed",
     )
     return CommandResult(
         stream_id=item.id,
@@ -287,7 +297,12 @@ def _void(uow: UnitOfWork, cmd: VoidDraft | VoidCorrespondence, command: str) ->
     require_controller_for(item)
     require_state(item, *states_for(command, item.record_type))
     cancelled = close_clocks_of_item(
-        uow, cmd, item.id, how="cancelled", day=today(), reason=f"item void: {cmd.reason}"
+        uow,
+        cmd,
+        item.id,
+        how="cancelled",
+        day=site_today(uow.conn(), cmd.scope).isoformat(),
+        reason=f"item void: {cmd.reason}",
     )
     moved = transition(uow, cmd, item.id, "void", reason=cmd.reason, expected=cmd.expected_version)
     voided = append(

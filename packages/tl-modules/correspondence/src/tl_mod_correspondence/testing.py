@@ -4,7 +4,7 @@
 own unit of work, like a real command. ``forge_item`` writes an item with raw events when a test
 must not depend on the command that makes it; it is not registered anywhere and never runs in
 production. ``frozen_today`` sets the day the module's handlers see (the module reads time only
-through ``handlers.common.today``).
+through ``handlers.common.now``; 09:00 UTC is the same day on a site in the default zone).
 """
 
 from __future__ import annotations

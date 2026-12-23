@@ -1,6 +1,6 @@
 # P2-REGISTER-S6b: the register import (second half of S6)
 
-Status: waits for S6a merged (r4, 2026-12-23)
+Status: ready; S6a merged 2026-12-23
 kind: piece
 tier: builder
 review: full

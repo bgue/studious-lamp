@@ -123,7 +123,9 @@ class FakeRegisterSupport(FakeScaffoldSupport):
                 rows = [r for r in rows if _holds(r, wanted.terms[0], value)]
         start = max(offset, 0)
         cap = max(1, min(limit, reads.MAX_LIMIT))
-        return reads.KitPage(rows=rows[start : start + cap], total=len(rows))
+        return reads.KitPage(
+            rows=rows[start : start + cap], total=len(rows), as_of=date.today().isoformat()
+        )
 
     def get_register_record(self, project: str, slug: str, key: str) -> reads.KitDetail:
         row = next((r for r in self._register_rows(project, slug) if r["key"] == key), None)

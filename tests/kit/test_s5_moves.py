@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -13,13 +11,11 @@ from tl_adapters.db import DbTarget, open_uow
 from tl_mod_techreg.testing import RULES, use_rules
 from tl_testkit.kit.conformance import KitCase, check
 from tl_testkit.kit.world import KitWorld
+from tl_testkit.scaffold.case import CASE as SCAFFOLD
 
 from tests.kit.register_before_s6a import BEFORE as CASE
 
 NewDb = Callable[[], DbTarget]
-SCAFFOLD_TESTS = (
-    Path(__file__).resolve().parents[2] / "packages/tl-modules/scaffold/tests/test_conformance.py"
-)
 
 
 @pytest.fixture(autouse=True)
@@ -72,16 +68,11 @@ def test_a_move_that_writes_the_row_fails(new_db: NewDb) -> None:
 
 
 def test_a_move_for_a_state_a_command_reaches_fails(new_db: NewDb) -> None:
-    found = importlib.util.spec_from_file_location("scaffold_case", SCAFFOLD_TESTS)
-    assert found is not None and found.loader is not None
-    scaffold = importlib.util.module_from_spec(found)
-    found.loader.exec_module(scaffold)
-
     def design(world: KitWorld, record_id: str) -> None:
         world.call("DesignScaffold", scaffold=record_id, note="SD-12")
 
-    paths = {k: v for k, v in scaffold.CASE.paths.items() if k != "Designed"}
-    case = replace(scaffold.CASE, paths=paths, moves={"Designed": design})
+    paths = {k: v for k, v in SCAFFOLD.paths.items() if k != "Designed"}
+    case = replace(SCAFFOLD, paths=paths, moves={"Designed": design})
     refused(
         case,
         new_db,

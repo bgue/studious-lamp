@@ -29,10 +29,10 @@ T7 t mrg l 1524f6a7f docs; p2/sf-t7-docs; root AGENTS.md row is OWNER (G5), text
 S12 p mrg f 13f10e3df project time zone (Q17), on p2/kit; setting and expiry rule: owner review pending
 S13 p mrg f 9dc0549ef permit window, readiness moment, pack kinds compare, early issue refused
 S15 p mrg f 09577bb03 pack `forms` compare as binding (Q24)
-S14a p disp f - correspondence dates and clocks, site day (HI)
-S14b p stg f - document control dates, site day (MD)
+S14a p mrg f 3d012f503 correspondence dates and clocks, site day (HI)
+S14b p mrg f 8ef6529dc document control dates, site day (MD)
 S14c p mrg f bd3363154 lapsed permit says request a new one (HI)
-S14d p disp f - scaffold due, my work, `t` shortcut (HI)
+S14d p mrg f 7225d6a2b scaffold due, my work, `t` shortcut (HI)
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait

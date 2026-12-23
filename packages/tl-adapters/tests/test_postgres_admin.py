@@ -6,16 +6,15 @@ import os
 import time
 
 import pytest
-from sqlalchemy import create_engine, text
-from sqlalchemy.pool import NullPool
+from sqlalchemy import text
 from tl_adapters.postgres import admin
-from tl_adapters.postgres.engine import sqlalchemy_url
+from tl_adapters.postgres.engine import make_engine
 
 pytestmark = pytest.mark.requires_postgres
 
 
 def exists(server: str, name: str) -> bool:
-    engine = create_engine(sqlalchemy_url(server), poolclass=NullPool)
+    engine = make_engine(server)
     try:
         with engine.connect() as conn:
             return bool(
@@ -34,8 +33,10 @@ def test_names_record_their_age_and_are_unique() -> None:
     assert f"_{os.getpid()}_" in first
 
 
-def test_the_sweep_drops_only_old_idle_test_databases(pg_base_url: str | None) -> None:
-    server = os.environ.get("TL_PG_URL", admin.DEFAULT_URL)
+def test_the_sweep_drops_only_old_idle_test_databases(
+    pg_base_url: str | None, pg_server_url: str
+) -> None:
+    server = pg_server_url
     if pg_base_url is None:
         pytest.skip("Postgres is not reachable at TL_PG_URL")
     stamp = f"{int(time.time()) - 10 * 3600:08x}"
@@ -47,9 +48,7 @@ def test_the_sweep_drops_only_old_idle_test_databases(pg_base_url: str | None) -
     stranger = "tl_pytest_not_made_by_us"
     for name in (old, busy, alive, fresh, stranger):
         admin.create_database(server, name)
-    holder = create_engine(
-        sqlalchemy_url(admin.database_url(server, busy)), poolclass=NullPool
-    ).connect()
+    holder = make_engine(admin.database_url(server, busy)).connect()
     try:
         dropped = admin.sweep_stale_databases(server)
         assert old in dropped and busy not in dropped

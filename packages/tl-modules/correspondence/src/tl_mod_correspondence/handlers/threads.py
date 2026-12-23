@@ -32,7 +32,7 @@ from tl_mod_correspondence.handlers.common import (
     load_item,
     open_item,
     require_controller_for,
-    today,
+    site_today,
 )
 from tl_mod_correspondence.handlers.confidentiality import guard_move, inherit_from_matches
 from tl_mod_correspondence.handlers.models import non_blank
@@ -152,7 +152,9 @@ def _open_thread(
                     "subject_key": normalise_subject(governing.subject),
                     "domain": governing.domain,
                     "governing_item_id": governing.id,
-                    "item_on": governing.received_on or governing.sent_on or today(),
+                    "item_on": governing.received_on
+                    or governing.sent_on
+                    or site_today(uow.conn(), governing.scope).isoformat(),
                 },
             )
         ],
@@ -188,7 +190,9 @@ def _join(
                     event_type=THREAD_ITEM_ADDED,
                     payload={
                         "item_id": item.id,
-                        "item_on": item.received_on or item.sent_on or today(),
+                        "item_on": item.received_on
+                        or item.sent_on
+                        or site_today(uow.conn(), item.scope).isoformat(),
                     },
                 )
             ],

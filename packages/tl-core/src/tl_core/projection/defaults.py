@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Sequence
+
 from tl_core.auth.projector import AccountProjector, AuthStateTables
 from tl_core.constraints.projector import ConstraintProjector
 from tl_core.files.pending import PendingUploadTables
 from tl_core.integration.projectors import IntegrationStateTables, integration_projectors
 from tl_core.jobs.state import JobQueueTables
-from tl_core.modules import module_projectors
+from tl_core.modules import ModuleSpec, load_modules, module_projectors
 from tl_core.projection.agent_stop import AgentStopProjector
 from tl_core.projection.extypes import (
     BodyQuarantineTable,
@@ -23,6 +26,7 @@ from tl_core.projection.pset import PsetProjector
 from tl_core.projection.record import RecordProjector
 from tl_core.projection.registry import InMemoryRegistry
 from tl_core.projection.settings import SettingProjector
+from tl_core.projection.types import Projector
 from tl_core.projection.workflow import WorkflowProjector
 from tl_core.services.idempotency import IdempotencyTables
 from tl_core.telemetry import TelemetryStateTables
@@ -32,8 +36,8 @@ from tl_core.webhooks.state import WebhookStateTables
 from tl_core.webhooks.subscription_projector import WebhookSubscriptionProjector
 
 
-def default_registry() -> InMemoryRegistry:
-    """A fresh registry holding the built-in projectors. Later tickets register theirs here."""
+def _build(specs: Sequence[ModuleSpec]) -> list[Projector]:
+    """New instances of the built-in projectors and those of ``specs``, in registration order."""
     registry = InMemoryRegistry()
     registry.register(RecordProjector())
     registry.register(PsetProjector())  # after RecordProjector: it updates the rows that creates
@@ -68,8 +72,38 @@ def default_registry() -> InMemoryRegistry:
     registry.register(ConstraintProjector())  # ADR-0024: core constraints, after RecordProjector
     # Module projectors (ADR-0010) read and update the rows of the projectors above, so they come
     # after them; the outbox stays last.
-    for projector in module_projectors():
+    for projector in module_projectors(specs):
         registry.register(projector)
     # Last, on purpose: it reads the rows the projectors above wrote for the same event.
     registry.register(OutboxProjector())
-    return registry
+    return registry.all()
+
+
+_MAX_SETS = 4
+_lock = threading.Lock()
+# The specs are held, so matching them by identity is safe: a held object's id is not reused.
+_sets: list[tuple[tuple[ModuleSpec, ...], list[Projector]]] = []
+
+
+def default_registry() -> InMemoryRegistry:
+    """A fresh registry over shared projectors. Later tickets register theirs in ``_build``.
+
+    The instances are built once per tuple of loaded modules and used by every unit of work and
+    thread, so a projector keeps no state after ``__init__`` beyond a cache that depends only on
+    its own declaration (``packages/tl-core/tests/test_projector_state.py``). Registering in the
+    returned registry changes that registry only.
+    """
+    return InMemoryRegistry(_shared(load_modules()))
+
+
+def _shared(specs: tuple[ModuleSpec, ...]) -> list[Projector]:
+    """The instances of ``specs``: those built before for these very objects, or new ones."""
+    with _lock:
+        for i, (held, projectors) in enumerate(_sets):
+            if len(held) == len(specs) and all(a is b for a, b in zip(held, specs, strict=True)):
+                _sets.append(_sets.pop(i))  # the least recently used is dropped first
+                return projectors
+        made = _build(specs)
+        _sets.append((specs, made))
+        del _sets[:-_MAX_SETS]
+        return made

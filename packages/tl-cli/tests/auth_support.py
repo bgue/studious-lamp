@@ -15,9 +15,10 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from tl_adapters.db import as_target, is_postgres
 from tl_cli import session
 from tl_cli.main import app
-from tl_core.auth import sessions
+from tl_core.auth import accounts, queries, sessions
 from tl_core.services.errors import ServiceError
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
@@ -118,3 +119,34 @@ def signed_in_actor(env: dict[str, str]) -> str | None:
     with _environ(env):
         principal = session.current_principal(Path(env["TL_DB"]))
     return None if principal is None else principal.actor
+
+
+def sign_in_agent(env: dict[str, str], actor: str) -> None:
+    """Sign ``actor`` (``agent:<name>``) in to ``env``'s Postgres ledger: a database server takes
+    ``--actor`` only from that actor's own session. The account is made if missing, and the session
+    holds an agent token. SQLite in a dev setup needs none, so nothing is done there."""
+    target = as_target(env["TL_DB"])
+    if not is_postgres(target):
+        return
+    name = actor.removeprefix("agent:")
+    backend = session.open_backend(target)
+    with backend() as uow:
+        found = queries.find_account(uow.conn(), username=name)
+        if found is None:
+            found = accounts.create_account(
+                uow, username=name, display_name=name, kind="agent", roles=["user"],
+                password=None, by="svc:test",
+            )  # fmt: skip
+        _, token = accounts.issue_agent_token(
+            uow, account_id=found.account_id, label="cli test", expires_at=None, by="svc:test"
+        )
+    with mock.patch.dict(os.environ, env):
+        session.save(
+            session.StoredSession(
+                target=session.db_target(target),
+                username=name,
+                actor=actor,
+                expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                token=token,
+            )
+        )

@@ -8,7 +8,6 @@ answers as a missing one. No reply carries a record id, and no tool proposes or 
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
@@ -17,6 +16,7 @@ from sqlalchemy import Connection
 from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.kit import reads, registry
+from tl_core.kit.common import due_day
 from tl_core.services.errors import RecordNotFoundError
 from tl_schema.kit.ir import ColumnIR
 
@@ -89,7 +89,7 @@ def list_register_impl(
             uow.conn(),
             found.record,
             scope,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), scope),
             list_name=list_name,
             filters=filters,
             limit=limit,

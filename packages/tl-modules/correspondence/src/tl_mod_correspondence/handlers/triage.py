@@ -37,7 +37,7 @@ from tl_mod_correspondence.handlers.common import (
     plausible_date,
     require_core,
     require_state,
-    today,
+    site_today,
     transition,
 )
 from tl_mod_correspondence.handlers.models import non_blank
@@ -183,11 +183,12 @@ def handle_confirm_triage(uow: UnitOfWork, cmd: ConfirmTriage) -> CommandResult:
     chosen = definition.subtype(cmd.subtype)
     assert chosen is not None  # check_subtype ran
     proposed = suggest(catalog.triage_domains(cmd.scope), subject=item.subject, body=item.body)
+    today = site_today(uow.conn(), cmd.scope).isoformat()
     clock_ids: list[str] = []
     clock_events: list[Event] = []
     if cmd.start_clocks:
         clock_ids, clock_events = start_template_clocks(
-            uow, cmd, item, definition, cmd.subtype, "receipt", item.received_on or today()
+            uow, cmd, item, definition, cmd.subtype, "receipt", item.received_on or today
         )
     required = chosen.response_required if cmd.response_required is None else cmd.response_required
     events = [
@@ -198,7 +199,7 @@ def handle_confirm_triage(uow: UnitOfWork, cmd: ConfirmTriage) -> CommandResult:
                 "subtype": cmd.subtype,
                 "referenced_ids": references,
                 "clock_ids": clock_ids,
-                "triaged_on": today(),
+                "triaged_on": today,
                 "suggestion": proposed.domain if proposed.domain != cmd.domain else None,
             },
         )
