@@ -4,7 +4,8 @@
 
 import { writeFieldReturn } from '../bcf/writeField';
 import type { ReturnTopic } from '../bcf/writeField';
-import { MARKS, markDef, markOf, photosOf } from './marks';
+import { MARKS, lastMark, markText, noteOf, photosOf } from './marks';
+import type { MarkKind } from './marks';
 import type { Store } from './marks';
 import { dayOf, safeName } from './text';
 
@@ -22,10 +23,10 @@ export function topicsOf(store: Store, page: PageInfo, photoBytes: (id: string) 
   const out: ReturnTopic[] = [];
   for (const p of page.pins) {
     if (!p.g || !store.ev.some((e) => e.g === p.g)) continue;
-    const m = markOf(store.ev, p.g);
-    const comments = store.ev.filter((e) => e.g === p.g && e.k !== 'photo').map((e) => ({ guid: e.id, date: e.t, author, text: e.k === 'mark' ? `Field mark: ${markDef(e.v)?.label ?? e.v}` : e.v }));
+    const m = lastMark(store.ev, p.g);
+    const comments = store.ev.filter((e) => e.g === p.g && e.k !== 'photo').map((e) => ({ guid: e.id, date: e.t, author, text: e.k === 'mark' ? `Field mark: ${markText(e)}` : e.v }));
     const photos = photosOf(store.ev, p.g).map((e) => ({ guid: e.id, date: e.t, data: photoBytes(e.id) })).filter((x): x is { guid: string; date: string; data: Uint8Array } => !!x.data);
-    out.push({ guid: p.g, title: p.t, status: m ? MARKS.find((d) => d.k === m)!.status : p.s, created: page.exported, comments, photos });
+    out.push({ guid: p.g, title: p.t, status: m ? MARKS.find((d) => d.k === m.v)!.status : p.s, created: page.exported, comments, photos, ...(m ? { update: { status: m.v as MarkKind, ...(m.r ? { reason: m.r } : {}), ...(noteOf(store.ev, p.g) ? { note: noteOf(store.ev, p.g) } : {}), at: m.t } } : {}) });
   }
   return out;
 }

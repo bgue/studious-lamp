@@ -166,7 +166,7 @@ class PlanRun {
   /** Several sources in one file: the declared spelling of each name, and the rows per source. */
   private readonly spelling = new Map<string, string>();
   private readonly perSource = new Map<string, { name: string; rows: number }>();
-  private readonly srcOpts = new Map<string, { recordUrl?: string; complete?: boolean }>();
+  private readonly srcOpts = new Map<string, { recordUrl?: string; complete?: boolean; system?: string }>();
   /** Format 2: properties and links are read, and an import replaces what an earlier import of the source wrote. */
   private readonly v2: boolean;
   private defAdds: Array<{ set: string; def: import('./fieldTypes').FieldPropDef; makePrivate: boolean }> = [];
@@ -420,7 +420,7 @@ class PlanRun {
       const url = expandRecordUrl(tpl, fields);
       const c = url ? checkLinkUrl(url) : null;
       if (c?.ok) {
-        const rec: IssueLink = { url: c.href, label: `Record in ${source}`.slice(0, 200), kind: 'record', origin: 'import' };
+        const rec: IssueLink = { url: c.href, label: `Record in ${(this.srcOpts.size ? this.srcOpts.get(lowerOf(source))?.system : this.o.system)?.trim() || source}`.slice(0, 200), kind: 'record', origin: 'import' };
         if (!out.some((x) => sameTarget(x, rec))) out.push(rec);
       } else if (url) this.error(r.row, undefined, 'the record link made from source.recordUrl is not allowed (check the template)');
     }

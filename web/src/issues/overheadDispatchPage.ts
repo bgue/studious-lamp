@@ -52,9 +52,19 @@ export function dispatchMeta(d: OverheadData): Array<[string, string]> {
 
 export const ROUTE_LIGHT = '#b0006d';
 export const ROUTE_DARK = '#ff7ad9';
+/** Faint: the pins are what a person reads, the line only joins them. */
+const ROUTE_OPACITY = 0.55;
 
-/** One dashed line per task, from the task through its stops, in plan coordinates (inside the flipped plan group). Drawn under the pins. */
-export function routeLines(d: OverheadData, dark: boolean, halo: string): string {
+/** Legs shorter than this share of the plan get no arrowhead: the pins cover them. */
+const ARROW_MIN = 0.03;
+
+/**
+ * One faint dashed line per task, from the task through its stops, in plan coordinates (inside the flipped plan group), drawn under the pins.
+ * An arrowhead in the middle of each leg says which way; on a page the dashes also drift that way (WALK_CSS), unless the person asked for less motion.
+ * `upx`: metres of one pixel at the size the plan is first drawn; `dynamic`: a page that keeps such things the same size at every zoom (--u). The arrowheads turn with a
+ * turned map, unlike the pins, so they are not `.xo-u`.
+ */
+export function routeLines(d: OverheadData, dark: boolean, halo: string, upx: number, dynamic: boolean): string {
   if (!d.dispatch?.walk) return '';
   const f = (v: number): string => String(Math.round(v * 100) / 100);
   // no radius: one walk, all the tasks and then the rest (the pins are in that order)
@@ -64,9 +74,20 @@ export function routeLines(d: OverheadData, dark: boolean, halo: string): string
     if (k.role !== 'task' || (one && out)) continue;
     const stops = one ? d.pins.filter((p) => p !== k && p.atMinute !== undefined) : d.pins.filter((p) => p.walkStep !== undefined && p.nearTask === k.n).sort((a, b) => a.walkStep! - b.walkStep!);
     if (!stops.length) continue;
-    const pts = [k, ...stops].map((p) => `${f(p.x)},${f(p.y)}`).join(' ');
+    const at = [k, ...stops];
+    const pts = at.map((p) => `${f(p.x)},${f(p.y)}`).join(' ');
+    const colour = dark ? ROUTE_DARK : ROUTE_LIGHT;
+    const min = ARROW_MIN * Math.max(d.bounds[2] - d.bounds[0], d.bounds[3] - d.bounds[1]);
+    let heads = '';
+    for (let i = 1; i < at.length; i++) {
+      const a = at[i - 1]!, b = at[i]!;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      if (Math.hypot(dx, dy) < min) continue;
+      const head = `<path class="xo-ra" d="M-4 -4.5L5 0L-4 4.5L-1.5 0z" fill="${colour}" stroke="${halo}" stroke-width="1"/>`;
+      heads += `<g transform="translate(${f((a.x + b.x) / 2)} ${f((a.y + b.y) / 2)})">${dynamic ? '<g class="xo-ru">' : `<g transform="scale(${String(Math.round(upx * 1e5) / 1e5)})">`}<g transform="rotate(${f((Math.atan2(dy, dx) * 180) / Math.PI)})">${head}</g></g></g>`;
+    }
     const line = (stroke: string, width: number, extra: string): string => `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" vector-effect="non-scaling-stroke"${extra}/>`;
-    out += `<g class="xo-route" data-task="${k.n}">${line(halo, 4.5, ' stroke-opacity=".75"')}${line(dark ? ROUTE_DARK : ROUTE_LIGHT, 1.8, ' stroke-dasharray="6 4"')}</g>`;
+    out += `<g class="xo-route" data-task="${k.n}">${line(halo, 3.5, ' stroke-opacity=".5"')}${line(colour, 1.4, ` class="xo-rl" stroke-opacity="${ROUTE_OPACITY}" stroke-linecap="round" stroke-dasharray="2 6"`)}<g opacity="${ROUTE_OPACITY + 0.15}">${heads}</g></g>`;
   }
   return out;
 }
@@ -89,8 +110,10 @@ export function distanceColumn(d: OverheadData, live: boolean): { h: string; num
 export const DISPATCH_CSS = `.xo-dl{display:inline-block;border-radius:50%;border:1px solid #10151c;background:#8893a0;vertical-align:-2px}.xo-dl-t{width:14px;height:14px;border-width:2.5px}.xo-dl-o{width:8px;height:8px;opacity:${OPP_OPACITY}}
 #xo-table tbody tr.xo-opp td{color:var(--mu)}#xo-table tbody tr.xo-task td{font-weight:600}`;
 
-/** The cut line before the first stop beyond the budget (while the table is in its own order), and the route hidden with the "new and changed only" pins. */
-const WALK_CSS = `#xo-table:not(:has(th[aria-sort])) tbody tr.xo-cut td{border-top:3px dashed var(--bs)}body.xo-new .xo-route{display:none}`;
+/** The dashes move in steps, about seven a second: slow to look at, and little work for a phone. The cut line before the first stop beyond the budget (while the table is in its own order), and the route hidden with the "new and changed only" pins. */
+const WALK_CSS = `#xo-table:not(:has(th[aria-sort])) tbody tr.xo-cut td{border-top:3px dashed var(--bs)}body.xo-new .xo-route{display:none}
+.xo-ru{transform:scale(var(--u,1))}.xo-rl{animation:xo-flow 2.4s steps(16) infinite}@keyframes xo-flow{to{stroke-dashoffset:-8}}
+@media (prefers-reduced-motion:reduce){.xo-rl{animation:none}}@media print{.xo-rl{animation:none}}`;
 
 /** The legend spans of the two roles, for the strip and the GPS page legend. */
 export function dispatchLegend(d: OverheadData): string {

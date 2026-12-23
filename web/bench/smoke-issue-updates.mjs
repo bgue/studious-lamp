@@ -1,4 +1,4 @@
-// Smoke test of status sync back, on /?model=fzk-haus: the export dialog's "Let crews mark issues done or blocked", the exported page marked
+// Smoke test of status sync back, on /?model=fzk-haus: the export dialog's "Let crews mark issues done or constrained", the exported page marked
 // on a phone (marks kept after a reload, the updates file saved, no request), and the file back in the viewer: dropped on the page (not taken
 // for a drawings file) and through "Import field updates…", with the confirm that lists the counts; a bad file is refused.
 // Usage: SMOKE_PORT=5977 node bench/smoke-issue-updates.mjs
@@ -58,7 +58,7 @@ try {
   await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
   await gear(vp);
   const label = await vp.evaluate(() => document.querySelector('[data-field=overhead-updates]')?.closest('label')?.textContent?.trim());
-  check('the export dialog has "Let crews mark issues done or blocked", off', label === 'Let crews mark issues done or blocked' && !(await vp.isChecked('[data-field=overhead-updates]')), label);
+  check('the export dialog has "Let crews mark issues done or constrained", off', label === 'Let crews mark issues done or constrained' && !(await vp.isChecked('[data-field=overhead-updates]')), label);
   await vp.check('[data-field=overhead-updates]');
   const exp = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
   check('the exported page has the buttons and allows no connection', !!exp && /id="xo-upd-data"/.test(exp.text) && /connect-src 'none'/.test(exp.text), exp?.name);
@@ -77,18 +77,19 @@ try {
   await pg.fill('#xu-note', 'Painted');
   await pg.click('[data-xu=done]');
   await pg.click('#xo-pp-next');
-  await pg.click('[data-xu=blocked]');
+  await pg.click('[data-xu=constrained]');
+  await pg.selectOption('#xu-why', 'material');
   const size = await pg.evaluate(() => ({ b: Math.min(...[...document.querySelectorAll('#xu-sec button')].map((b) => b.getBoundingClientRect().height)), sw: document.documentElement.scrollWidth, w: innerWidth }));
   check('phone: the buttons are at least 44 px and the page does not scroll sideways', size.b >= 44 && size.sw <= size.w, JSON.stringify(size));
   await pg.reload();
-  check('the marks are kept after a reload, with a badge on pin and row', (await pg.textContent('#xu-save')) === 'Save updates (2)' && (await pg.locator('#xo-p1 .xu-badge').count()) === 1 && (await pg.locator('#xo-r2 .xu-rb[data-s=blocked]').count()) === 1);
+  check('the marks are kept after a reload, with a badge on pin and row', (await pg.textContent('#xu-save')) === 'Save updates (2)' && (await pg.locator('#xo-p1 .xu-badge').count()) === 1 && (await pg.locator('#xo-r2 .xu-rb[data-s=constrained]').count()) === 1);
   if (await pg.isVisible('#xo-pp-x')) await pg.click('#xo-pp-x');
   await row(1);
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#xu-psave')]);
   const saved = join(tmp, dl.suggestedFilename());
   await dl.saveAs(saved);
   const doc = JSON.parse(readFileSync(saved, 'utf8'));
-  check('the saved file is xray-issue-updates/1 with the two marks and no name', /-updates\.json$/.test(saved) && doc.format === 'xray-issue-updates/1' && doc.updates.map((u) => u.status).join() === 'done,blocked' && doc.updates[0].note === 'Painted' && !/"by"/.test(JSON.stringify(doc)));
+  check('the saved file is xray-issue-updates/2 with the two marks and no name', /-updates\.json$/.test(saved) && doc.format === 'xray-issue-updates/2' && doc.updates.map((u) => u.status).join() === 'done,constrained' && doc.updates[1].reason === 'material' && doc.updates[0].note === 'Painted' && !/"by"/.test(JSON.stringify(doc)));
   check('the page made no request', requests.length === 0, requests.slice(0, 2).join());
   await phone.close();
 
@@ -98,7 +99,7 @@ try {
   answer = false;
   await vp.setInputFiles(input, saved);
   await vp.waitForTimeout(500);
-  check('the confirm lists the counts, and Cancel changes nothing', /1 set to Done\n1 set to Blocked/.test(dialogs.at(-1) ?? '') && (await statuses()).every(([s]) => s === 'Open'), JSON.stringify(dialogs.at(-1)));
+  check('the confirm lists the counts, and Cancel changes nothing', /1 set to Done\n1 set to Constrained/.test(dialogs.at(-1) ?? '') && (await statuses()).every(([s]) => s === 'Open'), JSON.stringify(dialogs.at(-1)));
   answer = true;
   const drawings = () => vp.evaluate(() => window.__xrayMarkup?.list?.().length ?? 0);
   const before = await drawings();
@@ -109,7 +110,7 @@ try {
   }, readFileSync(saved, 'utf8'));
   await vp.waitForFunction(() => window.__xrayBcf.topics.some((t) => t.topicStatus === 'Done'), null, { timeout: 20000 });
   const after = await statuses();
-  check('dropping the file applies status and the Field update note', after[0][0] === 'Done' && after[0][1] === 'Painted' && after[1][0] === 'Blocked' && after[2][0] === 'Open', JSON.stringify(after));
+  check('dropping the file applies status and the Field update note', after[0][0] === 'Done' && after[0][1] === 'Painted' && after[1][0] === 'Constrained' && after[2][0] === 'Open', JSON.stringify(after));
   check('the drop is not taken for a drawings file', (await drawings()) === before);
   const n = dialogs.length;
   await vp.setInputFiles(input, saved);

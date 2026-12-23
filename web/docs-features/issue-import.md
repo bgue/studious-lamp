@@ -253,7 +253,7 @@ One file can hold issues of several systems (RFI, punch, work order, inspection)
 
 - Only `https:`, `http:` and `mailto:`. Refused: other schemes, a user name or password in the URL, and query parameters (or fragment parameters) named `token`, `access_token`, `key`, `apikey`, `sig`, `signature`, `password`, `auth`, `code` in any case. The error says: link to the page, not to a signed download. Secrets are refused, never stripped.
 - `issue` is another issue by its dedupe key (`source`, `externalId`), from this file or another one, imported earlier or later; until then it shows "not imported yet". Clicking it selects and frames the target.
-- Shown in the Properties panel, the pin hover card (the record link), and the issue cards of field pages and PDFs unless the export dialog's "Links" box is cleared (ticked by default). They open in a new tab with `rel="noopener noreferrer"` and no referrer. Field pages keep `default-src 'none'` and make no request for a link.
+- Shown in the Properties panel, the pin hover card (the record link), and the issue cards of field pages and PDFs unless the export dialog's "Links" box is cleared (ticked by default). On a page the record link is on the front of the card as "Open in" and `source.system` (else the source name). They open in a new tab with `rel="noopener noreferrer"` and no referrer. Field pages keep `default-src 'none'` and make no request for a link.
 - BCF: a `url` link is written as a `ReferenceLink`, a `document` link also as an external `DocumentReference`; labels and kinds are in the viewer's side file. A BCF `ReferenceLink` is read as a link of kind `other` (the same checks apply).
 
 ### Anchors added in version 2

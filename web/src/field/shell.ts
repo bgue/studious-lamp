@@ -170,10 +170,12 @@ export function mountShell(xo: XoApi): Shell | null {
   const details = el('details', { id: 'xf-details' }, [el('summary', { text: 'Details' }), shBody]);
   const shUpd = el('div', { id: 'xf-update' }, [el('h3', { id: 'xf-upd-h', text: 'Your update' }), shHost]);
   const links = el('div', { id: 'xf-sh-links' });
+  // "Open in <system>": the issue's record in the system it came from
+  const rec = el('div', { id: 'xf-rec' });
   const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-tb');
   hereBtn.hidden = true;
   const shRow = el('div', { cls: 'xf-sh' }, [shT, shClose]);
-  sheet.append(el('div', { cls: 'xf-shead' }, [grab, shRow]), shRole, shSub, shSub2, links, shHint, shDesc, details, shUpd);
+  sheet.append(el('div', { cls: 'xf-shead' }, [grab, shRow]), shRole, shSub, shSub2, links, shHint, shDesc, rec, details, shUpd);
   xfBody.append(sheet);
   // the dividers: drag them, or fold a side column with the chevron
   const panes = mountPanes({ grid: xfBody, list: listBox, card: sheet, onChange: () => setSheetH() });
@@ -216,7 +218,7 @@ export function mountShell(xo: XoApi): Shell | null {
   }
   function paintReader(): void {
     const n = xo.sel();
-    if (n === null) { shT.textContent = ''; shRole.textContent = ''; shSub.textContent = ''; shSub2.textContent = ''; shDesc.textContent = ''; shDesc.hidden = true; return; }
+    if (n === null) { shT.textContent = ''; shRole.textContent = ''; shSub.textContent = ''; shSub2.textContent = ''; shDesc.textContent = ''; shDesc.hidden = true; rec.textContent = ''; return; }
     const pin = xo.pins.find((p) => p.n === n);
     shT.textContent = `#${n} ${pin ? pin.t : ''}`;
     const row = $(`xo-r${n}`) as HTMLTableRowElement | null;
@@ -230,6 +232,8 @@ export function mountShell(xo: XoApi): Shell | null {
     shSub2.textContent = r.lines[1];
     shDesc.textContent = r.desc;
     shDesc.hidden = !r.desc;
+    const a = $('xo-pp-c')?.querySelector(':scope > .xo-rec > a');
+    rec.replaceChildren(...(a ? [a.cloneNode(true)] : []));
   }
   const ppc = $('xo-pp-c');
   if (ppc && typeof MutationObserver !== 'undefined') new MutationObserver(() => paintReader()).observe(ppc, { childList: true });

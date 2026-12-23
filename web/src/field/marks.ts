@@ -2,15 +2,13 @@
 // The log is the truth: every mark, note and photo is one event with its own GUID. The status of an issue is its last mark; a comment of the
 // return file is one event (a stable GUID, so the office adds it once however often the file is imported). Nothing here holds a position.
 
-export type MarkKind = 'done' | 'notdone' | 'cannot' | 'question';
+import { UPDATE_LABEL, UPDATE_STATUSES, UPDATE_TOPIC_STATUS, isReason, updateText } from '../issues/updateWords';
+import type { Reason, UpdateStatus } from '../issues/updateWords';
+
+export type MarkKind = UpdateStatus;
 
 export interface MarkDef { k: MarkKind; label: string; /** The BCF status the mark gives the issue. */ status: string }
-export const MARKS: readonly MarkDef[] = [
-  { k: 'done', label: 'Done', status: 'Done' },
-  { k: 'notdone', label: 'Not done', status: 'Open' },
-  { k: 'cannot', label: 'Cannot reach', status: 'Cannot reach' },
-  { k: 'question', label: 'Question', status: 'Question' },
-];
+export const MARKS: readonly MarkDef[] = UPDATE_STATUSES.map((k) => ({ k, label: UPDATE_LABEL[k], status: UPDATE_TOPIC_STATUS[k] }));
 export const markDef = (k: string): MarkDef | undefined => MARKS.find((m) => m.k === k);
 
 export interface Ev {
@@ -21,6 +19,8 @@ export interface Ev {
   k: 'mark' | 'note' | 'photo';
   /** A mark kind, the note text, or nothing for a photo. */
   v: string;
+  /** Why, for a constrained mark. */
+  r?: Reason;
   /** ISO time. */
   t: string;
 }
@@ -62,8 +62,12 @@ export function parseStore(text: string | null): Store {
       if (!e || typeof e['id'] !== 'string' || typeof e['g'] !== 'string' || !GUID_RE.test(e['id']) || !GUID_RE.test(e['g'])) continue;
       if (e['k'] !== 'mark' && e['k'] !== 'note' && e['k'] !== 'photo') continue;
       if (typeof e['v'] !== 'string' || typeof e['t'] !== 'string') continue;
-      if (e['k'] === 'mark' && !markDef(e['v'])) continue;
-      ev.push({ id: e['id'], g: e['g'], k: e['k'], v: e['v'].slice(0, 2000), t: e['t'] });
+      // pages before v64 had "Cannot reach": constrained, by access
+      const old = e['k'] === 'mark' && e['v'] === 'cannot';
+      const v = old ? 'constrained' : e['v'];
+      if (e['k'] === 'mark' && !markDef(v)) continue;
+      const r = old ? 'access' : isReason(e['r']) ? e['r'] : 'other';
+      ev.push({ id: e['id'], g: e['g'], k: e['k'], v: v.slice(0, 2000), ...(e['k'] === 'mark' && v === 'constrained' ? { r } : {}), t: e['t'] });
     }
   }
   const store: Store = { v: 1, ev, sent: Math.min(ev.length, Math.max(0, Math.floor(Number(r['sent'])) || 0)) };
@@ -77,6 +81,13 @@ export function markOf(ev: readonly Ev[], g: string): MarkKind | null {
   for (let i = ev.length - 1; i >= 0; i--) if (ev[i]!.g === g && ev[i]!.k === 'mark') return ev[i]!.v as MarkKind;
   return null;
 }
+/** The last mark event of a topic: the mark, its reason and its time. */
+export function lastMark(ev: readonly Ev[], g: string): Ev | null {
+  for (let i = ev.length - 1; i >= 0; i--) if (ev[i]!.g === g && ev[i]!.k === 'mark') return ev[i]!;
+  return null;
+}
+/** "Constrained: Material". */
+export const markText = (e: Ev): string => updateText(e.v as MarkKind, e.r);
 export function noteOf(ev: readonly Ev[], g: string): string {
   for (let i = ev.length - 1; i >= 0; i--) if (ev[i]!.g === g && ev[i]!.k === 'note') return ev[i]!.v;
   return '';
@@ -102,7 +113,7 @@ export function counts(s: Store): Counts {
 export function addEvent(s: Store, e: Ev): Store {
   if (e.k === 'note' && noteOf(s.ev, e.g) === e.v) return s;
   if (e.k === 'note' && !e.v.trim() && !noteOf(s.ev, e.g)) return s;
-  if (e.k === 'mark' && markOf(s.ev, e.g) === e.v) return s;
+  if (e.k === 'mark') { const m = lastMark(s.ev, e.g); if (m && m.v === e.v && m.r === e.r) return s; }
   return { ...s, ev: [...s.ev, e] };
 }
 

@@ -260,14 +260,14 @@ dates of the plan, and no more of the schedule. `xray-4d plan --progress file` r
 
 ### Status sync back: `--updates` and `issues.importUpdates`
 
-A page made with `--param updates=true` (or `--updates`, or `"updates": true` in a job) lets the crew mark issues Done, Blocked or Needs info and save
+A page made with `--param updates=true` (or `--updates`, or `"updates": true` in a job) lets the crew mark issues Done, Not done, Constrained (with a reason) or Question and save
 `<page>-updates.json`. Merge the files of the day into one table per source system:
 
 ```bash
 node tools/xray.mjs run issues.overhead --param format=html --param updates=true --issues list.json --out crew.html models/Process-Plant.ifc
 
 node tools/xray.mjs run issues.importUpdates --param file=crew-a-updates.json --param file=crew-b-updates.json \
-  --param statusMap=done:Closed,blocked:"On hold",info:"Needs info" --issues list.json --out updates/ models/Process-Plant.ifc
+  --param statusMap=done:Closed,constrained:"On hold",question:"Needs info" --issues list.json --out updates/ models/Process-Plant.ifc
 ```
 
 `updates/` gets `updates-<source>.csv` and `.json` (`updates-unsourced.*` for issues with no source) and `updates-summary.json` with the matched count, the unknown keys

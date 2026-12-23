@@ -5,6 +5,12 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Constrained, with a reason.** On a field page an issue can be marked **Done**, **Not done**, **Constrained** or **Question**. Constrained asks why: access, material, equipment, labour, earlier work not finished, design or information, permit, safety, weather or other. It replaces "Cannot reach" and "Blocked". The issue stays open, and the office gets the reason as the property `Constraint.Reason`, to filter and count.
+- **One set of answers for both ways back.** The updates file is now `xray-issue-updates/2`; files of older pages are still read. The shared `.bcfzip` carries the same answers and reasons. The tables for source systems have a new last column, `reason`.
+- **Open in the source system.** An issue that has a record link shows it on the front of its card, such as **Open in Sample RFI log**. It was hidden under Details.
+- **The walking line is fainter and shows the way.** Arrowheads point to the next stop, and the dots drift slowly in that direction. A device set to reduce motion shows the line still.
+- A new page no longer picks up marks that an older page of the same name left on the phone, and a mark sent late never replaces a newer one.
+
 ## v63 - 2026-12-23
 
 - **Priority 1 first on field pages.** Export for the field has a new choice, on by default: the open priority 1 issues (1, P1, immediate, critical, urgent) are listed first as **Do now** with large pins, and every other issue is **If time**: by priority, and the shortest walk within each priority. The card of an issue says which it is. Scripts: `issues.exportField priorityFirst`, and `issues.overhead dispatchAll` with `dispatch`.

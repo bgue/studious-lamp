@@ -2,18 +2,21 @@
 // (xmlWriter.ts) and the zip writer (zip.ts) with the viewer, so a field return is a real .bcfzip that parse.ts reads.
 //   per topic: markup.bcf with the same topic GUID and the new status, one Comment per mark or note (a stable comment GUID, so the office
 //   adds a comment once however often the file is imported), and one Viewpoints entry per photo (a snapshot, no camera).
-//   root: bcf.version and `xray-field.json` (the time the page was exported: the office compares its own changes against it).
+//   root: bcf.version and `xray-field.json` (the time the page was exported: the office compares its own changes against it;
+//   and `updates`: per topic the mark, the reason of a constrained one, the note and the time, in the words of xray-issue-updates/2).
 // Privacy: no position of the device, no name unless the person typed one (author "Field" otherwise).
 
 import { W, XML_DECL, blank, dateTimeOr } from './xmlWriter';
 import { writeZip } from './zip';
 import type { ZipInput } from './zip';
+import type { Reason, UpdateStatus } from '../issues/updateWords';
 
 export const FIELD_RETURN_FILE = 'xray-field.json';
 export const FIELD_RETURN_FORMAT = 'xray-field-return';
 
 export interface ReturnComment { guid: string; date: string; author: string; text: string; viewpointGuid?: string }
 export interface ReturnPhoto { guid: string; date: string; data: Uint8Array }
+export interface ReturnUpdate { status: UpdateStatus; reason?: Reason; note?: string; at: string }
 export interface ReturnTopic {
   guid: string;
   title: string;
@@ -22,6 +25,8 @@ export interface ReturnTopic {
   created: string;
   comments: ReturnComment[];
   photos: ReturnPhoto[];
+  /** The last mark, in the words of the updates file (updateWords.ts). Absent for an issue with only a note or a photo. */
+  update?: ReturnUpdate;
 }
 export interface ReturnMeta {
   /** The id of the page the marks were made on. */
@@ -68,7 +73,8 @@ export async function writeFieldReturn(topics: readonly ReturnTopic[], meta: Ret
   const files: ZipInput[] = [];
   const add = (name: string, text: string): void => void files.push({ name, data: enc.encode(text) });
   add('bcf.version', `${XML_DECL}\n<Version VersionId="2.1">\n  <DetailedVersion>2.1</DetailedVersion>\n</Version>\n`);
-  add(FIELD_RETURN_FILE, JSON.stringify({ format: FIELD_RETURN_FORMAT, v: 1, page: meta.page, exported: meta.exported, sent: meta.sent, title: meta.title, topics: topics.length }));
+  add(FIELD_RETURN_FILE, JSON.stringify({ format: FIELD_RETURN_FORMAT, v: 1, page: meta.page, exported: meta.exported, sent: meta.sent, title: meta.title, topics: topics.length,
+    updates: topics.filter((t) => t.update).map((t) => ({ guid: t.guid, ...t.update! })) }));
   for (const t of topics) {
     add(`${t.guid}/markup.bcf`, fieldMarkup(t, author));
     for (const p of t.photos) files.push({ name: `${t.guid}/${photoFile(p.guid)}`, data: p.data, store: true });

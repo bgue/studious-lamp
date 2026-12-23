@@ -118,7 +118,7 @@ export type IssuesOverheadParams = {
   links?: boolean;
   /** HTML: field progress capture (the activities near each pin, marks saved as a .progress.json). Default false. */
   progress?: boolean;
-  /** HTML: crews mark issues done, blocked or needs info in the panel and save an updates file. Default false. */
+  /** HTML: crews mark issues done, not done, constrained or question in the panel and save an updates file. Default false. */
   updates?: boolean;
   /** A 4D plan file (xray-4d plan) the progress activities come from; the plan of the 4D tab when absent. Implies progress. */
   progressPlan?: { $file: string };
@@ -420,7 +420,8 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       if (format !== 'html') return fail('bad_params', 'updates is for format html');
       if (!data.details || (p.panel ?? run.panel) === 'none') return fail('bad_params', 'updates needs the properties panel (panel = closed or open)');
       const { progressPageId } = await import('./overheadProgress');
-      data.updates = { id: progressPageId(src.modelName, name), name: name.replace(/\.html?$/i, '') };
+      // one id per page made: a new page does not pick up the marks an older one left on the phone
+      data.updates = { id: progressPageId(src.modelName, `${name}|${data.date.toISOString()}`), name: name.replace(/\.html?$/i, '') };
     }
     // field progress capture: only when asked for, HTML only; the activities come from a 4D plan
     const planFile = p.progressPlan ?? run.progressPlan;

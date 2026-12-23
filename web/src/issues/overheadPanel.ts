@@ -195,10 +195,13 @@ x.appendChild(s1);x.appendChild(s2);x.addEventListener('click',function(){pick(n
 g.appendChild(ol);
 if(!n1)g.appendChild(el('p','','Nothing within '+NB.r+' m. Try a bigger radius.'));
 else if(n1>5){b=el('button','xo-nbw',NB.all?'Show the nearest 5':'Show all '+n1+' within '+NB.r+' m');b.type='button';b.id='xo-nb-all';b.addEventListener('click',function(){NB.all=!NB.all;render()});g.appendChild(b)}}
+function lnk(h,t){var U=URL,u,a;try{u=new U(h)}catch(e){return null}if(!/^(https?|mailto):$/.test(u.protocol))return null;
+a=document.createElement('a');a.setAttribute('href',u.href);a.setAttribute('target','_blank');a.setAttribute('rel','noopener noreferrer');a.setAttribute('referrerpolicy','no-referrer');a.textContent=t;return a}
 function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:det(cur);c.textContent='';if(window.XO_UPD)window.XO_UPD.clear();
 if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an issue to see its properties: click a pin on the plan or on the 3D picture, or a row of the table. The left and right arrow keys, or [ and ], go to the previous or next issue; Escape closes this panel.'));return}
 h.textContent='#'+cur+' '+p.ti;
 if(window.XO_UPD)window.XO_UPD.panel(c,cur);
+var rk=(p.lk||[]).filter(function(x){return x[1]==='record'})[0],ra=rk&&lnk(rk[2],rk[0]),rb;if(ra){if(rk[0].slice(0,ra.hostname.length)===ra.hostname&&ra.hostname)ra.textContent='Open in '+ra.hostname;else ra.textContent=rk[0].replace(/^Record in /,'Open in ');rb=el('p','xo-rec');rb.appendChild(ra);c.appendChild(rb)}
 group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg],['Dispatch',p.rl]]);
 nbGroup(c);
 group(c,'Place',[['Level',p.lv],['Area',p.ar],['Model',p.md],['Position',p.pos]]);
@@ -207,8 +210,7 @@ group(c,'Dates',[['Due',p.du],['Created',p.cr],['Changed',p.mo]]);
 group(c,'People',[['Assigned to',p.as],['Created by',p.cb],['Changed by',p.mb]]);
 (p.ps||[]).forEach(function(s){group(c,s[0],s[1],'set:'+s[0])});
 (function(){var L=p.lk||[],g,w,n=0;if(!L.length)return;g=el('details','xo-g');g.open=!S.g.Links;g.appendChild(el('summary','','Links'));w=el('div','xo-lk');
-L.forEach(function(x){var U=URL,u,a,r;try{u=new U(x[2])}catch(e){return}if(!/^(https?|mailto):$/.test(u.protocol))return;
-a=document.createElement('a');a.setAttribute('href',u.href);a.setAttribute('target','_blank');a.setAttribute('rel','noopener noreferrer');a.setAttribute('referrerpolicy','no-referrer');a.textContent=x[0];
+L.forEach(function(x){var a,r;if(ra&&x===rk)return;a=lnk(x[2],x[0]);if(!a)return;
 r=el('div','xo-lr');r.appendChild(el('span','xo-lk-k',x[1]+' '));r.appendChild(a);w.appendChild(r);n++});
 if(!n)return;g.appendChild(w);c.appendChild(g);g.addEventListener('toggle',function(){if(g.open)delete S.g.Links;else S.g.Links=1;save()})})();
 var sh=has3?shot(cur):null,ph=p.ph||[];if(sh||ph.length){var g=el('details','xo-g'),im;g.open=!S.g.Picture;g.appendChild(el('summary','','Picture'));

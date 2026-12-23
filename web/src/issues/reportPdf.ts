@@ -422,12 +422,12 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       const top = flow.y;
       flow.page.rect(left, top - bh, width, bh, { stroke: LINE, lineWidth: 0.8 });
       flow.page.text(left + 8, top - 14, 'On site', { size: 10, bold: true, color: INK });
-      ['Done', 'Not done', 'Cannot reach', 'Question'].forEach((t, k) => {
+      ['Done', 'Not done', 'Constrained', 'Question'].forEach((t, k) => {
         const x = left + 8 + k * (width / 4);
         flow.page.rect(x, top - 34, 11, 11, { stroke: INK, lineWidth: 1 });
         flow.page.text(x + 16, top - 32, t, { size: 10, color: INK });
       });
-      flow.page.text(left + 8, top - 48, 'Notes', { size: 8, color: DIM });
+      flow.page.text(left + 8, top - 48, 'Notes (if constrained: why)', { size: 8, color: DIM });
       for (let k = 0; k < 3; k++) flow.page.line(left + 8, top - 62 - k * 14, left + width - 8, top - 62 - k * 14, { color: LINE, width: 0.5 });
       flow.page.text(left + 8, top - bh + 10, 'Date', { size: 8, color: DIM });
       flow.page.line(left + 32, top - bh + 9, left + 150, top - bh + 9, { color: LINE, width: 0.5 });

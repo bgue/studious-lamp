@@ -127,7 +127,7 @@ describe('the pages and sheets of the field export', () => {
   it('the page script builds an anchor only after parsing, with rel and no referrer, and has no network call', () => {
     expect(PANEL_SCRIPT).toContain("noopener noreferrer");
     expect(PANEL_SCRIPT).toContain("no-referrer");
-    expect(PANEL_SCRIPT).toMatch(/U=URL[^;]*;.*new U\(x\[2\]\)/s);
+    expect(PANEL_SCRIPT).toMatch(/function lnk\(h,t\)\{var U=URL[^;]*;try\{u=new U\(h\)/);
     expect(PANEL_SCRIPT).not.toMatch(/innerHTML|fetch\(|XMLHttpRequest|sendBeacon|WebSocket|prefetch|favicon/);
     // the data cannot end the script block
     const json = panelJson({ pins: [{ n: 1, title: 'x', type: 't', status: 's', priority: 'p', x: 0, y: 0 }], details: { 1: { pos: '', lk: [['</script>', 'k', 'https://a.example.com/?a=</script>']] } }, northDeg: 0 } as never);

@@ -119,7 +119,7 @@ export interface OverheadViewState {
   photos: boolean;
   /** HTML export: field progress capture for the 4D schedule (the activities near each pin, marks saved as a .progress.json). Off by default. */
   progress: boolean;
-  /** HTML export: crews mark issues done or blocked in the panel and save an updates file. Off by default. */
+  /** HTML export: crews mark issues done or constrained in the panel and save an updates file. Off by default. */
   updates: boolean;
   /** HTML export with GPS: the radius in metres (5 to 500) that the Nearby mode of the page starts with. */
   nearby: number;
@@ -1110,12 +1110,12 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     progChk.addEventListener('change', () => { st.progress = progChk.checked; updateEstimate(); });
     const progL = el('label', undefined, { title: 'Let people on site mark the work near a pin Started, Installed or N % in the exported page. Needs the plan of the 4D tab (open a schedule, link it, press Play). The marks stay in the page; a button saves them as a .progress.json that the 4D tab reads. Off: nothing of the schedule goes into the page.' });
     progL.append(progChk, document.createTextNode(' Field progress for 4D (mark work near a pin)'));
-    // status sync back: Done, Blocked, Needs info in the properties panel; the marks leave as an updates file
+    // status sync back: Done, Not done, Constrained, Question in the properties panel; the marks leave as an updates file
     const updChk = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-updates' }) as HTMLInputElement;
     updChk.checked = st.updates;
     updChk.addEventListener('change', () => { st.updates = updChk.checked; updateEstimate(); });
-    const updL = el('label', undefined, { title: 'Let people on site mark an issue Done, Blocked or Needs info with a short note in the exported page (in the properties panel). The marks stay in the page; a button saves them as an updates file to drop back onto the issues list. No names. Needs the properties panel.' });
-    updL.append(updChk, document.createTextNode(' Let crews mark issues done or blocked'));
+    const updL = el('label', undefined, { title: 'Let people on site mark an issue Done, Not done, Constrained (with a reason) or Question, with a short note, in the exported page (in the properties panel). The marks stay in the page; a button saves them as an updates file to drop back onto the issues list. No names. Needs the properties panel.' });
+    updL.append(updChk, document.createTextNode(' Let crews mark issues done or constrained'));
     const sinceIn = el('input', undefined, { type: 'file', accept: '.json,application/json', 'data-field': 'overhead-since', 'aria-label': 'Compare with an earlier export (issues-state.json)' }) as HTMLInputElement;
     sinceIn.addEventListener('change', () => {
       const f = sinceIn.files?.[0];

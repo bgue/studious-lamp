@@ -254,7 +254,7 @@ export interface Job {
   photos?: boolean;
   /** HTML: carry field progress capture (activities near each pin), see issues.overhead. */
   progress?: boolean;
-  /** HTML: crews mark issues done or blocked, see issues.overhead. */
+  /** HTML: crews mark issues done or constrained, see issues.overhead. */
   updates?: boolean;
   /** HTML with gps: the radius in metres the Nearby mode starts with, see issues.overhead. */
   nearby?: number;

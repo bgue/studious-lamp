@@ -275,7 +275,7 @@ Each issue is placed by the first of these that works: its `globalId`; its `tag`
 
 In a CSV the headers say the same: `rfi.Cost impact [number EUR]`, `rfi.Internal note [private]`, `link.A-201 [document]` and `issue.Raised punch item` (the cell is `punch:P-0012`). Types are number, date, yes/no, url, person and text.
 
-- A **record link** is made from `source.recordUrl` (the dialog has a box for it): `{externalId}` and `{source}` are replaced. The link shows in Properties under **Links**.
+- A **record link** is made from `source.recordUrl` (the dialog has a box for it): `{externalId}` and `{source}` are replaced. The link shows in Properties under **Links**. On a field page it is on the front of the issue card as **Open in** and the name of the system (`source.system`, else the name of the source).
 - Links open in a new tab; only `https:`, `http:` and `mailto:` are links, and a link with a secret in its query (a token, key or signature) is refused. A link to another issue selects that issue, also when it comes from another list.
 - **Private** properties and person properties stay in the viewer. They are not written to BCF, field pages, PDFs or reports. Person values are dropped unless **Keep people's names** is ticked.
 - A second import of the same source replaces what the first import wrote and keeps what you added by hand. Tick **The file lists every issue of the source** (or set `source.complete`) to flag the issues the file no longer lists with the label `not-in-source`; **Close what the file no longer lists** closes them.
@@ -412,7 +412,7 @@ through the rest after them: by priority (1, then high, medium or none, low; a n
 `xray run issues.overhead --issues punch.json --param format=html --param "dispatch=Type = 'Fire damper'" --param splitBy=task --out crew/ plant.ifc` writes one sheet for each damper.
 In the viewer, the export options of the plan (the gear) have the same: a **Tasks** box (a filter or pin numbers), **If time within ... m** with **any level**, and **task (one sheet each)** under Split by, **Order** (walking route or by distance) and **Time budget (min)**.
 
-**Walking order and time.** By default (`dispatchOrder=walk`) the if-time issues of each task are put in a walking route that starts at the task: nearest neighbour first, then improved by 2-opt. The distances are **straight lines in plan, not a path around walls, doors or stairs**, so read the order as a suggestion and the metres as a lower bound. With `dispatchLevels=all` a change of level counts as 10 m per level, so one level is finished before the route moves on where that is shorter. The route is a thin dashed line on the plan, each stop has its step ("Stop 3") beside the pin, and the table is in route order with a **Walk** column ("Stop 3 · 4 m": the place on the route and the walk to it). The title block gives the stops and the total walk ("about 38 m walk"). The times below are not shown on the page: they decide what fits a time budget, and they are in the public data block with where they come from. On a sheet with several tasks each task has its own route; one clock runs over the sheet, task after task in pin order, and the walk from the last stop to the next task is counted.
+**Walking order and time.** By default (`dispatchOrder=walk`) the if-time issues of each task are put in a walking route that starts at the task: nearest neighbour first, then improved by 2-opt. A faint dotted line joins the stops. Its arrowheads point to the next stop and the dots drift that way (they stand still on a device set to reduce motion, and in print). The distances are **straight lines in plan, not a path around walls, doors or stairs**, so read the order as a suggestion and the metres as a lower bound. With `dispatchLevels=all` a change of level counts as 10 m per level, so one level is finished before the route moves on where that is shorter. The route is a thin dashed line on the plan, each stop has its step ("Stop 3") beside the pin, and the table is in route order with a **Walk** column ("Stop 3 · 4 m": the place on the route and the walk to it). The title block gives the stops and the total walk ("about 38 m walk"). The times below are not shown on the page: they decide what fits a time budget, and they are in the public data block with where they come from. On a sheet with several tasks each task has its own route; one clock runs over the sheet, task after task in pin order, and the walk from the last stop to the next task is counted.
 
 The work time of an issue always says where it comes from:
 
@@ -492,10 +492,10 @@ the plan and on the 3D picture.
 Large models stay light: tiny parts are left out, equal outlines are drawn once, shapes of one colour and height share one path, and
 above 6,000 shapes the smallest parts go first. The file's last line says how many elements became how many shapes.
 
-**Status sync back.** With **Let crews mark issues done or blocked** ticked in the gear's Export group (`updates`, `--updates`; HTML with the properties panel), the
-panel of an issue on the page has **Done**, **Blocked**, **Needs info**, **Clear** and a note of up to 500 characters. A badge shows on the pin and the row. The marks stay in
+**Status sync back.** With **Let crews mark issues done or constrained** ticked in the gear's Export group (`updates`, `--updates`; HTML with the properties panel), the
+panel of an issue on the page has **Done**, **Not done**, **Constrained**, **Question**, **Clear** and a note of up to 500 characters. **Constrained** asks why: access, material, equipment, labour, earlier work not finished, design or information, permit, safety, weather or other. A badge shows on the pin and the row. The marks stay in
 that browser and work offline; **Save updates** downloads `<page>-updates.json` (no name of a person, no network). Back in the office, drop the file on the viewer or
-use **Import field updates…** in the add menu of the issues list: after a confirm that lists the counts, each matched issue gets the status Done, Blocked or Needs info and a
+use **Import field updates…** in the add menu of the issues list: after a confirm that lists the counts, each matched issue gets the status Done, Open, Constrained or Question, `Constraint.Reason` when it is constrained, and a
 **Field update** set in Properties. To update the systems the issues came from, `issues.importUpdates` writes one CSV and JSON per source (chapter 32).
 
 ## 15.4b Export for the field: a page or sheets for people on site
@@ -590,7 +590,7 @@ the first row says how many changes are not sent.
 send the link that way). The choice is kept for that file on that device. In Update mode the card ends with **Your update** (the four marks, the note and
 **Add photo**), and the Next bar, the "3 of 20 done" count, **Send** and the **To do** filter come back, as described below. A mark made in Update mode
 stays when you switch back to Read; Read mode shows the mark badges but none of the buttons.
-A page made with `updates` (Done / Blocked / Needs info, saved as an updates file) has no Update mode: one way to report per page.
+A page made with `updates` (the same four choices, saved as an updates file) has no Update mode: one way to report per page.
 
 **One Next bar (Update mode).** The bar at the bottom has **Prev** and **Next** and one line between them. With a position fix and nothing selected it reads
 **Nearest: #5** with **18 m** under it, and Next selects that issue; the next press goes to the next nearest open issue, and closed issues come last. If you
@@ -598,14 +598,14 @@ are far away it says so: **Nearest: #4** with **8006 km**, so the bar is never e
 by number. Prev walks back, and both wrap around. The bar is part of Update mode; the older Nearby row is inside **⋯**.
 
 **Marks on site, and Send.** With the option **People on site can mark and send back** (on by default, under the HTML options) the page lets a
-person do four things to the selected issue (in Update mode): mark it **Done**, **Not done**, **Cannot reach** or **Question**, add a **note** (typed or dictated),
+person do four things to the selected issue (in Update mode): mark it **Done**, **Not done**, **Constrained** (choose why: access, material, permit...) or **Question**, add a **note** (typed or dictated),
 and add a **photo** (the camera on a phone). The top bar counts "3 of 20 done" and "N changes not sent", and the **To do** filter above the list
 hides what is marked. Marks, notes and photos are kept in the page on that device (browser storage and IndexedDB, keyed by the file) and are
-still there after a reload or a closed tab. **Send** makes one file in the page, `<title>-field-<date>.bcfzip`, with Web Share (the share sheet:
+still there after a reload or a closed tab. A constrained issue stays open; in the office its reason is the property `Constraint.Reason`. **Send** makes one file in the page, `<title>-field-<date>.bcfzip`, with Web Share (the share sheet:
 mail, messages, files) where the phone offers it for files, and a download everywhere. The download is always there. Nothing is sent by the
 page itself: it makes no request, and its security policy still allows none. After five unsent changes the page offers to send.
 
-What the return file holds: for each issue you touched, the new status, one comment per mark and per note, and each photo as a picture of that
+What the return file holds: for each issue you touched, the new status and the reason when it is constrained, one comment per mark and per note, and each photo as a picture of that
 issue; one extra file, `xray-field.json`, says which page it came from and when it was exported. It never holds the device position or
 coordinates. It holds no name unless the sender ticks **Add my name** in the Send sheet and types one (then it is kept in the page on that device; otherwise the author is "Field").
 Photos are drawn again on a canvas at most 1,600 px wide and saved as JPEG, so no EXIF stays in them: the camera model, the time and any GPS
@@ -634,7 +634,7 @@ and travel into the BCF, the exported page and the PDF sheets as before.
 
 On the page, **High contrast (sun)** in the **⋯** menu (the floating Sun button is hidden) switches to black on white with heavy outlines, for bright light; it is remembered on that phone. Every
 piece of text then has a contrast of at least 7 to 1, the pins are black with a white ring and number, and captions sit on a white label. Each PDF sheet ends
-with an **On site** box to fill in by hand: tick boxes Done, Not done, Cannot reach and Question, three note lines, date and initials.
+with an **On site** box to fill in by hand: tick boxes Done, Not done, Constrained and Question, three note lines, date and initials.
 
 **Pictures and plan that show the issue.** With the Cutaway look each issue's 3D picture is cut 1.2 m above the floor of its own level (never under the pin;
 a pin with no level is cut 1.5 m above itself), framed on the element or the pin with at least 7 m round it, and has a red ring at the pin. One issue on the

@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { BOTH_LABEL, mergeFieldReturn, stableGuid } from '../src/bcf/fieldReturn';
 import type { BcfTopic } from '../src/bcf/model';
+import { parseBcf } from '../src/bcf/parse';
 import { addEvent, counts, doneText, emptyStore, fitSize, markOf, newGuid, noteOf, offerSend, parseStore, sendSummary, unsentText } from '../src/field/marks';
 import type { Ev } from '../src/field/marks';
 import { compareLevel, navOrder, navStep, navText } from '../src/field/nav';
-import { returnName, topicsOf } from '../src/field/send';
+import { buildReturn, returnName, topicsOf } from '../src/field/send';
 
 const G = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ev = (n: number, g: number, k: Ev['k'], v: string): Ev => ({ id: G(100 + n), g: G(g), k, v, t: `2026-12-10T0${n % 10}:00:00.000Z` });
@@ -15,12 +16,15 @@ describe('marks log', () => {
     let s = emptyStore();
     s = addEvent(s, ev(1, 1, 'mark', 'done'));
     s = addEvent(s, ev(2, 1, 'mark', 'done'));
-    s = addEvent(s, ev(3, 1, 'mark', 'cannot'));
+    s = addEvent(s, { ...ev(3, 1, 'mark', 'constrained'), r: 'permit' });
+    s = addEvent(s, { ...ev(3, 1, 'mark', 'constrained'), r: 'permit' });
     s = addEvent(s, ev(4, 1, 'note', 'wet'));
     s = addEvent(s, ev(5, 1, 'note', 'wet'));
     s = addEvent(s, ev(6, 2, 'note', ''));
     expect(s.ev).toHaveLength(3);
-    expect(markOf(s.ev, G(1))).toBe('cannot');
+    expect(markOf(s.ev, G(1))).toBe('constrained');
+    // another reason is another mark
+    expect(addEvent(s, { ...ev(7, 1, 'mark', 'constrained'), r: 'weather' }).ev).toHaveLength(4);
     expect(noteOf(s.ev, G(1))).toBe('wet');
     expect(markOf(s.ev, G(2))).toBeNull();
   });
@@ -47,6 +51,10 @@ describe('marks log', () => {
     expect(s.ev).toHaveLength(1);
     expect(s.sent).toBe(1);
     expect(s.name).toBeUndefined();
+  });
+  it('"Cannot reach" stored by an older page is read as constrained by access', () => {
+    const s = parseStore(JSON.stringify({ v: 1, sent: 0, ev: [ev(1, 1, 'mark', 'cannot'), ev(2, 2, 'mark', 'constrained'), { ...ev(3, 3, 'mark', 'constrained'), r: 'design' }, { ...ev(4, 3, 'mark', 'done'), r: 'design' }] }));
+    expect(s.ev.map((e) => [e.v, e.r])).toEqual([['constrained', 'access'], ['constrained', 'other'], ['constrained', 'design'], ['done', undefined]]);
   });
   it('newGuid is a v4 GUID; fitSize never enlarges', () => {
     expect(newGuid()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -120,7 +128,7 @@ describe('office merge of a field return', () => {
     expect(r.both).toBe(1);
     expect(office[0]!.topicStatus).toBe('Resolved');
     expect(office[0]!.labels).toContain(BOTH_LABEL);
-    expect(office[0]!.comments.some((c) => /Resolved/.test(c.text) && /Cannot reach/.test(c.text))).toBe(true);
+    expect(office[0]!.comments.some((c) => /Resolved/.test(c.text) && /Constrained/.test(c.text))).toBe(true);
     const again = mergeFieldReturn(office, [field(1, 'Cannot reach')], meta, now);
     expect(again).toMatchObject({ updated: 0, both: 0 });
     expect(office[0]!.comments).toHaveLength(2);
@@ -131,6 +139,32 @@ describe('office merge of a field return', () => {
     expect(office[0]!.topicStatus).toBe('Done');
     expect(r).toMatchObject({ updated: 1, added: 1, both: 0 });
     expect(office).toHaveLength(2);
+  });
+  it('the reason goes from the page through the .bcfzip onto the issue; a later mark clears it, an older one changes nothing', async () => {
+    const at = (h: string): string => `2026-12-10T${h}:00:00.000Z`;
+    const page = { id: 'p', exported: at('07'), title: 'T', pins: [{ g: G(1), t: 'T1', s: 'Open' }] };
+    const back = async (events: Ev[]) => { const p = await parseBcf((await buildReturn({ v: 1, sent: 0, ev: events }, page, () => null)).bytes); return { topics: p.topics, meta: p.fieldReturn! }; };
+    const why = { ...ev(1, 1, 'mark', 'constrained'), r: 'material' as const, t: at('09') };
+    const office = [topic(1, 'Open')];
+    const a = await back([why, { ...ev(2, 1, 'note', 'wrong size'), t: at('09') }]);
+    expect(mergeFieldReturn(office, a.topics, a.meta, now).updated).toBe(1);
+    const psets = () => (office[0] as { field?: { psets?: Record<string, unknown> } }).field?.psets;
+    expect(office[0]!.topicStatus).toBe('Constrained');
+    expect(psets()).toEqual({ 'Field update': { Status: 'Constrained', Note: 'wrong size', At: at('09') }, Constraint: { Reason: 'Material' } });
+    expect(office[0]!.comments.map((c) => c.text)).toContain('Field mark: Constrained: Material');
+    expect(mergeFieldReturn(office, (await back([why])).topics, a.meta, now).updated).toBe(0);
+    const late = await back([{ ...ev(3, 1, 'mark', 'done'), t: at('08') }]);
+    mergeFieldReturn(office, late.topics, late.meta, now);
+    expect(office[0]!.topicStatus).toBe('Constrained');
+    const done = await back([{ ...ev(4, 1, 'mark', 'done'), t: at('11') }]);
+    mergeFieldReturn(office, done.topics, done.meta, now);
+    expect([office[0]!.topicStatus, psets()!['Constraint']]).toEqual(['Done', undefined]);
+  });
+  it('a return of an older page: "Cannot reach" is constrained by access', () => {
+    const office = [topic(1, 'Open')];
+    mergeFieldReturn(office, [field(1, 'Cannot reach')], meta, now);
+    expect(office[0]!.topicStatus).toBe('Constrained');
+    expect((office[0] as { field?: { psets?: Record<string, unknown> } }).field!.psets!['Constraint']).toEqual({ Reason: 'Access' });
   });
   it('stableGuid is a GUID and the same every time', () => {
     expect(stableGuid('a')).toBe(stableGuid('a'));

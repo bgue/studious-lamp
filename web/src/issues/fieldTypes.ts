@@ -281,7 +281,9 @@ export interface ImportOptions {
   /** Format 2: with `complete`, close what the file no longer lists (default false: only flag). */
   closeMissing?: boolean;
   /** Format 2, several sources in one file: the record link and `complete` of each declared source. A source not named here uses `recordUrl` and `complete` above. */
-  sources?: Array<{ name: string; recordUrl?: string; complete?: boolean }>;
+  sources?: Array<{ name: string; system?: string; recordUrl?: string; complete?: boolean }>;
+  /** Format 2: `source.system`, the name people know the system by; the record link says it. */
+  system?: string;
 }
 export interface ImportError {
   row: number;

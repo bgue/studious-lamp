@@ -12,6 +12,7 @@ import type { ClashRef } from '../issues/clash';
 import type { IssueField } from '../issues/fieldTypes';
 import { cloneField } from '../issues/fieldModel';
 import type { IssuePhoto } from '../photos/model';
+import type { ReturnUpdate } from './writeField';
 
 export type Vec3 = [number, number, number];
 export type BcfVersion = '2.1' | '3.0';
@@ -359,7 +360,7 @@ export interface BcfProject {
   /** The project side file `xray-project.json` of the archive (templates, issue sets, partitions), when it had one. See projectFile.ts. */
   projectFile?: import('./projectFile').ProjectFile;
   /** Set when the archive is a field return (src/bcf/writeField.ts, `xray-field.json`): when the page was exported and sent. Opening it merges; see fieldReturn.ts. */
-  fieldReturn?: { exported: string; sent: string; page: string; title: string };
+  fieldReturn?: { exported: string; sent: string; page: string; title: string; /** Topic guid (lower case) -> its last mark. Absent in a file of a page before v64. */ updates?: Map<string, ReturnUpdate> };
 }
 
 export function emptyExtensions(): BcfExtensions {

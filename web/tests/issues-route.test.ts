@@ -191,7 +191,8 @@ describe('a page with the walking order', () => {
   });
   it('the plan has a dashed route from the task through the stops, under the pins, with the step beside each stop', () => {
     for (const out of [buildOverheadSvg(data), html]) {
-      expect(out).toMatch(/<g class="xo-route" data-task="1"><polyline points="0,0 4,0 8,0 12,0"[^>]*\/><polyline[^>]*stroke-dasharray="6 4"\/>/);
+      expect(out).toMatch(/<g class="xo-route" data-task="1"><polyline points="0,0 4,0 8,0 12,0"[^>]*\/><polyline[^>]*class="xo-rl"[^>]*stroke-dasharray="2 6"\/>/);
+      expect(out.match(/class="xo-ra"/g), 'an arrowhead on every leg').toHaveLength(3);
       expect(out.indexOf('xo-route')).toBeLessThan(out.indexOf('class="xo-pins"'));
       expect(out).toContain('>Stop 1</text>');
       expect(out).toContain('about 12 m walk (straight lines, not round walls)');

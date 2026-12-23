@@ -168,7 +168,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
           const storeys = (model?.storeys ?? []).map((s) => s.name);
           let source = parsed.meta?.sourceName ?? sourceNameOf(file.name);
           let mapping: ColumnMapping[] = recallMapping(storage ?? null, source, detectMapping(parsed, { storeys, templates: host.templates() }));
-          const o: ImportOptions = { ...(parsed.meta?.sources ? { sources: parsed.meta.sources.map((e) => ({ name: e.name, ...(e.recordUrl ? { recordUrl: e.recordUrl } : {}), ...(e.complete ? { complete: true } : {}) })) } : {}), source, mapping, frame: parsed.meta?.frame ?? 'ifc', unit: parsed.meta?.units ?? 'm', defaultType: 'Punch', tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: false, keepPeople: false };
+          const o: ImportOptions = { ...(parsed.meta?.sources ? { sources: parsed.meta.sources.map((e) => ({ name: e.name, ...(e.system ? { system: e.system } : {}), ...(e.recordUrl ? { recordUrl: e.recordUrl } : {}), ...(e.complete ? { complete: true } : {}) })) } : {}), source, mapping, frame: parsed.meta?.frame ?? 'ifc', unit: parsed.meta?.units ?? 'm', defaultType: 'Punch', tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: false, keepPeople: false };
           let scan: TagScanX | null = null;
           let scanMs = 0;
           let chosen: string[] = [];
@@ -218,6 +218,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
           const recIn = el('input', undefined, { type: 'text', value: parsed.meta?.recordUrl ?? '', placeholder: 'https://system.example.com/items/{externalId}', 'data-import': 'recordUrl', title: 'Applies to every row; {source} is the source of the row.', style: 'min-width:260px' });
           recIn.addEventListener('change', () => { o.recordUrl = recIn.value.trim() || undefined; });
           if (parsed.meta?.recordUrl) o.recordUrl = parsed.meta.recordUrl;
+          if (parsed.meta?.system) o.system = parsed.meta.system;
           field('Record link', recIn);
           const closeLabel = el('label', undefined, { style: 'display:none;margin:0 12px 6px 0' }, 'Close what the file no longer lists ');
           const closeBox = el('input', undefined, { type: 'checkbox', 'data-import': 'closeMissing' });

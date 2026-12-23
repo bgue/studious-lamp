@@ -103,8 +103,8 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
     // a document that declares frame or units gives them when the parameter was left at its default
     const frame = p.frame === 'ifc' && parsed.meta?.frame ? parsed.meta.frame : p.frame;
     const unit = p.unit === 'm' && parsed.meta?.units ? parsed.meta.units : p.unit;
-    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false, ...(parsed.meta?.recordUrl ? { recordUrl: parsed.meta.recordUrl } : {}), ...(parsed.meta?.complete ? { complete: true } : {}),
-      ...(parsed.meta?.sources ? { sources: parsed.meta.sources.map((e) => ({ name: e.name, ...(e.recordUrl ? { recordUrl: e.recordUrl } : {}), ...(e.complete ? { complete: true } : {}) })) } : {}) };
+    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false, ...(parsed.meta?.system ? { system: parsed.meta.system } : {}), ...(parsed.meta?.recordUrl ? { recordUrl: parsed.meta.recordUrl } : {}), ...(parsed.meta?.complete ? { complete: true } : {}),
+      ...(parsed.meta?.sources ? { sources: parsed.meta.sources.map((e) => ({ name: e.name, ...(e.system ? { system: e.system } : {}), ...(e.recordUrl ? { recordUrl: e.recordUrl } : {}), ...(e.complete ? { complete: true } : {}) })) } : {}) };
     // ---- the tag property
     let scan: TagScan | null = null;
     let scanMs = 0;

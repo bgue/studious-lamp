@@ -196,7 +196,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
     for (const o of list) s += `M${f2(o.rect[0])} ${f2(o.rect[1])}h${f2(o.rect[2] - o.rect[0])}v${f2(o.rect[3] - o.rect[1])}h${f2(o.rect[0] - o.rect[2])}z`;
     flip.push(`<path class="xo-out xo-out-${k}" fill="none" stroke="${k === 'unit' ? th.unit : th.cell}" stroke-width="1.1" stroke-dasharray="${k === 'unit' ? '7 3' : '3 3'}" vector-effect="non-scaling-stroke" d="${s}"/>`);
   }
-  flip.push(routeLines(d, th.dark, th.halo));
+  flip.push(routeLines(d, th.dark, th.halo, upx, dynamic));
   out.push(`<g class="xo-plan" transform="scale(1 -1)">${flip.join('')}</g>`);
   // labels of the grid and the partitions: fixed size
   const labels: string[] = [];

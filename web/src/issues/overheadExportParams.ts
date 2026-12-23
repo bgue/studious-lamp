@@ -25,7 +25,7 @@ export interface ExportChoices {
   panel: PanelMode;
   photos: boolean;
   progress: boolean;
-  /** Let crews mark issues done or blocked. */
+  /** Let crews mark issues done or constrained. */
   updates?: boolean;
   area: boolean;
   areaCam: 'frame' | 'current';

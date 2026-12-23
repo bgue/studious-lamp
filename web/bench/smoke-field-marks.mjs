@@ -1,6 +1,6 @@
 // Smoke test of the field marks and the way back (WP6, WP7 of docs/design/field-export-review.md), on /?model=fzk-haus:
 //   - the viewer exports a live field page (6 issues); the page opens on an iPhone 13 context with a MOCKED device position and a recorded request log;
-//   - three issues are marked (Done, Cannot reach, Question), one gets a note and one a photo (a JPEG that carries an EXIF block with a fake GPS stamp);
+//   - three issues are marked (Done, Constrained, Question), one gets a note and one a photo (a JPEG that carries an EXIF block with a fake GPS stamp);
 //     the page is reloaded: marks, note, photo, "1 of 6 done" and the unsent count are all still there; the To do filter and the Next bar follow the marks;
 //   - Send: the Send sheet says what is in the file ("3 marks, 1 note, 1 photo in 3 issues"), Download gives <title>-field-<date>.bcfzip;
 //   - privacy: the zip, localStorage, IndexedDB, the DOM and every request hold neither coordinate of the mocked device position; no name unless typed
@@ -167,11 +167,12 @@ try {
   await pg.setInputFiles('#xf-photo', { name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: photo });
   await pg.waitForSelector('#xf-thumbs img', { timeout: 15000 });
   await sel(2);
-  await pg.click('#xf-m-cannot');
+  await pg.click('#xf-m-constrained');
+  await pg.selectOption('#xf-why', 'access');
   await sel(3);
   await pg.click('#xf-m-question');
   const after3 = await pg.evaluate(() => ({ count: document.getElementById('xf-count').innerText.replace(/\s+/g, ' '), pins: ['1', '2', '3'].map((n) => document.getElementById('xo-p' + n).getAttribute('class')), send: document.getElementById('xf-send-btn').textContent }));
-  check('three marks: "1 of 6 done", the pins change shape, the bar counts what is not sent', /1 of 6 done/.test(after3.count) && /xf-m-done/.test(after3.pins[0]) && /xf-m-cannot/.test(after3.pins[1]) && /xf-m-question/.test(after3.pins[2]) && /3 changes? not sent|5 changes? not sent/.test(after3.count) && /^Send \d/.test(after3.send), JSON.stringify(after3));
+  check('three marks: "1 of 6 done", the pins change shape, the bar counts what is not sent', /1 of 6 done/.test(after3.count) && /xf-m-done/.test(after3.pins[0]) && /xf-m-constrained/.test(after3.pins[1]) && /xf-m-question/.test(after3.pins[2]) && /3 changes? not sent|5 changes? not sent/.test(after3.count) && /^Send \d/.test(after3.send), JSON.stringify(after3));
   await pg.screenshot({ path: join(shots, 'marks-sheet-portrait.png') });
 
   // reload: all still there
@@ -182,7 +183,7 @@ try {
   const re = await pg.evaluate(() => ({ count: document.getElementById('xf-count').innerText.replace(/\s+/g, ' '), done: document.getElementById('xf-m-done').getAttribute('aria-pressed'), note: document.getElementById('xf-note').value, thumbs: document.querySelectorAll('#xf-thumbs img').length, p2: document.getElementById('xo-p2').getAttribute('class') }));
   await pg.waitForFunction(() => document.querySelectorAll('#xf-thumbs img').length === 1, null, { timeout: 8000 }).catch(() => {});
   const thumbs = await pg.evaluate(() => document.querySelectorAll('#xf-thumbs img').length);
-  check('reload: the mark, the note, the photo and the count are still there', /1 of 6 done/.test(re.count) && re.done === 'true' && re.note === 'Patched and painted' && thumbs === 1 && /xf-m-cannot/.test(re.p2), JSON.stringify({ ...re, thumbs }));
+  check('reload: the mark, the note, the photo and the count are still there', /1 of 6 done/.test(re.count) && re.done === 'true' && re.note === 'Patched and painted' && thumbs === 1 && /xf-m-constrained/.test(re.p2), JSON.stringify({ ...re, thumbs }));
 
   // To do filter and the Next bar
   await pg.click('#xf-sh-x'); // back to the list (the at-rest card of a phone)
@@ -253,7 +254,7 @@ try {
     const p = await parseBcf(bytes);
     return { v: p.versionId, topics: p.topics.map((t) => [t.guid, t.topicStatus, t.comments.length, t.viewpoints.filter((v) => v.snapshot).length, t.creationAuthor, t.comments.map((c) => c.author).join()]), warnings: p.warnings };
   }, [zipB64]);
-  const want = new Map([[made[0], 'Done'], [made[1], 'Cannot reach'], [made[2], 'Question']]);
+  const want = new Map([[made[0], 'Done'], [made[1], 'Constrained'], [made[2], 'Question']]);
   check('the viewer parser reads the zip: 3 topics, the same GUIDs, the new statuses, 1 snapshot', parsed.topics.length === 3 && parsed.topics.every((t) => want.get(t[0]) === t[1]) && parsed.topics.reduce((n, t) => n + t[3], 0) === 1 && parsed.topics.every((t) => t[4] === 'Field'), JSON.stringify(parsed));
 
   // an opted-in name goes into the file, and only then
@@ -288,7 +289,7 @@ try {
     return { before, first, second, summary: sum1, sum2: { ...bcf.lastFieldReturn }, status1 };
   }, [readFileSync(zipPath).toString('base64'), made]);
   const byG = (a, g) => a.find((r) => r[0] === g);
-  check('office import: 3 issues updated (status, comment), 1 photo, 0 new', info.first.length === info.before.length && made.slice(0, 3).every((g, i) => byG(info.first, g)[1] === ['Done', 'Cannot reach', 'Question'][i] && byG(info.first, g)[2] > byG(info.before, g)[2]) && made.slice(3).every((g) => byG(info.first, g)[1] === 'Open') && byG(info.first, made[0])[3] === 1, JSON.stringify(info.first.slice(0, 3)));
+  check('office import: 3 issues updated (status, comment), 1 photo, 0 new', info.first.length === info.before.length && made.slice(0, 3).every((g, i) => byG(info.first, g)[1] === ['Done', 'Constrained', 'Question'][i] && byG(info.first, g)[2] > byG(info.before, g)[2]) && made.slice(3).every((g) => byG(info.first, g)[1] === 'Open') && byG(info.first, made[0])[3] === 1, JSON.stringify(info.first.slice(0, 3)));
   check('office import: the summary says what happened', !!info.summary && info.summary.updated === 3 && info.summary.photos === 1 && info.summary.added === 0 && info.summary.both === 0, JSON.stringify(info.summary));
   check('office import again: nothing changes (0 updated, 0 photos)', JSON.stringify(info.second) === JSON.stringify(info.first) && info.sum2.updated === 0 && info.sum2.photos === 0 && info.sum2.comments === 0, JSON.stringify(info.sum2));
 
@@ -307,7 +308,7 @@ try {
     const t2 = c.currentTopics.find((x) => x.guid === guids[1]);
     return { status: t2.topicStatus, labels: t2.labels, comments: t2.comments.map((x) => x.text), summary: bcf.lastFieldReturn };
   }, [readFileSync(zipPath).toString('base64'), made]);
-  check('office changed after the export: the office status stays, the issue is flagged "Changed on both sides" and a comment holds both values', both.status === 'Resolved' && both.labels.includes('Changed on both sides') && both.comments.some((x) => /Resolved/.test(x) && /Cannot reach/.test(x)) && both.summary.both === 1, JSON.stringify(both));
+  check('office changed after the export: the office status stays, the issue is flagged "Changed on both sides" and a comment holds both values', both.status === 'Resolved' && both.labels.includes('Changed on both sides') && both.comments.some((x) => /Resolved/.test(x) && /Constrained/.test(x)) && both.summary.both === 1, JSON.stringify(both));
 
   // ------------------------------------------------------------ screenshots
   for (const [name, opts] of [['landscape', devices['iPhone 13 landscape']], ['desktop', { viewport: { width: 1400, height: 900 } }]]) {

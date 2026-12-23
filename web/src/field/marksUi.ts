@@ -2,7 +2,9 @@
 // the file in send.ts. Everything the person types goes in with textContent / value; nothing leaves the page until Send hands over a file.
 
 import { $, button, el } from './dom';
-import { MARKS, addEvent, counts, doneText, markOf, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
+import { REASONS, isReason } from '../issues/updateWords';
+import type { Reason } from '../issues/updateWords';
+import { MARKS, addEvent, counts, doneText, lastMark, markOf, markText, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
 import type { MarkKind, Store } from './marks';
 import { reencode, thumb } from './photo';
 import { buildReturn, canShareFile, downloadFile, shareFile } from './send';
@@ -22,6 +24,9 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   // ---- the block in the sheet / panel
   const btns = MARKS.map((m) => button(`xf-m-${m.k}`, m.label, `Mark this issue: ${m.label}`, () => mark(m.k), `xf-mk xf-mk-${m.k}`));
   const row = el('div', { cls: 'xf-mrow', attrs: { role: 'group', 'aria-label': 'Mark this issue' } }, btns);
+  // why, for Constrained: the mark is made when a reason is chosen
+  const why = el('select', { id: 'xf-why', attrs: { 'aria-label': 'Why is it constrained?' } }, [el('option', { text: 'Why? Choose a reason', attrs: { value: '' } }), ...REASONS.map(([k, label]) => el('option', { text: label, attrs: { value: k } }))]);
+  let asking: string | null = null;
   const stat = el('p', { id: 'xf-mstat', attrs: { 'aria-live': 'polite' } });
   const note = el('textarea', { id: 'xf-note', attrs: { rows: '2', maxlength: '500', 'aria-label': 'Note on this issue', placeholder: 'Note (type, or use the microphone on the keyboard)' } });
   const noteSave = button('xf-note-save', 'Save note', null, () => saveNote());
@@ -29,13 +34,13 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   const addPhoto = el('label', { cls: 'xf-photo-btn', attrs: { for: 'xf-photo' } }, ['Add photo', file]);
   const thumbsEl = el('div', { id: 'xf-thumbs' });
   const more = el('div', { id: 'xf-more' }, [note, el('div', { cls: 'xf-nrow' }, [noteSave, addPhoto]), thumbsEl]);
-  const root = el('div', { id: 'xf-marks' }, [row, stat, more]);
+  const root = el('div', { id: 'xf-marks' }, [row, why, stat, more]);
   shell.placeMarks(root);
 
   function persist(): void {
     if (!saveStore(page.id, store)) stat.setAttribute('data-nostore', '1');
   }
-  function apply(e: { id: string; g: string; k: 'mark' | 'note' | 'photo'; v: string }): void {
+  function apply(e: { id: string; g: string; k: 'mark' | 'note' | 'photo'; v: string; r?: Reason }): void {
     const next = addEvent(store, { ...e, t: new Date().toISOString() });
     if (next === store) return;
     store = next;
@@ -45,8 +50,19 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   }
   function mark(k: MarkKind): void {
     const p = pinOf(xo.sel());
-    if (p?.g) apply({ id: newGuid(), g: p.g, k: 'mark', v: k });
+    if (!p?.g) return;
+    asking = k === 'constrained' && markOf(store.ev, p.g) !== k ? p.g : null;
+    if (k === 'constrained') { void paintSel(); why.focus(); return; }
+    apply({ id: newGuid(), g: p.g, k: 'mark', v: k });
+    void paintSel();
   }
+  why.addEventListener('keydown', (e) => e.stopPropagation());
+  why.addEventListener('change', () => {
+    const p = pinOf(xo.sel());
+    if (!p?.g || !isReason(why.value)) return;
+    asking = null;
+    apply({ id: newGuid(), g: p.g, k: 'mark', v: 'constrained', r: why.value });
+  });
   function saveNote(): void {
     const p = pinOf(xo.sel());
     if (p?.g) apply({ id: newGuid(), g: p.g, k: 'note', v: note.value.trim() });
@@ -106,7 +122,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
         host.append(g);
       }
       const t = pe?.querySelector('.xf-badge text');
-      if (t) t.textContent = k === 'done' ? '✓' : k === 'cannot' ? '×' : k === 'question' ? '?' : k === 'notdone' ? '○' : '';
+      if (t) t.textContent = k === 'done' ? '✓' : k === 'constrained' ? '–' : k === 'question' ? '?' : k === 'notdone' ? '○' : '';
     }
     shell.nav.update();
     paintSel();
@@ -115,10 +131,13 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     const p = pinOf(xo.sel());
     root.hidden = !p?.g;
     if (!p?.g) return;
-    const k = markOf(store.ev, p.g);
+    const last = lastMark(store.ev, p.g);
+    if (asking !== p.g) asking = null;
+    const k = asking ? 'constrained' : last?.v;
     for (const m of MARKS) $(`xf-m-${m.k}`)?.setAttribute('aria-pressed', String(k === m.k));
-    const last = [...store.ev].reverse().find((e) => e.g === p.g && e.k === 'mark');
-    stat.textContent = last ? `${MARKS.find((m) => m.k === k)!.label} · ${last.t.slice(11, 16)}` : 'Not marked yet';
+    why.hidden = k !== 'constrained';
+    why.value = asking ? '' : last?.r ?? '';
+    stat.textContent = asking ? 'Choose why. It is not marked yet.' : last ? `${markText(last)} · ${last.t.slice(11, 16)}` : 'Not marked yet';
     if (document.activeElement !== note) note.value = noteOf(store.ev, p.g);
     const ph = photosOf(store.ev, p.g);
     thumbsEl.textContent = '';

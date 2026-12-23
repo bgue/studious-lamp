@@ -45,13 +45,14 @@ describe('the map key and the custom URL never leave the key store', () => {
     secrets.url.set(CUSTOM_URL, true);
     secrets.acknowledge('tiles.example.org');
     const store = new LocationStore(new MemoryLocationBackend()); // IndexedDB in the browser
-    await store.set('building', { lat: 48.123456, lon: 11.654321, rotation: 33.25 });
+    await store.set('building', { lat: 48.123456, lon: 11.654321, rotation: 33.251847 });
 
     const f = fakeApp();
     const doc = collectParams(f.app, f.env);
     const docText = JSON.stringify(doc);
     const b64 = (s: string): string => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    const needles = [MAP_KEY, CUSTOM_KEY_IN_URL, 'tiles.example.org', '48.123456', '11.654321', '33.25'];
+    // six decimals: a view holds the time, and "...:33.25xZ" is a time too
+    const needles = [MAP_KEY, CUSTOM_KEY_IN_URL, 'tiles.example.org', '48.123456', '11.654321', '33.251847'];
     const has = (text: string): boolean => needles.some((k) => text.includes(k) || text.includes(b64(k)) || text.includes(encodeURIComponent(k)));
     expect(has(docText)).toBe(false);
     expect(paramSectionNames()).not.toContain('map');

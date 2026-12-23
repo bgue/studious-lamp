@@ -1,6 +1,6 @@
 # Issue pages: links, updates, attachments, register and responses
 
-Status: design. Section 2 (updates without a server) and the record link in section 6 are being built now; nothing else is.
+Status: section 2 (updates without a server) and the record link in section 6 are built. The rest is design.
 
 **The issue page comes first.** It is made from a model and an issue list, and needs nothing else. Everything here is optional:
 

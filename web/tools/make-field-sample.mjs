@@ -35,15 +35,23 @@ try {
         [/IfcSlab/, 0.7, 'Slab edge damaged', 'Punch', 'Low', 'Chipped slab edge near the stair. Repair with mortar before the screed.'],
         [/IfcWindow/, 0.9, 'Roof window: confirm the fire rating', 'RFI', 'High', 'The schedule asks for EI30. Ask the supplier for the certificate.'],
       ];
+      let k = 0;
       for (const [re, frac, title, type, priority, description] of specs) {
         const e = pick(re, frac); if (!e) continue; const b = e.bounds;
-        window.__xrayBcf.createTopic({ title, type, priority, description, status: 'Open', snapshot: false, viewpoint: false, pin: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], pinElement: e.globalId });
+        const t = window.__xrayBcf.createTopic({ title, type, priority, description, status: 'Open', snapshot: false, viewpoint: false, pin: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], pinElement: e.globalId });
+        // a made-up system of record, so the page shows "Open in ..."
+        const id = `H-${String(++k).padStart(3, '0')}`;
+        t.field = { ...t.field, source: 'snag-list', externalId: id, links: [{ url: `https://snags.example.com/items/${id}`, label: 'Record in Sample snag list', kind: 'record', origin: 'import' }] };
       }
     });
     await page.evaluate(() => window.__xrayIssues.open('issues'));
     if (model === 'process-plant') {
       const report = page.evaluate(async ({ ids, first }) => {
         const list = await (await fetch('/samples/process-plant-punch.json')).json();
+        // a made-up system of record, so the page shows "Open in ..." (record links are of format 2)
+        delete list.$schema;
+        list.format = 'xray-issue-import/2';
+        list.source = { name: list.source.name, system: 'Sample punch system', recordUrl: 'https://punch.example.com/items/{externalId}' };
         list.issues = list.issues.filter((i) => ids.includes(i.externalId)).map((i) => (first.includes(i.externalId) ? { ...i, priority: '1 - Immediate' } : i));
         return window.__xrayField.importFile({ name: 'process-plant-punch.json', text: JSON.stringify(list) });
       }, { ids: PLANT_ISSUES, first: PLANT_FIRST });

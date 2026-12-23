@@ -1,4 +1,4 @@
-// Status sync back: the buttons of a field page (`updates`), the updates file xray-issue-updates/1 (validation, merge, tables per source
+// Status sync back: the buttons of a field page (`updates`), the updates file xray-issue-updates/2 (validation, merge, tables per source
 // system), `issues.importUpdates` from the command line and the plan of the viewer's apply. A browser (Playwright) marks a page and reads the file.
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,8 +41,8 @@ const data = (updates: boolean) => {
 };
 
 const entry = (o: Partial<UpdateEntry> = {}): UpdateEntry => ({ key: 'rfi system:rfi-1', source: 'RFI System', externalId: 'RFI-1', guid: t1.guid, n: 1, status: 'done', at: '2026-12-22T11:00:00.000Z', ...o });
-const bolt = (o: Partial<UpdateEntry> = {}): UpdateEntry => ({ key: `guid:${t2.guid.toLowerCase()}`, guid: t2.guid, n: 2, status: 'blocked', at: '2026-12-22T11:05:00.000Z', ...o });
-const doc = (updates: unknown[]): UpdatesDoc => ({ format: 'xray-issue-updates/1', page: { title: 'P', made: '2026-12-22T10:00:00.000Z', model: 'Plant.ifc', release: 60 }, made: '2026-12-22T12:00:00.000Z', updates: updates as UpdateEntry[] });
+const bolt = (o: Partial<UpdateEntry> = {}): UpdateEntry => ({ key: `guid:${t2.guid.toLowerCase()}`, guid: t2.guid, n: 2, status: 'constrained', reason: 'material', at: '2026-12-22T11:05:00.000Z', ...o });
+const doc = (updates: unknown[]): UpdatesDoc => ({ format: 'xray-issue-updates/2', page: { title: 'P', made: '2026-12-22T10:00:00.000Z', model: 'Plant.ifc', viewer: 64 }, made: '2026-12-22T12:00:00.000Z', updates: updates as UpdateEntry[] });
 const problems = (d: unknown): string[] => { const r = parseUpdates(typeof d === 'string' ? d : JSON.stringify(d)); return r.ok ? [] : r.problems.map((p) => `${p.pointer}: ${p.problem}`); };
 
 describe('the page', () => {
@@ -50,7 +50,7 @@ describe('the page', () => {
     const off = buildOverheadHtml(data(false));
     for (const w of ['xo-upd-data', 'id="xu-bar"', 'xu-save', 'xray-issue-updates', 'xo-upd:']) expect(off, w).not.toContain(w);
     const on = buildOverheadHtml(data(true));
-    for (const w of ['xo-upd-data', 'id="xu-save"', 'xray-issue-updates/1', 'Needs info', "connect-src 'none'", "default-src 'none'"]) expect(on, w).toContain(w);
+    for (const w of ['xo-upd-data', 'id="xu-save"', 'xray-issue-updates/2', 'Constrained', "connect-src 'none'", "default-src 'none'"]) expect(on, w).toContain(w);
     expect(on).not.toContain('Jane Planted');
     expect(on).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
   });
@@ -65,7 +65,7 @@ describe('the page', () => {
 });
 
 describe('the updates file', () => {
-  const schema = JSON.parse(readFileSync(join(__dirname, '../public/schemas/xray-issue-updates-1.schema.json'), 'utf8'));
+  const schema = JSON.parse(readFileSync(join(__dirname, '../public/schemas/xray-issue-updates-2.schema.json'), 'utf8'));
   it('a good one passes, the schema agrees', () => {
     const d = doc([entry({ note: 'two\nlines' }), bolt()]);
     expect(problems(d)).toEqual([]);
@@ -76,7 +76,7 @@ describe('the updates file', () => {
   it('bad ones are refused with a JSON pointer, without the value', () => {
     expect(problems('nope{')).toEqual([': not JSON']);
     expect(problems({ format: 'other' })[0]).toMatch(/^\/format:/);
-    expect(problems(doc([entry({ status: 'deleted' as never })]))).toEqual(['/updates/0/status: must be one of done, blocked, info']);
+    expect(problems(doc([entry({ status: 'deleted' as never })]))).toEqual(['/updates/0/status: must be one of done, notdone, constrained, question']);
     expect(problems(doc([{ ...entry(), by: 'Jane' }]))).toEqual(['/updates/0/by: unknown key']);
     expect(problems(doc([entry({ note: 'x'.repeat(501) })]))).toEqual(['/updates/0/note: is longer than 500 characters']);
     expect(problems(doc([entry({ note: 'a\u0007' })]))[0]).toMatch(/note: has a control/);
@@ -85,8 +85,23 @@ describe('the updates file', () => {
     expect(problems(doc([entry({ key: 'x:y' })]))[0]).toMatch(/^\/updates\/0\/key: does not match/);
     expect(problems(doc([entry(), entry()]))).toEqual(['/updates/1/key: the same issue is listed twice']);
     expect(problems(doc([null, 5]))).toEqual(['/updates/0: must be an object', '/updates/1: must be an object']);
-    expect(problems('{"format":"xray-issue-updates/1","__proto__":{}}').join()).toMatch(/__proto__: unknown key/);
+    expect(problems('{"format":"xray-issue-updates/2","__proto__":{}}').join()).toMatch(/__proto__: unknown key/);
     expect(problems(doc([entry({ note: 'SECRET-VALUE'.repeat(60) })])).join()).not.toContain('SECRET');
+  });
+  it('constrained needs a reason from the list, and only constrained has one', () => {
+    const { reason: _r, ...bare } = bolt();
+    expect(problems(doc([bare]))[0]).toMatch(/^\/updates\/0\/reason: must be one of access, material/);
+    expect(problems(doc([bolt({ reason: 'because' as never })]))[0]).toMatch(/reason: must be one of/);
+    expect(problems(doc([entry({ reason: 'permit' })]))).toEqual(['/updates/0/reason: is only for constrained']);
+  });
+  it('a file of version 1 is read in the words of version 2; a reason in it is refused', () => {
+    const { reason: _r, ...blocked } = bolt();
+    const v1 = (u: unknown) => ({ format: 'xray-issue-updates/1', page: { title: 'P', made: '2026-12-22T10:00:00.000Z', model: 'Plant.ifc', release: 60 }, made: '2026-12-22T12:00:00.000Z', updates: [u] });
+    const r = parseUpdates(JSON.stringify(v1({ ...blocked, status: 'blocked' })));
+    expect(r.ok && [r.doc.format, r.doc.page.viewer, r.doc.updates[0]!.status, r.doc.updates[0]!.reason]).toEqual(['xray-issue-updates/2', 60, 'constrained', undefined]);
+    expect(problems(v1({ ...blocked, status: 'constrained' }))).toEqual(['/updates/0/status: must be one of done, blocked, info']);
+    expect(problems(v1({ ...blocked, status: 'blocked', reason: 'permit' }))).toEqual(['/updates/0/reason: unknown key']);
+    expect(parseStatusMap('blocked:On hold')).toMatchObject({ constrained: 'On hold' });
   });
   it('too large and too many are refused', () => {
     expect(problems(`{"x":"${'a'.repeat(UPDATE_LIMITS.maxBytes)}"}`)).toEqual([': the file is larger than 5 MB']);
@@ -95,19 +110,19 @@ describe('the updates file', () => {
 });
 
 describe('merge, tables per source and formula injection', () => {
-  const a = doc([entry({ status: 'blocked', at: '2026-12-22T11:00:00.000Z' }), bolt()]);
+  const a = doc([entry({ status: 'constrained', reason: 'material', at: '2026-12-22T11:00:00.000Z' }), bolt()]);
   const b = doc([entry({ status: 'done', at: '2026-12-22T11:04:00.000Z', note: '=HYPERLINK("x")' }), bolt({ at: '2026-12-22T11:30:00.000Z', note: 'later' })]);
   const m = mergeUpdates([{ name: 'a.json', doc: a }, { name: 'b.json', doc: b }]);
   it('the latest mark wins, different statuses are listed', () => {
-    expect(m.entries.map((e) => [e.n, e.status, e.note])).toEqual([[1, 'done', '=HYPERLINK("x")'], [2, 'blocked', 'later']]);
-    expect(m.conflicts).toEqual([{ issue: 'rfi system:rfi-1', chosen: 'done', close: true, marks: [{ file: 'a.json', status: 'blocked', at: '2026-12-22T11:00:00.000Z' }, { file: 'b.json', status: 'done', at: '2026-12-22T11:04:00.000Z' }] }]);
+    expect(m.entries.map((e) => [e.n, e.status, e.note])).toEqual([[1, 'done', '=HYPERLINK("x")'], [2, 'constrained', 'later']]);
+    expect(m.conflicts).toEqual([{ issue: 'rfi system:rfi-1', chosen: 'done', close: true, marks: [{ file: 'a.json', status: 'constrained', at: '2026-12-22T11:00:00.000Z' }, { file: 'b.json', status: 'done', at: '2026-12-22T11:04:00.000Z' }] }]);
     // the order of the files does not decide
     expect(mergeUpdates([{ name: 'b.json', doc: b }, { name: 'a.json', doc: a }]).entries.find((e) => e.n === 1)!.status).toBe('done');
   });
   it('one table per source, mapped statuses, the record link of the matched issue, unknown keys', () => {
-    const extra = entry({ key: 'punch:=1+1', source: 'punch', externalId: '=1+1', guid: t3.guid, n: 3, status: 'info' });
+    const extra = entry({ key: 'punch:=1+1', source: 'punch', externalId: '=1+1', guid: t3.guid, n: 3, status: 'question' });
     const gone = entry({ key: '../evil:9', source: '../evil', externalId: '9', guid: 'nobody', n: 9 });
-    const t = tablesOf([...m.entries, extra, gone], topics, parseStatusMap('done:Closed,blocked:On hold,info:Needs info'));
+    const t = tablesOf([...m.entries, extra, gone], topics, parseStatusMap('done:Closed,constrained:On hold,question:Needs info'));
     expect(t.matched).toBe(3);
     expect(t.unknown).toEqual(['../evil:9']);
     expect(t.tables.map((x) => [x.source, x.file])).toEqual([[null, 'updates-unsourced'], ['../evil', 'updates-evil'], ['punch', 'updates-punch'], ['RFI System', 'updates-RFI-System']]);
@@ -128,11 +143,15 @@ describe('apply in the viewer', () => {
     const list = topics.map((t) => ({ ...t })) as FieldTopic[];
     const es = [entry({ note: 'ok' }), bolt(), entry({ key: 'a:b', source: 'a', externalId: 'b', guid: 'nobody' })];
     const p = planUpdates(es, list);
-    expect([p.apply.length, p.unknown, p.counts]).toEqual([2, 1, { done: 1, blocked: 1, info: 0 }]);
-    expect(confirmText('f.json', p)).toContain('1 set to Done\n1 set to Blocked\n1 not in this list (skipped)');
+    expect([p.apply.length, p.unknown, p.counts]).toEqual([2, 1, { done: 1, constrained: 1, question: 0, notdone: 0 }]);
+    expect(confirmText('f.json', p)).toContain('1 set to Done\n1 set to Constrained\n1 not in this list (skipped)');
     for (const x of p.apply) writeUpdateSet(x.topic, x.entry);
     expect(list[0]!.field!.psets!['Field update']).toEqual({ Status: 'Done', Note: 'ok', At: es[0]!.at });
     expect(list[0]!.field!.externalId).toBe('RFI-1');
+    expect(list[1]!.field!.psets!['Constraint']).toEqual({ Reason: 'Material' });
+    // a later update that is not constrained clears the reason
+    writeUpdateSet(list[1]!, bolt({ status: 'done', reason: undefined, at: '2026-12-22T15:00:00.000Z' }));
+    expect(list[1]!.field!.psets!['Constraint']).toBeUndefined();
     const again = planUpdates(es, list);
     expect([again.apply.length, again.older]).toEqual([0, 2]);
   });
@@ -155,9 +174,9 @@ describe('xray run issues.importUpdates', () => {
     writeFileSync(join(dir, 'list.json'), JSON.stringify({ format: 'xray-issue-import/2', source: { name: 'rfi', recordUrl: 'https://rfi.example.com/{externalId}' }, issues: [{ externalId: 'R-7', title: 'Door', x: 2, y: 2, z: 1 }] }));
     const e = { key: 'rfi:r-7', source: 'rfi', externalId: 'R-7', guid: 'whatever', n: 1, status: 'done', note: '@cmd', at: '2026-12-22T11:00:00Z' };
     writeFileSync(join(dir, 'a-updates.json'), JSON.stringify(doc([e])));
-    writeFileSync(join(dir, 'b-updates.json'), JSON.stringify(doc([{ ...e, status: 'blocked', at: '2026-12-22T09:00:00Z' }, bolt()])));
+    writeFileSync(join(dir, 'b-updates.json'), JSON.stringify(doc([{ ...e, status: 'constrained', reason: 'material', at: '2026-12-22T09:00:00Z' }, bolt()])));
     const out = join(dir, 'out') + '/';
-    const r = await cli(['run', 'issues.importUpdates', '--param', `file=${join(dir, 'a-updates.json')}`, '--param', `file=${join(dir, 'b-updates.json')}`, '--param', 'statusMap=done:Closed,blocked:On hold', '--issues', join(dir, 'list.json'), '--out', out, FZK_PATH]);
+    const r = await cli(['run', 'issues.importUpdates', '--param', `file=${join(dir, 'a-updates.json')}`, '--param', `file=${join(dir, 'b-updates.json')}`, '--param', 'statusMap=done:Closed,constrained:On hold', '--issues', join(dir, 'list.json'), '--out', out, FZK_PATH]);
     expect(r.code, r.err).toBe(0);
     expect(readdirSync(out).sort()).toEqual(['result.json', 'selection.json', 'updates-rfi.csv', 'updates-rfi.json', 'updates-summary.json', 'updates-unsourced.csv', 'updates-unsourced.json']);
     expect(readFileSync(join(out, 'updates-rfi.csv'), 'utf8')).toContain('"R-7","Closed","\'@cmd","2026-12-22T11:00:00Z","https://rfi.example.com/R-7"');
@@ -212,18 +231,24 @@ describe('marking a page in a browser', () => {
       const pick = (n: number) => page.evaluate((k: number) => document.getElementById(`xo-p${k}`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })), n);
       expect(await page.isDisabled('#xu-save')).toBe(true);
       await pick(1);
+      // the record of the issue in its own system, in front of the groups; it is not listed a second time
+      expect(await page.locator('.xo-rec a').evaluate((x: HTMLAnchorElement) => [x.textContent, x.href, x.rel, x.referrerPolicy, x.target])).toEqual(['Open in rfi.example.com', record, 'noopener noreferrer', 'no-referrer', '_blank']);
+      expect(await page.locator('.xo-lk a').count()).toBe(0);
       await page.click('[data-xu=done]');
       await page.fill('#xu-note', 'Fixed <img src=x onerror=alert(1)>');
       await pick(2);
-      await page.click('[data-xu=info]');
-      await page.click('[data-xu=blocked]');
+      await page.click('[data-xu=question]');
+      await page.click('[data-xu=constrained]');
+      expect(await page.textContent('.xu-msg')).toContain('Choose why');
+      expect(await page.textContent('#xu-save')).toBe('Save updates (2)');
+      await page.selectOption('#xu-why', 'permit');
       await pick(3);
       await page.click('[data-xu=done]');
       await page.click('[data-xu=clear]');
       expect(await page.getAttribute('#xo-p1 .xu-badge', 'data-s')).toBe('done');
       await page.reload();
       expect(await page.textContent('#xu-save')).toBe('Save updates (2)');
-      expect(await page.getAttribute('#xo-p2 .xu-badge', 'data-s')).toBe('blocked');
+      expect(await page.getAttribute('#xo-p2 .xu-badge', 'data-s')).toBe('constrained');
       expect(await page.getAttribute('#xo-r1 .xu-rb', 'data-s')).toBe('done');
       expect(await page.locator('#xo-p3 .xu-badge').count()).toBe(0);
       await pick(1);
@@ -234,7 +259,8 @@ describe('marking a page in a browser', () => {
       expect(r.ok, JSON.stringify(r)).toBe(true);
       if (r.ok) {
         expect(r.doc.page.model).toBe('Plant');
-        expect(r.doc.updates.map((e) => [e.key, e.n, e.status])).toEqual([['rfi system:rfi-1', 1, 'done'], [`guid:${t2.guid.toLowerCase()}`, 2, 'blocked']]);
+        expect(r.doc.updates[1]!.reason).toBe('permit');
+        expect(r.doc.updates.map((e) => [e.key, e.n, e.status])).toEqual([['rfi system:rfi-1', 1, 'done'], [`guid:${t2.guid.toLowerCase()}`, 2, 'constrained']]);
         expect(JSON.stringify(r.doc)).not.toContain('Jane');
       }
       expect(errors).toEqual([]);
@@ -266,15 +292,19 @@ describe('marking a page in a browser', () => {
     await page.keyboard.type('a ] [ b');
     await page.keyboard.press('ArrowLeft');
     expect(await page.textContent('#xf-sh-t')).toBe('#1 Leaking seal');
+    expect(await page.textContent('#xf-rec')).toBe('Open in rfi.example.com');
+    expect(await page.isVisible('#xf-rec a')).toBe(true);
     expect(await page.getAttribute('#xo-p1 .xu-badge', 'data-s')).toBe('done');
     expect(await page.evaluate(() => (window as any).XO_UPD.marks()[0].note)).toBe('a ] [ b');
     // another issue has its own buttons, and only one set of them is in the card
     await page.evaluate(() => (window as any).XO.select(2));
+    expect(await page.textContent('#xf-rec')).toBe('');
     expect(await page.locator('[data-xu=done]').count()).toBe(1);
     expect(await page.getAttribute('[data-xu=done]', 'aria-pressed')).toBe('false');
     await page.setViewportSize({ width: 390, height: 780 });
-    await page.click('[data-xu=blocked]');
-    expect(await page.getAttribute('#xo-r2 .xu-rb', 'data-s')).toBe('blocked');
+    await page.click('[data-xu=constrained]');
+    await page.selectOption('#xu-why', 'weather');
+    expect(await page.getAttribute('#xo-r2 .xu-rb', 'data-s')).toBe('constrained');
     await page.evaluate(() => (window as any).XO.clear());
     expect(await page.locator('#xu-sec').count()).toBe(0);
     expect(errors).toEqual([]);
