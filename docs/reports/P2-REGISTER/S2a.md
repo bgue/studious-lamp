@@ -7,14 +7,14 @@
 3. One consequential pin in `tl-cli` (below), outside the named paths.
 4. `test_techreg_labels` allows one bare code name: the platform's refusal `... access word for techreg on ...`
    (`module_roles.require_word`, every module). Removing it is a core change.
-5. A cleared reader (`dora`) holds no `techreg.export`, so the walk expects her export refused; admin and `con` export.
+5. The walk expects `dora` (cleared, no `techreg.export`) to be refused the export; admin and `con` export.
 
 ## Surfaces that appeared (from `kit.yaml` alone)
 - API: list, record, options and summary of register `technical-items`; no new route. Export answers `no such register`.
 - CLI group `tl techreg` (help `The items.`): `list`, `reconfiguration`, `show`, `export`, and the kit's write verb
   `create` (`CreateItem`).
-- Web: register log, panel, filters; no export link; export route 404. Terminal: register log and record; no export key.
-- Agent tools: closed (`unknown register`). No create form on web or terminal (`values` is a JSON input).
+- Web and terminal: register log and record; no export link or key; web export route 404. No create form there
+  (`values` is a JSON input). Agent tools: closed (`unknown register`).
 
 ## Pins moved (list or count lines unless said; pin manifest unchanged)
 - `tl-cli test_module_cli_groups.OLD_GROUPS`: `techreg`.
@@ -25,8 +25,7 @@
 - Snapshot `test_command_palette.raw` rewritten: the one visible change is the scrollbar thumb (one more entry).
 
 ## Open question
-The palette and web navigation read `Items` (from `plural: items`, as specified); the palette already has
-`Items: the company item library`. A different plural would separate them.
+Palette and web navigation read `Items` (the specified plural); the palette already has `Items: the company item library`.
 
 ## Longest list statement
 18,610 bytes (cleared reader, the hidden set of a reference column); with the `parent_key` filter 15,137. A list page is
