@@ -57,5 +57,4 @@ Trigger dropped in the copy: killed (2). Silent skip: killed (1). 4/4, no surviv
 - A target with an open connection costs about 5 s (the drop waits), then the real function builds it.
 - `dev/lib/heavy.sh`: a run that finds both slots busy waits for slot 1 only, even when slot 2 frees first.
 
-## Blocked
-Nothing.
+Blocked: nothing.
