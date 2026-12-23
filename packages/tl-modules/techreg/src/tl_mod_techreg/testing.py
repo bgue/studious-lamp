@@ -30,9 +30,11 @@ from tl_core.intent import check_intent, intent_scope
 from tl_core.ledger import NewEvent
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.util import new_ulid
+from tl_testkit.kit.conformance import KitCase
+from tl_testkit.kit.world import KitWorld
 from tl_testkit.quality.punch_world import SCOPE, World
 
-from tl_mod_techreg.module import TECHREG_COMMANDS
+from tl_mod_techreg.module import TECHREG_COMMANDS, spec
 from tl_mod_techreg.names import ITEM, ITEM_CLASS_SET
 from tl_mod_techreg.rules import (
     CreditRule,
@@ -233,4 +235,35 @@ class ItemWorld(World):
         return self.rows("SELECT * FROM cur_techreg_item WHERE id = :i", i=item_id)[0]
 
 
-__all__ = ["PACK", "RULES", "ItemWorld", "provider", "use_rules"]
+# --- the conformance case of the module kit -----------------------------------------------------
+
+
+def _line(world: KitWorld) -> str:
+    """A top item made through ``CreateItem`` (the rules of the caller's ``use_rules``)."""
+    made = world.call("CreateItem", item_type=LINE.key, pack=PACK, key=f"L-{new_ulid()}").stream_id
+    return str(made)
+
+
+CASE = KitCase(
+    spec=spec,
+    make=_line,
+    answers={
+        "CreateItem": {
+            "item_type": ISO.key,
+            "pack": PACK,
+            "key": lambda world: f"I-{new_ulid()}",
+            "parent_id": _line,
+        }
+    },
+    paths={"Active": ()},
+    unreached={
+        "Item.ReconfigFlagged": "P2-REGISTER-S4 appends it",
+        "Item.ClassSet": "P2-REGISTER-S5 appends it (SetItemClass)",
+        "Item.Revised": "P2-REGISTER-S6 appends it",
+        "Item.Superseded": "P2-REGISTER-S6 appends it",
+        "Item.Voided": "P2-REGISTER-S6 appends it",
+        "Item.SampleSelected": "P2-REGISTER REG-2 (sampling) appends it",
+    },
+)
+
+__all__ = ["CASE", "PACK", "RULES", "ItemWorld", "provider", "use_rules"]
