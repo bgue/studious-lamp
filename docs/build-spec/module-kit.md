@@ -22,7 +22,7 @@ forms, the same on the web, exports, and the conformance suite of `tl_testkit.ki
 The test file of a module is five lines: `TestConformance = kit_tests(CASE)`. `CASE` (a `KitCase`, in the module's
 `testing.py`) holds what only the author knows: `make` (a record in its first state), `answers` (valid inputs per command;
 a value may be a function of the `KitWorld`, for the id of a record a command takes, made in `world.scope`), `paths` (state
-to the commands that reach it), `unreached` (a declared event no command appends, and who does) and `exempt` (why a check
+to the commands that reach it; for a record no command acts on, only the states named here are checked), `unreached` (a declared event no command appends, and who does) and `exempt` (why a check
 cannot be made, never blank: `"<Record>"` for a record that is not `open` and that `make` and `paths` make no row of,
 `"<Command>.<input>"`, `"<Record>.<column>"` or `"<Record>.<child>.<column>"`). One case covers one acted
 record. A module that acts on several gives one for each, `kit_tests(CASE, OTHER)`: each runs its record's commands and

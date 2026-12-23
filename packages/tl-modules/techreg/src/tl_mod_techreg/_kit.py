@@ -13,7 +13,7 @@ class CreateItem(KitCommand):
     """Create one register item (a field-added one when its type numbers its own items)."""
 
     item_type: Line = Field(
-        min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}$"
+        min_length=1, max_length=65, pattern=r"^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}$"
     )
     pack: Line = Field(min_length=1, max_length=80)
     parent_id: RecordId | None = None
@@ -162,7 +162,7 @@ KIT = KitModule(
                     label="Item type",
                     kind="line",
                     required=True,
-                    max_length=64,
+                    max_length=65,
                     pattern="^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9_-]{0,31}$",
                 ),
                 InputIR(name="pack", label="Pack", kind="line", required=True, max_length=80),

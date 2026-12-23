@@ -51,7 +51,7 @@ commands:
     inputs:
       item_type:
         label: Item type
-        max: 64
+        max: 65
         pattern: "^[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9_-]{0,31}$"
         required: true
       pack: {label: Pack, required: true}
