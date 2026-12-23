@@ -46,7 +46,7 @@ def keys(rig: Rig, who: str, value: str) -> tuple[int, list[str]]:
 
 def test_the_summary_names_the_kind_and_no_values(rig: Rig) -> None:
     with by_reference():
-        (summary,) = rig.ok("sue", ROOT)
+        summary, _items = rig.ok("sue", ROOT)
     found = next(f for f in summary["filters"] if f["name"] == "for_key")
     assert found == {"name": "for_key", "label": "For", "kind": "ref", "choices": []}
 

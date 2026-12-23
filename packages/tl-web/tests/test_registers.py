@@ -179,7 +179,10 @@ def test_the_log_has_the_seven_regions_and_the_cells_of_kit_ui(site: Site) -> No
     assert headers and set(headers) <= set(kit_ui.columns(register))
     assert "In Use" in doc.rows("log-table")[1]
     assert doc.status() == "2 scaffolds: 1 Requested, 1 In Use"
-    assert [a.text() for a in doc.root.find(id="registers").find_all("a")] == ["Scaffolds"]
+    assert [a.text() for a in doc.root.find(id="registers").find_all("a")] == [
+        "Scaffolds",
+        "Technical items",
+    ]
 
 
 def register_of() -> Any:
@@ -284,10 +287,10 @@ def test_the_record_page_shows_the_declared_fields_and_children(site: Site) -> N
 
 
 def gated() -> list[Any]:
-    """Scaffold with a view word ``uma`` does not hold."""
+    """Every register with a view word ``uma`` does not hold."""
 
     def narrowed(spec: Any) -> Any:
-        if spec.name != "scaffold":
+        if spec.kit is None:
             return spec
         records = tuple(
             replace(r, view_word="scaffold.tag.green") if r.slug else r for r in spec.kit.records
@@ -588,7 +591,10 @@ def test_a_hidden_scaffold_is_as_one_that_never_was(site: Site) -> None:
 
 def test_the_index_lists_the_registers_the_person_may_view(site: Site) -> None:
     doc = site.person("vera").doc(f"/web/p/{P}/registers")
-    assert [a.get("href") for a in doc.root.find(id="registers").find_all("a")] == [LOG]
+    assert [a.get("href") for a in doc.root.find(id="registers").find_all("a")] == [
+        LOG,
+        f"/web/p/{P}/registers/technical-items",
+    ]
 
 
 #: reader -> may it read the restricted scaffold. The agent has no web session.
@@ -709,7 +715,7 @@ def test_a_second_register_is_served_by_the_same_page(site: Site) -> None:
         record = uma.doc(f"/web/p/{P}/records/{first}").root.find(id="rec-body")
         assert record is not None and "Details" in [h.text() for h in record.find_all("h3")]
         nav = [a.text() for a in doc.root.find(id="registers").find_all("a")]
-        assert nav == ["Scaffold requests", "Scaffolds"]
+        assert nav == ["Scaffold requests", "Scaffolds", "Technical items"]
 
 
 # --- a phone -----------------------------------------------------------------------------------

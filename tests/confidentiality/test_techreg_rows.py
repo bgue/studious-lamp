@@ -10,19 +10,38 @@ are made through the module's own command; the class by the item's own ``Item.Cl
 
 from __future__ import annotations
 
+import asyncio
+import csv
+import io
+import json
+import os
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
+from unittest import mock
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import text
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.backend import open_backend
+from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
+from tl_api.errors import ApiError
+from tl_api.routes import registers as routes
+from tl_cli import session
+from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
+from tl_core.auth import accounts, sessions
+from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_actor
+from tl_core.kit import reads, registry
 from tl_core.modules import confidential_sources
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
+from tl_mcp.server import build_server
 from tl_mod_techreg.testing import PACK, RULES, ItemWorld, provider, use_rules
-from tl_testkit.quality.punch_world import SCOPE
+from tl_testkit.quality.punch_world import PASSWORD, SCOPE
+from typer.testing import CliRunner, Result
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
 CONTROLLER = cf.Viewer(actor="user:con", level=0, account="user:con")  # a grant: no clearance
@@ -185,3 +204,231 @@ def test_a_reader_who_cannot_read_a_restricted_item_cannot_tell_it_from_a_missin
             world.item(key, "piping.iso", line)
         keys.add(str(caught.value))
     assert keys == {"key not available"} and taken
+
+
+# --- the walk over the register's own reads (P2-REGISTER S2a) -------------------------------------
+
+SLUG = "technical-items"
+EVERY = {**LOWS, **READERS}
+PEOPLE = {
+    "user": "user:vera",
+    "controller": "user:con",
+    "cleared": "user:dora",
+    "admin": "user:ada",
+}
+
+
+def _register() -> registry.Register:
+    found = registry.find_register(SLUG)
+    assert found is not None
+    return found
+
+
+def _listed(world: ItemWorld, viewer: cf.Viewer, **filters: str) -> reads.KitPage:
+    with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+        return reads.list_register(
+            uow.conn(),
+            _register().record,
+            SCOPE,
+            today="2026-12-23",
+            filters=filters,
+            viewer=viewer,
+        )
+
+
+def _shown(world: ItemWorld, viewer: cf.Viewer, key: str) -> reads.KitDetail | None:
+    with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+        register = _register()
+        return reads.read_register(
+            uow.conn(), register.kit, register.record, SCOPE, key, viewer=viewer
+        )
+
+
+def _offered(world: ItemWorld, viewer: cf.Viewer) -> set[str]:
+    command = next(c for c in _register().creates if c.name == "CreateItem")
+    wanted = next(i for i in command.inputs if i.name == "parent_id")
+    with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+        found = reads.record_options(
+            uow.conn(), wanted, SCOPE, types={"techreg.Item"}, viewer=viewer
+        )
+    return {o.key for o in found}
+
+
+def _sign_in(target: DbTarget, who: str, env: dict[str, str]) -> None:
+    """A database server takes ``--actor`` only from that person's own session (ADR-0009): sign
+    ``who`` in as ``tl login`` would. A ledger file needs none; an agent has no password."""
+    name = who.removeprefix("user:")
+    if not is_postgres(target) or name == who:
+        return
+    with mock.patch.dict(os.environ, env):
+        principal, token = sessions.sign_in(
+            session.open_backend(target), username=name, password=PASSWORD
+        )
+        session.save(
+            session.StoredSession(
+                target=session.db_target(target),
+                username=name,
+                actor=principal.actor,
+                expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                token=token,
+            )
+        )
+
+
+def _cli(world: ItemWorld, tmp: Path, who: str, *argv: str) -> Result:
+    env = {"TL_ENV": "dev", "TL_DB": str(world.db), "TL_SESSION_FILE": str(tmp / "session.json")}
+    _sign_in(world.db, who, env)
+    return CliRunner().invoke(
+        cli_app, ["techreg", *argv, "--project", "P123", "--actor", who], env=env
+    )
+
+
+def _key(world: ItemWorld, record: str) -> str:
+    return str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=record))
+
+
+@dataclass
+class Made:
+    weld: str  # made under I-1 before I-1 was restricted: visible, its parent not
+    lone: str  # restricted by its own act under the open I-2
+    under: str  # made under I-1 afterwards: restricted with it
+
+
+@pytest.fixture
+def made(world: ItemWorld) -> Made:
+    line = world.item("L-1", "piping.line")
+    secret = world.item("I-1", "piping.iso", line)
+    plain = world.item("I-2", "piping.iso", line)
+
+    def weld(parent: str, who: str = "uma") -> str:
+        return str(
+            world.create(who, item_type="piping.weld", pack=PACK, parent_id=parent).stream_id
+        )
+
+    first = weld(secret)
+    lone = weld(plain)
+    world.set_class(secret, "restricted")
+    world.set_class(lone, "restricted")
+    under = weld(secret, "dora")
+    return Made(_key(world, first), _key(world, lone), _key(world, under))
+
+
+def test_the_list_total_and_detail_leave_a_restricted_item_out(
+    world: ItemWorld, made: Made
+) -> None:
+    visible = sorted(["L-1", "I-2", made.weld])
+    for name, viewer in EVERY.items():
+        page = _listed(world, viewer)
+        keys = [r["key"] for r in page.rows]
+        cleared = name in READERS
+        hidden_keys = ["I-1", made.lone, made.under]
+        assert keys == sorted([*visible, *(hidden_keys if cleared else [])]), name
+        assert page.total == len(keys), name
+        for key in hidden_keys:
+            found = _shown(world, viewer, key)
+            assert (found is not None) == cleared, (name, key)
+            if not cleared:
+                assert found == _shown(world, viewer, "never-made"), (name, key)
+
+
+def test_the_child_list_and_the_parent_column_and_filter(world: ItemWorld, made: Made) -> None:
+    for name, viewer in LOWS.items():
+        detail = _shown(world, viewer, "I-2")
+        assert detail is not None and detail.children["items"] == [], name
+        line = _shown(world, viewer, "L-1")
+        assert line is not None and [r["key"] for r in line.children["items"]] == ["I-2"], name
+        row = next(r for r in _listed(world, viewer).rows if r["key"] == made.weld)
+        assert row["parent_key"] is None, name
+        hidden = _listed(world, viewer, parent_key="I-1")
+        assert hidden == _listed(world, viewer, parent_key="never-made"), name
+        assert (hidden.rows, hidden.total) == ([], 0), name
+    for name, viewer in READERS.items():
+        detail = _shown(world, viewer, "I-2")
+        assert detail is not None and [r["key"] for r in detail.children["items"]] == [made.lone]
+        found = _listed(world, viewer, parent_key="I-1")
+        assert [r["key"] for r in found.rows] == sorted([made.weld, made.under]), name
+        assert {r["parent_key"] for r in found.rows} == {"I-1"}, name
+
+
+def test_the_options_offer_no_restricted_item(world: ItemWorld, made: Made) -> None:
+    for name, viewer in EVERY.items():
+        offered = _offered(world, viewer)
+        assert ("I-1" in offered) == (name in READERS), name
+        assert (made.lone in offered) == (name in READERS), name
+        assert "I-2" in offered, name
+
+
+@pytest.mark.parametrize("name", PEOPLE)
+def test_the_command_line_leaves_a_restricted_item_out(
+    world: ItemWorld, made: Made, tmp_path: Path, name: str
+) -> None:
+    who, cleared = PEOPLE[name], name in READERS
+    listed = _cli(world, tmp_path, who, "list", "--json")
+    assert listed.exit_code == 0, listed.output
+    keys = {r["key"] for r in json.loads(listed.output)["rows"]}
+    assert ("I-1" in keys, made.lone in keys) == (cleared, cleared)
+    assert json.loads(listed.output)["total"] == len(keys)
+    missing = _cli(world, tmp_path, who, "show", "never-made")
+    found = _cli(world, tmp_path, who, "show", "I-1")
+    assert (found.exit_code == 0) == cleared
+    if not cleared:
+        assert (found.exit_code, found.output) == (missing.exit_code, missing.output)
+    under = _cli(world, tmp_path, who, "list", "--filter", "parent_key=I-1")
+    unknown = _cli(world, tmp_path, who, "list", "--filter", "parent_key=never-made")
+    assert unknown.output == "no technical items\n"
+    assert (under.output == unknown.output) != cleared
+    exported = _cli(world, tmp_path, who, "export")
+    if name in ("user", "cleared"):  # no export word
+        assert exported.exit_code != 0 and "techreg.export needs" in exported.output
+        assert "I-2" not in exported.output
+        return
+    assert exported.exit_code == 0, exported.output
+    rows = {r["key"]: r for r in csv.DictReader(io.StringIO(exported.output))}
+    assert ("I-1" in rows, made.lone in rows, made.under in rows) == (cleared,) * 3
+    assert rows[made.weld]["parent_key"] == ("I-1" if cleared else "")
+
+
+def test_an_agent_is_refused_on_every_register_read(
+    world: ItemWorld, made: Made, tmp_path: Path
+) -> None:
+    with open_uow(world.db) as uow:
+        accounts.create_account(
+            uow,
+            username="bot",
+            display_name="Bot",
+            kind="agent",
+            roles=["user"],
+            password=None,
+            by="svc:test",
+        )
+    for argv in (["list"], ["reconfiguration"], ["show", "I-2"], ["export"]):
+        done = _cli(world, tmp_path, "agent:bot", *argv)
+        assert done.exit_code != 0, argv
+        # on a database server the agent is stopped earlier, with no session to act from
+        assert is_postgres(world.db) or routes.MSG_AGENT in done.output, argv
+        assert "I-2" not in done.output, argv
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        holder = holder_for_actor(conn, "agent:bot")
+        viewer = cf.viewer_for_actor(conn, "agent:bot")
+        assert SLUG not in [r.slug for r in routes.summaries(conn, holder, SCOPE)]
+        page = {"list_name": "all", "filters": (), "viewer": viewer}
+        for call in (
+            lambda: routes.list_rows(conn, holder, SCOPE, SLUG, limit=10, offset=0, **page),
+            lambda: routes.record_detail(conn, holder, SCOPE, SLUG, "I-2", viewer=viewer),
+            lambda: routes.record_choices(
+                conn, holder, SCOPE, SLUG, "CreateItem", "parent_id", query="", viewer=viewer
+            ),
+        ):
+            with pytest.raises(ForbiddenError):
+                call()
+        with pytest.raises(ApiError, match="no such register"):
+            routes.export_text(conn, holder, SCOPE, SLUG, fmt="csv", **page)
+    factory = open_backend(world.db)
+    try:
+        server = build_server(factory, actor="agent:bot")
+        for tool, extra in (("list_register", {}), ("get_register_record", {"key": "I-2"})):
+            with pytest.raises(ToolError, match="unknown register"):
+                asyncio.run(server.call_tool(tool, {"project": "P123", "register": SLUG, **extra}))
+    finally:
+        factory.close()

@@ -795,7 +795,7 @@ def test_the_register_routes_show_each_reader_only_what_they_may_read(
         secrets += [row[n] for row in hidden for n in ("id", "key", "request", "request_key")]
         assert hidden, reader  # every reader has something to be kept from (the unknown class)
 
-        assert [r["slug"] for r in get(base).json()] == ["scaffolds"]
+        assert [r["slug"] for r in get(base).json()] == ["scaffolds", "technical-items"]
         answers = [get(base)]
         for params in ({}, {"list": "due"}, {"filter": "state:Requested"}, {"limit": "1"}):
             found = get(listing, **params)
