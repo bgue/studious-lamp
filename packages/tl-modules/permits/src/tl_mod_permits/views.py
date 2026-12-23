@@ -237,10 +237,12 @@ def _signons(stored: Any) -> list[SignOnRow]:
 
 
 def _renewable(
-    conn: Connection, scope: str, raw: RowMapping, issued_at: datetime | None, now: datetime
+    conn: Connection, scope: str, raw: RowMapping, row: PermitRow, now: datetime
 ) -> bool:
     """``rules.renewable`` for one permit row. It never fails the read: with its kind unavailable no
-    longest validity is tested, and with the site's settings unreadable only the one-shift rule."""
+    longest validity is tested, and with the site's settings unreadable only the one-shift rule. The
+    window's end is read for a Lapsed permit only: an Active one has not reached it (no command sets
+    a later end), and the settings cost statements every other detail read would pay."""
     one_shift = rules.one_shift_window(raw["needed_from"], raw["needed_until"])
     try:
         max_days = kind_rule(
@@ -249,9 +251,9 @@ def _renewable(
     except Exception:  # noqa: BLE001  (a safety card is still shown)
         max_days = None
     try:
-        last = raw["needed_until"]
+        last = raw["needed_until"] if row.state == LAPSED else None
         ends = window_end(conn, scope, date.fromisoformat(str(last))) if last else None
-        return rules.renewable(one_shift, issued_at, max_days, ends, now)
+        return rules.renewable(one_shift, row.issued_at, max_days, ends, now)
     except Exception:  # noqa: BLE001  (a safety card is still shown)
         return not one_shift
 
@@ -355,7 +357,7 @@ def permit_detail(
         cancel_reason=_text(raw["cancel_reason"]),
         version=int(raw["version"]),
         signons=_signons(raw["signons_json"]),
-        renewable=_renewable(conn, scope, raw, row.issued_at, now),
+        renewable=_renewable(conn, scope, raw, row, now),
     )
 
 
