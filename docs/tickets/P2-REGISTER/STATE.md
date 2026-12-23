@@ -9,7 +9,7 @@ K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
 S1b p mrg f c345c1ed4 port to the kit
 S2b p disp f - pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
-S5 p todo f - SetItemClass; after S2b
+S5 p disp f - SetItemClass; beside S2b
 S6a p todo f - revise, supersede, void; after S5
 S6b p todo f - import; after S6a
 S3 p blk f - traveler class; waits QUAL U0
@@ -69,6 +69,7 @@ D28 2026-12-23 Reference lookup is 20,101 bytes at 500 ids: S6a chunks `kit.read
 ## SEC
 (none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
 
+D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
 ## OPEN
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3

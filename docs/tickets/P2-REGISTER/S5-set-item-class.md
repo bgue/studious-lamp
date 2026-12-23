@@ -1,6 +1,6 @@
 # P2-REGISTER-S5: `SetItemClass`, a class for an item and everything under it (D13)
 
-Status: waits for S2b merged into `p2/register` (S2a is in, `7c75f1bc9`) (r4, 2026-12-23)
+Status: ready (S2a is in, `7c75f1bc9`; S2b runs beside it, D29) (r4, 2026-12-23)
 kind: piece
 tier: builder
 review: full
