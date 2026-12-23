@@ -1299,6 +1299,9 @@ def screens(s: _Suite) -> None:
         assert all(bound) and len(set(bound)) == len(bound), "action keys run out"
         mine = {c.name for c in s.commands()}
         for command in (c for c in register.acts if c.name in mine):
+            if command.name not in rows:  # as ``kit_ui``: only a json input takes the form away
+                assert any(i.kind == "json" for i in command.inputs), f"{command.name} has no form"
+                continue
             state = (command.states or ("",))[0]
             record_id = records[state]
             typed = _typed(s.fields(command.name))

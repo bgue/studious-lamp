@@ -131,7 +131,7 @@ commands:
       item_class: {label: Class, choices: [internal, restricted], required: true}
       reason: {label: Reason, max: 500, required: true}
     event: Item.ClassSet
-  ReviseItem:
+  ReviseRegisterItem:
     custom: Item
     target: item
     from: [Active]

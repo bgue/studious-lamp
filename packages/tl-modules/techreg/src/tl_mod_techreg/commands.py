@@ -82,7 +82,7 @@ def _checked_values(value: dict[str, dict[str, Any]] | None) -> dict[str, dict[s
     return value
 
 
-class ReviseItem(_Strict):
+class ReviseRegisterItem(_Strict):
     """Revise one item: its design revision label and what changed with it. ``parent_id`` and the
     key are never changed."""
 

@@ -10,9 +10,11 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
-from tl_mod_techreg.testing import CASE, RULES, use_rules
+from tl_mod_techreg.testing import RULES, use_rules
 from tl_testkit.kit.conformance import KitCase, check
 from tl_testkit.kit.world import KitWorld
+
+from tests.kit.register_before_s6a import BEFORE as CASE
 
 NewDb = Callable[[], DbTarget]
 SCAFFOLD_TESTS = (

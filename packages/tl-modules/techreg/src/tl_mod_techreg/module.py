@@ -4,7 +4,7 @@ The entry point ``throughline.modules`` / ``techreg`` in this package's ``pyproj
 ``spec``. The record, the events and the command are declared in
 ``schema/modules/techreg/kit.yaml`` (compiled to ``_kit.py``); what a declaration cannot say is in
 ``hooks.py``. ``SetItemClass`` (``handlers/classify.py``) sets the class of an item and of
-everything under it. ``ReviseItem`` and ``SupersedeItem`` (``handlers/changes.py``) and the
+everything under it. ``ReviseRegisterItem`` and ``SupersedeItem`` (``handlers/changes.py``) and the
 declared ``VoidItem`` change an Active item. An item is its own confidentiality source
 (``cur_techreg_item.class``, NULL means internal), so the module adds no ``SUBJECT_LINKS`` row.
 ``techreg.Item`` is online only (offline class ``none``). No command is proposable; all are
@@ -24,7 +24,7 @@ from tl_core.modules import ModuleSpec
 from tl_core.projection.types import Projector
 
 from tl_mod_techreg._kit import KIT, VoidItem
-from tl_mod_techreg.commands import CreateItem, ReviseItem, SetItemClass, SupersedeItem
+from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SetItemClass, SupersedeItem
 from tl_mod_techreg.guards import frozen_values
 from tl_mod_techreg.hooks import HOOKS
 from tl_mod_techreg.names import ITEM
@@ -32,7 +32,7 @@ from tl_mod_techreg.names import ITEM
 #: The models of the custom commands are hand-written: their text and property-set validators are
 #: rules.
 TECHREG_COMMANDS = command_rows(
-    KIT, (CreateItem, SetItemClass, ReviseItem, SupersedeItem, VoidItem), HOOKS
+    KIT, (CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem), HOOKS
 )
 
 

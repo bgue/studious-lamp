@@ -20,6 +20,7 @@ from tl_testkit.kit.conformance import (
 from tl_testkit.kit.world import KitWorld
 from tl_tui import kit_ui
 
+from tests.kit.register_before_s6a import BEFORE
 from tests.kit.test_s13_suite import FULL
 
 NewDb = Callable[[], DbTarget]
@@ -51,8 +52,9 @@ def lined(world: KitWorld) -> str:
     return line
 
 
+#: A line takes no parent, so the ``SupersedeItem`` answers of ``CASE`` (an iso's) do not fit it.
 LINED = replace(
-    CASE, make=lined, exempt={**CASE.exempt, "Item.parent_key": "the line made has no parent"}
+    BEFORE, make=lined, exempt={**BEFORE.exempt, "Item.parent_key": "the line made has no parent"}
 )
 
 

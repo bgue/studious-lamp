@@ -52,7 +52,7 @@ class SetItemClass(KitCommand):
     reason: Line = Field(min_length=1, max_length=500)
 
 
-class ReviseItem(KitCommand):
+class ReviseRegisterItem(KitCommand):
     """Revise one item: its design revision label and what changed with it."""
 
     item: RecordId
@@ -436,12 +436,12 @@ KIT = KitModule(
             confirm="Set the class of this item and of every item under it?",
         ),
         CommandIR(
-            name="ReviseItem",
+            name="ReviseRegisterItem",
             kind="custom",
             record="Item",
             word="techreg.item.revise",
             label="Revise",
-            doc=ReviseItem.__doc__ or "",
+            doc=ReviseRegisterItem.__doc__ or "",
             inputs=(
                 InputIR(
                     name="revision", label="Revision", kind="line", required=True, max_length=16
@@ -509,4 +509,4 @@ KIT = KitModule(
     ),
 )
 
-MODELS = (CreateItem, SetItemClass, ReviseItem, SupersedeItem, VoidItem)
+MODELS = (CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem)

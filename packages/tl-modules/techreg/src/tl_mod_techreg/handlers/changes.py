@@ -1,4 +1,4 @@
-"""ReviseItem and SupersedeItem: an Active item is revised, or replaced by a new one (S6a).
+"""ReviseRegisterItem and SupersedeItem: an Active item is revised, or replaced by a new one (S6a).
 
 Both read their target as the viewer (hidden, absent and another project's item answer alike), then
 its state (only Active passes), then the version. ``VoidItem`` is declared in ``kit.yaml`` and has
@@ -26,7 +26,7 @@ from tl_core.util import new_ulid
 
 from tl_mod_techreg import reconfig
 from tl_mod_techreg.classes import child_class, normal
-from tl_mod_techreg.commands import CreateItem, ReviseItem, SupersedeItem
+from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SupersedeItem
 from tl_mod_techreg.errors import (
     MSG_ITEM,
     MSG_NOT_ACTIVE,
@@ -164,7 +164,7 @@ def _append(
     return list(done.events)
 
 
-def handle_revise_item(uow: UnitOfWork, cmd: ReviseItem) -> CommandResult:
+def handle_revise_item(uow: UnitOfWork, cmd: ReviseRegisterItem) -> CommandResult:
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()

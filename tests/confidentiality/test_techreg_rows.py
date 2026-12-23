@@ -816,7 +816,8 @@ def test_the_record_pages_ask_before_they_set_a_class(world: ItemWorld, raised: 
                     holds=lambda level: False,
                     holder=holder_for_actor(uow.conn(), f"user:{who}"),
                 )
-        assert [a.command for a in found.actions] == (["SetItemClass"] if offered else [])
+        acts = ["SetItemClass", "ReviseRegisterItem", "SupersedeItem", "VoidItem"]
+        assert [a.command for a in found.actions] == (acts if offered else [])
     entry = kit_ui.find_action("SetItemClass")
     assert entry is not None
     assert entry.confirm == "Set the class of this item and of every item under it?"
@@ -859,3 +860,98 @@ def test_an_external_key_outside_the_subtree_is_not_covered(world: ItemWorld) ->
     world.run("ada", "SetItemClass", item=parent, item_class="restricted", reason="held")
     keys = [r["key"] for r in _listed(world, LOW).rows]
     assert keys == [f"{PARENT}-SPARE", "L-1"]
+
+
+# --- ReviseRegisterItem, SupersedeItem, VoidItem (P2-REGISTER S6a) --------------------------------
+
+ACT_FIELDS: dict[str, dict[str, Any]] = {
+    "ReviseRegisterItem": {"revision": "B"},
+    "SupersedeItem": {"reason": "r", "key": "200-1045-90"},
+    "VoidItem": {"reason": "r"},
+}
+
+
+def _answer(response: Any, item: str) -> tuple[int, str]:
+    return response.status_code, _plain(response.text).replace(item, "ID")
+
+
+def test_a_hidden_items_three_commands_answer_as_for_ids_never_made(
+    world: ItemWorld, raised: Raised, tmp_path: Path
+) -> None:
+    factory = open_backend(world.db)
+    tokens = tmp_path / "tokens.json"
+    settings = ApiSettings(db_path=world.db, tokens_path=tokens)  # type: ignore[arg-type]
+    app = create_app(factory, settings=settings, tokens=TokenStore(tokens))
+    before = len(world.rows("SELECT event_id FROM events"))
+    try:
+        client = TestClient(app, follow_redirects=False)
+        for who in ("vera", "uma", "con"):
+            signed = client.post("/auth/sign-in", json={"username": who, "password": PASSWORD})
+            header = {"Authorization": f"Bearer {signed.json()['token']}"}
+            for name, fields in ACT_FIELDS.items():
+                for item in (raised.parent, *raised.children):
+                    answers = []
+                    for wanted in (item, new_ulid()):
+                        said = client.post(
+                            f"/commands/{name}",
+                            headers=header,
+                            json={"scope": SCOPE, "item": wanted, **fields},
+                        )
+                        assert PARENT not in said.text, (who, name)
+                        answers.append(_answer(said, wanted))
+                    assert answers[0] == answers[1], (who, name)
+                    assert answers[0][0] == (404 if who == "con" else 403), (who, name, answers)
+    finally:
+        factory.close()
+    assert len(world.rows("SELECT event_id FROM events")) == before
+
+
+def test_a_hidden_successor_is_named_to_no_reader_without_clearance(
+    world: ItemWorld, tmp_path: Path
+) -> None:
+    """An internal item replaced under a restricted parent stays readable; what replaced it does
+    not."""
+    line = world.item("L-1", "piping.line")
+    old = world.item("200-1045-01", "piping.iso", line)
+    closed = world.item("L-9", "piping.line")
+    world.run("ada", "SetItemClass", item=closed, item_class="restricted", reason="held")
+    done = world.run("ada", "SupersedeItem", item=old, key=PARENT, parent_id=closed, reason="moved")
+    new = world.item_row(old)["superseded_by"]
+    assert new and done.stream_id == old
+    with open_uow(world.db, readonly=True) as uow:
+        events = uow.ledger.read_after(0, scope=SCOPE, limit=1000)
+    for name, viewer in EVERY.items():
+        clear = name in CLEAR_NAMES
+        row = next(r for r in _listed(world, viewer).rows if r["key"] == "200-1045-01")
+        assert row["superseded_by_key"] == (PARENT if clear else None), name
+        detail = _shown(world, viewer, "200-1045-01")
+        assert detail is not None
+        assert detail.row["superseded_by_key"] == (PARENT if clear else None), name
+        with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+            history = queries.record_history(uow, old)
+            shown = cf.filter_events(uow.conn(), events, viewer)
+        seen = [*history, *shown]
+        assert (PARENT in json.dumps([e.payload for e in seen], default=str)) == clear, name
+        if not clear:  # the core scans no record stream: the bare id stays in the old item's act
+            named = {e.event_type for e in seen if new in json.dumps(e.payload, default=str)}
+            assert named == {"Item.Superseded"}, name
+            assert new not in {e.stream_id for e in seen}, name
+
+    factory = open_backend(world.db)
+    tokens = tmp_path / "tokens.json"
+    settings = ApiSettings(db_path=world.db, tokens_path=tokens)  # type: ignore[arg-type]
+    app = create_app(factory, settings=settings, tokens=TokenStore(tokens))
+    try:
+        client = TestClient(app, follow_redirects=False)
+        for who in ("vera", "con"):
+            signed = client.post("/auth/sign-in", json={"username": who, "password": PASSWORD})
+            header = {"Authorization": f"Bearer {signed.json()['token']}"}
+            for path in _api_paths({"child": old, "other": line}, {"child": "200-1045-01",
+                                                                  "parent": "L-9"}):  # fmt: skip
+                found = client.get(path, headers=header)
+                assert found.status_code < 500, (who, path)
+                assert PARENT not in found.text, (who, path)
+                said = re.sub(rf'"by_item_id":\s*"{new}"', "", found.text)
+                assert new not in said, (who, path)
+    finally:
+        factory.close()

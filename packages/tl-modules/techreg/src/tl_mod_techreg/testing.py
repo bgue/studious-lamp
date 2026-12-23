@@ -278,7 +278,7 @@ CASE = KitCase(
             "parent_id": _line,
         },
         "SetItemClass": {"item_class": "restricted", "reason": "Held for the client"},
-        "ReviseItem": {"revision": "D"},
+        "ReviseRegisterItem": {"revision": "D"},
         "SupersedeItem": {
             "key": lambda world: f"I-{new_ulid()}",
             "reason": "Key change",

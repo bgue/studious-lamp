@@ -1,7 +1,7 @@
 """The register's own code on the module kit (ADR-0046): what no declaration can say.
 
 ``CreateItem`` (``handlers/create.py``), ``SetItemClass`` (``handlers/classify.py``),
-``ReviseItem`` and ``SupersedeItem`` (``handlers/changes.py``) are
+``ReviseRegisterItem`` and ``SupersedeItem`` (``handlers/changes.py``) are
 custom. Two events are custom too: ``Item.ClassSet``
 stores NULL for ``internal``, and ``Item.SampleSelected`` replaces the row of one item and exam.
 Each moves the ``last_seq`` of the item's row, which the kit does for declared operations only.
@@ -68,7 +68,7 @@ HOOKS = KitHooks(
     handlers={
         "CreateItem": handle_create_item,
         "SetItemClass": handle_set_item_class,
-        "ReviseItem": handle_revise_item,
+        "ReviseRegisterItem": handle_revise_item,
         "SupersedeItem": handle_supersede_item,
     },
     events={ITEM_CLASS_SET: _class_set, ITEM_SAMPLE_SELECTED: _sample_selected},

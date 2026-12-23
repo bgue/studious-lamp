@@ -10,14 +10,17 @@ from tl_core.auth.module_roles import command_index
 from tl_core.kit.projector import KitProjector
 from tl_core.modules import load_modules, module_commands, module_proposables, resolve_hook
 from tl_mod_techreg import MODULE
-from tl_mod_techreg.commands import CreateItem, SetItemClass
+from tl_mod_techreg._kit import VoidItem
+from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SetItemClass, SupersedeItem
 from tl_mod_techreg.module import CONFIDENTIAL, TECHREG_COMMANDS, projectors, spec
 from tl_mod_techreg.names import (
     ITEM,
     ITEM_CLASSIFY,
     ITEM_CREATE,
     ITEM_EVENTS,
+    ITEM_REVISE,
     ITEM_TABLE,
+    ITEM_VOID,
     RECORD_TYPES,
     WORDS,
 )
@@ -45,11 +48,12 @@ def test_the_eight_words_and_their_levels() -> None:
 
 def test_create_item_uses_the_create_word_and_every_command_is_excluded_reserved() -> None:
     built = spec()
-    assert [c.model for c in TECHREG_COMMANDS] == [CreateItem, SetItemClass]
-    words = [ITEM_CREATE, ITEM_CLASSIFY]
+    models = [CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem]
+    assert [c.model for c in TECHREG_COMMANDS] == models
+    words = [ITEM_CREATE, ITEM_CLASSIFY, ITEM_REVISE, ITEM_REVISE, ITEM_VOID]
     assert [c.access for c in TECHREG_COMMANDS] == words
-    assert words == ["techreg.item.create", "techreg.item.classify"]
-    assert built.command_words == {"CreateItem": ITEM_CREATE, "SetItemClass": ITEM_CLASSIFY}
+    assert words[2:] == ["techreg.item.revise", "techreg.item.revise", "techreg.item.void"]
+    assert built.command_words == dict(zip([m.__name__ for m in models], words, strict=True))
     assert all(c.meta == {"delegation": "excluded:reserved"} for c in TECHREG_COMMANDS)
     rows = resolve_hook(built, "commands")
     assert [getattr(r, "meta") for r in rows] == [{"delegation": "excluded:reserved"}] * len(rows)  # noqa: B009
@@ -105,7 +109,13 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
 
 def test_the_command_is_indexed_for_the_role_check_and_named_in_the_exclusions() -> None:
     mine = {r.name for r in module_commands() if r.module == "techreg"}
-    assert mine == {"CreateItem", "SetItemClass"}
+    assert mine == {
+        "CreateItem",
+        "SetItemClass",
+        "ReviseRegisterItem",
+        "SupersedeItem",
+        "VoidItem",
+    }
     assert (
         command_index()["CreateItem"] == ("techreg", table_word(ITEM_CREATE)) == ("techreg", "user")
     )
