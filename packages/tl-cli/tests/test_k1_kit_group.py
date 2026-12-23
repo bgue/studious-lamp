@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 import typer
+from auth_support import sign_in_agent
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_api.routes.registers import MSG_AGENT
@@ -57,13 +58,16 @@ def world(new_db: Callable[[], DbTarget]) -> World:
     return made
 
 
-def run(root: typer.Typer, world: World, tmp_path: Path, *argv: str) -> Result:
-    env = {
+def env_of(world: World, tmp_path: Path) -> dict[str, str]:
+    return {
         "TL_ENV": "dev",
         "TL_DB": str(world.db),
         "TL_SESSION_FILE": str(tmp_path / "session.json"),
     }
-    return CliRunner().invoke(root, list(argv), env=env)
+
+
+def run(root: typer.Typer, world: World, tmp_path: Path, *argv: str) -> Result:
+    return CliRunner().invoke(root, list(argv), env=env_of(world, tmp_path))
 
 
 def built(spec: ModuleSpec) -> typer.Typer:
@@ -264,6 +268,7 @@ READS = (("list",), ("show", "P123-SCF-0001"), ("export",))
 def agent_reads(spec: ModuleSpec, world: World, tmp_path: Path) -> list[Result]:
     DB[:] = [world.db]
     args = ("--project", "P123", "--actor", AGENT)
+    sign_in_agent(env_of(world, tmp_path), AGENT)
     with installed(spec):
         return [run(built(spec), world, tmp_path, "scaffold", *verb, *args) for verb in READS]
 

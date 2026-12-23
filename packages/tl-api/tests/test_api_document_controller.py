@@ -136,6 +136,8 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
     }  # fmt: skip
     # the models module (P2-VP2 S4): retiring a model or a scope needs the controller word
     models = {"RetireModel", "RetireScope"}
+    # the technical register (P2-REGISTER S5, S6a; design section 6): class, revise, replace, void
+    techreg = {"SetItemClass", "ReviseRegisterItem", "SupersedeItem", "VoidItem"}
     # the scaffold module (P2-I4B S1): tagging a scaffold green (scaffold.tag.green)
     scaffold = {"TagScaffoldGreen"}
     # P2-I4A: approve/reject a requisition, assign/schedule/close a work order
@@ -167,6 +169,7 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
             | {"CertifyScheduleSnapshot"}  # P2-SCH2 S2: the fine word schedule.certify
             | {"ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"}  # P2-RT1 S3
             | models
+            | techreg
         )
     }
 

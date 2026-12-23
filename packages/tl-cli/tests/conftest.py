@@ -10,8 +10,10 @@ so on Postgres the fixture below signs a test account called ``dev`` (role admin
 ``user:dev``, the actor those tests expect) in to the ledger the first time a command runs against
 it, exactly as ``tl login`` would, through the session file ``TL_SESSION_FILE`` names. A command
 that names ``--actor user:<name>`` runs as that person (an admin account made on demand and signed
-in for that command); the next command is ``dev`` again. A server that cannot be reached is left to
-the command under test. A test module that is about signing in sets ``AUTO_SIGN_IN = False`` and
+in for that command); the next command is ``dev`` again. A test signs an agent in itself
+(``auth_support.sign_in_agent``), and a command that names that agent keeps its session. A server
+that cannot be reached is left to the command under test. A test module that is about signing in
+sets ``AUTO_SIGN_IN = False`` and
 does it itself. SQLite is untouched.
 """
 
@@ -83,16 +85,41 @@ def sign_in_test_user(env: dict[str, str], username: str = TEST_USER) -> None:
         )
 
 
-def named_user(args: Any) -> str:
-    """The person ``--actor user:<name>`` names in ``args``, else the default test user."""
+def named_actor(args: Any) -> str:
+    """What ``--actor`` names in ``args``, else the empty string."""
     items = [str(a) for a in args] if isinstance(args, list | tuple) else []  # pyright: ignore
     for index, item in enumerate(items):
         value = items[index + 1] if item == "--actor" and index + 1 < len(items) else ""
         if item.startswith("--actor="):
             value = item.partition("=")[2]
-        if value.startswith("user:") and len(value) > 5:
-            return value[5:]
-    return TEST_USER
+        if value:
+            return value
+    return ""
+
+
+def named_user(args: Any) -> str:
+    """The person ``--actor user:<name>`` names in ``args``, else the default test user."""
+    actor = named_actor(args)
+    return actor[5:] if actor.startswith("user:") and len(actor) > 5 else TEST_USER
+
+
+def signed_in_as_agent(env: dict[str, str], args: Any) -> bool:
+    """Whether ``args`` name an agent whose session is the one in force (the test signed it in)."""
+    actor = named_actor(args)
+    if not actor.startswith("agent:"):
+        return False
+    import os
+    from unittest import mock
+
+    from tl_adapters.db import as_target, is_postgres
+    from tl_cli import session
+
+    target = as_target(env["TL_DB"])
+    if not is_postgres(target):
+        return False
+    with mock.patch.dict(os.environ, env):
+        current = session.current_principal(target)
+    return current is not None and current.actor == actor
 
 
 @pytest.fixture(autouse=True)
@@ -106,7 +133,8 @@ def _signed_in_on_postgres(request: pytest.FixtureRequest) -> Iterator[None]:
         env = kwargs.get("env")
         first = args[0] if isinstance(args, list) and args else None  # pyright: ignore[reportUnknownVariableType]
         if isinstance(env, dict) and "TL_DB" in env and first not in _OWN_SESSION:
-            sign_in_test_user(dict(env), named_user(args))  # pyright: ignore
+            if not signed_in_as_agent(dict(env), args):  # pyright: ignore
+                sign_in_test_user(dict(env), named_user(args))  # pyright: ignore
         return real(self, cli, args, *rest, **kwargs)
 
     CliRunner.invoke = invoke  # type: ignore[method-assign]
