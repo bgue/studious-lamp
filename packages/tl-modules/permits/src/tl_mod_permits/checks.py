@@ -12,18 +12,25 @@ argument and returns the check. For one IWP it reads the permits that name it
 * ``ok``: every counted permit is Approved or Active and not Lapsed.
 
 A Cancelled, Closed or Rejected permit counts in neither number. A live permit is Requested,
-Approved or Active and not Lapsed. Lapsed is derived by ``rules.effective_state`` with ``now`` the
-start of ``today`` in UTC (day granularity); no clock is read. The check is read-only, takes no
-viewer (a job runs it) and answers with keys and counts only, never a description or a holder. A
-failed read is ``unknown`` with a fixed detail.
+Approved or Active and not Lapsed.
+
+The moment a permit is judged at comes from the check's clock (``now``). When ``today`` is not
+later than the UTC date of ``now`` (the job's "as of now", and any past day) it is ``now``. For a
+later ``today`` (a plan day) it is the start of the first shift of that day on the site, and never
+before ``now``. Lapsed is an Active permit that no longer runs then (``rules.effective_state``),
+or an Approved one that can no longer be issued (the last shift starting on ``needed_until`` has
+ended by then). The check is read-only, takes no viewer (a job runs it) and answers with keys and
+counts only, never a description or a holder. A failed read is ``unknown`` with a fixed detail.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
+from tl_core import util
 from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
 from tl_core.readiness.types import CheckState
 from tl_core.settings.layers import project_of_scope
@@ -42,9 +49,10 @@ from tl_mod_permits.names import (
     REQUESTED,
     SUSPENDED,
 )
+from tl_mod_permits.shifts import window_end
 
 NAME = "permits_planned"
-VERSION = "1"
+VERSION = "2"
 SETTING = "permits.required_for_iwp"
 NO_PERMITS = "no permit is planned for this work package"
 REQUIRED_NONE = "a permit is required and none is planned"
@@ -57,7 +65,8 @@ _GOOD = frozenset({APPROVED, ACTIVE})
 
 #: The IWP's permits (one read-only statement); a permit with no transition yet is Requested.
 _SQL = text(
-    f"SELECT p.id, r.key, p.permit_kind, COALESCE(w.state, '{REQUESTED}') AS state, p.valid_until "
+    f"SELECT p.id, r.key, p.permit_kind, COALESCE(w.state, '{REQUESTED}') AS state, p.valid_until, "
+    "p.needed_until "
     f"FROM {PERMIT_TABLE} p JOIN cur_core_record r ON r.id = p.id "
     "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
     "WHERE p.for_record_id = :iwp AND p.scope = :scope AND r.voided = :no "
@@ -94,20 +103,33 @@ def _when(value: Any) -> datetime | None:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
-def _shown(raw: Any, now: datetime) -> dict[str, Any]:
-    """The row with its state as shown at ``now`` (Lapsed derived, never stored)."""
+def _judged(conn: Connection, scope: str, today: date, now: datetime) -> datetime:
+    """The moment the permits are judged at (see the module docstring)."""
+    if now.utcoffset() is None:
+        raise ValueError("the clock must give a timezone-aware datetime")
+    if today <= now.astimezone(UTC).date():
+        return now
+    return max(now, window_end(conn, scope, today - timedelta(days=1)))
+
+
+def _shown(conn: Connection, scope: str, raw: Any, at: datetime) -> dict[str, Any]:
+    """The row with its state as shown at ``at`` (Lapsed derived, never stored)."""
     row = dict(raw)
-    row["state"] = rules.effective_state(str(raw["state"]), _when(raw["valid_until"]), now)
+    state = rules.effective_state(str(raw["state"]), _when(raw["valid_until"]), at)
+    if state == APPROVED and raw["needed_until"]:
+        if at >= window_end(conn, scope, date.fromisoformat(str(raw["needed_until"]))):
+            state = LAPSED
+    row["state"] = state
     return row
 
 
-def _answer(conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
-    now = datetime.combine(today, time.min, tzinfo=UTC)
+def _answer(conn: Connection, iwp: IwpFacts, today: date, now: datetime) -> CheckResult:
+    at = _judged(conn, iwp.scope, today, now)
     params = {"iwp": iwp.record_id, "scope": iwp.scope, "no": False, "limit": MAX_ROWS + 1}
     raws = conn.execute(_SQL, params).mappings().all()
     if len(raws) > MAX_ROWS:
         return _result("unknown", UNKNOWN)
-    rows = [_shown(raw, now) for raw in raws]
+    rows = [_shown(conn, iwp.scope, raw, at) for raw in raws]
     counted = [r for r in rows if r["state"] not in _OUT]
     live_types = {r["permit_kind"] for r in rows if r["state"] in _LIVE and r["state"] != LAPSED}
     blocking = [r for r in rows if r["state"] in _PROBLEM and r["permit_kind"] not in live_types]
@@ -138,10 +160,16 @@ class PermitsPlanned:
     version: str = VERSION
     watches: frozenset[str] = frozenset({PERMIT})
 
+    def __init__(self, clock: Callable[[], datetime] | None = None) -> None:
+        self._clock = clock
+
     def evaluate(self, conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
-        """Answer for one IWP as of ``today`` (a date; Lapsed is decided at its UTC start)."""
+        """Answer for one IWP as of ``today``. A permit is judged at the clock's ``now``, or, for a
+        ``today`` after the UTC date of ``now``, at the start of that day's first shift on the site
+        (never before ``now``); the clock is read at each call."""
         try:
-            return _answer(conn, iwp, today)
+            now = util.utcnow() if self._clock is None else self._clock()
+            return _answer(conn, iwp, today, now)
         except Exception:  # noqa: BLE001  (a bad read answers unknown; the check never raises)
             return _result("unknown", UNKNOWN)
 

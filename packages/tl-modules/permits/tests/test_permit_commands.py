@@ -265,7 +265,7 @@ def test_issue_is_capped_by_the_end_of_the_window_when_sooner(world: World) -> N
     permit = world.approved("general", needed_from="2026-12-01", needed_until="2026-12-01")
     world.at = world.at.replace(hour=20)  # the 18:00 shift runs to 06:00 the next day
     world.issue(permit)
-    assert iso(world.row(permit)["valid_until"]) == "2026-12-02T00:00:00"
+    assert iso(world.row(permit)["valid_until"]) == "2026-12-02T06:00:00"
 
 
 def test_issue_from_any_other_state_is_refused_naming_the_state_it_needs(world: World) -> None:
@@ -585,12 +585,12 @@ def test_a_second_revalidate_in_one_shift_leaves_valid_until_and_the_next_shift_
 
 
 def test_needed_until_caps_revalidate_and_resume_as_it_does_issue(world: World) -> None:
-    permit = world.active(needed_until="2026-12-01")
-    other = world.active(needed_until="2026-12-01")
+    permit = world.active(needed_from="2026-11-30", needed_until="2026-12-01")
+    other = world.active(needed_from="2026-11-30", needed_until="2026-12-01")
     world.at = world.at.replace(hour=17)
     world.call("rob", "RevalidatePermit", permit=permit)
-    assert iso(world.row(permit)["valid_until"]) == "2026-12-02T00:00:00"
-    world.at = world.at.replace(day=2, hour=0, minute=30)
+    assert iso(world.row(permit)["valid_until"]) == "2026-12-02T06:00:00"
+    world.at = world.at.replace(day=2, hour=6, minute=30)
     assert raises(PermitRuleError, world, "rob", "RevalidatePermit", permit=permit) == (
         MSG_WINDOW_OVER
     )
@@ -598,9 +598,9 @@ def test_needed_until_caps_revalidate_and_resume_as_it_does_issue(world: World) 
     world.call("uma", "SuspendPermit", permit=other, reason="Stop")
     world.at = world.at.replace(day=1, hour=20)
     world.call("pam", "ResumePermit", permit=other)
-    assert iso(world.row(other)["valid_until"]) == "2026-12-02T00:00:00"
+    assert iso(world.row(other)["valid_until"]) == "2026-12-02T06:00:00"
     world.call("uma", "SuspendPermit", permit=other, reason="Stop")
-    world.at = world.at.replace(day=2, hour=1)
+    world.at = world.at.replace(day=2, hour=6)
     assert raises(PermitRuleError, world, "pam", "ResumePermit", permit=other) == MSG_WINDOW_OVER
 
 
