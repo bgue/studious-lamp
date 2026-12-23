@@ -69,6 +69,7 @@ D34 2026-12-21 (r5) the "form due" notice is a direct `NoticeRequest` from a for
 D35 2026-12-21 (r5) S7 is one spec in two commit parts (part 1: keyed open, review, run, settings, clauses 5 6 8; part 2: link, due notice, metering, clauses 3 10); cut point at about 1,500 lines for part 1 or 2,200 in all, then part 2 becomes S7b. S7 adds one optional permit source method `message_entry` (D16 style) and splits `bound.command_of` out of `_send`
 D36 2026-12-21 (r5) T2a keeps the cheapest tier with 7 files (three are one-line pin edits; the demo leg may be cut to a DEFERRED line); a bare `FILL` lists like `FORMS` in S6 and starts the form of the last due notice in S7
 D37 2026-12-23 (r7) S13: a window date names the shifts starting that site day; a one-day window is one shift (no revalidate); readiness judges at now, or at the first shift start of a later plan day; kinds compare reuses p2/register `_keyed_section` byte for byte. No schema change (spec)
+D38 2026-12-23 (S13 review) before merge: IssuePermit is refused before the first shift of `needed_from` starts (a next-shift permit issued ahead was live in a shift nobody asked for, then could not be extended); a Requested permit past its window counts as Lapsed in readiness; the card and terminal say `request a new one` for a one-day permit. Q26 default changed, owner may reverse
 ## SEC   (Sec-1, 8 to 12 at C2; the rest at DONE; Sec-18 new, S9, G3c)
 F1 MD fixed@14665f8af S5 review: try charged before the code check (the old order let a burst of guesses pass the cap)
 F2 MD fixed@14665f8af S5 review: day count was read-then-write (lost increments, index collision); now one atomic statement
@@ -89,7 +90,7 @@ Q22 dates cannot name a shift: a day-shift request issued after that shift ended
 Q23 the last night shift of a window now runs to its end next morning, not to midnight. Default: yes. needs owner raised r7
 Q24 classify compares no pack `forms`: a new version that drops a precaution question is still auto-adopted. Default: compare forms as binding, a new piece before a site uses permits. needs owner raised r7
 Q25 stored readiness is as of its last evaluation and no scheduler runs the lapse job: a work package can show a permit live until the next event. Default: accept until the scheduler (permit screens judge live). needs owner raised r7
-Q26 issue does not check `needed_from`: a next-shift permit can be issued into the current shift. Default: unchanged. needs owner raised r7
+Q26 issue does not check `needed_from`: a next-shift permit can be issued into the current shift. Default (changed by D38): refused until that shift starts. needs owner raised r7
 Q15 with `channel.reply_max_hours` under 24 (default 24) a key typed after a stop-work expired can end its marker early, so a later `Y` is read as with no stop; lock the floor at 24 or add a `ch_session` column. needs owner before the setting is lowered
 Q14 an opt-out word while a stop-work waits sends two messages; carriers may allow one. `STOP work now` opts out and stops no work (2026-12-19 ruling). needs owner (SMS provider)
 Q12 N1: request and hand-back pass without the form a kind names. Default: unchanged. needs owner
