@@ -1,5 +1,5 @@
-# P2-REGISTER STATE  r=3 base=6baf295af C=C1 ck=1 gate=n/a wt=/home/user/wt/register
-r3 (2026-12-22): planning only, docs; no build, no suite; ck=1 is S1's recorded owner-held red, not run here. S1 and T01 merged (checked against git log).
+# P2-REGISTER STATE  r=4 base=3c56e12be C=C1 ck=1 gate=n/a wt=/home/user/wt/register
+r4 (2026-12-23): planning only on p2/register-r4-plan; no build, no suite; ck=1 is S1's recorded owner-held red. S1, T01, K1, S1b, S2a merged (git log).
 Plan check on r2: GO AFTER FIXES, all accepted (README, second check). K1 spec is on p2/kit-c3. README units and order of work hold except as changed here.
 
 ## BOARD
@@ -9,15 +9,17 @@ K1 p mrg f e00dcc5ff kit needs G1 G4 G5 G6
 S1b p mrg f c345c1ed4 port to the kit
 S2b p disp f - pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
-S5 p todo f - SetItemClass all three states; after S2a
-S6 p todo f - import, revise, supersede, void; after S5
+S5 p todo f - SetItemClass; after S2b
+S6a p todo f - revise, supersede, void; after S5
+S6b p todo f - import; after S6a
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
-T02 t todo l - pack 1.0.0, maps, samples; after S2b, S6
+T02a t todo l - pack 1.0.0 only; after S2b
+T02b t todo l - maps, samples; after S6b
 T03 t todo f - `tl report techreg`, full list; after S4
-T04 t todo f - generator section, seed order, budget
+T04 p todo f - generator; after T02a, S5, S6b
 T05 t todo f - roll-up and ITP routes, verbs; after S4
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
@@ -32,8 +34,8 @@ T13 t todo l - docs; DEFERRED: IWP, step-state filters
 | item | lines | item | lines |
 |---|---|---|---|
 | K1 | 250-350 | S4 | 550 |
-| S1b (Python about 125, yaml 50) | 175 | S5 | 300 |
-| S2a | 100 | S6 | 600 |
+| S1b (Python about 125, yaml 50) | 175 | S5 | 200 |
+| S2a | 100 | S6a / S6b | 250 / 420 |
 | S2b | 250 | S7 | 150 |
 | S3 | 200 | T03 / T04 / T05 / T10 | 150 / 200 / 200 / 80 |
 Total about 3,200 to 3,300.
@@ -57,6 +59,12 @@ D19 2026-12-22 (Q5) G1, G4 accepted with one user each (ADR-0046 addendum, in K1
 D20 2026-12-23 p2/kit (closed) merged into p2/register: the one merge of D18, the register security range starts at that merge. The merge took the kit's schema-derived lists; `patterns.yaml` keeps both patterns, each `gap_free: true`
 D21 2026-12-23 S1b: `Item.Created` stays a declared insert; class `internal` reads as NULL, an unknown word is hidden from all. S6 import writes class through `classes.normal`, `key_status` never "" (F2), and its tests compare `updated_at` of the envelope (F3)
 D22 2026-12-23 S2b: a create names the required property SETS; a missing or cleared required VALUE is accepted and shown as not conforming, as everywhere else in the core (`services/psets.BLOCKING_KEYWORDS`), and stays in the history. No core change. S4 refuses to offer a traveler on an item whose required values are missing (Q11)
+D23 2026-12-23 S6 split: S6a changes, S6b import (over 400 lines)
+D24 2026-12-23 S5 (S2a F1, F5): never restricted parent with internal child; column `class_act`; kept = restricted by its own act; S6a carries the act on supersede
+D25 2026-12-23 Import map is a file (`--map`), no `import_maps` pack section in this slice (A-REG-10 unused); `--skip-invalid` as tag import
+D26 2026-12-23 T04 fails 01-tiers section 6 (1, 4, 7): a piece. Pack 1.0.0 lives in `dev/seed/demo_project/data/`, published and adopted, never under `schema/fixtures`; T02 splits, T02a before T04
+D27 2026-12-23 `restricted` is read by admin and document_controller only: T11/T12 use mokafor or ipetrov, not lhartmann, for "visible" in clause 9
+D28 2026-12-23 Reference lookup is 20,101 bytes at 500 ids: S6a chunks `kit.reads._look_up` at 200 (kit change); list page ceiling 5 statements. Hidden-SQL: S5, S6, T02, T04 cost 0 (headroom 1,403); next growth is S3 traveler class (about 180, D2), not S4 or S5
 
 ## SEC
 (none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
@@ -67,16 +75,20 @@ Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) t
 Q10 KIT-2 addendum (K1 grammar) review PENDING; orchestrator adds the APPROVALS line at merge. needs owner raised r3
 Q11 D22 against the design line "the pack's required psets are guards on every write door": default D22; the other answer is a core opt-in (`ModuleSpec.keeps_required`) that refuses to clear a required value. needs owner raised S2b
 
+Q12 Children of a superseded or voided item stay under it; supersede does not move them: default yes. needs owner raised r4
+Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
+Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
+
 ## NEXT
-1. done (K1, S12, kit suite and review).
-2. done (D20).
-3. S2a and S2b are out, side by side. `review: full`.
-4. Next round: specs S5, S6, T04; order S5, S6, S4. S5 and S6 confirm forms carry `confirm` (DF3); S6 carries D13, D17.
-5. T02 after S2b and S6; first security review after S5.
-6. S3, S4 on QUAL U0; then S7, T05, T03.
+1. Merge S2b after its fixes (regenerate, never hand-merge pins or generated files).
+2. S5, with T02a beside it (disjoint: S5 has `schema/modules/techreg`, the package sources and tests, the walk and labels; T02a one YAML under `dev/seed/demo_project/data/` and one new test file of its own). `review: full` / `lite`.
+3. S6a after S5, then S6b (they edit kit.yaml, commands, hooks: never side by side with S5 or each other). First security review after S5.
+4. T04 after T02a, S5, S6b; T02b after S6b, beside T04 (disjoint: maps and samples under `dev/seed/{templates,legacy}`). T10 after S6b (edits module.py).
+5. S4 after S6a and QUAL U0 (fills `flag_reconfig`, R8 refusal on VoidItem); S3 on U0; then S7, T05, T03.
+6. Next round writes the T02a ticket (provided test: the pack publishes and P200 adopts; no `route`).
 
 ## REFS
-Specs S1b-kit-port.md, S2a-item-register.md, S2b-pack-item-types.md; K1: docs/tickets/P2-KIT/K1-register-needs.md (p2/kit-c3, /home/user/wt/kit-c3).
+Specs S1b-kit-port.md, S2a-item-register.md, S2b-pack-item-types.md, S5-set-item-class.md, S6a-revise-supersede-void.md, S6b-import.md, T04-generator-section.md; K1: docs/tickets/P2-KIT/K1-register-needs.md (p2/kit-c3, /home/user/wt/kit-c3).
 README; reports S1, T01; design technical-register.md (2.3-2.5, 3, 4, 5). Kit: module-kit.md, ADR-0046, P2-KIT/{FANOUT,STATE}.md.
 Precedent: scaffold `kit.yaml`, `hooks.py`, `module.py`, `tests/kit/data/scaffold_script.json` (record then port).
 
