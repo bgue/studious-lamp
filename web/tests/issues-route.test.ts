@@ -153,6 +153,24 @@ function page(extra: { timeBudget?: number; walk?: boolean; georef?: boolean } =
 }
 const blockOf = (html: string): any => JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!.replace(/\\u003c/g, '<'));
 
+describe('dispatchAll: every task first, then one walk through the rest', () => {
+  const walk = { walkSpeed: 1, proforma: proformaTable() };
+  it('two tasks come before every stop, the stops count on from the last task, and there is one line', () => {
+    const plan = planDispatch(topics, scene, { dispatch: '1, 4', all: true });
+    expect([plan.radius, plan.levels, plan.sheet.opportunistic.length, plan.text]).toEqual([0, 'all', 2, 'dispatch 1, 4: 2 tasks, 2 if time']);
+    const d = buildOverhead(src, { region: { kind: 'model' }, filter: false, payload: true, detail: true, dispatch: { roles: plan.sheet.roles, radius: plan.radius, levels: plan.levels, walk } });
+    expect(d.pins.map((p) => [p.n, p.role, p.walkStep])).toEqual([[1, 'task', undefined], [4, 'task', undefined], [2, 'opportunistic', 1], [3, 'opportunistic', 2]]);
+    const svg = buildOverheadSvg(d);
+    expect(svg.match(/class="xo-route"/g)).toHaveLength(1);
+    expect(svg).toContain('points="0,0 8,0 12,0 4,0"');
+    expect(svg).toContain('2 tasks first, the other 2 if time');
+  });
+  it('is not given with a radius or levels', () => {
+    expect(() => planDispatch(topics, scene, { dispatch: '1', all: true, radius: 5 })).toThrow(/dispatchAll/);
+    expect(() => planDispatch(topics, scene, { dispatch: '1', all: true, levels: 'same' })).toThrow(/dispatchAll/);
+  });
+});
+
 describe('a page with the walking order', () => {
   const data = page();
   const html = buildOverheadHtml(data);

@@ -24,6 +24,14 @@ export function saveSee(id: string, text: string): boolean {
   try { localStorage.setItem(SEE_KEY(id), text); return true; } catch { return false; }
 }
 
+/** The sizes of the panes, for every field page in this browser (panes.ts): numbers and flags only. */
+export function loadPanes(): string | null {
+  try { return localStorage.getItem('xf-panes'); } catch { return null; }
+}
+export function savePanes(text: string): void {
+  try { localStorage.setItem('xf-panes', text); } catch { /* storage off: the sizes last until the page closes */ }
+}
+
 interface PhotoRec { id: string; bytes: ArrayBuffer }
 
 const mem = new Map<string, ArrayBuffer>();

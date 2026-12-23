@@ -8,7 +8,9 @@ import { resolve } from 'node:path';
 const root = process.cwd();
 const port = Number(process.env.SMOKE_PORT ?? 5821);
 const MODELS = ['fzk-haus', 'process-plant'];
-const PLANT_ISSUES = ['PP-001', 'PP-003', 'PP-006', 'PP-008', 'PP-017', 'PP-021', 'PP-023', 'PP-024', 'PP-048', 'PP-052', 'PP-057', 'PP-062'];
+const PLANT_ISSUES = ['PP-001', 'PP-003', 'PP-006', 'PP-008', 'PP-017', 'PP-021', 'PP-023', 'PP-024', 'PP-048', 'PP-052', 'PP-058', 'PP-062'];
+// the assignments: these are priority 1, so the page lists them as Do now and every other issue as If time
+const PLANT_FIRST = ['PP-001', 'PP-048'];
 const jobs = process.argv.slice(2).map((a) => { const i = a.indexOf('='); return { model: a.slice(0, i), out: a.slice(i + 1) }; });
 if (!jobs.length || jobs.some((j) => !MODELS.includes(j.model) || !j.out)) { console.error(`make-field-sample: give <model>=<file.html> for each page; the models are ${MODELS.join(', ')}`); process.exit(1); }
 const { chromium } = createRequire(resolve(root, 'package.json'))('playwright');
@@ -27,7 +29,7 @@ try {
       const m = window.__xray.app.controller.model;
       const pick = (re, frac) => { const els = m.elements.filter((e) => re.test(e.ifcClass)).sort((a, b) => a.bounds[2] - b.bounds[2]); return els[Math.min(els.length - 1, Math.floor(frac * els.length))]; };
       const specs = [
-        [/IfcDoor/, 0.1, 'Door frame out of plumb', 'Punch', 'High', 'Frame leans about 6 mm over its height. Check and re-fix before the lining goes on.'],
+        [/IfcDoor/, 0.1, 'Door frame out of plumb', 'Punch', '1 - Immediate', 'Frame leans about 6 mm over its height. Check and re-fix before the lining goes on.'],
         [/IfcWindow/, 0.2, 'Window sill flashing missing', 'Punch', 'Normal', 'No flashing under the sill on the outside. Confirm the detail with the façade drawings.'],
         [/IfcWall/, 0.5, 'Opening for duct not on the drawings', 'RFI', 'Normal', 'An opening has been cut in this wall. Is it the ventilation duct route, and who approved it?'],
         [/IfcSlab/, 0.7, 'Slab edge damaged', 'Punch', 'Low', 'Chipped slab edge near the stair. Repair with mortar before the screed.'],
@@ -40,11 +42,11 @@ try {
     });
     await page.evaluate(() => window.__xrayIssues.open('issues'));
     if (model === 'process-plant') {
-      const report = page.evaluate(async (ids) => {
+      const report = page.evaluate(async ({ ids, first }) => {
         const list = await (await fetch('/samples/process-plant-punch.json')).json();
-        list.issues = list.issues.filter((i) => ids.includes(i.externalId));
+        list.issues = list.issues.filter((i) => ids.includes(i.externalId)).map((i) => (first.includes(i.externalId) ? { ...i, priority: '1 - Immediate' } : i));
         return window.__xrayField.importFile({ name: 'process-plant-punch.json', text: JSON.stringify(list) });
-      }, PLANT_ISSUES);
+      }, { ids: PLANT_ISSUES, first: PLANT_FIRST });
       for (const act of ['import-scan', 'import-go']) {
         await page.waitForSelector(act === 'import-scan' ? '[data-field-import] [data-import=mapping]' : '[data-field-import] [data-candidate]');
         await page.evaluate((x) => document.querySelector(`[data-field-import] [data-act=${x}]`).click(), act);

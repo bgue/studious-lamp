@@ -13,6 +13,9 @@ export interface NavPin {
   open: boolean;
   /** Metres from the device, or null without a fix. */
   d: number | null;
+  /** Dispatch pages: it is a task to do now, and its place in the walking order. */
+  task?: boolean;
+  rank?: number;
 }
 
 const collator = (): Intl.Collator | null => { try { return new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }); } catch { return null; } };
@@ -30,7 +33,8 @@ export function compareLevel(a: string, b: string): number {
 export function navOrder(pins: readonly NavPin[]): number[] {
   const fix = pins.some((p) => p.d !== null);
   const list = pins.slice();
-  if (fix) list.sort((a, b) => Number(b.open) - Number(a.open) || (a.d ?? 1e18) - (b.d ?? 1e18) || a.n - b.n);
+  if (fix) list.sort((a, b) => Number(b.open) - Number(a.open) || Number(b.task ?? false) - Number(a.task ?? false) || (a.d ?? 1e18) - (b.d ?? 1e18) || a.n - b.n);
+  else if (pins.some((p) => p.task)) list.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.n - b.n);
   else list.sort((a, b) => compareLevel(a.lv, b.lv) || a.n - b.n);
   return list.map((p) => p.n);
 }
@@ -75,8 +79,11 @@ export interface NavBar {
 export function mountNav(xo: XoApi, reveal: (n: number) => void): NavBar {
   let filter: (n: number) => boolean = () => true;
   const byN = new Map(xo.pins.map((p) => [p.n, p] as const));
+  // a dispatch page: the rows of the table are in the order of the work, the tasks first
+  const roles = new Map<number, { task: boolean; rank: number }>();
+  if (document.querySelector('#xo-table tr.xo-task')) xo.pins.forEach((p) => { const r = document.getElementById(`xo-r${p.n}`) as HTMLTableRowElement | null; if (r) roles.set(p.n, { task: r.classList.contains('xo-task'), rank: r.sectionRowIndex }); });
   const title = (n: number): string => byN.get(n)?.t ?? '';
-  const order = (): number[] => navOrder(xo.pins.filter((p) => filter(p.n)).map((p) => ({ n: p.n, lv: p.lv ?? p.ls ?? '', open: p.o === 1, d: xo.info(p.n)?.d ?? null })));
+  const order = (): number[] => navOrder(xo.pins.filter((p) => filter(p.n)).map((p) => ({ n: p.n, lv: p.lv ?? p.ls ?? '', open: p.o === 1, d: xo.info(p.n)?.d ?? null, ...roles.get(p.n) })));
   const go = (dir: 1 | -1): void => {
     const to = navStep(order(), xo.sel(), dir);
     if (to === null) return;

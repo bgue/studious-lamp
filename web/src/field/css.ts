@@ -201,8 +201,44 @@ body.xf-land #xf-list .tw,body.xf-land #xf-list.xf-lfull .tw{max-height:none;fle
 body.xf-land #xf-sheet .xf-sh{padding-top:8px}
 body.xf-land ul.xg-msg{right:calc(var(--rw) + 8px)}
 /* a desktop: the list, the plan and the picture, and the card as the right column */
-body.xf:not(.xf-phone) #xf-body{grid-template-columns:var(--lw) minmax(0,1fr) var(--cw)}
-body.xf:not(.xf-phone) #xf-sheet{position:static;grid-column:3;grid-row:1/3;width:auto;max-height:none;border-radius:6px;box-shadow:none;border-color:var(--bd);padding-top:12px}
+body.xf:not(.xf-phone) #xf-body{grid-template-columns:var(--lw) 14px minmax(0,1fr) 14px var(--cw);gap:8px 0}
+body.xf:not(.xf-phone) :is(#xf-stage,#xf-nav){grid-column:3}
+body.xf-lc:not(.xf-phone) #xf-list,body.xf-cc:not(.xf-phone) #xf-sheet,body.xf-cc.xf-land :is(#xf-sheet,#xf-list,#xf-nav){display:none!important}
+/* the dividers of the panes: drag, arrow keys, and a chevron that folds the column */
+.xf-dv{display:none;position:relative;min-height:0}
+body.xf:not(.xf-phone) .xf-dv{display:block;grid-row:1/3}
+body.xf:not(.xf-phone) #xf-dv-l{grid-column:2}
+body.xf:not(.xf-phone) #xf-dv-r{grid-column:4}
+body.xf-land #xf-dv-r{display:block;position:fixed;z-index:31;width:16px;right:calc(var(--rw) - 8px);top:var(--top);bottom:calc(var(--bar) + var(--sb))}
+body.xf-land.xf-cc #xf-dv-r{right:0}
+.xf-dvs{position:absolute;inset:0;cursor:col-resize;touch-action:none}
+.xf-dvs::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;border-radius:1px;background:var(--bs);opacity:.55}
+.xf-dvs:hover::after,.xf-dv.drag .xf-dvs::after{background:var(--ac);opacity:1}
+.xf-dvs:focus-visible{outline:2px solid var(--ac);outline-offset:-1px}
+.xf-dv .xf-dvb{position:absolute;left:50%;top:50%;width:16px;height:52px;margin:-26px 0 0 -8px;padding:0;font:600 16px/1 system-ui,sans-serif;color:var(--tx);background:var(--sf);border:1px solid var(--bs);border-radius:8px;cursor:pointer;box-sizing:border-box}
+.xf-dv .xf-dvb::before{content:"";position:absolute;inset:-4px -6px}
+.xf-dv .xf-dvb:hover{border-color:var(--ac);color:var(--ac)}
+.xf-dv .xf-dvb:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+body.xf-land #xf-dv-r .xf-dvb{width:24px;margin-left:-16px}
+body.xf-land #xf-dv-r .xf-dvb::before{inset:0 -4px 0 -16px}
+@media print{.xf-dv{display:none!important}}
+/* a phone held up: the height the grip was dragged to */
+#xf-grab,#xf-lgrab{touch-action:none}
+body.xf-phone:not(.xf-land) #xf-sheet.xf-sized{height:var(--card-h);max-height:none}
+body.xf-phone:not(.xf-land) #xf-list.xf-sized{height:var(--list-h)}
+body.xf-phone:not(.xf-land) #xf-list.xf-sized .tw{flex:1 1 0;max-height:none}
+/* a dispatch page: the tasks first under Do now, the others under If time (while the table is in its own order) */
+body.xf #xf-list table:not(:has(th[aria-sort])) tbody tr:is(.xo-task:first-child,.xo-task+.xo-opp) td{grid-row:2}
+body.xf #xf-list table:not(:has(th[aria-sort])) tbody tr:is(.xo-task:first-child,.xo-task+.xo-opp)::before{content:"If time";grid-column:1/-1;grid-row:1;align-self:stretch;padding:7px 12px 5px;font-size:12px;font-weight:700;background:var(--bg,#eef1f5);color:var(--mu);border-bottom:1px solid var(--bd);cursor:default}
+body.xf #xf-list table:not(:has(th[aria-sort])) tbody tr.xo-task:first-child::before{content:"Do now";color:#b3261e}
+body.xf #xf-list tbody tr:is(.xo-task:first-child,.xo-task+.xo-opp){grid-auto-rows:auto minmax(48px,auto)}
+/* the numbers of the stops are in the list and on the card; on the plan they cover it */
+body.xf .xo-stop{display:none}
+#xf-sh-role{align-self:flex-start;font-size:13px;font-weight:600;margin:2px 0 6px;padding:3px 9px;border-radius:12px;background:var(--bd);color:var(--tx)}
+#xf-sh-role:empty{display:none}
+#xf-sh-role.xf-r-task{background:#b3261e;color:#fff}
+#xf-sheet.xf-strip #xf-sh-role{display:none}
+body.xf:not(.xf-phone) #xf-sheet{position:static;grid-column:5;grid-row:1/3;width:auto;max-height:none;border-radius:6px;box-shadow:none;border-color:var(--bd);padding-top:12px}
 body.xf:not(.xf-phone) #xf-grab{display:none}
 body.xf:not(.xf-phone) #xo-pp,body.xf:not(.xf-phone) #xo-dv2{display:none!important}
 /* field marks and Send */

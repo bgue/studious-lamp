@@ -26,7 +26,7 @@ const levelOf = (t: FieldTopic): string => t.field?.level?.name?.trim() ?? '';
 /** What the dialog and the planner know of an issue. */
 export function fieldIssueOf(t: FieldTopic, src: OverheadSource): FieldIssue {
   const n = src.numberOf(t);
-  return { guid: t.guid, ...(n > 0 ? { n } : {}), title: t.title, level: levelOf(t), open: isOpenIssue(t.topicStatus), pin: !!t.pin, ...(t.photos?.length ? { photos: t.photos.length } : {}) };
+  return { guid: t.guid, ...(n > 0 ? { n } : {}), title: t.title, level: levelOf(t), open: isOpenIssue(t.topicStatus), ...(t.priority ? { priority: t.priority } : {}), pin: !!t.pin, ...(t.photos?.length ? { photos: t.photos.length } : {}) };
 }
 
 // ---------------------------------------------------------------- issues.select
@@ -141,7 +141,7 @@ export type ExportFieldParams = {
   /** html: the interactive 3D model (default none). */
   model3d?: 'none' | 'near'; model3dRadius?: number;
   summary?: boolean; page?: PageSize; pdfPhotos?: boolean; sitePlan?: boolean; modelViews?: boolean;
-  captions?: string[]; perLevel?: boolean;
+  captions?: string[]; perLevel?: boolean; priorityFirst?: boolean;
 };
 
 /** Which issues, as guids and in list order: ids, near and where narrow `which`. */
@@ -185,6 +185,7 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
     format: p.format ?? 'html',
     name: p.name?.trim() || d.name,
     perLevel: p.perLevel ?? false,
+    priorityFirst: p.priorityFirst ?? false,
     links: p.links ?? true,
     html: {
       panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, marks: p.marks ?? d.html.marks, headingUp: p.headingUp ?? false,

@@ -10,7 +10,8 @@
 import { $, button, el, media } from './dom';
 import { mountNav } from './nav';
 import type { NavBar } from './nav';
-import { factsLines, gripDrag, gripTap, movedFar, pipMarker, planFrame, readGroups } from './reader';
+import { mountPanes } from './panes';
+import { factsLines, gripDrag, gripTap, movedFar, pipMarker, planFrame, readGroups, roleLine } from './reader';
 import type { CardState, PropGroup } from './reader';
 import { plural } from './text';
 import type { XoApi } from './xo';
@@ -93,6 +94,7 @@ export function mountShell(xo: XoApi): Shell | null {
   function setListFull(on: boolean): void {
     listFull = on;
     listBox.classList.toggle('xf-lfull', on);
+    listBox.classList.toggle('xf-sized', !on && portraitNow() && panes.state.lh !== undefined);
     lgrab.setAttribute('aria-expanded', String(on));
     setSheetH();
   }
@@ -158,6 +160,7 @@ export function mountShell(xo: XoApi): Shell | null {
   const grab = button('xf-grab', '', 'Show or hide the text of the issue', () => { if (dragged) { dragged = false; return; } setCard(gripTap(cardState)); }, 'xf-grab');
   const shT = el('strong', { id: 'xf-sh-t' });
   const shClose = button('xf-sh-x', '×', 'Back to the list of issues', () => xo.clear());
+  const shRole = el('div', { id: 'xf-sh-role' });
   const shSub = el('div', { id: 'xf-sh-sub' });
   const shSub2 = el('div', { id: 'xf-sh-sub2' });
   const shHint = el('p', { id: 'xf-sh-hint', text: 'Select an issue: click a pin or a row.' });
@@ -170,8 +173,11 @@ export function mountShell(xo: XoApi): Shell | null {
   const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-tb');
   hereBtn.hidden = true;
   const shRow = el('div', { cls: 'xf-sh' }, [shT, shClose]);
-  sheet.append(el('div', { cls: 'xf-shead' }, [grab, shRow]), shSub, shSub2, links, shHint, shDesc, details, shUpd);
+  sheet.append(el('div', { cls: 'xf-shead' }, [grab, shRow]), shRole, shSub, shSub2, links, shHint, shDesc, details, shUpd);
   xfBody.append(sheet);
+  // the dividers: drag them, or fold a side column with the chevron
+  const panes = mountPanes({ grid: xfBody, list: listBox, card: sheet, onChange: () => setSheetH() });
+  const portraitNow = (): boolean => body.classList.contains('xf-phone') && !body.classList.contains('xf-land');
   // the card (an issue selected) or the list (none) is what the stage of a portrait phone gives its bottom to
   function setSheetH(): void {
     const portrait = body.classList.contains('xf-phone') && !body.classList.contains('xf-land');
@@ -210,9 +216,15 @@ export function mountShell(xo: XoApi): Shell | null {
   }
   function paintReader(): void {
     const n = xo.sel();
-    if (n === null) { shT.textContent = ''; shSub.textContent = ''; shSub2.textContent = ''; shDesc.textContent = ''; shDesc.hidden = true; return; }
+    if (n === null) { shT.textContent = ''; shRole.textContent = ''; shSub.textContent = ''; shSub2.textContent = ''; shDesc.textContent = ''; shDesc.hidden = true; return; }
     const pin = xo.pins.find((p) => p.n === n);
     shT.textContent = `#${n} ${pin ? pin.t : ''}`;
+    const row = $(`xo-r${n}`) as HTMLTableRowElement | null;
+    const role = row?.classList.contains('xo-task') ? 'task' : row?.classList.contains('xo-opp') ? 'opp' : null;
+    const cells: Record<string, string> = {};
+    if (role) document.querySelectorAll('#xo-table thead th').forEach((h, i) => { cells[(h.textContent || '').trim()] = row!.cells[i]?.textContent || ''; });
+    shRole.textContent = roleLine(role, cells);
+    shRole.className = role ? `xf-r-${role}` : '';
     const r = readProps(n);
     shSub.textContent = r.lines[0];
     shSub2.textContent = r.lines[1];
@@ -233,7 +245,8 @@ export function mountShell(xo: XoApi): Shell | null {
     const show = n !== null || !body.classList.contains('xf-phone');
     sheet.hidden = !show;
     body.classList.toggle('xf-sel', n !== null);
-    sheet.className = `xf-${cardState}${n === null ? ' xf-none' : ''}`;
+    sheet.className = `xf-${cardState}${n === null ? ' xf-none' : ''}${cardState === 'card' && portraitNow() && panes.state.ch !== undefined ? ' xf-sized' : ''}`;
+    listBox.classList.toggle('xf-sized', !listFull && portraitNow() && panes.state.lh !== undefined);
     setSheetH();
     body.classList.toggle('xf-sheet-on', show);
     grab.setAttribute('aria-expanded', String(cardState !== 'strip'));
@@ -364,6 +377,7 @@ export function mountShell(xo: XoApi): Shell | null {
     body.classList.toggle('xf-land', land);
     if (phone && has3d) { setSurface('plan'); if (document.readyState !== 'complete') window.addEventListener('load', () => { if (!body.classList.contains('xf-s3d')) setSurface('plan'); }, { once: true }); }
     else surfaceClass('plan');
+    panes.apply();
     paintSheet();
     xo.refit();
     requestAnimationFrame(() => { if (xo.sel() === null) click('xo-fit'); });
@@ -435,23 +449,51 @@ export function mountShell(xo: XoApi): Shell | null {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!tools.hidden) { toggleTools(false); dotsBtn.focus(); } else if (ovOpen()) openOv(null); } });
   document.addEventListener('pointerdown', (e) => { if (!tools.hidden && !(e.target as HTMLElement).closest('#xf-tools,#xf-dots')) toggleTools(false); }, true);
-  // a drag on the grip: up opens the card, down makes it a strip
-  let g: { y: number } | null = null;
-  grab.addEventListener('pointerdown', (e) => { g = { y: e.clientY }; });
-  grab.addEventListener('pointerup', (e) => {
-    if (!g) return;
-    const to = gripDrag(cardState, e.clientY - g.y);
-    g = null;
-    if (to) { dragged = true; setCard(to); }
-  });
-  let lg: { y: number } | null = null;
-  lgrab.addEventListener('pointerdown', (e) => { lg = { y: e.clientY }; });
-  lgrab.addEventListener('pointerup', (e) => {
-    if (!lg) return;
-    const dy = e.clientY - lg.y;
-    lg = null;
-    if (Math.abs(dy) >= 24) { lDragged = true; setListFull(dy < 0); }
-  });
+  // the grip of the card and of the list (a phone held up): a drag sets the height, live; a quick flick opens or closes, and so does a tap.
+  // Let go near the bottom, the card is a strip; near the top, it is full
+  const gripSize = (grip: HTMLElement, box: HTMLElement, key: 'ch' | 'lh', end: (to: 'flick-up' | 'flick-down' | 'low' | 'high' | 'sized', dy: number) => void, dragging: () => void): void => {
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button || !portraitNow()) return;
+      const y0 = e.clientY, h0 = box.offsetHeight, t0 = e.timeStamp, H = window.innerHeight;
+      let moved = false, h = h0;
+      try { grip.setPointerCapture(e.pointerId); } catch { /* the pointer is gone */ }
+      const move = (v: PointerEvent): void => {
+        if (!moved && Math.abs(v.clientY - y0) < 8) return;
+        moved = true;
+        h = Math.max(56, Math.min(H * 0.85, h0 - (v.clientY - y0)));
+        panes.state[key] = h / H;
+        dragging();
+        panes.apply();
+      };
+      const up = (v: PointerEvent): void => {
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', up);
+        grip.removeEventListener('pointercancel', up);
+        if (!moved) return;
+        const dy = v.clientY - y0;
+        const flick = v.timeStamp - t0 < 250 && Math.abs(dy) >= 24;
+        const to = flick ? (dy < 0 ? 'flick-up' : 'flick-down') : h < 110 ? 'low' : h > H * 0.8 ? 'high' : 'sized';
+        if (to === 'sized') panes.state[key] = Math.max(0.12, h / H);
+        else if (before === undefined) delete panes.state[key]; else panes.state[key] = before;
+        end(to, dy);
+        panes.save();
+        paintSheet();
+      };
+      const before = panes.state[key];
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+      grip.addEventListener('pointercancel', up);
+    });
+  };
+  let from: CardState = 'card';
+  gripSize(grab, sheet, 'ch', (to, dy) => {
+    dragged = true;
+    cardState = to === 'low' ? 'strip' : to === 'high' ? 'full' : to === 'sized' ? 'card' : gripDrag(from, dy) ?? from;
+  }, () => { if (!sheet.classList.contains('xf-sized')) { from = cardState; cardState = 'card'; sheet.className = 'xf-card xf-sized'; } });
+  gripSize(lgrab, listBox, 'lh', (to) => {
+    lDragged = true;
+    setListFull(to === 'high' || to === 'flick-up');
+  }, () => { if (!listBox.classList.contains('xf-sized')) { listFull = false; listBox.classList.remove('xf-lfull'); listBox.classList.add('xf-sized'); } });
   applyMode();
   requestAnimationFrame(() => click('xo-fit'));
   // the plan keeps filling its stage when the card or the window changes it, until the person has zoomed or panned it; the selected pin stays inside

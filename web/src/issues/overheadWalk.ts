@@ -4,7 +4,7 @@
 import type { OverheadPin, OverheadSource } from './overheadModel';
 import type { FieldTopic } from './fieldTypes';
 import { levelOfZ } from './fieldLevel';
-import { LEVEL_STEP_PENALTY_M, parseMinutes, proformaFor, scheduleSheet } from './overheadRoute';
+import { LEVEL_STEP_PENALTY_M, orderStops, parseMinutes, proformaFor, scheduleSheet } from './overheadRoute';
 import type { Estimate, SheetWalk, TimedPoint } from './overheadRoute';
 
 /** The property an issue's own estimate is stored in (the top-level `estimate` of xray-issue-import/2, the CSV header `issue.estimate`). */
@@ -49,7 +49,7 @@ export function estimateOf(t: FieldTopic, s: Pick<WalkSettings, 'proforma' | 'es
   return { estimate: proformaFor(t.topicType, s.proforma), unreadable };
 }
 
-export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], src: OverheadSource, s: WalkSettings): Pick<DispatchData, 'order' | 'walk' | 'time' | 'params' | 'unreadable'> {
+export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], src: OverheadSource, s: WalkSettings, tasksFirst = false): Pick<DispatchData, 'order' | 'walk' | 'time' | 'params' | 'unreadable'> {
   const byGuid = new Map(topics.map((t) => [t.guid, t]));
   const storeys = src.scene.storeys ?? [];
   const elevationOf = (t: FieldTopic): number | undefined => t.field?.level?.elevation ?? (typeof t.pin?.position[2] === 'number' ? levelOfZ(storeys, t.pin.position[2])?.elevation : undefined);
@@ -74,11 +74,12 @@ export function applyWalk(pins: OverheadPin[], topics: readonly FieldTopic[], sr
   }
   const tasks = pins.filter((p) => p.role === 'task').sort((a, b) => a.n - b.n);
   if (!tasks.length) return {};
-  const routes = tasks.map((k) => ({ task: points.get(k.guid)!, stops: [] as TimedPoint[] }));
+  let routes = tasks.map((k) => ({ task: points.get(k.guid)!, stops: [] as TimedPoint[] }));
+  // every task before anything else (dispatchAll): a walk through the tasks from the first one, then one route through all the rest from the last task
+  if (tasksFirst) { const [a, ...more] = routes.map((r) => r.task); routes = [a!, ...orderStops(a!, more)].map((task) => ({ task, stops: [] })); }
   for (const p of pins) {
     if (p.role !== 'opportunistic') continue;
-    let k = tasks.findIndex((x) => x.n === p.nearTask);
-    if (k < 0) k = 0;
+    const k = tasksFirst ? routes.length - 1 : Math.max(0, tasks.findIndex((x) => x.n === p.nearTask));
     routes[k]!.stops.push(points.get(p.guid)!);
   }
   const sheet = scheduleSheet(routes, { walkSpeed: s.walkSpeed, ...(s.timeBudget !== undefined ? { budget: s.timeBudget } : {}) });

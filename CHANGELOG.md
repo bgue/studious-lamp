@@ -5,6 +5,10 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Priority 1 first on field pages.** Export for the field has a new choice, on by default: the open priority 1 issues (1, P1, immediate, critical, urgent) are listed first as **Do now** with large pins, and every other issue is **If time**, in a walking order with times. The card of an issue says which it is. Scripts: `issues.exportField priorityFirst`, and `issues.overhead dispatchAll` with `dispatch`.
+- **Every pane of a field page can be resized, and the side columns fold.** Drag the dividers beside the list and the issue; their chevrons fold a column away and bring it back. On a phone, drag the grip of the list or the card to the height you want. The page remembers the sizes.
+- **The sidebars of the viewer can be resized.** Drag the inner edge of the left or right sidebar; a double click gives the usual width back.
+
 ## v62 - 2026-12-22
 
 - **One button on the 3D picture of a field page.** The level names, Cut - and Cut +, Top, Reset, See through and its Fade slider are now behind a single **⋯** button, so nothing else covers the model. The panel stays open while you adjust the cut or the fade, and closes on a tap outside, **⋯** or Esc.

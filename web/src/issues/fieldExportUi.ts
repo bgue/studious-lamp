@@ -309,6 +309,11 @@ export function openFieldExport(o: FieldExportOpen): void {
   };
   noPinBtn.addEventListener('click', () => { o.field.pick(noPinGuids, 'replace'); choice.which = 'selection'; syncSel(); syncNear(); refresh(); });
   const whichBox = el('div'); whichBox.append(el('div', 'fx-h', undefined, 'Which issues'), whichSel, selWhy, nearRow);
+  const firstText = document.createTextNode('Priority 1 first, the rest if time');
+  const firstRow = gate(['priorityFirst'], '', () => choice.priorityFirst, (v) => { choice.priorityFirst = v; }, 'priority-first');
+  firstRow.querySelector('label')!.append(firstText);
+  firstRow.title = 'The open priority 1 issues (1, immediate, critical, urgent) are listed first as Do now, with large pins. Every other issue is If time, in a walking order from them.';
+  whichBox.append(firstRow);
   main.append(whichBox, countEl, warnEl, prevEl, noteEl, noPinBtn);
 
   // ---- 3. what it shows

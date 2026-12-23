@@ -68,6 +68,8 @@ const CSS = `
 .xf3d-layer .xf3d-pin{position:absolute;left:0;top:0;width:44px;height:44px;min-height:0;margin:-22px 0 0 -22px;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;pointer-events:auto;cursor:pointer;display:grid;place-items:center;will-change:transform;touch-action:none}
 .xf3d-layer .xf3d-pin[hidden]{display:none}
 .xf3d-pin i{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;box-sizing:border-box;padding:0 4px;border:1.5px solid #10151c;font:700 11px/1 system-ui,sans-serif;font-style:normal}
+.xf3d-pin.task i{transform:scale(1.25)}
+.xf3d-pin.opp:not(.sel) i{transform:scale(.8)}
 .xf3d-pin.sel i{border:3px solid #e5322d;box-shadow:0 0 0 2px #fff}
 .xf3d-pin:focus-visible i{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-layer .xg-cap{position:absolute;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
@@ -217,7 +219,9 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     const x = xpin.get(p.n);
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'xf3d-pin';
+    // a dispatch page: a task is larger, an if-time issue smaller (the row of the table has the role)
+    const row = document.getElementById(`xo-r${p.n}`)?.classList;
+    b.className = `xf3d-pin${row?.contains('xo-task') ? ' task' : row?.contains('xo-opp') ? ' opp' : ''}`;
     b.dataset['n'] = String(p.n);
     b.setAttribute('aria-label', `Issue ${p.n}${x ? ` ${x.t}` : ''}`);
     const i = document.createElement('i');

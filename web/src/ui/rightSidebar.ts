@@ -27,6 +27,7 @@ import { migrateTabId } from './propsPanel';
 import { onShowAllToolsChange, showAllTools, syncShowAllClass } from './studioMode';
 import type { Store } from '../settings/stored';
 import { readStoredFields, writeStoredFields } from '../settings/stored';
+import { mountSidebarGrip, storedSidebarWidth } from './sidebarResize';
 
 /** The dock state is kept as two settings (src/settings/stored.ts). */
 export const DOCK_FIELDS = { collapsed: 'ui.dock.collapsed', tab: 'ui.dock.tab' } as const;
@@ -148,6 +149,8 @@ export class RightSidebar {
   readonly moreBtn: HTMLButtonElement;
   readonly menu: HTMLElement;
   state: DockState;
+  /** The width the person dragged it to; 0: the own width of each tab. */
+  private width = storedSidebarWidth('ui.dock.width');
   private menuAway: ((e: PointerEvent) => void) | null = null;
   private menuKeys: ((e: KeyboardEvent) => void) | null = null;
 
@@ -203,6 +206,7 @@ export class RightSidebar {
       keys: [']'],
       run: () => this.setCollapsed(!this.state.collapsed),
     });
+    mountSidebarGrip({ host, side: 'right', path: 'ui.dock.width', label: 'right sidebar', apply: (w) => { this.width = w; this.apply(); }, onResize: this.onResize });
     this.apply();
   }
 
@@ -388,7 +392,7 @@ export class RightSidebar {
     this.toggle.textContent = c ? '‹' : '›';
     const rec = this.recs.get(active);
     this.railLabel.textContent = rec?.spec.label ?? 'Properties';
-    this.host.style.setProperty('--dk-w', `${rec?.spec.width ?? DEFAULT_WIDTH}px`);
+    this.host.style.setProperty('--dk-w', `${this.width || (rec?.spec.width ?? DEFAULT_WIDTH)}px`);
     const lay = tabLayout(this.tabIds(), active, c, showAllTools());
     this.syncMore(lay.overflow);
     for (const r of this.recs.values()) {

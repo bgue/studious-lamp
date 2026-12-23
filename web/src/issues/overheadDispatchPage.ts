@@ -22,6 +22,7 @@ export const pinRadius = (p: Pick<OverheadPin, 'role'>, base: number): number =>
 export function dispatchLine(d: OverheadData): string {
   const x = d.dispatch;
   if (!x) return '';
+  if (!(x.radius > 0)) return `${x.tasks} task${x.tasks === 1 ? '' : 's'} first, the other ${x.opportunistic} if time`;
   return `${x.tasks} task${x.tasks === 1 ? '' : 's'}, ${x.opportunistic} if time within ${x.radius} m of a task (${x.levels === 'same' ? 'same level' : 'any level'}); the rest of the issues are left off`;
 }
 
@@ -65,10 +66,12 @@ export const ROUTE_DARK = '#ff7ad9';
 export function routeLines(d: OverheadData, dark: boolean, halo: string): string {
   if (!d.dispatch?.walk) return '';
   const f = (v: number): string => String(Math.round(v * 100) / 100);
+  // no radius: one walk, all the tasks and then the rest (the pins are in that order)
+  const one = !(d.dispatch.radius > 0);
   let out = '';
   for (const k of d.pins) {
-    if (k.role !== 'task') continue;
-    const stops = d.pins.filter((p) => p.walkStep !== undefined && p.nearTask === k.n).sort((a, b) => a.walkStep! - b.walkStep!);
+    if (k.role !== 'task' || (one && out)) continue;
+    const stops = one ? d.pins.filter((p) => p !== k && p.atMinute !== undefined) : d.pins.filter((p) => p.walkStep !== undefined && p.nearTask === k.n).sort((a, b) => a.walkStep! - b.walkStep!);
     if (!stops.length) continue;
     const pts = [k, ...stops].map((p) => `${f(p.x)},${f(p.y)}`).join(' ');
     const line = (stroke: string, width: number, extra: string): string => `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" vector-effect="non-scaling-stroke"${extra}/>`;

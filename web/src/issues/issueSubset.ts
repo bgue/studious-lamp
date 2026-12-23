@@ -223,6 +223,8 @@ export interface Job {
   /** Dispatch: metres in plan round a task (default 15), and `same` (default) or `all` levels. */
   dispatchRadius?: number;
   dispatchLevels?: string;
+  /** Dispatch: every other issue of the subset is if time, at any distance. */
+  dispatchAll?: boolean;
   /** Dispatch: `walk` (default) or `distance`, and for walk the times, see issues.overhead. */
   dispatchOrder?: string;
   proforma?: string;
@@ -263,7 +265,7 @@ export interface Job {
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings' | 'bbox'> = {
-  name: 'string', bbox: 'bbox', grid: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', dispatch: 'string', dispatchRadius: 'number', dispatchLevels: 'string', dispatchOrder: 'string', proforma: 'string', estimateFrom: 'string', walkSpeed: 'number', timeBudget: 'number', look: 'string',
+  name: 'string', bbox: 'bbox', grid: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', marks: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', dispatch: 'string', dispatchRadius: 'number', dispatchLevels: 'string', dispatchAll: 'boolean', dispatchOrder: 'string', proforma: 'string', estimateFrom: 'string', walkSpeed: 'number', timeBudget: 'number', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', area: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
   panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', updates: 'boolean', nearby: 'number', nearPin: 'number', changedOnly: 'boolean', model3d: 'string', model3dRadius: 'number', gridLines: 'boolean', units: 'boolean', cells: 'boolean', areaCamera: 'string',

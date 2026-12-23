@@ -1,7 +1,7 @@
 // "Export for the field": the choice, the operator calls it builds (the dialog and a script give the same ones), the remembered options, the
 // page counts and the issue choice of the operator (selection, near an issue, same level).
 import { describe, expect, it } from 'vitest';
-import { CHOICE_PATH, REASON, applyReasons, buildPlan, estimate, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, defaultTitle, fileBase, noPinNote, projectChoicePath, projectStorable, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { CHOICE_PATH, REASON, firstIssues, isPriorityOne, applyReasons, buildPlan, estimate, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, defaultTitle, fileBase, noPinNote, projectChoicePath, projectStorable, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
 import { nearIssueError, subsetTopicsMessage } from '../src/issues/fieldExportMsg';
 import type { FieldChoice, FieldIssue } from '../src/issues/fieldExport';
 import { choiceOfParams, chooseIssues } from '../src/issues/fieldExportOpImpl';
@@ -84,11 +84,43 @@ describe('buildPlan', () => {
   });
 });
 
+describe('priority 1 first', () => {
+  const p1 = [{ ...issue(1, 'Level 1'), priority: 'Low' }, { ...issue(2, 'Level 1'), priority: '1 - Immediate' }, { ...issue(3, 'Level 2'), priority: 'High' }];
+  it('knows priority 1 by its number and by its words', () => {
+    for (const t of ['1', 'P1', 'p-1', 'Priority 1', 'Prio 1', '1 - Immediate', '1. Now', '01', 'Immediate', 'CRITICAL', 'Urgent repair', 'emergency']) expect([t, isPriorityOne(t)]).toEqual([t, true]);
+    for (const t of ['', undefined, '2', '10', 'P12', '1.5', 'High', 'Normal', 'Low', 'Non-critical', 'not urgent', 'Level 1']) expect([t, isPriorityOne(t)]).toEqual([t, false]);
+  });
+  it('the open priority 1 issues are the tasks and every other issue is if time', () => {
+    const q = buildPlan(defaultChoice(), p1, { located: true }).html!.params;
+    expect(q).toMatchObject({ ids: ['1', '2', '3'], dispatch: 'ids:2', dispatchAll: true });
+    const c = defaultChoice(); c.priorityFirst = false;
+    expect(buildPlan(c, p1, { located: true }).html!.params['dispatch']).toBeUndefined();
+  });
+  it('no page of tasks only, and a closed or unpinned priority 1 issue is not a task', () => {
+    expect(firstIssues([p1[1]!])).toEqual([]);
+    expect(firstIssues([p1[0]!, { ...p1[1]!, open: false }])).toEqual([]);
+    expect(firstIssues([p1[0]!, { ...p1[1]!, pin: false }])).toEqual([]);
+    expect(preconditions(defaultChoice(), [p1[0]!, p1[2]!], { located: true, has4d: true }).priorityFirst).toBe(REASON.noFirst);
+  });
+  it('per level: only a level with a priority 1 issue has tasks', () => {
+    const c = defaultChoice(); c.perLevel = true;
+    const jobs = buildPlan(c, p1, { located: true }).html!.params['jobs'] as Array<Record<string, unknown>>;
+    expect(jobs.map((j) => j['dispatch'])).toEqual(['ids:2', undefined]);
+  });
+  it('is kept with the choices, and off in the operator unless asked for', () => {
+    const c = defaultChoice(); c.priorityFirst = false;
+    expect(restoreChoice(storable(c)).priorityFirst).toBe(false);
+    expect(restoreChoice({}).priorityFirst).toBe(true);
+    expect(choiceOfParams({}).priorityFirst).toBe(false);
+    expect(choiceOfParams({ priorityFirst: true }).priorityFirst).toBe(true);
+  });
+});
+
 describe('preconditions: no control is offered that cannot work', () => {
   const ok = { located: true, has4d: true };
   const withPhoto = [{ ...issue(1, 'Level 1'), photos: 2 }, issue(3, 'Level 2')];
   it('a full model with a 4D plan, a photo and two levels has no reason', () => {
-    expect(preconditions(defaultChoice(), withPhoto, ok)).toEqual({});
+    expect(preconditions(defaultChoice(), [{ ...withPhoto[0]!, priority: '1 - Immediate' }, withPhoto[1]!], ok)).toEqual({});
   });
   it('no 4D plan: progress is off with its reason, and the export carries no progress', () => {
     const c = defaultChoice(); c.html.progress = true;

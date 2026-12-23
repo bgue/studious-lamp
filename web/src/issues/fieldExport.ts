@@ -73,6 +73,8 @@ export interface FieldChoice {
   /** `modelViews`: an issue without a stored snapshot gets a 3D picture drawn from the model (the viewpoint, else its element, else the pin). */
   pdf: { summary: boolean; page: PageSize; photos: boolean; sitePlan: boolean; modelViews: boolean };
   captions: { on: boolean; words: string[] };
+  /** html: the open priority 1 issues are the tasks ("Do now"), every other issue is "If time" (issues.overhead `dispatch`). */
+  priorityFirst: boolean;
   /** One file per level (a zip with an index). */
   perLevel: boolean;
   /** The links of each issue (format 2) on the pages and sheets. Default true. */
@@ -84,6 +86,7 @@ export const defaultChoice = (): FieldChoice => ({
   html: { panes: 'both', panel: 'closed', gps: true, compass: true, marks: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: true, progress: false, area: true, perIssue: true, look: 'cutaway', model3d: false, model3dRadius: MODEL3D_RADIUS_DEFAULT },
   pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
   captions: { on: true, words: ['number'] },
+  priorityFirst: true,
   perLevel: false,
   links: true,
 });
@@ -96,10 +99,25 @@ export interface FieldIssue {
   title: string;
   level: string;
   open: boolean;
+  /** The priority as it is written in the issue. */
+  priority?: string;
   /** It has a pin: only those are on a plan. */
   pin: boolean;
   /** How many photos it has (absent: not known, taken as none). */
   photos?: number;
+}
+
+/** Priority 1: "1", "P1", "Priority 1", "1 - Immediate", or a word for it (immediate, critical, urgent, emergency). Not "10", not "non-critical". */
+export function isPriorityOne(text: string | undefined): boolean {
+  const t = (text ?? '').trim().toLowerCase();
+  if (/^(?:p(?:rio(?:rity)?)?)?[\s.:#-]*0*1(?!\d|\.\d)/.test(t)) return true;
+  return /\b(?:immediate(?:ly)?|critical|urgent|emergency)\b/.test(t) && !/\b(?:non|not|un)\b/.test(t);
+}
+
+/** The tasks of the page: the open priority 1 issues with a pin. None when there is nothing else to be second to them. */
+export function firstIssues(pinned: readonly FieldIssue[]): FieldIssue[] {
+  const first = pinned.filter((i) => i.pin && i.open && isPriorityOne(i.priority));
+  return first.length < pinned.length ? first : [];
 }
 
 export interface Pools {
@@ -139,7 +157,7 @@ export interface FieldFacts {
 }
 
 /** The controls that can be unavailable, by name. */
-export type Gated = 'gps' | 'compass' | 'headingUp' | 'nearby' | 'progress' | 'photos' | 'pdfPhotos' | 'perLevel' | 'model3d';
+export type Gated = 'gps' | 'compass' | 'headingUp' | 'nearby' | 'progress' | 'photos' | 'pdfPhotos' | 'perLevel' | 'model3d' | 'priorityFirst';
 export type Reasons = Partial<Record<Gated, string>>;
 
 export const REASON = {
@@ -147,6 +165,7 @@ export const REASON = {
   noGps: 'Needs GPS.',
   no4d: 'Needs a 4D plan: open the 4D tab.',
   noPhoto: 'No chosen issue has a photo.',
+  noFirst: 'No chosen issue is priority 1 (immediate, critical, urgent), or all of them are.',
   oneLevel: 'All chosen issues are on one level.',
 } as const;
 
@@ -167,6 +186,7 @@ export function preconditions(c: FieldChoice, issues: readonly FieldIssue[], f: 
     if (!f.has4d) r.progress = REASON.no4d;
     if (!anyPhoto) r.photos = REASON.noPhoto;
     if (byLevel(pinned).length <= 1) r.perLevel = REASON.oneLevel;
+    if (!firstIssues(pinned).length) r.priorityFirst = REASON.noFirst;
   }
   if (pdf) {
     if (!anyPhoto) { r.pdfPhotos = REASON.noPhoto; r.photos = REASON.noPhoto; }
@@ -185,7 +205,7 @@ export function applyReasons(c: FieldChoice, r: Reasons): FieldChoice {
   if (r.progress) h.progress = false;
   if (r.photos) h.photos = false;
   if (r.model3d) h.model3d = false;
-  return { ...c, html: h, pdf: r.pdfPhotos ? { ...c.pdf, photos: false } : c.pdf, perLevel: r.perLevel ? false : c.perLevel };
+  return { ...c, priorityFirst: c.priorityFirst && !r.priorityFirst, html: h, pdf: r.pdfPhotos ? { ...c.pdf, photos: false } : c.pdf, perLevel: r.perLevel ? false : c.perLevel };
 }
 
 /** The parameters of `issues.exportField` for a choice and the chosen issues: what the dialog runs, so a script and the dialog give the same files. */
@@ -200,7 +220,7 @@ export function exportParams(c: FieldChoice, issues: readonly FieldIssue[]): Rec
     pictures: picturesOf(c), look: c.html.look,
     ...model3dParams(c),
     summary: c.pdf.summary, page: c.pdf.page, pdfPhotos: c.pdf.photos, sitePlan: c.pdf.sitePlan, modelViews: c.pdf.modelViews,
-    perLevel: c.perLevel,
+    perLevel: c.perLevel, priorityFirst: c.priorityFirst,
     ...cap,
   };
 }
@@ -288,6 +308,8 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
       ...cap,
     };
     const gpsParams = gps ? { gps: true, nearby: c.html.nearbyRadius, ...(c.html.compass ? {} : { compass: false }), ...(c.html.marks ? {} : { marks: false }), ...(c.html.headingUp ? { headingUp: true } : {}), ...(c.html.nearby ? {} : { nearbyMode: false }) } : {};
+    // priority 1 first: those issues are the tasks, all the others are if time
+    const first = (list: readonly FieldIssue[]): Record<string, unknown> => { const t = c.priorityFirst ? firstIssues(list) : []; return t.length ? { dispatch: `ids:${t.map(refOf).join(',')}`, dispatchAll: true } : {}; };
     if (c.perLevel) {
       const groups = byLevel(pinned);
       if (groups.length > 1) {
@@ -295,7 +317,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
           op: 'issues.overheadBatch',
           params: {
             filter: false,
-            jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, fileName: `${base}-${slugLevel(g.level)}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
+            jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), ...first(g.issues), title: `${name}: ${g.level || 'no level'}`, fileName: `${base}-${slugLevel(g.level)}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
             zipName: wantPdf ? `${base}-pages.zip` : `${base}.zip`,
             panes, panel: c.html.panel, ...render, ...model,
             ...(c.html.photos ? { photos: true } : {}), ...(c.links ? {} : { links: false }), ...(c.html.progress ? { progress: true } : {}),
@@ -304,7 +326,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
         };
       }
     }
-    if (!html) html = { op: 'issues.overhead', params: { ids: pinned.map(refOf), ...page, ...gpsParams } };
+    if (!html) html = { op: 'issues.overhead', params: { ids: pinned.map(refOf), ...first(pinned), ...page, ...gpsParams } };
     if (c.html.perIssue) {
       const biggest = html.op === 'issues.overheadBatch' ? Math.max(...byLevel(pinned).map((g) => g.issues.length)) : pinned.length;
       if (biggest > SHOT_LIMIT) notes.push(`Only the first ${SHOT_LIMIT} issues of a page get a 3D picture of their own; the others show the overview.`);
@@ -386,7 +408,7 @@ export const CHOICE_PATH = 'issues.fieldExport.choice';
 export function storable(c: FieldChoice): Record<string, unknown> {
   return {
     which: c.which === 'near' ? 'near' : undefined, radius: c.radius, sameLevel: c.sameLevel, format: c.format,
-    html: c.html, pdf: c.pdf, captions: { on: c.captions.on, words: c.captions.words.filter((w) => /^[\w .-]{1,80}$/.test(w)) }, perLevel: c.perLevel, links: c.links,
+    html: c.html, pdf: c.pdf, captions: { on: c.captions.on, words: c.captions.words.filter((w) => /^[\w .-]{1,80}$/.test(w)) }, perLevel: c.perLevel, links: c.links, priorityFirst: c.priorityFirst,
   };
 }
 
@@ -432,6 +454,7 @@ export function restoreChoice(raw: unknown): FieldChoice {
     sameLevel: bool(raw['sameLevel'], d.sameLevel),
     perLevel: bool(raw['perLevel'], d.perLevel),
     links: bool(raw['links'], d.links),
+    priorityFirst: bool(raw['priorityFirst'], d.priorityFirst),
     html: {
       panes: oneOf(h['panes'], ['both', 'plan', '3d'] as const, d.html.panes),
       panel: oneOf(h['panel'], ['open', 'closed', 'none'] as const, d.html.panel),

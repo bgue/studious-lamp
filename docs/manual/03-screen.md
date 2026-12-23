@@ -16,7 +16,7 @@ From top to bottom and left to right:
 
 - **Top bar.** A thin strip along the top of the canvas. On the left, six buttons: **Solid**, **Ghost**, **Radiograph**,
   **Glow**, **Cutaway**, **See-through** (the modes, see 4.4), then the **Add to selection** toggle (see 3.3). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
-- **Left sidebar.** Four tabs: **Model** (the tree of elements), **Sets**, **Views** and **Issues**. `[` folds it.
+- **Left sidebar.** Four tabs: **Model** (the tree of elements), **Sets**, **Views** and **Issues**. `[` folds it. Drag its inner edge to make it wider or narrower; a double click gives the usual width back. The right sidebar has the same edge.
 - **Tool strip.** A column of icons at the left edge of the canvas. It shows six tools: Open model, Section, Measure,
   **Plan & split** (the plan of the issue pins, alone or beside the 3D view; `O`), Penetrations and Photo, and a last button, **More tools** (`⋯`).
   **More tools** opens a list with each tool's icon, name and key, in four groups: **Look** (Presets, X-ray, View modes, Imaging),

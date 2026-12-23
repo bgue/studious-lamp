@@ -1,6 +1,6 @@
 // Dispatch mode of the issue maps: send one person to do a necessary task and show the rest as opportunistic ("if time"). The `dispatch` filter picks
 // the task issues of the subset; the other issues of the subset within `dispatchRadius` metres (in plan) of a task, on the same level unless
-// `dispatchLevels = all`, are opportunistic, each with its distance to the nearest task; everything else is left off the page. `splitBy = task` makes one
+// `dispatchLevels = all` (with `dispatchAll`: every other issue, at any distance), are opportunistic, each with its distance to the nearest task; everything else is left off the page. `splitBy = task` makes one
 // sheet per task. Pure; tested in tests/issues-dispatch.test.ts. The page markup is in overheadDispatchPage.ts.
 
 import type { SceneModel } from '../types';
@@ -20,6 +20,8 @@ export interface DispatchSpec {
   radius?: number;
   /** `same` (default): an opportunistic issue is on the level of its task; `all`: any level. */
   levels?: string;
+  /** Every other issue of the subset is opportunistic, at any distance and on any level (no radius). */
+  all?: boolean;
 }
 
 export interface DispatchRole {
@@ -38,6 +40,7 @@ export interface DispatchSheet {
 }
 
 export interface DispatchPlan {
+  /** Metres; 0: no limit (`all`). */
   radius: number;
   levels: 'same' | 'all';
   /** The tasks that have a pin, in the order of the subset. */
@@ -98,9 +101,10 @@ function sheetOf(tasks: FieldTopic[], others: readonly FieldTopic[], scene: Scen
  * none of the tasks has a pin, a bad radius or levels.
  */
 export function planDispatch(topics: readonly FieldTopic[], scene: SceneModel | null, spec: DispatchSpec): DispatchPlan {
+  if (spec.all && (spec.radius !== undefined || spec.levels !== undefined)) throw new SubsetError('dispatchAll: every other issue is "if time" whatever the distance, so not with dispatchRadius or dispatchLevels');
   const radius = spec.radius ?? DISPATCH_RADIUS_DEFAULT;
   if (!(typeof radius === 'number' && Number.isFinite(radius) && radius > 0 && radius <= DISPATCH_RADIUS_MAX)) throw new SubsetError(`dispatchRadius: metres in plan, greater than 0 and at most ${DISPATCH_RADIUS_MAX} (got ${String(spec.radius)}); default ${DISPATCH_RADIUS_DEFAULT}`);
-  const lv = spec.levels ?? 'same';
+  const lv = spec.levels ?? (spec.all ? 'all' : 'same');
   if (lv !== 'same' && lv !== 'all') throw new SubsetError('dispatchLevels: same (opportunistic issues on the level of their task) or all');
   const levels: 'same' | 'all' = lv;
   const picked = pickTasks(topics, scene, spec.dispatch);
@@ -109,14 +113,18 @@ export function planDispatch(topics: readonly FieldTopic[], scene: SceneModel | 
   if (!tasks.length) throw new SubsetError(`dispatch: the ${picked.length} task issue${picked.length === 1 ? '' : 's'} that "${spec.dispatch.trim()}" picks ${picked.length === 1 ? 'has' : 'have'} no pin, so ${picked.length === 1 ? 'it' : 'they'} cannot be placed on a map`);
   const isTask = new Set(tasks.map((t) => t.guid));
   const rest = topics.filter((t) => !isTask.has(t.guid));
-  const sheet = sheetOf(tasks, rest, scene, radius, levels);
-  const text = `dispatch ${spec.dispatch.trim()}: ${tasks.length} task${tasks.length === 1 ? '' : 's'}, ${sheet.opportunistic.length} if time within ${radius} m${levels === 'same' ? ' on the same level' : ' on any level'}`;
+  const within = spec.all ? Infinity : radius;
+  const sheet = sheetOf(tasks, rest, scene, within, levels);
+  const text = `dispatch ${spec.dispatch.trim()}: ${tasks.length} task${tasks.length === 1 ? '' : 's'}, ${sheet.opportunistic.length} if time${withinText(spec.all ? 0 : radius, levels === 'same' ? ' on the same level' : ' on any level')}`;
   return {
-    radius, levels, tasks, unplaced: picked.length - tasks.length, sheet, text,
+    radius: spec.all ? 0 : radius, levels, tasks, unplaced: picked.length - tasks.length, sheet, text,
     // on a sheet of one task, the other tasks are on their own sheets and are left off
-    perTask: () => tasks.map((k) => sheetOf([k], rest, scene, radius, levels)),
+    perTask: () => tasks.map((k) => sheetOf([k], rest, scene, within, levels)),
   };
 }
+
+/** " within 15 m on the same level"; nothing when there is no limit (radius 0). */
+export const withinText = (radius: number, tail: string): string => (radius > 0 ? ` within ${radius} m${tail}` : '');
 
 /** The distance text of the table: "Task", "6 m from #12". */
 export const distanceText = (role: 'task' | 'opportunistic' | undefined, distance: number | undefined, nearTask: number | undefined): string =>

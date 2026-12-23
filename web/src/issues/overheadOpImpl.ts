@@ -15,7 +15,7 @@ import { parseCaptionSpec } from './issueCaption';
 import { SubsetError, fileNameOf, groupTopics, parseJobs, subsetTopics, uniqueName } from './issueSubset';
 import type { Job } from './issueSubset';
 import { buildIndexHtml } from './overheadIndex';
-import { DISPATCH_RADIUS_DEFAULT, dispatchTitle, planDispatch } from './overheadDispatch';
+import { DISPATCH_RADIUS_DEFAULT, dispatchTitle, planDispatch, withinText } from './overheadDispatch';
 import { WALK_SPEED_DEFAULT, clockText, proformaTable } from './overheadRoute';
 import type { WalkSettings } from './overheadWalk';
 import type { DispatchPlan, DispatchSheet } from './overheadDispatch';
@@ -105,7 +105,7 @@ export type IssuesOverheadParams = {
   region?: string; /** A plan rectangle on top of the region: "x0,y0,x1,y1" (IFC metres) or four numbers (a job). */ bbox?: string | number[]; /** An area between grid lines: "A-C/1-4", "A-C", "<grid>:A-C/1-4". */ grid?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number;
   where?: string; near?: string; radius?: number; sameLevel?: boolean; splitBy?: string; title?: string; fileName?: string;
   /** Dispatch mode (overheadDispatch.ts): a where filter or number list that picks the task issues; the issues of the subset near a task are opportunistic. `splitBy = task`: one page per task. */
-  dispatch?: string; dispatchRadius?: number; dispatchLevels?: string;
+  dispatch?: string; dispatchRadius?: number; dispatchLevels?: string; /** Every other issue is if time, at any distance. */ dispatchAll?: boolean;
   /** `walk` (default): the if-time issues as a walking route with work and walking times (overheadRoute.ts); `distance`: by distance to the nearest task. The next four are for `walk`. */
   dispatchOrder?: string; walkSpeed?: number; timeBudget?: number; proforma?: string; estimateFrom?: string;
   /** The 3D pictures in the HTML: the viewer draws them with its own renderer, the command line (--render, tools/xray/render.mjs) with a headless browser, which also writes the PNG files next to each file. */
@@ -291,7 +291,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   const bySheet = splitBy.toLowerCase() === 'task';
   let dplan: DispatchPlan | null = null;
   if (dispatchText === undefined) {
-    const keys = (['dispatchRadius', 'dispatchLevels', 'dispatchOrder'] as const).filter((k) => p[k] !== undefined);
+    const keys = (['dispatchRadius', 'dispatchLevels', 'dispatchAll', 'dispatchOrder'] as const).filter((k) => p[k] !== undefined && p[k] !== false);
     if (keys.length) return fail('bad_params', `${keys.join(', ')}: these are for dispatch mode; add dispatch = a filter that picks the task issues`);
     if (bySheet) return fail('bad_params', 'splitBy=task: one page per task needs dispatch, a filter that picks the task issues (dispatch="Type = \'Fire damper\'" or dispatch="12, 15")');
   } else {
@@ -299,7 +299,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (p.sameLevel) return fail('bad_params', 'sameLevel: is for near; with dispatch use dispatchLevels = same or all');
     if (splitBy && !bySheet) return fail('bad_params', `splitBy: with dispatch only splitBy=task is possible (one page per task), not ${splitBy}`);
     if (words(dispatchText)) return fail('bad_params', 'dispatch: the filter uses a private property, which is not exported');
-    try { dplan = planDispatch(subset.topics, src.scene, { dispatch: dispatchText, ...(p.dispatchRadius !== undefined ? { radius: p.dispatchRadius } : {}), ...(p.dispatchLevels !== undefined ? { levels: p.dispatchLevels } : {}) }); } catch (e) { return asError(e); }
+    try { dplan = planDispatch(subset.topics, src.scene, { dispatch: dispatchText, ...(p.dispatchRadius !== undefined ? { radius: p.dispatchRadius } : {}), ...(p.dispatchLevels !== undefined ? { levels: p.dispatchLevels } : {}), ...(p.dispatchAll ? { all: true } : {}) }); } catch (e) { return asError(e); }
     if (dplan.unplaced) ctx.log?.(`[overhead] dispatch: ${dplan.unplaced} task issue${dplan.unplaced === 1 ? ' has' : 's have'} no pin and cannot be placed, so ${dplan.unplaced === 1 ? 'it is' : 'they are'} left off`);
   }
   // the walking order and its times; the values are checked also when nothing uses them, so that a typo in the defaults of a job list is told
@@ -360,11 +360,13 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     let dispatchTitleText: string | undefined;
     if (sheet && dplan) {
       const r = dplan.radius;
-      const ps = sheet.tasks.map((t) => t.pin!.position);
-      const sq: Rect = [Math.min(...ps.map((q) => q[0]!)) - r, Math.min(...ps.map((q) => q[1]!)) - r, Math.max(...ps.map((q) => q[0]!)) + r, Math.max(...ps.map((q) => q[1]!)) + r];
-      rectG = area ? [Math.max(area[0], sq[0]), Math.max(area[1], sq[1]), Math.min(area[2], sq[2]), Math.min(area[3], sq[3])] : sq;
-      if (!(rectG[2] > rectG[0] && rectG[3] > rectG[1])) return fail('bad_params', `bbox: the area ${p.bbox} does not reach the tasks of this page`);
-      rectLabelG = `${r} m round ${sheet.tasks.length === 1 ? `task #${src.numberOf(sheet.tasks[0]!)}` : `${sheet.tasks.length} tasks`}`;
+      if (r > 0) {
+        const ps = sheet.tasks.map((t) => t.pin!.position);
+        const sq: Rect = [Math.min(...ps.map((q) => q[0]!)) - r, Math.min(...ps.map((q) => q[1]!)) - r, Math.max(...ps.map((q) => q[0]!)) + r, Math.max(...ps.map((q) => q[1]!)) + r];
+        rectG = area ? [Math.max(area[0], sq[0]), Math.max(area[1], sq[1]), Math.min(area[2], sq[2]), Math.min(area[3], sq[3])] : sq;
+        if (!(rectG[2] > rectG[0] && rectG[3] > rectG[1])) return fail('bad_params', `bbox: the area ${p.bbox} does not reach the tasks of this page`);
+        rectLabelG = `${r} m round ${sheet.tasks.length === 1 ? `task #${src.numberOf(sheet.tasks[0]!)}` : `${sheet.tasks.length} tasks`}`;
+      }
       if (rg.kind === 'model' && dplan.levels === 'same') {
         const lv = [...new Set(sheet.tasks.map((t) => levelNameOf(t, src.scene) ?? ''))];
         if (lv.length === 1 && lv[0]) rg = { kind: 'level', name: lv[0] };
@@ -372,7 +374,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       dispatchOpt = { roles: sheet.roles, radius: r, levels: dplan.levels, ...(walk ? { walk } : {}) };
       dispatchTitleText = dispatchTitle(sheet.tasks, sheet.opportunistic.length, src.numberOf);
     }
-    const dText = sheet && dplan ? [subsetText, `dispatch ${dispatchText!.trim()}: ${sheet.tasks.length} task${sheet.tasks.length === 1 ? '' : 's'}, ${sheet.opportunistic.length} if time within ${dplan.radius} m${dplan.levels === 'same' ? ' on the task level' : ''}`].filter(Boolean).join('; ') : subsetText;
+    const dText = sheet && dplan ? [subsetText, `dispatch ${dispatchText!.trim()}: ${sheet.tasks.length} task${sheet.tasks.length === 1 ? '' : 's'}, ${sheet.opportunistic.length} if time${withinText(dplan.radius, dplan.levels === 'same' ? ' on the task level' : '')}`].filter(Boolean).join('; ') : subsetText;
     const text = [dText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : dispatchTitleText;
     const opt = { region: rg, payload: true, ...(gArea ? { gridArea: gArea } : {}), ...(rectG ? { rect: rectG } : {}), ...(rectLabelG ? { rectLabel: rectLabelG } : {}), ...(dispatchOpt ? { dispatch: dispatchOpt } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true, links: p.links ?? run.links ?? true } : {}), grid: p.gridLines !== false, ...(capSpec ? { captions: capSpec } : {}), units: p.units ?? !!src.partition, cells: p.cells ?? !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };

@@ -29,6 +29,7 @@ import type { ClassSource, ClassTreePanel } from '../ui/classTreePanel';
 import { boxFromTuple, requestFrame } from '../ui/fit';
 import { debounce, el } from '../ui/dom';
 import { registerAction } from '../input/actions';
+import { mountSidebarGrip, storedSidebarWidth } from '../ui/sidebarResize';
 import { readStoredFields, writeStoredFields } from '../settings/stored';
 
 const STATE_FIELDS = { collapsed: 'ui.sidebar.collapsed', tab: 'ui.sidebar.tab' } as const;
@@ -342,6 +343,10 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
   body.append(modelPane, setsPane);
 
   sidebar.append(top, railLabel, body);
+  // --sb-w on the root: a folded sidebar (body.sb-collapsed) still wins
+  const setWidth = (w: number): void => { if (w) document.documentElement.style.setProperty('--sb-w', `${w}px`); else document.documentElement.style.removeProperty('--sb-w'); };
+  setWidth(storedSidebarWidth('ui.sidebar.width'));
+  mountSidebarGrip({ host: sidebar, side: 'left', path: 'ui.sidebar.width', label: 'left sidebar', apply: setWidth, onResize: () => resizeRenderer(app) });
 
   const u: Ui = {
     app,

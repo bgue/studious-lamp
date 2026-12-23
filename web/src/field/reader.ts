@@ -49,6 +49,17 @@ export function factsLines(r: Pick<Reading, 'type' | 'status' | 'priority' | 'du
   return [metaLine(r, fallback), [r.level, r.place, r.assignee].filter((x) => x).join(' · ')];
 }
 
+/**
+ * The line of a dispatch page above the facts: "Do now · 20 min pro forma (Punch)", "If time · Stop 3 · 14 m · +12 min · at 0:41".
+ * `cells` are the cells of the table row by the heading of their column. Empty on a page without dispatch.
+ */
+export function roleLine(role: 'task' | 'opp' | null, cells: Readonly<Record<string, string>>): string {
+  if (!role) return '';
+  const walk = clean(cells['Walk']), work = clean(cells['Work']), from = clean(cells['From task']);
+  if (role === 'task') return ['Do now', work].filter((x) => x).join(' \u00b7 ');
+  return ['If time', walk || from].filter((x) => x).join(' \u00b7 ');
+}
+
 export type CardState = 'card' | 'strip' | 'full';
 
 /** The card after a tap on the grip: card and strip toggle, a full card goes back to the card. */

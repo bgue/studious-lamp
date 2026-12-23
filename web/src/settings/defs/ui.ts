@@ -19,8 +19,10 @@ export const UI_DEFS: SettingDef[] = [
 
   S('ui.sidebar.collapsed', 'boolean', LEFT_SIDEBAR_COLLAPSED, false, 'Left sidebar folded', 'Folds the left sidebar.', { scope: 'user', aliases: ['xray.sidebar#collapsed'] }),
   S('ui.sidebar.tab', 'text', 's', 'model', 'Left sidebar tab', 'The tab the left sidebar opens on.', { aliases: [], maxLength: 40 }),
+  S('ui.sidebar.width', 'integer', 's', 0, 'Left sidebar width', 'The width you dragged the left sidebar to. 0 is its own width.', { min: 0, max: 720, unit: 'px' }),
   S('ui.dock.collapsed', 'boolean', DOCK_COLLAPSED, false, 'Right sidebar folded', 'Folds the right sidebar.', { scope: 'user', aliases: ['xray.dock#collapsed'] }),
   S('ui.dock.tab', 'text', DOCK_TAB, 'properties', 'Right sidebar tab', 'The tab the right sidebar opens on.', { scope: 'user', maxLength: 40, aliases: ['xray.dock#tab'] }),
+  S('ui.dock.width', 'integer', 's', 0, 'Right sidebar width', 'The width you dragged the right sidebar to, for every tab. 0 is the own width of each tab.', { min: 0, max: 720, unit: 'px' }),
   S('ui.topBar.visible', 'boolean', 'p:topBar.visible', true, 'Top bar', 'Shows the mode bar at the top.', { scope: 'user', aliases: ['xray.topbar#visible'] }),
   S('ui.toolbar.hidden', 'boolean', TOOLBAR_HIDDEN, false, 'Tool strip hidden', 'Hides the tool strip.', { scope: 'user', aliases: ['xray.toolbar#hidden'] }),
   S('ui.showAllTools', 'boolean', SHOW_ALL_TOOLS_BACKEND, false, 'Show all tools', 'Shows every tool in the tool strip, every right sidebar tab, the whole section strip and the technical status line. Off keeps the short main path.', { scope: 'user' }),

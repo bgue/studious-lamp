@@ -335,7 +335,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   })).sort((a, b) => (o.dispatch ? (a.role === 'task' ? 0 : 1) - (b.role === 'task' ? 0 : 1) || (a.distance ?? 0) - (b.distance ?? 0) : 0) || a.n - b.n);
 
   // walking order: the routes are made from the pins that are on this page (a bbox or changedOnly may have left some out)
-  const walked = o.dispatch?.walk ? applyWalk(pins, placed, src, o.dispatch.walk) : null;
+  const walked = o.dispatch?.walk ? applyWalk(pins, placed, src, o.dispatch.walk, !(o.dispatch.radius > 0)) : null;
 
   // the rectangle: the dragged one, else the elements of the region and the pins
   let rect: Rect | null = o.rect ? region.footprint : null;

@@ -406,6 +406,9 @@ tasks when they share one. It works for SVG, HTML and GPS pages, with `since` ri
 another task keeps that one off its sheet: it has its own), named `<model>-task-12-<look>.html`, and the index lists the tasks and the if-time issues of each page. The public data block gives each issue a `role`
 (`task` or `opportunistic`) and, for an opportunistic one, `distance` and `nearTask` (the `n` of the task). `dispatch` is also a job key of `xray batch`. It is refused when it matches no issue,
 when the tasks have no pin, together with `near` (both pick issues by distance: use `dispatchRadius`), or with a `splitBy` other than `task`.
+
+`dispatchAll=true` leaves nothing off: every other issue of the subset is "if time", at any distance and on any level. The walking order then takes all the tasks first and one route
+through the rest after them. It is not used together with `dispatchRadius` or `dispatchLevels`.
 `xray run issues.overhead --issues punch.json --param format=html --param "dispatch=Type = 'Fire damper'" --param splitBy=task --out crew/ plant.ifc` writes one sheet for each damper.
 In the viewer, the export options of the plan (the gear) have the same: a **Tasks** box (a filter or pin numbers), **If time within ... m** with **any level**, and **task (one sheet each)** under Split by, **Order** (walking route or by distance) and **Time budget (min)**.
 
@@ -649,6 +652,17 @@ sheet. Marking an issue by shape (a tick for done, a cross for cannot do) comes 
 On the page, the 3D picture has a **Rotate 3D** button. Nothing of the viewer runs before it is tapped, so the page opens as fast as before. Drag to turn, two fingers to pan and zoom, tap a pin to select that issue (the plan, the list and the Next bar follow, and the camera flies there; with reduced motion it jumps). The **⋯** button holds the rest: **Cut -** and **Cut +** move the cut by 0.5 m, the level buttons set it to a level, **Top** looks down, **Reset** goes back to the whole area, **See through** fades the outside of the building (each part of the model is tagged as outside wall, outside roof or slab, or other when the file is made, so a file from before has only **Everything but the issue**), and the inset (or the picture under it) is the way back to the picture. The view draws only when something changes. If the phone has no WebGL, the button says **3D is not available on this phone** and the picture stays. If the phone drops the 3D context, the picture comes back with **Tap to try again**. The operator parameters are `model3d` (`none` or `near`) and `model3dRadius` on `issues.overhead`, `issues.overheadBatch` and `issues.exportField`.
 
 **The issues as data for another app.** Every issue page (HTML and SVG, the panel page, the GPS page, the shots page, the field pages) carries one public data block, `xray-issues`, with each issue's guid, a key that survives a re-import, its source and external id, its place in IFC metres (and latitude and longitude on a GPS page), typed properties, links and pointers to its pictures. It holds exactly what the page shows: no private property, people only with the people opt-in, no comments. `xray extract page.html --out DIR` writes it as `issues.json` and decodes the pictures into `DIR/images/`. The format, examples in JavaScript and Python and the version policy are in `web/docs-features/issue-pages-data.md`; the schema is `web/public/schemas/xray-issues-page-1.schema.json`.
+
+### Priority 1 first, and the panes of the page
+
+**Priority 1 first, the rest if time** (under *Which issues*) is on when a chosen issue is priority 1. The open priority 1 issues, written as `1`, `P1`, `Priority 1`, `1 - Immediate`,
+or with the word immediate, critical, urgent or emergency, are the tasks: the list of the page has them first under **Do now**, with large pins on the plan and in 3D. Every other issue
+of the page is under **If time**, in a walking order that starts at the last task. The card of an issue says which it is, with the stop, the walk and the time. The choice is
+off with its reason when no chosen issue is priority 1, or when all of them are.
+
+Every pane can be resized. On a computer, drag the divider beside the list, beside the issue, or between the plan and the 3D picture (or focus it and use the left and right arrow keys).
+The chevron on a side divider folds that column and brings it back; dragging it shut does the same, and a double click gives the usual width. On a phone, drag the grip of the list
+or of the card to the height you want; on its side, the phone has one divider beside the issue. The page remembers the sizes in the browser, as numbers only.
 
 ## 15.5 Older files
 

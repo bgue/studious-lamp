@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 296 settings, 185 of them can be changed by a film.
+There are 298 settings, 185 of them can be changed by a film.
 
 ## Tree
 
@@ -88,13 +88,13 @@ There are 296 settings, 185 of them can be changed by a film.
   - `visible`
 - `scripts` (2)
   - `task` (2)
-- `ui` (13)
-  - `dock` (2)
+- `ui` (15)
+  - `dock` (3)
   - `help` (1)
   - `pointerMode`
   - `properties` (1)
   - `showAllTools`
-  - `sidebar` (2)
+  - `sidebar` (3)
   - `toolbar` (1)
   - `topBar` (1)
   - `views` (2)
@@ -525,6 +525,7 @@ The layout of the page.
 | --- | --- | --- | --- | --- | --- | --- |
 | `ui.dock.collapsed` | yes/no | false | user |  | `xray.dock#collapsed` | Folds the right sidebar. |
 | `ui.dock.tab` | text | "properties" | user |  | `xray.dock#tab` | The tab the right sidebar opens on. |
+| `ui.dock.width` | integer 0..720 px | 0 | user |  |  | The width you dragged the right sidebar to, for every tab. 0 is the own width of each tab. |
 
 ## ui.help
 
@@ -544,6 +545,7 @@ The layout of the page.
 | --- | --- | --- | --- | --- | --- | --- |
 | `ui.sidebar.collapsed` | yes/no | false | user |  | `xray.sidebar#collapsed` | Folds the left sidebar. |
 | `ui.sidebar.tab` | text | "model" | user |  | `xray.sidebar#tab` | The tab the left sidebar opens on. |
+| `ui.sidebar.width` | integer 0..720 px | 0 | user |  |  | The width you dragged the left sidebar to. 0 is its own width. |
 
 ## ui.toolbar
 
