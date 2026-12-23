@@ -56,6 +56,7 @@ D18 2026-12-22 (F12) One merge of p2/kit, after K1 and S12; the register's secur
 D19 2026-12-22 (Q5) G1, G4 accepted with one user each (ADR-0046 addendum, in K1). (Q6) CreateItem stays custom; DF2, DF5-DF12 accepted as corrected. (Q7) S1b starts when the kit's whole suite and review are done.
 D20 2026-12-23 p2/kit (closed) merged into p2/register: the one merge of D18, the register security range starts at that merge. The merge took the kit's schema-derived lists; `patterns.yaml` keeps both patterns, each `gap_free: true`
 D21 2026-12-23 S1b: `Item.Created` stays a declared insert; class `internal` reads as NULL, an unknown word is hidden from all. S6 import writes class through `classes.normal`, `key_status` never "" (F2), and its tests compare `updated_at` of the envelope (F3)
+D22 2026-12-23 S2b: a create names the required property SETS; a missing or cleared required VALUE is accepted and shown as not conforming, as everywhere else in the core (`services/psets.BLOCKING_KEYWORDS`), and stays in the history. No core change. S4 refuses to offer a traveler on an item whose required values are missing (Q11)
 
 ## SEC
 (none yet; reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
@@ -64,6 +65,7 @@ D21 2026-12-23 S1b: `Item.Created` stays a declared insert; class `internal` rea
 Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PENDING. needs owner raised r3
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
 Q10 KIT-2 addendum (K1 grammar) review PENDING; orchestrator adds the APPROVALS line at merge. needs owner raised r3
+Q11 D22 against the design line "the pack's required psets are guards on every write door": default D22; the other answer is a core opt-in (`ModuleSpec.keeps_required`) that refuses to clear a required value. needs owner raised S2b
 
 ## NEXT
 1. done (K1, S12, kit suite and review).
