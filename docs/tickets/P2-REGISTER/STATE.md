@@ -12,7 +12,7 @@ S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
 S6b p mrg f a021f0c63 import; after S6a
-S6c p disp f - import: words to codes, warnings; after T02b
+S6c p mrg f ed96219a9 import: words to codes, warnings
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
