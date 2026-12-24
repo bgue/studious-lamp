@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
-from scaffold_support import files_under, generated_tests_pass, ruff_clean, tl_new
+from scaffold_support import REPO, files_under, generated_tests_pass, ruff_clean, tl_new
 
 EXPECTED = [
     "docs/modules/inspection/README.md",
@@ -32,6 +33,20 @@ def test_it_creates_the_module_and_lists_the_next_steps(tmp_path: Path) -> None:
     assert files_under(tmp_path) == EXPECTED
     assert "next: uv lock" in result.stderr
     assert "next: uv run tl new record-type inspection.<Class>" in result.stderr
+
+
+@pytest.mark.parametrize("flags", [(), ("--kit",)])
+def test_the_next_steps_say_what_to_edit_so_an_install_brings_the_module(
+    tmp_path: Path, flags: tuple[str, ...]
+) -> None:
+    for part in ("core", "fixtures", "settings"):
+        shutil.copytree(REPO / "schema" / part, tmp_path / "schema" / part)
+    result = tl_new(tmp_path, "module", "weld_quality", *flags)
+    assert result.exit_code == 0, result.output
+    assert (
+        'next: add "tl-mod-weld-quality" to the dependencies of packages/tl-cli/pyproject.toml '
+        "and `tl-mod-weld-quality = { workspace = true }` to [tool.uv.sources] of pyproject.toml"
+    ) in result.stderr
 
 
 def test_it_lists_every_created_file_on_stdout(tmp_path: Path) -> None:

@@ -98,6 +98,9 @@ def plan_kit_module(module: ModuleName, root: Path) -> Plan:
     lines.append(kit_lines.numbering_line(record_type, code))
     plan.next_steps = [
         f"the workflow is {workflow}: change its states there",
+        f'add "{module.distribution}" to the dependencies of packages/tl-cli/pyproject.toml '
+        f"and `{module.distribution} = {{ workspace = true }}` to [tool.uv.sources] of "
+        "pyproject.toml",
         "uv lock && uv sync --all-packages   # the new package joins the workspace; commit uv.lock",
         "add each of these lines to the file named (the numbering row above the file's last row):",
         *lines,

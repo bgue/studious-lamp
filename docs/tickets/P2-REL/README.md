@@ -24,7 +24,7 @@ A person with Python 3.12 and `uv` and no checkout can: install one release; try
 machine; and, on a real deployment, sign in from the TUI to a server with their own account over TLS. The runbook says how.
 
 ## Demo clauses (the closing check, run by the orchestrator at DONE)
-1. Fresh directory, fresh venv: `uv tool install tl-cli --find-links <release dir>` then `tl --version` and `tl-tui --version`
+1. Fresh directory, fresh venv: `bash <release dir>/install.sh` then `tl --version` and `tl-tui --version`
    print the release version; no checkout on `PYTHONPATH`.
 2. **Try it:** unpack the starter bundle, `tl serve` on loopback with the bundle's ledger, `tl-tui --remote http://127.0.0.1:8765`
    shows the sign-in screen; the demo account signs in; the P200 logs (documents, correspondence, materials, IWPs) fill.
@@ -84,7 +84,7 @@ Default if the owner does not answer: the roadmap's recommendation, made testabl
 | Axis | Supported | Tested how, where |
 |---|---|---|
 | Release | One version for every package; the app and the server of the same `major.minor` talk; a different minor shows a warning at sign-in and is not supported; patch is free | T01, T02; unit tests |
-| Install | `uv tool install tl-cli --find-links <release dir or URL>` from the release wheels; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
+| Install | `bash <release dir>/install.sh` (our packages only from the release folder, T09); Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
 | Platforms | Linux x86-64 and arm64, macOS 13 or later (Apple silicon and Intel), Windows 11 **through WSL2** (the Linux install, nothing native) | Linux: the whole suite and the smoke. macOS: smoke in CI only (T07; "best effort" until T07 has run green once). WSL2: manual, once, by the owner; not automated |
 | Terminals | 256 colours, 80x24 or larger: GNOME Terminal, iTerm2, Windows Terminal (WSL2), kitty. Anything else: not refused, not supported | Textual snapshot tests at 80x24 and 120x40 (existing); a person on each named terminal once before the release is tagged |
 | Server | Postgres 16 for shared use (several people, remote clients); SQLite only for one person on one machine (try-it and personal use), never behind `TL_ENV=prod` on a non-loopback bind | parity suite on touched dirs; T05 real-server path on Postgres 16 |

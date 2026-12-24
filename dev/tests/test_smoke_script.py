@@ -10,7 +10,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "dev" / "release" / "smoke.sh"
-STEPS = ["install", "try-it", "real-server", "session-file"]
+STEPS = ["install", "decoy", "try-it", "real-server", "session-file"]
 
 
 def test_script_parses_with_bash() -> None:

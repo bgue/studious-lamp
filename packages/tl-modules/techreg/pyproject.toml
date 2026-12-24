@@ -8,7 +8,6 @@ dependencies = [
   "tl-core",
   "tl-schema",
   "tl-adapters",
-  "tl-cli",
   "tl-extract",
 ]
 

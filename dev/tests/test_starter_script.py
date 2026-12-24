@@ -97,6 +97,12 @@ def test_starter_bundle_members_and_start_txt(tmp_path: Path) -> None:
     assert text.count(DEMO_PASSWORD) == 1
     assert f"TL_OBJECT_SECRET={TRY_IT_SECRET}" in text
     assert "TL_PROJECT=P200" in text
+    # The install is the folder's own script: no tl-* name is looked up in an index (PyPI has
+    # another project called tl-cli, and anyone may register the others).
+    assert "bash <the folder of this release>/install.sh\n" in text
+    assert "--find-links" not in text
+    assert "pip install" not in text
+    assert "tl techreg list --project P200" in text
     lowered = text.lower()
     for word in ("token", "hash", "argon", "session"):
         assert word not in lowered, f"START.txt mentions {word}"

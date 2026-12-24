@@ -4,12 +4,20 @@
 # Usage: dev/release/smoke.sh <release dir>   (for example dist/release-0.1.0: build.sh and starter.sh first)
 #        dev/release/smoke.sh --list           (prints the step names, one per line; runs nothing else)
 # Steps, each a bash function that prints one line:
-#   install       uv venv --python 3.12; uv pip install --find-links <dir> tl-cli; `tl --version` and
-#                 `tl-tui --version` equal the version in the SHA256SUMS names; tl_core is not imported from
-#                 the repository.
+#   install       <dir>/install.sh, the install line of the runbook (uv tool install, into the temp dir);
+#                 `tl --version` and `tl-tui --version` equal the version in the SHA256SUMS names; tl_core is not
+#                 imported from the repository; `tl techreg --help` exits 0.
+#   decoy         a hostile index on 127.0.0.1 (decoy_index.py, stopped by pid) offers every tl-* name at 99.0.0
+#                 and at the release version. A look-up by name takes the decoy (the control); install.sh and
+#                 `pip install --force-reinstall -r requirements.txt` in a venv that already holds the decoy
+#                 tl-core at the release version, both from a copy of <dir> with a space in its path
+#                 and both given the decoy, install every wheel from its file and ask it for no tl-* name; a
+#                 changed wheel is refused.
 #   try-it        unpack the starter; the START.txt environment; `tl serve` on a free loopback port (stopped by
 #                 pid); /health with at most 30 tries of 1 s; sign in as the demo account; the P200 records route
-#                 is a non-empty list; one `tl awp package ls` read with --db exits 0.
+#                 is a non-empty list; one `tl awp package ls` read with --db exits 0; `tl login`, then
+#                 `tl techreg list --project P200` lists lines and welds; a second `tl serve` with TL_WEB=on and a fresh TL_WEB_SECRET
+#                 answers 200 on /web/sign-in.
 #   real-server   only when TL_PG_URL is set (else "skip real-server: no Postgres" and the run still passes): a new
 #                 database; tl init; admin bootstrap as boss; tl serve --host 0.0.0.0 with TL_ENV=prod; boss signs
 #                 in; no demo account; a token from a dev token file is refused; TL_ENV unset exits 2 (S2).
@@ -22,7 +30,7 @@
 # SMOKE_KEEP=1 keeps the temp dir for a post-mortem.
 set -Eeuo pipefail
 
-STEPS=(install try-it real-server session-file)
+STEPS=(install decoy try-it real-server session-file)
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "${STEPS[@]}"
   exit 0
@@ -60,12 +68,13 @@ MAIN_PID="${BASHPID:-$$}"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/tl-smoke.XXXXXX")"
 case "$work" in "$root"|"$root"/*) echo "smoke: the temp dir is inside the repository" >&2; exit 2 ;; esac
-venv="$work/venv"
+venv="$work/tools/tl-cli" # where install.sh puts the release (UV_TOOL_DIR below)
 
 # Only these variables reach the release commands: the proxy and CA settings uv and curl need, nothing else.
-BASE_ENV=("HOME=$work/home" "PATH=$PATH" "LANG=C.UTF-8" "TMPDIR=$work" "TL_SESSION_FILE=$work/session/session.json")
+BASE_ENV=("HOME=$work/home" "PATH=$PATH" "LANG=C.UTF-8" "TMPDIR=$work" "TL_SESSION_FILE=$work/session/session.json"
+  "UV_TOOL_DIR=$work/tools" "UV_TOOL_BIN_DIR=$work/bin")
 for name in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy SSL_CERT_FILE REQUESTS_CA_BUNDLE \
-  UV_NATIVE_TLS UV_INDEX_URL UV_DEFAULT_INDEX UV_PYTHON_INSTALL_DIR; do
+  UV_NATIVE_TLS UV_INDEX_URL UV_DEFAULT_INDEX UV_PYTHON_INSTALL_DIR PIP_CONFIG_FILE PIP_CERT PIP_INDEX_URL; do
   if [ -n "${!name:-}" ]; then BASE_ENV+=("$name=${!name}"); fi
 done
 if uv_cache="$(uv cache dir 2>/dev/null)" && [ -n "$uv_cache" ]; then BASE_ENV+=("UV_CACHE_DIR=$uv_cache"); fi
@@ -133,20 +142,98 @@ sign_in() { # sign_in <base url> <username> <password file> <curl config>; 0 onl
 step_install() {
   CURRENT_STEP=install
   verify_sums "$rel" || die "SHA256SUMS does not match the files in $rel"
-  xenv uv venv --python 3.12 --quiet "$venv" >"$work/venv.log" 2>&1 || { tail -n 5 "$work/venv.log" >&2; die "uv venv --python 3.12 failed"; }
-# tl-cli is pinned to the release version: PyPI has an unrelated project named tl-cli (0.2), which uv would
-  # otherwise pick over the local wheel.
-  xenv uv pip install --python "$venv/bin/python" --find-links "$rel" "tl-cli==$want" >"$work/install.log" 2>&1 \
-    || { tail -n 5 "$work/install.log" >&2; die "uv pip install --find-links $rel tl-cli==$want failed"; }
+  xenv bash "$rel/install.sh" >"$work/install.log" 2>&1 \
+    || { tail -n 5 "$work/install.log" >&2; die "bash $rel/install.sh failed"; }
   local tl_v tui_v core_file
-  tl_v="$(xenv "$venv/bin/tl" --version)" || die "tl --version failed"
-  tui_v="$(xenv "$venv/bin/tl-tui" --version)" || die "tl-tui --version failed"
+  tl_v="$(xenv "$work/bin/tl" --version)" || die "tl --version failed"
+  tui_v="$(xenv "$work/bin/tl-tui" --version)" || die "tl-tui --version failed"
   [ "${tl_v##* }" = "$want" ] || die "tl --version says '$tl_v', the release is $want"
   [ "${tui_v##* }" = "$want" ] || die "tl-tui --version says '$tui_v', the release is $want"
   core_file="$(cd "$work" && xenv "$venv/bin/python" -I -c 'import tl_core; print(tl_core.__file__)')" || die "import tl_core failed"
   case "$core_file" in "$root"/*) die "tl_core is imported from the repository: $core_file" ;; esac
   case "$core_file" in "$venv"/*) ;; *) die "tl_core is not imported from the venv: $core_file" ;; esac
-  echo "install: ok tl $want and tl-tui $want from a clean venv; tl_core not from the repository"
+  xenv "$venv/bin/tl" techreg --help >"$work/techreg-help.log" 2>&1 \
+    || { tail -n 3 "$work/techreg-help.log" >&2; die "tl techreg --help failed"; }
+  echo "install: ok tl $want and tl-tui $want on the tool path from install.sh; tl_core not from the repository; tl techreg --help exit 0"
+}
+
+# every_wheel_from <python> <folder>: the tl-* distributions of that environment are the wheels of <folder>,
+# each installed from its file there at the release version, and importing them runs no decoy.
+every_wheel_from() {
+  local marker="$work/decoy-marker"
+  rm -f "$marker"
+  xenv "TL_DECOY_MARKER=$marker" "$1" -I -c 'import importlib, importlib.metadata as md, json, pathlib, sys, urllib.parse
+folder, want = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2]
+wheels = {w.name.split("-")[0].replace("_", "-"): w for w in folder.glob("*.whl")}
+found = {d.metadata["Name"]: d for d in md.distributions() if d.metadata["Name"].startswith("tl-")}
+assert sorted(found) == sorted(wheels), sorted(set(found) ^ set(wheels))
+for name, dist in found.items():
+    url = json.loads(dist.read_text("direct_url.json") or "{}").get("url", "")
+    path = pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(url).path))
+    assert dist.version == want and path == wheels[name], (name, dist.version, url)
+    importlib.import_module(name.replace("-", "_"))
+print(len(found))' "$2" "$want" || return 1
+  [ ! -e "$marker" ]
+}
+
+no_own_name_asked() { # the decoy was consulted, and never for a tl-* name
+  grep -q '/simple/pydantic/' "$work/decoy/requests.log" || die "the decoy was not consulted at all"
+  ! grep -E '/(simple/tl-|files/tl_)' "$work/decoy/requests.log" >&2 || die "a tl-* name was looked up in an index"
+}
+
+step_decoy() {
+  CURRENT_STEP=decoy
+  local i index folder="$work/a release folder" changed="$work/a changed folder" n n_pip decoy_pid wheel
+  mkdir -p "$work/decoy"
+  "$venv/bin/python" -I "$root/dev/release/decoy_index.py" "$rel" "$work/decoy" >"$work/decoy.log" 2>&1 &
+  decoy_pid=$!
+  SERVERS+=("$decoy_pid")
+  for ((i = 0; i < 30; i++)); do
+    [ -s "$work/decoy/port" ] && break
+    sleep 1
+  done
+  [ -s "$work/decoy/port" ] || die "the decoy index did not start (log in $work/decoy.log)"
+  index="http://127.0.0.1:$(cat "$work/decoy/port")/simple"
+  cp -R "$rel" "$folder"
+
+  # Control: by name, the decoy wins and runs. Without this the checks below could pass on a dead decoy.
+  xenv uv venv --python 3.12 --quiet "$work/control" >"$work/control.log" 2>&1 || die "uv venv failed"
+  xenv "UV_INDEX=$index" uv pip install --no-cache --python "$work/control/bin/python" --no-deps tl-core \
+    >>"$work/control.log" 2>&1 || die "the control install failed (log in $work/control.log)"
+  xenv "TL_DECOY_MARKER=$work/control-marker" "$work/control/bin/python" -I -c 'import tl_core' || die "import tl_core failed"
+  grep -qx 'tl_core' "$work/control-marker" || die "a look-up by name did not take the decoy"
+
+  : >"$work/decoy/requests.log"
+  xenv "UV_INDEX=$index" "UV_TOOL_DIR=$work/decoy-tools" "UV_TOOL_BIN_DIR=$work/decoy-bin" \
+    bash "$folder/install.sh" >"$work/decoy-install.log" 2>&1 \
+    || { tail -n 5 "$work/decoy-install.log" >&2; die "install.sh beside the decoy failed"; }
+  n="$(every_wheel_from "$work/decoy-tools/tl-cli/bin/python" "$folder")" || die "install.sh: a tl-* package is not the folder's"
+  no_own_name_asked
+
+  xenv uv venv --seed --python 3.12 --quiet "$work/pipvenv" >"$work/pip.log" 2>&1 || die "uv venv --seed failed"
+  # A used venv: the decoy tl-core at the release version is already there, and pip alone would keep it.
+  xenv "$work/pipvenv/bin/pip" install --disable-pip-version-check --no-cache-dir --no-deps --index-url "$index" \
+    "tl-core==$want" >>"$work/pip.log" 2>&1 || { tail -n 5 "$work/pip.log" >&2; die "could not put the decoy in the venv"; }
+  xenv "TL_DECOY_MARKER=$work/used-marker" "$work/pipvenv/bin/python" -I -c 'import tl_core' || die "import tl_core failed"
+  grep -qx 'tl_core' "$work/used-marker" || die "the venv does not hold the decoy before the install"
+  : >"$work/decoy/requests.log"
+  verify_sums "$folder" || die "SHA256SUMS does not match the copy"
+  (cd "$folder" && xenv "$work/pipvenv/bin/pip" install --disable-pip-version-check --extra-index-url "$index" \
+    --force-reinstall -r requirements.txt) >>"$work/pip.log" 2>&1 || { tail -n 5 "$work/pip.log" >&2; die "pip install --force-reinstall -r requirements.txt failed"; }
+  n_pip="$(every_wheel_from "$work/pipvenv/bin/python" "$folder")" || die "pip: a tl-* package is not the folder's"
+  no_own_name_asked
+
+  cp -R "$rel" "$changed"
+  wheel="$(ls "$changed"/tl_core-*.whl)"
+  printf 'x' >>"$wheel"
+  if xenv "UV_TOOL_DIR=$work/changed-tools" "UV_TOOL_BIN_DIR=$work/changed-bin" bash "$changed/install.sh" \
+    >"$work/changed.log" 2>&1; then
+    die "install.sh installed a folder with a changed wheel"
+  fi
+  grep -q 'nothing was installed' "$work/changed.log" || die "the changed wheel was not refused by the sum check"
+  [ ! -e "$work/changed-tools/tl-cli" ] || die "a changed folder left an installed tool"
+  stop_server "$decoy_pid"
+  echo "decoy: ok by name the decoy wins; install.sh $n of $n and pip $n_pip wheels from their files over a venv that held a decoy, no tl-* request; changed wheel refused"
 }
 
 step_try_it() {
@@ -190,7 +277,30 @@ step_try_it() {
 
   (cd "$start" && xenv "${START_ENV[@]}" "$venv/bin/tl" --db ./ledger/p200.db awp package ls --project P200) >"$work/awp.out" 2>&1 \
     || { tail -n 3 "$work/awp.out" >&2; die "tl awp package ls --project P200 --db failed"; }
-  echo "try-it: ok demo sign-in, P200 records $n rows, $(head -n 1 "$work/awp.out") (tl awp package ls exit 0), health $want"
+
+  # The register reads for a signed-in person only. Its own session file: the session-file step checks a fresh one.
+  local own_session="TL_SESSION_FILE=$work/techreg-session/session.json"
+  mkdir -p "$work/techreg-session"
+  (cd "$start" && xenv "${START_ENV[@]}" "$own_session" "$venv/bin/tl" login "$DEMO_USER" --password-stdin) \
+    <"$DEMO_PW_FILE" >"$work/techreg-login.log" 2>&1 || die "tl login failed (log in $work/techreg-login.log)"
+  (cd "$start" && xenv "${START_ENV[@]}" "$own_session" "$venv/bin/tl" techreg list --project P200) >"$work/techreg.out" 2>&1 \
+    || { tail -n 3 "$work/techreg.out" >&2; die "tl techreg list --project P200 failed"; }
+  grep -q ' piping\.line ' "$work/techreg.out" && grep -q ' piping\.weld ' "$work/techreg.out" \
+    || die "tl techreg list --project P200 lists no lines and welds"
+
+  local web_secret
+  web_secret="$(py 'import secrets; print(secrets.token_urlsafe(32))')"
+  port="$(free_port)"
+  base="http://127.0.0.1:$port"
+  (cd "$start" && exec env -i "${BASE_ENV[@]}" "${START_ENV[@]}" TL_WEB=on "TL_WEB_SECRET=$web_secret" \
+    "$venv/bin/tl" serve --port "$port") >"$work/web-serve.log" 2>&1 &
+  serve_pid=$!
+  SERVERS+=("$serve_pid")
+  wait_health "$base" || die "no /health with TL_WEB=on after 30 s (log in $work/web-serve.log)"
+  code="$(curl -sS -o "$work/web-sign-in.html" -w '%{http_code}' "$base/web/sign-in")" || die "the /web/sign-in request failed"
+  [ "$code" = 200 ] || die "GET /web/sign-in with TL_WEB=on answered $code"
+  stop_server "$serve_pid"
+  echo "try-it: ok demo sign-in, P200 records $n rows, $(head -n 1 "$work/awp.out") (tl awp package ls exit 0), techreg list: lines and welds, $(tail -n 1 "$work/techreg.out") items, /web/sign-in 200, health $want"
 }
 
 step_real_server() {
@@ -266,6 +376,7 @@ step_session_file() {
 
 main() {
   step_install
+  step_decoy
   step_try_it
   step_real_server
   step_session_file
