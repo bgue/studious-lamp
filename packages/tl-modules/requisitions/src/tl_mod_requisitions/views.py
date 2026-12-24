@@ -10,7 +10,7 @@ ambient viewer. The hidden filter is the one ``api.py`` applies, inside the stat
 The class filter costs what the list holds, not what the ledger holds (P2-REGISTER PF1):
 ``requisition_list`` reads its own table first (``CROSS JOIN`` fixes that order in SQLite) and the
 filter names that table's id, so it is run for the scope's requisitions and not for every record.
-The template list in ``tl_mod_forms.views`` does the same.
+The template list in ``tl_mod_forms.views`` names its table's id the same way.
 """
 
 from __future__ import annotations

@@ -14,12 +14,15 @@
   so the correlated `NOT IN` runs for every record of the scope before the kind table is joined.
 - `hidden_among` is not affected (`x.id IN (ids)` drives by primary key). 
 - Nor was Postgres: its old plan ran the filter on joined rows only (`loops=8`), so no per-part times there.
-- Other lists that reach many rows with the same shape, by their times doubling with unrelated records:
-  form_submissions, work_orders, inspections, iwps, isolations, punch, checklists, scaffolds, permits,
-  materials_stock, materials_items, clocks, threads, cwas, cwps, weekly_plans. Not changed here.
+- Same shape (`not_hidden_each` on the record, read first): form_submissions, work_orders. Not changed here.
+- Other lists whose time grows with unrelated records, cause not found: inspections, iwps, isolations, punch,
+  checklists, scaffolds, permits, materials_stock, materials_items, clocks, threads, cwas, cwps, weekly_plans.
+  Those the review read (inspections, iwps, cwas, punch, isolations, kit registers) use the set form
+  `not_hidden`, which this change would not help (review F1). PF2.
 ## Fix
 `FROM <own table> CROSS JOIN <record or view> WHERE id = id` (SQLite keeps that order; to Postgres it is
-an inner join) and `not_hidden_each` names the own table's id (`t.id`, `f.id`), equal by the join.
+an inner join; SQLite 3.45 still reads the record first for the flattened template view, but runs the filter for the
+templates only) and `not_hidden_each` names the own table's id (`t.id`, `f.id`), equal by the join.
 Steps of the requisition statements: 15.5M (without) and 30.9M (full) before, 37,700 for both after
 (measured without `t.scope`). Largest statement 18,597 bytes, headroom 1,403, both unchanged (`just pins`).
 ## Lists, ms before > after, full ledger, median of 11 (load 1.8 to 2.5)

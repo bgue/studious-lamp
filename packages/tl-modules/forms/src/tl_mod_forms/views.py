@@ -232,8 +232,8 @@ def template_list(
         raise ValueError(MSG_UNKNOWN_STATE)
     if intake is not None and intake not in INTAKE_VALUES:
         raise ValueError(MSG_UNKNOWN_STATE)
-    # the template table is read first (CROSS JOIN fixes that order in SQLite) and the filter names
-    # its id: it is run for the templates and not for every record of the ledger (PF1)
+    # the filter names the template table's id: it is run for the templates and not for every record
+    # of the ledger, also where an older SQLite reads the record table of the view first (PF1)
     source = f"{TEMPLATE_TABLE} f CROSS JOIN {TEMPLATE_VIEW} v"
     visible, extra = confidentiality.not_hidden_each("f.id", viewer)
     conditions = ["v.id = f.id", "v.voided = :no", visible]
