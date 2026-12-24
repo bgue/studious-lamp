@@ -354,16 +354,13 @@ def list_register(
         f"FROM {record.table} t CROSS JOIN cur_core_record r "
         f"WHERE {' AND '.join(['r.id = t.id', *conds])}"
     )
-    count = text(f"{prefix}SELECT COUNT(*) {where}")
     total, counted = 0, ""
     if by_ref:
-        total = conn.execute(count, params).scalar_one()
+        total = conn.execute(text(f"{prefix}SELECT COUNT(*) {where}"), params).scalar_one()
     else:
-        # The count of the matches, hidden ones among them, only chooses the form of the filter
-        # and is never returned. The total is then counted by the page statement itself, over
-        # the filtered rows, so the hidden records are looked for once (PF3).
-        matching = conn.execute(count, params).scalar_one()
-        visible, extra = confidentiality.not_hidden_for("r.id", matching, viewer)
+        # the core chooses the form of the filter; the total is counted by the page statement
+        # itself, over the filtered rows, so the hidden records are looked for once (PF3)
+        visible, extra = confidentiality.not_hidden_for(conn, "r.id", where, params, viewer)
         where += f" AND {visible}"
         params.update(extra)
         counted = ", COUNT(*) OVER () AS k_total"

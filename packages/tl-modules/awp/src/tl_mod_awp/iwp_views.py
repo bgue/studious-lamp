@@ -17,7 +17,6 @@ from typing import Any, Final
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, bindparam, text
 from sqlalchemy.engine import RowMapping
-from tl_core import confidentiality
 from tl_core.confidentiality import not_hidden, not_hidden_each, not_hidden_for
 from tl_core.constraints.queries import count_constraints
 
@@ -112,34 +111,31 @@ def _iwp_rows(
     offset: int = 0,
     *,
     listing: bool = False,
-    uncounted: bool = False,
 ) -> list[RowMapping]:
     """The live IWPs of ``scope`` the viewer may read, one statement, by number. ``where`` is a
     condition written here, never user input. The hidden-record test is in the WHERE, before the
     ORDER BY and LIMIT, and the scope count and the CWP number reuse the same viewer filter.
-    ``listing`` reads the IWP table first; ``uncounted`` leaves the scope count at 0, for
+    ``listing`` is the list's read: the IWP table first, and the scope count left at 0 for
     ``_scope_counts`` to read for the whole page."""
     # the IWP table is read first and each filter looks up the row's own record, so the cost
     # follows the IWPs and their scope, not the ledger (PF2)
     visible_r, extra_r = not_hidden_each("i.id")
-    visible_t, extra_t = not_hidden_each("t.id")
     visible_cw, extra_cw = not_hidden_each("cw.id")
     # the list reads the IWP table first (SQLite keeps the order of a CROSS JOIN, PF2); a read of
     # one number is left to the planner, which finds the record by its key
-    source, joined = f"{IWP_TABLE} i JOIN cur_core_record r ON r.id = i.id", ""
-    counted = (
-        "(SELECT COUNT(*) FROM cur_links l JOIN cur_core_record t ON t.id = l.from_id "
-        "WHERE l.to_id = r.id AND l.relation = :scope_rel AND l.source = 'rule' "
-        "AND l.status = 'active' AND t.type IN (:item_type, :tag_type) AND t.voided = :voided "
-        f"AND {visible_t})"
-    )
-    if uncounted:
-        counted, extra_t = "0", {}
-    # the list reads the IWP table first (SQLite keeps the order of a CROSS JOIN, PF2); a read of
-    # one number is left to the planner, which finds the record by its key
     if listing:
-        source = f"{IWP_TABLE} i CROSS JOIN cur_core_record r"
-        joined = "r.id = i.id AND i.scope = :scope AND "
+        source, joined = f"{IWP_TABLE} i CROSS JOIN cur_core_record r", "r.id = i.id AND "
+        joined += "i.scope = :scope AND "
+        counted, extra_t = "0", {}
+    else:
+        source, joined = f"{IWP_TABLE} i JOIN cur_core_record r ON r.id = i.id", ""
+        visible_t, extra_t = not_hidden_each("t.id")
+        counted = (
+            "(SELECT COUNT(*) FROM cur_links l JOIN cur_core_record t ON t.id = l.from_id "
+            "WHERE l.to_id = r.id AND l.relation = :scope_rel AND l.source = 'rule' "
+            "AND l.status = 'active' AND t.type IN (:item_type, :tag_type) AND t.voided = :voided "
+            f"AND {visible_t})"
+        )
     sql = (
         "SELECT r.id, r.key, r.title, COALESCE(s.state, :draft) AS state, i.discipline, "
         "i.planned_start, i.planned_finish, i.foreman, i.estimated_hours, i.crew_text, "
@@ -165,22 +161,9 @@ def _iwp_rows(
     return list(conn.execute(text(sql), bound).mappings())
 
 
-def _many_links(conn: Connection, scope: str) -> bool:
-    """True when the project has more scope links than are each worth a lookup of their record."""
-    total = conn.execute(
-        text(
-            f"SELECT COUNT(*) FROM {IWP_TABLE} i JOIN cur_links l ON l.to_id = i.id "
-            "WHERE i.scope = :scope AND l.relation = :scope_rel AND l.source = 'rule' "
-            "AND l.status = 'active'"
-        ),
-        _base_params(scope),
-    ).scalar_one()
-    return total > confidentiality.EACH_ROWS_MAX
-
-
 def _scope_counts(conn: Connection, scope: str, iwps: list[str]) -> dict[str, int]:
-    """The visible scope members of each of ``iwps``, by IWP id, for all of them at once. The
-    number of links, hidden ones among them, only chooses the form of the filter (PF3)."""
+    """The visible scope members of each of ``iwps``, by IWP id, for all of them at once; the core
+    chooses the form of the filter (PF3)."""
     if not iwps:
         return {}
     links = (
@@ -188,11 +171,10 @@ def _scope_counts(conn: Connection, scope: str, iwps: list[str]) -> dict[str, in
         "WHERE l.to_id IN :iwps AND l.relation = :scope_rel AND l.source = 'rule' "
         "AND l.status = 'active' AND t.type IN (:item_type, :tag_type) AND t.voided = :voided"
     )
-    ids = bindparam("iwps", expanding=True)
     params = {**_base_params(scope), "iwps": iwps}
-    total = conn.execute(text(f"SELECT COUNT(*) {links}").bindparams(ids), params).scalar_one()
-    visible, extra = not_hidden_for("t.id", total)
+    visible, extra = not_hidden_for(conn, "t.id", links, params)
     statement = text(f"SELECT l.to_id, COUNT(*) {links} AND {visible} GROUP BY l.to_id")
+    ids = bindparam("iwps", expanding=True)
     counted = conn.execute(statement.bindparams(ids), {**params, **extra}).all()
     return {str(iwp): int(n) for iwp, n in counted}
 
@@ -237,24 +219,13 @@ def iwp_list(
     if foreman is not None:
         where += " AND i.foreman = :foreman"
         params["foreman"] = foreman
-    # with many scope links the page is read without its counts, and the counts of its IWPs
-    # in one statement after it; all statements read one snapshot (PF3)
-    apart = _many_links(conn, scope)
-    found = _iwp_rows(
-        conn,
-        scope,
-        where,
-        params,
-        _clamp(limit),
-        max(0, int(offset)),
-        listing=True,
-        uncounted=apart,
-    )
+    # the page is read without its counts, and the counts of its IWPs in one statement after it;
+    # both read one snapshot (PF3)
+    found = _iwp_rows(conn, scope, where, params, _clamp(limit), max(0, int(offset)), listing=True)
     rows = [_iwp_row(raw) for raw in found]
-    if apart:
-        counts = _scope_counts(conn, scope, [row.id for row in rows])
-        for row in rows:
-            row.scope_count = counts.get(row.id, 0)
+    counts = _scope_counts(conn, scope, [row.id for row in rows])
+    for row in rows:
+        row.scope_count = counts.get(row.id, 0)
     return rows
 
 

@@ -10,12 +10,14 @@ filtered ones in both forms of the filter (a lookup by row, or the ledger's set)
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.kit import reads
@@ -361,3 +363,80 @@ def test_cwps(world: World, hide: Callable[..., None]) -> None:
     hide(made[0], cwa)
     assert [(r.number, r.cwa) for r in cwp_list(world.conn, SCOPE)] == [("CWP-2", None)]
     assert cwp_detail(world.conn, SCOPE, "CWP-1") is None
+
+
+@contextmanager
+def _statements(conn: sa.Connection) -> Iterator[list[tuple[str, Any]]]:
+    """Every statement ``conn`` runs in the block, with its parameters as the driver gets them."""
+    seen: list[tuple[str, Any]] = []
+
+    def keep(_conn: Any, _cursor: Any, statement: str, parameters: Any, *_: Any) -> None:
+        seen.append((statement, parameters))
+
+    event.listen(conn, "before_cursor_execute", keep)
+    try:
+        yield seen
+    finally:
+        event.remove(conn, "before_cursor_execute", keep)
+
+
+def test_the_count_that_picks_the_form_is_bounded_and_not_returned(
+    world: World, hide: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PF3 round 2: ``not_hidden_for`` reads at most ``EACH_ROWS_MAX + 1`` rows and answers with
+    the clause and its parameters only."""
+    monkeypatch.setattr(cf, "EACH_ROWS_MAX", 5)
+    made = [world.record("quality.PunchItem", f"K{n}") for n in range(40)]
+    rows = "FROM cur_core_record r WHERE r.id IN :ids"
+    reader = cf.Viewer(actor="user:a", level=0, account="user:a")
+    with _statements(world.conn) as seen, cf.system_view():  # hides nothing: no count
+        assert cf.not_hidden_for(world.conn, "r.id", rows, {"ids": made}) == ("1 = 1", {})
+    assert seen == []
+    hide(made[0])
+    for ids, form in ((made, cf.not_hidden), (made[:5], cf.not_hidden_each)):
+        with _statements(world.conn) as seen:
+            got = cf.not_hidden_for(world.conn, "r.id", rows, {"ids": ids}, reader)
+        assert got == form("r.id", reader)
+        ((statement, parameters),) = seen
+        assert world.conn.exec_driver_sql(statement, parameters).scalar_one() == min(len(ids), 6)
+
+
+@pytest.mark.parametrize("name", ["technical_register", "scaffolds", "punch", "iwps"])
+def test_no_statement_reads_rows_without_the_filter(
+    world: World, hide: Callable[..., None], form: None, name: str
+) -> None:
+    """PF3 round 2: every statement of the list that reads records or the list's own table holds
+    the class filter, but for the core's bounded count. The kit reads the keys of the records a row
+    refers to by id, after the hidden ids are taken out."""
+    type_, table = {
+        "technical_register": ("techreg.Item", "cur_techreg_item"),
+        "scaffolds": ("scaffold.Scaffold", "cur_scaffold_scaffold"),
+        "punch": ("quality.PunchItem", "cur_quality_punch_item"),
+        "iwps": ("awp.IWP", "cur_awp_iwp"),
+    }[name]
+    made = _register(world, type_, table)
+    member = world.record("awp.ScopeItem", "SI-1")
+    world.row(
+        "cur_links", link_id="01LINK", from_id=member, to_id=made[2], relation="scoped_to",
+        source="rule", status="active",
+    )  # fmt: skip
+    hide(made[0])
+    calls: dict[str, Callable[[], Any]] = {
+        "technical_register": lambda: (
+            reads.list_register(world.conn, TECHREG.record("Item"), SCOPE, today="2026-01-01").rows
+        ),
+        "scaffolds": lambda: scaffold_list(world.conn, SCOPE).rows,
+        "punch": lambda: punch_list(world.conn, SCOPE).rows,
+        "iwps": lambda: iwp_list(world.conn, SCOPE),
+    }
+    with _statements(world.conn) as seen:
+        assert len(calls[name]()) == 2
+    keys = "SELECT id, key, title FROM cur_core_record WHERE id IN ("
+    bounded = f" LIMIT {cf.EACH_ROWS_MAX + 1}) AS k_rows"
+    reading = [s for s, _ in seen if "cur_core_record" in s or table in s]
+    counts = [s for s in reading if s.startswith("SELECT COUNT(*) FROM (SELECT 1 FROM ")]
+    assert counts and all(s.endswith(bounded) for s in counts)
+    for statement, parameters in seen:
+        if statement not in reading or statement in counts or made[0] in statement:
+            continue
+        assert statement.startswith(keys) and made[0] not in str(parameters), statement

@@ -177,9 +177,11 @@ def test_without_a_reference_filter_the_text_is_as_before(
     world.register()
     viewer = _viewer(world, "uma")
     with _statements(monkeypatch) as seen:
+        # the count is the core's own statement: it is written down with those of ``reads``
+        monkeypatch.setattr(cf, "text", reads.text)  # pyright: ignore[reportPrivateImportUsage]
         _list(world, given, viewer)
-    # PF3: the first statement counts the matches without the viewer's filter (it only chooses the
-    # form); the page holds the filter (by row, for so few rows) and counts the total itself
+    # PF3: the first statement is the core's bounded count (it only chooses the form of the
+    # filter); the page holds the filter (by row, for so few rows) and counts the total itself
     visible = cf.not_hidden_each("r.id", viewer)[0]
     where = (
         "FROM cur_scaffold_scaffold t CROSS JOIN cur_core_record r WHERE r.id = t.id AND "
@@ -187,10 +189,11 @@ def test_without_a_reference_filter_the_text_is_as_before(
     )
     count, page = seen[:2]
     if given:  # the number in the bind name follows the viewer's own parameters
-        mark = count[count.index(" AND t.tag = :k_") :]
+        mark = count[count.index(" AND t.tag = :k_") : count.index(" LIMIT ")]
         assert re.fullmatch(r" AND t\.tag = :k_[0-9]+", mark)
         where += mark
-    assert count == f"SELECT COUNT(*) {where}"
+    bounded = f"SELECT 1 {where} LIMIT {cf.EACH_ROWS_MAX + 1}"
+    assert count == f"SELECT COUNT(*) FROM ({bounded}) AS k_rows"
     head = page[: page.index(" FROM cur_scaffold_scaffold t")]
     assert head.startswith("SELECT r.id, r.version, ")
     assert head.endswith(", COUNT(*) OVER () AS k_total")
