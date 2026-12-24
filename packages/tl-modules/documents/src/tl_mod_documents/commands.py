@@ -112,7 +112,7 @@ from tl_mod_documents.resolver import (
     handle_repin_document_link,
 )
 
-Access = Literal["admin", "controller", "user"]  # a typo is a type error, not an open door
+Access = Literal["user", "controller", "admin"]  # a typo is a type error, not an open door
 
 
 @dataclass(frozen=True)

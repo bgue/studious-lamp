@@ -14,7 +14,6 @@ from pathlib import Path
 PACKAGES = Path(__file__).resolve().parents[2] / "packages"
 
 _VIEWERS = "the model and drawing viewers are not touched"
-_ACCESS = "types a command spec field, which the API document does not describe"
 
 #: Files that may spell a set in another order than the rest, with the reason.
 ALLOWED: dict[tuple[str, tuple[str, ...]], str] = {
@@ -22,10 +21,6 @@ ALLOWED: dict[tuple[str, tuple[str, ...]], str] = {
     ("tl-tui/src/tl_tui/trace_text.py", ("both", "out", "in")): (
         "the order the TUI cycles through; the TUI is not in the API document"
     ),
-    **{
-        (f"tl-modules/{m}/src/tl_mod_{m}/commands.py", ("admin", "controller", "user")): _ACCESS
-        for m in ("correspondence", "cost", "documents", "schedule", "schemareg")
-    },
 }
 
 

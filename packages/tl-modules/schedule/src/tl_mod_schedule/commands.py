@@ -46,7 +46,7 @@ from tl_mod_schedule.handlers.snapshots import (
 )
 from tl_mod_schedule.names import CERTIFY_WORD
 
-Access = Literal["admin", "controller", "user"]  # a typo is a type error, not an open door
+Access = Literal["user", "controller", "admin"]  # a typo is a type error, not an open door
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@ from tl_core.uow import UnitOfWork
 
 from tl_mod_cost.handlers.snapshots import ImportCostSnapshot, handle_import_cost_snapshot
 
-Access = Literal["admin", "controller", "user"]  # a typo is a type error, not an open door
+Access = Literal["user", "controller", "admin"]  # a typo is a type error, not an open door
 
 
 @dataclass(frozen=True)

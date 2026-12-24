@@ -148,7 +148,7 @@ from tl_mod_correspondence.handlers.triage import (
     handle_reclassify_correspondence,
 )
 
-Access = Literal["admin", "controller", "user"]  # a typo is a type error, not an open door
+Access = Literal["user", "controller", "admin"]  # a typo is a type error, not an open door
 
 
 @dataclass(frozen=True)

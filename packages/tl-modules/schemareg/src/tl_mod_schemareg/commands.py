@@ -56,7 +56,7 @@ from tl_mod_schemareg.handlers.waivers import (
     handle_revoke_waiver,
 )
 
-Access = Literal["admin", "controller", "user"]  # a typo is a type error, not an open door
+Access = Literal["user", "controller", "admin"]  # a typo is a type error, not an open door
 
 
 @dataclass(frozen=True)
