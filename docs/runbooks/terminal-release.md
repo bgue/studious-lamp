@@ -85,7 +85,7 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
    ```
    Expected: each prints `throughline 0.1.0` (recorded run of the release, and the smoke install step asserts the same version).
 
-5. Upgrade to a newer release: put the new folder on the machine and run its script (unverified across two versions):
+5. Upgrade to a newer release: put the new folder on the machine and run its script (recorded run, Linux, 2026-12-24: 0.1.0 to 0.1.1, also from a 0.1.0 installed by name; the demo ledger of 0.1.0 opened):
    ```
    bash /path/to/new-release/install.sh --force
    ```
@@ -353,7 +353,7 @@ budget tests pass on the new version). `docutils` comes with linkml and may inst
 - `tl admin user ls` shows your accounts and no `demo` account on a real server.
 
 ## Roll back
-- A bad install: `bash /path/to/previous-release/install.sh --force` (unverified across two versions). A folder without
+- A bad install: `bash /path/to/previous-release/install.sh --force` (recorded run, Linux, 2026-12-24: 0.1.1 to 0.1.0 and forward again). A folder without
   `install.sh` was cut before this rule: do not install it by name; have it cut again with these scripts.
 - A leaked password or token: accounts runbook, "Roll back" (`tl admin user reset-password`, `tl admin token revoke`).
 - A wrong ledger: restore from the archive (`docs/runbooks/restore-from-archive.md`); do not edit events in place.
