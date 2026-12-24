@@ -45,58 +45,75 @@ interface PhotoRec { id: string; bytes: ArrayBuffer }
 
 const mem = new Map<string, ArrayBuffer>();
 
-function open(id: string): Promise<IDBDatabase | null> {
+// The database of a page stays open, and a write is committed at once: opened for each write, a page that was closed in that moment lost the last mark
+// (measured in src/issues/overheadKeep.ts).
+interface Conn { db: IDBDatabase | null; ready: Promise<IDBDatabase | null> }
+const conns = new Map<string, Conn>();
+/** Call `f` with the database: now when it is open, else when it is; null when there is none. */
+function withDb(id: string, f: (db: IDBDatabase | null) => void): void {
+  let c = conns.get(id);
+  if (!c) {
+    const made: Conn = { db: null, ready: Promise.resolve(null) };
+    const gone = (): void => { made.db = null; conns.delete(id); };
+    made.ready = new Promise((res) => {
+      try {
+        const r = indexedDB.open(`xf-${id}`, 1);
+        r.onupgradeneeded = () => { try { r.result.createObjectStore('photos', { keyPath: 'id' }); } catch { /* storage refused */ } };
+        r.onsuccess = () => { const db = r.result; made.db = db; db.onclose = gone; db.onversionchange = () => { db.close(); gone(); }; res(db); };
+        r.onerror = () => { conns.delete(id); res(null); };
+        r.onblocked = () => { conns.delete(id); res(null); };
+      } catch { conns.delete(id); res(null); }
+    });
+    conns.set(id, made);
+    c = made;
+  }
+  if (c.db) f(c.db); else void c.ready.then(f);
+}
+function putRec(pageId: string, rec: PhotoRec): Promise<boolean> {
   return new Promise((res) => {
-    try {
-      const r = indexedDB.open(`xf-${id}`, 1);
-      r.onupgradeneeded = () => { try { r.result.createObjectStore('photos', { keyPath: 'id' }); } catch { /* storage refused */ } };
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => res(null);
-      r.onblocked = () => res(null);
-    } catch { res(null); }
+    withDb(pageId, (db) => {
+      if (!db) { res(false); return; }
+      try {
+        const tx = db.transaction('photos', 'readwrite');
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+        tx.onabort = () => res(false);
+        tx.objectStore('photos').put(rec);
+        tx.commit?.();
+      } catch { res(false); }
+    });
+  });
+}
+function getRec(pageId: string, id: string): Promise<ArrayBuffer | null> {
+  return new Promise((res) => {
+    withDb(pageId, (db) => {
+      if (!db) { res(null); return; }
+      try {
+        const rq = db.transaction('photos', 'readonly').objectStore('photos').get(id);
+        rq.onsuccess = () => res((rq.result as PhotoRec | undefined)?.bytes ?? null);
+        rq.onerror = () => res(null);
+      } catch { res(null); }
+    });
   });
 }
 
 /** Keep a photo (JPEG bytes). Always kept in memory too, so Send works when the database is refused. */
-export async function putPhoto(pageId: string, id: string, bytes: ArrayBuffer): Promise<boolean> {
+export function putPhoto(pageId: string, id: string, bytes: ArrayBuffer): Promise<boolean> {
   mem.set(id, bytes);
-  const db = await open(pageId);
-  if (!db) return false;
-  return new Promise((res) => {
-    try {
-      const tx = db.transaction('photos', 'readwrite');
-      tx.objectStore('photos').put({ id, bytes } as PhotoRec);
-      tx.oncomplete = () => { db.close(); res(true); };
-      tx.onerror = () => { db.close(); res(false); };
-      tx.onabort = () => { db.close(); res(false); };
-    } catch { res(false); }
-  });
+  return putRec(pageId, { id, bytes });
 }
 
 export async function getPhoto(pageId: string, id: string): Promise<ArrayBuffer | null> {
   const m = mem.get(id);
   if (m) return m;
-  const db = await open(pageId);
-  if (!db) return null;
-  return new Promise((res) => {
-    try {
-      const rq = db.transaction('photos', 'readonly').objectStore('photos').get(id);
-      rq.onsuccess = () => { db.close(); const r = rq.result as PhotoRec | undefined; if (r) mem.set(id, r.bytes); res(r ? r.bytes : null); };
-      rq.onerror = () => { db.close(); res(null); };
-    } catch { res(null); }
-  });
+  const b = await getRec(pageId, id);
+  if (b) mem.set(id, b);
+  return b;
 }
 
-// ---- texts, beside the photos and not in their memory. One after the other, so that the last one written is the last one kept.
-let writing: Promise<unknown> = Promise.resolve();
-export function putText(pageId: string, id: string, text: string): Promise<boolean> {
-  const now = writing.then(async () => { const b = new TextEncoder().encode(text); const ok = await putPhoto(pageId, `text-${id}`, b.buffer as ArrayBuffer); mem.delete(`text-${id}`); return ok; });
-  writing = now;
-  return now;
-}
+// ---- texts, beside the photos and not in their memory. The database keeps the order in which they are written and read.
+export const putText = (pageId: string, id: string, text: string): Promise<boolean> => putRec(pageId, { id: `text-${id}`, bytes: new TextEncoder().encode(text).buffer as ArrayBuffer });
 export async function getText(pageId: string, id: string): Promise<string | null> {
-  await writing;
-  const b = await getPhoto(pageId, `text-${id}`);
-  mem.delete(`text-${id}`);
+  const b = await getRec(pageId, `text-${id}`);
   return b?.byteLength ? new TextDecoder().decode(b) : null;
 }
