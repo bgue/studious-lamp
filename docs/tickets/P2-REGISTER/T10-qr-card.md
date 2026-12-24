@@ -25,3 +25,15 @@ Gate: `just check`; `just pins`; `just gate` techreg tests, qr tests, the two te
 filter, successor filter, stop banner, view word).
 Allowed: `packages/tl-modules/techreg/**` (not `schema/`), the test files above, the docs table that lists cards if there is one, `uv.lock` only if the entry point forces it, the report.
 Report: `docs/reports/P2-REGISTER/T10.md`, <= 50 lines.
+
+## Round 2 (review of b7b708fba, 2026-12-24)
+1. MD `rules.py:123-129`, `scan_card.py:155`: an item made with pack `@1.0.0` loses its type label and every property line once `@1.1.0` is adopted. For the card only: the item's exact version when it
+   is adopted, else the version of the **same pack name** in force; a type that version no longer has is shown by its code, its property lines left out, and a line `Data` = `see the item page`.
+   `AdoptedPackRules` stays exact. Test: adopt a second version, scan an old item; one where the new version dropped the type.
+2. LO `scan_card.py:146`: the credit unit goes through the same unit labels as the values.
+3. Agents: the register is closed to agents in this slice (D8), and the card gives more than `get_record` does (revision, parent, credit). The card answers an agent as an unknown code, whatever
+   words it holds: same body and status by `/qr/resolve`, MCP and web. `None` for an agent viewer in the card, unless the resolver has a better single place that changes no other card. Tests: an
+   agent with `techreg.view`; a person beside it still reads the card. The contract harness's viewer without an account is not an agent.
+4. Say in the report, from one probe each, what `ReviseRegisterItem` and the import do with an item whose pack version is no longer the one adopted. No fix here.
+Gate: `just check`; `just gate` techreg `test_scan_card.py`, qr tests, `tests/confidentiality/test_qr_rows.py`, `tests/contract/test_scan_card_contract.py`; `just gate-pg` techreg `test_scan_card.py`. Mutants:
+sentinel, the fallback, the agent rule.
