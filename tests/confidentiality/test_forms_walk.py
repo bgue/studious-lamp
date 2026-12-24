@@ -134,12 +134,14 @@ def test_lists_leave_out_the_hidden_and_the_drafts(rig: Rig, who: str) -> None:
     assert listed.status_code == 200
     assert _keys_of(listed) == {rig.keys["open"]}
     assert listed.json()["total"] == 1
+    # an empty page says the site day of the read, as every page does, and nothing else
+    empty = {"rows": [], "total": 0, "as_of": listed.json()["as_of"]}
     drafts = rig.get(who, "/forms/submissions", project=PROJECT, state="Draft")
-    assert drafts.json() == {"rows": [], "total": 0}
+    assert drafts.json() == empty
     secret = rig.get(
         who, "/forms/submissions", project=PROJECT, template=rig.ids["secret_template"]
     )
-    assert secret.json() == {"rows": [], "total": 0}
+    assert secret.json() == empty
 
 
 def test_the_authors_list_has_everything_of_theirs(rig: Rig) -> None:
