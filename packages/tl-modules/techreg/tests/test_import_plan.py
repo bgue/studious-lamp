@@ -356,6 +356,19 @@ def test_a_word_of_the_table_becomes_the_code_and_any_other_is_taken_as_written(
     assert warned(found) == {5: ("Joint: butt is not in the list",)}
 
 
+def test_a_warning_shows_a_long_value_cut_short(checked: EffectiveSchema) -> None:
+    found = checked_plan(
+        checked,
+        {"Local": "1", "Size": "6", "Joint": "L" * 80},
+        {"Local": "2", "Size": "6", "Joint": "L" * 9000},
+    )
+    assert warned(found) == {
+        2: (f"Joint: {'L' * 80} is not in the list",),
+        3: (f"Joint: {'L' * 77}... is not in the list",),
+    }
+    assert found.new[1].values["weld"]["weld_type"] == "L" * 9000  # stored whole
+
+
 def test_a_new_row_that_does_not_conform_stays_new_and_is_listed(
     checked: EffectiveSchema,
 ) -> None:

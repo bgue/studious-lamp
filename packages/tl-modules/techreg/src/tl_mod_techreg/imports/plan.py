@@ -241,6 +241,10 @@ def _value_problems(
     )
 
 
+#: The longest value a warning shows.
+WRITTEN_MAX = 80
+
+
 def _warnings(
     schema: EffectiveSchema | None, values: Sequence[Value], mapping: RegisterMapping
 ) -> tuple[str, ...]:
@@ -253,7 +257,9 @@ def _warnings(
 
 
 def _written(value: Any) -> str:
-    return value if isinstance(value, str) else json.dumps(value)
+    """The value as the file has it, cut short: a cell may hold 10,000 characters."""
+    said = value if isinstance(value, str) else json.dumps(value)
+    return said if len(said) <= WRITTEN_MAX else f"{said[: WRITTEN_MAX - 3]}..."
 
 
 def _model_problems(row: ImportRow, key: str, mapping: RegisterMapping) -> tuple[str, ...]:
