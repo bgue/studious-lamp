@@ -87,6 +87,17 @@ class VoidItem(KitCommand):
     reason: Line = Field(min_length=1, max_length=500)
 
 
+class ApplyRegisterImport(KitCommand):
+    """Apply a register file: the rows are planned again under the applier."""
+
+    pack: Line = Field(min_length=1, max_length=80)
+    mapping: dict[str, Any]
+    rows: dict[str, Any]
+    plan_digest: Line = Field(min_length=1, max_length=64)
+    skip_invalid: bool | None = None
+    run: Line = Field(min_length=1, max_length=64)
+
+
 KIT = KitModule(
     name="techreg",
     projector="techreg_item",
@@ -480,6 +491,7 @@ KIT = KitModule(
                     kind="record",
                     record_types=("techreg.Item",),
                     record_states=("Active",),
+                    help="Needed when the old parent is no longer Active.",
                 ),
                 InputIR(name="values", label="Property values", kind="json"),
             ),
@@ -506,7 +518,38 @@ KIT = KitModule(
             delegation="excluded:reserved",
             confirm="Void this item? This cannot be undone.",
         ),
+        CommandIR(
+            name="ApplyRegisterImport",
+            kind="custom",
+            record="Item",
+            word="techreg.import",
+            label="Apply a register import",
+            doc=ApplyRegisterImport.__doc__ or "",
+            inputs=(
+                InputIR(name="pack", label="Pack", kind="line", required=True, max_length=80),
+                InputIR(name="mapping", label="Column map", kind="json", required=True),
+                InputIR(name="rows", label="File rows", kind="json", required=True),
+                InputIR(
+                    name="plan_digest",
+                    label="Plan digest",
+                    kind="line",
+                    required=True,
+                    max_length=64,
+                ),
+                InputIR(name="skip_invalid", label="Skip invalid rows", kind="bool"),
+                InputIR(name="run", label="Import run", kind="line", required=True, max_length=64),
+            ),
+            event="Item.Created",
+            delegation="excluded:reserved",
+        ),
     ),
 )
 
-MODELS = (CreateItem, SetItemClass, ReviseRegisterItem, SupersedeItem, VoidItem)
+MODELS = (
+    CreateItem,
+    SetItemClass,
+    ReviseRegisterItem,
+    SupersedeItem,
+    VoidItem,
+    ApplyRegisterImport,
+)

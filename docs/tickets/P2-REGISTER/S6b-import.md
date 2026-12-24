@@ -60,3 +60,17 @@ A change in `tl_core` or the grammar; a count or text that differs for a hidden 
   that mismatch (Q16 default). `+t` both key kinds, and a free key where the change is allowed. Import rows follow the same rule.
 - `SupersedeItem` without `parent_id` when the old parent is no longer Active answers `parent not found` though the person named
   none: say in the command's help that `parent_id` is then needed. No new refusal text.
+
+## Round 2 (review of dfdd71bf1)
+Paths under `packages/tl-modules/techreg/src/tl_mod_techreg/`. The rule behind 1 and 2: **what the plan calls new or changed, apply accepts**; what apply would refuse is an invalid row with its line.
+1. **HI** `imports/mapping.py:140`: a property cell keeps U+202E, C1 and other control characters. The rule of `clean_text` (newline and tab too) for every string cell, field or
+   property, new and changed rows; an invalid row with the column named, never the value. The spec's own loss of a line break inside a cell is refused, not replaced.
+2. **MD** `imports/plan.py:266`: invalid in the plan, not a crash in apply: a composed key over 64 characters or with a character a key may not hold; a property the effective schema does not
+   have; a value of the wrong type for it (changed rows too). Use the validators apply uses; no second list. `--skip-invalid` then never fails for a cell.
+3. **MD** `imports/reading.py:61`: the reader stops listing problems at 1,000, and later bad cells come in blank. A file with more problems than are listed is refused whole, fixed text.
+4. LO `imports/reading.py:31`: CSV line numbers by `reader.line_num`, the first line of the record; correct the test. XLSX: the sheet's own row number, if tl-extract gives it, else say "row".
+5. LO `values.py:111`: quantities compare as numbers: `6` and `6.0` are no change.
+6. LO `imports/plan.py:128`: the digest covers the pack (key, version) and the mapping's text.
+7. DEFERRED, techreg part: apply holds the ledger in one transaction (2,000 rows: 15 to 21 s on SQLite), another writer is refused after 5 s; a job in chunks when a real register is loaded.
+Tests: one per number, both kinds of row where it says so; one property test: random dirty sheets, plan with invalid = 0 -> apply succeeds. The reviewer's scripts p1 to p4 are in
+`/tmp/claude-0/-home-user-studious-lamp/c1e9f617-74c2-581f-aa0c-d2601bd9e1da/scratchpad/s6b-rev/`. Mutants: sentinel plus one per 1, 2, 3 and 6.

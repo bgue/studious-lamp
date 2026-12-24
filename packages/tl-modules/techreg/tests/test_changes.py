@@ -27,6 +27,7 @@ from tl_core.ledger import iso_utc
 from tl_core.services.errors import (
     DuplicateKeyError,
     NoChangesError,
+    NumberingValueError,
     RecordNotFoundError,
     ServiceError,
     UnsupportedRecordTypeError,
@@ -36,6 +37,7 @@ from tl_core.util import new_ulid
 from tl_mod_techreg import reconfig, testing
 from tl_mod_techreg.handlers import changes
 from tl_mod_techreg.names import ITEM_TABLE
+from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
 from tl_mod_techreg.testing import PACK, ItemWorld
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
 from tl_tui.embedded import EmbeddedClient
@@ -158,28 +160,27 @@ def test_revise_records_before_and_after_and_derives_the_credit(
         reconfig, "flag_reconfig", lambda uow, item, names: seen.append((item, names))
     )
     done = revise(
-        world, b.weld, revision="C", source_ref="rev C", local_no="FW09",
+        world, b.weld, revision="C", source_ref="rev C", local_no="FW01",
         values={"weld": {"size_in": 8, "welder": "J1"}},
     )  # fmt: skip
     (payload,) = payloads(done, "Item.Revised")
     assert payload["revision"] == "C" and payload["source_ref"] == "rev C"
     assert payload["changes"] == {
         "revision": [None, "C"],
-        "local_no": ["FW01", "FW09"],
         "credit_qty": ["6", "8"],
         "psets.weld.size_in": [6, 8],
     }
     assert [p["values"] for p in payloads(done, "Pset.ValuesSet")] == [{"size_in": 8}]
     row = world.item_row(b.weld)
-    assert (row["revision"], row["local_no"], row["credit_qty"]) == ("C", "FW09", "8")
+    assert (row["revision"], row["local_no"], row["credit_qty"]) == ("C", "FW01", "8")
     assert psets(world, b.weld)["weld"] == {"size_in": 8, "welder": "J1"}
-    assert seen == [(b.weld, ("credit_qty", "local_no", "psets.weld.size_in", "revision"))]
+    assert seen == [(b.weld, ("credit_qty", "psets.weld.size_in", "revision"))]
     assert done.stream_id == b.weld and done.version == version(world, b.weld)
 
     before = events_in(world)
     for same in (
         {},
-        {"source_ref": "rev C", "local_no": "FW09", "values": {"weld": {"size_in": 8}}},
+        {"source_ref": "rev C", "local_no": "FW01", "values": {"weld": {"size_in": 8}}},
     ):
         with pytest.raises(NoChangesError, match="^nothing differs from the item$"):
             revise(world, b.weld, revision="C", **same)
@@ -509,3 +510,33 @@ def test_a_rebuild_gives_the_same_rows(world: ItemWorld) -> None:
     live = dump()
     rebuild_projections(world.db)
     assert dump() == live
+
+
+SPOOL = ItemTypeRule("piping.spool", (ISO,), NumberingRule("composed"))
+
+
+@pytest.mark.parametrize("kind", ["allocated", "composed"])
+def test_a_local_number_of_a_composed_or_allocated_key_is_refused(
+    world: ItemWorld, kind: str
+) -> None:
+    b = Base(world)
+    with testing.use_rules((*testing.RULES, SPOOL)):
+        item, old = b.weld, "FW01"
+        if kind == "composed":
+            item = world.item("I-1-S1", SPOOL.key, b.iso, local_no="S1")
+            old = "S1"
+        before = events_in(world)
+        with pytest.raises(NumberingValueError) as caught:
+            revise(world, item, revision="C", local_no="X9")
+        assert str(caught.value) == "the key does not match its parent and local number"
+        assert events_in(world) == before and world.item_row(item)["local_no"] == old
+
+
+def test_a_local_number_may_change_where_the_key_still_reads_right(world: ItemWorld) -> None:
+    b = Base(world)
+    revise(world, b.iso, revision="C", local_no="7")  # an external key is not made from it
+    assert world.item_row(b.iso)["local_no"] == "7"
+    with testing.use_rules((*testing.RULES, SPOOL)):
+        spool = world.item("I-1-S2", SPOOL.key, b.iso)  # composed, no local number yet
+        revise(world, spool, revision="C", local_no="S2")
+    assert world.item_row(spool)["local_no"] == "S2"

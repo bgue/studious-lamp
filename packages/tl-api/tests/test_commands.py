@@ -323,6 +323,7 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "ReviseRegisterItem",
             "SupersedeItem",
             "VoidItem",
+            "ApplyRegisterImport",
             # the schema registry: a project's superuser adopts an optional set
             "AdoptSchemaSet",
             # the awp module (P2-I1): fine words that read as the table word controller

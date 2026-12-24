@@ -1,10 +1,10 @@
 """The register's own code on the module kit (ADR-0046): what no declaration can say.
 
 ``CreateItem`` (``handlers/create.py``), ``SetItemClass`` (``handlers/classify.py``),
-``ReviseRegisterItem`` and ``SupersedeItem`` (``handlers/changes.py``) are
-custom. Two events are custom too: ``Item.ClassSet``
-stores NULL for ``internal``, and ``Item.SampleSelected`` replaces the row of one item and exam.
-Each moves the ``last_seq`` of the item's row, which the kit does for declared operations only.
+``ReviseRegisterItem`` and ``SupersedeItem`` (``handlers/changes.py``) and ``ApplyRegisterImport``
+(``handlers/imports.py``) are custom. Two events are custom too: ``Item.ClassSet`` stores NULL for
+``internal``, and ``Item.SampleSelected`` replaces the row of one item and exam. Each moves the
+``last_seq`` of the item's row, which the kit does for declared operations only.
 
 The class is written from the events of the item's own stream only: ``Item.Created`` sets it (the
 parent's class when the item was made), each ``Item.ClassSet`` replaces it and names its act in
@@ -23,6 +23,7 @@ from tl_mod_techreg.classes import normal
 from tl_mod_techreg.handlers.changes import handle_revise_item, handle_supersede_item
 from tl_mod_techreg.handlers.classify import handle_set_item_class
 from tl_mod_techreg.handlers.create import handle_create_item
+from tl_mod_techreg.handlers.imports import handle_apply_register_import
 from tl_mod_techreg.names import (
     ITEM_CLASS_SET,
     ITEM_SAMPLE_SELECTED,
@@ -70,6 +71,7 @@ HOOKS = KitHooks(
         "SetItemClass": handle_set_item_class,
         "ReviseRegisterItem": handle_revise_item,
         "SupersedeItem": handle_supersede_item,
+        "ApplyRegisterImport": handle_apply_register_import,
     },
     events={ITEM_CLASS_SET: _class_set, ITEM_SAMPLE_SELECTED: _sample_selected},
 )

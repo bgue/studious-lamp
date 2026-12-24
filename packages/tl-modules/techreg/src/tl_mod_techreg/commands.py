@@ -1,5 +1,6 @@
-"""The register commands (P2-REGISTER S1, S5, S6a): create, revise and replace one item, set the
-class of a subtree. ``VoidItem`` is declared only: its model is the generated one.
+"""The register commands (P2-REGISTER S1, S5, S6a, S6b): create, revise and replace one item, set a
+subtree's class, apply an imported file. ``VoidItem`` is declared only: its model is the
+generated one.
 
 Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text``
 before a handler reads it. ``CreateItem`` has no class field (it takes the parent's); only
@@ -120,7 +121,8 @@ class ReviseRegisterItem(_Strict):
 
 class SupersedeItem(_Strict):
     """Replace one item by a new one. ``key`` is left out when the item type allocates it;
-    ``values`` are laid over the values copied from the old item."""
+    ``values`` are laid over the values copied from the old item. ``parent_id`` is needed when the
+    old parent is no longer Active."""
 
     item: str = Field(min_length=1, max_length=MAX_ID)
     expected_version: int | None = None
@@ -151,6 +153,24 @@ class SetItemClass(_Strict):
     reason: str = Field(min_length=1, max_length=MAX_REASON)
 
     @field_validator("reason")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _one_line(value)
+
+
+class ApplyRegisterImport(_Strict):
+    """Apply a register file: the rows are planned again under the applier and must give the plan
+    ``plan_digest`` names. ``mapping`` is the map template, ``rows`` the file's rows as
+    ``{line, cells, unreadable}`` (``imports/mapping.py``)."""
+
+    pack: str = Field(min_length=1, max_length=MAX_PACK)
+    mapping: dict[str, Any]
+    rows: list[dict[str, Any]]
+    plan_digest: str = Field(min_length=1, max_length=64)
+    skip_invalid: bool = False
+    run: str = Field(min_length=1, max_length=64)
+
+    @field_validator("pack", "run")
     @classmethod
     def _text(cls, value: str) -> str:
         return _one_line(value)

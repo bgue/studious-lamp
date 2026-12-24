@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import Connection, Row, bindparam, text
@@ -19,7 +18,7 @@ from tl_core.kit.errors import MSG_STALE, KitStaleError, KitStateError
 from tl_core.ledger import Event, NewEvent
 from tl_core.projection.pset import flatten
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.errors import NoChangesError, RecordNotFoundError
+from tl_core.services.errors import NoChangesError, NumberingValueError, RecordNotFoundError
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
@@ -29,13 +28,12 @@ from tl_mod_techreg.classes import child_class, normal
 from tl_mod_techreg.commands import CreateItem, ReviseRegisterItem, SupersedeItem
 from tl_mod_techreg.errors import (
     MSG_ITEM,
+    MSG_KEY_COMPOSED,
     MSG_NOT_ACTIVE,
     MSG_NOTHING,
 )
 from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.handlers.create import (
-    Layer,
-    checked_quantity,
     create_item,
     link_from,
     write_values,
@@ -55,10 +53,17 @@ from tl_mod_techreg.names import (
     SUPERSEDES_RELATION,
     T_SUPERSEDE,
 )
-from tl_mod_techreg.rules import ItemTypeRule, current_rules
+from tl_mod_techreg.rules import Layer, current_rules
+from tl_mod_techreg.values import (
+    Value,
+    checked_quantity,
+    given_values,
+    item_changes,
+    local_no_refused,
+    placed,
+    source_path,
+)
 
-KEY_STATUSES = ("ok", "violation")
-_PSETS = "psets."
 #: Layers no command writes: nothing copies them.
 _READ_ONLY = ("enrich", "src")
 
@@ -67,6 +72,7 @@ _ITEM_SQL = text(
     "r.psets_json AS record_psets "
     f"FROM {ITEM_TABLE} t JOIN cur_core_record r ON r.id = t.id WHERE t.id = :id"
 )
+_KEY_OF_SQL = text("SELECT key FROM cur_core_record WHERE id = :id")
 _SCOPE_ITEMS_SQL = text(
     "SELECT r.id FROM cur_links l JOIN cur_core_record r ON r.id = l.to_id "
     "WHERE l.from_id = :id AND l.relation = :relation AND l.status = 'active' "
@@ -74,55 +80,11 @@ _SCOPE_ITEMS_SQL = text(
 ).bindparams(bindparam("scopes", expanding=True))
 
 
-@dataclass(frozen=True)
-class _Value:
-    """One property value of an input or of a record, with the layer ``SetPsetValues`` writes."""
-
-    path: tuple[str, ...]  # below ``psets``
-    pset: str
-    layer: Layer
-    key: str
-    value: Any
-
-
-def _placed(path: list[str], value: Any) -> _Value:
-    if path[0] == "prj":
-        return _Value(tuple(path), ".".join(path[:2]), "project", ".".join(path[2:]), value)
-    key = ".".join(path[1:])
-    layer: Layer = "custom" if path[1] == "x" else "standard"
-    return _Value(tuple(path), path[0], layer, key, value)
-
-
-def _given(values: Mapping[str, Mapping[str, Any]] | None) -> list[_Value]:
-    return [
-        _placed([*pset.split("."), *key.split(".")], value)
-        for pset, props in sorted((values or {}).items())
-        for key, value in sorted(props.items())
-    ]
-
-
-def _at(psets: Mapping[str, Any], path: tuple[str, ...]) -> Any:
-    found: Any = psets
-    for part in path:
-        if not isinstance(found, dict):
-            return None
-        found = found.get(part)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-    return found  # pyright: ignore[reportUnknownVariableType]
-
-
-def _grouped(values: list[_Value]) -> list[tuple[str, Layer, dict[str, Any]]]:
+def _grouped(values: list[Value]) -> list[tuple[str, Layer, dict[str, Any]]]:
     found: dict[tuple[str, Layer], dict[str, Any]] = {}
     for v in values:
         found.setdefault((v.pset, v.layer), {})[v.key] = v.value
     return [(pset, layer, props) for (pset, layer), props in found.items()]
-
-
-def _source_path(rule: ItemTypeRule | None) -> tuple[str, ...] | None:
-    """The path below ``psets`` the type reads its quantity from, if it reads one."""
-    source = None if rule is None else rule.credit.source
-    if source is None or not source.startswith(_PSETS):
-        return None
-    return tuple(source.removeprefix(_PSETS).split("."))
 
 
 def _psets_of(row: Row[Any]) -> dict[str, Any]:
@@ -164,6 +126,13 @@ def _append(
     return list(done.events)
 
 
+def _parent_key(conn: Connection, parent_id: str | None) -> str | None:
+    """The key of the item's parent, ``None`` when there is none or the viewer may not read it."""
+    if parent_id is None or confidentiality.is_hidden(conn, parent_id):
+        return None
+    return conn.execute(_KEY_OF_SQL, {"id": parent_id}).scalar_one_or_none()
+
+
 def handle_revise_item(uow: UnitOfWork, cmd: ReviseRegisterItem) -> CommandResult:
     require_project(cmd)
     cmd = correlated(cmd)
@@ -187,7 +156,7 @@ def revise_item(
     cmd: Command,
     item_id: str,
     *,
-    revision: str,
+    revision: str | None,
     source_ref: str | None = None,
     local_no: str | None = None,
     credit_qty: str | None = None,
@@ -200,35 +169,22 @@ def revise_item(
     cmd = correlated(cmd)
     conn = uow.conn()
     row = _read(conn, cmd.scope, item_id)
-    psets = _psets_of(row)
-    changed = [v for v in _given(values) if _at(psets, v.path) != v.value]
-    qty, unit = row.credit_qty, row.credit_unit
     rule = current_rules().rule(conn, cmd.scope, row.pack, row.item_type)
-    source = _source_path(rule)
-    if credit_qty is not None:
-        qty, unit = credit_qty, unit if rule is None else rule.credit.unit
-    elif rule is not None and source is not None and any(v.path == source for v in changed):
-        found = next(v.value for v in changed if v.path == source)
-        qty = checked_quantity(None if found is None else str(found))
-        unit = rule.credit.unit
-    after: dict[str, tuple[Any, Any]] = {
-        "revision": (row.revision, revision),
-        "credit_qty": (row.credit_qty, qty),
-        "credit_unit": (row.credit_unit, unit),
-    }
-    if local_no is not None:
-        after["local_no"] = (row.local_no, local_no)
-    if key_status:
-        if key_status not in KEY_STATUSES:
-            raise ValueError("a key is ok or in violation")
-        after["key_status"] = (row.key_status, key_status)
-    if pattern_code is not None:
-        after["pattern_code"] = (row.pattern_code, pattern_code)
-    changes: dict[str, list[Any]] = {
-        field: [old, new] for field, (old, new) in after.items() if old != new
-    }
-    for v in changed:
-        changes["psets." + ".".join(v.path)] = [_at(psets, v.path), v.value]
+    if local_no is not None and local_no_refused(
+        rule, row.item_key, _parent_key(conn, row.parent_id), row.local_no, local_no
+    ):
+        raise NumberingValueError(MSG_KEY_COMPOSED)
+    changes, changed = item_changes(
+        dict(row._mapping),  # pyright: ignore[reportPrivateUsage]
+        _psets_of(row),
+        rule,
+        revision=revision,
+        local_no=local_no,
+        credit_qty=credit_qty,
+        values=values,
+        key_status=key_status,
+        pattern_code=pattern_code,
+    )
     ref = row.source_ref if source_ref is None else source_ref
     if not changes and ref == row.source_ref:
         raise NoChangesError(MSG_NOTHING)
@@ -272,17 +228,17 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
 
     psets = _psets_of(old)
     values = {
-        tuple(path): _placed(path, value)
+        tuple(path): placed(path, value)
         for path, value in flatten(psets)
         if path[0] not in _READ_ONLY
     }
-    given = _given(cmd.values)
+    given = given_values(cmd.values)
     for v in given:
         if v.value is None:
             values.pop(v.path, None)
         else:
             values[v.path] = v
-    source = _source_path(current_rules().rule(conn, cmd.scope, old.pack, old.item_type))
+    source = source_path(current_rules().rule(conn, cmd.scope, old.pack, old.item_type))
     qty: str | None = old.credit_qty
     if source is not None and any(v.path == source for v in given):  # derived again
         found = values.get(source)

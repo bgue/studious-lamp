@@ -45,3 +45,18 @@ MSG_REPLACED_FIRST: Final = "restrict the item it replaced first"
 MSG_TOO_MANY: Final = (
     "{count} items would change; one act sets at most {most}; set the class by parts"
 )
+
+# --- the import (row texts and refusals of the whole file; no text holds a cell) -----------------
+MSG_KEY_REPEATED: Final = "key repeated in file"
+MSG_PARENT_FIXED: Final = "parent cannot change"
+MSG_PLAN_CHANGED: Final = "the register changed since the plan was made; run the plan again"
+MSG_INVALID_ROWS: Final = "the file has invalid rows; fix them or skip them"
+MSG_IMPORT_NOTHING: Final = "the file changes nothing"
+MSG_TOO_LARGE: Final = "the file is larger than 5 MiB"
+MSG_TOO_MANY_ROWS: Final = "the file has more than 5000 data rows; split the file"
+MSG_TOO_MANY_PROBLEMS: Final = (
+    "the file has more problems than can be listed; fix it and run the plan again"
+)
+MSG_KEY_RESERVED: Final = "a key may not hold '@'"
+MSG_NOT_A_PROPERTY: Final = "not a property of the item"
+MSG_WRONG_TYPE: Final = "wrong type of value"

@@ -18,7 +18,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -54,6 +54,8 @@ from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
 from tl_mcp.server import build_server
+from tl_mod_techreg.handlers.imports import make_plan
+from tl_mod_techreg.imports.mapping import parse_mapping
 from tl_mod_techreg.names import ITEM
 from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
 from tl_mod_techreg.testing import PACK, RULES, ItemWorld, provider, use_rules
@@ -957,6 +959,116 @@ def test_a_hidden_successor_is_named_to_no_reader_without_clearance(
                 assert new not in found.text, (who, path)
     finally:
         factory.close()
+
+
+# --- the register import (P2-REGISTER S6b) ----------------------------------------------------
+
+_IMPORT_MAP = {
+    "name": "walk",
+    "columns": [
+        {"column": "Type", "to": "type"},
+        {"column": "Key", "to": "key"},
+        {"column": "Parent", "to": "parent"},
+        {"column": "Rev", "to": "revision"},
+        {"column": "Scope", "to": "scope_item"},
+    ],
+}
+
+
+def _file(iso: str) -> list[dict[str, Any]]:
+    """The iso, a weld it holds and a new one, a weld with no parent in the register."""
+    cells = [
+        ("piping.iso", iso, "L-1", "B"),
+        ("piping.weld", f"{iso}-W1", iso, "B"),
+        ("piping.weld", f"{iso}-W2", iso, "B"),
+        ("piping.iso", "I-PLAIN", "L-1", "B"),
+    ]
+    return [
+        {"line": n, "cells": {"Type": t, "Key": k, "Parent": p, "Rev": r, "Scope": None}}
+        for n, (t, k, p, r) in enumerate(cells, 2)
+    ]
+
+
+def _planned(world: ItemWorld, viewer: cf.Viewer, rows: list[dict[str, Any]]) -> Any:
+    with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+        return make_plan(uow.conn(), SCOPE, PACK, parse_mapping(_IMPORT_MAP), rows).plan
+
+
+def test_the_import_plan_reads_a_hidden_item_as_one_never_made(world: ItemWorld) -> None:
+    line = world.item("L-1", "piping.line")
+    secret = world.item("I-HIDDEN", "piping.iso", line)
+    world.item("I-PLAIN", "piping.iso", line)
+    welds = [
+        {"line": n, "cells": {"Type": "piping.weld", "Key": f"I-HIDDEN-{w}", "Parent": "I-HIDDEN",
+                              "Rev": "A", "Scope": None}}
+        for n, w in ((2, "W1"), (3, "W9"))
+    ]  # fmt: skip
+    world.run(
+        "ada",
+        "ApplyRegisterImport",
+        pack=PACK,
+        mapping=_IMPORT_MAP,
+        rows=welds,
+        plan_digest=_planned(world, ADMIN, welds).digest(),
+        run="welds",
+    )
+    world.set_class(secret, "restricted")
+    for key in ("I-HIDDEN-W1", "I-HIDDEN-W9"):
+        world.set_class(world.item_id(key), "restricted")
+    never = [  # the same file about an iso that was never made, its key taken by nobody
+        {**r, "cells": dict(r["cells"])} for r in _file("I-NEVER")
+    ]
+    never[0]["cells"]["Parent"] = "L-NEVER"
+    for name, viewer in (("controller", CONTROLLER), ("user", LOW), ("nobody", NOBODY)):
+        found = _planned(world, viewer, _file("I-HIDDEN"))
+        missing = _planned(world, viewer, never)
+        texts = {r.line: r.problems for r in found.invalid}
+        assert texts[2] == ("key not available",), name
+        assert texts[3] == texts[4] == ("parent not found",), name
+        assert {r.line: r.problems for r in missing.invalid}[3] == texts[3], name
+        assert [c.key for c in found.changed] == ["I-PLAIN"], name
+        assert found.removed == (), name
+        assert "I-HIDDEN-W9" not in json.dumps(asdict(found)), name
+    seen = _planned(world, CLEARED, _file("I-HIDDEN"))
+    assert [c.key for c in seen.changed] == ["I-HIDDEN", "I-HIDDEN-W1", "I-PLAIN"]
+    assert seen.removed == ("I-HIDDEN-W9",) and [r.key for r in seen.new] == ["I-HIDDEN-W2"]
+
+    # the apply reads as the applier: the controller writes nothing under the hidden iso
+    plan = _planned(world, CONTROLLER, _file("I-HIDDEN"))
+    before = world.count("cur_techreg_item")
+    done = world.run(
+        "con",
+        "ApplyRegisterImport",
+        pack=PACK,
+        mapping=_IMPORT_MAP,
+        rows=_file("I-HIDDEN"),
+        plan_digest=plan.digest(),
+        skip_invalid=True,
+        run="walk",
+    )
+    assert {e.stream_id for e in done.events} == {world.item_id("I-PLAIN")}
+    assert world.count("cur_techreg_item") == before
+
+
+def test_a_hidden_scope_item_answers_as_one_never_made_in_the_plan(
+    world: ItemWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.item("L-1", "piping.line")
+    held = world.record("awp.ScopeItem", "P123-SCI-000009")
+    real = cf.not_hidden
+
+    def without_it(expr: str, viewer: cf.Viewer | None = None) -> tuple[str, dict[str, Any]]:
+        clause, params = real(expr, viewer)
+        return f"{clause} AND {expr} <> '{held}'", params
+
+    monkeypatch.setattr(cf, "not_hidden", without_it)
+    rows = [
+        {"line": n, "cells": {"Type": "piping.iso", "Key": f"I-{n}", "Parent": "L-1", "Rev": "A",
+                              "Scope": scope}}
+        for n, scope in ((2, "P123-SCI-000009"), (3, "P123-SCI-NEVER"))
+    ]  # fmt: skip
+    found = _planned(world, CONTROLLER, rows)
+    assert [r.problems for r in found.invalid] == [("scope item not found",)] * 2
 
 
 @pytest.mark.parametrize("parent_restricted", [True, False])

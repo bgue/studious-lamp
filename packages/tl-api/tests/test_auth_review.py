@@ -591,6 +591,7 @@ AGENT_MAY_NOT = {
     "control.command.ReviseRegisterItem",
     "control.command.SupersedeItem",
     "control.command.VoidItem",
+    "control.command.ApplyRegisterImport",  # P2-REGISTER S6b
 }
 FEED_COMMANDS = {
     "PostToFeed",
