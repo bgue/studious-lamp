@@ -90,6 +90,8 @@ def _list(directory: Path) -> None:
     """requirements.txt as the release scripts write it: every wheel by file and sha256."""
     lines = "".join(_line(wheel) for wheel in sorted(directory.glob("*.whl")))
     (directory / "requirements.txt").write_text("# the release\n" + lines, encoding="utf-8")
+    (directory / "install.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    (directory / "SHA256SUMS").write_text(f"{'0' * 64}  requirements.txt\n", encoding="utf-8")
 
 
 def _clean(directory: Path) -> None:
@@ -427,3 +429,37 @@ def test_a_listed_file_that_is_not_there_is_reported(wheels: Path, repo: Path) -
         handle.write(f"./tl_gone-0.1.0-py3-none-any.whl  # sha256:{'0' * 64}\n")
     _, problems = check_wheels.check(wheels, repo)
     assert problems == ["requirements.txt: tl_gone-0.1.0-py3-none-any.whl is not in the folder"]
+
+
+def test_a_file_name_version_that_is_not_the_metadata_version_is_reported(
+    wheels: Path, repo: Path
+) -> None:
+    (wheels / "tl_core-0.1.0-py3-none-any.whl").rename(wheels / "tl_core-0.2.0-py3-none-any.whl")
+    _list(wheels)
+    _, problems = check_wheels.check(wheels, repo)
+    wheel = "tl_core-0.2.0-py3-none-any.whl"
+    assert problems == [f"{wheel}: the file name says 0.2.0, METADATA says 0.1.0"]
+
+
+def test_a_repeated_line_of_the_requirements_file_is_reported(wheels: Path, repo: Path) -> None:
+    with (wheels / "requirements.txt").open("a", encoding="utf-8") as handle:
+        handle.write(_line(wheels / "tl_core-0.1.0-py3-none-any.whl"))
+    _, problems = check_wheels.check(wheels, repo)
+    assert problems == ["requirements.txt: tl_core-0.1.0-py3-none-any.whl is listed twice"]
+
+
+@pytest.mark.parametrize("content", [None, "", "\n"])
+def test_a_missing_or_empty_sums_file_is_reported(
+    wheels: Path, repo: Path, content: str | None
+) -> None:
+    (wheels / "SHA256SUMS").unlink()
+    if content is not None:
+        (wheels / "SHA256SUMS").write_text(content, encoding="utf-8")
+    _, problems = check_wheels.check(wheels, repo)
+    assert problems == ["SHA256SUMS: missing or empty"]
+
+
+def test_a_missing_install_script_is_reported(wheels: Path, repo: Path) -> None:
+    (wheels / "install.sh").unlink()
+    _, problems = check_wheels.check(wheels, repo)
+    assert problems == ["install.sh: missing"]

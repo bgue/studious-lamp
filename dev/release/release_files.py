@@ -21,7 +21,8 @@ from pathlib import Path
 REQUIREMENTS = "requirements.txt"
 HEADER = """\
 # Every Throughline package of this release, by file, with its sha256. Install with install.sh, or
-# from this folder: check SHA256SUMS first, then `pip install -r requirements.txt`.
+# into a NEW venv from this folder: check SHA256SUMS first, then
+# `pip install --force-reinstall -r requirements.txt`.
 """
 OURS = re.compile(r"^(Requires-Dist: *)(tl[-_.][A-Za-z0-9._-]+)(\[[^\]]*\])?[^;]*?( *;.*)?$", re.I)
 

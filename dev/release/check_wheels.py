@@ -18,7 +18,9 @@ Rules (each problem line names the wheel and, where there is one, the member):
   - a `tl-*` requirement (extras included) that is not `==` the version of the tl-cli wheel, or
     that names a wheel the directory does not have: an index would be asked for it
   - no requirements.txt, a line of it that is not `./<wheel>  # sha256:<hex>`, a wheel it does not
-    list, a listed file that is not there, or a wrong sha256
+    list, a wheel it lists twice, a listed file that is not there, or a wrong sha256
+  - a file name whose version is not the METADATA version
+  - no install.sh, or a SHA256SUMS that is missing or empty
   - a text member under 200 kB with a line that has `demo` followed later by `password` (any case),
     except the exact lines in DEV_SEED_ALLOWLIST
 """
@@ -184,6 +186,8 @@ def _requirements_problems(wheel_dir: Path) -> list[str]:
             problems.append(f"{REQUIREMENTS}: not a wheel line: {line}")
             continue
         name, digest = match.groups()
+        if name in listed:
+            problems.append(f"{REQUIREMENTS}: {name} is listed twice")
         listed.add(name)
         if not (wheel_dir / name).is_file():
             problems.append(f"{REQUIREMENTS}: {name} is not in the folder")
@@ -265,6 +269,11 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
         problems.extend(version_problems)
         if version is not None:
             versions[wheel] = version
+            named = wheel.split("-")[1:2]
+            if named != [version]:
+                problems.append(
+                    f"{wheel}: the file name says {''.join(named)}, METADATA says {version}"
+                )
     for dist in REQUIRED:
         if dist not in present:
             problems.append(f"{dist}: no wheel in {wheel_dir.name}")
@@ -282,6 +291,11 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
     if release is not None:
         problems.extend(_pin_problems(declared, files, release))
     problems.extend(_requirements_problems(wheel_dir))
+    if not (wheel_dir / "install.sh").is_file():
+        problems.append("install.sh: missing")
+    sums = wheel_dir / "SHA256SUMS"
+    if not sums.is_file() or not sums.read_text(encoding="utf-8").strip():
+        problems.append("SHA256SUMS: missing or empty")
     return len(wheels), problems
 
 

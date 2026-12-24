@@ -9,7 +9,8 @@
 #                 imported from the repository; `tl techreg --help` exits 0.
 #   decoy         a hostile index on 127.0.0.1 (decoy_index.py, stopped by pid) offers every tl-* name at 99.0.0
 #                 and at the release version. A look-up by name takes the decoy (the control); install.sh and
-#                 `pip install -r requirements.txt` in a venv, both from a copy of <dir> with a space in its path
+#                 `pip install --force-reinstall -r requirements.txt` in a venv that already holds the decoy
+#                 tl-core at the release version, both from a copy of <dir> with a space in its path
 #                 and both given the decoy, install every wheel from its file and ask it for no tl-* name; a
 #                 changed wheel is refused.
 #   try-it        unpack the starter; the START.txt environment; `tl serve` on a free loopback port (stopped by
@@ -209,11 +210,16 @@ step_decoy() {
   n="$(every_wheel_from "$work/decoy-tools/tl-cli/bin/python" "$folder")" || die "install.sh: a tl-* package is not the folder's"
   no_own_name_asked
 
-  : >"$work/decoy/requests.log"
   xenv uv venv --seed --python 3.12 --quiet "$work/pipvenv" >"$work/pip.log" 2>&1 || die "uv venv --seed failed"
+  # A used venv: the decoy tl-core at the release version is already there, and pip alone would keep it.
+  xenv "$work/pipvenv/bin/pip" install --disable-pip-version-check --no-cache-dir --no-deps --index-url "$index" \
+    "tl-core==$want" >>"$work/pip.log" 2>&1 || { tail -n 5 "$work/pip.log" >&2; die "could not put the decoy in the venv"; }
+  xenv "TL_DECOY_MARKER=$work/used-marker" "$work/pipvenv/bin/python" -I -c 'import tl_core' || die "import tl_core failed"
+  grep -qx 'tl_core' "$work/used-marker" || die "the venv does not hold the decoy before the install"
+  : >"$work/decoy/requests.log"
   verify_sums "$folder" || die "SHA256SUMS does not match the copy"
   (cd "$folder" && xenv "$work/pipvenv/bin/pip" install --disable-pip-version-check --extra-index-url "$index" \
-    -r requirements.txt) >>"$work/pip.log" 2>&1 || { tail -n 5 "$work/pip.log" >&2; die "pip install -r requirements.txt failed"; }
+    --force-reinstall -r requirements.txt) >>"$work/pip.log" 2>&1 || { tail -n 5 "$work/pip.log" >&2; die "pip install --force-reinstall -r requirements.txt failed"; }
   n_pip="$(every_wheel_from "$work/pipvenv/bin/python" "$folder")" || die "pip: a tl-* package is not the folder's"
   no_own_name_asked
 
@@ -227,7 +233,7 @@ step_decoy() {
   grep -q 'nothing was installed' "$work/changed.log" || die "the changed wheel was not refused by the sum check"
   [ ! -e "$work/changed-tools/tl-cli" ] || die "a changed folder left an installed tool"
   stop_server "$decoy_pid"
-  echo "decoy: ok by name the decoy wins; install.sh $n of $n and pip $n_pip wheels from their files, no tl-* request; changed wheel refused"
+  echo "decoy: ok by name the decoy wins; install.sh $n of $n and pip $n_pip wheels from their files over a venv that held a decoy, no tl-* request; changed wheel refused"
 }
 
 step_try_it() {

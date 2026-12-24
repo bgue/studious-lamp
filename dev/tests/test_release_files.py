@@ -96,7 +96,9 @@ def folder(tmp_path: Path) -> Path:
     return release
 
 
-def _install(folder: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+def _install(
+    folder: Path, *args: str, cwd: Path | None = None, **env: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Run install.sh from another directory; return the result and what the stub uv saw."""
     stub = folder.parent / "stub"
     stub.mkdir(exist_ok=True)
@@ -105,9 +107,10 @@ def _install(folder: Path, *args: str) -> tuple[subprocess.CompletedProcess[str]
     (stub / "uv").write_text(f'#!/bin/sh\npwd > "{calls}"\nprintf "%s\\n" "$@" >> "{calls}"\n')
     (stub / "uv").chmod(0o755)
     result = subprocess.run(
-        ["bash", str(folder / "install.sh"), *args],
-        cwd=folder.parent,
-        env={**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"},
+        ["bash", str((folder / "install.sh").relative_to(cwd) if cwd else folder / "install.sh")]
+        + list(args),
+        cwd=cwd or folder.parent,
+        env={**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}", **env},
         capture_output=True,
         text=True,
         check=False,
@@ -135,33 +138,113 @@ def test_install_takes_no_other_argument(folder: Path, args: tuple[str, ...]) ->
     assert (result.returncode, calls) == (2, [])
 
 
-def _refused(folder: Path) -> None:
+def _refused(folder: Path, why: str) -> None:
     result, calls = _install(folder)
     assert result.returncode == 1
-    assert "nothing was installed" in result.stderr
+    lines = result.stderr.strip().splitlines()
+    assert lines[-1].startswith(f"install: {why}"), result.stderr
+    assert lines[-1].endswith("nothing was installed")
     assert calls == []
 
 
-def test_a_changed_wheel_is_refused(folder: Path) -> None:
-    with zipfile.ZipFile(folder / WHEEL, "a") as zf:
+MISMATCH = "a file of this folder does not match its sha256"
+BAD_LINE = "requirements.txt has a line that is not a wheel of this folder"
+NOT_THE_WHEELS = "requirements.txt does not list exactly the wheels of this folder"
+NOT_SUMMED = "SHA256SUMS does not cover"
+
+
+def _tamper(wheel: Path) -> None:
+    with zipfile.ZipFile(wheel, "a") as zf:
         zf.writestr("tl_cli/evil.py", "x = 1\n")
-    _refused(folder)
+
+
+def _add_line(folder: Path, text: str) -> None:
+    with (folder / "requirements.txt").open("ab") as handle:
+        handle.write(text.encode("utf-8"))
+    _sums(folder)  # the sums agree: only the reading of the list can stop it
+
+
+def test_a_changed_wheel_is_refused(folder: Path) -> None:
+    _tamper(folder / WHEEL)
+    _refused(folder, MISMATCH)
 
 
 def test_a_changed_requirements_file_is_refused(folder: Path) -> None:
     with (folder / "requirements.txt").open("a", encoding="utf-8") as handle:
-        handle.write("tl-core\n")
-    _refused(folder)
+        handle.write("# added later\n")
+    _refused(folder, MISMATCH)
 
 
 def test_a_wheel_that_only_the_sums_file_vouches_for_is_refused(folder: Path) -> None:
-    with zipfile.ZipFile(folder / WHEEL, "a") as zf:
-        zf.writestr("tl_cli/evil.py", "x = 1\n")
+    _tamper(folder / WHEEL)
     _sums(folder)  # the requirements file still has the old hash
-    _refused(folder)
+    _refused(folder, MISMATCH)
 
 
-def test_a_requirements_file_without_a_wheel_line_is_refused(folder: Path) -> None:
-    (folder / "requirements.txt").write_text("tl-cli\n", encoding="utf-8")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "tl-core\n",
+        "tl-core==0.1.0\n",
+        "\n",
+        "--extra-index-url https://example.invalid/simple\n",
+        "./tl_cli-0.1.0-py3-none-any.whl\n",
+        f"./other-1.0-py3-none-any.whl  # sha256:{'0' * 64}\n",
+        f"./tl_x/../../tl_x-1-py3-none-any.whl  # sha256:{'0' * 64}\n",
+        f"./tl_cli-0.1.0-py3-none-any.whl  # sha256:{'0' * 63}\n",
+        "# a comment\rtl-core\n",
+        "# a comment\u2028tl-core\n",
+        "# a comment \\\n",
+    ],
+)
+def test_any_other_line_of_the_list_is_refused(folder: Path, line: str) -> None:
+    _add_line(folder, line)
+    _refused(folder, BAD_LINE)
+
+
+def test_a_wheel_the_list_does_not_name_is_refused(folder: Path) -> None:
+    shutil.copy(folder / WHEEL, folder / "tl_extra-0.1.0-py3-none-any.whl")
     _sums(folder)
-    _refused(folder)
+    _refused(folder, NOT_THE_WHEELS)
+
+
+def test_a_line_listed_twice_does_not_hide_a_missing_one(folder: Path) -> None:
+    listed = (folder / "requirements.txt").read_text("utf-8").splitlines(keepends=True)[-1]
+    shutil.copy(folder / WHEEL, folder / "tl_extra-0.1.0-py3-none-any.whl")
+    _add_line(folder, listed)  # two lines, two wheels
+    _refused(folder, NOT_THE_WHEELS)
+
+
+def test_a_listed_wheel_that_is_not_there_is_refused(folder: Path) -> None:
+    _add_line(folder, f"./tl_gone-0.1.0-py3-none-any.whl  # sha256:{'0' * 64}\n")
+    _refused(folder, NOT_THE_WHEELS)
+
+
+def test_a_list_without_a_wheel_line_is_refused(folder: Path) -> None:
+    (folder / "requirements.txt").write_text("# nothing\n", encoding="utf-8")
+    _sums(folder)
+    _refused(folder, NOT_THE_WHEELS)
+
+
+@pytest.mark.parametrize("dropped", ["requirements.txt", WHEEL])
+def test_a_sums_file_that_leaves_out_a_file_is_refused(folder: Path, dropped: str) -> None:
+    sums = folder / "SHA256SUMS"
+    lines = sums.read_text("utf-8").splitlines(keepends=True)
+    kept = [line for line in lines if not line.endswith(f"  {dropped}\n")]
+    # a line sha256sum only warns about covers nothing
+    sums.write_text("".join(kept) + f"  {dropped}\n", encoding="utf-8")
+    _refused(folder, NOT_SUMMED)
+
+
+@pytest.mark.parametrize("name", ["requirements.txt", "SHA256SUMS"])
+def test_a_folder_without_the_list_or_the_sums_is_refused(folder: Path, name: str) -> None:
+    (folder / name).unlink()
+    _refused(folder, "requirements.txt or SHA256SUMS is missing")
+
+
+def test_install_runs_in_its_own_folder_whatever_cdpath_says(folder: Path) -> None:
+    decoy = folder.parent / "elsewhere" / folder.name
+    decoy.mkdir(parents=True)
+    result, calls = _install(folder, cwd=folder.parent, CDPATH=str(decoy.parent))
+    assert result.returncode == 0, result.stderr
+    assert calls[0] == str(folder)

@@ -22,7 +22,7 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 | Axis | Supported | Tested how, where |
 |---|---|---|
 | Release | One version for every package; the app and the server of the same `major.minor` talk; a different minor shows a warning at sign-in and is not supported; patch is free | T01, T02; unit tests |
-| Install | `bash <release folder>/install.sh` (runs `uv tool install` on the files of the folder), or `pip install -r requirements.txt` from inside the folder into a venv; a local folder, not a URL; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
+| Install | `bash <release folder>/install.sh` (runs `uv tool install` on the files of the folder), or `pip install --force-reinstall -r requirements.txt` from inside the folder into a new venv; a local folder, not a URL; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
 | Platforms | Linux x86-64 and arm64, macOS 13 or later (Apple silicon and Intel), Windows 11 **through WSL2** (the Linux install, nothing native) | Linux: the whole suite and the smoke. macOS: smoke in CI only (T07; "best effort" until T07 has run green once). WSL2: manual, once, by the owner; not automated |
 | Terminals | 256 colours, 80x24 or larger: GNOME Terminal, iTerm2, Windows Terminal (WSL2), kitty. Anything else: not refused, not supported | Textual snapshot tests at 80x24 and 120x40 (existing); a person on each named terminal once before the release is tagged |
 | Server | Postgres 16 for shared use (several people, remote clients); SQLite only for one person on one machine (try-it and personal use), never behind `TL_ENV=prod` on a non-loopback bind | parity suite on touched dirs; T05 real-server path on Postgres 16 |
@@ -54,15 +54,21 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
    Expected: one line `install: in <folder>: uv tool install --python 3.12 tl-cli --with-requirements requirements.txt
    --with-executables-from tl-tui`, then uv's lines, the last two naming one executable from `tl-tui` (`tl-tui`) and one
    more (`tl`) (recorded run of the smoke install step, Linux, 2026-12-24). `tl techreg --help` then exits 0. If a file
-   does not match its sum, the script says `nothing was installed` and exits 1. The folder's path may hold spaces.
+   does not match its sum, or the list and the folder disagree, the script says `nothing was installed` and exits 1. The folder's path may hold spaces.
 
-   Into a virtual environment with `pip` instead, **from inside the release folder** (the file names in
+   Into a **new** virtual environment with `pip` instead, **from inside the release folder** (the file names in
    `requirements.txt` are relative), after step 2:
    ```
-   cd /path/to/release && /path/to/venv/bin/pip install -r requirements.txt
+   python3.12 -m venv /path/to/new-venv
+   cd /path/to/release && /path/to/new-venv/bin/pip install --force-reinstall -r requirements.txt
    ```
+   Both matter: without them `pip` keeps a `tl-*` package already in the venv at the same version, wherever it came from.
    Expected: pip installs the wheels of the folder and the third-party packages (recorded run of the smoke decoy step).
    This form checks no sum by itself: never skip step 2.
+
+   **What the sums do not prove.** `SHA256SUMS` and the hashes in `requirements.txt` lie in the same folder as the files
+   and are not signed. They show a damaged or partly copied folder, not who made it: whoever can change a wheel there can
+   change the sums too. Get the folder from the owner over a channel you trust.
 
    **Why the install takes our packages from files.** Our package names (`tl-core`, `tl-web` and the others) are not
    ours on the public index, and `tl-cli` there is a stranger's project. An installer that looks a name up can be handed
