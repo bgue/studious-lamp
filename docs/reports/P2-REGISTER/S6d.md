@@ -47,7 +47,7 @@ item's version, stays so when the version in force numbers the type otherwise.
 | supersede | value at the source, new unit; no value, no credit | value at the new source (given or copied), else no credit | numbered by the new version (external needs a key); credit from the source |
 | import row | as the revise of what it changes | as the revise | the `local_no` rule above; a composed item is still found without a key column |
 Unit and source both as before: a supersede is as with no upgrade, a hand-given quantity is carried
-(orchestrator, +1 test). A `credit_qty` column equal to the held number, imported after a unit change,
+(orchestrator, +1 test). A supersede also reads anew when the item's unit is not the rule's (back to the old version after a revise, +1 test). A `credit_qty` column equal to the held number, imported after a unit change,
 is a given quantity, so the item then reads that number in the new unit (accepted; the plan shows it).
 ## Statement counts
 Plan and revise: equal before and after an upgrade, once the registry has read the new adoption

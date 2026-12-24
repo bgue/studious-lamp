@@ -713,6 +713,17 @@ def test_a_successor_with_no_value_at_the_source(
         assert _credit(world, successor(supersede(world, item))) == expected
 
 
+def test_a_supersede_after_the_project_went_back_reads_the_credit_anew(world: ItemWorld) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry, unit="m")
+        revise(world, item, revision="B", credit_qty="9")
+        assert _credit(world, item) == ("9", "m")
+        upgrade.go_back(registry)
+        new = successor(supersede(world, item))
+        assert _credit(world, new) == ("6", "inch-dia")  # the size, never the 9 m
+
+
 def test_a_source_value_taken_away_leaves_no_credit(world: ItemWorld) -> None:
     with upgrade.adopted(world, source="len_m") as registry:
         item = upgrade.weld(world, upgrade.line(world))

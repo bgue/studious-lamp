@@ -249,8 +249,10 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
     held = None if source is None else values.get(source)
     found = None if held is None else held.value
     named = any(v.path == source for v in given)
-    # another unit or source: the successor is measured by the rule of the version it names
-    anew = of.upgraded and not of.same_measure(old.credit_unit)
+    # another unit or source: the successor is measured by the rule of the version it names. The
+    # unit alone says so when the project went back to the item's version after a revise
+    remeasured = old.credit_qty is not None and old.credit_unit != of.rule.credit.unit
+    anew = remeasured or (of.upgraded and not of.same_measure(old.credit_unit))
     if anew:
         qty = measured_anew(of, found, qty, old.credit_unit, taken_away=named)[0]
     elif named:  # derived again

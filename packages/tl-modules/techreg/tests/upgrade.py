@@ -37,7 +37,10 @@ def _adopt(registry: RegistryWorld, data: dict[str, Any]) -> None:
     registry.do(SubmitSchemaPackage, package_id=package_id)
     registry.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
     registry.do(PublishSchemaPackage, ADMIN, package_id=package_id, auto_adopt=False)
-    version = str(data["version"])
+    _take(registry, str(data["version"]))
+
+
+def _take(registry: RegistryWorld, version: str) -> None:
     with open_uow(registry.db, readonly=True) as uow:
         report, _before, _after = analysis.project_impact(uow.conn(), PROJECT, NAME, version)
     registry.do(
@@ -83,6 +86,11 @@ def upgrade(registry: RegistryWorld, *, drop: str | None = None, **change: str) 
     data = _version("1.1.0", **change)
     data["techreg.item_types"] = [t for t in data["techreg.item_types"] if t["key"] != drop]
     _adopt(registry, data)
+
+
+def go_back(registry: RegistryWorld) -> None:
+    """Adopt ``@1.0.0`` again."""
+    _take(registry, "1.0.0")
 
 
 def line(world: ItemWorld) -> str:
