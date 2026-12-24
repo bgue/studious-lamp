@@ -96,6 +96,7 @@ Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised 
 Q16 Revising `local_no` leaves a composed or allocated key as it was (FW09 on a key ending FW01), which create refuses. Default: S6b makes revise refuse it with create's text; a new number is a replacement. needs owner raised S6a review
 Q17 Agents read internal items through the generic `get_record` and `search_records` though D8 closes slice 1 to agents. Default: as every record type, lowest class only. needs owner raised SX1
 Q18 A user without `techreg.item.revise` can change an Active item's property value by `SetPsetValues` (kit `while_open`; in the history, credit quantity not updated). Recommended: controller only; until answered it stays. needs owner raised SX1
+Q19 `SupersedeItem` of an open item under a restricted parent makes a restricted successor; the old item stays readable (existing test says so), so readers see it as replaced. Default: stays. needs owner raised SX1 review
 Q15 Hidden-SQL statement is 18,597 bytes for `user:treyes`: under the 20,000 cap, 97 over the 1,500 warning margin (ADR-0041), so tl-core `test_the_alias_saving_keeps_headroom` is red since S1. Not loosened. Choices: ADR-0041 option C (HSQL-S2, stored subject column; schema, interface and confidentiality gates; first step a spike) or a smaller margin until then. needs owner raised checkpoint 2026-12-23
 
 ## NEXT
