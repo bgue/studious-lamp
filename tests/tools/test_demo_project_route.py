@@ -179,7 +179,7 @@ def test_the_route_section_runs_after_progress() -> None:
 
     assert ORDER.index("route") > ORDER.index("progress")
     assert ORDER.index("route") < ORDER.index("forms")
-    assert ORDER[-3:] == ("models", "channel", "siteforms")  # the roster tail
+    assert ORDER[-4:] == ("models", "channel", "siteforms", "techreg")  # the roster tail
 
 
 class _StubWorld:

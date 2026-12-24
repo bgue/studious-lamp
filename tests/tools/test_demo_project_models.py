@@ -252,7 +252,7 @@ def test_the_constants_are_pinned_by_value() -> None:
 
 
 def test_the_section_is_last_and_needs_its_record_types() -> None:
-    assert ORDER[-3:] == ("models", "channel", "siteforms")  # the roster tail
+    assert ORDER[-4:] == ("models", "channel", "siteforms", "techreg")  # the roster tail
     assert SECTIONS["models"].needs == (
         "models.Model",
         "quality.PunchItem",

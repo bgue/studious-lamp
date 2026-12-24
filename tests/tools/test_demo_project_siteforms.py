@@ -86,7 +86,7 @@ def _counts(run: Run) -> dict[str, int]:
 
 
 def test_the_section_is_last_and_needs_the_forms_template() -> None:
-    assert ORDER[-1] == "siteforms"
+    assert ORDER[-2:] == ("siteforms", "techreg")
     assert SECTIONS["siteforms"].needs == ("forms.Template",)
 
 

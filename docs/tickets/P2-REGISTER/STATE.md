@@ -23,6 +23,7 @@ T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
 T03 t todo f - `tl report techreg`, full list; after S4
 T04 p disp f - generator; after T02a, S5, S6b
+PF1 p disp f - class filter cost grows with the ledger; T04 merges after it
 T05 t todo f - roll-up and ITP routes, verbs; after S4
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
