@@ -9,6 +9,7 @@ T04 t stg l - starter bundle; needs T03; WAVE2
 T05 t stg f - smoke.sh clean install, both paths; needs S2 T03 T04; WAVE2
 T06 t stg l - runbook terminal-release; needs T05; WAVE2
 T07 t stg l - CI release-smoke job; owner may cut; needs T05
+T09 p mrg f ef9bddc57 all modules; our packages from the folder only
 ## DEC
 D1 2026-11-07 CLI stays an operator tool, no remote mode; remote CLI to DEFERRED; README Q-REL2
 D2 2026-11-07 two pieces not one: wheel data lookup (S1) and prod bind/auth rules (S2) are core and security, not Haiku
@@ -19,7 +20,7 @@ D5 2026-11-07 starter = tarball (SQLite P200 ledger, overlay schema, START.txt),
 none yet (rows Sec-1..Sec-7 in README; S2 carries Sec-1..4, T03/T04 Sec-6, T05 Sec-5)
 ## OPEN
 Q1 R-1 supported definition; default in README table needs owner (or default applies) raised README
-Q2 Q-REL1 release location (default: wheel dir plus SHA256SUMS, find-links) needs owner raised README
+Q2 Q-REL1 release location (default: wheel dir plus SHA256SUMS, install.sh) needs owner raised README
 Q3 Q-REL3 first version (default 0.1.0) needs owner raised README
 Q4 S2 is an auth-path piece: human gate before merge needs orch raised S2
 Q5 does TL_ENV=demo work with the object store? T04 checks, falls back to dev needs builder raised T04
