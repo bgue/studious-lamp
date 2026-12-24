@@ -110,6 +110,11 @@
    "module": "permits",
    "word": "permits.isolation.apply"
   },
+  "ApplyRegisterImport": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.import"
+  },
   "ApprovePermit": {
    "delegation": "excluded:reserved",
    "module": "permits",
