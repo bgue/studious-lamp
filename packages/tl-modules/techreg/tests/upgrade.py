@@ -46,18 +46,41 @@ def _adopt(registry: RegistryWorld, data: dict[str, Any]) -> None:
     )  # fmt: skip
 
 
+def _version(version: str, **change: str) -> dict[str, Any]:
+    """The pack at ``version``, ``pack_weld`` with a length too. ``change`` replaces of the weld
+    type: ``unit``, ``source`` (a property of ``pack_weld``; ``""`` for none) and ``numbering``
+    (``external``)."""
+    data = pack(version)
+    data["psets"]["pack_weld"]["properties"]["len_m"] = {
+        "label": "Length",
+        "description": "Weld length.",
+        "range": "decimal",
+    }
+    weld_type = data["techreg.item_types"][1]
+    if "unit" in change:
+        weld_type["credit"]["unit"] = change["unit"]
+    if change.get("source") == "":
+        del weld_type["credit"]["from"]
+    elif "source" in change:
+        weld_type["credit"]["from"] = f"psets.pack_weld.{change['source']}"
+    if change.get("numbering") == "external":
+        weld_type["numbering"] = {"rule": "external"}
+    return data
+
+
 @contextmanager
-def adopted(world: ItemWorld) -> Iterator[RegistryWorld]:
+def adopted(world: ItemWorld, **first: str) -> Iterator[RegistryWorld]:
     """``@1.0.0`` published and adopted, the rules read from the adopted pack."""
     registry = RegistryWorld(world.db)
     with registry.installed(), use_rules(AdoptedPackRules()):
-        _adopt(registry, pack())
+        _adopt(registry, _version("1.0.0", **first))
         yield registry
 
 
-def upgrade(registry: RegistryWorld, *, drop: str | None = None) -> None:
-    """Adopt ``@1.1.0``: the same types, or without the type ``drop``."""
-    data = pack("1.1.0")
+def upgrade(registry: RegistryWorld, *, drop: str | None = None, **change: str) -> None:
+    """Adopt ``@1.1.0``: the same types (or without the type ``drop``), with ``change`` as
+    ``_version`` takes it."""
+    data = _version("1.1.0", **change)
     data["techreg.item_types"] = [t for t in data["techreg.item_types"] if t["key"] != drop]
     _adopt(registry, data)
 

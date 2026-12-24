@@ -48,7 +48,7 @@ from tl_mod_techreg.imports.mapping import (
 from tl_mod_techreg.imports.plan import Existing, Plan, plan_register_import
 from tl_mod_techreg.imports.reading import MAX_DATA_ROWS
 from tl_mod_techreg.names import ACTIVE, ITEM_TABLE, ORIGIN_IMPORT, SCOPE_ITEM
-from tl_mod_techreg.rules import ItemTypeRule, current_rules, item_rule
+from tl_mod_techreg.rules import RuleOfItem, current_rules, item_rule
 
 _ITEMS = (
     "SELECT r.id, r.key, r.voided, r.status, r.psets_json, t.item_type, t.pack, t.parent_id, "
@@ -91,9 +91,9 @@ def make_plan(
         for t in sorted(types)
         if (known := current_rules().rule(conn, scope, pack, t)) is not None
     }
-    of_items: dict[tuple[str, str], ItemTypeRule | None] = {}
+    of_items: dict[tuple[str, str], RuleOfItem] = {}
 
-    def rule_of_item(of_pack: str, item_type: str) -> ItemTypeRule | None:
+    def rule_of_item(of_pack: str, item_type: str) -> RuleOfItem:
         if (of_pack, item_type) not in of_items:
             of_items[of_pack, item_type] = item_rule(conn, scope, of_pack, item_type)
         return of_items[of_pack, item_type]
@@ -104,11 +104,14 @@ def make_plan(
         if bool(r.voided) or (r.status or ACTIVE) != ACTIVE:
             continue
         raw = r.psets_json
+        of = rule_of_item(str(r.pack), str(r.item_type))
         existing[str(r.key)] = Existing(
             id=str(r.id),
             key=str(r.key),
             item_type=str(r.item_type),
-            rule=rule_of_item(str(r.pack), str(r.item_type)),
+            rule=of.rule,
+            upgraded=of.upgraded,
+            made=of.made,
             parent_key=None if r.parent_id is None else keys.get(str(r.parent_id)),
             local_no=r.local_no,
             revision=r.revision,

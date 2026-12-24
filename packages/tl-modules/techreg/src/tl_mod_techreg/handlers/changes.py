@@ -61,6 +61,7 @@ from tl_mod_techreg.values import (
     given_values,
     item_changes,
     local_no_refused,
+    measured_anew,
     placed,
     source_path,
 )
@@ -170,15 +171,15 @@ def revise_item(
     cmd = correlated(cmd)
     conn = uow.conn()
     row = _read(conn, cmd.scope, item_id)
-    rule = item_rule(conn, cmd.scope, row.pack, row.item_type)
+    of = item_rule(conn, cmd.scope, row.pack, row.item_type)
     if local_no is not None and local_no_refused(
-        rule, row.item_key, _parent_key(conn, row.parent_id), row.local_no, local_no
+        of, row.item_key, _parent_key(conn, row.parent_id), row.local_no, local_no
     ):
         raise NumberingValueError(MSG_KEY_COMPOSED)
     changes, changed = item_changes(
         dict(row._mapping),  # pyright: ignore[reportPrivateUsage]
         _psets_of(row),
-        rule,
+        of,
         revision=revision,
         local_no=local_no,
         credit_qty=credit_qty,
@@ -239,15 +240,19 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
             values.pop(v.path, None)
         else:
             values[v.path] = v
-    rule = item_rule(conn, cmd.scope, old.pack, old.item_type)
+    of = item_rule(conn, cmd.scope, old.pack, old.item_type)
     pack = current_rules().version_in_force(cmd.scope, old.pack)  # the new item's own
-    if rule is None or pack is None:
+    if of.rule is None or pack is None:
         raise KitRuleError(MSG_PACK_GONE)
-    source = source_path(rule)
+    source = source_path(of.rule)
     qty: str | None = old.credit_qty
-    if source is not None and any(v.path == source for v in given):  # derived again
-        found = values.get(source)
-        qty = checked_quantity(None if found is None else str(found.value))
+    held = None if source is None else values.get(source)
+    found = None if held is None else held.value
+    named = any(v.path == source for v in given)
+    if of.upgraded:  # the successor is measured by the rule of the version it names
+        qty = measured_anew(of, found, qty, old.credit_unit, taken_away=named)[0]
+    elif named:  # derived again
+        qty = checked_quantity(None if found is None else str(found))
     grouped = _grouped(list(values.values()))
 
     made = create_item(
@@ -271,6 +276,7 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
         item_class=RESTRICTED if restricted else None,
         scope_item_ids=_scope_items(conn, cmd.scope, cmd.item),
         layered=[g for g in grouped if g[1] != "standard"],
+        no_credit=of.upgraded and qty is None,
     )
     new_id = made.stream_id
     events = list(made.events)

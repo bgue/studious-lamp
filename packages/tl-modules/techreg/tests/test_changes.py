@@ -36,6 +36,7 @@ from tl_core.services.errors import (
 from tl_core.services.psets import SetPsetValues
 from tl_core.util import new_ulid
 from tl_mod_techreg import reconfig, testing
+from tl_mod_techreg.errors import MSG_KEY_COMPOSED
 from tl_mod_techreg.handlers import changes
 from tl_mod_techreg.names import ITEM_TABLE
 from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
@@ -630,3 +631,110 @@ def test_a_revise_after_an_upgrade_reads_no_more_statements(world: ItemWorld) ->
         upgrade.upgrade(registry)
         upgrade.weld(world, parent, upgrade.NEW)  # the registry reads the new adoption here
         assert statements(second, 8) == before
+
+
+#: What ``@1.1.0`` changes of the weld's credit, and the unit it then has.
+CHANGES = {
+    "unit": ({"unit": "m"}, "m"),
+    "source": ({"source": "len_m"}, "inch-dia"),
+    "both": ({"unit": "m", "source": "len_m"}, "m"),
+}
+
+
+def _len(length: int) -> dict[str, Any]:
+    return {"pack_weld": {"len_m": length}}
+
+
+@pytest.mark.parametrize("what", list(CHANGES))
+def test_a_revise_under_a_changed_credit_rule(world: ItemWorld, what: str) -> None:
+    change, unit = CHANGES[what]
+    moved = what != "unit"  # the source
+    with upgrade.adopted(world) as registry:
+        parent = upgrade.line(world)
+        label, old, new, given = (upgrade.weld(world, parent) for _ in range(4))
+        upgrade.upgrade(registry, **change)
+        revise(world, label, revision="B")
+        revise(world, label, revision="C", values={"pack_weld": {"welder": "J1"}})
+        assert _credit(world, label) == ("6", "inch-dia")  # what it was measured in
+        revise(world, old, revision="B", values=_sized(8))
+        assert _credit(world, old) == ((None, unit) if moved else ("8", unit))
+        revise(world, new, revision="B", values=_len(12))
+        assert _credit(world, new) == (("12", unit) if moved else ("6", "inch-dia"))
+        revise(world, given, revision="B", credit_qty="9", values=_sized(8))
+        assert _credit(world, given) == ("9", unit)
+
+
+@pytest.mark.parametrize("what", list(CHANGES))
+def test_a_supersede_under_a_changed_credit_rule(world: ItemWorld, what: str) -> None:
+    change, unit = CHANGES[what]
+    with upgrade.adopted(world) as registry:
+        parent = upgrade.line(world)
+        plain, measured = upgrade.weld(world, parent), upgrade.weld(world, parent)
+        upgrade.upgrade(registry, **change)
+        new = successor(supersede(world, plain))
+        # the new rule's source: the size, or a length the old item has not
+        assert _credit(world, new) == (("6", unit) if what == "unit" else (None, unit))
+        given = successor(supersede(world, measured, values=_len(12)))
+        assert _credit(world, given) == (("6" if what == "unit" else "12"), unit)
+
+
+@pytest.mark.parametrize(
+    ("first", "change", "expected"),
+    [
+        # no value at the source: the old quantity stands only for the same unit and source
+        ({"source": "len_m"}, {"source": "len_m"}, ("5", "inch-dia")),
+        ({"source": "len_m"}, {"source": "len_m", "unit": "m"}, (None, "m")),
+        # a count stays only from a count to a count
+        ({"unit": "count", "source": ""}, {"unit": "count", "source": ""}, ("5", "count")),
+        ({"source": "len_m"}, {"unit": "count", "source": ""}, (None, "count")),
+    ],
+)
+def test_a_successor_with_no_value_at_the_source(
+    world: ItemWorld,
+    first: dict[str, str],
+    change: dict[str, str],
+    expected: tuple[str | None, str],
+) -> None:
+    with upgrade.adopted(world, **first) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        revise(world, item, revision="B", credit_qty="5")
+        upgrade.upgrade(registry, **change)
+        assert _credit(world, successor(supersede(world, item))) == expected
+
+
+def test_a_source_value_taken_away_leaves_no_credit(world: ItemWorld) -> None:
+    with upgrade.adopted(world, source="len_m") as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        revise(world, item, revision="B", values=_len(5))
+        upgrade.upgrade(registry, source="len_m")
+        none: dict[str, Any] = {"pack_weld": {"len_m": None}}
+        assert _credit(world, successor(supersede(world, item, values=none))) == (None, "inch-dia")
+
+
+def test_a_key_made_from_the_parent_stays_so_when_the_pack_numbers_otherwise(
+    world: ItemWorld,
+) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry, numbering="external")
+        before = events_in(world)
+        with pytest.raises(NumberingValueError, match=f"^{MSG_KEY_COMPOSED}$"):
+            revise(world, item, revision="B", local_no="99")
+        assert events_in(world) == before
+        revise(world, item, revision="B", local_no=world.item_row(item)["local_no"])
+
+
+def test_an_external_key_under_a_pack_that_now_composes(world: ItemWorld) -> None:
+    with upgrade.adopted(world, numbering="external") as registry:
+        parent = upgrade.line(world)
+        item = str(
+            world.create(
+                "uma", item_type="piping.weld", pack=upgrade.OLD, parent_id=parent, key="W-1",
+                values=_sized(6),
+            ).stream_id
+        )  # fmt: skip
+        upgrade.upgrade(registry)
+        # the version in force composes, and the key would not read so: refused
+        with pytest.raises(NumberingValueError, match=f"^{MSG_KEY_COMPOSED}$"):
+            revise(world, item, revision="B", local_no="7")
+        revise(world, item, revision="B")

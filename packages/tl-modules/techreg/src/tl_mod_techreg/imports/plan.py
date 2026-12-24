@@ -37,10 +37,11 @@ from tl_mod_techreg.errors import (
     MSG_SCOPE_ITEM,
 )
 from tl_mod_techreg.imports.mapping import ImportRow, RegisterMapping
-from tl_mod_techreg.rules import ItemTypeRule
+from tl_mod_techreg.rules import ItemTypeRule, RuleOfItem
 from tl_mod_techreg.values import (
     Value,
     checked_quantity,
+    composes,
     item_changes,
     local_no_refused,
     marked_values,
@@ -64,6 +65,12 @@ class Existing:
     credit_qty: str | None = None
     credit_unit: str | None = None
     psets: Mapping[str, Any] = field(default_factory=dict[str, Any])
+    upgraded: bool = False  # ``rule`` is of another version than the item's
+    made: ItemTypeRule | None = None  # the rule of its own version, when upgraded
+
+    @property
+    def of(self) -> RuleOfItem:
+        return RuleOfItem(self.rule, self.upgraded, self.made)
 
 
 @dataclass(frozen=True)
@@ -129,16 +136,17 @@ def _keyed(
     row: ImportRow, rule: ItemTypeRule | None, existing: Mapping[str, Existing]
 ) -> ImportRow:
     """``row`` with its composed key when the file gives none. With no rule for the type (the
-    version in force dropped it), only the key of an item of that type is composed."""
+    version in force dropped it), only the key of an item of that type is composed; so too when
+    the version in force no longer composes the type and the item was made so."""
     if row.key is not None or row.parent is None or row.local_no is None:
         return row
     key = f"{row.parent}-{row.local_no}"
-    if rule is None:
+    if rule is None or rule.numbering.rule != "composed":
         found = existing.get(key)
         if found is None or found.item_type != row.item_type:
             return row
-    elif rule.numbering.rule != "composed":
-        return row
+        if rule is not None and (found.made is None or not composes(found.made)):
+            return row
     return replace(row, key=key)
 
 
@@ -311,15 +319,15 @@ def _existing_row(
     if row.parent is not None and row.parent != item.parent_key:
         return (MSG_PARENT_FIXED,)
     if row.local_no is not None and local_no_refused(
-        item.rule, item.key, item.parent_key, item.local_no, row.local_no
+        item.of, item.key, item.parent_key, item.local_no, row.local_no
     ):
         return (f"{mapping.header('local_no')}: {MSG_KEY_COMPOSED}",)
     revision = row.revision or item.revision
     try:
         changes, changed = item_changes(
-            asdict(replace(item, rule=None, psets={})),
+            asdict(replace(item, rule=None, made=None, psets={})),
             item.psets,
-            item.rule,
+            item.of,
             revision=revision,
             local_no=row.local_no,
             credit_qty=row.credit_qty,

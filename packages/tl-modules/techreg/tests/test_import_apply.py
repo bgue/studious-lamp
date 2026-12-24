@@ -667,3 +667,96 @@ def test_a_plan_after_an_upgrade_reads_no_more_statements(world: ItemWorld) -> N
         before = statements(upgrade.OLD, rows)
         upgrade.upgrade(registry)
         assert statements(upgrade.NEW, rows) == before
+
+
+SIZED_AND_LONG = {
+    **WELDS,
+    "columns": [
+        *WELDS["columns"],
+        {"column": "Length", "to": "psets.pack_weld.len_m", "type": "decimal"},
+    ],
+}
+
+
+def plan_under_new(world: ItemWorld, mapping: dict[str, Any], rows: list[Any]) -> Plan:
+    from tl_adapters.db import open_uow
+
+    with open_uow(world.db, readonly=True) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), "user:ada")):
+            return make_plan(uow.conn(), SCOPE, upgrade.NEW, parse_mapping(mapping), rows).plan
+
+
+@pytest.mark.parametrize(
+    ("change", "cells", "expected"),
+    [
+        ({"unit": "m"}, {"Size": "8"}, ("8", "m")),
+        ({"source": "len_m"}, {"Size": "8"}, (None, "inch-dia")),
+        ({"source": "len_m"}, {"Size": "6", "Length": "12"}, ("12", "inch-dia")),
+        ({"unit": "m", "source": "len_m"}, {"Size": "8"}, (None, "m")),
+        ({"unit": "m", "source": "len_m"}, {"Size": "6", "Length": "12"}, ("12", "m")),
+        ({"unit": "m", "source": "len_m"}, {"Size": "6"}, ("6", "inch-dia")),  # the label only
+    ],
+)
+def test_an_import_row_under_a_changed_credit_rule(
+    world: ItemWorld,
+    change: dict[str, str],
+    cells: dict[str, str],
+    expected: tuple[str | None, str],
+) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry, **change)
+        local = world.item_row(item)["local_no"]
+        rows = [
+            {
+                "line": 2,
+                "cells": {
+                    "Parent": "6-P-200",
+                    "Local": local,
+                    "Rev": "B",
+                    "Size": None,
+                    "Length": None,
+                    **cells,
+                },
+            }
+        ]
+        plan = plan_under_new(world, SIZED_AND_LONG, rows)
+        applied(world, rows, SIZED_AND_LONG, plan.digest(), upgrade.NEW)
+        row_ = world.item_row(item)
+        assert (row_["credit_qty"], row_["credit_unit"]) == expected
+
+
+@pytest.mark.parametrize("first", ["composed", "external"])
+def test_an_import_row_when_the_pack_numbers_otherwise(world: ItemWorld, first: str) -> None:
+    mapping = {**WELDS, "columns": [*WELDS["columns"], {"column": "Key", "to": "key"}]}
+    refusal = ("Local: the key does not match its parent and local number",)
+    with upgrade.adopted(world, numbering=first) as registry:
+        parent = upgrade.line(world)
+        given = {} if first == "composed" else {"key": "W-1"}
+        item = str(
+            world.create(
+                "uma", item_type=WELD, pack=upgrade.OLD, parent_id=parent,
+                values={"pack_weld": {"size_in": 6}}, **given,
+            ).stream_id
+        )  # fmt: skip
+        upgrade.upgrade(registry, numbering="external" if first == "composed" else "composed")
+        was = world.item_row(item)
+        cells = {
+            "Parent": "6-P-200",
+            "Local": "99",
+            "Rev": "B",
+            "Size": "6",
+            "Key": was["item_key"],
+        }
+        plan = plan_under_new(world, mapping, [{"line": 2, "cells": cells}])
+        assert [r.problems for r in plan.invalid] == [refusal]
+        if first == "composed":  # a list without a key still finds its items
+            cells = {
+                "Parent": "6-P-200",
+                "Local": was["local_no"],
+                "Rev": "B",
+                "Size": "8",
+                "Key": None,
+            }
+            plan = plan_under_new(world, mapping, [{"line": 2, "cells": cells}])
+            assert [c.key for c in plan.changed] == [was["item_key"]] and not plan.invalid
