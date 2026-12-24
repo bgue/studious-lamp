@@ -4,6 +4,7 @@
 
 import { writeFieldReturn } from '../bcf/writeField';
 import { el } from '../field/dom';
+import { funnelHalf, funnelSvg, inFunnel } from '../field/funnel';
 import { listenHeading } from '../field/heading';
 import { newGuid } from '../field/marks';
 import { reencode, thumb } from '../field/photo';
@@ -101,7 +102,7 @@ function start(two: Kept | null): void {
     heading = h; headingAt = Date.now(); how = w; accuracy = a; count++;
     card.setAttribute('transform', `rotate(${-h})`);
     degrees.textContent = `${Math.round(h) % 360}°`;
-    drawWay();
+    drawWay(); drawFunnel();
     const n = seen.size;
     seen.add(Math.floor(h / 45) % 8);
     // the first reading, then each new direction, so that nothing is written for every trembling
@@ -202,13 +203,23 @@ function start(two: Kept | null): void {
     if (spot && !backs.length) say('way', 'part', 'A spot was marked, but nobody pressed I am on the spot.');
     draw();
   }
+  let funnel: SVGElement | null = null;
+  // redrawn with each reading of the compass, the map only with each fix
+  function drawFunnel(): void {
+    const g = funnel?.firstElementChild;
+    if (!g) return;
+    if (heading === null || Date.now() - headingAt > 5000) { g.replaceChildren(); return; }
+    const half = funnelHalf(accuracy), w = spot && trace?.now ? wayTo(trace.now, spot) : null, inside = !!w && inFunnel(heading, w.b, half), is = `${Math.round(half)} ${inside}`;
+    if (g.getAttribute('data-is') !== is || !g.firstChild) { g.innerHTML = funnelSvg(half, inside); g.setAttribute('data-is', is); }
+    g.setAttribute('transform', `rotate(${heading.toFixed(1)})`);
+  }
   function drawWay(): void {
     const w = spot && trace?.now ? wayTo(trace.now, spot) : null;
     way.hidden = !w || watch === null;
     if (!w || !trace?.now) return;
     const live = heading !== null && Date.now() - headingAt < 5000, acc = trace.now.acc;
     wayB.textContent = wayText(w);
-    waySub.textContent = w.d <= acc * 1.5 ? `Look around: GPS can be off by ${Math.round(acc)} m` : `GPS can be off by ${Math.round(acc)} m. ${live ? 'Follow the arrow' : 'Top of the arrow picture is north'}`;
+    waySub.textContent = w.d <= Math.max(5, acc) ? `Look around: GPS can be off by ${Math.round(acc)} m` : `GPS can be off by ${Math.round(acc)} m. ${live ? (inFunnel(heading!, w.b, funnelHalf(accuracy)) ? 'It is ahead of you' : 'Turn until the arrow points up') : 'Top of the arrow picture is north'}`;
     arrow.setAttribute('transform', `rotate(${(w.b - (live ? heading! : 0)).toFixed(1)})`);
   }
   function draw(): void {
@@ -241,11 +252,11 @@ function start(two: Kept | null): void {
     t.parts.forEach((part, i) => { const last = i === t.parts.length - 1 && t.now && !t.paused ? [t.now] : []; if (part.length + last.length > 1) map.append(svg('polyline', { points: [...part, ...last].map(at).join(' '), fill: 'none', stroke: '#e8590c', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); });
     const first = t.parts[0]?.[0];
     if (first) map.append(svg('circle', { cx: X(first.x), cy: Y(first.y), r: 6, fill: '#1b7f3b', stroke: '#fff', 'stroke-width': 2 }));
-    if (spot) map.append(svg('path', { d: `M${X(spot.x)} ${Y(spot.y)}l-9 -20a10 10 0 1 1 18 0z`, fill: '#b3261e', stroke: '#fff', 'stroke-width': 1.5 }));
+    if (spot) { if (t.now && on) map.append(svg('polyline', { points: `${at(t.now)} ${at(spot)}`, fill: 'none', stroke: '#b3261e', 'stroke-width': 2.5, 'stroke-dasharray': '7 5' })); map.append(svg('path', { d: `M${X(spot.x)} ${Y(spot.y)}l-9 -20a10 10 0 1 1 18 0z`, fill: '#b3261e', stroke: '#fff', 'stroke-width': 1.5 })); }
     if (t.now) {
       const cx = X(t.now.x), cy = Y(t.now.y);
       map.append(svg('circle', { cx, cy, r: Math.max(8, t.now.acc * k), fill: 'rgba(21,88,176,.14)' }));
-      if (heading !== null && on) map.append(svg('path', { d: 'M0 -20L7 -7H-7z', fill: '#1558b0', transform: `translate(${cx} ${cy}) rotate(${heading.toFixed(0)})` }));
+      if (on) { funnel = svg('g', { id: 'funnel', transform: `translate(${cx.toFixed(1)} ${cy.toFixed(1)})` }, [svg('g', {})]); map.append(funnel); drawFunnel(); }
       map.append(svg('circle', { cx, cy, r: 7, fill: '#1558b0', stroke: '#fff', 'stroke-width': 2 }));
     }
     const bar = [5, 10, 20, 50, 100, 200, 500, 1000].filter((m) => m * k <= W / 2).pop() ?? 5;

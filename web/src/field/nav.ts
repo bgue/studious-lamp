@@ -3,6 +3,7 @@
 // disabled while issues remain: with nobody in reach it reads "Nearest: #7, 140 m" and Next goes there. The shared maths are the page's
 // Nearby wording (src/issues/overheadNearby.ts), imported, not copied.
 
+import { wayText } from './trace';
 import { nearbyDir, fmtMetres } from '../issues/overheadNearby';
 import { button, el } from './dom';
 import type { XoApi } from './xo';
@@ -50,17 +51,17 @@ export function navStep(order: readonly number[], at: number | null, dir: 1 | -1
 export interface NavText {
   /** The first line: "#7 Crack in slab" or "Nearest: #7". */
   main: string;
-  /** The second line: "18 m NE", "140 m", "3 of 8" or "". */
+  /** The second line: "13.2 m NE", with " · ahead" when it is in the funnel, "140 m", "3 of 8" or "". */
   sub: string;
 }
 
 /** What the bar says. `info` is the distance and bearing of the shown issue, `first` the first of the order (what Next goes to from nothing). */
-export function navText(o: { sel: number | null; title: (n: number) => string; order: readonly number[]; info: (n: number) => { d: number; b: number } | null; fix: boolean }): NavText {
+export function navText(o: { sel: number | null; title: (n: number) => string; order: readonly number[]; info: (n: number) => { d: number; b: number; ahead?: boolean } | null; fix: boolean }): NavText {
   const { sel, order } = o;
   if (!order.length) return { main: 'No issues to show', sub: '' };
   if (sel !== null && order.includes(sel)) {
     const i = o.info(sel);
-    return { main: `#${sel} ${o.title(sel)}`, sub: i ? nearbyDir(i.d, i.b) : `${order.indexOf(sel) + 1} of ${order.length}` };
+    return { main: `#${sel} ${o.title(sel)}`, sub: i ? `${i.d < 100 ? wayText(i) : nearbyDir(i.d, i.b)}${i.ahead ? ' · ahead' : ''}` : `${order.indexOf(sel) + 1} of ${order.length}` };
   }
   const first = order[0]!;
   const i = o.info(first);

@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **A direction funnel on the You are here dot.** On the live map page a funnel opens from the dot the way you face (or the way you walk, without a compass). Turn until it is on the red line to the issue: it goes green, and the panel says **In the funnel: ahead of you**. It is wider when the compass is less sure. This replaces the turn hint ("Turn 40° left"). The distance now reads **13.2 m SE**. The compass is also right when the phone is held sideways, and steadier.
 - **Test the phones of your crew.** `xray phone-test --out phone-test.html` writes one page to open on a phone the way your crew opens its pages: from Files, mail or a chat app. It shows whether the phone keeps marks, takes a photo and a selfie, reads the compass and GPS, hands over a file and, with `--to`, reaches your server. It records a walk with its line, distance, moving time and speed. It guides you back to a spot you marked with a distance and direction such as **13.2 m SE** and an arrow, and says how far off GPS was. The report it makes has no position in it.
 
 ## v67 - 2026-12-24

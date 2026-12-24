@@ -2,7 +2,7 @@
 // Content-Security-Policy, and the options of the export. The page itself is in overheadGpsPage.ts. Tested in tests/issues-overhead-gps.test.ts.
 //
 // The page has to work from one file with no library, so the maths it needs (plan metres <-> latitude and longitude, distance and
-// bearing, the calibration, the course from successive fixes, the turn hint, the pin clusters) is written once here as plain JavaScript in `GPS_MATH_JS`. The same text is evaluated by the
+// bearing, the calibration, the course from successive fixes, the direction funnel, the pin clusters) is written once here as plain JavaScript in `GPS_MATH_JS`. The same text is evaluated by the
 // tests against the TypeScript maths of src/map/geo.ts, so the two cannot drift.
 //
 // Frames. A pin is at (x, y) in the IFC frame (the plan). The Georef of the viewer says which latitude and longitude the viewer origin
@@ -42,7 +42,7 @@ import type { ShotsData } from './overheadShotsPage';
 export interface HtmlOptions {
   /** 3D pictures of the region and/or of each issue (rendered in the viewer): the plan and the picture side by side. */
   shots?: ShotsData;
-  /** The live map page: "You are here", compass, walking direction, distance and turn hint, Directions, calibration. Needs the model to have a location. */
+  /** The live map page: "You are here", compass, walking direction, distance, direction funnel, Directions, calibration. Needs the model to have a location. */
   gps?: boolean;
   /** With gps: the radius (metres, 5 to 500) the Nearby mode of the page starts with (default 25). */
   nearby?: number;
@@ -104,7 +104,14 @@ function cal2(r1,p1,r2,p2){
 if(Math.hypot(r2[0]-r1[0],r2[1]-r1[1])<5||Math.hypot(p2[0]-p1[0],p2[1]-p1[1])<5)return null;
 return{ox:p1[0]-r1[0],oy:p1[1]-r1[1],rot:wrap(Math.atan2(p2[1]-p1[1],p2[0]-p1[0])-Math.atan2(r2[1]-r1[1],r2[0]-r1[0])),px:r1[0],py:r1[1]}}
 function angDiff(a,b){var d=((b-a)%360+540)%360-180;return d===-180?180:d}
-function turnText(d){var a=Math.abs(d);if(a<=15)return'Straight ahead';if(a>=150)return'Behind you';return'Turn '+Math.round(a/5)*5+'\\u00B0 '+(d>0?'right':'left')}
+function fmtWay(m){return m<100?m.toFixed(1)+' m':fmtDist(m)}
+var FUNNEL_R=84;
+function funnelHalf(a){return a===null||!(a>=0)?25:Math.max(18,Math.min(45,a))}
+function inFunnel(h,b,half){return Math.abs(angDiff(h,b))<=half}
+function funnelSvg(half,inside){var c=inside?'#137a35':'#1a73e8',a=half*D2R,out='',i,r,x,y;
+for(i=0;i<3;i++){r=Math.round(FUNNEL_R*[1,0.7,0.4][i]);x=(r*Math.sin(a)).toFixed(1);y=(-r*Math.cos(a)).toFixed(1);
+out+='<path d="M0 0L-'+x+' '+y+'A'+r+' '+r+' 0 0 1 '+x+' '+y+'z" fill="'+c+'" fill-opacity=".22"'+(i===0?' stroke="'+c+'" stroke-width="2" stroke-opacity=".85" stroke-linejoin="round"':'')+'/>'}return out}
+function smoothHeading(h,to,ms){return((h===null?to:easeAngle(h,to,1-Math.exp(-ms/120)))%360+360)%360}
 var COURSE_MIN=2.5,COURSE_KEEP=0.55;
 function courseStep(s,e,n,acc,t){
 if(!s)return{ax:e,ay:n,vx:0,vy:0,brg:null,t:t,n:0};
@@ -156,5 +163,5 @@ list.sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1)});
 if(list.length>4){var rest=0;for(i=3;i<list.length;i++)rest+=list[i][1];list=list.slice(0,3);list.push(['#9aa3af',rest])}
 if(list.length===1)return'<circle r="'+r+'" fill="'+list[0][0]+'"/>';
 a0=-Math.PI/2;for(i=0;i<list.length;i++){a1=a0+2*Math.PI*list[i][1]/tot;out+='<path d="M0 0L'+(r*Math.cos(a0)).toFixed(2)+' '+(r*Math.sin(a0)).toFixed(2)+'A'+r+' '+r+' 0 '+(a1-a0>Math.PI?1:0)+' 1 '+(r*Math.cos(a1)).toFixed(2)+' '+(r*Math.sin(a1)).toFixed(2)+'z" fill="'+list[i][0]+'"/>';a0=a1}return out}
-return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,turnText:turnText,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,NB_HYST:NB_HYST,nbRadii:nbRadii,nbList:nbList,nbStep:nbStep,nbDir:nbDir,nbCount:nbCount,nbAnchor:nbAnchor,nbSameDefault:nbSameDefault,prank:prank,isOpen:isOpen,centreOn:centreOn,COURSE_MIN:COURSE_MIN}})();
+return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,fmtWay:fmtWay,funnelHalf:funnelHalf,inFunnel:inFunnel,funnelSvg:funnelSvg,smoothHeading:smoothHeading,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,NB_HYST:NB_HYST,nbRadii:nbRadii,nbList:nbList,nbStep:nbStep,nbDir:nbDir,nbCount:nbCount,nbAnchor:nbAnchor,nbSameDefault:nbSameDefault,prank:prank,isOpen:isOpen,centreOn:centreOn,COURSE_MIN:COURSE_MIN}})();
 `;

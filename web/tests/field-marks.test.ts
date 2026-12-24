@@ -83,7 +83,9 @@ describe('Next bar', () => {
   it('never a dead end: with nobody near it says the nearest and how far, 8,000 km included', () => {
     const t = navText({ sel: null, title: () => 'x', order: [3, 1], info: (n) => (n === 3 ? { d: 8000000, b: 40 } : null), fix: true });
     expect(t).toEqual({ main: 'Nearest: #3', sub: '8000 km' });
-    expect(navText({ sel: 3, title: () => 'Crack', order: [3, 1], info: () => ({ d: 18, b: 45 }), fix: true })).toEqual({ main: '#3 Crack', sub: '18 m NE' });
+    expect(navText({ sel: 3, title: () => 'Crack', order: [3, 1], info: () => ({ d: 18, b: 45 }), fix: true })).toEqual({ main: '#3 Crack', sub: '18.0 m NE' });
+    expect(navText({ sel: 3, title: () => 'Crack', order: [3], info: () => ({ d: 13.24, b: 140, ahead: true }), fix: true }).sub).toBe('13.2 m SE · ahead');
+    expect(navText({ sel: 3, title: () => 'Crack', order: [3], info: () => ({ d: 1840, b: 140 }), fix: true }).sub).toBe('1.8 km SE');
     expect(navText({ sel: 3, title: () => 'Crack', order: [1, 3], info: () => null, fix: false })).toEqual({ main: '#3 Crack', sub: '2 of 2' });
     expect(navText({ sel: null, title: () => '', order: [], info: () => null, fix: false }).main).toBe('No issues to show');
   });

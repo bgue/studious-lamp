@@ -1035,10 +1035,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     gpsDetails.appendChild(el('summary', undefined, undefined, 'GPS page (HTML)'));
     const gpsBox = el('div', 'xo-gpsbox', { 'data-overhead-gps': '' });
     const geoNote = el('div', 'xo-fine', { 'data-overhead-geonote': '' });
-    const gpsL = el('label', undefined, { title: 'The HTML gets You are here (the device position on the plan, with accuracy, the direction you walk and a trail), a compass rose, Heading up, distance, bearing and a turn hint to an issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue and a calibration. The position never leaves the page.' });
+    const gpsL = el('label', undefined, { title: 'The HTML gets You are here (the device position on the plan, with accuracy, the direction you walk and a trail), a compass rose, Heading up, distance, bearing and a direction funnel to an issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue and a calibration. The position never leaves the page.' });
     const gps = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-gps' }) as HTMLInputElement;
     gps.addEventListener('change', () => { st.gps = gps.checked; });
-    gpsL.append(gps, document.createTextNode('GPS: You are here, compass, walking direction, turn hint'));
+    gpsL.append(gps, document.createTextNode('GPS: You are here, compass, walking direction, direction funnel'));
     const nbL = el('label', undefined, { title: 'The radius the Nearby mode of the GPS page starts with (5 to 500 m). The page also has 10, 25, 50 and 100 m chips.' });
     const nbIn = el('input', undefined, { type: 'number', min: String(NEARBY_MIN), max: String(NEARBY_MAX), step: '5', 'data-field': 'overhead-nearby', 'aria-label': 'Nearby radius in metres', style: 'width:5em' }) as HTMLInputElement;
     nbIn.value = String(st.nearby);

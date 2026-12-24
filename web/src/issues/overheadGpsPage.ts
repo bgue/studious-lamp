@@ -1,5 +1,5 @@
 // Overhead HTML with a live map: the model seen from above that pans, zooms and turns, and the walk to an issue: "You are here" with the
-// direction you are walking and a trail, a compass rose that follows the device heading, "Heading up", a turn hint to the selected issue,
+// direction you are walking and a trail, a compass rose that follows the device heading, "Heading up", a direction funnel on the dot that turns green when it is on the selected issue,
 // pins that merge into a count bubble where they overlap, directions in the phone's maps app, and a calibration for a model whose place is a
 // little off. One file, built as a string (no DOM). The script is plain JavaScript. Tested in tests/issues-overhead-gps.test.ts and
 // tests/issues-overhead-map.test.ts (strings and maths) and bench/smoke-overhead-gps.mjs (a browser with a mocked position).
@@ -143,7 +143,7 @@ function $(id){return document.getElementById(id)}
 var map=$('xo-map'),svg=$('xo-live'),ov=$('xo-ov'),rotG=$('xo-rot'),clG=$('xo-cl'),pinsG=map.querySelector('.xo-pins'),rose=$('xo-rose'),face=$('xo-face');
 pinsG.parentNode.insertBefore(clG,pinsG);
 var pins={},pinEl={};G.pins.forEach(function(p){pins[p.n]=p;pinEl[p.n]=$('xo-p'+p.n)});
-var framed=false,vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,watchId=null,oriOn=false,course=null,trail=[],rot=0,hup=false,sig='';
+var framed=false,vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,headingAcc=null,headingAt=0,oriFrame=0,navAt=0,navLater=0,watchId=null,oriOn=false,course=null,trail=[],rot=0,hup=false,sig='';
 var hooks=[],KEY='xo-cal:'+G.id,MOVING_MS=8000,TRAIL_MAX=30;
 var narrow=window.matchMedia?window.matchMedia('(max-width:700px)'):{matches:false};
 var lp={t:0,fired:false,x:0,y:0};
@@ -250,21 +250,28 @@ var d=$('xo-nav-dir');if(d){if(sel!==null){d.setAttribute('href',dirUrl(sel));d.
 function info(n){var p=pins[n];if(!me)return null;
 if(me.far){var ll=pinLL(n);return{d:XG.haversine(me.lat,me.lon,ll[0],ll[1]),b:XG.initialBearing(me.lat,me.lon,ll[0],ll[1])}}
 var e=XG.vecToEnu(T,p.x-me.plan[0],p.y-me.plan[1]);return{d:Math.hypot(e[0],e[1]),b:XG.bearing(e[0],e[1])}}
-function say(i){return XG.fmtDist(i.d)+', '+XG.compass(i.b)}
-// the way you face: walking (a course from the last fixes, and a step in the last seconds), else the compass, else the last course
+function say(i){return XG.fmtWay(i.d)+' '+XG.compass(i.b)}
 function moving(){return !!course&&course.brg!==null&&Date.now()-course.t<MOVING_MS}
-function refHeading(){
-if(moving())return{h:course.brg,how:'walking'};
-if(oriOn&&heading!==null)return{h:heading,how:'facing'};
-if(course&&course.brg!==null)return{h:course.brg,how:'last steps'};return null}
+// the funnel: the way the phone faces, else the way you walk (fainter when that was a while ago). h, half its width, where it comes from
+function funnel(){
+if(oriOn&&heading!==null)return{h:heading,half:XG.funnelHalf(headingAcc),how:'facing',old:false};
+if(course&&course.brg!==null)return{h:course.brg,half:XG.funnelHalf(null),how:moving()?'walking':'last steps',old:!moving()};return null}
+// metres: up to here the plan shows both you and the issue
+var WAY_FIT=150;
+// closer than GPS can tell: look around
+function near(i){return i.d<=Math.max(5,me.acc||0)}
 function nav(){
 links();var s=$('xo-nav-sel'),g=$('xo-nav-go'),nx=$('xo-next'),at=$('xo-here'),cr=$('xo-calreset'),tr=$('xo-nav-turn');
 if(s){s.textContent=sel===null?'Select a pin or a row for the distance and direction.':'#'+sel+' '+pins[sel].t}
 var i=sel!==null&&me?info(sel):null;
 if(g){g.textContent=i?say(i)+' ('+Math.round(i.b)+'\\u00B0)':(sel!==null?(watchId===null?'Press You are here':'Waiting for your position...'):'')}
-if(tr){tr.textContent='';tr.removeAttribute('data-turn');var rh=refHeading();
-if(i&&rh){var dl=XG.angDiff(rh.h,i.b),sm=document.createElement('small');tr.textContent=XG.turnText(dl);tr.setAttribute('data-turn',String(Math.round(dl)));tr.setAttribute('data-src',rh.how);sm.textContent=rh.how==='walking'?'your walking direction':rh.how==='facing'?'the way you face':'your last steps';tr.appendChild(sm)}
-else if(i){tr.textContent='Walk a few steps, or turn the compass on, for a turn hint.';tr.setAttribute('data-src','none')}}
+if(tr){var fu=i?funnel():null,hint='',how='';
+if(i&&near(i))hint='Close by: look around. GPS can be off by '+Math.round(me.acc||0)+' m.';
+else if(fu){hint=XG.inFunnel(fu.h,i.b,fu.half)?'In the funnel: ahead of you':'Turn until the funnel is on the red line';how=fu.how==='facing'?'the way you face':fu.how==='walking'?'your walking direction':'your last steps'}
+else if(i)hint='Turn the compass on, or walk a few steps, to see the funnel.';
+if(fu)tr.setAttribute('data-in',String(XG.inFunnel(fu.h,i.b,fu.half)));else tr.removeAttribute('data-in');
+tr.setAttribute('data-src',fu?fu.how:i?'none':'');
+if(tr.getAttribute('data-t')!==hint+how){tr.setAttribute('data-t',hint+how);tr.textContent=hint;if(how){var sm=document.createElement('small');sm.textContent=how;tr.appendChild(sm)}}}
 if(nx)nx.disabled=!me;if(at)at.disabled=!(me&&sel!==null&&!me.far);if(cr)cr.disabled=calPts.length===0;
 var cc=$('xo-cal');if(cc)cc.textContent=calText();
 var ds=document.querySelectorAll('td.xg-d'),k,r,n,v;for(k=0;k<ds.length;k++){r=ds[k].parentNode;n=Number(r.getAttribute('data-n'));v=me?info(n):null;ds[k].textContent=v?say(v):'';ds[k].setAttribute('data-v',v?String(v.d):'1000000000')}
@@ -290,17 +297,25 @@ if(trail.length>1){var pts='';for(i=0;i<trail.length;i++){tp=XG.calApply(cal,tra
 c=document.createElementNS(NS,'polyline');c.setAttribute('points',pts+' '+x.toFixed(3)+','+y.toFixed(3));c.setAttribute('fill','none');c.setAttribute('stroke','#1a73e8');c.setAttribute('stroke-opacity','.55');c.setAttribute('stroke-width','3');c.setAttribute('stroke-linecap','round');c.setAttribute('stroke-linejoin','round');c.setAttribute('vector-effect','non-scaling-stroke');c.setAttribute('id','xo-trail');c.setAttribute('data-n',String(trail.length));ov.appendChild(c);
 for(i=0;i<trail.length;i++){tp=XG.calApply(cal,trail[i]);var t=document.createElementNS(NS,'g');t.setAttribute('transform','translate('+tp[0]+' '+(-tp[1])+')');t.setAttribute('class','xo-crumb');t.innerHTML='<g class="xo-u"><circle r="3.4" fill="#fff" fill-opacity="'+(0.35+0.6*(i+1)/trail.length).toFixed(2)+'" stroke="#1a73e8" stroke-width="1.5"/></g>';ov.appendChild(t)}}
 c=document.createElementNS(NS,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',Math.max(me.acc,1)/T.sc);c.setAttribute('fill','rgba(26,115,232,.16)');c.setAttribute('stroke','#1a73e8');c.setAttribute('stroke-width','1');c.setAttribute('vector-effect','non-scaling-stroke');c.setAttribute('id','xo-acc');ov.appendChild(c);
+var fu=funnel();
+if(fu){var ti=sel!==null?info(sel):null,inside=!!ti&&XG.inFunnel(fu.h,ti.b,fu.half),fg=document.createElementNS(NS,'g');fg.setAttribute('id','xo-funnel');fg.setAttribute('data-in',String(inside));fg.setAttribute('data-half',String(Math.round(fu.half)));fg.setAttribute('pointer-events','none');fg.setAttribute('transform','translate('+x+' '+y+')');
+fg.innerHTML='<g class="xo-u"><g transform="rotate('+(fu.h-northDeg()+rot)+')" opacity="'+(fu.old?.5:1)+'">'+XG.funnelSvg(fu.half,inside)+'</g></g>';ov.appendChild(fg)}
 if(sel!==null){var p=pins[sel],dx=p.x-me.plan[0],dy=-(p.y-me.plan[1]),len=Math.hypot(dx,dy);
 if(len>1e-6){var l=document.createElementNS(NS,'line');l.setAttribute('x1',x);l.setAttribute('y1',y);l.setAttribute('x2',p.x);l.setAttribute('y2',-p.y);l.setAttribute('stroke','#e5322d');l.setAttribute('stroke-width','3');l.setAttribute('stroke-dasharray','9 5');l.setAttribute('vector-effect','non-scaling-stroke');l.setAttribute('id','xo-arrow');ov.appendChild(l);
 var back=Math.min(16*vp.s,len*0.45),hx=p.x-dx/len*back,hy=-p.y-dy/len*back,g=document.createElementNS(NS,'g');g.setAttribute('transform','translate('+hx+' '+hy+')');
 g.innerHTML='<g class="xo-u"><g transform="rotate('+(Math.atan2(dy,dx)*180/Math.PI)+')"><path d="M11 0L-6 -8L-6 8z" fill="#e5322d" stroke="#fff" stroke-width="1.2"/></g></g>';ov.appendChild(g)}}
 var d=document.createElementNS(NS,'g');d.setAttribute('transform','translate('+x+' '+y+')');
-var cone=oriOn&&heading!==null?'<path d="M0 0L-17 -34A38 38 0 0 1 17 -34z" fill="rgba(26,115,232,.35)" transform="rotate('+(heading-northDeg()+rot)+')"/>':'';
-var cb=course&&course.brg!==null?course.brg:null,arrow=cb!==null?'<g id="xo-course" data-deg="'+Math.round(cb)+'" opacity="'+(moving()?1:.5)+'" transform="rotate('+(cb-northDeg()+rot)+')"><path d="M0 -33L10 -15L0 -20L-10 -15z" fill="#1a73e8" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g>':'';
-d.innerHTML='<g class="xo-u">'+cone+arrow+'<circle id="xo-dot" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/></g>';
+var cb=course&&course.brg!==null?course.brg:null,arrow=cb!==null&&(!oriOn||moving())?'<g id="xo-course" data-deg="'+Math.round(cb)+'" opacity="'+(moving()?1:.5)+'" transform="rotate('+(cb-northDeg()+rot)+')"><path d="M0 -33L10 -15L0 -20L-10 -15z" fill="#1a73e8" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g>':'';
+d.innerHTML='<g class="xo-u">'+arrow+'<circle id="xo-dot" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/></g>';
 d.setAttribute('id','xo-me');d.setAttribute('data-x',x);d.setAttribute('data-y',y);d.setAttribute('data-acc',me.acc);if(cb!==null)d.setAttribute('data-course',String(Math.round(cb)));ov.appendChild(d)}
 // ---- the compass
-function onOri(e){var h=null;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;else if(e.absolute===true&&typeof e.alpha==='number')h=(360-e.alpha)%360;if(h===null||isNaN(h))return;heading=h;if(!oriOn){oriOn=true;var b=$('xo-compass');if(b)b.setAttribute('aria-pressed','true');msg('compass','')}turnMap();drawRose();if(me)draw();nav()}
+// A phone sends up to 60 readings a second: smoothed, drawn once a frame, and the texts at most five times a second.
+function navSoon(){var w=200-(Date.now()-navAt);if(navLater)return;if(w<=0){navAt=Date.now();nav();return}navLater=setTimeout(function(){navLater=0;navAt=Date.now();nav()},w)}
+function onOri(e){var h=null,a=e.webkitCompassAccuracy;if(typeof a==='number'&&a<0)return;if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;else if(e.absolute===true&&typeof e.alpha==='number')h=(360-e.alpha)%360;if(h===null||isNaN(h))return;
+// the reading is for the top of the phone; held sideways the top of the screen is another way
+h+=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+var now=Date.now();heading=XG.smoothHeading(heading,h,now-headingAt);headingAt=now;headingAcc=typeof a==='number'?a:null;if(!oriOn){oriOn=true;var b=$('xo-compass');if(b)b.setAttribute('aria-pressed','true');msg('compass','')}
+if(!oriFrame)oriFrame=requestAnimationFrame(function(){oriFrame=0;turnMap();drawRose();if(me)draw();navSoon()})}
 var oriListening=false;
 function listenOri(){if(oriListening)return;oriListening=true;window.addEventListener('deviceorientationabsolute',onOri,true);window.addEventListener('deviceorientation',onOri,true);
 setTimeout(function(){if(!oriOn&&navigator.maxTouchPoints>0)msg('compass','This device gave no compass reading, so the rose shows north only. Your walking direction still works.','')},2500)}
@@ -308,7 +323,7 @@ function enableCompass(){
 if(G.cmp===0)return;
 var DOE=window.DeviceOrientationEvent;
 if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().then(function(r){if(r==='granted')listenOri();else if(navigator.maxTouchPoints>0)msg('compass','The compass was not allowed, so the rose shows north only. Location itself still works.','')}).catch(function(){})}catch(x){}}else listenOri()}
-// The dot, its arrow and its cone sit in an upright (counter-rotated) group, so their angles add the map's turn. ---- Heading up: the way you face is up. The compass when there is one, else the walking direction; pins and labels stay upright.
+// The dot, its arrow and its funnel sit in an upright (counter-rotated) group, so their angles add the map's turn. ---- Heading up: the way you face is up. The compass when there is one, else the walking direction; pins and labels stay upright.
 function upHeading(){return oriOn&&heading!==null?heading:(course&&course.brg!==null?course.brg:null)}
 function turnMap(){if(!hup)return;var h=upHeading();if(h===null)return;rot=XG.easeAngle(rot,XG.upRotation(h,northDeg()),0.35);applyView();draw()}
 function setHup(on){hup=on;var b=$('xo-hup');if(b)b.setAttribute('aria-pressed',String(on));tell();
@@ -370,8 +385,8 @@ sm.disabled=!(m==='this'&&lv);sm.setAttribute('aria-pressed',String(!sm.disabled
 sm.title=m==='this'&&!lv?'This issue has no level, so there is nothing to compare':'Only the issues on the level of the anchor issue';
 $('xo-nb-count').textContent=m?XG.nbCount(nb.list.length,nb.r):'';
 for(i=0;i<nb.list.length;i++)if(nb.list[i].n===sel)at=i;
-var pos=at>=0?(at+1)+' of '+nb.list.length:'',dir=f?(sel===nb.anchor&&m==='this'?'this issue':XG.nbDir(f.d,f.b)):'',turn='',rh=m==='me'&&f?refHeading():null;
-if(rh)turn=XG.turnText(XG.angDiff(rh.h,f.b));
+var pos=at>=0?(at+1)+' of '+nb.list.length:'',dir=f?(sel===nb.anchor&&m==='this'?'this issue':m==='me'?say(f):XG.nbDir(f.d,f.b)):'',turn='',rh=m==='me'&&f?funnel():null;
+if(rh&&XG.inFunnel(rh.h,f.b,rh.half))turn='ahead';
 $('xo-nb-sel').textContent=sel!==null?'#'+sel+' '+pins[sel].t:'No issue shown';
 $('xo-nb-pos').textContent=pos;$('xo-nb-dir').textContent=dir;$('xo-nb-turn').textContent=turn;
 $('xo-nb-prev').disabled=$('xo-nb-next').disabled=!nb.list.length;
@@ -468,9 +483,17 @@ var z0=size(),a0=pins[G.np];vp.s=Math.max(0.01,2*nb.r/T.sc/0.7/Math.min(z0.w,z0.
 nav();
 // what the field runtime (src/field) may ask of this script: it never gets a position, only a distance and a bearing to an issue
 window.XO={pins:G.pins,page:{id:G.id,ex:XP.page?XP.page.made:'',title:G.ti||'',marks:G.mk===1},sel:function(){return sel},select:function(n){hideList();select(n,false,true)},clear:function(){hideList();select(null,false,true)},
-info:function(n){var i=me&&pins[n]?info(n):null;return i?{d:i.d,b:i.b}:null},fix:function(){return me?{acc:me.acc,far:me.far}:null},
+info:function(n){var i=me&&pins[n]?info(n):null,u=i?funnel():null;return i?{d:i.d,b:i.b,ahead:!!u&&XG.inFunnel(u.h,i.b,u.half)}:null},fix:function(){return me?{acc:me.acc,far:me.far}:null},
 locating:function(){return watchId!==null},following:function(){return follow},headingUp:function(){return hup},hasCompass:function(){return G.cmp!==0},
-reveal:function(n,top,bot){var p=pins[n];if(!p)return;var z=size(),q=toScreen(p.x,p.y),cy=q[1]+z.h/2,m=28;
+reveal:function(n,top,bot){var p=pins[n];if(!p)return;
+// a message lies over the top of the plan
+var mb=$('xo-gps-msg'),mr=mb&&mb.getBoundingClientRect(),ar=map.getBoundingClientRect();if(mr&&mr.height&&mr.top<ar.bottom&&mr.bottom>ar.top)top=Math.max(top,Math.min(mr.bottom-ar.top,ar.height/2));
+// on the way to it: you with the funnel and the issue, both in the free part (from further away the issue alone)
+if(me&&!me.far&&watchId!==null&&info(n).d<=WAY_FIT){var y=size(),M=44,a=toScreen(me.plan[0],me.plan[1]),b=toScreen(p.x,p.y),fw=Math.max(60,y.w-2*M),fh=Math.max(60,y.h-top-bot-2*M),t0=top-y.h/2+M;
+if([a,b].every(function(q){return Math.abs(q[0])<=y.w/2-M&&q[1]>=t0&&q[1]<=t0+fh}))return;
+var ns=vp.s*Math.max(1,Math.abs(a[0]-b[0])/fw,Math.abs(a[1]-b[1])/fh),v=unrot(0,t0+fh/2);
+setFollow(false);vp.s=ns;vp.cx=(p.x+me.plan[0])/2-v[0]*ns;vp.cy=-(p.y+me.plan[1])/2-v[1]*ns;applyView();draw();return}
+var z=size(),q=toScreen(p.x,p.y),cy=q[1]+z.h/2,m=28;
 if(Math.abs(q[0])>z.w/2-m||cy<top+m||cy>z.h-bot-m){var u=unrot(0,(top+(z.h-bot))/2-z.h/2);setFollow(false);vp.cx=p.x-u[0]*vp.s;vp.cy=-p.y-u[1]*vp.s;applyView();draw()}},
 on:function(f){hooks.push(f)},refit:function(){applyView()}};
 })();`;

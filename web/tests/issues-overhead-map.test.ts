@@ -1,6 +1,8 @@
 // The overhead plan as the model seen from above, and the walk on the live page: the hull of an element and its simplification, the painter
-// order and shading, the caps, the course from successive fixes (jitter, smoothing), the turn hint (left, right, wraparound at 0 and 360),
+// order and shading, the caps, the course from successive fixes (jitter, smoothing), the direction funnel (width, inside or not, wraparound at 0 and 360),
 // the pin clusters, and a page that makes no network request. The page's own maths is evaluated from the very text it runs.
+import { funnelHalf, funnelSvg, inFunnel } from '../src/field/funnel';
+import { wayText } from '../src/field/trace';
 import { describe, expect, it } from 'vitest';
 import { convexHull, hullsFromVertices, outlineOf, simplifyHull } from '../src/issues/overheadHull';
 import { prepareFootprints } from '../src/issues/overheadFootprints';
@@ -150,7 +152,7 @@ describe('the shapes of the plan', () => {
 interface Course { ax: number; ay: number; vx: number; vy: number; brg: number | null; t: number; n: number }
 interface Cl { x: number; y: number; ns: number[]; same: boolean }
 const XG = new Function(`${GPS_MATH_JS}; return XG;`)() as {
-  angDiff(a: number, b: number): number; turnText(d: number): string; courseStep(s: Course | null, e: number, n: number, acc: number, t: number): Course;
+  angDiff(a: number, b: number): number; fmtWay(m: number): string; funnelHalf(a: number | null): number; inFunnel(h: number, b: number, half: number): boolean; funnelSvg(half: number, inside: boolean): string; smoothHeading(h: number | null, to: number, ms: number): number; courseStep(s: Course | null, e: number, n: number, acc: number, t: number): Course;
   upRotation(h: number, north: number): number; easeAngle(c: number, t: number, k: number): number;
   cluster(ps: Array<{ n: number; x: number; y: number }>, r: number, ex: number | null): { clusters: Cl[]; singles: number[] };
   pie(cols: string[], r: number): string;
@@ -198,7 +200,7 @@ describe('the course from successive fixes', () => {
   });
 });
 
-describe('the turn hint', () => {
+describe('the direction funnel', () => {
   it('is the signed angle from the way you face to the target, wrapping at 0 and 360', () => {
     expect(XG.angDiff(350, 10)).toBeCloseTo(20, 9);
     expect(XG.angDiff(10, 350)).toBeCloseTo(-20, 9);
@@ -209,18 +211,24 @@ describe('the turn hint', () => {
     expect(XG.angDiff(720 + 5, 20)).toBeCloseTo(15, 9);
   });
 
-  it('says left, right, straight ahead and behind you', () => {
-    expect(XG.turnText(XG.angDiff(0, 40))).toBe('Turn 40° right');
-    expect(XG.turnText(XG.angDiff(0, 320))).toBe('Turn 40° left');
-    expect(XG.turnText(XG.angDiff(350, 10))).toBe('Turn 20° right');
-    expect(XG.turnText(XG.angDiff(10, 350))).toBe('Turn 20° left');
-    expect(XG.turnText(XG.angDiff(355, 5))).toBe('Straight ahead');
-    expect(XG.turnText(XG.angDiff(5, 355))).toBe('Straight ahead');
-    expect(XG.turnText(XG.angDiff(0, 90))).toBe('Turn 90° right');
-    expect(XG.turnText(XG.angDiff(0, 270))).toBe('Turn 90° left');
-    expect(XG.turnText(XG.angDiff(0, 180))).toBe('Behind you');
-    expect(XG.turnText(XG.angDiff(90, 275))).toBe('Behind you');
-    expect(XG.turnText(XG.angDiff(200, 20))).toBe('Behind you');
+  it('is as wide as the compass is unsure, and knows what is inside, also across north', () => {
+    expect([null, -1, 5, 30, 90].map((a) => XG.funnelHalf(a))).toEqual([25, 25, 18, 30, 45]);
+    expect(XG.inFunnel(350, 10, 25)).toBe(true);
+    expect(XG.inFunnel(10, 350, 18)).toBe(false);
+    expect(XG.inFunnel(0, 180, 45)).toBe(false);
+  });
+  it('is the same as on the phone test page', () => {
+    for (const half of [18, 25, 45]) for (const inside of [true, false]) expect(XG.funnelSvg(half, inside)).toBe(funnelSvg(half, inside));
+    for (const a of [null, -1, 0, 18, 33.3, 60]) expect(XG.funnelHalf(a)).toBe(funnelHalf(a));
+    for (let h = 0; h < 360; h += 13) for (let b = 0; b < 360; b += 17) expect(XG.inFunnel(h, b, 25)).toBe(inFunnel(h, b, 25));
+    for (const m of [0, 13.24, 99.94, 100, 640]) expect(XG.fmtWay(m)).toBe(wayText({ d: m, b: 0 }).replace(/ N$/, ''));
+  });
+  it('steadies the compass: a first reading at once, a trembling damped, the short way round north', () => {
+    expect(XG.smoothHeading(null, 300, 0)).toBe(300);
+    expect(XG.smoothHeading(90, 100, 16)).toBeLessThan(92);
+    expect(XG.smoothHeading(90, 100, 2000)).toBeCloseTo(100, 3);
+    // two thirds of the ten degrees over north
+    expect(XG.smoothHeading(355, 5, 120)).toBeCloseTo(1.3, 1);
   });
 
   it('turns the map so that the heading is up (north up at heading 0 and no true-north offset)', () => {

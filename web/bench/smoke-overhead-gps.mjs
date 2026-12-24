@@ -3,7 +3,7 @@
 //   - the export dialog: GPS is enabled on Process-Plant; disabled with the reason on Linear-Bridge, enabled once a map location is set by hand;
 //     the exported file has the transform, each issue's place and the CSP, and no basemap option exists;
 //   - the exported file is opened with a mocked geolocation (context.setGeolocation, grantPermissions): the dot and its accuracy circle, the
-//     distance and bearing to a pin ("N m, NE") checked against the haversine of the issues' embedded places, live updates when the
+//     distance and bearing to a pin ("N.N m NE") checked against the haversine of the issues' embedded places, live updates when the
 //     position moves, Next nearest open issue (twice), a heading cone from a deviceorientationabsolute event, the accuracy warning
 //     (> 25 m), the far message (> 500 m), calibration with one pin (the dot lands on the pin; kept after a reload; reset), two pins;
 //   - a walk of several fixes: the course arrow on the dot points the way walked, the trail grows (30 at most), the turn hint to a selected
@@ -415,7 +415,7 @@ try {
   const here = at(1, 4, 3);
   const wantD = hav(here.latitude, here.longitude, P(2).lat, P(2).lon);
   const t1 = await go(page);
-  const dm = /^(\d+(?:\.\d)?) (m|km), ([NESW]{1,2}) \((\d+)°\)$/.exec(t1);
+  const dm = /^(\d+(?:\.\d)?) (m|km) ([NESW]{1,2}) \((\d+)°\)$/.exec(t1);
   check('selecting a pin shows distance and bearing from you', !!dm && Math.abs((dm[2] === 'km' ? 1000 : 1) * Number(dm[1]) - wantD) < 1.5, `${t1} vs ${wantD.toFixed(1)} m`);
   check('an arrow is drawn on the plan from you to it', (await page.locator('#xo-arrow').count()) === 1);
   check('the table row shows the same distance', (await page.textContent('#xo-r2 td.xg-d')) === t1.replace(/ \(\d+°\)$/, ''), await page.textContent('#xo-r2 td.xg-d'));
@@ -430,9 +430,35 @@ try {
   await ctx.setGeolocation(at(1, 4, 3));
   await page.waitForFunction((v) => document.getElementById('xo-nav-go').textContent === v, t1);
 
-  // heading cone
-  await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: 270, beta: 0, gamma: 0, absolute: true })));
-  check('a compass heading draws a cone', (await me(page)).cone === true);
+  // the direction funnel: which way the phone faces, green on the selected issue, wider with a poor compass, right when held sideways
+  {
+    const funnel = () => page.evaluate(() => {
+      const g = document.getElementById('xo-funnel'), t = document.getElementById('xo-nav-turn');
+      if (!g) return null;
+      const m = g.querySelector('path').getScreenCTM(), l = document.getElementById('xo-arrow'), a = (x) => ((x % 360) + 360) % 360;
+      // degrees on the screen, clockwise from up: the funnel, and the red line to the issue
+      return { deg: a(Math.atan2(m.b, m.a) * 180 / Math.PI), line: l ? a(Math.atan2(l.x2.baseVal.value - l.x1.baseVal.value, -(l.y2.baseVal.value - l.y1.baseVal.value)) * 180 / Math.PI) : null, green: g.dataset.in === 'true', half: Number(g.dataset.half), text: t.firstChild?.textContent ?? '', src: t.dataset.src };
+    });
+    const face = async (h, more = {}) => { await page.evaluate(([x, m]) => { const e = new Event('deviceorientation'); Object.assign(e, { webkitCompassHeading: x, webkitCompassAccuracy: 10 }, m); window.dispatchEvent(e); }, [h, more]); await page.waitForTimeout(700); await page.evaluate(([x, m]) => { const e = new Event('deviceorientation'); Object.assign(e, { webkitCompassHeading: x, webkitCompassAccuracy: 10 }, m); window.dispatchEvent(e); }, [h, more]); await page.waitForTimeout(300); return funnel(); };
+    const to = Number(/\((\d+)\D/.exec(await go(page))[1]);
+    check('the distance reads like 13.2 m SE', /^\d+\.\d m (N|NE|E|SE|S|SW|W|NW) \(\d+°\)$/.test(await go(page)), await go(page));
+    const on = await face(to), off = await face((to + 90) % 360), back = await face((to + 180) % 360);
+    const gap = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+    check('facing the issue, the funnel lies on the red line and is green', on.green && gap(on.deg, on.line) < 1.5 && on.text === 'In the funnel: ahead of you' && on.src === 'facing', JSON.stringify(on));
+    check('facing elsewhere it is not, and says what to do', !off.green && !back.green && gap(off.deg, off.line) > 88 && /Turn until the funnel is on the red line/.test(off.text), JSON.stringify([off, back]));
+    const poor = await face((to + 30) % 360, { webkitCompassAccuracy: 40 }), none = await face((to + 30) % 360, { webkitCompassAccuracy: -1, webkitCompassHeading: 5 });
+    check('a poor compass makes it wider; a reading that is no reading changes nothing', on.half === 18 && poor.half === 40 && poor.green && none.half === 40 && gap(none.deg, poor.deg) < 0.1, JSON.stringify([poor, none]));
+    await page.evaluate(() => Object.defineProperty(screen, 'orientation', { configurable: true, value: { angle: 90 } }));
+    const side = await face((to + 270) % 360);
+    check('held sideways it still points the right way', side.green && gap(side.deg, side.line) < 1.5, JSON.stringify(side));
+    await page.evaluate(() => { delete screen.orientation; });
+    await page.evaluate(() => document.getElementById('xo-map').scrollIntoView());
+    await face((to + 60) % 360); await page.screenshot({ path: join(shots, 'gps-funnel-off.png') });
+    await face(to); await page.screenshot({ path: join(shots, 'gps-funnel-on.png') });
+    // 60 readings a second must not redraw everything 60 times
+    const many = await page.evaluate(async () => { let n = 0; const o = new MutationObserver(() => { n++; }); o.observe(document.getElementById('xo-table'), { childList: true, subtree: true, characterData: true }); const t = performance.now(); while (performance.now() - t < 1000) { const e = new Event('deviceorientation'); e.webkitCompassHeading = 100 + Math.random() * 4; window.dispatchEvent(e); await new Promise((r) => setTimeout(r, 8)); } o.disconnect(); return n; });
+    check('a stream of readings changes the texts at most five times a second', many <= 7, String(many));
+  }
 
   // next nearest open issue: the nearest to the position, then the next one
   const rank = pinsOpen.map((p) => ({ n: p.n, d: hav(here.latitude, here.longitude, p.lat, p.lon) })).sort((a, b) => a.d - b.d).map((x) => x.n);
@@ -457,7 +483,7 @@ try {
   const far = (await msgs(page)).find((t) => /km from the site/.test(t));
   check('far outside the plan: "you are N km from the site", no dot', /^You are 2\.\d km from the site/.test(far) && !(await me(page)), far.slice(0, 60));
   const t3 = await go(page);
-  check('distance and direction still work from far away', /^2\.\d km, [NESW]+ \(\d+°\)$/.test(t3), t3);
+  check('distance and direction still work from far away', /^2\.\d km [NESW]+ \(\d+°\)$/.test(t3), t3);
   await ctx.setGeolocation(at(1, 4, 3));
   await page.waitForSelector('#xo-dot');
   check('back on site the messages clear', !(await msgs(page)).some((t) => /km from the site|worse than/.test(t)));
@@ -513,13 +539,13 @@ try {
   check('Follow me keeps the dot in the middle', Math.abs(vbc[0]) < 0.5 && Math.abs(vbc[1]) < 0.5 && vbc[2] < 120, JSON.stringify(vbc));
   await ctx.close();
 
-  // ------------------------------------------------------------ a walk: course, trail, turn hint, clusters, Heading up
+  // ------------------------------------------------------------ a walk: course, trail, funnel, clusters, Heading up
   {
     const w = await open({ tag: 'walk', geo: at(1, 0, 0), viewport: { width: 1100, height: 900 } });
     const wp = w.page;
     const course = () => wp.evaluate(() => { const g = document.getElementById('xo-me'); return g && g.dataset.course !== undefined ? Number(g.dataset.course) : null; });
     const trailN = () => wp.evaluate(() => Number(document.getElementById('xo-trail')?.dataset.n ?? 0));
-    const turn = () => wp.evaluate(() => { const t = document.getElementById('xo-nav-turn'); return { text: t.firstChild?.textContent ?? '', n: t.dataset.turn === undefined ? null : Number(t.dataset.turn), how: t.dataset.src ?? '' }; });
+    const turn = () => wp.evaluate(() => { const t = document.getElementById('xo-nav-turn'); return { text: t.firstChild?.textContent ?? '', in: t.dataset.in === 'true', green: document.getElementById('xo-funnel')?.dataset.in === 'true', how: t.dataset.src ?? '' }; });
     await wp.click('#xo-gps-btn');
     await wp.waitForSelector('#xo-dot');
     check('one fix gives a dot and no course arrow yet', (await course()) === null && (await wp.locator('#xo-course').count()) === 0);
@@ -536,21 +562,25 @@ try {
     check('the course arrow points the way walked (east, jitter ignored)', c1 !== null && Math.abs(c1 - 90) < 6 && (await wp.locator('#xo-course').count()) === 1, String(c1));
     const tn = await trailN();
     check('the trail holds the positions walked (5 to 30), in memory only', tn >= 5 && tn <= 30 && !(await wp.evaluate(() => JSON.stringify(Object.assign({}, localStorage)))).includes('trail'), String(tn));
-    // select pin 2 and check the hint against the bearing from the last fix
+    // select pin 2 and check the funnel against the bearing from the last fix
     await tapPin(wp, 2);
     await wp.waitForSelector('#xo-p2.sel');
     const last = path[path.length - 1];
     const brg = (a, b, c, d) => { const r = Math.PI / 180, p1 = a * r, p2 = c * r, dl = (d - b) * r; return ((Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / r) + 360) % 360; };
     const want = ((brg(last.latitude + 1 / mPerDegLat, last.longitude, P(2).lat, P(2).lon) - c1 + 540) % 360) - 180;
     const t1 = await turn();
-    check('the turn hint is relative to the walking direction', t1.how === 'walking' && /^(Turn \d+° (left|right)|Straight ahead|Behind you)$/.test(t1.text) && t1.n !== null && Math.abs(t1.n - want) < 12, `${t1.text} (${t1.n}) wanted ${want.toFixed(0)}`);
-    // walk on toward the pin: the hint changes as the position moves
+    check('without a compass the funnel opens the way you walk', t1.how === 'walking' && t1.in === Math.abs(want) <= 25 && t1.green === t1.in, `${JSON.stringify(t1)} wanted ${want.toFixed(0)}`);
+    // walk on toward the pin: the text changes as the position moves
     const before = (await go(wp));
     await w.ctx.setGeolocation({ ...at(2, 0, -8), accuracy: 3 });
     await wp.waitForFunction((v) => document.getElementById('xo-nav-go').textContent !== v, before);
     await wp.waitForTimeout(200);
     const t2 = await turn();
-    check('the hint and the distance update live', t2.n !== null && t2.n !== t1.n, `${t1.text} -> ${t2.text}`);
+    const say = await go(wp);
+    check('the distance updates live, and the text agrees with the funnel', say !== before && t2.in === t2.green && (t2.in ? /^In the funnel/ : /^Turn until/).test(t2.text), `${before} -> ${say}, ${JSON.stringify(t2)}`);
+    await w.ctx.setGeolocation({ ...at(2, 0, -2), accuracy: 3 });
+    await wp.waitForFunction((v) => document.getElementById('xo-nav-go').textContent !== v, say);
+    check('next to the issue it says to look around', /^Close by: look around/.test((await turn()).text), JSON.stringify(await turn()));
     await wp.screenshot({ path: join(shots, 'gps-walk.png') });
 
     // clusters: zoom out and the pins merge, zoom in and they split; the selected pin is never inside one
@@ -646,8 +676,8 @@ try {
     const want = near.filter((x) => x.d <= 100).slice(0, 3);
     check('Next three times selects the issues in distance order', JSON.stringify(flips.map((f) => f.sel)) === JSON.stringify(want.map((x) => x.n)), `${flips.map((f) => f.sel)} vs ${want.map((x) => x.n)}`);
     check('"k of N" is shown', flips.map((f) => f.pos).join('|') === [1, 2, 3].map((k) => `${k} of ${within(100)}`).join('|'), flips.map((f) => f.pos).join('|'));
-    const dm = /^(\d+) m ([NESW]{1,2})$/.exec(flips[2].dir);
-    check('distance and compass direction from the anchor ("18 m NE")', !!dm && Math.abs(Number(dm[1]) - want[2].d) <= 1.6 && dm[2] === ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(want[2].b / 45) % 8], `${flips[2].dir} vs ${want[2].d.toFixed(1)} m ${want[2].b.toFixed(0)}`);
+    const dm = /^(\d+\.\d) m ([NESW]{1,2})$/.exec(flips[2].dir);
+    check('distance and compass direction from the anchor ("18.0 m NE")', !!dm && Math.abs(Number(dm[1]) - want[2].d) <= 1.6 && dm[2] === ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(want[2].b / 45) % 8], `${flips[2].dir} vs ${want[2].d.toFixed(1)} m ${want[2].b.toFixed(0)}`);
     check('the selected pin is ringed', flips[2].ring === flips[2].sel, String(flips[2].ring));
     const wv = await np.evaluate(() => { const v = document.getElementById('xo-live').getAttribute('viewBox').split(' ').map(Number); return v; });
     const pinPlan = P(flips[2].sel);
@@ -839,6 +869,20 @@ try {
     const mp1 = await rect(pp, '#xo-map');
     check('phone portrait with an issue selected: no page scroll, no small target, no small text, one Prev and Next', a1.sh === a1.ih && a1.tap.length === 0 && a1.txt.length === 0 && JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}' && mp1.y <= 48, JSON.stringify([a1.sh, a1.ih, a1.tap.slice(0, 4), a1.txt.slice(0, 4), mp1.y]));
     await pp.screenshot({ path: join(fxAfter, 'phone-portrait-selected.png') });
+    // the bar at the bottom says when the issue is ahead: this is what a crew sees on a phone
+    const b2 = await pp.evaluate(() => window.XO.info(2).b);
+    const face = (h) => pp.evaluate((x) => { const e = new Event('deviceorientation'); e.webkitCompassHeading = x; e.webkitCompassAccuracy = 15; window.dispatchEvent(e); }, h);
+    await face(b2); await pp.waitForTimeout(400);
+    const s1 = await pp.locator('#xf-nav-sub').textContent();
+    await pp.screenshot({ path: join(fxAfter, 'phone-portrait-funnel.png') });
+    const both = await pp.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect(), m = r('xo-map'), msg = r('xo-gps-msg'), top = Math.max(m.top, msg.height ? msg.bottom : 0), mid = (x) => [x.left + x.width / 2, x.top + x.height / 2];
+      return { top, m: [m.left, m.right, m.bottom], dot: mid(r('xo-dot')), pin: mid(r('xo-p2')), funnel: r('xo-funnel').height };
+    });
+    check('phone: with an issue selected, the dot with its funnel and the issue are both in the free part of the plan', [both.dot, both.pin].every(([x, y]) => x > both.m[0] + 20 && x < both.m[1] - 20 && y > both.top + 20 && y < both.m[2] - 20) && both.funnel > 40, JSON.stringify(both));
+    await face((b2 + 180) % 360); await pp.waitForTimeout(700); await face((b2 + 180) % 360); await pp.waitForTimeout(400);
+    const s2 = await pp.locator('#xf-nav-sub').textContent();
+    check('phone: the bar at the bottom says the distance, the direction and whether it is ahead', /^\d+(\.\d)? (m|km) [NESW]+ · ahead$/.test(s1) && s1.replace(' · ahead', '') === s2, `${s1} | ${s2}`);
     // the list (the at-rest card) and About
     await pp.evaluate(() => window.XO.clear());
     await pp.waitForTimeout(300);

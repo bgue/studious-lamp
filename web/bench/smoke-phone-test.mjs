@@ -108,6 +108,13 @@ try {
   check('walking, one instruction at a time', /Go back to the spot/.test(await p.locator('#walk-step').textContent()));
   await p.evaluate(() => document.getElementById('walk').closest('section').scrollIntoView());
   await p.screenshot({ path: join(shots, 'iphone-walk.png') });
+  const fun = () => p.evaluate(() => { const g = document.querySelector('#funnel > g'); return { is: g.dataset.is, rot: Number(/[\d.]+/.exec(g.getAttribute('transform'))[0]), paths: g.querySelectorAll('path').length }; });
+  const away = await fun();
+  await p.evaluate(() => window.__turn(300));
+  const onto = await fun();
+  check('the funnel on the dot turns with the phone, and green on the spot', away.is === '18 false' && away.rot === 185 && onto.is === '18 true' && onto.rot === 300 && onto.paths === 3, JSON.stringify([away, onto]));
+  await p.evaluate(() => document.getElementById('map').scrollIntoView({ block: 'center' }));
+  await p.screenshot({ path: join(shots, 'iphone-funnel.png') });
   for (let i = 1; i <= 54; i++) await step(60 - i * 1.0417, -40 + i * 0.6944, 304);
   const near = await p.locator('#way-text').textContent(), hint = await p.locator('#way-sub').textContent();
   check('near the spot it says to look around', /^4\.\d m NW$/.test(near) && /Look around/.test(hint), `${near} | ${hint}`);

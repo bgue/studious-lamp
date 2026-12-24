@@ -462,9 +462,12 @@ for the direction you are walking** and a short **trail** of your last 30 positi
 rose** that turns with the way the phone faces (tap it or **Compass** to switch the compass on; an iPhone asks first). **Heading up**
 turns the map so that the way you face is up, with pins and labels kept upright; it uses the compass, or your walking direction when
 the phone has none. North up is the default. Without a compass the rose only shows north, taken from the model's location.
-Select a pin or a row and the panel gives the distance and direction ("38 m, NE") with an arrow on the plan, and a **turn hint**
-relative to the way you are walking ("Turn 40° right", "Straight ahead", "Behind you"), or to the way you face when you stand still with
-the compass on; it updates as you move. Where pins overlap they merge into a bubble with a count, coloured as a small pie by type; tap a
+Select a pin or a row and the panel gives the distance and direction, such as **13.2 m SE**, with a red line on the plan. A **direction funnel** opens
+from the dot the way you face: hold the phone flat and turn until the funnel is on the red line. It turns **green** when the issue is inside, and the
+panel says **In the funnel: ahead of you** (the bar at the bottom: **13.2 m SE · ahead**). The funnel is as wide as the compass is unsure (when the phone says how sure it is). Without a compass
+it opens the way you walk, and is fainter when you have stopped. On a phone the plan moves so that both you and the issue are in
+view (up to 150 m apart). There is no turn by turn, because GPS on a site is not good enough for it: closer than GPS can tell, the
+panel says **Close by: look around**. Where pins overlap they merge into a bubble with a count, coloured as a small pie by type; tap a
 bubble to zoom in to its issues, or to list them when they share a point. The selected pin is never hidden in a bubble; the table and
 **Next nearest open issue** stay per issue. **Directions** on every row opens the maps app. If the dot is not where you stand, stand at a
 pin, select it and press **I'm at this pin**; at a second pin the rotation is corrected too. **Reset calibration** undoes it. The file
@@ -481,7 +484,7 @@ count, "7 within 25 m". The page's own filter applies: only the issues of the ex
 (a bar at the bottom of a phone screen), a swipe left or right on the bar, the details sheet or the panel does the same, and so do the left
 and right arrow keys and `[` and `]` on a computer; the ends wrap. Each step selects the issue, puts it in the middle of the map (the zoom
 stays unless it was off the screen), rings its pin and shows "3 of 7" and the distance and compass direction from the anchor ("18 m NE"),
-with the turn hint when the anchor is you. While you walk the list is sorted again only when the order really changes (by more than 3 m),
+with "ahead" when the anchor is you and the issue is in the funnel. While you walk the list is sorted again only when the order really changes (by more than 3 m),
 and the issue you are looking at stays selected. The distances are worked out in the page; the position is not stored, put in a URL or
 written into any attribute. Choose the starting radius in the gear's Export group (**Nearby radius**, under GPS page) or with `nearby`
 (5 to 500 m) in `issues.overhead`, `issues.overheadBatch`, a job of jobs.json, `export issues.overhead(...)` and `xray run ... --nearby 40`.
@@ -818,7 +821,7 @@ iPhone and an Android phone, and each app your crew uses to open a page.
 | File | Whether a `.bcfzip` can be shared or saved |
 | Reach the office (only with `--to`) | Whether the phone reaches your server. It sends one empty message without a token, so nothing is kept there |
 
-**Finding the way back.** Mark a spot, walk away, and follow the distance and the direction, such as **13.2 m SE**, with an arrow. There are no turns to follow,
+**Finding the way back.** Mark a spot, walk away, and follow the distance and the direction, such as **13.2 m SE**, with an arrow and the same direction funnel as on the live map page. There are no turns to follow,
 because GPS on a site is not good enough for that. When you stand on the spot again, the page tells how many metres it thought you were away: that is
 the real error. Close to a place it says **Look around**.
 
