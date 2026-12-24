@@ -165,17 +165,24 @@ def _plan(
     planned_on: str | None,
     reinspection_of_id: str | None,
 ) -> CommandResult:
-    return create_module_record(
+    made = create_module_record(
         uow,
         cmd,
         record_type=INSPECTION,
         title=title,
         key=None,
-        extra_events=[
+    )
+    done = append(
+        uow,
+        cmd,
+        made.stream_id,
+        INSPECTION,
+        [
             NewEvent(
                 event_type=INSPECTION_PLANNED,
                 payload=silent(
                     {
+                        "record_id": made.stream_id,
                         "subject_id": subject_id,
                         "for_iwp_id": for_iwp_id,
                         "point": point,
@@ -186,6 +193,12 @@ def _plan(
                 ),
             )
         ],
+    )
+    return CommandResult(
+        stream_id=made.stream_id,
+        key=made.key,
+        version=done.new_version,
+        events=[*made.events, *done.events],
     )
 
 
