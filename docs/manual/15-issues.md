@@ -699,6 +699,18 @@ walk in order, and makes one page for each walk. Filter the list first to plan a
 The line at the bottom counts the jobs, teams and walks and says what is left out and why: closed, constrained, without a position, without a team. The
 settings are kept in this browser for each model. They are in no export and no link.
 
+**What the plan saves.** The table under the plan holds it against the nominal way of working: people get up to 2 issues at a time at the site office, do them, and
+come back for the next. The issues are handed out by priority and number, with the same people, hours and minutes of work.
+
+| Column | Meaning |
+|---|---|
+| Jobs done | How many jobs fit in the hours |
+| Sent out | How often somebody leaves with a list |
+| On the way | Walking between jobs, and for the nominal way also the trips to the office |
+
+Under **Times** you set how many are handed out at a time and the minutes there and back (30 is only a starting value: use what it takes on your site). The
+first way out and the last way back are the same for both, so they are not counted as a trip. The table is for you: it is on no page and in no file.
+
 When priority 1 jobs lead a list, they are **Do now** and the others **If time**. Otherwise the page is a plain numbered list. When the pages are made,
 issues closed since the plan are left off, and you are told which ones moved.
 
@@ -726,7 +738,7 @@ no descriptions, comments, assignees or names. The formats and a kit for writing
 xray dispatch export --config settings.json --issues punch.json --out problem.json model.ifc
 xray dispatch solve problem.json --out solution.json
 xray dispatch solve problem.json --solver "python solve.py" --out solution.json
-xray dispatch check problem.json solution.json
+xray dispatch check problem.json solution.json --at-a-time 2 --trip 30
 xray dispatch pages problem.json solution.json --plan plan-2 --issues punch.json --out crew/ model.ifc
 ```
 
@@ -737,7 +749,8 @@ xray dispatch export --config settings.json --issues punch.json --reported monda
 ```
 
 `--solver` runs your program as `<command> problem.json solution.json`. The command comes from the command line only, never from a file. It is stopped when it
-runs well past the time in the problem (`goals.max_seconds`, 60 seconds when absent). `--effort` (1 to 100) makes the built-in planner try harder. The settings
+runs well past the time in the problem (`goals.max_seconds`, 60 seconds when absent). `check` ends with a line for the nominal way of working; `--at-a-time` and
+`--trip` change it. `--effort` (1 to 100) makes the built-in planner try harder. The settings
 file has the choices of the dialog; without it, each kind goes to its usual team with one person for 4 hours:
 
 ```json

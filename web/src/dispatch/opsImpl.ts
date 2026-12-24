@@ -11,6 +11,7 @@ import { EXCLUDED_TEXT, buildProblem } from './build';
 import type { BuildInput, Built } from './build';
 import { defaultConfig, readConfig, suggestTeams } from './config';
 import type { DispatchConfig } from './config';
+import { NOMINAL, nominal, nominalLine } from './nominal';
 import { pageJobs } from './pages';
 import { DispatchError, checkSolution, readProblem, readSolution } from './read';
 import type { CheckedPlan } from './read';
@@ -145,15 +146,18 @@ async function both(ctx: OpContext, p: { problem: FileRef; solution: FileRef }):
   return { problem, solution, checked: checkSolution(problem, solution) };
 }
 
-export const dispatchCheck: OpImpl<{ problem: FileRef; solution: FileRef }> = {
+export const dispatchCheck: OpImpl<{ problem: FileRef; solution: FileRef; atATime?: number; trip?: number }> = {
   async execute(ctx, p): Promise<OpOutcome> {
     try {
-      const { solution, checked } = await both(ctx, p);
+      const { problem, solution, checked } = await both(ctx, p);
       if (!checked.length) return fail('failed', `The solver found no plan (${solution.outcome})${solution.message ? `: ${solution.message.slice(0, 300)}` : '.'}`);
       const lines = checked.map((c) => (c.ok ? planLine(c) : `${c.plan.label ?? c.plan.id}: not allowed. ${c.broken.slice(0, 3).map((b) => b.text).join(' ')}${c.broken.length > 3 ? ` And ${c.broken.length - 3} more.` : ''}`));
       for (const c of checked) for (const d of c.differs) ctx.log?.(`[dispatch] ${c.plan.id}: ${d}. The number worked out here is used.`);
       if (!checked.some((c) => c.ok)) return fail('failed', lines.join('\n'));
-      return { ok: true, value: { plans: listed(checked), ...(solution.recommended ? { recommended: solution.recommended } : {}) } as never, summary: lines.join('\n'), facts: { plans: checked.length, allowed: checked.filter((c) => c.ok).length } };
+      const s = { at_a_time: p.atATime ?? NOMINAL.at_a_time, trip_minutes: p.trip ?? NOMINAL.trip_minutes };
+      const n = nominal(problem, s);
+      lines.push(nominalLine(problem, s, n));
+      return { ok: true, value: { plans: listed(checked), ...(solution.recommended ? { recommended: solution.recommended } : {}), nominal: { ...s, jobs: n.done, sent_out: n.lots.length, way_minutes: Math.round(n.way), work_minutes: Math.round(n.work) } } as never, summary: lines.join('\n'), facts: { plans: checked.length, allowed: checked.filter((c) => c.ok).length } };
     } catch (e) { return told(e); }
   },
 };

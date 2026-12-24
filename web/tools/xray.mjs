@@ -110,7 +110,7 @@ Usage:
   xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [--cache DIR] [--watch] [model.ifc ...]
   xray dispatch export [--config settings.json] [--issues FILE] [--reported FILE ...] [--go-on 12,15] --out problem.json [model.ifc ...]
   xray dispatch solve problem.json [--effort 1..100 | --solver "python solve.py"] --out solution.json
-  xray dispatch check problem.json solution.json [--json]
+  xray dispatch check problem.json solution.json [--at-a-time 2] [--trip 30] [--json]
   xray dispatch pages problem.json solution.json [--plan plan-1] --issues FILE --out DIR [model.ifc ...]
   xray responses add|list|apply|revoke|clean|verify --register DIR ...
   xray serve --register DIR [--port 8787]

@@ -19,6 +19,7 @@ import { buildProblem, minutesTable, peopleOf } from './build';
 import type { Built } from './build';
 import { propertyFor, readConfig, suggestTeams } from './config';
 import type { DispatchConfig, TeamRow } from './config';
+import { NOMINAL_LIMITS, minutesText, nominal, nominalLabel, timesText } from './nominal';
 import { builtLine, choosePlan, inputOf, planLine, quickPlan, startConfig } from './opsImpl';
 import { DispatchError, checkSolution, readProblem, readSolution } from './read';
 import type { CheckedPlan } from './read';
@@ -61,6 +62,8 @@ const CSS = `
 .dp .dp-map{position:relative;border:1px solid var(--border,#3b424b);border-radius:6px;overflow:hidden;background:#fbfbfc;aspect-ratio:520/330}
 .dp .dp-map>*{position:absolute;inset:0;width:100%;height:100%}
 .dp .dp-map svg{width:100%;height:100%;display:block}
+.dp .dp-held{display:flex;flex-wrap:wrap;column-gap:8px}
+.dp .dp-nominal{margin-top:8px}.dp .dp-nominal td:not(:first-child){white-space:nowrap}
 .dp .dp-two{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:12px}
 .dp .dp-walks{max-height:330px;overflow:auto}
 .dp .dp-walks button{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;border-color:transparent;background:none;padding:4px 6px;min-height:30px}
@@ -148,9 +151,9 @@ export function openDispatch(o: DispatchOpen): void {
   /** The settings changed: plans made before are for another problem. */
   const changed = (): void => { found = null; steps(); later(); };
 
-  const number = (value: number, lo: number, hi: number, by: number, data: string, label: string, on: (v: number) => void): HTMLInputElement => {
+  const number = (value: number, lo: number, hi: number, by: number, data: string, label: string, on: (v: number) => void, whole = false, then = changed): HTMLInputElement => {
     const i = el('input', undefined, { type: 'number', min: String(lo), max: String(hi), step: String(by), value: String(value), 'data-dp': data, 'aria-label': label });
-    i.addEventListener('input', () => { const v = Number(i.value); const ok = i.value !== '' && v >= lo && v <= hi; i.setAttribute('aria-invalid', String(!ok)); if (ok) { on(v); changed(); } });
+    i.addEventListener('input', () => { const v = Number(i.value); const ok = i.value !== '' && v >= lo && v <= hi && (!whole || Number.isInteger(v)); i.setAttribute('aria-invalid', String(!ok)); if (ok) { on(v); then(); } });
     return i;
   };
   const labelled = (text: string, ...ctl: Array<HTMLElement | string>): HTMLLabelElement => { const l = el('label'); l.append(`${text} `, ...ctl); return l; };
@@ -230,6 +233,12 @@ export function openDispatch(o: DispatchOpen): void {
     page.append(el('div', 'dp-hint', undefined, 'Used to share out the work; they are not on the pages. An issue with its own estimate keeps it.'));
     page.append(grid(['Kind', 'Jobs', 'Minutes for one'], (built?.kinds ?? []).map((k) => [typeLabel(k.kind), String(k.jobs), number(of(k.kind), 0, 100000, 5, 'minutes', `Minutes for one ${typeLabel(k.kind)}`, (v) => { for (const x of Object.keys(c.minutes)) if (x.toLowerCase() === k.kind.toLowerCase()) delete c.minutes[x]; c.minutes[k.kind] = v; })])));
     page.append(labelled('Walking is', number(c.walking.access_factor, 1, 10, 0.1, 'access', 'Access factor', (v) => { c.walking.access_factor = v; }), 'times the distance along the grid of the building'), el('div', 'dp-hint', undefined, '1 when the way is free; 1.5 when people have to go round a lot.'));
+    // these two change what a plan is held against, not the plan
+    const keep = (): void => { writeStored(path, c); };
+    const held = el('div', 'dp-held');
+    held.append(labelled('Compare with up to', number(c.nominal.at_a_time, ...NOMINAL_LIMITS.at_a_time, 1, 'at-a-time', 'Issues at a time from the site office', (v) => { c.nominal.at_a_time = v; }, true, keep), 'at a time from the site office,'),
+      labelled('with', number(c.nominal.trip_minutes, ...NOMINAL_LIMITS.trip_minutes, 5, 'trip', 'Minutes to the site office and back', (v) => { c.nominal.trip_minutes = v; }, false, keep), 'minutes there and back'));
+    page.append(held);
   };
   const counts4 = (): void => {
     page.append(cards([{ v: 'best', head: 'One plan', sub: 'All the work first, then even, then little walking' }, { v: 'options', head: 'A few to choose from', sub: 'From the least walking to the most even' }], c.goal, 'goal', 'What to make', (v) => { c.goal = v as 'best' | 'options'; found = null; rebuild(); show(); }));
@@ -271,6 +280,15 @@ export function openDispatch(o: DispatchOpen): void {
     }
     two.append(map, walks);
     page.append(two);
+    if (now.ok) {
+      const n = nominal(problem, c.nominal), way = [...now.evaluation.routes.values()].reduce((a, r) => a + r.walk, 0), of = problem.jobs.length;
+      const t = grid(['In the same hours', 'Jobs done', 'Sent out', 'On the way'], [
+        ['This plan', `${of - now.left.length} of ${of}`, timesText(now.plan.routes.filter((r) => r.stops.length).length), minutesText(way)],
+        [nominalLabel(c.nominal), `${n.done} of ${of}`, timesText(n.lots.length), minutesText(n.way)],
+      ]);
+      t.setAttribute('data-dp', 'nominal'); t.classList.add('dp-nominal');
+      page.append(t);
+    }
     if (now.left.length) {
       const byId = new Map(problem.jobs.map((j) => [j.id, j])), why = new Map((now.plan.unassigned ?? []).map((u) => [u.job, u.reason]));
       const groups = new Map<string, string[]>();

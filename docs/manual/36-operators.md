@@ -811,10 +811,12 @@ Needs: viewer.
 | `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
 
-**`dispatch.check`**: Dispatch: check a solution. Whether the plans of a solution keep every rule of the problem, with the goals worked out again. Fails when no plan is allowed.
+**`dispatch.check`**: Dispatch: check a solution. Whether the plans of a solution keep every rule of the problem, with the goals worked out again. The last line is the nominal way of working to hold them against: a few issues at a time, with a trip to the site office between them. Fails when no plan is allowed.
 
 - `problem` (object, a file, required): The problem file (xray-dispatch-problem/1) that dispatch.export wrote.
 - `solution` (object, a file, required): The solution file (xray-dispatch-solution/1). It is not trusted: every rule and every number is worked out again.
+- `atATime` (integer, 1..20, default `2`): Nominal: how many issues are handed out at a time, at most.
+- `trip` (number, 0..480, default `30`): Nominal: minutes to come back to the site office and be out again.
 
 Needs nothing but itself.
 

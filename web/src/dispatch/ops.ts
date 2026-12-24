@@ -43,9 +43,13 @@ export const DISPATCH_OPS: AnyOp[] = [
   {
     id: 'dispatch.check', label: 'Dispatch: check a solution', group: 'Issues', version: 1, effect: 'read', needs: [], undo: 'none',
     surfaces: ['palette', 'cli', 'script'], ledger: 'never', replay: 'note',
-    description: 'Whether the plans of a solution keep every rule of the problem, with the goals worked out again. Fails when no plan is allowed.',
-    params: { type: 'object', properties: { problem: PROBLEM, solution: SOLUTION }, required: ['problem', 'solution'], additionalProperties: false },
-    result: { type: 'object', properties: { plans: { type: 'array' }, recommended: { type: 'string' } } },
+    description: 'Whether the plans of a solution keep every rule of the problem, with the goals worked out again. The last line is the nominal way of working to hold them against: a few issues at a time, with a trip to the site office between them. Fails when no plan is allowed.',
+    params: { type: 'object', properties: {
+      problem: PROBLEM, solution: SOLUTION,
+      atATime: { type: 'integer', minimum: 1, maximum: 20, default: 2, description: 'Nominal: how many issues are handed out at a time, at most.' },
+      trip: { type: 'number', minimum: 0, maximum: 480, default: 30, description: 'Nominal: minutes to come back to the site office and be out again.' },
+    }, required: ['problem', 'solution'], additionalProperties: false },
+    result: { type: 'object', properties: { plans: { type: 'array' }, recommended: { type: 'string' }, nominal: { type: 'object' } } },
     load: () => import('./opsImpl').then((m) => m.dispatchCheck),
   },
   {

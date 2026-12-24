@@ -153,6 +153,13 @@ A solver that does not know a goal in the file stops with `failed` and names it.
 
 In the example every job fits. The plan with the least walking (21 minutes) gives one of the two QA people nearly all the work and one foreman crew nothing: a difference of 170 minutes. The most even plan walks 43 minutes and brings that to almost none. So walking alone is a bad goal, which is why the default weighs both, and why options are offered. (From a throwaway search; a real solver may do better.)
 
+### What a plan is held against
+
+The nominal way of working (`web/src/dispatch/nominal.ts`): issues are handed out one or two at a time from the top of the list (priority, then number) to
+whoever is at the site office first. A fixed time, 30 minutes unless changed, sits between two lots for coming back and going out again. People, hours, minutes
+of work and rules are those of the problem. The first way out and the last way back are not charged, because a plan does not count them either when it has no
+start. It is a yardstick, not a plan: it is not in the problem or the solution file, and no solver needs it.
+
 ## 6. The solver
 
 A separate program in any language. X-ray does not contain it.

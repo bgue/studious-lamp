@@ -4,6 +4,8 @@
 
 import type { FieldTopic, IssueTable } from '../issues/fieldTypes';
 import { WALK_SPEED, LEVEL_CHANGE_METRES } from './travel';
+import { NOMINAL, NOMINAL_LIMITS } from './nominal';
+import type { NominalSettings } from './nominal';
 import { DispatchError } from './read';
 import type { PriorityOrder } from './types';
 
@@ -51,12 +53,14 @@ export interface DispatchConfig {
   order: PriorityOrder;
   /** A walk is split into lists of about this many jobs when the pages are made. */
   list_size: number;
+  /** Viewer only: the way of working the plans are held against (nominal.ts). It is not in the problem file. */
+  nominal: NominalSettings;
 }
 
 export const defaultConfig = (): DispatchConfig => ({
   format: CONFIG_FORMAT, teams: [], divide: 'people', people: {}, zone_by: 'level', start: '', shift_hours: 4, minutes: {},
   walking: { speed: WALK_SPEED, grid_angle: null, access_factor: 1, level_change_metres: LEVEL_CHANGE_METRES, zones: {} },
-  goal: 'best', order: 'first', list_size: 10,
+  goal: 'best', order: 'first', list_size: 10, nominal: { ...NOMINAL },
 });
 
 const LIMITS = { teams: 60, text: 1000, name: 80, people: 50, map: 300 } as const;
@@ -67,7 +71,7 @@ export function readConfig(v: unknown): DispatchConfig {
   if (!isMap(v)) throw new DispatchError('The dispatch settings must be a JSON object.');
   if (v.format !== CONFIG_FORMAT) throw new DispatchError(`This is not a file of dispatch settings (${CONFIG_FORMAT}).`);
   const c = defaultConfig();
-  const known = new Set(['format', 'title', 'issues', 'teams', 'divide', 'people', 'zone_by', 'start', 'shift_hours', 'starts', 'minutes', 'estimate_from', 'walking', 'goal', 'order', 'list_size']);
+  const known = new Set(['format', 'title', 'issues', 'teams', 'divide', 'people', 'zone_by', 'start', 'shift_hours', 'starts', 'minutes', 'estimate_from', 'walking', 'goal', 'order', 'list_size', 'nominal']);
   for (const k of Object.keys(v)) if (!known.has(k)) throw new DispatchError(`The dispatch settings have an unknown field "${k.slice(0, 40)}".`);
   const text = (k: string, max: number = LIMITS.text): string | undefined => { const x = v[k]; if (x === undefined) return undefined; if (typeof x !== 'string' || x.length > max) throw new DispatchError(`${k}: must be text of at most ${max} characters.`); return x.trim(); };
   const num = (o: Record<string, unknown>, k: string, lo: number, hi: number, what = k): number | undefined => { const x = o[k]; if (x === undefined) return undefined; if (typeof x !== 'number' || !(x >= lo && x <= hi)) throw new DispatchError(`${what}: must be a number from ${lo} to ${hi}.`); return x; };
@@ -111,6 +115,14 @@ export function readConfig(v: unknown): DispatchConfig {
   c.goal = pick('goal', ['best', 'options'] as const) ?? c.goal;
   c.order = pick('order', ['first', 'bands', 'free'] as const) ?? c.order;
   c.list_size = num(v, 'list_size', 1, 200) ?? c.list_size;
+  if (v.nominal !== undefined) {
+    const n = v.nominal;
+    if (!isMap(n)) throw new DispatchError('nominal: must be a map.');
+    for (const k of Object.keys(n)) if (!(k in c.nominal)) throw new DispatchError(`nominal: unknown field "${k.slice(0, 40)}".`);
+    const at = num(n, 'at_a_time', ...NOMINAL_LIMITS.at_a_time, 'nominal.at_a_time');
+    if (at !== undefined && !Number.isInteger(at)) throw new DispatchError('nominal.at_a_time: must be a whole number.');
+    c.nominal = { at_a_time: at ?? c.nominal.at_a_time, trip_minutes: num(n, 'trip_minutes', ...NOMINAL_LIMITS.trip_minutes, 'nominal.trip_minutes') ?? c.nominal.trip_minutes };
+  }
   return c;
 }
 

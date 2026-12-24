@@ -5,6 +5,9 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **What a plan saves.** **Plan who does what** holds its plan against the nominal way of working: people get up to 2 issues at a time at the site office and come back for the next, with 30 minutes for each trip. A small table shows the jobs done, how often people are sent out and the time on the way, for the same people and hours. Both numbers can be changed under **Times**. On the command line `xray dispatch check` shows it, with `--at-a-time` and `--trip`.
+- **The last mark is kept too.** In v66 a page that was closed in the same moment as the last mark could still lose that one mark (6 of 120 in our test on a busy computer, none of 180 now). Earlier marks were safe. Make pages again to get this.
+
 ## v66 - 2026-12-24
 
 - **What the crews report feeds the next plan.** **Plan who does what** has **Read updates...**: done work leaves the plan, not done stays in it, and constrained work and open questions wait. The waiting ones are listed with the reason and the note; tick what can go on and it is planned again. On the command line: `xray dispatch export --reported updates.json --go-on 12,15`.
