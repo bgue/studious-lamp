@@ -15,6 +15,10 @@ Rules (each problem line names the wheel and, where there is one, the member):
   - a wheel count that is not the workspace member count
   - a wheel that no Requires-Dist chain from tl-cli or tl-tui reaches, so that the install does not
     bring it (P2-REL-T09), except the names in NOT_INSTALLED
+  - a `tl-*` requirement (extras included) that is not `==` the version of the tl-cli wheel, or
+    that names a wheel the directory does not have: an index would be asked for it
+  - no requirements.txt, a line of it that is not `./<wheel>  # sha256:<hex>`, a wheel it does not
+    list, a listed file that is not there, or a wrong sha256
   - a text member under 200 kB with a line that has `demo` followed later by `password` (any case),
     except the exact lines in DEV_SEED_ALLOWLIST
 """
@@ -23,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import re
 import sys
 import tomllib
@@ -39,6 +44,8 @@ TEXT_LIMIT = 200_000  # bytes; text members at or above this size are not scanne
 DEMO_PASSWORD = re.compile(r"demo.*password", re.IGNORECASE)
 VERSION_LINE = re.compile(r"^Version: *(\S+)\s*$", re.MULTILINE)
 REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+REQUIREMENTS = "requirements.txt"
+REQUIREMENTS_LINE = re.compile(r"\./([^/\s]+\.whl)  # sha256:([0-9a-f]{64})")
 # The packages the install line of docs/runbooks/terminal-release.md names.
 INSTALL_ROOTS = ("tl-cli", "tl-tui")
 # name -> reason: wheels of the release that the install need not bring. None today; an entry needs
@@ -129,9 +136,9 @@ def not_installed(requires: dict[str, set[str]]) -> list[str]:
     return sorted(set(requires) - reached - set(NOT_INSTALLED))
 
 
-def _wheel_requires(zf: zipfile.ZipFile, names: list[str]) -> set[str]:
-    """What the METADATA headers require without an extra."""
-    found: set[str] = set()
+def _wheel_requirements(zf: zipfile.ZipFile, names: list[str]) -> list[tuple[str, str]]:
+    """(requirement, marker) of every Requires-Dist line of the METADATA headers."""
+    found: list[tuple[str, str]] = []
     for member in names:
         if member.count("/") == 1 and member.endswith(".dist-info/METADATA"):
             for line in zf.read(member).decode("utf-8", errors="replace").splitlines():
@@ -139,9 +146,55 @@ def _wheel_requires(zf: zipfile.ZipFile, names: list[str]) -> set[str]:
                     break  # the headers end here; the description follows
                 key, _, value = line.partition(":")
                 requirement, _, marker = value.partition(";")
-                if key == "Requires-Dist" and "extra" not in marker:
-                    found.add(requirement_name(requirement))
+                if key == "Requires-Dist":
+                    found.append((requirement.strip(), marker.strip()))
     return found
+
+
+def _pin_problems(
+    declared: dict[str, list[tuple[str, str]]], files: dict[str, str], version: str
+) -> list[str]:
+    """Our own requirements: each names a wheel of the release, at exactly its version."""
+    problems: list[str] = []
+    pinned = re.compile(rf"[A-Za-z0-9._-]+(\[[^\]]*\])? *== *{re.escape(version)}")
+    for dist, lines in sorted(declared.items()):
+        for requirement, marker in lines:
+            name = requirement_name(requirement)
+            if not name.startswith("tl-"):
+                continue
+            if name not in files:
+                problems.append(f"{files[dist]}: requires {name}, which has no wheel here")
+            elif not pinned.fullmatch(requirement):
+                whole = f"{requirement}; {marker}" if marker else requirement
+                problems.append(f"{files[dist]}: requires '{whole}' without =={version}")
+    return problems
+
+
+def _requirements_problems(wheel_dir: Path) -> list[str]:
+    path = wheel_dir / REQUIREMENTS
+    if not path.is_file():
+        return [f"{REQUIREMENTS}: missing"]
+    problems: list[str] = []
+    listed: set[str] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        match = REQUIREMENTS_LINE.fullmatch(line)
+        if match is None:
+            problems.append(f"{REQUIREMENTS}: not a wheel line: {line}")
+            continue
+        name, digest = match.groups()
+        listed.add(name)
+        if not (wheel_dir / name).is_file():
+            problems.append(f"{REQUIREMENTS}: {name} is not in the folder")
+        elif hashlib.sha256((wheel_dir / name).read_bytes()).hexdigest() != digest:
+            problems.append(f"{REQUIREMENTS}: wrong sha256 for {name}")
+    problems.extend(
+        f"{REQUIREMENTS}: {wheel.name} is not listed"
+        for wheel in sorted(wheel_dir.glob("*.whl"))
+        if wheel.name not in listed
+    )
+    return problems
 
 
 def _member_problems(wheel: str, zf: zipfile.ZipFile, names: list[str]) -> list[str]:
@@ -192,6 +245,7 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
     present: set[str] = set()
     requires: dict[str, set[str]] = {}
     files: dict[str, str] = {}
+    declared: dict[str, list[tuple[str, str]]] = {}
     for path in wheels:
         wheel = path.name
         present.add(wheel.split("-")[0])
@@ -200,7 +254,13 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
             problems.extend(_member_problems(wheel, zf, names))
             version, version_problems = _wheel_version(wheel, zf, names)
             dist_name = _normalise(wheel.split("-")[0])
-            requires[dist_name] = _wheel_requires(zf, names)
+            declared[dist_name] = _wheel_requirements(zf, names)
+            # what the install brings: the requirements that need no extra
+            requires[dist_name] = {
+                requirement_name(requirement)
+                for requirement, marker in declared[dist_name]
+                if "extra" not in marker
+            }
             files[dist_name] = wheel
         problems.extend(version_problems)
         if version is not None:
@@ -218,6 +278,10 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
         f"{name}: not installed by tl-cli or tl-tui (no Requires-Dist chain reaches {files[name]})"
         for name in not_installed(requires)
     )
+    release = next((v for w, v in versions.items() if w.startswith("tl_cli-")), None)
+    if release is not None:
+        problems.extend(_pin_problems(declared, files, release))
+    problems.extend(_requirements_problems(wheel_dir))
     return len(wheels), problems
 
 

@@ -13,7 +13,7 @@ it is read from the code or the docs, and the first person who runs it must corr
 ## Before you start
 - Python **3.12** and `uv` on the machine. Other Python versions are not supported (see the table below).
 - Linux, macOS 13 or later, or Windows 11 through WSL2 (the Linux install, run inside WSL2).
-- Access needed: the release folder (wheels, `SHA256SUMS`, the starter bundle). For a real server, a Postgres 16 database and a host you control.
+- Access needed: the release folder (wheels, `requirements.txt`, `install.sh`, `SHA256SUMS`, the starter bundle). For a real server, a Postgres 16 database and a host you control.
 - Safe to run during business hours: yes. The try-it copy runs on your own machine only; never on a shared host.
 
 ## What is supported
@@ -22,7 +22,7 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 | Axis | Supported | Tested how, where |
 |---|---|---|
 | Release | One version for every package; the app and the server of the same `major.minor` talk; a different minor shows a warning at sign-in and is not supported; patch is free | T01, T02; unit tests |
-| Install | `uv tool install tl-cli --with-executables-from tl-tui --find-links <release dir or URL>` from the release wheels; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
+| Install | `bash <release folder>/install.sh` (runs `uv tool install` on the files of the folder), or `pip install -r requirements.txt` from inside the folder into a venv; a local folder, not a URL; Python **3.12** only (3.13 and later are not claimed until a run says so) | T05 smoke, every run on Linux; macOS in CI (T07) |
 | Platforms | Linux x86-64 and arm64, macOS 13 or later (Apple silicon and Intel), Windows 11 **through WSL2** (the Linux install, nothing native) | Linux: the whole suite and the smoke. macOS: smoke in CI only (T07; "best effort" until T07 has run green once). WSL2: manual, once, by the owner; not automated |
 | Terminals | 256 colours, 80x24 or larger: GNOME Terminal, iTerm2, Windows Terminal (WSL2), kitty. Anything else: not refused, not supported | Textual snapshot tests at 80x24 and 120x40 (existing); a person on each named terminal once before the release is tagged |
 | Server | Postgres 16 for shared use (several people, remote clients); SQLite only for one person on one machine (try-it and personal use), never behind `TL_ENV=prod` on a non-loopback bind | parity suite on touched dirs; T05 real-server path on Postgres 16 |
@@ -35,24 +35,42 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 
 ## 1. Install
 
-1. Get the release folder (the owner or the person who cut the release gives you the folder or its URL). It holds the
-   `*.whl` files, `SHA256SUMS` and `starter-p200-<version>.tar.gz`. Replace `0.1.0` below with the release version.
-   Expected: the folder lists the wheels, `SHA256SUMS` and the starter archive.
+1. Get the release folder (the owner or the person who cut the release gives you the folder). It holds the
+   `*.whl` files, `requirements.txt`, `install.sh`, `SHA256SUMS` and `starter-p200-<version>.tar.gz`. It must be on your
+   machine; a URL does not work. Replace `0.1.0` below with the release version.
+   Expected: the folder lists the wheels, the four other files and no more.
 
 2. Check the files against the sums. In the release folder:
    ```
    sha256sum -c --quiet SHA256SUMS        # Linux and WSL2
    shasum -a 256 -c --quiet SHA256SUMS    # macOS
    ```
-   Expected: no output and exit 0 (the smoke script runs this check first). Any line with `FAILED` means: do not install; ask for the folder again.
+   Expected: no output and exit 0 (`install.sh` runs this check again before it installs). Any line with `FAILED` means: do not install; ask for the folder again.
 
-3. Install the release. This one line brings every module and the web pages. Pin the version: PyPI has an unrelated project called `tl-cli` (version 0.2), and without the pin `uv` may pick it.
+3. Install the release. This one line brings `tl` and `tl-tui`, every module and the web pages:
    ```
-   uv tool install --python 3.12 "tl-cli==0.1.0" --with-executables-from "tl-tui==0.1.0" --find-links /path/to/release
+   bash /path/to/release/install.sh
    ```
-   Expected: the last lines name one executable from `tl-tui` (`tl-tui`) and one more (`tl`) (recorded run,
-   Linux, 2026-12-23). Without `--with-executables-from` only `tl` is on the path.
-   `tl techreg --help` then exits 0 (the smoke install step asserts it).
+   Expected: one line `install: in <folder>: uv tool install --python 3.12 tl-cli --with-requirements requirements.txt
+   --with-executables-from tl-tui`, then uv's lines, the last two naming one executable from `tl-tui` (`tl-tui`) and one
+   more (`tl`) (recorded run of the smoke install step, Linux, 2026-12-24). `tl techreg --help` then exits 0. If a file
+   does not match its sum, the script says `nothing was installed` and exits 1. The folder's path may hold spaces.
+
+   Into a virtual environment with `pip` instead, **from inside the release folder** (the file names in
+   `requirements.txt` are relative), after step 2:
+   ```
+   cd /path/to/release && /path/to/venv/bin/pip install -r requirements.txt
+   ```
+   Expected: pip installs the wheels of the folder and the third-party packages (recorded run of the smoke decoy step).
+   This form checks no sum by itself: never skip step 2.
+
+   **Why the install takes our packages from files.** Our package names (`tl-core`, `tl-web` and the others) are not
+   ours on the public index, and `tl-cli` there is a stranger's project. An installer that looks a name up can be handed
+   someone else's package, which then runs with your rights, and `SHA256SUMS` would not see it. So `requirements.txt`
+   names every Throughline wheel of the release by file (with its sha256), our wheels require each other at exactly the
+   release version, and no `tl-*` name is looked up anywhere; third-party packages come from the public index as usual.
+   Do not install by name (`tl-cli==...`, `--find-links`): `--find-links` adds to the public index and does not replace
+   it. Whether to register our names on the public index is the owner's decision; this runbook does nothing about it.
 
 4. Verify the version of both commands:
    ```
@@ -61,9 +79,9 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
    ```
    Expected: each prints `throughline 0.1.0` (recorded run of the release, and the smoke install step asserts the same version).
 
-5. Upgrade to a newer release: put the new folder in place and install its pinned version again (unverified):
+5. Upgrade to a newer release: put the new folder on the machine and run its script (unverified across two versions):
    ```
-   uv tool install --force --python 3.12 "tl-cli==0.2.0" --with-executables-from "tl-tui==0.2.0" --find-links /path/to/new-release
+   bash /path/to/new-release/install.sh --force
    ```
    Expected: `tl --version` prints the new version. The ledger is not changed by an install; a ledger keeps its `major.minor`.
 
@@ -124,7 +142,14 @@ schema and `START.txt`. It listens on loopback only. It is a try-out, not a depl
    ```
    Expected: the first line begins `packages:` with a count of 10 (recorded run; the command exits 0).
 
-8. Stop the server with Ctrl+C in its terminal. Sign-out happens when you quit the app (Ctrl+Q); it ends the server session.
+8. In the second terminal, read the technical register (lines, isos and welds):
+   ```
+   tl login mokafor
+   tl techreg list --project P200
+   ```
+   Expected: rows of type `piping.line`, `piping.iso` and `piping.weld`, then `200 of 2110` (recorded run).
+
+9. Stop the server with Ctrl+C in its terminal. Sign-out happens when you quit the app (Ctrl+Q); it ends the server session.
    Expected: the server process exits and the port stops answering (`curl -s http://127.0.0.1:8765/health` fails to connect)
    (unverified: the smoke script stops its server itself and does not press Ctrl+C).
 
@@ -295,18 +320,21 @@ Run these in a checkout of the release commit, from the repository root. Replace
 1. Set the version everywhere: `dev/release/set_version.sh 0.1.0`.
    Expected: one line per package file, exit 0.
 2. Build the wheels: `just release-build`.
-   Expected: `build: 32 wheels in dist/release-0.1.0 (version 0.1.0)` (recorded run, 2026-12-24).
+   Expected: `build: 32 wheels in dist/release-0.1.0 (version 0.1.0)` (recorded run, 2026-12-24). The folder also holds
+   `requirements.txt`, `install.sh` and `SHA256SUMS`; the version is written into our requirements inside the wheels only.
 3. Check the wheels: `uv run python dev/release/check_wheels.py dist/release-0.1.0`.
-   Expected: `OK 32 wheels` and exit 0. A wheel that `tl-cli` and `tl-tui` do not bring is named here. Any other line names a wheel and a problem; do not publish.
+   Expected: `OK 32 wheels` and exit 0. A wheel that `tl-cli` and `tl-tui` do not bring is named here, as are
+   a `tl-*` requirement without the exact version, a wheel that `requirements.txt` lacks and a wrong hash. Any other line names a wheel and a problem; do not publish.
 4. Build the starter: `just release-starter`.
-   Expected: a line ending `starter-p200-0.1.0.tar.gz` (about 4.7 MB in the recorded run) and an entry in `SHA256SUMS`.
+   Expected: a line ending `starter-p200-0.1.0.tar.gz` (about 8.4 MB in the recorded run) and an entry in `SHA256SUMS`.
 5. Run the smoke test: `dev/release/smoke.sh dist/release-0.1.0`.
-   Expected: the lines `install: ok`, `try-it: ok`, `real-server: ok` (or `skip real-server: no Postgres` where no Postgres is
+   Expected: the lines `install: ok`, `decoy: ok`, `try-it: ok`, `real-server: ok` (or `skip real-server: no Postgres` where no Postgres is
    set), `session-file: ok`, and `smoke: PASS` as the last line (recorded run).
 6. One person runs the try-it steps on a named terminal (GNOME Terminal, iTerm2, Windows Terminal or kitty) and one person
    runs them on WSL2. Expected: the sign-in screen reads at 80x24 on each (manual; not automated).
-7. Publish the release folder (the wheels, `SHA256SUMS` and the starter archive) to the place agreed with the owner. The
-   default is a folder or release page used with `--find-links`; there is no PyPI upload and no signing (Q-REL1).
+7. Publish the release folder (the wheels, `requirements.txt`, `install.sh`, `SHA256SUMS` and the starter archive) to the
+   place agreed with the owner. The default is a folder, or a release page from which a user downloads all of it into one
+   folder; there is no PyPI upload and no signing (Q-REL1).
    Expected: the published `SHA256SUMS` matches the files you published (section 1, step 2).
 
 An install resolves third-party versions afresh: `uv.lock` and the root `override-dependencies` do not travel with the wheels.
@@ -319,7 +347,8 @@ budget tests pass on the new version). `docutils` comes with linkml and may inst
 - `tl admin user ls` shows your accounts and no `demo` account on a real server.
 
 ## Roll back
-- A bad install: `uv tool install --force --python 3.12 "tl-cli==<previous version>" --with-executables-from "tl-tui==<previous version>" --find-links <folder>`.
+- A bad install: `bash /path/to/previous-release/install.sh --force` (unverified across two versions). A folder without
+  `install.sh` was cut before this rule: do not install it by name; have it cut again with these scripts.
 - A leaked password or token: accounts runbook, "Roll back" (`tl admin user reset-password`, `tl admin token revoke`).
 - A wrong ledger: restore from the archive (`docs/runbooks/restore-from-archive.md`); do not edit events in place.
 
