@@ -245,8 +245,11 @@ def template_list(
         raise ValueError(MSG_UNKNOWN_STATE)
     if intake is not None and intake not in INTAKE_VALUES:
         raise ValueError(MSG_UNKNOWN_STATE)
-    visible, extra = confidentiality.not_hidden_each("v.id", viewer)
-    conditions = ["v.voided = :no", visible]
+    # the filter names the template table's id: it is run for the templates and not for every record
+    # of the ledger, also where an older SQLite reads the record table of the view first (PF1)
+    source = f"{TEMPLATE_TABLE} f CROSS JOIN {TEMPLATE_VIEW} v"
+    visible, extra = confidentiality.not_hidden_each("f.id", viewer)
+    conditions = ["v.id = f.id", "v.voided = :no", visible]
     params: dict[str, Any] = {"no": False, "draft": DRAFT, **extra}
     if state is not None:
         conditions.append("COALESCE(v.status, :draft) = :state")
@@ -260,15 +263,13 @@ def template_list(
     where = " AND ".join(conditions)
     rows = conn.execute(
         text(
-            f"SELECT {_TEMPLATE_COLUMNS} FROM {TEMPLATE_VIEW} v WHERE {where} "
+            f"SELECT {_TEMPLATE_COLUMNS} FROM {source} WHERE {where} "
             "ORDER BY v.title, v.template_version, v.id LIMIT :limit OFFSET :offset"
         ),
         {**params, "limit": _clamp(limit), "offset": _offset(offset)},
     )
     listed = [_template(row) for row in rows]
-    total = conn.execute(
-        text(f"SELECT count(*) FROM {TEMPLATE_VIEW} v WHERE {where}"), params
-    ).scalar_one()
+    total = conn.execute(text(f"SELECT count(*) FROM {source} WHERE {where}"), params).scalar_one()
     return Page(rows=listed, total=int(total))
 
 

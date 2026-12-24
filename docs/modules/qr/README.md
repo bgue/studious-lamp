@@ -32,6 +32,7 @@ Scans are reads and are not ledgered.
 | `awp.IWP` | `awp_iwp` | `awp.view` |
 | `quality.Inspection` | `quality_inspection` | `quality.view` |
 | `permits.Permit` | `permits_permit` | `permits.view` |
+| `techreg.Item` | `techreg_item` | `techreg.view` |
 
 The scaffold card waits for the scaffold module on trunk (T05, not built).
 

@@ -12,7 +12,8 @@ S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
 S6b p mrg f a021f0c63 import; after S6a
-S6c p disp f - import: words to codes, warnings; after T02b
+S6c p mrg f ed96219a9 import: words to codes, warnings
+S6d p disp f - credit after a pack upgrade (found by T10)
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
@@ -21,13 +22,14 @@ S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
 T03 t todo f - `tl report techreg`, full list; after S4
-T04 p disp f - generator; after T02a, S5, S6b
+T04 p mrg f ff823126c generator section techreg
+PF1 p mrg f 1cba2ef3b class filter cost of two lists
 T05 t todo f - roll-up and ITP routes, verbs; after S4
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
-T10 p disp f - QR card for items (spec T10-qr-card.md)
+T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 t todo f - demo clauses 1-5; step, revision history
 T12 t todo f - demo clauses 6, 8-10
 T13 t todo l - docs; DEFERRED: IWP, step-state filters
@@ -118,3 +120,4 @@ Gates take ~45 min over tests/tools or demo seeds; name explicit files. `just ch
 check-pins reads added `len(...) == NN`: assert on names. `uv sync --all-packages` after a new package. Wide `just gen` rewrites
 gen_pin_manifest. Postgres confidentiality tree exceeds its part cap (S1): name the files. Kit gates ran with no memory cap (systemd-run missing).
 `just gate PATHS` is one process: set TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile" for tl-api, tl-cli, tl-tui, tl-web; never for tests/tools.
+Orchestrator shell: `set -e` does nothing at the top level of a tool command here; run guarded steps as `bash -euo pipefail <<'E'` (found 2026-12-24, T10 merge). A merge that adds an entry point needs `uv sync --all-packages` before its tests.

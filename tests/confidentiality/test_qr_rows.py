@@ -37,6 +37,7 @@ TYPES = (
     "correspondence.Correspondence",
     "quality.PunchItem",
     "forms.Submission",
+    "techreg.Item",
 )
 
 

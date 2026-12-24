@@ -26,6 +26,7 @@ from dev.seed.demo_project import (  # noqa: F401  (each module registers its se
     scaffold,
     schedule,
     siteforms,
+    techreg,
     weekly,
 )
 from dev.seed.demo_project.registry import ORDER, SECTIONS

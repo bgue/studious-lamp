@@ -26,6 +26,9 @@ from tl_mod_techreg.imports.mapping import MappingError, RegisterMapping, parse_
 from tl_mod_techreg.imports.plan import Plan
 from tl_mod_techreg.imports.reading import read_file, row_word
 
+#: The most warned rows the command lists; the rest it counts.
+MAX_WARNED = 1000
+
 techreg_app = typer.Typer(no_args_is_help=True, help="The technical items.")
 
 
@@ -63,6 +66,11 @@ def _preview(plan: Plan, word: str) -> None:
         typer.echo(f"~ {change.key}  {fields}")
     for key in plan.removed:
         typer.echo(f"- {key}")
+    warned = plan.nonconforming()
+    for row in warned[:MAX_WARNED]:
+        typer.echo(f"? {word} {row.line}: {'; '.join(row.warnings)}")
+    if len(warned) > MAX_WARNED:
+        typer.echo(f"and {len(warned) - MAX_WARNED} more")
     for invalid in plan.invalid:
         typer.echo(f"! {word} {invalid.line}: {'; '.join(invalid.problems)}")
 
@@ -121,4 +129,5 @@ def import_items(
     skipped = len(plan.invalid)
     typer.echo(
         f"applied {run}: created={len(plan.new)}  changed={len(plan.changed)}  skipped={skipped}"
+        f"  nonconforming={len(plan.nonconforming())}"
     )
