@@ -18,7 +18,7 @@ from typing import Any, Final
 
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, bindparam, text
-from tl_core.confidentiality import hidden_among, not_hidden
+from tl_core.confidentiality import hidden_among, not_hidden, not_hidden_each
 from tl_mod_schedule.resolver import ActivityLink, links_to_activities
 
 from tl_mod_awp.common import resolve_code
@@ -224,18 +224,29 @@ _CWP_SQL = (
 )
 
 
+#: The list: the CWP table is read first (SQLite keeps the order of a ``CROSS JOIN``), so its
+#: ``WHERE`` joins the record and the class filter runs for the CWPs (PF3).
+_CWP_LIST_SQL = _CWP_SQL.replace(
+    f"FROM {CWP_TABLE} c JOIN cur_core_record r ON r.id = c.id ",
+    f"FROM {CWP_TABLE} c CROSS JOIN cur_core_record r ",
+)
+
+
 def _cwp_rows(
-    conn: Connection, scope: str, where: str, params: dict[str, Any]
+    conn: Connection, scope: str, where: str, params: dict[str, Any], *, listing: bool = False
 ) -> list[tuple[Any, CwpRow]]:
     """The live CWPs of ``scope`` the viewer may read, by number, as ``(row, CwpRow)`` pairs (the
     row keeps the fields a detail needs). ``where`` is a condition written here, never user
     input."""
-    visible, extra = not_hidden("r.id")
+    visible, extra = not_hidden_each("c.id")
+    source, joined = _CWP_SQL, ""
+    if listing:
+        source, joined = _CWP_LIST_SQL, "r.id = c.id AND c.scope = :scope AND "
     rows = list(
         conn.execute(
             text(
-                f"{_CWP_SQL} WHERE r.scope = :scope AND r.type = :type AND r.voided = :voided "
-                f"AND {visible}{where} ORDER BY r.key"
+                f"{source} WHERE {joined}r.scope = :scope AND r.type = :type "
+                f"AND r.voided = :voided AND {visible}{where} ORDER BY r.key"
             ),
             {
                 "planned": ST_PLANNED,
@@ -426,7 +437,7 @@ def cwp_list(
             return []
         where += " AND c.cwa_id = :cwa_id"
         params["cwa_id"] = area
-    rows = [row for _, row in _cwp_rows(conn, scope, where, params)]
+    rows = [row for _, row in _cwp_rows(conn, scope, where, params, listing=True)]
     allocated = {alloc.cwp_id for alloc in _live_allocations(conn, scope)}
     for row in rows:
         row.allocated = row.id in allocated

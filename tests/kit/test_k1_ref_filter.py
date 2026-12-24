@@ -177,22 +177,28 @@ def test_without_a_reference_filter_the_text_is_as_before(
     world.register()
     viewer = _viewer(world, "uma")
     with _statements(monkeypatch) as seen:
+        # the count is the core's own statement: it is written down with those of ``reads``
+        monkeypatch.setattr(cf, "text", reads.text)  # pyright: ignore[reportPrivateImportUsage]
         _list(world, given, viewer)
-    visible = cf.not_hidden("r.id", viewer)[0]
+    # PF3: the first statement is the core's bounded count (it only chooses the form of the
+    # filter); the page holds the filter (by row, for so few rows) and counts the total itself
+    visible = cf.not_hidden_each("r.id", viewer)[0]
     where = (
-        "FROM cur_scaffold_scaffold t JOIN cur_core_record r ON r.id = t.id WHERE "
-        f"r.scope = :scope AND r.type = :type AND r.voided = :k_no AND {visible}"
+        "FROM cur_scaffold_scaffold t CROSS JOIN cur_core_record r WHERE r.id = t.id AND "
+        "r.scope = :scope AND r.type = :type AND r.voided = :k_no"
     )
     count, page = seen[:2]
-    if given:  # the number in the bind name follows the viewer's own parameters
-        mark = count[count.index(" AND t.tag = :k_") :]
+    if given:  # the number in the bind name follows the parameters bound before it
+        mark = count[count.index(" AND t.tag = :k_") : count.index(" LIMIT ")]
         assert re.fullmatch(r" AND t\.tag = :k_[0-9]+", mark)
         where += mark
-    assert count == f"SELECT COUNT(*) {where}"
+    bounded = f"SELECT 1 {where} LIMIT {cf.EACH_ROWS_MAX + 1}"
+    assert count == f"SELECT COUNT(*) FROM ({bounded}) AS k_rows"
     head = page[: page.index(" FROM cur_scaffold_scaffold t")]
     assert head.startswith("SELECT r.id, r.version, ")
+    assert head.endswith(", COUNT(*) OVER () AS k_total")
     order = " ORDER BY (r.key IS NULL), r.key ASC, r.id LIMIT :k_limit OFFSET :k_offset"
-    assert page == f"{head} {where}{order}"
+    assert page == f"{head} {where} AND {visible}{order}"
 
 
 def test_the_hidden_set_is_named_once(world: World, monkeypatch: pytest.MonkeyPatch) -> None:

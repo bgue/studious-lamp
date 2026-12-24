@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import event, text
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_tui.embedded import EmbeddedClient
 
@@ -245,17 +246,22 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
     """P2-REGISTER PF1 and PF2: the class filter of these lists is run for the rows the list's own
     tables hold, not for every record of the ledger. Counted in SQLite virtual machine steps, not
     timed: the count is the same on a busy box, and it grows with every record the statement visits
-    or checks."""
+    or checks. PF3: a register of more than ``EACH_ROWS_MAX`` rows (the demo's technical items)
+    lists the hidden set, once: it grows no more than one such count does."""
     from tl_adapters.db import open_uow
     from tl_core import confidentiality as cf
+    from tl_core.kit import reads
     from tl_mod_awp.iwp_views import iwp_list
+    from tl_mod_awp.views import cwp_list
     from tl_mod_forms.views import submission_list, template_list
-    from tl_mod_materials.views import stock
+    from tl_mod_materials.views import items, stock
     from tl_mod_permits.iso_views import isolation_list
     from tl_mod_permits.views import permit_list
-    from tl_mod_quality.insp_views import inspection_list
+    from tl_mod_quality.insp_views import checklist_list, inspection_list
     from tl_mod_quality.views import punch_list
     from tl_mod_requisitions.views import requisition_list, work_order_list
+    from tl_mod_scaffold.views import scaffold_list
+    from tl_mod_techreg._kit import KIT as TECHREG
 
     scope = f"project:{PROJECT}"
     mine = tmp_path / "grown.db"
@@ -264,6 +270,10 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
     def iwps(conn: Any, who: cf.Viewer) -> list[Any]:
         with cf.use_viewer(who):  # ``iwp_list`` reads the context's viewer
             return iwp_list(conn, scope)
+
+    def cwps(conn: Any, who: cf.Viewer) -> list[Any]:
+        with cf.use_viewer(who):  # ``cwp_list`` reads the context's viewer
+            return cwp_list(conn, scope)
 
     now = datetime(2026, 12, 1, tzinfo=UTC)
     pages: dict[str, Callable[[Any, cf.Viewer], list[Any]]] = {
@@ -277,7 +287,28 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
         "isolations": lambda conn, who: isolation_list(conn, scope, viewer=who).rows,
         "permits": lambda conn, who: permit_list(conn, scope, now=now, viewer=who).rows,
         "punch": lambda conn, who: punch_list(conn, scope, viewer=who).rows,
+        "checklists": lambda conn, who: checklist_list(conn, scope, viewer=who).rows,
+        "materials_items": lambda conn, who: items(conn, project=scope, viewer=who),
+        "cwps": cwps,
     }
+    record = TECHREG.record("Item")
+
+    def register(conn: Any, who: cf.Viewer, **more: Any) -> list[Any]:
+        return reads.list_register(conn, record, scope, today="2026-01-01", viewer=who, **more).rows
+
+    def count_once(conn: Any, who: cf.Viewer) -> list[Any]:
+        visible, params = cf.not_hidden("r.id", who)
+        statement = f"SELECT COUNT(*) FROM cur_core_record r WHERE r.scope = :s AND {visible}"
+        conn.execute(text(statement), {"s": scope, **params}).scalar_one()
+        return ["counted"]
+
+    large = {
+        "technical_register": register,
+        "technical_register_welds": partial(register, filters={"item_type": "piping.weld"}),
+    }
+    pages.update(large)
+    pages["scaffolds"] = lambda conn, who: scaffold_list(conn, scope, viewer=who).rows
+    pages["count_once"] = count_once
     viewers = [
         cf.Viewer(actor=who, level=0 if who == LOW else 1, account=who) for who in (LOW, FULL)
     ]
@@ -314,4 +345,102 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
     for key, (steps, rows) in before.items():
         assert rows, key
         assert after[key][1] == rows, key
-        assert after[key][0] < steps * 1.25, (key, steps, after[key][0])
+        name, who = key
+        if name in large:
+            grown = after[key][0] - steps
+            once = after["count_once", who][0] - before["count_once", who][0]
+            assert grown < once * 1.25, (key, grown, once)
+        elif name != "count_once":
+            assert after[key][0] < steps * 1.25, (key, steps, after[key][0])
+
+
+#: P2-REGISTER PF3: rows added to a list's own table, well over ``EACH_ROWS_MAX``.
+OWN_ROWS = 6000
+
+
+def _clone(conn: Any, table: str, where: str, count: int, **over: Callable[[int], str]) -> None:
+    """``count`` copies of one row of ``table``, the columns of ``over`` made anew for each."""
+    picked = conn.exec_driver_sql(f"SELECT * FROM {table} WHERE {where} LIMIT 1")
+    row = dict(picked.mappings().one())
+    marks = ", ".join("?" for _ in row)
+    conn.exec_driver_sql(
+        f"INSERT INTO {table} ({', '.join(row)}) VALUES ({marks})",
+        [tuple({**row, **{k: v(n) for k, v in over.items()}}.values()) for n in range(count)],
+    )
+
+
+def _steps(conn: Any, call: Callable[[], Any]) -> int:
+    ticks: list[None] = []
+    raw: Any = conn.connection.driver_connection
+    raw.set_progress_handler(partial(ticks.append, None), 100)
+    try:
+        call()
+    finally:
+        raw.set_progress_handler(None, 0)
+    return len(ticks) * 100
+
+
+def test_many_own_rows_and_scope_links_look_for_the_hidden_records_once(
+    ledger: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2-REGISTER PF3 items 4 and 5: above ``EACH_ROWS_MAX`` rows of its own, punch and the IWP
+    scope counts list the ledger's hidden set in one statement, not a lookup for each row, and the
+    whole list costs little more than one count through that set."""
+    from tl_adapters.db import open_uow
+    from tl_core import confidentiality as cf
+    from tl_mod_awp.iwp_views import iwp_list
+    from tl_mod_awp.names import SCOPE_ITEM, SCOPE_RELATION
+    from tl_mod_quality.views import punch_list
+
+    scope = f"project:{PROJECT}"
+    mine = tmp_path / "own.db"
+    shutil.copyfile(ledger, mine)
+    with open_uow(str(mine)) as uow:
+        conn = uow.conn()
+        punch = conn.exec_driver_sql(
+            "SELECT id FROM cur_quality_punch_item WHERE scope = ? ORDER BY id LIMIT 1", (scope,)
+        ).scalar_one()
+        new_punch = "01PERFPUNCH{:015d}".format
+        _clone(conn, "cur_core_record", f"id = '{punch}'", OWN_ROWS, id=new_punch,
+               key="PERF-P-{:06d}".format)  # fmt: skip
+        _clone(conn, "cur_quality_punch_item", f"id = '{punch}'", OWN_ROWS, id=new_punch)
+        link, member = conn.exec_driver_sql(
+            "SELECT l.link_id, l.from_id FROM cur_links l JOIN cur_core_record t "
+            "ON t.id = l.from_id WHERE t.type = ? AND l.relation = ? AND l.status = 'active' "
+            "ORDER BY l.link_id LIMIT 1",
+            (SCOPE_ITEM, SCOPE_RELATION),
+        ).one()
+        iwps = [
+            str(r[0])
+            for r in conn.exec_driver_sql(
+                "SELECT id FROM cur_awp_iwp WHERE scope = ? ORDER BY id", (scope,)
+            )
+        ]
+        new_item = "01PERFSCOPE{:015d}".format
+        _clone(conn, "cur_core_record", f"id = '{member}'", OWN_ROWS, id=new_item,
+               key="PERF-S-{:06d}".format)  # fmt: skip
+        _clone(conn, "cur_links", f"link_id = '{link}'", OWN_ROWS,
+               link_id="01PERFLINK{:016d}".format, from_id=new_item,
+               to_id=lambda n: iwps[n % len(iwps)])  # fmt: skip
+
+    who = cf.Viewer(actor=LOW, level=0, account=LOW)
+    with open_uow(str(mine), readonly=True) as uow, cf.use_viewer(who):
+        conn = uow.conn()
+        visible, params = cf.not_hidden("l.from_id", who)
+        once = text(f"SELECT COUNT(*) FROM cur_links l WHERE {visible}")
+        reference = _steps(conn, lambda: conn.execute(once, params).scalar_one())
+        calls: dict[str, Callable[[], Any]] = {
+            "punch": lambda: punch_list(conn, scope, viewer=who),
+            "iwps": lambda: iwp_list(conn, scope),
+        }
+        for name, call in calls.items():
+            seen: list[str] = []
+            keep = partial(lambda held, *args: held.append(str(args[2])), seen)
+            event.listen(conn, "before_cursor_execute", keep)
+            try:
+                steps = _steps(conn, call)
+            finally:
+                event.remove(conn, "before_cursor_execute", keep)
+            assert sum("MATERIALIZED" in sql for sql in seen) == 1, name
+            assert not any("hr.id = t.id" in sql and "cur_links" in sql for sql in seen), name
+            assert steps < reference * 1.25, (name, steps, reference)

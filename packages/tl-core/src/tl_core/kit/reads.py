@@ -307,7 +307,11 @@ def list_register(
     offset: int = 0,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> KitPage:
-    """``ValueError`` (fixed text, no caller's value) for an unknown list, filter or choice."""
+    """``ValueError`` (fixed text, no caller's value) for an unknown list, filter or choice.
+
+    The statements see one state of the ledger, because a read unit of work is one snapshot
+    (``BEGIN`` in WAL on SQLite, ``REPEATABLE READ`` on Postgres) and a write transaction holds
+    the ledger's write lock."""
     check_record(record)
     _check_today(today)
     listing = _listing(record, list_name)
@@ -316,15 +320,11 @@ def list_register(
     params["k_first"] = first
     known = {f.name: f for f in record.filters}
     # A reference filter asks about two records, the row's and the referenced one: the statement
-    # names the hidden set once and tests both against it. Without one the text is as it was.
+    # names the hidden set once and tests both against it. Without one the core picks the form.
     by_ref = any(n in known and known[n].kind == "ref" for n in filters or ())
     hidden = confidentiality.hidden_sql(viewer) if by_ref else None
     prefix = ""
-    if not by_ref:
-        visible, extra = confidentiality.not_hidden("r.id", viewer)
-        conds.append(visible)
-        params.update(extra)
-    elif hidden is not None:
+    if hidden is not None:
         prefix = f"WITH k_hidden(id) AS MATERIALIZED ({hidden}) "
         conds.append("r.id NOT IN (SELECT id FROM k_hidden)")
         params.update(confidentiality.params_for(hidden, viewer))
@@ -348,8 +348,22 @@ def list_register(
             term = wanted.terms[0]
             given = _choice(record, term, wanted.choices, value)
             conds.append(_term(term, first, today, params, given))
-    where = f"{_from(record.table)} WHERE {' AND '.join(conds)}"
-    total = conn.execute(text(f"{prefix}SELECT COUNT(*) {where}"), params).scalar_one()
+    # the register's table is read first (SQLite keeps the order of a CROSS JOIN, PF2), so the
+    # cost follows the register and not the records of the project
+    where = (
+        f"FROM {record.table} t CROSS JOIN cur_core_record r "
+        f"WHERE {' AND '.join(['r.id = t.id', *conds])}"
+    )
+    total, counted = 0, ""
+    if by_ref:
+        total = conn.execute(text(f"{prefix}SELECT COUNT(*) {where}"), params).scalar_one()
+    else:
+        # the core chooses the form of the filter; the total is counted by the page statement
+        # itself, over the filtered rows, so the hidden records are looked for once (PF3)
+        visible, extra = confidentiality.not_hidden_for(conn, "r.id", where, params, viewer)
+        where += f" AND {visible}"
+        params.update(extra)
+        counted = ", COUNT(*) OVER () AS k_total"
     by_name = {c.name: c for c in record.columns}
     order: list[str] = []
     for name, direction in listing.order:
@@ -358,11 +372,17 @@ def list_register(
         order.append(f"({expr} IS NULL), {expr} {'DESC' if direction == 'desc' else 'ASC'}")
     order.append("r.id")
     page = text(
-        f"{prefix}SELECT r.id, r.version{_selected(record.columns, first)} {where} "
+        f"{prefix}SELECT r.id, r.version{_selected(record.columns, first)}{counted} {where} "
         f"ORDER BY {', '.join(order)} LIMIT :k_limit OFFSET :k_offset"
     )
     params.update({"k_limit": _limit(limit), "k_offset": max(int(offset), 0)})
-    rows = [_built(raw, record.columns) for raw in conn.execute(page, params).mappings()]
+    found = conn.execute(page, params).mappings().all()
+    rows = [_built(raw, record.columns) for raw in found]
+    if not by_ref:
+        if found:
+            total = found[0]["k_total"]
+        elif params["k_offset"]:  # past the last row: no row carries the total
+            total = conn.execute(text(f"SELECT COUNT(*) {where}"), params).scalar_one()
     _look_up(conn, [(rows, record.columns)], viewer, scope)
     return KitPage(rows=rows, total=int(total))
 

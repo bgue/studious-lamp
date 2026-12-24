@@ -163,20 +163,25 @@ def punch_list(
         conds.append(f"{_STATE} = :s_open AND t.due_on < :today")
         params["s_open"] = OPEN
         params["today"] = today
-    visible, extra = confidentiality.not_hidden_each("t.id", viewer)
-    conds.append(visible)
+    rows_sql = f"{_LIST_FROM} WHERE {' AND '.join(conds)}"
+    # one snapshot; the total is counted by the page statement over the filtered rows (PF3)
+    visible, extra = confidentiality.not_hidden_for(conn, "t.id", rows_sql, params, viewer)
+    where = f"{rows_sql} AND {visible}"
     params.update(extra)
-    where = " AND ".join(conds)
-    total = conn.execute(
-        text(f"SELECT COUNT(*) AS n {_LIST_FROM} WHERE {where}"), params
-    ).scalar_one()
-    raws = conn.execute(
-        text(
-            f"SELECT {_ROW_COLUMNS} {_LIST_FROM} WHERE {where} ORDER BY r.key, r.id "
-            "LIMIT :limit OFFSET :offset"
-        ),
-        params,
-    ).mappings()
+    raws = (
+        conn.execute(
+            text(
+                f"SELECT {_ROW_COLUMNS}, COUNT(*) OVER () AS k_total {where} "
+                "ORDER BY r.key, r.id LIMIT :limit OFFSET :offset"
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+    total = raws[0]["k_total"] if raws else 0
+    if not raws and params["offset"]:  # past the last row: no row carries the total
+        total = conn.execute(text(f"SELECT COUNT(*) AS n {where}"), params).scalar_one()
     return PunchPage(rows=[_row(raw) for raw in raws], total=int(total))
 
 

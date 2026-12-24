@@ -586,6 +586,38 @@ def not_hidden_each(id_expr: str, viewer: Viewer | None = None) -> tuple[str, di
     return f"{id_expr} NOT IN ({sql})", params_for(sql, viewer)
 
 
+#: Up to this many rows ``not_hidden_for`` looks each row's record up; above it, listing the
+#: ledger's hidden records once costs less (on Postgres a lookup is about 180 us, the list about
+#: 16 us for each record of the ledger).
+EACH_ROWS_MAX = 1000
+
+
+def not_hidden_for(
+    conn: Connection,
+    id_expr: str,
+    rows_sql: str,
+    params: Mapping[str, Any],
+    viewer: Viewer | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """``not_hidden_each`` or ``not_hidden``, whichever costs less for the statement whose own
+    ``FROM ... WHERE ...`` is ``rows_sql``. The same records pass; ``id_expr`` is as for
+    ``not_hidden_each``. ``rows_sql`` holds constants and binds only and ``params`` its parameters
+    (a list is bound as an ``IN`` list).
+
+    The rows are counted here, no further than ``EACH_ROWS_MAX + 1``. The count holds hidden rows:
+    it chooses the form and is not returned, logged, raised or kept. A viewer who hides nothing
+    costs no count."""
+    who = viewer if viewer is not None else current_viewer()
+    if hidden_sql(who) is None:
+        return "1 = 1", {}
+    count = text(f"SELECT COUNT(*) FROM (SELECT 1 {rows_sql} LIMIT {EACH_ROWS_MAX + 1}) AS k_rows")
+    for name, value in params.items():
+        if isinstance(value, list):
+            count = count.bindparams(bindparam(name, expanding=True))
+    few = conn.execute(count, dict(params)).scalar_one() <= EACH_ROWS_MAX
+    return (not_hidden_each if few else not_hidden)(id_expr, who)
+
+
 #: The answers of `is_hidden` and `hidden_among` for one pass; `None` outside `remembered`.
 _REMEMBERED: ContextVar[dict[tuple[Viewer, str], bool] | None] = ContextVar(
     "tl_remembered_hidden", default=None

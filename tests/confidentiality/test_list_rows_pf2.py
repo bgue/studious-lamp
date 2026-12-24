@@ -3,28 +3,36 @@ filter names, column by column, before the limit and out of the total.
 
 The rows are plain rows in the tables the list reads. "Hidden" is set here: ``hidden_sql`` is
 replaced by one that hides exactly the ids of a test, so a filter that names another column (and so
-never meets the id) fails it. What is hidden for whom is the core's own tests."""
+never meets the id) fails it. What is hidden for whom is the core's own tests.
+P2-REGISTER PF3 adds the register lists, the
+filtered ones in both forms of the filter (a lookup by row, or the ledger's set)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.kit import reads
 from tl_mod_awp.iwp_views import iwp_detail, iwp_list
+from tl_mod_awp.views import cwp_detail, cwp_list
 from tl_mod_forms.views import submission_list
-from tl_mod_materials.views import stock
+from tl_mod_materials.views import items, stock
 from tl_mod_permits.iso_views import isolation_list
 from tl_mod_permits.names import PERMIT, PERMIT_ISOLATION_LINKED
 from tl_mod_permits.views import permit_list
-from tl_mod_quality.insp_views import inspection_detail, inspection_list
+from tl_mod_quality.insp_views import checklist_list, inspection_detail, inspection_list
 from tl_mod_quality.views import punch_list
 from tl_mod_requisitions.views import work_order_list
+from tl_mod_scaffold.views import scaffold_list
+from tl_mod_techreg._kit import KIT as TECHREG
 
 SCOPE = "project:P1"
 
@@ -166,7 +174,7 @@ def test_inspections(world: World, hide: Callable[..., None]) -> None:
     assert detail.reinspection_of_key is None
 
 
-def test_iwps(world: World, hide: Callable[..., None]) -> None:
+def test_iwps(world: World, hide: Callable[..., None], form: None) -> None:
     cwp = world.record("awp.CWP", "CWP-1")
     made = []
     for key in ("IWP-1", "IWP-2"):
@@ -272,3 +280,163 @@ def test_punch(world: World, hide: Callable[..., None]) -> None:
     page = punch_list(world.conn, SCOPE, limit=1)
     assert [r.key for r in page.rows] == ["P2"]
     assert page.total == 1
+
+
+@pytest.fixture(params=[cf.EACH_ROWS_MAX, 0], ids=["by-row", "by-set"])
+def form(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cf, "EACH_ROWS_MAX", request.param)
+
+
+def _register(world: World, type_: str, table: str) -> list[str]:
+    made = []
+    for key in ("K1", "K2", "K3"):
+        made.append(world.record(type_, key))
+        world.row(table, id=made[-1], scope=SCOPE)
+    return made
+
+
+@pytest.mark.parametrize("name", ["technical_register", "scaffolds"])
+def test_kit_registers(world: World, hide: Callable[..., None], form: None, name: str) -> None:
+    type_, table = (
+        ("techreg.Item", "cur_techreg_item")
+        if name == "technical_register"
+        else ("scaffold.Scaffold", "cur_scaffold_scaffold")
+    )
+    made = _register(world, type_, table)
+
+    def page(**more: Any) -> tuple[list[str], int]:
+        if name == "scaffolds":
+            got = scaffold_list(world.conn, SCOPE, **more)
+            return [r.key for r in got.rows], got.total
+        record = TECHREG.record("Item")
+        found = reads.list_register(world.conn, record, SCOPE, today="2026-01-01", **more)
+        return [r["key"] for r in found.rows], found.total
+
+    hide(made[0], made[1])  # the two first in key order
+    assert page(limit=1) == (["K3"], 1)
+    assert page(limit=1, offset=1) == ([], 1)  # past the visible rows: the total still counts them
+    assert page(offset=10) == ([], 1)
+    hide(*made)
+    assert page() == ([], 0)
+    assert page(offset=2) == ([], 0)
+
+
+def test_punch_in_either_form(world: World, hide: Callable[..., None], form: None) -> None:
+    made = _register(world, "quality.PunchItem", "cur_quality_punch_item")
+    hide(made[0], made[1])
+    page = punch_list(world.conn, SCOPE, limit=1)
+    assert ([r.key for r in page.rows], page.total) == (["K3"], 1)
+    past = punch_list(world.conn, SCOPE, offset=5)
+    assert (past.rows, past.total) == ([], 1)
+
+
+def test_checklists(world: World, hide: Callable[..., None]) -> None:
+    made = _register(world, "quality.Checklist", "cur_quality_checklist")
+    hide(made[0], made[1])
+    page = checklist_list(world.conn, SCOPE, limit=1)
+    assert ([r.key for r in page.rows], page.total) == (["K3"], 1)
+
+
+def test_materials_items(world: World, hide: Callable[..., None]) -> None:
+    made = []
+    for n in (1, 2):
+        item = world.record("materials.ItemMaster", f"IM-{n}", scope="company")
+        world.row("cur_materials_item_master", id=item, scope="company", code=f"C-{n}")
+        made.append(item)
+    copies = []
+    for n, scope in enumerate((SCOPE, "project:P2")):
+        copy = world.record("materials.ProjectItem", f"PI-{n}", scope=scope)
+        world.row("cur_materials_project_item", id=copy, scope=scope, item_master_id=made[1])
+        copies.append(copy)
+    hide(made[0], copies[0])  # an item, and one project's copy of the other
+    assert [(r.code, r.projects) for r in items(world.conn, limit=1)] == [("C-2", 1)]
+
+
+def test_cwps(world: World, hide: Callable[..., None]) -> None:
+    cwa = world.record("awp.CWA", "CWA-1")
+    world.row("cur_awp_cwa", id=cwa, scope=SCOPE, code="A-1")
+    made = []
+    for key in ("CWP-1", "CWP-2"):
+        cwp = world.record("awp.CWP", key)
+        world.row("cur_awp_cwp", id=cwp, scope=SCOPE, cwa_id=cwa)
+        made.append(cwp)
+    hide(made[0], cwa)
+    assert [(r.number, r.cwa) for r in cwp_list(world.conn, SCOPE)] == [("CWP-2", None)]
+    assert cwp_detail(world.conn, SCOPE, "CWP-1") is None
+
+
+@contextmanager
+def _statements(conn: sa.Connection) -> Iterator[list[tuple[str, Any]]]:
+    """Every statement ``conn`` runs in the block, with its parameters as the driver gets them."""
+    seen: list[tuple[str, Any]] = []
+
+    def keep(_conn: Any, _cursor: Any, statement: str, parameters: Any, *_: Any) -> None:
+        seen.append((statement, parameters))
+
+    event.listen(conn, "before_cursor_execute", keep)
+    try:
+        yield seen
+    finally:
+        event.remove(conn, "before_cursor_execute", keep)
+
+
+def test_the_count_that_picks_the_form_is_bounded_and_not_returned(
+    world: World, hide: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PF3 round 2: ``not_hidden_for`` reads at most ``EACH_ROWS_MAX + 1`` rows and answers with
+    the clause and its parameters only."""
+    monkeypatch.setattr(cf, "EACH_ROWS_MAX", 5)
+    made = [world.record("quality.PunchItem", f"K{n}") for n in range(40)]
+    rows = "FROM cur_core_record r WHERE r.id IN :ids"
+    reader = cf.Viewer(actor="user:a", level=0, account="user:a")
+    with _statements(world.conn) as seen, cf.system_view():  # hides nothing: no count
+        assert cf.not_hidden_for(world.conn, "r.id", rows, {"ids": made}) == ("1 = 1", {})
+    assert seen == []
+    hide(made[0])
+    for ids, form in ((made, cf.not_hidden), (made[:5], cf.not_hidden_each)):
+        with _statements(world.conn) as seen:
+            got = cf.not_hidden_for(world.conn, "r.id", rows, {"ids": ids}, reader)
+        assert got == form("r.id", reader)
+        ((statement, parameters),) = seen
+        assert world.conn.exec_driver_sql(statement, parameters).scalar_one() == min(len(ids), 6)
+
+
+@pytest.mark.parametrize("name", ["technical_register", "scaffolds", "punch", "iwps"])
+def test_no_statement_reads_rows_without_the_filter(
+    world: World, hide: Callable[..., None], form: None, name: str
+) -> None:
+    """PF3 round 2: every statement of the list that reads records or the list's own table holds
+    the class filter, but for the core's bounded count. The kit reads the keys of the records a row
+    refers to by id, after the hidden ids are taken out."""
+    type_, table = {
+        "technical_register": ("techreg.Item", "cur_techreg_item"),
+        "scaffolds": ("scaffold.Scaffold", "cur_scaffold_scaffold"),
+        "punch": ("quality.PunchItem", "cur_quality_punch_item"),
+        "iwps": ("awp.IWP", "cur_awp_iwp"),
+    }[name]
+    made = _register(world, type_, table)
+    member = world.record("awp.ScopeItem", "SI-1")
+    world.row(
+        "cur_links", link_id="01LINK", from_id=member, to_id=made[2], relation="scoped_to",
+        source="rule", status="active",
+    )  # fmt: skip
+    hide(made[0])
+    calls: dict[str, Callable[[], Any]] = {
+        "technical_register": lambda: (
+            reads.list_register(world.conn, TECHREG.record("Item"), SCOPE, today="2026-01-01").rows
+        ),
+        "scaffolds": lambda: scaffold_list(world.conn, SCOPE).rows,
+        "punch": lambda: punch_list(world.conn, SCOPE).rows,
+        "iwps": lambda: iwp_list(world.conn, SCOPE),
+    }
+    with _statements(world.conn) as seen:
+        assert len(calls[name]()) == 2
+    keys = "SELECT id, key, title FROM cur_core_record WHERE id IN ("
+    bounded = f" LIMIT {cf.EACH_ROWS_MAX + 1}) AS k_rows"
+    reading = [s for s, _ in seen if "cur_core_record" in s or table in s]
+    counts = [s for s in reading if s.startswith("SELECT COUNT(*) FROM (SELECT 1 FROM ")]
+    assert counts and all(s.endswith(bounded) for s in counts)
+    for statement, parameters in seen:
+        if statement not in reading or statement in counts or made[0] in statement:
+            continue
+        assert statement.startswith(keys) and made[0] not in str(parameters), statement
