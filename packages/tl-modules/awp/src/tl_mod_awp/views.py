@@ -245,8 +245,8 @@ def _cwp_rows(
     rows = list(
         conn.execute(
             text(
-                f"{source} WHERE {joined}r.scope = :scope AND r.type = :type AND r.voided = :voided "
-                f"AND {visible}{where} ORDER BY r.key"
+                f"{source} WHERE {joined}r.scope = :scope AND r.type = :type "
+                f"AND r.voided = :voided AND {visible}{where} ORDER BY r.key"
             ),
             {
                 "planned": ST_PLANNED,

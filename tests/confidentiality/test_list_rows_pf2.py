@@ -3,7 +3,8 @@ filter names, column by column, before the limit and out of the total.
 
 The rows are plain rows in the tables the list reads. "Hidden" is set here: ``hidden_sql`` is
 replaced by one that hides exactly the ids of a test, so a filter that names another column (and so
-never meets the id) fails it. What is hidden for whom is the core's own tests. P2-REGISTER PF3 adds the register lists, the
+never meets the id) fails it. What is hidden for whom is the core's own tests.
+P2-REGISTER PF3 adds the register lists, the
 filtered ones in both forms of the filter (a lookup by row, or the ledger's set)."""
 
 from __future__ import annotations
