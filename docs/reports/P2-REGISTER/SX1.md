@@ -10,7 +10,6 @@
   `excluded:reserved` and still offers it to agents, so the delegation word alone is not enough.
 - F2 and F3 have a follow-up commit each (module text wrap; test types).
 - `commands.py`: `_checked_values` plus a small recursive helper and the `cast` import.
-
 ## Fixes
 | F | How |
 |---|---|
@@ -21,7 +20,7 @@
 | F6 | `load_plain` refuses a repeated key: `a mapping key is repeated` |
 | F7 | every string in register property values, at any depth, passes `clean_text` |
 
-## F1 cost (statements, viewer with and without clearance alike)
+## F1 cost (statements; same with and without clearance)
 | route | before | after |
 |---|---|---|
 | `/records/{id}/history` (112 events; the route has no page) | 18 | 19 |
@@ -35,6 +34,7 @@ Pack `co.acme.techreg.piping@1.0.0` and every shipped package stay clean.
 
 ## Gates
 `just check`: exit 0.
+
 | run | result |
 |---|---|
 | sqlite techreg | 215 passed |
@@ -57,5 +57,4 @@ Sentinel (event filter drops nothing) killed. F1, F2, F3, F5, F6: 5/5 killed.
 4. A webhook owner with clearance still gets the full `Item.Superseded` of an internal item, which holds the
    restricted successor's id (same treatment as the other scanned streams).
 
-## Learning candidate
-`delegation` meta does not say whether agents may file or propose on a module; nothing does in one place.
+Learning candidate: `delegation` meta does not say whether agents may file or propose on a module; nothing does in one place.
