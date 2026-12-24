@@ -119,3 +119,4 @@ Gates take ~45 min over tests/tools or demo seeds; name explicit files. `just ch
 check-pins reads added `len(...) == NN`: assert on names. `uv sync --all-packages` after a new package. Wide `just gen` rewrites
 gen_pin_manifest. Postgres confidentiality tree exceeds its part cap (S1): name the files. Kit gates ran with no memory cap (systemd-run missing).
 `just gate PATHS` is one process: set TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile" for tl-api, tl-cli, tl-tui, tl-web; never for tests/tools.
+Orchestrator shell: `set -e` does nothing at the top level of a tool command here; run guarded steps as `bash -euo pipefail <<'E'` (found 2026-12-24, T10 merge). A merge that adds an entry point needs `uv sync --all-packages` before its tests.
