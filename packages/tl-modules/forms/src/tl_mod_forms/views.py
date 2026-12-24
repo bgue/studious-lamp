@@ -128,11 +128,14 @@ class Page[T]:
 
 
 @dataclass(frozen=True)
-class SubmissionListPage(Page[SubmissionRow]):
+class Page_SubmissionRow_(Page[SubmissionRow]):  # noqa: N801 (its name in the released API description)
     """The submissions page. ``as_of`` is the site day of the read, set by the entry points."""
 
     rows: list[SubmissionRow]  # named again: a subclass does not bind the parameter for pydantic
     as_of: str | None = None
+
+
+SubmissionListPage = Page_SubmissionRow_
 
 
 def _clamp(limit: int) -> int:
