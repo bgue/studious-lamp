@@ -104,6 +104,7 @@ writes, never raises for a bad record, and never opens the network.
 | `awp_iwp` | `tl_mod_awp.scan_card:provider` | `awp.IWP` | `awp.view` |
 | `quality_inspection` | `tl_mod_quality.scan_card:provider` | `quality.Inspection` | `quality.view` |
 | `permits_permit` | `tl_mod_permits.scan_card:provider` | `permits.Permit` | `permits.view` |
+| `techreg_item` | `tl_mod_techreg.scan_card:provider` | `techreg.Item` | `techreg.view` |
 
 The scaffold card is not built (it waits for the scaffold module on trunk).
 

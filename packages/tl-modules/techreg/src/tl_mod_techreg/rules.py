@@ -120,16 +120,21 @@ def _as_rule(item: ItemTypeDef) -> ItemTypeRule | None:
     )
 
 
+def item_type_def(scope: str, pack: str, item_type: str) -> ItemTypeDef | None:
+    """The item type of the package ``pack`` (``name@version``) as ``scope`` has adopted it."""
+    for doc in _in_force(scope):
+        if doc.key() == pack:
+            return next((i for i in doc.item_types if i.key == item_type), None)
+    return None
+
+
 class AdoptedPackRules:
     """The item types of the package ``pack`` (``name@version``) as ``scope`` has adopted it. A pack
     the scope has not adopted knows no item type, whoever else has adopted it."""
 
     def rule(self, conn: Connection, scope: str, pack: str, item_type: str) -> ItemTypeRule | None:
-        for doc in _in_force(scope):
-            if doc.key() == pack:
-                found = next((i for i in doc.item_types if i.key == item_type), None)
-                return None if found is None else _as_rule(found)
-        return None
+        found = item_type_def(scope, pack, item_type)
+        return None if found is None else _as_rule(found)
 
 
 _RULES: ContextVar[PackRules | None] = ContextVar("tl_techreg_rules", default=None)

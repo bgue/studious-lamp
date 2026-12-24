@@ -15,6 +15,9 @@ dependencies = [
 [project.entry-points."throughline.modules"]
 techreg = "tl_mod_techreg.module:spec"
 
+[project.entry-points."throughline.scan_cards"]
+techreg_item = "tl_mod_techreg.scan_card:provider"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
