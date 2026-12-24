@@ -171,7 +171,7 @@ def test_inspections(world: World, hide: Callable[..., None]) -> None:
     assert detail.reinspection_of_key is None
 
 
-def test_iwps(world: World, hide: Callable[..., None]) -> None:
+def test_iwps(world: World, hide: Callable[..., None], form: None) -> None:
     cwp = world.record("awp.CWP", "CWP-1")
     made = []
     for key in ("IWP-1", "IWP-2"):
