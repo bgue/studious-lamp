@@ -13,7 +13,7 @@ S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
 S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
-S6d p disp f - credit after a pack upgrade (found by T10)
+S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
