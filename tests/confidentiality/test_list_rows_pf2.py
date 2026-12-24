@@ -8,7 +8,7 @@ never meets the id) fails it. What is hidden for whom is the core's own tests.""
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,16 +16,15 @@ import pytest
 import sqlalchemy as sa
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
-from tl_core.kit import reads
 from tl_mod_awp.iwp_views import iwp_detail, iwp_list
 from tl_mod_forms.views import submission_list
 from tl_mod_materials.views import stock
 from tl_mod_permits.iso_views import isolation_list
 from tl_mod_permits.names import PERMIT, PERMIT_ISOLATION_LINKED
+from tl_mod_permits.views import permit_list
 from tl_mod_quality.insp_views import inspection_detail, inspection_list
+from tl_mod_quality.views import punch_list
 from tl_mod_requisitions.views import work_order_list
-from tl_mod_scaffold.views import scaffold_list
-from tl_mod_techreg._kit import KIT as TECHREG
 
 SCOPE = "project:P1"
 
@@ -250,48 +249,26 @@ def test_isolations(world: World, hide: Callable[..., None]) -> None:
     assert page.total == 1
 
 
-def test_register_pages_and_totals(world: World, hide: Callable[..., None]) -> None:
+def test_permits(world: World, hide: Callable[..., None]) -> None:
     made = []
-    for n in range(1, 8):
-        item = world.record("techreg.Item", f"K-{n}")
-        world.row("cur_techreg_item", id=item, item_key=f"K-{n}", item_type="piping.weld")
-        made.append(item)
-    hide(made[0], made[2], made[3])
-    record = TECHREG.record("Item")
-
-    def page(limit: int, offset: int = 0) -> tuple[list[str], int]:
-        found = reads.list_register(
-            world.conn, record, SCOPE, today="2026-01-01", limit=limit, offset=offset
-        )
-        return [r["key"] for r in found.rows], found.total
-
-    assert page(2) == (["K-2", "K-5"], 4)
-    assert page(2, 1) == (["K-5", "K-6"], 4)
-    assert page(2, 3) == (["K-7"], 4)
-    assert page(2, 4) == ([], 4)
-    assert page(500, cf.PAGE_ROWS_MAX) == ([], 4)  # past the page size: the filtered statement
-
-
-def test_register_page_behind_many_hidden_rows(world: World, hide: Callable[..., None]) -> None:
-    made = []
-    for n in range(100, 180):
-        item = world.record("techreg.Item", f"K-{n}")
-        world.row("cur_techreg_item", id=item, item_key=f"K-{n}", item_type="piping.weld")
-        made.append(item)
-    hide(*made[:70])  # more than one wider read covers
-    found = reads.list_register(
-        world.conn, TECHREG.record("Item"), SCOPE, today="2026-01-01", limit=2, offset=1
-    )
-    assert ([r["key"] for r in found.rows], found.total) == (["K-171", "K-172"], 10)
-
-
-def test_scaffolds(world: World, hide: Callable[..., None]) -> None:
-    made = []
-    for key in ("SC1", "SC2"):
-        scaffold = world.record("scaffold.Scaffold", key, status="Erected")
-        world.row("cur_scaffold_scaffold", id=scaffold)
-        made.append(scaffold)
+    for key in ("PTW-1", "PTW-2"):
+        permit = world.record(PERMIT, key)
+        world.row("cur_permits_permit", id=permit, scope=SCOPE)
+        made.append(permit)
     hide(made[0])
-    page = scaffold_list(world.conn, SCOPE, limit=1)
-    assert [r.key for r in page.rows] == ["SC2"]
+    page = permit_list(world.conn, SCOPE, now=datetime(2026, 1, 1, tzinfo=UTC), limit=1)
+    assert [r.key for r in page.rows] == ["PTW-2"]
+    assert page.total == 1
+
+
+def test_punch(world: World, hide: Callable[..., None]) -> None:
+    source = world.record("engineering.Tag", "PT-1")
+    made = []
+    for key in ("P1", "P2"):
+        item = world.record("quality.PunchItem", key)
+        world.row("cur_quality_punch_item", id=item, scope=SCOPE, source_id=source)
+        made.append(item)
+    hide(made[0])
+    page = punch_list(world.conn, SCOPE, limit=1)
+    assert [r.key for r in page.rows] == ["P2"]
     assert page.total == 1
