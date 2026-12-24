@@ -1,0 +1,11 @@
+# Column map: the isometric list of an engineering tool, into the technical register
+# (P2-REGISTER T02b). The line of an isometric must be in the register, so import the line list
+# (register-piping-lines.yaml) first. `dev/seed/legacy/p200-iso-list.csv` is in this form.
+name: piping-isos
+item_type: piping.iso
+columns:
+  - {column: "ISO DWG", to: key}
+  - {column: "LINE NO", to: parent}
+  - {column: "REV", to: revision}
+# Columns the file has that the import does not want.
+ignore: ["SHEETS"]
