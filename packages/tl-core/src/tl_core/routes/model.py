@@ -41,10 +41,14 @@ class StepConfig:
 
 def route_hash(route: RouteDef) -> str:
     """SHA-256 (hex) of the canonical JSON of the route: sorted keys, no whitespace, no ASCII
-    escapes, defaults included. The same route always has the same hash."""
-    canonical = json.dumps(
-        route.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
+    escapes, defaults included. The same route always has the same hash.
+
+    An ``applies_to.subtype`` that is not set is left out, so a route written before the key hashes
+    as it did and its travelers still find it (ADR-0051 d2)."""
+    data = route.model_dump(mode="json")
+    if data["applies_to"]["subtype"] is None:
+        del data["applies_to"]["subtype"]
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
