@@ -27215,8 +27215,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "in",
-                  "out"
+                  "out",
+                  "in"
                 ],
                 "type": "string"
               },

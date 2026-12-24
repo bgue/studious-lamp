@@ -107,7 +107,7 @@ class DomainSubtype(_Strict):
     clocks: tuple[ClockTemplate, ...] = Field(default=(), max_length=MAX_CLOCKS_PER_SUBTYPE)
     keywords: tuple[str, ...] = ()
     number_code: str | None = None
-    direction: Literal["in", "out"] | None = None
+    direction: Literal["out", "in"] | None = None
 
     @field_validator("code")
     @classmethod
