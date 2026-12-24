@@ -62,6 +62,23 @@ def test_template_list_orders_by_title_version_and_id(world: World) -> None:
     assert row.state == "Published" and row.key is not None and row.title == "Alpha"
 
 
+def test_template_list_applies_the_class_filter_to_the_rows_and_the_total(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2-REGISTER PF1: the filter names the template table's id, not the view's. No source hides
+    a template today, so the clause here hides one by hand, on whatever column the list names."""
+    alpha = make_template(world, "Alpha")
+    beta = make_template(world, "Beta")
+
+    def hide_alpha(id_expr: str, viewer: cf.Viewer | None = None) -> tuple[str, dict[str, Any]]:
+        return f"{id_expr} <> :_t_hidden", {"_t_hidden": alpha}
+
+    monkeypatch.setattr(cf, "not_hidden_each", hide_alpha)
+    page = with_conn(world, lambda c: views.template_list(c))
+    assert ids(page) == {beta}
+    assert page.total == 1
+
+
 def test_template_list_covers_all_three_states(world: World) -> None:
     make_template(world, "Draft one", publish=False)
     make_template(world, "Live one")
