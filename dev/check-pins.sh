@@ -42,6 +42,6 @@ while IFS= read -r f; do
     if allowed "$trimmed"; then continue; fi
     echo "check-pins: $f: added count pin, use tests.pins.pin(name): $trimmed" >&2
     bad=1
-  done < <(added_lines "$f")
+  done < <(added_lines "$f" | grep -aEi "$pattern" || true) # one grep a file: one a line took minutes
 done < <({ git diff --name-only "$base"; echo "$untracked"; } | sort -u)
 exit "$bad"
