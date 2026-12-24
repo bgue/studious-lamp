@@ -137,9 +137,26 @@ def render_baseline(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+def _sorted_enums(node: Any) -> Any:
+    """A copy of a document with each ``enum`` list in one order: the order says nothing."""
+    if isinstance(node, list):
+        return [_sorted_enums(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        key: sorted(value, key=json.dumps)
+        if key == "enum" and isinstance(value, list)
+        else _sorted_enums(value)
+        for key, value in node.items()
+    }
+
+
 def breaking_changes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
     """One line per breaking change: API diff, then removed or re-statused error codes."""
-    lines = diff_openapi(strip_prose(baseline.get("openapi", {})), current["openapi"])
+    lines = diff_openapi(
+        _sorted_enums(strip_prose(baseline.get("openapi", {}))),
+        _sorted_enums(current["openapi"]),
+    )
     old_codes: dict[str, int] = baseline.get("errors", {})
     new_codes: dict[str, int] = current["errors"]
     for code in sorted(old_codes):

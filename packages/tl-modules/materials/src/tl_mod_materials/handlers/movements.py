@@ -95,7 +95,7 @@ class Movement(BaseModel):
     mto_line_id: str | None = Field(default=None, min_length=1, max_length=MAX_ID)
     reason: str | None = Field(default=None, max_length=MAX_REASON)
     person: str | None = Field(default=None, max_length=MAX_PERSON)
-    direction: Literal["in", "out"] | None = None
+    direction: Literal["out", "in"] | None = None
 
     @field_validator("reason", "person")
     @classmethod

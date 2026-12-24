@@ -160,3 +160,34 @@ def test_baseline_writes_an_additive_change_in_the_stated_format(
     assert text == openapi.render_baseline(json.loads(text))
     assert text.endswith("}\n")
     assert json.loads(text)["errors"]["brand_new_code"] == 418
+
+
+def _direction(values: list[str], shape: str) -> dict[str, Any]:
+    """A one-property document with the enum at the top, in ``anyOf`` or in ``anyOf`` items."""
+    enum: dict[str, Any] = {"enum": values, "type": "string"}
+    node = {
+        "plain": enum,
+        "any_of": {"anyOf": [enum, {"type": "null"}]},
+        "nested": {"anyOf": [{"type": "array", "items": {"anyOf": [enum]}}, {"type": "null"}]},
+    }[shape]
+    schema = {"type": "object", "properties": {"direction": node}}
+    return {"openapi": {"components": {"schemas": {"Node": schema}}}, "errors": {}}
+
+
+@pytest.mark.parametrize("shape", ["plain", "any_of", "nested"])
+def test_the_order_of_an_enum_is_not_a_change(shape: str) -> None:
+    old, new = _direction(["in", "out"], shape), _direction(["out", "in"], shape)
+    assert openapi.breaking_changes(old, new) == []
+    assert openapi.breaking_changes(new, old) == []
+
+
+@pytest.mark.parametrize("shape", ["plain", "any_of", "nested"])
+def test_a_removed_enum_value_still_breaks_in_any_order(shape: str) -> None:
+    old, new = _direction(["in", "out"], shape), _direction(["out"], shape)
+    assert len(openapi.breaking_changes(old, new)) == 1
+
+
+@pytest.mark.parametrize(("shape", "breaks"), [("plain", 0), ("any_of", 1), ("nested", 1)])
+def test_an_added_enum_value_is_judged_as_before(shape: str, breaks: int) -> None:
+    old, new = _direction(["in", "out"], shape), _direction(["out", "both", "in"], shape)
+    assert len(openapi.breaking_changes(old, new)) == breaks
