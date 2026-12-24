@@ -5,7 +5,7 @@ import { slugOf } from '../issues/issueSubset';
 import type { OverheadSource } from '../issues/overheadModel';
 import { subsetTopics } from '../issues/issueSubset';
 import type { FieldTopic } from '../issues/fieldTypes';
-import { issueTable } from '../issues/issueTable';
+import { isClosedStatus, issueTable } from '../issues/issueTable';
 import type { OpContext, OpImpl, OpOutcome } from '../ops/types';
 import { EXCLUDED_TEXT, buildProblem } from './build';
 import type { BuildInput, Built } from './build';
@@ -14,6 +14,7 @@ import type { DispatchConfig } from './config';
 import { pageJobs } from './pages';
 import { DispatchError, checkSolution, readProblem, readSolution } from './read';
 import type { CheckedPlan } from './read';
+import { countsText, goingOn, readSite, waitsFor, withUpdates } from './site';
 import { splitSteps } from './split';
 import type { Goal, Problem, Solution } from './types';
 
@@ -52,7 +53,7 @@ const textOf = async (ctx: OpContext, ref: FileRef, what: string): Promise<strin
 const jsonOut = (v: unknown): string => `${JSON.stringify(v, null, 1)}\n`;
 const nameOf = (given: string | undefined, fallback: string): string => { const n = (given ?? '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+/, ''); return n ? (/\.json$/i.test(n) ? n : `${n}.json`) : fallback; };
 
-export const dispatchExport: OpImpl<{ config?: FileRef; where?: string; filter?: boolean; fileName?: string }> = {
+export const dispatchExport: OpImpl<{ config?: FileRef; updates?: FileRef[]; goOn?: string[]; where?: string; filter?: boolean; fileName?: string }> = {
   async execute(ctx, p): Promise<OpOutcome> {
     const src = overheadSourceOf(ctx);
     if (!src || !ctx.model) return fail('no_model', 'No model with issues is loaded.');
@@ -66,6 +67,28 @@ export const dispatchExport: OpImpl<{ config?: FileRef; where?: string; filter?:
       }
       const where = [given?.issues, p.where].filter((x): x is string => !!x?.trim());
       let topics = src.issues(p.filter !== false).topics as readonly FieldTopic[];
+      // the reports from site come before the filter, so that a filter on the status sees them. Nothing of the issues is changed: these are copies.
+      let site = null;
+      if (p.updates?.length) {
+        const entries = [];
+        for (const ref of p.updates) {
+          let f;
+          try { f = await ctx.io.read(ref); } catch (e) { return fail('bad_params', `Could not read an updates file: ${e instanceof Error ? e.message : 'error'}`); }
+          entries.push(...await readSite(f.name, f.bytes));
+        }
+        site = withUpdates(topics, entries);
+        topics = site.topics;
+        ctx.log?.(`[dispatch] reported: ${countsText(site.counts)}${site.unknown ? `; ${site.unknown} not in the list` : ''}${site.older ? `; ${site.older} older than what the issue says` : ''}`);
+      }
+      if (p.goOn?.length) {
+        const go = new Set<string>();
+        for (const id of p.goOn) {
+          const hit = subsetTopics(topics, src.scene, { ids: [id] }).topics;
+          if (!hit.length) return fail('bad_params', `goOn: there is no issue ${id.slice(0, 120)}.`);
+          for (const t of hit) if (waitsFor(t)) go.add(t.guid); else ctx.log?.(`[dispatch] ${id.slice(0, 120)} was not waiting`);
+        }
+        topics = topics.map((t) => (go.has(t.guid) ? goingOn(t) : t));
+      }
       if (ctx.partitions && /\b(unit|part|cell)\b/i.test(JSON.stringify([where, given?.zone_by, given?.teams]))) await ctx.partitions.ensure();
       for (const w of where) topics = subsetTopics(topics, src.scene, { where: w }).topics;
       if (!topics.length) return fail('bad_params', 'There are no issues to plan.');
@@ -73,9 +96,12 @@ export const dispatchExport: OpImpl<{ config?: FileRef; where?: string; filter?:
       const file = nameOf(p.fileName, `${slugOf(src.modelName.replace(/\.ifc$/i, ''))}-dispatch-problem.json`);
       await ctx.io.write(file, jsonOut(built.problem), 'application/json');
       for (const n of built.notes) ctx.log?.(`[dispatch] ${n}`);
+      const waiting = topics.flatMap((t) => { const w = waitsFor(t); return w && !isClosedStatus(t.topicStatus) ? [{ number: src.numberOf(t as never), why: w.why }] : []; });
+      for (const w of waiting.slice(0, 50)) ctx.log?.(`[dispatch] waits: #${w.number} ${w.why}`);
+      if (waiting.length > 50) ctx.log?.(`[dispatch] and ${waiting.length - 50} more`);
       return {
         ok: true, summary: `Wrote ${file}: ${builtLine(built)}`, facts: { jobs: built.problem.jobs.length, slots: built.problem.slots.length },
-        value: { file, id: built.problem.id, jobs: built.problem.jobs.length, slots: built.problem.slots.length, teams: built.teams.map((t) => ({ team: t.label, jobs: t.jobs })), excluded: built.excluded.map((e) => ({ reason: e.reason, count: e.count })), notes: built.notes },
+        value: { file, id: built.problem.id, jobs: built.problem.jobs.length, slots: built.problem.slots.length, teams: built.teams.map((t) => ({ team: t.label, jobs: t.jobs })), excluded: built.excluded.map((e) => ({ reason: e.reason, count: e.count })), waiting, ...(site ? { reported: site.counts } : {}), notes: built.notes } as never,
       };
     } catch (e) { return e instanceof Error && e.name !== 'TypeError' && !(e instanceof DispatchError) ? fail('bad_params', e.message) : told(e); }
   },

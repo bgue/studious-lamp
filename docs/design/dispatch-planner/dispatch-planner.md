@@ -201,7 +201,7 @@ Also separate, and needs only the two files.
 
 This needs one new page option, an order given from outside. Today's pages always work out their own.
 
-**What comes back.** Updates from the crew pages (done, constrained with a reason) are applied to the issues as usual. The next problem then leaves those jobs out, and jobs on a page that is still running are either left out as given out or held with `fixed_slot` when the same slots are planned again.
+**What comes back.** Updates from the crew pages (done, constrained with a reason) are applied to the issues as usual. **Built:** `src/dispatch/site.ts`, **Read updates** in the dialog, `--reported` and `--go-on` on the command line. Done is left out as `reported_done`, constrained as `constrained`, an open question as `other`, until somebody says the issue can go on. Not built: knowing which pages are still out. Jobs on such a page would be left out as given out, or held with `fixed_slot` when the same slots are planned again.
 
 **Nothing here is needed to make pages.** Without a solver, the export works as today.
 

@@ -821,6 +821,8 @@ Needs nothing but itself.
 **`dispatch.export`**: Dispatch: export the problem. The dispatch problem of the issues, for a solver: who may do which job, where, how long, and what counts. config holds the settings (xray-dispatch-config/1), such as the dialog saves; without it each kind of issue goes to its usual team, one person each, 4 hours. The file has issue keys, titles, places, kinds and priorities; no descriptions, comments, assignees or names.
 
 - `config` (object, a file, optional): The settings: a JSON file, xray-dispatch-config/1.
+- `updates` (array, optional): What the crews reported: the files of Save updates, of xray responses apply, or the .bcfzip a GPS page sends. Done leaves the plan, not done stays in it, constrained and questions wait. The issues themselves are not changed.
+- `goOn` (array, optional): Issues that waited and can go on now: pin number (12 or #12), external id or guid.
 - `where` (string, optional): Only the issues that pass this query. Added to the issues filter of the settings.
 - `filter` (boolean, default `true`): Viewer: only the issues the list shows. False: every issue.
 - `fileName` (string, optional): The file name (default the model name and dispatch-problem.json).

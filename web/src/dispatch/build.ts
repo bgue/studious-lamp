@@ -13,11 +13,12 @@ import { levelLadder } from '../issues/overheadWalk';
 import { PROFORMA_MINUTES } from '../issues/overheadRoute';
 import { priorityRank } from '../issues/priorityRank';
 import { typesShownAs } from '../issues/typeWords';
-import { CONSTRAINT_SET, UPDATE_SET } from '../issues/updateWords';
+import { UPDATE_SET } from '../issues/updateWords';
 import { sha256HexSync } from '../ledger/sha256';
 import type { SceneModel } from '../types';
 import type { DispatchConfig } from './config';
 import { DispatchError, MAX_JOBS, MAX_SLOTS, checkProblem } from './read';
+import { waitsFor } from './site';
 import { gridAngle } from './travel';
 import { PROBLEM_FORMAT } from './types';
 import type { ExcludedReason, Job, Level, Location, Problem, Slot, Team, Zone } from './types';
@@ -45,7 +46,9 @@ export interface Built {
 }
 
 export const EXCLUDED_TEXT: Record<ExcludedReason, string> = {
-  closed: 'closed', no_position: 'no position in the model', reported_done: 'reported done', constrained: 'constrained', given_out: 'already given out', no_team: 'no team', no_zone: 'no zone', other: 'other',
+  closed: 'closed', no_position: 'no position in the model', reported_done: 'reported done', constrained: 'constrained', given_out: 'already given out', no_team: 'no team', no_zone: 'no zone',
+  // the only other reason there is: a question from site that nobody answered
+  other: 'question open',
 };
 export const PRIORITY_VALUE = (rank: number): number => (rank <= 1 ? 1000 : rank === 2 ? 100 : rank === 3 ? 10 : 1);
 
@@ -141,7 +144,8 @@ export function buildProblem(input: BuildInput, c: DispatchConfig): Built {
     if (/^(closed|resolved|verified|cancel+ed)$/i.test(t.topicStatus.trim())) return out('closed');
     if (reported === 'Done' && /^(done|completed)$/i.test(t.topicStatus.trim())) return out('reported_done');
     if (isClosedStatus(t.topicStatus)) return out('closed');
-    if (/^(constrained|blocked)$/i.test(t.topicStatus.trim()) || ps?.[CONSTRAINT_SET]?.['Reason']) return out('constrained');
+    const waits = waitsFor(t);
+    if (waits) return out(waits.reason);
     if (!t.pin) return out('no_position');
     const label = teamOf[i];
     if (!label || (c.divide === 'people' && peopleOf(c, label) === 0)) return out('no_team');

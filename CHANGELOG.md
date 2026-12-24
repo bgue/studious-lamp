@@ -5,6 +5,9 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **What the crews report feeds the next plan.** **Plan who does what** has **Read updates...**: done work leaves the plan, not done stays in it, and constrained work and open questions wait. The waiting ones are listed with the reason and the note; tick what can go on and it is planned again. On the command line: `xray dispatch export --reported updates.json --go-on 12,15`.
+- An issue with an open question from site is no longer planned until somebody lets it go on.
+
 ## v65 - 2026-12-23
 
 - **Choose the word for an issue type.** The setting `issues.typeWords` changes the word people see: `{"Work order": "Task"}` shows Task everywhere, and `{"Work order": ""}` shows plain Issue. It covers the lists, filters, menus, maps, field pages, PDF sheets and CSV files. Stored issues, BCF files and imports keep their type, and filters accept either word. Set it in Settings, in a configuration file, in the site's `xray.config.json`, or with `--config` on the command line.

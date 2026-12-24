@@ -43,9 +43,17 @@ export function updateTime(t: WithPsets): number | null {
 export function writeUpdateSets(t: WithPsets, u: { status: UpdateStatus; reason?: Reason; note?: string; at: string }): void {
   const psets: Psets = { ...t.field?.psets };
   psets[UPDATE_SET] = { Status: UPDATE_TOPIC_STATUS[u.status], ...(u.note ? { Note: u.note } : {}), At: u.at };
+  t.field = { ...t.field, psets } as typeof t.field;
+  setConstraint(t, u.status === 'constrained' && u.reason ? reasonLabel(u.reason) : '');
+}
+
+/** Set `Constraint.Reason`, or take it away (an empty reason). Other properties of the set stay. */
+export function setConstraint(t: WithPsets, reason: string): void {
+  const psets: Psets = { ...t.field?.psets };
   const { Reason: _old, ...rest } = psets[CONSTRAINT_SET] ?? {};
-  if (u.status === 'constrained' && u.reason) psets[CONSTRAINT_SET] = { ...rest, Reason: reasonLabel(u.reason) };
+  if (reason) psets[CONSTRAINT_SET] = { ...rest, Reason: reason };
   else if (Object.keys(rest).length) psets[CONSTRAINT_SET] = rest;
   else delete psets[CONSTRAINT_SET];
   t.field = { ...t.field, psets } as typeof t.field;
 }
+export const clearConstraint = (t: WithPsets): void => setConstraint(t, '');

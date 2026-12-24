@@ -332,16 +332,17 @@ export const fieldIssuesPlugin: AppPlugin = {
     const say = (t: string): void => bcf.setStatus(t);
 
     // ---- status sync back: the updates file of a field page, applied after a confirm that lists the counts
-    const applyUpdates = async (file: File): Promise<void> => {
+    /** Returns what was read in, for the planner; null when nothing was. */
+    const applyUpdates = async (file: File): Promise<string | null> => {
       const { UPDATE_LIMITS, parseUpdates, problemText } = await import('../issues/updates');
       const { VIEWER_STATUS, confirmText, planUpdates, writeUpdateSet } = await import('../issues/updatesApply');
-      const fail = (text: string): void => { say(text.split('\n')[0]!); window.alert(text); };
+      const fail = (text: string): null => { say(text.split('\n')[0]!); window.alert(text); return null; };
       if (file.size > UPDATE_LIMITS.maxBytes) return fail(`${file.name} is larger than ${UPDATE_LIMITS.maxBytes / 1024 / 1024} MB: not an updates file of a field page`);
       const r = parseUpdates(new Uint8Array(await file.arrayBuffer()));
       if (!r.ok) return fail(problemText(file.name, r.problems));
       const plan = planUpdates(r.doc.updates, bcf.currentTopics as FieldTopic[]);
       if (!plan.apply.length) return fail(confirmText(file.name, plan).replace(/^Apply the field updates of (.*)\?/, 'Nothing to apply from $1.'));
-      if (!window.confirm(confirmText(file.name, plan))) return;
+      if (!window.confirm(confirmText(file.name, plan))) return null;
       for (const { topic, entry } of plan.apply) {
         writeUpdateSet(topic, entry);
         bcf.setTopicStatus(topic.guid, VIEWER_STATUS[entry.status]);
@@ -350,8 +351,10 @@ export const fieldIssuesPlugin: AppPlugin = {
       st.invalidate();
       issues.emit();
       say(`${plan.apply.length} issue${plan.apply.length === 1 ? '' : 's'} updated from the field`);
+      const { countsText } = await import('../dispatch/site');
+      return `Read in from ${file.name}: ${countsText(plan.counts)}${plan.unknown ? `; ${plan.unknown} not in this list` : ''}.`;
     };
-    setUpdatesHandler(applyUpdates);
+    setUpdatesHandler(async (f) => { await applyUpdates(f); });
     const updatesInput = document.createElement('input');
     updatesInput.type = 'file';
     updatesInput.accept = '.json,application/json';
@@ -1047,10 +1050,39 @@ export const fieldIssuesPlugin: AppPlugin = {
     };
 
     // ---- scripting
-    const planDispatch = async (): Promise<void> => {
+    const planDispatch = async (note?: string): Promise<void> => {
       const source = api.overhead.source();
       if (!source) { say('Load a model with issues first.'); return; }
-      (await import('../dispatch/ui')).openDispatch({ app, source, say });
+      const { OlderPage, readSite } = await import('../dispatch/site');
+      const { setConstraint, CONSTRAINT_SET, UPDATE_TOPIC_STATUS } = await import('../issues/updateWords');
+      const { openDispatch } = await import('../dispatch/ui');
+      const before = new Map<string, { status: string; reason: string }>();
+      openDispatch({
+        app, source, say, ...(note ? { note } : {}),
+        readUpdates: async (files) => {
+          const said: string[] = [];
+          for (const f of files) {
+            if (!/\.bcfzip$/i.test(f.name)) { said.push((await applyUpdates(f)) ?? `Nothing was read in from ${f.name}.`); continue; }
+            // only a file that came back from a page: any other BCF would take the place of the issues
+            try { await readSite(f.name, new Uint8Array(await f.arrayBuffer())); } catch (e) { if (!(e instanceof OlderPage)) { said.push(e instanceof Error ? e.message : `${f.name} cannot be read.`); continue; } }
+            try { await bcf.load(f); said.push(bcf.status); } catch { said.push(`${f.name} cannot be read.`); }
+          }
+          st.invalidate();
+          issues.emit();
+          await planDispatch(said.join(' '));
+        },
+        goOn: (guid, on) => {
+          const t = (bcf.currentTopics as FieldTopic[]).find((x) => x.guid === guid);
+          if (!t) return;
+          if (on) before.set(guid, { status: t.topicStatus, reason: String(t.field?.psets?.[CONSTRAINT_SET]?.['Reason'] ?? '') });
+          const was = before.get(guid);
+          setConstraint(t, on ? '' : was?.reason ?? '');
+          bcf.setTopicStatus(guid, on ? UPDATE_TOPIC_STATUS.notdone : was?.status ?? t.topicStatus);
+          bcf.touch();
+          st.invalidate();
+          issues.emit();
+        },
+      });
     };
     const api: NonNullable<Window['__xrayField']> = {
       state: st,

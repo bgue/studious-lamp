@@ -17,13 +17,15 @@ export const DISPATCH_OPS: AnyOp[] = [
       type: 'object',
       properties: {
         config: FILE('The settings: a JSON file, xray-dispatch-config/1.'),
+        updates: { type: 'array', items: { type: 'object', format: 'file' }, maxItems: 200, description: 'What the crews reported: the files of Save updates, of xray responses apply, or the .bcfzip a GPS page sends. Done leaves the plan, not done stays in it, constrained and questions wait. The issues themselves are not changed.' },
+        goOn: { type: 'array', items: { type: 'string', maxLength: 120 }, maxItems: 2000, description: 'Issues that waited and can go on now: pin number (12 or #12), external id or guid.' },
         where: { type: 'string', maxLength: 1000, description: 'Only the issues that pass this query. Added to the issues filter of the settings.' },
         filter: { type: 'boolean', default: true, description: 'Viewer: only the issues the list shows. False: every issue.' },
         fileName: { type: 'string', maxLength: 120, description: 'The file name (default the model name and dispatch-problem.json).' },
       },
       additionalProperties: false,
     },
-    result: { type: 'object', properties: { file: { type: 'string' }, id: { type: 'string' }, jobs: { type: 'integer' }, slots: { type: 'integer' }, teams: { type: 'array' }, excluded: { type: 'array' }, notes: { type: 'array' } } },
+    result: { type: 'object', properties: { file: { type: 'string' }, id: { type: 'string' }, jobs: { type: 'integer' }, slots: { type: 'integer' }, teams: { type: 'array' }, excluded: { type: 'array' }, waiting: { type: 'array' }, reported: { type: 'object' }, notes: { type: 'array' } } },
     load: () => import('./opsImpl').then((m) => m.dispatchExport),
   },
   {

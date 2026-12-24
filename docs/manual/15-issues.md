@@ -702,6 +702,19 @@ settings are kept in this browser for each model. They are in no export and no l
 When priority 1 jobs lead a list, they are **Do now** and the others **If time**. Otherwise the page is a plain numbered list. When the pages are made,
 issues closed since the plan are left off, and you are told which ones moved.
 
+**The next day.** Press **Read updates...** in the first step and choose what came back: the files of **Save updates**, the `.bcfzip` a page sends, or
+the file of `xray responses apply`. Then:
+
+| Reported | In the next plan |
+|---|---|
+| Done | Left out |
+| Not done | Planned again |
+| Constrained, or a question | Waits, in a list at the top with the reason and the note |
+| Nothing | Planned again, because nobody said it was done |
+
+Tick **Can go on** when the material is there or the question is answered. The issue becomes open again and is in the plan. Read in everything that came back
+before you plan: work that was done but not reported is given out again.
+
 **A stronger plan.** The quick plan is good, not the best there is. **Save problem** writes a file for a solver outside, and **Open solution...** reads what
 it found. Every rule and every number of a solution is worked out again, and a plan that breaks a rule makes no pages. When the issues or settings have changed
 since the problem was saved, choose the problem file and the solution together. The files hold issue keys, titles, places, kinds and priorities. They hold
@@ -717,12 +730,18 @@ xray dispatch check problem.json solution.json
 xray dispatch pages problem.json solution.json --plan plan-2 --issues punch.json --out crew/ model.ifc
 ```
 
+For the next day, add what came back and what can go on. `--reported` can be given many times, so keep the files of all days. The issue list is not changed:
+
+```
+xray dispatch export --config settings.json --issues punch.json --reported monday.json --reported tuesday.bcfzip --go-on 12,15 --out problem.json model.ifc
+```
+
 `--solver` runs your program as `<command> problem.json solution.json`. The command comes from the command line only, never from a file. It is stopped when it
 runs well past the time in the problem (`goals.max_seconds`, 60 seconds when absent). `--effort` (1 to 100) makes the built-in planner try harder. The settings
 file has the choices of the dialog; without it, each kind goes to its usual team with one person for 4 hours:
 
 ```json
-{ "format": "xray-dispatch-config/1", "issues": "Status = 'Open'",
+{ "format": "xray-dispatch-config/1", "issues": "Area = 'Unit 100'",
   "teams": [{ "where": "type = 'Inspection'", "team": "QA", "by": "Discipline" }, { "where": "type = 'Punch'", "team": "Foreman" }],
   "divide": "people", "people": { "QA Civil": 2, "Foreman": 3 }, "shift_hours": 6, "start": "#12",
   "minutes": { "Inspection": 20 }, "walking": { "access_factor": 1.3, "zones": { "Rack tier 2": 1.5 } },

@@ -4,6 +4,7 @@
 //   - Save problem downloads a problem file without assignees or descriptions; Quick plan gives a plan that keeps every rule, with its walks drawn;
 //   - "A few to choose from" gives several plans; Open solution takes the file of a solver, refuses one of another problem and one that breaks a rule;
 //   - Make the pages downloads a zip with a page for each walk, in the order of the plan, and an index;
+//   - Read updates: what the crews reported leaves the plan or waits; a tick lets an issue go on, and can be taken back; a .bcfzip of another program is refused;
 //   - it fits a phone; no console errors. Screenshots in $DP_SHOTS: dispatch-1.png ... dispatch-5.png, dispatch-phone.png.
 // Usage: SMOKE_PORT=5957 node bench/smoke-issue-dispatch.mjs
 import { spawn } from 'node:child_process';
@@ -175,6 +176,60 @@ try {
   const over = await page.evaluate(() => { const d = document.querySelector('[data-dp=dialog]'); return [d.scrollWidth - d.clientWidth, Math.round(d.getBoundingClientRect().width)]; });
   check('it fits a phone', over[0] <= 0 && over[1] <= 390, over.join());
   await shot('dispatch-phone');
+
+  // ---- the next plan: what the crews reported
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await openIt();
+  const jobsNow = async () => Number(/^(\d+) jobs/.exec(await settled())[1]);
+  const day1 = await jobsNow();
+  check('nothing waits before anything is reported', (await D('waiting').count()) === 0);
+  const four = await page.evaluate(() => { const l = window.__xrayBcf.currentTopics.filter((t) => t.topicStatus === 'Open' && t.pin && ['Inspection', 'Punch'].includes(t.topicType)).slice(0, 4); return l.map((t) => ({ guid: t.guid, n: t.pinNumber, source: t.field.source, externalId: t.field.externalId })); });
+  const what = [{ status: 'done' }, { status: 'notdone' }, { status: 'constrained', reason: 'material', note: 'Posts <b>950</b> high, 1100 needed' }, { status: 'question', note: 'Which side?' }];
+  const day = join(tmp, 'crew-updates.json');
+  writeFileSync(day, JSON.stringify({ format: 'xray-issue-updates/2', page: { title: 'Crew', made: '2027-01-11T06:00:00Z', model: 'm', viewer: 65 }, made: '2027-01-11T16:00:00Z', updates: four.map((f, i) => ({ key: `${f.source}:${f.externalId}`.toLowerCase(), ...f, ...what[i], at: '2027-01-11T12:00:00Z' })) }));
+  page.on('dialog', (d) => void d.accept());
+  await D('updates-file').setInputFiles(day);
+  await page.waitForSelector('[data-dp=note]');
+  check('Read updates says what was read in', /1 done, 1 not done, 1 constrained, 1 question/.test(await D('note').textContent()), await D('note').textContent());
+  const day2 = await jobsNow();
+  check('done leaves the plan, constrained and the question wait, not done stays', day2 === day1 - 3 && /reported done 1/.test(await status()) && /constrained 1/.test(await status()) && /question open 1/.test(await status()), `${day1} -> ${day2}: ${await status()}`);
+  const rows = await page.evaluate(() => [...document.querySelectorAll('[data-dp=waiting] tr')].slice(1).map((r) => r.cells[1].textContent));
+  check('the two that wait are listed with the reason and the note, as text', rows.length === 2 && rows.includes('Constrained: Material. Posts <b>950</b> high, 1100 needed') && rows.includes('Question. Which side?'), rows.join(' | '));
+  await shot('dispatch-next');
+  most.push(await controls());
+  const stateOf = () => page.evaluate((g) => { const t = window.__xrayBcf.currentTopics.find((x) => x.guid === g); return `${t.topicStatus} ${t.field.psets.Constraint?.Reason ?? '-'}`; }, four[2].guid);
+  const tick = page.locator('[data-dp=waiting] tr', { hasText: 'Material' }).locator('input');
+  await tick.check();
+  check('ticked: it is in the plan again and open', (await jobsNow()) === day2 + 1 && (await stateOf()) === 'Open -', await stateOf());
+  await tick.uncheck();
+  check('the tick taken back: it waits as before', (await jobsNow()) === day2 && (await stateOf()) === 'Constrained Material', await stateOf());
+  await tick.check();
+  await settled();
+  const before = await page.evaluate(() => window.__xrayBcf.currentTopics.length);
+  const alien = join(tmp, 'other.bcfzip');
+  writeFileSync(alien, Buffer.from('504b0506000000000000000000000000000000000000', 'hex'));
+  await D('updates-file').setInputFiles(alien);
+  await page.waitForFunction(() => /did not come back/.test(document.querySelector('[data-dp=note]')?.textContent ?? ''));
+  check('a file that did not come from a page is refused and the issues stay', (await page.evaluate(() => window.__xrayBcf.currentTopics.length)) === before && (await page.locator('[data-dp=waiting] tr').count()) === 2);
+  // the way back of a GPS page: the crew did the one with the question
+  const returned = await page.evaluate(async (g) => { const { writeFieldReturn } = await import('/src/bcf/writeField.ts'); const now = '2027-01-12T12:00:00Z'; return [...await writeFieldReturn([{ guid: g, title: 'x', status: 'Done', created: now, comments: [], photos: [], update: { status: 'done', at: now } }], { page: 'p', exported: now, sent: now, title: 'p' })]; }, four[3].guid);
+  const backFile = join(tmp, 'crew-field.bcfzip');
+  writeFileSync(backFile, Buffer.from(returned));
+  const n3 = await jobsNow();
+  await D('updates-file').setInputFiles(backFile);
+  await page.waitForFunction(() => /1 issue updated/.test(document.querySelector('[data-dp=note]')?.textContent ?? ''));
+  check('a .bcfzip of a page is read in too', (await jobsNow()) === n3 && (await D('waiting').count()) === 0 && /reported done 2/.test(await status()), await status());
+  check('at most 8 controls here too', most.at(-1) <= 8, most.join(', '));
+  const third = JSON.parse(readFileSync(day, 'utf8'));
+  third.updates = third.updates.slice(2).map((u) => ({ ...u, at: '2027-01-13T12:00:00Z' }));
+  writeFileSync(day, JSON.stringify(third));
+  await D('updates-file').setInputFiles(day);
+  await page.waitForSelector('[data-dp=waiting]');
+  await page.setViewportSize({ width: 390, height: 780 });
+  const wide = await page.evaluate(() => { const d = document.querySelector('[data-dp=dialog]'); return d.scrollWidth - d.clientWidth; });
+  check('the waiting list fits a phone', wide <= 0, String(wide));
+  await shot('dispatch-next-phone');
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) { failed = true; console.log(`FAIL ${e.stack ?? e}`); }
 finally { await browser?.close(); vite.kill(); }

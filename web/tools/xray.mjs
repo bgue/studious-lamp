@@ -108,7 +108,7 @@ Usage:
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [--cache DIR] [model.ifc ...]
   xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
   xray batch <jobs.json> [--issues FILE ...] --out DIR [--json] [--render] [--cache DIR] [--watch] [model.ifc ...]
-  xray dispatch export [--config settings.json] [--issues FILE] --out problem.json [model.ifc ...]
+  xray dispatch export [--config settings.json] [--issues FILE] [--reported FILE ...] [--go-on 12,15] --out problem.json [model.ifc ...]
   xray dispatch solve problem.json [--effort 1..100 | --solver "python solve.py"] --out solution.json
   xray dispatch check problem.json solution.json [--json]
   xray dispatch pages problem.json solution.json [--plan plan-1] --issues FILE --out DIR [model.ifc ...]

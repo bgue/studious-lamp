@@ -3918,6 +3918,36 @@ walk in order, and makes one page for each walk. Filter the list first to plan a
 settings are kept in this browser for each model. They are in no export and no link.</p>
 <p>When priority 1 jobs lead a list, they are <strong>Do now</strong> and the others <strong>If time</strong>. Otherwise the page is a plain numbered list. When the pages are made,
 issues closed since the plan are left off, and you are told which ones moved.</p>
+<p><strong>The next day.</strong> Press <strong>Read updates...</strong> in the first step and choose what came back: the files of <strong>Save updates</strong>, the <code>.bcfzip</code> a page sends, or
+the file of <code>xray responses apply</code>. Then:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Reported</th>
+<th>In the next plan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Done</td>
+<td>Left out</td>
+</tr>
+<tr>
+<td>Not done</td>
+<td>Planned again</td>
+</tr>
+<tr>
+<td>Constrained, or a question</td>
+<td>Waits, in a list at the top with the reason and the note</td>
+</tr>
+<tr>
+<td>Nothing</td>
+<td>Planned again, because nobody said it was done</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tick <strong>Can go on</strong> when the material is there or the question is answered. The issue becomes open again and is in the plan. Read in everything that came back
+before you plan: work that was done but not reported is given out again.</p>
 <p><strong>A stronger plan.</strong> The quick plan is good, not the best there is. <strong>Save problem</strong> writes a file for a solver outside, and <strong>Open solution...</strong> reads what
 it found. Every rule and every number of a solution is worked out again, and a plan that breaks a rule makes no pages. When the issues or settings have changed
 since the problem was saved, choose the problem file and the solution together. The files hold issue keys, titles, places, kinds and priorities. They hold
@@ -3929,10 +3959,13 @@ xray dispatch solve problem.json --solver &quot;python solve.py&quot; --out solu
 xray dispatch check problem.json solution.json
 xray dispatch pages problem.json solution.json --plan plan-2 --issues punch.json --out crew/ model.ifc
 </code></pre>
+<p>For the next day, add what came back and what can go on. <code>--reported</code> can be given many times, so keep the files of all days. The issue list is not changed:</p>
+<pre tabindex="0"><code>xray dispatch export --config settings.json --issues punch.json --reported monday.json --reported tuesday.bcfzip --go-on 12,15 --out problem.json model.ifc
+</code></pre>
 <p><code>--solver</code> runs your program as <code>&lt;command&gt; problem.json solution.json</code>. The command comes from the command line only, never from a file. It is stopped when it
 runs well past the time in the problem (<code>goals.max_seconds</code>, 60 seconds when absent). <code>--effort</code> (1 to 100) makes the built-in planner try harder. The settings
 file has the choices of the dialog; without it, each kind goes to its usual team with one person for 4 hours:</p>
-<pre tabindex="0"><code class="language-json">{ &quot;format&quot;: &quot;xray-dispatch-config/1&quot;, &quot;issues&quot;: &quot;Status = 'Open'&quot;,
+<pre tabindex="0"><code class="language-json">{ &quot;format&quot;: &quot;xray-dispatch-config/1&quot;, &quot;issues&quot;: &quot;Area = 'Unit 100'&quot;,
   &quot;teams&quot;: [{ &quot;where&quot;: &quot;type = 'Inspection'&quot;, &quot;team&quot;: &quot;QA&quot;, &quot;by&quot;: &quot;Discipline&quot; }, { &quot;where&quot;: &quot;type = 'Punch'&quot;, &quot;team&quot;: &quot;Foreman&quot; }],
   &quot;divide&quot;: &quot;people&quot;, &quot;people&quot;: { &quot;QA Civil&quot;: 2, &quot;Foreman&quot;: 3 }, &quot;shift_hours&quot;: 6, &quot;start&quot;: &quot;#12&quot;,
   &quot;minutes&quot;: { &quot;Inspection&quot;: 20 }, &quot;walking&quot;: { &quot;access_factor&quot;: 1.3, &quot;zones&quot;: { &quot;Rack tier 2&quot;: 1.5 } },
@@ -11000,6 +11033,8 @@ repeat.</p>
 <p><strong><code>dispatch.export</code></strong>: Dispatch: export the problem. The dispatch problem of the issues, for a solver: who may do which job, where, how long, and what counts. config holds the settings (xray-dispatch-config/1), such as the dialog saves; without it each kind of issue goes to its usual team, one person each, 4 hours. The file has issue keys, titles, places, kinds and priorities; no descriptions, comments, assignees or names.</p>
 <ul>
 <li><code>config</code> (object, a file, optional): The settings: a JSON file, xray-dispatch-config/1.</li>
+<li><code>updates</code> (array, optional): What the crews reported: the files of Save updates, of xray responses apply, or the .bcfzip a GPS page sends. Done leaves the plan, not done stays in it, constrained and questions wait. The issues themselves are not changed.</li>
+<li><code>goOn</code> (array, optional): Issues that waited and can go on now: pin number (12 or #12), external id or guid.</li>
 <li><code>where</code> (string, optional): Only the issues that pass this query. Added to the issues filter of the settings.</li>
 <li><code>filter</code> (boolean, default <code>true</code>): Viewer: only the issues the list shows. False: every issue.</li>
 <li><code>fileName</code> (string, optional): The file name (default the model name and dispatch-problem.json).</li>

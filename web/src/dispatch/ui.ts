@@ -24,10 +24,21 @@ import { DispatchError, checkSolution, readProblem, readSolution } from './read'
 import type { CheckedPlan } from './read';
 import { backdropOf, walkColour, walksSvg } from './routeMap';
 import type { Backdrop } from './routeMap';
+import { waitsFor } from './site';
 import { PROBLEM_FORMAT } from './types';
 import type { Problem, Solution, UnassignedReason } from './types';
 
-export interface DispatchOpen { app: ViewerApp; source: OverheadSource; say(text: string): void }
+export interface DispatchOpen {
+  app: ViewerApp;
+  source: OverheadSource;
+  say(text: string): void;
+  /** Said at the top of the first step, such as what was just read in. */
+  note?: string;
+  /** Read files that came back from site, as Issues > Import field updates and Open BCF do, and open this dialog again. */
+  readUpdates(files: File[]): Promise<void>;
+  /** An issue that waited can go on (true), or waits again as it did (false). */
+  goOn(guid: string, on: boolean): void;
+}
 
 const CSS = `
 .dp{width:min(860px,100%)}
@@ -43,6 +54,9 @@ const CSS = `
 .dp td.dp-n,.dp th.dp-n{text-align:right;width:1%;white-space:nowrap}
 .dp td input[type=text]{min-width:120px}
 .dp .dp-scroll{max-height:min(46vh,380px);overflow:auto}
+.dp .dp-wait{margin:0 0 10px;padding:6px 10px;border:1px solid var(--border,#3b424b);border-radius:6px}
+.dp .dp-wait .dp-scroll{max-height:min(26vh,200px)}
+.dp .dp-wait td{overflow-wrap:anywhere}.dp .dp-wait td:last-child{width:1%;text-align:center}.dp .dp-wait th:last-child{white-space:nowrap}
 .dp .dp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;padding:2px 0 8px}
 .dp .dp-map{position:relative;border:1px solid var(--border,#3b424b);border-radius:6px;overflow:hidden;background:#fbfbfc;aspect-ratio:520/330}
 .dp .dp-map>*{position:absolute;inset:0;width:100%;height:100%}
@@ -88,6 +102,9 @@ export function openDispatch(o: DispatchOpen): void {
   const counts = new Map<string, number>();
   for (const t of topics) counts.set(t.topicType ?? '', (counts.get(t.topicType ?? '') ?? 0) + 1);
 
+  /** What waits for the office when the dialog opens; ticked ones stay in the list, so that a tick can be taken back. */
+  const waiting = topics.flatMap((t) => { const w = waitsFor(t); return w ? [{ t, w, on: false }] : []; });
+
   const files = viewerContext(o.app, 'ui').model?.files ?? [];
 
   let step = 0;
@@ -108,13 +125,15 @@ export function openDispatch(o: DispatchOpen): void {
   const page = el('div', 'dp-page', { 'data-dp': 'page' });
   const msg = el('div', 'fx-msg', { 'data-dp': 'status', 'aria-live': 'polite' });
   const bar = el('progress', undefined, { 'data-dp': 'progress' });
-  const closeBtn = button('Close', 'close'), prevBtn = button('Back', 'back'), saveBtn = button('Save problem', 'save-problem'), openBtn = button('Open solution…', 'open-solution'), savePlan = button('Save plans', 'save-solution'), stopBtn = button('Stop', 'stop');
+  const closeBtn = button('Close', 'close'), readBtn = button('Read updates…', 'read-updates'), prevBtn = button('Back', 'back'), saveBtn = button('Save problem', 'save-problem'), openBtn = button('Open solution…', 'open-solution'), savePlan = button('Save plans', 'save-solution'), stopBtn = button('Stop', 'stop');
   const nextBtn = el('button', 'fx-go', { type: 'submit', 'data-dp': 'next' }, 'Next');
   const file = el('input', undefined, { type: 'file', accept: '.json,application/json', multiple: '', hidden: '', 'data-dp': 'file' });
+  const upd = el('input', undefined, { type: 'file', accept: '.json,.bcfzip,application/json', multiple: '', hidden: '', 'data-dp': 'updates-file' });
   saveBtn.title = 'The problem as a file for a solver outside: xray dispatch solve, or a program of your own';
+  readBtn.title = 'What came back from the crews: the .json of Save updates, or the .bcfzip a page sends';
   openBtn.title = 'The solution a solver wrote. Choose its problem file with it when the issues or the settings have changed since';
   const row = el('div', 'fx-bar');
-  row.append(msg, bar, closeBtn, prevBtn, saveBtn, openBtn, savePlan, stopBtn, nextBtn, file);
+  row.append(msg, bar, closeBtn, readBtn, upd, prevBtn, saveBtn, openBtn, savePlan, stopBtn, nextBtn, file);
   box.append(el('h2', undefined, undefined, 'Plan who does what'), stepsEl, page, row);
 
   const rebuild = (): void => {
@@ -156,6 +175,18 @@ export function openDispatch(o: DispatchOpen): void {
 
   // ---- the steps
   const who = (): void => {
+    if (o.note) page.append(el('div', 'dp-hint', { 'data-dp': 'note' }, o.note));
+    if (waiting.length) {
+      const box2 = el('div', 'dp-wait', { 'data-dp': 'waiting', role: 'group', 'aria-label': 'Waiting' });
+      box2.append(el('div', 'dp-hint', undefined, `${waiting.length === 1 ? '1 issue waits and stays' : `${waiting.length} issues wait and stay`} out of the plan. Tick what can go on now: it becomes open again.`));
+      box2.append(grid(['Issue', 'Why it waits', 'Can go on'], waiting.map((x) => {
+        const n = src.numberOf(x.t), tick = el('input', undefined, { type: 'checkbox', 'data-dp': 'go-on', 'aria-label': `#${n} can go on` });
+        tick.checked = x.on;
+        tick.addEventListener('change', () => { x.on = tick.checked; o.goOn(x.t.guid, x.on); changed(); });
+        return [`#${n} ${x.t.title}`, `${x.w.why}${x.w.note ? `. ${x.w.note}` : ''}`, tick];
+      })));
+      page.append(box2);
+    }
     page.append(el('div', 'dp-hint', undefined, `The ${topics.length} issue${topics.length === 1 ? '' : 's'} the list shows. A kind without a team is left out.`));
     page.append(grid(['Kind', 'Issues', 'Team'], c.teams.filter((r) => { const t = typeOfRow(r); return t === null || counts.has(t); }).map((r) => {
       const t = typeOfRow(r);
@@ -267,6 +298,7 @@ export function openDispatch(o: DispatchOpen): void {
     [who, howMany, times, counts4, plans][step]!();
     closeBtn.hidden = !!running;
     prevBtn.hidden = step === 0 || !!running;
+    readBtn.hidden = step !== 0 || !!running;
     saveBtn.hidden = step !== 3 || !!running;
     openBtn.hidden = step !== 3 || !!running;
     savePlan.hidden = step !== 4 || !!running;
@@ -334,6 +366,8 @@ export function openDispatch(o: DispatchOpen): void {
   const base = src.modelName.replace(/\.ifc$/i, '').replace(/[^\w.-]+/g, '-');
   saveBtn.addEventListener('click', () => { window.clearTimeout(timer); rebuild(); if (!built) return; downloadData(`${base}-dispatch-problem.json`, `${JSON.stringify(built.problem, null, 1)}\n`, 'application/json'); msg.textContent = 'Saved. Run a solver on it, then open its solution here.'; });
   savePlan.addEventListener('click', () => { if (found) downloadData(`${base}-dispatch-solution.json`, `${JSON.stringify(found.solution, null, 1)}\n`, 'application/json'); });
+  readBtn.addEventListener('click', () => { upd.value = ''; upd.click(); });
+  upd.addEventListener('change', () => { const l = Array.from(upd.files ?? []); if (l.length) void o.readUpdates(l); });
   openBtn.addEventListener('click', () => { file.value = ''; file.click(); });
   file.addEventListener('change', () => {
     const files = Array.from(file.files ?? []).slice(0, 2);
