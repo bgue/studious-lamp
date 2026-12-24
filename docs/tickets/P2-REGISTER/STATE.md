@@ -25,6 +25,7 @@ T03 t todo f - `tl report techreg`, full list; after S4
 T04 p mrg f ff823126c generator section techreg
 PF1 p mrg f 1cba2ef3b class filter cost of two lists
 PF2 p disp f - other lists at ten times the demo
+PF3 p disp f - register lists; many links, many own rows
 T05 t todo f - roll-up and ITP routes, verbs; after S4
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
