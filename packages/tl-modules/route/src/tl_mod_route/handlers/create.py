@@ -48,6 +48,7 @@ from tl_mod_route.handlers.common import (
     silent,
 )
 from tl_mod_route.names import (
+    IWP,
     TRAVELER,
     TRAVELER_CREATED,
     TRAVELER_TABLE,
@@ -65,25 +66,32 @@ _LIVE_SQL = text(
     "AND COALESCE(r.status, 'Open') <> :void ORDER BY t.id"
 )
 MAX_TITLE = 200
+_TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
 
 
 def _iwp_of(uow: UnitOfWork, subject: TravelerSubject, subject_id: str) -> str | None:
-    """The first candidate package of the subject that the actor may read (a hidden one is left
-    out)."""
+    """The first candidate of the subject that is a package and that the actor may read. The route
+    checks both: a module's reader is not trusted for either."""
     if subject.iwps is None:
         return None
     conn = uow.conn()
     for found in subject.iwps(conn, subject_id):
+        if conn.execute(_TYPE_SQL, {"id": str(found)}).scalar_one_or_none() != IWP:
+            continue
         if not confidentiality.is_hidden(conn, str(found)):
             return str(found)
     return None
 
 
 def _checked_inputs(
-    inputs: Mapping[str, str | int | bool], reserved: tuple[str, ...]
+    inputs: Mapping[str, str | int | bool], subject: TravelerSubject, fields: Mapping[str, Any]
 ) -> dict[str, Any]:
+    """``inputs``, none of which names a value of the subject, set or not."""
+    owned = {*fields, subject.subtype_field, subject.quantity_field}
     for name in inputs:
-        if any(name == r or (r.endswith(".") and name.startswith(r)) for r in reserved):
+        if name in owned or any(
+            name == r or (r.endswith(".") and name.startswith(r)) for r in subject.reserved
+        ):
             raise RouteRuleError(MSG_INPUTS)
     return dict(inputs)
 
@@ -119,7 +127,7 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
         raise RouteStateError(
             MSG_EXISTS if any(route_id == route.id for _, route_id in seen) else MSG_LIVE_OTHER
         )
-    inputs = _checked_inputs(cmd.inputs, entry.reserved)
+    inputs = _checked_inputs(cmd.inputs, entry, fields)
     quantity = None if entry.quantity_field is None else fields.get(entry.quantity_field)
     configured = configure_steps(route, {**inputs, **fields})
     steps: list[dict[str, Any]] = []

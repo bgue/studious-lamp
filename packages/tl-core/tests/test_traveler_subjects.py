@@ -8,6 +8,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from tl_core import confidentiality as cf
 from tl_core.modules import (
     ModuleHookError,
     ModuleLoadError,
@@ -110,6 +111,14 @@ def test_a_type_that_hides_through_another_record_is_refused(
     _install(monkeypatch, "scaffold", THING=_subject("scaffold.Scaffold"))
     spec = _spec("tl_mod_scaffold.subjects:THING", name="scaffold", types=("scaffold.Scaffold",))
     _refusal([spec], HIDES.replace("'demo'", "'scaffold'"))
+
+
+def test_a_type_with_a_second_subject_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A row in ``ALSO_SUBJECT_LINKS`` alone hides through another record too."""
+    row = ("demo.Thing", "demo_thing", "id", "document_id", frozenset({"documents.Document"}))
+    monkeypatch.setattr(cf, "ALSO_SUBJECT_LINKS", (*cf.ALSO_SUBJECT_LINKS, row))
+    _install(monkeypatch, THING=_subject("demo.Thing"))
+    _refusal([_spec(REF)], HIDES)
 
 
 def test_the_installed_modules_resolve() -> None:

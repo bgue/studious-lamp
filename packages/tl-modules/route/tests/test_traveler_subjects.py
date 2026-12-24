@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
@@ -18,6 +19,7 @@ import pytest
 import yaml
 from sqlalchemy import Connection, text
 from tl_adapters.db import open_uow
+from tl_core import confidentiality as cf
 from tl_core.modules import (
     ConfidentialSource,
     ModuleHookError,
@@ -30,6 +32,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_assign.testing import PACKAGE, RtWorld
 from tl_mod_route import errors as e
 from tl_mod_route import subjects
+from tl_testkit.quality.punch_world import SCOPE
 
 THING = "demo.Thing"
 ABSENT = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
@@ -85,9 +88,9 @@ def demo(world: RtWorld, monkeypatch: pytest.MonkeyPatch) -> Iterator[RtWorld]:
         yield world
 
 
-def _thing(world: RtWorld, cls: str = "internal", **values: Any) -> str:
+def _thing(world: RtWorld, cls: str = "internal", scope: str = SCOPE, **values: Any) -> str:
     with use_modules(load_modules()):
-        made = world.record(THING, f"T-{world.count('cur_core_record')}")
+        made = world.record(THING, f"T-{world.count('cur_core_record')}", scope=scope)
     with open_uow(world.db) as uow:
         uow.conn().execute(
             text("INSERT INTO demo_thing (id, cls) VALUES (:i, :c)"), {"i": made, "c": cls}
@@ -141,14 +144,33 @@ def test_a_declared_subject_takes_a_traveler_with_its_values_and_its_gate(
     assert _steps(demo, other)["deep"]["included"] is False
 
 
+@contextmanager
+def _classed_iwps(world: RtWorld, seen: str) -> Iterator[None]:
+    """Give ``awp.IWP`` a class table for the block: only ``seen`` has a row, so every other
+    package is hidden from everyone."""
+    with open_uow(world.db) as uow:
+        uow.conn().execute(text("CREATE TABLE demo_iwp (id TEXT PRIMARY KEY, cls TEXT)"))
+        uow.conn().execute(text("INSERT INTO demo_iwp VALUES (:i, 'internal')"), {"i": seen})
+    source = ConfidentialSource(
+        record_types=frozenset({"awp.IWP"}), table="demo_iwp", id_column="id", class_column="cls"
+    )
+    specs = [
+        replace(m, confidential=(*m.confidential, source)) if m.name == "awp" else m
+        for m in load_modules()
+    ]
+    with use_modules(specs):
+        yield
+
+
 def test_the_first_candidate_iwp_the_actor_may_read_is_taken(
     demo: RtWorld, schema_dir: Path
 ) -> None:
     _route(schema_dir)
     thing = _thing(demo)
-    seen = demo.record("awp.IWP", "IWP-9")
-    CANDIDATES[thing] = [demo.hidden_record(), seen]
-    inspection = demo.traveler_gates(demo.traveler(item=thing))["check"]
+    hidden, seen = demo.record("awp.IWP", "IWP-8"), demo.record("awp.IWP", "IWP-9")
+    CANDIDATES[thing] = [hidden, seen]
+    with _classed_iwps(demo, seen):
+        inspection = demo.traveler_gates(demo.traveler(item=thing))["check"]
     planned = demo.rows("SELECT * FROM cur_quality_inspection WHERE id = :i", i=inspection)[0]
     assert planned["for_iwp_id"] == seen
 
@@ -156,8 +178,10 @@ def test_the_first_candidate_iwp_the_actor_may_read_is_taken(
 def test_with_only_hidden_candidates_no_iwp_is_named(demo: RtWorld, schema_dir: Path) -> None:
     _route(schema_dir)
     thing = _thing(demo)
-    CANDIDATES[thing] = [demo.hidden_record()]
-    traveler = demo.traveler(item=thing)
+    hidden = demo.record("awp.IWP", "IWP-8")
+    CANDIDATES[thing] = [hidden]
+    with _classed_iwps(demo, ABSENT):
+        traveler = demo.traveler(item=thing)
     inspection = demo.traveler_gates(traveler)["check"]
     planned = demo.rows("SELECT * FROM cur_quality_inspection WHERE id = :i", i=inspection)[0]
     assert planned["for_iwp_id"] == traveler
@@ -234,3 +258,75 @@ def test_the_scope_item_entry_is_built_in(monkeypatch: pytest.MonkeyPatch) -> No
     with use_modules(specs), pytest.raises(ModuleHookError) as seen:
         subjects.subjects()
     assert str(seen.value) == "a traveler subject is declared twice"
+
+
+@pytest.mark.parametrize("name", ["kind", "amount", "grade"])
+def test_a_name_the_subject_owns_is_refused_as_an_input_without_being_reserved(
+    demo: RtWorld, schema_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """The subtype and quantity fields while the record leaves them empty, and a value that is
+    set: none of the three is in ``reserved`` here."""
+    monkeypatch.setitem(
+        sys.modules["tl_mod_demo.subjects"].__dict__, "THING", replace(ENTRY, reserved=())
+    )
+    _route(schema_dir)
+    thing = _thing(demo)
+    demo.set_psets(thing, {"grade": "b"})  # ``kind`` and ``amount`` are unset
+    events = demo.count("events")
+    with pytest.raises(e.RouteRuleError) as seen:
+        demo.traveler(item=thing, inputs={name: "a"})
+    assert str(seen.value) == e.MSG_INPUTS
+    assert demo.count("events") == events
+    assert demo.traveler(item=thing, inputs={"crew": "a"})
+
+
+def test_a_candidate_that_is_not_a_package_is_not_taken(demo: RtWorld, schema_dir: Path) -> None:
+    _route(schema_dir)
+    thing = _thing(demo)
+    area = demo.record("awp.CWP", "CWP-1")
+    seen = demo.record("awp.IWP", "IWP-9")
+    CANDIDATES[thing] = [area]
+    traveler = demo.traveler(item=thing)
+    planned = demo.rows(
+        "SELECT * FROM cur_quality_inspection WHERE id = :i",
+        i=demo.traveler_gates(traveler)["check"],
+    )[0]
+    assert planned["for_iwp_id"] == traveler  # no candidate
+    other = _thing(demo)
+    CANDIDATES[other] = [area, seen]
+    gate = demo.traveler_gates(demo.traveler(item=other))["check"]
+    planned = demo.rows("SELECT * FROM cur_quality_inspection WHERE id = :i", i=gate)[0]
+    assert planned["for_iwp_id"] == seen
+
+
+def test_a_subject_of_another_project_answers_as_an_absent_one(
+    demo: RtWorld, schema_dir: Path
+) -> None:
+    _route(schema_dir)
+    elsewhere = _thing(demo, scope="project:other")
+    events = demo.count("events")
+    with pytest.raises(RecordNotFoundError) as seen:
+        demo.traveler(item=elsewhere)
+    assert str(seen.value) == e.MSG_UNKNOWN
+    assert demo.count("events") == events
+
+
+def test_the_traveler_and_its_gate_inspection_are_hidden_with_the_subject(
+    demo: RtWorld, schema_dir: Path
+) -> None:
+    _route(schema_dir)
+    thing = _thing(demo)
+    traveler = demo.traveler(item=thing)
+    made = [traveler, demo.traveler_gates(traveler)["check"]]
+
+    def hidden() -> list[bool]:
+        with open_uow(demo.db) as uow:
+            viewer = cf.viewer_for_actor(uow.conn(), "user:uma")
+            return [cf.is_hidden(uow.conn(), i, viewer) for i in made]
+
+    assert hidden() == [False, False]
+    with open_uow(demo.db) as uow:
+        uow.conn().execute(
+            text("UPDATE demo_thing SET cls = 'restricted' WHERE id = :i"), {"i": thing}
+        )
+    assert hidden() == [True, True]

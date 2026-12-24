@@ -107,7 +107,8 @@ class TravelerSubject:
     values: Callable[[Connection, str], Mapping[str, Any]]  # flat names a route's ``when`` may read
     subtype_field: str | None = None  # key of ``values`` matched by ``applies_to.subtype``
     quantity_field: str | None = None  # key of ``values`` for a step's planned quantity
-    reserved: tuple[str, ...] = ()  # input names refused; "x." is a prefix
+    #: Every name ``values`` may return, set or not: refused as an input. "x." is a prefix.
+    reserved: tuple[str, ...] = ()
     iwps: Callable[[Connection, str], Sequence[str]] | None = None  # candidate IWPs, any visibility
 
 
@@ -781,12 +782,14 @@ def resolve_traveler_subjects() -> dict[str, TravelerSubject]:
 
     Resolved at call time. ``ModuleHookError`` with a fixed text when a ref does not import or is
     not a ``TravelerSubject``, or a subject names a type its module does not declare, a type named
-    twice, a traveler, or a type that hides through another record (``SUBJECT_LINKS``): the last
-    fails closed until the confidentiality engine follows that chain (ADR-0051 d5 to d7).
+    twice, a traveler, or a type that hides through another record (``SUBJECT_LINKS``,
+    ``ALSO_SUBJECT_LINKS``): the last fails closed until the confidentiality engine follows that
+    chain (ADR-0051 d5 to d7).
     """
-    from tl_core.confidentiality import SUBJECT_LINKS  # avoid an import cycle
+    from tl_core import confidentiality  # avoid an import cycle
 
-    linked = {row[0] for row in SUBJECT_LINKS}
+    linked = {row[0] for row in confidentiality.SUBJECT_LINKS}
+    linked |= {row[0] for row in confidentiality.ALSO_SUBJECT_LINKS}
     found: dict[str, TravelerSubject] = {}
     for spec in load_modules():
         for ref in spec.traveler_subjects:
