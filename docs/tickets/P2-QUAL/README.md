@@ -1,8 +1,43 @@
 # P2-QUAL — Quality: one Issue engine on Routes, punch folded in, calibration, ITP views
 
-Status: planning (2026-12-19), not started. Process: `docs/build-spec/process-v3.md` (demo first, units not tickets).
+Status: round 1 (2026-12-24), see "Re-plan r1". Process: `docs/build-spec/process-v3.md` (demo first, units not tickets).
 Design: `docs/build-spec/module-designs/quality-issue-engine.md`. Contracts: ADR-0050 and ADR-0051 (proposed; the
 build starts after the owner accepts them). Roadmap row 5. Plan check: GO AFTER FIXES, answered below.
+
+## Re-plan r1 (2026-12-24)
+Where this section and the text below differ, this section holds. Board: `STATE.md`.
+
+- Branch: `p2/qual` is cut from `p2/register` @`10fc4acf0`, not from trunk. It reaches trunk after the register does.
+- HSQL-S1: merged in that base. Spare measured by `dev/tools/hidden_sql_headroom.py`: **1,403 bytes** (about 1,223
+  after register S3). An Issue row is about 1 KB, so U1a measures again first. `test_the_alias_saving_keeps_headroom`
+  is already red on the base (register Q15).
+- ADR-0050 and ADR-0051 are accepted (2026-12-20). Start order: U0a, then register S3 and S4; U0b and t1 alongside,
+  except that U0b, U2a and register S3 and S4 all edit the route module and never run at the same time.
+- The module kit (ADR-0046) post-dates this plan. "Kit" rows below hold only if the U1a spec confirms that the
+  hand-written quality module can carry a `kit.yaml`; otherwise they stay as written.
+- Owner gates are pending. No agent approves one.
+
+| Item | Verdict | What changes | Owner gate |
+|---|---|---|---|
+| U0 | split | U0a (d1, d2: `U0-route-subjects.md`), then U0b (d8: `U0b-route-acts.md`) | route format, module interface, events, new word, SR1 |
+| U1a | keep | Commands stay custom; declare the Issue register with the kit | schema, numbering, words, `SUBJECT_LINKS`, headroom |
+| U1b | shrink | Kit gives list, detail, export, filters; `open_issues`, `itp_compliance`, impact fields stay hand-written | impact word |
+| U2a | keep | Needs U0b | sign word, module interface |
+| U2b | keep | | SR2 |
+| U3a | keep | Stage only; removing six `PunchItem.*` events needs the owner's `just compat-update` | schema break, words, row swap |
+| U3c | keep | `/punch` bodies are not the kit's fixed addresses | MCP allow lines |
+| U3d | split | qr, testkit, `photo_window` stay. models `xref_locator` and fragment target **wait for the owner's viewer work**, so the U3 stage cannot merge (question Q1) | yes |
+| U4 | shrink | Instrument register by kit; calibrate and fail stay custom | record type, `block_mode` |
+| U6-T6 | keep | | SR3 |
+| t1 | shrink | `record_id` only; the midnight punch test is already fixed | none |
+| t2, t7 | keep | | route package publish |
+| t3, t9 | shrink | Kit CLI group gives reads and verbs; only wording or missing verbs remain | none |
+| t4, t6, t8, t10, t17 | keep | | none |
+| t5 | keep | | forms fixtures (schema) |
+| t11, t13, t15 | drop (kit) | Kit routes, client and terminal screens | none |
+| t12 | shrink | ITP read route only | none |
+| t14 | shrink (kit) | Only the links to the traveler pages, if the kit screens lack them | none |
+| t16 | shrink | Report rows; webhook and feed rows move with U1a | none |
 
 ## Objective
 A project raises an NCR, a CAR, a QSR, a deficiency, a punch item or a calibration finding as one `quality.Issue` whose
@@ -23,7 +58,7 @@ calibration and an impact read; an ITP is a generated read of a route. Hidden is
 4. P2-RT1 on trunk; ADR-0050 and ADR-0051 accepted; design owner questions OQ1 to OQ14 answered or defaulted.
 
 ## Branches
-Integration branch `p2/qual`, cut from trunk after P2-RT1 merges. Unit branches `p2/qual-u<n>-<slug>`, worktrees
+Integration branch `p2/qual`, cut from `p2/register` @`10fc4acf0`. Unit branches `p2/qual-u<n>-<slug>`, worktrees
 `/home/user/wt/qual-u<n>` (prefixed ids, L-P2-MOD3-2). The punch fold uses a staging branch `p2/qual-u3` cut from
 `p2/qual`: U3a to U3d merge into it, it runs the whole suite, and it merges into `p2/qual` in one step, so `p2/qual`
 keeps the old punch (and the P2-PUNCH demo) until the new one is complete. Builders push after each green step; only
