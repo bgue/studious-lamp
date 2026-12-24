@@ -67,6 +67,10 @@ VIEWS: dict[str, Call] = {
     "weekly_plans": lambda c: c.list_weekly_plans(PROJECT),
     "form_templates": lambda c: c.list_form_templates(),
     "form_submissions": lambda c: c.list_form_submissions(PROJECT),
+    "technical_register": lambda c: c.list_register(PROJECT, "technical-items"),
+    "technical_register_welds": lambda c: c.list_register(
+        PROJECT, "technical-items", filters={"item_type": "piping.weld"}
+    ),
 }
 
 
@@ -175,6 +179,15 @@ def test_every_list_view_is_under_a_second(ledger: Path, pytestconfig: pytest.Co
     (ROOT / ".gate").mkdir(exist_ok=True)
     (ROOT / ".gate" / "perf-top5.txt").write_text(report + "\n")
     assert not slow, "over the 1 s budget twice:\n" + "\n".join(slow) + "\n" + report
+
+
+def test_the_register_reads_hold_the_demo_welds(ledger: Path) -> None:
+    """P2-REGISTER T04: the register reads timed above are of the full register. The lowest viewer
+    does not get the 20 welds of the restricted iso."""
+    factory = SqliteUowFactory(str(ledger))
+    for who, welds in ((LOW, 1980), (FULL, 2000)):
+        call = VIEWS["technical_register_welds"]
+        assert call(EmbeddedClient(factory, actor=who)).total == welds, who
 
 
 def test_the_report_selects_are_under_a_second(ledger: Path) -> None:

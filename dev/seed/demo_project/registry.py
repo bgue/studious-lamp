@@ -33,6 +33,7 @@ ORDER = (
     "models",
     "channel",
     "siteforms",
+    "techreg",
 )
 
 Build = Callable[[World, random.Random], None]
