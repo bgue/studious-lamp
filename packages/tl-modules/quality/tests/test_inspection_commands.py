@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -63,6 +64,16 @@ def test_for_iwp_defaults_to_the_subject_and_may_name_another_record(insp: InspW
         iwp,
     )
     assert insp.inspection_row(insp.plan(tag))["for_iwp_id"] == tag
+
+
+def test_the_planned_event_names_its_record(insp: InspWorld) -> None:
+    item = insp.plan()
+    row = insp.rows(
+        "SELECT payload FROM events WHERE stream_id = :i AND event_type = 'Inspection.Planned'",
+        i=item,
+    )[0]
+    payload = row["payload"]
+    assert (json.loads(payload) if isinstance(payload, str) else payload)["record_id"] == item
 
 
 def test_planned_by_and_the_result_are_never_inputs() -> None:
