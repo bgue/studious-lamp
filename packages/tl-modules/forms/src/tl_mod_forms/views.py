@@ -27,6 +27,7 @@ from tl_mod_forms.lookups import lookup_display
 from tl_mod_forms.names import (
     DRAFT,
     SUBMISSION_STATES,
+    SUBMISSION_TABLE,
     SUBMISSION_VIEW,
     TEMPLATE_STATES,
     TEMPLATE_TABLE,
@@ -315,8 +316,11 @@ def submission_list(
     submission is left out of the rows and of ``total``."""
     if state is not None and state not in SUBMISSION_STATES:
         raise ValueError(MSG_UNKNOWN_STATE)
-    visible, extra = confidentiality.not_hidden_each("v.id", viewer)
-    conditions = ["v.scope = :scope", "v.voided = :no", visible]
+    # as in ``template_list``: the filter names the submission table's id, and that table is read
+    # first, so the filter is run for the submissions and not for every record of the scope (PF2)
+    source = f"{SUBMISSION_TABLE} f CROSS JOIN {SUBMISSION_VIEW} v"
+    visible, extra = confidentiality.not_hidden_each("f.id", viewer)
+    conditions = ["v.id = f.id", "f.scope = :scope", "v.scope = :scope", "v.voided = :no", visible]
     params: dict[str, Any] = {"scope": scope, "no": False, "draft": DRAFT, "never": "", **extra}
     if state is not None:
         conditions.append("COALESCE(v.status, :draft) = :state")
@@ -333,15 +337,13 @@ def submission_list(
     where = " AND ".join(conditions)
     rows = conn.execute(
         text(
-            f"SELECT {_SUBMISSION_COLUMNS} FROM {SUBMISSION_VIEW} v WHERE {where} "
+            f"SELECT {_SUBMISSION_COLUMNS} FROM {source} WHERE {where} "
             "ORDER BY COALESCE(v.submitted_on, :never) DESC, v.id LIMIT :limit OFFSET :offset"
         ),
         {**params, "limit": _clamp(limit), "offset": _offset(offset)},
     )
     listed = [_submission(row, viewer) for row in rows]
-    total = conn.execute(
-        text(f"SELECT count(*) FROM {SUBMISSION_VIEW} v WHERE {where}"), params
-    ).scalar_one()
+    total = conn.execute(text(f"SELECT count(*) FROM {source} WHERE {where}"), params).scalar_one()
     return SubmissionListPage(rows=listed, total=int(total))
 
 

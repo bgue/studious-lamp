@@ -238,11 +238,14 @@ def work_order_list(
     requisition is left out, as is a hidden work order. ``offset`` (default 0) pages past the
     first ``limit`` rows."""
     take = _clamp(limit)
-    visible, extra = confidentiality.not_hidden_each("r.id", viewer)
+    # both filters name the work order table's own columns, and that table is read first: they are
+    # run for the work orders and not for every record of the scope (PF2)
+    visible, extra = confidentiality.not_hidden_each("w.id", viewer)
     hidden_requisition, extra_requisition = confidentiality.not_hidden_each(
         "w.requisition_id", viewer
     )
-    conditions = ["r.scope = :scope", "r.voided = :no", visible, hidden_requisition]
+    conditions = ["r.id = w.id", "w.scope = :scope", "r.scope = :scope", "r.voided = :no"]
+    conditions += [visible, hidden_requisition]
     params: dict[str, Any] = {
         "scope": scope,
         "no": False,
@@ -260,7 +263,7 @@ def work_order_list(
         params["assigned_to"] = assigned_to
     statement = text(
         f"SELECT {_WORK_ORDER_COLUMNS} FROM {WORK_ORDER_TABLE} w "
-        "JOIN cur_core_record r ON r.id = w.id "
+        "CROSS JOIN cur_core_record r "  # SQLite keeps this order
         f"WHERE {' AND '.join(conditions)} ORDER BY r.key, r.id LIMIT :limit OFFSET :offset"
     )
     return [_work_order(row) for row in conn.execute(statement, params)]

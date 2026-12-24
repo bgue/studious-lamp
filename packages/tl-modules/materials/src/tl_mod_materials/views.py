@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, bindparam, text
-from tl_core.confidentiality import Viewer, not_hidden
+from tl_core.confidentiality import Viewer, not_hidden, not_hidden_each
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
 
@@ -49,12 +49,14 @@ def _limit(limit: int) -> int:
     return max(1, min(limit, MAX_VIEW_ROWS))
 
 
-def _hide(*columns: str, viewer: Viewer | None) -> tuple[str, dict[str, Any]]:
-    """``(AND-able clause, params)``: every column names a record the viewer may read."""
+def _hide(*columns: str, viewer: Viewer | None, each: bool = False) -> tuple[str, dict[str, Any]]:
+    """``(AND-able clause, params)``: every column names a record the viewer may read. ``each``:
+    look each row's record up (NOT NULL id columns of rows the statement has already narrowed)."""
+    test = not_hidden_each if each else not_hidden
     clauses: list[str] = []
     params: dict[str, Any] = {}
     for column in columns:
-        clause, found = not_hidden(column, viewer)
+        clause, found = test(column, viewer)
         clauses.append(clause)
         params.update(found)
     return " AND ".join(clauses), params
@@ -171,8 +173,8 @@ def items(
     limit: int = MAX_VIEW_ROWS,
 ) -> list[MaterialItemView]:
     """The library by code. ``project`` (``project:<id>``) keeps the items that project adopted."""
-    visible, params = _hide("t.id", viewer=viewer)
-    copies, copy_params = _hide("p.id", viewer=viewer)
+    visible, params = _hide("t.id", viewer=viewer, each=True)
+    copies, copy_params = _hide("p.id", viewer=viewer, each=True)
     params.update(copy_params)
     adopted = ""
     if project is not None:
@@ -186,8 +188,8 @@ def items(
         "t.material_code, t.consumable, t.retired, "
         f"(SELECT COUNT(*) FROM {PROJECT_ITEM_TABLE} p JOIN cur_core_record pr ON pr.id = p.id "
         f"WHERE p.item_master_id = t.id AND pr.voided = :no AND {copies}) AS projects "
-        f"FROM {ITEM_MASTER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
-        f"WHERE t.scope = :scope AND r.voided = :no AND {visible}{adopted} "
+        f"FROM {ITEM_MASTER_TABLE} t CROSS JOIN cur_core_record r "  # SQLite keeps this order
+        f"WHERE r.id = t.id AND t.scope = :scope AND r.voided = :no AND {visible}{adopted} "
         "ORDER BY t.code LIMIT :limit"
     )
     rows = conn.execute(
@@ -353,6 +355,27 @@ def _stock_row(r: Any) -> StockRowView:
     )
 
 
+def _hide_stock(viewer: Viewer | None) -> tuple[str, dict[str, Any]]:
+    """``_hide`` for the three records a balance names. Many balances share a lot, a location or an
+    item, so each id the project's balances name is looked up once, not once for each balance, and
+    the ledger's hidden set is never listed (PF2). The three columns are NOT NULL."""
+    visible, params = not_hidden_each("x.id", viewer)
+    named = (
+        ("s.lot_id", f"s.lot_id AS id FROM {STOCK_TABLE} s"),
+        ("s.location_id", f"s.location_id AS id FROM {STOCK_TABLE} s"),
+        (
+            "l.project_item_id",
+            f"l.project_item_id AS id FROM {STOCK_TABLE} s JOIN {LOT_TABLE} l ON l.id = s.lot_id",
+        ),
+    )
+    clauses = [
+        f"{column} IN (SELECT x.id FROM (SELECT DISTINCT {ids} WHERE s.scope = :scope) x "
+        f"WHERE {visible})"
+        for column, ids in named
+    ]
+    return " AND ".join(clauses), params
+
+
 def stock(
     conn: Connection,
     scope: str,
@@ -370,7 +393,7 @@ def stock(
     ``location`` is a location code (with ``subtree`` the location and all below it), ``item``
     an item code, ``heat`` a heat number, ``lot`` a lot key.
     """
-    visible, params = _hide("s.lot_id", "s.location_id", "l.project_item_id", viewer=viewer)
+    visible, params = _hide_stock(viewer)
     where = [f"s.scope = :scope AND {visible}"]
     params["scope"] = scope
     statement_params: dict[str, Any] = {}

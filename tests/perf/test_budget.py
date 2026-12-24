@@ -25,7 +25,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from tl_adapters.sqlite.factory import SqliteUowFactory
+from tl_core.kit import reads
 from tl_tui.embedded import EmbeddedClient
 
 pytestmark = pytest.mark.perf  # skipped unless named by path or TL_PERF=1 (conftest.py)
@@ -241,28 +243,65 @@ MORE_RECORDS = 2000
 
 
 def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path: Path) -> None:
-    """P2-REGISTER PF1: the class filter of the requisitions and form template lists is run for the
-    rows of the page's own table, not for every record of the ledger. Counted in SQLite virtual
-    machine steps, not timed: the count is the same on a busy box, and it grows with every record
-    the statement visits or checks."""
+    """P2-REGISTER PF1 and PF2: the class filter of these lists is run for the rows the list's own
+    tables hold, not for every record of the ledger. Counted in SQLite virtual machine steps, not
+    timed: the count is the same on a busy box, and it grows with every record the statement visits
+    or checks. The kit's register lists (technical register, scaffolds) list the viewer's hidden
+    set once, for ``total``, and not again for the page: they grow as one such count does."""
     from tl_adapters.db import open_uow
     from tl_core import confidentiality as cf
-    from tl_mod_forms.views import template_list
-    from tl_mod_requisitions.views import requisition_list
+    from tl_mod_awp.iwp_views import iwp_list
+    from tl_mod_forms.views import submission_list, template_list
+    from tl_mod_materials.views import items, stock
+    from tl_mod_permits.iso_views import isolation_list
+    from tl_mod_quality.insp_views import inspection_list
+    from tl_mod_requisitions.views import requisition_list, work_order_list
+    from tl_mod_scaffold.views import scaffold_list
+    from tl_mod_techreg._kit import KIT as TECHREG
 
     scope = f"project:{PROJECT}"
     mine = tmp_path / "grown.db"
     shutil.copyfile(ledger, mine)
+
+    def read_as(call: Callable[[Any], list[Any]]) -> Callable[[Any, cf.Viewer], list[Any]]:
+        def page(conn: Any, who: cf.Viewer) -> list[Any]:
+            with cf.use_viewer(who):
+                return call(conn)
+
+        return page
+
+    def count_once(conn: Any, who: cf.Viewer) -> list[Any]:
+        visible, params = cf.not_hidden("r.id", who)
+        statement = f"SELECT COUNT(*) FROM cur_core_record r WHERE r.scope = :s AND {visible}"
+        conn.execute(text(statement), {"s": scope, **params}).scalar_one()
+        return ["counted"]
+
     pages: dict[str, Callable[[Any, cf.Viewer], list[Any]]] = {
         "requisitions": lambda conn, who: requisition_list(conn, scope, viewer=who),
         "form_templates": lambda conn, who: template_list(conn, viewer=who).rows,
+        "form_submissions": lambda conn, who: submission_list(conn, scope, viewer=who).rows,
+        "work_orders": lambda conn, who: work_order_list(conn, scope, viewer=who),
+        "inspections": lambda conn, who: inspection_list(conn, scope, viewer=who).rows,
+        "iwps": read_as(lambda conn: iwp_list(conn, scope)),
+        "materials_stock": lambda conn, who: stock(conn, scope, viewer=who),
+        "materials_items": lambda conn, who: items(conn, project=scope, viewer=who),
+        "isolations": lambda conn, who: isolation_list(conn, scope, viewer=who).rows,
     }
+    record = TECHREG.record("Item")
+    registers: dict[str, Callable[[Any, cf.Viewer], list[Any]]] = {
+        "technical_register": lambda conn, who: (
+            reads.list_register(conn, record, scope, today="2026-01-01", viewer=who).rows
+        ),
+        "scaffolds": lambda conn, who: scaffold_list(conn, scope, viewer=who).rows,
+    }
+    pages.update(registers)
+    pages["count_once"] = count_once
     viewers = [
         cf.Viewer(actor=who, level=0 if who == LOW else 1, account=who) for who in (LOW, FULL)
     ]
 
-    def measure() -> dict[tuple[str, str], tuple[int, list[str]]]:
-        found: dict[tuple[str, str], tuple[int, list[str]]] = {}
+    def measure() -> dict[tuple[str, str], tuple[int, list[Any]]]:
+        found: dict[tuple[str, str], tuple[int, list[Any]]] = {}
         with open_uow(str(mine), readonly=True) as uow:
             conn = uow.conn()
             raw: Any = conn.connection.driver_connection
@@ -274,7 +313,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
                         rows = page(conn, who)
                     finally:
                         raw.set_progress_handler(None, 0)
-                    found[name, who.actor] = (len(ticks) * 100, [row.id for row in rows])
+                    found[name, who.actor] = (len(ticks) * 100, list(rows))
         return found
 
     before = measure()
@@ -290,7 +329,13 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
                 (*[new[c] for c in columns if c in new], scope),
             )
     after = measure()
-    for key, (steps, ids) in before.items():
-        assert ids, key
-        assert after[key][1] == ids, key
-        assert after[key][0] < steps * 1.25, (key, steps, after[key][0])
+    for key, (steps, rows) in before.items():
+        assert rows, key
+        assert after[key][1] == rows, key
+        name, who = key
+        if name in registers:
+            grown = after[key][0] - steps
+            once = after["count_once", who][0] - before["count_once", who][0]
+            assert grown < once * 1.25, (key, grown, once)
+        elif name != "count_once":
+            assert after[key][0] < steps * 1.25, (key, steps, after[key][0])

@@ -319,7 +319,7 @@ def list_register(
     # names the hidden set once and tests both against it. Without one the text is as it was.
     by_ref = any(n in known and known[n].kind == "ref" for n in filters or ())
     hidden = confidentiality.hidden_sql(viewer) if by_ref else None
-    prefix = ""
+    prefix, visible = "", ""
     if not by_ref:
         visible, extra = confidentiality.not_hidden("r.id", viewer)
         conds.append(visible)
@@ -349,6 +349,8 @@ def list_register(
             given = _choice(record, term, wanted.choices, value)
             conds.append(_term(term, first, today, params, given))
     where = f"{_from(record.table)} WHERE {' AND '.join(conds)}"
+    # the same conditions without the viewer's: the page's rows are tested as they are read
+    open_where = f"{_from(record.table)} WHERE {' AND '.join(c for c in conds if c != visible)}"
     total = conn.execute(text(f"{prefix}SELECT COUNT(*) {where}"), params).scalar_one()
     by_name = {c.name: c for c in record.columns}
     order: list[str] = []
@@ -357,12 +359,31 @@ def list_register(
         expr = "r.key" if column is None else _expr(column.source, column.column, first)
         order.append(f"({expr} IS NULL), {expr} {'DESC' if direction == 'desc' else 'ASC'}")
     order.append("r.id")
-    page = text(
-        f"{prefix}SELECT r.id, r.version{_selected(record.columns, first)} {where} "
-        f"ORDER BY {', '.join(order)} LIMIT :k_limit OFFSET :k_offset"
-    )
-    params.update({"k_limit": _limit(limit), "k_offset": max(int(offset), 0)})
-    rows = [_built(raw, record.columns) for raw in conn.execute(page, params).mappings()]
+    select = f"SELECT r.id, r.version{_selected(record.columns, first)}"
+    ordered = f"ORDER BY {', '.join(order)}"
+    size, skip = _limit(limit), max(int(offset), 0)
+    # A register may hold most of the ledger: the page's hidden rows are looked up for the rows
+    # read, so only the total lists the viewer's hidden set (PF2). The same rows as the filtered
+    # statement: hidden ones never use up a place or an offset. With more hidden matches than one
+    # wider read covers, the filtered statement is the cheaper one.
+    few_hidden = False
+    if not by_ref and skip + size <= confidentiality.PAGE_ROWS_MAX:
+        matching = conn.execute(text(f"SELECT COUNT(*) {open_where}"), params).scalar_one()
+        few_hidden = int(matching) - int(total) <= max(4 * (skip + size), 64)
+    if few_hidden:
+        found = confidentiality.visible_rows(
+            conn,
+            f"{select} {open_where} {ordered}",
+            params,
+            limit=skip + size,
+            id_expr="r.id",
+            viewer=viewer,
+        )
+        rows = [_built(raw._mapping, record.columns) for raw in found[skip:]]
+    else:
+        page = text(f"{prefix}{select} {where} {ordered} LIMIT :k_limit OFFSET :k_offset")
+        params.update({"k_limit": size, "k_offset": skip})
+        rows = [_built(raw, record.columns) for raw in conn.execute(page, params).mappings()]
     _look_up(conn, [(rows, record.columns)], viewer, scope)
     return KitPage(rows=rows, total=int(total))
 

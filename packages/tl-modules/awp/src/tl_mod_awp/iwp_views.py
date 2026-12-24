@@ -17,7 +17,7 @@ from typing import Any, Final
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 from sqlalchemy.engine import RowMapping
-from tl_core.confidentiality import not_hidden
+from tl_core.confidentiality import not_hidden, not_hidden_each
 from tl_core.constraints.queries import count_constraints
 
 from tl_mod_awp.names import (
@@ -109,13 +109,23 @@ def _iwp_rows(
     params: dict[str, Any],
     limit: int,
     offset: int = 0,
+    *,
+    listing: bool = False,
 ) -> list[RowMapping]:
     """The live IWPs of ``scope`` the viewer may read, one statement, by number. ``where`` is a
     condition written here, never user input. The hidden-record test is in the WHERE, before the
     ORDER BY and LIMIT, and the scope count and the CWP number reuse the same viewer filter."""
-    visible_r, extra_r = not_hidden("r.id")
-    visible_t, extra_t = not_hidden("t.id")
-    visible_cw, extra_cw = not_hidden("cw.id")
+    # the IWP table is read first and each filter looks up the row's own record, so the cost
+    # follows the IWPs and their scope, not the ledger (PF2)
+    visible_r, extra_r = not_hidden_each("i.id")
+    visible_t, extra_t = not_hidden_each("t.id")
+    visible_cw, extra_cw = not_hidden_each("cw.id")
+    # the list reads the IWP table first (SQLite keeps the order of a CROSS JOIN, PF2); a read of
+    # one number is left to the planner, which finds the record by its key
+    source, joined = f"{IWP_TABLE} i JOIN cur_core_record r ON r.id = i.id", ""
+    if listing:
+        source = f"{IWP_TABLE} i CROSS JOIN cur_core_record r"
+        joined = "r.id = i.id AND i.scope = :scope AND "
     sql = (
         "SELECT r.id, r.key, r.title, COALESCE(s.state, :draft) AS state, i.discipline, "
         "i.planned_start, i.planned_finish, i.foreman, i.estimated_hours, i.crew_text, "
@@ -124,11 +134,12 @@ def _iwp_rows(
         "WHERE l.to_id = r.id AND l.relation = :scope_rel AND l.source = 'rule' "
         "AND l.status = 'active' AND t.type IN (:item_type, :tag_type) AND t.voided = :voided "
         f"AND {visible_t}) AS scope_count "
-        f"FROM {IWP_TABLE} i JOIN cur_core_record r ON r.id = i.id "
+        f"FROM {source} "
         "LEFT JOIN cur_workflow_state s ON s.record_id = r.id "
         f"LEFT JOIN cur_core_record cw ON cw.id = i.cwp_id AND cw.type = :cwp_type "
         f"AND {visible_cw} "
-        f"WHERE r.scope = :scope AND r.type = :type AND r.voided = :voided AND {visible_r}"
+        f"WHERE {joined}r.scope = :scope AND r.type = :type AND r.voided = :voided "
+        f"AND {visible_r}"
         f"{where} ORDER BY r.key, r.id LIMIT :limit OFFSET :offset"
     )
     bound = {
@@ -185,7 +196,9 @@ def iwp_list(
         params["foreman"] = foreman
     return [
         _iwp_row(raw)
-        for raw in _iwp_rows(conn, scope, where, params, _clamp(limit), max(0, int(offset)))
+        for raw in _iwp_rows(
+            conn, scope, where, params, _clamp(limit), max(0, int(offset)), listing=True
+        )
     ]
 
 

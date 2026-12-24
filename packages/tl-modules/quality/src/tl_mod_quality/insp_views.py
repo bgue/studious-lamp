@@ -183,14 +183,16 @@ def _text(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
-def _joins(viewer: confidentiality.Viewer) -> tuple[str, dict[str, Any]]:
+def _joins(viewer: confidentiality.Viewer, *, listing: bool = False) -> tuple[str, dict[str, Any]]:
     """The inspection and its joins. A work package the viewer may not read joins to nothing: its
     key is None and a ``for_key`` filter never matches it. The reinspected record is read the same
-    way."""
-    package, package_params = confidentiality.not_hidden("iwp.id", viewer)
-    original, original_params = confidentiality.not_hidden("ro.id", viewer)
+    way. ``listing``: the inspection table is read first (SQLite keeps the order of a
+    ``CROSS JOIN``) and the caller's ``WHERE`` joins the record (PF2)."""
+    package, package_params = confidentiality.not_hidden_each("iwp.id", viewer)
+    original, original_params = confidentiality.not_hidden_each("ro.id", viewer)
+    record = "CROSS JOIN cur_core_record r" if listing else "JOIN cur_core_record r ON r.id = i.id"
     sql = (
-        f"FROM {INSPECTION_TABLE} i JOIN cur_core_record r ON r.id = i.id "
+        f"FROM {INSPECTION_TABLE} i {record} "
         "LEFT JOIN cur_workflow_state ws ON ws.record_id = i.id "
         "LEFT JOIN cur_core_record subj ON subj.id = i.subject_id "
         f"LEFT JOIN cur_core_record iwp ON iwp.id = i.for_iwp_id AND {package} "
@@ -286,7 +288,7 @@ def inspection_list(
         raise ValueError(MSG_STATE)
     if point is not None and point not in POINTS:
         raise ValueError(MSG_POINT)
-    source, params = _joins(viewer)
+    source, params = _joins(viewer, listing=True)
     params.update(
         {
             "planned": PLANNED,
@@ -296,7 +298,7 @@ def inspection_list(
             "offset": max(0, int(offset)),
         }
     )
-    conds = ["r.scope = :scope", "r.voided = :no"]
+    conds = ["r.id = i.id", "i.scope = :scope", "r.scope = :scope", "r.voided = :no"]
     if state is not None:
         conds.append("COALESCE(ws.state, :planned) = :state")
         params["state"] = state
@@ -315,7 +317,7 @@ def inspection_list(
     if for_key is not None:
         conds.append("iwp.key = :for_key")
         params["for_key"] = for_key
-    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    visible, extra = confidentiality.not_hidden_each("i.id", viewer)
     conds.append(visible)
     params.update(extra)
     where = " AND ".join(conds)
