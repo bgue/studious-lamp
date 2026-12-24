@@ -206,6 +206,29 @@ def test_a_cell_that_starts_like_a_formula_stays_text() -> None:
     assert [r.key for r in found.new] == ['=1+1"']
 
 
+@pytest.mark.parametrize(
+    "bad", ["\u202e", "\u009b", "\u2028", "\u200f", "\ud800", "\n", "\r", "\t"]
+)
+@pytest.mark.parametrize("column", ["Size", "Rev", "Key"])
+def test_no_cell_keeps_a_control_or_direction_character(bad: str, column: str) -> None:
+    existing = (have("I-1", ISO.key, "L-001"), have("I-1-W1", WELD.key, "I-1", local_no="W1"))
+    for local in ("W1", "W2"):  # a changed row and a new one
+        found = plan(weld(local, **{column: f"1{bad}2"}), existing=existing)
+        assert texts(found) == {2: (f"{column}: holds a control character",)}
+        assert found.new == () and found.changed == ()
+
+
+def test_quantities_compare_as_numbers() -> None:
+    mine = {"credit_qty": "6", "credit_unit": "inch-dia", "local_no": "W1", "revision": "A"}
+    existing = (have("I-1-W1", WELD.key, "I-1", psets={"weld": {"size_in": 6}}, **mine),)
+    for same in ("6", "6.0", "06.000"):
+        found = plan(weld("W1", Qty=same), existing=existing)
+        assert found.unchanged == ("I-1-W1",) and found.changed == ()
+    assert plan(weld("W1", Qty="6.5"), existing=existing).changed[0].changes == {
+        "credit_qty": ["6", "6.5"]
+    }
+
+
 def test_the_digest_follows_the_plan() -> None:
     assert plan(line("a")).digest() == plan(line("a")).digest() != plan(line("b")).digest()
 

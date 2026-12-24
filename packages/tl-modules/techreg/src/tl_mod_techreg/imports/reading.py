@@ -1,8 +1,9 @@
 """A CSV or XLSX file as ``FileRow`` shapes (``tl-extract`` readers): no formula is evaluated and
 no path or link in a cell is followed. The limits are checked before a cell is read as anything.
 
-A line number is the file's for CSV; for XLSX it counts the data rows kept (blank rows are not
-seen there), the header being line 1.
+A line number is the file's for CSV: the first line of the record. ``tl-extract`` does not give
+the sheet's own row number of an XLSX row, so there it counts the header and the data rows kept
+(blank rows are not seen), and a message says "row" (``row_word``).
 """
 
 from __future__ import annotations
@@ -19,7 +20,11 @@ from tl_extract.reading import Refusal, shown
 from tl_extract.table import build_table
 from tl_extract.xlsxgrid import read_xlsx
 
-from tl_mod_techreg.errors import MSG_TOO_LARGE, MSG_TOO_MANY_ROWS
+from tl_mod_techreg.errors import (
+    MSG_TOO_LARGE,
+    MSG_TOO_MANY_PROBLEMS,
+    MSG_TOO_MANY_ROWS,
+)
 from tl_mod_techreg.imports.mapping import MappingError
 
 MAX_BYTES: Final = 5 * 1024 * 1024
@@ -29,7 +34,18 @@ MAX_DATA_ROWS: Final = 5000
 def _csv_lines(raw: bytes) -> list[int]:
     delimiter = detect_delimiter(raw, 1)
     reader = csv.reader(io.StringIO(decode_text(raw), newline=""), delimiter=delimiter, strict=True)
-    return [n for n, cells in enumerate(reader, 1) if n > 1 and any(c.strip() for c in cells)]
+    lines: list[int] = []
+    first = 1
+    for record, cells in enumerate(reader, 1):
+        if record > 1 and any(c.strip() for c in cells):
+            lines.append(first)
+        first = reader.line_num + 1
+    return lines
+
+
+def row_word(path: Path) -> str:
+    """What the number of a row of ``path`` counts: ``line`` (CSV) or ``row`` (XLSX)."""
+    return "row" if EXTENSION_KINDS.get(extension_of(path.name)) == "xlsx" else "line"
 
 
 def read_file(path: Path, sheet: str | None = None) -> list[dict[str, Any]]:
@@ -56,6 +72,9 @@ def read_file(path: Path, sheet: str | None = None) -> list[dict[str, Any]]:
         raise
     except Exception:  # a parser's own error can hold text of the file
         raise MappingError("the file could not be read as the format it claims to be") from None
+    # past its limit the reader counts problems and blanks their cells without naming them
+    if any(problem.code == "more_problems" for problem in table.problems):
+        raise MappingError(MSG_TOO_MANY_PROBLEMS)
     unreadable: dict[int, list[str]] = {}
     for problem in table.problems:
         if problem.code == "control_character" and problem.row is not None:

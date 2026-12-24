@@ -4,14 +4,20 @@ shows it (S6b), so the two never differ. Also the ``local_no`` rule both share."
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
+from tl_core.projection.pset import apply_values
 from tl_core.services.errors import PsetValidationError
+from tl_core.services.psets import BLOCKING_KEYWORDS
+from tl_schema.effective import EffectiveSchema
+from tl_schema.validation import validate_psets
 
 from tl_mod_techreg.commands import QUANTITY_PATTERN
-from tl_mod_techreg.errors import MSG_CREDIT
+from tl_mod_techreg.errors import MSG_CREDIT, MSG_NOT_A_PROPERTY, MSG_WRONG_TYPE
+from tl_mod_techreg.names import ITEM
 from tl_mod_techreg.rules import ItemTypeRule, Layer
 
 KEY_STATUSES = ("ok", "violation")
@@ -52,6 +58,35 @@ def given_values(values: Mapping[str, Mapping[str, Any]] | None) -> list[Value]:
         for pset, props in sorted((values or {}).items())
         for key, value in sorted(props.items())
     ]
+
+
+def refused_values(
+    schema: EffectiveSchema, values: Sequence[Value]
+) -> list[tuple[tuple[str, ...], str]]:
+    """``(path, reason)`` of each value of an item that ``SetPsetValues`` would refuse under
+    ``schema``: a set or a property it has not (a file makes no custom field), or a value of the
+    wrong type, by the validator and the keywords that write uses."""
+    bad: list[tuple[tuple[str, ...], str]] = []
+    incoming: dict[str, Any] = {}
+    for v in values:
+        pset = schema.find_pset(v.pset)
+        if (
+            pset is None
+            or ITEM not in pset.applies_to
+            or v.layer == "custom"
+            or (v.layer == "project") != (pset.layer == "project")
+            or v.key == "x"
+            or pset.find(v.key) is None
+        ):
+            bad.append((v.path, MSG_NOT_A_PROPERTY))
+        else:
+            apply_values(incoming, v.pset, {v.key: v.value})
+    bad += [
+        (tuple(issue.path.split(".")[1:]), MSG_WRONG_TYPE)
+        for issue in validate_psets(schema, ITEM, incoming)
+        if issue.keyword in BLOCKING_KEYWORDS
+    ]
+    return bad
 
 
 def value_at(psets: Mapping[str, Any], path: tuple[str, ...]) -> Any:
@@ -113,6 +148,9 @@ def item_changes(
         found = next(v.value for v in changed if v.path == source)
         qty = checked_quantity(None if found is None else str(found))
         unit = rule.credit.unit
+    held = old["credit_qty"]
+    if qty is not None and held is not None and Decimal(qty) == Decimal(held):
+        qty = held  # quantities compare as numbers: ``6.0`` is no change to ``6``
     after: dict[str, Any] = {"revision": revision, "credit_qty": qty, "credit_unit": unit}
     if local_no is not None:
         after["local_no"] = local_no

@@ -15,15 +15,20 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
+from pydantic import ValidationError
 from tl_core.numbering.pattern import Pattern
 from tl_core.services.errors import PsetValidationError
+from tl_core.services.records import RESERVED_KEY_CHARS
+from tl_schema.effective import EffectiveSchema
 
+from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.errors import (
     MSG_ITEM_TYPE,
     MSG_KEY,
     MSG_KEY_ALLOCATED,
     MSG_KEY_COMPOSED,
     MSG_KEY_REPEATED,
+    MSG_KEY_RESERVED,
     MSG_PARENT,
     MSG_PARENT_FIXED,
     MSG_PARENT_TYPE,
@@ -32,9 +37,11 @@ from tl_mod_techreg.errors import (
 from tl_mod_techreg.imports.mapping import ImportRow, RegisterMapping
 from tl_mod_techreg.rules import ItemTypeRule
 from tl_mod_techreg.values import (
+    Value,
     checked_quantity,
     item_changes,
     local_no_refused,
+    refused_values,
     source_path,
     value_at,
 )
@@ -98,9 +105,11 @@ class Plan:
     unchanged: tuple[str, ...] = ()
     removed: tuple[str, ...] = ()
     invalid: tuple[InvalidRow, ...] = ()
+    #: The pack and the map's text the plan was made with: in the digest, in no count.
+    basis: str = ""
 
     def counts(self) -> dict[str, int]:
-        return {name: len(getattr(self, name)) for name in asdict(self)}
+        return {name: len(getattr(self, name)) for name in asdict(self) if name != "basis"}
 
     def digest(self) -> str:
         text = json.dumps(asdict(self), sort_keys=True, default=str)
@@ -125,6 +134,7 @@ def plan_register_import(
     *,
     mapping: RegisterMapping,
     patterns: Mapping[str, Pattern] | None = None,
+    schema: EffectiveSchema | None = None,
 ) -> Plan:
     keyed = [_keyed(row, rules.get(row.item_type)) for row in rows]
     repeated = {k for k, n in Counter(r.key for r in keyed if r.key).items() if n > 1}
@@ -153,7 +163,7 @@ def plan_register_import(
             return (MSG_KEY_REPEATED,)
         item = existing.get(key)
         if item is not None and item.item_type == row.item_type:
-            return _existing_row(row, item, mapping)
+            return _existing_row(row, item, mapping, schema)
         parent_type: str | None = None
         if row.parent is not None:
             found = existing.get(row.parent)
@@ -167,7 +177,7 @@ def plan_register_import(
             return (f"{mapping.header('parent')}: blank",)
         if key in taken_keys:
             return (MSG_KEY,)
-        return _new_row(row, key, rule, scope_items, mapping, patterns or {})
+        return _new_row(row, key, rule, scope_items, mapping, patterns or {}, schema)
 
     def keep(
         index: int, row: ImportRow, found: NewRow | ChangedRow | str | tuple[str, ...]
@@ -212,8 +222,49 @@ def plan_register_import(
     )
 
 
+def _value_problems(
+    schema: EffectiveSchema | None, values: Sequence[Value], mapping: RegisterMapping
+) -> tuple[str, ...]:
+    if schema is None:
+        return ()
+    return tuple(
+        f"{mapping.header('.'.join(('psets', *path)))}: {reason}"
+        for path, reason in refused_values(schema, values)
+    )
+
+
+def _model_problems(row: ImportRow, key: str, mapping: RegisterMapping) -> tuple[str, ...]:
+    """What ``CreateItem``'s own model, and the reserved characters of a key, refuse of a new row.
+    The key of a row with a local number may be composed from it, so that column is named."""
+    key_column = mapping.header("key" if row.local_no is None else "local_no")
+    if RESERVED_KEY_CHARS & set(key):
+        return (f"{key_column}: {MSG_KEY_RESERVED}",)
+    try:
+        CreateItem(
+            actor="user:plan",
+            source="plan",
+            scope="project:plan",
+            item_type=row.item_type,
+            pack="plan@0",
+            key=key,
+            local_no=row.local_no,
+            revision=row.revision,
+            values=row.values,
+            credit_qty=row.credit_qty,
+        )
+    except ValidationError as exc:
+        found: list[str] = []
+        for error in exc.errors():
+            name = str(error["loc"][0])
+            column = key_column if name == "key" else mapping.header(name)
+            reason = "too long" if error["type"].endswith("too_long") else "not allowed"
+            found.append(f"{column}: {reason}")
+        return tuple(found)
+    return ()
+
+
 def _existing_row(
-    row: ImportRow, item: Existing, mapping: RegisterMapping
+    row: ImportRow, item: Existing, mapping: RegisterMapping, schema: EffectiveSchema | None
 ) -> ChangedRow | str | tuple[str, ...]:
     if row.parent is not None and row.parent != item.parent_key:
         return (MSG_PARENT_FIXED,)
@@ -223,7 +274,7 @@ def _existing_row(
         return (f"{mapping.header('local_no')}: {MSG_KEY_COMPOSED}",)
     revision = row.revision or item.revision
     try:
-        changes, _ = item_changes(
+        changes, changed = item_changes(
             asdict(replace(item, rule=None, psets={})),
             item.psets,
             item.rule,
@@ -236,6 +287,9 @@ def _existing_row(
         return (_quantity_problem(item.rule, mapping),)
     if not changes:
         return item.key
+    refused = _value_problems(schema, changed, mapping)
+    if refused:
+        return refused
     if revision is None:  # Item.Revised carries the design revision label
         return (f"{mapping.header('revision')}: blank",)
     return ChangedRow(
@@ -255,17 +309,34 @@ def _new_row(
     scope_items: Collection[str],
     mapping: RegisterMapping,
     patterns: Mapping[str, Pattern],
+    schema: EffectiveSchema | None,
 ) -> NewRow | tuple[str, ...]:
     kind = rule.numbering.rule
     if kind == "allocated":
         return (f"{mapping.header('key')}: {MSG_KEY_ALLOCATED}",)
     if kind == "composed" and row.local_no is not None and key != f"{row.parent}-{row.local_no}":
         return (f"{mapping.header('key')}: {MSG_KEY_COMPOSED}",)
+    if kind == "composed" and row.parent is None:
+        return (f"{mapping.header('parent')}: blank",)
+    refused = _model_problems(row, key, mapping)
+    if refused:
+        return refused
     missing = tuple(
         f"{mapping.pset_header(n)}: blank" for n in rule.required_psets if n not in row.values
     )
     if missing:
         return missing
+    refused = _value_problems(
+        schema,
+        [
+            Value((pset, name), pset, "standard", name, value)
+            for pset, props in sorted(row.values.items())
+            for name, value in sorted(props.items())
+        ],
+        mapping,
+    )
+    if refused:
+        return refused
     path = source_path(rule)
     if row.credit_qty is None and path is not None:
         found = value_at(row.values, path)

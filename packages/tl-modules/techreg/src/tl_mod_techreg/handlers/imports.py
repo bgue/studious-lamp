@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -21,6 +21,7 @@ from tl_core import confidentiality
 from tl_core.kit.errors import KitRuleError, KitStaleError
 from tl_core.ledger import Event
 from tl_core.numbering.config import numbering_for
+from tl_core.schema_provider import get_provider
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import NoChangesError, RecordNotFoundError, UnsupportedFieldError
 from tl_core.uow import UnitOfWork
@@ -119,9 +120,17 @@ def make_plan(
     numbering = numbering_for(conn)
     patterns = {p.id: p.compiled() for p in numbering.all()}
     plan = plan_register_import(
-        parsed, rules, existing, taken, scope_items, mapping=mapping, patterns=patterns
+        parsed,
+        rules,
+        existing,
+        taken,
+        scope_items,
+        mapping=mapping,
+        patterns=patterns,
+        schema=get_provider().effective(scope),
     )
-    return Planned(plan, existing, scope_items)
+    basis = json.dumps([pack, mapping.model_dump(mode="json")], sort_keys=True)
+    return Planned(replace(plan, basis=basis), existing, scope_items)
 
 
 def handle_apply_register_import(uow: UnitOfWork, cmd: ApplyRegisterImport) -> CommandResult:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import os
+import random
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
 from tl_core.kit.errors import KitRuleError, KitStaleError
 from tl_core.ledger import iso_utc
-from tl_core.services.errors import ServiceError
+from tl_core.services.errors import NoChangesError, ServiceError
 from tl_mod_techreg import testing
 from tl_mod_techreg.handlers.imports import make_plan
 from tl_mod_techreg.imports.mapping import MappingError, parse_mapping
@@ -240,7 +241,7 @@ def test_the_lines_of_a_csv_are_the_files_and_a_control_cell_is_named(tmp_path: 
     path = tmp_path / "f.csv"
     path.write_text('Key;Rev\n\n"a\nb";1\n;\nc;\x07\n', "utf-8")
     rows = read_file(path)
-    assert [(r["line"], r["unreadable"]) for r in rows] == [(3, []), (5, ["Rev"])]
+    assert [(r["line"], r["unreadable"]) for r in rows] == [(3, []), (6, ["Rev"])]
 
 
 def _sheet(path: Path) -> None:
@@ -274,8 +275,8 @@ def test_the_command_line_plans_and_applies(world: ItemWorld, tmp_path: Path) ->
     template.write_text(yaml.safe_dump(MAP), "utf-8")
     env = {"TL_ENV": "test", "TL_SESSION_FILE": str(tmp_path / "none.json")}
 
-    def run(*more: str) -> Any:
-        argv = ["--db", str(world.db), "techreg", "import", str(data), "--pack", PACK]
+    def run(*more: str, file: Path = data) -> Any:
+        argv = ["--db", str(world.db), "techreg", "import", str(file), "--pack", PACK]
         argv += ["--map", str(template), "--project", SCOPE.split(":")[1], "--actor", "user:ada"]
         with mock.patch.dict(os.environ, env):
             return CliRunner().invoke(cli_app, [*argv, *more])
@@ -300,6 +301,17 @@ def test_the_command_line_plans_and_applies(world: ItemWorld, tmp_path: Path) ->
     out = run("--apply", "--skip-invalid")
     assert out.exit_code == 0, out.output
     assert out.output.splitlines()[-1] == "applied piping: created=3  changed=0  skipped=1"
+    from openpyxl import Workbook
+
+    book = Workbook()
+    assert book.active is not None
+    book.active.append(HEADERS)
+    bad = row(ISO, Key="I-7", Parent="NOPE")
+    book.active.append([bad.get(h) for h in HEADERS])
+    book.save(tmp_path / "piping.xlsx")
+    out = run(file=tmp_path / "piping.xlsx")  # no sheet line numbers there: it says "row"
+    assert "! row 2: parent not found" in out.output.splitlines(), out.output
+
     data.write_text(data.read_text("utf-8").replace("W1,I-1,,6", "W1,I-1,B,8"), "utf-8")
     out = run()
     assert '~ I-1-W1  revision: - -> "B"; credit_qty: "6" -> "8"' in out.output, out.output
@@ -340,3 +352,185 @@ def test_a_plan_reads_the_same_number_of_statements_whatever_the_size(world: Ite
 
     few = statements(tree())
     assert few == statements([row(ISO, Key=f"I-{n}", Parent="L-1") for n in range(300)]) <= 6
+
+
+PLUS = {
+    **MAP,
+    "columns": [
+        *MAP["columns"],
+        {"column": "Qty", "to": "credit_qty"},
+        {"column": "Welder", "to": "psets.weld.welder"},
+        {"column": "Nope", "to": "psets.weld.nope"},
+        {"column": "Other", "to": "psets.nothing.p"},
+        {"column": "Proj", "to": "psets.prj.p"},
+        {"column": "X", "to": "psets.weld.x"},
+    ],
+}
+PLUS_HEADERS = (*HEADERS, "Qty", "Welder", "Nope", "Other", "Proj", "X")
+
+
+def wide(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+    return [
+        {"line": n, "cells": {h: r.get(h) for h in PLUS_HEADERS}} for n, r in enumerate(rows, 2)
+    ]
+
+
+def planned(world: ItemWorld, rows: list[Any], mapping: Any, pack: str = PACK) -> Plan:
+    from tl_adapters.db import open_uow
+
+    with open_uow(world.db, readonly=True) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), "user:ada")):
+            return make_plan(uow.conn(), SCOPE, pack, parse_mapping(mapping), rows).plan
+
+
+def applied(
+    world: ItemWorld, rows: list[Any], mapping: Any, digest: str | None = None, pack: str = PACK
+) -> Any:
+    return world.run(
+        "ada",
+        "ApplyRegisterImport",
+        pack=pack,
+        mapping=mapping,
+        rows=rows,
+        plan_digest=planned(world, rows, mapping, pack).digest() if digest is None else digest,
+        skip_invalid=True,
+        run="x",
+    )
+
+
+def weld(local: str, **more: str) -> dict[str, str]:
+    return row(WELD, Local=local, Parent="I-1", **{"Size": "6", "Rev": "A", **more})
+
+
+@pytest.mark.parametrize(
+    ("cells", "problem"),
+    [
+        ({"Welder": "ab\u202ecd"}, "Welder: holds a control character"),
+        ({"Welder": "ab\u009b"}, "Welder: holds a control character"),
+        ({"Welder": "a\nb"}, "Welder: holds a control character"),
+        ({"Welder": "a\tb"}, "Welder: holds a control character"),
+        ({"Nope": "q"}, "Nope: not a property of the item"),
+        ({"Other": "q"}, "Other: not a property of the item"),
+        ({"Proj": "q"}, "Proj: not a property of the item"),
+        ({"X": "q"}, "X: not a property of the item"),
+    ],
+)
+def test_what_apply_would_refuse_is_an_invalid_row_new_or_changed(
+    world: ItemWorld, cells: dict[str, str], problem: str
+) -> None:
+    apply(world, tree())
+    rows = wide([weld("W1", **cells), weld("W2", **cells), weld("W3")])
+    plan = planned(world, rows, PLUS)
+    assert [(r.line, r.problems) for r in plan.invalid] == [(2, (problem,)), (3, (problem,))]
+    assert [r.key for r in plan.new] == ["I-1-W3"] and plan.changed == ()
+    applied(world, rows, PLUS)
+    assert world.has("I-1-W3") and not world.has("I-1-W2")
+
+
+def test_a_value_of_the_wrong_type_is_an_invalid_row(world: ItemWorld) -> None:
+    apply(world, tree())
+    untyped = {
+        **MAP,
+        "columns": [
+            {"column": c["column"], "to": c["to"]} if c["column"] == "Size" else c
+            for c in MAP["columns"]
+        ],
+    }
+    rows = numbered([weld("W1", Size="8"), weld("W2", Size="8"), weld("W3", Size="")])
+    plan = planned(world, rows, untyped)
+    problem = ("Size: wrong type of value",)
+    assert [(r.line, r.problems) for r in plan.invalid] == [(2, problem), (3, problem)]
+    applied(world, rows, untyped)
+    assert world.has("I-1-W3") and not world.has("I-1-W2")
+
+
+@pytest.mark.parametrize(
+    ("local", "problem"),
+    [("x" * 62, "Local: too long"), ("a@b", "Local: a key may not hold '@'")],
+)
+def test_a_composed_key_that_no_item_may_hold_is_an_invalid_row(
+    world: ItemWorld, local: str, problem: str
+) -> None:
+    apply(world, tree())
+    rows = numbered([weld(local), weld("x" * 60)])  # 64 characters: the longest key
+    plan = planned(world, rows, MAP)
+    assert [(r.line, r.problems) for r in plan.invalid] == [(2, (problem,))]
+    applied(world, rows, MAP)
+    assert world.has("I-1-" + "x" * 60)
+
+
+def test_the_digest_names_the_pack_and_the_map(world: ItemWorld) -> None:
+    rows = numbered(tree())
+    old = planned(world, rows, MAP).digest()
+    for mapping, pack in (({**MAP, "name": "other"}, PACK), (MAP, "co.test.register@1.0.1")):
+        assert planned(world, rows, mapping, pack).digest() != old
+        refused(
+            world,
+            KitStaleError,
+            "the register changed since the plan was made; run the plan again",
+            lambda m=mapping, p=pack: applied(world, rows, m, old, p),
+        )
+
+
+def test_a_file_with_more_problems_than_are_listed_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "f.csv"
+    path.write_text("Key,Rev\n" + "".join(f"k{n},\x07\n" for n in range(1000)), "utf-8")
+    assert all(r["unreadable"] == ["Rev"] for r in read_file(path))
+    path.write_text("Key,Rev\n" + "".join(f"k{n},\x07\n" for n in range(1001)), "utf-8")
+    text = "^the file has more problems than can be listed; fix it and run the plan again$"
+    with pytest.raises(MappingError, match=text):
+        read_file(path)
+
+
+DIRTY: dict[str, tuple[str, ...]] = {
+    "Type": (WELD, WELD, WELD, ISO, SPOOL.key, LINE, "piping.none", ""),
+    "Key": ("", "", "", "I-1", "I-2", "L-1", "K" * 64, "K" * 65, "a@b", "=1", "I-1-W1", "a\u202e"),
+    "Local": ("", "W1", "W2", "W3", "a@b", "x" * 61, "x" * 62, "W\u0085x", "W.1", "W 1"),
+    "Parent": ("I-1", "I-1", "I-1", "I-2", "L-1", "NOPE", ""),
+    "Rev": ("", "A", "B", "R" * 17, "A\tB"),
+    "Size": ("", "6", "6.0", "8", "x", "-1", "1e-7", "1e999", "0.1234567", "6\n7"),
+    "Scope": ("", "", "P123-SCI-000001", "NOPE"),
+    "Qty": ("", "", "6", "6.0", "-1", "1" * 13),
+    "Welder": ("", "AB", "a\u202eb", "w" * 3000, "true"),
+    "Nope": ("", "", "", "q"),
+    "Other": ("", "", "", "q"),
+    "Proj": ("", "", "", "q"),
+    "X": ("", "", "", "q"),
+}
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_every_dirty_sheet_applies_what_its_plan_calls_new_or_changed(
+    world: ItemWorld, seed: int
+) -> None:
+    world.record("awp.ScopeItem", "P123-SCI-000001")
+    apply(world, tree())
+    pick = random.Random(seed)
+    done = {"new": 0, "changed": 0, "invalid": 0}
+    for _ in range(12):
+        mapping = PLUS
+        if pick.random() < 0.3:  # the same columns with the sizes and stamps of another type
+            kinds = {"Size": "string", "Welder": "int"}
+            mapping = {
+                **PLUS,
+                "columns": [
+                    {**c, "type": kinds[c["column"]]} if c["column"] in kinds else c
+                    for c in PLUS["columns"]
+                ],
+            }
+        sheet = []
+        for _ in range(pick.randint(1, 8)):
+            start = weld(f"W{pick.randint(1, 9)}")
+            for column in pick.sample(sorted(DIRTY), pick.randint(0, 3)):
+                start[column] = pick.choice(DIRTY[column])
+            sheet.append(start)
+        rows = wide(sheet)
+        plan = planned(world, rows, mapping)
+        for name in done:
+            done[name] += plan.counts()[name]
+        if plan.new or plan.changed:
+            applied(world, rows, mapping, plan.digest())
+        else:
+            with pytest.raises(NoChangesError):
+                applied(world, rows, mapping, plan.digest())
+    assert all(done.values()), done  # the sheets reach all three

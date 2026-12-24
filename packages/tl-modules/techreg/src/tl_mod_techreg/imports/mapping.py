@@ -27,9 +27,10 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from tl_core.text import FORBIDDEN_TEXT
+from tl_core.text import has_forbidden_text
 
 from tl_mod_techreg.commands import ITEM_TYPE_PATTERN, MAX_KEY, MAX_REVISION, QUANTITY_PATTERN
+from tl_mod_techreg.errors import MSG_KEY_RESERVED
 
 PSET_TARGET: Final = re.compile(r"psets\.([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)")
 FIELDS: Final = ("type", "key", "local_no", "parent", "revision", "credit_qty", "scope_item")
@@ -45,7 +46,7 @@ _FALSE = frozenset({"no", "n", "false", "f", "0"})
 _MAX_INTEGER = 2**53
 _TYPE = re.compile(ITEM_TYPE_PATTERN)
 _QUANTITY = re.compile(QUANTITY_PATTERN)
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
 class MappingError(ValueError):
@@ -145,17 +146,16 @@ def parse_mapping(data: object) -> RegisterMapping:
 
 def _cell(column: ColumnMap, cell: str) -> tuple[Any, str | None]:
     """``(value, reason)`` of one non-blank cell."""
-    if _CONTROL.search(cell) is not None:
+    # the rule of ``clean_text`` for every cell, property values too: refused, never replaced
+    if has_forbidden_text(cell) or _SURROGATE.search(cell) is not None:
         return None, "holds a control character"
     if column.to in FIELDS:
-        if FORBIDDEN_TEXT.search(cell) is not None or "\n" in cell or "\r" in cell:
-            return None, "holds a control character"
         if len(cell) > _LONGEST.get(column.to, len(cell)):
             return None, "too long"
         if column.to == "credit_qty" and _QUANTITY.fullmatch(cell) is None:
             return None, "not a quantity"
         if column.to in ("key", "parent") and "@" in cell:
-            return None, "a key may not hold '@'"
+            return None, MSG_KEY_RESERVED
         return cell, None
     if column.type == "string":
         return cell, None

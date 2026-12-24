@@ -24,7 +24,7 @@ from tl_mod_techreg.commands import ApplyRegisterImport
 from tl_mod_techreg.handlers.imports import handle_apply_register_import, make_plan
 from tl_mod_techreg.imports.mapping import MappingError, RegisterMapping, parse_mapping
 from tl_mod_techreg.imports.plan import Plan
-from tl_mod_techreg.imports.reading import read_file
+from tl_mod_techreg.imports.reading import read_file, row_word
 
 techreg_app = typer.Typer(no_args_is_help=True, help="The technical items.")
 
@@ -48,7 +48,7 @@ def _show(value: Any) -> str:
     return "-" if value is None else json.dumps(value, sort_keys=True)
 
 
-def _preview(plan: Plan) -> None:
+def _preview(plan: Plan, word: str) -> None:
     typer.echo("  ".join(f"{name}={count}" for name, count in plan.counts().items()))
     if plan.new:
         kinds = Counter(row.item_type for row in plan.new)
@@ -64,7 +64,7 @@ def _preview(plan: Plan) -> None:
     for key in plan.removed:
         typer.echo(f"- {key}")
     for invalid in plan.invalid:
-        typer.echo(f"! line {invalid.line}: {'; '.join(invalid.problems)}")
+        typer.echo(f"! {word} {invalid.line}: {'; '.join(invalid.problems)}")
 
 
 @techreg_app.command("import", help="Compare a file with the register; with --apply, write it.")
@@ -98,7 +98,7 @@ def import_items(
                 plan = make_plan(uow.conn(), scope, pack, template, rows).plan
     except MappingError as exc:
         fail(str(exc))
-    _preview(plan)
+    _preview(plan, row_word(file))
     if not apply:
         typer.echo("dry run: nothing written; add --apply to write")
         return

@@ -38,6 +38,7 @@ from tl_core.services.errors import (
 )
 from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.psets import SetPsetValues, handle_set_pset_values
+from tl_core.services.records import RESERVED_KEY_CHARS
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid
 
@@ -50,6 +51,7 @@ from tl_mod_techreg.errors import (
     MSG_KEY_ALLOCATED,
     MSG_KEY_COMPOSED,
     MSG_KEY_NEEDED,
+    MSG_KEY_RESERVED,
     MSG_PARENT,
     MSG_PARENT_NEEDED,
     MSG_PARENT_TYPE,
@@ -76,8 +78,6 @@ from tl_mod_techreg.names import (
 )
 from tl_mod_techreg.rules import ItemTypeRule, Layer, NumberingKind, current_rules
 from tl_mod_techreg.values import checked_quantity
-
-RESERVED_KEY_CHARS = frozenset("@")
 
 
 def _counter_value(scope: str, parent_id: str) -> str:
@@ -211,7 +211,7 @@ def _key(
         if cmd.local_no is not None and cmd.key != f"{parent.key}-{cmd.local_no}":
             raise NumberingValueError(MSG_KEY_COMPOSED)
     if RESERVED_KEY_CHARS & set(cmd.key):
-        raise ReservedKeyError("a key may not hold '@'")
+        raise ReservedKeyError(MSG_KEY_RESERVED)
     return cmd.key, cmd.local_no
 
 
