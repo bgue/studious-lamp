@@ -19,9 +19,17 @@ from tl_testkit.accept import c2_checks as c2
 from tl_testkit.awp.awp_world import SCOPE
 
 
+class _Ledger(str):
+    """``c2.build`` takes a path: it reads the ledger's name and puts files in ``parent``."""
+
+    parent: Path
+
+
 @pytest.fixture
-def built(new_db: Callable[[], str | Path]) -> tuple[c2.C2, dict[str, str]]:
-    return c2.build(new_db())  # type: ignore[arg-type]  # a path, or a Postgres URL
+def built(new_db: Callable[[], str | Path], tmp_path: Path) -> tuple[c2.C2, dict[str, str]]:
+    ledger = _Ledger(new_db())  # a file, or a Postgres URL
+    ledger.parent = tmp_path
+    return c2.build(ledger)  # type: ignore[arg-type]
 
 
 def zone(w: c2.C2, name: str) -> None:
