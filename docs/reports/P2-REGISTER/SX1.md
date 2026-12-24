@@ -1,60 +1,49 @@
 # P2-REGISTER SX1: fixes of the first register security review
 
-## Deviations and blocked
-- **Blocked, F3 (needs a decision).** The spec's rule ("a module that closes all its commands to agents") also
-  covers the scaffold module: all 9 of its commands are `excluded:reserved` and it proposes none. The spec's test
-  cell says "scaffold and an RFI: as before". Both cannot hold. Built the rule as written (fail closed): an agent's
-  generic filing on a scaffold is now refused. The test says so (`test_agent_filing.py`). It also covers
-  `assign`, `channel` and `route` records. If scaffolds must stay open, say by what a module is told apart.
-- "Closes all its commands" also requires that the module proposes nothing: `permits` marks `RequestPermit`
-  `excluded:reserved` and still offers it to agents, so the delegation word alone is not enough.
-- F2 and F3 have a follow-up commit each (module text wrap; test types).
-- `commands.py`: `_checked_values` plus a small recursive helper and the `cast` import.
-## Fixes
-| F | How |
+## Round 2 (review of b3e3c423c)
+Deviations: (a) item 1 "the same test as `check_filing`" covers module commands too: a planned one now needs
+the agent's `user` grant in that module (before, `/raise rfi` was filed with a grant elsewhere). (b) New test
+file `techreg/tests/test_agent_dispatch.py`. No test loosened.
+
+| # | How |
 |---|---|
-| F1 | `techreg.Item` is in `SCANNED_STREAM_TYPES`. Tested: events filter (events route and stream), history, activity, the webhook judge. Old tests tightened: no bare successor id |
-| F2 | `SetItemClass` to restricted: `restrict the item it replaced first`, when a written item is `superseded_by` of an internal item outside the act that the actor can read. One query per 500 ids |
-| F3 | `check_filing`: a generic command carrying the id of a readable record of a closed module answers `no scope ...`. Hidden ids are not looked at, so they answer as absent |
-| F5 | T007 also for the set of `credit.from`; new T008 for a pack with item types that binds a set elsewhere (`psets` of the package; `extends` not judged) |
-| F6 | `load_plain` refuses a repeated key: `a mapping key is repeated` |
-| F7 | every string in register property values, at any depth, passes `clean_text` |
+| 1 | `check_dispatch_proposal` puts every planned command through `check_command`, the body of `check_filing` (effects: the core branch). The thread's record is in the envelope. A hidden key keeps the planner's answer |
+| 2 | `accept_proposal` runs `names_a_closed_record` for an `agent:` proposal on the stored command; a dispatch on the envelope and the accepter's plan, before anything runs. Row ends `failed`: `an agent cannot propose this change` |
+| 3 | DEFERRED row extended |
 
-## F1 cost (statements; same with and without clearance)
-| route | before | after |
-|---|---|---|
-| `/records/{id}/history` (112 events; the route has no page) | 18 | 19 |
-| `/events?limit=100` | 17 | 18 |
-
-## Rebuild proof
-Demo project built by the base code (59c228140): 10,515 events, 126 `cur_` tables. Rebuild by this code: exit 0,
-same table digest before and after; its 3 stored packages parse and pass the item-type rules. A ledger written by
-the base code with U+202E and a newline in an item value and a restricted successor: rebuild exit 0, same digest.
-Pack `co.acme.techreg.piping@1.0.0` and every shipped package stay clean.
-
-## Gates
+`names_a_closed_record` is the one predicate of filing, plan and accept; class filter first.
+Mutants (baseline 17 green): sentinel, dispatch check off, accept check off, type before class filter: all killed.
 `just check`: exit 0.
 
-| run | result |
-|---|---|
-| sqlite techreg | 215 passed |
-| sqlite rows, confidentiality, tl-core agent scope and hidden SQL, tl-schema, MCP proposals | 1300 passed, 1 failed |
-| sqlite tests/kit | 318 passed |
-| gate-pg techreg (both adapters) | 384 passed |
-| gate-pg test_techreg_rows.py (both adapters) | 75 passed |
-The one failure is the known `test_the_alias_saving_keeps_headroom[user:treyes]`.
+Gate (sqlite, threads, proposal, agent, dispatch, rows, techreg agent tests): `part 1: exit 0, 583 passed in 278.88s (0:04:38)`
+Gate-pg (tl-core proposal and dispatch tests, both adapters): `part 1: exit 0, 146 passed in 170.31s (0:02:50)`
 
-## Mutants (baseline green for each)
-Sentinel (event filter drops nothing) killed. F1, F2, F3, F5, F6: 5/5 killed.
+## Round 1
+Scaffold question (F3): decided in round 2 by the spec: scaffold, assign, channel and route stay closed.
+"Closes all its commands" also requires that the module proposes nothing (`permits` marks `RequestPermit`
+`excluded:reserved` and still offers it). `commands.py`: `_checked_values`, a small helper, the `cast` import.
+
+| F | How |
+|---|---|
+| F1 | `techreg.Item` in `SCANNED_STREAM_TYPES`: events, stream, history, activity, webhook judge tested |
+| F2 | raise to restricted refused while a replaced, internal, readable item points here; one query per 500 ids |
+| F3 | a generic command carrying a readable record of a closed module: `no scope ...`; hidden = absent |
+| F5 | T007 also for `credit.from`; new T008 (item types bind no set elsewhere; `extends` not judged) |
+| F6 | `load_plain` refuses a repeated key with fixed text |
+| F7 | every string in register property values passes `clean_text` |
+
+F1 cost (statements): history 18 to 19 (112 events), `/events?limit=100` 17 to 18.
+Rebuild proof: demo project built by 59c228140 (10,515 events, 126 `cur_` tables) and a ledger with U+202E
+and a newline in an item value: rebuild exit 0, same digests; shipped packages stay clean.
+Gates: techreg 215, the mixed run 1300 + 1 known red (`alias_saving_keeps_headroom[user:treyes]`), tests/kit
+318, gate-pg 384 and 75. Mutants: sentinel and F1, F2, F3, F5, F6 killed.
 
 ## Open
-1. F3 scaffold, above.
-2. F2 as written also refuses "restrict" on a successor that is already restricted by inheritance, while the item
-   it replaced is internal (the act would make it its own act).
-3. F6 is a parse rule, and stored package text is parsed again when the schema is composed: a package stored before
-   this change with a repeated key would now be refused on read. None is shipped. F5 also refuses at Publish a
-   package approved before it.
-4. A webhook owner with clearance still gets the full `Item.Superseded` of an internal item, which holds the
-   restricted successor's id (same treatment as the other scanned streams).
+1. F2 also refuses "restrict" on a successor already restricted by inheritance while the old item is internal.
+2. F6 is a parse rule: a stored package with a repeated key would be refused on read (none shipped). F5 refuses
+   at Publish a package approved before it.
+3. A webhook owner with clearance still gets the full `Item.Superseded` with the restricted successor's id.
+4. Accept judges for the filing agent: a record restricted after a pre-check filing is hidden from the agent,
+   so it is not looked at and the accepting person's own access decides.
 
-Learning candidate: `delegation` meta does not say whether agents may file or propose on a module; nothing does in one place.
+Learning candidate: nothing says in one place whether agents may file or propose on a module.
