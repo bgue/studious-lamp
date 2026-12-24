@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v66 - 2026-12-24
 
 - **What the crews report feeds the next plan.** **Plan who does what** has **Read updates...**: done work leaves the plan, not done stays in it, and constrained work and open questions wait. The waiting ones are listed with the reason and the note; tick what can go on and it is planned again. On the command line: `xray dispatch export --reported updates.json --go-on 12,15`.
 - **Marks on a page are kept twice.** A page opened from a file could lose its marks when it was opened again, because the browser does not always keep them (we measured this in Chromium). Marks, site progress and updates waiting to be sent now have a second copy, and the newer one is used. Pages made before this release do not have it: make them again.
