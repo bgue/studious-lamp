@@ -62,21 +62,42 @@ def _closed_record_types() -> frozenset[str]:
     )
 
 
-def _names_a_closed_record(conn: Connection, agent: str, command: Command) -> bool:
-    """Whether the command carries the id of a record, one the agent may read, of a module closed
-    to agents. A hidden record is not looked at: it answers as one that was never made."""
+def names_a_closed_record(conn: Connection, agent: str, command_type: str, payload: object) -> bool:
+    """Whether a core command (no module declares it) carries the id of a record, one the agent may
+    read, of a module closed to agents (SX1 F3). The one test of filing, of a dispatch's plan and of
+    accept. A hidden record is not looked at: it answers as one that was never made."""
+    if command_type in module_roles.command_index():
+        return False
     # lazy: actor_access imports services; proposals imports this module
     from tl_core.integration.actor_access import viewer_of
     from tl_core.services.proposals import _carried_ids  # pyright: ignore[reportPrivateUsage]
 
     carried: set[str] = set()
-    _carried_ids(command.model_dump(mode="json"), carried)
+    _carried_ids(payload, carried)
     hidden = confidentiality.hidden_among(conn, sorted(carried), viewer_of(conn, agent))
     readable = sorted(carried - hidden)
     if not readable:
         return False
     closed = _closed_record_types()
     return any(str(row[0]) in closed for row in conn.execute(_TYPES_SQL, {"ids": readable}))
+
+
+def check_command(
+    conn: Connection, agent: str, *, command_type: str, scope: str, payload: object
+) -> None:
+    """:func:`check_filing` for a command given by name, scope and fields (a planned one)."""
+    holder = module_roles.holder_for_actor(conn, agent)
+    found = module_roles.command_index().get(command_type)
+    if found is None:
+        if not _holds_any_role(conn, holder, scope) or names_a_closed_record(
+            conn, agent, command_type, payload
+        ):
+            raise _refusal(scope)
+        return
+    module, _word = found
+    granted = _explicit(conn, holder, scope, module)
+    if granted is None or "user" not in granted.words:
+        raise _refusal(scope)
 
 
 def check_filing(conn: Connection, agent: str, command: Command) -> None:
@@ -88,18 +109,13 @@ def check_filing(conn: Connection, agent: str, command: Command) -> None:
     refused on a record of a module closed to agents (SX1 F3). A refusal reads as a scope that
     does not exist.
     """
-    holder = module_roles.holder_for_actor(conn, agent)
-    found = module_roles.command_index().get(type(command).__name__)
-    if found is None:
-        if not _holds_any_role(conn, holder, command.scope) or _names_a_closed_record(
-            conn, agent, command
-        ):
-            raise _refusal(command.scope)
-        return
-    module, _word = found
-    granted = _explicit(conn, holder, command.scope, module)
-    if granted is None or "user" not in granted.words:
-        raise _refusal(command.scope)
+    check_command(
+        conn,
+        agent,
+        command_type=type(command).__name__,
+        scope=command.scope,
+        payload=command.model_dump(mode="json"),
+    )
 
 
 QUEUE_CAP_SETTING = "ai.agents.max_pending_per_project"

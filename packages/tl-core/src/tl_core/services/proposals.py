@@ -36,7 +36,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
@@ -47,7 +47,7 @@ from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import Holder, require_command_access
-from tl_core.integration.contract import CommandRunner, InvokeAction
+from tl_core.integration.contract import CommandRunner, InvokeAction, PlannedCommand
 from tl_core.intent import Intent, check_intent, intent_scope, redact_intent
 from tl_core.ledger import ConcurrencyError, NewEvent
 from tl_core.modules import module_proposables
@@ -848,6 +848,21 @@ def _require_module_access(uow: UnitOfWork, command: Command, holder: Holder) ->
         raise ProposalAccessError(str(exc)) from exc
 
 
+#: Why an agent's stored command is not run; it names no record, module or scope.
+CLOSED_RECORD_TEXT = "an agent cannot propose this change"
+
+
+def _require_no_closed_record(
+    conn: Connection, agent: str, commands: Iterable[tuple[str, object]]
+) -> None:
+    """Refuse an agent's stored command, or plan, that names a record closed to agents (SX1 F3)."""
+    if agent.startswith("agent:") and any(
+        agent_scope.names_a_closed_record(conn, agent, command_type, payload)
+        for command_type, payload in commands
+    ):
+        raise InvalidProposalError(CLOSED_RECORD_TEXT)
+
+
 def accept_proposal(
     uow: UnitOfWork,
     *,
@@ -923,6 +938,9 @@ def accept_proposal(
             require_layer_writer(uow.conn(), by, command.layer)
         except ForbiddenError as exc:  # the proposal stays pending for someone who may
             raise ProposalAccessError(str(exc)) from exc
+    stored = (row.command_type, command.model_dump(mode="json"))
+    if not isinstance(command, DispatchFromThread):  # a dispatch is judged with its plan, below
+        _require_no_closed_record(uow.conn(), row.agent, [stored])
     stored_intent = _stored_intent(uow.conn(), row.created_event_id)  # the Created event's column
     with intent_scope(stored_intent):  # only the command's events; the decision carries none
         if isinstance(command, TransitionWorkflow):
@@ -938,8 +956,14 @@ def accept_proposal(
             if not holds("user"):  # a person with no account decides nothing; the proposal waits
                 raise ProposalAccessError("accepting a dispatch needs an active account")
 
+            def judge(planned: list[PlannedCommand]) -> None:
+                plan = [(item.command_type, item.command) for item in planned]
+                _require_no_closed_record(uow.conn(), row.agent, [stored, *plan])
+
             try:
-                result = handle_dispatch_from_thread(uow, command, holds=holds, runner=runner)
+                result = handle_dispatch_from_thread(
+                    uow, command, holds=holds, runner=runner, judge=judge
+                )
             except (CommandAccessError, ActionAccessError, DispatchForbiddenError) as exc:
                 # the accepting person lacks the access or the role: the proposal stays pending for
                 # someone who has it, and a person who may not decide cannot fail it (N1)

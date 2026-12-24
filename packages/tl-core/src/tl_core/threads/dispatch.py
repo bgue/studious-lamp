@@ -27,8 +27,9 @@ from typing import Any
 from pydantic import field_validator
 
 from tl_core.integration.actor_access import require_access
-from tl_core.integration.contract import Access, CommandRunner
+from tl_core.integration.contract import Access, CommandRunner, PlannedCommand
 from tl_core.ledger import NewEvent
+from tl_core.services import agent_scope
 from tl_core.services.commands import Command, CommandResult
 from tl_core.threads.contract import (
     PREVIEW_TTL_S,
@@ -100,6 +101,7 @@ def handle_dispatch_from_thread(
     runner: CommandRunner,
     planner: ThreadPlanner | None = None,
     now: datetime | None = None,
+    judge: Callable[[list[PlannedCommand]], None] | None = None,
 ) -> CommandResult:
     """Run the confirmed dispatch in ``uow``.
 
@@ -107,7 +109,8 @@ def handle_dispatch_from_thread(
     Raises ``DispatchForbiddenError`` (an agent, a role), ``DispatchStaleError``,
     ``DispatchRefusedError`` (problems in the plan), ``DispatchSyntaxError`` (not a command line),
     ``ThreadsDisabledError``, ``DispatchDisabledError``, ``RecordNotFoundError`` and whatever a
-    planned command's handler raises.
+    planned command's handler raises. ``judge`` sees the planned commands before any of them runs
+    and raises to refuse them (accepting a proposal).
     """
     if not cmd.actor.startswith("user:"):
         raise DispatchForbiddenError("only a person dispatches; an agent proposes a dispatch")
@@ -138,6 +141,8 @@ def handle_dispatch_from_thread(
     # Whoever confirms needs an account that holds `user`, whatever the plan holds (even `/notify`,
     # which plans no command): the dispatch message is written as them.
     require_access(uow.conn(), cmd.actor, "user", "a dispatch")
+    if judge is not None:
+        judge(made.planned)
     return _run(uow, cmd, made, runner)
 
 
@@ -226,7 +231,8 @@ def check_dispatch_proposal(
     The agent proposes anything a person could dispatch: every planned command counts as permitted
     (the person who accepts is held to their own access when the plan is made again, and the
     plan must still be the one proposed). A syntax error, a gate, a problem of the plan or a token
-    that is not the plan's raises.
+    that is not the plan's raises, and so does a planned command the agent could not file by itself
+    (``agent_scope.check_filing``, SX1 F3).
     """
     planner = ThreadPlanner(factory=factory)
     with factory(readonly=True) as uow:
@@ -244,6 +250,15 @@ def check_dispatch_proposal(
         raise DispatchRefusedError(*_refusal(made))
     if not hmac.compare_digest(made.token, command.token):
         raise DispatchStaleError("the plan changed since you previewed it")
+    with factory(readonly=True) as uow:
+        for item in made.planned:
+            agent_scope.check_command(
+                uow.conn(),
+                command.actor,
+                command_type=item.command_type,
+                scope=made.record.scope,
+                payload=item.command,
+            )
 
 
 def build_dispatch_proposal(
