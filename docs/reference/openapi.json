@@ -29444,8 +29444,19 @@
         "type": "object"
       },
       "Page_SubmissionRow_": {
-        "description": "One page of rows; ``total`` counts only the rows the viewer may read.",
+        "description": "The submissions page. ``as_of`` is the site day of the read, set by the entry points.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/SubmissionRow"
@@ -29462,7 +29473,7 @@
           "rows",
           "total"
         ],
-        "title": "Page",
+        "title": "Page_SubmissionRow_",
         "type": "object"
       },
       "Page_TemplateRow_": {
@@ -51782,6 +51793,17 @@
             },
             "title": "Answers",
             "type": "array"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "has_working_draft": {
             "default": false,

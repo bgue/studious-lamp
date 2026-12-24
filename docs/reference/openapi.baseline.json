@@ -26376,6 +26376,16 @@
     },
     "Page_SubmissionRow_": {
      "properties": {
+      "as_of": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "rows": {
        "items": {
         "$ref": "#/components/schemas/SubmissionRow"
@@ -46195,6 +46205,16 @@
         "type": "object"
        },
        "type": "array"
+      },
+      "as_of": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       },
       "has_working_draft": {
        "default": false,
