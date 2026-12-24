@@ -320,7 +320,7 @@ def list_register(
     params["k_first"] = first
     known = {f.name: f for f in record.filters}
     # A reference filter asks about two records, the row's and the referenced one: the statement
-    # names the hidden set once and tests both against it. Without one the text is as it was.
+    # names the hidden set once and tests both against it. Without one the core picks the form.
     by_ref = any(n in known and known[n].kind == "ref" for n in filters or ())
     hidden = confidentiality.hidden_sql(viewer) if by_ref else None
     prefix = ""

@@ -188,7 +188,7 @@ def test_without_a_reference_filter_the_text_is_as_before(
         "r.scope = :scope AND r.type = :type AND r.voided = :k_no"
     )
     count, page = seen[:2]
-    if given:  # the number in the bind name follows the viewer's own parameters
+    if given:  # the number in the bind name follows the parameters bound before it
         mark = count[count.index(" AND t.tag = :k_") : count.index(" LIMIT ")]
         assert re.fullmatch(r" AND t\.tag = :k_[0-9]+", mark)
         where += mark
