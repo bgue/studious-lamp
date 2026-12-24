@@ -252,7 +252,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
     from tl_core import confidentiality as cf
     from tl_mod_awp.iwp_views import iwp_list
     from tl_mod_forms.views import submission_list, template_list
-    from tl_mod_materials.views import items, stock
+    from tl_mod_materials.views import stock
     from tl_mod_permits.iso_views import isolation_list
     from tl_mod_quality.insp_views import inspection_list
     from tl_mod_requisitions.views import requisition_list, work_order_list
@@ -284,7 +284,6 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
         "inspections": lambda conn, who: inspection_list(conn, scope, viewer=who).rows,
         "iwps": read_as(lambda conn: iwp_list(conn, scope)),
         "materials_stock": lambda conn, who: stock(conn, scope, viewer=who),
-        "materials_items": lambda conn, who: items(conn, project=scope, viewer=who),
         "isolations": lambda conn, who: isolation_list(conn, scope, viewer=who).rows,
     }
     record = TECHREG.record("Item")

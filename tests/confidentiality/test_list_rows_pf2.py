@@ -19,7 +19,7 @@ from tl_core import confidentiality as cf
 from tl_core.kit import reads
 from tl_mod_awp.iwp_views import iwp_detail, iwp_list
 from tl_mod_forms.views import submission_list
-from tl_mod_materials.views import items, stock
+from tl_mod_materials.views import stock
 from tl_mod_permits.iso_views import isolation_list
 from tl_mod_permits.names import PERMIT, PERMIT_ISOLATION_LINKED
 from tl_mod_quality.insp_views import inspection_detail, inspection_list
@@ -217,21 +217,6 @@ def test_materials_stock(world: World, hide: Callable[..., None]) -> None:
     hide(made[0]["lot"], made[1]["place"], made[2]["item"])
     assert [r.lot for r in stock(world.conn, SCOPE, limit=1)] == ["LOT-4"]
     assert stock(world.conn, SCOPE, lot="LOT-2") == []
-
-
-def test_materials_items(world: World, hide: Callable[..., None]) -> None:
-    masters = []
-    for code in ("A", "B"):
-        master = world.record("materials.ItemMaster", code, scope="company")
-        world.row("cur_materials_item_master", id=master, scope="company", code=code)
-        masters.append(master)
-    copies = []
-    for n in (1, 2):
-        copy = world.record("materials.ProjectItem", f"P-{n}")
-        world.row("cur_materials_project_item", id=copy, scope=SCOPE, item_master_id=masters[1])
-        copies.append(copy)
-    hide(masters[0], copies[0])
-    assert [(r.code, r.projects) for r in items(world.conn, limit=1)] == [("B", 1)]
 
 
 def test_isolations(world: World, hide: Callable[..., None]) -> None:

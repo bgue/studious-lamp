@@ -49,14 +49,12 @@ def _limit(limit: int) -> int:
     return max(1, min(limit, MAX_VIEW_ROWS))
 
 
-def _hide(*columns: str, viewer: Viewer | None, each: bool = False) -> tuple[str, dict[str, Any]]:
-    """``(AND-able clause, params)``: every column names a record the viewer may read. ``each``:
-    look each row's record up (NOT NULL id columns of rows the statement has already narrowed)."""
-    test = not_hidden_each if each else not_hidden
+def _hide(*columns: str, viewer: Viewer | None) -> tuple[str, dict[str, Any]]:
+    """``(AND-able clause, params)``: every column names a record the viewer may read."""
     clauses: list[str] = []
     params: dict[str, Any] = {}
     for column in columns:
-        clause, found = test(column, viewer)
+        clause, found = not_hidden(column, viewer)
         clauses.append(clause)
         params.update(found)
     return " AND ".join(clauses), params
@@ -173,8 +171,8 @@ def items(
     limit: int = MAX_VIEW_ROWS,
 ) -> list[MaterialItemView]:
     """The library by code. ``project`` (``project:<id>``) keeps the items that project adopted."""
-    visible, params = _hide("t.id", viewer=viewer, each=True)
-    copies, copy_params = _hide("p.id", viewer=viewer, each=True)
+    visible, params = _hide("t.id", viewer=viewer)
+    copies, copy_params = _hide("p.id", viewer=viewer)
     params.update(copy_params)
     adopted = ""
     if project is not None:
@@ -188,8 +186,8 @@ def items(
         "t.material_code, t.consumable, t.retired, "
         f"(SELECT COUNT(*) FROM {PROJECT_ITEM_TABLE} p JOIN cur_core_record pr ON pr.id = p.id "
         f"WHERE p.item_master_id = t.id AND pr.voided = :no AND {copies}) AS projects "
-        f"FROM {ITEM_MASTER_TABLE} t CROSS JOIN cur_core_record r "  # SQLite keeps this order
-        f"WHERE r.id = t.id AND t.scope = :scope AND r.voided = :no AND {visible}{adopted} "
+        f"FROM {ITEM_MASTER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
+        f"WHERE t.scope = :scope AND r.voided = :no AND {visible}{adopted} "
         "ORDER BY t.code LIMIT :limit"
     )
     rows = conn.execute(
