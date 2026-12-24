@@ -12,7 +12,7 @@ S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
 S6b p disp f - import; after S6a
-SX1 p disp f - fixes of the first security review
+SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
@@ -69,12 +69,12 @@ D28 2026-12-23 Reference lookup is 20,101 bytes at 500 ids: S6a chunks `kit.read
 D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is the record type), so pack 1.0.0 has no `required` property; sets stay required at create by name
 
 ## SEC
-F1 LO open (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
+F1 LO fixed@SX1 (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
 First review 2026-12-23 @9801e05bb: 0 HI, 2 MD, 5 LO; SR6 pass; not covered: Postgres, a person with a grant in another project only, live webhooks and stream, S6b.
-F2 MD open -> SX1: a restricted successor leaves the replaced item and its children readable
-F3 MD open -> SX1 (filing); generic agent reads Q17
+F2 MD fixed@SX1: a restricted successor leaves the replaced item and its children readable
+F3 MD fixed@SX1 (filing); generic agent reads Q17
 F4 LO open -> Q18: a plain user changes a value by SetPsetValues, no controller word
-F5 LO F6 LO F7 LO open -> SX1: pack binds sets elsewhere; repeated YAML key; control characters in values
+F5 LO F6 LO F7 LO fixed@SX1: pack binds sets elsewhere; repeated YAML key; control characters in values
 (reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
 
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
