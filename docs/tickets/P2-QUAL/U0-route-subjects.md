@@ -62,7 +62,7 @@ class TravelerSubject:
 - `uv run python dev/tools/hidden_sql_headroom.py` still prints 1403 (no new source or subject row).
 
 ## Gates
-`just check` (red on the base at `tl_schema.compat` and `openapi --check`, owner-held: no new finding), then
+`just check` (green on the base; both must stay green), then
 `just gate packages/tl-modules/route packages/tl-modules/assign packages/tl-core/tests packages/tl-schema/tests
 packages/tl-modules/schemareg tests/kit tests/confidentiality/test_rt1_walk.py` and the same paths with
 `just gate-pg`, then `just pins`. `tests/kit/test_s3_spec.py::test_the_spec_is_the_modules_field_by_field` moves: add

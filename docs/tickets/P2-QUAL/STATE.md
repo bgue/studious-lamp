@@ -1,9 +1,9 @@
 # P2-QUAL STATE  r=1 base=10fc4acf0 C=C0 ck=1 gate=n/a wt=/home/user/wt/qual
 
 ## BOARD
-U0a p todo f - `U0-route-subjects.md`, register S3/S4 wait
+U0a p disp f - `U0-route-subjects.md`, register S3/S4 wait
 U0b p todo f - `U0b-route-acts.md`, after U0a
-t1 t todo f - record_id only
+t1 t disp f - record_id only
 U1a p todo f - after U0b; re-measure headroom
 U1b p todo f - after U1a; kit
 U2a p todo f - after U0b
@@ -43,6 +43,6 @@ Q4 headroom 1,403 (about 1,223 after register S3) against a ~1 KB Issue row: HSQ
 `docs/tickets/P2-REGISTER/STATE.md` (D11, D16).
 
 ## TRAPS
-`just check` red on the base at tl_schema.compat and openapi --check (owner-held); not run this round.
+`just check` is GREEN on the base 10fc4acf0 (run 2026-12-24 by the orchestrator): any red is new.
 test_the_alias_saving_keeps_headroom red on the base (register Q15).
 A register gate runs in /home/user/wt/register: do not touch it.
