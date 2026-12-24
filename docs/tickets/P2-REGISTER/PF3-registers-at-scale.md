@@ -31,3 +31,19 @@ Tests: the perf step count for each changed list; a step test for scope links (i
 Gate: `just check` and `just pins`; `just gate` tests/perf, tests/confidentiality, the hidden-SQL and kit-load tests, the changed modules (scaffold, techreg too); tests/kit and techreg in runs of their own;
 `just gate-pg` the changed modules, techreg, scaffold and confidentiality parts 1 to 3, one part per background task (a task stops after 2 h). Known red: `test_the_alias_saving_keeps_headroom[user:treyes]`.
 Mutants: sentinel plus at most 5. Report `docs/reports/P2-REGISTER/PF3.md`, <= 60 lines, before and after table first.
+
+## Round 2: no count without the class filter outside the core (orchestrator, 2026-12-24)
+Round 1 counts matching rows, hidden ones among them, in `kit/reads.py`, quality `views.py` and awp `iwp_views.py` to choose the form of the filter. `AGENTS.md` forbids a module read without the viewer's class filter and has no
+exception; the spec above pointed there and was wrong. Rows may be looked at before the filter in one place only, the core's own filter code, as `visible_rows` does.
+1. `tl_core/confidentiality.py`: replace `not_hidden_for(id_expr, rows, viewer)` by one that takes the connection, the id expression, the statement's own `FROM ... WHERE ...` (constants and binds only) and its parameters. It
+   makes the count itself, bounded (`SELECT COUNT(*) FROM (SELECT 1 ... LIMIT EACH_ROWS_MAX + 1)`), and returns only `(clause, params)`. The count is not returned, logged, raised or kept. A viewer who hides nothing (system) costs
+   no count. No text of `hidden_sql` changes; headroom stays 1,403.
+2. `kit/reads.py` and punch use it. `not_hidden_for` with a number, and every count without the filter in a module or in the kit, are gone. A list by reference filter (`by_ref`) stays as it is.
+3. `iwp_list`: drop `_many_links`. Read the page always without counts, then the counts of the page's IWPs in one statement through the new function. Drop the comment that now stands twice in `_iwp_rows`, and what `uncounted` no longer needs.
+   If this is slower than round 1 by more than 1.2 times at 115 links, say so with the numbers and keep it.
+4. Tests: the function returns no number and its count is bounded (rows well over the cap: the count reads at most cap + 1); a test that captures the statements of the kit list, punch and `iwp_list` and fails when one
+   reads `cur_core_record` or the list's own table without the filter, but for the bounded count. Both forms stay tested.
+5. Accepted by the orchestrator, no work: the missed targets of deviations 4, 5 and 6 (all faster than before PF2 or under 1 s) and the rewritten text pin of deviation 2. The open question: no change to the subject chain now.
+Re-run: `equal.py` and `own.py` of round 1 (scratchpad `pf3/`) against the base on both databases; `just check`, `just pins`; `just gate` tests/perf, tests/confidentiality/test_list_rows_pf2.py, the hidden-SQL tests, awp, quality,
+scaffold; tests/kit and techreg in runs of their own; `just gate-pg` awp, quality, scaffold, techreg and the confidentiality part that holds the list tests. Mutants: sentinel plus 2 (cap dropped; clause dropped). Update the report's tables and
+deviations in place, <= 60 lines.
