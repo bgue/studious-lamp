@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import Connection, Row, bindparam, text
 from tl_core import confidentiality
 from tl_core.kit.common import version_of
-from tl_core.kit.errors import MSG_STALE, KitStaleError, KitStateError
+from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError, KitStateError
 from tl_core.ledger import Event, NewEvent
 from tl_core.projection.pset import flatten
 from tl_core.services.commands import Command, CommandResult
@@ -31,6 +31,7 @@ from tl_mod_techreg.errors import (
     MSG_KEY_COMPOSED,
     MSG_NOT_ACTIVE,
     MSG_NOTHING,
+    MSG_PACK_GONE,
 )
 from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.handlers.create import (
@@ -53,7 +54,7 @@ from tl_mod_techreg.names import (
     SUPERSEDES_RELATION,
     T_SUPERSEDE,
 )
-from tl_mod_techreg.rules import Layer, current_rules
+from tl_mod_techreg.rules import Layer, current_rules, item_rule
 from tl_mod_techreg.values import (
     Value,
     checked_quantity,
@@ -169,7 +170,7 @@ def revise_item(
     cmd = correlated(cmd)
     conn = uow.conn()
     row = _read(conn, cmd.scope, item_id)
-    rule = current_rules().rule(conn, cmd.scope, row.pack, row.item_type)
+    rule = item_rule(conn, cmd.scope, row.pack, row.item_type)
     if local_no is not None and local_no_refused(
         rule, row.item_key, _parent_key(conn, row.parent_id), row.local_no, local_no
     ):
@@ -238,7 +239,11 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
             values.pop(v.path, None)
         else:
             values[v.path] = v
-    source = source_path(current_rules().rule(conn, cmd.scope, old.pack, old.item_type))
+    rule = item_rule(conn, cmd.scope, old.pack, old.item_type)
+    pack = current_rules().version_in_force(cmd.scope, old.pack)  # the new item's own
+    if rule is None or pack is None:
+        raise KitRuleError(MSG_PACK_GONE)
+    source = source_path(rule)
     qty: str | None = old.credit_qty
     if source is not None and any(v.path == source for v in given):  # derived again
         found = values.get(source)
@@ -254,7 +259,7 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
             correlation_id=cmd.correlation_id,
             causation_id=cmd.causation_id,
             item_type=old.item_type,
-            pack=old.pack,
+            pack=pack,
             parent_id=parent_id,
             key=cmd.key,
             local_no=cmd.local_no,

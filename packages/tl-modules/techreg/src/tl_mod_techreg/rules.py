@@ -4,6 +4,10 @@
 item_type)`` and gets an ``ItemTypeRule`` or ``None``. The default is ``AdoptedPackRules``: the
 ``techreg.item_types`` section of the pack (``name@version``) the project has adopted.
 ``StaticRules`` is a fixed table of rules, for tests.
+
+A new item names a pack version in force. An existing item keeps the version it was made with, so
+its rule is read with ``item_rule``: that version when in force, else the version of the same pack
+name that is.
 """
 
 from __future__ import annotations
@@ -68,6 +72,11 @@ class PackRules(Protocol):
         self, conn: Connection, scope: str, pack: str, item_type: str
     ) -> ItemTypeRule | None: ...
 
+    def version_in_force(self, scope: str, pack: str) -> str | None:
+        """``pack`` (``name@version``) when ``scope`` has it in force, else the version of the
+        same pack name that is, else ``None``."""
+        ...
+
 
 class StaticRules:
     """A fixed table of rules, the same for every scope and pack."""
@@ -77,6 +86,9 @@ class StaticRules:
 
     def rule(self, conn: Connection, scope: str, pack: str, item_type: str) -> ItemTypeRule | None:
         return self._rules.get(item_type)
+
+    def version_in_force(self, scope: str, pack: str) -> str | None:
+        return pack
 
 
 def _in_force(scope: str) -> list[PackageDoc]:
@@ -128,9 +140,10 @@ def item_type_def(scope: str, pack: str, item_type: str) -> ItemTypeDef | None:
     return None
 
 
-def card_package(scope: str, pack: str) -> PackageDoc | None:
-    """For a card only: ``pack`` (``name@version``) as ``scope`` has adopted it, else the version of
-    the same package name in force (an item keeps the version it was made with)."""
+def package_of_item(scope: str, pack: str) -> PackageDoc | None:
+    """The package of an existing item: ``pack`` (``name@version``) as ``scope`` has adopted it,
+    else the version of the same package name in force (an item keeps the version it was made
+    with). The card and the rules read through this."""
     docs = _in_force(scope)
     name = pack.partition("@")[0]
     exact = next((d for d in docs if d.key() == pack), None)
@@ -144,6 +157,10 @@ class AdoptedPackRules:
     def rule(self, conn: Connection, scope: str, pack: str, item_type: str) -> ItemTypeRule | None:
         found = item_type_def(scope, pack, item_type)
         return None if found is None else _as_rule(found)
+
+    def version_in_force(self, scope: str, pack: str) -> str | None:
+        doc = package_of_item(scope, pack)
+        return None if doc is None else doc.key()
 
 
 _RULES: ContextVar[PackRules | None] = ContextVar("tl_techreg_rules", default=None)
@@ -164,3 +181,11 @@ def installed(rules: PackRules) -> Iterator[None]:
         yield
     finally:
         _RULES.reset(token)
+
+
+def item_rule(conn: Connection, scope: str, pack: str, item_type: str) -> ItemTypeRule | None:
+    """The rule of an existing item made with ``pack``; ``None`` when the scope has no version of
+    that pack name, or the version in force has not the type."""
+    rules = current_rules()
+    version = rules.version_in_force(scope, pack)
+    return None if version is None else rules.rule(conn, scope, version, item_type)

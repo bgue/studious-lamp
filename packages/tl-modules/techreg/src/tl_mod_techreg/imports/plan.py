@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from pydantic import ValidationError
+from tl_core.kit.errors import KitRuleError
 from tl_core.numbering.pattern import Pattern
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.records import RESERVED_KEY_CHARS
@@ -124,13 +125,21 @@ class Plan:
         return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def _keyed(row: ImportRow, rule: ItemTypeRule | None) -> ImportRow:
-    """``row`` with its composed key when the file gives none."""
-    if row.key is not None or rule is None or rule.numbering.rule != "composed":
+def _keyed(
+    row: ImportRow, rule: ItemTypeRule | None, existing: Mapping[str, Existing]
+) -> ImportRow:
+    """``row`` with its composed key when the file gives none. With no rule for the type (the
+    version in force dropped it), only the key of an item of that type is composed."""
+    if row.key is not None or row.parent is None or row.local_no is None:
         return row
-    if row.parent is None or row.local_no is None:
+    key = f"{row.parent}-{row.local_no}"
+    if rule is None:
+        found = existing.get(key)
+        if found is None or found.item_type != row.item_type:
+            return row
+    elif rule.numbering.rule != "composed":
         return row
-    return replace(row, key=f"{row.parent}-{row.local_no}")
+    return replace(row, key=key)
 
 
 def plan_register_import(
@@ -144,7 +153,7 @@ def plan_register_import(
     patterns: Mapping[str, Pattern] | None = None,
     schema: EffectiveSchema | None = None,
 ) -> Plan:
-    keyed = [_keyed(row, rules.get(row.item_type)) for row in rows]
+    keyed = [_keyed(row, rules.get(row.item_type), existing) for row in rows]
     repeated = {k for k, n in Counter(r.key for r in keyed if r.key).items() if n > 1}
     in_file = {r.key: i for i, r in enumerate(keyed) if r.key and r.key not in repeated}
     new: dict[str, NewRow] = {}
@@ -158,10 +167,14 @@ def plan_register_import(
         if row.problems:
             return row.problems
         rule = rules.get(row.item_type)
-        if rule is None:
-            return (f"{mapping.header('type')}: {MSG_ITEM_TYPE}",)
         key = row.key
+        item = None if key is None else existing.get(key)
+        if item is not None and item.item_type != row.item_type:
+            item = None
+        if rule is None and item is None:
+            return (f"{mapping.header('type')}: {MSG_ITEM_TYPE}",)
         if key is None:
+            assert rule is not None
             composed = rule.numbering.rule == "composed"
             missing = "key"
             if composed:
@@ -169,9 +182,9 @@ def plan_register_import(
             return (f"{mapping.header(missing)}: blank",)
         if key in repeated:
             return (MSG_KEY_REPEATED,)
-        item = existing.get(key)
-        if item is not None and item.item_type == row.item_type:
+        if item is not None:
             return _existing_row(row, item, mapping, schema)
+        assert rule is not None
         parent_type: str | None = None
         if row.parent is not None:
             found = existing.get(row.parent)
@@ -314,6 +327,8 @@ def _existing_row(
         )
     except PsetValidationError:
         return (_quantity_problem(item.rule, mapping),)
+    except KitRuleError as exc:  # no rule of the item's pack: a fixed text
+        return (str(exc),)
     if not changes:
         return item.key
     refused = _value_problems(schema, changed, mapping)

@@ -27,6 +27,8 @@ from tl_mod_techreg.testing import PACK, ItemWorld
 from tl_testkit.quality.punch_world import SCOPE
 from typer.testing import CliRunner
 
+from . import upgrade
+
 SPOOL = ItemTypeRule("piping.spool", ("piping.iso",), NumberingRule("composed"))
 HEADERS = ("Type", "Key", "Local", "Parent", "Rev", "Size", "Scope")
 MAP = {
@@ -537,3 +539,131 @@ def test_every_dirty_sheet_applies_what_its_plan_calls_new_or_changed(
             with pytest.raises(NoChangesError):
                 applied(world, rows, mapping, plan.digest())
     assert all(done.values()), done  # the sheets reach all three
+
+
+# --- an item keeps its rules after its pack is upgraded (S6d) -----------------------------------
+
+WELDS = {
+    "name": "welds",
+    "item_type": WELD,
+    "columns": [
+        {"column": "Parent", "to": "parent"},
+        {"column": "Local", "to": "local_no"},
+        {"column": "Rev", "to": "revision"},
+        {"column": "Size", "to": "psets.pack_weld.size_in", "type": "decimal"},
+    ],
+}
+PACK_GONE = "the project no longer has the pack of this item"
+
+
+def sized(world: ItemWorld, item: str, size: str, rev: str = "B") -> list[dict[str, Any]]:
+    local = world.item_row(item)["local_no"]
+    cells = {"Parent": "6-P-200", "Local": local, "Rev": rev, "Size": size}
+    return [{"line": 2, "cells": cells}]
+
+
+def weld_map(world: ItemWorld, pack: str, rows: list[Any], who: str = "ada") -> Plan:
+    from tl_adapters.db import open_uow
+
+    with open_uow(world.db, readonly=True) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), f"user:{who}")):
+            return make_plan(uow.conn(), SCOPE, pack, parse_mapping(WELDS), rows).plan
+
+
+def test_an_import_derives_the_credit_of_an_item_of_an_earlier_version(world: ItemWorld) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry)
+        same = weld_map(world, upgrade.NEW, sized(world, item, "6", rev=""))
+        assert same.counts()["unchanged"] == 1
+        plan = weld_map(world, upgrade.NEW, sized(world, item, "8"))
+        assert plan.changed[0].changes["credit_qty"] == ["6", "8"]
+        applied(world, sized(world, item, "8"), WELDS, plan.digest(), upgrade.NEW)
+        row_ = world.item_row(item)
+        assert (row_["credit_qty"], row_["pack"]) == ("8", upgrade.OLD)
+
+
+@pytest.mark.parametrize("why", ["type dropped", "pack gone"])
+def test_an_import_row_of_an_item_with_no_rule_is_refused(world: ItemWorld, why: str) -> None:
+    with upgrade.adopted(world) as registry:
+        parent = upgrade.line(world)
+        if why == "pack gone":
+            item, pack = upgrade.weld_of_a_gone_pack(world, parent), upgrade.OLD
+        else:
+            item, pack = upgrade.weld(world, parent), upgrade.NEW
+            upgrade.upgrade(registry, drop=WELD)
+        rows = sized(world, item, "8")
+        plan = weld_map(world, pack, rows)
+        assert [r.problems for r in plan.invalid] == [(PACK_GONE,)]
+        assert not plan.changed and not plan.new
+        label_only = weld_map(world, pack, sized(world, item, "6", rev="C"))
+        assert [set(c.changes) for c in label_only.changed] == [{"revision"}]
+        applied(world, sized(world, item, "6", rev="C"), WELDS, label_only.digest(), pack)
+        row_ = world.item_row(item)
+        assert (row_["revision"], row_["credit_qty"]) == ("C", "6")
+
+
+def test_a_dropped_type_takes_no_new_row(world: ItemWorld) -> None:
+    with upgrade.adopted(world) as registry:
+        upgrade.line(world)
+        cells = {"Parent": "6-P-200", "Local": "W9", "Rev": "A", "Size": "6"}
+        rows = [{"line": 2, "cells": cells}]
+        upgrade.upgrade(registry, drop=WELD)
+        # no item of the type: the file is refused as before
+        with pytest.raises(ServiceError, match="^item type not found$"):
+            weld_map(world, upgrade.NEW, rows)
+
+
+def test_a_dropped_type_with_items_marks_the_new_rows(world: ItemWorld) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry, drop=WELD)
+        new = {"line": 3, "cells": {"Parent": "6-P-200", "Local": "W9", "Rev": "A", "Size": "6"}}
+        plan = weld_map(world, upgrade.NEW, [*sized(world, item, "6"), new])
+        assert [(r.line, r.problems) for r in plan.invalid] == [(3, ("type: item type not found",))]
+
+
+@pytest.mark.parametrize(
+    ("named", "said"),
+    [
+        (upgrade.OLD, f"the project has not adopted {upgrade.OLD}; it has {upgrade.NEW}"),
+        (upgrade.GONE, f"the project has not adopted {upgrade.GONE}; it has no version of it"),
+    ],
+)
+def test_a_pack_not_in_force_is_refused_once_for_the_file(
+    world: ItemWorld, named: str, said: str
+) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry)
+        rows = sized(world, item, "8") * 2
+        refused(world, KitRuleError, said, lambda: weld_map(world, named, rows))
+        refused(world, KitRuleError, said, lambda: applied(world, rows, WELDS, "0" * 64, named))
+
+
+def test_a_plan_after_an_upgrade_reads_no_more_statements(world: ItemWorld) -> None:
+    def statements(pack: str, rows: list[Any]) -> int:
+        from tl_adapters.db import open_uow
+
+        with (
+            open_uow(world.db, readonly=True) as uow,
+            cf.use_viewer(cf.viewer_for_actor(uow.conn(), "user:ada")),
+        ):
+            seen: list[object] = []
+            conn = uow.conn()
+            real = conn.execute
+
+            def counted(*args: Any, **kwargs: Any) -> Any:
+                seen.append(args[0])
+                return real(*args, **kwargs)
+
+            with mock.patch.object(conn, "execute", counted):
+                make_plan(conn, SCOPE, pack, parse_mapping(WELDS), rows)
+            return len(seen)
+
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        rows = sized(world, item, "8")
+        before = statements(upgrade.OLD, rows)
+        upgrade.upgrade(registry)
+        assert statements(upgrade.NEW, rows) == before

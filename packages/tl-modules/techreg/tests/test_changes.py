@@ -11,6 +11,7 @@ from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Connection
 from tl_adapters.backend import open_backend
 from tl_adapters.db import is_postgres, open_uow, rebuild_projections
 from tl_api.app import create_app
@@ -22,7 +23,7 @@ from tl_core import confidentiality as cf
 from tl_core.auth import sessions
 from tl_core.auth.module_roles import require_command_access
 from tl_core.intent import check_intent, intent_scope
-from tl_core.kit.errors import MSG_STALE, KitStaleError, KitStateError
+from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError, KitStateError
 from tl_core.ledger import iso_utc
 from tl_core.services.errors import (
     DuplicateKeyError,
@@ -42,6 +43,8 @@ from tl_mod_techreg.testing import PACK, ItemWorld
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
 from tl_tui.embedded import EmbeddedClient
 from typer.testing import CliRunner
+
+from . import upgrade
 
 LINE, ISO, WELD = "piping.line", "piping.iso", "piping.weld"
 NOT_ACTIVE = "only an Active item can be changed"
@@ -540,3 +543,90 @@ def test_a_local_number_may_change_where_the_key_still_reads_right(world: ItemWo
         spool = world.item("I-1-S2", SPOOL.key, b.iso)  # composed, no local number yet
         revise(world, spool, revision="C", local_no="S2")
     assert world.item_row(spool)["local_no"] == "S2"
+
+
+# --- an item keeps its rules after its pack is upgraded (S6d) -----------------------------------
+
+PACK_GONE = "the project no longer has the pack of this item"
+
+
+def _credit(world: ItemWorld, item: str) -> tuple[str, str]:
+    row = world.item_row(item)
+    return (row["credit_qty"], row["credit_unit"])
+
+
+def _sized(size: int) -> dict[str, Any]:
+    return {"pack_weld": {"size_in": size}}
+
+
+def test_revise_and_supersede_of_an_earlier_version_derive_the_credit(world: ItemWorld) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        upgrade.upgrade(registry)
+        revise(world, item, revision="B", values={"pack_weld": {"welder": "J1"}})
+        assert _credit(world, item) == ("6", "inch-dia")  # the source did not change
+        revise(world, item, revision="C", values=_sized(8))
+        assert _credit(world, item) == ("8", "inch-dia")
+        assert world.item_row(item)["pack"] == upgrade.OLD  # the field is not changed
+        new = successor(supersede(world, item, values=_sized(10)))
+        assert _credit(world, new) == ("10", "inch-dia")
+        assert world.item_row(new)["pack"] == upgrade.NEW  # a new item names the one in force
+
+
+def test_a_create_still_names_a_version_in_force(world: ItemWorld) -> None:
+    with upgrade.adopted(world) as registry:
+        parent = upgrade.line(world)
+        upgrade.upgrade(registry)
+        before = events_in(world)
+        with pytest.raises(RecordNotFoundError, match="^item type not found$"):
+            upgrade.weld(world, parent, upgrade.OLD)
+        assert events_in(world) == before
+
+
+@pytest.mark.parametrize("why", ["type dropped", "pack gone"])
+def test_an_item_with_no_rule_takes_no_value_and_no_credit(world: ItemWorld, why: str) -> None:
+    with upgrade.adopted(world) as registry:
+        parent = upgrade.line(world)
+        if why == "pack gone":
+            item = upgrade.weld_of_a_gone_pack(world, parent)
+        else:
+            item = upgrade.weld(world, parent)
+            upgrade.upgrade(registry, drop="piping.weld")
+        before = events_in(world)
+        for call in (
+            lambda: revise(world, item, revision="C", values=_sized(8)),
+            lambda: revise(world, item, revision="C", values={"pack_weld": {"welder": "J1"}}),
+            lambda: revise(world, item, revision="C", credit_qty="9"),
+            lambda: supersede(world, item),
+        ):
+            with pytest.raises(KitRuleError) as caught:
+                call()
+            assert str(caught.value) == PACK_GONE
+        assert events_in(world) == before and _credit(world, item) == ("6", "inch-dia")
+        # the revision label, the source, and what is already held pass
+        revise(world, item, revision="C", credit_qty="6.0", values=_sized(6))
+        revise(world, item, revision="C", source_ref="rev C")
+        row = world.item_row(item)
+        assert (row["revision"], row["source_ref"]) == ("C", "rev C")
+
+
+def test_a_revise_after_an_upgrade_reads_no_more_statements(world: ItemWorld) -> None:
+    def statements(item: str, size: int) -> int:
+        seen: list[object] = []
+        real = Connection.execute
+
+        def counted(conn: Connection, *args: Any, **kwargs: Any) -> Any:
+            seen.append(args[0])
+            return real(conn, *args, **kwargs)
+
+        with mock.patch.object(Connection, "execute", counted):
+            revise(world, item, revision="C", values=_sized(size))
+        return len(seen)
+
+    with upgrade.adopted(world) as registry:
+        parent = upgrade.line(world)
+        first, second = upgrade.weld(world, parent), upgrade.weld(world, parent)
+        before = statements(first, 8)
+        upgrade.upgrade(registry)
+        upgrade.weld(world, parent, upgrade.NEW)  # the registry reads the new adoption here
+        assert statements(second, 8) == before

@@ -37,7 +37,7 @@ from tl_core.schema_provider import get_provider
 from tl_schema.effective import EffectiveProperty
 
 from tl_mod_techreg.names import ACTIVE, ITEM, ITEM_TABLE, SUPERSEDED, VIEW, VOID
-from tl_mod_techreg.rules import card_package
+from tl_mod_techreg.rules import package_of_item
 
 #: As ``tl_tui.text.UNIT_LABELS`` (the module does not depend on the TUI; a test holds the two
 #: equal). Another UCUM code is shown as it is.
@@ -145,7 +145,7 @@ class ItemScanCard:
         scope, key = str(row.scope), str(row.key)
         parent = _key_of(conn, row.parent_id, scope, viewer)
         successor = _key_of(conn, row.superseded_by, scope, viewer)
-        doc = card_package(scope, str(row.pack))
+        doc = package_of_item(scope, str(row.pack))
         types = [] if doc is None else doc.item_types
         kind = next((i for i in types if i.key == row.item_type), None)
         credit = ""

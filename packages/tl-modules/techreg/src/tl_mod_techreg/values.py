@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from tl_core.kit.errors import KitRuleError
 from tl_core.projection.pset import apply_values
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.psets import BLOCKING_KEYWORDS
@@ -22,6 +23,7 @@ from tl_mod_techreg.errors import (
     MSG_NOT_IN_LIST,
     MSG_NOT_THE_PATTERN,
     MSG_OUT_OF_RANGE,
+    MSG_PACK_GONE,
     MSG_WRONG_TYPE,
 )
 from tl_mod_techreg.names import ITEM
@@ -166,7 +168,8 @@ def item_changes(
     pattern_code: str | None = None,
 ) -> tuple[dict[str, list[Any]], list[Value]]:
     """``({field: [before, after]}, changed property values)`` of a revise of an item whose typed
-    fields are ``old``. A ``None`` argument (but for ``revision``) changes nothing."""
+    fields are ``old``. A ``None`` argument (but for ``revision``) changes nothing. With no
+    ``rule`` the credit cannot be derived, so a change of a value or of the credit is refused."""
     changed = [v for v in given_values(values) if value_at(psets, v.path) != v.value]
     qty, unit = old["credit_qty"], old["credit_unit"]
     source = source_path(rule)
@@ -189,6 +192,8 @@ def item_changes(
     if pattern_code is not None:
         after["pattern_code"] = pattern_code
     changes = {name: [old[name], new] for name, new in after.items() if old[name] != new}
+    if rule is None and (changed or "credit_qty" in changes):
+        raise KitRuleError(MSG_PACK_GONE)
     for v in changed:
         changes["psets." + ".".join(v.path)] = [value_at(psets, v.path), v.value]
     return changes, changed

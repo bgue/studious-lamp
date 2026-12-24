@@ -37,6 +37,7 @@ MSG_SCOPE: Final = "register items belong to a project"
 MSG_NOT_ACTIVE: Final = "only an Active item can be changed"
 MSG_FROZEN_VALUES: Final = "the item is superseded or void; its property values cannot change"
 MSG_NOTHING: Final = "nothing differs from the item"
+MSG_PACK_GONE: Final = "the project no longer has the pack of this item"
 
 # --- the class of a subtree (KitRuleError, NoChangesError) ---------------------------------------
 MSG_LOWER_PARENT: Final = "the parent of this item is restricted; lower the parent first"
@@ -51,6 +52,9 @@ MSG_KEY_REPEATED: Final = "key repeated in file"
 MSG_PARENT_FIXED: Final = "parent cannot change"
 MSG_PLAN_CHANGED: Final = "the register changed since the plan was made; run the plan again"
 MSG_INVALID_ROWS: Final = "the file has invalid rows; fix them or skip them"
+# the pack the caller named (an option of the command, not a cell) and what the project has
+MSG_PACK_NOT_ADOPTED: Final = "the project has not adopted {pack}; it has {held}"
+NO_VERSION: Final = "no version of it"
 MSG_IMPORT_NOTHING: Final = "the file changes nothing"
 MSG_TOO_LARGE: Final = "the file is larger than 5 MiB"
 MSG_TOO_MANY_ROWS: Final = "the file has more than 5000 data rows; split the file"
