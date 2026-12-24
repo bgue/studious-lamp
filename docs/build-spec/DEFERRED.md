@@ -135,7 +135,7 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 |---|---|---|
 | Remote CLI: `tl login --remote` and a client under every `tl` command group | Release treats `tl` as an operator tool; the TUI is the user client | Phase 3 |
 | Native Windows support; Python 3.13 and later; Postgres other than 16 | Not tested; WSL2 and 3.12 only in the release | Phase 2 exit review |
-| PyPI upload, signed wheels, a package index | Release is a wheel directory with `SHA256SUMS` used through `--find-links` | after first user release |
+| PyPI upload, signed wheels, a package index | Release is a wheel directory with `SHA256SUMS` installed by its `install.sh` | after first user release |
 | TLS inside the server; a built-in reverse-proxy example per vendor | Deployer runs a TLS proxy (ADR-0009 deployment duty) | Phase 3 |
 | In-app update check and upgrade prompt | Version warning at sign-in only | Phase 3 |
 | `packages/tl-api/tests/test_commands.py` grows to about 4 GB resident, so a one-session tl-api gate is OOM-killed on the 16 GB box | Seen at the P2-REL refresh; the folder passes in four file groups | With the gate work (outside review §4) |

@@ -37,3 +37,18 @@ Fact: the wheels name each other without a version (`Requires-Dist: tl-core`) an
 Answers: `/web` on by default in dev, test and ci is fine (prod and demo stay off). The punch line in START.txt was right to go.
 Security: full review. No package is uploaded anywhere, nothing is registered. No model name, no host of ours in any file. Gate: `just check`; release-build, `check_wheels`, starter, smoke (with
 `TL_PG_URL`); `just gate` dev/tests and tl-cli; techreg apart. Mutants: sentinel plus 5. Report: a section of at most 40 lines in `docs/reports/P2-REL/T09.md`.
+
+## Round 3: findings of the security review (all six are to be closed)
+
+| F | Fix |
+|---|---|
+| F1 MD | pip into a used venv keeps a `tl-*` already there at the same version, whatever its origin. Runbook and the `requirements.txt` header: a NEW venv, and `pip install --force-reinstall -r requirements.txt`. Smoke `decoy` step: put the decoy `tl-core==<version>` in the pip venv first, then prove 32 of 32 from files |
+| F2 MD | `install.sh` refuses, before the sum check, any line of `requirements.txt` that is neither a comment nor `./tl_*.whl  # sha256:<64 hex>`, a list that is not exactly the wheels of the folder (compare names, not only counts: a line listed twice must not hide a missing one), and a `SHA256SUMS` that does not cover `requirements.txt` and every wheel |
+| F3 LO | `CDPATH= cd -- ...` |
+| F4 LO | Runbook says what the sums do not prove: they lie in the same folder, unsigned, so they show a damaged copy, not who made it; get the folder from the owner over a channel you trust |
+| F5 LO | `check_wheels.py` is red for a file-name version that differs from METADATA, a repeated line, an empty `SHA256SUMS`, and a missing `install.sh` |
+| F6 LO | Done by the orchestrator: `README.md` of this increment, `DEFERRED.md` |
+
+Tests for each refused case in `dev/tests`. `install.sh` stays bash 3.2 safe (no `mapfile`, no associative arrays).
+Regenerate generated copies that quote `DEFERRED.md` if `just check` asks for it. Gate: `just check`, `just gate dev/tests`,
+the release build and the full smoke. One sentinel and at most 3 mutants on the new guards.
