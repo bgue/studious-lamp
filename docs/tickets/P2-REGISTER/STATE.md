@@ -11,7 +11,7 @@ S2b p mrg f c9ec85d65 pack item_types, loader
 S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
-S6b p disp f - import; after S6a
+S6b p mrg f a021f0c63 import; after S6a
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
