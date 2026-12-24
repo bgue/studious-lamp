@@ -7,13 +7,16 @@ which project P200 adopts the piping pack 1.0.0 through the schema registry.
 from __future__ import annotations
 
 import csv
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 import yaml
-from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
+from tl_cli.main import app as cli_app
 from tl_core import confidentiality as cf
 from tl_core.kit.errors import KitRuleError
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
@@ -30,6 +33,7 @@ from tl_mod_techreg.handlers.imports import make_plan
 from tl_mod_techreg.imports.mapping import parse_mapping
 from tl_mod_techreg.imports.plan import Plan
 from tl_mod_techreg.imports.reading import read_file
+from typer.testing import CliRunner
 
 REPO = Path(__file__).resolve().parents[4]
 SEED = REPO / "dev" / "seed"
@@ -83,6 +87,12 @@ def _plan(world: testing.ItemWorld, files: tuple[str, str]) -> Plan:
             return make_plan(uow.conn(), P200, PACK, mapping, _rows(files[1])).plan
 
 
+def _planned(world: testing.ItemWorld, mapping: dict[str, Any], rows: list[Any]) -> Plan:
+    with open_uow(world.db, readonly=True) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), "user:con")):
+            return make_plan(uow.conn(), P200, PACK, parse_mapping(mapping), rows).plan
+
+
 def _apply(world: testing.ItemWorld, files: tuple[str, str], *, skip: bool = False) -> None:
     world.run(
         "con",
@@ -122,14 +132,17 @@ def test_rev_d_after_rev_c_shows_what_changed(people: testing.ItemWorld) -> None
         _apply(people, files)
 
     plan = _plan(people, REV_D)
-    assert plan.counts() == _counts(new=2, changed=3, unchanged=56, removed=1, invalid=1)
+    assert plan.counts() == _counts(new=3, changed=3, unchanged=56, removed=1, invalid=1)
     revised = {"revision": ["C", "D"]}
     assert {row.key: row.changes for row in plan.changed} == {
         "PG-7101-01-W02": {**revised, "psets.weld.size_in": [6, 8], "credit_qty": ["6", "8"]},
         "CW-7201-01-W01": {**revised, "psets.weld.schedule": ["40", "80"]},
         "ST-7301-02-W03": {**revised, "psets.weld.pwht_required": [False, True]},
     }
-    assert [row.key for row in plan.new] == ["PG-7102-02-W05", "CW-7202-01-W05"]
+    new = ["PG-7102-02-W05", "CW-7202-01-W05", "CW-7202-01-W06"]
+    assert [row.key for row in plan.new] == new
+    lap = [("CW-7202-01-W06", ("WELD TYPE: LAP is not in the list",))]
+    assert [(row.key, row.warnings) for row in plan.nonconforming()] == lap
     assert plan.removed == ("IA-7401-02-W04",)
     assert [row.problems for row in plan.invalid] == [("PWHT: not yes or no",)]
 
@@ -137,8 +150,9 @@ def test_rev_d_after_rev_c_shows_what_changed(people: testing.ItemWorld) -> None
         _apply(people, REV_D)
     _apply(people, REV_D, skip=True)
     after = _plan(people, REV_D)
-    assert after.counts() == _counts(unchanged=61, removed=1, invalid=1)
+    assert after.counts() == _counts(unchanged=62, removed=1, invalid=1)
     assert after.removed == plan.removed and after.invalid == plan.invalid
+    assert after.nonconforming() == []  # stored as given, and the file changes it no more
 
 
 @pytest.mark.parametrize(("map_name", "sample"), [LINES, ISOS, REV_C, REV_D])
@@ -148,3 +162,59 @@ def test_every_column_of_a_sample_is_mapped_or_ignored(map_name: str, sample: st
         headers = next(csv.reader(handle))
     assert len(set(headers)) == len(headers)
     assert sorted(headers) == sorted([*(c.column for c in mapping.columns), *mapping.ignore])
+
+
+def test_the_weld_map_translates_the_words_of_a_list(people: testing.ItemWorld) -> None:
+    for files in (LINES, ISOS):
+        _apply(people, files)
+    rows = _rows(REV_C[1])[:3]
+    for row, word in zip(rows, ("BUTT", "SOCKET", "LAP"), strict=True):
+        row["cells"]["WELD TYPE"] = word
+    plan = _planned(people, _map(REV_C[0]), rows)
+    assert [row.values["weld"]["weld_type"] for row in plan.new] == ["BW", "SW", "LAP"]
+    assert [row.line for row in plan.nonconforming()] == [4]
+
+
+def test_a_map_with_another_value_table_is_another_plan(people: testing.ItemWorld) -> None:
+    mapping = _map(LINES[0])
+    old = _planned(people, mapping, _rows(LINES[1])).digest()
+    column = next(c for c in mapping["columns"] if c["to"].startswith("psets."))
+    column["values"] = {"a word no cell holds": "x"}
+    assert _planned(people, mapping, _rows(LINES[1])).digest() != old
+
+
+def test_nothing_is_said_of_an_item_the_viewer_may_not_read(people: testing.ItemWorld) -> None:
+    for files in (LINES, ISOS, REV_C):
+        _apply(people, files)
+    rows = [row for row in _rows(REV_C[1]) if row["cells"]["WELD NO"] == "W01"][:1]
+    rows[0]["cells"]["WELD TYPE"] = "LAP"
+    seen = _planned(people, _map(REV_C[0]), rows)
+    assert [row.key for row in seen.nonconforming()] == ["PG-7101-01-W01"]
+    people.set_class(people.item_id("PG-7101-01-W01"), "restricted")
+    hidden = _planned(people, _map(REV_C[0]), rows)
+    assert hidden.nonconforming() == [] and hidden.changed == ()
+    assert [row.problems for row in hidden.invalid] == [("key not available",)]
+
+
+def test_the_command_line_warns_before_the_invalid_rows_and_counts(
+    people: testing.ItemWorld, tmp_path: Path
+) -> None:
+    for files in (LINES, ISOS, REV_C):
+        _apply(people, files)
+    env = {"TL_ENV": "test", "TL_SESSION_FILE": str(tmp_path / "none.json")}
+    argv = ["--db", str(people.db), "techreg", "import", str(SEED / "legacy" / f"{REV_D[1]}.csv")]
+    argv += ["--map", str(SEED / "templates" / f"{REV_D[0]}.yaml"), "--pack", PACK]
+    argv += ["--project", "P200", "--actor", "user:con", "--apply", "--skip-invalid"]
+    with mock.patch.dict(os.environ, env):
+        out = CliRunner().invoke(cli_app, argv)
+    if is_postgres(people.db):  # a database server takes a signed-in actor only
+        assert out.exit_code == 1 and "tl login" in out.output, out.output
+        return
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    marks = "".join(line[0] for line in lines if line[:2] in ("+ ", "~ ", "- ", "? ", "! "))
+    assert marks == "+++~~~-?!"
+    assert [line for line in lines if line.startswith("? ")] == [
+        "? line 44: WELD TYPE: LAP is not in the list"
+    ]
+    assert lines[-1].endswith("created=3  changed=3  skipped=1  nonconforming=1")

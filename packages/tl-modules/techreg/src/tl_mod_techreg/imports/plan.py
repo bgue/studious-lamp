@@ -2,7 +2,8 @@
 
 ``existing`` holds the Active items the viewer may read, ``taken_keys`` every record key of the
 project (a key in it that is not such an item of the row's type answers ``key not available`` and
-nothing more), ``scope_items`` the keys of the scope items the viewer may read. A row whose parent
+nothing more), ``scope_items`` the keys of the scope items the viewer may read. A new or changed row
+also carries what it writes that does not conform (``warnings``). A row whose parent
 is not found is asked nothing else, so it reads the same whether the parent is hidden or absent.
 """
 
@@ -41,6 +42,7 @@ from tl_mod_techreg.values import (
     checked_quantity,
     item_changes,
     local_no_refused,
+    marked_values,
     refused_values,
     source_path,
     value_at,
@@ -76,6 +78,7 @@ class NewRow:
     values: dict[str, dict[str, Any]]
     key_status: str = "ok"
     pattern_code: str | None = None
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -88,6 +91,7 @@ class ChangedRow:
     credit_qty: str | None
     values: dict[str, dict[str, Any]]
     changes: dict[str, list[Any]]
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -110,6 +114,10 @@ class Plan:
 
     def counts(self) -> dict[str, int]:
         return {name: len(getattr(self, name)) for name in asdict(self) if name != "basis"}
+
+    def nonconforming(self) -> list[NewRow | ChangedRow]:
+        """The new and changed rows that have a warning, in the file's order."""
+        return sorted((r for r in (*self.new, *self.changed) if r.warnings), key=lambda r: r.line)
 
     def digest(self) -> str:
         text = json.dumps(asdict(self), sort_keys=True, default=str)
@@ -233,6 +241,27 @@ def _value_problems(
     )
 
 
+#: The longest value a warning shows.
+WRITTEN_MAX = 80
+
+
+def _warnings(
+    schema: EffectiveSchema | None, values: Sequence[Value], mapping: RegisterMapping
+) -> tuple[str, ...]:
+    if schema is None:
+        return ()
+    return tuple(
+        f"{mapping.header('.'.join(('psets', *v.path)))}: {_written(v.value)} {reason}"
+        for v, reason in marked_values(schema, values)
+    )
+
+
+def _written(value: Any) -> str:
+    """The value as the file has it, cut short: a cell may hold 10,000 characters."""
+    said = value if isinstance(value, str) else json.dumps(value)
+    return said if len(said) <= WRITTEN_MAX else f"{said[: WRITTEN_MAX - 3]}..."
+
+
 def _model_problems(row: ImportRow, key: str, mapping: RegisterMapping) -> tuple[str, ...]:
     """What ``CreateItem``'s own model, and the reserved characters of a key, refuse of a new row.
     The key of a row with a local number may be composed from it, so that column is named."""
@@ -293,7 +322,15 @@ def _existing_row(
     if revision is None:  # Item.Revised carries the design revision label
         return (f"{mapping.header('revision')}: blank",)
     return ChangedRow(
-        row.line, item.key, item.id, revision, row.local_no, row.credit_qty, row.values, changes
+        row.line,
+        item.key,
+        item.id,
+        revision,
+        row.local_no,
+        row.credit_qty,
+        row.values,
+        changes,
+        _warnings(schema, changed, mapping),
     )
 
 
@@ -326,15 +363,12 @@ def _new_row(
     )
     if missing:
         return missing
-    refused = _value_problems(
-        schema,
-        [
-            Value((pset, name), pset, "standard", name, value)
-            for pset, props in sorted(row.values.items())
-            for name, value in sorted(props.items())
-        ],
-        mapping,
-    )
+    given = [
+        Value((pset, name), pset, "standard", name, value)
+        for pset, props in sorted(row.values.items())
+        for name, value in sorted(props.items())
+    ]
+    refused = _value_problems(schema, given, mapping)
     if refused:
         return refused
     path = source_path(rule)
@@ -361,4 +395,5 @@ def _new_row(
         row.values,
         "violation" if broken else "ok",
         code if broken else None,
+        _warnings(schema, given, mapping),
     )

@@ -300,7 +300,10 @@ def test_the_command_line_plans_and_applies(world: ItemWorld, tmp_path: Path) ->
     assert out.exit_code == 1 and "fix them or skip them" in out.output
     out = run("--apply", "--skip-invalid")
     assert out.exit_code == 0, out.output
-    assert out.output.splitlines()[-1] == "applied piping: created=3  changed=0  skipped=1"
+    assert (
+        out.output.splitlines()[-1]
+        == "applied piping: created=3  changed=0  skipped=1  nonconforming=0"
+    )
     from openpyxl import Workbook
 
     book = Workbook()

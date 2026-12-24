@@ -13,7 +13,9 @@ ignore: [Remarks]
 
 ``to`` is ``type``, ``key``, ``local_no``, ``parent`` (the parent's key), ``revision``,
 ``credit_qty``, ``scope_item`` (the scope item's key), ``psets.<pset>.<property>``; ``type`` (of a
-property column only) is ``string`` (default), ``decimal``, ``int`` or ``bool``. An unknown key is
+property column only) is ``string`` (default), ``decimal``, ``int`` or ``bool``; ``values`` (of a
+property column only) turns the file's words into codes, ``{BUTT: BW}``: a cell is looked up before
+``type``, and a word the table has not is taken as written. An unknown key is
 refused. A blank cell leaves the field unset. A text of a row problem names the column and never
 holds the cell.
 """
@@ -47,6 +49,7 @@ _MAX_INTEGER = 2**53
 _TYPE = re.compile(ITEM_TYPE_PATTERN)
 _QUANTITY = re.compile(QUANTITY_PATTERN)
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
+MAX_VALUES: Final = 200
 
 
 class MappingError(ValueError):
@@ -61,6 +64,7 @@ class ColumnMap(_Strict):
     column: str = Field(min_length=1, max_length=120)
     to: str
     type: Literal["string", "decimal", "int", "bool"] = "string"
+    values: dict[str, str] = Field(default_factory=dict[str, str], max_length=MAX_VALUES)
 
     @field_validator("to")
     @classmethod
@@ -69,10 +73,20 @@ class ColumnMap(_Strict):
             raise ValueError(f"to must be one of {', '.join(FIELDS)} or psets.<pset>.<property>")
         return value
 
+    @field_validator("values")
+    @classmethod
+    def _words(cls, value: dict[str, str]) -> dict[str, str]:
+        for text in (*value, *value.values()):  # what a cell can be: stripped, not blank
+            if not text or text != text.strip() or _unreadable(text):
+                raise ValueError("a word or a code is blank, padded or holds a control character")
+        return value
+
     @model_validator(mode="after")
     def _typed(self) -> ColumnMap:
         if self.type != "string" and self.to in FIELDS:
             raise ValueError("only a property column takes a type")
+        if self.values and self.to in FIELDS:
+            raise ValueError("only a property column takes values")
         return self
 
 
@@ -144,10 +158,14 @@ def parse_mapping(data: object) -> RegisterMapping:
         raise MappingError(f"the column map is not usable: {_why(exc)}") from None
 
 
+def _unreadable(text: str) -> bool:
+    return has_forbidden_text(text) or _SURROGATE.search(text) is not None
+
+
 def _cell(column: ColumnMap, cell: str) -> tuple[Any, str | None]:
     """``(value, reason)`` of one non-blank cell."""
     # the rule of ``clean_text`` for every cell, property values too: refused, never replaced
-    if has_forbidden_text(cell) or _SURROGATE.search(cell) is not None:
+    if _unreadable(cell):
         return None, "holds a control character"
     if column.to in FIELDS:
         if len(cell) > _LONGEST.get(column.to, len(cell)):
@@ -157,6 +175,7 @@ def _cell(column: ColumnMap, cell: str) -> tuple[Any, str | None]:
         if column.to in ("key", "parent") and "@" in cell:
             return None, MSG_KEY_RESERVED
         return cell, None
+    cell = column.values.get(cell, cell)
     if column.type == "string":
         return cell, None
     if column.type == "bool":

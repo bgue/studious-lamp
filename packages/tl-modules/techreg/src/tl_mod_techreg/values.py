@@ -16,7 +16,14 @@ from tl_schema.effective import EffectiveSchema
 from tl_schema.validation import validate_psets
 
 from tl_mod_techreg.commands import QUANTITY_PATTERN
-from tl_mod_techreg.errors import MSG_CREDIT, MSG_NOT_A_PROPERTY, MSG_WRONG_TYPE
+from tl_mod_techreg.errors import (
+    MSG_CREDIT,
+    MSG_NOT_A_PROPERTY,
+    MSG_NOT_IN_LIST,
+    MSG_NOT_THE_PATTERN,
+    MSG_OUT_OF_RANGE,
+    MSG_WRONG_TYPE,
+)
 from tl_mod_techreg.names import ITEM
 from tl_mod_techreg.rules import ItemTypeRule, Layer
 
@@ -25,6 +32,13 @@ _PSETS = "psets."
 _QUANTITY = re.compile(QUANTITY_PATTERN)
 #: The numbering kinds that make a key from the parent's key and the local number.
 _FROM_PARENT = frozenset({"composed", "allocated"})
+#: The validator's keywords that a write accepts and marks (none is in ``BLOCKING_KEYWORDS``).
+_MARKED = {
+    "enum": MSG_NOT_IN_LIST,
+    "minimum": MSG_OUT_OF_RANGE,
+    "maximum": MSG_OUT_OF_RANGE,
+    "pattern": MSG_NOT_THE_PATTERN,
+}
 
 
 @dataclass(frozen=True)
@@ -87,6 +101,20 @@ def refused_values(
         if issue.keyword in BLOCKING_KEYWORDS
     ]
     return bad
+
+
+def marked_values(schema: EffectiveSchema, values: Sequence[Value]) -> list[tuple[Value, str]]:
+    """``(value, reason)`` of each value that is stored and marks the item as not conforming.
+    ``values`` are ones ``refused_values`` passed. A required value that is not there is none."""
+    incoming: dict[str, Any] = {}
+    for v in values:
+        apply_values(incoming, v.pset, {v.key: v.value})
+    found = {
+        tuple(issue.path.split(".")[1:]): _MARKED[issue.keyword]
+        for issue in validate_psets(schema, ITEM, incoming)
+        if issue.keyword in _MARKED
+    }
+    return [(v, found[v.path]) for v in values if v.path in found]
 
 
 def value_at(psets: Mapping[str, Any], path: tuple[str, ...]) -> Any:
