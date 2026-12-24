@@ -10,6 +10,7 @@ A date passes without an event, so each poll also asks, once per site day of a p
 IWPs in Constraint check or Ready whose saved evaluation is for an earlier day (or that have
 none): at most ``hooks.FALLBACK_CAP`` a scope per poll, in id order, until all were asked. The
 position is in memory; after a restart the saved evaluation days say what is still to ask.
+One read-only unit of work finds the projects with something to ask; only those are written to.
 """
 
 from __future__ import annotations
@@ -19,10 +20,15 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from datetime import date
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, text
 from tl_core import sitetime
 from tl_core.ledger import Event
+from tl_core.settings.instants import to_us
+from tl_core.settings.layers import project_of_scope
+from tl_core.settings.registry import get_definition
+from tl_core.settings.resolver import load_snapshot, resolve_from
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 from tl_core.webhooks.rows import OUTBOX_COLUMNS, OutboxRow
@@ -46,6 +52,13 @@ _NEW = text(f"INSERT INTO {CURSOR_TABLE} (name, last_seq) VALUES (:n, :seq)")
 _SCOPES = text(
     "SELECT DISTINCT scope FROM cur_core_record WHERE type = :type AND voided = :no "
     "AND status IN (:check, :ready)"
+)
+#: per scope, the earliest saved evaluation day of its IWPs to ask about ('' for none saved)
+_OLDEST = text(
+    "SELECT r.scope, MIN(COALESCE(g.today, '')) AS oldest FROM cur_core_record r "
+    f"LEFT JOIN {READINESS_TABLE} g ON g.iwp_id = r.id "
+    "WHERE r.type = :type AND r.voided = :no AND r.status IN (:check, :ready) "
+    "GROUP BY r.scope ORDER BY r.scope"
 )
 _STALE = text(
     "SELECT r.id FROM cur_core_record r "
@@ -82,7 +95,7 @@ def event_of(row: OutboxRow) -> Event:
 class Follower:
     def __init__(
         self,
-        open_uow: Callable[[], AbstractContextManager[UnitOfWork]],
+        open_uow: Callable[..., AbstractContextManager[UnitOfWork]],
         checks: Checks | None = None,
         batch: int = BATCH,
     ) -> None:
@@ -153,12 +166,40 @@ class Follower:
         self._days[scope] = (day, last, len(ids) < hooks.FALLBACK_CAP)
         return queued
 
-    def _day_turned(self) -> int:
+    def _turned(self) -> list[str]:
+        """The scopes with an IWP still to ask about for their site day. Reads only, in a number
+        of statements that does not grow with the projects (the zones are read in one go)."""
         params = {"type": IWP, "no": False, "check": IWP_CHECK, "ready": IWP_READY}
-        with self._open() as uow:
-            scopes = [str(r.scope) for r in uow.conn().execute(_SCOPES, params)]
+        turned: list[str] = []
+        with self._open(readonly=True) as uow:
+            conn = uow.conn()
+            if not has_table(conn, READINESS_TABLE):
+                return turned
+            oldest = [(str(r.scope), str(r.oldest)) for r in conn.execute(_OLDEST, params)]
+            zone = get_definition(sitetime.KEY_TIME_ZONE)
+            settings = load_snapshot(conn, [zone.key])
+        now = utcnow()
+        for scope, stored in oldest:
+            try:  # the rule of ``sitetime.site_day``, over settings read once
+                name = resolve_from(
+                    zone, settings, project=project_of_scope(scope), at_us=to_us(now)
+                ).value
+                day = now.astimezone(ZoneInfo(str(name))).date()
+            except Exception:  # one project's failure does not stop the others
+                log.exception("readiness follower could not find the day in %s", scope)
+                continue
+            seen, _, finished = self._days.get(scope, (day, "", False))
+            if seen == day and finished:
+                continue
+            if stored >= day.isoformat():
+                self._days[scope] = (day, "", True)
+                continue
+            turned.append(scope)
+        return turned
+
+    def _day_turned(self) -> int:
         queued = 0
-        for scope in scopes:
+        for scope in self._turned():
             try:
                 queued += self._ask_day(scope)
             except Exception:  # one project's failure does not stop the others
@@ -170,7 +211,7 @@ class Follower:
         evaluations queued."""
         if self._seq is None:
             self._start()
-        with self._open() as uow:
+        with self._open(readonly=True) as uow:
             rows = [
                 OutboxRow.from_mapping(r)
                 for r in uow.conn()

@@ -11,7 +11,8 @@ from importlib.metadata import entry_points
 from typing import Any
 
 import pytest
-from tl_adapters.db import DbTarget, open_uow, rebuild_projections
+from sqlalchemy import Engine, event, text
+from tl_adapters.db import DbTarget, make_uow_factory, open_uow, rebuild_projections
 from tl_core.readiness import CheckResult
 from tl_core.readiness.types import CheckState
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
@@ -20,6 +21,7 @@ from tl_mod_awp import errors
 from tl_mod_awp.handlers.signoff import MSG_NOT_READY
 from tl_mod_awp.names import UNKNOWN_CHECKS_SETTING
 from tl_mod_awp.readiness import engine, hooks
+from tl_mod_awp.readiness.follow import Follower
 from tl_mod_awp.worker import build_worker
 from tl_testkit.awp.awp_world import SCOPE, refuses
 from tl_testkit.awp.awp_world import World as AwpWorld
@@ -353,3 +355,70 @@ def test_only_constraint_check_and_ready_are_asked(site: Site, clock: Clock) -> 
     assert site.stored(waiting)[0] == "2027-01-16"
     assert site.stored(issued)[0] == DUE.isoformat()
     assert not site.awp.rows("SELECT 1 FROM cur_awp_readiness WHERE iwp_id = :i", i=draft)
+
+
+# --- the idle poll -----------------------------------------------------------------------------
+
+
+class Counted:
+    """A follower whose units of work and SQL statements are counted."""
+
+    def __init__(self, db: DbTarget) -> None:
+        self.factory = make_uow_factory(db)
+        self.writes = 0
+        self.statements = 0
+
+    def __call__(self, readonly: bool = False) -> Any:
+        self.writes += not readonly
+        return self.factory(readonly)
+
+    def on_execute(self, *_: object) -> None:
+        self.statements += 1
+
+    def poll(self, follower: Follower) -> tuple[int, int, int]:
+        """``(queued, statements, write units of work)`` of one poll."""
+        self.writes = self.statements = 0
+        event.listen(Engine, "before_cursor_execute", self.on_execute)
+        try:
+            queued = follower.poll()
+        finally:
+            event.remove(Engine, "before_cursor_execute", self.on_execute)
+        return queued, self.statements, self.writes
+
+
+def copy_to_projects(site: Site, iwp: str, count: int) -> None:
+    """``count`` more projects, each with a copy of the rows of ``iwp`` and its saved answer."""
+    with open_uow(site.db) as uow:
+        conn = uow.conn()
+        for table, key in (("cur_core_record", "id"), ("cur_awp_readiness", "iwp_id")):
+            query = text(f"SELECT * FROM {table} WHERE {key} = :i")
+            row = dict(conn.execute(query, {"i": iwp}).mappings().one())
+            columns = ", ".join(row)
+            marks = ", ".join(f":{c}" for c in row)
+            insert = text(f"INSERT INTO {table} ({columns}) VALUES ({marks})")
+            copies = [{**row, key: f"copy-{n}", "scope": f"project:C{n}"} for n in range(count)]
+            if copies:
+                conn.execute(insert, copies)
+
+
+@pytest.mark.parametrize("projects", [1, 200])
+def test_an_idle_poll_reads_a_fixed_little_and_writes_nothing(
+    site: Site, clock: Clock, projects: int
+) -> None:
+    i = site.iwp()
+    site.work()
+    site.work()  # the second poll passes the evaluation's own event
+    copy_to_projects(site, i, projects - 1)
+    counted = Counted(site.db)
+    follower = Follower(counted)
+    queued, _, writes = counted.poll(follower)  # a restart: only the start writes
+    assert (queued, writes) == (0, 1)
+    queued, statements, writes = counted.poll(follower)
+    assert (queued, writes) == (0, 0) and statements <= 12
+
+    clock.at("2027-01-16T12:00")
+    queued, _, writes = counted.poll(follower)
+    assert (queued, writes) == (projects, projects)
+    # asked, no job run yet: the saved days are old but the day is done
+    queued, statements, writes = counted.poll(follower)
+    assert (queued, writes) == (0, 0) and statements <= 12
