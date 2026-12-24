@@ -6,6 +6,7 @@ No real build, no network.
 from __future__ import annotations
 
 import importlib.util
+import tomllib
 import zipfile
 from pathlib import Path
 from types import ModuleType
@@ -49,16 +50,22 @@ def _wheel(
     version: str,
     drop: tuple[str, ...] = (),
     extra: dict[str, bytes] | None = None,
+    requires: tuple[str, ...] | None = None,
+    body: str = "",
 ) -> None:
     """Write a tiny wheel with the members the real build ships for `dist`.
 
-    `drop` removes members from that set and `extra` adds members to it.
+    `drop` removes members from that set and `extra` adds members to it. `requires` are the
+    Requires-Dist lines (by default tl_cli requires the other wheels of `_clean`), `body` the text
+    after the METADATA headers.
     """
+    if requires is None:
+        requires = ("tl-schema", "tl-core") if dist == "tl_cli" else ()
+    headers = f"Metadata-Version: 2.1\nName: {dist}\nVersion: {version}\n"
+    headers += "".join(f"Requires-Dist: {name}\n" for name in requires)
     members: dict[str, bytes] = {
         f"{dist}/__init__.py": b"",
-        f"{dist}-{version}.dist-info/METADATA": (
-            f"Metadata-Version: 2.1\nName: {dist}\nVersion: {version}\n".encode()
-        ),
+        f"{dist}-{version}.dist-info/METADATA": f"{headers}\n{body}".encode(),
     }
     if dist == "tl_schema":
         members[CORE_YAML] = b"name: core\n"
@@ -250,6 +257,82 @@ def test_new_demo_password_line_in_tl_core_is_reported(wheels: Path, repo: Path)
     assert problems == [
         "tl_core-0.1.0-py3-none-any.whl: tl_core/auth/types.py: line mentions demo and password"
     ]
+
+
+def _not_installed(name: str) -> str:
+    return (
+        f"{name.replace('_', '-')}: not installed by tl-cli or tl-tui "
+        f"(no Requires-Dist chain reaches {name}-0.1.0-py3-none-any.whl)"
+    )
+
+
+def _extra_member(wheels: Path, **tl_cli: object) -> None:
+    """A fourth member, tl_mod_extra, in the wheel directory; `tl_cli` rebuilds the tl_cli wheel."""
+    _wheel(wheels, "tl_mod_extra", "0.1.0")
+    if tl_cli:
+        _wheel(wheels, "tl_cli", "0.1.0", **tl_cli)  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def repo4(tmp_path: Path) -> Path:
+    return _repo(tmp_path / "repo4", ("tl-schema", "tl-cli", "tl-core", "tl-mod-extra"))
+
+
+def test_a_wheel_no_install_brings_is_reported_by_name(wheels: Path, repo4: Path) -> None:
+    _extra_member(wheels)
+    _, problems = check_wheels.check(wheels, repo4)
+    assert problems == [_not_installed("tl_mod_extra")]
+
+
+def test_a_wheel_reached_through_another_passes(wheels: Path, repo4: Path) -> None:
+    _extra_member(wheels)
+    _wheel(wheels, "tl_core", "0.1.0", requires=("Tl_Mod.Extra>=0.1",))
+    _, problems = check_wheels.check(wheels, repo4)
+    assert problems == []
+
+
+def test_a_wheel_reached_from_tl_tui_passes(wheels: Path, tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "r", ("tl-schema", "tl-cli", "tl-core", "tl-tui", "tl-mod-extra"))
+    _extra_member(wheels)
+    _wheel(wheels, "tl_tui", "0.1.0", requires=("tl-mod-extra",))
+    _, problems = check_wheels.check(wheels, repo)
+    assert problems == []
+
+
+def test_an_extra_or_a_line_of_the_description_brings_nothing(wheels: Path, repo4: Path) -> None:
+    _extra_member(
+        wheels,
+        requires=("tl-schema", "tl-core", 'tl-mod-extra; extra == "web"'),
+        body="Requires-Dist: tl-mod-extra\n",
+    )
+    _, problems = check_wheels.check(wheels, repo4)
+    assert problems == [_not_installed("tl_mod_extra")]
+
+
+def test_no_wheel_is_excused_from_the_install(
+    wheels: Path, repo4: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An entry needs a reason and a reviewer: this pins the list, then shows what an entry does.
+    assert check_wheels.NOT_INSTALLED == {}
+    _extra_member(wheels)
+    monkeypatch.setitem(check_wheels.NOT_INSTALLED, "tl-mod-extra", "a reason")
+    _, problems = check_wheels.check(wheels, repo4)
+    assert problems == []
+
+
+def test_every_workspace_member_comes_with_the_install() -> None:
+    # The same rule on the pyproject files, so a new package is caught before any wheel is built.
+    requires: dict[str, set[str]] = {}
+    for member in check_wheels.workspace_members(REPO):
+        project = tomllib.loads((member / "pyproject.toml").read_text("utf-8"))["project"]
+        requires[project["name"]] = {
+            check_wheels.requirement_name(line) for line in project.get("dependencies", [])
+        }
+    missing = check_wheels.not_installed(requires)
+    assert missing == [], (
+        f"neither tl-cli nor tl-tui brings {missing}: add each to the dependencies of "
+        "packages/tl-cli/pyproject.toml and to [tool.uv.sources] of pyproject.toml"
+    )
 
 
 def test_real_workspace_matches_the_manifest() -> None:

@@ -37,6 +37,9 @@ def plan_module(module: ModuleName) -> Plan:
         f"docs/modules/{module.name}/README.md", render("module/docs_readme.md.tmpl", **values)
     )
     plan.next_steps = [
+        f'add "{module.distribution}" to the dependencies of packages/tl-cli/pyproject.toml '
+        f"and `{module.distribution} = {{ workspace = true }}` to [tool.uv.sources] of "
+        "pyproject.toml",
         "uv lock && uv sync --all-packages   # the new package joins the workspace; commit uv.lock",
         f"edit docs/modules/{module.name}/README.md and schema/modules/{module.name}/module.yaml",
         f"uv run tl new record-type {module.name}.<Class>",

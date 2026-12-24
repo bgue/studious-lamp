@@ -46,12 +46,13 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
    ```
    Expected: no output and exit 0 (the smoke script runs this check first). Any line with `FAILED` means: do not install; ask for the folder again.
 
-3. Install the release. Pin the version: PyPI has an unrelated project called `tl-cli` (version 0.2), and without the pin `uv` may pick it.
+3. Install the release. This one line brings every module and the web pages. Pin the version: PyPI has an unrelated project called `tl-cli` (version 0.2), and without the pin `uv` may pick it.
    ```
    uv tool install --python 3.12 "tl-cli==0.1.0" --with-executables-from "tl-tui==0.1.0" --find-links /path/to/release
    ```
    Expected: the last lines name one executable from `tl-tui` (`tl-tui`) and one more (`tl`) (recorded run,
    Linux, 2026-12-23). Without `--with-executables-from` only `tl` is on the path.
+   `tl techreg --help` then exits 0 (the smoke install step asserts it).
 
 4. Verify the version of both commands:
    ```
@@ -208,6 +209,27 @@ citation (open question in the T06 report).
     - Either: the ledger archive, `docs/runbooks/restore-from-archive.md`.
     Expected: a restore into a scratch database lists the same accounts and records as the source.
 
+### Web pages (`/web`)
+
+The install brings the pages; the server serves them only when `TL_WEB` is on. Unset means off on a real server
+(`TL_ENV=prod` or `demo`). The web client runbook is `docs/runbooks/web-client.md`.
+
+1. In the server's environment (step 2), set the switch, a secret of at least 32 bytes from your vault and the address
+   users type. Then start the server as in step 5:
+   ```
+   export TL_WEB=on
+   export TL_WEB_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+   export TL_WEB_ORIGIN=https://<your host>
+   ```
+   Expected: the server starts. A short or missing `TL_WEB_SECRET` is refused at start-up. `TL_WEB_ORIGIN` is for a proxy:
+   without it a POST must come from the request's own origin (unverified behind a proxy).
+
+2. Check the sign-in page:
+   ```
+   curl -s -o /dev/null -w '%{http_code}\n' https://<your host>/web/sign-in
+   ```
+   Expected: `200` (the smoke try-it step asserts 200 on a loopback server with `TL_WEB=on`; through a proxy unverified).
+
 ## 4. Connect as a user
 
 1. Start the app with the server's HTTPS address:
@@ -273,11 +295,11 @@ Run these in a checkout of the release commit, from the repository root. Replace
 1. Set the version everywhere: `dev/release/set_version.sh 0.1.0`.
    Expected: one line per package file, exit 0.
 2. Build the wheels: `just release-build`.
-   Expected: `build: 21 wheels in dist/release-0.1.0 (version 0.1.0)` (recorded run, release 0.1.0).
+   Expected: `build: 32 wheels in dist/release-0.1.0 (version 0.1.0)` (recorded run, 2026-12-24).
 3. Check the wheels: `uv run python dev/release/check_wheels.py dist/release-0.1.0`.
-   Expected: `OK 21 wheels` and exit 0. Any other line names a wheel and a problem; do not publish.
+   Expected: `OK 32 wheels` and exit 0. A wheel that `tl-cli` and `tl-tui` do not bring is named here. Any other line names a wheel and a problem; do not publish.
 4. Build the starter: `just release-starter`.
-   Expected: a line ending `starter-p200-0.1.0.tar.gz` (about 3.6 MB in the recorded run) and an entry in `SHA256SUMS`.
+   Expected: a line ending `starter-p200-0.1.0.tar.gz` (about 4.7 MB in the recorded run) and an entry in `SHA256SUMS`.
 5. Run the smoke test: `dev/release/smoke.sh dist/release-0.1.0`.
    Expected: the lines `install: ok`, `try-it: ok`, `real-server: ok` (or `skip real-server: no Postgres` where no Postgres is
    set), `session-file: ok`, and `smoke: PASS` as the last line (recorded run).

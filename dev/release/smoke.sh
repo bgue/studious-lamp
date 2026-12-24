@@ -6,10 +6,12 @@
 # Steps, each a bash function that prints one line:
 #   install       uv venv --python 3.12; uv pip install --find-links <dir> tl-cli; `tl --version` and
 #                 `tl-tui --version` equal the version in the SHA256SUMS names; tl_core is not imported from
-#                 the repository.
+#                 the repository; `tl techreg --help` exits 0.
 #   try-it        unpack the starter; the START.txt environment; `tl serve` on a free loopback port (stopped by
 #                 pid); /health with at most 30 tries of 1 s; sign in as the demo account; the P200 records route
-#                 is a non-empty list; one `tl awp package ls` read with --db exits 0.
+#                 is a non-empty list; one `tl awp package ls` read with --db exits 0; `tl login`, then
+#                 `tl techreg list --project P200` answers; a second `tl serve` with TL_WEB=on and a fresh TL_WEB_SECRET
+#                 answers 200 on /web/sign-in.
 #   real-server   only when TL_PG_URL is set (else "skip real-server: no Postgres" and the run still passes): a new
 #                 database; tl init; admin bootstrap as boss; tl serve --host 0.0.0.0 with TL_ENV=prod; boss signs
 #                 in; no demo account; a token from a dev token file is refused; TL_ENV unset exits 2 (S2).
@@ -146,7 +148,9 @@ step_install() {
   core_file="$(cd "$work" && xenv "$venv/bin/python" -I -c 'import tl_core; print(tl_core.__file__)')" || die "import tl_core failed"
   case "$core_file" in "$root"/*) die "tl_core is imported from the repository: $core_file" ;; esac
   case "$core_file" in "$venv"/*) ;; *) die "tl_core is not imported from the venv: $core_file" ;; esac
-  echo "install: ok tl $want and tl-tui $want from a clean venv; tl_core not from the repository"
+  xenv "$venv/bin/tl" techreg --help >"$work/techreg-help.log" 2>&1 \
+    || { tail -n 3 "$work/techreg-help.log" >&2; die "tl techreg --help failed"; }
+  echo "install: ok tl $want and tl-tui $want from a clean venv; tl_core not from the repository; tl techreg --help exit 0"
 }
 
 step_try_it() {
@@ -190,7 +194,28 @@ step_try_it() {
 
   (cd "$start" && xenv "${START_ENV[@]}" "$venv/bin/tl" --db ./ledger/p200.db awp package ls --project P200) >"$work/awp.out" 2>&1 \
     || { tail -n 3 "$work/awp.out" >&2; die "tl awp package ls --project P200 --db failed"; }
-  echo "try-it: ok demo sign-in, P200 records $n rows, $(head -n 1 "$work/awp.out") (tl awp package ls exit 0), health $want"
+
+  # The register reads for a signed-in person only. Its own session file: the session-file step checks a fresh one.
+  local own_session="TL_SESSION_FILE=$work/techreg-session/session.json"
+  mkdir -p "$work/techreg-session"
+  (cd "$start" && xenv "${START_ENV[@]}" "$own_session" "$venv/bin/tl" login "$DEMO_USER" --password-stdin) \
+    <"$DEMO_PW_FILE" >"$work/techreg-login.log" 2>&1 || die "tl login failed (log in $work/techreg-login.log)"
+  (cd "$start" && xenv "${START_ENV[@]}" "$own_session" "$venv/bin/tl" techreg list --project P200) >"$work/techreg.out" 2>&1 \
+    || { tail -n 3 "$work/techreg.out" >&2; die "tl techreg list --project P200 failed"; }
+
+  local web_secret
+  web_secret="$(py 'import secrets; print(secrets.token_urlsafe(32))')"
+  port="$(free_port)"
+  base="http://127.0.0.1:$port"
+  (cd "$start" && exec env -i "${BASE_ENV[@]}" "${START_ENV[@]}" TL_WEB=on "TL_WEB_SECRET=$web_secret" \
+    "$venv/bin/tl" serve --port "$port") >"$work/web-serve.log" 2>&1 &
+  serve_pid=$!
+  SERVERS+=("$serve_pid")
+  wait_health "$base" || die "no /health with TL_WEB=on after 30 s (log in $work/web-serve.log)"
+  code="$(curl -sS -o "$work/web-sign-in.html" -w '%{http_code}' "$base/web/sign-in")" || die "the /web/sign-in request failed"
+  [ "$code" = 200 ] || die "GET /web/sign-in with TL_WEB=on answered $code"
+  stop_server "$serve_pid"
+  echo "try-it: ok demo sign-in, P200 records $n rows, $(head -n 1 "$work/awp.out") (tl awp package ls exit 0), techreg list: $(head -n 1 "$work/techreg.out"), /web/sign-in 200, health $want"
 }
 
 step_real_server() {

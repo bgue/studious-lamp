@@ -95,7 +95,7 @@ Throughline starter bundle, version $version: the demo project P200 (North Refin
 This is a try-it copy on your own machine. It is not a deployment.
 
 1. Install: in a Python 3.12 virtual environment, run
-   pip install --find-links <the folder of this release's wheels> tl-cli tl-api tl-tui
+   pip install --find-links <the folder of this release's wheels> tl-cli==$version
 2. Open a terminal in this folder and set the variables for this ledger:
    export TL_ENV=demo TL_PROJECT=P200 TL_DB=./ledger/p200.db TL_SCHEMA_DIR=./schema TL_OBJECT_ROOT=./ledger/files TL_OBJECT_SECRET=$try_it_secret
 3. Start the API on this machine:   tl serve
@@ -108,7 +108,6 @@ Warnings:
 - The server listens on 127.0.0.1 only. Keep it that way.
 - Never run this on a shared host, or on any host other people can reach.
 - Never import this ledger into a real ledger. The password is demo data.
-- The punch list (quality section) arrives in a later release; this bundle does not have it.
 EOF
 if [ "$(wc -l < "$work/START.txt")" -gt 25 ]; then
   echo "starter: START.txt is longer than 25 lines" >&2

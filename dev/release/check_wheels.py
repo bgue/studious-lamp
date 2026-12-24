@@ -13,6 +13,8 @@ Rules (each problem line names the wheel and, where there is one, the member):
   - tl-schema without tl_schema/_data/schema/core/core.yaml, or tl-cli without tl_cli/main.py
   - two wheels that disagree on the METADATA version
   - a wheel count that is not the workspace member count
+  - a wheel that no Requires-Dist chain from tl-cli or tl-tui reaches, so that the install does not
+    bring it (P2-REL-T09), except the names in NOT_INSTALLED
   - a text member under 200 kB with a line that has `demo` followed later by `password` (any case),
     except the exact lines in DEV_SEED_ALLOWLIST
 """
@@ -36,6 +38,12 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 TEXT_LIMIT = 200_000  # bytes; text members at or above this size are not scanned
 DEMO_PASSWORD = re.compile(r"demo.*password", re.IGNORECASE)
 VERSION_LINE = re.compile(r"^Version: *(\S+)\s*$", re.MULTILINE)
+REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# The packages the install line of docs/runbooks/terminal-release.md names.
+INSTALL_ROOTS = ("tl-cli", "tl-tui")
+# name -> reason: wheels of the release that the install need not bring. None today; an entry needs
+# a test change and a reviewer (dev/tests/test_check_wheels.py).
+NOT_INSTALLED: dict[str, str] = {}
 DEV_SEED_REASON = (
     "dev seed; created only by `tl init --dev`; "
     "the prod server refuses an enabled demo account (P2-REL-S2)"
@@ -99,6 +107,43 @@ def workspace_members(repo: Path) -> list[Path]:
     return sorted(kept)
 
 
+def _normalise(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def requirement_name(requirement: str) -> str:
+    """The normalised distribution name a requirement string starts with."""
+    match = REQUIREMENT_NAME.match(requirement.strip())
+    return _normalise(match.group(0)) if match else ""
+
+
+def not_installed(requires: dict[str, set[str]]) -> list[str]:
+    """The names of `requires` (name -> required names) that no chain from INSTALL_ROOTS reaches."""
+    reached: set[str] = set()
+    queue = list(INSTALL_ROOTS)
+    while queue:
+        name = queue.pop()
+        if name not in reached:
+            reached.add(name)
+            queue.extend(requires.get(name, ()))
+    return sorted(set(requires) - reached - set(NOT_INSTALLED))
+
+
+def _wheel_requires(zf: zipfile.ZipFile, names: list[str]) -> set[str]:
+    """What the METADATA headers require without an extra."""
+    found: set[str] = set()
+    for member in names:
+        if member.count("/") == 1 and member.endswith(".dist-info/METADATA"):
+            for line in zf.read(member).decode("utf-8", errors="replace").splitlines():
+                if not line:
+                    break  # the headers end here; the description follows
+                key, _, value = line.partition(":")
+                requirement, _, marker = value.partition(";")
+                if key == "Requires-Dist" and "extra" not in marker:
+                    found.add(requirement_name(requirement))
+    return found
+
+
 def _member_problems(wheel: str, zf: zipfile.ZipFile, names: list[str]) -> list[str]:
     problems: list[str] = []
     dist = wheel.split("-")[0]
@@ -145,6 +190,8 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
     wheels = sorted(wheel_dir.glob("*.whl"))
     versions: dict[str, str] = {}
     present: set[str] = set()
+    requires: dict[str, set[str]] = {}
+    files: dict[str, str] = {}
     for path in wheels:
         wheel = path.name
         present.add(wheel.split("-")[0])
@@ -152,6 +199,9 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
             names = zf.namelist()
             problems.extend(_member_problems(wheel, zf, names))
             version, version_problems = _wheel_version(wheel, zf, names)
+            dist_name = _normalise(wheel.split("-")[0])
+            requires[dist_name] = _wheel_requires(zf, names)
+            files[dist_name] = wheel
         problems.extend(version_problems)
         if version is not None:
             versions[wheel] = version
@@ -164,6 +214,10 @@ def check(wheel_dir: Path, repo: Path) -> tuple[int, list[str]]:
     expected = len(workspace_members(repo))
     if len(wheels) != expected:
         problems.append(f"wheel count: {len(wheels)} wheels, workspace has {expected} members")
+    problems.extend(
+        f"{name}: not installed by tl-cli or tl-tui (no Requires-Dist chain reaches {files[name]})"
+        for name in not_installed(requires)
+    )
     return len(wheels), problems
 
 
