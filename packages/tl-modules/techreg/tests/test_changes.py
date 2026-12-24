@@ -664,6 +664,17 @@ def test_a_revise_under_a_changed_credit_rule(world: ItemWorld, what: str) -> No
         assert _credit(world, given) == ("9", unit)
 
 
+def test_a_supersede_keeps_a_given_quantity_when_the_measure_is_as_before(
+    world: ItemWorld,
+) -> None:
+    with upgrade.adopted(world) as registry:
+        item = upgrade.weld(world, upgrade.line(world))
+        revise(world, item, revision="1", credit_qty="9")
+        upgrade.upgrade(registry)
+        new = successor(supersede(world, item))
+        assert _credit(world, new) == ("9", "inch-dia")  # as with no upgrade, not the size, 6
+
+
 @pytest.mark.parametrize("what", list(CHANGES))
 def test_a_supersede_under_a_changed_credit_rule(world: ItemWorld, what: str) -> None:
     change, unit = CHANGES[what]

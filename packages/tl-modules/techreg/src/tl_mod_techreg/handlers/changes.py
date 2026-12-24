@@ -249,7 +249,9 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
     held = None if source is None else values.get(source)
     found = None if held is None else held.value
     named = any(v.path == source for v in given)
-    if of.upgraded:  # the successor is measured by the rule of the version it names
+    # another unit or source: the successor is measured by the rule of the version it names
+    anew = of.upgraded and not of.same_measure(old.credit_unit)
+    if anew:
         qty = measured_anew(of, found, qty, old.credit_unit, taken_away=named)[0]
     elif named:  # derived again
         qty = checked_quantity(None if found is None else str(found))
@@ -276,7 +278,7 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
         item_class=RESTRICTED if restricted else None,
         scope_item_ids=_scope_items(conn, cmd.scope, cmd.item),
         layered=[g for g in grouped if g[1] != "standard"],
-        no_credit=of.upgraded and qty is None,
+        no_credit=anew and qty is None,
     )
     new_id = made.stream_id
     events = list(made.events)

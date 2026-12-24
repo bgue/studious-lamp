@@ -33,7 +33,7 @@ No property set is read by the item's pack: values are checked by the scope's ef
 5. Importing the same list does not heal a stale credit (source unchanged); a `credit_qty` column or
    a revise with `credit_qty` does. No real project has one.
 ## Round 2 (a quantity never stands beside a unit it was not measured in)
-Upgraded = the version in force is not the item's. Then a supersede, and a revise or import row that
+Upgraded = the version in force is not the item's. Then a supersede (unit or source changed), and a revise or import row that
 changes the old or the new source, read the quantity at the new rule's source. None there: the old
 quantity stands only when unit and source are both as before, else no credit (never the count's 1).
 A given `credit_qty` wins, in the new unit. A key that reads `{parent}-{local_no}`, made so by the
@@ -46,9 +46,9 @@ item's version, stays so when the version in force numbers the type otherwise.
 | `local_no` revise | as before the upgrade | as before | composed to external: a `{parent}-{local_no}` key may not be broken. External to composed: refused unless the key reads `{parent}-{new}` |
 | supersede | value at the source, new unit; no value, no credit | value at the new source (given or copied), else no credit | numbered by the new version (external needs a key); credit from the source |
 | import row | as the revise of what it changes | as the revise | the `local_no` rule above; a composed item is still found without a key column |
-Two results of this: a supersede after an upgrade replaces a hand-given quantity by the value at the
-source when there is one; and a `credit_qty` column equal to the held number, imported after a unit
-change, is a given quantity, so the item then reads that number in the new unit.
+Unit and source both as before: a supersede is as with no upgrade, a hand-given quantity is carried
+(orchestrator, +1 test). A `credit_qty` column equal to the held number, imported after a unit change,
+is a given quantity, so the item then reads that number in the new unit (accepted; the plan shows it).
 ## Statement counts
 Plan and revise: equal before and after an upgrade, once the registry has read the new adoption
 (3 statements, once, not per item).
