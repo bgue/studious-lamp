@@ -789,6 +789,8 @@ def hidden_event_streams(
 #: made of, so a reader who may not read one of them must not be given that event. A record thread
 #: is the stream of its own record, but a message in it may tag other records (`record_refs`): a
 #: reader who may read the thread but not a tagged record is not given that message (P1-I7 review).
+#: A register item's event can name another item (``Item.Superseded`` names the successor), which
+#: may be restricted while this one is not (P2-REGISTER SX1).
 SCANNED_STREAM_TYPES: Final = frozenset(
     {
         "numbering.Counter",
@@ -797,6 +799,7 @@ SCANNED_STREAM_TYPES: Final = frozenset(
         "core.Thread",
         "awp.IWP",
         "awp.WeeklyPlan",
+        "techreg.Item",
     }
 )
 _ULID = re.compile(r"(?<![0-9A-Za-z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Za-z])")

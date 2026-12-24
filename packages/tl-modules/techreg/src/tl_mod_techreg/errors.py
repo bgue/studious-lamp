@@ -41,6 +41,7 @@ MSG_NOTHING: Final = "nothing differs from the item"
 # --- the class of a subtree (KitRuleError, NoChangesError) ---------------------------------------
 MSG_LOWER_PARENT: Final = "the parent of this item is restricted; lower the parent first"
 MSG_CLASS_SAME: Final = "the class is already set"
+MSG_REPLACED_FIRST: Final = "restrict the item it replaced first"
 MSG_TOO_MANY: Final = (
     "{count} items would change; one act sets at most {most}; set the class by parts"
 )

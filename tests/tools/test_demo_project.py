@@ -13,6 +13,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -20,13 +21,16 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 TODAY = "2026-11-06"
 RANDOM_KEY_TYPES = ("documents.ProcessingJob",)  # JOB-<ulid> keys: random per extraction job
 
 
-def generate(db: Path, objects: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+def generate(
+    db: Path, objects: Path, *extra: str, run: Runner = subprocess.run
+) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    return subprocess.run(
+    return run(
         [
             sys.executable,
             "-m",
@@ -69,10 +73,10 @@ def count(db: Path, sql: str) -> int:
 
 @pytest.fixture(scope="module")
 def runs(
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path_factory: pytest.TempPathFactory, demo_world: Runner
 ) -> tuple[Path, Path, subprocess.CompletedProcess[str]]:
     base = tmp_path_factory.mktemp("demo-project")
-    first = generate(base / "a.db", base / "objects-a")
+    first = generate(base / "a.db", base / "objects-a", run=demo_world)
     second = generate(base / "b.db", base / "objects-b")
     assert first.returncode == 0, first.stderr[-2000:]
     assert second.returncode == 0, second.stderr[-2000:]

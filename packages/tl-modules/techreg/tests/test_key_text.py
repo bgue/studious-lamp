@@ -9,10 +9,16 @@ same constant.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
+from tl_adapters.backend import open_backend
 from tl_adapters.db import open_uow
+from tl_api.app import create_app
+from tl_api.settings import ApiSettings
+from tl_api.tokens import TokenStore
 from tl_core import confidentiality as cf
 from tl_core.services.commands import CreateRecord
 from tl_core.services.errors import KEY_NOT_AVAILABLE, DuplicateKeyError
@@ -21,7 +27,7 @@ from tl_mod_techreg import errors as e
 from tl_mod_techreg.commands import CreateItem
 from tl_mod_techreg.names import ITEM
 from tl_mod_techreg.testing import PACK, ItemWorld
-from tl_testkit.quality.punch_world import SCOPE
+from tl_testkit.quality.punch_world import PASSWORD, SCOPE
 
 
 def _core_create(world: ItemWorld, key: str, who: str) -> Any:
@@ -75,3 +81,36 @@ def test_key_not_available_core(world: ItemWorld) -> None:
 
 def test_the_register_text_is_the_core_text() -> None:
     assert e.MSG_KEY == KEY_NOT_AVAILABLE == "key not available"
+
+
+@pytest.mark.parametrize("bad", ["4\u202e4", "4\x1b[2J", "4\n4"], ids=["rlo", "esc", "newline"])
+@pytest.mark.parametrize("nested", [False, True], ids=["plain", "nested"])
+def test_a_property_value_holds_no_control_or_direction_character(
+    world: ItemWorld, tmp_path: Path, bad: str, nested: bool
+) -> None:
+    line = world.item("LINE-1", "piping.line")
+    iso = world.item("200-1045-01", "piping.iso", line)
+    values = {"weld": {"welder": [{"stamp": bad}] if nested else bad}}
+    bodies: list[tuple[str, dict[str, Any]]] = [
+        ("CreateItem", {"item_type": "piping.iso", "pack": PACK, "key": "200-1045-02",
+                        "parent_id": line, "values": values}),
+        ("ReviseRegisterItem", {"item": iso, "revision": "B", "values": values}),
+        ("SupersedeItem", {"item": iso, "reason": "r", "key": "200-1045-03", "values": values}),
+    ]  # fmt: skip
+    before = len(world.rows("SELECT event_id FROM events"))
+    factory = open_backend(world.db)
+    tokens = tmp_path / "tokens.json"
+    settings = ApiSettings(db_path=world.db, tokens_path=tokens)  # type: ignore[arg-type]
+    app = create_app(factory, settings=settings, tokens=TokenStore(tokens))
+    try:
+        client = TestClient(app)
+        signed = client.post("/auth/sign-in", json={"username": "ada", "password": PASSWORD})
+        header = {"Authorization": f"Bearer {signed.json()['token']}"}
+        before = len(world.rows("SELECT event_id FROM events"))
+        for name, body in bodies:
+            said = client.post(f"/commands/{name}", headers=header, json={"scope": SCOPE, **body})
+            assert said.status_code == 422, (name, said.text)
+            assert bad not in said.text, name
+    finally:
+        factory.close()
+    assert len(world.rows("SELECT event_id FROM events")) == before

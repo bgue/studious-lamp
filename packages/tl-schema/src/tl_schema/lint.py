@@ -1,7 +1,7 @@
 """Lint rules over package documents (brief 27.6).
 
 The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
-permit kinds, T001 to T007 for register item types) is the specification. Rules that look at one
+permit kinds, T001 to T008 for register item types) is the specification. Rules that look at one
 document or one property are plain loops; the cross-package rules (L003 orphan code lists, L005
 similar names) see the whole document set at once.
 """
@@ -44,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T007"
+    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T008"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -261,7 +261,7 @@ _REGISTER_ITEM = "techreg.Item"
 
 
 def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
-    """T001 to T007: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
+    """T001 to T008: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
     path names an item type by its place in the list: nothing typed is repeated."""
     issues: list[LintIssue] = []
     keys = {item.key for item in doc.item_types}
@@ -288,10 +288,19 @@ def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
         sets = [doc.psets[name] for name in item.required_psets if name in doc.psets]
         if any(_REGISTER_ITEM not in pset.applies_to for pset in sets):
             error("T007", "required_psets", "a required property set does not apply to the item")
-        if item.credit.source is not None and not _is_property(doc, item.credit.source):
-            error("T005", "credit", "the credit source is not a property of this package")
+        if item.credit.source is not None:
+            if not _is_property(doc, item.credit.source):
+                error("T005", "credit", "the credit source is not a property of this package")
+            elif _REGISTER_ITEM not in doc.psets[item.credit.source.split(".")[1]].applies_to:
+                error("T007", "credit", "the credit property set does not apply to the item")
         if item.route is not None and item.route not in routes:
             error("T006", "route", "the route is not a route of this package")
+    # a pack of item types binds property sets to the register item and to nothing else
+    for place, pset in enumerate(doc.psets.values() if doc.item_types else ()):
+        if any(record_type != _REGISTER_ITEM for record_type in pset.applies_to):
+            message = "item types: a property set applies to another record type"
+            path = f"psets.{place}.applies_to"
+            issues.append(_issue("T008", doc.key(), path, message, severity="error"))
     return issues
 
 

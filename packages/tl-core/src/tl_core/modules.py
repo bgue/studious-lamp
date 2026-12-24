@@ -535,10 +535,10 @@ def use_modules(specs: Sequence[ModuleSpec]) -> Generator[None]:
             _override = previous
 
 
-def module_projectors() -> list[Projector]:
-    """Fresh projectors of every module, module by module in name order."""
+def module_projectors(specs: Sequence[ModuleSpec] | None = None) -> list[Projector]:
+    """Fresh projectors of every module (of ``specs`` when given), module by module in order."""
     projectors: list[Projector] = []
-    for spec in load_modules():
+    for spec in load_modules() if specs is None else specs:
         projectors.extend(spec.projectors())
     return projectors
 

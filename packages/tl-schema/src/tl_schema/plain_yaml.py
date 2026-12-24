@@ -1,4 +1,5 @@
-"""Reading YAML that comes from a person: no anchors, no aliases, a bounded number of nodes.
+"""Reading YAML that comes from a person: no anchors, no aliases, no repeated key, a bounded
+number of nodes.
 
 A package is text a signed-in person sends. YAML aliases let a few hundred bytes stand for
 billions of nodes (the "billion laughs" document), so they are refused outright, and the number of
@@ -7,10 +8,11 @@ nodes is capped as well. ``PlainYamlError`` says what was refused and never quot
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from typing import Any, cast
 
 import yaml
-from yaml.nodes import Node
+from yaml.nodes import MappingNode, Node
 
 MAX_NODES = 100_000
 
@@ -35,6 +37,19 @@ class _PlainLoader(yaml.SafeLoader):
         if self._nodes > MAX_NODES:
             raise PlainYamlError(f"the document has more than {MAX_NODES} nodes")
         return super().compose_node(parent, index)
+
+    def construct_mapping(self, node: MappingNode, deep: bool = False) -> dict[Any, Any]:
+        # asked of the keys as written, before a merge (``<<``) adds keys another may override
+        me: Any = self
+        seen: set[Any] = set()
+        for key_node, _ in cast("list[tuple[Node, Node]]", node.value):
+            merge = key_node.tag == "tag:yaml.org,2002:merge"
+            key: Any = (key_node.tag,) if merge else me.construct_object(key_node, deep=True)
+            if isinstance(key, Hashable):  # an unhashable key is refused below
+                if key in seen:
+                    raise PlainYamlError("a mapping key is repeated")
+                seen.add(key)
+        return super().construct_mapping(node, deep=deep)
 
 
 def load_plain(text: str) -> Any:

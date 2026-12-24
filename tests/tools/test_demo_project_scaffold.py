@@ -12,6 +12,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 BASE = "core,engineering,awp,constraints,requisitions"
 NOTE = "scaffold: no approved scaffold requisitions"
 
@@ -31,9 +33,9 @@ class Run:
     returncode: int
 
 
-def generate(db: Path, objects: Path, sections: str) -> Run:
+def generate(db: Path, objects: Path, sections: str, run: Runner = subprocess.run) -> Run:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    done = subprocess.run(
+    done = run(
         [
             sys.executable,
             "-m",
@@ -72,13 +74,13 @@ ORDER = ("Designed", "Erecting", "In Use", "Modify")
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Run]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> dict[str, Run]:
     base = tmp_path_factory.mktemp("demo-project-scaffold")
     made = {
-        "main": generate(base / "main.db", base / "o-main", f"{BASE},scaffold"),
+        "main": generate(base / "main.db", base / "o-main", f"{BASE},scaffold", run=demo_world),
         "again": generate(base / "again.db", base / "o-again", f"{BASE},scaffold"),
-        "without": generate(base / "without.db", base / "o-without", BASE),
-        "bare": generate(base / "bare.db", base / "o-bare", "core,scaffold"),
+        "without": generate(base / "without.db", base / "o-without", BASE, run=demo_world),
+        "bare": generate(base / "bare.db", base / "o-bare", "core,scaffold", run=demo_world),
     }
     for name, run in made.items():
         assert run.returncode == 0, f"{name} failed: {run.stdout[-500:]}"

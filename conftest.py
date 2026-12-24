@@ -174,9 +174,13 @@ def install_schema_template(directory: Path) -> None:
 _LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 PG_TEMPLATE_SCHEMA = "tl_template"
 
-# Objects a test made, and settings it gave the database, would be lost with the database.
+# Objects and schemas a test made, and settings it gave the database, would be lost with the
+# database. A blank one holds `public` and the target's own schema.
 _PG_NOT_BLANK = """
-SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+SELECT EXISTS (SELECT 1 FROM pg_namespace
+               WHERE nspname NOT IN ('public', 'information_schema', current_schema())
+                 AND left(nspname, 3) <> 'pg_')
+    OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                WHERE n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_')
     OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                WHERE n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_')
@@ -255,8 +259,13 @@ class PgTargets:
 
     def __init__(self, url: str) -> None:
         self.url = url  # the session database: where CREATE and DROP DATABASE are run from
-        self.owned: dict[str, str] = {}  # target URL -> its database
+        self.owned: dict[str, str] = {}  # URL in a database made here -> that database
         self.templates: dict[str, str | None] = {}  # key -> database; None: the build failed
+
+    def _url_of(self, database: str, schema: str) -> str:
+        from tl_adapters.postgres import admin
+
+        return admin.schema_url(admin.database_url(self.url, database), schema)
 
     def _create(self, database: str, schema: str, *, template: str | None = None) -> str:
         """Create ``database`` and give the URL of ``schema`` in it (a template's is renamed)."""
@@ -276,25 +285,24 @@ class PgTargets:
         from tl_adapters.postgres import admin
 
         database = admin.test_database_name()
-        target = self._create(database, "tl_t_" + uuid.uuid4().hex[:16])
-        self.owned[target] = database
+        schema = "tl_t_" + uuid.uuid4().hex[:16]
+        target = self._url_of(database, schema)
+        self.owned[target] = database  # before it exists: a set-up that fails is dropped too
+        self._create(database, schema)
         return target
 
     def drop(self, target: str) -> None:
         from tl_adapters.postgres import admin
 
-        database = self.owned.pop(target, None)
+        database = self.owned.get(target)
         if database is not None:
             admin.drop_database(self.url, database)
+            del self.owned[target]  # after the drop: one that fails is tried again by close()
 
     def close(self) -> None:
-        from tl_adapters.postgres import admin
 
-        for target in list(self.owned):
+        for target in list(self.owned):  # the templates among them
             self.drop(target)
-        for database in self.templates.values():
-            if database is not None:
-                admin.drop_database(self.url, database)
         self.templates.clear()
 
     def _template(self, real: Callable[..., None]) -> str | None:
@@ -304,10 +312,19 @@ class PgTargets:
         if key not in self.templates:
             database = admin.test_database_name()
             self.templates[key] = None  # a build that fails is not tried again
+            inside = self._url_of(database, PG_TEMPLATE_SCHEMA)
+            self.owned[inside] = database
             try:
                 real(self._create(database, PG_TEMPLATE_SCHEMA))
+                # a connection to the template makes every copy of it fail
+                admin._run(self.url, f"ALTER DATABASE {database} WITH ALLOW_CONNECTIONS false")  # pyright: ignore[reportPrivateUsage]
+                admin._run(  # pyright: ignore[reportPrivateUsage]
+                    self.url,
+                    "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
+                    f"WHERE datname = '{database}'",
+                )
             except BaseException:
-                admin.drop_database(self.url, database)
+                self.drop(inside)
                 raise
             self.templates[key] = database
         return self.templates[key]

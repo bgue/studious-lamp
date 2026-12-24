@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 import yaml
@@ -103,3 +104,42 @@ def test_the_message_for_a_default_that_does_not_fit_has_no_value() -> None:
     with pytest.raises(SchemaCompileError) as raised:
         compose([doc], "company")
     assert "topsecret" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "secret-key: 1\nsecret-key: 2\n",  # top level
+        "a:\n  b:\n    secret-key: 1\n    secret-key: 2\n",  # nested
+        "a: [{secret-key: 1, secret-key: 2}]\n",  # inline, in a list
+        "a: 1\n'a': 2\n",  # the same key written two ways
+        "a: {<<: {x: 1}, <<: {y: 2}}\n",
+    ],
+)
+def test_a_repeated_key_is_refused_and_not_repeated_back(text: str) -> None:
+    with pytest.raises(PlainYamlError) as raised:
+        load_plain(text)
+    assert str(raised.value) == "a mapping key is repeated"
+
+
+def test_the_same_key_in_two_mappings_is_not_a_repeat() -> None:
+    text = "a: {k: 1}\nb: {k: 2}\nc: [{k: 3}, {k: 4}]\nd: {<<: {k: 5, j: 6}, k: 7}\n"
+    assert load_plain(text) == yaml.safe_load(text)
+
+
+def test_a_package_with_a_repeated_key_is_a_package_error() -> None:
+    with pytest.raises(PackageError, match="invalid YAML: a mapping key is repeated"):
+        parse_package(PACKAGE % "plain" + "\nversion: 2.0.0\n", source="package")
+
+
+def test_every_shipped_yaml_file_has_no_repeated_key() -> None:
+    root = Path(__file__).resolve().parents[3]
+    found = [
+        *(root / "schema" / "fixtures").rglob("*.yaml"),
+        *(root / "dev" / "seed").rglob("*@*.yaml"),
+    ]
+    assert found
+    for path in found:
+        if "&" in (text := path.read_text(encoding="utf-8")):
+            continue  # anchors are refused for another reason and are not package text
+        load_plain(text)

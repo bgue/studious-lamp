@@ -4,7 +4,7 @@
 # prints a compact summary. A rerun skips the parts whose ok-key still matches (P2-TOOLS-T1).
 #
 # Usage: dev/gate.sh [--postgres] [--fresh] [--list-parts] [--part NAME] [PATHS...]
-#   no PATHS      the whole suite, one part per test directory (tl-api and tl-cli split into file chunks)
+#   no PATHS      the whole suite, one part per test directory (the long ones split into file chunks)
 #   PATHS         only those test paths (relative to the repo root), run as one part; no ok-keys
 #   --part NAME   exactly that part (names from --list-parts; `tests-perf` too, mode perf)
 #   --list-parts  print one part name per line and exit
@@ -80,6 +80,7 @@ part_name() { # part_name <dir>
 }
 chunk_count() { # chunk_count <dir>: 0 when the directory is not split
   case "$1" in
+    packages/tl-core/tests) echo 8 ;;
     packages/tl-api/tests) echo 8 ;;
     packages/tl-cli/tests) echo 8 ;;
     packages/tl-tui/tests) echo 4 ;;
@@ -107,6 +108,9 @@ for d in "${dirs[@]}"; do
       nm="$(part_name "$d")-$i"
       all_names+=("$nm"); part_dir[$nm]="$d"; part_chunk[$nm]="$i/$n"
     done
+    if [ "$d" = packages/tl-core/tests ]; then # 427 stop-work cases, 23 min on Postgres (P2-CI-SP5): a part of its own
+      all_names+=("tl-core-stopwins"); part_dir[tl-core-stopwins]="$d"; part_chunk[tl-core-stopwins]="alone:test_channels_formfill_stopwins.py"
+    fi
     if [ "$d" = tests/confidentiality ]; then # one slow file is a part of its own (P2-TOOLS-T2d): see alone_file
       all_names+=("tests-confidentiality-paths"); part_dir[tests-confidentiality-paths]="$d"; part_chunk[tests-confidentiality-paths]="alone:test_paths_equal_old.py"
       # test_twin_walk: 4 cases of 450-640 s each on Postgres here (P2-TOOLS-R3): with five other files it hit the job limit
@@ -123,17 +127,23 @@ if [ "$list" -eq 1 ]; then
   exit 0
 fi
 
-# part_targets <name>: the pytest paths of a part (file chunks: about equal file counts, in name order)
+# part_targets <name>: the pytest paths of a part (file chunks: about equal file counts, in name order,
+# test files of nested directories included)
 # alone_file: the test file that is a part of its own and left out of its directory's chunks. Its 85 cases
 # rebuild a 70-letter world each (about 20 s on Postgres): in a chunk it outran the 50-minute job.
-alone_files() { case "$1" in tests/confidentiality) echo test_paths_equal_old.py test_twin_walk.py ;; esac; }
+alone_files() {
+  case "$1" in
+    packages/tl-core/tests) echo test_channels_formfill_stopwins.py ;;
+    tests/confidentiality) echo test_paths_equal_old.py test_twin_walk.py ;;
+  esac
+}
 part_targets() {
   local nm="$1" d="${part_dir[$1]}" c="${part_chunk[$1]}"
   if [ -z "$c" ]; then echo "$d"; return; fi
   if [[ "$c" == alone:* ]]; then echo "$d/${c#alone:}"; return; fi
   local k="${c%/*}" n="${c#*/}" files total start end
   local skip=() a; for a in $(alone_files "$d"); do skip+=(-e "$d/$a"); done
-  mapfile -t files < <(ls "$d"/test_*.py 2>/dev/null | sort | { if [ ${#skip[@]} -gt 0 ]; then grep -v -x -F "${skip[@]}"; else cat; fi; })
+  mapfile -t files < <(find "$d" -name 'test_*.py' 2>/dev/null | sort | { if [ ${#skip[@]} -gt 0 ]; then grep -v -x -F "${skip[@]}"; else cat; fi; })
   total=${#files[@]}
   start=$(( (k - 1) * total / n )); end=$(( k * total / n ))
   printf '%s\n' "${files[@]:start:end-start}"

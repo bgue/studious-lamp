@@ -26,7 +26,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
-from sqlalchemy import text
+from sqlalchemy import Engine, event, text
 from textual.pilot import Pilot
 from tl_adapters.backend import open_backend
 from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
@@ -42,8 +42,10 @@ from tl_core.actions import allowed_actions
 from tl_core.auth import accounts, sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor
+from tl_core.insights.activity import record_activity
 from tl_core.kit import reads, registry
 from tl_core.kit.common import version_of
+from tl_core.kit.errors import KitRuleError
 from tl_core.ledger import NewEvent
 from tl_core.modules import confidential_sources
 from tl_core.services import queries
@@ -54,6 +56,7 @@ from tl_core.util import new_ulid
 from tl_mcp.server import build_server
 from tl_mod_techreg.handlers.imports import make_plan
 from tl_mod_techreg.imports.mapping import parse_mapping
+from tl_mod_techreg.names import ITEM
 from tl_mod_techreg.rules import ItemTypeRule, NumberingRule
 from tl_mod_techreg.testing import PACK, RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
@@ -934,9 +937,9 @@ def test_a_hidden_successor_is_named_to_no_reader_without_clearance(
             shown = cf.filter_events(uow.conn(), events, viewer)
         seen = [*history, *shown]
         assert (PARENT in json.dumps([e.payload for e in seen], default=str)) == clear, name
-        if not clear:  # the core scans no record stream: the bare id stays in the old item's act
+        if not clear:  # an item event that names a hidden record is not given (SX1 F1)
             named = {e.event_type for e in seen if new in json.dumps(e.payload, default=str)}
-            assert named == {"Item.Superseded"}, name
+            assert named == set(), name
             assert new not in {e.stream_id for e in seen}, name
 
     factory = open_backend(world.db)
@@ -953,8 +956,7 @@ def test_a_hidden_successor_is_named_to_no_reader_without_clearance(
                 found = client.get(path, headers=header)
                 assert found.status_code < 500, (who, path)
                 assert PARENT not in found.text, (who, path)
-                said = re.sub(rf'"by_item_id":\s*"{new}"', "", found.text)
-                assert new not in said, (who, path)
+                assert new not in found.text, (who, path)
     finally:
         factory.close()
 
@@ -1067,3 +1069,139 @@ def test_a_hidden_scope_item_answers_as_one_never_made_in_the_plan(
     ]  # fmt: skip
     found = _planned(world, CONTROLLER, rows)
     assert [r.problems for r in found.invalid] == [("scope item not found",)] * 2
+
+
+@pytest.mark.parametrize("parent_restricted", [True, False])
+def test_an_event_that_names_a_restricted_successor_is_given_by_no_door(
+    world: ItemWorld, parent_restricted: bool
+) -> None:
+    """The successor restricted with the replacement (its parent is restricted) and after it (by
+    its own event): events, history, activity, the stream and a webhook's judge agree."""
+    line = world.item("L-1", "piping.line")
+    old = world.item("200-1045-01", "piping.iso", line)
+    closed = world.item("L-9", "piping.line")
+    world.run("ada", "SetItemClass", item=closed, item_class="restricted", reason="held")
+    parent = closed if parent_restricted else line
+    world.run("ada", "SupersedeItem", item=old, key=PARENT, parent_id=parent, reason="moved")
+    new = world.item_row(old)["superseded_by"]
+    if not parent_restricted:
+        world.set_class(new, "restricted")
+    with open_uow(world.db, readonly=True) as uow:
+        events = uow.ledger.read_after(0, scope=SCOPE, limit=1000)
+    (superseded,) = [e for e in events if e.event_type == "Item.Superseded"]
+    assert new in json.dumps(superseded.payload)
+    for name, viewer in EVERY.items():
+        clear = name in CLEAR_NAMES
+        with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):
+            conn = uow.conn()
+            history = queries.record_history(uow, old)
+            shown = cf.filter_events(conn, events, viewer)  # the events route and the stream
+            activity = record_activity(uow, old)
+            judged = cf.names_hidden_record(conn, ITEM, superseded.payload, viewer)
+        for given in (history, shown):
+            assert (superseded.event_id in {e.event_id for e in given}) == clear, name
+            if not clear:
+                assert new not in json.dumps([e.payload for e in given], default=str), name
+        assert ("Item.Superseded" in {r.event.event_type for r in activity.rows}) == clear, name
+        assert judged != clear, name
+        assert old in {e.stream_id for e in shown}, name  # the old item itself is still read
+
+
+def _weld(world: ItemWorld, parent: str, who: str = "uma") -> str:
+    made = world.create(who, item_type="piping.weld", pack=PACK, parent_id=parent)
+    return str(made.stream_id)
+
+
+def _replaced(world: ItemWorld, old: str, key: str) -> str:
+    world.run("ada", "SupersedeItem", item=old, key=key, reason="redrawn")
+    return str(world.item_row(old)["superseded_by"])
+
+
+def _raise(world: ItemWorld, item: str, who: str = "ada", to: str = "restricted") -> None:
+    world.run(who, "SetItemClass", item=item, item_class=to, reason="held")
+
+
+def _refused_for_the_replaced(world: ItemWorld, item: str) -> None:
+    before = len(world.rows("SELECT event_id FROM events"))
+    with pytest.raises(KitRuleError) as said:
+        _raise(world, item)
+    assert str(said.value) == "restrict the item it replaced first"
+    assert len(world.rows("SELECT event_id FROM events")) == before
+
+
+def test_a_successor_is_restricted_only_after_the_item_it_replaced(world: ItemWorld) -> None:
+    line = world.item("L-1", "piping.line")
+    old = world.item("200-1045-01", "piping.iso", line)
+    old_weld = _weld(world, old)
+    new = _replaced(world, old, PARENT)
+    new_weld = _weld(world, new)
+    _refused_for_the_replaced(world, new)
+    _raise(world, old)
+    _raise(world, new)
+    for name, viewer in EVERY.items():
+        for record in (old, old_weld, new, new_weld):
+            assert hidden(world, record, viewer) != (name in CLEAR_NAMES), name
+    _raise(world, new, to="internal")  # lowering is as before, in either order
+    assert not hidden(world, new, LOW) and hidden(world, old, LOW)
+    _raise(world, new)  # the actor reads the old one, which is restricted: nothing to refuse
+    _raise(world, old, to="internal")
+    _raise(world, new, to="internal")
+    assert not hidden(world, old_weld, LOW) and not hidden(world, new_weld, LOW)
+
+
+def test_a_chain_of_replacements_is_restricted_from_its_first_item(world: ItemWorld) -> None:
+    line = world.item("L-1", "piping.line")
+    first = world.item("A-1", "piping.iso", line)
+    second = _replaced(world, first, "A-2")
+    third = _replaced(world, second, "A-3")
+    _refused_for_the_replaced(world, third)
+    _refused_for_the_replaced(world, second)
+    for item in (first, second, third):
+        _raise(world, item)
+    assert all(hidden(world, item, LOW) for item in (first, second, third))
+
+
+def test_an_item_above_is_refused_for_a_successor_and_not_when_both_are_under_it(
+    world: ItemWorld,
+) -> None:
+    line = world.item("L-1", "piping.line")
+    other = world.item("L-2", "piping.line")
+    old = world.item("A-1", "piping.iso", line)
+    world.run("ada", "SupersedeItem", item=old, key="A-2", parent_id=other, reason="moved")
+    _refused_for_the_replaced(world, other)  # the successor is under it, the replaced one not
+    _raise(world, line)
+    _raise(world, other)
+    assert hidden(world, old, LOW) and hidden(world, other, LOW)
+    top = world.item("L-3", "piping.line")
+    both = world.item("B-1", "piping.iso", top)
+    new = _replaced(world, both, "B-2")
+    _raise(world, top)
+    assert hidden(world, both, LOW) and hidden(world, new, LOW)
+
+
+def test_an_actor_who_cannot_read_the_replaced_item_gets_no_new_answer(world: ItemWorld) -> None:
+    line = world.item("L-1", "piping.line")
+    old = world.item("A-1", "piping.iso", line)
+    new = _replaced(world, old, "A-2")
+    _raise(world, old)
+    assert hidden(world, old, CONTROLLER)
+    _raise(world, new, "con")
+    assert hidden(world, new, CONTROLLER)
+
+
+def test_the_replaced_items_are_read_in_bulk(world: ItemWorld) -> None:
+    line = world.item("L-1", "piping.line")
+    for n in range(6):
+        iso = world.item(f"A-{n}", "piping.iso", line)
+        _replaced(world, iso, f"B-{n}")
+    said: list[str] = []
+
+    def note(_c: Any, _cur: Any, statement: str, *_rest: Any) -> None:
+        said.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", note)
+    try:
+        _raise(world, line)
+    finally:
+        event.remove(Engine, "before_cursor_execute", note)
+    assert len([s for s in said if "superseded_by IN" in s]) == 1

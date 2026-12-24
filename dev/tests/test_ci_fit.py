@@ -44,7 +44,7 @@ def _write(path: Path, rows: list[str]) -> Path:
 
 
 def _alone(tmp_path: Path, seconds: int, flag: str = "h") -> dict:
-    """The shard holding `tl-core` alone: budget 1 and no overhead put the heavy part in its own
+    """The shard holding `HEAVY` alone: budget 1 and no overhead put the heavy part in its own
     shard, and the zero-weight parts in a second shard (so no long part shares the heavy one)."""
     rows = [f"{p} {seconds if p == HEAVY else 0} {flag if p == HEAVY else 'h'}" for p in _parts()]
     shards = _plan(_write(tmp_path / "m.txt", rows), TL_CI_OVERHEAD="0", TL_CI_BUDGET="1")
@@ -53,7 +53,7 @@ def _alone(tmp_path: Path, seconds: int, flag: str = "h") -> dict:
     return shard
 
 
-HEAVY = "tl-core"
+HEAVY = "dev-tests"  # a part that is never chunked
 
 
 def test_shards_print_heaviest_first_with_ids_renumbered(tmp_path: Path) -> None:

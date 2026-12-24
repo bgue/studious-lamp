@@ -11,6 +11,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -18,11 +19,14 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
-def generate(db: Path, objects: Path) -> subprocess.CompletedProcess[str]:
+def generate(
+    db: Path, objects: Path, run: Runner = subprocess.run
+) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    return subprocess.run(
+    return run(
         [
             sys.executable,
             "-m",
@@ -60,9 +64,9 @@ def cwp_keys(db: Path) -> str:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> tuple[Path, Path]:
     base = tmp_path_factory.mktemp("demo-project-awp")
-    first = generate(base / "a.db", base / "objects-a")
+    first = generate(base / "a.db", base / "objects-a", run=demo_world)
     second = generate(base / "b.db", base / "objects-b")
     assert first.returncode == 0, first.stderr[-2000:]
     assert second.returncode == 0, second.stderr[-2000:]

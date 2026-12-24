@@ -11,6 +11,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -19,14 +20,17 @@ from tl_adapters.db import open_uow
 from tl_core.constraints.commands import CATEGORIES
 
 ROOT = Path(__file__).resolve().parents[2]
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 TODAY = "2026-11-06"
 OPEN = "coalesce(r.status, 'Open') IN ('Open', 'Assigned')"
 JOIN = "FROM cur_core_constraint c JOIN cur_core_record r ON r.id = c.id"
 
 
-def generate(db: Path, objects: Path) -> subprocess.CompletedProcess[str]:
+def generate(
+    db: Path, objects: Path, run: Runner = subprocess.run
+) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "TL_ENV": "dev", "PYTHONPATH": str(ROOT)}
-    return subprocess.run(
+    return run(
         [
             sys.executable,
             "-m",
@@ -72,9 +76,9 @@ def on_type(db: Path, record_type: str) -> int:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+def runs(tmp_path_factory: pytest.TempPathFactory, demo_world: Runner) -> tuple[Path, Path]:
     base = tmp_path_factory.mktemp("demo-project-constraints")
-    first = generate(base / "a.db", base / "objects-a")
+    first = generate(base / "a.db", base / "objects-a", run=demo_world)
     second = generate(base / "b.db", base / "objects-b")
     assert first.returncode == 0, first.stderr[-2000:]
     assert second.returncode == 0, second.stderr[-2000:]
