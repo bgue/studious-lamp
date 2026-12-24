@@ -13,6 +13,7 @@ S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
 S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
+S6d p disp f - credit after a pack upgrade (found by T10)
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
@@ -27,7 +28,7 @@ T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
-T10 p disp f - QR card for items (spec T10-qr-card.md)
+T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 t todo f - demo clauses 1-5; step, revision history
 T12 t todo f - demo clauses 6, 8-10
 T13 t todo l - docs; DEFERRED: IWP, step-state filters
