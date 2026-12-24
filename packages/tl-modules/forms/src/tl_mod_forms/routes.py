@@ -12,6 +12,7 @@ Nothing here writes. The writes are the module's commands (``POST /commands/<nam
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Final, Literal
 
@@ -24,6 +25,7 @@ from tl_core.auth.module_roles import holder_for_principal, normalise_word, requ
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
 from tl_core.forms.types import FormBinding
+from tl_core.kit.common import due_day
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.queries import get_record
 
@@ -184,11 +186,11 @@ def list_form_submissions(
     author: Annotated[str | None, Query(max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=views.MAX_LIMIT)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> views.Page[views.SubmissionRow]:
+) -> views.SubmissionListPage:
     """The submissions of a project, the latest first. A draft is listed for its author alone and
     a hidden submission is left out of the rows and of ``total``."""
     with ctx.backend(True) as uow:
-        return views.submission_list(
+        page = views.submission_list(
             uow.conn(),
             f"project:{project}",
             state=state,
@@ -199,6 +201,7 @@ def list_form_submissions(
             offset=offset,
             viewer=current_viewer(),
         )
+        return replace(page, as_of=due_day(uow.conn(), f"project:{project}"))
 
 
 @router.get("/forms/submissions/{key}", operation_id="get_form_submission")
@@ -213,9 +216,9 @@ def get_form_submission(
         detail = views.submission_detail(
             uow.conn(), f"project:{project}", key, viewer=current_viewer()
         )
-    if detail is None:
-        raise RecordNotFoundError(MSG_SUBMISSION)
-    return detail
+        if detail is None:
+            raise RecordNotFoundError(MSG_SUBMISSION)
+        return replace(detail, as_of=due_day(uow.conn(), f"project:{project}"))
 
 
 @router.get("/forms/my", operation_id="list_my_forms")

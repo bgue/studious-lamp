@@ -11,13 +11,13 @@ commands under ``POST /commands/<Name>``.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
+from tl_core.kit.common import due_day
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality import MODULE
 from tl_mod_quality import views as punch_views
@@ -94,7 +94,7 @@ def list_punch_items(
             category=category,
             source_key=from_,
             overdue=overdue,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), f"project:{project}"),
             limit=limit,
             viewer=current_viewer(),
         )

@@ -23,9 +23,7 @@ from tl_mod_forms.module import FORMS_COMMANDS
 from tl_api.client.base import ApiClientBase, quote
 
 _TEMPLATES: TypeAdapter[views.Page[views.TemplateRow]] = TypeAdapter(views.Page[views.TemplateRow])
-_SUBMISSIONS: TypeAdapter[views.Page[views.SubmissionRow]] = TypeAdapter(
-    views.Page[views.SubmissionRow]
-)
+_SUBMISSIONS: TypeAdapter[views.SubmissionListPage] = TypeAdapter(views.SubmissionListPage)
 _SUBMISSION: TypeAdapter[views.SubmissionDetail] = TypeAdapter(views.SubmissionDetail)
 _BINDING: TypeAdapter[FormBinding] = TypeAdapter(FormBinding)
 _ITEMS: TypeAdapter[intake_views.Page[intake_views.ItemRow]] = TypeAdapter(
@@ -73,7 +71,7 @@ class FormsApi(ApiClientBase):
         author: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> views.Page[views.SubmissionRow]:
+    ) -> views.SubmissionListPage:
         """A project's submissions, latest first (``GET /forms/submissions?project=``)."""
         data: Any = self._get_json(
             "/forms/submissions",

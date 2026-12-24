@@ -10,7 +10,6 @@ same as a missing key. The CLI prints the fields the views return and queries no
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated
 
 import typer
@@ -19,6 +18,7 @@ from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.confidentiality import Viewer
+from tl_core.kit.common import due_day
 from tl_core.services.queries import get_record
 from tl_core.uow import UnitOfWork
 from tl_mod_quality import views
@@ -122,7 +122,7 @@ def punch_ls(
             category=category,
             source_key=source_filter,
             overdue=overdue,
-            today=date.today().isoformat(),
+            today=due_day(uow.conn(), scope),
             limit=limit,
             viewer=viewer,
         )

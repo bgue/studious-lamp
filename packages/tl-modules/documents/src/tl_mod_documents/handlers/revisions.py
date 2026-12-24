@@ -35,6 +35,7 @@ from tl_mod_documents.errors import (
 )
 from tl_mod_documents.handlers.common import (
     append,
+    check_bounds,
     check_date,
     correlated,
     load_revision,
@@ -191,6 +192,9 @@ def handle_create_revision(uow: UnitOfWork, cmd: CreateRevision) -> CommandResul
     cmd = correlated(cmd)
     doc = open_document(uow, cmd, cmd.document_id)
     conn = uow.conn()
+    if cmd.revision_date:
+        today = site_today(conn, cmd.scope)
+        check_bounds(cmd, cmd.revision_date, "revision_date", today=today)
     pending = registry.open_revision(conn, doc.id)
     if pending is not None:
         raise OpenRevisionError(

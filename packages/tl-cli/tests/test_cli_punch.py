@@ -11,14 +11,13 @@ from __future__ import annotations
 import importlib.util
 import re
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 from auth_support import sign_in
 from tl_adapters.db import as_target, create_schema
-from tl_cli import punch_read
 from tl_cli.main import app
 from typer.testing import CliRunner, Result
 
@@ -310,12 +309,7 @@ def test_an_unknown_key_and_another_projects_key_print_the_same_error(cli: Cli) 
 def test_ls_filters_narrow_and_count_the_data_lines(
     cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class Frozen(date):
-        @classmethod
-        def today(cls) -> date:
-            return cls(2026, 6, 1)
-
-    monkeypatch.setattr(punch_read, "date", Frozen)
+    monkeypatch.setattr("tl_core.kit.common.utcnow", lambda: datetime(2026, 6, 1, 12, tzinfo=UTC))
     cli.raise_item(
         "uma",
         "Guard missing",

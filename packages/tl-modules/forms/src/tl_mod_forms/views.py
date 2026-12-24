@@ -115,6 +115,8 @@ class SubmissionDetail:
     lookups: dict[str, str] = field(default_factory=dict)
     """Question id to what this viewer is shown for each ``record`` answer: the record's key, or
     ``not available`` (hidden from this viewer, voided, retired or gone; ADR-0080 decision 1)."""
+    as_of: str | None = None
+    """The site day of the read; a screen counts date shortcuts from it."""
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,14 @@ class Page[T]:
 
     rows: list[T]
     total: int
+
+
+@dataclass(frozen=True)
+class SubmissionListPage(Page[SubmissionRow]):
+    """The submissions page. ``as_of`` is the site day of the read, set by the entry points."""
+
+    rows: list[SubmissionRow]  # named again: a subclass does not bind the parameter for pydantic
+    as_of: str | None = None
 
 
 def _clamp(limit: int) -> int:
@@ -295,7 +305,7 @@ def submission_list(
     limit: int = 100,
     offset: int = 0,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
-) -> Page[SubmissionRow]:
+) -> SubmissionListPage:
     """The submissions of ``scope``, the latest submitted first (``submitted_on`` is NULL for a
     draft, so it sorts last), then by id. A draft is listed for its author alone; a hidden
     submission is left out of the rows and of ``total``."""
@@ -328,7 +338,7 @@ def submission_list(
     total = conn.execute(
         text(f"SELECT count(*) FROM {SUBMISSION_VIEW} v WHERE {where}"), params
     ).scalar_one()
-    return Page(rows=listed, total=int(total))
+    return SubmissionListPage(rows=listed, total=int(total))
 
 
 def submission_detail(
@@ -417,6 +427,7 @@ __all__ = [
     "MIN_LIMIT",
     "Page",
     "SubmissionDetail",
+    "SubmissionListPage",
     "SubmissionRow",
     "TemplateDetail",
     "TemplateRow",

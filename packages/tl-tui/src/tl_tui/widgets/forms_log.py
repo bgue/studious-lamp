@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, timedelta
 from typing import Any, ClassVar
 
 from textual.app import ComposeResult
@@ -46,6 +46,20 @@ DRAFT = "Draft"
 LIST_LIMIT = 500
 SENT = "Submitted "
 Row = SubmissionRow | TemplateRow
+
+
+def terminal_day() -> date:
+    """Today without the server's word: in the zone of the installed clock when one is set (not
+    UTC, the default), else the terminal's own day."""
+    clock = current_clock()
+    now = clock.now()
+    return (now.astimezone() if clock.tz is UTC else now.astimezone(clock.tz)).date()
+
+
+def day_shift(as_of: str | None) -> timedelta:
+    """How far the site's day (``as_of``, from a read) is from the terminal's. The shift is kept,
+    not the day, so a screen left open past midnight moves on with the clock."""
+    return date.fromisoformat(as_of) - terminal_day() if as_of else timedelta(0)
 
 
 class FormsLogScreen(LogScreen[Row]):
@@ -368,9 +382,10 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.fields: list[dict[str, Any]] = []
         self.state: runner.RunnerState | None = None
         self.ready = False
-        # "today" is the terminal's own day (the TUI holds no database, so no project setting);
-        # the instant comes through the clock (tests install their own)
-        self.today = today or (lambda: current_clock().now().astimezone().date())
+        # "today" is the site's day, as the server's reads give it (the TUI holds no project
+        # setting): the terminal's day moved by ``day_shift``, read each time a form is opened
+        self.day_shift = timedelta(0)
+        self.today = today or (lambda: terminal_day() + self.day_shift)
         self._baseline: list[dict[str, Any]] = []  # the answers as last loaded or saved
         self._shown = ""  # what the line showed when the question was drawn
         self._asking = False  # the leave question (or the discard question) is up
@@ -397,13 +412,23 @@ class FormRunnerScreen(ModalScreen[str | None]):
         version = (self.draft.template_version if self.draft else None) or self.template.version
         body = self.client.get_form_template(self.template.key or "", version or 1)
         if self.draft is None:
+            self.day_shift = self._read_day_shift()
             return body, []
         found = self.client.get_form_submission(self.project, self.draft.key or self.draft.id)
         self.draft = found.row  # the version read now is the one the send expects
+        self.day_shift = day_shift(found.as_of)
         self._note = found.review_note
         self._author = found.is_author
         self._working = found.has_working_draft
         return body, list(found.answers)
+
+    def _read_day_shift(self) -> timedelta:
+        """A new form reads nothing of the project, so one row of its submissions is asked for the
+        day. A read that fails leaves the terminal's day."""
+        try:
+            return day_shift(self.client.list_form_submissions(self.project, limit=1).as_of)
+        except CLIENT_ERRORS:
+            return timedelta(0)
 
     async def _load(self) -> None:
         try:

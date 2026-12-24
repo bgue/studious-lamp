@@ -42,6 +42,7 @@ from tl_mod_documents.errors import (
 )
 from tl_mod_documents.handlers.common import (
     append,
+    check_bounds,
     check_date,
     correlated,
     load_revision,
@@ -255,6 +256,8 @@ def handle_create_transmittal(uow: UnitOfWork, cmd: CreateTransmittal) -> Comman
     revisions = [load_revision(uow, cmd, rid) for rid in cmd.revision_ids]
     _check_revisions(revisions)
     _check_number(uow, cmd)
+    if cmd.due_date:
+        check_bounds(cmd, cmd.due_date, "due_date", today=site_today(uow.conn(), cmd.scope))
     items = [
         {
             "revision_id": r.id,
