@@ -163,20 +163,28 @@ def punch_list(
         conds.append(f"{_STATE} = :s_open AND t.due_on < :today")
         params["s_open"] = OPEN
         params["today"] = today
-    visible, extra = confidentiality.not_hidden_each("t.id", viewer)
-    conds.append(visible)
-    params.update(extra)
     where = " AND ".join(conds)
-    total = conn.execute(
-        text(f"SELECT COUNT(*) AS n {_LIST_FROM} WHERE {where}"), params
-    ).scalar_one()
-    raws = conn.execute(
-        text(
-            f"SELECT {_ROW_COLUMNS} {_LIST_FROM} WHERE {where} ORDER BY r.key, r.id "
-            "LIMIT :limit OFFSET :offset"
-        ),
-        params,
-    ).mappings()
+    # Two statements of one snapshot. The first count holds hidden items and only chooses the
+    # form of the filter; the total is counted by the page statement over the filtered rows (PF3).
+    count = f"SELECT COUNT(*) AS n {_LIST_FROM} WHERE "
+    matching = conn.execute(text(count + where), params).scalar_one()
+    visible, extra = confidentiality.not_hidden_for("t.id", matching, viewer)
+    where += f" AND {visible}"
+    params.update(extra)
+    raws = (
+        conn.execute(
+            text(
+                f"SELECT {_ROW_COLUMNS}, COUNT(*) OVER () AS k_total {_LIST_FROM} WHERE {where} "
+                "ORDER BY r.key, r.id LIMIT :limit OFFSET :offset"
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+    total = raws[0]["k_total"] if raws else 0
+    if not raws and params["offset"]:  # past the last row: no row carries the total
+        total = conn.execute(text(count + where), params).scalar_one()
     return PunchPage(rows=[_row(raw) for raw in raws], total=int(total))
 
 
