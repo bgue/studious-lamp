@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,17 @@ def issue_the_real_way(w: Any, iwp: str) -> None:
     w.call("ada", "SignOffIwp", iwp=iwp, record_hash=digest)
     w.call("sue", "SignOffIwp", iwp=iwp, record_hash=digest)
     w.call("sue", "IssueIwp", iwp=iwp, record_hash=digest)
+
+
+@pytest.fixture(autouse=True)
+def installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every installed check but ``labour_requested``: issue runs them again, and this world
+    raises no labour requisition."""
+
+    def without(**kw: Any) -> list[Any]:
+        return [e for e in entry_points(**kw) if e.name != "labour_requested"]
+
+    monkeypatch.setattr("tl_core.readiness.registry.entry_points", without)
 
 
 class Built:

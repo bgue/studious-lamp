@@ -24,10 +24,10 @@ class FailingCommit:
         self.fail_at = 0
 
     @contextmanager
-    def __call__(self) -> Iterator[Any]:
+    def __call__(self, readonly: bool = False) -> Iterator[Any]:
         self.opened += 1
         mine = self.opened
-        with self.factory() as uow:
+        with self.factory(readonly) as uow:
             yield uow
             if mine == self.fail_at:
                 raise RuntimeError("commit failed")
