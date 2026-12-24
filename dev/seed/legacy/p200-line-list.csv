@@ -1,0 +1,7 @@
+LINE NO,PIPE CLASS,SIZE (IN),SERVICE,FLUID,REV,FROM,TO
+PG-7101,A1A,6,Process gas to the knock-out drum,PG,C,Area 71 node 1A,Area 71 node 1B
+PG-7102,A1A,4,Process gas to the flare header,PG,C,Area 71 node 2A,Area 71 node 2B
+CW-7201,B2B,8,Cooling water supply,CW,C,Area 71 node 3A,Area 71 node 3B
+CW-7202,B2B,8,Cooling water return,CW,C,Area 71 node 4A,Area 71 node 4B
+ST-7301,C3C,3,Medium pressure steam,ST,C,Area 71 node 5A,Area 71 node 5B
+IA-7401,D4D,1.5,Instrument air to the valve manifold,IA,C,Area 71 node 6A,Area 71 node 6B

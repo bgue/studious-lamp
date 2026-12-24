@@ -1,0 +1,15 @@
+# Column map: the line list of an engineering tool, into the technical register (P2-REGISTER T02b).
+# `tl techreg import dev/seed/legacy/p200-line-list.csv --pack co.acme.techreg.piping@1.0.0
+#  --map THIS --project P200` plans the file; add --apply to write it. Load lines first, then
+# isometrics (register-piping-isos.yaml), then welds (register-piping-welds.yaml).
+name: piping-lines
+item_type: piping.line
+columns:
+  - {column: "LINE NO", to: key}
+  - {column: "PIPE CLASS", to: psets.piping_line.class}
+  - {column: "SIZE (IN)", to: psets.piping_line.size, type: decimal}
+  - {column: "SERVICE", to: psets.piping_line.service}
+  - {column: "FLUID", to: psets.piping_line.fluid_code}
+  - {column: "REV", to: revision}
+# Columns the file has that the import does not want.
+ignore: ["FROM", "TO"]

@@ -1,0 +1,19 @@
+# Column map: the weld list of an engineering tool, into the technical register (P2-REGISTER T02b).
+# The isometric of a weld must be in the register, so import lines and isometrics first.
+# `dev/seed/legacy/p200-weld-list-rev-c.csv` and `...-rev-d.csv` are in this form. The key of a
+# weld is composed from its isometric and weld number. A cell is taken as written: give WELD TYPE
+# a code of the pack (BW, SW, FILLET, BRANCH) and SHOP/FIELD `shop` or `field`. Another word there
+# is not refused: the value is stored and the item's data is marked nonconformant.
+name: piping-welds
+item_type: piping.weld
+columns:
+  - {column: "ISO DWG", to: parent}
+  - {column: "WELD NO", to: local_no}
+  - {column: "SIZE (IN)", to: psets.weld.size_in, type: decimal}
+  - {column: "SCHEDULE", to: psets.weld.schedule}
+  - {column: "WELD TYPE", to: psets.weld.weld_type}
+  - {column: "SHOP/FIELD", to: psets.weld.shop_or_field}
+  - {column: "PWHT", to: psets.weld.pwht_required, type: bool}
+  - {column: "REV", to: revision}
+# Columns the file has that the import does not want.
+ignore: ["REMARKS"]
