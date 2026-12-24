@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -233,3 +234,63 @@ def test_the_report_selects_are_under_a_second(ledger: Path) -> None:
             if statistics.median(took) > BUDGET_SECONDS:
                 slow.append(f"{name} as {who}: {statistics.median(took):.2f} s")
     assert not slow, "over the 1 s budget:\n" + "\n".join(slow)
+
+
+#: P2-REGISTER PF1: the records added, none of them on either page.
+MORE_RECORDS = 2000
+
+
+def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path: Path) -> None:
+    """P2-REGISTER PF1: the class filter of the requisitions and form template lists is run for the
+    rows of the page's own table, not for every record of the ledger. Counted in SQLite virtual
+    machine steps, not timed: the count is the same on a busy box, and it grows with every record
+    the statement visits or checks."""
+    from tl_adapters.db import open_uow
+    from tl_core import confidentiality as cf
+    from tl_mod_forms.views import template_list
+    from tl_mod_requisitions.views import requisition_list
+
+    scope = f"project:{PROJECT}"
+    mine = tmp_path / "grown.db"
+    shutil.copyfile(ledger, mine)
+    pages: dict[str, Callable[[Any, cf.Viewer], list[Any]]] = {
+        "requisitions": lambda conn, who: requisition_list(conn, scope, viewer=who),
+        "form_templates": lambda conn, who: template_list(conn, viewer=who).rows,
+    }
+    viewers = [
+        cf.Viewer(actor=who, level=0 if who == LOW else 1, account=who) for who in (LOW, FULL)
+    ]
+
+    def measure() -> dict[tuple[str, str], tuple[int, list[str]]]:
+        found: dict[tuple[str, str], tuple[int, list[str]]] = {}
+        with open_uow(str(mine), readonly=True) as uow:
+            conn = uow.conn()
+            raw: Any = conn.connection.driver_connection
+            for name, page in pages.items():
+                for who in viewers:
+                    ticks: list[None] = []
+                    raw.set_progress_handler(partial(ticks.append, None), 100)
+                    try:
+                        rows = page(conn, who)
+                    finally:
+                        raw.set_progress_handler(None, 0)
+                    found[name, who.actor] = (len(ticks) * 100, [row.id for row in rows])
+        return found
+
+    before = measure()
+    with open_uow(str(mine)) as uow:
+        conn = uow.conn()
+        columns = [str(r[1]) for r in conn.exec_driver_sql("PRAGMA table_info(cur_core_record)")]
+        picked = ", ".join("?" if c in ("id", "key") else c for c in columns)
+        for n in range(MORE_RECORDS):
+            new = {"id": f"01PERFMORE{n:016d}", "key": f"PERF-MORE-{n}"}
+            conn.exec_driver_sql(
+                f"INSERT INTO cur_core_record ({', '.join(columns)}) "
+                f"SELECT {picked} FROM cur_core_record WHERE scope = ? ORDER BY id LIMIT 1",
+                (*[new[c] for c in columns if c in new], scope),
+            )
+    after = measure()
+    for key, (steps, ids) in before.items():
+        assert ids, key
+        assert after[key][1] == ids, key
+        assert after[key][0] < steps * 1.25, (key, steps, after[key][0])

@@ -6,6 +6,11 @@ ambient viewer. The hidden filter is the one ``api.py`` applies, inside the stat
 ``LIMIT``: a hidden requisition (or the work order of one) is absent from lists, and its detail is
 ``None``, as a missing one is. Limits are clamped to 1..``MAX_LIMIT``; an unknown kind is a
 ``ValueError``. A list runs at most one statement per kind.
+
+The class filter costs what the list holds, not what the ledger holds (P2-REGISTER PF1):
+``requisition_list`` reads its own table first (``CROSS JOIN`` fixes that order in SQLite) and the
+filter names that table's id, so it is run for the scope's requisitions and not for every record.
+The template list in ``tl_mod_forms.views`` names its table's id the same way.
 """
 
 from __future__ import annotations
@@ -152,10 +157,11 @@ def requisition_list(
     wanted = tuple(KINDS.values()) if kind is None else (KINDS[kind],)
     take = _clamp(limit)
     skip = max(0, int(offset))
-    visible, extra = confidentiality.not_hidden_each("r.id", viewer)
+    visible, extra = confidentiality.not_hidden_each("t.id", viewer)
     found: list[RequisitionRow] = []
     for record_type in wanted:
-        conditions = ["r.scope = :scope", "r.voided = :no", visible]
+        conditions = ["r.id = t.id", "t.scope = :scope", "r.scope = :scope", "r.voided = :no"]
+        conditions.append(visible)
         params: dict[str, Any] = {
             "scope": scope,
             "no": False,
@@ -174,7 +180,7 @@ def requisition_list(
             params["record"] = for_record
         statement = text(
             f"SELECT {_REQUISITION_COLUMNS} FROM {TABLES[record_type]} t "
-            "JOIN cur_core_record r ON r.id = t.id "
+            "CROSS JOIN cur_core_record r "  # SQLite keeps this order: PF1, see the docstring
             f"WHERE {' AND '.join(conditions)} ORDER BY r.key, r.id LIMIT :limit"
         )
         found.extend(_requisition(record_type, row) for row in conn.execute(statement, params))

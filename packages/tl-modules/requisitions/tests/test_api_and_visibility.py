@@ -10,7 +10,7 @@ from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
-from tl_mod_requisitions import api
+from tl_mod_requisitions import api, views
 from tl_mod_requisitions.names import LABOR_TABLE
 from tl_testkit.requisitions.req_world import IWP, LABOR, SCOPE, World
 
@@ -108,6 +108,23 @@ def test_a_requisition_of_a_hidden_subject_is_hidden_whole(world: World) -> None
         assert not cf.is_hidden(uow.conn(), rid, CLEARED) and not cf.is_hidden(
             uow.conn(), wid, CLEARED
         )
+
+
+def test_the_list_leaves_out_a_requisition_of_a_hidden_subject_before_the_limit(
+    world: World,
+) -> None:
+    """P2-REGISTER PF1: the list statement filters its own table's rows. The hidden requisition
+    has no work order, is absent for the lowest viewer, takes no place on a page of one and is
+    there for a viewer who may read its subject."""
+    first, second = (
+        str(world.call("uma", "RaiseRequisition", requisition=LABOR).stream_id) for _ in range(2)
+    )
+    hide(world, first)
+    listed = read(world, views.requisition_list, SCOPE)
+    assert [r.id for r in listed] == [second]
+    assert [r.id for r in read(world, views.requisition_list, SCOPE, limit=1)] == [second]
+    cleared = read(world, views.requisition_list, SCOPE, viewer=CLEARED)
+    assert [r.id for r in cleared] == [first, second]
 
 
 def test_a_command_on_a_hidden_requisition_answers_as_a_missing_one(world: World) -> None:
