@@ -3,7 +3,8 @@ filter names, column by column, before the limit and out of the total.
 
 The rows are plain rows in the tables the list reads. "Hidden" is set here: ``hidden_sql`` is
 replaced by one that hides exactly the ids of a test, so a filter that names another column (and so
-never meets the id) fails it. What is hidden for whom is the core's own tests."""
+never meets the id) fails it. What is hidden for whom is the core's own tests. P2-REGISTER PF3 adds the register lists, the
+filtered ones in both forms of the filter (a lookup by row, or the ledger's set)."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import pytest
 import sqlalchemy as sa
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core.kit import reads
 from tl_mod_awp.iwp_views import iwp_detail, iwp_list
 from tl_mod_forms.views import submission_list
 from tl_mod_materials.views import stock
@@ -25,6 +27,8 @@ from tl_mod_permits.views import permit_list
 from tl_mod_quality.insp_views import inspection_detail, inspection_list
 from tl_mod_quality.views import punch_list
 from tl_mod_requisitions.views import work_order_list
+from tl_mod_scaffold.views import scaffold_list
+from tl_mod_techreg._kit import KIT as TECHREG
 
 SCOPE = "project:P1"
 
@@ -272,3 +276,51 @@ def test_punch(world: World, hide: Callable[..., None]) -> None:
     page = punch_list(world.conn, SCOPE, limit=1)
     assert [r.key for r in page.rows] == ["P2"]
     assert page.total == 1
+
+
+@pytest.fixture(params=[cf.EACH_ROWS_MAX, 0], ids=["by-row", "by-set"])
+def form(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cf, "EACH_ROWS_MAX", request.param)
+
+
+def _register(world: World, type_: str, table: str) -> list[str]:
+    made = []
+    for key in ("K1", "K2", "K3"):
+        made.append(world.record(type_, key))
+        world.row(table, id=made[-1], scope=SCOPE)
+    return made
+
+
+@pytest.mark.parametrize("name", ["technical_register", "scaffolds"])
+def test_kit_registers(world: World, hide: Callable[..., None], form: None, name: str) -> None:
+    type_, table = (
+        ("techreg.Item", "cur_techreg_item")
+        if name == "technical_register"
+        else ("scaffold.Scaffold", "cur_scaffold_scaffold")
+    )
+    made = _register(world, type_, table)
+
+    def page(**more: Any) -> tuple[list[str], int]:
+        if name == "scaffolds":
+            got = scaffold_list(world.conn, SCOPE, **more)
+            return [r.key for r in got.rows], got.total
+        record = TECHREG.record("Item")
+        found = reads.list_register(world.conn, record, SCOPE, today="2026-01-01", **more)
+        return [r["key"] for r in found.rows], found.total
+
+    hide(made[0], made[1])  # the two first in key order
+    assert page(limit=1) == (["K3"], 1)
+    assert page(limit=1, offset=1) == ([], 1)  # past the visible rows: the total still counts them
+    assert page(offset=10) == ([], 1)
+    hide(*made)
+    assert page() == ([], 0)
+    assert page(offset=2) == ([], 0)
+
+
+def test_punch_in_either_form(world: World, hide: Callable[..., None], form: None) -> None:
+    made = _register(world, "quality.PunchItem", "cur_quality_punch_item")
+    hide(made[0], made[1])
+    page = punch_list(world.conn, SCOPE, limit=1)
+    assert ([r.key for r in page.rows], page.total) == (["K3"], 1)
+    past = punch_list(world.conn, SCOPE, offset=5)
+    assert (past.rows, past.total) == ([], 1)

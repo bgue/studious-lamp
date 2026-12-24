@@ -586,6 +586,20 @@ def not_hidden_each(id_expr: str, viewer: Viewer | None = None) -> tuple[str, di
     return f"{id_expr} NOT IN ({sql})", params_for(sql, viewer)
 
 
+#: Up to this many rows ``not_hidden_for`` looks each row's record up; above it, listing the
+#: ledger's hidden records once costs less (on Postgres a lookup is about 180 us, the list about
+#: 16 us for each record of the ledger).
+EACH_ROWS_MAX = 1000
+
+
+def not_hidden_for(id_expr: str, rows: int, viewer: Viewer | None = None) -> tuple[str, Any]:
+    """``not_hidden_each`` or ``not_hidden``, whichever costs less for a statement that tests
+    ``rows`` rows. The same records pass; ``id_expr`` is as for ``not_hidden_each``. ``rows`` may
+    count hidden rows (it only chooses the form), so it must never be shown."""
+    form = not_hidden_each if rows <= EACH_ROWS_MAX else not_hidden
+    return form(id_expr, viewer)
+
+
 #: The answers of `is_hidden` and `hidden_among` for one pass; `None` outside `remembered`.
 _REMEMBERED: ContextVar[dict[tuple[Viewer, str], bool] | None] = ContextVar(
     "tl_remembered_hidden", default=None
