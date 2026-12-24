@@ -117,6 +117,19 @@ export function addEvent(s: Store, e: Ev): Store {
   return { ...s, ev: [...s.ev, e] };
 }
 
+/** Two copies of the log put together: every event once, in the order of time. What only one of them has is counted as sent only when it was sent there. */
+export function mergeStores(a: Store, b: Store): Store {
+  const sent = new Set([...a.ev.slice(0, a.sent), ...b.ev.slice(0, b.sent)].map((e) => e.id));
+  const more = b.ev.length > a.ev.length ? b : a, less = more === a ? b : a;
+  const have = new Set(more.ev.map((e) => e.id));
+  const only = less.ev.filter((e) => !have.has(e.id));
+  const ev = only.length ? [...more.ev, ...only].sort((x, y) => Date.parse(x.t) - Date.parse(y.t)) : more.ev;
+  let n = 0;
+  while (n < ev.length && sent.has(ev[n]!.id)) n++;
+  const at = [a.sentAt, b.sentAt].filter((x): x is string => !!x).sort().pop();
+  return { v: 1, ev, sent: n, ...(more.name ? { name: more.name } : {}), ...(at ? { sentAt: at } : {}) };
+}
+
 /** "5 marks not sent": the wording of the bar; empty when everything is sent. */
 export const unsentText = (n: number): string => (n <= 0 ? '' : `${n} ${n === 1 ? 'change' : 'changes'} not sent`);
 

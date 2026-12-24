@@ -132,6 +132,9 @@ try {
   check('no server: the update waits and says so', (await text(p, '#xr-pill')) === '1 update waiting' && /Kept on this phone/.test(await text(p, '#xr-msg')), await text(p, '#xr-msg'));
   await p.click('#xr-close');
   await p.screenshot({ path: join(shots, 'waiting.png') });
+  // the browser can lose localStorage of a page opened from a file: the second copy is used
+  await p.waitForTimeout(500);
+  await p.evaluate(() => localStorage.clear());
   await p.reload();
   check('it still waits after the page was closed and opened', await until(async () => (await p.locator('#xr-pill').isVisible()) && (await text(p, '#xr-pill')) === '1 update waiting'));
   await up();

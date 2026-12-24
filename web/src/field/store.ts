@@ -1,4 +1,5 @@
-// Where the field marks live on this device: the log in localStorage (small), the photos in IndexedDB (large), both keyed by the page id.
+// Where the field marks live on this device: the log in localStorage and again in IndexedDB, the photos in IndexedDB, all keyed by the page id.
+// Two copies of the log, because a page opened from a file does not always find localStorage as it left it (measured in src/issues/overheadKeep.ts).
 // File storage can vanish (a private window, "clear site data", a file opened from a mail app), so every read and write is in try/catch and the
 // page works from memory when storage is not there; the bar says "not sent" until Send, which is the real backup. No position is ever stored.
 
@@ -10,8 +11,16 @@ const KEY = (id: string): string => `xf-marks:${id}`;
 export function loadStore(id: string): Store {
   try { return parseStore(localStorage.getItem(KEY(id))); } catch { return parseStore(null); }
 }
-export function saveStore(id: string, s: Store): boolean {
-  try { localStorage.setItem(KEY(id), JSON.stringify(s)); return true; } catch { return false; }
+/** False when localStorage does not take it; `kept` is called when IndexedDB did. */
+export function saveStore(id: string, s: Store, kept?: () => void): boolean {
+  const text = JSON.stringify(s);
+  void putText(id, 'marks', text).then((ok) => { if (ok) kept?.(); });
+  try { localStorage.setItem(KEY(id), text); return true; } catch { return false; }
+}
+/** The second copy, with what the first one has besides. */
+export async function secondStore(id: string): Promise<Store | null> {
+  const text = await getText(id, 'marks');
+  return text ? parseStore(text) : null;
 }
 
 const SEE_KEY = (id: string): string => `xf-see:${id}`;
@@ -76,4 +85,18 @@ export async function getPhoto(pageId: string, id: string): Promise<ArrayBuffer 
       rq.onerror = () => { db.close(); res(null); };
     } catch { res(null); }
   });
+}
+
+// ---- texts, beside the photos and not in their memory. One after the other, so that the last one written is the last one kept.
+let writing: Promise<unknown> = Promise.resolve();
+export function putText(pageId: string, id: string, text: string): Promise<boolean> {
+  const now = writing.then(async () => { const b = new TextEncoder().encode(text); const ok = await putPhoto(pageId, `text-${id}`, b.buffer as ArrayBuffer); mem.delete(`text-${id}`); return ok; });
+  writing = now;
+  return now;
+}
+export async function getText(pageId: string, id: string): Promise<string | null> {
+  await writing;
+  const b = await getPhoto(pageId, `text-${id}`);
+  mem.delete(`text-${id}`);
+  return b?.byteLength ? new TextDecoder().decode(b) : null;
 }

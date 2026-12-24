@@ -4,6 +4,7 @@
 // The page makes no network request. The file has no name of a person and no position of the device; all text is set with textContent.
 
 import { RELEASE } from '../whatsnew/release';
+import { KEEP_JS } from './overheadKeep';
 import { safeJson } from './overheadPayload';
 import { REASONS, UPDATE_LABEL, UPDATE_STATUSES } from './updateWords';
 import { UPDATES_FORMAT, UPDATE_LIMITS } from './updates';
@@ -42,16 +43,18 @@ export const UPDATES_MARKUP = `<div class="xu-bar" id="xu-bar" role="region" ari
 
 export const UPDATES_SCRIPT = `(function(){
 'use strict';
+${KEEP_JS}
 var raw=document.getElementById('xo-upd-data');if(!raw||typeof XP==='undefined'||!XP.page)return;
 var D=JSON.parse(raw.textContent),KEY='xo-upd:'+D.id,L=[],M=Object.create(null),DR=Object.create(null),kept=true,shown=null,
 NS='http://www.w3.org/2000/svg',LAB=${JSON.stringify(UPDATE_LABEL)},WHY=${JSON.stringify(REASONS)},COL={done:'#1a7f37',notdone:'#556071',constrained:'#a86200',question:'#1a5fb4'},
 ICON={done:'M-3.2 0l2.4 2.6L3.4-2.4',notdone:'M-2.6 0a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0',constrained:'M-3 0h6',question:'M-2.2-1.8a2.2 2 0 1 1 2.6 2v1M.4 3.4v.2'};
 function $(i){return document.getElementById(i)}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
-try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==='object')Object.keys(s).forEach(function(k){var v=s[k];if(v&&LAB.hasOwnProperty(v.status)&&(v.status!=='constrained'||why(v.reason))&&v.key===k&&typeof v.guid==='string'&&typeof v.at==='string')M[k]=v})}catch(e){kept=false}
+function take(s){var m=Object.create(null);if(s&&typeof s==='object')Object.keys(s).forEach(function(k){var v=s[k];if(v&&LAB.hasOwnProperty(v.status)&&(v.status!=='constrained'||why(v.reason))&&v.key===k&&typeof v.guid==='string'&&typeof v.at==='string')m[k]=v});return m}
+var K=xoKeep(KEY),TO=Object.create(null),redraw=null;M=take(K.v);kept=K.ok;
 function why(r){var x=WHY.filter(function(w){return w[0]===r})[0];return x?x[1]:''}
 function say(m){return LAB[m.status]+(m.reason?': '+why(m.reason):'')}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(M));kept=true}catch(e){kept=false}}
+function save(k){if(k)TO[k]=1;K.put(M,function(){kept=true;count()});kept=K.ok}
 function entry(i,st,note,r){var o={key:i.key};if(i.source)o.source=i.source;if(i.externalId)o.externalId=i.externalId;o.guid=i.guid;o.n=i.n;o.status=st;if(st==='constrained')o.reason=r;var t=String(note||'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g,'').trim().slice(0,${UPDATE_LIMITS.noteChars});if(t)o.note=t;o.at=new Date().toISOString();return o}
 function badge(i){var m=M[i.key],p=$('xo-p'+i.n),r=$('xo-r'+i.n),old,c,g,o,b,x,y,td;
 if(p){old=p.querySelector('.xu-badge');if(old)old.parentNode.removeChild(old);c=p.querySelector('circle');if(m&&c){x=Number(c.getAttribute('cx')||0)+Number(c.getAttribute('r')||8)*.85;y=Number(c.getAttribute('cy')||0)-Number(c.getAttribute('r')||8)*.85;
@@ -70,20 +73,22 @@ sl.id='xu-why';sl.setAttribute('aria-label','Why is it constrained?');o0.value='
 s.id='xu-sec';s.setAttribute('aria-label','Field update');s.appendChild(el('h4','','Field update'));
 ta.maxLength=${UPDATE_LIMITS.noteChars};ta.id='xu-note';ta.placeholder='Note (optional)';ta.setAttribute('aria-label','Note');ta.value=DR[i.key]!==undefined?DR[i.key]:m&&m.note||'';
 function draw(){var v=M[i.key],k;for(k in btns)btns[k].setAttribute('aria-pressed',String(ask?k==='constrained':!!v&&v.status===k));cl.disabled=!v&&!ask;sl.hidden=!(ask||v&&v.status==='constrained');sl.value=ask?'':v&&v.reason||'';msg.textContent=ask?'Choose why. It is not marked yet.':v?'Marked '+say(v)+(window.XR_CONFIG?'. Press Send when you are ready.':'. Save the file to send it.'):'Not marked.'}
-function after(){ask=false;save();badge(i);count();draw()}
+function after(){ask=false;save(i.key);badge(i);count();draw()}
 ${JSON.stringify(UPDATE_STATUSES)}.forEach(function(k){var b=el('button','',LAB[k]);b.type='button';b.setAttribute('data-xu',k);b.addEventListener('click',function(){if(k==='constrained'){ask=!(M[i.key]&&M[i.key].status===k);draw();sl.focus();return}M[i.key]=entry(i,k,ta.value);after()});btns[k]=b;row.appendChild(b)});
 sl.addEventListener('change',function(){if(!sl.value)return draw();M[i.key]=entry(i,'constrained',ta.value,sl.value);after()});sl.addEventListener('keydown',function(e){e.stopPropagation()});
 var cl=el('button','','Clear');cl.type='button';cl.setAttribute('data-xu','clear');cl.addEventListener('click',function(){delete M[i.key];delete DR[i.key];ta.value='';after()});row.appendChild(cl);
-ta.addEventListener('input',function(){DR[i.key]=ta.value;var v=M[i.key];if(v){M[i.key]=entry(i,v.status,ta.value,v.reason);save();count()}});
+ta.addEventListener('input',function(){DR[i.key]=ta.value;var v=M[i.key];if(v){M[i.key]=entry(i,v.status,ta.value,v.reason);save(i.key);count()}});
 ta.addEventListener('keydown',function(e){e.stopPropagation()});
 var sv=el('button','','Save updates');sv.type='button';sv.id='xu-psave';sv.addEventListener('click',download);
 s.appendChild(row);s.appendChild(sl);s.appendChild(ta);s.appendChild(sv);s.appendChild(msg);
 // the live map page shows the panel's groups behind a closed "Details": the buttons go in its card, above them
-var det=$('xf-details');if(det)det.parentNode.insertBefore(s,det);else box.appendChild(s);draw();count()}
+var det=$('xf-details');if(det)det.parentNode.insertBefore(s,det);else box.appendChild(s);redraw=function(){if(DR[i.key]===undefined)ta.value=M[i.key]&&M[i.key].note||'';draw()};draw();count()}
 function clear(){var o=$('xu-sec');if(o)o.parentNode.removeChild(o);shown=null}
 window.XO_UPD={panel:panel,clear:clear,marks:function(){return Object.keys(M).map(function(k){return M[k]})},shown:function(){return shown},on:function(f){L.push(f)},file:download};
 var b=$('xu-save');if(b)b.addEventListener('click',download);
 XP.list.forEach(badge);count();
+// the second copy is newer: this one was lost or old. What was marked since the page opened stays
+K.late(function(v){var n=take(v);Object.keys(TO).forEach(function(k){if(M[k])n[k]=M[k];else delete n[k]});M=n;save();XP.list.forEach(badge);if(shown&&redraw)redraw();count()});
 })();`;
 
 /** The parts of a page that carries updates, or '' for a page that does not. */

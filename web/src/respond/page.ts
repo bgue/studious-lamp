@@ -7,7 +7,7 @@
 import { el } from '../field/dom';
 import { newGuid } from '../field/marks';
 import { reencode, thumb } from '../field/photo';
-import { getPhoto, putPhoto } from '../field/store';
+import { getPhoto, getText, putPhoto, putText } from '../field/store';
 import '../field/xo';
 import type { UpdateEntry } from '../issues/updates';
 import { keyOf } from '../issues/updateWords';
@@ -21,13 +21,13 @@ declare global { interface Window { XO_UPD?: UpdateCard; XR_CONFIG?: PageConfig 
 
 interface Picture { ref: PictureRef; selfie: boolean; done: boolean }
 interface Waiting { body: Response; pictures: Picture[]; words: boolean; mark: number }
-interface State { v: 1; /** What went out (or waits) of each issue. */ out: Record<string, string>; waiting: Waiting[]; own: Record<string, Array<{ id: string; taken: string }>>; refused?: true; received?: string }
+interface State { v: 1; /** When it was written: the newer of the two copies is used. */ t?: number; /** What went out (or waits) of each issue. */ out: Record<string, string>; waiting: Waiting[]; own: Record<string, Array<{ id: string; taken: string }>>; refused?: true; received?: string }
 
 const cfg = window.XR_CONFIG;
 const card = window.XO_UPD, field = window.XF_MARKS;
-if (cfg && (card || field)) start(cfg);
+if (cfg && (card || field)) void Promise.race([getText(cfg.release, 'state').catch(() => null), new Promise<null>((r) => { setTimeout(() => r(null), 2000); })]).then((second) => start(cfg, second));
 
-function start(c: PageConfig): void {
+function start(c: PageConfig, second: string | null): void {
   const KEY = `xr:${c.release}`;
   const host = new URL(c.to).host;
   const css = el('style');
@@ -52,17 +52,26 @@ function start(c: PageConfig): void {
 
   // ---- what is kept on this phone
   let kept = true;
-  const read = (): State => {
+  const read = (text: string | null): State | null => {
     try {
-      const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as State | null;
+      const s = JSON.parse(text ?? 'null') as State | null;
       if (s && s.v === 1 && Array.isArray(s.waiting) && s.out && s.own) return s;
-    } catch { /* none, or not readable */ }
-    return { v: 1, out: {}, waiting: [], own: {} };
+    } catch { /* not readable */ }
+    return null;
   };
-  const st = read();
+  // two copies, as the marks have (src/issues/overheadKeep.ts): localStorage alone can be empty or old
+  let one: State | null = null;
+  try { one = read(localStorage.getItem(KEY)); } catch { /* storage refused */ }
+  const two = read(second);
+  const st: State = (two && (two.t ?? 0) > (one?.t ?? -1) ? two : one) ?? { v: 1, out: {}, waiting: [], own: {} };
   // asked again each time the page is opened: the wrong server can answer for a while
   delete st.refused;
-  const save = (): void => { try { localStorage.setItem(KEY, JSON.stringify(st)); kept = true; } catch { kept = false; } };
+  const save = (): void => {
+    st.t = Math.max(Date.now(), (st.t ?? 0) + 1);
+    const text = JSON.stringify(st);
+    try { localStorage.setItem(KEY, text); kept = true; } catch { kept = false; }
+    void putText(c.release, 'state', text).then((ok) => { if (ok && !kept) { kept = true; paint(); } });
+  };
 
   // ---- the updates of the page, whichever way it keeps them
   interface Now { e: UpdateEntry; photos: Array<{ id: string; taken: string }> }

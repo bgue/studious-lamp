@@ -12,6 +12,7 @@
 
 import type { FourDPlan } from '../schedule/types';
 import type { SceneModel } from '../types';
+import { KEEP_JS } from './overheadKeep';
 import type { OverheadPin } from './overheadModel';
 
 export interface PageAct { c: string; n: string; s: string; e: string }
@@ -150,12 +151,12 @@ export const PROGRESS_SCRIPT = `(function(){
 'use strict';
 var raw=document.getElementById('xo-prog-data');if(!raw)return;
 ${PROGRESS_FILE_JS}
-var P=JSON.parse(raw.textContent),KEY='xo-prog:'+P.id,recs=load(),cur=null,pinN=null;
+${KEEP_JS}
+var P=JSON.parse(raw.textContent),K=xoKeep('xo-prog:'+P.id),gone={},recs=Array.isArray(K.v)?K.v:[],cur=null,pinN=null;
 function $(i){return document.getElementById(i)}
 function p2(n){return(n<10?'0':'')+n}
 function today(){var d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
-function load(){try{var s=localStorage.getItem(KEY),a=s?JSON.parse(s):[];return Array.isArray(a)?a:[]}catch(e){return[]}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(recs));return true}catch(e){return false}}
+function save(){K.put(recs,function(){say('')});return K.ok}
 function say(t,err){var m=$('xp-msg');m.textContent=t||'';m.className='xp-msg'+(err?' err':'')}
 function act(c){for(var i=0;i<P.acts.length;i++)if(P.acts[i].c===c)return P.acts[i];return null}
 function lab(a){return a.c+' '+a.n}
@@ -170,7 +171,7 @@ for(i=0;i<idx.length;i++){a=P.acts[idx[i]];b=document.createElement('button');b.
 choose(cur&&idx.some(function(k){return P.acts[k].c===cur})?cur:P.acts[idx[0]].c)}
 function fill(q){var s=$('xp-all'),i,a,t=(q||'').toLowerCase(),o;s.textContent='';for(i=0;i<P.acts.length&&s.options.length<80;i++){a=P.acts[i];if(t&&lab(a).toLowerCase().indexOf(t)<0)continue;o=document.createElement('option');o.value=a.c;o.textContent=lab(a);s.appendChild(o)}}
 function status(r){return r.st==='installed'?'Installed':r.st==='percent'?r.p+' %':'Started'}
-function list(){var ul=$('xp-list'),i,r,li,sp,bt;ul.textContent='';for(i=recs.length-1;i>=0;i--){r=recs[i];li=document.createElement('li');sp=document.createElement('span');sp.textContent=r.c+' '+(r.l||'')+': '+status(r)+', '+r.d+(r.note?' - '+r.note:'');bt=document.createElement('button');bt.type='button';bt.textContent='Remove';bt.setAttribute('aria-label','Remove the mark of '+r.c);bt.setAttribute('data-id',r.id);bt.addEventListener('click',function(){var id=this.getAttribute('data-id');recs=recs.filter(function(x){return x.id!==id});save();list()});li.appendChild(sp);li.appendChild(bt);ul.appendChild(li)}
+function list(){var ul=$('xp-list'),i,r,li,sp,bt;ul.textContent='';for(i=recs.length-1;i>=0;i--){r=recs[i];li=document.createElement('li');sp=document.createElement('span');sp.textContent=r.c+' '+(r.l||'')+': '+status(r)+', '+r.d+(r.note?' - '+r.note:'');bt=document.createElement('button');bt.type='button';bt.textContent='Remove';bt.setAttribute('aria-label','Remove the mark of '+r.c);bt.setAttribute('data-id',r.id);bt.addEventListener('click',function(){var id=this.getAttribute('data-id');gone[id]=1;recs=recs.filter(function(x){return x.id!==id});save();list()});li.appendChild(sp);li.appendChild(bt);ul.appendChild(li)}
 $('xp-save').disabled=!recs.length;$('xp-count').textContent=recs.length?recs.length+' mark'+(recs.length===1?'':'s')+' kept in this page':'No marks yet'}
 function mark(st){var a=act(cur);if(!a)return;var p=null,d=$('xp-date').value||today();
 if(st==='percent'){p=Number($('xp-pct').value);if($('xp-pct').value===''||!isFinite(p)||p<0||p>100){say('Type a percent from 0 to 100.',true);return}p=Math.round(p);if(p>=100){st='installed';p=null}}
@@ -185,6 +186,8 @@ $('xp-q').addEventListener('input',function(){fill(this.value)});
 $('xp-all').addEventListener('change',function(){if(this.value)choose(this.value)});
 $('xp-all').addEventListener('click',function(){if(this.value)choose(this.value)});
 fill('');list();near();
+// the second copy is newer: this one was lost or old. What was marked or removed since the page opened stays so
+K.late(function(v){if(!Array.isArray(v))return;var have={};v=v.filter(function(r){have[r.id]=1;return !gone[r.id]});recs=v.concat(recs.filter(function(r){return !have[r.id]}));save();list()});
 var mo=new MutationObserver(function(){if(sel()!==pinN)near()});mo.observe(document.body,{attributes:true,attributeFilter:['class'],subtree:true});
 window.XO_PROG={marks:function(){return recs.slice()},choose:choose};
 })();`;

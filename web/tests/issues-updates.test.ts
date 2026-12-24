@@ -247,7 +247,8 @@ describe('marking a page in a browser', () => {
       await page.click('[data-xu=clear]');
       expect(await page.getAttribute('#xo-p1 .xu-badge', 'data-s')).toBe('done');
       await page.reload();
-      expect(await page.textContent('#xu-save')).toBe('Save updates (2)');
+      // at once, or a moment later from the second copy (overheadKeep.ts)
+      await page.waitForFunction(() => document.getElementById('xu-save')!.textContent === 'Save updates (2)', null, { timeout: 15000 });
       expect(await page.getAttribute('#xo-p2 .xu-badge', 'data-s')).toBe('constrained');
       expect(await page.getAttribute('#xo-r1 .xu-rb', 'data-s')).toBe('done');
       expect(await page.locator('#xo-p3 .xu-badge').count()).toBe(0);
@@ -310,10 +311,48 @@ describe('marking a page in a browser', () => {
     expect(errors).toEqual([]);
     await ctx.close();
   });
+  it('finds the marks again when localStorage comes back empty or old', async () => {
+    if (!browser) return;
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const page = await ctx.newPage();
+    const file = join(dir, 'lost.html');
+    writeFileSync(file, buildOverheadHtml(data(true)));
+    await page.goto(`file://${file}`);
+    const pick = (n: number) => page.evaluate((k: number) => document.getElementById(`xo-p${k}`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })), n);
+    const marks = (): Promise<string> => page.evaluate(() => (window as any).XO_UPD.marks().map((m: any) => `${m.n} ${m.status} ${m.note ?? ''}`).sort().join('|'));
+    const settled = (want: string) => page.waitForFunction((w: string) => (window as any).XO_UPD.marks().map((m: any) => `${m.n} ${m.status} ${m.note ?? ''}`).sort().join('|') === w, want, { timeout: 15000 });
+    await pick(1);
+    await page.click('[data-xu=done]');
+    const old = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+    await page.fill('#xu-note', 'Fixed');
+    await pick(2);
+    await page.click('[data-xu=question]');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await settled('1 done Fixed|2 question ');
+    expect(await page.textContent('#xu-save')).toBe('Save updates (2)');
+    expect(await page.getAttribute('#xo-p2 .xu-badge', 'data-s')).toBe('question');
+    // an old copy; a mark that was taken away does not come back
+    await pick(2);
+    await page.click('[data-xu=clear]');
+    await page.waitForTimeout(500);
+    await page.evaluate((o: string) => { for (const [k, v] of JSON.parse(o)) localStorage.setItem(k, v); }, old);
+    await page.reload();
+    await settled('1 done Fixed');
+    // and the next mark is added to what was there
+    await pick(3);
+    await page.click('[data-xu=notdone]');
+    await page.waitForTimeout(500);
+    await page.reload();
+    await settled('1 done Fixed|3 notdone ');
+    expect(await marks()).toBe('1 done Fixed|3 notdone ');
+    await ctx.close();
+  });
   it('works when the browser gives no storage', async () => {
     if (!browser) return;
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
-    await ctx.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('no storage'); } }));
+    await ctx.addInitScript(() => { for (const k of ['localStorage', 'indexedDB']) Object.defineProperty(window, k, { get() { throw new Error('no storage'); } }); });
     const page = await ctx.newPage();
     const file = join(dir, 'ns.html');
     writeFileSync(file, buildOverheadHtml(data(true)));

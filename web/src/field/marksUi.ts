@@ -4,11 +4,11 @@
 import { $, button, el } from './dom';
 import { REASONS, isReason } from '../issues/updateWords';
 import type { Reason } from '../issues/updateWords';
-import { MARKS, addEvent, counts, doneText, lastMark, markOf, markText, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
+import { MARKS, addEvent, counts, mergeStores, doneText, lastMark, markOf, markText, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
 import type { MarkKind, Store } from './marks';
 import { reencode, thumb } from './photo';
 import { buildReturn, canShareFile, downloadFile, shareFile } from './send';
-import { getPhoto, loadStore, putPhoto, saveStore } from './store';
+import { getPhoto, loadStore, putPhoto, saveStore, secondStore } from './store';
 import type { Shell } from './shell';
 import type { XoApi } from './xo';
 
@@ -38,7 +38,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   shell.placeMarks(root);
 
   function persist(): void {
-    if (!saveStore(page.id, store)) stat.setAttribute('data-nostore', '1');
+    if (!saveStore(page.id, store, () => stat.removeAttribute('data-nostore'))) stat.setAttribute('data-nostore', '1');
   }
   function apply(e: { id: string; g: string; k: 'mark' | 'note' | 'photo'; v: string; r?: Reason }): void {
     const next = addEvent(store, { ...e, t: new Date().toISOString() });
@@ -226,6 +226,15 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     downloadFile(built.file);
     sent();
   }
+  // the second copy: the first was lost or old when it has more, and is written again
+  void secondStore(page.id).then((s) => {
+    const m = mergeStores(store, s ?? store);
+    const same = m.ev.length === store.ev.length && m.sent === store.sent;
+    if (same && (s || !store.ev.length)) return;
+    store = m;
+    persist();
+    if (!same) { refresh(); void paintSel(); }
+  });
   // for the sender of a page that has one (src/respond/page.ts); nothing on this page uses it
   window.XF_MARKS = {
     list: () => [...new Set(store.ev.map((e) => e.g))].map((g) => { const m = lastMark(store.ev, g), last = store.ev.filter((e) => e.g === g).pop()!; return { guid: g, status: (m?.v ?? null) as MarkKind | null, ...(m?.r ? { reason: m.r } : {}), note: noteOf(store.ev, g), at: last.t, photos: photosOf(store.ev, g).map((e) => ({ id: e.id, taken: e.t })) }; }),

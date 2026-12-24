@@ -175,7 +175,9 @@ try {
   check('three marks: "1 of 6 done", the pins change shape, the bar counts what is not sent', /1 of 6 done/.test(after3.count) && /xf-m-done/.test(after3.pins[0]) && /xf-m-constrained/.test(after3.pins[1]) && /xf-m-question/.test(after3.pins[2]) && /3 changes? not sent|5 changes? not sent/.test(after3.count) && /^Send \d/.test(after3.send), JSON.stringify(after3));
   await pg.screenshot({ path: join(shots, 'marks-sheet-portrait.png') });
 
-  // reload: all still there
+  // reload: all still there, also when the browser lost localStorage of the page (it does, for a page opened from a file)
+  await pg.waitForTimeout(500);
+  await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('xf-marks')) localStorage.removeItem(k); });
   await pg.reload();
   await pg.waitForSelector('#xf-nav');
   await pg.waitForTimeout(300);
