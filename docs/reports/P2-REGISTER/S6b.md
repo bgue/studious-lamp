@@ -52,8 +52,7 @@ Hidden-SQL headroom 1,403, unchanged.
 ```
 
 ## Gates and mutants
-- `just check`: ruff, format, pyright, codegen, pin manifest, compat pass; `openapi --check` red (deviation 3);
-  `openapi --compat` and licences run by hand, pass. `just pins`: 247 passed, 1 failed (the snapshot test).
+- `just check`: green up to `openapi --check` (deviation 3); `--compat`, licences pass. `just pins`: 247 + 1 red (snapshot).
 - `just gate` (techreg tests, `tests/kit`, register rows, API and MCP walks, command-list and CLI group files,
   new-module cases, two `tests/tools` files): 1192 passed, PASS. `just gate-pg` (techreg tests, register rows):
   479 passed, PASS. An earlier gate run with all of `tests/tools`: 1485 passed, 1 failed (fixed: deviation 5).
