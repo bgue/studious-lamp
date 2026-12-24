@@ -1,51 +1,55 @@
 # P2-REGISTER-PF3: the register lists and two trades of PF2
 
-Large ledger: PF2's recipe (44,615 records). Seconds, median of 5, treyes/mokafor, load 0.6 to 2.3. Before is `0d56530ab`.
+Large ledger: PF2's recipe (44,615 records). Seconds, median of 5, treyes/mokafor, load 0.9 to 1.9. Before is `0d56530ab` (round 1's run); after is round 2 (`25a2958e7`, ledger built again).
 | list | SQLite small | SQLite large | PG small | PG large |
 |---|---|---|---|---|
-| technical_register | .12/.12 > .06/.06 | 1.44/1.31 > **.55/.56** | .43/.38 > .22/.22 | 1.46/1.34 > **.91/.84** |
-| technical_register_welds | .12/.12 > .09/.06 | 1.28/1.17 > **.58/.57** | .41/.38 > .23/.23 | 1.46/1.39 > **.77/.98** |
-| scaffolds | .11/.12 > .01/.01 | 1.00/1.06 > .01/.01 | .38/.38 > .18/.16 | 1.50/1.35 > .17/.17 |
-| checklists | .10/.16 > .01/.00 | 1.06/1.07 > .01/.01 | .31/.30 > .16/.17 | 1.22/1.36 > .17/.18 |
-| materials_items | .11/.11 > .04/.04 | 1.17/1.12 > .04/.05 | .30/.24 > .14/.17 | 1.23/1.23 > .17/.14 |
-| cwps | .07/.10 > .02/.02 | .53/.70 > .02/.02 | .46/.40 > .32/.34 | 1.08/.98 > .38/.36 |
+| technical_register | .12/.12 > .06/.08 | 1.44/1.31 > **.81/.80** | .43/.38 > .27/.27 | 1.46/1.34 > **.88/.62** |
+| technical_register_welds | .12/.12 > .10/.08 | 1.28/1.17 > **.80/.79** | .41/.38 > .23/.27 | 1.46/1.39 > **.64/.69** |
+| scaffolds | .11/.12 > .01/.01 | 1.00/1.06 > .01/.01 | .38/.38 > .19/.17 | 1.50/1.35 > .17/.17 |
+| checklists | .10/.16 > .01/.01 | 1.06/1.07 > .01/.01 | .31/.30 > .17/.17 | 1.22/1.36 > .17/.16 |
+| materials_items | .11/.11 > .06/.05 | 1.17/1.12 > .06/.06 | .30/.24 > .17/.16 | 1.23/1.23 > .16/.14 |
+| cwps | .07/.10 > .03/.03 | .53/.70 > .03/.03 | .46/.40 > .36/.37 | 1.08/.98 > .35/.34 |
 
-Item 4, 25 IWPs, treyes; PF2's "old" (before PF2) / "new" (PF2) / now:
+Register and welds, round 1's code against round 2's in turn on one ledger (median of 9, both databases and sizes): 0.90 to 1.18 times, same answers. SQLite large read .64 to .83 for both, so .80 against round 1's .55 is the run, not the change.
+
+Item 4, 25 IWPs, treyes; PF2's "old" (before PF2) / "new" (PF2) / round 2:
 | links | SQLite small | PG small | SQLite large | PG large |
 |---|---|---|---|---|
-| 115 | .15/.04/.04 | .28/.12/**.18** | 1.5/.05/.04 | 1.8/.16/.18 |
-| 2,115 | .24/.35/.09 | .50/.31/.35 | 2.2/.41/**.55** | 2.0/.28/**.83** |
-| 5,115 | .62/1.19/.18 | .60/.63/.39 | 1.9/.94/.67 | 2.1/.56/**.87** |
-| 20,115 | .90/3.4/.41 | 1.49/2.42/.58 | 2.2/3.7/1.05 | 2.6/1.59/.93 |
+| 115 | .20/.04/.02 | .31/.14/**.22** | 2.1/.06/.03 | 2.0/.16/**.25** |
+| 2,115 | .24/.41/.13 | .48/.29/.32 | 2.1/.43/**.70** | 2.6/.37/**.82** |
+| 5,115 | .32/.91/.15 | .50/.54/.36 | 1.9/1.23/.87 | 2.6/.61/**.93** |
+| 20,115 | 1.02/4.3/.45 | 1.59/2.32/.62 | 2.2/3.1/.71 | 2.5/1.67/1.04 |
+At 115 links round 2 against round 1, median of 25: SQLite .48 to .52 times, PG .99 to 1.08.
 
-Item 5, punch, treyes, before PF2 / PF2 / now:
+Item 5, punch, treyes, before PF2 / PF2 / round 2:
 | own rows added | SQLite small | PG small | SQLite large | PG large |
 |---|---|---|---|---|
-| 500 | .12/.06/.03 | .28/.27/.14 | 1.16/.05/.03 | 1.26/.25/.14 |
-| 10,000 | .34/1.29/.15 | .47/4.64/.32 | 1.49/.83/.58 | 1.84/7.69/.82 |
+| 500 | .16/.08/.03 | .31/.24/.12 | 1.20/.09/.04 | 1.62/.26/.15 |
+| 10,000 | .29/1.31/.21 | .52/5.43/.34 | 1.56/1.23/.84 | 1.73/7.97/.86 |
 
 ## Deviations first
 1. No statement pin was raised. The total of a kit list and of punch is counted by the page statement itself (`COUNT(*) OVER ()` over the filtered rows), not through `visible_rows` and a second count. A third statement only for an offset past the last row.
-2. `tests/kit/test_k1_ref_filter.py`, text pin of a list without a reference filter (2 cases): rewritten to the new text, as exact as before. Not one of the pins the orchestrator named; the text had to change.
-3. The set limited by `only=` to the register's or the links' rows was not used. On Postgres its plan is too dear (0.3 to 0.9 s of planning; 5 to 6 s with the IWP ids). The form is chosen by the number of rows: up to 1,000 each row's record is looked up, above that the ledger's set is listed once (`confidentiality.not_hidden_for`, 14 new lines, no SQL text changed; headroom 1,403 as before).
-4. Targets missed: technical_register and welds on large (SQLite by .05 to .08, PG .77 to .98): the total must list the ledger's set once. Items 4 and 5 are not flat in the ledger above 1,000 links or own rows.
-5. Item 4 also missed: PG small at 115 links .18 against .12 (same page statement text, one short count before it; cause not found), and large ledger at 2,115 to 5,115 links (table). On SQLite alone the `only=` form met all of it (.013 to .26, flat); it needs a dialect choice in core, or a change in `confidentiality.py`.
+2. `tests/kit/test_k1_ref_filter.py`, text pin of a list without a reference filter (2 cases; rewritten in round 1): the first statement is now the core's bounded count, asserted as exactly; the test also records the core's `text` calls to see it.
+3. The new test that no list statement reads rows without the filter allows one read besides the bounded count: the kit's keys and titles of referenced records, by id, after `hidden_among` took the hidden ids out (as before PF3). It asserts that no hidden id is among them.
+4. The set limited by `only=` to the register's or the links' rows was not used: on Postgres its plan is too dear (0.3 to 0.9 s of planning; 5 to 6 s with the IWP ids). Up to 1,000 rows each row's record is looked up, above that the ledger's set is listed once. No text of `hidden_sql` changed; headroom 1,403.
+5. Targets missed, accepted by the orchestrator: register and welds on large (the total lists the ledger's set once); items 4 and 5 are not flat in the ledger above 1,000 links or own rows; item 4 against PF2 at 115 links on PG and at 2,115 to 5,115 on large (tables).
 
 ## What changed
-Kit lists, punch: own table first; a first count without the viewer's filter chooses the form and is never returned.
-Checklists, material items (`t.id`, `p.id`), CWPs: own table first, filter by row. `hidden_among` of CWP areas as before.
-IWPs: with over 1,000 scope links in the project, the page is read without counts and one statement counts for the page's IWPs; else as before.
+`confidentiality.not_hidden_for(conn, id_expr, rows_sql, params, viewer=None) -> (clause, params)` (round 2): it counts the statement's own `FROM ... WHERE` itself, no further than 1,001 rows, chooses the form, and returns the clause only; a viewer who hides nothing costs no count. No module or kit statement counts rows without the filter.
+Kit lists, punch: own table first, filter through that function. Checklists, material items (`t.id`, `p.id`), CWPs: own table first, filter by row. `hidden_among` of CWP areas as before.
+`iwp_list`: always reads the page without counts, then one statement counts for the page's IWPs. `iwp_detail` as before.
 The statements see one state: a read unit of work is one snapshot (SQLite `BEGIN` in WAL, PG `REPEATABLE READ`); a write transaction holds the ledger lock.
 
 ## Equality, tests, mutants
-Base against new, five readers, rows of 15 types and register items hidden (first in key order too), limits and offsets (past the visible rows), filters; also with the form forced by row and by set: 1,295 calls on SQLite and 1,295 on Postgres (small ledger), 0 differ. On PG `cwp_detail` raises the same error both ways (activities not in the copy).
-Tests: `test_list_rows_pf2.py` (kit registers and punch in both forms, checklists, items, CWPs, IWP counts in both forms); perf step tests for each changed list, and one that many own rows and links look for the hidden records once. VM steps do not rank the two forms (the set form takes more steps and less time), so that test guards "once", not speed.
-Mutants: sentinel (kit list answers no row) killed; 5/5 killed (kit, punch, items, CWPs on another column; IWP count filter dropped).
+Round 2 re-run: base against new, five readers, rows of 15 types and register items hidden (first in key order too), limits, offsets, filters, in the default form and forced by row and by set: 1,295 calls on SQLite and 1,295 on PG (small ledger), 0 differ. On PG `cwp_detail` raises the same error both ways (activities not in the copy). Own rows and scope links added: same answers as before PF2, PF2 and round 1.
+Tests: `test_list_rows_pf2.py` (each changed list with hidden rows, both forms; the count is bounded, returns no number, and is skipped for the system viewer; no list statement reads rows without the filter); perf step tests for each changed list and for many own rows and links.
+Mutants, round 1: sentinel and 5/5 killed (kit, punch, items, CWPs on another column; IWP count filter dropped). Round 2: sentinel killed, 2/2 killed (cap dropped; clause dropped).
 
 ## Gates
-`just check` green; `just pins` 19 entries PASS, headroom 1,403.
-`just gate` (perf, confidentiality, hidden-SQL, kit-load, awp, materials, quality, scaffold): 1 failed (the known red `test_the_alias_saving_keeps_headroom[user:treyes]`), 1590 passed, 2 skipped, 4 xfailed, 37:18. `tests/kit` 318 passed; techreg 411 passed.
-`just gate-pg`, one part at a time: confidentiality 1 to 3 green (2: 355 passed, 3 skipped, 27:46; 3: 319, 15:41); awp 677 and 3 skipped (25:34); materials 97 (4:49); quality 414 (6:31); scaffold 306 (22:27); techreg 689 (19:33). Confidentiality 1: 268 passed, 9:03.
+Round 2, at `25a2958e7`: `just check` green; `just pins` 19 entries PASS, headroom 1,403.
+`just gate` (perf, list-rows, hidden-SQL, awp, quality, scaffold): 1 failed (the known red `test_the_alias_saving_keeps_headroom[user:treyes]`), 999 passed, 2 skipped, 11:09. `tests/kit` 318 passed; techreg 411 passed.
+`just gate-pg`: awp 677 and 3 skipped (26:24); quality 414 (6:32); scaffold 306 (21:35); techreg 689 (20:05); confidentiality 3, which holds the list tests, 337 passed (16:56). Quality and scaffold ran one after the other in one background task.
+Round 1 (`7b6feed3f`) also ran materials and confidentiality 1 and 2, green on both databases; round 2 changed no materials code.
 
 ## Open
-Should item 4 (and a flat total for large registers) get a chain limited to the rows asked about, inside `confidentiality.py`?
+None. The chain limited to the rows asked about (inside `confidentiality.py`) is not to be changed now.
