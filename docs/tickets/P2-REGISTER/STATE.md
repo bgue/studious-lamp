@@ -18,7 +18,7 @@ S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
-T02b t todo l - maps, samples; after S6b
+T02b t disp l - maps, samples (spec T02b-maps-samples.md)
 T03 t todo f - `tl report techreg`, full list; after S4
 T04 p disp f - generator; after T02a, S5, S6b
 T05 t todo f - roll-up and ITP routes, verbs; after S4
@@ -26,7 +26,7 @@ T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
-T10 t todo f - QR card for items; after S2a
+T10 p disp f - QR card for items (spec T10-qr-card.md)
 T11 t todo f - demo clauses 1-5; step, revision history
 T12 t todo f - demo clauses 6, 8-10
 T13 t todo l - docs; DEFERRED: IWP, step-state filters
