@@ -19,6 +19,7 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.kit import reads
 from tl_mod_awp.iwp_views import iwp_detail, iwp_list
+from tl_mod_awp.views import cwp_detail, cwp_list
 from tl_mod_forms.views import submission_list
 from tl_mod_materials.views import items, stock
 from tl_mod_permits.iso_views import isolation_list
@@ -346,3 +347,16 @@ def test_materials_items(world: World, hide: Callable[..., None]) -> None:
         copies.append(copy)
     hide(made[0], copies[0])  # an item, and one project's copy of the other
     assert [(r.code, r.projects) for r in items(world.conn, limit=1)] == [("C-2", 1)]
+
+
+def test_cwps(world: World, hide: Callable[..., None]) -> None:
+    cwa = world.record("awp.CWA", "CWA-1")
+    world.row("cur_awp_cwa", id=cwa, scope=SCOPE, code="A-1")
+    made = []
+    for key in ("CWP-1", "CWP-2"):
+        cwp = world.record("awp.CWP", key)
+        world.row("cur_awp_cwp", id=cwp, scope=SCOPE, cwa_id=cwa)
+        made.append(cwp)
+    hide(made[0], cwa)
+    assert [(r.number, r.cwa) for r in cwp_list(world.conn, SCOPE)] == [("CWP-2", None)]
+    assert cwp_detail(world.conn, SCOPE, "CWP-1") is None

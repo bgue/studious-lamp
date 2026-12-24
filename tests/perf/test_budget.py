@@ -252,6 +252,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
     from tl_core import confidentiality as cf
     from tl_core.kit import reads
     from tl_mod_awp.iwp_views import iwp_list
+    from tl_mod_awp.views import cwp_list
     from tl_mod_forms.views import submission_list, template_list
     from tl_mod_materials.views import items, stock
     from tl_mod_permits.iso_views import isolation_list
@@ -270,6 +271,10 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
         with cf.use_viewer(who):  # ``iwp_list`` reads the context's viewer
             return iwp_list(conn, scope)
 
+    def cwps(conn: Any, who: cf.Viewer) -> list[Any]:
+        with cf.use_viewer(who):  # ``cwp_list`` reads the context's viewer
+            return cwp_list(conn, scope)
+
     now = datetime(2026, 12, 1, tzinfo=UTC)
     pages: dict[str, Callable[[Any, cf.Viewer], list[Any]]] = {
         "requisitions": lambda conn, who: requisition_list(conn, scope, viewer=who),
@@ -284,6 +289,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
         "punch": lambda conn, who: punch_list(conn, scope, viewer=who).rows,
         "checklists": lambda conn, who: checklist_list(conn, scope, viewer=who).rows,
         "materials_items": lambda conn, who: items(conn, project=scope, viewer=who),
+        "cwps": cwps,
     }
     record = TECHREG.record("Item")
 
