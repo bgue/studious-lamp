@@ -1,25 +1,36 @@
-# P2-REGISTER-S6b: the register import (status: done)
+# P2-REGISTER-S6b: the register import (status: done; round 2 applied)
+
+Adds `ApplyRegisterImport` (`techreg.import`, excluded:reserved; no new event) and `tl techreg import`.
 
 ## Deviations first
-1. `test_changes.py`: the revise that changed an allocated weld's `local_no` (FW01 to FW09) is now refused by the
-   S6a review addition (Q16); that test keeps the number, and two new tests pin the refusal and the free cases.
-2. Consequential pins outside `techreg`: `proposable_exclusions.toml` (+1), `test_api_proposals` (sum + 1),
-   `test_auth_review`, `test_api_document_controller`, `test_commands`, `test_module_hooks_api` (word + 1).
-3. `openapi --check` is red (one more command; additive, `--compat` passes). Not refreshed.
-4. `tl-cli` is a dependency of `tl-mod-techreg` as well as `tl-extract`.
-5. `tests/kit/test_s1b_suite.py`: its "register with only the create command" filtered on "no target", which
-   the import command also is; it now names `CreateItem`. Same register as before.
+1. Round 2: XLSX rows print `! row N`: `tl-extract` gives no sheet row number. N counts the header and
+   the data rows kept.
+2. Round 2: `RESERVED_KEY_CHARS` is now core's (`services/records.py`), not a second list in `create.py`.
+3. Round 2: a new row of a composed type with no parent is invalid (`<col>: blank`): apply refuses it.
+4. `test_changes.py`: the revise that changed an allocated weld's `local_no` is refused (Q16); that test
+   keeps the number, two new tests pin the refusal and the free cases.
+5. Pins outside `techreg`: `proposable_exclusions.toml` (+1), `test_api_proposals`, `test_auth_review`,
+   `test_api_document_controller`, `test_commands`, `test_module_hooks_api` (word + 1).
+6. `openapi --check` is red (one more command; additive, `--compat` passes). Not refreshed.
+7. `tl-cli` and `tl-extract` are dependencies of `tl-mod-techreg`.
+8. `tests/kit/test_s1b_suite.py`: its "only the create command" register now names `CreateItem`.
+
+## Round 2, by number
+1. Every cell passes `clean_text`'s rule (and no lone surrogate): `<col>: holds a control character`.
+2. Invalid rows: `<col>: not a property of the item`, `<col>: wrong type of value` (changed values too,
+   by `validate_psets`), `<col>: too long` / `a key may not hold '@'` (by `CreateItem`'s model).
+3. More than 1,000 problems: `the file has more problems than can be listed; fix it and run the plan again`.
+4. CSV: the record's first line. 5. `6` and `6.0` are no change (revise too). 6. Digest: pack and map.
+7. Deferred: apply holds one transaction (2,000 rows: 15 to 21 s on SQLite), another writer is refused
+   after 5 s; a job in chunks when a real register is loaded.
 
 ## Readings where the spec is silent
 - The viewer filter is in the item statement (`not_hidden`), so there is no id list to chunk.
-- "Composed or allocated": the type numbers from the parent (import or field rule), so a new `local_no` must read
-  `{parent}-{local_no}`. With no adopted rules, the old key's shape decides.
-- A changed row needs a revision label, from the file or the item (`Item.Revised` requires it): else `<col>: blank`.
-- A type whose import rule is `allocated` (none in the pack) refuses new rows with the create text for a given key.
-- A blank cell changes nothing on an existing item. Scope item and `parent` of a removed item are not compared.
+- "Composed or allocated": a new `local_no` must read `{parent}-{local_no}`; with no adopted rules, the old key decides.
+- A changed row needs a revision label, from the file or the item, else `<col>: blank`.
+- A type whose import rule is `allocated` (none in the pack) refuses new rows. A removed item's parent is not compared.
+- The run name is the file's stem; new items carry no `source_ref`. A blank cell changes nothing on an existing item.
 - A missing required property set is `<column>: blank`. Nothing to write: `the file changes nothing`.
-- CSV line numbers are the file's; XLSX line numbers count kept data rows (blank rows are not seen).
-- The run name is the file's stem. New items carry no `source_ref`.
 
 ## Map format (`--map PATH`; T02b writes the files)
 ```yaml
@@ -28,33 +39,22 @@ item_type: piping.weld        # or one column with `to: type`
 columns:
   - {column: Iso, to: parent}            # the parent's key
   - {column: Weld, to: local_no}
-  - {column: Rev, to: revision}
   - {column: Size, to: psets.weld.size_in, type: decimal}
 ignore: [Remarks]
 ```
-`to`: `type key local_no parent revision credit_qty scope_item psets.<pset>.<property>`. `type` (property columns
-only): `string` (default), `decimal`, `int`, `bool`. Unknown keys are refused; `key` or `local_no` must be mapped.
+`to`: `type key local_no parent revision credit_qty scope_item psets.<pset>.<property>`. `type` (property
+columns only): `string` (default), `decimal`, `int`, `bool`. Unknown keys refused; `key` or `local_no` mapped.
 
-## Additions
-- Command `ApplyRegisterImport` (`techreg.import`, excluded:reserved): `pack mapping rows plan_digest skip_invalid
-  run`; `rows` are `{line, cells, unreadable}`. API command and CLI verb `apply-register-import`. No new event.
-- `tl techreg import FILE --pack --map --project [--sheet] [--apply] [--skip-invalid] [--actor]`.
-- `NumberingRule.pattern`; `create_item(..., key_status, pattern_code)`; pure `values.py` shared by revise and plan.
-
-## Timings and longest statement (2,000 new welds, SQLite, 4 cores, load about 10)
-Plan 0.15 s; apply 21 s; replan of the applied file 0.23 s. A plan is 4 statements; the longest is 14,426 bytes.
-Hidden-SQL headroom 1,403, unchanged.
+## Timings (2,000 new welds, SQLite, 4 cores)
+Plan 0.25 s; apply 16 to 21 s; replan 0.2 s. A plan is 4 statements, longest 14,426 bytes. Headroom 1,403.
 
 ## Open
-`dev/permissions.snapshot.json` needs (until then `test_the_permissions_snapshot_is_current` is red):
-```json
-"ApplyRegisterImport": {"delegation": "excluded:reserved", "module": "techreg", "word": "techreg.import"}
-```
+- `dev/permissions.snapshot.json` needs `"ApplyRegisterImport": {"delegation": "excluded:reserved",
+  "module": "techreg", "word": "techreg.import"}`.
+- The plan does not run a module's pset guard. None guards a set of `techreg.Item` today (`xref` does not
+  apply); a package that bound one could make apply refuse a planned row.
 
-## Gates and mutants
-- `just check`: green up to `openapi --check` (deviation 3); `--compat`, licences pass. `just pins`: 247 + 1 red (snapshot).
-- `just gate` (techreg tests, `tests/kit`, register rows, API and MCP walks, command-list and CLI group files,
-  new-module cases, two `tests/tools` files): 1192 passed, PASS. `just gate-pg` (techreg tests, register rows):
-  479 passed, PASS. An earlier gate run with all of `tests/tools`: 1485 passed, 1 failed (fixed: deviation 5).
-- Mutants: sentinel (new rows dropped) killed; 5/5 killed: viewer filter on `existing`, digest check,
-  `taken_keys` limited to readable, row cap, class from the parent.
+## Gates and mutants (round 2)
+- `just check` green up to `openapi --check` (deviation 6); `--compat`, licences pass.
+- `just gate` techreg tests 288 passed; register rows + CLI group file 39 passed; `gate-pg` techreg tests 473.
+- Mutants killed: sentinel, 1 (cell check), 2 (value check), 3 (problem limit), 6 (digest basis).
