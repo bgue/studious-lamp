@@ -7,8 +7,11 @@ since the person at the pipe must learn it; only a record with the envelope's ``
 left out, as on the other cards.
 
 The type's label and its property sets (the ones the item type requires) come from the pack the
-item names, as the project has adopted it; without it the card shows the type's code and no
-property.
+item names: that version when the project has it in force, else the version of the same pack name
+that is. A type that version no longer has is shown by its code, with a ``Data`` line in place of
+the properties. Without a pack of the name the card shows the type's code and no property.
+
+An agent has no card (the register is closed to agents, D8): it answers as an unknown code.
 """
 
 from __future__ import annotations
@@ -34,13 +37,14 @@ from tl_core.schema_provider import get_provider
 from tl_schema.effective import EffectiveProperty
 
 from tl_mod_techreg.names import ACTIVE, ITEM, ITEM_TABLE, SUPERSEDED, VIEW, VOID
-from tl_mod_techreg.rules import item_type_def
+from tl_mod_techreg.rules import card_package
 
 #: As ``tl_tui.text.UNIT_LABELS`` (the module does not depend on the TUI; a test holds the two
 #: equal). Another UCUM code is shown as it is.
 UNIT_LABELS: Final = {"[in_i]": "in", "[ft_i]": "ft", "[psi]": "psi", "Cel": "°C", "mm": "mm"}
 _NUMERIC: Final = frozenset({"int", "decimal", "quantity"})
 _PROJECT: Final = "project:"
+_AGENT: Final = "agent:"
 
 _LOOKUP: Final = text(
     "SELECT r.scope, r.key, r.status, r.psets_json, t.item_type, t.pack, t.revision, "
@@ -133,7 +137,7 @@ class ItemScanCard:
         viewer: confidentiality.Viewer,
         now: datetime,
     ) -> ScanCard | None:
-        if confidentiality.is_hidden(conn, record_id, viewer):
+        if viewer.actor.startswith(_AGENT) or confidentiality.is_hidden(conn, record_id, viewer):
             return None
         row = conn.execute(_LOOKUP, {"id": record_id, "type": ITEM, "no": False}).first()
         if row is None:
@@ -141,10 +145,13 @@ class ItemScanCard:
         scope, key = str(row.scope), str(row.key)
         parent = _key_of(conn, row.parent_id, scope, viewer)
         successor = _key_of(conn, row.superseded_by, scope, viewer)
-        kind = item_type_def(scope, str(row.pack), str(row.item_type))
+        doc = card_package(scope, str(row.pack))
+        types = [] if doc is None else doc.item_types
+        kind = next((i for i in types if i.key == row.item_type), None)
         credit = ""
         if row.credit_qty not in (None, ""):
-            credit = f"{row.credit_qty} {row.credit_unit or ''}".strip()
+            unit = str(row.credit_unit or "")
+            credit = f"{row.credit_qty} {UNIT_LABELS.get(unit, unit)}".strip()
         pairs = [
             ("Revision", row.revision),
             ("Under", parent),
@@ -153,6 +160,8 @@ class ItemScanCard:
         ]
         if kind is not None:
             pairs += _properties(scope, tuple(kind.required_psets), _stored(row.psets_json))
+        elif doc is not None:
+            pairs.append(("Data", "see the item page"))
         lines = [
             ScanLine(label=label[:MAX_LABEL_CHARS], value=str(value)[:MAX_VALUE_CHARS])
             for label, value in pairs

@@ -128,6 +128,15 @@ def item_type_def(scope: str, pack: str, item_type: str) -> ItemTypeDef | None:
     return None
 
 
+def card_package(scope: str, pack: str) -> PackageDoc | None:
+    """For a card only: ``pack`` (``name@version``) as ``scope`` has adopted it, else the version of
+    the same package name in force (an item keeps the version it was made with)."""
+    docs = _in_force(scope)
+    name = pack.partition("@")[0]
+    exact = next((d for d in docs if d.key() == pack), None)
+    return exact or next((d for d in docs if d.package == name), None)
+
+
 class AdoptedPackRules:
     """The item types of the package ``pack`` (``name@version``) as ``scope`` has adopted it. A pack
     the scope has not adopted knows no item type, whoever else has adopted it."""

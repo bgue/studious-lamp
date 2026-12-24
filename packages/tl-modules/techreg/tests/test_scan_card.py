@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from tl_adapters.backend import open_backend
@@ -23,12 +24,16 @@ from tl_api.app import create_app
 from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore
 from tl_core import confidentiality as cf
+from tl_core.auth import accounts
+from tl_core.auth.queries import find_account
 from tl_core.qr.registry import load_scan_cards
 from tl_core.qr.types import MAX_TITLE_CHARS, MAX_VALUE_CHARS, SCAN_CARD_ENTRY_POINT, ScanCard
 from tl_core.settings import resolver
 from tl_core.util import new_ulid
 from tl_mod_qr import service
 from tl_mod_qr.commands import IssueScanCode
+from tl_mod_qr.resolve import resolve, view_word_held
+from tl_mod_schemareg import analysis
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -63,6 +68,8 @@ LOWS = {
     "nobody": cf.LOWEST,
 }
 
+PEOPLE_LOWS = {name: viewer for name, viewer in LOWS.items() if name != "agent"}
+
 WELD_VALUES = {
     "size_in": 6,
     "schedule": "40",
@@ -79,6 +86,7 @@ class Rig:
     line: str
     iso: str
     weld: str
+    registry: RegistryWorld
 
     def make(self, item_type: str, parent: str | None, **fields: Any) -> str:
         made = self.world.create("uma", item_type=item_type, pack=PACK, parent_id=parent, **fields)
@@ -105,27 +113,36 @@ class Rig:
         return str(self.world.item_row(item)["superseded_by"])
 
 
+def _adopt(registry: RegistryWorld, content: str, version: str) -> None:
+    package_id = registry.do(DraftSchemaPackage, content=content).stream_id
+    registry.do(AnalyseSchemaPackage, package_id=package_id)
+    registry.do(SubmitSchemaPackage, package_id=package_id)
+    registry.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    registry.do(PublishSchemaPackage, ADMIN, package_id=package_id, auto_adopt=False)
+    with open_uow(registry.db, readonly=True) as uow:
+        report, _before, _after = analysis.project_impact(uow.conn(), "P123", NAME, version)
+    registry.do(
+        AdoptSchemaPackage, ADMIN, project="P123", package=NAME, version=version,
+        impact_sha256=report.digest,
+    )  # fmt: skip
+
+
 @contextmanager
-def _adopted(target: DbTarget) -> Iterator[None]:
+def _adopted(target: DbTarget) -> Iterator[RegistryWorld]:
     registry = RegistryWorld(target)
     with registry.installed():
-        package_id = registry.do(DraftSchemaPackage, content=PACK_FILE.read_text("utf-8")).stream_id
-        registry.do(AnalyseSchemaPackage, package_id=package_id)
-        registry.do(SubmitSchemaPackage, package_id=package_id)
-        registry.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
-        registry.do(PublishSchemaPackage, ADMIN, package_id=package_id, auto_adopt=False)
-        registry.do(AdoptSchemaPackage, ADMIN, project="P123", package=NAME, version="1.0.0")
-        yield
+        _adopt(registry, PACK_FILE.read_text("utf-8"), "1.0.0")
+        yield registry
 
 
 @pytest.fixture
 def rig(new_db: Callable[[], DbTarget]) -> Iterator[Rig]:
     target = new_db()
     create_schema(target)
-    with _adopted(target):
+    with _adopted(target) as registry:
         world = ItemWorld(target)
         world.people()
-        made = Rig(world, target, "", "", "")
+        made = Rig(world, target, "", "", "", registry)
         made.line = made.make(
             "piping.line",
             None,
@@ -276,10 +293,48 @@ def test_what_is_empty_is_left_out(rig: Rig) -> None:
 
 def test_a_pack_that_cannot_be_read_gives_the_type_code_and_no_properties(rig: Rig) -> None:
     rig.world.run_sql(
-        "UPDATE cur_techreg_item SET pack = :p WHERE id = :i", p=f"{NAME}@9.9.9", i=rig.weld
+        "UPDATE cur_techreg_item SET pack = :p WHERE id = :i", p="co.acme.nothing@1.0.0", i=rig.weld
     )
     assert rig.shown(rig.weld).title == f"piping.weld {rig.key(rig.weld)}"
     assert [label for label, _ in rig.lines(rig.weld)] == ["Revision", "Under", "Credit"]
+
+
+def _second_version(rig: Rig, *, drop: str | None = None) -> None:
+    """Adopt ``@1.1.0`` of the piping pack: the weld relabelled, or the type ``drop`` gone."""
+    doc = yaml.safe_load(PACK_FILE.read_text("utf-8"))
+    doc["version"] = "1.1.0"
+    for item in doc["techreg.item_types"]:
+        if item["key"] == "piping.weld":
+            item["label"] = "Weld joint"
+    doc["techreg.item_types"] = [i for i in doc["techreg.item_types"] if i["key"] != drop]
+    _adopt(rig.registry, yaml.safe_dump(doc, sort_keys=False), "1.1.0")
+
+
+def test_an_item_of_an_earlier_version_reads_the_version_in_force(rig: Rig) -> None:
+    before = rig.lines(rig.weld)
+    _second_version(rig)
+    assert rig.shown(rig.weld).title == f"Weld joint {rig.key(rig.weld)}"
+    assert rig.lines(rig.weld) == before
+
+
+def test_a_type_the_version_in_force_dropped_shows_its_code_and_says_where_to_look(
+    rig: Rig,
+) -> None:
+    _second_version(rig, drop="piping.weld")
+    assert rig.shown(rig.weld).title == f"piping.weld {rig.key(rig.weld)}"
+    assert rig.lines(rig.weld) == [
+        ("Revision", "D"),
+        ("Under", "ISO-1"),
+        ("Credit", "6 inch-dia"),
+        ("Data", "see the item page"),
+    ]
+
+
+def test_the_credit_unit_has_the_label_of_the_values(rig: Rig) -> None:
+    rig.world.run_sql(
+        "UPDATE cur_techreg_item SET credit_unit = '[ft_i]' WHERE id = :i", i=rig.weld
+    )
+    assert ("Credit", "6 ft") in rig.lines(rig.weld)
 
 
 def test_the_unit_labels_are_those_of_the_other_screens() -> None:
@@ -338,11 +393,12 @@ def test_a_hidden_item_answers_as_a_missing_one(rig: Rig) -> None:
 
 def test_a_hidden_parent_leaves_no_line(rig: Rig) -> None:
     rig.world.set_class(rig.iso, "restricted")
-    for name, viewer in LOWS.items():
+    for name, viewer in PEOPLE_LOWS.items():
         card = rig.shown(rig.weld, viewer)
         # (the weld's own key is made from the parent's: only the lines are looked at)
         assert "ISO-1" not in [line.value for line in card.lines], name
         assert "Under" not in [line.label for line in card.lines], name
+    assert rig.card(rig.weld, LOWS["agent"]) is None
     for viewer in (CLEARED, ADMINV):
         assert ("Under", "ISO-1") in rig.lines(rig.weld, viewer)
     # nothing tells it apart from an item with no parent
@@ -355,11 +411,12 @@ def test_a_hidden_successor_leaves_no_line_and_the_stop_banner(rig: Rig) -> None
     new = rig.supersede(rig.weld)
     secret = rig.key(new)
     rig.world.set_class(new, "restricted")
-    for name, viewer in LOWS.items():
+    for name, viewer in PEOPLE_LOWS.items():
         card = rig.shown(rig.weld, viewer)
         assert _banner(card) == ("SUPERSEDED - do not use", "stop"), name
         assert secret not in card.model_dump_json(), name
         assert "Superseded by" not in [line.label for line in card.lines], name
+    assert rig.card(rig.weld, LOWS["agent"]) is None
     for viewer in (CLEARED, ADMINV):
         assert ("Superseded by", secret) in rig.lines(rig.weld, viewer)
 
@@ -439,3 +496,51 @@ def test_a_code_on_a_hidden_item_answers_as_an_unknown_code(
         assert hidden.content == missing.content, path
     cleared = signed_in("dora")
     assert cleared.get(f"/qr/resolve/{code}").status_code == 200
+
+
+# --- agents -------------------------------------------------------------------------------------
+
+
+def _agent(rig: Rig) -> str:
+    """The token of an agent that holds ``techreg.view`` (the viewer role)."""
+    with open_uow(rig.target) as uow:
+        accounts.create_account(
+            uow, username="bot", display_name="Bot", kind="agent",
+            roles=["user"], password=None, by="svc:test",
+        )  # fmt: skip
+    rig.world._grant("bot", "techreg", "viewer")  # pyright: ignore[reportPrivateUsage]
+    with open_uow(rig.target) as uow:
+        bot = find_account(uow.conn(), username="bot")
+        assert bot is not None
+        _, token = accounts.issue_agent_token(
+            uow, account_id=bot.account_id, label="test", expires_at=None, by="svc:test"
+        )
+    return token
+
+
+def test_an_agent_that_holds_the_view_word_has_no_card(rig: Rig, base_url: None) -> None:
+    _agent(rig)
+    code = _code(rig, rig.weld)
+    agent = cf.Viewer(actor="agent:bot", level=0, account="")
+    with open_uow(rig.target, readonly=True) as uow:
+        conn = uow.conn()
+        assert view_word_held(conn, agent.actor, "techreg.view", SCOPE)
+        assert rig.card(rig.weld, agent) is None
+        assert resolve(conn, code, agent, NOW) is None
+        card = resolve(conn, code, LOW, NOW)
+    assert card is not None and card.key == rig.key(rig.weld)
+
+
+def test_an_agent_gets_the_answer_of_an_unknown_code_by_api_and_web(
+    rig: Rig, base_url: None, signed_in: Callable[[str], TestClient]
+) -> None:
+    token = _agent(rig)
+    code = _code(rig, rig.weld)
+    person = signed_in("uma")
+    agent = TestClient(person.app, base_url=OWN, follow_redirects=False)
+    agent.headers["Authorization"] = f"Bearer {token}"
+    for path in ("/qr/resolve/", "/web/q/"):
+        known, unknown = agent.get(path + code), agent.get(path + "Z" * 16)
+        assert known.status_code == unknown.status_code >= 400, path
+        assert known.content == unknown.content, path
+        assert person.get(path + code).status_code == 200, path
