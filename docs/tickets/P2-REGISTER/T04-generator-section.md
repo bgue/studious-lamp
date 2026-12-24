@@ -1,6 +1,6 @@
 # P2-REGISTER-T04: generator section `techreg`, seed order, speed budget
 
-Status: waits for T02a, S5 and S6b merged (r4, 2026-12-23)
+Status: ready (2026-12-24; T02a, S5, S6b, SX1 merged). Tests build through the shared demo project of P2-CI-SP3 (`tests/tools/conftest.py`); a determinism test builds twice for real.
 kind: piece
 tier: builder
 review: full
