@@ -615,3 +615,19 @@ def test_a_hand_written_create_row_wins_over_a_registers(monkeypatch: pytest.Mon
         assert made is not None and made.command == "MakeGadget"
         monkeypatch.setattr(kit_ui, "CREATE_UI", {("MakeGadget", ""): hand})
         assert kit_ui.find_create("MakeGadget", "") is hand
+
+
+@pytest.mark.parametrize("op", ["lt", "gt"])
+def test_without_a_day_a_flag_on_the_day_counts_no_row(op: Any) -> None:
+    """An older server sends no day: nothing is judged against an empty one, and the other
+    flags still count."""
+    day = Term(source="typed", column="due_on", op=op, values=(), today=True)
+    other = Term(source="typed", column="size", op="gte", values=(1,))
+    register = gadget(
+        filters=(
+            FilterIR(name="day", label="Day", kind="flag", terms=(other, day)),
+            FilterIR(name="sized", label="Sized", kind="flag", terms=(other,)),
+        )
+    )
+    rows: list[dict[str, Any]] = [{"size": 2, "due_on": "2026-01-01"}]
+    assert kit_ui.summary(register, rows, 1, today="") == "1 gadget; 1 sized"

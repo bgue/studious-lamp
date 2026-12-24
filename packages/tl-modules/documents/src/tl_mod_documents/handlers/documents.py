@@ -36,6 +36,7 @@ from tl_mod_documents.handlers.common import (
     load_document,
     open_document,
     require_project,
+    site_today,
     transition,
 )
 from tl_mod_documents.limits import (
@@ -181,7 +182,9 @@ def _check_code(conn: Connection, scope: str, list_name: str, value: str | None,
     if value is None:
         return
     try:
-        found = codelists.resolve(conn, scope, list_name, value, on=date.today())
+        found = codelists.resolve(
+            conn, scope, list_name, value, on=date.fromisoformat(site_today(conn, scope))
+        )
     except UnknownCodeListError:
         return
     except UnknownCodeError as exc:

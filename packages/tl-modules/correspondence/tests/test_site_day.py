@@ -10,9 +10,11 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from email.message import EmailMessage
+from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core import util
@@ -21,7 +23,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
 from tl_core.settings.service import set_setting
 from tl_mod_correspondence import evidence as ev
-from tl_mod_correspondence import export, views, views_domain
+from tl_mod_correspondence import export, sources, views, views_domain
 from tl_mod_correspondence import reports_commercial as rc
 from tl_mod_correspondence import reports_technical as rt
 from tl_mod_correspondence.errors import (
@@ -33,6 +35,12 @@ from tl_mod_correspondence.errors import (
 from tl_mod_correspondence.handlers import common
 from tl_mod_correspondence.handlers.mail import IngestEmail, ingest_email, read_email
 from tl_mod_correspondence.testing import BASE, CONTROLLER, PROJECT, CorrWorld, as_controller
+from tl_mod_documents.handlers.transmittals import (
+    CreateTransmittal,
+    Recipient,
+    handle_create_transmittal,
+)
+from tl_mod_documents.testing import DocumentsWorld
 
 EVENING = "2027-01-16T00:30"  # 19:30 on 01-15 in Toronto
 MORNING = "2027-01-16T07:00"  # 02:00 on 01-16: the site and UTC agree
@@ -318,3 +326,81 @@ def test_the_default_day_of_the_trail_is_the_site_day(world: CorrWorld) -> None:
             assert ev.evidence_trail(uow.conn(), PROJECT, number).as_of == "2027-01-15"
             with pytest.raises(EvidenceDateError, match="after today"):
                 ev.evidence_trail(uow.conn(), PROJECT, number, "2027-01-16")
+
+
+@pytest.mark.parametrize(
+    ("zone", "moment", "day"),
+    [
+        ("America/Toronto", EVENING, "2027-01-15"),
+        ("Australia/Perth", "2027-01-15T17:30", "2027-01-16"),
+    ],
+)
+def test_a_draft_transmittal_is_registered_on_the_site_day_it_was_made(
+    world: CorrWorld, tmp_path: Path, zone: str, moment: str, day: str
+) -> None:
+    """The register line of a transmittal not yet issued (P2-SITEFORMS-S14e)."""
+    docs = DocumentsWorld(world.db, tmp_path / "docs")
+    docs.issued_document("ISO-1234")
+    with open_uow(world.db) as uow:
+        set_setting(
+            uow, key="project.time_zone", layer=PROJECT, value=zone,
+            actor="user:ada", source="test", reason="t",
+        )  # fmt: skip
+    with clock(moment), open_uow(world.db) as uow:
+        handle_create_transmittal(
+            uow,
+            CreateTransmittal(
+                **BASE,
+                subject="Isometrics for construction",
+                purpose="for_construction",
+                recipients=[Recipient(name="Site")],
+                revision_ids=[docs.revision("ISO-1234", "A").id],
+            ),
+        )
+    with open_uow(world.db, readonly=True) as uow:
+        lines = views.register(uow.conn(), PROJECT)
+    assert [line.on for line in lines if line.kind == "transmittal"] == [day]
+
+
+def test_the_register_asks_the_zone_once_however_many_drafts(
+    world: CorrWorld, tmp_path: Path
+) -> None:
+    docs = DocumentsWorld(world.db, tmp_path / "docs")
+    docs.issued_document("ISO-1234")
+    revision = docs.revision("ISO-1234", "A").id
+
+    def draft(subject: str) -> None:
+        with open_uow(world.db) as uow:
+            handle_create_transmittal(
+                uow,
+                CreateTransmittal(
+                    **BASE,
+                    subject=subject,
+                    purpose="for_construction",
+                    recipients=[Recipient(name="Site")],
+                    revision_ids=[revision],
+                ),
+            )
+
+    def statements() -> tuple[int, int]:
+        """The statements of one read of the transmittal lines, and the lines."""
+        seen: list[str] = []
+
+        def note(*args: Any) -> None:
+            seen.append(str(args[2]))
+
+        with open_uow(world.db, readonly=True) as uow:
+            conn = uow.conn()
+            event.listen(conn, "before_cursor_execute", note)
+            try:
+                lines = sources.SOURCES["documents.transmittal"](conn, PROJECT, 100)
+            finally:
+                event.remove(conn, "before_cursor_execute", note)
+        return len(seen), len(lines)
+
+    draft("one")
+    one, lines = statements()
+    assert lines == 1
+    for n in range(19):
+        draft(f"more {n}")
+    assert statements() == (one, 20)

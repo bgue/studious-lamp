@@ -34,7 +34,7 @@ S14b p mrg f 8ef6529dc document control dates, site day (MD)
 S14c p mrg f bd3363154 lapsed permit says request a new one (HI)
 S14d p mrg f 7225d6a2b scaffold due, my work, `t` shortcut (HI)
 S16 p mrg f b601b62e1 saved readiness does not outlive its day (HI, older gap)
-S14e p disp f - last places with the wrong day; form runner red on the hosted run
+S14e p mrg f 1e2dbca35 last places with the wrong day; form runner red on the hosted run
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
 D1 2026-12-20 G0 answered by owner defaults (OQ1 to OQ8 as written, ADR-0080 and ADR-0081 accepted, 6237157ca); no wait

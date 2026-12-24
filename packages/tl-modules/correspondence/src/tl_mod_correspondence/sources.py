@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection
+from tl_core import sitetime
 from tl_mod_documents import registry as documents
 
 from tl_mod_correspondence.names import DOMAIN_DOCUMENT_CONTROL
@@ -47,8 +50,14 @@ Source = Callable[[Connection, str, int], list[RegisterLine]]
 
 def _transmittals(conn: Connection, scope: str, limit: int) -> list[RegisterLine]:
     lines: list[RegisterLine] = []
+    zone: ZoneInfo | None = None  # the site's, asked once and only when a draft is met
     for row in documents.list_transmittals(conn, scope, limit=limit):
         names = [str(r.get("name") or "") for r in row.recipients if r.get("name")]
+        on = row.issued_on
+        if on is None:  # a draft: the site day it was made
+            if zone is None:
+                zone = sitetime.zone_of(conn, scope)
+            on = datetime.fromisoformat(row.created_at).astimezone(zone).date().isoformat()
         lines.append(
             RegisterLine(
                 kind=KIND_TRANSMITTAL,
@@ -60,7 +69,7 @@ def _transmittals(conn: Connection, scope: str, limit: int) -> list[RegisterLine
                 subtype="transmittal",
                 direction="out" if row.direction == "outgoing" else "in",
                 state=row.state,
-                on=row.issued_on or row.created_at[:10],
+                on=on,
                 counterparty=names[0] if names else None,
                 response_due=row.due_date,
                 confidentiality="internal",
