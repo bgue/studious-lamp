@@ -20,11 +20,11 @@ from tl_core import confidentiality as cf
 from tl_core.kit import reads
 from tl_mod_awp.iwp_views import iwp_detail, iwp_list
 from tl_mod_forms.views import submission_list
-from tl_mod_materials.views import stock
+from tl_mod_materials.views import items, stock
 from tl_mod_permits.iso_views import isolation_list
 from tl_mod_permits.names import PERMIT, PERMIT_ISOLATION_LINKED
 from tl_mod_permits.views import permit_list
-from tl_mod_quality.insp_views import inspection_detail, inspection_list
+from tl_mod_quality.insp_views import checklist_list, inspection_detail, inspection_list
 from tl_mod_quality.views import punch_list
 from tl_mod_requisitions.views import work_order_list
 from tl_mod_scaffold.views import scaffold_list
@@ -324,3 +324,25 @@ def test_punch_in_either_form(world: World, hide: Callable[..., None], form: Non
     assert ([r.key for r in page.rows], page.total) == (["K3"], 1)
     past = punch_list(world.conn, SCOPE, offset=5)
     assert (past.rows, past.total) == ([], 1)
+
+
+def test_checklists(world: World, hide: Callable[..., None]) -> None:
+    made = _register(world, "quality.Checklist", "cur_quality_checklist")
+    hide(made[0], made[1])
+    page = checklist_list(world.conn, SCOPE, limit=1)
+    assert ([r.key for r in page.rows], page.total) == (["K3"], 1)
+
+
+def test_materials_items(world: World, hide: Callable[..., None]) -> None:
+    made = []
+    for n in (1, 2):
+        item = world.record("materials.ItemMaster", f"IM-{n}", scope="company")
+        world.row("cur_materials_item_master", id=item, scope="company", code=f"C-{n}")
+        made.append(item)
+    copies = []
+    for n, scope in enumerate((SCOPE, "project:P2")):
+        copy = world.record("materials.ProjectItem", f"PI-{n}", scope=scope)
+        world.row("cur_materials_project_item", id=copy, scope=scope, item_master_id=made[1])
+        copies.append(copy)
+    hide(made[0], copies[0])  # an item, and one project's copy of the other
+    assert [(r.code, r.projects) for r in items(world.conn, limit=1)] == [("C-2", 1)]

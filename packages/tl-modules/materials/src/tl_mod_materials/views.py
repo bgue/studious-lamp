@@ -171,8 +171,8 @@ def items(
     limit: int = MAX_VIEW_ROWS,
 ) -> list[MaterialItemView]:
     """The library by code. ``project`` (``project:<id>``) keeps the items that project adopted."""
-    visible, params = _hide("t.id", viewer=viewer)
-    copies, copy_params = _hide("p.id", viewer=viewer)
+    visible, params = not_hidden_each("t.id", viewer)
+    copies, copy_params = not_hidden_each("p.id", viewer)
     params.update(copy_params)
     adopted = ""
     if project is not None:
@@ -186,8 +186,10 @@ def items(
         "t.material_code, t.consumable, t.retired, "
         f"(SELECT COUNT(*) FROM {PROJECT_ITEM_TABLE} p JOIN cur_core_record pr ON pr.id = p.id "
         f"WHERE p.item_master_id = t.id AND pr.voided = :no AND {copies}) AS projects "
-        f"FROM {ITEM_MASTER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
-        f"WHERE t.scope = :scope AND r.voided = :no AND {visible}{adopted} "
+        # the library is read first (SQLite keeps the order of a CROSS JOIN), so the class
+        # filter runs for the library's items (PF3)
+        f"FROM {ITEM_MASTER_TABLE} t CROSS JOIN cur_core_record r "
+        f"WHERE r.id = t.id AND t.scope = :scope AND r.voided = :no AND {visible}{adopted} "
         "ORDER BY t.code LIMIT :limit"
     )
     rows = conn.execute(

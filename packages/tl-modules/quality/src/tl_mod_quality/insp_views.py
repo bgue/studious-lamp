@@ -179,6 +179,14 @@ _CHECKLIST_FROM = (
 )
 
 
+#: The list: the checklist table is read first (SQLite keeps the order of a ``CROSS JOIN``), so
+#: its ``WHERE`` joins the record and the class filter runs for the checklists (PF3).
+_CHECKLIST_LIST_FROM = (
+    f"FROM {CHECKLIST_TABLE} c CROSS JOIN cur_core_record r "
+    "LEFT JOIN cur_workflow_state ws ON ws.record_id = c.id "
+)
+
+
 def _text(value: Any) -> str | None:
     return None if value is None else str(value)
 
@@ -452,23 +460,23 @@ def checklist_list(
         "no": False,
         "limit": max(1, min(int(limit), MAX_LIMIT)),
     }
-    conds = ["r.scope = :scope", "r.voided = :no"]
+    conds = ["r.id = c.id", "c.scope = :scope", "r.scope = :scope", "r.voided = :no"]
     if state is not None:
         conds.append("COALESCE(ws.state, :draft) = :state")
         params["state"] = state
     if discipline is not None:
         conds.append("c.discipline = :discipline")
         params["discipline"] = discipline
-    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    visible, extra = confidentiality.not_hidden_each("c.id", viewer)
     conds.append(visible)
     params.update(extra)
     where = " AND ".join(conds)
     total = conn.execute(
-        text(f"SELECT COUNT(*) AS n {_CHECKLIST_FROM} WHERE {where}"), params
+        text(f"SELECT COUNT(*) AS n {_CHECKLIST_LIST_FROM} WHERE {where}"), params
     ).scalar_one()
     raws = conn.execute(
         text(
-            f"SELECT {_CHECKLIST_ROW} {_CHECKLIST_FROM} WHERE {where} "
+            f"SELECT {_CHECKLIST_ROW} {_CHECKLIST_LIST_FROM} WHERE {where} "
             "ORDER BY r.key, r.id LIMIT :limit"
         ),
         params,
