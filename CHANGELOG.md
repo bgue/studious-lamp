@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Test the phones of your crew.** `xray phone-test --out phone-test.html` writes one page to open on a phone the way your crew opens its pages: from Files, mail or a chat app. It shows whether the phone keeps marks, takes a photo and a selfie, reads the compass and GPS, hands over a file and, with `--to`, reaches your server. It records a walk with its line, distance, moving time and speed. It guides you back to a spot you marked with a distance and direction such as **13.2 m SE** and an arrow, and says how far off GPS was. The report it makes has no position in it.
+
 ## v67 - 2026-12-24
 
 - **What a plan saves.** **Plan who does what** holds its plan against the nominal way of working: people get up to 2 issues at a time at the site office and come back for the next, with 30 minutes for each trip. A small table shows the jobs done, how often people are sent out and the time on the way, for the same people and hours. Both numbers can be changed under **Times**. On the command line `xray dispatch check` shows it, with `--at-a-time` and `--trip`.

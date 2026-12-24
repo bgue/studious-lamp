@@ -796,6 +796,38 @@ update and does not say who signed. No position is sent. `responses verify` find
 **Try it on the phones of your crew first.** It is tested in Chromium with pages opened from a file. It is not tested on a real iPhone or Android phone,
 where a page opened from Mail or a chat app may not be allowed to send or to keep anything. Ask whoever is responsible for privacy before you use selfies.
 
+## 15.4e Test a phone first
+
+Phones differ in what they allow a page that was opened from a file. Find out before a crew depends on it:
+
+```
+xray phone-test --out phone-test.html
+xray phone-test --out phone-test.html --to https://updates.example.com
+```
+
+Send the page to the phone **the way your crew gets its pages**, open it there, and do the steps in order. It takes about five minutes, outdoors. Test an
+iPhone and an Android phone, and each app your crew uses to open a page.
+
+| Step | What it finds out |
+|---|---|
+| Close it and open it again | Whether marks are still there |
+| Photo and selfie | Whether the camera opens and the pictures are kept |
+| Compass | Whether the page knows which way the phone points |
+| Walk | Distance, moving time and speed; how good GPS is; whether the screen stays on; holes in the line |
+| Back to a spot | How far off the distance and direction to a place are |
+| File | Whether a `.bcfzip` can be shared or saved |
+| Reach the office (only with `--to`) | Whether the phone reaches your server. It sends one empty message without a token, so nothing is kept there |
+
+**Finding the way back.** Mark a spot, walk away, and follow the distance and the direction, such as **13.2 m SE**, with an arrow. There are no turns to follow,
+because GPS on a site is not good enough for that. When you stand on the spot again, the page tells how many metres it thought you were away: that is
+the real error. Close to a place it says **Look around**.
+
+**The walk** is measured with the trembling of GPS taken out. In our simulated walks the distance was right within about 15% where the plain sum of the
+fixes was two to four times too long; real phones are what this page is for. When GPS is too poor, it gives no speed. The line stops while the screen is off.
+
+**Send the result** makes a text file with the findings and which phone and browser it was. It has no position, picture or name. The track is never kept or
+sent: it is gone when the page is closed. If the page shows only **This app only shows the page; it does not run it**, X-ray pages do not work from that app.
+
 ## 15.5 Older files
 
 Drawing sets from before the two-noun change could carry comments, a resolved flag, an assignee and a due date. A view has none

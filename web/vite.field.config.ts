@@ -11,6 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const three = process.env['XF_ENTRY'] === 'field3d';
 // and the sender (src/respond/page.ts), which only `xray responses add` puts in a page
 const respond = process.env['XF_ENTRY'] === 'respond';
+// and the phone test page (src/phonetest/page.ts), which only `xray phone-test` writes
+const phonetest = process.env['XF_ENTRY'] === 'phonetest';
 
 export default defineConfig({
   root: here,
@@ -23,7 +25,9 @@ export default defineConfig({
     target: 'es2019',
     cssCodeSplit: false,
     modulePreload: false,
-    lib: respond
+    lib: phonetest
+      ? { entry: resolve(here, 'src/phonetest/page.ts'), formats: ['iife'], name: 'PT', fileName: () => 'phonetest.js' }
+      : respond
       ? { entry: resolve(here, 'src/respond/page.ts'), formats: ['iife'], name: 'XR', fileName: () => 'respond.js' }
       : three
       ? { entry: resolve(here, 'src/field/field3d.ts'), formats: ['iife'], name: 'XF3D', fileName: () => 'field3d.js' }

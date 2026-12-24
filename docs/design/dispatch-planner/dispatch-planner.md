@@ -255,6 +255,8 @@ It proposes and a person accepts.
 
 **Limits to test on real phones first:** the page has to stay open with the screen on, GPS is poor indoors and under steel, and it does not tell levels apart well. Legs with poor accuracy are dropped; the level comes from the stop, not from GPS.
 
+Built so far: the recorder of a walk (`web/src/field/trace.ts`) and a page that tests it on real phones (`xray phone-test`). Its report compares our distance with the one from the speed the phone tells, and the compass with the walking direction.
+
 The formats need no change: calibration only fills in numbers that are already there.
 
 ## 11. To decide

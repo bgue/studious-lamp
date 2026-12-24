@@ -17,3 +17,4 @@ export { RespondError, enablePage, pageFacts, sendAddress } from '../../src/resp
 export { Invalid, checkPicture, openMessage, picturesOf, readPicture, readResponse } from '../../src/respond/read';
 export { TABLE_HEAD, bcfOf, csvRows, nextLine, readLines, tableRows, updatesOf } from '../../src/respond/office';
 export { updateText } from '../../src/issues/updateWords';
+export { phoneTestHtml } from '../../src/phonetest/html';

@@ -42,6 +42,7 @@ const EXPECT = {
   'smoke-issue-field-export': 120, // est
   'smoke-issue-dispatch': 30, // est
   'smoke-respond': 40, // est
+  'smoke-phone-test': 30, // est
   'smoke-4d-play': 142,
   'smoke-4d-gantt': 120, // est
   'smoke-animation-script': 100,

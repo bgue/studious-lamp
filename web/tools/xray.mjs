@@ -112,6 +112,7 @@ Usage:
   xray dispatch solve problem.json [--effort 1..100 | --solver "python solve.py"] --out solution.json
   xray dispatch check problem.json solution.json [--at-a-time 2] [--trip 30] [--json]
   xray dispatch pages problem.json solution.json [--plan plan-1] --issues FILE --out DIR [model.ifc ...]
+  xray phone-test --out FILE.html [--to https://HOST]
   xray responses add|list|apply|revoke|clean|verify --register DIR ...
   xray serve --register DIR [--port 8787]
   xray extract <page.html|page.svg> --out DIR
@@ -130,6 +131,8 @@ Commands:
   dispatch     plan who does which issues, in which order: export writes the problem (who may do what, where, how long), solve finds plans with the
                small planner built in or with the program of --solver (run as <command> problem.json solution.json; the command comes only from here,
                never from a file), check works every rule and number of a solution out again, pages writes one issue page for each walk of a plan
+  phone-test   a page to open on a phone the way your crew opens its pages: does it keep marks, take photos, read GPS and compass, hand over a file (and
+               with --to reach your server)? It records a walk, guides you back to a spot, and makes a report without any position
   responses    optional: give exported pages an address, so that people on site can send their updates to the office; then list them and take them in
                (xray responses --help). A page that did not go through "responses add" cannot send anything
   serve        the server these pages send to: it stores what comes in, in the folder of --register
@@ -192,6 +195,7 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     if (argv[0] === 'extract') return (await import('./xray/extract.mjs')).runExtract(argv.slice(1), io);
     if (argv[0] === 'responses') return (await import('./xray/responses.mjs')).runResponses(argv.slice(1), io, loadLib);
     if (argv[0] === 'serve') return (await import('./xray/responses.mjs')).runServe(argv.slice(1), io, loadLib);
+    if (argv[0] === 'phone-test') return (await import('./xray/phone-test.mjs')).runPhoneTest(argv.slice(1), io, loadLib);
     if (argv[0] === 'film') return (await import('./xray/film.mjs')).runFilm(argv.slice(1), io);
     if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
       io.out(HELP);
