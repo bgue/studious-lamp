@@ -33,7 +33,7 @@ S14a p mrg f 3d012f503 correspondence dates and clocks, site day (HI)
 S14b p mrg f 8ef6529dc document control dates, site day (MD)
 S14c p mrg f bd3363154 lapsed permit says request a new one (HI)
 S14d p mrg f 7225d6a2b scaffold due, my work, `t` shortcut (HI)
-S16 p disp f - saved readiness does not outlive its day (HI, older gap)
+S16 p mrg f b601b62e1 saved readiness does not outlive its day (HI, older gap)
 S14e p disp f - last places with the wrong day; form runner red on the hosted run
 Ids: S<n> and T<nn> in file names are the board ids. Specs in docs/tickets/P2-SITEFORMS/.
 ## DEC
