@@ -53,4 +53,11 @@ The pack does not publish, or a needed field is missing from the import: `blk` w
 (builder writes here)
 
 ## Decision
-(supervisor writes here)
+Review of 2f68ff19c, round 2 (2026-12-24). Allowed paths grow by `dev/seed/demo_project/__init__.py`.
+1. HI `techreg.py:131-151`: the weld scope items went to P200-IWP-PNT-0002, a **painting** IWP of another section (hours 101 to 1,389, `iwp_oversize`). The section makes its **own** piping
+   IWP (discipline PIP, in an existing piping CWP, else its own CWP; report which) by the real commands, sized so that `iwp_oversize` passes: at most the hours limit, so fewer or smaller
+   scope items if needed. No record of another section gets an event from this one (scope counters and the pack aside).
+2. MD `techreg.py:70,151`: that IWP is created on or before the day its scope is added.
+3. LO the section is imported in `__init__.py` as every other one, not in `__main__.py`.
+Tests: the IWP's discipline; its checks pass; no `techreg` event stream id existed before the section, but for a named short list; every record's first event is its earliest by date.
+Gate: `just check`; `just pins`; the section test, `test_demo_project.py` and the three pinned files. `tests/perf` stays red until PF1.
