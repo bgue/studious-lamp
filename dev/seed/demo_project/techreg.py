@@ -4,8 +4,8 @@ commands.
 ``ipetrov`` drafts, analyses and submits the piping pack (``data/``), the administrator ``mokafor``
 approves, publishes and adopts it for P200, and grants ``lhartmann`` the ``techreg`` superuser role
 (``techreg.import``, ``techreg.item.classify``). ``lhartmann`` makes the section's own ``PIP`` IWP
-in an existing piping CWP (the first Released one by key, else the first by key; none: a CWP of
-the section's own, in the first work area by code), one ``piping``
+in the first piping CWP by key that is released for IWP development (none: a CWP of the section's
+own, in the first work area by code), one ``piping``
 scope item for the welds of each line (unit ``in`` of the company list, the diameter side of
 inch-dia; one hour for each 20 inches, so the IWP stays inside ``awp.iwp.size_hours``) and adds
 them to that IWP, which stays Draft. The items come in through ``ApplyRegisterImport``, one
@@ -78,7 +78,7 @@ CLASS_DAY = TODAY - timedelta(days=14)
 _CWP_SQL = (
     "SELECT r.id FROM cur_core_record r JOIN cur_awp_cwp c ON c.id = r.id "
     "WHERE r.scope = :s AND r.type = :t AND r.voided = :v AND c.discipline = :d "
-    "ORDER BY CASE WHEN r.status = 'Released for IWP development' THEN 0 ELSE 1 END, r.key"
+    "AND r.status = 'Released for IWP development' ORDER BY r.key"
 )
 _CWA_SQL = "SELECT code FROM cur_awp_cwa WHERE scope = :s AND retired = :v ORDER BY code"
 
