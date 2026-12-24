@@ -12,14 +12,14 @@ S2a p mrg f 7c75f1bc9 kit.yaml, walk, labels
 S5 p mrg f 4135076ff SetItemClass; 1,000 items per act
 S6a p mrg f 924ee3285 revise, supersede, void
 S6b p mrg f a021f0c63 import; after S6a
-S6c p todo f - import: words to codes, warnings; after T02b
+S6c p disp f - import: words to codes, warnings; after T02b
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p blk f - traveler class; waits QUAL U0
 S4 p blk f - travelers, roll-up, ITP, flag seam; U0
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
-T02b t disp l - maps, samples (spec T02b-maps-samples.md)
+T02b t mrg l 10793dbec maps, samples
 T03 t todo f - `tl report techreg`, full list; after S4
 T04 p disp f - generator; after T02a, S5, S6b
 T05 t todo f - roll-up and ITP routes, verbs; after S4
