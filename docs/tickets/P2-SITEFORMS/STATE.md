@@ -111,6 +111,7 @@ Q4 demo clause 3 `role:foreman` names no module role; default account entries. Q
 Q11 a controller cannot reach the hand-back form from my forms; a named holder who did not request sees a row the command refuses. needs owner (low) `is_party` takes the requester or a controller, while its text says "the permit holder or a controller". An access rule, so unchanged; proposed: the holder may hand back (asked 2026-12-23).
 Q18 (was Q13) `photo` answers take any 26-character id. Q19 (was Q15) hand-back is not pinned with `expected_version`. needs owner (low)
 Q20 (was Q14) Tmyc review notes (DEFERRED). needs orch (low)
+Q31 Readiness uses the later of the UTC and the site day: in Toronto from 19:00 (20:00 in summer) a scaffold due today already blocks sign-off. The site day alone is sound too (S16 review), if job, gate and follower change together. Default: stays, the safe side. needs owner raised S16
 Closed: Q1 (integration line present), Q2, Q6, Q7, old Q12 (sources walk: green in S8), Q16 (DEFERRED row added by T7).
 ## NEXT
 1. Dispatch S15, S14a, S14c, S14d (disjoint files; 3 slots, so S14d and then S14b as slots free).

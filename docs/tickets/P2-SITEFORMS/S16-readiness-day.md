@@ -30,3 +30,13 @@ setting; a restart does not ask twice in one day; the cap holds over more IWPs t
 Existing sign-off tests that wrote a ready row by hand: give their world real passing checks or the registry seam, never weaken an assertion.
 Mutants: sentinel; drop the fresh evaluation at issue; same at sign-off; day compare reversed; site day -> UTC day.
 Gate: `just check`; `just gate` on awp, scaffold, permits, tl-cli worker tests and the pin list of S14d's report; `just gate-pg` on awp.
+
+## Round 2 (review of 43758f784)
+1. **MD** `readiness/follow.py:584-592, 611-621`: with the day already done, a poll of 200 projects costs 1,004 statements and 201 write transactions, before every job. One **read-only** unit of work
+   finds the site day of each scope (settings read in bulk) and drops the finished ones; a write one opens only for a scope whose day turned. Idle poll with 200 projects: at most 12 statements,
+   no write transaction; a test pins it. What the follower asks, its cap and its restart behaviour do not change.
+2. LO `dev/accept/P2-I2/S3.py` and `T04e1.py` (allowed here): the seam that drops `labour_requested` before the checks run, as the reviewer's `s3seam.py` and `t4seam.py` do
+   (`/tmp/claude-0/-home-user-studious-lamp/c1e9f617-74c2-581f-aa0c-d2601bd9e1da/scratchpad/s16-rev/`); both print ok. `T09a.py`: check it on p2/kit; red there too: one line in the report, no fix.
+3. DEFERRED: permits `_judged` east of UTC (Perth 00:30: judged at 06:00 local, so a permit valid to 04:00 reads lapsed; stricter only).
+`evaluation_day` stays the later of the UTC and the site day (Q31).
+Gate: `just check`; `just gate` on the awp readiness and follower tests; `just gate-pg` on the follower tests. Mutants: sentinel plus one: the finished day not dropped.
