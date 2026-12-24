@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, bindparam, text
-from tl_core.confidentiality import Viewer, not_hidden
+from tl_core.confidentiality import Viewer, not_hidden, not_hidden_each
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
 
@@ -353,6 +353,27 @@ def _stock_row(r: Any) -> StockRowView:
     )
 
 
+def _hide_stock(viewer: Viewer | None) -> tuple[str, dict[str, Any]]:
+    """``_hide`` for the three records a balance names. Many balances share a lot, a location or an
+    item, so each id the project's balances name is looked up once, not once for each balance, and
+    the ledger's hidden set is never listed (PF2). The three columns are NOT NULL."""
+    visible, params = not_hidden_each("x.id", viewer)
+    named = (
+        ("s.lot_id", f"s.lot_id AS id FROM {STOCK_TABLE} s"),
+        ("s.location_id", f"s.location_id AS id FROM {STOCK_TABLE} s"),
+        (
+            "l.project_item_id",
+            f"l.project_item_id AS id FROM {STOCK_TABLE} s JOIN {LOT_TABLE} l ON l.id = s.lot_id",
+        ),
+    )
+    clauses = [
+        f"{column} IN (SELECT x.id FROM (SELECT DISTINCT {ids} WHERE s.scope = :scope) x "
+        f"WHERE {visible})"
+        for column, ids in named
+    ]
+    return " AND ".join(clauses), params
+
+
 def stock(
     conn: Connection,
     scope: str,
@@ -370,7 +391,7 @@ def stock(
     ``location`` is a location code (with ``subtree`` the location and all below it), ``item``
     an item code, ``heat`` a heat number, ``lot`` a lot key.
     """
-    visible, params = _hide("s.lot_id", "s.location_id", "l.project_item_id", viewer=viewer)
+    visible, params = _hide_stock(viewer)
     where = [f"s.scope = :scope AND {visible}"]
     params["scope"] = scope
     statement_params: dict[str, Any] = {}

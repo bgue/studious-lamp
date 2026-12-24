@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -241,28 +242,48 @@ MORE_RECORDS = 2000
 
 
 def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path: Path) -> None:
-    """P2-REGISTER PF1: the class filter of the requisitions and form template lists is run for the
-    rows of the page's own table, not for every record of the ledger. Counted in SQLite virtual
-    machine steps, not timed: the count is the same on a busy box, and it grows with every record
-    the statement visits or checks."""
+    """P2-REGISTER PF1 and PF2: the class filter of these lists is run for the rows the list's own
+    tables hold, not for every record of the ledger. Counted in SQLite virtual machine steps, not
+    timed: the count is the same on a busy box, and it grows with every record the statement visits
+    or checks."""
     from tl_adapters.db import open_uow
     from tl_core import confidentiality as cf
-    from tl_mod_forms.views import template_list
-    from tl_mod_requisitions.views import requisition_list
+    from tl_mod_awp.iwp_views import iwp_list
+    from tl_mod_forms.views import submission_list, template_list
+    from tl_mod_materials.views import stock
+    from tl_mod_permits.iso_views import isolation_list
+    from tl_mod_permits.views import permit_list
+    from tl_mod_quality.insp_views import inspection_list
+    from tl_mod_quality.views import punch_list
+    from tl_mod_requisitions.views import requisition_list, work_order_list
 
     scope = f"project:{PROJECT}"
     mine = tmp_path / "grown.db"
     shutil.copyfile(ledger, mine)
+
+    def iwps(conn: Any, who: cf.Viewer) -> list[Any]:
+        with cf.use_viewer(who):  # ``iwp_list`` reads the context's viewer
+            return iwp_list(conn, scope)
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
     pages: dict[str, Callable[[Any, cf.Viewer], list[Any]]] = {
         "requisitions": lambda conn, who: requisition_list(conn, scope, viewer=who),
         "form_templates": lambda conn, who: template_list(conn, viewer=who).rows,
+        "form_submissions": lambda conn, who: submission_list(conn, scope, viewer=who).rows,
+        "work_orders": lambda conn, who: work_order_list(conn, scope, viewer=who),
+        "inspections": lambda conn, who: inspection_list(conn, scope, viewer=who).rows,
+        "iwps": iwps,
+        "materials_stock": lambda conn, who: stock(conn, scope, viewer=who),
+        "isolations": lambda conn, who: isolation_list(conn, scope, viewer=who).rows,
+        "permits": lambda conn, who: permit_list(conn, scope, now=now, viewer=who).rows,
+        "punch": lambda conn, who: punch_list(conn, scope, viewer=who).rows,
     }
     viewers = [
         cf.Viewer(actor=who, level=0 if who == LOW else 1, account=who) for who in (LOW, FULL)
     ]
 
-    def measure() -> dict[tuple[str, str], tuple[int, list[str]]]:
-        found: dict[tuple[str, str], tuple[int, list[str]]] = {}
+    def measure() -> dict[tuple[str, str], tuple[int, list[Any]]]:
+        found: dict[tuple[str, str], tuple[int, list[Any]]] = {}
         with open_uow(str(mine), readonly=True) as uow:
             conn = uow.conn()
             raw: Any = conn.connection.driver_connection
@@ -274,7 +295,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
                         rows = page(conn, who)
                     finally:
                         raw.set_progress_handler(None, 0)
-                    found[name, who.actor] = (len(ticks) * 100, [row.id for row in rows])
+                    found[name, who.actor] = (len(ticks) * 100, list(rows))
         return found
 
     before = measure()
@@ -290,7 +311,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
                 (*[new[c] for c in columns if c in new], scope),
             )
     after = measure()
-    for key, (steps, ids) in before.items():
-        assert ids, key
-        assert after[key][1] == ids, key
+    for key, (steps, rows) in before.items():
+        assert rows, key
+        assert after[key][1] == rows, key
         assert after[key][0] < steps * 1.25, (key, steps, after[key][0])

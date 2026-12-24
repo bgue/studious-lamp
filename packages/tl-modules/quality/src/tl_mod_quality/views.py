@@ -72,6 +72,12 @@ _FROM = (
     f"FROM {PUNCH_ITEM_TABLE} t JOIN cur_core_record r ON r.id = t.id "
     "LEFT JOIN cur_core_record src ON src.id = t.source_id "
 )
+#: The list: the punch item table is read first (SQLite keeps the order of a ``CROSS JOIN``), so
+#: its ``WHERE`` joins the record and the class filter runs for the punch items (PF2).
+_LIST_FROM = (
+    f"FROM {PUNCH_ITEM_TABLE} t CROSS JOIN cur_core_record r "
+    "LEFT JOIN cur_core_record src ON src.id = t.source_id "
+)
 _STATE = "COALESCE(r.status, :open)"
 _ROW_COLUMNS = (
     "r.id, r.key, r.title, "
@@ -131,7 +137,7 @@ def punch_list(
         "limit": max(1, min(int(limit), MAX_LIMIT)),
         "offset": max(0, int(offset)),
     }
-    conds = ["r.scope = :scope", "r.voided = :no"]
+    conds = ["r.id = t.id", "t.scope = :scope", "r.scope = :scope", "r.voided = :no"]
     filters = {
         "area": area,
         "system": system,
@@ -157,14 +163,16 @@ def punch_list(
         conds.append(f"{_STATE} = :s_open AND t.due_on < :today")
         params["s_open"] = OPEN
         params["today"] = today
-    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    visible, extra = confidentiality.not_hidden_each("t.id", viewer)
     conds.append(visible)
     params.update(extra)
     where = " AND ".join(conds)
-    total = conn.execute(text(f"SELECT COUNT(*) AS n {_FROM} WHERE {where}"), params).scalar_one()
+    total = conn.execute(
+        text(f"SELECT COUNT(*) AS n {_LIST_FROM} WHERE {where}"), params
+    ).scalar_one()
     raws = conn.execute(
         text(
-            f"SELECT {_ROW_COLUMNS} {_FROM} WHERE {where} ORDER BY r.key, r.id "
+            f"SELECT {_ROW_COLUMNS} {_LIST_FROM} WHERE {where} ORDER BY r.key, r.id "
             "LIMIT :limit OFFSET :offset"
         ),
         params,

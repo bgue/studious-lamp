@@ -163,6 +163,13 @@ _FROM = (
     "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
     "LEFT JOIN cur_core_record f ON f.id = p.for_record_id "
 )
+#: The list: the permit table is read first (SQLite keeps the order of a ``CROSS JOIN``), so its
+#: ``WHERE`` joins the record and the class filter runs for the permits (PF2).
+_LIST_FROM = (
+    f"FROM {PERMIT_TABLE} p CROSS JOIN cur_core_record r "
+    "LEFT JOIN cur_workflow_state w ON w.record_id = p.id "
+    "LEFT JOIN cur_core_record f ON f.id = p.for_record_id "
+)
 _STORED = f"COALESCE(w.state, '{REQUESTED}')"
 _SHOWN = (
     f"CASE WHEN {_STORED} = '{ACTIVE}' AND (p.valid_until IS NULL OR p.valid_until <= :now) "
@@ -291,7 +298,9 @@ def permit_list(
 ) -> PermitPage:
     """Permits of ``scope`` by key; ``state`` is a shown state (``Lapsed`` and ``Active`` split
     an Active permit at ``now``); ``total`` counts the rows the filters and the viewer leave."""
-    conds, params = _scoped(scope, now, viewer)
+    visible, extra = confidentiality.not_hidden_each("p.id", viewer)
+    conds = ["r.id = p.id", "p.scope = :scope", "r.voided = :no", visible]
+    params: dict[str, Any] = {"scope": scope, "no": False, "now": iso_utc(now), **extra}
     filters = {"permit_kind": permit_kind, "area": area, "holder": holder}
     columns = {"permit_kind": "p.permit_kind", "area": "p.area", "holder": "p.holder"}
     for name, value in filters.items():
@@ -304,10 +313,12 @@ def permit_list(
     params["limit"] = max(1, min(int(limit), MAX_LIMIT))
     params["offset"] = max(0, int(offset))
     where = " AND ".join(conds)
-    total = conn.execute(text(f"SELECT COUNT(*) AS n {_FROM} WHERE {where}"), params).scalar_one()
+    total = conn.execute(
+        text(f"SELECT COUNT(*) AS n {_LIST_FROM} WHERE {where}"), params
+    ).scalar_one()
     raws = conn.execute(
         text(
-            f"SELECT {_ROW_COLUMNS} {_FROM} WHERE {where} "
+            f"SELECT {_ROW_COLUMNS} {_LIST_FROM} WHERE {where} "
             "ORDER BY r.key, r.id LIMIT :limit OFFSET :offset"
         ),
         params,

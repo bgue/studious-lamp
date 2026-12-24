@@ -118,6 +118,9 @@ class GasRow:
 # Applied, as ``guards.isolation_states`` reads it.
 _STATE = f"COALESCE(r.status, '{APPLIED}')"
 _FROM = "FROM cur_permits_isolation i JOIN cur_core_record r ON r.id = i.id "
+#: The list: the isolation table is read first (SQLite keeps this order), so its ``WHERE`` joins the
+#: record and the class filter runs for the isolations (PF2).
+_LIST_FROM = "FROM cur_permits_isolation i CROSS JOIN cur_core_record r "
 _ROW_COLUMNS = (
     "r.id, r.key, i.point_text, i.energy, i.method, i.lock_number, i.tag_number, "
     f"{_STATE} AS state, i.applied_by, i.applied_at, i.verified_by, i.verified_at"
@@ -199,7 +202,7 @@ def _depends(
     permit_ids = sorted({permit for bucket in live.values() for permit in bucket})
     if not permit_ids:
         return {}
-    visible, extra = confidentiality.not_hidden("r.id", viewer)
+    visible, extra = confidentiality.not_hidden_each("r.id", viewer)
     states = conn.execute(
         text(
             "SELECT r.id, r.key, r.status FROM cur_core_record r WHERE r.id IN :ids "
@@ -222,7 +225,7 @@ def _isolation_visibility(
     viewer: confidentiality.Viewer,
 ) -> tuple[str, dict[str, Any]]:
     """The hidden filter of an isolation: its own record, and its point record when it has one."""
-    own, own_extra = confidentiality.not_hidden("r.id", viewer)
+    own, own_extra = confidentiality.not_hidden_each("i.id", viewer)
     point, point_extra = confidentiality.not_hidden_each("i.point_record_id", viewer)
     return f"{own} AND (i.point_record_id IS NULL OR {point})", {**own_extra, **point_extra}
 
@@ -240,7 +243,7 @@ def isolation_list(
     """Isolations of ``scope`` by key; ``total`` counts the rows the filters and viewer leave.
     ``offset`` (default 0) pages past the first ``limit`` rows."""
     visible, hidden_params = _isolation_visibility(viewer)
-    conds = ["i.scope = :scope", "r.voided = :no", visible]
+    conds = ["r.id = i.id", "i.scope = :scope", "r.voided = :no", visible]
     params: dict[str, Any] = {"scope": scope, "no": False, **hidden_params}
     if state is not None:
         conds.append(f"{_STATE} = :state")
@@ -249,13 +252,15 @@ def isolation_list(
         conds.append("i.energy = :energy")
         params["energy"] = energy
     where = " AND ".join(conds)
-    total = conn.execute(text(f"SELECT COUNT(*) AS n {_FROM} WHERE {where}"), params).scalar_one()
+    total = conn.execute(
+        text(f"SELECT COUNT(*) AS n {_LIST_FROM} WHERE {where}"), params
+    ).scalar_one()
     params["limit"] = max(1, min(int(limit), MAX_LIMIT))
     params["offset"] = max(0, int(offset))
     raws = list(
         conn.execute(
             text(
-                f"SELECT {_ROW_COLUMNS} {_FROM} WHERE {where} ORDER BY r.key, r.id "
+                f"SELECT {_ROW_COLUMNS} {_LIST_FROM} WHERE {where} ORDER BY r.key, r.id "
                 "LIMIT :limit OFFSET :offset"
             ),
             params,
