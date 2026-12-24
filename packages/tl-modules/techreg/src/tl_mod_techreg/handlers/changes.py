@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import Connection, Row, bindparam, text
 from tl_core import confidentiality
 from tl_core.kit.common import version_of
-from tl_core.kit.errors import MSG_STALE, KitStaleError, KitStateError
+from tl_core.kit.errors import MSG_STALE, KitRuleError, KitStaleError, KitStateError
 from tl_core.ledger import Event, NewEvent
 from tl_core.projection.pset import flatten
 from tl_core.services.commands import Command, CommandResult
@@ -31,6 +31,7 @@ from tl_mod_techreg.errors import (
     MSG_KEY_COMPOSED,
     MSG_NOT_ACTIVE,
     MSG_NOTHING,
+    MSG_PACK_GONE,
 )
 from tl_mod_techreg.handlers.common import correlated, require_project, silent
 from tl_mod_techreg.handlers.create import (
@@ -53,13 +54,14 @@ from tl_mod_techreg.names import (
     SUPERSEDES_RELATION,
     T_SUPERSEDE,
 )
-from tl_mod_techreg.rules import Layer, current_rules
+from tl_mod_techreg.rules import Layer, current_rules, item_rule
 from tl_mod_techreg.values import (
     Value,
     checked_quantity,
     given_values,
     item_changes,
     local_no_refused,
+    measured_anew,
     placed,
     source_path,
 )
@@ -169,15 +171,15 @@ def revise_item(
     cmd = correlated(cmd)
     conn = uow.conn()
     row = _read(conn, cmd.scope, item_id)
-    rule = current_rules().rule(conn, cmd.scope, row.pack, row.item_type)
+    of = item_rule(conn, cmd.scope, row.pack, row.item_type)
     if local_no is not None and local_no_refused(
-        rule, row.item_key, _parent_key(conn, row.parent_id), row.local_no, local_no
+        of, row.item_key, _parent_key(conn, row.parent_id), row.local_no, local_no
     ):
         raise NumberingValueError(MSG_KEY_COMPOSED)
     changes, changed = item_changes(
         dict(row._mapping),  # pyright: ignore[reportPrivateUsage]
         _psets_of(row),
-        rule,
+        of,
         revision=revision,
         local_no=local_no,
         credit_qty=credit_qty,
@@ -238,11 +240,23 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
             values.pop(v.path, None)
         else:
             values[v.path] = v
-    source = source_path(current_rules().rule(conn, cmd.scope, old.pack, old.item_type))
+    of = item_rule(conn, cmd.scope, old.pack, old.item_type)
+    pack = current_rules().version_in_force(cmd.scope, old.pack)  # the new item's own
+    if of.rule is None or pack is None:
+        raise KitRuleError(MSG_PACK_GONE)
+    source = source_path(of.rule)
     qty: str | None = old.credit_qty
-    if source is not None and any(v.path == source for v in given):  # derived again
-        found = values.get(source)
-        qty = checked_quantity(None if found is None else str(found.value))
+    held = None if source is None else values.get(source)
+    found = None if held is None else held.value
+    named = any(v.path == source for v in given)
+    # another unit or source: the successor is measured by the rule of the version it names. The
+    # unit alone says so when the project went back to the item's version after a revise
+    remeasured = old.credit_qty is not None and old.credit_unit != of.rule.credit.unit
+    anew = remeasured or (of.upgraded and not of.same_measure(old.credit_unit))
+    if anew:
+        qty = measured_anew(of, found, qty, old.credit_unit, taken_away=named)[0]
+    elif named:  # derived again
+        qty = checked_quantity(None if found is None else str(found))
     grouped = _grouped(list(values.values()))
 
     made = create_item(
@@ -254,7 +268,7 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
             correlation_id=cmd.correlation_id,
             causation_id=cmd.causation_id,
             item_type=old.item_type,
-            pack=old.pack,
+            pack=pack,
             parent_id=parent_id,
             key=cmd.key,
             local_no=cmd.local_no,
@@ -266,6 +280,7 @@ def handle_supersede_item(uow: UnitOfWork, cmd: SupersedeItem) -> CommandResult:
         item_class=RESTRICTED if restricted else None,
         scope_item_ids=_scope_items(conn, cmd.scope, cmd.item),
         layered=[g for g in grouped if g[1] != "standard"],
+        no_credit=anew and qty is None,
     )
     new_id = made.stream_id
     events = list(made.events)

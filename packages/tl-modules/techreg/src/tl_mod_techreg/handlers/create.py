@@ -230,12 +230,14 @@ def create_item(
     layered: Sequence[tuple[str, Layer, Mapping[str, Any]]] = (),
     key_status: str = "ok",
     pattern_code: str | None = None,
+    no_credit: bool = False,
 ) -> CommandResult:
     """The create path, for every command that makes an item. ``item_class`` can only raise the
     class (a supersede of a restricted item): without it the class is the parent's.
     ``scope_item_ids`` replaces the lookup of ``cmd.scope_item``; the caller has read them as the
     viewer. ``layered`` are ``(pset, layer, values)`` outside the standard layer. An item of
-    ``origin`` ``import`` is numbered by the type's import rule, not its field rule."""
+    ``origin`` ``import`` is numbered by the type's import rule, not its field rule. ``no_credit``
+    (a successor under an upgraded pack) leaves the quantity empty: nothing is derived, no 1."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
@@ -248,6 +250,8 @@ def create_item(
     if any(name not in present for name in rule.required_psets):
         raise PsetValidationError(MSG_PSETS, [f"psets.{n}: required" for n in rule.required_psets])
     qty, unit = credit_of(rule, cmd)
+    if no_credit:
+        qty = None
     record_id = new_ulid()
     numbering = rule.numbering
     kind = numbering.rule if origin == ORIGIN_IMPORT else numbering.for_create

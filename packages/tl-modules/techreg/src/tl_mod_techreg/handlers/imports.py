@@ -31,8 +31,10 @@ from tl_mod_techreg.errors import (
     MSG_IMPORT_NOTHING,
     MSG_INVALID_ROWS,
     MSG_ITEM_TYPE,
+    MSG_PACK_NOT_ADOPTED,
     MSG_PLAN_CHANGED,
     MSG_TOO_MANY_ROWS,
+    NO_VERSION,
 )
 from tl_mod_techreg.handlers.changes import revise_item
 from tl_mod_techreg.handlers.common import correlated, require_project
@@ -46,7 +48,7 @@ from tl_mod_techreg.imports.mapping import (
 from tl_mod_techreg.imports.plan import Existing, Plan, plan_register_import
 from tl_mod_techreg.imports.reading import MAX_DATA_ROWS
 from tl_mod_techreg.names import ACTIVE, ITEM_TABLE, ORIGIN_IMPORT, SCOPE_ITEM
-from tl_mod_techreg.rules import ItemTypeRule, current_rules
+from tl_mod_techreg.rules import RuleOfItem, current_rules, item_rule
 
 _ITEMS = (
     "SELECT r.id, r.key, r.voided, r.status, r.psets_json, t.item_type, t.pack, t.parent_id, "
@@ -77,30 +79,39 @@ def _items(conn: Connection, scope: str) -> tuple[list[Any], dict[str, str]]:
 def make_plan(
     conn: Connection, scope: str, pack: str, mapping: RegisterMapping, rows: Sequence[object]
 ) -> Planned:
-    """The plan of ``rows`` as the current viewer reads the project."""
+    """The plan of ``rows`` as the current viewer reads the project. ``pack`` must be in force:
+    it is what the file's new items name."""
+    version = current_rules().version_in_force(scope, pack)
+    if version != pack:
+        raise KitRuleError(MSG_PACK_NOT_ADOPTED.format(pack=pack, held=version or NO_VERSION))
     parsed = read_rows(rows, mapping)
-    found: dict[tuple[str, str], ItemTypeRule | None] = {}
-
-    def rule(of_pack: str, item_type: str) -> ItemTypeRule | None:
-        if (of_pack, item_type) not in found:
-            found[of_pack, item_type] = current_rules().rule(conn, scope, of_pack, item_type)
-        return found[of_pack, item_type]
-
-    if mapping.item_type is not None and rule(pack, mapping.item_type) is None:
-        raise RecordNotFoundError(MSG_ITEM_TYPE)
     types = {r.item_type for r in parsed if r.item_type}
-    rules = {t: known for t in sorted(types) if (known := rule(pack, t)) is not None}
+    rules = {
+        t: known
+        for t in sorted(types)
+        if (known := current_rules().rule(conn, scope, pack, t)) is not None
+    }
+    of_items: dict[tuple[str, str], RuleOfItem] = {}
+
+    def rule_of_item(of_pack: str, item_type: str) -> RuleOfItem:
+        if (of_pack, item_type) not in of_items:
+            of_items[of_pack, item_type] = item_rule(conn, scope, of_pack, item_type)
+        return of_items[of_pack, item_type]
+
     items, keys = _items(conn, scope)
     existing: dict[str, Existing] = {}
     for r in items:
         if bool(r.voided) or (r.status or ACTIVE) != ACTIVE:
             continue
         raw = r.psets_json
+        of = rule_of_item(str(r.pack), str(r.item_type))
         existing[str(r.key)] = Existing(
             id=str(r.id),
             key=str(r.key),
             item_type=str(r.item_type),
-            rule=rule(str(r.pack), str(r.item_type)),
+            rule=of.rule,
+            upgraded=of.upgraded,
+            made=of.made,
             parent_key=None if r.parent_id is None else keys.get(str(r.parent_id)),
             local_no=r.local_no,
             revision=r.revision,
@@ -108,6 +119,13 @@ def make_plan(
             credit_unit=r.credit_unit,
             psets=json.loads(raw) if isinstance(raw, str) else dict(raw or {}),
         )
+    one = mapping.item_type
+    if (
+        one is not None
+        and current_rules().rule(conn, scope, pack, one) is None
+        and all(i.item_type != one for i in existing.values())
+    ):
+        raise RecordNotFoundError(MSG_ITEM_TYPE)
     taken = {str(k) for (k,) in conn.execute(_KEYS_SQL, {"scope": scope})}
     clause, params = confidentiality.not_hidden("r.id")
     scope_items = {

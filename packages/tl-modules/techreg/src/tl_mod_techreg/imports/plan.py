@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from pydantic import ValidationError
+from tl_core.kit.errors import KitRuleError
 from tl_core.numbering.pattern import Pattern
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.records import RESERVED_KEY_CHARS
@@ -36,10 +37,11 @@ from tl_mod_techreg.errors import (
     MSG_SCOPE_ITEM,
 )
 from tl_mod_techreg.imports.mapping import ImportRow, RegisterMapping
-from tl_mod_techreg.rules import ItemTypeRule
+from tl_mod_techreg.rules import ItemTypeRule, RuleOfItem
 from tl_mod_techreg.values import (
     Value,
     checked_quantity,
+    composes,
     item_changes,
     local_no_refused,
     marked_values,
@@ -63,6 +65,12 @@ class Existing:
     credit_qty: str | None = None
     credit_unit: str | None = None
     psets: Mapping[str, Any] = field(default_factory=dict[str, Any])
+    upgraded: bool = False  # ``rule`` is of another version than the item's
+    made: ItemTypeRule | None = None  # the rule of its own version, when upgraded
+
+    @property
+    def of(self) -> RuleOfItem:
+        return RuleOfItem(self.rule, self.upgraded, self.made)
 
 
 @dataclass(frozen=True)
@@ -124,13 +132,22 @@ class Plan:
         return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def _keyed(row: ImportRow, rule: ItemTypeRule | None) -> ImportRow:
-    """``row`` with its composed key when the file gives none."""
-    if row.key is not None or rule is None or rule.numbering.rule != "composed":
+def _keyed(
+    row: ImportRow, rule: ItemTypeRule | None, existing: Mapping[str, Existing]
+) -> ImportRow:
+    """``row`` with its composed key when the file gives none. With no rule for the type (the
+    version in force dropped it), only the key of an item of that type is composed; so too when
+    the version in force no longer composes the type and the item was made so."""
+    if row.key is not None or row.parent is None or row.local_no is None:
         return row
-    if row.parent is None or row.local_no is None:
-        return row
-    return replace(row, key=f"{row.parent}-{row.local_no}")
+    key = f"{row.parent}-{row.local_no}"
+    if rule is None or rule.numbering.rule != "composed":
+        found = existing.get(key)
+        if found is None or found.item_type != row.item_type:
+            return row
+        if rule is not None and (found.made is None or not composes(found.made)):
+            return row
+    return replace(row, key=key)
 
 
 def plan_register_import(
@@ -144,7 +161,7 @@ def plan_register_import(
     patterns: Mapping[str, Pattern] | None = None,
     schema: EffectiveSchema | None = None,
 ) -> Plan:
-    keyed = [_keyed(row, rules.get(row.item_type)) for row in rows]
+    keyed = [_keyed(row, rules.get(row.item_type), existing) for row in rows]
     repeated = {k for k, n in Counter(r.key for r in keyed if r.key).items() if n > 1}
     in_file = {r.key: i for i, r in enumerate(keyed) if r.key and r.key not in repeated}
     new: dict[str, NewRow] = {}
@@ -158,10 +175,14 @@ def plan_register_import(
         if row.problems:
             return row.problems
         rule = rules.get(row.item_type)
-        if rule is None:
-            return (f"{mapping.header('type')}: {MSG_ITEM_TYPE}",)
         key = row.key
+        item = None if key is None else existing.get(key)
+        if item is not None and item.item_type != row.item_type:
+            item = None
+        if rule is None and item is None:
+            return (f"{mapping.header('type')}: {MSG_ITEM_TYPE}",)
         if key is None:
+            assert rule is not None
             composed = rule.numbering.rule == "composed"
             missing = "key"
             if composed:
@@ -169,9 +190,9 @@ def plan_register_import(
             return (f"{mapping.header(missing)}: blank",)
         if key in repeated:
             return (MSG_KEY_REPEATED,)
-        item = existing.get(key)
-        if item is not None and item.item_type == row.item_type:
+        if item is not None:
             return _existing_row(row, item, mapping, schema)
+        assert rule is not None
         parent_type: str | None = None
         if row.parent is not None:
             found = existing.get(row.parent)
@@ -298,15 +319,15 @@ def _existing_row(
     if row.parent is not None and row.parent != item.parent_key:
         return (MSG_PARENT_FIXED,)
     if row.local_no is not None and local_no_refused(
-        item.rule, item.key, item.parent_key, item.local_no, row.local_no
+        item.of, item.key, item.parent_key, item.local_no, row.local_no
     ):
         return (f"{mapping.header('local_no')}: {MSG_KEY_COMPOSED}",)
     revision = row.revision or item.revision
     try:
         changes, changed = item_changes(
-            asdict(replace(item, rule=None, psets={})),
+            asdict(replace(item, rule=None, made=None, psets={})),
             item.psets,
-            item.rule,
+            item.of,
             revision=revision,
             local_no=row.local_no,
             credit_qty=row.credit_qty,
@@ -314,6 +335,8 @@ def _existing_row(
         )
     except PsetValidationError:
         return (_quantity_problem(item.rule, mapping),)
+    except KitRuleError as exc:  # no rule of the item's pack: a fixed text
+        return (str(exc),)
     if not changes:
         return item.key
     refused = _value_problems(schema, changed, mapping)

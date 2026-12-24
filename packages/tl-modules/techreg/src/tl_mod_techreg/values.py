@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from tl_core.kit.errors import KitRuleError
 from tl_core.projection.pset import apply_values
 from tl_core.services.errors import PsetValidationError
 from tl_core.services.psets import BLOCKING_KEYWORDS
@@ -22,10 +23,11 @@ from tl_mod_techreg.errors import (
     MSG_NOT_IN_LIST,
     MSG_NOT_THE_PATTERN,
     MSG_OUT_OF_RANGE,
+    MSG_PACK_GONE,
     MSG_WRONG_TYPE,
 )
 from tl_mod_techreg.names import ITEM
-from tl_mod_techreg.rules import ItemTypeRule, Layer
+from tl_mod_techreg.rules import ItemTypeRule, Layer, RuleOfItem
 
 KEY_STATUSES = ("ok", "violation")
 _PSETS = "psets."
@@ -134,8 +136,27 @@ def source_path(rule: ItemTypeRule | None) -> tuple[str, ...] | None:
     return tuple(source.removeprefix(_PSETS).split("."))
 
 
+def composes(rule: ItemTypeRule) -> bool:
+    """Whether the type makes a key from the parent's key and the local number, by either door."""
+    return bool(_FROM_PARENT & {rule.numbering.rule, rule.numbering.field})
+
+
+def measured_anew(
+    of: RuleOfItem, found: Any, qty: str | None, unit: str | None, *, taken_away: bool
+) -> tuple[str | None, str]:
+    """``(credit_qty, credit_unit)`` of an item whose pack is upgraded, when its credit is read
+    again: ``found``, the value at the new rule's source; with none there, the quantity held
+    (``qty`` in ``unit``) only when unit and source are as before and the value was not taken
+    away."""
+    assert of.rule is not None
+    if found is not None:
+        return checked_quantity(str(found)), of.rule.credit.unit
+    held = qty if not taken_away and of.same_measure(unit) else None
+    return held, of.rule.credit.unit
+
+
 def local_no_refused(
-    rule: ItemTypeRule | None,
+    of: RuleOfItem,
     key: str,
     parent_key: str | None,
     old: str | None,
@@ -143,20 +164,22 @@ def local_no_refused(
 ) -> bool:
     """Whether ``local_no`` may not become ``new``: the item's key is composed or allocated, so it
     must still read ``{parent.key}-{local_no}`` (Q16). With no adopted rules the key's own shape
-    says whether it was made that way."""
+    says whether it was made that way, and so it does for an item made from its parent's key when
+    the version in force numbers the type otherwise."""
     if new == old:
         return False
-    if rule is None:
-        return old is not None and key == f"{parent_key}-{old}"
-    if not _FROM_PARENT & {rule.numbering.rule, rule.numbering.field}:
-        return False
+    reads = old is not None and key == f"{parent_key}-{old}"
+    if of.rule is None:
+        return reads
+    if not composes(of.rule):
+        return reads and of.upgraded and (of.made is None or composes(of.made))
     return key != f"{parent_key}-{new}"
 
 
 def item_changes(
     old: Mapping[str, Any],
     psets: Mapping[str, Any],
-    rule: ItemTypeRule | None,
+    of: RuleOfItem,
     *,
     revision: str | None,
     local_no: str | None = None,
@@ -166,16 +189,24 @@ def item_changes(
     pattern_code: str | None = None,
 ) -> tuple[dict[str, list[Any]], list[Value]]:
     """``({field: [before, after]}, changed property values)`` of a revise of an item whose typed
-    fields are ``old``. A ``None`` argument (but for ``revision``) changes nothing."""
+    fields are ``old``. A ``None`` argument (but for ``revision``) changes nothing. With no rule
+    in ``of`` the credit cannot be derived, so a change of a value or of the credit is refused.
+    Under an upgraded pack a change of the old source or the new one reads the credit again."""
     changed = [v for v in given_values(values) if value_at(psets, v.path) != v.value]
+    given = {v.path: v.value for v in changed}
     qty, unit = old["credit_qty"], old["credit_unit"]
+    rule = of.rule
     source = source_path(rule)
     if credit_qty is not None:
         qty, unit = credit_qty, unit if rule is None else rule.credit.unit
-    elif rule is not None and source is not None and any(v.path == source for v in changed):
-        found = next(v.value for v in changed if v.path == source)
-        qty = checked_quantity(None if found is None else str(found))
-        unit = rule.credit.unit
+    elif rule is not None and not of.upgraded:
+        if source is not None and source in given:
+            found = given[source]
+            qty = checked_quantity(None if found is None else str(found))
+            unit = rule.credit.unit
+    elif rule is not None and {source, source_path(of.made)} & given.keys():
+        found = None if source is None else given.get(source, value_at(psets, source))
+        qty, unit = measured_anew(of, found, qty, unit, taken_away=source in given)
     held = old["credit_qty"]
     if qty is not None and held is not None and Decimal(qty) == Decimal(held):
         qty = held  # quantities compare as numbers: ``6.0`` is no change to ``6``
@@ -189,6 +220,8 @@ def item_changes(
     if pattern_code is not None:
         after["pattern_code"] = pattern_code
     changes = {name: [old[name], new] for name, new in after.items() if old[name] != new}
+    if rule is None and (changed or "credit_qty" in changes):
+        raise KitRuleError(MSG_PACK_GONE)
     for v in changed:
         changes["psets." + ".".join(v.path)] = [value_at(psets, v.path), v.value]
     return changes, changed
