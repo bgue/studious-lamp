@@ -3,7 +3,7 @@
 ## BOARD
 U0a p disp f - `U0-route-subjects.md`, register S3/S4 wait
 U0b p todo f - `U0b-route-acts.md`, after U0a
-t1 t disp f - record_id only
+t1 t mrg f 268bd34db record_id only
 U1a p todo f - after U0b; re-measure headroom
 U1b p todo f - after U1a; kit
 U2a p todo f - after U0b

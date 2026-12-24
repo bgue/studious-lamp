@@ -423,9 +423,8 @@ MODULE_STREAMS = (
         ),
     ),
     # route and assign (P2-RT1): a traveler, one step through its recorded, refused, held, lifted
-    # and confirmed events, then assignments. The events are raw: the real CreateTraveler plans a
-    # gate inspection, and a planned inspection's own payload does not name its record (the
-    # catalog says it must), so a real traveler would fail the validation of Inspection.Planned.
+    # and confirmed events, then assignments. The events are raw; since P2-QUAL
+    # t1 a planned inspection names its record, so the real commands could be used here (DEFERRED).
     (
         "route.Traveler",
         "Traveler.Created",
