@@ -12,6 +12,7 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input
 from tl_core.query.clock import use_clock
+from tl_core.services.errors import RecordNotFoundError
 from tl_mod_forms.commands import SubmitForm
 from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_testkit.tui.fakes_forms import fld, seed_forms, submission
@@ -503,3 +504,50 @@ def test_t_counts_from_the_day_the_server_sends_and_keeps_the_shift(
         monkeypatch.undo()
         time.tzset()
     assert seen == ["t -> 2027-01-15 (Fri)", "t -> 2027-01-16 (Sat)"]
+
+
+@pytest.mark.parametrize(
+    ("at_open", "echo"),
+    [("2027-01-16", "t -> 2027-01-16 (Sat)"), (None, "t -> 2027-01-16 (Sat)")],
+    ids=["the day is read again", "the read fails"],
+)
+def test_each_form_opened_takes_the_day_anew(
+    monkeypatch: pytest.MonkeyPatch, at_open: str | None, echo: str
+) -> None:
+    """Terminal in UTC, site in Toronto: the log is read at 00:30Z (the site's 15th) and the form
+    is opened from the templates view at 14:00Z, when both say the 16th."""
+    now = [datetime(2027, 1, 16, 0, 30, tzinfo=UTC)]
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.action_forms()
+        await settle(pilot)
+        await pilot.press("2")
+        await settle(pilot)
+        now[0] = datetime(2027, 1, 16, 14, 0, tzinfo=UTC)
+        client.form_as_of = at_open
+        if at_open is None:
+
+            def refuse(*args: Any, **kwargs: Any) -> Any:
+                raise RecordNotFoundError("no read")
+
+            monkeypatch.setattr(client, "list_form_submissions", refuse)
+        await pilot.press("f")
+        await settle(pilot)
+        await pilot.press("t")
+        await settle(pilot)
+        seen.append(static_of(app.screen, "#fr-status"))
+
+    app, client = make_app()
+    template = client.list_form_templates().rows[0]
+    client.load_form_templates([(replace(template), [fld("when", "date")])])
+    client.form_as_of = "2027-01-15"
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    try:
+        with use_clock(lambda: now[0]):
+            run(app, steps)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert seen == [echo]

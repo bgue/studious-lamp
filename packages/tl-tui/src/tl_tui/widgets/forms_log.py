@@ -93,7 +93,6 @@ class FormsLogScreen(LogScreen[Row]):
         self._summary = ""
         self._sent = ""  # the number just sent, named in the status line until the view changes
         self._labels = Labels()  # names of the page's authors (U1c), read once per page
-        self._day_shift = timedelta(0)  # site day against terminal day, at the last read
 
     # --- the log's hooks -----------------------------------------------------------------
 
@@ -128,7 +127,6 @@ class FormsLogScreen(LogScreen[Row]):
         except CLIENT_ERRORS:
             self.templates = {}  # the titles are a convenience; the submissions still list
         subs = self.client.list_form_submissions(self.project, limit=LIST_LIMIT)
-        self._day_shift = day_shift(subs.as_of)
         self.total = subs.total
         self._labels = with_authors(
             self.client,
@@ -216,10 +214,7 @@ class FormsLogScreen(LogScreen[Row]):
     # --- filling -------------------------------------------------------------------------
 
     def _fill_form(self, row: TemplateRow) -> None:
-        self.app.push_screen(
-            FormRunnerScreen(self.client, self.project, row, day_shift=self._day_shift),
-            self._filled,
-        )
+        self.app.push_screen(FormRunnerScreen(self.client, self.project, row), self._filled)
 
     def _resumable(self, row: SubmissionRow) -> bool:
         """A draft (only its author lists it), or a returned form whose author the server says the
@@ -241,10 +236,7 @@ class FormsLogScreen(LogScreen[Row]):
             self.say("The form of this draft could not be read.", error=True)
             return
         self.app.push_screen(
-            FormRunnerScreen(
-                self.client, self.project, template, draft=row, day_shift=self._day_shift
-            ),
-            self._filled,
+            FormRunnerScreen(self.client, self.project, template, draft=row), self._filled
         )
 
     def _filled(self, number: str | None) -> None:
@@ -381,7 +373,6 @@ class FormRunnerScreen(ModalScreen[str | None]):
         template: TemplateRow,
         draft: SubmissionRow | None = None,
         today: Callable[[], date] | None = None,
-        day_shift: timedelta = timedelta(0),
     ) -> None:
         super().__init__()
         self.client = client
@@ -392,8 +383,8 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.state: runner.RunnerState | None = None
         self.ready = False
         # "today" is the site's day, as the server's reads give it (the TUI holds no project
-        # setting): the terminal's day moved by ``day_shift``
-        self.day_shift = day_shift
+        # setting): the terminal's day moved by ``day_shift``, read each time a form is opened
+        self.day_shift = timedelta(0)
         self.today = today or (lambda: terminal_day() + self.day_shift)
         self._baseline: list[dict[str, Any]] = []  # the answers as last loaded or saved
         self._shown = ""  # what the line showed when the question was drawn
@@ -421,15 +412,23 @@ class FormRunnerScreen(ModalScreen[str | None]):
         version = (self.draft.template_version if self.draft else None) or self.template.version
         body = self.client.get_form_template(self.template.key or "", version or 1)
         if self.draft is None:
+            self.day_shift = self._read_day_shift()
             return body, []
         found = self.client.get_form_submission(self.project, self.draft.key or self.draft.id)
         self.draft = found.row  # the version read now is the one the send expects
-        if found.as_of:
-            self.day_shift = day_shift(found.as_of)
+        self.day_shift = day_shift(found.as_of)
         self._note = found.review_note
         self._author = found.is_author
         self._working = found.has_working_draft
         return body, list(found.answers)
+
+    def _read_day_shift(self) -> timedelta:
+        """A new form reads nothing of the project, so one row of its submissions is asked for the
+        day. A read that fails leaves the terminal's day."""
+        try:
+            return day_shift(self.client.list_form_submissions(self.project, limit=1).as_of)
+        except CLIENT_ERRORS:
+            return timedelta(0)
 
     async def _load(self) -> None:
         try:
