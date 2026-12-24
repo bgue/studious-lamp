@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v67 - 2026-12-24
 
 - **What a plan saves.** **Plan who does what** holds its plan against the nominal way of working: people get up to 2 issues at a time at the site office and come back for the next, with 30 minutes for each trip. A small table shows the jobs done, how often people are sent out and the time on the way, for the same people and hours. Both numbers can be changed under **Times**. On the command line `xray dispatch check` shows it, with `--at-a-time` and `--trip`.
