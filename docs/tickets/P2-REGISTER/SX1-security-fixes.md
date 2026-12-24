@@ -16,3 +16,14 @@ F1 cost: the scan now reads the payloads of item events: state the statement cou
 
 Gate: `just check`; `just gate` on techreg, tests/confidentiality/test_techreg_rows.py, the tl-core agent-scope and confidentiality tests, tl-schema, the MCP proposal
 tests and tests/kit (separate run, both folders import as `tests`); `just gate-pg` on techreg and test_techreg_rows.py. Mutants: sentinel plus one per F1, F2, F3, F5, F6.
+
+## Round 2 (review of b3e3c423c)
+Decided: the rule of F3 also closes scaffold, assign, channel and route records to generic filings (fail closed); the scaffold test cell above is void.
+1. **F3 MD, dispatch**: `propose_dispatch` on an open record with a line such as `/link A-1` names a closed record by key; it is filed, accepted, and the link is made.
+   Judge the planned commands, not only the ids in the envelope: where `propose_dispatch` has its plan (`threads/dispatch.py`), every planned command passes the same test as
+   `check_filing`, the thread's own record included, with the same `_refusal`. A key the agent may not read stays the "unknown" answer the planner gives today, byte for byte.
+   Tests: threads on for the type; `/link <item>` from an RFI, and a line on the thread of an item: refused, no proposal row, no link; an open target: as before.
+   Proof of the hole: `/tmp/claude-0/-home-user-studious-lamp/c1e9f617-74c2-581f-aa0c-d2601bd9e1da/scratchpad/sx1-rev/`.
+2. **F3 LO, accept**: `accept_proposal` runs the same closed-record test on the stored command (a dispatch: on its plan) before it runs, judged for the **agent** that filed it; refused through
+   `accept_or_fail` as every other refusal, so the row ends `failed` with a fixed text that names nothing. A person's own direct command is unchanged. Test: a proposal stored with the filing check off.
+3. DEFERRED, row of the generic `SetPsetValues`: add that an item given such a value cannot be superseded until a clean value is passed.
