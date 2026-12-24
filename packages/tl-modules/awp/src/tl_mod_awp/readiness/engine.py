@@ -23,7 +23,7 @@ from typing import Final
 
 from sqlalchemy import Connection, text
 from tl_adapters.queue import job_queue_for
-from tl_core import constraints
+from tl_core import constraints, sitetime
 from tl_core.jobs import DEFAULT_MAX_ATTEMPTS
 from tl_core.jobs.types import CANCELLED, DONE, FAILED, QUEUED, iso_z
 from tl_core.ledger import NewEvent
@@ -383,3 +383,9 @@ def request(uow: UnitOfWork, iwp_ids: Sequence[str], *, reason: str) -> int:
 
 def now_date() -> date:
     return utcnow().astimezone(UTC).date()
+
+
+def evaluation_day(conn: Connection, scope: str, today: date | None = None) -> date:
+    """The day the checks are run for: the later of ``today`` (default: the UTC day) and the day
+    on the site of ``scope`` now, so a day that has ended in either place is over."""
+    return max(now_date() if today is None else today, sitetime.site_day(conn, scope, utcnow()))

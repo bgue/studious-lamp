@@ -5,6 +5,9 @@
 ``ReleaseHold`` move to On hold and back to Constraint check. The moves are ``by_module`` workflow
 transitions; the access words (``awp.iwp.signoff``, ``awp.iwp.issue``, ``awp.iwp.hold``) are the
 platform's check before the handler runs. Every refusal has a fixed text: no role list, no cell.
+
+Sign-off and issue need the saved readiness answer to say ready and the checks, run again at that
+moment and read only, to say so too: a saved answer may be from before a date passed.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import hashlib
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Connection, text
+from tl_core import confidentiality
 from tl_core.auth.module_roles import effective_roles, holder_for_actor
 from tl_core.ledger import NewEvent, canonical_json
 from tl_core.services.commands import Command, CommandResult
@@ -47,6 +51,7 @@ from tl_mod_awp.names import (
     UNKNOWN_CHECKS_SETTING,
 )
 from tl_mod_awp.projectors.iwp import signoff_rows
+from tl_mod_awp.readiness import engine
 
 if TYPE_CHECKING:
     from tl_mod_awp.commands import HoldIwp, IssueIwp, ReleaseHold, SignOffIwp
@@ -104,16 +109,22 @@ def _require_hash(uow: UnitOfWork, iwp: Iwp, given: str) -> str:
 
 
 def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
-    """The last readiness result says ready (absent is not ready); an unknown check refuses unless
-    ``awp.release.allow_unknown_checks``."""
+    """The last readiness result says ready (absent is not ready) and the checks, run now, agree;
+    an unknown check, saved or fresh, refuses unless ``awp.release.allow_unknown_checks``."""
     if not has_table(conn, READINESS_TABLE):
         raise IwpNotReadyError(MSG_NOT_READY)
     ready = conn.execute(_READY_SQL, {"id": iwp_id}).scalar_one_or_none()
     if ready is None or not bool(ready):
         raise IwpNotReadyError(MSG_NOT_READY)
-    if not setting_value(conn, scope, UNKNOWN_CHECKS_SETTING):
-        if conn.execute(_UNKNOWN_SQL, {"id": iwp_id}).first() is not None:
-            raise IwpNotReadyError(MSG_NOT_READY)
+    allow_unknown = bool(setting_value(conn, scope, UNKNOWN_CHECKS_SETTING))
+    if not allow_unknown and conn.execute(_UNKNOWN_SQL, {"id": iwp_id}).first() is not None:
+        raise IwpNotReadyError(MSG_NOT_READY)
+    # as the job reads them, whoever asks
+    with confidentiality.use_viewer(confidentiality.LOWEST):
+        fresh = engine.evaluate(conn, iwp_id, engine.evaluation_day(conn, scope))
+    passing = engine.PASSING | {"unknown"} if allow_unknown else engine.PASSING
+    if any(result.state not in passing for result in fresh.results):
+        raise IwpNotReadyError(MSG_NOT_READY)
 
 
 def _signers(conn: Connection, iwp_id: str, record_hash: str) -> list[str]:

@@ -47,9 +47,8 @@ class ReadinessKind:
     def prepare(self, uow: UnitOfWork, claim: Claim) -> engine.Evaluation:
         iwp_id = claim.job_id.removeprefix(READINESS_JOB_PREFIX)
         try:
-            return engine.evaluate(
-                uow.conn(), iwp_id, self._today(), self._checks(), clock=self._clock
-            )
+            day = engine.evaluation_day(uow.conn(), claim.scope, self._today())
+            return engine.evaluate(uow.conn(), iwp_id, day, self._checks(), clock=self._clock)
         except LookupError:
             raise JobFailure("not_found", NOT_FOUND, retryable=False) from None
 
