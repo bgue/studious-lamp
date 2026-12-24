@@ -133,6 +133,62 @@ def test_every_weld_is_linked_to_a_scope_item_of_one_iwp(runs: tuple[Path, Path,
     assert units == [("piping", "in")]
 
 
+def test_the_scope_goes_to_the_sections_own_piping_iwp(runs: tuple[Path, Path, str]) -> None:
+    db = runs[0]
+    found = rows(
+        db,
+        "SELECT DISTINCT i.id, i.discipline, c.discipline, i.estimated_hours FROM cur_links s "
+        "JOIN cur_awp_scope_item x ON x.id = s.from_id "
+        "JOIN cur_awp_iwp i ON i.id = s.to_id JOIN cur_awp_cwp c ON c.id = i.cwp_id "
+        "WHERE s.relation = 'belongs_to' AND x.description_text LIKE 'Welds of line %'",
+    )
+    assert len(found) == 1
+    iwp, discipline, cwp_discipline, hours = found[0]
+    assert (discipline, cwp_discipline) == ("PIP", "PIP")
+    assert 60 <= float(str(hours)) <= 850  # the default of awp.iwp.size_hours
+    events = rows(db, f"SELECT event_type, payload FROM events WHERE stream_id = '{iwp}'")
+    assert events[0][0] == "Record.Created"
+    assert "IWP.ScopeAdded" in [e for e, _ in events]
+    assert not [p for _, p in events if "iwp_oversize" in str(p) or "iwp_undersize" in str(p)]
+
+
+#: streams of other sections the section may write to: the scope item number counter and the
+#: account the register role is granted to
+SHARED = {
+    ("numbering.Counter", "numbering:project:P200:awp.ScopeItem:P200-SCI-"),
+    ("core.Account", "account:lhartmann"),
+}
+#: the first event of the section: the draft of the pack (no other section of this set uses the
+#: schema registry, and the section runs last)
+START = "(SELECT MIN(seq) FROM events WHERE stream_type LIKE 'schemareg%')"
+
+
+def test_the_section_writes_to_no_record_of_another(runs: tuple[Path, Path, str]) -> None:
+    db = runs[0]
+    account = rows(db, "SELECT account_id FROM cur_account WHERE username = 'lhartmann'")[0][0]
+    touched = rows(
+        db,
+        "SELECT DISTINCT stream_type, stream_id FROM events "
+        f"WHERE seq >= {START} AND stream_id IN "
+        f"(SELECT stream_id FROM events WHERE seq < {START})",
+    )
+    named = {(k, str(s).replace(f"account:{account}", "account:lhartmann")) for k, s in touched}
+    assert named <= SHARED, sorted(named - SHARED)
+
+
+def test_every_records_first_event_is_its_earliest(runs: tuple[Path, Path, str]) -> None:
+    # records only: ``core`` makes the accounts on the wall clock, so a grant dated on the project's
+    # timeline is earlier than the account it is made to
+    early = rows(
+        runs[0],
+        "SELECT f.stream_type, f.stream_id FROM events f JOIN events e "
+        "ON e.stream_id = f.stream_id AND e.effective_at < f.effective_at "
+        "WHERE f.stream_version = 1 AND f.stream_id IN (SELECT id FROM cur_core_record) "
+        f"AND f.stream_id IN (SELECT stream_id FROM events WHERE seq >= {START})",
+    )
+    assert early == []
+
+
 def test_the_importer_holds_the_register_role(runs: tuple[Path, Path, str]) -> None:
     found = rows(
         runs[0],

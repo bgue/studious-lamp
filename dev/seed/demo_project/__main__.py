@@ -16,11 +16,7 @@ from tl_adapters.db import DbTarget, as_target, create_schema, display_target, i
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_schema.registry import default_schema_dir
 
-from dev.seed.demo_project import (
-    ORDER,
-    SECTIONS,
-    techreg,  # noqa: F401  (registers its section)
-)
+from dev.seed.demo_project import ORDER, SECTIONS
 from dev.seed.demo_project.overlay import OVERLAY, ROOT, use_overlay
 from dev.seed.demo_project.registry import missing_types
 from dev.seed.demo_project.rng import section_rng

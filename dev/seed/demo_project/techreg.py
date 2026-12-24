@@ -3,9 +3,12 @@ commands.
 
 ``ipetrov`` drafts, analyses and submits the piping pack (``data/``), the administrator ``mokafor``
 approves, publishes and adopts it for P200, and grants ``lhartmann`` the ``techreg`` superuser role
-(``techreg.import``, ``techreg.item.classify``). ``lhartmann`` makes one ``piping`` scope item for
-the welds of each line (unit ``in`` of the company list, the diameter side of inch-dia) and adds
-them to the last IWP that still takes scope. The items come in through ``ApplyRegisterImport``, one
+(``techreg.import``, ``techreg.item.classify``). ``lhartmann`` makes the section's own ``PIP`` IWP
+in an existing piping CWP (the first Released one by key, else the first by key; none: a CWP of
+the section's own, in the first work area by code), one ``piping``
+scope item for the welds of each line (unit ``in`` of the company list, the diameter side of
+inch-dia; one hour for each 20 inches, so the IWP stays inside ``awp.iwp.size_hours``) and adds
+them to that IWP, which stays Draft. The items come in through ``ApplyRegisterImport``, one
 unit of work for each type: 10 lines, 100 isos, 2,000 welds, every tenth weld with heat treatment.
 ``mokafor`` then restricts one iso, and with it its welds. Draws: the weld sizes only. Every event
 falls on its day through ``world.on(day)``, before TODAY.
@@ -23,9 +26,11 @@ from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.confidentiality import use_viewer, viewer_for_actor
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.commands import Command, CommandResult
-from tl_mod_awp.commands import AddIwpScope, CreateScopeItem
+from tl_mod_awp.commands import AddIwpScope, CreateCwp, CreateIwp, CreateScopeItem
+from tl_mod_awp.handlers.cwp import handle_create_cwp
+from tl_mod_awp.handlers.iwp import handle_create_iwp
 from tl_mod_awp.handlers.scope import handle_add_iwp_scope, handle_create_scope_item
-from tl_mod_awp.names import IWP, IWP_EDITABLE
+from tl_mod_awp.names import CWP
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage, handle_adopt_schema_package
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -59,6 +64,8 @@ AUTHOR = "ipetrov"  # drafts, analyses and submits the pack (approval refuses th
 IMPORTER = "lhartmann"  # imports the register and makes its scope items
 COMMODITY = "piping"
 SCOPE_UOM = "in"
+DISCIPLINE = "PIP"
+INCHES_PER_HOUR = 20
 LINES = 10
 ISOS = 10  # for each line
 WELDS = 20  # for each iso
@@ -68,11 +75,12 @@ PACK_DAY = TODAY - timedelta(days=20)
 SCOPE_DAY = TODAY - timedelta(days=18)
 IMPORT_DAY = TODAY - timedelta(days=17)  # lines, then isos and welds on the two days after
 CLASS_DAY = TODAY - timedelta(days=14)
-_IWPS_SQL = (
-    "SELECT r.id, r.key, r.status, i.cwp_id FROM cur_core_record r "
-    "JOIN cur_awp_iwp i ON i.id = r.id "
-    "WHERE r.scope = :s AND r.type = :t AND r.voided = :v ORDER BY r.key DESC"
+_CWP_SQL = (
+    "SELECT r.id FROM cur_core_record r JOIN cur_awp_cwp c ON c.id = r.id "
+    "WHERE r.scope = :s AND r.type = :t AND r.voided = :v AND c.discipline = :d "
+    "ORDER BY CASE WHEN r.status = 'Released for IWP development' THEN 0 ELSE 1 END, r.key"
 )
+_CWA_SQL = "SELECT code FROM cur_awp_cwa WHERE scope = :s AND retired = :v ORDER BY code"
 
 
 def _run(
@@ -125,11 +133,27 @@ def _grant(world: World) -> None:
         )
 
 
+def _piping_cwp(world: World) -> str:
+    """The piping work package of the section's IWP: an existing one, else one made here."""
+    found = world.rows(_CWP_SQL, s=PROJECT, t=CWP, v=False, d=DISCIPLINE)
+    if found:
+        return str(found[0]["id"])
+    areas = world.rows(_CWA_SQL, s=PROJECT, v=False)
+    if not areas:
+        raise RuntimeError("the awp section left no work area")
+    made = _run(world, IMPORTER, SCOPE_DAY, handle_create_cwp, CreateCwp,
+                discipline=DISCIPLINE, title="Piping welds of the technical register",
+                cwa_code=str(areas[0]["code"]))  # fmt: skip
+    return str(made.stream_id)
+
+
 def _scope_items(world: World, lines: list[str], inches: list[int]) -> list[str]:
-    """One weld scope item for each line, added to the last IWP by key that still takes scope (no
-    IWP: the items stand alone); returns their keys."""
-    iwps = world.rows(_IWPS_SQL, s=PROJECT, t=IWP, v=False)
-    iwp = next((r for r in iwps if (r["status"] or "Draft") in IWP_EDITABLE), None)
+    """The section's own piping IWP and one weld scope item for each line, added to it; returns the
+    keys of the items."""
+    cwp = _piping_cwp(world)
+    iwp = _run(world, IMPORTER, SCOPE_DAY, handle_create_iwp, CreateIwp,
+               discipline=DISCIPLINE, title="Weld package of the technical register",
+               cwp_id=cwp)  # fmt: skip
     made: list[CommandResult] = []
     for line, total in zip(lines, inches, strict=True):
         made.append(
@@ -143,13 +167,12 @@ def _scope_items(world: World, lines: list[str], inches: list[int]) -> list[str]
                 description=f"Welds of line {line}",
                 qty=str(total),
                 uom=SCOPE_UOM,
-                est_hours=f"{total / 10:.1f}",
-                cwp_id=None if iwp is None else iwp["cwp_id"],
+                est_hours=f"{total / INCHES_PER_HOUR:.1f}",
+                cwp_id=cwp,
             )
         )
-    if iwp is not None:
-        _run(world, IMPORTER, SCOPE_DAY, handle_add_iwp_scope, AddIwpScope,
-             iwp=str(iwp["id"]), items=[str(m.stream_id) for m in made])  # fmt: skip
+    _run(world, IMPORTER, SCOPE_DAY, handle_add_iwp_scope, AddIwpScope,
+         iwp=str(iwp.stream_id), items=[str(m.stream_id) for m in made])  # fmt: skip
     return [str(m.key) for m in made]
 
 
