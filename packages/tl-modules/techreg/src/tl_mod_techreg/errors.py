@@ -60,3 +60,7 @@ MSG_TOO_MANY_PROBLEMS: Final = (
 MSG_KEY_RESERVED: Final = "a key may not hold '@'"
 MSG_NOT_A_PROPERTY: Final = "not a property of the item"
 MSG_WRONG_TYPE: Final = "wrong type of value"
+# said after ``<column>: <value>`` of a value the import stores and marks
+MSG_NOT_IN_LIST: Final = "is not in the list"
+MSG_OUT_OF_RANGE: Final = "is out of range"
+MSG_NOT_THE_PATTERN: Final = "does not match the pattern"

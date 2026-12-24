@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import shutil
 from typing import Any
 
 import pytest
+import yaml
 from tl_core.numbering.pattern import parse_pattern
+from tl_core.schema_provider import DirectorySchemaProvider
+from tl_mod_techreg.cli import _preview  # pyright: ignore[reportPrivateUsage]
 from tl_mod_techreg.imports.mapping import (
     MappingError,
     RegisterMapping,
@@ -14,6 +18,8 @@ from tl_mod_techreg.imports.mapping import (
 )
 from tl_mod_techreg.imports.plan import Existing, Plan, plan_register_import
 from tl_mod_techreg.rules import CreditRule, ItemTypeRule, NumberingRule
+from tl_mod_techreg.testing import FIXTURES
+from tl_schema.effective import EffectiveSchema
 
 LINE = ItemTypeRule("piping.line", (), NumberingRule("external", pattern="line-number"))
 ISO = ItemTypeRule("piping.iso", ("piping.line",), NumberingRule("external"))
@@ -255,3 +261,180 @@ def test_a_map_with_an_unknown_key_or_field_is_refused(bad: dict[str, Any]) -> N
 def test_a_file_without_a_mapped_column_is_refused() -> None:
     with pytest.raises(MappingError, match=r"^the file lacks the column\(s\): Type"):
         read_rows([{"line": 2, "cells": {"Key": "a"}}], MAPPING)
+
+
+# -- the words of a list and the values that do not conform (S6c) ------------------------------
+
+
+def checked_pack() -> dict[str, Any]:
+    def prop(label: str, kind: str, **more: Any) -> dict[str, Any]:
+        return {"label": label, "description": f"{label}.", "range": kind, **more}
+
+    return {
+        "package": "co.test.checked",
+        "version": "1.0.0",
+        "kind": "company",
+        "title": "Checked values",
+        "description": "A property set with a value list, a range and a pattern.",
+        "code_lists": {
+            "WeldType": {
+                "description": "Joints.",
+                "value_list_policy": "closed",
+                "values": [{"code": "BW", "label": "Butt"}, {"code": "SW", "label": "Socket"}],
+            }
+        },
+        "psets": {
+            "weld": {
+                "label": "Weld",
+                "description": "Weld data.",
+                "applies_to": ["techreg.Item"],
+                "enforcement": "required",
+                "adoption": "mandatory",
+                "custom_section": {"allowed": False},
+                "properties": {
+                    "size_in": prop("Size", "decimal", minimum=0.25, maximum=144),
+                    "weld_type": prop("Type of weld", "WeldType", required=True),
+                    "stamp": prop("Stamp", "string", pattern="^[A-Z]{2}$"),
+                },
+            }
+        },
+    }
+
+
+@pytest.fixture(scope="module")
+def checked(tmp_path_factory: pytest.TempPathFactory) -> EffectiveSchema:
+    directory = tmp_path_factory.mktemp("checked")
+    for path in FIXTURES.glob("*.yaml"):
+        shutil.copy(path, directory / path.name)
+    (directory / "co.test.checked@1.0.0.yaml").write_text(yaml.safe_dump(checked_pack()), "utf-8")
+    return DirectorySchemaProvider(directory).effective("project:P123")
+
+
+WORDS = {"BUTT": "BW", "SOCKET": "SW"}
+CHECKED_COLUMNS: list[dict[str, Any]] = [
+    {"column": "Local", "to": "local_no"},
+    {"column": "Parent", "to": "parent"},
+    {"column": "Rev", "to": "revision"},
+    {"column": "Size", "to": "psets.weld.size_in", "type": "decimal", "values": {"DN150": "6"}},
+    {"column": "Joint", "to": "psets.weld.weld_type", "values": WORDS},
+    {"column": "Stamp", "to": "psets.weld.stamp"},
+]
+CHECKED = {"name": "c", "item_type": WELD.key, "columns": CHECKED_COLUMNS}
+
+
+def checked_plan(
+    schema: EffectiveSchema, *given: dict[str, str], existing: tuple[Existing, ...] = ()
+) -> Plan:
+    names = [c["column"] for c in CHECKED_COLUMNS]
+    sheet = [
+        {"line": n, "cells": {h: {"Parent": "I-1", **g}.get(h) for h in names}}
+        for n, g in enumerate(given, 2)
+    ]
+    mapping = parse_mapping(CHECKED)
+    held = {e.key: e for e in (have("I-1", ISO.key, "L-001"), *existing)}
+    return plan_register_import(
+        read_rows(sheet, mapping), RULES, held, set(held), set(), mapping=mapping, schema=schema
+    )
+
+
+def warned(found: Plan) -> dict[int, tuple[str, ...]]:
+    return {r.line: r.warnings for r in found.nonconforming()}
+
+
+def test_a_word_of_the_table_becomes_the_code_and_any_other_is_taken_as_written(
+    checked: EffectiveSchema,
+) -> None:
+    found = checked_plan(
+        checked,
+        {"Local": "1", "Size": "DN150", "Joint": "BUTT"},
+        {"Local": "2", "Size": "6", "Joint": "SOCKET"},
+        {"Local": "3", "Size": "6", "Joint": "BW"},
+        {"Local": "4", "Size": "6", "Joint": "butt"},  # looked up as written
+    )
+    assert [r.values["weld"]["weld_type"] for r in found.new] == ["BW", "SW", "BW", "butt"]
+    assert found.new[0].values["weld"]["size_in"] == 6  # the table first, then the type
+    assert warned(found) == {5: ("Joint: butt is not in the list",)}
+
+
+def test_a_new_row_that_does_not_conform_stays_new_and_is_listed(
+    checked: EffectiveSchema,
+) -> None:
+    found = checked_plan(
+        checked,
+        {"Local": "1", "Size": "200", "Joint": "LAP", "Stamp": "x1"},
+        {"Local": "2", "Size": "0.1"},  # the required weld type is missing: not warned of
+        {"Local": "3", "Size": "6", "Joint": "LAP", "Parent": "NOPE"},
+    )
+    assert [r.key for r in found.new] == ["I-1-1", "I-1-2"]
+    assert warned(found) == {
+        2: (
+            "Size: 200 is out of range",
+            "Stamp: x1 does not match the pattern",
+            "Joint: LAP is not in the list",
+        ),
+        3: ("Size: 0.1 is out of range",),
+    }
+    assert texts(found) == {4: ("parent not found",)}  # an invalid row is not listed twice
+    assert found.counts() == {"new": 2, "changed": 0, "unchanged": 0, "removed": 0, "invalid": 1}
+
+
+def test_a_changed_row_is_warned_of_what_it_changes_only(checked: EffectiveSchema) -> None:
+    held = have(
+        "I-1-1",
+        WELD.key,
+        "I-1",
+        local_no="1",
+        revision="A",
+        credit_qty="200",
+        credit_unit="inch-dia",
+        psets={"weld": {"size_in": 200, "weld_type": "LAP"}},
+    )
+    row = {"Local": "1", "Size": "200", "Joint": "LAP"}
+    same = checked_plan(checked, {**row, "Rev": "B"}, existing=(held,))
+    assert [c.changes for c in same.changed] == [{"revision": ["A", "B"]}] and warned(same) == {}
+    other = checked_plan(checked, {**row, "Size": "300"}, existing=(held,))
+    assert warned(other) == {2: ("Size: 300 is out of range",)}
+    assert checked_plan(checked, row, existing=(held,)).nonconforming() == []
+
+
+def test_the_command_lists_a_thousand_warned_rows_and_counts_the_rest(
+    checked: EffectiveSchema, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows_ = [{"Local": str(n), "Size": "6", "Joint": "LAP"} for n in range(1002)]
+    _preview(checked_plan(checked, *rows_), "row")
+    out = capsys.readouterr().out.splitlines()
+    listed = [line_ for line_ in out if line_.startswith("? ")]
+    assert len(listed) == 1000 and listed[0] == "? row 2: Joint: LAP is not in the list"
+    assert out[-1] == "and 2 more"
+    _preview(checked_plan(checked, *rows_[:1000]), "row")
+    assert "more" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        {"column": "K", "to": "key", "values": {"a": "b"}},
+        {"column": "K", "to": "type", "values": {"a": "b"}},
+        {"column": "K", "to": "psets.weld.p", "values": {f"w{n}": "b" for n in range(201)}},
+        *(
+            {"column": "K", "to": "psets.weld.p", "values": table}
+            for bad in ("", " a", "a ", "a\u202eb", "a\nb", "a\ud800")
+            for table in ({bad: "b"}, {"a": bad})
+        ),
+        {"column": "K", "to": "psets.weld.p", "values": {"a": 1}},
+    ],
+)
+def test_a_value_table_that_no_cell_could_use_is_refused(column: dict[str, Any]) -> None:
+    columns = [{"column": "I", "to": "local_no"}, column]
+    with pytest.raises(MappingError, match="^the column map is not usable"):
+        parse_mapping({"name": "x", "item_type": "a.b", "columns": columns})
+
+
+def test_a_value_table_takes_two_hundred_entries() -> None:
+    table = {f"w{n}": "b" for n in range(200)}
+    columns = [
+        {"column": "I", "to": "local_no"},
+        {"column": "K", "to": "psets.a.b", "values": table},
+    ]
+    parsed = parse_mapping({"name": "x", "item_type": "a.b", "columns": columns})
+    assert parsed.columns[1].values == table
