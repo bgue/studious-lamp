@@ -49,13 +49,16 @@ HTTP_READERS = {"user": "rob", "controller": "dora", "admin": "ada", "agent": "b
 ROUTE_TYPE = "route.Traveler"
 ASSIGN_TYPE = "assign.Assignment"
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
-ELEVEN = (
+FOURTEEN = (
     "CreateTraveler",
     "RecordStep",
     "ConfirmStep",
     "RefuseStep",
     "HoldStep",
     "LiftHold",
+    "WaiveStep",
+    "AddStep",
+    "VoidTraveler",
     "OfferAssignment",
     "AcceptAssignment",
     "MarkAssignmentDone",
@@ -392,6 +395,9 @@ def command_calls(
         "RefuseStep": {**step, "attempt": 1, "reason": "Out of plumb"},
         "HoldStep": {**step, "reason": "Wrong grade"},
         "LiftHold": {**step, "reason": "Fixed"},
+        "WaiveStep": {**step, "reason": "Not needed"},
+        "AddStep": {**step, "cause_ref": item},
+        "VoidTraveler": {"traveler_id": traveler, "reason": "Wrong item"},
         "OfferAssignment": {
             "assignee_id": "user:ria",
             "window_start": "2026-12-02",
@@ -409,8 +415,8 @@ def command_calls(
 def test_every_command_answers_a_hidden_record_as_a_missing_one(world: WalkWorld, who: str) -> None:
     hidden = command_calls(world, world.secret_traveler, world.secret_assignment, world.secret_item)
     missing = command_calls(world, MISSING_ID, MISSING_ID, MISSING_ID)
-    assert set(hidden) == set(ELEVEN)
-    for name in ELEVEN:
+    assert set(hidden) == set(FOURTEEN)
+    for name in FOURTEEN:
         seen = refusal(world, who, name, **hidden[name])
         gone = refusal(world, who, name, **missing[name])
         assert_hidden_equals_missing(seen, gone)
@@ -586,14 +592,14 @@ def test_an_agent_reads_at_the_lowest_class_and_no_route_or_assign_command_is_op
     agent = READERS["agent"]
     assert (agent.level, agent.account, agent.system) == (0, "", False)
     proposed = {item.model.__name__ for item in module_proposables().values()}
-    assert not proposed & set(ELEVEN)
+    assert not proposed & set(FOURTEEN)
     marks = tomllib.loads((TOOLS / "delegation_marks.toml").read_text())
-    assert not set(marks.get("eligible", {})) & set(ELEVEN)
+    assert not set(marks.get("eligible", {})) & set(FOURTEEN)
     from tl_mod_assign.module import ASSIGN_COMMANDS
     from tl_mod_route.module import ROUTE_COMMANDS
 
     rows = {c.model.__name__: c for c in (*ROUTE_COMMANDS, *ASSIGN_COMMANDS)}
-    assert set(rows) == set(ELEVEN)
+    assert set(rows) == set(FOURTEEN)
     for name in ("ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"):
         assert rows[name].meta["delegation"] == "excluded:reserved", name
     assert all(c.meta["delegation"].startswith("excluded:") for c in rows.values())

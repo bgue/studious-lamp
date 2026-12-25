@@ -1,0 +1,213 @@
+"""Waive a step, add one, void the traveler (ADR-0051 decision 8).
+
+Each is an act on a traveler that still takes steps (``live_traveler``). A waived step counts as
+passed for readiness and completion and earns no credit. ``Step.Added`` opens attempt n+1 of a
+finished step, or attempt 1 of a step the traveler left out. A voided traveler leaves its gate
+inspections and assignments as they are.
+"""
+
+from __future__ import annotations
+
+from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
+from tl_core.confidentiality import use_viewer
+from tl_core.constraints.guard import open_blocking
+from tl_core.ledger import NewEvent
+from tl_core.services.commands import CommandResult
+from tl_core.services.errors import RecordNotFoundError
+from tl_core.uow import UnitOfWork
+
+from tl_mod_route.commands import AddStep, VoidTraveler, WaiveStep
+from tl_mod_route.credit_source import recompute_for_traveler
+from tl_mod_route.errors import (
+    MSG_ATTEMPT_OPEN,
+    MSG_BLOCKED,
+    MSG_DOER,
+    MSG_HELD,
+    MSG_INSPECTION_STEP,
+    MSG_NO_STEP,
+    MSG_NOT_WAIVABLE,
+    MSG_STRICT,
+    MSG_UNKNOWN,
+    RouteRuleError,
+    RouteStateError,
+)
+from tl_mod_route.handlers.common import (
+    append,
+    correlated,
+    doer_set,
+    facts_of,
+    load_record,
+    move,
+    require_project,
+    silent,
+    version_of,
+)
+from tl_mod_route.handlers.confirm import complete_if_finished, is_assignee
+from tl_mod_route.handlers.step import evidence_audience, live_traveler, view_of, views_for
+from tl_mod_route.names import (
+    CONFIRMED,
+    HELD,
+    OPEN,
+    START_PHASE,
+    STEP_ADDED,
+    STEP_VOID,
+    STEP_WAIVED,
+    STRICT,
+    T_START,
+    T_VOID,
+    TRAVELER,
+    TRAVELER_VOIDED,
+    WAIVED,
+)
+from tl_mod_route.readiness import TravelerRow
+from tl_mod_route.route_source import step_def
+from tl_mod_route.subjects import subjects
+
+
+def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
+    """Waive the open attempt of a step, as someone who did not do it and is not assigned to it."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    if route.dial == STRICT:
+        raise RouteRuleError(MSG_STRICT)
+    view = view_of(views_for(uow, traveler, route), cmd.step_key)
+    step = step_def(route, cmd.step_key)
+    assert step is not None
+    if step.inspection is not None:
+        raise RouteRuleError(MSG_INSPECTION_STEP)
+    if view.state == HELD:
+        raise RouteStateError(MSG_HELD)
+    if view.state in (CONFIRMED, WAIVED, STEP_VOID):
+        raise RouteStateError(MSG_NOT_WAIVABLE)
+    conn = uow.conn()
+    doers = doer_set(facts_of(conn, traveler.id), cmd.step_key, view.attempt)
+    if cmd.actor in doers or is_assignee(conn, cmd.actor, traveler.id, cmd.step_key):
+        raise ForbiddenError(MSG_DOER)
+    if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
+        raise RouteStateError(MSG_BLOCKED)
+    waived = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=STEP_WAIVED,
+                payload=silent(
+                    {
+                        "record_id": traveler.id,
+                        "step_key": cmd.step_key,
+                        "attempt": view.attempt,
+                        "reason": cmd.reason,
+                        "waived_by": cmd.actor,
+                    }
+                ),
+            )
+        ],
+    )
+    events = list(waived.events)
+    if traveler.status == OPEN:
+        events += move(uow, cmd, traveler.id, T_START).events
+    events += complete_if_finished(uow, cmd, traveler.id)
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
+    )
+
+
+def _require_cause(uow: UnitOfWork, cmd: AddStep, traveler_id: str) -> None:
+    """``cause_ref`` goes into the history: the actor and every reader of the traveler must be able
+    to read it (``evidence_audience``). One text for every failure."""
+    load_record(uow, cmd.scope, cmd.cause_ref)
+    audience = evidence_audience(uow.conn(), traveler_id)
+    if audience is None:
+        raise RecordNotFoundError(MSG_UNKNOWN)
+    with use_viewer(audience):
+        if confidentiality.is_hidden(uow.conn(), cmd.cause_ref):
+            raise RecordNotFoundError(MSG_UNKNOWN)
+
+
+def _planned(uow: UnitOfWork, traveler: TravelerRow) -> str | None:
+    """The quantity of the subject, as ``CreateTraveler`` plans it."""
+    entry = subjects()[traveler.subject_type]
+    if entry.quantity_field is None:
+        return None
+    found = entry.values(uow.conn(), traveler.subject_id).get(entry.quantity_field)
+    return None if found is None else str(found)
+
+
+def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
+    """Open another attempt of a finished step, or include a step the traveler left out."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    step = step_def(route, cmd.step_key)
+    if step is None:
+        raise RouteRuleError(MSG_NO_STEP)
+    if step.inspection is not None:
+        raise RouteRuleError(MSG_INSPECTION_STEP)
+    line = next(s for s in traveler.steps if s["key"] == cmd.step_key)
+    attempt = 1
+    planned: str | None = None
+    if line["included"]:
+        latest = traveler.rows.get(cmd.step_key)
+        if latest is None or latest.state not in (CONFIRMED, WAIVED):
+            raise RouteStateError(MSG_ATTEMPT_OPEN)
+        attempt = latest.attempt + 1
+        planned = line.get("quantity_planned")
+    elif step.quantity is not None:
+        planned = _planned(uow, traveler)
+    _require_cause(uow, cmd, traveler.id)
+    added = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=STEP_ADDED,
+                payload=silent(
+                    {
+                        "record_id": traveler.id,
+                        "step_key": cmd.step_key,
+                        "attempt": attempt,
+                        "cause_ref": cmd.cause_ref,
+                        **({} if planned is None else {"quantity_planned": planned}),
+                        "added_by": cmd.actor,
+                    }
+                ),
+            )
+        ],
+    )
+    events = [*added.events, *recompute_for_traveler(uow, cmd, traveler.id)]
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
+    )
+
+
+def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
+    """Void the traveler; its subject may take a new one."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler, _ = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    voided = append(
+        uow,
+        cmd,
+        traveler.id,
+        TRAVELER,
+        [
+            NewEvent(
+                event_type=TRAVELER_VOIDED,
+                payload=silent(
+                    {"record_id": traveler.id, "reason": cmd.reason, "voided_by": cmd.actor}
+                ),
+            )
+        ],
+    )
+    events = list(voided.events)
+    events += move(uow, cmd, traveler.id, T_VOID).events
+    events += recompute_for_traveler(uow, cmd, traveler.id)  # the item is the rules' again
+    return CommandResult(
+        stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
+    )

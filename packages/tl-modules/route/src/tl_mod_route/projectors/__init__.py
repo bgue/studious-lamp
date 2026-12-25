@@ -24,6 +24,11 @@ read (S3). Rules of the ``Step.*`` events:
 * ``ConfirmRefused`` marks the attempt ``failed`` and inserts the next attempt, ``not_ready``.
 * ``Held`` sets ``held``; ``HoldLifted`` sets ``done`` when the row has a fact event id, else
   ``not_ready``.
+* ``Waived`` sets ``waived``.
+* ``Added`` inserts the attempt, ``not_ready``; a step that was left out becomes included in the
+  traveler's ``steps_json`` (with its planned quantity), in the same step of the projector.
+
+``Traveler.Voided`` touches no step: the workflow state of the envelope says it.
 """
 
 from __future__ import annotations
@@ -46,17 +51,21 @@ from tl_mod_route.names import (
     INTERNAL,
     NOT_READY,
     RECORD_CREATED,
+    STEP_ADDED,
     STEP_CONFIRM_REFUSED,
     STEP_CONFIRMED,
     STEP_HELD,
     STEP_HOLD_LIFTED,
     STEP_RECORDED,
     STEP_TABLE,
+    STEP_WAIVED,
     TRAVELER,
     TRAVELER_CREATED,
     TRAVELER_EVENTS,
     TRAVELER_TABLE,
     TRAVELER_VIEW,
+    TRAVELER_VOIDED,
+    WAIVED,
 )
 
 _TOUCH_SQL = text(
@@ -102,6 +111,9 @@ _CONFIRM = text(
 _REFUSE = text(f"UPDATE {STEP_TABLE} SET state = :state, refused_reason = :reason WHERE {_KEY}")
 _HOLD = text(f"UPDATE {STEP_TABLE} SET state = :state, held_reason = :reason WHERE {_KEY}")
 _LIFT = text(f"UPDATE {STEP_TABLE} SET state = :state, held_reason = NULL WHERE {_KEY}")
+_WAIVE = text(f"UPDATE {STEP_TABLE} SET state = :state WHERE {_KEY}")
+_STEPS_OF = text(f"SELECT steps_json FROM {TRAVELER_TABLE} WHERE id = :id")
+_SET_STEPS = text(f"UPDATE {TRAVELER_TABLE} SET steps_json = :steps WHERE id = :id")
 
 
 def ddl_for(table: str, dialect: str) -> list[str]:
@@ -181,7 +193,10 @@ class TravelerProjector:
         if event.event_type == TRAVELER_CREATED:
             self._created(conn, event, payload)
         else:
-            self._step(conn, event, payload)
+            if event.event_type == STEP_ADDED:
+                self._added(conn, event, payload)
+            elif event.event_type != TRAVELER_VOIDED:
+                self._step(conn, event, payload)
             if conn.execute(_BUMP, {"id": event.stream_id, "last_seq": event.seq}).rowcount == 0:
                 raise LookupError(f"no {TRAVELER_TABLE} row for stream {event.stream_id}")
         touch_record(conn, event)
@@ -226,6 +241,29 @@ class TravelerProjector:
                         "disagrees": False,
                     },
                 )
+
+    @staticmethod
+    def _added(conn: Connection, event: Event, payload: dict[str, Any]) -> None:
+        step_key = payload["step_key"]
+        conn.execute(
+            _INSERT_STEP,
+            {
+                "traveler_id": event.stream_id,
+                "step_key": step_key,
+                "attempt": int(payload["attempt"]),
+                "state": NOT_READY,
+                "disagrees": False,
+            },
+        )
+        found = conn.execute(_STEPS_OF, {"id": event.stream_id}).scalar_one()
+        lines: list[dict[str, Any]] = _loads_list(found)
+        line = next(s for s in lines if s["key"] == step_key)
+        if line["included"]:
+            return
+        line.update(included=True, reason=None)
+        if "quantity_planned" in payload:
+            line["quantity_planned"] = payload["quantity_planned"]
+        conn.execute(_SET_STEPS, {"id": event.stream_id, "steps": _dumps(lines)})
 
     @staticmethod
     def _step(conn: Connection, event: Event, payload: dict[str, Any]) -> None:
@@ -291,6 +329,8 @@ class TravelerProjector:
                     "disagrees": False,
                 },
             )
+        elif kind == STEP_WAIVED:
+            conn.execute(_WAIVE, {**key, "state": WAIVED})
         elif kind == STEP_HELD:
             conn.execute(_HOLD, {**key, "state": HELD, "reason": payload["reason"]})
         elif kind == STEP_HOLD_LIFTED:
