@@ -366,7 +366,8 @@ class ModuleSpec:
     pset_guards: Mapping[str, str] = field(default_factory=_no_words)
     #: Per record type, a ``DetailSections`` hook in the module's own ``tl_mod_<name>`` package,
     #: resolved at call time by ``resolve_detail_sections``. ``read_register`` calls it after the
-    #: record has passed the viewer's filter, inside ``use_viewer`` of that viewer.
+    #: record has passed the viewer's filter, inside ``use_viewer`` of that viewer
+    #: (``system_view`` for the system). An error the hook raises is an error of the read.
     detail_sections: Mapping[str, str] = field(default_factory=_no_words)
     #: Hook references, `"<dotted.module>:<Name>"`, resolved lazily by `resolve_hook` (ADR-0029).
     #: ``commands`` names a tuple of command rows, or a zero-argument callable that returns one.

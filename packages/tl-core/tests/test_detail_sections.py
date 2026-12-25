@@ -65,12 +65,14 @@ def hooked(ref: str) -> Iterator[None]:
         yield
 
 
-def read(world: World, key: str, viewer: cf.Viewer = cf.LOWEST) -> reads.KitDetail | None:
+def read(
+    world: World, key: str, viewer: cf.Viewer = cf.LOWEST, **more: Any
+) -> reads.KitDetail | None:
     register = find_register("scaffolds")
     assert register is not None
     with open_uow(world.db, readonly=True) as uow:
         return reads.read_register(
-            uow.conn(), register.kit, register.record, SCOPE, key, viewer=viewer
+            uow.conn(), register.kit, register.record, SCOPE, key, viewer=viewer, **more
         )
 
 
@@ -153,3 +155,51 @@ def test_a_good_ref_builds_and_resolves_to_nothing_until_installed() -> None:
     )
     assert dict(made.detail_sections) == {"sectx.Thing": "tl_mod_sectx:hook"}
     assert modules.resolve_detail_sections("sectx.Thing") is None
+
+
+def test_a_read_without_sections_calls_no_hook(world: World, probe: Probe) -> None:
+    key = key_of(world, world.register())
+    with hooked(REF):
+        found = read(world, key, sections=False)
+    assert found is not None and found.sections == ()
+    assert probe.calls == []
+
+
+def test_a_system_viewer_runs_the_hook_in_the_system_view(world: World, probe: Probe) -> None:
+    key = key_of(world, world.register())
+    with cf.system_view():
+        system = cf.current_viewer()
+    with hooked(REF):
+        found = read(world, key, system)
+    assert found is not None and [s.heading for s in found.sections] == ["Extra"]
+    assert [viewer for viewer, _, _ in probe.calls] == [system]
+
+
+def test_an_error_in_a_hook_is_an_error_of_the_read(
+    world: World, probe: Probe, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(conn: Any, scope: str, row: Mapping[str, Any]) -> list[reads.KitSection]:
+        raise RuntimeError("the hook broke")
+
+    monkeypatch.setattr(sys.modules[NAME], "hook", broken)
+    key = key_of(world, world.register())
+    with hooked(REF), pytest.raises(RuntimeError, match="the hook broke"):
+        read(world, key)
+
+
+@pytest.mark.parametrize(
+    ("heading", "note", "columns", "rows"),
+    [
+        ("H", "", ("A", "B"), (("1",),)),
+        ("H", "", ("A",), (("1", "2"),)),
+        ("H\x1b", "", ("A",), ()),
+        ("H", "n\n", ("A",), ()),
+        ("H", "", ("A\u202e",), ()),
+        ("H", "", ("A",), (("ok",), ("\x00",))),
+    ],
+)
+def test_a_section_of_uneven_rows_or_control_characters_is_refused(
+    heading: str, note: str, columns: tuple[str, ...], rows: tuple[tuple[str, ...], ...]
+) -> None:
+    with pytest.raises(ValueError):
+        reads.KitSection("x", heading, note, columns, rows)

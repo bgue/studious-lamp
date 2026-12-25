@@ -5,13 +5,19 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from tl_adapters.db import is_postgres, open_uow
 from tl_core import confidentiality as cf
 from tl_core.kit import reads
 from tl_core.kit.registry import Register, find_register
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
+from tl_mod_schemareg.testing import ADMIN
 from tl_mod_techreg.sections import (
     ITP_COLUMNS,
     ITP_HEADING,
@@ -24,7 +30,15 @@ from tl_tui import kit_ui
 from tl_tui.display import Labels
 from tl_tui.layout import Prop
 
-from .s4b_world import INTERNAL_READER, Target, Views, views_world
+from .s4b_world import (
+    INTERNAL_READER,
+    PACK,
+    Target,
+    Views,
+    pack_text,
+    publish,
+    views_world,
+)
 
 FIXTURES = Path(__file__).resolve().parents[4] / "schema" / "fixtures"
 
@@ -139,3 +153,119 @@ def test_the_read_of_a_line_of_two_thousand_welds_is_under_a_second(world: Views
     print(f"record read of a line of 2000 welds: {min(spent):.3f} s")
     if not is_postgres(world.db):
         assert min(spent) < 1.0, spent
+
+
+TRAVELER_READ = "FROM cur_route_traveler t "  # how the travelers of many items are asked for
+OTHER = "co.acme.techreg.other"
+OTHER_PACK = f"{OTHER}@1.1.0"
+
+
+def second_pack(world: Views) -> None:
+    """A second adopted pack with the same type keys: its visual is a witness, and it paints. Two
+    packs may not both define a property set, so it has none."""
+    content = yaml.safe_load(pack_text())
+    content["package"] = OTHER
+    del content["psets"], content["code_lists"]
+    for kind in content["techreg.item_types"]:
+        for name in ("required_psets", "required_values", "model_map"):
+            kind.pop(name, None)
+        kind["credit"] = {"unit": "count"}
+        kind["numbering"].pop("pattern", None)
+    (route,) = content["routes"]
+    steps = [s for s in route["steps"] if s["key"] in ("fitup", "weld", "visual")]
+    steps[2]["inspection"]["point"] = "witness"
+    paint = {"key": "paint", "name": "Paint", "instruction": "Paint it.", "after": ["visual"]}
+    route["steps"] = [*steps, paint]
+    for step, weight in zip(route["steps"], (15, 45, 15, 25), strict=True):
+        step["credit"] = {"weight": weight}
+    publish(world.registry, yaml.safe_dump(content, sort_keys=False))
+    project = SCOPE.removeprefix("project:")
+    world.registry.do(AdoptSchemaPackage, ADMIN, project=project, package=OTHER, version="1.1.0")
+
+
+def other_weld(world: Views, iso: str) -> str:
+    made = world.call("CreateItem", item_type="piping.weld", pack=OTHER_PACK, parent_id=iso)
+    return str(made.stream_id)
+
+
+def test_two_packs_with_one_type_key_keep_their_own_route(world: Views) -> None:
+    second_pack(world)
+    line, iso, (mine,) = world.line_of(welds=1)
+    theirs = other_weld(world, iso)
+    world.confirm_step(world.traveler(mine))
+    world.traveler(theirs, route_package=OTHER_PACK)
+
+    for weld, point in ((mine, "hold"), (theirs, "witness")):
+        plan = section(detail(world, weld), "itp")
+        assert plan is not None
+        assert [r[1] for r in plan.rows] == [point], weld
+
+    rollup = section(detail(world, line), "rollup")
+    assert rollup is not None
+    found: dict[str, dict[str, str]] = {}
+    for kind, _, _, step, confirmed in rollup.rows:
+        found.setdefault(kind, {})[step] = confirmed
+    mine_label, their_label = f"Weld ({PACK.partition('@')[0]})", f"Weld ({OTHER})"
+    assert list(found) == [their_label, mine_label]
+    assert found[mine_label]["Fit-up"] == "1 of 1" and "Paint" not in found[mine_label]
+    assert found[their_label]["Fit-up"] == "0 of 1" and found[their_label]["Paint"] == "0 of 1"
+
+
+def test_one_pack_adds_no_name_behind_the_label(world: Views) -> None:
+    line, _, _ = world.line_of(welds=1)
+    rollup = section(detail(world, line), "rollup")
+    assert rollup is not None
+    assert {r[0] for r in rollup.rows} == {"Weld"}
+
+
+def test_a_traveler_that_cannot_be_read_whole_is_told_of(world: Views) -> None:
+    line, _, (weld, other) = world.line_of(welds=2)
+    traveler = world.traveler(weld)
+    world.traveler(other)
+    whole = section(detail(world, line), "rollup")
+    assert whole is not None and whole.note == ROLLUP_NOTE
+    with open_uow(world.db) as uow:
+        uow.conn().exec_driver_sql(
+            f"UPDATE cur_route_traveler SET steps_json = '[1]' WHERE id = '{traveler}'"
+        )
+    rollup = section(detail(world, line), "rollup")
+    assert rollup is not None
+    assert rollup.note == f"{ROLLUP_NOTE} 1 could not be read."
+    fitup = next(r for r in rollup.rows if r[3] == "Fit-up")
+    assert fitup[1:] == ("2", "2", "Fit-up", "0 of 2")  # not left out of the total
+
+
+@pytest.mark.parametrize("viewer", [cf.Viewer(actor="system", level=1, account="", system=True)])
+def test_a_system_viewer_reads_the_tables_too(world: Views, viewer: cf.Viewer) -> None:
+    line, _, (weld,) = world.line_of(welds=1)
+    world.restrict(line)
+    reg = register()
+    for item, name in ((line, "rollup"), (weld, "itp")):
+        key = key_of(world, item)
+        with open_uow(world.db, readonly=True) as uow:
+            found = reads.read_register(uow.conn(), reg.kit, reg.record, SCOPE, key, viewer=viewer)
+        assert found is not None and section(found, name) is not None
+
+
+def test_a_read_without_sections_asks_for_no_traveler(world: Views) -> None:
+    line, _, (weld,) = world.line_of(welds=1)
+    world.traveler(weld)
+    reg = register()
+    key = key_of(world, line)
+    seen: list[str] = []
+
+    def record(_c: Any, _cur: Any, statement: str, *_rest: Any) -> None:
+        seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        for wanted in (False, True):
+            del seen[:]
+            with open_uow(world.db, readonly=True) as uow:
+                found = reads.read_register(
+                    uow.conn(), reg.kit, reg.record, SCOPE, key, sections=wanted
+                )
+            assert found is not None and bool(found.sections) is wanted
+            assert any(TRAVELER_READ in s for s in seen) is wanted
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)

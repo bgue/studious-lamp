@@ -24410,7 +24410,7 @@
         "type": "object"
       },
       "KitSection": {
-        "description": "A computed table of a record's page (``ModuleSpec.detail_sections``). ``note`` may be empty;\nevery row has one text for each of ``columns``.",
+        "description": "A computed table of a record's page (``ModuleSpec.detail_sections``). ``note`` may be empty;\nevery row has one text for each of ``columns``. ``ValueError`` for a row of another width, or\na heading, note, column or cell with a control or text-direction character.",
         "properties": {
           "columns": {
             "items": {

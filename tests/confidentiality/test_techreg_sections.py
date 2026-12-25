@@ -56,6 +56,7 @@ OWN = "http://127.0.0.1"
 LOW_READERS = ("user:vera", "user:con")
 CLEARED_READERS = ("user:dora", "user:ada")
 AGENT = "agent:bot"
+AGENT_ON_WEB = "agents have no web session"
 #: What a page holds that differs between two requests.
 _PER_REQUEST = r'(name="csrf-token" content=|name="csrf" value=|nonce=)"[^"]*"'
 TRAVELER_READ = "FROM cur_route_traveler t "  # how the roll-up asks for its travelers
@@ -364,7 +365,8 @@ def test_an_agent_is_refused_at_every_door(world: World, doors: Doors) -> None:
             assert MSG_AGENT in answer.said, (key, answer.said)
     for path in (f"records/{line}", f"registers/{SLUG}/panel/{world.key_of(line)}"):
         status, page = doors.web(AGENT, path)
-        assert status != 200 and "Progress under this item" not in page, path
+        assert status == 401, (path, status, page)
+        assert json.loads(page) == {"error": "unauthorized", "message": AGENT_ON_WEB}, path
 
 
 def test_without_the_view_word_no_traveler_is_asked_for(world: World, doors: Doors) -> None:
@@ -392,8 +394,8 @@ def test_without_the_view_word_no_traveler_is_asked_for(world: World, doors: Doo
                 answer = door("user:vera", key)
                 assert answer.sections is None and "techreg.view" in answer.said, answer.said
             # the record page keeps its generic rows; the register's part of it is not drawn
-            _, page = doors.web("user:vera", f"records/{line}")
-            assert "Progress under this item" not in page
+            status, page = doors.web("user:vera", f"records/{line}")
+            assert status == 200 and "Progress under this item" not in page
         refused = list(seen)
         del seen[:]
         assert doors.api("user:vera", key).sections

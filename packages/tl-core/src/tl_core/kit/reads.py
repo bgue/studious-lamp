@@ -19,6 +19,7 @@ from tl_schema.kit.ir import ChildIR, ColumnIR, InputIR, KitModule, ListIR, Reco
 from tl_core import confidentiality
 from tl_core.modules import ModuleLoadError, resolve_detail_sections
 from tl_core.services.errors import RecordNotFoundError
+from tl_core.text import clean_text
 from tl_core.workflow.provider import get_workflows
 
 MAX_LIMIT = 500
@@ -52,13 +53,21 @@ class KitPage:
 @dataclass(frozen=True)
 class KitSection:
     """A computed table of a record's page (``ModuleSpec.detail_sections``). ``note`` may be empty;
-    every row has one text for each of ``columns``."""
+    every row has one text for each of ``columns``. ``ValueError`` for a row of another width, or
+    a heading, note, column or cell with a control or text-direction character."""
 
     name: str
     heading: str
     note: str
     columns: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
+
+    def __post_init__(self) -> None:
+        if any(len(row) != len(self.columns) for row in self.rows):
+            raise ValueError("a section row is not as wide as its columns")
+        cells = (cell for row in self.rows for cell in row)
+        for value in (self.heading, self.note, *self.columns, *cells):
+            clean_text(value)
 
 
 @dataclass(frozen=True)
@@ -446,8 +455,10 @@ def read_register(
     key: str,
     *,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
+    sections: bool = True,
 ) -> KitDetail | None:
-    """``None`` when absent, voided, in another project or hidden."""
+    """``None`` when absent, voided, in another project or hidden. ``sections=False``: the computed
+    tables are neither asked for nor computed (a side panel)."""
     check_record(record)
     if _unstorable(key):
         return None
@@ -473,12 +484,16 @@ def read_register(
     sets = [([row], record.columns)]
     sets += [(children[child.name], child.columns) for child in record.children]
     _look_up(conn, sets, viewer, scope)
-    sections: tuple[KitSection, ...] = ()
-    hook = resolve_detail_sections(record.record_type)
+    made: tuple[KitSection, ...] = ()
+    hook = resolve_detail_sections(record.record_type) if sections else None
     if hook is not None:  # the record has passed the filter; the hook reads as the same viewer
-        with confidentiality.use_viewer(viewer):
-            sections = tuple(hook(conn, scope, dict(row)))
-    return KitDetail(row=row, children=children, sections=sections)
+        # ``use_viewer`` refuses the system viewer, which reads through ``system_view``
+        reading = (
+            confidentiality.system_view() if viewer.system else confidentiality.use_viewer(viewer)
+        )
+        with reading:
+            made = tuple(hook(conn, scope, dict(row)))
+    return KitDetail(row=row, children=children, sections=made)
 
 
 def _guard(value: Any) -> Any:
