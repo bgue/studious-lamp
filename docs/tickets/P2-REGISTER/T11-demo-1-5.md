@@ -28,3 +28,17 @@ The three demo files above, `docs/reports/P2-REGISTER/T11.md`. If `justfile` or 
 None (a driver). Prove one check bites: change one expected count, see `DEMO FAILED`, restore.
 ## Report
 `docs/reports/P2-REGISTER/T11.md`, <= 50 lines.
+
+## Round 2: clause 5 as slice 1 can show it (wins over clause 5 above; starts when P2-QUAL-U0b is in `p2/register`)
+The web takes no form evidence yet (P2-RT1 D32, DEFERRED for RT-2a) and no reconfigure command exists (RT-2a). Neither is
+hidden in the demo: the script prints both as known limits, one line each, and clause 5 then passes on this text:
+5. a. `cbrooks` sends fit-up of `PG-7101-01-W01` from the web page: refused with the evidence text, nothing written.
+   b. `cbrooks` records fit-up and weld through the command route with form evidence by `form_code`; a quality inspector
+      confirms; the web page then shows both as confirmed.
+   c. `ST-7301-02-W03` (flagged by rev D, no work confirmed): a controller voids its traveler with a reason
+      (`VoidTraveler`) and makes a new one; the new one has the step `pwht`, the old one had not. `pwht` is not ready
+      until the visual hold is recorded by `hsato` (own verify refused, 403) and verified by `lhartmann`.
+   d. The flagged weld's card says `CHANGED - check before work` before c. What it says after c is asserted as the
+      product gives it, and named in the report (does a new traveler clear the flag?).
+   e. The scan card checks stay as built.
+Deviations 2 to 4 of round 1 are accepted. The demo must end `PASS` for clauses 1 to 5 on both databases, exit 0.
