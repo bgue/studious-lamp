@@ -29,7 +29,7 @@ from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore, add_token
 from tl_cli import session
 from tl_cli.main import app as cli_app
-from tl_core.auth import accounts, module_roles, sessions
+from tl_core.auth import accounts, module_roles, queries, sessions
 from tl_core.kit import reads
 from tl_core.util import new_ulid
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
@@ -218,8 +218,28 @@ class Doors:
                         token=token,
                     )
                 )
+        if is_postgres(self.world.db) and who == AGENT:  # likewise, with an agent token
+            self._sign_in_agent(env)
         args = ["techreg", *argv, "--project", "P123", "--actor", who]
         return CliRunner().invoke(cli_app, args, env=env)
+
+    def _sign_in_agent(self, env: dict[str, str]) -> None:
+        with open_uow(self.world.db) as uow:
+            found = queries.find_account(uow.conn(), username="bot")
+            assert found is not None
+            _, token = accounts.issue_agent_token(
+                uow, account_id=found.account_id, label="test", expires_at=None, by="svc:test"
+            )
+        with mock.patch.dict(os.environ, env):
+            session.save(
+                session.StoredSession(
+                    target=session.db_target(self.world.db),
+                    username="bot",
+                    actor=AGENT,
+                    expires_at=session.expires_at_from(sessions.SESSION_TTL),
+                    token=token,
+                )
+            )
 
     def terminal(self, who: str, key: str) -> Answer:
         """The terminal's client: embedded for a person, remote for an agent (the embedded one is
