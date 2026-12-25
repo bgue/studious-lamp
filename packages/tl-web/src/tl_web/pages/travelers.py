@@ -89,11 +89,7 @@ def evidence_options(
         listed = client.list_form_submissions(project, form_code=form, limit=SUBMISSIONS_READ)
     except ForbiddenError:
         return []
-    rows = [
-        r
-        for r in listed.rows
-        if r.key and r.submitted_on and r.template_version == version
-    ]
+    rows = [r for r in listed.rows if r.key and r.submitted_on and r.template_version == version]
     rows.sort(key=lambda r: r.subject_id not in about)  # stable: the list's order within each
     return [(r.key, f"{r.key}, submitted {r.submitted_on[:10]}") for r in rows[:MAX_OPTIONS]]
 
