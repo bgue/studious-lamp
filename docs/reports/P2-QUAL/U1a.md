@@ -49,8 +49,7 @@ for U2a, so U1a alone would create issue travelers that both accept.
 ## Blocked: questions for the orchestrator / owner
 1. Cap: HSQL-S2 before U1a (recommended; it also answers Q31), or another cut? Ruling 1 is not enough.
 2. The five open rows: add `assign/handlers/offer.py`, `qr/service.py`, `forms/handlers/intake.py`,
-   `permits/handlers/{permit,isolation}.py` to U1a, or give them to a piece that merges before it?
-   One shared guard ("a traveler whose subject names a subject") would serve all five.
+   `permits/handlers/{permit,isolation}.py` to U1a, or to a piece merged before it? One shared guard would do.
 ## Gates
 - `just check`: exit 0. The first run failed on one long line in the tool's docstring; fixed (docstring only).
 - `just gate tests/kit`: 319 passed. `just gate` of `test_hidden_sql_size.py` and `test_pins_update.py`: 39 passed.
