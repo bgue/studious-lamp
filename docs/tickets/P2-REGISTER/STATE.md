@@ -35,7 +35,7 @@ T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 p mrg f 6aa2e04f4 clauses 1-5 pass on both
 S9 p mrg f dbc94bec7 new traveler clears CHANGED
-T12a p disp f fe0c84a76 clauses 8-10 pass on both; in review
+T12a p mrg f f3e002980 clauses 8-10 pass on both
 T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
 T13 t todo l - module docs, runbook; after all

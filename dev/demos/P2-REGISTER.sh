@@ -2,17 +2,22 @@
 # Demo for P2-REGISTER, the technical register (design section 4,
 # docs/build-spec/module-designs/technical-register.md): `just demo P2-REGISTER`.
 #
-# Clauses 1 to 5 (ticket P2-REGISTER-T11), each ending in a `PASS clause N: ...` line that is printed
-# only after its check passed. The numbers are the design's; the run order is 1, 2, 4, 3, 5, because
-# the revision of clause 3 must find the travelers of clause 4.
+# Clauses 1 to 5 (ticket P2-REGISTER-T11) and 8 to 10 (T12a), each ending in a `PASS clause N: ...`
+# line that is printed only after its check passed. The numbers are the design's; the run order is
+# 1, 2, 4, 3, 5, 8, 10, 9: the revision of clause 3 must find the travelers of clause 4, and clause 9
+# restricts an isometric, so it is last.
 #   1  publish (driver publish): the piping pack 1.0.0 publishes and P200 adopts it; three bad packs
 #      are refused with their fixed texts;
 #   2  import (driver load): lines, isos and welds by `tl techreg import`; a second plan is unchanged;
 #   4  travelers (driver travelers): forms, checklist and pack 1.1.0; CreateTravelers under two lines;
 #   3  revise (driver revise): the rev D weld list and what it flags;
-#   5  record (driver record): the web record refused, fit-up and weld with form evidence, the
-#      flagged weld's new traveler with pwht behind the visual hold, the scan cards. What slice 1
-#      cannot do is printed as `KNOWN LIMIT: ...` lines.
+#   5  record (driver record): the web record without a form refused, fit-up recorded from the web
+#      page and weld by command, the flagged weld's new traveler with pwht behind the visual hold,
+#      the scan cards. What slice 1 cannot do is printed as `KNOWN LIMIT: ...` lines.
+#   8  report (driver report): `tl report technical-register`, one row per item;
+#   10 ITP and roll-up (driver itp): fit-up and weld confirmed on 4 more welds; the line's roll-up;
+#   9  hidden (driver hidden): an isometric is restricted; each surface answers treyes for it as
+#      for a never-made id or key. The driver of 8 to 10 is dev/demos/p2_register_demo_b.py.
 #
 # Driver: dev/demos/p2_register_demo.py <name>. Each call prints `ok ...` lines and a last line
 # `RESULT <line>`; a miss exits 1. `CLAUSES="1 2"` (a space list, default all) runs only those
@@ -32,9 +37,9 @@ workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
 t_start=$SECONDS
-CLAUSES="${CLAUSES:-1 2 3 4 5}"
+CLAUSES="${CLAUSES:-1 2 3 4 5 8 9 10}"
 for c in $CLAUSES; do
-  case "$c" in 1 | 2 | 3 | 4 | 5) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use numbers from 1 to 5" >&2; rmdir "$workdir"; exit 1 ;; esac
+  case "$c" in 1 | 2 | 3 | 4 | 5 | 8 | 9 | 10) ;; *) echo "DEMO FAILED: CLAUSES holds '$c'; use 1 to 5, 8, 9, 10" >&2; rmdir "$workdir"; exit 1 ;; esac
 done
 [ -n "${CLAUSES// /}" ] || { echo "DEMO FAILED: CLAUSES is empty" >&2; rmdir "$workdir"; exit 1; }
 PROJECT=P200
@@ -158,6 +163,34 @@ run_backend() {
     step "[$backend] clause 5: step evidence, new traveler and visual hold, scan cards (driver record)"
     driver 5 p2_register_demo.py record
     clause 5 "$RESULT"
+  fi
+  if want 8; then
+    step "[$backend] clause 8: the technical register report (driver report)"
+    driver 8 p2_register_demo_b.py report
+    clause 8 "$RESULT"
+  fi
+  if want 10; then
+    step "[$backend] clause 10: the inspection and test plan and the line's roll-up (driver itp)"
+    driver 10 p2_register_demo_b.py itp
+    clause 10 "$RESULT"
+  fi
+  if want 9; then
+    step "[$backend] clause 9: a restricted isometric answers as one never made (driver hidden)"
+    # treyes reads with the export word (techreg) and the words of the other doors compared; a
+    # module grant raises no clearance. The agent holds an explicit grant and is still refused.
+    password_file ipetrov "$P2_REGISTER_PASSWORD"
+    printf '%s' "$P2_REGISTER_PASSWORD" | as ipetrov quiet uv run tl login ipetrov --password-stdin >/dev/null || fail "sign in ipetrov"
+    for module in techreg route quality qr; do
+      as mokafor quiet uv run tl admin roles grant treyes --project "$PROJECT" --module "$module" --role superuser --reason demo \
+        | sed 's/^/  /' || fail "the grant of $module to treyes"
+    done
+    as mokafor quiet uv run tl admin user add triage --display-name "Triage agent" --kind agent >/dev/null || fail "the agent account"
+    as mokafor quiet uv run tl admin roles grant triage --project "$PROJECT" --module '*' --role user --reason demo >/dev/null || fail "the agent grant"
+    P2_REGISTER_AGENT_TOKEN="$(as mokafor quiet uv run tl admin token issue triage --label demo 2>/dev/null)" || fail "the agent token"
+    export P2_REGISTER_AGENT_TOKEN
+    driver 9 p2_register_demo_b.py hidden
+    unset P2_REGISTER_AGENT_TOKEN
+    clause 9 "$RESULT"
   fi
   stop_server
 
