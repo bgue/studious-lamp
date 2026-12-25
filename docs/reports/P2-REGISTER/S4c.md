@@ -17,11 +17,8 @@
 - `tl-mod-route` is a dependency of `tl-mod-techreg`; `docs/reference/openapi.json` regenerated (additive).
 - `testing.py`: `ROUTED`, `case_world`, a one-step route in the test package, the `KitCase` answer.
 
-## Readings where the spec is silent
-- The walk goes through a superseded or void item: an Active item under it is still under `under`.
-- A refusal of any item keeps its class and reads `<key>: <text>`.
-
 ## Open
+- Read where the spec is silent: the walk goes through a superseded or void item to the Active items under it.
 - A live traveler the actor may not read on a readable item (the traveler keeps its class when the item is lowered)
   is not in `live_step_states`; `CreateTraveler` then refuses the whole act as "not found", naming the item.
 - The same for a traveler whose route no longer resolves: the act refuses with "exists", naming the item.
@@ -46,11 +43,5 @@
 - Not run: the full suite, `tl-mcp`, `tl-lake`.
 
 ## Mutants (`test_create_travelers.py`; 5/5 killed, sentinel killed)
-| Mutant | Failed |
-|---|---|
-| sentinel: nothing due | 7 |
-| route permission check removed | 1 |
-| level filter removed | 1 |
-| Active filter removed | 2 |
-| cap removed | 2 |
-| live-traveler check removed | 2 |
+Tests failed per mutant: sentinel (nothing due) 7; route permission check removed 1; level filter removed 1;
+Active filter removed 2; cap removed 2; live-traveler check removed 2.
