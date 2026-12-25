@@ -7,9 +7,8 @@ A failed result is never refused (known limit beside `RecordGasTest`). A chain w
 counts 0. Stricter than the spec's wording: a classed record anywhere in the chain keeps the count, not only at its
 end, because the statement can land on it (a test plants one; no installed link row needs it today).
 
-**Deviations (build):** (1) reinspection got the check too (`quality/handlers/inspection.py`). (2) `docs/runbooks` has
-no permit page; the line is in `forms.md`. (3) Tests changed where they used a now refused link (below).
-`SUBJECT_LINKS`, the hidden statement, viewer code, snapshots and baselines are unchanged.
+**Deviations (build):** reinspection got the check too; no permit runbook exists, the line is in `forms.md`; tests that
+used a now refused link changed (below). `SUBJECT_LINKS`, hidden statement, viewer code, baselines unchanged.
 
 ## Writers of a subject link
 | Command (file under `packages/tl-modules/*/src`) | Column | Verdict |
@@ -24,23 +23,19 @@ no permit page; the line is in `forms.md`. (3) Tests changed where they used a n
 | every constraint raise: command, `raise_constraint` (awp readiness), seed (`core/constraints/handlers.py`) | `subject_id` | checked, room 2 |
 | `SaveFormDraft`, `SubmitForm` (`forms/subject_depth.py:52`) | `subject_id` | checked, room 1 |
 | `RaisePunchItem` (`quality/handlers/punch.py:229`) | `source_id` | proven 0: every link type and constraint refused |
-| raise requisition (`requisitions/handlers/requisitions.py:312`) | `for_record_id` | proven 0: IWP or CWP |
-| approve requisition (`:418`) | `requisition_id` | proven 1: the requisition above |
-| `RegisterScaffold`, scaffold inspections | `for_record_id`, `scaffold_id` | proven: copied from the request (IWP, CWP) |
-| `RegisterModel`; revision, scope, viewpoint | `document_id`; `model_id` | proven: a document; a model (1 hop) |
+| raise and approve requisition (`requisitions/handlers/requisitions.py:312,418`) | `for_record_id`, `requisition_id` | proven: IWP or CWP, then the requisition above |
+| `RegisterScaffold`, scaffold inspections; `RegisterModel`, revision, scope, viewpoint | copied or `document_id`, `model_id` | proven: IWP, CWP; a document; a model (1 hop) |
 | `CreateTraveler(s)` (`route/handlers/create.py:128`) | `subject_id` | U2a depth rule |
 | `OfferAssignment` (`assign/handlers/offer.py`) | `traveler_id` | U2a long-traveler guard |
 | `RecordGasTest` (`permits/handlers/gas_test.py`) | `permit_id` | never refused (safety) |
 | public intake receive (no command here) | `code_id` | a new code has context depth 0; old codes: known limit |
-
 ## Link columns that can change after creation
 Only a submission's `subject_id` (draft save, resubmission): `chain_depth` counts a submission as at least 2. No command
 changes a model's `document_id`, a scope, viewpoint, permit, isolation, punch source, requisition or traveler subject
 (the requisition projector would accept `for_record_id` in a revision; no command sends it). `quality.Issue` (U1a) must
 be looked at when its row lands.
-
 ## Refused links found in flows and tests
-- No seed or demo found by reading (their targets: IWP, CWP, tag, document, letter, traveler). Demos were not run.
+- No seed or demo found by reading. Demos were not run.
 - `tests/services/test_long_traveler_guards.py`: a permit and an intake code on a long traveler's subject (it names a
   record), and a form about a long traveler, were accepted by U2a; they now assert the refusal.
 - `tests/confidentiality/test_qr_rows.py:189`: a code on a submission about a punch item (fake card provider). It
@@ -51,7 +46,6 @@ be looked at when its row lands.
 - Round 1 (F3): `quality/tests/test_inspection_commands.py` planned over an IWP expected a refusal; it now refuses over a
   letter and accepts over the IWP (no record of that chain can be restricted).
 - Round 1 (F2): the old-deep-inspection test now records the failure and its punch item.
-
 ## Tests and gates (round 1)
 - New in `tests/confidentiality/test_subject_depth.py`: the constraint writer in the refusal and hidden-id cases;
   constraints on a gas test, an inspection of a punch item, a plain viewpoint; the module raise; unclassed ends (IWP,
@@ -60,6 +54,7 @@ be looked at when its row lands.
   quality 255 (first run 254 and the flip above); techreg 519; requisitions 52; route 271; awp 435 (2 skipped); core
   constraint and channel files 195; api 18, cli 2, sim 14 constraint files. `just gate-pg`: depth and traveler 91,
   forms 20, inspection commands 46. Not run: full suite, `just pins`, demos, models, assign, scaffold, kit.
-
 ## Mutants (SQLite, each restored)
-MUTANTS
+Sentinel (`require_depth` never refuses): 17 failed, and 5 in the forms file. 5/5 killed: constraint room 4 (4 failed),
+only the end record counted (1), a cut-off chain zeroed (1, forms), children left out (1), failed answer checked (1).
+Build round: sentinel and 5/5 (permit room 1, constraint counted 0, second document, traveler, rotate).
