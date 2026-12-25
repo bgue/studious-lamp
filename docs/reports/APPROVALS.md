@@ -427,3 +427,4 @@ Approvals the orchestrator gave under the KICKOFF delegation, for human review. 
 - 2026-12-25 · hosted run 51791223081 on 4a19fe65e (demo clauses 1 to 5, `CreateTravelers` cap 30, new group weights) · every suite passes but the two known reds (pillow, the 18,783-byte headroom test) · the longest group 43 min (was 49)
 - 2026-12-25 · P2-TOOLS-PG5, jit off · NOT merged by the orchestrator: no gain left on a large ledger after P2-TOOLS-PG4 · report and patch kept in `docs/reports/P2-TOOLS/PG5.md`
 - 2026-12-25 · `openapi.baseline.json` refreshed by the orchestrator (owner's standing "Yes" for additions only) · P2-RT2A-U5: optional query `form_code` on `GET /forms/submissions`, `StepRow.evidence` with `StepFormNeed` · compared key by key: nothing removed or changed
+- 2026-12-25 · hosted run 51807108473 on 7f987c20d (P2-RT2A-U5 web step evidence, P2-REGISTER-S9) · 44 min · every suite passes but the two known reds (pillow, the 18,783-byte headroom test)
