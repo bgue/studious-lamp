@@ -77,9 +77,8 @@ def _step(
     payload: dict[str, Any],
 ) -> CommandResult:
     """Append the module's event, then run the workflow transition (one unit of work)."""
-    done = append(
-        uow, cmd, sub.id, SUBMISSION, [NewEvent(event_type=event_type, payload=silent(payload))]
-    )
+    event = NewEvent(event_type=event_type, payload=silent({"record_id": sub.id, **payload}))
+    done = append(uow, cmd, sub.id, SUBMISSION, [event])
     moved = move(uow, cmd, sub.id, transition)
     return CommandResult(
         stream_id=sub.id, key=sub.key, version=moved.version, events=[*done.events, *moved.events]

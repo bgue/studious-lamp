@@ -115,7 +115,7 @@ def test_the_purge_event_holds_no_text(world: World) -> None:
     item = world.stage_item(world.stage_code(world.intake_template()))
     purge(world, RECEIVED + timedelta(days=DAYS + 1))
     (event,) = world.events(item, "IntakeItem.Purged")
-    assert set(event["payload"]) == {"purged_at", "feed_policy"}
+    assert set(event["payload"]) == {"record_id", "purged_at", "feed_policy"}
 
 
 def test_only_the_purge_and_the_accept_handler_delete_body_rows() -> None:

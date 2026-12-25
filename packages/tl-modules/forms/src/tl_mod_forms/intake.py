@@ -94,7 +94,7 @@ def purge_due(
                 events=[
                     NewEvent(
                         event_type=INTAKE_ITEM_PURGED,
-                        payload=silent({"purged_at": iso_utc(now)}),
+                        payload=silent({"record_id": item_id, "purged_at": iso_utc(now)}),
                     )
                 ],
                 actor=actor,
