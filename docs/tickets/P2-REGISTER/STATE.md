@@ -16,7 +16,7 @@ S6c p mrg f ed96219a9 import: words to codes, warnings
 S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
 S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
-S4a p pass f d8c641c31 subject entry, pack 1.1.0; SR open
+S4a p disp f d8c641c31 review F1 MD (unadopted pack version), fixing
 S4b p todo f - roll-up, ITP, flag, void; after S3,S4a
 S4c p todo f - `CreateTravelers`, split from S4a; beside S4b
 S7 p blk f - credit source; after S4b and Q23
@@ -115,6 +115,7 @@ Q20 A traveler made before its item is superseded or voided stays live: steps ca
 Q21 Demo clause 10 says the ITP view shows the RT step; the pack's `nde` step has no `inspection` (ADR-0051 d9), so it is not listed. Default: not listed; T12 follows. needs owner raised r5
 Q22 The refusal `scope item takes credit another way` tells a reader that something takes credit, even a member they may not read. Default: accepted (design F6); for the wave security review. needs owner raised r5
 Q23 S7 reads members with no viewer for the stored credit figure and for the one-path refusal; AGENTS.md allows no read without the class filter. Precedent: `TravelerSource` (RT-1). Allow it for these two, or count only what the acting user may see? needs owner raised r5
+Q24 Until sampling exists the `nde` step is never in a traveler and its 15 leaves the denominator: a weld can show 100 % with no radiography. Default: kept, stated as a limit; alternative: every weld gets the `nde` step until sampling decides. needs owner raised S4a review
 
 ## NEXT
 1. Dispatch S3, S4a (side by side, disjoint) and T13a. Merge S3 first, then S4a; regenerate generated files, `uv sync --all-packages`, add the permissions entry (D34).
