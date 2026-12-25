@@ -46080,6 +46080,25 @@
      },
      "type": "object"
     },
+    "StepFormNeed": {
+     "properties": {
+      "form": {
+       "type": "string"
+      },
+      "min_photos": {
+       "type": "integer"
+      },
+      "version": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "form",
+      "version",
+      "min_photos"
+     ],
+     "type": "object"
+    },
     "StepRow": {
      "properties": {
       "assignment_key": {
@@ -46102,6 +46121,16 @@
        "anyOf": [
         {
          "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "evidence": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/StepFormNeed"
         },
         {
          "type": "null"
@@ -97652,6 +97681,22 @@
         "default": 0,
         "minimum": 0,
         "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "form_code",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "maxLength": 60,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
        }
       }
      ],
