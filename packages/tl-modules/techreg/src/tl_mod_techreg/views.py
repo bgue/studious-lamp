@@ -23,8 +23,11 @@ from tl_mod_techreg.errors import MSG_ITEM, MSG_ITEM_TYPE
 from tl_mod_techreg.names import ACTIVE, ITEM_TABLE
 from tl_mod_techreg.rules import routes_in_force
 
-#: The most ids one statement names.
+#: The most parents one statement of the walk names.
 BATCH: Final = 10_000
+#: The most items whose travelers one read asks for: their gate inspections are named too, and
+#: SQLite binds at most 32766 values in a statement.
+TRAVELER_BATCH: Final = 5_000
 
 _FROM = f"FROM {ITEM_TABLE} t JOIN cur_core_record r ON r.id = t.id WHERE "
 _COLUMNS = "SELECT t.id, t.item_key, t.item_type, r.status, r.voided "
@@ -90,8 +93,8 @@ def rollup(conn: Connection, scope: str, parent_id: str) -> Rollup:
             counted.setdefault(str(row.item_type), []).append(str(row.id))
     wanted = sorted(i for ids in counted.values() for i in ids)
     travelers: dict[str, SubjectTraveler] = {}
-    for start in range(0, len(wanted), BATCH):
-        travelers.update(live_step_states(conn, wanted[start : start + BATCH]))
+    for start in range(0, len(wanted), TRAVELER_BATCH):
+        travelers.update(live_step_states(conn, wanted[start : start + TRAVELER_BATCH]))
     rows: list[TypeRow] = []
     for item_type, ids in sorted(counted.items()):
         route = routes[item_type]

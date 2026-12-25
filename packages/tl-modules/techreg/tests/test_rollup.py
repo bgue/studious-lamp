@@ -12,10 +12,19 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_assign.walk_world import count_statements
 from tl_mod_route.subject_reads import live_step_states
 from tl_mod_techreg import errors as e
+from tl_mod_techreg import views
 from tl_mod_techreg.views import StepCount, TypeRow, rollup
 from tl_testkit.kit.world import OTHER_SCOPE, SCOPE
 
-from .s4b_world import AGENT, CONTROLLER, INTERNAL_READER, Target, Views, views_world
+from .s4b_world import (
+    AGENT,
+    CONTROLLER,
+    INTERNAL_READER,
+    Target,
+    Views,
+    pack_text,
+    views_world,
+)
 
 
 @pytest.fixture
@@ -61,6 +70,40 @@ def test_the_confirmed_steps_of_a_line_with_a_spool_level(world: Views) -> None:
         "nde": (0, 34),
     }
     assert row.steps[0] == StepCount("fitup", "Fit-up", 12, 50)
+
+
+def test_retiring_the_pack_the_travelers_run_on_changes_no_figure(world: Views) -> None:
+    line, _, welds = world.line_of(welds=3)
+    world.confirm_step(world.traveler(welds[0]))
+    world.verify_hold(world.traveler(welds[1]))
+    before = world.roll(line)
+    assert before.rows[0].with_traveler == 2
+    world.upgrade(pack_text())
+    assert world.roll(line) == before
+
+
+def test_a_step_the_route_of_an_older_traveler_lacks_leaves_it_out_of_the_total(
+    world: Views,
+) -> None:
+    line, _, welds = world.line_of(welds=3)
+    world.traveler(welds[0])
+    more = "      - {key: paint, name: Paint, instruction: Paint the joint., after: [visual]}\n"
+    world.upgrade(pack_text(**{"      - key: pwht\n": more + "      - key: pwht\n"}))
+    totals = figures(world.welds_row(line))
+    assert totals["paint"] == (0, 2) and totals["fitup"] == (0, 3)
+
+
+def test_travelers_read_in_parts_give_the_same_figures(
+    world: Views, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line, _, welds = world.line_of(spool_welds=2, welds=3)
+    for weld in welds[:4]:
+        world.confirm_step(world.traveler(weld))
+    whole = world.roll(line)
+    monkeypatch.setattr(views, "BATCH", 2)
+    monkeypatch.setattr(views, "TRAVELER_BATCH", 2)
+    assert world.roll(line) == whole
+    assert figures(whole.rows[0])["fitup"] == (4, 5)
 
 
 def test_the_parent_may_be_a_spool_and_a_leaf_has_no_row(world: Views) -> None:

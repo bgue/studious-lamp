@@ -7,12 +7,22 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
 from tl_core.util import new_ulid
+from tl_mod_schemareg.handlers.packages import (
+    AnalyseSchemaPackage,
+    ApproveSchemaPackage,
+    DeprecateSchemaPackage,
+    DraftSchemaPackage,
+    PublishSchemaPackage,
+    RetireSchemaPackage,
+    SubmitSchemaPackage,
+)
+from tl_mod_schemareg.testing import ADMIN, RegistryWorld
 from tl_mod_techreg.views import Rollup, TypeRow, rollup
 from tl_testkit.kit.world import LEAD, READER, SCOPE
 from tl_testkit.quality.insp_world import QUESTIONS, answers
@@ -22,7 +32,6 @@ from .test_travelers import (  # pyright: ignore[reportPrivateUsage]
     Register,
     _adopt,
     _project,
-    _publish,
     _text,
 )
 
@@ -42,7 +51,28 @@ def pack_text(**changes: str) -> str:
     return content
 
 
+def publish(registry: RegistryWorld, content: str) -> str:
+    """The id of the published package."""
+    package_id = registry.do(DraftSchemaPackage, content=content).stream_id
+    registry.do(AnalyseSchemaPackage, package_id=package_id)
+    registry.do(SubmitSchemaPackage, package_id=package_id)
+    registry.do(ApproveSchemaPackage, ADMIN, package_id=package_id)
+    registry.do(PublishSchemaPackage, ADMIN, package_id=package_id, auto_adopt=False)
+    return str(package_id)
+
+
 class Views(Register):
+    registry: RegistryWorld
+    package_id: str  # of the pack the project started on
+
+    def upgrade(self, content: str, version: str = "1.2.0") -> None:
+        """Publish ``content`` (a 1.1.0 text) as ``version``, adopt it, retire 1.1.0."""
+        publish(self.registry, content.replace("version: 1.1.0\n", f"version: {version}\n"))
+        _adopt(self.registry, version)
+        old = self.package_id
+        self.registry.do(DeprecateSchemaPackage, ADMIN, package_id=old, reason="Replaced.")
+        self.registry.do(RetireSchemaPackage, ADMIN, package_id=old, reason="Gone.")
+
     def line_of(self, spool_welds: int = 0, welds: int = 0) -> tuple[str, str, list[str]]:
         """``(line, iso, welds)``: welds under a new iso and under a spool of it."""
         line = self.line()
@@ -153,10 +183,12 @@ def _renamed(value: Any, ids: dict[str, str]) -> Any:
 @contextmanager
 def views_world(target: DbTarget, content: str | None = None) -> Iterator[Views]:
     with _project(target) as (registry, base):
-        _publish(registry, "1.1.0", content or pack_text())
+        package_id = publish(registry, content or pack_text())
         _adopt(registry, "1.1.0")
         base.__class__ = Views
-        yield base  # type: ignore[misc]
+        made = cast(Views, base)
+        made.registry, made.package_id = registry, package_id
+        yield made
 
 
 Target = Callable[[], DbTarget]

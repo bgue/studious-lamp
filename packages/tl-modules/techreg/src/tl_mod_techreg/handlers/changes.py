@@ -197,7 +197,7 @@ def revise_item(
     for pset, layer, props in _grouped(changed):
         written = write_values(uow, cmd, item_id, version_of(conn, item_id), pset, layer, props)
         events.extend(written.events)
-    reconfig.flag_reconfig(uow, item_id, tuple(sorted(changes)))
+    events.extend(reconfig.flag_reconfig(uow, item_id, tuple(sorted(changes))))
     return CommandResult(
         stream_id=item_id, key=row.item_key, version=version_of(conn, item_id), events=events
     )

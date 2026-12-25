@@ -4,6 +4,9 @@ traveler chose its steps from one of them is flagged ``reconfig_due``.
 The flag is one ``Item.ReconfigFlagged`` on the item's own stream; the traveler is not touched, and
 nothing clears the flag yet (RT-2a). ``SetPsetValues`` does not call this (Q18): a value set that
 way flags nothing.
+
+When the traveler's route no longer resolves, what its ``when``s read is not known: every changed
+input then flags the item, so that a person looks.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from typing import Any, cast
 
 from sqlalchemy import text
 from tl_core.kit.common import silent, version_of
-from tl_core.ledger import NewEvent
+from tl_core.ledger import Event, NewEvent
 from tl_core.routes import RouteDef
 from tl_core.uow import UnitOfWork
 from tl_mod_route.subject_reads import live_step_states
@@ -47,20 +50,22 @@ def condition_inputs(route: RouteDef) -> set[str]:
     return found
 
 
-def flag_reconfig(uow: UnitOfWork, item_id: str, inputs: tuple[str, ...]) -> None:
+def flag_reconfig(uow: UnitOfWork, item_id: str, inputs: tuple[str, ...]) -> list[Event]:
     """``inputs``: the sorted names of the changed fields. Called in the unit of work of the revise,
     after its events, with the item already read as the current viewer: the flag takes the actor,
-    scope, source and correlation of the item's last event."""
+    scope, source and correlation of the item's last event. Returns the events it appended, for the
+    command's result."""
     conn = uow.conn()
     live = live_step_states(conn, [item_id]).get(item_id)
     if live is None:
-        return
-    meet = sorted(condition_inputs(live.route) & set(inputs))
+        return []
+    changed = set(inputs)
+    meet = sorted(changed if live.route is None else condition_inputs(live.route) & changed)
     if not meet:
-        return
+        return []
     cause = conn.execute(_LAST_EVENT, {"id": item_id}).one()
     payload = {"record_id": item_id, "traveler_id": live.traveler_id, "inputs": meet}
-    uow.append(
+    done = uow.append(
         stream_id=item_id,
         stream_type=ITEM,
         scope=cause.scope,
@@ -71,3 +76,4 @@ def flag_reconfig(uow: UnitOfWork, item_id: str, inputs: tuple[str, ...]) -> Non
         correlation_id=cause.correlation_id,
         causation_id=cause.causation_id,
     )
+    return list(done.events)

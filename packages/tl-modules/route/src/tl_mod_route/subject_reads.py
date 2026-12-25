@@ -4,6 +4,11 @@ A read for other modules' views and checks. The viewer's class filter is on the 
 statement that selects them and again on the gate inspections; there is no way to turn it off, so a
 hidden traveler is left out like one that never existed. At most four statements whatever the number
 of subjects (two for a viewer who hides nothing).
+
+No live traveler the viewer reads is left out: callers refuse acts on confirmed work, so a traveler
+that dropped out would let them through. The steps come from the traveler's own row (the keys it
+includes, and which have an inspection), not from its route, which may no longer resolve (a pack
+version retired while travelers run on it).
 """
 
 from __future__ import annotations
@@ -26,10 +31,11 @@ from tl_mod_route.names import (
 from tl_mod_route.readiness import (
     InspectionFact,
     StepRow,
+    StepSpec,
     _base_state,  # pyright: ignore[reportPrivateUsage]
     parse_json,
 )
-from tl_mod_route.route_source import resolve_route, specs_for
+from tl_mod_route.route_source import resolve_route
 
 #: Live as ``credit_source``: not voided and not Void.
 _LIVE = (
@@ -55,14 +61,16 @@ class StepNow:
 @dataclass(frozen=True)
 class SubjectTraveler:
     traveler_id: str
-    route: RouteDef
+    route: RouteDef | None  # ``None``: the pinned route no longer resolves to its hash
     steps: tuple[StepNow, ...]  # the included steps, in route order
     planned: Mapping[str, str | None]  # included step key to planned quantity
+    #: ``False``: the stored steps or a step's inspection could not be read, so ``steps`` may say
+    #: less than was done. A caller that refuses on done work refuses on this too.
+    complete: bool = True
 
 
 def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, SubjectTraveler]:
-    """The live traveler the current viewer reads of each subject that has one, by subject id. A
-    traveler whose route no longer resolves to its pinned hash is left out."""
+    """The live traveler the current viewer reads of each subject that has one, by subject id."""
     subjects = sorted(set(subject_ids))
     if not subjects:
         return {}
@@ -84,10 +92,10 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
             quantity = None if line["quantity"] is None else str(line["quantity"])
             row = StepRow(attempt=int(line["attempt"]), state=str(line["state"]))
             latest[str(line["step_key"])] = (row, quantity)
-    gates = {
-        found: dict(parse_json(head["gate_inspections_json"], {})) for found, head in heads.items()
-    }
-    facts = _inspections(conn, sorted({i for by_step in gates.values() for i in by_step.values()}))
+    stored = {found: _stored(head) for found, head in heads.items()}
+    facts = _inspections(
+        conn, sorted({i for _, gates, _ in stored.values() for i in gates.values()})
+    )
     routes: dict[tuple[str, str, int, str], RouteDef | None] = {}
     out: dict[str, SubjectTraveler] = {}
     for found, head in heads.items():
@@ -99,23 +107,35 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
         )
         if pinned not in routes:
             routes[pinned] = _route(*pinned)
-        route = routes[pinned]
-        if route is None:
-            continue
-        lines = list(parse_json(head["steps_json"], []))
-        planned = {str(s["key"]): s.get("quantity_planned") for s in lines if s.get("included")}
+        planned, gates, complete = stored[found]
         steps: list[StepNow] = []
-        for spec in specs_for(route, set(planned)):
-            if not spec.included:
-                continue
-            row, quantity = rows[found].get(spec.key, (None, None))
-            inspection = gates[found].get(spec.key)
-            state = _base_state(spec, row, facts.get(str(inspection)))
-            steps.append(StepNow(spec.key, state, 1 if row is None else row.attempt, quantity))
+        for key in planned:
+            row, quantity = rows[found].get(key, (None, None))
+            inspection = gates.get(key)
+            fact = None if inspection is None else facts.get(inspection)
+            complete = complete and (inspection is None or fact is not None)
+            state = _base_state(StepSpec(key, inspection=inspection is not None), row, fact)
+            steps.append(StepNow(key, state, 1 if row is None else row.attempt, quantity))
         out.setdefault(
-            str(head["subject_id"]), SubjectTraveler(found, route, tuple(steps), planned)
+            str(head["subject_id"]),
+            SubjectTraveler(found, routes[pinned], tuple(steps), planned, complete),
         )
     return out
+
+
+def _stored(
+    head: Mapping[str, object],
+) -> tuple[dict[str, str | None], dict[str, str], bool]:
+    """``(planned, gate inspections, complete)`` of a traveler's own row: the included step keys in
+    route order with their planned quantity, and the step keys that have an inspection. A column
+    that cannot be read gives nothing and ``complete`` false."""
+    try:
+        lines = list(parse_json(head["steps_json"], None))
+        planned = {str(s["key"]): s.get("quantity_planned") for s in lines if s["included"]}
+        gates = {str(k): str(v) for k, v in parse_json(head["gate_inspections_json"], None).items()}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return {}, {}, False
+    return planned, gates, True
 
 
 def _route(package: str, route_id: str, version: int, pinned: str) -> RouteDef | None:

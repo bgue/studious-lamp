@@ -28,7 +28,7 @@ from tl_mod_route.names import CONFIRMED
 from tl_mod_route.subject_reads import live_step_states
 
 from tl_mod_techreg.classes import normal
-from tl_mod_techreg.errors import MSG_CONFIRMED_WORK
+from tl_mod_techreg.errors import MSG_CONFIRMED_WORK, MSG_WORK_UNREAD
 from tl_mod_techreg.handlers.changes import handle_revise_item, handle_supersede_item
 from tl_mod_techreg.handlers.classify import handle_set_item_class
 from tl_mod_techreg.handlers.create import handle_create_item
@@ -75,10 +75,15 @@ def _sample_selected(conn: Connection, event: Event) -> None:
 
 
 def _no_confirmed_work(ctx: Ctx[Any]) -> None:
-    """The kit has read the item as the viewer before this runs."""
+    """The kit has read the item as the viewer before this runs. Whether the traveler's route still
+    resolves does not matter; a traveler that cannot be read whole refuses too."""
     live = live_step_states(ctx.conn, [ctx.on.id]).get(ctx.on.id)
-    if live is not None and any(step.state == CONFIRMED for step in live.steps):
+    if live is None:
+        return
+    if any(step.state == CONFIRMED for step in live.steps):
         raise KitStateError(MSG_CONFIRMED_WORK)
+    if not live.complete:
+        raise KitStateError(MSG_WORK_UNREAD)
 
 
 HOOKS = KitHooks(

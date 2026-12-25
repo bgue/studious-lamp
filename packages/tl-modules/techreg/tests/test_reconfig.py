@@ -11,6 +11,7 @@ import pytest
 from tl_adapters.db import open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.kit.reads import list_register
+from tl_core.services import idempotency
 from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_mod_techreg.handlers.imports import make_plan
 from tl_mod_techreg.imports.mapping import parse_mapping
@@ -156,7 +157,7 @@ def test_an_import_row_that_changes_pwht_required_flags_the_item(world: Views) -
         conn = uow.conn()
         with cf.use_viewer(cf.viewer_for_actor(conn, f"user:{LEAD}")):
             digest = make_plan(conn, SCOPE, PACK, parse_mapping(mapping), rows).plan.digest()
-    world.call(
+    done = world.call(
         "ApplyRegisterImport",
         pack=PACK,
         mapping=mapping,
@@ -166,6 +167,8 @@ def test_an_import_row_that_changes_pwht_required_flags_the_item(world: Views) -
     )
     assert [f["traveler_id"] for f in flags(world, weld)] == [traveler]
     assert flags(world, weld)[0]["inputs"] == [PWHT] and due(world, weld)
+    assert replayed_version(world, "ApplyRegisterImport", done) == done.version
+    assert done.version == world.version(weld)
 
 
 def test_a_rebuild_keeps_the_flag(world: Views) -> None:
@@ -176,6 +179,40 @@ def test_a_rebuild_keeps_the_flag(world: Views) -> None:
     rebuild_projections(world.db)
     assert due(world, weld)
     assert world.rows("SELECT * FROM cur_techreg_item WHERE id = :i", i=weld) == live
+
+
+def test_a_traveler_whose_route_is_retired_flags_every_changed_input(world: Views) -> None:
+    weld = world.weld()
+    traveler = world.traveler(weld)
+    world.upgrade(pack_text())
+    revise(world, weld, schedule="80")  # no ``when`` reads it, but none can be read
+    assert flags(world, weld) == [
+        {
+            "record_id": weld,
+            "traveler_id": traveler,
+            "inputs": ["psets.weld.schedule", "revision"],
+            "feed_policy": "none",
+        }
+    ]
+    assert due(world, weld)
+
+
+def replayed_version(world: Views, command: str, done: Any) -> int:
+    """What a retry with the same idempotency key is told (``tl_core.services.idempotency``)."""
+    replay = idempotency.Replay(command=command, result_ids=idempotency.result_ids_of(done))
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        viewer = cf.viewer_for_actor(conn, f"user:{LEAD}")
+        return idempotency.replay_result(conn, replay, viewer).version
+
+
+def test_a_replayed_revise_gives_the_version_of_the_first_reply(world: Views) -> None:
+    weld = world.weld()
+    world.traveler(weld)
+    done = revise(world, weld, pwht_required=True)
+    assert FLAG in [event.event_type for event in done.events]
+    assert replayed_version(world, "ReviseRegisterItem", done) == done.version
+    assert done.version == world.version(weld)
 
 
 NESTED = (

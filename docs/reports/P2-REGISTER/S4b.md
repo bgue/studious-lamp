@@ -1,45 +1,42 @@
 # P2-REGISTER S4b report: roll-up, ITP, reconfiguration flag, void refusal
 
 ## Deviations first
-1. `tl_mod_techreg` imports `tl_mod_route` but `pyproject.toml` does not declare `tl-mod-route`: the S4b spec names no
-   dependency and `uv.lock` is outside its paths. S4c adds both. Merged without S4c, the line is still owed.
-2. `flag_reconfig` keeps its signature, so it takes actor, scope, source, correlation and causation from the item's last
-   event, read on the transaction (`Ledger.read_stream` does not see uncommitted events). `Item.ReconfigFlagged` is not in
-   the revise's `CommandResult.events` (`changes.py` is not edited).
-3. `rules.py` gained `routes_in_force(scope)` (type to route of the packs in force); `rollup` and `itp` share it.
-4. Mutant 2 cannot change a figure: a traveler is hidden with its item (`SUBJECT_LINKS`), and hidden items are not asked
-   about. It is killed by a test of the statements (every read of items, travelers, inspections carries the filter).
+1. `tl_mod_techreg` imports `tl_mod_route` without declaring `tl-mod-route` (the spec names no dependency; `uv.lock` is
+   outside its paths). S4c declares it: merge with or after S4c (F6).
+2. `flag_reconfig` keeps its arguments, so actor, scope, source, correlation and causation come from the item's last
+   event, read on the transaction (`Ledger.read_stream` does not see uncommitted events).
+3. The review opened `route/subject_reads.py`, `changes.py` (one line) and `test_changes.py` (its stub returns a list).
+4. `rules.py` gained `routes_in_force(scope)`, shared by `rollup` and `itp`.
+5. The mutant "travelers read unfiltered" cannot change a figure (a traveler is hidden with its item, `SUBJECT_LINKS`);
+   a test of the statements kills it.
 
 ## Built
-- `reconfig.py`: the `q` names under every `when` (`all`, `any`, `not`) that meet the changed inputs give one
-  `Item.ReconfigFlagged`. The traveler is not touched; nothing clears the flag (RT-2a). `SetPsetValues` does not flag (Q18).
-- `VoidItem`: `hooks: [check]`; a confirmed step of the live traveler (a Verified gate is one) refuses with
-  `MSG_CONFIRMED_WORK` (`KitStateError`). Supersede stays allowed.
-- `views.py`: `rollup`, `itp`. New files `tests/{test_reconfig,test_void_refusal,test_rollup,test_itp}.py`, `tests/s4b_world.py`.
+- `Item.ReconfigFlagged` when a changed input is a `q` of a `when` of the live traveler's route (`all`, `any`, `not`), or
+  when that route no longer resolves. Traveler untouched; nothing clears the flag (RT-2a). `SetPsetValues` does not flag (Q18).
+- `VoidItem` check: a confirmed step (a Verified gate is one) refuses with `MSG_CONFIRMED_WORK`; a traveler that cannot be
+  read whole refuses with `MSG_WORK_UNREAD`. Supersede stays allowed.
+- `views.py`: `rollup`, `itp`. Travelers are read 5,000 items at a time.
+- Review F1, F2: `live_step_states` drops no live traveler (a retired pack version used to drop it); steps come from the
+  traveler's own columns, `route` may be `None`, `complete` says whether all was read. F3: the flag is in the revise's
+  result, so a replay gives the first version. F4, F5: tests of the split and of a step a newer route adds.
 
-## Readings of the spec (change if wrong)
-- Active items under a Void or Superseded item are counted; the item itself is not.
-- The steps listed are those of the route in force. A step an older traveler's route lacks counts as excluded.
-- The parent is read in one statement with its direct children. Statements for a reader who hides something: 8 for the
-  walk of line, iso, spool, weld, plus the travelers' read (at most 4). A deeper pack adds 2 a level; a level or a read of
-  travelers above 10,000 ids is split.
+## Readings (confirmed by review)
+- Active items under a Void or Superseded item are counted. A step an older traveler's route lacks is excluded.
+- Statements for a reader who hides something: 8 for the walk of line, iso, spool, weld, plus at most 4 for travelers.
 
 ## Limits
-- `live_step_states` leaves out a traveler whose route no longer resolves to its hash: such an item could be voided, is
-  not flagged and counts as without traveler. Published packages do not change, so no test reaches it.
 - `nde` is in no traveler until sampling, so its `total` counts only items without a traveler.
-- `testing.py` (S4c's) still lists `Item.ReconfigFlagged` as unreached "P2-REGISTER-S4 appends it"; the kit suite does not
-  reach it, so it stays green.
+- `testing.py` (S4c's) still lists `Item.ReconfigFlagged` as unreached "P2-REGISTER-S4 appends it"; stays green.
 
-## Gates
+## Gates (final code)
 - `just check`: rc 0 (event baseline noted stale but additive). No baseline, pin or permission snapshot moved.
-- `just gate packages/tl-modules/techreg/tests`: `461 passed`, `gate: PASS` (before the statement test was added).
-- `just gate-pg` the four new files (final): `52 passed`, `gate: PASS`.
-- `just gate tests/kit`: `318 passed`, `gate: PASS`.
-- `just pins`: `248 passed`, exit 0; hidden-SQL headroom 1217 (WARN below 2500; unchanged from S4a).
-- Speed: 2,000 welds with travelers, SQLite, best of 3: 0.28 s (bound 1 s; `tests/perf` not edited).
+- `just gate`: techreg `469 passed`; route tests, `test_traveler_class.py`, `test_rt1_walk.py` `295 passed`; `tests/kit`
+  `318 passed`; all `gate: PASS`.
+- `just gate-pg` four S4b files and route tests: `503 passed, 1 skipped` (a jsonb column holds no broken JSON).
+- `just pins`: `248 passed`; hidden-SQL headroom 1217 (WARN below 2500; as S4a).
+- Speed: 2,000 welds with travelers, SQLite, 0.28 s (measured before the review round; the test asserts under 1 s).
 
-## Mutants (the four new files, SQLite; sentinel passed, 5/5 killed)
+## Mutants (SQLite; sentinel passed in both rounds)
 | Mutant | Failed |
 |---|---|
 | sentinel: `flag_reconfig` returns at once | 6 |
@@ -48,3 +45,6 @@
 | confirmed check ignores gates | 1 |
 | `when` walk skips `not` and `any` | 2 |
 | Active filter removed | 1 |
+| review: live traveler dropped again | 5 |
+| review: `route=None` ignored by the void check | 1 |
+| review: flag event left out of the result | 2 |

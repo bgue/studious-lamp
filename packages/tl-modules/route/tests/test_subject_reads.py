@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 from sqlalchemy import text
-from tl_adapters.db import open_uow
+from tl_adapters.db import is_postgres, open_uow
 from tl_core import confidentiality as cf
 from tl_core.modules import (
     ChildSource,
@@ -45,6 +45,7 @@ def test_a_gate_is_done_from_a_result_and_confirmed_only_when_verified(world: Rt
     item = world.scope_item()
     traveler = world.traveler(item=item)
     found = states(world, item)[item]
+    assert found.route is not None
     assert found.traveler_id == traveler and found.route.id == "concrete-pour"
     assert step_states(found)["client-hold"] == NOT_READY
     assert [s.key for s in found.steps] == [
@@ -84,18 +85,48 @@ def test_excluded_steps_are_left_out(world: RtWorld) -> None:
     assert "cold-weather-protection" not in keys and set(found.planned) == keys
 
 
-def test_a_traveler_whose_route_no_longer_resolves_is_left_out(
+def test_a_traveler_whose_route_no_longer_resolves_is_still_read(
     world: RtWorld, schema_dir: Path
 ) -> None:
-    item = world.scope_item()
-    world.traveler(item=item)
+    traveler = world.ready_pour()
+    item = world.traveler_row(traveler)["subject_id"]
+    world.step("rob", traveler, "pour", **world.pour_values())
+    before = states(world, item)[item]
+    assert before.route is not None and before.complete
+    assert step_states(before)["client-hold"] == CONFIRMED
     path = schema_dir / f"{PACKAGE}.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     data["routes"][0]["steps"][0]["instruction"] = "Changed."
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
     with use_provider(DirectorySchemaProvider(schema_dir)):
-        assert states(world, item) == {}
+        found = states(world, item)[item]
+    assert found == replace(before, route=None)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("steps_json", "[1]"),
+        ("steps_json", "not json"),
+        ("gate_inspections_json", "[]"),
+        ("gate_inspections_json", '{"client-hold": "01J00000000000000000000000"}'),
+    ],
+)
+def test_a_traveler_that_cannot_be_read_whole_says_so(
+    world: RtWorld, column: str, value: str
+) -> None:
+    item = world.scope_item()
+    traveler = world.traveler(item=item)
+    if is_postgres(world.db) and value == "not json":
+        pytest.skip("a jsonb column holds no text that is not JSON")
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text(f"UPDATE cur_route_traveler SET {column} = :v WHERE id = :i"),
+            {"v": value, "i": traveler},
+        )
+    found = states(world, item)[item]
+    assert found.traveler_id == traveler and not found.complete
 
 
 def test_a_voided_traveler_is_not_live(world: RtWorld) -> None:
