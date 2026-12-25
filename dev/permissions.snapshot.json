@@ -60,6 +60,11 @@
    "module": "models",
    "word": "models.register"
   },
+  "AddStep": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.confirm"
+  },
   "AdjustStock": {
    "delegation": "excluded:reserved",
    "module": "materials",
@@ -1709,6 +1714,16 @@
    "delegation": "excluded:reserved",
    "module": "documents",
    "word": "user"
+  },
+  "VoidTraveler": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.traveler.void"
+  },
+  "WaiveStep": {
+   "delegation": "excluded:reserved",
+   "module": "route",
+   "word": "route.step.waive"
   },
   "WithdrawClearance": {
    "delegation": "excluded:access",
