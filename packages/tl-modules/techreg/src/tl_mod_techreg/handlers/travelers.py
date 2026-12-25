@@ -41,8 +41,9 @@ from tl_mod_techreg.handlers.common import correlated, load_active_item, require
 from tl_mod_techreg.names import ACTIVE, ITEM_TABLE
 from tl_mod_techreg.rules import ItemTypeRule, item_rule, package_of_item
 
-#: The most travelers one act makes.
-MAX_TRAVELERS = 100
+#: The most travelers one act makes. 100 took 25 s on Postgres (about a quarter of a second each,
+#: most of it the two hidden lookups of a traveler and its inspection); 15 take under 5 s.
+MAX_TRAVELERS = 15
 #: The most ids one statement names (the class filter makes a statement long).
 BATCH = 200
 

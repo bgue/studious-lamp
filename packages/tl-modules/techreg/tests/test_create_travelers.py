@@ -10,6 +10,7 @@ import pytest
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
+from tl_core.kit.errors import KitRuleError
 from tl_core.services.errors import (
     NoChangesError,
     RecordNotFoundError,
@@ -147,7 +148,7 @@ def test_a_restricted_iso_is_as_if_it_were_not_there(
         patched.setattr(act, "MAX_TRAVELERS", 1)
         texts = set()
         for line in lines:
-            with pytest.raises(Exception, match="travelers would be made") as caught:
+            with pytest.raises(KitRuleError) as caught:
                 _make(register, line)
             texts.add(str(caught.value))
         assert texts == {e.MSG_TOO_MANY_TRAVELERS.format(count=2, most=1)}
@@ -159,18 +160,22 @@ def test_a_restricted_iso_is_as_if_it_were_not_there(
 def test_more_than_the_cap_is_refused_with_the_count_and_nothing_written(
     register: Register,
 ) -> None:
-    iso = register.iso()
-    welds = [register.weld(iso) for _ in range(101)]
-    assert act.MAX_TRAVELERS == 100
-    message = e.MSG_TOO_MANY_TRAVELERS.format(count=101, most=100)
-    before = register.event_count()
-    with pytest.raises(Exception, match="travelers would be made") as caught:
-        _make(register, iso)
-    assert str(caught.value) == message
-    assert register.event_count() == before and _subjects(register) == {}
+    assert act.MAX_TRAVELERS == 15
+    big, edge = register.iso(), register.iso()
+    for _ in range(101):
+        register.weld(big)
+    welds = [register.weld(edge) for _ in range(16)]
+    for under, count in ((big, 101), (edge, 16)):
+        _refused(
+            register,
+            lambda u=under: _make(register, u),
+            KitRuleError,
+            e.MSG_TOO_MANY_TRAVELERS.format(count=count, most=15),
+        )
+    assert _subjects(register) == {}
     register.call("VoidItem", item=welds[0], reason="twice")
-    _make(register, iso)  # exactly the cap
-    assert len(_subjects(register)) == 100
+    _make(register, edge)  # exactly the cap
+    assert len(_subjects(register)) == 15
 
 
 def test_a_refusal_at_the_last_item_leaves_no_traveler_and_names_it(register: Register) -> None:
