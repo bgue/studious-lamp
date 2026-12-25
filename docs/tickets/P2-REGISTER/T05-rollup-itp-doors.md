@@ -47,3 +47,23 @@ with `TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile"`: `just gate packages/tl-tui/te
 `use_viewer(viewer)` removed; sections read before the item's viewer filter; `rollup` section built from an unfiltered count; CLI prints no sections; unknown-type `RecordNotFoundError` not caught.
 ## Report
 `docs/reports/P2-REGISTER/T05.md`, <= 50 lines.
+
+## Fix round 1 (security review of 12c3e9892; these lines win over the rules above)
+Allowed paths grow by `techreg/views.py`, `techreg/rules.py`, `tl-tui/.../widgets/register_log.py`, the web panel's
+caller in `registers.py`, `docs/runbooks/new-module.md`, and their tests. Every fix has a test that fails without it.
+
+| # | Fix |
+|---|---|
+| F1 MD | An item's plan and route come from **the item's own pack**, never from another adopted pack that has the same type key. `itp` takes the item's `pack` (`package_of_item`, then the highest version of that type's route). `rollup` groups by package name and item type and takes each group's route from its own pack; two packs with one type key give two rows, and the package name stands behind the type label when a label occurs twice. `routes_in_force` goes if nothing uses it any more. Tests: two adopted packs share `piping.weld`, one `hold`, one `witness`: each weld's page shows its own; the roll-up counts each against its own steps. Also read how `CreateTraveler`, `CreateTravelers` and the reconfiguration flag pick the route: if one of them has the same fault, say so in the report with file:line; do not change it here |
+| F2 MD | `read_register(..., sections: bool = True)`; the terminal's side panel and the web's side panel pass `False` and compute nothing (test: a panel read runs no traveler statement); the record page, `tl ... show` and the API keep them. Report the Postgres figure for a line with 2,000 welds |
+| F3 LO | A system viewer reads as before: `system_view()` when `viewer.system`, as `route/scan_card.py` does. Test |
+| F4 LO | Stays fail-loud. Say so in the `ModuleSpec.detail_sections` comment; one test pins that an error in a hook is an error of the read |
+| F5 LO | `test_techreg_sections.py`: assert the web status 200, and the exact answer the agent gets on the web |
+| F6 LO | Correct the panel sentence in the report |
+| F7 LO | A traveler that cannot be read whole (`complete` false) is not shown as `0 of 0`: the type row says how many could not be read (`TypeRow.unread`), and the section's note gains "N could not be read." only when N > 0. Test with damaged `steps_json` |
+| F8 LO | `KitSection.__post_init__`: every row as wide as `columns`, and heading, note, columns and cells through `clean_text` (or the check the kit uses for control characters). Test. `new-module.md` gets two lines on `detail_sections` |
+
+Gates: `just check`; `just gate` on techreg, `tests/kit`, core `test_detail_sections.py`, the TUI, CLI, web and API files of
+this piece, `tests/confidentiality/test_techreg_sections.py`; `just gate-pg` on the techreg files touched and the
+confidentiality file. Mutants: route taken from the first adopted pack; panel flag ignored.
+Report: a `## Fix round 1` section in `T05.md` (20 lines at most).
