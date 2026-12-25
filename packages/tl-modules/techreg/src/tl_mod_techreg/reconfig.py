@@ -1,9 +1,9 @@
 """The reconfiguration seam (D17): a revise names the fields it changed, and an item whose live
 traveler chose its steps from one of them is flagged ``reconfig_due``.
 
-The flag is one ``Item.ReconfigFlagged`` on the item's own stream; the traveler is not touched, and
-nothing clears the flag yet (RT-2a). ``SetPsetValues`` does not call this (Q18): a value set that
-way flags nothing.
+The flag is one ``Item.ReconfigFlagged`` on the item's own stream; the traveler is not touched. Only
+a new traveler of the item clears the flag (``projectors/``). ``SetPsetValues`` does not call this
+(Q18): a value set that way flags nothing.
 
 When the traveler's route no longer resolves, what its ``when``s read is not known: every changed
 input then flags the item, so that a person looks.

@@ -41,3 +41,23 @@ Permissions snapshot, baselines and the pin manifest: list the needed entry in t
 Root walk stops one step early; `OWN_CLASS_TYPES` refusal removed; `SUBJECT_LINKS` row removed; gate inspection named on the issue instead of the root; `EditIssue` accepts `subject_id`.
 ## Report
 `docs/reports/P2-QUAL/U1a.md`, <= 60 lines: the Q3 answer first.
+
+## Rulings after the first run (27c2be6db; they win over the lines above)
+Steps 1 and 2 are done (`docs/reports/P2-QUAL/U1a.md`): Q3 is yes. The cap of 20,000 bytes is **not** raised and no test limit is loosened.
+1. **Cap.** Only the register's reference lookup goes over. `_HIDDEN_CHUNK` in `tl_core/kit/reads.py` goes from 200 to 100 ids a statement; the
+   statement count in `tests/kit/test_s6a_register.py` follows (six: five hidden sets and the references). Print the size of the largest lookup and of the
+   largest list statement on both databases. Still over on either: stop. `dev/tools/hidden_sql_headroom.py` also measures this lookup, so its figure is the true one.
+   After this row no further `SUBJECT_LINKS` row fits; say so in `DEFERRED.md` (the existing headroom row).
+2. **`modules.py`.** Added: a traveler subject may have a `SUBJECT_LINKS` row only when its type is in a fixed set of types whose chain the engine follows whole:
+   `quality.Issue` alone. Every other linked type stays refused, fail closed. `tl-core/tests/test_traveler_subjects.py` follows.
+3. **Depth.** A traveler on an issue is two hops from the root and that is the most the engine follows. So whatever would hang a third hop on it (an assignment
+   line, a form submission or file on the traveler, a gate inspection on the traveler, an `AddStep` cause) is refused at its command or names the issue or the root
+   directly. List each type that can hang on a traveler, what happens, and the test that proves it: with a restricted root, the lowest reader gets the same as for a missing id at every one.
+   If one cannot be closed inside the allowed paths, stop and report it.
+4. **`acts.py`, `step.py`.** Both added. d10: a direct `VoidTraveler` (and a direct `CreateTraveler`) for an issue's traveler is refused with one text. d7: the evidence of a step of
+   an issue's traveler names the issue as its subject.
+5. The column is `issue_status`; the payload and the texts say "status". One line in ADR-0050 as an amendment.
+6. `tl-mod-quality` may depend on `tl-mod-route` (no cycle: route depends on awp). The lock file changes with it; no other dependency.
+7. `Issue.Raised` carries no `traveler_id`; the projector takes it from `Traveler.Created`; kit events and traveler events are one projector.
+Probe patch to start from: `.gate/u1a-probe.patch` in this worktree (untracked), then `just gen`.
+Size: if hand-written production lines pass 600, stop at a clean seam and report what is left.

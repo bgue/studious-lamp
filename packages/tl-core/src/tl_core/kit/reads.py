@@ -184,7 +184,7 @@ _REFS_SQL: Final = text(
 
 
 #: The most ids one hidden-set statement of the reference lookup names (its text grows with them).
-_HIDDEN_CHUNK: Final = 200
+_HIDDEN_CHUNK: Final = 100
 
 
 def _look_up(

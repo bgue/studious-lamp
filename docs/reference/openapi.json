@@ -51649,6 +51649,30 @@
         "title": "StepEvidence",
         "type": "object"
       },
+      "StepFormNeed": {
+        "description": "The form a step is recorded with: the template's form code and version, and the photos.",
+        "properties": {
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "min_photos": {
+            "title": "Min Photos",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "form",
+          "version",
+          "min_photos"
+        ],
+        "title": "StepFormNeed",
+        "type": "object"
+      },
       "StepRow": {
         "properties": {
           "assignment_key": {
@@ -51680,6 +51704,16 @@
               }
             ],
             "title": "Done At"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepFormNeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "held_reason": {
             "anyOf": [
@@ -109739,6 +109773,25 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "A template's form code.",
+            "in": "query",
+            "name": "form_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A template's form code.",
+              "title": "Form Code"
             }
           }
         ],

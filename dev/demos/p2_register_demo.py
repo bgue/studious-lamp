@@ -554,19 +554,15 @@ def record(world: World) -> str:
     card(world, PLAIN, plain_code, "ACTIVE")
     card(world, FLAGGED, flagged_code, CHANGED)  # d. before the new traveler
     new = renew(world)
-    # d. after it: nothing clears the flag in slice 1 (techreg/reconfig.py), so the card stays
-    card(world, FLAGGED, flagged_code, CHANGED)
-    check(cells(shown(world, FLAGGED), "reconfig_due") == (True,), "the flag was cleared")
+    card(world, FLAGGED, flagged_code, "ACTIVE")  # d. after it: cleared by the new traveler
+    check(cells(shown(world, FLAGGED), "reconfig_due") == (False,), "the flag was not cleared")
     due = [r["key"] for r in rows_of(world, "reconfiguration")]
-    check(due == [FLAGGED], f"reconfiguration due lists {due}")
-    ok(
-        f"d. after the new traveler {new} the card still says {CHANGED} and the list "
-        f"holds {FLAGGED}"
-    )
+    check(due == [], f"reconfiguration due lists {due}")
+    ok(f"d. {CHANGED} is cleared by the new traveler {new}; the reconfiguration list is empty")
     return (
         f"web record of fit-up refused; fit-up and weld of {PLAIN} recorded with forms and "
-        f"confirmed; {FLAGGED} re-made with pwht behind the visual hold; its card still says "
-        f"{CHANGED}; the status cards record nothing"
+        f"confirmed; {FLAGGED} re-made with pwht behind the visual hold; {CHANGED} is cleared by "
+        "the new traveler; the status cards record nothing"
     )
 
 

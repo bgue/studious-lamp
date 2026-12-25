@@ -20,6 +20,7 @@ from tl_testkit.kit.conformance import check
 from tl_testkit.quality.punch_world import SCOPE
 from tl_tui import kit_ui
 
+from dev.tools import hidden_sql_headroom as headroom
 from tests.kit.test_s13_suite import FULL
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
@@ -82,7 +83,13 @@ def test_the_lookup_of_500_ids_stays_under_the_statement_cap_and_changes_no_answ
     rows, seen = looked_up()
     assert max(len(s.encode()) for s in seen) < 20_000
     assert [r["parent_key"] for r in rows] == [keys.get(i) for i in ids]
-    assert len(seen) == 4  # three hidden sets of at most 200 and the references
+    assert len(seen) == 6  # five hidden sets of at most 100 and the references
+    with open_uow(items.db, readonly=True) as uow:
+        dialect = uow.conn().dialect.name
+    # the headroom tool reports this statement: its figure is the one measured here
+    assert max(len(s.encode()) for s in seen) == headroom.lookup_size(LOW, dialect)
+    # ... and its figure for the same kind of viewer (an account, level 0) includes it
+    assert headroom.sizes()[("user:treyes", 0)] >= headroom.lookup_size(LOW, dialect)
     monkeypatch.setattr(reads, "_HIDDEN_CHUNK", 10_000)
     whole, seen = looked_up()
     assert whole == rows and len(seen) == 2
