@@ -76,6 +76,7 @@ from tl_cli import (
     link,
     login,
     new,
+    preload,
     proposal,
     pset,
     record,
@@ -314,6 +315,7 @@ def root(
     # the default --actor of every command is the signed-in user (ADR-0009 section 4); a database
     # server is never a file the caller owns, so there only a session lets a command act
     actor_hook.install(ctx.command, target, local=not is_postgres(target))
+    preload.install(ctx.command)  # slow imports before a command takes the write lock
     # every read of this invocation sees what the signed-in person may read (ADR-0016)
     token = confidentiality.set_viewer(session_viewer(target))
     ctx.call_on_close(lambda: confidentiality.reset_viewer(token))

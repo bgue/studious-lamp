@@ -129,12 +129,13 @@ def dispatch(
             text=line,
             token=token,
         )
+        runner = thread_runner()  # its import is slow: before the write lock, not under it
         with open_uow(db) as uow:
             result = handle_dispatch_from_thread(
                 uow,
                 command,
                 holds=holds_of(db, who),
-                runner=thread_runner(),
+                runner=runner,
             )
     typer.echo(f"dispatched {result.key}")
     posted = next(
