@@ -1,8 +1,7 @@
 # P2-QUAL U1a: blocked at ruling 1 (still over the cap on both databases; the Issue spine is not built)
 
-## Q3 (kit beside hand-written code): yes
-From the first run: `kit.yaml` beside the hand-written `spec()` compiles and `just check` passes.
-`tests/services/test_module_hooks.py:108` then needs the kit mark asserted only for the names the kit declares.
+Q3 (first run): yes, `kit.yaml` compiles beside the hand-written `spec()`; `test_module_hooks.py:108` then needs
+the kit mark asserted only for the names the kit declares.
 
 ## Ruling 1: measured with the Issue row (probe patch, then dropped), bytes, cap 20,000
 Worst viewer: a named account at level 1 (a controller). LOW is the viewer of the S6a test (account, level 0).
@@ -19,13 +18,11 @@ Worst viewer: a named account at level 1 (a controller). LOW is the viewer of th
 - The S6a test asks as LOW only and measures no list statement: with the row it would pass while a controller's
   statements are over. A green gate is not proof here.
 - To get back under: at least 215 bytes (list, Postgres), which leaves nothing spare. HSQL-S2 is the structural cut.
-
 ## Committed (valid without the row)
 - `_HIDDEN_CHUNK` 200 to 100; the S6a test expects six statements.
 - `dev/tools/hidden_sql_headroom.py` also measures the lookup, on both dialects. The spare on this base is **806**, not
   1,217 (lookup 19,194, Postgres). The tool does not measure list statements (largest here 19,238).
 - `DEFERRED.md` headroom row: the numbers above. Not the ruled sentence "no further row fits after this one".
-
 ## Ruling 3, by reading only (no test written; nothing below is proven)
 A traveler on an issue is two hops from the root. What can hang on it, once the row and the subject exist:
 
@@ -49,13 +46,11 @@ Why the open five leak: an issue has no class source, so its traveler is stored 
 `subject_class`), and a chain that stops at the issue or the traveler is read by everyone.
 Intake code, permit and isolation are in neither ADR-0051 d6 nor any P2-QUAL piece. d6 (assignment, QR) is planned
 for U2a, so U1a alone would create issue travelers that both accept.
-
 ## Blocked: questions for the orchestrator / owner
 1. Cap: HSQL-S2 before U1a (recommended; it also answers Q31), or another cut? Ruling 1 is not enough.
 2. The five open rows: add `assign/handlers/offer.py`, `qr/service.py`, `forms/handlers/intake.py`,
    `permits/handlers/{permit,isolation}.py` to U1a, or give them to a piece that merges before it?
    One shared guard ("a traveler whose subject names a subject") would serve all five.
-
 ## Gates
 - `just check`: exit 0. The first run failed on one long line in the tool's docstring; fixed (docstring only).
 - `just gate tests/kit`: 319 passed. `just gate` of `test_hidden_sql_size.py` and `test_pins_update.py`: 39 passed.
