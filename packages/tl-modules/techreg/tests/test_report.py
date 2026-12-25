@@ -154,15 +154,17 @@ def test_501_items_are_all_rows_once(world: Views) -> None:
 
 
 def test_two_thousand_welds_are_written_in_under_a_second(world: Views) -> None:
+    """On SQLite everything runs in this process, so its processor time is the cost: the clock on
+    the wall also counts what else the machine does."""
     _, _, (weld,) = world.line_of(welds=1)
     world.confirm_step(world.traveler(weld))
     world.copy_weld(weld, 1999)
     spent: list[float] = []
     body = ""
     for _ in range(3):
-        start = time.perf_counter()
+        start = time.process_time()
         body = output(world)
-        spent.append(time.perf_counter() - start)
+        spent.append(time.process_time() - start)
     welds = [r for r in csv.DictReader(io.StringIO(body)) if r["item_type"] == "piping.weld"]
     assert len(welds) == 2000
     assert {steps(r) for r in welds} == {("1", "3", "Fit-up")}
