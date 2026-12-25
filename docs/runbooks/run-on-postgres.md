@@ -67,7 +67,7 @@ Purpose: point `tl serve`, `tl tui`, `tl webhook`, `tl lake`, `tl file` and ever
    See `docs/runbooks/restore-from-archive.md` for the keys and the checks it makes.
 
 ## Long statements stay prepared
-A `SELECT` of 4,000 characters or more (the confidentiality test) that a connection has run before is kept prepared on it, so it is not parsed and planned again. At most 32 per connection, about MEMORY of server memory when full, freed when the connection closes. Behind a pooler that gives a server session to another client between transactions (transaction or statement pooling), set `TL_PG_PREPARE=off`: named statements break there. After a schema change under a running process, a prepared `SELECT *` can fail once per connection with `cached plan must not change result type` (0A000); the next run succeeds.
+A `SELECT` of 4,000 characters or more (the confidentiality test) that a connection has run before is kept prepared on it, so it is not parsed and planned again. At most 32 per connection, about 220 MB of server memory when full of confidentiality statements (about 7 MB each; count it for every pooled connection, up to 10 in one server process), freed when the connection closes. Behind a pooler that gives a server session to another client between transactions (transaction or statement pooling), set `TL_PG_PREPARE=off`: named statements break there. After a schema change under a running process, a prepared `SELECT *` can fail once per connection with `cached plan must not change result type` (0A000); the next run succeeds.
 
 ## Verify
 - `uv run tl ledger verify` prints `hash chains intact`.
