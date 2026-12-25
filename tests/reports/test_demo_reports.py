@@ -130,7 +130,8 @@ def ledger(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 #: A report under an export word, which the name ``ada`` does not hold here: read as the demo's
-#: administrator, at the class level of the viewer asked for.
+#: administrator, at the class level of the viewer asked for. This ledger has no register items, so
+#: only the header is checked here; the rows are checked in the techreg and confidentiality tests.
 WITH_WORD = {"technical-register": "user:mokafor"}
 
 
