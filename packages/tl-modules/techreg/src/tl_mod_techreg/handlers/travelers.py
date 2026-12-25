@@ -42,9 +42,10 @@ from tl_mod_techreg.handlers.common import correlated, load_active_item, require
 from tl_mod_techreg.names import ACTIVE, ITEM_TABLE
 from tl_mod_techreg.rules import ItemTypeRule, item_rule, package_of_item
 
-#: The most travelers one act makes. 100 took 25 s on Postgres (about a quarter of a second each,
-#: most of it the two hidden lookups of a traveler and its inspection); 15 take under 5 s.
-MAX_TRAVELERS = 15
+#: The most travelers one act makes. The act holds the ledger's write lock while it runs: on
+#: Postgres 15 take 2.4 s, 50 take 6.8 s and 100 take 13 s (P2-TOOLS-PG4 halved it), so 30 stay
+#: under 5 s.
+MAX_TRAVELERS = 30
 #: The most ids one statement names (the class filter makes a statement long).
 BATCH = 200
 
