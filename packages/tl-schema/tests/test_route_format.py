@@ -267,3 +267,27 @@ def test_defaults() -> None:
     assert (step.after, step.gate, step.when, step.credit) == ([], False, None, None)
     ev = _doc([_step("a", evidence={"form": "f", "version": 1})]).routes[0].steps[0].evidence
     assert ev is not None and ev.min_photos == 0 and ev.reading is None
+
+
+def _applies(**keys: str) -> PackageDoc:
+    return _doc([_step("a")], applies_to={"record_type": "demo.Thing", **keys})
+
+
+@pytest.mark.parametrize("subtype", ["rfi", "rfi.design", "a" * 32 + "." + "b" * 32])
+def test_applies_to_takes_a_subtype_with_at_most_one_dot(subtype: str) -> None:
+    assert _applies(subtype=subtype).routes[0].applies_to.subtype == subtype
+
+
+@pytest.mark.parametrize(
+    "subtype",
+    ["", "Rfi", "rfi.", ".rfi", "a.b.c", "1a", "a" * 33, "a." + "b" * 33, "a b", "rfi\n"],
+)
+def test_a_subtype_of_another_shape_is_refused(subtype: str) -> None:
+    with pytest.raises(PackageError, match="must be a lower case code"):
+        _applies(subtype=subtype)
+
+
+def test_a_route_names_a_commodity_or_a_subtype_not_both() -> None:
+    assert _applies().routes[0].applies_to.subtype is None
+    with pytest.raises(PackageError, match="commodity or a subtype, not both"):
+        _applies(commodity="concrete", subtype="rfi")

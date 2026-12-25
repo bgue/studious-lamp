@@ -290,6 +290,7 @@ MAX_ROUTE_INSTRUCTION = 1000
 ROUTE_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 #: ``<module>.<Class>``, the record type a route applies to.
 ROUTE_RECORD_TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_]*\.[A-Z][A-Za-z0-9]*")
+ROUTE_SUBTYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}(\.[a-z][a-z0-9_-]{0,31})?")
 ROUTE_UNIT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._%-]{0,19}")
 RouteDial = Literal["guide", "controlled", "strict"]
 InspectionPoint = Literal["hold", "witness", "review", "surveillance"]
@@ -335,6 +336,7 @@ def _code(value: str, where: str) -> str:
 class RouteAppliesTo(StrictModel):
     record_type: str
     commodity: str | None = None
+    subtype: str | None = None  # the subject's declared subtype (ADR-0051 d2); may hold one dot
 
     @field_validator("record_type")
     @classmethod
@@ -349,6 +351,19 @@ class RouteAppliesTo(StrictModel):
         if value is not None and RULE_COMMODITY_PATTERN.fullmatch(value) is None:
             raise ValueError(f"commodity {value!r} must be a lower case code")
         return value
+
+    @field_validator("subtype")
+    @classmethod
+    def _subtype_shape(cls, value: str | None) -> str | None:
+        if value is not None and ROUTE_SUBTYPE_PATTERN.fullmatch(value) is None:
+            raise ValueError(f"subtype {value!r} must be a lower case code, with at most one dot")
+        return value
+
+    @model_validator(mode="after")
+    def _one_narrowing(self) -> RouteAppliesTo:
+        if self.commodity is not None and self.subtype is not None:
+            raise ValueError("applies_to names a commodity or a subtype, not both")
+        return self
 
 
 class StepReading(StrictModel):

@@ -96,6 +96,22 @@ PsetGuard = Callable[[UnitOfWork, Any, Any, Mapping[str, Any]], None]
 #: ``tl_schema.packages.PackageDoc``; the loader reads the section it owns and writes records.
 PackageLoader = Callable[[UnitOfWork, Command, Any], Sequence[Any]]
 
+
+@dataclass(frozen=True)
+class TravelerSubject:
+    """A record type a route traveler may follow, with the pure reads of one of its records
+    (ADR-0051 d1). The route module reads the record as the actor first and filters what ``iwps``
+    returns: a module never decides visibility."""
+
+    record_type: str  # "<module>.<Class>"
+    values: Callable[[Connection, str], Mapping[str, Any]]  # flat names a route's ``when`` may read
+    subtype_field: str | None = None  # key of ``values`` matched by ``applies_to.subtype``
+    quantity_field: str | None = None  # key of ``values`` for a step's planned quantity
+    #: Every name ``values`` may return, set or not: refused as an input. "x." is a prefix.
+    reserved: tuple[str, ...] = ()
+    iwps: Callable[[Connection, str], Sequence[str]] | None = None  # candidate IWPs, any visibility
+
+
 ProjectorFactory = Callable[[], Sequence[Projector]]
 #: ``(conn, record_type, record_id)`` to the names of the psets the record's class binds, in order.
 BoundPsetsHook = Callable[[Connection, str, str], tuple[str, ...]]
@@ -360,6 +376,9 @@ class ModuleSpec:
     #: call time by ``resolve_package_loaders`` and run in the unit of work that publishes a schema
     #: package. A loader that raises refuses the publish and nothing is written.
     package_loaders: Sequence[str] = ()
+    #: Each names a ``TravelerSubject`` in the module's own ``tl_mod_<name>`` package, resolved at
+    #: call time by ``resolve_traveler_subjects``.
+    traveler_subjects: Sequence[str] = ()
     #: What a module built on the module kit declares (ADR-0046): its registers, forms and actions,
     #: read by every screen through ``tl_core.kit.registry``. ``None``: the module has its own.
     kit: KitModule | None = None
@@ -369,6 +388,10 @@ class ModuleSpec:
             raise ModuleLoadError(f"module {self.name!r}: package_loaders must be a sequence")
         for ref in self.package_loaders:
             _check_ref(self.name, "package_loaders", ref)
+        if isinstance(self.traveler_subjects, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ModuleLoadError(f"module {self.name!r}: traveler_subjects must be a sequence")
+        for ref in self.traveler_subjects:
+            _check_ref(self.name, "traveler_subjects", ref)
         if self.commands is not None:
             _check_ref(self.name, "commands", self.commands)
         for kind in ("read_routers", "tools", "cli_groups", "reports"):
@@ -751,6 +774,49 @@ def resolve_package_loaders() -> list[PackageLoader]:
             if not callable(loader):
                 raise _unresolved(spec, "package_loaders")
             found.append(cast("PackageLoader", loader))
+    return found
+
+
+def resolve_traveler_subjects() -> dict[str, TravelerSubject]:
+    """The traveler subjects of every installed module, by record type.
+
+    Resolved at call time. ``ModuleHookError`` with a fixed text when a ref does not import or is
+    not a ``TravelerSubject``, or a subject names a type its module does not declare, a type named
+    twice, a traveler, or a type that hides through another record (``SUBJECT_LINKS``,
+    ``ALSO_SUBJECT_LINKS``): the last fails closed until the confidentiality engine follows that
+    chain (ADR-0051 d5 to d7).
+    """
+    from tl_core import confidentiality  # avoid an import cycle
+
+    linked = {row[0] for row in confidentiality.SUBJECT_LINKS}
+    linked |= {row[0] for row in confidentiality.ALSO_SUBJECT_LINKS}
+    found: dict[str, TravelerSubject] = {}
+    for spec in load_modules():
+        for ref in spec.traveler_subjects:
+            try:
+                package, attr = ref.split(":", 1)
+                subject = getattr(importlib.import_module(package), attr)
+            except Exception:
+                raise _unresolved(spec, "traveler_subjects") from None
+            if not isinstance(subject, TravelerSubject):
+                raise _unresolved(spec, "traveler_subjects")
+            if subject.record_type not in spec.record_types:
+                raise ModuleHookError(
+                    f"module {spec.name!r}: a traveler subject names a record type the module "
+                    "does not declare"
+                )
+            if subject.record_type in found:
+                raise ModuleHookError("a traveler subject is declared twice")
+            if subject.record_type == "route.Traveler":
+                raise ModuleHookError(
+                    f"module {spec.name!r}: a traveler cannot be a traveler subject"
+                )
+            if subject.record_type in linked:
+                raise ModuleHookError(
+                    f"module {spec.name!r}: a traveler subject that hides through another record "
+                    "is not supported"
+                )
+            found[subject.record_type] = subject
     return found
 
 

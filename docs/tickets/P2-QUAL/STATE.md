@@ -1,7 +1,7 @@
 # P2-QUAL STATE  r=1 base=10fc4acf0 C=C0 ck=1 gate=n/a wt=/home/user/wt/qual
 
 ## BOARD
-U0a p disp f - `U0-route-subjects.md`, register S3/S4 wait
+U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`; register S3 S4 S7 free
 U0b p todo f - `U0b-route-acts.md`, after U0a
 t1 t mrg f 268bd34db record_id only
 U1a p todo f - after U0b; re-measure headroom
@@ -33,7 +33,7 @@ Q3 can the hand-written quality module carry a kit.yaml? needs builder raised U1
 Q4 headroom 1,403 (about 1,223 after register S3) against a ~1 KB Issue row: HSQL-S2 earlier? needs orch raised U1a
 
 ## NEXT
-1. Dispatch U0a (builder) and t1.
+1. PV1 (`p2/tools-pv1`) merge, then PV2 (`docs/tickets/P2-TOOLS/v3/PV2-module-payload-fixes.md`).
 2. On U0a merge: tell register S3/S4; dispatch U0b when no register route ticket is open.
 3. Write U1a spec (check Q3 first, measure headroom).
 4. Owner packet before any U0 merge: route format, module field, events, route.traveler.void, Q1, Q2.
