@@ -6,6 +6,7 @@ U0b p mrg f 1c33734d8 route acts; security re-check pass
 t1 t mrg f 268bd34db record_id only
 U1a p blk f 8d2f6404a measuring part merged; Issue row waits HSQL-S2
 U2a p disp f - spec ready: d5 to d7, open paths
+U2c p disp f - depth rule for all writers (leak)
 U1b p todo f - after U1a; kit
 U2b p todo f - after U1b, U2a; now owns d3, d4
 U3a p todo f - stage; blocked to merge by Q1
