@@ -31,6 +31,9 @@ STEP_CONFIRMED: Final = "Step.Confirmed"
 STEP_CONFIRM_REFUSED: Final = "Step.ConfirmRefused"
 STEP_HELD: Final = "Step.Held"
 STEP_HOLD_LIFTED: Final = "Step.HoldLifted"
+STEP_WAIVED: Final = "Step.Waived"
+STEP_ADDED: Final = "Step.Added"
+TRAVELER_VOIDED: Final = "Traveler.Voided"
 TRAVELER_EVENTS: Final = frozenset(
     {
         TRAVELER_CREATED,
@@ -39,6 +42,9 @@ TRAVELER_EVENTS: Final = frozenset(
         STEP_CONFIRM_REFUSED,
         STEP_HELD,
         STEP_HOLD_LIFTED,
+        STEP_WAIVED,
+        STEP_ADDED,
+        TRAVELER_VOIDED,
     }
 )
 
@@ -73,6 +79,10 @@ STEP_RECORD: Final = "route.step.record"
 STEP_HOLD: Final = "route.step.hold"
 STEP_CONFIRM: Final = "route.step.confirm"
 STEP_WAIVE: Final = "route.step.waive"
+TRAVELER_VOID: Final = "route.traveler.void"
+
+#: The route dial that takes no waiver.
+STRICT: Final = "strict"
 
 FEED_NONE: Final = "none"
 

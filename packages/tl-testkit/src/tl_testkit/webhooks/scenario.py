@@ -422,9 +422,10 @@ MODULE_STREAMS = (
             "Inspection.Cancelled",
         ),
     ),
-    # route and assign (P2-RT1): a traveler, one step through its recorded, refused, held, lifted
-    # and confirmed events, then assignments. The events are raw; since P2-QUAL
-    # t1 a planned inspection names its record, so the real commands could be used here (DEFERRED).
+    # route and assign (P2-RT1): a traveler, one step through its recorded, refused, held, lifted,
+    # confirmed, waived and added events and the void (P2-QUAL), then assignments. The events are
+    # raw; since P2-QUAL t1 a planned inspection names its record, so the real commands could be
+    # used here (DEFERRED).
     (
         "route.Traveler",
         "Traveler.Created",
@@ -434,6 +435,9 @@ MODULE_STREAMS = (
             "Step.Held",
             "Step.HoldLifted",
             "Step.Confirmed",
+            "Step.Waived",
+            "Step.Added",
+            "Traveler.Voided",
         ),
     ),
     (
@@ -525,6 +529,7 @@ KEEP_INTERNAL = {
 #: projector keeps balances, so the scenario sends a receive into a location and a receipt with no
 #: PO line (the event is the same one, the catalog's, with the references it needs).
 PROJECTABLE = {
+    "Step.Added": {"attempt": 3},  # the refusal above opened attempt 2
     "Receipt.Defined": {"po_line_id": None},
     "StockLot.Moved": {
         "kind": "receive",

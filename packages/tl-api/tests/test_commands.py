@@ -77,7 +77,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         11,
         7,
         1,
-        11,  # the route (6) and assign (5) modules (P2-RT1 S3)
+        14,  # the route (9) and assign (5) modules (P2-RT1 S3, P2-QUAL-U0b)
         6,  # the channel module's binding commands (P2-FIELD S2b)
         3,  # the channel module's relay commands (P2-FIELD S5)
         2,  # the forms module's distribution commands (P2-SITEFORMS S4)
@@ -409,6 +409,10 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "RefuseStep",
             "LiftHold",
             "ConfirmAssignment",
+            # P2-QUAL-U0b: waive, add a step, void
+            "WaiveStep",
+            "AddStep",
+            "VoidTraveler",
         )
     }
     assert {s.name for s in COMMANDS if effective_access(s) == "controller"} == {

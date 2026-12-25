@@ -2,9 +2,9 @@
 
 ## BOARD
 U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`; register S3 S4 S7 free
-U0b p disp f - `U0b-route-acts.md`
+U0b p mrg f 1c33734d8 route acts; security re-check pass
 t1 t mrg f 268bd34db record_id only
-U1a p todo f - after U0b; re-measure headroom
+U1a p todo f - U0b in; re-measure headroom
 U1b p todo f - after U1a; kit
 U2a p todo f - after U0b
 U2b p todo f - after U1b, U2a
@@ -34,8 +34,7 @@ Q4 headroom 1,403 (about 1,223 after register S3) against a ~1 KB Issue row: HSQ
 
 ## NEXT
 1. done (PV1, PV2 merged).
-2. U0b dispatched 2026-12-25 (headroom is 1,217 now; `subject_reads.py` reads `steps_json`).
-3. Write U1a spec (check Q3 first, measure headroom).
+2. U0b merged 2026-12-25. U1a next: spec ready, probe first (Q3, headroom).
 4. Owner packet before any U0 merge: route format, module field, events, route.traveler.void, Q1, Q2.
 
 ## REFS

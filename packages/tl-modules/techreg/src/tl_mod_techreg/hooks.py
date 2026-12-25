@@ -11,8 +11,8 @@ parent's class when the item was made), each ``Item.ClassSet`` replaces it and n
 ``class_act``. A rebuild therefore recomputes every class from the ledger and reads no other row.
 The module keeps no total derived from children.
 
-``VoidItem`` is declared, with one ``check``: an item whose live traveler has a confirmed step (a
-Verified gate is one) is replaced, not voided (R8).
+``VoidItem`` is declared, with one ``check``: an item on any traveler of which a step was ever
+confirmed or a gate inspection Verified (voided travelers included) is replaced, not voided (R8).
 """
 
 from __future__ import annotations
@@ -24,8 +24,7 @@ from tl_core.kit.common import require_row
 from tl_core.kit.errors import KitStateError
 from tl_core.kit.hooks import CommandHooks, Ctx, KitHooks
 from tl_core.ledger import Event
-from tl_mod_route.names import CONFIRMED
-from tl_mod_route.subject_reads import live_step_states
+from tl_mod_route.subject_reads import work_ever_confirmed
 
 from tl_mod_techreg.classes import normal
 from tl_mod_techreg.errors import MSG_CONFIRMED_WORK, MSG_WORK_UNREAD
@@ -75,14 +74,12 @@ def _sample_selected(conn: Connection, event: Event) -> None:
 
 
 def _no_confirmed_work(ctx: Ctx[Any]) -> None:
-    """The kit has read the item as the viewer before this runs. Whether the traveler's route still
+    """The kit has read the item as the viewer before this runs. Whether a traveler's route still
     resolves does not matter; a traveler that cannot be read whole refuses too."""
-    live = live_step_states(ctx.conn, [ctx.on.id]).get(ctx.on.id)
-    if live is None:
-        return
-    if any(step.state == CONFIRMED for step in live.steps):
+    work = work_ever_confirmed(ctx.conn, ctx.on.id)
+    if work.confirmed:
         raise KitStateError(MSG_CONFIRMED_WORK)
-    if not live.complete:
+    if not work.complete:
         raise KitStateError(MSG_WORK_UNREAD)
 
 

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
@@ -376,3 +377,21 @@ def test_the_offer_event_carries_the_lines_and_the_offerer(world: RtWorld) -> No
     )
     assert payload["offered_by"] == "user:uma" and payload["record_id"] == assignment
     assert payload["lines"] == [_line(traveler, "formwork")]
+
+
+@pytest.mark.parametrize("state", ["Void", "Complete"])
+def test_no_offer_on_a_traveler_that_takes_no_more_steps(world: RtWorld, state: str) -> None:
+    traveler = world.traveler()
+    if state == "Void":
+        world.call("con", "VoidTraveler", traveler_id=traveler, reason="Wrong item")
+    else:
+        with open_uow(world.db) as uow:  # the state alone: its steps would not be offerable
+            uow.conn().execute(
+                text("UPDATE cur_core_record SET status = :s WHERE id = :i"),
+                {"s": state, "i": traveler},
+            )
+    before = world.count("events")
+    with pytest.raises(ae.AssignStateError) as caught:
+        _offer(world, [{"kind": "step", "traveler_id": traveler, "step_key": "formwork"}])
+    assert str(caught.value) == e.MSG_TRAVELER_STATE
+    assert world.count("events") == before
