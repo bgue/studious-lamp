@@ -105,3 +105,9 @@ def test_naming_the_sim_group_runs_it_and_wires_the_agent_token() -> None:
     assert result.exit_code == 2
     assert "status" in result.output  # the real group's commands, so its suggestion
     assert sim_cli.AGENT_TOKEN_SOURCE is provider
+
+
+def test_naming_the_sim_group_shows_its_own_options() -> None:
+    result = CliRunner().invoke(app, ["sim", "--help"], env={"COLUMNS": "100"})
+    assert result.exit_code == 0
+    assert "--sim-dir" in result.output  # the real group's option; the stand-in has none
