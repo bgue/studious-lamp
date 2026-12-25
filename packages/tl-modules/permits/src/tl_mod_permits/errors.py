@@ -14,6 +14,8 @@ from tl_core.services.errors import GuardFailedError, InvalidScopeError, Invalid
 
 MSG_LONG_PERMIT: Final = "a permit cannot name that traveler"
 MSG_LONG_ISOLATION: Final = "an isolation cannot name that traveler"
+MSG_DEEP_PERMIT: Final = "a permit cannot name that record"
+MSG_DEEP_ISOLATION: Final = "an isolation cannot name that record"
 
 
 class PermitScopeError(InvalidScopeError):

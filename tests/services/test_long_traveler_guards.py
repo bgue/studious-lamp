@@ -409,6 +409,31 @@ def test_a_subject_two_records_from_its_root_takes_no_traveler(world: RtWorld) -
     assert world.traveler(item=middle)
 
 
+def test_a_traveler_counts_nothing_unless_it_is_long(world: RtWorld) -> None:
+    """A traveler is a source of its own, so the depth rule does not count its subject (P2-QUAL
+    U2c): a permit, which takes a target that names nothing, takes a short traveler."""
+    long, _, _ = _long(world)
+    short = _short(world)
+    with open_uow(world.db, readonly=True) as uow:
+        assert subject_chain.chain_depth(uow.conn(), short) == 0
+        assert subject_chain.chain_depth(uow.conn(), long) == 2
+    made = _run(
+        world,
+        "uma",
+        RequestPermit,
+        handle_request_permit,
+        permit_kind="general",
+        for_record_id=short,
+        work_description="Work",
+        area="A1",
+        location_text="Deck",
+        needed_from="2026-12-01",
+        needed_until="2027-12-02",
+        holder="Rob",
+    )
+    assert made.events
+
+
 # --- the evidence ------------------------------------------------------------------------------
 
 

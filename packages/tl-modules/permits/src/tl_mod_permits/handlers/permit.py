@@ -31,11 +31,12 @@ from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_wo
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.records import create_module_record
-from tl_core.subject_chain import is_long_traveler
+from tl_core.subject_chain import ROOM_UNDER, is_long_traveler, require_depth
 from tl_core.uow import UnitOfWork
 
 from tl_mod_permits import MODULE, rules
 from tl_mod_permits.errors import (
+    MSG_DEEP_PERMIT,
     MSG_LONG_PERMIT,
     PermitBlockedError,
     PermitRuleError,
@@ -280,6 +281,9 @@ def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
         subject = load_record(uow, cmd.scope, cmd.for_record_id, exclude=(SUBMISSION,)).id
         if is_long_traveler(uow.conn(), subject):
             raise PermitRuleError(MSG_LONG_PERMIT)
+        require_depth(  # a gas test hangs on the permit
+            uow.conn(), subject, room=ROOM_UNDER, refuse=lambda: PermitRuleError(MSG_DEEP_PERMIT)
+        )
     made = create_module_record(
         uow,
         cmd,

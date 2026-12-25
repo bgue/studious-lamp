@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import text
 from tl_core.auth.errors import ForbiddenError
-from tl_core.confidentiality import SUBJECT_LINKS
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import Command, CommandResult
+from tl_core.subject_chain import ROOM_LEAF, require_depth
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 
@@ -83,9 +83,6 @@ MSG_BEFORE_PLANNED = "the time is before the day the inspection was planned"
 MSG_NO_CHECKLIST = "the inspection has no checklist"
 _ROW_SQL = text(f"SELECT * FROM {INSPECTION_TABLE} WHERE id = :id")
 _CHECKLIST_SQL = text(f"SELECT questions_json FROM {CHECKLIST_TABLE} WHERE id = :id")
-_TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
-#: Record type -> (table, id column, subject column): the records that name a subject.
-_NAMES_SUBJECT = {row[0]: (row[1], row[2], row[3]) for row in SUBJECT_LINKS}
 
 
 @dataclass(frozen=True)
@@ -127,29 +124,13 @@ def require_state(item: Inspection, command: str) -> None:
         )
 
 
-def _subject_of(conn: Connection, record_id: str, record_type: str) -> str | None:
-    """The record ``record_id`` names as its subject, ``None`` when it names none."""
-    if record_type == "core.Constraint":
-        sql = "SELECT subject_id FROM cur_core_constraint WHERE id = :id"
-    elif record_type in _NAMES_SUBJECT:
-        table, id_column, subject_column = _NAMES_SUBJECT[record_type]
-        sql = f"SELECT {subject_column} FROM {table} WHERE {id_column} = :id"
-    else:
-        return None
-    found = conn.execute(text(sql), {"id": record_id}).scalar_one_or_none()
-    return None if found is None else str(found)
-
-
-def require_short_chain(uow: UnitOfWork, subject: RecordRef) -> None:
-    """The subject names no subject, or one that names none: the chain from the inspection stays
-    within the two hops of the confidentiality join (design section 8)."""
-    conn = uow.conn()
-    first = _subject_of(conn, subject.id, subject.record_type)
-    if first is None:
-        return
-    kind = conn.execute(_TYPE_SQL, {"id": first}).scalar_one_or_none()
-    if kind is not None and _subject_of(conn, first, str(kind)) is not None:
-        raise InspectionRuleError(MSG_CHAIN)
+def require_short_chain(uow: UnitOfWork, subject_id: str) -> None:
+    """The subject names no subject, or one that names none: the chain from the inspection, or
+    from a punch item a failed answer raises, stays within the two hops of the confidentiality
+    join (design section 8)."""
+    require_depth(
+        uow.conn(), subject_id, room=ROOM_LEAF, refuse=lambda: InspectionRuleError(MSG_CHAIN)
+    )
 
 
 def _plan(
@@ -190,7 +171,7 @@ def handle_plan_inspection(uow: UnitOfWork, cmd: PlanInspection) -> CommandResul
     require_project(cmd)
     cmd = correlated(cmd)
     subject = load_record(uow, cmd.scope, cmd.subject_id, exclude=(SUBMISSION,))
-    require_short_chain(uow, subject)
+    require_short_chain(uow, subject.id)
     iwp = subject if cmd.for_iwp_id is None else load_record(uow, cmd.scope, cmd.for_iwp_id)
     return _plan(
         uow,
@@ -328,6 +309,8 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
     done_at = _done_at(cmd.at, str(item.row["planned_on"] or item.ref.created_on))
     result = result_of(questions, cmd.answers)
     failed = failed_questions(questions, cmd.answers) if result != "accept" else []
+    if failed:  # the punch items take the inspection's subject as their source
+        require_short_chain(uow, str(item.row["subject_id"]))
     punch_ids = _raise_punch_items(uow, cmd, item, questions, cmd.answers, failed)
     recorded = append(
         uow,
@@ -399,6 +382,7 @@ def handle_reinspect_inspection(uow: UnitOfWork, cmd: ReinspectInspection) -> Co
     if item.row["result"] not in ("reject", "conditional"):
         raise InspectionStateError(MSG_NOT_REINSPECTABLE)
     require_version(uow, item.id, cmd.expected_version)
+    require_short_chain(uow, str(item.row["subject_id"]))
     return _plan(
         uow,
         cmd,

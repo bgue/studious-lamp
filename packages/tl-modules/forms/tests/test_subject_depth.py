@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core import subject_chain
 from tl_core.forms.registry import load_form_sources
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
@@ -116,7 +117,7 @@ def test_a_synthetic_chain_of_any_depth_and_a_cycle(
             uow.conn().execute(
                 text("INSERT INTO tmp_links (id, sub) VALUES (:i, :s)"), {"i": rid, "s": sub}
             )
-    monkeypatch.setattr(subject_depth, "_links", lambda: {"awp.IWP": ("tmp_links", "id", "sub")})
+    monkeypatch.setattr(subject_chain, "link_rows", lambda: [("awp.IWP", "tmp_links", "id", "sub")])
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()
         assert [chain_hops(conn, i) for i in ids[:4]] == [3, 2, 1, 0]
