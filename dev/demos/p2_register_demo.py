@@ -20,6 +20,7 @@ from typing import Any
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from p2_mod3_demo import png_bytes  # noqa: E402
 from p2_register_world import (  # noqa: E402
     ADMIN,
     PACK_DIR,
@@ -52,8 +53,6 @@ PWHT_STEPS = ["fitup", "weld", "visual", "pwht"]  # a traveler made from rev D
 VOID_REASON = "rev D requires heat treatment"
 CHANGED = "CHANGED - check before work"
 LIMITS = (
-    "the web traveler page takes no form evidence yet (P2-RT1 D32, RT-2a); evidence is sent "
-    "through the command route",
     "no reconfigure command exists yet (RT-2a); a flagged weld takes a new traveler after the old "
     "one is voided",
 )
@@ -356,16 +355,22 @@ def web_page(world: World, who: str, key: str) -> str:
     return page.decode("utf-8", "replace")
 
 
-def web_refused(world: World) -> None:
-    """a. The web page sends no evidence, so a step that takes a form is refused there."""
+def record_form(text: str, path: str, step: str) -> str:
+    """The record form of ``step`` on the traveler page."""
+    found = text.split(f'action="{path}/steps/{step}/record"', 1)
+    check(len(found) == 2, f"the page has no record form for {step}")
+    return found[1].split("</form>", 1)[0]
+
+
+def web_record(world: World) -> None:
+    """a. A post of the web page without a form is refused; with a submission chosen from the
+    page's list and a photo sent to the upload route, fit-up is recorded from the web page."""
     key = travelers_of(world, PLAIN)[0]["key"]
+    record_id = record_id_of(world, key)
     path = f"/web/p/{PROJECT}/travelers/{key}"
     text = web_page(world, "cbrooks", key)
     forms = re.findall(rf'<form[^>]*action="{path}/steps/([a-z]+)/record".*?</form>', text, re.S)
     check(forms == ["fitup"], f"the record forms of the page are {forms}")
-    block = text.split(f'{path}/steps/fitup/record"', 1)[1].split("</form>", 1)[0]
-    names = re.findall(r'name="([^"]+)"', block)
-    check(names == ["csrf"], f"the fit-up form sends {names}")
     web = world.web("cbrooks")
     web.get(path)
     before = world.events()
@@ -373,9 +378,51 @@ def web_refused(world: World) -> None:
     check(status == 422 and refused(body, EVIDENCE_TEXT), f"the record: {status} {body[:200]!r}")
     check(world.events() == before, "the refused record wrote events")
     ok(
-        f"a. cbrooks sends fit-up of {PLAIN} from the web page: 422 {EVIDENCE_TEXT}; "
-        "nothing written"
+        f"a. cbrooks sends fit-up of {PLAIN} from the web page without a form: 422 "
+        f"{EVIDENCE_TEXT}; nothing written"
     )
+
+    photo_on = record_id_of(world, steps_by_key(world, key)["visual"]["inspection_key"])
+    made = filled_form(world, "weld-fitup-record", record_id, photo_on)["submission_id"]
+    submission = str(world.one("SELECT key AS k FROM cur_core_record WHERE id = :i", i=made)["k"])
+    status, page = web.get(path)
+    check(status == 200, f"the traveler page of {key} answered {status}")
+    block = record_form(page.decode("utf-8", "replace"), path, "fitup")
+    offered = re.findall(r'<option value="([^"]+)">', block)
+    check(submission in offered, f"the page offers {offered}, not {submission}")
+    sent = re.search(r'name="idempotency_key" value="([^"]+)"', block)
+    check(sent is not None, "the fit-up form has no idempotency key")
+    assert sent is not None
+    upload_id = web.upload_photo(png_bytes())
+    fields = [("csrf", web.csrf()), ("submission", submission), ("upload_ids", upload_id)]
+    fields.append(("idempotency_key", sent[1]))
+    status, _, body = web.post(f"{path}/steps/fitup/record", fields)
+    check(status == 200 and b"Step recorded" in body, f"the record: {status} {body[:300]!r}")
+    facts = step_facts(world, record_id, "fitup")
+    check(len(facts) == 1, f"fitup has {len(facts)} facts")
+    fact = facts[0]["payload"]
+    check(fact["recorded_by"] == "user:cbrooks", f"fit-up was recorded by {fact['recorded_by']}")
+    check(facts[0]["source"] == "web", f"the source of the record is {facts[0]['source']}")
+    held = fact["evidence"]
+    check(held["submission_id"] == made, f"fit-up holds the submission {held['submission_id']}")
+    check(len(held["file_ids"]) == 1, f"fit-up holds the files {held['file_ids']}")
+    status, files = world.api("lhartmann").get(f"/records/{record_id}/files", scope=SCOPE)
+    check(status == 200, f"the files of {key}: {status}")
+    on_it = [f["file_id"] for f in files]
+    check(on_it == held["file_ids"], f"{key} holds {on_it}, the step {held['file_ids']}")
+    check(steps_by_key(world, key)["fitup"]["state"] == "done", "fit-up is not done")
+    ok(
+        f"a. cbrooks records fit-up of {PLAIN} from the web page: {submission} chosen from the "
+        "page's list, a photo sent to the upload route and held by the step"
+    )
+
+
+def step_facts(world: World, record_id: str, step: str) -> list[dict[str, Any]]:
+    return [
+        e
+        for e in history(world, record_id)
+        if e["event_type"] == "Step.Recorded" and e["payload"]["step_key"] == step
+    ]
 
 
 def history(world: World, record_id: str) -> list[dict[str, Any]]:
@@ -404,26 +451,22 @@ def filled_form(world: World, form_code: str, traveler_id: str, photo_on: str) -
 
 
 def record_and_confirm(world: World) -> None:
-    """b. The command route, with form evidence; a quality inspector confirms each step."""
+    """b. Weld by the command route with form evidence; a quality inspector confirms fit-up
+    (recorded on the web) and weld."""
     found = travelers_of(world, PLAIN)[0]
     key = found["key"]
     record_id = record_id_of(world, key)
     foreman, inspector = world.api("cbrooks"), world.api("hsato")
     photo_on = record_id_of(world, steps_by_key(world, key)["visual"]["inspection_key"])
-    for step, form_code in (("fitup", "weld-fitup-record"), ("weld", "weld-record")):
-        evidence = filled_form(world, form_code, record_id, photo_on)
-        foreman.ok("RecordStep", traveler_id=record_id, step_key=step, evidence=evidence)
-        facts = [
-            e
-            for e in history(world, record_id)
-            if e["event_type"] == "Step.Recorded" and e["payload"]["step_key"] == step
-        ]
+    evidence = filled_form(world, "weld-record", record_id, photo_on)
+    foreman.ok("RecordStep", traveler_id=record_id, step_key="weld", evidence=evidence)
+    fact = step_facts(world, record_id, "weld")[0]["payload"]
+    check(fact["recorded_by"] == "user:cbrooks", f"weld was recorded by {fact['recorded_by']}")
+    check(fact["evidence"] == evidence, f"weld holds the evidence {fact['evidence']}")
+    ok(f"b. cbrooks records weld of {PLAIN} with a weld-record")
+    for step in ("fitup", "weld"):
+        facts = step_facts(world, record_id, step)
         check(len(facts) == 1, f"{step} has {len(facts)} facts")
-        fact = facts[0]["payload"]
-        check(
-            fact["recorded_by"] == "user:cbrooks", f"{step} was recorded by {fact['recorded_by']}"
-        )
-        check(fact["evidence"] == evidence, f"{step} holds the evidence {fact['evidence']}")
         state = steps_by_key(world, key)[step]["state"]
         check(state == "done", f"{step} is {state} after the record")
         inspector.ok(
@@ -433,7 +476,7 @@ def record_and_confirm(world: World) -> None:
             attempt=1,
             seen_fact_event_ids=[facts[0]["event_id"]],
         )
-        ok(f"b. cbrooks records {step} of {PLAIN} with a {form_code}; hsato confirms it")
+        ok(f"b. hsato confirms {step} of {PLAIN}")
     text = web_page(world, "cbrooks", key)
     shown_states = dict(re.findall(r"<h2>([^<]+)</h2>.*?<p>State: ([a-z_ ]+)", text, re.S))
     said = (shown_states.get("Fit-up"), shown_states.get("Weld"))
@@ -548,7 +591,7 @@ def hold(world: World, key: str, inspection: str) -> None:
 def record(world: World) -> str:
     for limit in LIMITS:
         print(f"KNOWN LIMIT: {limit}")
-    web_refused(world)
+    web_record(world)
     record_and_confirm(world)
     plain_code, flagged_code = issue_code(world, PLAIN), issue_code(world, FLAGGED)
     card(world, PLAIN, plain_code, "ACTIVE")
@@ -560,9 +603,10 @@ def record(world: World) -> str:
     check(due == [], f"reconfiguration due lists {due}")
     ok(f"d. {CHANGED} is cleared by the new traveler {new}; the reconfiguration list is empty")
     return (
-        f"web record of fit-up refused; fit-up and weld of {PLAIN} recorded with forms and "
-        f"confirmed; {FLAGGED} re-made with pwht behind the visual hold; {CHANGED} is cleared by "
-        "the new traveler; the status cards record nothing"
+        "web record of fit-up without a form refused, then recorded from the web page with its "
+        f"form and photo; weld of {PLAIN} recorded with its form; both confirmed; {FLAGGED} "
+        f"re-made with pwht behind the visual hold; {CHANGED} is cleared by the new traveler; "
+        "the status cards record nothing"
     )
 
 

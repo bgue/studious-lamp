@@ -11,9 +11,9 @@
 #   2  import (driver load): lines, isos and welds by `tl techreg import`; a second plan is unchanged;
 #   4  travelers (driver travelers): forms, checklist and pack 1.1.0; CreateTravelers under two lines;
 #   3  revise (driver revise): the rev D weld list and what it flags;
-#   5  record (driver record): the web record refused, fit-up and weld with form evidence, the
-#      flagged weld's new traveler with pwht behind the visual hold, the scan cards. What slice 1
-#      cannot do is printed as `KNOWN LIMIT: ...` lines.
+#   5  record (driver record): the web record without a form refused, fit-up recorded from the web
+#      page and weld by command, the flagged weld's new traveler with pwht behind the visual hold,
+#      the scan cards. What slice 1 cannot do is printed as `KNOWN LIMIT: ...` lines.
 #   8  report (driver report): `tl report technical-register`, one row per item;
 #   10 ITP and roll-up (driver itp): fit-up and weld confirmed on 4 more welds; the line's roll-up;
 #   9  hidden (driver hidden): an isometric is restricted; each surface answers treyes for it as

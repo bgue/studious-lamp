@@ -6,9 +6,15 @@ Modes, in the order the script runs them after clause 5: ``report`` (clause 8), 
 
 Clause 9 compares, it does not count: each surface is asked once with a restricted id or key and
 once with one that was never made, and status, headers and body must be equal after the never-made
-string is written as the restricted one. The same table is asked before the restriction (the reader
-must then tell the two apart, or the surface proves nothing) and after it as ``mokafor`` (who must
-still tell them apart).
+string is written as the restricted one. The same table is asked before the restriction: the reader
+must then tell the two apart on every surface except those ``NEVER_TELLS`` names (the list is
+checked both ways). After it ``mokafor`` is asked again about one record of each kind and must still
+tell them apart. Every command is asked before the restriction too, in a form that is refused
+without writing, and after it must answer the not-found text.
+
+The full table is asked about one record of each kind (the isometric, one weld, its traveler and its
+inspection); the other three welds, travelers and inspections are asked by record id, by lookup and
+in the lists.
 """
 
 from __future__ import annotations
@@ -71,6 +77,39 @@ READER = "treyes"
 SECRET_ISO, NEVER_ISO = "PG-7101-02", "PG-7101-09"
 SECRET_WELDS = tuple(f"{SECRET_ISO}-W0{n}" for n in range(1, 5))
 CONTROL_WELD = "PG-7101-03-W01"
+#: ``surface: kinds of record`` that answer the reader alike for an existing and a never-made value
+#: before the restriction, so they prove nothing about that kind. Every other surface must tell the
+#: two apart, and each entry here must not.
+ALL_KINDS = ("iso", "weld", "traveler", "inspection")
+NEVER_TELLS: dict[str, tuple[str, ...]] = {
+    "GET /feed?tag": ALL_KINDS,  # a key is a topic or a record tag; neither is listed by tag here
+    "GET /links/counts": ("iso", "weld"),  # an item has no links: zeros, as for any id
+    "GET /records/{id}/body": ALL_KINDS,  # none has a stored body
+    "GET /records/{id}/files": ("iso", "weld", "traveler"),  # no file on them: an empty list
+    "GET inspections?subject": ("iso", "weld"),  # no inspection names an item as its subject
+    "GET register list?parent_key": ("weld",),  # a weld has nothing under it
+    "GET travelers?subject_key": ("iso",),  # an isometric has no route
+    "tl techreg list parent_key": ("weld",),
+}
+#: A version no record has: a visible record refuses it as stale, after the hidden-record check.
+NO_VERSION_HELD = 999999
+STALE_TEXT = "the record changed since it was read"
+#: ``command: (the answer for a hidden record, the answer for the same record while visible)``
+COMMAND_TEXTS = {
+    "SetItemClass": ("item not found", STALE_TEXT),
+    "ReviseRegisterItem": ("item not found", STALE_TEXT),
+    "VoidItem": ("no record with that id", STALE_TEXT),
+    "SupersedeItem": ("item not found", STALE_TEXT),
+    "CreateTravelers": ("item not found", "no item here needs a traveler"),
+    "CreateItem under the hidden parent": (
+        "parent not found",
+        "that item type numbers its own items; give no key",
+    ),
+}
+AGENT_LIMIT = (
+    "agents are refused on the register's own routes; the general record routes show them "
+    "unrestricted records; `tl report` has no agent door"
+)
 
 
 # --- clause 8 -------------------------------------------------------------------------------------
@@ -222,6 +261,12 @@ class Surface:
     ask: Callable[[str, str], Answer]  # (who, the id, key or code asked for)
     hidden: str
     never: str
+    record: str = ""  # iso, weld, traveler, inspection
+
+    @property
+    def door(self) -> str:
+        """The name without the record it asks about."""
+        return self.name.rsplit(" (", 1)[0]
 
 
 class Doors:
@@ -367,9 +412,9 @@ BY_ID = (
 )  # fmt: skip
 
 
-def table(doors: Doors, secrets: list[Secret], codes: list[tuple[str, str]]) -> list[Surface]:
-    """``codes`` are ``(what the code is on, the code)``. In a path, a query value or a command
-    line ``{}`` stands for the id, key or code asked for."""
+def table(doors: Doors, secrets: list[Secret], codes: list[tuple[str, str, str]]) -> list[Surface]:
+    """``codes`` are ``(what the code is on, the code, the kind of record)``. In a path, a query
+    value or a command line ``{}`` stands for the id, key or code asked for."""
     out: list[Surface] = []
     taken: set[str] = set()
 
@@ -386,33 +431,18 @@ def table(doors: Doors, secrets: list[Secret], codes: list[tuple[str, str]]) -> 
         return lambda who, v: doors.cli(who, *(a.format(v) for a in args), "--project", PROJECT)
 
     for s in secrets:
-        by_id: list[tuple[str, Callable[[str, str], Answer]]] = [
-            (f"GET /records/{{id}}{suffix}", api("/records/{}" + suffix)) for suffix in BY_ID
-        ]
-        by_id += [
-            ("GET /links/counts", api("/links/counts", record_id="{}")),
-            ("GET /feed?record_id", api("/feed", scope=SCOPE, record_id="{}")),
-            ("web record page", web(f"/web/p/{PROJECT}/records/{{}}")),
-        ]
+        full = s.kind not in taken  # the first of each kind gets every surface
+        taken.add(s.kind)
+        item = s.kind in ("iso", "weld")
+        by_id = [("GET /records/{id}", api("/records/{}"))]
         by_key = [
             ("GET /records/lookup", api("/records/lookup", scope=SCOPE, key="{}")),
-            ("GET /links/search", api("/links/search", scope=SCOPE, q="{}")),
             ("GET /records?q", api("/records", scope=SCOPE, q="{}")),
             ("GET /records/count?q", api("/records/count", scope=SCOPE, q="{}")),
-            ("GET /feed?tag", api("/feed", scope=SCOPE, tag="{}")),
-            ("GET /feed/complete", api("/feed/complete", scope=SCOPE, sigil="#", prefix="{}")),
-            ("GET /qr/codes", api("/qr/codes", project=PROJECT, record="{}")),
         ]
-        shell = [
-            ("tl record show", cli("record", "show", "{}")),
-            ("tl qr ls", cli("qr", "ls", "{}")),
-        ]
-        if s.kind in ("iso", "weld"):
-            panel = f"/web/p/{PROJECT}/registers/technical-items/panel/{{}}"
+        if item:
             travelers = f"/projects/{PROJECT}/travelers"
             by_key += [
-                ("GET register record", api(f"{REGISTER}/records/{{}}")),
-                ("web register panel", web(panel)),
                 ("GET register list?parent_key", api(REGISTER, filter="parent_key:{}")),
                 ("GET travelers?subject_key", api(travelers, subject_key="{}")),
                 (
@@ -420,54 +450,80 @@ def table(doors: Doors, secrets: list[Secret], codes: list[tuple[str, str]]) -> 
                     api("/quality/inspections", project=PROJECT, subject="{}"),
                 ),
             ]
-            shell += [
+        if full:
+            by_id += [
+                (
+                    f"GET /records/{{id}}{suffix}",
+                    api("/records/{}" + suffix, **({"scope": SCOPE} if suffix == "/files" else {})),
+                )
+                for suffix in BY_ID
+                if suffix
+            ]
+            by_id += [
+                ("GET /links/counts", api("/links/counts", record_id="{}")),
+                ("GET /feed?record_id", api("/feed", scope=SCOPE, record_id="{}")),
+                ("web record page", web(f"/web/p/{PROJECT}/records/{{}}")),
+            ]
+            by_key += [
+                ("GET /links/search", api("/links/search", scope=SCOPE, q="{}")),
+                ("GET /feed?tag", api("/feed", scope=SCOPE, tag="{}")),
+                ("GET /feed/complete", api("/feed/complete", scope=SCOPE, sigil="#", prefix="{}")),
+                ("GET /qr/codes", api("/qr/codes", project=PROJECT, record="{}")),
+                ("tl record show", cli("record", "show", "{}")),
+                ("tl qr ls", cli("qr", "ls", "{}")),
+            ]
+        if full and item:
+            panel = f"/web/p/{PROJECT}/registers/technical-items/panel/{{}}"
+            by_key += [
+                ("GET register record", api(f"{REGISTER}/records/{{}}")),
+                ("web register panel", web(panel)),
                 ("tl techreg show", cli("techreg", "show", "{}")),
                 ("tl techreg list parent_key", cli("techreg", "list", "--filter", "parent_key={}")),
             ]
-        if s.kind == "traveler":
+        if full and s.kind == "traveler":
             by_key += [
                 ("GET traveler", api(f"/projects/{PROJECT}/travelers/{{}}")),
                 ("web traveler page", web(f"/web/p/{PROJECT}/travelers/{{}}")),
+                ("tl traveler show", cli("traveler", "show", "{}")),
             ]
-            shell.append(("tl traveler show", cli("traveler", "show", "{}")))
-        if s.kind == "inspection":
-            by_key.append(
+        if full and s.kind == "inspection":
+            by_key += [
                 ("GET inspection", api("/quality/inspections/{}", project=PROJECT)),
-            )
-            shell.append(("tl insp show", cli("insp", "show", "{}")))
-        if s.kind not in taken:  # the command line is asked about one record of each kind
-            by_key += shell
-            taken.add(s.kind)
-        out += [Surface(f"{n} ({s.key})", ask, s.id, s.never_id) for n, ask in by_id]
-        out += [Surface(f"{n} ({s.key})", ask, s.key, s.never_key) for n, ask in by_key]
+                ("tl insp show", cli("insp", "show", "{}")),
+            ]
+        out += [Surface(f"{n} ({s.key})", ask, s.id, s.never_id, s.kind) for n, ask in by_id]
+        out += [Surface(f"{n} ({s.key})", ask, s.key, s.never_key, s.kind) for n, ask in by_key]
 
     def resolve(who: str, v: str) -> Answer:
         return doors.cli(who, "qr", "resolve", "--project", PROJECT, stdin=v + "\n")
 
-    for on, code in codes:
+    for on, code, kind in codes:
         nothing = "2" * len(code)
-        # the other welds' codes go to the API and the command line: the web page limits misses
-        if on in (SECRET_ISO, SECRET_WELDS[0]) or on.startswith("its"):
-            out.append(Surface(f"web scan card ({on})", web("/web/q/{}"), code, nothing))
-        out.append(Surface(f"GET /qr/resolve ({on})", api("/qr/resolve/{}"), code, nothing))
-        if on in (SECRET_ISO, SECRET_WELDS[0]) or on.startswith("its"):
-            out.append(Surface(f"tl qr resolve ({on})", resolve, code, nothing))
+        for door, ask in (
+            ("web scan card", web("/web/q/{}")),
+            ("GET /qr/resolve", api("/qr/resolve/{}")),
+            ("tl qr resolve", resolve),
+        ):
+            out.append(Surface(f"{door} ({on})", ask, code, nothing, kind))
     return out
 
 
 def command_table(doors: Doors, secrets: list[Secret]) -> list[Surface]:
-    """Commands that name a restricted record: asked only after the restriction, and only as the
-    reader, so that no positive control ever runs them."""
+    """Commands that name a restricted record, asked only as the reader. Each is refused without
+    writing while the record is visible (a version no record has, no traveler due, a key given to a
+    type that numbers itself), so
+    it can be asked before the restriction as well."""
     out: list[Surface] = []
     post = doors.post
+    stale = {"expected_version": NO_VERSION_HELD}
     for s in secrets:
         if s.kind not in ("iso", "weld"):
             continue
         for name, field, extra in (
-            ("SetItemClass", "item", {"item_class": "internal", "reason": "compare"}),
-            ("ReviseRegisterItem", "item", {"revision": "Z"}),
-            ("VoidItem", "item", {"reason": "compare"}),
-            ("SupersedeItem", "item", {"key": "PG-7101-SUP", "reason": "compare"}),
+            ("SetItemClass", "item", {"item_class": "internal", "reason": "compare", **stale}),
+            ("ReviseRegisterItem", "item", {"revision": "Z", **stale}),
+            ("VoidItem", "item", {"reason": "compare", **stale}),
+            ("SupersedeItem", "item", {"key": "PG-7101-SUP", "reason": "compare", **stale}),
             ("CreateTravelers", "under", {}),
         ):
             out.append(
@@ -488,7 +544,7 @@ def command_table(doors: Doors, secrets: list[Secret]) -> list[Surface]:
                 item_type="piping.weld",
                 pack=PACK_2,
                 parent_id=v,
-                local_no="W09",
+                key="PG-7101-SUP",  # a weld numbers itself: refused while the parent is visible
                 values={
                     "weld": {
                         "size_in": 6,
@@ -503,6 +559,47 @@ def command_table(doors: Doors, secrets: list[Secret]) -> list[Surface]:
         )
     )
     return out
+
+
+def said(answer: Answer) -> str:
+    """The ``message`` of a refusal."""
+    return str(json.loads(answer.body).get("message"))
+
+
+def commands_before(doors: Doors, commands: list[Surface]) -> None:
+    """Visible records: no command answers as for a hidden one, none is refused for want of a
+    word, and none writes."""
+    events = doors.world.events()
+    for s in commands:
+        got = s.ask(READER, s.hidden)
+        missing, visible = COMMAND_TEXTS[s.door]
+        check(
+            got.status not in (200, 403, 404) and said(got) == visible != missing,
+            f"{s.name} before the restriction: {got.status} {got.body[:200]}",
+        )
+    check(doors.world.events() == events, "a command asked beforehand wrote events")
+
+
+def commands_not_found(doors: Doors, commands: list[Surface]) -> None:
+    for s in commands:
+        got = s.ask(READER, s.hidden)
+        missing = COMMAND_TEXTS[s.door][0]
+        check(
+            got.status == 404 and said(got) == missing,
+            f"{s.name}: not the not-found answer: {got.status} {got.body[:200]}",
+        )
+
+
+def check_told(surfaces: list[Surface], told: set[str]) -> int:
+    """``NEVER_TELLS`` against what the reader told apart, both ways; the number of surfaces that
+    did not."""
+    alike = {(s.door, s.record) for s in surfaces if s.name not in told}
+    listed = {(door, kind) for door, kinds in NEVER_TELLS.items() for kind in kinds}
+    check(not alike - listed, f"alike before the restriction, not listed: {sorted(alike - listed)}")
+    check(not listed - alike, f"listed as alike, told apart or not asked: {sorted(listed - alike)}")
+    mixed = sorted(s.name for s in surfaces if s.name in told and (s.door, s.record) in listed)
+    check(not mixed, f"listed as alike, told apart: {mixed}")
+    return sum(1 for s in surfaces if s.name not in told)
 
 
 def feed_of(doors: Doors, who: str) -> str:
@@ -571,10 +668,21 @@ def import_files() -> dict[str, tuple[str, str]]:
     }
 
 
-def check_plans(doors: Doors, reader: str, before: dict[str, Answer]) -> None:
+def plans(doors: Doors, who: str, files: dict[str, tuple[str, str]]) -> dict[str, Answer]:
+    """The dry-run plan of each file for ``who``, a few at a time (nothing is written)."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        done = pool.map(lambda name: plan_of(doors, who, name, *files[name]), files)
+        return dict(zip(files, done, strict=True))
+
+
+def check_plans(doors: Doors, reader: str, before: dict[str, Answer], used: str) -> None:
+    """``used`` is a key a visible record holds that is no item of the register."""
     files = import_files()
-    after = {name: plan_of(doors, reader, name, *files[name]) for name in files}
-    admin = {name: plan_of(doors, ADMIN, name, *files[name]) for name in files}
+    isos = files["isos"][1]
+    check(isos.count(f"\n{SECRET_ISO},") == 1, "the isometric list is not as expected")
+    files["isos-used"] = ("isos", isos.replace(f"\n{SECRET_ISO},", f"\n{used},"))
+    after = plans(doors, reader, files)
+    admin = plans(doors, ADMIN, {n: files[n] for n in ("welds", "welds-without", "isos")})
     got, want = after["welds"], after["welds-never"]
     swapped = Answer(want.status, want.headers, want.body.replace(NEVER_ISO, SECRET_ISO))
     check(got == swapped, f"LEAK import plan: {got.body!r} vs {swapped.body!r}")
@@ -587,12 +695,18 @@ def check_plans(doors: Doors, reader: str, before: dict[str, Answer]) -> None:
     gone, full = plan_counts(after["welds-without"]), plan_counts(admin["welds-without"])
     check(gone["removed"] == full["removed"] - 4, f"removed {gone} vs {full}")
     ok("9. the plan counts drop the 4 welds (unchanged, removed); mokafor's still have them")
-    said = [x for x in after["isos"].body.splitlines() if x.startswith("!")]
-    check(said == ["! line 3: key not available"], f"the isometric plan of {reader} says {said}")
+    lines = [x for x in after["isos"].body.splitlines() if x.startswith("!")]
+    check(lines == ["! line 3: key not available"], f"the isometric plan of {reader} says {lines}")
+    got, want = after["isos"], after["isos-used"]
+    swapped = Answer(want.status, want.headers, want.body.replace(used, SECRET_ISO))
+    check(got == swapped, f"LEAK isometric plan: {got.body!r} vs {swapped.body!r}")
     check("key not available" not in admin["isos"].body, f"{ADMIN}: {admin['isos'].body}")
     check(plan_counts(before["isos"])["unchanged"] == plan_counts(after["isos"])["unchanged"] + 1,
           "the isometric plan count did not fall by one")  # fmt: skip
-    ok(f"9. the isometric plan answers {SECRET_ISO}: key not available (a used key, design R17)")
+    ok(
+        f"9. the isometric plan answers {SECRET_ISO}: key not available, and equals the plan with "
+        f"{used} (a visible record's key) on its line (design R17)"
+    )
 
 
 def create_hidden_key(doors: Doors, reader: str, used: str) -> None:
@@ -649,12 +763,7 @@ def agent_refused(doors: Doors, weld: str, surfaces: list[Surface]) -> None:
         check(
             got.status == 200 and weld in got.body, f"agent {path}: {got.status} {got.body[:200]}"
         )
-    print(
-        "KNOWN LIMIT: only the register routes and the report are closed to agents; the agent "
-        "token reads an internal item through the generic record routes (GET /records/{id}, "
-        "/records/lookup)",
-        flush=True,
-    )
+    print(f"KNOWN LIMIT: {AGENT_LIMIT}", flush=True)
 
 
 def item_key_limit(doors: Doors, world: World) -> None:
@@ -676,8 +785,8 @@ def hidden(world: World) -> str:
     secrets = secrets_of(world)
     welds = [s for s in secrets if s.kind == "weld"]
     of_kind = {k: next(s for s in secrets if s.kind == k) for k in ("traveler", "inspection")}
-    codes = [(s.key, issue_code(world, s.key)) for s in secrets if s.kind in ("iso", "weld")]
-    codes += [(f"its {k}", issue_code(world, s.key)) for k, s in of_kind.items()]
+    codes = [(s.key, issue_code(world, s.key), s.kind) for s in (secrets[0], welds[0])]
+    codes += [(f"its {k}", issue_code(world, s.key), k) for k, s in of_kind.items()]
     lead = world.api("lhartmann")
     # a traveler's and an inspection's key fit a numbering pattern, so the post is about the record
     hidden_tags = [f"#{s.key}" for s in of_kind.values()]
@@ -690,12 +799,14 @@ def hidden(world: World) -> str:
     surfaces = table(doors, secrets, codes)
     doors.new_browsers(READER)
     told = {s.name for s, found in compared(READER, surfaces) if found}
+    alike = check_told(surfaces, told)
     ok(f"9. before the restriction {READER} tells {len(told)} of {len(surfaces)} surfaces apart")
-    kinds = {re.sub(r" \(.*", "", s.name) for s in surfaces}
-    for name in sorted(kinds - {re.sub(r" \(.*", "", n) for n in told}):
-        print(f"ok 9. (says the same for both before the restriction: {name})", flush=True)
-    files = import_files()
-    plans_before = {n: plan_of(doors, READER, n, *files[n]) for n in files}
+    for door, records in NEVER_TELLS.items():
+        print(f"ok 9. (never tells apart: {door}: {', '.join(records)})", flush=True)
+    commands = command_table(doors, secrets)
+    commands_before(doors, commands)
+    ok(f"9. before the restriction all {len(commands)} commands answer other than not found")
+    plans_before = plans(doors, READER, import_files())
     totals_before = counts(doors, READER)
     report_before = {r["key"] for r in report_of(world, READER)}
     feed = feed_of(doors, READER)
@@ -711,7 +822,6 @@ def hidden(world: World) -> str:
 
     # compare first: a difference is the finding
     doors.new_browsers(READER, ADMIN)
-    commands = command_table(doors, secrets)
     events = world.events()
     leaks = [
         f"LEAK {s.name}: {'; '.join(found)}"
@@ -723,13 +833,22 @@ def hidden(world: World) -> str:
     check(not leaks, f"{len(leaks)} surfaces tell a restricted record from a never-made one")
     check(world.events() == events, "a compared command wrote events")
     ok(f"9. {READER}: {len(surfaces)} reads, {len(commands)} commands: hidden equals never-made")
-    # the command line was told apart before the restriction; the HTTP doors are asked again
-    told_http = {n for n in told if not n.startswith("tl ")}
-    asked = [s for s in surfaces if s.name in told_http]
+    commands_not_found(doors, commands)
+    ok(f"9. all {len(commands)} commands answer the not-found text for the hidden record")
+    # one record of each kind; the command line was told apart beforehand, the HTTP doors again
+    first = {k: next(s.key for s in secrets if s.kind == k) for k in {s.kind for s in secrets}}
+    asked = [
+        s
+        for s in surfaces
+        if s.name in told
+        and not s.door.startswith("tl ")
+        and (s.name.endswith(f"({first[s.record]})") or s.name.endswith(f"(its {s.record})"))
+    ]
+    check({s.record for s in asked} == set(first), f"{ADMIN} is not asked about every kind")
     still = {s.name for s, found in compared(ADMIN, asked) if found}
-    lost = sorted(told_http - still)
+    lost = sorted({s.name for s in asked} - still)
     check(not lost, f"{ADMIN} can no longer tell: {lost[:10]}")
-    ok(f"9. {ADMIN} still tells all {len(told_http)} HTTP surfaces apart")
+    ok(f"9. {ADMIN} still tells apart all {len(asked)} HTTP surfaces of one record of each kind")
     for s in (iso, *welds):
         status, _ = world.api("ipetrov").get(f"{REGISTER}/records/{s.key}")
         check(status == 200, f"ipetrov reads {s.key}: {status}")
@@ -760,20 +879,20 @@ def hidden(world: World) -> str:
     full = feed_of(doors, ADMIN)
     check(all(t in full for t in hidden_tags), f"{ADMIN}'s feed lost the posts")
     ok(f"9. the feed of {READER} names no hidden id or key; {ADMIN} still reads the posts")
-    check_plans(doors, READER, plans_before)
+    check_plans(doors, READER, plans_before, control)
     create_hidden_key(doors, READER, CONTROL_WELD)
     rollup_everywhere(world, READER, 8, 3, 3)
     rollup_everywhere(world, ADMIN, 12, 5, 5)
     ok(f"9. the roll-up of {LINE} for {READER}: fit-up and weld 3 of 8; for {ADMIN} 5 of 12")
     agent_refused(doors, CONTROL_WELD, surfaces)
     item_key_limit(doors, world)
-    asked_of = f"{len(surfaces)} reads and {len(commands)} commands"
     return (
-        f"{SECRET_ISO} restricted: {asked_of} answer {READER} "
-        "as for never-made ids; report, record-tagged feed lines, import plan and totals leave its "
-        "5 items out; the "
-        f"roll-up falls by 4 welds; CreateItem says key not available; {ADMIN} and ipetrov still "
-        "read them; the agent token is refused on the register routes"
+        f"{SECRET_ISO} restricted: {len(surfaces)} reads and {len(commands)} commands answer "
+        f"{READER} as for never-made ids; {len(told)} of the {len(surfaces)} reads told the record "
+        f"apart beforehand ({alike} never do, by name), all {len(commands)} commands answered "
+        "otherwise; report, record-tagged feed lines, import plan and totals leave its 5 items "
+        "out; the roll-up falls by 4 welds; CreateItem says key not available; "
+        f"{ADMIN} and ipetrov still read them; {AGENT_LIMIT}"
     )
 
 
