@@ -7,8 +7,15 @@ hook yet), so the API maps it by its base. A refusal of who may act is core's ``
 
 from __future__ import annotations
 
+from typing import Final
+
 from tl_core.ledger import ConcurrencyError
 from tl_core.services.errors import GuardFailedError, InvalidScopeError, InvalidStateError
+
+MSG_LONG_PERMIT: Final = "a permit cannot name that traveler"
+MSG_LONG_ISOLATION: Final = "an isolation cannot name that traveler"
+MSG_DEEP_PERMIT: Final = "a permit cannot name that record"
+MSG_DEEP_ISOLATION: Final = "an isolation cannot name that record"
 
 
 class PermitScopeError(InvalidScopeError):

@@ -7,22 +7,24 @@ subject, else ``MSG_NOT_A_SUBJECT``. ``SUBJECT_LINKS`` is read and not changed.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
+from tl_core import subject_chain
 from tl_core.forms.registry import load_form_sources
+from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
+from tl_mod_correspondence.handlers.create import create_item
+from tl_mod_correspondence.handlers.models import Recipient
+from tl_mod_correspondence.testing import frozen_today
 from tl_mod_forms import subject_depth
 from tl_mod_forms.errors import MSG_NOT_A_SUBJECT, MSG_UNKNOWN, FormRuleError
 from tl_mod_forms.subject_depth import GOVERNED_HOPS, chain_hops, subject_hops
-from tl_testkit.forms.forms_world import World
-
-if TYPE_CHECKING:
-    from tl_core.services.commands import Command
+from tl_testkit.forms.forms_world import SCOPE, World
 
 #: What each ``SUBJECT_LINKS`` column holds, for the three types the design names (section 7).
 TARGETS = {
@@ -32,11 +34,32 @@ TARGETS = {
 }
 
 
+def letter(world: World) -> str:
+    """A correspondence item left at the internal class."""
+    cmd = Command(actor="user:dora", source="test", scope=SCOPE)
+    with cf.system_view(), frozen_today("2026-10-19"), open_uow(world.db) as uow:
+        made = create_item(
+            uow,
+            cmd,
+            subject="Letter",
+            direction="in",
+            medium="letter",
+            received_via="manual",
+            to=[Recipient(name="Someone")],
+            body="Body",
+            received_on="2026-10-19",
+            received=True,
+        )
+    return str(made.stream_id)
+
+
 @pytest.fixture
 def chain(world: World) -> dict[str, str]:
-    """An intake item (three hops: item, code, context), a code (two) and a plain record (one)."""
+    """An intake item (three hops: item, code, context), a code (two) and a letter (one). The
+    context is a letter, which can be restricted: a chain that ends at an IWP has nothing to hide
+    and counts nothing."""
     template = world.intake_template()
-    context = world.record("awp.IWP", "IWP-1")
+    context = letter(world)
     code = world.stage_code(template, context_id=context)
     item = world.stage_item(code)
     return {"context": context, "code": code, "item": item, "template": world.template()}
@@ -99,7 +122,7 @@ def test_the_walk_follows_the_data_and_stops_at_a_root(world: World, chain: dict
     bare = world.stage_code(world.intake_template(), context_id=None)
     only = world.stage_item(bare)
     with open_uow(world.db, readonly=True) as uow:
-        assert chain_hops(uow.conn(), only) == 1
+        assert chain_hops(uow.conn(), only) == 0  # no record of it is of a classed type
     world.save("uma", chain["template"], subject_id=only)
 
 
@@ -116,7 +139,13 @@ def test_a_synthetic_chain_of_any_depth_and_a_cycle(
             uow.conn().execute(
                 text("INSERT INTO tmp_links (id, sub) VALUES (:i, :s)"), {"i": rid, "s": sub}
             )
-    monkeypatch.setattr(subject_depth, "_links", lambda: {"awp.IWP": ("tmp_links", "id", "sub")})
+    monkeypatch.setattr(subject_chain, "link_rows", lambda: [("awp.IWP", "tmp_links", "id", "sub")])
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        # no source classes an IWP: nothing to hide, unless the count limit cut the chain off
+        assert [chain_hops(conn, i) for i in ids] == [0, 0, 0, 0, GOVERNED_HOPS + 2]
+    # as records that can be restricted, the walker counts them
+    monkeypatch.setattr(subject_chain, "_classed_types", lambda: frozenset({"awp.IWP"}))
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()
         assert [chain_hops(conn, i) for i in ids[:4]] == [3, 2, 1, 0]

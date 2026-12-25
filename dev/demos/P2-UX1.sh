@@ -25,6 +25,8 @@ pass() { echo "PASS clause $1"; }
 quiet() { "$@" 2> >(grep -v 'UV_NATIVE_TLS' >&2); }
 tl() { quiet uv run tl "$@"; }
 as() { local who="$1"; shift; TL_SESSION_FILE="$work/session-$who.json" "$@"; }
+# shellcheck source=dev/demos/permit_pack.sh
+. dev/demos/permit_pack.sh
 driver() { # driver MODE [ARG...]
   uv run python dev/demos/p2_ux1_demo.py "$@" 2>"$work/driver.err" \
     || { grep -v 'UV_NATIVE_TLS' "$work/driver.err" >&2; fail "a clause was not met: $*"; }
@@ -53,6 +55,7 @@ world() {
   # list only, which Rob cannot read. (Clause text unchanged; the setting is the world's.)
   as ada tl config set ui.people_source admin --company >/dev/null
   as rob tl punch raise --project "$PROJECT" --subject "Gasket missing on F12" --assignee user:mreyes >/dev/null
+  permit_pack mreyes ada
   as mreyes tl permit request --project "$PROJECT" --type general --area A1 --location "Pump room" \
     --description "Weld repair, rack 12" --holder "Pump crew" --from 2026-12-01 --until 2026-12-31 >/dev/null
 }

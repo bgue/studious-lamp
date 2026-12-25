@@ -82,6 +82,8 @@ as() { # as NAME cmd...: run a command with that person's CLI session
 labelling() { # labelling NAME cmd...: as NAME, with the scratch platform settings (the base address set)
   ( export TL_SETTINGS_PLATFORM_FILE="$workdir/platform.yaml"; as "$@" )
 }
+# shellcheck source=dev/demos/permit_pack.sh
+. dev/demos/permit_pack.sh
 expect() { # expect TEXT OUTPUT: the output must contain the text
   case "$2" in *"$1"*) ;; *) echo "$2"; fail "expected to see: $1" ;; esac
 }
@@ -131,6 +133,7 @@ run_backend() {
   as demo tl admin roles grant sue --project "$PROJECT" --module permits --role superuser --reason demo >/dev/null
   as demo tl admin roles grant sue --project "$PROJECT" --module qr --role superuser --reason demo >/dev/null
   as demo tl admin roles grant dora --project "$PROJECT" --module documents --role superuser --reason demo >/dev/null
+  permit_pack sue demo
   # an agent with an explicit module grant, made by the admin CLI as P2-PUNCH.sh does (agent_grant.py
   # fails on Postgres: PostgresUowFactory has no close), and a token for it
   as demo tl admin user add triage --kind agent >/dev/null

@@ -19,6 +19,7 @@ from tl_core.auth.queries import find_account
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import CommandResult
 from tl_core.services.records import create_module_record
+from tl_core.subject_chain import is_long_traveler
 from tl_core.uow import UnitOfWork
 from tl_mod_route.errors import MSG_TRAVELER_STATE
 from tl_mod_route.handlers.common import load_traveler
@@ -37,6 +38,7 @@ from tl_mod_route.route_source import route_of, step_def
 from tl_mod_assign.commands import OfferAssignment
 from tl_mod_assign.errors import (
     MSG_LINES,
+    MSG_LONG_TRAVELER,
     MSG_ONE_TRAVELER,
     MSG_STEP_NOT_OFFERABLE,
     MSG_STEP_ON_ASSIGNMENT,
@@ -95,6 +97,8 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
         assert wanted is not None
         traveler = load_traveler(uow, cmd.scope, wanted)
         traveler_id = traveler.id
+        if is_long_traveler(conn, traveler.id):
+            raise AssignRuleError(MSG_LONG_TRAVELER)
         # an account that cannot read the traveler is an unknown account (L-P1-I7A-15)
         if confidentiality.is_hidden(
             conn, traveler.id, confidentiality.viewer_for_actor(conn, assignee)
