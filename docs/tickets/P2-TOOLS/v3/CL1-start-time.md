@@ -37,3 +37,23 @@ Goal: 3 s or less for the three commands. Stop when it is reached. An idea that 
 module files only for a lazy import; their tests; `docs/reports/P2-TOOLS/CL1.md` (60 lines at most). Not the model or drawing viewers.
 ## Gates
 `just check`; `just gate` of tl-cli, tl-sim, tl-core extypes tests, tl-api, tl-tui (separate runs); `just gate dev/tests`. Mutant: one eager import put back.
+
+## Fix round 1 (review at e4aa945e0)
+- **F1 HI, a registration is lost.** `tl_api/commands.py:319` calls `register_command_names` at import. The `tl` process no longer imports it, so `tl_core.intent` knows 0 of the
+  348 names and `tl record create --next EditRecord:REC-1` is refused ("intent next names a command that does not exist"); before, it was created. Also `record void`, `link add`,
+  `link retract`. Fix: when `parse_intent_flags` (`tl_cli/intent_flags.py`) is given a `--next command:target` item, import `tl_api.commands` there (one comment line: start time,
+  and that the import registers the names). The callers parse before they open the ledger; keep that. No import for `text:` items, `--why`, `--toward`, `--goal-ref`.
+  Test in a FRESH process (a subprocess; in one process another test hides the fault): `record create --next EditRecord:<key>` and `link add --next ...` succeed; a made-up command
+  name is still refused with the same text. Shown red without the fix.
+- **F2 MD, slow imports under the ledger's write lock.** An import of 0.7 s or more must not run after `open_uow`. `thread_dispatch.py`: bind the runner before `open_uow`.
+  `pset.py` `set`: load `jsonschema` before `open_uow`. Then list every `tl` command that writes and reaches `validate_psets`, `body_issues`, `compile_type`, the documents
+  derivation or `tl_api.commands` for the first time inside an open unit of work (start with techreg `values.py`, `extypes/service.py`, `extypes/body.py`, `record create|edit`) and
+  give each the same one-line treatment through ONE small helper in `tl_cli` (say `tl_cli/preload.py`), called before the ledger opens. The API and the workers load once per
+  process: leave them.
+  Test, fresh process: a table of those commands; at the first `BEGIN IMMEDIATE` (or the first `open_uow`) `jsonschema` is already in `sys.modules` for each; a read-only command
+  (`tl whoami`) still loads none.
+- **F3 LO** report: state the registration effect and how all import-time registrations were compared, base against head. Remove the two stale lines about `jsonschema`
+  (the change is applied and tested); 60 lines at most.
+- **F4 LO** commit messages say what and why in a body.
+- Trap: threads that first import `linkml` through different submodules can deadlock (rdflib). `compile_type` enters by `linkml_runtime.utils.schemaview`; a preload uses the same entry.
+Start time stays 3 s or less for the three commands. Gates: `just check` under the lock; `just gate` of tl-cli (whole); the techreg CLI tests you touch.
