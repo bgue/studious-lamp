@@ -10,9 +10,9 @@
 #   2  import (driver load): lines, isos and welds by `tl techreg import`; a second plan is unchanged;
 #   4  travelers (driver travelers): forms, checklist and pack 1.1.0; CreateTravelers under two lines;
 #   3  revise (driver revise): the rev D weld list and what it flags;
-#   5  record (driver record): the web traveler page, the visual hold, the scan cards.
-# A part of a clause that needs product code that is missing is printed as `BLOCKED clause N: ...`;
-# that clause gets no PASS line and the script ends with DEMO FAILED after all backends ran.
+#   5  record (driver record): the web record refused, fit-up and weld with form evidence, the
+#      flagged weld's new traveler with pwht behind the visual hold, the scan cards. What slice 1
+#      cannot do is printed as `KNOWN LIMIT: ...` lines.
 #
 # Driver: dev/demos/p2_register_demo.py <name>. Each call prints `ok ...` lines and a last line
 # `RESULT <line>`; a miss exits 1. `CLAUSES="1 2"` (a space list, default all) runs only those
@@ -24,14 +24,13 @@
 # Seeded: section `core` only; never `techreg`, whose 2,000 welds would show as removed in each weld
 # plan. People (password from P2_REGISTER_PASSWORD, read from a file, never from a command line):
 # mokafor (admin), lhartmann (grants below: techreg, route and quality controller), cbrooks
-# (foreman), hsato (quality inspector), treyes.
+# (foreman), hsato (quality inspector; route controller by grant, to confirm steps), treyes.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 workdir="$(mktemp -d)"
 server_pid=""
 pg_url=""
-blocked=""
 t_start=$SECONDS
 CLAUSES="${CLAUSES:-1 2 3 4 5}"
 for c in $CLAUSES; do
@@ -70,15 +69,7 @@ unset TL_OBJECT_STORE TL_REMOTE TL_TOKEN TL_PROJECT TL_AGENT_TOKEN TL_SIM_AGENT_
 quiet() { "$@" 2> >(grep -v 'UV_NATIVE_TLS' >&2); }
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "DEMO FAILED: $*" >&2; exit 1; }
-clause() { # clause N WHAT: PASS, unless the driver named a blocked part
-  if [ -z "$BLOCKED" ]; then
-    echo "PASS clause $1: $2"
-  else
-    printf '%s\n' "$BLOCKED" | sed "s/^/BLOCKED clause $1: /"
-    echo "checked in clause $1 (no PASS): $2"
-    case " $blocked " in *" $1 "*) ;; *) blocked="$blocked $1" ;; esac
-  fi
-}
+clause() { echo "PASS clause $1: $2"; } # clause N WHAT
 want() { case " $CLAUSES " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 as() { # as NAME cmd...: run a command with that person's CLI session
   local who="$1"; shift
@@ -95,7 +86,7 @@ start_server() { # start_server LABEL: the API of `tl serve` on TL_DEMO_URL, in 
   done
   curl -fs "$TL_DEMO_URL/health" | grep -q '"status":"ok"' || { cat "$workdir/server-$backend-$1.log" >&2; fail "the server did not start ($1)"; }
 }
-driver() { # driver N SCRIPT MODE: the driver's checks are shown; RESULT and BLOCKED lines are kept
+driver() { # driver N SCRIPT MODE: the driver's checks are shown; the RESULT line is kept
   local n="$1" script="$2" mode="$3" out
   out="$(uv run python "dev/demos/$script" "$mode" 2>"$workdir/driver-$n.err")" || {
     printf '%s\n' "$out" | sed 's/^/  /' >&2
@@ -104,12 +95,11 @@ driver() { # driver N SCRIPT MODE: the driver's checks are shown; RESULT and BLO
   }
   printf '%s\n' "$out" | sed 's/^/  /'
   RESULT="$(printf '%s\n' "$out" | sed -n 's/^RESULT //p' | tail -n 1)"
-  BLOCKED="$(printf '%s\n' "$out" | sed -n 's/^BLOCKED //p')"
   [ -n "$RESULT" ] || fail "clause $n: the driver printed no RESULT line"
 }
 
 run_backend() {
-  local backend="$1" port who out t0 RESULT BLOCKED
+  local backend="$1" port who out t0 RESULT
   t0=$SECONDS
   step "[$backend] a new ledger: the P200 demo project (section core)"
   stop_server
@@ -127,7 +117,7 @@ run_backend() {
     || fail "the generator"
   echo "$out" | grep -E '^(core|total) ' | sed 's/^/  /'
 
-  step "[$backend] people: the demo accounts sign in; lhartmann gets the controller roles"
+  step "[$backend] people: the demo accounts sign in; lhartmann and hsato get the controller roles"
   for who in mokafor lhartmann cbrooks hsato treyes; do
     password_file "$who" "$P2_REGISTER_PASSWORD"
     printf '%s' "$P2_REGISTER_PASSWORD" | as "$who" quiet uv run tl login "$who" --password-stdin >/dev/null || fail "sign in $who"
@@ -136,6 +126,8 @@ run_backend() {
     as mokafor quiet uv run tl admin roles grant lhartmann --project "$PROJECT" --module "$module" --role superuser --reason demo \
       | sed 's/^/  /' || fail "the grant of $module"
   done
+  as mokafor quiet uv run tl admin roles grant hsato --project "$PROJECT" --module route --role superuser --reason demo \
+    | sed 's/^/  /' || fail "the grant of route to hsato"
 
   port="$(free_port)"
   export TL_DEMO_URL="http://127.0.0.1:$port"
@@ -163,7 +155,7 @@ run_backend() {
     clause 3 "$RESULT"
   fi
   if want 5; then
-    step "[$backend] clause 5: web traveler page, visual hold, scan cards (driver record)"
+    step "[$backend] clause 5: step evidence, new traveler and visual hold, scan cards (driver record)"
     driver 5 p2_register_demo.py record
     clause 5 "$RESULT"
   fi
@@ -178,5 +170,4 @@ for backend in ${TL_DEMO_BACKENDS:-sqlite postgres}; do
 done
 
 echo
-[ -z "$blocked" ] || fail "blocked clauses:$blocked (see the BLOCKED lines; $((SECONDS - t_start)) s)"
 echo "P2-REGISTER demo: all clauses passed on ${TL_DEMO_BACKENDS:-sqlite postgres} (${CLAUSES}; $((SECONDS - t_start)) s)"

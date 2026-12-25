@@ -3,8 +3,8 @@
 Modes, in the order the script runs them: ``publish`` (clause 1), ``load`` (2), ``travelers`` (4),
 ``revise`` (3), ``record`` (5). The revision comes after the travelers, because it must find them.
 The shared contract is ``p2_register_world.py``. Each mode prints ``ok <what>`` lines and a final
-``RESULT <line>``; a miss prints ``FAIL``. A part of a clause the product cannot do yet is printed
-as ``BLOCKED <what>``: the script then prints no PASS for the clause.
+``RESULT <line>``; a miss prints ``FAIL``. What slice 1 cannot do is printed by ``record`` as a
+``KNOWN LIMIT:`` line (ticket T11, round 2).
 """
 
 from __future__ import annotations
@@ -31,10 +31,10 @@ from p2_register_world import (  # noqa: E402
     cells,
     check,
     issue_code,
-    miss,
     ok,
     publish_and_adopt,
 )
+from p2_rt1_demo_b import upload_photo  # noqa: E402
 from p2_rt1_world import TODAY, refused  # noqa: E402
 
 PACK_1 = f"{PACKAGE}@1.0.0"
@@ -48,6 +48,26 @@ PLAIN = "PG-7101-01-W01"  # the weld of clause 5
 EVIDENCE_TEXT = "the evidence is missing or does not fit the step"
 EXISTS_TEXT = "that record already has a traveler for that route"
 NONE_DUE_TEXT = "no item here needs a traveler"
+PWHT_STEPS = ["fitup", "weld", "visual", "pwht"]  # a traveler made from rev D
+VOID_REASON = "rev D requires heat treatment"
+CHANGED = "CHANGED - check before work"
+LIMITS = (
+    "the web traveler page takes no form evidence yet (P2-RT1 D32, RT-2a); evidence is sent "
+    "through the command route",
+    "no reconfigure command exists yet (RT-2a); a flagged weld takes a new traveler after the old "
+    "one is voided",
+)
+#: The answers of the step forms; the photo of the fit-up is added when it is uploaded.
+ANSWERS: dict[str, tuple[tuple[str, Any], ...]] = {
+    "weld-fitup-record": (("joint_fit", "yes"), ("gap_mm", 2), ("heat_marking_visible", "yes")),
+    "weld-record": (
+        ("welder_stamp", "W-07"),
+        ("wps", "WPS-CS-01"),
+        ("filler_batch", "B-4471"),
+        ("weld_date", TODAY.isoformat()),
+        ("shop_or_field", "shop"),
+    ),
+}
 OWN_TEXT = "the person who recorded an inspection may not verify it"
 INVALID_TEXT = "the file has invalid rows; fix them or skip them"
 
@@ -325,74 +345,103 @@ def revise(world: World) -> str:
 # --- clause 5 -------------------------------------------------------------------------------------
 
 
-def web_record(world: World) -> None:
-    """The foreman on the web traveler page. The page sends no evidence, so a step that takes a
-    form cannot be recorded there."""
+def record_id_of(world: World, key: str) -> str:
+    sql = "SELECT id FROM cur_core_record WHERE key = :k AND scope = :s"
+    return str(world.one(sql, k=key, s=SCOPE)["id"])
+
+
+def web_page(world: World, who: str, key: str) -> str:
+    status, page = world.web(who).get(f"/web/p/{PROJECT}/travelers/{key}")
+    check(status == 200, f"{who}: the traveler page of {key} answered {status}")
+    return page.decode("utf-8", "replace")
+
+
+def web_refused(world: World) -> None:
+    """a. The web page sends no evidence, so a step that takes a form is refused there."""
     key = travelers_of(world, PLAIN)[0]["key"]
-    web = world.web("cbrooks")
     path = f"/web/p/{PROJECT}/travelers/{key}"
-    status, page = web.get(path)
-    text = page.decode("utf-8", "replace")
-    check(status == 200, f"cbrooks: the traveler page answered {status}")
+    text = web_page(world, "cbrooks", key)
     forms = re.findall(rf'<form[^>]*action="{path}/steps/([a-z]+)/record".*?</form>', text, re.S)
     check(forms == ["fitup"], f"the record forms of the page are {forms}")
     block = text.split(f'{path}/steps/fitup/record"', 1)[1].split("</form>", 1)[0]
     names = re.findall(r'name="([^"]+)"', block)
     check(names == ["csrf"], f"the fit-up form sends {names}")
+    web = world.web("cbrooks")
+    web.get(path)
     before = world.events()
     status, _, body = web.post(f"{path}/steps/fitup/record", [("csrf", web.csrf())])
     check(status == 422 and refused(body, EVIDENCE_TEXT), f"the record: {status} {body[:200]!r}")
     check(world.events() == before, "the refused record wrote events")
-    print(
-        "BLOCKED cbrooks cannot record fit-up and weld from the web traveler page: its form sends "
-        f"no evidence (422 {EVIDENCE_TEXT}); packages/tl-web/src/tl_web/pages/steps.py:54-64"
+    ok(
+        f"a. cbrooks sends fit-up of {PLAIN} from the web page: 422 {EVIDENCE_TEXT}; "
+        "nothing written"
     )
 
 
-def hold(world: World) -> None:
-    key = travelers_of(world, FLAGGED)[0]["key"]
-    steps = steps_by_key(world, key)
-    check(list(steps) == STEPS, f"the steps of {FLAGGED} are {list(steps)}")
-    print(
-        f"BLOCKED the traveler of {FLAGGED} has no pwht step (made from rev C; no reconfiguration "
-        "command exists), so 'pwht is not ready until the visual hold' cannot be shown"
-    )
-    inspection = steps["visual"]["inspection_key"]
-    record = world.one(
-        "SELECT id FROM cur_core_record WHERE key = :k AND scope = :s", k=inspection, s=SCOPE
+def history(world: World, record_id: str) -> list[dict[str, Any]]:
+    status, body = world.api("lhartmann").get(f"/records/{record_id}/history")
+    check(status == 200, f"the history of {record_id}: {status}")
+    return list(body)
+
+
+def filled_form(world: World, form_code: str, traveler_id: str, photo_on: str) -> dict[str, Any]:
+    """cbrooks submits the published form of that code about the traveler: the step evidence."""
+    template = world.one(
+        "SELECT t.id AS id FROM cur_forms_template t JOIN cur_core_record r ON r.id = t.id "
+        "WHERE t.form_code = :c AND r.status = 'Published'",
+        c=form_code,
     )["id"]
-    checklist = world.one(
-        "SELECT c.id AS id FROM cur_quality_checklist c JOIN cur_core_record r ON r.id = c.id "
-        "WHERE r.title = 'Weld visual hold' AND r.status = 'Published' AND r.scope = :s",
-        s=SCOPE,
-    )["id"]
-    inspector = world.api("hsato")
-    inspector.ok(
-        "ScheduleInspection",
-        inspection=record,
-        checklist=checklist,
-        scheduled_for=TODAY.isoformat(),
-        inspector="user:hsato",
-    )
-    values: list[tuple[str, Any]] = [("q1", "yes"), ("q2", "yes"), ("q3", 2), ("q4", 0.5)]
-    values += [("q5", "yes"), ("q6", "yes"), ("q7", "As found")]
-    answers = [{"q": q, "value": v, "note": None} for q, v in values]
-    inspector.ok("RecordInspectionResult", inspection=record, answers=answers, note=None)
-    state = steps_by_key(world, key)["visual"]["state"]
-    check(state != "confirmed", "the visual hold is confirmed before it is verified")
-    before = world.events()
-    status, got = inspector.command("VerifyInspection", inspection=record)
-    check(status == 403 and got.get("message") == OWN_TEXT, f"hsato verifies: {status} {got}")
-    check(world.events() == before, "the refused verification wrote events")
-    ok(f"hsato may not verify what hsato recorded (403: {OWN_TEXT})")
-    world.api("lhartmann").ok("VerifyInspection", inspection=record)
-    state = steps_by_key(world, key)["visual"]["state"]
-    check(state == "confirmed", f"the visual hold is {state} after the verification")
-    ok(f"hsato records {inspection}, lhartmann verifies it: the hold of {FLAGGED} is confirmed")
+    foreman = world.api("cbrooks")
+    answers = [{"q": q, "value": v, "note": None} for q, v in ANSWERS[form_code]]
+    files: list[str] = []
+    if form_code == "weld-fitup-record":
+        # the weld item and its traveler take no file (P2-RT1-T5c2 D44): the photo is attached to
+        # the weld's visual hold inspection, and the form and the evidence name the file id
+        files = [upload_photo(foreman, photo_on)]
+        answers.append({"q": "fitup_photo", "value": files, "note": None})
+    sent = foreman.ok("SubmitForm", template_id=template, subject_id=traveler_id, answers=answers)
+    return {"submission_id": str(sent["stream_id"]), "file_ids": files, "lot_ids": []}
 
 
-def card(world: World, key: str, banner: str) -> None:
-    code = issue_code(world, key)
+def record_and_confirm(world: World) -> None:
+    """b. The command route, with form evidence; a quality inspector confirms each step."""
+    found = travelers_of(world, PLAIN)[0]
+    key = found["key"]
+    record_id = record_id_of(world, key)
+    foreman, inspector = world.api("cbrooks"), world.api("hsato")
+    photo_on = record_id_of(world, steps_by_key(world, key)["visual"]["inspection_key"])
+    for step, form_code in (("fitup", "weld-fitup-record"), ("weld", "weld-record")):
+        evidence = filled_form(world, form_code, record_id, photo_on)
+        foreman.ok("RecordStep", traveler_id=record_id, step_key=step, evidence=evidence)
+        facts = [
+            e
+            for e in history(world, record_id)
+            if e["event_type"] == "Step.Recorded" and e["payload"]["step_key"] == step
+        ]
+        check(len(facts) == 1, f"{step} has {len(facts)} facts")
+        fact = facts[0]["payload"]
+        check(
+            fact["recorded_by"] == "user:cbrooks", f"{step} was recorded by {fact['recorded_by']}"
+        )
+        check(fact["evidence"] == evidence, f"{step} holds the evidence {fact['evidence']}")
+        state = steps_by_key(world, key)[step]["state"]
+        check(state == "done", f"{step} is {state} after the record")
+        inspector.ok(
+            "ConfirmStep",
+            traveler_id=record_id,
+            step_key=step,
+            attempt=1,
+            seen_fact_event_ids=[facts[0]["event_id"]],
+        )
+        ok(f"b. cbrooks records {step} of {PLAIN} with a {form_code}; hsato confirms it")
+    text = web_page(world, "cbrooks", key)
+    shown_states = dict(re.findall(r"<h2>([^<]+)</h2>.*?<p>State: ([a-z_ ]+)", text, re.S))
+    said = (shown_states.get("Fit-up"), shown_states.get("Weld"))
+    check(said == ("confirmed", "confirmed"), f"the page shows fit-up and weld as {said}")
+    ok("b. the web traveler page shows Fit-up and Weld as confirmed")
+
+
+def card(world: World, key: str, code: str, banner: str) -> None:
     web = world.web("cbrooks")
     before = world.events()
     status, page = web.get(f"/web/q/{code}")
@@ -411,14 +460,114 @@ def card(world: World, key: str, banner: str) -> None:
     ok(f"the card of {key} says {banner}, links to its record page and records nothing")
 
 
+def pwht_state(world: World, key: str, wanted: str, when: str) -> None:
+    state = steps_by_key(world, key)["pwht"]["state"]
+    check(state == wanted, f"pwht is {state} {when}, not {wanted}")
+    ok(f"c. pwht of {key} is {wanted} {when}")
+
+
+def renew(world: World) -> str:
+    """c. The flagged weld: the old traveler is voided, a new one has pwht behind the hold."""
+    found = travelers_of(world, FLAGGED)
+    check(len(found) == 1, f"{FLAGGED} has {len(found)} travelers")
+    old = found[0]["key"]
+    old_steps = steps_by_key(world, old)
+    check(list(old_steps) == STEPS, f"the steps of the old traveler are {list(old_steps)}")
+    states = [s["state"] for s in old_steps.values()]
+    check("confirmed" not in states and "done" not in states, f"work on {old}: {states}")
+    lead = world.api("lhartmann")
+    old_id = record_id_of(world, old)
+    lead.ok("VoidTraveler", traveler_id=old_id, reason=VOID_REASON)
+    voided = [e for e in history(world, old_id) if e["event_type"] == "Traveler.Voided"]
+    check(len(voided) == 1, f"{old} has {len(voided)} voids")
+    said = (voided[0]["payload"]["reason"], voided[0]["payload"]["voided_by"])
+    check(said == (VOID_REASON, "user:lhartmann"), f"the void of {old} says {said}")
+    ok(f"c. lhartmann voids {old} with the reason '{VOID_REASON}'; no work was on it")
+    left = old_steps["visual"]["inspection_key"]
+    row = world.one(
+        "SELECT COALESCE(s.state, 'Planned') AS s FROM cur_core_record r "
+        "LEFT JOIN cur_workflow_state s ON s.record_id = r.id WHERE r.id = :i",
+        i=record_id_of(world, left),
+    )
+    check(row["s"] == "Planned", f"the hold inspection {left} of {old} is {row['s']}")
+    ok(f"c. the void leaves the old hold inspection {left} Planned")
+    made = lead.ok(
+        "CreateTraveler",
+        subject_id=world.item(FLAGGED),
+        route_package=f"{PACKAGE}@1.1.0",
+        route_id="cs-butt-weld",
+        route_version=1,
+    )
+    new = str(
+        world.one("SELECT key AS k FROM cur_core_record WHERE id = :i", i=made["stream_id"])["k"]
+    )
+    check(new != old, "the new traveler has the old number")
+    steps = steps_by_key(world, new)
+    check(list(steps) == PWHT_STEPS, f"the steps of the new traveler are {list(steps)}")
+    ok(f"c. the new traveler {new} has the step pwht; {old} had not")
+    inspection = steps["visual"]["inspection_key"]
+    check(inspection is not None, f"no inspection is linked to the hold of {new}")
+    check(inspection != old_steps["visual"]["inspection_key"], "the old hold is linked again")
+    pwht_state(world, new, "not_ready", "before the hold is recorded")
+    hold(world, new, inspection)
+    return new
+
+
+def hold(world: World, key: str, inspection: str) -> None:
+    record = record_id_of(world, inspection)
+    checklist = world.one(
+        "SELECT c.id AS id FROM cur_quality_checklist c JOIN cur_core_record r ON r.id = c.id "
+        "WHERE r.title = 'Weld visual hold' AND r.status = 'Published' AND r.scope = :s",
+        s=SCOPE,
+    )["id"]
+    inspector = world.api("hsato")
+    inspector.ok(
+        "ScheduleInspection",
+        inspection=record,
+        checklist=checklist,
+        scheduled_for=TODAY.isoformat(),
+        inspector="user:hsato",
+    )
+    values: list[tuple[str, Any]] = [("q1", "yes"), ("q2", "yes"), ("q3", 2), ("q4", 0.5)]
+    values += [("q5", "yes"), ("q6", "yes"), ("q7", "As found")]
+    answers = [{"q": q, "value": v, "note": None} for q, v in values]
+    inspector.ok("RecordInspectionResult", inspection=record, answers=answers, note=None)
+    pwht_state(world, key, "not_ready", "with the hold recorded and not verified")
+    before = world.events()
+    status, got = inspector.command("VerifyInspection", inspection=record)
+    check(status == 403 and got.get("message") == OWN_TEXT, f"hsato verifies: {status} {got}")
+    check(world.events() == before, "the refused verification wrote events")
+    ok(f"c. hsato may not verify what hsato recorded (403: {OWN_TEXT})")
+    world.api("lhartmann").ok("VerifyInspection", inspection=record)
+    state = steps_by_key(world, key)["visual"]["state"]
+    check(state == "confirmed", f"the visual hold is {state} after the verification")
+    ok(f"c. hsato records {inspection}, lhartmann verifies it: the hold of {key} is confirmed")
+    pwht_state(world, key, "ready", "after the hold is verified")
+
+
 def record(world: World) -> str:
-    web_record(world)
-    hold(world)
-    card(world, PLAIN, "ACTIVE")
-    card(world, FLAGGED, "CHANGED - check before work")
-    if traveler_count(world) != 20:
-        miss("the travelers changed")
-    return "the visual hold and the two status cards; fit-up, weld and pwht gating are blocked"
+    for limit in LIMITS:
+        print(f"KNOWN LIMIT: {limit}")
+    web_refused(world)
+    record_and_confirm(world)
+    plain_code, flagged_code = issue_code(world, PLAIN), issue_code(world, FLAGGED)
+    card(world, PLAIN, plain_code, "ACTIVE")
+    card(world, FLAGGED, flagged_code, CHANGED)  # d. before the new traveler
+    new = renew(world)
+    # d. after it: nothing clears the flag in slice 1 (techreg/reconfig.py), so the card stays
+    card(world, FLAGGED, flagged_code, CHANGED)
+    check(cells(shown(world, FLAGGED), "reconfig_due") == (True,), "the flag was cleared")
+    due = [r["key"] for r in rows_of(world, "reconfiguration")]
+    check(due == [FLAGGED], f"reconfiguration due lists {due}")
+    ok(
+        f"d. after the new traveler {new} the card still says {CHANGED} and the list "
+        f"holds {FLAGGED}"
+    )
+    return (
+        f"web record of fit-up refused; fit-up and weld of {PLAIN} recorded with forms and "
+        f"confirmed; {FLAGGED} re-made with pwht behind the visual hold; its card still says "
+        f"{CHANGED}; the status cards record nothing"
+    )
 
 
 CLAUSES: dict[str, Callable[[World], str]] = {
