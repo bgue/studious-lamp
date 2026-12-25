@@ -67,10 +67,10 @@ class World(ServedWorld):
         return str(self.one(sql, k=key, s=SCOPE)["id"])
 
 
-def publish_and_adopt(world: World, content: str, version: str) -> None:
+def publish_and_adopt(world: World, content: str, version: str, *, additive: bool) -> None:
     """The pack through the schema registry: ``lhartmann`` drafts, analyses and submits it (the
     approver is never the author), ``mokafor`` approves, publishes and adopts it for P200. A
-    change that is not additive is refused until the impact digest is given."""
+    change that is not ``additive`` must be refused until the impact digest is given."""
     author, admin = world.api("lhartmann"), world.api(ADMIN)
     drafted = author.ok("DraftSchemaPackage", scope="company", content=content)
     package = str(drafted["stream_id"])
@@ -81,7 +81,8 @@ def publish_and_adopt(world: World, content: str, version: str) -> None:
     ok(f"{PACKAGE}@{version} is published")
     pin = {"scope": "company", "project": PROJECT, "package": PACKAGE, "version": version}
     status, got = admin.command("AdoptSchemaPackage", **pin)
-    if status != 200:
+    check(additive == (status == 200), f"adopting {version} without the digest: {status}")
+    if not additive:
         said = str(got.get("message"))
         found = re.search(r"pass its digest \(([0-9a-f]{64})\)", said)
         check(status == 409 or status == 422, f"adopting {version} answered {status} {said}")

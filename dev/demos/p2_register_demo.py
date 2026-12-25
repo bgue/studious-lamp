@@ -118,7 +118,7 @@ VARIANTS: tuple[tuple[str, str, str, Callable[[dict[str, Any]], None], str], ...
 
 
 def publish(world: World) -> str:
-    publish_and_adopt(world, pack("1.0.0"), "1.0.0")
+    publish_and_adopt(world, pack("1.0.0"), "1.0.0", additive=True)
     author = world.api("lhartmann")
     for label, base, version, change, text in VARIANTS:
         doc = yaml.safe_load(pack(base))
@@ -247,7 +247,7 @@ def check_line(world: World, line: str, welds: list[str]) -> None:
 
 def travelers(world: World) -> str:
     publish_forms(world)
-    publish_and_adopt(world, pack("1.1.0"), "1.1.0")
+    publish_and_adopt(world, pack("1.1.0"), "1.1.0", additive=False)
     api = world.api("lhartmann")
     made: dict[str, list[str]] = {}
     for line, size in ((LINE, 12), (OTHER_LINE, 8)):
