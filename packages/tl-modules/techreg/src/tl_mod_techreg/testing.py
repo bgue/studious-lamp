@@ -347,7 +347,7 @@ CASE = KitCase(
     },
     paths={"Active": (), "Superseded": ("SupersedeItem",), "Void": ("VoidItem",)},
     unreached={
-        "Item.ReconfigFlagged": "P2-REGISTER-S4 appends it",
+        "Item.ReconfigFlagged": "a revise with a live traveler appends it",
         "Item.SampleSelected": "P2-REGISTER REG-2 (sampling) appends it",
     },
 )

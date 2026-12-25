@@ -120,11 +120,10 @@ Q25 `RetireSchemaPackage` looks only at the project's adoption: after a project 
 Q26 HSQL-S2 (ADR-0041 option C): the spike is done, `docs/reports/P2-PROCESS-V3/HSQL-S2-spike.md`; four decisions at its top (build it; missing connection hides; four hops as an own step; one rebuild). Schema, core interface, confidentiality: no piece spec before the owner answers. Room today: one more kind of record. needs owner raised spike
 
 ## NEXT
-1. Dispatch S3, S4a (side by side, disjoint) and T13a. Merge S3 first, then S4a; regenerate generated files, `uv sync --all-packages`, add the permissions entry (D34).
-2. Then S4b (needs both). Then S7 (needs S4b; shared `hooks.py`, `kit.yaml`): never beside S4b.
-3. After S4b: ticket T05 (roll-up, ITP, verbs) and T03 (report). After S7, T03, T05: T11, T12 (clause 1-3 need no new piece, but one driver file, so T11 waits). T13 last.
-4. S4a's new command: permissions snapshot, exclusions row, agent-command count are owner-class. S3: new table needs a projection rebuild on an old database.
-5. Wave security review after S7 (SR1, SR3, SR4, SR5), range from the p2/kit merge (D20).
+1. Specs for T05 (roll-up and ITP doors), T03 (report, full list), T11, T12 (demo); then dispatch T05 and T03 side by side.
+2. S7 waits for the owner's answer to Q23. `CreateTravelers` cap: raise after P2-TOOLS-PG4 (measure again).
+3. T13 last. Wave security review after S7 (SR1, SR3, SR4, SR5), range from the p2/kit merge (D20).
+4. P2-QUAL U0b runs now and owns the route module: no register ticket edits `tl_mod_route` beside it.
 
 ## REFS
 r5 specs: S3-traveler-class.md, S4a-travelers.md, S4b-views-flag-void.md, S7-credit-source.md, T13a-deferred-rows.md.
