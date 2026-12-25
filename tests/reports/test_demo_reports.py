@@ -12,6 +12,7 @@ no form data; those reports are in ``tests/confidentiality/test_reports_v3.py``.
 from __future__ import annotations
 
 import csv
+import dataclasses
 import io
 import json
 import os
@@ -101,6 +102,8 @@ HEADERS = {
     "isolations": "key,point_text,energy,method,lock_number,tag_number,state,applied_by,"
     "applied_at,verified_by,verified_at,depends",
     "requisitions": "key,kind,subject,state,requester,priority,need_by,approved_by",
+    "technical-register": "key,item_type,parent,revision,state,credit_qty,credit_unit,"
+    "steps_confirmed,steps_total,confirmed,reconfig_due",
     "activities": "schedule,snapshot,activity,name,state,planned_start,planned_finish,"
     "actual_start,actual_finish,total_float_hr",
     "qr-codes": "label_text,size,state,subject_key,issued_by,issued_at,expires_on,revoked_at",
@@ -126,7 +129,14 @@ def ledger(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return db
 
 
+#: A report under an export word, which the name ``ada`` does not hold here: read as the demo's
+#: administrator, at the class level of the viewer asked for. This ledger has no register items, so
+#: only the header is checked here; the rows are checked in the techreg and confidentiality tests.
+WITH_WORD = {"technical-register": "user:mokafor"}
+
+
 def out(db: Path, name: str, viewer: cf.Viewer, fmt: str = "csv") -> str:
+    viewer = dataclasses.replace(viewer, actor=WITH_WORD.get(name, viewer.actor))
     with open_uow(str(db), readonly=True) as uow:
         return "".join(render(module_reports()[name], uow.conn(), SCOPE, viewer, fmt))
 

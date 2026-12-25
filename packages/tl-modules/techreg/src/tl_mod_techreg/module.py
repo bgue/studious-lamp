@@ -70,6 +70,7 @@ def spec() -> ModuleSpec:
         commands="tl_mod_techreg.module:TECHREG_COMMANDS",
         hooks=HOOKS,
         cli_groups=("tl_mod_techreg.cli:techreg_app",),
+        reports=("tl_mod_techreg.report_rows:REPORTS",),
         generic_guards={(ITEM, "SetPsetValues"): frozen_values},
         package_loaders=("tl_mod_techreg.types_loader:load_package_item_types",),
         traveler_subjects=("tl_mod_techreg.traveler_subject:ITEM_SUBJECT",),

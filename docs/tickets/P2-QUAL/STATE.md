@@ -1,10 +1,10 @@
-# P2-QUAL STATE  r=1 base=10fc4acf0 C=C0 ck=1 gate=n/a wt=/home/user/wt/qual
+# P2-QUAL STATE  r=1 base=10fc4acf0 C=C0 ck=0 gate=n/a wt=/home/user/wt/qual
 
 ## BOARD
 U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`; register S3 S4 S7 free
 U0b p mrg f 1c33734d8 route acts; security re-check pass
 t1 t mrg f 268bd34db record_id only
-U1a p todo f - U0b in; re-measure headroom
+U1a p disp f - issue spine, `U1a-issue-spine.md`; probe first
 U1b p todo f - after U1a; kit
 U2a p todo f - after U0b
 U2b p todo f - after U1b, U2a
@@ -29,8 +29,8 @@ none
 Q1 punch fold removes quality.PunchItem, which tl_mod_models xref_locator and tests name: wait for the
    viewer work, or permit that change? needs owner raised U3d
 Q2 confirm D4 (waived earns no credit) and D5 needs owner raised U0b
-Q3 can the hand-written quality module carry a kit.yaml? needs builder raised U1a
-Q4 headroom 1,403 (about 1,223 after register S3) against a ~1 KB Issue row: HSQL-S2 earlier? needs orch raised U1a
+Q3 kit.yaml beside hand-written quality: yes by reading; U1a step 1 probes it needs builder raised U1a
+Q4 headroom 1,217, Issue row about 927: fits, spare about 290; owner point is register Q31 needs owner raised U1a
 
 ## NEXT
 1. done (PV1, PV2 merged).
