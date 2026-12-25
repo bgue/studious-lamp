@@ -20,7 +20,6 @@ from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
-from tl_mod_forms.names import DISCARDED, VOIDED
 
 from tl_web.app import PROJECT_ID, render
 from tl_web.reads import WebReadClient
@@ -82,8 +81,8 @@ def evidence_options(
     client: WebReadClient, project: str, form: str, version: int, about: set[str]
 ) -> list[tuple[str, str]]:
     """The ``(key, label)`` of the submissions a step of ``form`` version ``version`` may cite, for
-    this reader: the list the forms route gives them (hidden ones are not in it), submitted and
-    neither Voided nor Discarded, those about a record of ``about`` first, at most
+    this reader: the list the forms route gives them (hidden and voided ones are not in it, and a
+    draft or a discarded one has no submitted date), those about a record of ``about`` first, at most
     ``MAX_OPTIONS``. A reader the forms read refuses gets none. No id, actor or count."""
     try:
         listed = client.list_form_submissions(project, form_code=form, limit=SUBMISSIONS_READ)
@@ -92,10 +91,7 @@ def evidence_options(
     rows = [
         r
         for r in listed.rows
-        if r.key
-        and r.submitted_on
-        and r.template_version == version
-        and r.state not in (VOIDED, DISCARDED)
+        if r.key and r.submitted_on and r.template_version == version
     ]
     rows.sort(key=lambda r: r.subject_id not in about)  # stable: the list's order within each
     return [(r.key, f"{r.key}, submitted {r.submitted_on[:10]}") for r in rows[:MAX_OPTIONS]]

@@ -275,6 +275,21 @@ def test_evidence_that_is_missing_or_does_not_fit_writes_nothing(site: Site, cas
     assert_nothing_written(site, site.post(**posted), before, held, MSG_EVIDENCE)
 
 
+def test_an_unknown_key_runs_nothing(site: Site) -> None:
+    """No attach: the answer is the evidence text even beside a lost upload, and the photo's bytes
+    are never written to the object store."""
+    site.submission(site.template())
+    body = jpeg(14)
+    upload_id = site.upload(body)
+    store = site.harness.app.state.ctx.objects
+    stored = set(store.iter_keys())
+    before, held = site.ledger(), site.held()
+    for uploads in ([upload_id], ["0" * 26]):
+        sent = site.post(submission="P123-FRM-9999", uploads=uploads)
+        assert_nothing_written(site, sent, before, held, MSG_EVIDENCE)
+    assert set(store.iter_keys()) == stored
+
+
 def test_nothing_posted_is_the_handlers_refusal(site: Site) -> None:
     before = site.ledger()
     assert_nothing_written(site, site.post(), before, set(), MSG_EVIDENCE)
