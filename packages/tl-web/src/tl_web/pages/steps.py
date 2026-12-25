@@ -12,7 +12,7 @@ posted and ``recorded_by`` is stamped from the actor; no form value reaches eith
 
 from __future__ import annotations
 
-from typing import Annotated, Any, cast
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -22,7 +22,6 @@ from tl_api.commands import command_spec, run_command
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import viewer_for
 from tl_core.files.photo_attach import UploadMissing, evidence_hooks
-from tl_core.services.commands import Command
 
 from tl_web import csrf
 from tl_web.app import PROJECT_ID
@@ -30,6 +29,9 @@ from tl_web.create import MAX_UPLOADS, REFUSAL_STATUS, UNAVAILABLE, UPLOAD_ID
 from tl_web.pages.travelers import evidence_options
 from tl_web.reads import WebReadClient
 from tl_web.webroute import not_found_page, status_fragment, web_router
+
+if TYPE_CHECKING:  # the annotations only
+    from tl_core.services.commands import Command
 
 router = web_router()
 
