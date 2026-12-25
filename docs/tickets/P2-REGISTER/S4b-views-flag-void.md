@@ -20,7 +20,7 @@ rollup(conn, scope, parent_id) -> Rollup          # Rollup(key, item_type, rows:
 itp(conn, scope, item_type) -> tuple[ItpRow, ...] # ItpRow(step_key, name, point, party, checklist)
 ```
 - `rollup`: `parent_id` read as the viewer (hidden, absent, other project: `MSG_ITEM`). Descendants level by level, own table first, **`not_hidden_for` in each level's SQL before any count or aggregate**;
-  the traveler rows through `live_step_states(..., filtered=True)`. Only Active items. `items` = visible Active descendants of a type that has a route; `total` of a step = `items` less those whose traveler
+  the traveler rows through `live_step_states(...)`. Only Active items. `items` = visible Active descendants of a type that has a route; `total` of a step = `items` less those whose traveler
   excludes it; `confirmed` = confirmed steps. No stored total, nothing derived on a parent. Statements do not grow with the number of items (at most 8 plus the route's).
 - `itp`: the type's route in the pack version in force for `scope`; one row per step with an `inspection` key, pure function of the route. A type without a route: empty.
   An unadopted pack or unknown type: `MSG_ITEM_TYPE`. (The design's `nde` step has no `inspection`: it is not listed, Q21.)
@@ -39,6 +39,6 @@ No new event, schema or word: if one seems needed, stop.
 ## Gates
 `just check` (no new failure); `just gate packages/tl-modules/techreg/tests`; `just gate-pg` on the four new test files; `just pins`.
 ## Mutants (sentinel plus 5)
-level filter removed; `filtered=True` dropped in `rollup`; confirmed check ignores gates; `when` walk skips `not`/`any`; Active filter removed.
+level filter removed; the level filter kept but travelers read with an own unfiltered query; confirmed check ignores gates; `when` walk skips `not`/`any`; Active filter removed.
 ## Report
 `docs/reports/P2-REGISTER/S4b.md`, <= 50 lines.

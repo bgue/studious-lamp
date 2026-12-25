@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from builder import LedgerBuilder
+from builder import LedgerBuilder, place
 from lakecheck import assert_lake_matches_ledger, do_sync
 from tl_lake import LakeConfig
 from tl_lake.duck import open_lake
@@ -86,8 +86,8 @@ def test_stock_is_replaced_whole_so_a_lot_that_reaches_zero_leaves_no_row(
     ledger.move(kept, "transfer", "2", from_location_id="L1", to_location_id="L2")
     do_sync(ledger, lake)
     assert rows(lake, f"SELECT lot_id, location_id, on_hand FROM {STOCK} ORDER BY location_id") == [
-        (kept, "L1", 5.0),
-        (kept, "L2", 2.0),
+        (kept, place("L1"), 5.0),
+        (kept, place("L2"), 2.0),
     ]
     assert_lake_matches_ledger(ledger, lake)
 

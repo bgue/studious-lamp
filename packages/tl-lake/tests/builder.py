@@ -22,6 +22,11 @@ SCOPE = "project:P123"
 OTHER_SCOPE = "project:P777"
 
 
+def place(name: str) -> str:
+    """The id that ``LedgerBuilder.move`` writes for a short place or cost code name (``L1``)."""
+    return f"{int.from_bytes(name.encode()):026d}"
+
+
 @dataclass
 class LedgerBuilder:
     """Appends to the SQLite ledger at ``db`` and remembers versions so tests stay short."""
@@ -183,6 +188,17 @@ class LedgerBuilder:
         )
 
     def move(self, lot_id: str, kind: str, qty: str, **more: Any) -> None:
-        """A ``StockLot.Moved`` on the stream of ``lot_id`` (receive and issue are enough here)."""
-        payload: dict[str, Any] = {"kind": kind, "qty": qty, "uom": "EA", **more}
+        """A ``StockLot.Moved`` on the stream of ``lot_id`` (receive and issue are enough here).
+
+        A place or cost code may be a short name (``L1``): it is written as an id of its own."""
+        for key in ("from_location_id", "to_location_id", "cost_code_id"):
+            if key in more:
+                more[key] = place(str(more[key]))
+        payload: dict[str, Any] = {
+            "kind": kind,
+            "qty": qty,
+            "uom": "EA",
+            "feed_policy": "none",
+            **more,
+        }
         self.raw(lot_id, "materials.StockLot", "StockLot.Moved", payload)
