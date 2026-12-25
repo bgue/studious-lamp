@@ -1,4 +1,4 @@
-# P2-QUAL U2c: one depth rule for every subject link (built; one chain still open)
+# P2-QUAL U2c: one depth rule for every subject link (built; fix round 1 done)
 
 **Fix round 1:** the chain that was open (a constraint on a constraint) is closed; no chain found open in a new write.
 `RaiseConstraint` and the module function share `_raise`, which now refuses a subject deeper than 2 hops
