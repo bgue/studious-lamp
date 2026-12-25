@@ -33,8 +33,8 @@ def _start(run: Run) -> Any:
 def test_the_proof_and_the_told_change_say_sent(
     run: Run, bind: Callable[..., str], sms: FakeSms, sql: Rows
 ) -> None:
-    bind("rgarcia", sms)
-    run("rgarcia", "OptOut")
+    binding = bind("rgarcia", sms)
+    run("rgarcia", "EndBinding", binding_id=binding)  # tells the address first
     sent = [json.loads(str(row.payload)) for row in sql(_SENT)]
     assert len({p["template_id"] for p in sent}) == 2
     assert [p["status"] for p in sent] == ["sent"] * len(sent)

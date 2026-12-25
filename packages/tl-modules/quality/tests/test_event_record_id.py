@@ -26,7 +26,7 @@ def _walk(insp: InspWorld) -> None:
     )
     call("uma", "EditChecklist", checklist=checklist, title="Pre-check 2")
     call("sue", "PublishChecklist", checklist=checklist)
-    revision = str(call("uma", "ReviseChecklist", checklist=checklist).stream_id)
+    revision = str(call("sue", "ReviseChecklist", checklist=checklist).stream_id)
     call("sue", "PublishChecklist", checklist=revision)  # retires the first
     call("sue", "RetireChecklist", checklist=revision)
 
@@ -34,14 +34,14 @@ def _walk(insp: InspWorld) -> None:
     insp.recorded(item, answers=answers(q1="no"))  # raises a punch item
     call("sue", "VerifyInspection", inspection=item)
     call("uma", "ReinspectInspection", inspection=item)
-    call("uma", "CancelInspection", inspection=insp.plan(), reason="moved")
+    call("sue", "CancelInspection", inspection=insp.plan(), reason="moved")
 
     punch = insp.raise_item()
     call("uma", "EditPunchItem", punch_item=punch, subject="Guard loose")
     call("uma", "ClearPunchItem", punch_item=punch, note="fixed")
     call("rob", "VerifyPunchItem", punch_item=punch)
-    call("uma", "ReopenPunchItem", punch_item=punch, reason="came off")
-    call("uma", "VoidPunchItem", punch_item=punch, reason="duplicate")
+    call("sue", "ReopenPunchItem", punch_item=punch, reason="came off")
+    call("sue", "VoidPunchItem", punch_item=punch, reason="duplicate")
 
 
 def test_every_quality_event_names_its_own_stream(insp: InspWorld) -> None:
