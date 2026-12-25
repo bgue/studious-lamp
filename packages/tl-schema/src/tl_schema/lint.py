@@ -1,7 +1,7 @@
 """Lint rules over package documents (brief 27.6).
 
 The rule table (L001 to L008, R001 to R006 for routes, F001 to F004 for forms, K001 to K003 for
-permit kinds, T001 to T008 for register item types) is the specification. Rules that look at one
+permit kinds, T001 to T009 for register item types) is the specification. Rules that look at one
 document or one property are plain loops; the cross-package rules (L003 orphan code lists, L005
 similar names) see the whole document set at once.
 """
@@ -44,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T008"
+    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T009"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -261,7 +261,7 @@ _REGISTER_ITEM = "techreg.Item"
 
 
 def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
-    """T001 to T008: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
+    """T001 to T009: what makes ``techreg.item_types`` unpublishable. The messages are fixed and a
     path names an item type by its place in the list: nothing typed is repeated."""
     issues: list[LintIssue] = []
     keys = {item.key for item in doc.item_types}
@@ -295,6 +295,12 @@ def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
                 error("T007", "credit", "the credit property set does not apply to the item")
         if item.route is not None and item.route not in routes:
             error("T006", "route", "the route is not a route of this package")
+        if not all(_is_item_value(doc, name) for name in item.required_values):
+            message = (
+                "a required value is not a property of a set of this package "
+                "that applies to the item"
+            )
+            error("T009", "required_values", message)
     # a pack of item types binds property sets to the register item and to nothing else
     for place, pset in enumerate(doc.psets.values() if doc.item_types else ()):
         if any(record_type != _REGISTER_ITEM for record_type in pset.applies_to):
@@ -302,6 +308,13 @@ def item_type_issues(doc: PackageDoc) -> list[LintIssue]:
             path = f"psets.{place}.applies_to"
             issues.append(_issue("T008", doc.key(), path, message, severity="error"))
     return issues
+
+
+def _is_item_value(doc: PackageDoc, name: str) -> bool:
+    """``name`` is ``<pset>.<property>`` of a set of the package that applies to the item."""
+    pset_name, _, prop = name.rpartition(".")
+    pset = doc.psets.get(pset_name)
+    return pset is not None and prop in pset.properties and _REGISTER_ITEM in pset.applies_to
 
 
 def _is_property(doc: PackageDoc, source: str) -> bool:

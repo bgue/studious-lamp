@@ -65,6 +65,8 @@ class ItemTypeRule:
     numbering: NumberingRule
     required_psets: tuple[str, ...] = ()
     credit: CreditRule = field(default_factory=lambda: CreditRule("count"))
+    #: ``<set>.<property>`` names an item needs before a traveler is made for it.
+    required_values: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,7 @@ def _as_rule(item: ItemTypeDef) -> ItemTypeRule | None:
         ),
         tuple(item.required_psets),
         CreditRule(item.credit.unit, item.credit.source),
+        tuple(item.required_values),
     )
 
 

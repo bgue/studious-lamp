@@ -38,6 +38,8 @@ MSG_NOT_ACTIVE: Final = "only an Active item can be changed"
 MSG_FROZEN_VALUES: Final = "the item is superseded or void; its property values cannot change"
 MSG_NOTHING: Final = "nothing differs from the item"
 MSG_PACK_GONE: Final = "the project no longer has the pack of this item"
+# the pack's property names only, never a value
+MSG_REQUIRED_VALUES: Final = "a required value is missing: {names}"
 
 # --- the class of a subtree (KitRuleError, NoChangesError) ---------------------------------------
 MSG_LOWER_PARENT: Final = "the parent of this item is restricted; lower the parent first"

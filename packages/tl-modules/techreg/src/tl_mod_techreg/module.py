@@ -13,6 +13,7 @@ proposable; all are ``delegation: excluded:reserved`` (the first slice is closed
 only generic command an item takes is ``SetPsetValues`` (the values of its property sets), refused
 on a Superseded or Void item (``guards.py``). The item types come from the adopted pack
 (``rules.AdoptedPackRules``); ``types_loader`` checks the section when a package is published.
+A route traveler may follow an item (``traveler_subject.py``).
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ def spec() -> ModuleSpec:
         cli_groups=("tl_mod_techreg.cli:techreg_app",),
         generic_guards={(ITEM, "SetPsetValues"): frozen_values},
         package_loaders=("tl_mod_techreg.types_loader:load_package_item_types",),
+        traveler_subjects=("tl_mod_techreg.traveler_subject:ITEM_SUBJECT",),
     )
 
 
