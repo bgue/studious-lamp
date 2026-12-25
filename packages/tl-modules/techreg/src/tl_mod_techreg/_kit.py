@@ -515,6 +515,7 @@ KIT = KitModule(
             transitions=(("Active", "void"),),
             event="Item.Voided",
             payload=("reason",),
+            hooks=("check",),
             delegation="excluded:reserved",
             confirm="Void this item? This cannot be undone.",
         ),

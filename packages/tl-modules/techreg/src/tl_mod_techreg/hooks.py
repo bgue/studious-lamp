@@ -10,16 +10,25 @@ The class is written from the events of the item's own stream only: ``Item.Creat
 parent's class when the item was made), each ``Item.ClassSet`` replaces it and names its act in
 ``class_act``. A rebuild therefore recomputes every class from the ledger and reads no other row.
 The module keeps no total derived from children.
+
+``VoidItem`` is declared, with one ``check``: an item whose live traveler has a confirmed step (a
+Verified gate is one) is replaced, not voided (R8).
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import Connection, text
 from tl_core.kit.common import require_row
-from tl_core.kit.hooks import KitHooks
+from tl_core.kit.errors import KitStateError
+from tl_core.kit.hooks import CommandHooks, Ctx, KitHooks
 from tl_core.ledger import Event
+from tl_mod_route.names import CONFIRMED
+from tl_mod_route.subject_reads import live_step_states
 
 from tl_mod_techreg.classes import normal
+from tl_mod_techreg.errors import MSG_CONFIRMED_WORK
 from tl_mod_techreg.handlers.changes import handle_revise_item, handle_supersede_item
 from tl_mod_techreg.handlers.classify import handle_set_item_class
 from tl_mod_techreg.handlers.create import handle_create_item
@@ -65,7 +74,15 @@ def _sample_selected(conn: Connection, event: Event) -> None:
     require_row(bumped, ITEM_TABLE, event)
 
 
+def _no_confirmed_work(ctx: Ctx[Any]) -> None:
+    """The kit has read the item as the viewer before this runs."""
+    live = live_step_states(ctx.conn, [ctx.on.id]).get(ctx.on.id)
+    if live is not None and any(step.state == CONFIRMED for step in live.steps):
+        raise KitStateError(MSG_CONFIRMED_WORK)
+
+
 HOOKS = KitHooks(
+    commands={"VoidItem": CommandHooks(check=_no_confirmed_work)},
     handlers={
         "CreateItem": handle_create_item,
         "SetItemClass": handle_set_item_class,
