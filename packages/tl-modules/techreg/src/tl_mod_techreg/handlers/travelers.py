@@ -1,7 +1,8 @@
 """CreateTravelers: a traveler for an item and for every item under it that needs one (D40).
 
 Two words: the dispatcher asks ``techreg.item.create`` (this command's), and the handler asks for
-the right to run ``CreateTraveler`` before it reads any item. A person needs both.
+the right to run ``CreateTraveler`` before it reads any item. A person needs both, and
+``quality.inspection.plan`` too when a route has a gate, as for ``CreateTraveler`` itself.
 
 Then, in order: ``under`` read as the actor (hidden equals missing); the walk down, level by level,
 with the viewer's class filter in the SQL of each level, so an item the actor may not read is not

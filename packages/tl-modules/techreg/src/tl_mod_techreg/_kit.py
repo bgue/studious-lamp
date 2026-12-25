@@ -566,6 +566,7 @@ KIT = KitModule(
                 ),
             ),
             delegation="excluded:reserved",
+            confirm="Create travelers for this item and every item under it?",
         ),
     ),
 )

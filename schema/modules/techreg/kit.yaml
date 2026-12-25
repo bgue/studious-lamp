@@ -191,6 +191,7 @@ commands:
     custom: Item
     word: techreg.item.create
     label: Create travelers
+    confirm: Create travelers for this item and every item under it?
     doc: |-
       Create a traveler for an item and for every item under it that needs one.
     inputs:

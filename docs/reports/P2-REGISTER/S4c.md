@@ -19,9 +19,10 @@
 
 ## Open
 - Read where the spec is silent: the walk goes through a superseded or void item to the Active items under it.
-- A live traveler the actor may not read on a readable item (the traveler keeps its class when the item is lowered)
-  is not in `live_step_states`; `CreateTraveler` then refuses the whole act as "not found", naming the item.
-- The same for a traveler whose route no longer resolves: the act refuses with "exists", naming the item.
+- Review: pass, 5 LO. A live traveler the actor may not read on a readable item cannot arise (S3 moves the
+  traveler's class with the item's). A traveler whose route no longer resolves counts as live once S4b is merged.
+- A third word, `quality.inspection.plan`, is needed when the route has a gate, as for `CreateTraveler`.
+- A same-key retry answers `version: 0` (`replay_result` in tl_core: no event of the act is on `under`): own ticket.
 - The cap: raising it needs a cheaper `is_hidden` on Postgres, or one visibility answer per act.
 
 ## Owner-class (nothing refreshed)

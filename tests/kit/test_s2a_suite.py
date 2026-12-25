@@ -116,14 +116,18 @@ def test_records_that_are_under_themselves_fail_in_plain_words(new_db: NewDb) ->
             s.hide(iso)
 
 
-@pytest.mark.parametrize("case", [BEFORE, FULL], ids=["json input", "no json input"])
+@pytest.mark.parametrize(
+    ("case", "missing"),
+    [(BEFORE, None), (CASE, "CreateTravelers"), (FULL, "RegisterScaffold")],
+    ids=["json input", "json inputs and one without", "no json input"],
+)
 def test_a_missing_form_passes_only_for_a_json_input(
-    new_db: NewDb, monkeypatch: pytest.MonkeyPatch, case: KitCase
+    new_db: NewDb, monkeypatch: pytest.MonkeyPatch, case: KitCase, missing: str | None
 ) -> None:
     monkeypatch.setattr(kit_ui, "create_rows", lambda register: ())
-    # ``CreateItem`` takes the property values as json; ``CreateTravelers`` needs its form
-    if case is BEFORE:
+    # ``CreateItem`` and ``ApplyRegisterImport`` have json inputs, ``CreateTravelers`` has none
+    if missing is None:
         check(case, "screens", new_db())
         return
-    with pytest.raises(AssertionError, match="RegisterScaffold has no form"):
+    with pytest.raises(AssertionError, match=f"{missing} has no form"):
         check(case, "screens", new_db())
