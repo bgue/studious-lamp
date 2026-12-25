@@ -143,6 +143,7 @@ def test_the_cap_holds_after_many_unrelated_sends(
             channel_kind="sms",
             relay=False,
             body_mac="0" * 64,
+            status="sent",
         )
         for n in range(230)
     ]
