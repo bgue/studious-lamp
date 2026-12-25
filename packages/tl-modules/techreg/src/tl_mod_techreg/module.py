@@ -15,7 +15,8 @@ creates and revises items from a file. An item is its own confidentiality source
 an item takes is ``SetPsetValues`` (the values of its property sets), refused on a Superseded or
 Void item (``guards.py``). The item types come from the adopted pack (``rules.AdoptedPackRules``);
 ``types_loader`` checks the section when a package is published. A route traveler may follow an
-item (``traveler_subject.py``).
+item (``traveler_subject.py``). The new traveler of an item clears ``reconfig_due``
+(``projectors/``).
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from tl_mod_techreg.guards import frozen_values
 from tl_mod_techreg.handlers.travelers import handle_create_travelers
 from tl_mod_techreg.hooks import HOOKS as BASE_HOOKS
 from tl_mod_techreg.names import ITEM
+from tl_mod_techreg.projectors import RegisterProjector
 
 #: ``hooks.py`` and the one handler added beside it (``handlers/travelers.py``).
 HOOKS = replace(
@@ -63,12 +65,17 @@ TECHREG_COMMANDS = command_rows(
 )
 
 
+def _projectors() -> list[Projector]:
+    return [RegisterProjector(KIT, HOOKS)]
+
+
 def spec() -> ModuleSpec:
     return module_spec(
         KIT,
         TECHREG_COMMANDS,
         commands="tl_mod_techreg.module:TECHREG_COMMANDS",
         hooks=HOOKS,
+        projectors=_projectors,
         cli_groups=("tl_mod_techreg.cli:techreg_app",),
         reports=("tl_mod_techreg.report_rows:REPORTS",),
         generic_guards={(ITEM, "SetPsetValues"): frozen_values},

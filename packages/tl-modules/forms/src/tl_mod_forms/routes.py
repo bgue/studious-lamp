@@ -186,6 +186,9 @@ def list_form_submissions(
     author: Annotated[str | None, Query(max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=views.MAX_LIMIT)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    form_code: Annotated[
+        str | None, Query(max_length=60, description="A template's form code.")
+    ] = None,
 ) -> views.SubmissionListPage:
     """The submissions of a project, the latest first. A draft is listed for its author alone and
     a hidden submission is left out of the rows and of ``total``."""
@@ -197,6 +200,7 @@ def list_form_submissions(
             template_id=template,
             subject_id=subject,
             author=author,
+            form_code=form_code,
             limit=limit,
             offset=offset,
             viewer=current_viewer(),

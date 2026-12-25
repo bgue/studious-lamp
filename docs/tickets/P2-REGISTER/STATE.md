@@ -33,8 +33,9 @@ T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
-T11 p disp f 650ae078d clauses 1-4 pass; round 2 runs
-T12a p todo f - clauses 8-10; after T03 T05 T11
+T11 p mrg f 6aa2e04f4 clauses 1-5 pass on both
+S9 p mrg f dbc94bec7 new traveler clears CHANGED
+T12a p disp f - clauses 8-10; next after T11
 T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
 T13 t todo l - module docs, runbook; after all

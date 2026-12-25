@@ -280,3 +280,29 @@ def test_a_list_runs_two_statements_the_rows_and_the_count(world: World) -> None
     with_conn(world, count)
     assert len(statements) == 4  # two statements for each list, no more
     assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
+
+
+def test_submission_list_filters_by_form_code_and_leaves_hidden_rows_out_of_the_total(
+    world: World,
+) -> None:
+    """P2-RT2A U5: the web's picker reads by the form's code."""
+    pour = make_template(world, "Pour", form_code="pour-record")
+    secret = make_template(world, "Secret", form_code="secret-pour", answer_class="restricted")
+    other = make_template(world, "Other", form_code="other-form")
+    mine = submit_as(world, "uma", pour)
+    hidden = submit_as(world, "uma", secret)
+    submit_as(world, "uma", other)
+
+    def listed(code: str, viewer: cf.Viewer, **kw: Any) -> tuple[set[str], int]:
+        page = with_conn(
+            world, lambda c: views.submission_list(c, SCOPE, form_code=code, viewer=viewer, **kw)
+        )
+        return ids(page), page.total
+
+    assert listed("pour-record", LOWEST) == ({mine}, 1)
+    assert listed("secret-pour", LOWEST) == (set(), 0)
+    assert listed("secret-pour", cf.RESTRICTED_ONLY) == ({hidden}, 1)
+    assert listed("no-such-form", LOWEST) == (set(), 0)
+    assert listed("pour-record", LOWEST, limit=1) == ({mine}, 1)
+    everything = with_conn(world, lambda c: views.submission_list(c, SCOPE, viewer=LOWEST))
+    assert everything.total == 2  # unfiltered calls are unchanged
