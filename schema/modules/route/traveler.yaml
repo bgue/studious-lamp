@@ -204,3 +204,23 @@ classes:
       refused_reason:
         pattern: "^[\\s\\S]{1,300}$"
         description: "Why the confirmation was refused, at most 300 characters; null unless failed."
+  TravelerClass:
+    title: Traveler class
+    description: >-
+      The confidentiality class of one traveler, which is its subject's (ADR-0016, ADR-0043). Not a record: the
+      module's confidential source. Every traveler record has a row from its `Record.Created` on, because a record
+      of a source's type with no row is hidden from everyone; the gate inspections of a new traveler are planned
+      before `Traveler.Created`. A NULL class reads as `internal`. Rebuilt from the ledger: `Traveler.Created`
+      sets it and the class event of the subject's type moves it.
+    annotations:
+      tl:current_state: true
+      tl:table: cur_route_traveler_class
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "The traveler; equals `cur_route_traveler.id`."
+      class:
+        pattern: "^.{1,32}$"
+        description: "The class of the subject, at most 32 characters; null reads as `internal`."

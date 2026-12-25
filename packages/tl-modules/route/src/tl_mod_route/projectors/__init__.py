@@ -1,4 +1,10 @@
-"""TravelerProjector: ``Traveler.Created`` and the ``Step.*`` events after it.
+"""TravelerProjector: ``Traveler.Created``, the ``Step.*`` events after it and the class row.
+
+``cur_route_traveler_class`` is the module's confidential source: a traveler record with no row
+there is hidden from everyone, so ``Record.Created`` of a traveler makes the row (NULL, internal)
+before the gate inspections are planned; ``Traveler.Created`` sets the class the subject had, and
+the class event of a subject's stream (``names.CLASS_EVENTS``) moves every traveler of it. Neither
+of those two touches the envelope row: it is another stream's or ``RecordProjector``'s.
 
 ``Record.Created`` makes the envelope row (``RecordProjector``); ``Traveler.Created`` follows in the
 same append and makes this module's row plus one ``cur_route_traveler_step`` row (attempt 1,
@@ -29,17 +35,22 @@ from tl_core.ledger import Event, iso_utc
 from tl_schema.ddl_loader import statements
 
 from tl_mod_route.names import (
+    CLASS_EVENTS,
+    CLASS_TABLE,
     CONFIRMED,
     DONE,
     FAILED,
     HELD,
+    INTERNAL,
     NOT_READY,
+    RECORD_CREATED,
     STEP_CONFIRM_REFUSED,
     STEP_CONFIRMED,
     STEP_HELD,
     STEP_HOLD_LIFTED,
     STEP_RECORDED,
     STEP_TABLE,
+    TRAVELER,
     TRAVELER_CREATED,
     TRAVELER_EVENTS,
     TRAVELER_TABLE,
@@ -66,6 +77,12 @@ _SELECT_STEP = text(
     "SELECT state, quantity, fact_event_ids_json, recorded_by_json, disagrees "
     f"FROM {STEP_TABLE} WHERE traveler_id = :traveler_id AND step_key = :step_key "
     "AND attempt = :attempt"
+)
+_INSERT_CLASS = text(f"INSERT INTO {CLASS_TABLE} (id) VALUES (:id)")
+_SET_CLASS = text(f"UPDATE {CLASS_TABLE} SET class = :class WHERE id = :id")
+_SET_SUBJECT_CLASS = text(
+    f"UPDATE {CLASS_TABLE} SET class = :class "
+    f"WHERE id IN (SELECT id FROM {TRAVELER_TABLE} WHERE subject_id = :subject)"
 )
 _KEY = "traveler_id = :traveler_id AND step_key = :step_key AND attempt = :attempt"
 _FIRST_FACT = text(
@@ -135,17 +152,30 @@ def _differs(first: Any, other: Any) -> bool:
 
 class TravelerProjector:
     name = "route_traveler"
-    handles = TRAVELER_EVENTS
+    handles = TRAVELER_EVENTS | {RECORD_CREATED, *CLASS_EVENTS.values()}
 
     def ddl(self, dialect: str) -> list[str]:
         return (
             ddl_for(TRAVELER_TABLE, dialect)
             + ddl_for(STEP_TABLE, dialect)
+            + ddl_for(CLASS_TABLE, dialect)
             + ddl_for(TRAVELER_VIEW, dialect)
         )
 
     def apply(self, conn: Connection, event: Event) -> None:
         payload: dict[str, Any] = event.payload
+        if event.event_type == RECORD_CREATED:
+            if event.stream_type == TRAVELER:
+                conn.execute(_INSERT_CLASS, {"id": event.stream_id})
+            return
+        if event.event_type in CLASS_EVENTS.values():
+            if CLASS_EVENTS.get(event.stream_type) == event.event_type:
+                cls = payload["class"]
+                conn.execute(
+                    _SET_SUBJECT_CLASS,
+                    {"class": None if cls == INTERNAL else cls, "subject": event.stream_id},
+                )
+            return
         if event.event_type == TRAVELER_CREATED:
             self._created(conn, event, payload)
         else:
@@ -177,6 +207,11 @@ class TravelerProjector:
                 "last_seq": event.seq,
             },
         )
+        found = conn.execute(
+            _SET_CLASS, {"class": payload.get("subject_class"), "id": event.stream_id}
+        )
+        if found.rowcount == 0:
+            raise LookupError(f"no {CLASS_TABLE} row for stream {event.stream_id}")
         for step in steps:
             if step.get("included"):
                 conn.execute(
@@ -263,4 +298,5 @@ class TravelerProjector:
 
     def reset(self, conn: Connection) -> None:
         conn.execute(text(f"DELETE FROM {STEP_TABLE}"))
+        conn.execute(text(f"DELETE FROM {CLASS_TABLE}"))
         conn.execute(text(f"DELETE FROM {TRAVELER_TABLE}"))

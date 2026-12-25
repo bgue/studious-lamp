@@ -69,6 +69,13 @@
               "type": "integer"
             },
             "steps": {},
+            "subject_class": {
+              "description": "The class of the subject when the traveler was made; absent means internal.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "subject_id": {
               "description": "The record carried.",
               "type": "string"
