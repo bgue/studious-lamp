@@ -3,7 +3,8 @@
     uv run python dev/tools/hidden_sql_headroom.py [--warn-below N]
 
 Builds the statement for the four viewer cases of `packages/tl-core/tests/test_hidden_sql_size.py`
-(account `''` and `user:treyes`, level 0 and 1), reads the cap from that test (`STATEMENT_CAP`,
+(account `''` and `user:treyes`, level 0 and 1) and, for the same cases, the register's reference
+lookup, which names that statement and `_HIDDEN_CHUNK` ids (P2-QUAL-U1a), reads the cap from that test (`STATEMENT_CAP`,
 never copied here) and prints one line and, below the warn limit (default 2500 bytes), a WARN
 line. It reads the cap and the builder; it changes neither, and a WARN never changes the exit code.
 """
@@ -14,6 +15,11 @@ import argparse
 import importlib.util
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from sqlalchemy import Connection
+    from tl_core.confidentiality import Viewer
 
 REPO = Path(__file__).resolve().parents[2]
 TEST = REPO / "packages" / "tl-core" / "tests" / "test_hidden_sql_size.py"
@@ -34,8 +40,35 @@ def cap_of_test(path: Path = TEST) -> int:
     return cap
 
 
+def lookup_size(viewer: Viewer, dialect: str) -> int:
+    """Bytes of one hidden-set statement of the register's reference lookup, as ``dialect``
+    (``sqlite`` or ``postgresql``) is sent it: ``hidden_among`` builds it and nothing runs it."""
+    from sqlalchemy.dialects import postgresql, sqlite
+    from tl_core import confidentiality as cf
+    from tl_core.kit import reads
+
+    built: list[tuple[Any, dict[str, Any]]] = []
+
+    class _Keeps:
+        def execute(self, statement: Any, params: dict[str, Any]) -> list[Any]:
+            built.append((statement, params))
+            return []
+
+    ids = [f"{n:026d}" for n in range(reads._HIDDEN_CHUNK)]  # pyright: ignore[reportPrivateUsage]
+    cf.hidden_among(cast("Connection", _Keeps()), ids, viewer)
+    if not built:
+        raise RuntimeError(f"no lookup statement for {viewer.account!r} level {viewer.level}")
+    statement, params = built[0]
+    target = {"sqlite": sqlite.dialect, "postgresql": postgresql.pg8000.dialect}[dialect]()
+    sent = statement.params(**params).compile(
+        dialect=target, compile_kwargs={"render_postcompile": True}
+    )
+    return len(str(sent).encode())
+
+
 def sizes() -> dict[tuple[str, int], int]:
-    """Bytes of the per-row statement for each viewer case (the same call the test makes)."""
+    """Bytes of the largest statement for each viewer case: the per-row statement (the call the
+    cap test makes) or the reference lookup around it, on either database."""
     from tl_core import confidentiality as cf
 
     out: dict[tuple[str, int], int] = {}
@@ -44,7 +77,9 @@ def sizes() -> dict[tuple[str, int], int]:
         sql = cf.hidden_sql(viewer, only="hr.id = l.id")
         if sql is None:
             raise RuntimeError(f"no statement for {account!r} level {level}")
-        out[(account, level)] = len(sql)
+        out[(account, level)] = max(
+            len(sql), *(lookup_size(viewer, d) for d in ("sqlite", "postgresql"))
+        )
     return out
 
 
