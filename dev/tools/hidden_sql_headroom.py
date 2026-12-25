@@ -4,9 +4,10 @@
 
 Builds the statement for the four viewer cases of `packages/tl-core/tests/test_hidden_sql_size.py`
 (account `''` and `user:treyes`, level 0 and 1) and, for the same cases, the register's reference
-lookup, which names that statement and `_HIDDEN_CHUNK` ids (P2-QUAL-U1a), reads the cap from that test (`STATEMENT_CAP`,
-never copied here) and prints one line and, below the warn limit (default 2500 bytes), a WARN
-line. It reads the cap and the builder; it changes neither, and a WARN never changes the exit code.
+lookup, which names that statement and `_HIDDEN_CHUNK` ids (P2-QUAL-U1a), reads the cap from that
+test (`STATEMENT_CAP`, never copied here) and prints one line and, below the warn limit (default
+2500 bytes), a WARN line. It reads the cap and the builder; it changes neither, and a WARN never
+changes the exit code.
 """
 
 from __future__ import annotations
