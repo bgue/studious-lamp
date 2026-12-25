@@ -22,7 +22,7 @@ S7 p blk f - credit source; waits Q23
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
-T03 p disp f - report only; full list dropped, kit
+T03 p rev f - report only; full list dropped, kit
 T04 p mrg f ff823126c generator section techreg
 PF1 p mrg f 1cba2ef3b class filter cost of two lists
 PF2 p mrg f 1678c6155 eight lists at ten times the demo
@@ -33,7 +33,7 @@ T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
-T11 p todo f - demo clauses 1-5
+T11 p disp f - demo clauses 1-5
 T12a p todo f - clauses 8-10; after T03 T05 T11
 T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
