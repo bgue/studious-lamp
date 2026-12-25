@@ -803,22 +803,62 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 os.environ.setdefault("TL_PAYLOAD_VALIDATION", "collect")
 
 
+# The ratchet (P2-TOOLS-PV1): a session fails on a violation that the list does not hold. Each
+# session judges what it collected itself (xdist workers send theirs to the controller), so it works
+# for any part run alone; it cannot see a suite that did not run or an append in a subprocess.
+_PAYLOAD_KNOWN = ("tests", "tools", "payload_known.toml")
+_PAYLOAD_SEEN: set[tuple[str, str, str]] = set()
+_PAYLOAD_NEW: list[tuple[str, str, str]] = []
+
+
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    """Merge what append validation collected into ``.gate/payload-violations.txt``.
+    """Merge what append validation collected into ``.gate/payload-violations.txt`` and fail the
+    session on one that is not known.
 
     The gate runs several pytest sessions; counts add up across them. Delete the file to reset.
     """
     # A session that never imported tl_adapters collected nothing; do not import it at teardown.
     loaded = sys.modules.get("tl_adapters._payload_check")
-    if loaded is None or not loaded.VIOLATIONS:
+    found = dict(loaded.VIOLATIONS) if loaded is not None else {}
+    if found:
+        out = Path(str(session.config.rootpath)) / ".gate" / "payload-violations.txt"
+        out.parent.mkdir(exist_ok=True)
+        _merge_violations(out, found)
+    _PAYLOAD_SEEN.update(found)
+    output = getattr(session.config, "workeroutput", None)
+    if output is not None:  # an xdist worker: the controller judges
+        output["payload_violations"] = [list(triple) for triple in _PAYLOAD_SEEN]
         return
-    try:
-        from tl_adapters import _payload_check
-    except ImportError:
-        return
-    out = Path(str(session.config.rootpath)) / ".gate" / "payload-violations.txt"
-    out.parent.mkdir(exist_ok=True)
-    _merge_violations(out, _payload_check.VIOLATIONS)
+    _PAYLOAD_NEW[:] = _unlisted_violations(session.config.rootpath, _PAYLOAD_SEEN)
+    passing = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
+    if _PAYLOAD_NEW and session.exitstatus in passing:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    sent = getattr(node, "workeroutput", {}).get("payload_violations", [])
+    _PAYLOAD_SEEN.update((event, key, reason) for event, key, reason in sent)
+
+
+def _unlisted_violations(root: Path, seen: set[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    if not seen:
+        return []
+    from tl_adapters import _payload_check
+
+    known = root.joinpath(*_PAYLOAD_KNOWN)
+    listed = _payload_check.load_known(known) if known.exists() else set()
+    return _payload_check.unlisted(seen, listed)
+
+
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    # "FAILED " first, so that dev/gate.sh lists the lines with the failed tests
+    for event, key, reason in _PAYLOAD_NEW:
+        terminalreporter.write_line(f"FAILED payload ratchet: {event} {key} {reason}")
+    if _PAYLOAD_NEW:
+        terminalreporter.write_line(
+            "Fix the payload or the schema; see " + "/".join(_PAYLOAD_KNOWN) + "."
+        )
 
 
 def _merge_violations(out: Path, found: dict[tuple[str, str, str], int]) -> None:
