@@ -14,6 +14,7 @@ from tl_mod_techreg._kit import VoidItem
 from tl_mod_techreg.commands import (
     ApplyRegisterImport,
     CreateItem,
+    CreateTravelers,
     ReviseRegisterItem,
     SetItemClass,
     SupersedeItem,
@@ -62,15 +63,17 @@ def test_create_item_uses_the_create_word_and_every_command_is_excluded_reserved
         SupersedeItem,
         VoidItem,
         ApplyRegisterImport,
+        CreateTravelers,
     ]
     assert [c.model for c in TECHREG_COMMANDS] == models
-    words = [ITEM_CREATE, ITEM_CLASSIFY, ITEM_REVISE, ITEM_REVISE, ITEM_VOID, IMPORT]
+    words = [ITEM_CREATE, ITEM_CLASSIFY, ITEM_REVISE, ITEM_REVISE, ITEM_VOID, IMPORT, ITEM_CREATE]
     assert [c.access for c in TECHREG_COMMANDS] == words
     assert words[2:] == [
         "techreg.item.revise",
         "techreg.item.revise",
         "techreg.item.void",
         "techreg.import",
+        "techreg.item.create",
     ]
     assert built.command_words == dict(zip([m.__name__ for m in models], words, strict=True))
     assert all(c.meta == {"delegation": "excluded:reserved"} for c in TECHREG_COMMANDS)
@@ -136,6 +139,7 @@ def test_the_command_is_indexed_for_the_role_check_and_named_in_the_exclusions()
         "SupersedeItem",
         "VoidItem",
         "ApplyRegisterImport",
+        "CreateTravelers",
     }
     assert (
         command_index()["CreateItem"] == ("techreg", table_word(ITEM_CREATE)) == ("techreg", "user")

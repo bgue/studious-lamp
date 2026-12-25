@@ -9,6 +9,7 @@ dependencies = [
   "tl-schema",
   "tl-adapters",
   "tl-extract",
+  "tl-mod-route",
 ]
 
 [project.entry-points."throughline.modules"]

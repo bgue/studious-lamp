@@ -462,6 +462,7 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
         "SupersedeItem": "techreg.item.revise",
         "VoidItem": "techreg.item.void",
         "ApplyRegisterImport": "techreg.import",
+        "CreateTravelers": "techreg.item.create",
     }
     assert {(r[0], r[1]) for r in channel} == {
         (c.model.__name__, c.access) for c in CHANNEL_COMMANDS
