@@ -1,7 +1,7 @@
 # P2-RT2A STATE  r=1 base=f20af28c5 C=C0 ck=0 gate=n/a wt=/home/user/wt/rt2a-u5
 
 ## BOARD
-U5 p disp f - spec ready; web evidence, no late window
+U5 p mrg f 8398d728a web records with form and photo
 U1a p blk f - waits G0 (ADR-0070)
 U1b p blk f - waits G0, U5
 U2 p blk f - after U1a, U1b

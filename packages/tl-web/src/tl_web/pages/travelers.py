@@ -12,11 +12,13 @@ commands only).
 
 from __future__ import annotations
 
+import secrets
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from fastapi import Request, Response
 from tl_api.auth import PRINCIPAL_KEY
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.types import Principal
 
 from tl_web.app import PROJECT_ID, render
@@ -34,6 +36,9 @@ TRAVELER_STATES = frozenset({"Open", "In progress", "Complete", "Closed", "Void"
 OPEN_STATES = frozenset({"Open", "In progress"})
 #: The assignment state the record command accepts (``RecordStep`` checks an accepted line).
 ACCEPTED = "Accepted"
+#: How many submissions of a step's form are read, and how many the picker offers.
+SUBMISSIONS_READ = 500
+MAX_OPTIONS = 50
 
 
 def _path(project: str, key: str) -> str:
@@ -72,6 +77,24 @@ def _my_assignment(mine: list[AssignmentDetail], key: str, step_key: str) -> str
     return None
 
 
+def evidence_options(
+    client: WebReadClient, project: str, form: str, version: int, about: set[str]
+) -> list[tuple[str, str]]:
+    """The ``(key, label)`` of the submissions a step of ``form`` version ``version`` may cite, for
+    this reader: the list the forms route gives them (hidden and voided ones are not in it, and a
+    draft or a discarded one has no submitted date), newest first by ``(submitted_on, id)``, those
+    about a record of ``about`` ahead of the rest, at most ``MAX_OPTIONS``. A reader the forms read
+    refuses gets none. No id, actor or count."""
+    try:
+        listed = client.list_form_submissions(project, form_code=form, limit=SUBMISSIONS_READ)
+    except ForbiddenError:
+        return []
+    rows = [r for r in listed.rows if r.key and r.submitted_on and r.template_version == version]
+    rows.sort(key=lambda r: (r.submitted_on, r.id), reverse=True)
+    rows.sort(key=lambda r: r.subject_id not in about)  # stable: newest first within each
+    return [(r.key, f"{r.key}, submitted {r.submitted_on[:10]}") for r in rows[:MAX_OPTIONS]]
+
+
 def _step_dict(project: str, key: str, step: Any, mine: str | None) -> dict[str, Any]:
     """One step of the detail page; ``step`` is a ``StepRow`` (its class is not re-exported)."""
     return {
@@ -88,6 +111,7 @@ def _step_dict(project: str, key: str, step: Any, mine: str | None) -> dict[str,
         "my_assignment": mine,
         "inspection_key": step.inspection_key or "",
         "unit": step.unit,
+        "evidence": step.evidence,
         "record_form": step.state == "ready" and step.inspection_key is None,
         "action": f"{_path(project, key)}/steps/{quote(step.step_key, safe='')}/record",
     }
@@ -120,6 +144,20 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     detail = client.get_traveler(project, key)
     mine = client.my_work_today(project)
     row = detail.row
+    about = {row.id, row.subject_id}
+    read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
+    steps = []
+    for step in detail.steps:
+        shown = _step_dict(project, row.key, step, _my_assignment(mine, row.key, step.step_key))
+        need = step.evidence
+        if shown["record_form"]:
+            shown["idempotency_key"] = secrets.token_urlsafe(18)  # one per form and render
+            if need is not None:
+                wanted = (need.form, need.version)
+                if wanted not in read:
+                    read[wanted] = evidence_options(client, project, *wanted, about)
+                shown["submissions"] = read[wanted]
+        steps.append(shown)
     return render(
         request,
         "traveler.html",
@@ -130,8 +168,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         version=row.route_version,
         state=row.state,
         offer=f"{_path(project, row.key)}/offer" if row.state in OPEN_STATES else None,
-        steps=[
-            _step_dict(project, row.key, step, _my_assignment(mine, row.key, step.step_key))
-            for step in detail.steps
-        ],
+        steps=steps,
+        upload_url=f"/web/uploads/p/{project}",
+        my_forms=f"/web/forms/my?project={project}",
     )

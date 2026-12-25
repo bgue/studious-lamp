@@ -45,3 +45,18 @@ The register demo (branch `p2/register-t11-demo`, clause 5a) asserts that the we
 
 ## Stop (report Blocked)
 The file service refuses a slotless file on a traveler; the hook cannot put ids on the command before the handler; a `schema/**` or `walk.py` pin change seems needed; a `tl_web` import rule would break.
+
+## Fix round 1 (review of 20dfb0244: no leak, no bypass; changes requested)
+- **F1 MD** After `upload_missing` the dead upload id stays in the form, so "Add it again" is refused until a reload. On `UploadMissing` answer also with a fresh,
+  empty photo field for that step, swapped out of band (an id on its wrapper in `traveler.html`); the chosen submission stays. Test: refused, a new photo
+  added, recorded, on the same page state.
+- **F2 MD** `docs/runbooks/web-client.md`: the page is `/web/forms/my?project=<project>`.
+- **F3 LO** The picker's order: newest first by `(submitted_on, id)`, then the stable "about this traveler or its subject first" sort, then the cut at 50.
+- **F4 LO** Same key and one more photo answers "Step recorded" and the photo is not filed. Put the sorted upload ids into what the key's body hash covers, for this
+  page only, so that it answers 409 as a changed submission does. If that needs more than `pages/steps.py`: leave it, one DEFERRED row.
+- **F5 LO** Not here: a DEFERRED row (`uploads.py` release deletes the object before commit; a failure after it leaves a held row with no object, up to 24 h; also
+  in the create hooks; core ticket, delete after commit).
+- **F6 LO** The empty picker says which form is wanted: a constant label with the form and version, and a link to my forms. The same bytes for every reader.
+- **Real browser**, once, not a committed test: Playwright and Chromium are on the box (`require('playwright')` works from any directory; no install). Drive the page on
+  the test server with a demo account: pick a submission, upload a photo, record; then a refused photo and "add it again". Scripts and screenshots go in your own
+  temp directory; paths and what was seen go in the report.
