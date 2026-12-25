@@ -145,6 +145,7 @@ def create_with_event(
 ) -> CommandResult:
     """``Record.Created``, then the module's event naming the new record in ``record_id`` (two
     appends in the caller's unit of work: the id exists only once the record does)."""
+    cmd = correlated(cmd)
     made = create_module_record(
         uow, cmd, record_type=record_type, title=title, description=description, key=None
     )

@@ -83,7 +83,7 @@ def test_every_forms_event_names_its_own_stream(world: World) -> None:
     assert {e["event_type"] for e in mine} == declared - UNWRITTEN
 
 
-def test_a_signed_submit_and_a_package_form_name_their_streams(world: World) -> None:
+def test_a_package_form_names_its_stream(world: World) -> None:
     class Doc:
         package = "co.acme.test"
         version = "1.0.0"

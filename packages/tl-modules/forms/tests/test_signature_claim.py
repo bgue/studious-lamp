@@ -149,6 +149,7 @@ def test_a_held_png_of_the_submitter_becomes_a_file_of_the_submission(env: Env) 
     assert kinds[-2:] == ["Submission.Submitted", "Workflow.Transitioned"]
     saved = world.events(made.stream_id, "Submission.DraftSaved")[0]["payload"]
     assert saved["answers"][0]["value"] == upload, "the draft event keeps the upload id"
+    assert saved["record_id"] == made.stream_id
 
 
 def test_the_file_is_read_by_whoever_reads_the_submission_and_by_nobody_else(env: Env) -> None:
