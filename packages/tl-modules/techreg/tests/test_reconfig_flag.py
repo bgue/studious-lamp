@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
-from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
+from tl_adapters.db import open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.kit.reads import KitPage, list_register
 from tl_core.ledger import Event
 from tl_core.util import new_ulid
-from tl_mod_assign import testing as rt
 from tl_mod_route.names import TRAVELER_CREATED
 from tl_mod_techreg.module import projectors, spec
 from tl_mod_techreg.names import ITEM
@@ -172,17 +170,3 @@ def test_only_a_traveler_of_a_register_item_clears(
     with open_uow(world.db) as uow:
         projectors()[0].apply(uow.conn(), created(weld, subject_type))
     assert due(world, weld) is stays
-
-
-def test_a_traveler_of_a_scope_item_changes_no_register_row(
-    new_db: Callable[[], DbTarget], tmp_path: Path
-) -> None:
-    with rt.provider(tmp_path):
-        target = new_db()
-        create_schema(target)
-        world = rt.RtWorld(target)
-        world.people()
-        world.editions()
-        before = world.rows("SELECT * FROM cur_techreg_item")
-        assert world.traveler_row(world.traveler())["subject_type"] == "awp.ScopeItem"
-        assert world.rows("SELECT * FROM cur_techreg_item") == before

@@ -5,8 +5,9 @@ traveler chose its steps from the values of today. Nothing else clears the flag.
 projector that sets it, so that a rebuild of this projector alone keeps the order of the two.
 
 Only that column is written, by item id, and nothing is read. The envelope, the version,
-``updated_at`` and ``last_seq`` stay: the item did not change, and a reader of it must not learn
-that a traveler they may not see exists.
+``updated_at`` and ``last_seq`` stay, because the item did not change. The flag going out does say
+that there is a new traveler. That is safe: a traveler has the class of its item
+(``Item.ClassSet``), so whoever reads the item may read the traveler.
 """
 
 from __future__ import annotations
