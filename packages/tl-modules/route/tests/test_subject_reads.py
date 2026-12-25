@@ -222,3 +222,22 @@ def test_the_class_read_is_copied_as_it_is_and_fails_closed(world: RtWorld) -> N
         assert subject_class(conn, "awp.ScopeItem", "a") is None  # no source
         with pytest.raises(ModuleHookError, match=MSG_CHILD_SUBJECT):
             subject_class(conn, "demo.Kid", "a")
+
+
+@pytest.mark.parametrize("value", ["[]", "{}"])
+def test_recorded_work_the_stored_steps_do_not_name_is_not_complete(
+    world: RtWorld, value: str
+) -> None:
+    traveler = world.ready_pour()
+    item = world.traveler_row(traveler)["subject_id"]
+    world.step("rob", traveler, "pour", **world.pour_values())
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text(
+                "UPDATE cur_route_traveler SET steps_json = :v, gate_inspections_json = '{}' "
+                "WHERE id = :i"
+            ),
+            {"v": value, "i": traveler},
+        )
+    found = states(world, item)[item]
+    assert found.steps == () and not found.complete

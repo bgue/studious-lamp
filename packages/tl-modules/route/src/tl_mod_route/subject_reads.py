@@ -108,6 +108,8 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
         if pinned not in routes:
             routes[pinned] = _route(*pinned)
         planned, gates, complete = stored[found]
+        # work or an inspection of a step that is not included: the stored steps are damaged
+        complete = complete and (rows[found].keys() | gates.keys()) <= planned.keys()
         steps: list[StepNow] = []
         for key in planned:
             row, quantity = rows[found].get(key, (None, None))
