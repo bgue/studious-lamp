@@ -208,9 +208,9 @@ classes:
     title: Traveler class
     description: >-
       The confidentiality class of one traveler, which is its subject's (ADR-0016, ADR-0043). Not a record: the
-      module's confidential source. Every traveler record has a row from its `Record.Created` on, because a record
-      of a source's type with no row is hidden from everyone; the gate inspections of a new traveler are planned
-      before `Traveler.Created`. A NULL class reads as `internal`. Rebuilt from the ledger: `Traveler.Created`
+      module's confidential source. Every traveler record has a row from its `Record.Created` on, because a
+      traveler with no row is hidden from everyone while it governs itself (before `Traveler.Created` names its
+      subject; the gate inspections are planned in that time) or ends a chain (a scan code on its gate inspection). A NULL class reads as `internal`. Rebuilt from the ledger: `Traveler.Created`
       sets it and the class event of the subject's type moves it.
     annotations:
       tl:current_state: true

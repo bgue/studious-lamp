@@ -1,10 +1,12 @@
 """TravelerProjector: ``Traveler.Created``, the ``Step.*`` events after it and the class row.
 
-``cur_route_traveler_class`` is the module's confidential source: a traveler record with no row
-there is hidden from everyone, so ``Record.Created`` of a traveler makes the row (NULL, internal)
-before the gate inspections are planned; ``Traveler.Created`` sets the class the subject had, and
-the class event of a subject's stream (``names.CLASS_EVENTS``) moves every traveler of it. Neither
-of those two touches the envelope row: it is another stream's or ``RecordProjector``'s.
+``cur_route_traveler_class`` is the module's confidential source: a traveler with no row there is
+hidden from everyone while it governs itself (before ``Traveler.Created`` names its subject) or
+ends a chain (a scan code on its gate inspection), so ``Record.Created`` of a traveler makes the
+row (NULL, internal) before the gate inspections are planned; ``Traveler.Created`` sets the class
+the subject had, and the class event of a subject's stream (``names.CLASS_EVENTS``) moves every
+traveler of it. Neither of those two touches the envelope row: it is another stream's or
+``RecordProjector``'s.
 
 ``Record.Created`` makes the envelope row (``RecordProjector``); ``Traveler.Created`` follows in the
 same append and makes this module's row plus one ``cur_route_traveler_step`` row (attempt 1,
