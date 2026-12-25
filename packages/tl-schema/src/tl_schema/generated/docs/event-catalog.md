@@ -20087,6 +20087,7 @@ A traveler was created. Stream type `route.Traveler`.
 | `route_package` | string | yes | The package, name@version. |
 | `route_version` | integer | yes | The pinned version. |
 | `steps` | any | yes |  |
+| `subject_class` | string or null | no | The class of the subject when the traveler was made; absent means internal. |
 | `subject_id` | string | yes | The record carried. |
 | `subject_type` | string | yes | Its record type. |
 

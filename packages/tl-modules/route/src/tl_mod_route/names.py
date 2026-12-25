@@ -13,6 +13,15 @@ RECORD_TYPES: Final = frozenset({TRAVELER})
 TRAVELER_TABLE: Final = "cur_route_traveler"
 TRAVELER_VIEW: Final = "v_route_traveler"
 STEP_TABLE: Final = "cur_route_traveler_step"
+#: The class of each traveler, its subject's: the module's confidential source (P2-REGISTER S3).
+CLASS_TABLE: Final = "cur_route_traveler_class"
+
+#: The subject types whose class can change, and the event of the subject's stream that says so.
+#: Strings only: route imports no subject module.
+CLASS_EVENTS: Final = {"techreg.Item": "Item.ClassSet"}
+#: The envelope event that makes a traveler record: its class row is made there.
+RECORD_CREATED: Final = "Record.Created"
+INTERNAL: Final = "internal"
 
 TRAVELER_WORKFLOW: Final = "route.traveler"
 

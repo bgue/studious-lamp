@@ -1,0 +1,141 @@
+"""The live traveler of each of many subjects, with the state of its steps (P2-REGISTER S3).
+
+A read for other modules' views and checks. The viewer's class filter is on the traveler rows in the
+statement that selects them and again on the gate inspections; there is no way to turn it off, so a
+hidden traveler is left out like one that never existed. At most four statements whatever the number
+of subjects (two for a viewer who hides nothing).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from sqlalchemy import Connection, bindparam, text
+from tl_core import confidentiality
+from tl_core.routes import RouteDef, route_hash
+
+from tl_mod_route.errors import RouteRuleError
+from tl_mod_route.names import (
+    INSPECTION_PLANNED,
+    INSPECTION_TABLE,
+    STEP_TABLE,
+    TRAVELER_TABLE,
+    VOID,
+)
+from tl_mod_route.readiness import (
+    InspectionFact,
+    StepRow,
+    _base_state,  # pyright: ignore[reportPrivateUsage]
+    parse_json,
+)
+from tl_mod_route.route_source import resolve_route, specs_for
+
+#: Live as ``credit_source``: not voided and not Void.
+_LIVE = (
+    f"FROM {TRAVELER_TABLE} t JOIN cur_core_record r ON r.id = t.id "
+    "WHERE t.subject_id IN :subjects AND r.voided = :voided "
+    "AND COALESCE(r.status, 'Open') <> :void"
+)
+_SELECT = (
+    "SELECT t.id, t.subject_id, t.route_package, t.route_id, t.route_version, t.route_hash, "
+    "t.steps_json, t.gate_inspections_json, s.step_key, s.attempt, s.state, s.quantity "
+)
+_INSPECTIONS = f"FROM {INSPECTION_TABLE} i JOIN cur_core_record r ON r.id = i.id WHERE i.id IN :ids"
+
+
+@dataclass(frozen=True)
+class StepNow:
+    key: str
+    state: str  # stored, or the inspection's for a step that has one (never ``ready``)
+    attempt: int
+    quantity: str | None
+
+
+@dataclass(frozen=True)
+class SubjectTraveler:
+    traveler_id: str
+    route: RouteDef
+    steps: tuple[StepNow, ...]  # the included steps, in route order
+    planned: Mapping[str, str | None]  # included step key to planned quantity
+
+
+def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, SubjectTraveler]:
+    """The live traveler the current viewer reads of each subject that has one, by subject id. A
+    traveler whose route no longer resolves to its pinned hash is left out."""
+    subjects = sorted(set(subject_ids))
+    if not subjects:
+        return {}
+    params = {"subjects": subjects, "voided": False, "void": VOID}
+    clause, bound = confidentiality.not_hidden_for(conn, "t.id", _LIVE, params)
+    joined = _LIVE.replace(
+        " WHERE ", f" LEFT JOIN {STEP_TABLE} s ON s.traveler_id = t.id WHERE ", 1
+    )
+    statement = text(
+        f"{_SELECT}{joined} AND {clause} ORDER BY t.id, s.step_key, s.attempt"
+    ).bindparams(bindparam("subjects", expanding=True))
+    heads: dict[str, Mapping[str, object]] = {}
+    rows: dict[str, dict[str, tuple[StepRow, str | None]]] = {}
+    for line in conn.execute(statement, {**params, **bound}).mappings():
+        found = str(line["id"])
+        heads[found] = dict(line)
+        latest = rows.setdefault(found, {})
+        if line["step_key"] is not None:  # ordered by attempt: the last one of a key stands
+            quantity = None if line["quantity"] is None else str(line["quantity"])
+            row = StepRow(attempt=int(line["attempt"]), state=str(line["state"]))
+            latest[str(line["step_key"])] = (row, quantity)
+    gates = {
+        found: dict(parse_json(head["gate_inspections_json"], {})) for found, head in heads.items()
+    }
+    facts = _inspections(conn, sorted({i for by_step in gates.values() for i in by_step.values()}))
+    routes: dict[tuple[str, str, int, str], RouteDef | None] = {}
+    out: dict[str, SubjectTraveler] = {}
+    for found, head in heads.items():
+        pinned = (
+            str(head["route_package"]),
+            str(head["route_id"]),
+            int(str(head["route_version"])),
+            str(head["route_hash"]),
+        )
+        if pinned not in routes:
+            routes[pinned] = _route(*pinned)
+        route = routes[pinned]
+        if route is None:
+            continue
+        lines = list(parse_json(head["steps_json"], []))
+        planned = {str(s["key"]): s.get("quantity_planned") for s in lines if s.get("included")}
+        steps: list[StepNow] = []
+        for spec in specs_for(route, set(planned)):
+            if not spec.included:
+                continue
+            row, quantity = rows[found].get(spec.key, (None, None))
+            inspection = gates[found].get(spec.key)
+            state = _base_state(spec, row, facts.get(str(inspection)))
+            steps.append(StepNow(spec.key, state, 1 if row is None else row.attempt, quantity))
+        out.setdefault(
+            str(head["subject_id"]), SubjectTraveler(found, route, tuple(steps), planned)
+        )
+    return out
+
+
+def _route(package: str, route_id: str, version: int, pinned: str) -> RouteDef | None:
+    try:
+        route = resolve_route(package, route_id, version)
+    except RouteRuleError:
+        return None
+    return route if route_hash(route) == pinned else None
+
+
+def _inspections(conn: Connection, ids: list[str]) -> dict[str, InspectionFact]:
+    """The inspections among ``ids`` the viewer reads, by id."""
+    if not ids:
+        return {}
+    params = {"ids": ids}
+    clause, bound = confidentiality.not_hidden_for(conn, "i.id", _INSPECTIONS, params)
+    statement = text(f"SELECT i.id, r.status, i.result {_INSPECTIONS} AND {clause}").bindparams(
+        bindparam("ids", expanding=True)
+    )
+    return {
+        str(r["id"]): InspectionFact(str(r["status"] or INSPECTION_PLANNED), r["result"])
+        for r in conn.execute(statement, {**params, **bound}).mappings()
+    }

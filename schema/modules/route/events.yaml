@@ -76,6 +76,8 @@ classes:
         description: "The schedule activity, or null."
       location_ref:
         description: "The location, or null."
+      subject_class:
+        description: "The class of the subject when the traveler was made; absent means internal."
       created_by:
         description: "Actor text of who created it."
         required: true

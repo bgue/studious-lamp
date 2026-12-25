@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from tl_core.modules import ModuleSpec
+from tl_core.modules import ConfidentialSource, ModuleSpec
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -31,11 +31,13 @@ from tl_mod_route.handlers.confirm import handle_confirm_step, handle_refuse_ste
 from tl_mod_route.handlers.create import handle_create_traveler
 from tl_mod_route.handlers.step import handle_hold_step, handle_lift_hold, handle_record_step
 from tl_mod_route.names import (
+    CLASS_TABLE,
     CREATE,
     RECORD_TYPES,
     STEP_CONFIRM,
     STEP_HOLD,
     STEP_RECORD,
+    TRAVELER,
 )
 from tl_mod_route.projectors import TravelerProjector
 
@@ -76,6 +78,13 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # the traveler carries its subject's class: a chain that ends at a traveler (a scan code on
+        # a hold inspection) is past the hops that reach the subject
+        confidential=(
+            ConfidentialSource(
+                frozenset({TRAVELER}), CLASS_TABLE, "id", "class", null_class="internal"
+            ),
+        ),
         # a traveler allows no generic command (its fields and state change only through the
         # module's commands) and nothing is proposable
         proposable=(),

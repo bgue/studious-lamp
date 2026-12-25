@@ -357,6 +357,7 @@ def world_rows() -> list[Row]:
     # (two hops to the scope item), one with no traveler is its own subject
     add("tv_res", "route.Traveler", subject_id="c_res")
     add("tv_int", "route.Traveler", subject_id="c_int")
+    add("tv_cls", "route.Traveler", held_class="restricted")  # hidden by its own class row
     add("as_res", "assign.Assignment", traveler_id="tv_res")
     add("as_int", "assign.Assignment", traveler_id="tv_int")
     add("as_free", "assign.Assignment")
@@ -456,8 +457,12 @@ def build_world(conn: Connection, rows: list[Row] | None = None) -> list[str]:
         record = {"id": rid, "type": real, "scope": SCOPE, "title": rid, "psets_json": "{}"}
         insert("cur_core_record", record)
         table = TABLES.get(real)
+        held = cols.get("held_class")  # not a column of the type table
+        cols = {k: v for k, v in cols.items() if k != "held_class"}
         if table is not None and typ == real:
             insert(table, {"id": rid, "scope": SCOPE, **cols})
+            if real == "route.Traveler":  # the traveler's own class row (NULL is internal)
+                insert("cur_route_traveler_class", {"id": rid, "class": held})
         ids.append(rid)
     clearance = {
         "clearance_id": "cl1",
@@ -500,6 +505,7 @@ def test_the_world_has_every_source_and_both_hops() -> None:
         "cur_forms_submission",
         "cur_legacy_load_run",
         "cur_models_model",
+        "cur_route_traveler_class",  # the traveler's class, its subject's (P2-REGISTER S3)
         "cur_techreg_item",  # the register item is its own source (P2-REGISTER S1), world rows ti_*
     }
     assert _HOPS == 2

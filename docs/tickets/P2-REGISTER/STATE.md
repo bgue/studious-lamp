@@ -15,7 +15,7 @@ S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
 S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
-S3 p disp f - traveler class; spec ready
+S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
 S4a p disp f - travelers, pack 1.1.0; spec ready
 S4b p todo f - roll-up, ITP, flag, void; after S3,S4a
 S7 p blk f - credit source; after S4b and Q23

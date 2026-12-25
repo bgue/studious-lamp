@@ -67,7 +67,9 @@ def _apply(engine: Engine, *events: Event) -> None:
     record, traveler = RecordProjector(), TravelerProjector()
     for event in events:
         with engine.begin() as conn:
-            (traveler if event.event_type in traveler.handles else record).apply(conn, event)
+            for projector in (record, traveler):  # registry order
+                if event.event_type in projector.handles:
+                    projector.apply(conn, event)
 
 
 def _steps(engine: Engine) -> dict[tuple[str, int], dict[str, Any]]:

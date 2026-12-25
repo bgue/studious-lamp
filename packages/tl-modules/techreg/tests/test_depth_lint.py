@@ -48,9 +48,9 @@ EDGES: dict[str, tuple[str, ...]] = {
     "models.ModelRevision": ("models.Model",),
     "models.Scope": ("models.Model",),
     "models.Viewpoint": ("models.Model",),
-    # a scope item of the work packaging module: no class, no subject. When a traveler can carry an
-    # item (`techreg.Item`), this row gains it and the traveler must be a source (P2-REGISTER S3)
-    "route.Traveler": (),
+    # a scope item of the work packaging module (no class, no subject) or a register item: the
+    # traveler is a source, so a chain that ends at it is governed by it (P2-REGISTER S3)
+    "route.Traveler": ("techreg.Item",),
     "assign.Assignment": ("route.Traveler",),
 }
 
@@ -87,16 +87,15 @@ def test_a_planted_deep_chain_fails() -> None:
 
 
 def test_the_traveler_on_an_item_is_the_case_the_lint_exists_for() -> None:
-    """After a traveler can carry a register item (S3, S4) the chain code, inspection, traveler,
-    item ends at the traveler unless the traveler is a source: the real tree plus that one edge
-    fails."""
+    """The chain code, inspection, traveler, item ends at the traveler: the real tree passes because
+    the traveler is a source, and without that source the lint fails."""
     links = [row[0] for row in cf.SUBJECT_LINKS]
-    edges = {**EDGES, "route.Traveler": ("techreg.Item",)}
-    found = deep_chains(links, edges, governing_types(), cf._HOPS)  # pyright: ignore[reportPrivateUsage]
+    assert "route.Traveler" in governing_types()
+    without = governing_types() - {"route.Traveler"}
+    found = deep_chains(links, EDGES, without, cf._HOPS)  # pyright: ignore[reportPrivateUsage]
     assert ("qr.ScanCode", "quality.Inspection", "route.Traveler") in found
     assert ("assign.Assignment", "route.Traveler", "techreg.Item") not in found  # lands on a source
-    with_source = governing_types() | {"route.Traveler"}
-    assert deep_chains(links, edges, with_source, cf._HOPS) == []  # pyright: ignore[reportPrivateUsage]
+    assert deep_chains(links, EDGES, governing_types(), cf._HOPS) == []  # pyright: ignore[reportPrivateUsage]
 
 
 def test_a_missing_or_a_stale_row_is_named() -> None:
