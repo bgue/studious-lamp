@@ -21,6 +21,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import asdict
 from typing import Annotated, Any
 
 import typer
@@ -519,7 +520,10 @@ def _show(record: RecordIR, found: reads.KitDetail, as_json: bool) -> None:
             ]
             for child in record.children
         }
-        typer.echo(json.dumps({"row": row, "children": children}))
+        made: dict[str, Any] = {"row": row, "children": children}
+        if found.sections:
+            made["sections"] = [asdict(section) for section in found.sections]
+        typer.echo(json.dumps(made))
         return
     labels = [columns[n].label for n in names] + ["Version"]
     values = [cell(found.row[n], SHOW_WIDTH) for n in names] + [str(found.row["version"])]
@@ -536,6 +540,11 @@ def _show(record: RecordIR, found: reads.KitDetail, as_json: bool) -> None:
             [c.label for c in child.columns],
             [[cell(item[c.name]) for c in child.columns] for item in items],
         )
+    for section in found.sections:
+        typer.echo(f"\n{section.heading}")
+        if section.note:
+            typer.echo(f"  {section.note}")
+        _table(section.columns, [[cell(value) for value in row] for row in section.rows])
 
 
 # --- writes ---------------------------------------------------------------------------------------

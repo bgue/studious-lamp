@@ -24358,6 +24358,14 @@
             "additionalProperties": true,
             "title": "Row",
             "type": "object"
+          },
+          "sections": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KitSection"
+            },
+            "title": "Sections",
+            "type": "array"
           }
         },
         "required": [
@@ -24399,6 +24407,49 @@
           "total"
         ],
         "title": "KitPage",
+        "type": "object"
+      },
+      "KitSection": {
+        "description": "A computed table of a record's page (``ModuleSpec.detail_sections``). ``note`` may be empty;\nevery row has one text for each of ``columns``.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "heading",
+          "note",
+          "columns",
+          "rows"
+        ],
+        "title": "KitSection",
         "type": "object"
       },
       "KpiTile": {

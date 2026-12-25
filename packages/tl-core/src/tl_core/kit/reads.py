@@ -17,7 +17,7 @@ from sqlalchemy import Connection, bindparam, text
 from tl_schema.kit.ir import ChildIR, ColumnIR, InputIR, KitModule, ListIR, RecordIR, Term
 
 from tl_core import confidentiality
-from tl_core.modules import ModuleLoadError
+from tl_core.modules import ModuleLoadError, resolve_detail_sections
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.workflow.provider import get_workflows
 
@@ -50,9 +50,22 @@ class KitPage:
 
 
 @dataclass(frozen=True)
+class KitSection:
+    """A computed table of a record's page (``ModuleSpec.detail_sections``). ``note`` may be empty;
+    every row has one text for each of ``columns``."""
+
+    name: str
+    heading: str
+    note: str
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
 class KitDetail:
     row: dict[str, Any]  # as in ``KitPage``
     children: dict[str, list[dict[str, Any]]]  # by ``ChildIR.name``; a hidden child is left out
+    sections: tuple[KitSection, ...] = ()  # computed at the read, as the viewer
 
 
 @dataclass(frozen=True)
@@ -460,7 +473,12 @@ def read_register(
     sets = [([row], record.columns)]
     sets += [(children[child.name], child.columns) for child in record.children]
     _look_up(conn, sets, viewer, scope)
-    return KitDetail(row=row, children=children)
+    sections: tuple[KitSection, ...] = ()
+    hook = resolve_detail_sections(record.record_type)
+    if hook is not None:  # the record has passed the filter; the hook reads as the same viewer
+        with confidentiality.use_viewer(viewer):
+            sections = tuple(hook(conn, scope, dict(row)))
+    return KitDetail(row=row, children=children, sections=sections)
 
 
 def _guard(value: Any) -> Any:

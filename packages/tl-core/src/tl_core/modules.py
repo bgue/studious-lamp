@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from tl_core.actions import ActionsHook, ViewerAware
     from tl_core.confidentiality import Viewer
     from tl_core.extypes.registry import UowFactory
+    from tl_core.kit.reads import KitSection
     from tl_core.schema_provider import RegistrySource
 
 ENTRY_POINT_GROUP = "throughline.modules"
@@ -89,6 +90,8 @@ GenericGuard = Callable[[Connection, str, "str | None"], None]
 #: A per-pset write guard (``ModuleSpec.pset_guards``): ``(uow, command, record row, psets as they
 #: will be after the write)``. It returns, or raises the module's refusal.
 PsetGuard = Callable[[UnitOfWork, Any, Any, Mapping[str, Any]], None]
+#: ``(conn, scope, row)`` to a record page's computed tables (``ModuleSpec.detail_sections``).
+DetailSections = Callable[[Connection, str, Mapping[str, Any]], "Sequence[KitSection]"]
 
 #: ``(uow, publish command, package document)`` to the events it appended, run by the schema
 #: registry inside ``PublishSchemaPackage`` (P2-SITEFORMS S1, ADR-0080 decision 4). The document is
@@ -361,6 +364,10 @@ class ModuleSpec:
     #: be after the write; it returns or raises the refusal, and any other failure refuses the
     #: write (fail closed). Two installed modules naming one pset is a ``ModuleLoadError``.
     pset_guards: Mapping[str, str] = field(default_factory=_no_words)
+    #: Per record type, a ``DetailSections`` hook in the module's own ``tl_mod_<name>`` package,
+    #: resolved at call time by ``resolve_detail_sections``. ``read_register`` calls it after the
+    #: record has passed the viewer's filter, inside ``use_viewer`` of that viewer.
+    detail_sections: Mapping[str, str] = field(default_factory=_no_words)
     #: Hook references, `"<dotted.module>:<Name>"`, resolved lazily by `resolve_hook` (ADR-0029).
     #: ``commands`` names a tuple of command rows, or a zero-argument callable that returns one.
     commands: str | None = None
@@ -406,6 +413,15 @@ class ModuleSpec:
             if not isinstance(pset, str) or not pset:  # pyright: ignore[reportUnnecessaryIsInstance]
                 raise ModuleLoadError(f"module {self.name!r}: pset_guards must name psets by text")
             _check_ref(self.name, "pset_guards", ref)
+        if not isinstance(self.detail_sections, Mapping):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ModuleLoadError(f"module {self.name!r}: detail_sections must be a mapping")
+        for record_type, ref in self.detail_sections.items():
+            if record_type not in self.record_types:
+                raise ModuleLoadError(
+                    f"module {self.name!r}: detail_sections names {record_type!r}, "
+                    "which is not one of its record types"
+                )
+            _check_ref(self.name, "detail_sections", ref)
         for record_type, commands in self.generic_commands.items():
             if record_type not in self.record_types:
                 raise ModuleLoadError(
@@ -840,6 +856,25 @@ def resolve_pset_guard(pset: str) -> PsetGuard | None:
     if not callable(guard):
         raise _unresolved(named[0], "pset_guards")
     return guard  # type: ignore[no-any-return]
+
+
+def resolve_detail_sections(record_type: str) -> DetailSections | None:
+    """The sections hook an installed module names for ``record_type``, or ``None``. A ref that
+    does not import or is not callable is warned of with the fixed text and gives ``None``."""
+    for spec in load_modules():
+        ref = spec.detail_sections.get(record_type)
+        if ref is None:
+            continue
+        try:
+            package, attr = ref.split(":", 1)
+            hook = getattr(importlib.import_module(package), attr)
+        except Exception:
+            hook = None
+        if not callable(hook):
+            _log.warning("%s", _unresolved(spec, "detail_sections"))
+            return None
+        return cast("DetailSections", hook)
+    return None
 
 
 @dataclass(frozen=True)
