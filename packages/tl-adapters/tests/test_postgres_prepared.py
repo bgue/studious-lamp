@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from collections.abc import Iterator, Mapping
@@ -529,15 +530,178 @@ def test_a_pooled_connection_taken_by_another_thread(on: Engine) -> None:
     assert [s[2] for s in seen] == [0, 1, 1]
 
 
-def test_at_most_32_are_held_and_later_ones_run_unprepared(on: Engine) -> None:
-    statements = [long(f"SELECT CAST(:v AS integer) + {n}") for n in range(40)]
+def check(n: int) -> Any:
+    """A text that starts as the single-record check's does."""
+    return long(f"{prepared.CHECK_PREFIX}SELECT CAST(:v AS text)) AND {n} = {n}")
+
+
+def test_at_most_8_are_held_and_others_take_at_most_4(on: Engine) -> None:
+    others = [long(f"SELECT CAST(:v AS integer) + {n}") for n in range(12)]
     with on.connect() as conn:
-        for n, statement in enumerate(statements):
+        for n, statement in enumerate(others):
             assert [conn.execute(statement, {"v": 1}).scalar() for _ in range(3)] == [n + 1] * 3
         held = server_statements(conn)
-        assert len(held) == prepared.MAX_PREPARED == 32
-        assert [conn.execute(s, {"v": 2}).scalar() for s in statements] == list(range(2, 42))
+        assert len(held) == 4
+        assert [conn.execute(s, {"v": 2}).scalar() for s in others] == list(range(2, 14))
         assert server_statements(conn) == held  # nothing evicted
+
+
+def test_the_single_record_check_keeps_its_slots(world: str) -> None:
+    sent: list[str] = []
+    with engine_for(world) as on:
+        event.listen(on, "before_cursor_execute", lambda *a: sent.append(a[2]))
+        with on.connect() as conn:
+            assert cf.is_hidden(conn, "c_res", BO)
+        (own,) = sent
+        assert own.startswith(prepared.CHECK_PREFIX.replace(":_cf_id", "%s"))
+    with engine_for(world) as on, on.connect() as conn:
+        for n in range(8):
+            statement = long(f"SELECT CAST(:v AS integer) + {n}")
+            for _ in range(3):
+                conn.execute(statement, {"v": 1})
+        assert len(server_statements(conn)) == 4
+        for _ in range(3):
+            assert cf.is_hidden(conn, "c_res", BO)
+        held = server_statements(conn)
+        assert len(held) == 5 and any(h.startswith("SELECT 1 FROM cur_core_record") for h in held)
+
+
+def test_checks_may_use_all_8_and_others_then_run_unprepared(world: str) -> None:
+    with engine_for(world) as on, on.connect() as conn:
+        for n in range(10):
+            for _ in range(3):
+                assert conn.execute(check(n), {"_cf_id": "a", "v": "b"}).first() is None
+        assert len(server_statements(conn)) == prepared.MAX_PREPARED == 8
+        statement = long("SELECT CAST(:v AS integer)")
+        assert [conn.execute(statement, {"v": 1}).scalar() for _ in range(3)] == [1, 1, 1]
+        assert len(server_statements(conn)) == 8
+
+
+# --- the name says what the statement is (a pooler that hands sessions over) -----------------
+
+
+def swap(first: Connection, second: Connection) -> None:
+    """Give each driver connection the other's server session, as a transaction pooler does."""
+    one: Any = first.connection.dbapi_connection
+    two: Any = second.connection.dbapi_connection
+    for name in ("_sock", "_usock"):
+        ours, theirs = getattr(one, name), getattr(two, name)
+        setattr(one, name, theirs)
+        setattr(two, name, ours)
+
+
+def ask(conn: Connection, statement: Any, v: int = 1) -> Any:
+    with conn.begin():
+        return conn.execute(statement, {"v": v}).scalar()
+
+
+PLUS = [long(f"SELECT CAST(:v AS integer) + {n}") for n in (100, 200, 300)]
+
+
+def test_the_name_is_the_hash_of_the_text_and_types(on: Engine) -> None:
+    with on.connect() as conn:
+        for _ in range(2):
+            ask(conn, PLUS[0])
+        with conn.begin():
+            found = conn.exec_driver_sql("SELECT name, statement FROM pg_prepared_statements")
+            ((name, held),) = [tuple(r) for r in found]
+    digest = hashlib.sha256(b"()\0" + str(held).encode()).hexdigest()
+    assert name == f"tl_{digest[:40]}"
+
+
+def test_swapped_sessions_never_give_a_wrong_answer(on: Engine) -> None:
+    with on.connect() as one, on.connect() as two:
+        for _ in range(2):
+            assert ask(one, PLUS[0]) == 101
+            assert ask(two, PLUS[1]) == 201
+        swap(one, two)
+        try:
+            # the other session has no statement of this name: an error, not the other's answer
+            with pytest.raises(DBAPIError, match="26000"):
+                ask(one, PLUS[0])
+            with pytest.raises(DBAPIError, match="26000"):
+                ask(two, PLUS[1])
+            assert (ask(one, PLUS[0]), ask(two, PLUS[1])) == (101, 201)
+        finally:
+            swap(one, two)
+
+
+def test_swapped_sessions_holding_the_same_statement_answer_right(on: Engine) -> None:
+    with on.connect() as one, on.connect() as two:
+        for _ in range(2):
+            assert (ask(one, PLUS[0], 1), ask(two, PLUS[0], 2)) == (101, 102)
+        swap(one, two)
+        try:
+            assert (ask(one, PLUS[0], 3), ask(two, PLUS[0], 4)) == (103, 104)
+        finally:
+            swap(one, two)
+
+
+def test_a_name_the_session_already_holds_fails_once(on: Engine) -> None:
+    with on.connect() as one, on.connect() as two:
+        for _ in range(2):
+            ask(two, PLUS[2])
+        ask(one, PLUS[2])  # seen, not yet prepared
+        swap(one, two)
+        try:
+            with pytest.raises(DBAPIError, match="42P05"):
+                ask(one, PLUS[2])
+            assert list(state_of(one).prepared.values()) == [None]
+            assert [ask(one, PLUS[2], v) for v in (1, 2)] == [301, 302]
+        finally:
+            swap(one, two)
+
+
+# --- a failure that leaves the answer unread -------------------------------------------------
+
+
+@pytest.mark.parametrize("off", [False, True])
+def test_a_value_that_will_not_convert_drops_the_connection(world: str, off: bool) -> None:
+    statement = long("SELECT CAST(:v AS timestamptz) FROM generate_series(1, 3)")
+    with engine_for(world, off=off) as engine:
+        with engine.connect() as conn:
+            for _ in range(2):
+                conn.execute(statement, {"v": "2026-01-01T00:00:00+00:00"}).all()
+                assert cf.is_hidden(conn, "c_res", BO)
+            pid = conn.exec_driver_sql("SELECT pg_backend_pid()").scalar()
+        with pytest.raises((ValueError, OverflowError)), engine.connect() as conn:
+            conn.execute(statement, {"v": "9999-12-31T23:59:59-05:00"})
+        found = []
+        for record_id in ("c_res", "c_int", "c_res", "c_int"):
+            with engine.connect() as conn:
+                found.append(cf.is_hidden(conn, record_id, BO))
+                assert conn.exec_driver_sql("SELECT pg_backend_pid()").scalar() != pid
+        assert found == [True, False, True, False]
+
+
+# --- errors that keep the connection ---------------------------------------------------------
+
+
+def test_after_a_statement_timeout(on: Engine) -> None:
+    statement = long("SELECT CAST(:v AS integer) FROM pg_sleep(CAST(:s AS float))")
+    with on.connect() as conn:
+        pid = conn.exec_driver_sql("SELECT pg_backend_pid()").scalar()
+        for v in (1, 2):
+            assert conn.execute(statement, {"v": v, "s": 0}).scalar() == v
+        conn.exec_driver_sql("SET LOCAL statement_timeout = '50ms'")
+        with pytest.raises(DBAPIError, match="57014"):
+            conn.execute(statement, {"v": 3, "s": 2})
+        conn.rollback()
+        assert conn.execute(statement, {"v": 4, "s": 0}).scalar() == 4
+        assert conn.exec_driver_sql("SELECT pg_backend_pid()").scalar() == pid
+
+
+def test_after_a_rolled_back_savepoint(on: Engine) -> None:
+    statement = long("SELECT 10 / CAST(:v AS integer)")
+    with on.connect() as conn, conn.begin():
+        point = conn.begin_nested()  # prepared inside the savepoint, then an error there
+        for _ in range(2):
+            assert conn.execute(statement, {"v": 1}).scalar() == 10
+        with pytest.raises(DBAPIError, match="22012"):
+            conn.execute(statement, {"v": 0})
+        point.rollback()
+        assert conn.execute(statement, {"v": 2}).scalar() == 5
+        assert len(server_statements(conn)) == 1
 
 
 def test_the_record_of_runs_is_bounded(on: Engine) -> None:

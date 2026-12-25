@@ -3,22 +3,29 @@
 pg8000 sends every statement unnamed, so a long one (the confidentiality test, about 18 KB) is
 converted to ``$n`` form, parsed and planned on each run. A qualifying statement (a ``SELECT``, or
 a ``WITH`` that writes nothing, with parameters and at least ``MIN_LENGTH`` characters) that a
-connection has run before is prepared there with pg8000's protocol-level
-``prepare_statement`` and then run with ``execute_named``. Values only ever travel as binds; no
+connection has run before is prepared there at protocol level (parse, describe, sync through
+pg8000's own senders) and then run with ``execute_named``. Values only ever travel as binds; no
 value is written into SQL text.
 
-A connection holds at most ``MAX_PREPARED`` of them, keyed by the exact text and the parameter
-type oids. Nothing is evicted or renamed; the state lives on the driver connection and dies with
-it. A statement the server will no longer run as prepared (its result type changed under DDL, or
-it was deallocated) fails once with the driver's ordinary error and then runs unprepared on that
-connection.
+The name of a prepared statement is ``tl_`` and a hash of its text and type oids, not a counter:
+a server session that holds a statement of that name holds the same statement, and one that holds
+none answers with an error (26000). So a connection moved to another server session (a pooler)
+gets an error and never another statement's answer.
+
+A connection holds at most ``MAX_PREPARED`` of them, keyed by the exact text and the type oids;
+``CHECK_SLOTS`` of those are kept for the single-record check (``CHECK_PREFIX``). This only
+decides prepared or plain. Nothing is evicted or renamed; the state lives on the driver connection
+and dies with it. A statement the server will not run as prepared (its result type changed under
+DDL, it was deallocated, or the session already had the name) fails once with the driver's
+ordinary error and then runs unprepared on that connection.
 
 ``TL_PG_PREPARE=off`` turns this off: needed behind a pooler that gives a server session to
-another client between transactions, where named statements break.
+another client between transactions, where named statements raise errors.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -34,7 +41,12 @@ from sqlalchemy import Engine, event
 
 SWITCH = "TL_PG_PREPARE"
 MIN_LENGTH = 4000
-MAX_PREPARED = 32
+MAX_PREPARED = 8
+#: Of those, the slots no other text may take.
+CHECK_SLOTS = 4
+#: How ``confidentiality.is_hidden`` starts (before SQLAlchemy numbers or marks the parameter).
+CHECK_PREFIX = "SELECT 1 FROM cur_core_record x WHERE x.id = :_cf_id AND x.id IN ("
+_CHECK_SENT = CHECK_PREFIX.replace(":_cf_id", "%s")
 #: Statements run once are remembered by hash, to know the second run; cleared when full.
 MAX_SEEN = 1024
 #: Converted texts kept by the process (the key and value are each as long as the statement).
@@ -72,7 +84,17 @@ def missing_driver_attributes() -> list[str]:
     core = cast(Any, pg8000.core).CoreConnection
     legacy = cast(Any, pg8000.legacy)
     for owner, names in (
-        (core, ("prepare_statement", "execute_named", "execute_simple")),
+        (
+            core,
+            (
+                "send_PARSE",
+                "send_DESCRIBE_STATEMENT",
+                "handle_messages",
+                "execute_named",
+                "execute_simple",
+            ),
+        ),
+        (cast(Any, pg8000.core), ("Context", "SYNC_MSG", "_write", "_flush")),
         (legacy.Cursor, ("setinputsizes",)),
         (legacy.Connection, ("_in_transaction",)),
         (cast(Any, pg8000.dbapi), ("convert_paramstyle",)),
@@ -80,7 +102,7 @@ def missing_driver_attributes() -> list[str]:
     ):
         missing.extend(n for n in names if not hasattr(owner, n))
     for init, names in (
-        (core.__init__, ("py_types", "_statement_nums", "_sock")),
+        (core.__init__, ("py_types", "_sock")),
         (legacy.Connection.__init__, ("autocommit",)),
         (legacy.Cursor.__init__, ("_c", "paramstyle", "_context", "_row_iter", "_input_oids")),
     ):
@@ -112,15 +134,32 @@ def _code(error: BaseException) -> str | None:
     return code if isinstance(code, str) else None
 
 
+def statement_name(text: str, oids: tuple[int, ...]) -> bytes:
+    """The server's name for ``text`` with these types: the same in every client."""
+    digest = hashlib.sha256(repr(oids).encode("ascii") + b"\0" + text.encode()).hexdigest()
+    return b"tl_" + digest[:40].encode("ascii") + b"\0"
+
+
 def _prepare(connection: Any, text: str, oids: tuple[int, ...]) -> tuple[bytes, Any, Any]:
-    before = set(connection._statement_nums)
-    try:
-        return connection.prepare_statement(text, oids=oids)
-    except pg8000.DatabaseError as error:
-        # the server made no statement, so give the name back (unless the name itself was taken)
-        if _code(error) != _DUPLICATE_NAME:
-            connection._statement_nums.difference_update(set(connection._statement_nums) - before)
-        raise
+    """``CoreConnection.prepare_statement`` under our own name."""
+    core = cast(Any, pg8000.core)
+    name = statement_name(text, oids)
+    connection.send_PARSE(name, text, oids)
+    connection.send_DESCRIBE_STATEMENT(name)
+    core._write(connection._sock, core.SYNC_MSG)
+    core._flush(connection._sock)
+    context = core.Context(text)
+    connection.handle_messages(context)
+    return name, context.columns, context.input_funcs
+
+
+def _has_room(state: _State, statement: str) -> bool:
+    if len(state.prepared) >= MAX_PREPARED:
+        return False
+    if statement.startswith(_CHECK_SENT):
+        return True
+    others = sum(not text.startswith(_CHECK_SENT) for text, _ in state.prepared)
+    return others < MAX_PREPARED - CHECK_SLOTS
 
 
 def _driver_error(error: pg8000.DatabaseError) -> Exception:
@@ -150,7 +189,7 @@ def _execute(cursor: Any, statement: str, parameters: Any, _context: Any) -> boo
         if entry is None:
             return False
     else:
-        if len(state.prepared) >= MAX_PREPARED:
+        if not _has_room(state, statement):
             return False
         mark = hash(key)
         if mark not in state.seen:
@@ -178,7 +217,12 @@ def _run(
         if not connection._in_transaction and not connection.autocommit:
             connection.execute_simple("begin transaction")
         if entry is None:
-            entry = _prepare(connection, text, oids)
+            try:
+                entry = _prepare(connection, text, oids)
+            except pg8000.DatabaseError as error:
+                if _code(error) == _DUPLICATE_NAME:
+                    state.prepared[key] = None
+                raise
             state.prepared[key] = entry
         name, columns, input_funcs = entry
         values = cast(Any, pg8000.converters).make_params(connection.py_types, parameters)

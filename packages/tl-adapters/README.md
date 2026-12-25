@@ -55,7 +55,7 @@ Local Postgres: `docs/runbooks/postgres-local-setup.md`.
 | Setting or env var | Default | Notes |
 |---|---|---|
 | Database target | passed by the caller (`TL_DB` or `--db` in the CLI, the API, the TUI, the MCP server and the simulator) | A SQLite file (WAL sidecar files are git-ignored) or a `postgresql://` URL (`?sslmode=`, `?options=-csearch_path=<schema>`); read through `tl_adapters.db.as_target`. Prefer the variable for a URL: it carries the password and a command line is visible in the process list |
-| `TL_PG_PREPARE` | unset (on) | `off` keeps every statement unnamed. Set it behind a pooler that shares server sessions between transactions (named statements break there). On: up to 32 statements per connection, about 220 MB of server memory when full of confidentiality statements (about 7 MB each) (P2-TOOLS-PG4) |
+| `TL_PG_PREPARE` | unset (on) | `off` keeps every statement unnamed. Set it behind a transaction pooler (one that gives a server session to another client between transactions); left on there, statements fail with errors (26000 "prepared statement does not exist"), not with wrong answers. On: at most 8 statements per connection, about 7 MB of server memory each for confidentiality statements, 56 MB a connection at most (P2-TOOLS-PG4) |
 | `TL_PG_URL` | `postgresql://postgres:postgres@localhost:5432/tl_test` | The Postgres server the tests use; they create a throw-away database on it |
 | `TL_REQUIRE_POSTGRES` | unset (`just test-parity` sets `1`) | `1` turns "Postgres unreachable" from a skip into a failure |
 | `--adapters` (pytest) | `sqlite` | `sqlite,postgres` runs every test that uses the `new_db` / `db` / `adapter` fixtures on both |

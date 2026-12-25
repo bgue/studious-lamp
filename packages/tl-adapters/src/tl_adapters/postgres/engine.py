@@ -25,6 +25,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, cast
 
+import pg8000  # pyright: ignore[reportMissingTypeStubs]
 from sqlalchemy import Connection, Engine, create_engine, event, text
 from sqlalchemy.engine import URL, ExceptionContext, make_url
 from sqlalchemy.exc import IntegrityError
@@ -174,10 +175,11 @@ def make_engine(url: str, *, pooled: bool = False) -> Engine:
         # timeout, a deadlock and a serialization failure become the named errors the services
         # and callers handle; nothing was written in any of those cases.
         original = context.original_exception
-        if isinstance(original, UnicodeEncodeError):
-            # A parameter the driver cannot encode (a lone surrogate) fails half way through
-            # sending the message; the connection is out of step with the server and would answer
-            # every later query wrongly. Drop this one connection, keep the rest of the pool.
+        if not isinstance(original, pg8000.Error):
+            # Not the driver's own error: it can have stopped half way through a message, being
+            # sent (a lone surrogate) or read (a value that will not convert). The connection is
+            # then out of step with the server and would answer each later query with another
+            # one's answer. Drop this one connection, keep the rest of the pool.
             context.is_disconnect = True
             context.invalidate_pool_on_disconnect = False
             return None
