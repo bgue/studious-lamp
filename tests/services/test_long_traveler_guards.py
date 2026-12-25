@@ -320,7 +320,9 @@ def test_an_intake_code_is_not_issued_on_a_long_traveler(world: RtWorld) -> None
         partial(_intake, world, template, long),
     )
     assert _intake(world, template, _short(world)).stream_id
-    assert _intake(world, template, subject).stream_id  # only a traveler is ever long
+    # the subject names a record, so the depth rule refuses it too, with its own words (U2c)
+    words = "an intake code cannot be issued on that record"
+    _refused(world, FormRuleError, words, partial(_intake, world, template, subject))
 
 
 def test_a_permit_does_not_name_a_long_traveler(world: RtWorld) -> None:
@@ -329,7 +331,8 @@ def test_a_permit_does_not_name_a_long_traveler(world: RtWorld) -> None:
         world, PermitRuleError, "a permit cannot name that traveler", partial(_permit, world, long)
     )
     assert _permit(world, _short(world)).stream_id
-    assert _permit(world, subject).stream_id
+    words = "a permit cannot name that record"  # it names a record itself (U2c)
+    _refused(world, PermitRuleError, words, partial(_permit, world, subject))
 
 
 def test_an_isolation_does_not_name_a_long_traveler(world: RtWorld) -> None:
@@ -451,7 +454,9 @@ def test_the_form_of_a_long_traveler_is_about_its_subject(world: RtWorld) -> Non
             "rob", traveler, "work", quantity="7", evidence={"submission_id": submission}
         )
 
-    for about in (root, _thing(world), long, None):
+    words = "that record cannot be a form's subject"  # no form is about a long traveler (U2c)
+    _refused(world, FormRuleError, words, partial(submitted, long))
+    for about in (root, _thing(world), None):
         submission = submitted(about)
         _refused(
             world,
