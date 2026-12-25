@@ -2,9 +2,10 @@
 
 The assignee is an account (``user:<name>``, active, a person) that may read the traveler of each
 step line; any other answer is the one text an unknown account gets (L-P1-I7A-15). The step lines
-of one offer belong to one traveler, each names an included step that is ``ready`` or
-``not_ready``, and a step is on at most one open assignment. The record is made first and
-``Assignment.Offered`` is a second append of the same unit (the event names the record's id).
+of one offer belong to one traveler that is Open or In progress, each names an included step that
+is ``ready`` or ``not_ready``, and a step is on at most one open assignment. The record is made
+first and ``Assignment.Offered`` is a second append of the same unit (the event names the
+record's id).
 """
 
 from __future__ import annotations
@@ -19,13 +20,16 @@ from tl_core.ledger import NewEvent
 from tl_core.services.commands import CommandResult
 from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
+from tl_mod_route.errors import MSG_TRAVELER_STATE
 from tl_mod_route.handlers.common import load_traveler
 from tl_mod_route.handlers.step import views_for
 from tl_mod_route.names import (
     ASSIGNMENT_LINE_TABLE,
     ASSIGNMENT_OPEN_STATES,
     ASSIGNMENT_TABLE,
+    IN_PROGRESS,
     NOT_READY,
+    OPEN,
     READY,
 )
 from tl_mod_route.route_source import route_of, step_def
@@ -96,6 +100,8 @@ def handle_offer_assignment(uow: UnitOfWork, cmd: OfferAssignment) -> CommandRes
             conn, traveler.id, confidentiality.viewer_for_actor(conn, assignee)
         ):
             raise AssignRuleError(MSG_UNKNOWN_ASSIGNEE)
+        if traveler.status not in (OPEN, IN_PROGRESS):
+            raise AssignStateError(MSG_TRAVELER_STATE)
         route = route_of(traveler)
         views = views_for(uow, traveler, route)
         for _, key in keys:

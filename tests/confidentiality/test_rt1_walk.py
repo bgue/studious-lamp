@@ -395,7 +395,7 @@ def command_calls(
         "RefuseStep": {**step, "attempt": 1, "reason": "Out of plumb"},
         "HoldStep": {**step, "reason": "Wrong grade"},
         "LiftHold": {**step, "reason": "Fixed"},
-        "WaiveStep": {**step, "reason": "Not needed"},
+        "WaiveStep": {**step, "attempt": 1, "reason": "Not needed"},
         "AddStep": {**step, "cause_ref": item},
         "VoidTraveler": {"traveler_id": traveler, "reason": "Wrong item"},
         "OfferAssignment": {

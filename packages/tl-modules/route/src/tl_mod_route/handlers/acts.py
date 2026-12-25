@@ -1,6 +1,7 @@
 """Waive a step, add one, void the traveler (ADR-0051 decision 8).
 
-Each is an act on a traveler that still takes steps (``live_traveler``). A waived step counts as
+Each is an act on a traveler that still takes steps (Open or In progress; waive and add need its
+route too, voiding does not). A waived step counts as
 passed for readiness and completion and earns no credit. ``Step.Added`` opens attempt n+1 of a
 finished step, or attempt 1 of a step the traveler left out. A voided traveler leaves its gate
 inspections and assignments as they are.
@@ -26,8 +27,10 @@ from tl_mod_route.errors import (
     MSG_HELD,
     MSG_INSPECTION_STEP,
     MSG_NO_STEP,
+    MSG_NOT_DONE,
     MSG_NOT_WAIVABLE,
     MSG_STRICT,
+    MSG_TRAVELER_STATE,
     MSG_UNKNOWN,
     RouteRuleError,
     RouteStateError,
@@ -38,6 +41,7 @@ from tl_mod_route.handlers.common import (
     doer_set,
     facts_of,
     load_record,
+    load_traveler,
     move,
     require_project,
     silent,
@@ -48,6 +52,7 @@ from tl_mod_route.handlers.step import evidence_audience, live_traveler, view_of
 from tl_mod_route.names import (
     CONFIRMED,
     HELD,
+    IN_PROGRESS,
     OPEN,
     START_PHASE,
     STEP_ADDED,
@@ -66,7 +71,8 @@ from tl_mod_route.subjects import subjects
 
 
 def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
-    """Waive the open attempt of a step, as someone who did not do it and is not assigned to it."""
+    """Waive the open attempt of a step, as someone who did no attempt of it and is not assigned
+    to it."""
     require_project(cmd)
     cmd = correlated(cmd)
     traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
@@ -81,8 +87,13 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
         raise RouteStateError(MSG_HELD)
     if view.state in (CONFIRMED, WAIVED, STEP_VOID):
         raise RouteStateError(MSG_NOT_WAIVABLE)
+    if view.attempt != cmd.attempt:
+        raise RouteStateError(MSG_NOT_DONE)
     conn = uow.conn()
-    doers = doer_set(facts_of(conn, traveler.id), cmd.step_key, view.attempt)
+    facts = facts_of(conn, traveler.id)
+    doers: set[str] = set()
+    for attempt in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
+        doers |= doer_set(facts, cmd.step_key, attempt)
     if cmd.actor in doers or is_assignee(conn, cmd.actor, traveler.id, cmd.step_key):
         raise ForbiddenError(MSG_DOER)
     if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
@@ -118,7 +129,10 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
 
 def _require_cause(uow: UnitOfWork, cmd: AddStep, traveler_id: str) -> None:
     """``cause_ref`` goes into the history: the actor and every reader of the traveler must be able
-    to read it (``evidence_audience``). One text for every failure."""
+    to read it (``evidence_audience``). The traveler itself calls for nothing. One text for every
+    failure."""
+    if cmd.cause_ref == traveler_id:
+        raise RecordNotFoundError(MSG_UNKNOWN)
     load_record(uow, cmd.scope, cmd.cause_ref)
     audience = evidence_audience(uow.conn(), traveler_id)
     if audience is None:
@@ -187,10 +201,13 @@ def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
 
 
 def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
-    """Void the traveler; its subject may take a new one."""
+    """Void the traveler; its subject may take a new one. Its route is not read: a traveler whose
+    pack version is retired is voided like any other."""
     require_project(cmd)
     cmd = correlated(cmd)
-    traveler, _ = live_traveler(uow, cmd.scope, cmd.traveler_id)
+    traveler = load_traveler(uow, cmd.scope, cmd.traveler_id)
+    if traveler.status not in (OPEN, IN_PROGRESS):
+        raise RouteStateError(MSG_TRAVELER_STATE)
     voided = append(
         uow,
         cmd,

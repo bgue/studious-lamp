@@ -167,8 +167,9 @@ class LiftHold(_OnStep):
         return _one_line(value)
 
 
-class WaiveStep(_OnStep):
-    """Waive a step: it needs no work and earns no credit. Not on a strict route."""
+class WaiveStep(_OnAttempt):
+    """Waive the open attempt of a step: it needs no work and earns no credit. Not on a strict
+    route."""
 
     reason: str = Field(min_length=1, max_length=MAX_REASON)
 

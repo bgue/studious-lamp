@@ -59169,6 +59169,11 @@
       "WaiveStepBody": {
         "additionalProperties": false,
         "properties": {
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
           "causation_id": {
             "anyOf": [
               {
@@ -59245,6 +59250,7 @@
           "scope",
           "traveler_id",
           "step_key",
+          "attempt",
           "reason"
         ],
         "title": "WaiveStepBody",
@@ -107006,7 +107012,7 @@
     },
     "/commands/WaiveStep": {
       "post": {
-        "description": "Waive a step: it needs no work and earns no credit. Not on a strict route.",
+        "description": "Waive the open attempt of a step: it needs no work and earns no credit. Not on a strict\nroute.",
         "operationId": "command_WaiveStep",
         "parameters": [
           {

@@ -52,8 +52,15 @@ def edited(schema_dir: Path, **changes: Any) -> Iterator[None]:
         yield
 
 
-def waive(world: RtWorld, traveler: str, key: str, who: str = "con") -> Any:
-    return world.call(who, "WaiveStep", traveler_id=traveler, step_key=key, reason="Not needed")
+def waive(world: RtWorld, traveler: str, key: str, who: str = "con", attempt: int = 1) -> Any:
+    return world.call(
+        who,
+        "WaiveStep",
+        traveler_id=traveler,
+        step_key=key,
+        attempt=attempt,
+        reason="Not needed",
+    )
 
 
 def add(world: RtWorld, traveler: str, key: str, cause: str, who: str = "con") -> Any:
@@ -64,9 +71,9 @@ def void(world: RtWorld, traveler: str, who: str = "con") -> Any:
     return world.call(who, "VoidTraveler", traveler_id=traveler, reason="Wrong item")
 
 
-def confirm(world: RtWorld, traveler: str, key: str, attempt: int = 1) -> Any:
+def confirm(world: RtWorld, traveler: str, key: str, attempt: int = 1, who: str = "con") -> Any:
     return world.call(
-        "con",
+        who,
         "ConfirmStep",
         traveler_id=traveler,
         step_key=key,
@@ -122,7 +129,7 @@ def refused(world: RtWorld, error: type[Exception], message: str, call: Any) -> 
 @pytest.mark.parametrize(
     ("model", "fields"),
     [
-        (WaiveStep, {"step_key": "a", "reason": "r"}),
+        (WaiveStep, {"step_key": "a", "attempt": 1, "reason": "r"}),
         (AddStep, {"step_key": "a", "cause_ref": "c"}),
         (VoidTraveler, {"reason": "r"}),
     ],
@@ -132,7 +139,12 @@ def test_the_actor_fields_and_a_blank_or_long_reason_are_refused(
 ) -> None:
     base = {"actor": "user:con", "source": "t", "scope": SCOPE, "traveler_id": "x", **fields}
     model.model_validate(base)
+    if "attempt" in fields:  # required
+        with pytest.raises(ValidationError):
+            model.model_validate({k: v for k, v in base.items() if k != "attempt"})
     for name in ("waived_by", "added_by", "voided_by", "attempt", "quantity_planned", "at"):
+        if name in fields:
+            continue
         with pytest.raises(ValidationError):
             model.model_validate({**base, name: "1"})
     if "reason" in fields:
@@ -255,6 +267,53 @@ def test_a_done_step_is_waived_by_someone_who_did_not_do_it(world: RtWorld) -> N
     refused(world, ForbiddenError, e.MSG_DOER, lambda: waive(world, traveler, "formwork"))
     waive(world, traveler, "formwork", "con2")
     assert world.step_state(traveler, "formwork") == "waived"
+
+
+def third_controller(world: RtWorld) -> str:
+    world.person("cyn", ("user",))
+    for module in ("route", "assign", "quality"):
+        world.grant("cyn", module, "superuser")
+    return "cyn"
+
+
+def test_who_did_a_refused_attempt_does_not_waive_the_next(world: RtWorld) -> None:
+    traveler = world.traveler()
+    world.step("con", traveler, "formwork")
+    world.call(
+        "con2", "RefuseStep", traveler_id=traveler, step_key="formwork", attempt=1, reason="Out"
+    )
+    refused(
+        world, ForbiddenError, e.MSG_DOER, lambda: waive(world, traveler, "formwork", attempt=2)
+    )
+    waive(world, traveler, "formwork", third_controller(world), attempt=2)
+    assert now_of(world, traveler)["formwork"] == ("waived", 2)
+
+
+def test_who_did_a_confirmed_attempt_does_not_waive_an_added_one(world: RtWorld) -> None:
+    traveler = world.traveler()
+    world.step("con", traveler, "formwork")
+    confirm(world, traveler, "formwork", who="con2")
+    add(world, traveler, "formwork", item_of(world, traveler))
+    refused(
+        world, ForbiddenError, e.MSG_DOER, lambda: waive(world, traveler, "formwork", attempt=2)
+    )
+    waive(world, traveler, "formwork", third_controller(world), attempt=2)
+
+
+def test_a_waiver_of_an_attempt_that_is_past_is_stale(world: RtWorld) -> None:
+    traveler = world.traveler()
+    world.step("rob", traveler, "formwork")
+    world.call(
+        "con2", "RefuseStep", traveler_id=traveler, step_key="formwork", attempt=1, reason="Out"
+    )
+    for attempt in (1, 3):
+        refused(
+            world,
+            e.RouteStateError,
+            e.MSG_NOT_DONE,
+            lambda n=attempt: waive(world, traveler, "formwork", attempt=n),
+        )
+    waive(world, traveler, "formwork", attempt=2)
 
 
 def test_the_person_a_step_is_assigned_to_does_not_waive_it(world: RtWorld) -> None:
@@ -429,6 +488,16 @@ def test_a_cause_the_actor_or_a_reader_of_the_traveler_cannot_read_is_missing(
     no("dora", walk.secret_item)  # the actor can; a reader of the open traveler cannot
     no("dora", walk.secret_traveler)
     add(walk, walk.open_traveler, COLD, walk.open_item, "dora")
+
+
+def test_the_traveler_is_not_its_own_cause(world: RtWorld) -> None:
+    traveler = world.traveler()
+    refused(
+        world,
+        RecordNotFoundError,
+        e.MSG_UNKNOWN,
+        lambda: add(world, traveler, COLD, traveler),
+    )
 
 
 def test_a_restricted_traveler_takes_a_restricted_cause(walk: WalkWorld) -> None:
