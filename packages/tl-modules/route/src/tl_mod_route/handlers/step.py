@@ -21,6 +21,7 @@ from tl_core.ledger import NewEvent, iso_utc
 from tl_core.routes import RouteDef, StepDef
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError, UnknownFileError
+from tl_core.subject_chain import is_long_traveler, named_subject
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 from tl_schema.packages import StepEvidence
@@ -90,7 +91,8 @@ _ASSIGNED_SQL = text(
     "AND l.step_key = :step"
 )
 _SUBMISSION_SQL = text(
-    f"SELECT s.template_version AS version, t.form_code AS form FROM {SUBMISSION_TABLE} s "
+    f"SELECT s.subject_id AS subject, s.template_version AS version, t.form_code AS form "
+    f"FROM {SUBMISSION_TABLE} s "
     f"JOIN {TEMPLATE_TABLE} t ON t.id = s.template_id WHERE s.id = :id"
 )
 
@@ -172,7 +174,8 @@ def _checked_evidence(
 
 def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) -> None:
     """Each id of the evidence exists and is readable by the current viewer; the submission is of
-    the step's form and version. One text (``MSG_EVIDENCE``) for every failure."""
+    the step's form and version and, on a long traveler, about the traveler's subject. One text
+    (``MSG_EVIDENCE``) for every failure."""
     given = cmd.evidence
     assert given is not None
     if given.submission_id is not None:
@@ -184,6 +187,11 @@ def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) ->
         if row is None or (
             needed is not None
             and (row["form"] != needed.form or int(row["version"]) != needed.version)
+        ):
+            raise RouteRuleError(MSG_EVIDENCE)
+        # on a long traveler the form is about the traveler's subject itself (ADR-0051 d7)
+        if is_long_traveler(uow.conn(), cmd.traveler_id) and row["subject"] != named_subject(
+            uow.conn(), cmd.traveler_id
         ):
             raise RouteRuleError(MSG_EVIDENCE)
     for file_id in given.file_ids:

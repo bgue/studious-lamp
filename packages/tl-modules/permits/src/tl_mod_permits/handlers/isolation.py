@@ -18,9 +18,15 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import CommandResult
 from tl_core.services.records import create_module_record
+from tl_core.subject_chain import is_long_traveler
 from tl_core.uow import UnitOfWork
 
-from tl_mod_permits.errors import IsolationInUseError, IsolationRuleError, IsolationStateError
+from tl_mod_permits.errors import (
+    MSG_LONG_ISOLATION,
+    IsolationInUseError,
+    IsolationRuleError,
+    IsolationStateError,
+)
 from tl_mod_permits.guards import dependent_permits, linked_isolations
 from tl_mod_permits.handlers import common
 from tl_mod_permits.handlers.common import (
@@ -117,6 +123,8 @@ def handle_apply_isolation(uow: UnitOfWork, cmd: ApplyIsolation) -> CommandResul
     point = None
     if cmd.point_record_id is not None:
         point = load_record(uow, cmd.scope, cmd.point_record_id, exclude=(SUBMISSION,)).id
+        if is_long_traveler(uow.conn(), point):
+            raise IsolationRuleError(MSG_LONG_ISOLATION)
     made = create_module_record(
         uow, cmd, record_type=ISOLATION, title=cmd.point_text[:200], key=None
     )

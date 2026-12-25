@@ -16,6 +16,7 @@ MSG_CAP = "that record has as many live scan codes as it may have; revoke one fi
 MSG_EXPIRY = "the expiry is in the past"
 MSG_REVOKED = "that scan code is already revoked"
 MSG_PROJECT = "a scan code is issued in a project"
+MSG_LONG_TRAVELER = "a scan code cannot be issued on that traveler"
 
 
 class QrScopeError(InvalidScopeError):

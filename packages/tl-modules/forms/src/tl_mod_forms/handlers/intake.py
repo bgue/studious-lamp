@@ -32,6 +32,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.nested import run_nested_command
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
+from tl_core.subject_chain import is_long_traveler
 from tl_core.text import FORBIDDEN_TEXT
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
@@ -39,6 +40,7 @@ from tl_core.util import new_ulid, utcnow
 from tl_mod_forms.errors import (
     MSG_CODE_TAKEN,
     MSG_EXPIRY,
+    MSG_LONG_TRAVELER,
     MSG_NOT_ACCEPTED_AS,
     MSG_NOT_INTAKE,
     MSG_NOT_PUBLISHED,
@@ -182,6 +184,8 @@ def handle_issue_intake_code(uow: UnitOfWork, cmd: IssueIntakeCode) -> CommandRe
     cmd = correlated(cmd)
     require_subject(uow, cmd, cmd.context_id)
     conn = uow.conn()
+    if cmd.context_id is not None and is_long_traveler(conn, cmd.context_id):
+        raise FormRuleError(MSG_LONG_TRAVELER)
     template = load_template(uow, cmd.template_id)
     if template.state != PUBLISHED:
         raise FormRuleError(MSG_NOT_PUBLISHED)

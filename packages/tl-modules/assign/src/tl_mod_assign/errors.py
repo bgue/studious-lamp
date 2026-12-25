@@ -36,6 +36,7 @@ MSG_LINES: Final = "a line needs a step of a traveler, or the words of the work"
 MSG_ONE_TRAVELER: Final = "the step lines of one assignment belong to one traveler"
 MSG_STEP_NOT_OFFERABLE: Final = "that step cannot be offered now"
 MSG_SEEN_LINES: Final = "say what you saw for each step line of the assignment"
+MSG_LONG_TRAVELER: Final = "an assignment cannot be offered on that traveler"
 
 # --- states (``AssignStateError``) -------------------------------------------------------------
 MSG_STEP_ON_ASSIGNMENT: Final = "that step is already on an open assignment"
