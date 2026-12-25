@@ -4,7 +4,7 @@
 U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`; register S3 S4 S7 free
 U0b p mrg f 1c33734d8 route acts; security re-check pass
 t1 t mrg f 268bd34db record_id only
-U1a p disp f - issue spine, `U1a-issue-spine.md`; probe first
+U1a p blk f 174eee321 cap: needs HSQL-S2 (owner, register Q26)
 U1b p todo f - after U1a; kit
 U2a p todo f - after U0b
 U2b p todo f - after U1b, U2a
@@ -30,11 +30,11 @@ Q1 punch fold removes quality.PunchItem, which tl_mod_models xref_locator and te
    viewer work, or permit that change? needs owner raised U3d
 Q2 confirm D4 (waived earns no credit) and D5 needs owner raised U0b
 Q3 kit.yaml beside hand-written quality: yes by reading; U1a step 1 probes it needs builder raised U1a
-Q4 headroom 1,217, Issue row about 927: fits, spare about 290; owner point is register Q31 needs owner raised U1a
+Q4 closed: spare is 806 measured on the largest lookup, the Issue row costs about 977. HSQL-S2 first (owner, register Q26)
 
 ## NEXT
 1. done (PV1, PV2 merged).
-2. U0b merged 2026-12-25. U1a next: spec ready, probe first (Q3, headroom).
+2. U1a stopped twice at the 20,000 cap (20,215 with the row): waits for HSQL-S2. U2a next (needs no Issue row): spec by round r2, with the five more paths of the U1a report (offer, scan code, intake code, permit, isolation).
 4. Owner packet before any U0 merge: route format, module field, events, route.traveler.void, Q1, Q2.
 
 ## REFS
