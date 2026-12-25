@@ -32,7 +32,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
-from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import BaseModel
 from tl_core.derivation.types import Cell, ExtractionProblem
 
@@ -46,7 +45,6 @@ Level = Literal["error", "warning"]
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _TRUE = frozenset({"yes", "y", "true", "t", "1"})
 _FALSE = frozenset({"no", "n", "false", "f", "0"})
-_FORMATS = FormatChecker()
 
 
 class Issue(BaseModel):
@@ -251,7 +249,10 @@ def validate_result(
     if not rows:
         counter.add(Issue(level="error", code="no_rows", message="the file has no data rows"))
 
-    validator = Draft202012Validator(dict(json_schema), format_checker=_FORMATS)
+    # imported here for start time: jsonschema's format extras are slow to import
+    from jsonschema import Draft202012Validator, FormatChecker
+
+    validator = Draft202012Validator(dict(json_schema), format_checker=FormatChecker())
     first_row_of_key: dict[str, int] = {}
     for number, row in enumerate(rows, start=1):
         obj: dict[str, Any] = {}

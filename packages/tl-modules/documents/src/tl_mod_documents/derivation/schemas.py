@@ -16,8 +16,6 @@ import json
 import re
 from typing import Any
 
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError
 from pydantic import ConfigDict, Field, field_validator
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import Command, CommandResult
@@ -176,6 +174,10 @@ def schema_problems(cmd: RegisterDocumentSchema) -> list[str]:
     if size > MAX_SCHEMA_BYTES:
         problems.append(f"the JSON Schema is larger than {MAX_SCHEMA_BYTES} characters")
         return problems
+    # imported here for start time: jsonschema's format extras are slow to import
+    from jsonschema import Draft202012Validator
+    from jsonschema.exceptions import SchemaError
+
     try:
         Draft202012Validator.check_schema(cmd.json_schema)
     except SchemaError as exc:
