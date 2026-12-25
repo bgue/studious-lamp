@@ -67,3 +67,26 @@ Doer check removed; `strict` check removed; inspection step waivable; `cause_ref
 
 ## Report
 `docs/reports/P2-QUAL/U0b.md` (60 lines at most).
+
+## Fix round 1 (security review of 8ddc60c86; these lines win over the rules above)
+Allowed paths grow by: `tl_core/confidentiality.py` (the set only) and `tl-core/tests/test_scanned_stream_types.py`,
+`assign/handlers/offer.py`, `route/subject_reads.py`, `techreg/hooks.py`, their tests, `DEFERRED.md`.
+Every fix has a test that fails without it, both adapters.
+
+| # | Fix |
+|---|---|
+| F1 HI | WaiveStep: the doers are everyone who recorded or proposed **any** attempt of that step up to the current one, not the current attempt only. Tests: A records, B refuses, A waives = `MSG_DOER`; A's work confirmed, A adds an attempt, A waives = `MSG_DOER`; a third person may waive |
+| F2 MD | `route.Traveler` joins `SCANNED_STREAM_TYPES`: a `cause_ref` made restricted later hides the event that names it. Test: `AddStep` with a weld as cause, reclassify the weld, an internal reader is not given `Step.Added` (history, feed or webhook, whichever that suite has), a cleared reader is. Extend the comment above the set by one sentence. Print the time of a history read of a traveler with 50 events before and after |
+| F3 MD | `OfferAssignment` refuses a traveler that is not Open or In progress, with the text the step commands use |
+| F5 LO | `cause_ref` equal to `traveler_id` is `RecordNotFoundError(MSG_UNKNOWN)` |
+| F6 LO | `WaiveStep` gets a required `attempt`, compared as `ConfirmStep` and `RefuseStep` compare theirs, with their stale text: a waiver never covers work recorded meanwhile. Regenerate `openapi.json` |
+| Ruling a | `VoidItem` refuses while **any attempt was ever confirmed, or a gate inspection was Verified, on any traveler of the item, voided travelers included** (`MSG_CONFIRMED_WORK`); not readable whole = `MSG_WORK_UNREAD`, as now. One new read in `route/subject_reads.py` with the class filter in its statement as `live_step_states` has it; `live_step_states` and the roll-up do not change (reopened work is not confirmed). `SupersedeItem` stays the way out. Tests: `AddStep` then `VoidItem`; `VoidTraveler` then `VoidItem`; a voided traveler with no confirmed work does not block; a traveler the viewer may not read changes nothing in the answer |
+| Ruling c | `VoidTraveler` needs no route: `load_traveler` plus the Open or In progress check (`MSG_TRAVELER_STATE`), no `route_of`, and nothing after it may need the route either. Test: pack version retired, traveler voided, a new one made |
+| F4, ruling b | DEFERRED rows only: a gate verified after every other step is waived leaves the traveler In progress; an assignment Done on a voided traveler can be neither confirmed nor cancelled |
+
+F7 accepted as is (same rule as `ConfirmStep`; F1 closes the case that matters).
+Gates: `just check`; `just gate` and `just gate-pg` on route, assign, techreg, `tests/confidentiality/test_rt1_walk.py`,
+`tests/services`, `packages/tl-core/tests/test_scanned_stream_types.py` and every suite that names the set. Whole
+tl-core, tl-schema and tl-api suites run on the hosted runner after the merge (F8).
+Mutants: F1 back to the current attempt; `route.Traveler` out of the set; Void travelers dropped from the new read.
+Report: a `## Fix round 1` section in `U0b.md` (25 lines at most).
