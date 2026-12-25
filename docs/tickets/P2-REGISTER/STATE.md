@@ -18,7 +18,7 @@ SX1 p mrg f 408117cbd fixes of the first security review
 S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
 S4a p mrg f a2538f808 travelers on items, required values, pack 1.1.0
 S4b p disp f 474d38c05 review F1 HI (retired pack version), fixing
-S4c p disp f d8331fa6b built, in review; cap 15 until PG4 (driver) lands
+S4c p pass f d8331fa6b review pass, LO fixes gating; cap 15 until PG4 (driver) lands
 S7 p blk f - credit source; after S4b and Q23
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
