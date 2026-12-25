@@ -72,12 +72,15 @@ class RegistersApi(ApiClientBase):
             data: Any = self._get_json(self._register_path(project, slug), params)
         return _PAGE.validate_python(data)
 
-    def get_register_record(self, project: str, slug: str, key: str) -> reads.KitDetail:
+    def get_register_record(
+        self, project: str, slug: str, key: str, *, sections: bool = True
+    ) -> reads.KitDetail:
         """One record with its child rows; ``RecordNotFoundError`` when missing or hidden."""
         path = self._register_path(project, slug)
         if key in _NO_SEGMENT:
             raise RecordNotFoundError(reads.MSG_NOT_FOUND)
-        data: Any = self._get_json(f"{path}/records/{quote(key)}")
+        params = None if sections else {"sections": "false"}
+        data: Any = self._get_json(f"{path}/records/{quote(key)}", params)
         return _DETAIL.validate_python(data)
 
     def export_register(

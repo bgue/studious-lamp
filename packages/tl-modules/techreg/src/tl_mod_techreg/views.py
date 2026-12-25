@@ -52,7 +52,9 @@ class TypeRow:
     steps: tuple[StepCount, ...]
     package: str  # the name of the pack the type and its route are of
     label: str  # the type's, as that pack names it
-    #: Travelers that could not be read whole; their steps may say less than was done.
+    #: Travelers that could not be read whole; their steps may say less than was done. Telling of
+    #: them says nothing hidden: an inspection is hidden only through its item, which the viewer
+    #: reads.
     unread: int = 0
 
 

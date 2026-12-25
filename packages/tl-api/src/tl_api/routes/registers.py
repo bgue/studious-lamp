@@ -263,11 +263,20 @@ def export_text(
 
 
 def record_detail(
-    conn: Connection, holder: Holder, scope: str, slug: str, key: str, *, viewer: Viewer
+    conn: Connection,
+    holder: Holder,
+    scope: str,
+    slug: str,
+    key: str,
+    *,
+    viewer: Viewer,
+    sections: bool = True,
 ) -> reads.KitDetail:
     register = register_of(slug)
     _require_reader(conn, holder, register, scope)
-    found = reads.read_register(conn, register.kit, register.record, scope, key, viewer=viewer)
+    found = reads.read_register(
+        conn, register.kit, register.record, scope, key, viewer=viewer, sections=sections
+    )
     if found is None:
         raise RecordNotFoundError(reads.MSG_NOT_FOUND)
     return found
@@ -431,12 +440,19 @@ def export_register(
     "/projects/{project}/registers/{slug}/records/{key:path}", operation_id="get_register_record"
 )
 def get_register_record(
-    ctx: Ctx, holder: Caller, project: str, slug: str, key: str
+    ctx: Ctx, holder: Caller, project: str, slug: str, key: str, sections: bool = True
 ) -> reads.KitDetail:
-    """One record with its child rows. 404 `record_not_found` when it is missing or hidden."""
+    """One record with its child rows. `sections=false` leaves out the computed tables.
+    404 `record_not_found` when it is missing or hidden."""
     with ctx.backend(True) as uow:
         return record_detail(
-            uow.conn(), holder, f"project:{project}", slug, key, viewer=current_viewer()
+            uow.conn(),
+            holder,
+            f"project:{project}",
+            slug,
+            key,
+            viewer=current_viewer(),
+            sections=sections,
         )
 
 

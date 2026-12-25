@@ -122076,7 +122076,7 @@
     },
     "/projects/{project}/registers/{slug}/records/{key}": {
       "get": {
-        "description": "One record with its child rows. 404 `record_not_found` when it is missing or hidden.",
+        "description": "One record with its child rows. `sections=false` leaves out the computed tables.\n404 `record_not_found` when it is missing or hidden.",
         "operationId": "get_register_record",
         "parameters": [
           {
@@ -122104,6 +122104,16 @@
             "schema": {
               "title": "Key",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sections",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Sections",
+              "type": "boolean"
             }
           }
         ],

@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from textual.pilot import Pilot
 from tl_adapters.backend import open_backend
 from tl_adapters.db import DbTarget, create_schema, is_postgres, open_uow
 from tl_api.app import create_app
@@ -42,8 +43,14 @@ from tl_mod_schemareg.handlers.packages import (
 )
 from tl_mod_schemareg.testing import ADMIN, RegistryWorld
 from tl_testkit.kit.world import SCOPE, KitWorld
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle
+from tl_tui.app import TlApp
+from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.remote import RemoteClient
+from tl_tui.widgets.register_log import RegisterLogScreen
+from tl_tui.widgets.register_page import RegisterPage
 from typer.testing import CliRunner, Result
 
 REPO = Path(__file__).resolve().parents[2]
@@ -367,6 +374,86 @@ def test_an_agent_is_refused_at_every_door(world: World, doors: Doors) -> None:
         status, page = doors.web(AGENT, path)
         assert status == 401, (path, status, page)
         assert json.loads(page) == {"error": "unauthorized", "message": AGENT_ON_WEB}, path
+
+
+@contextmanager
+def statements() -> Iterator[list[str]]:
+    seen: list[str] = []
+
+    def record(_c: Any, _cur: Any, statement: str, *_rest: Any) -> None:
+        seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+
+def travelled(seen: list[str]) -> bool:
+    return any(TRAVELER_READ in s for s in seen)
+
+
+def a_line_with_a_weld(world: World) -> tuple[str, str]:
+    line = world.line()
+    world.confirmed_weld(world.item("piping.iso", key="I-1", parent_id=line))
+    return line, world.key_of(line)
+
+
+@pytest.mark.parametrize("mode", ["embedded", "remote"])
+def test_the_terminal_side_panel_asks_for_no_table_and_the_page_has_them(
+    world: World, doors: Doors, mode: str
+) -> None:
+    a_line_with_a_weld(world)
+    who = "user:dora"
+    client: ClientInterface = EmbeddedClient(doors.factory, actor=who)
+    if mode == "remote":
+        http = TestClient(doors.app, raise_server_exceptions=False)
+        api = ApiClient("http://testserver", doors.tokens[who], http=http)
+        client = RemoteClient(api).as_client()
+    app = TlApp(client, scope=SCOPE, actor=who, mode=mode)
+    shown: dict[str, str] = {}
+
+    async def scenario(pilot: Pilot[Any]) -> None:
+        await settle(pilot)
+        with statements() as seen:
+            app.push_screen(RegisterLogScreen(client, "P123", SLUG))
+            await settle(pilot)
+            shown["list"] = screen_text(app)
+        assert seen and not travelled(seen)
+        with statements() as seen:
+            app.push_screen(RegisterPage(client, "P123", "I-1", SLUG))
+            await settle(pilot)
+            shown["page"] = screen_text(app)
+        assert travelled(seen)
+
+    run_pilot(app, scenario, size=(200, 100))
+    assert "Reconfiguration due" in shown["list"]  # the panel is drawn, of the first row, the iso
+    assert "Progress under this item" not in shown["list"]
+    assert "Progress under this item" in shown["page"]
+
+
+def test_the_web_side_panel_and_the_api_asked_without_read_no_traveler(
+    world: World, doors: Doors
+) -> None:
+    line, key = a_line_with_a_weld(world)
+    who = "user:dora"
+    with statements() as seen:
+        status, panel = doors.web(who, f"registers/{SLUG}/panel/{key}")
+    assert status == 200 and key in panel and "Progress under this item" not in panel
+    assert seen and not travelled(seen)
+    with statements() as seen:
+        with TestClient(doors.app) as client:
+            found = client.get(
+                f"/projects/P123/registers/{SLUG}/records/{key}?sections=false",
+                headers={"Authorization": f"Bearer {doors.tokens[who]}"},
+            )
+    assert found.status_code == 200 and found.json()["sections"] == []
+    assert not travelled(seen)
+    with statements() as seen:
+        status, page = doors.web(who, f"records/{line}")
+    assert status == 200 and "Progress under this item" in page and travelled(seen)
+    assert doors.api(who, key).sections
 
 
 def test_without_the_view_word_no_traveler_is_asked_for(world: World, doors: Doors) -> None:

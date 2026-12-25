@@ -66,7 +66,9 @@ def pages(site: tuple[TestClient, str, str]) -> list[str]:
     return found
 
 
-def test_the_table_is_drawn_and_its_text_is_escaped(site: tuple[TestClient, str, str]) -> None:
+def test_the_table_is_drawn_on_the_page_and_its_text_is_escaped(
+    site: tuple[TestClient, str, str],
+) -> None:
     hooked = [
         replace(s, detail_sections={"scaffold.Scaffold": f"{NAME}:hook"})
         if s.name == "scaffold"
@@ -74,9 +76,10 @@ def test_the_table_is_drawn_and_its_text_is_escaped(site: tuple[TestClient, str,
         for s in load_modules()
     ]
     with use_modules(hooked):
-        for page in pages(site):
-            assert "Computed table" in page and "A note." in page
-            assert "Fit-up &lt;b&gt;" in page and "Fit-up <b>" not in page
+        record, panel = pages(site)
+    assert "Computed table" in record and "A note." in record
+    assert "Fit-up &lt;b&gt;" in record and "Fit-up <b>" not in record
+    assert "Computed table" not in panel and "Fit-up" not in panel  # the panel asks for none
 
 
 def test_a_module_without_the_hook_is_drawn_as_before(site: tuple[TestClient, str, str]) -> None:
