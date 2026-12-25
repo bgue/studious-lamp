@@ -1,7 +1,7 @@
 # P2-TOOLS-PG4 report: long statements stay prepared on a Postgres connection
 
 ## Deviations
-1. **Memory (decide before release).** A connection holding 32 prepared hidden statements (18.6 KB each) takes about 220 MB of server memory (`pg_backend_memory_contexts`: 2 -> 222 MB; CachedPlanQuery 135, CachedPlan 75), about 7 MB a statement. A pooled engine has up to 10 connections: about 2.2 GB in the worst case. The spec's cap of 32 is kept.
+1. **Memory** (changed by fix round 1): at most 8 statements a connection, about 7 MB each, 57 MB when full; up to about 570 MB over the 10 connections of a pooled engine.
 2. A prepared statement the server will not run again (0A000 "cached plan must not change result type" after DDL, 26000 after DEALLOCATE) raises the driver's ordinary error **once**, then runs unprepared on that connection. Its slot stays taken: nothing is evicted or renamed. Only long `SELECT *`-like texts can meet 0A000.
 3. SQLAlchemy's pg8000 dialect uses `pg8000.legacy`, not `dbapi`: the module replaces `legacy.Cursor.execute` and repeats its error translation (a test compares both paths).
 4. A `WITH` text holding `insert into`, `delete from`, `merge into` or `update ... set` (even in a literal) takes the driver's path.
@@ -36,8 +36,17 @@ Gain needs a connection that runs the same text again; tests that build an engin
 `packages/tl-adapters/tests/test_postgres_prepared.py` (44). Sentinel (never prepares): killed, 24 failed. 5/5 killed: values quoted into the text (13 failed); key without oids (1); key without text (5); entry kept after a failed prepare (1); switch ignored (3).
 
 ## Open
-- Keep 32, or a lower cap / a per-process budget, given 7 MB a statement?
 - After a deploy whose projection rebuild adds columns under a running process, one request per connection can fail (deviation 2); restarting processes avoids it.
+- With the switch wrongly left on behind a pooler, a same-named statement is decoded with the column list this client described; sessions whose tables differ in type under another `search_path` are not covered.
 
 ## Blocked
 Nothing.
+
+## Fix round 1
+Deviations: the `UnicodeEncodeError` branch of `_classify` is folded into the wider F2 rule; the figures above this section are of the cap of 32; a few direct `pytest` runs outside `just gate`.
+- F1: own prepare, name `tl_` + SHA-256(oids, `$n` text); 42P05 gives a `None` entry and one error. A statement made whose describe then failed (a timeout) also meets 42P05 once.
+- F2: every non-`pg8000.Error` drops the connection. F3: cap 8, 4 kept for the check. F4, F6, docs done. F5: the comment went with the counter code.
+- Tests: `test_swapped_sessions_*`, `test_a_name_*`, `test_a_value_that_will_not_convert_drops_the_connection`, `test_at_most_8_*`, `test_the_single_record_check_keeps_its_slots`, `test_checks_may_use_all_8_*`, `test_after_a_statement_timeout`, `test_after_a_rolled_back_savepoint`.
+- Measured (load 2 to 4): `is_hidden` median 2.48 ms (min 1.68; off 76.6); 100 `CreateTraveler` 8.3-9.4 s (off 24.9; cap set to 32 on the same box: 8.3, cap 8: 8.6); memory 1.3 -> 56.9 MB with 8 held.
+- Gates: `just check` green; `just pins` 19 PASS (same headroom warning); `just gate` adapters + services 1127 passed; `just gate-pg` the same 1669 passed; api walk 94 passed in 921 s (794 s before this round, not re-timed against it).
+- Mutants: sentinel killed (31 failed); names back to the counter (3 failed), `_classify` line removed (4), reservation removed (2). Route tests, mcp walk and tests/query on Postgres were not run again.
