@@ -13,7 +13,7 @@ from typing import Annotated
 
 import typer
 from tl_adapters.db import DbTarget, open_uow
-from tl_api.thread_runner import thread_runner
+from tl_core.integration.contract import CommandRunner
 from tl_core.jobs.runner import JobRunner
 from tl_core.threads.contract import DispatchPreview, ParseProblem
 from tl_core.threads.dispatch import DispatchFromThread, handle_dispatch_from_thread
@@ -22,6 +22,13 @@ from tl_core.threads.reminders import ThreadReminderKind
 
 from tl_cli.derive_support import DEV_ACTOR, Actor, Project, acting, fail, service_errors
 from tl_cli.thread_common import SOURCE, holds_of, record_of
+
+
+def thread_runner() -> CommandRunner:
+    # imported here for start time: it brings tl_api.commands, a model for every command
+    from tl_api import thread_runner as runners
+
+    return runners.thread_runner()
 
 
 def preview_lines(found: DispatchPreview) -> list[str]:
