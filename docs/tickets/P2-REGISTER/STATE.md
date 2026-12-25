@@ -1,7 +1,6 @@
 # P2-REGISTER STATE  r=6 base=1e3fdaa40 C=C1 ck=0 gate=n/a wt=/home/user/wt/register
 r6 (2026-12-25): planning only, no suite; ck=0 is the green base (not re-run). Specs T05, T03, T11, T12a, T12b; report hook stub committed.
 README units and order of work hold except as changed here.
-
 ## BOARD
 S1 p mrg f cc1ab049a spine; hand-written, ported by S1b
 T01 t mrg l - weld forms, weld-visual checklist
@@ -93,7 +92,6 @@ F3 MD fixed@SX1 (filing); generic agent reads Q17
 F4 LO open -> Q18: a plain user changes a value by SetPsetValues, no controller word
 F5 LO F6 LO F7 LO fixed@SX1: pack binds sets elsewhere; repeated YAML key; control characters in values
 (reviews after S5 merges and at DONE, README SR1-SR6; SR1 includes the register routes, verbs and pages for `technical-items`)
-
 D29 2026-12-23 S5 starts beside S2b (its code is committed, the overlap is `testing.py`). The column `class_act` is on a rebuildable table, no event change; schema gate logged at merge, owner review pending (Q14)
 D31 2026-12-23 (was Q15) Required values per item type: S4 adds an optional list `required_values` (`<set>.<property>`) to an entry of `techreg.item_types` (additive, no core change), lints it, and refuses a traveler while one is empty; pack 1.1.0 fills it. Until S4 a missing value is neither refused nor marked for pack 1.0.0
 D32 2026-12-23 (was Q16) shop welds come from import only (S6b); `CreateItem` makes field welds. T11/T12 follow
@@ -106,7 +104,6 @@ Q8 DF1 (verbs list/show/export; demo clause 2 text) taken as default: review PEN
 Q9 DF3 (terminal and web forms for SetItemClass and Void, each with `confirm`) taken as default: review PENDING. needs owner raised r3
 Q10 KIT-2 addendum (K1 grammar) review PENDING; orchestrator adds the APPROVALS line at merge. needs owner raised r3
 Q11 D22 against the design line "the pack's required psets are guards on every write door": default D22; the other answer is a core opt-in (`ModuleSpec.keeps_required`) that refuses to clear a required value. needs owner raised S2b
-
 Q12 Children of a superseded or voided item stay under it; supersede does not move them: default yes. needs owner raised r4
 Q13 D25 (no `import_maps` pack section) review PENDING. needs owner raised r4
 Q14 D24 adds one column (schema gate); D28 changes kit code. needs owner raised r4
