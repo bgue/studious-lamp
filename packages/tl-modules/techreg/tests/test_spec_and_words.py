@@ -89,7 +89,7 @@ def test_no_command_is_proposable_and_only_the_command_line_is_hooked() -> None:
     assert not built.company_roles
     assert tuple(built.read_routers) == () and tuple(built.tools) == ()
     assert tuple(built.cli_groups) == ("tl_mod_techreg.cli:techreg_app",)
-    assert tuple(built.reports) == ()
+    assert tuple(built.reports) == ("tl_mod_techreg.report_rows:REPORTS",)
     assert dict(built.generic_commands) == {ITEM: frozenset({"SetPsetValues"})}
 
 
