@@ -963,10 +963,16 @@ class WebReadClient:
             offset=offset,
         )
 
-    def get_register_record(self, project: str, slug: str, key: str) -> Any:
+    def get_register_record(
+        self, project: str, slug: str, key: str, *, sections: bool = True
+    ) -> Any:
         """One record with its child rows (``KitDetail``); missing or hidden raises."""
         return self._call_registers(
-            register_routes.get_register_record, project=project, slug=slug, key=key
+            register_routes.get_register_record,
+            project=project,
+            slug=slug,
+            key=key,
+            sections=sections,
         )
 
     def export_register(

@@ -66,6 +66,13 @@ Purpose: point `tl serve`, `tl tui`, `tl webhook`, `tl lake`, `tl file` and ever
    ```
    See `docs/runbooks/restore-from-archive.md` for the keys and the checks it makes.
 
+## Long statements stay prepared
+A `SELECT` of 4,000 characters or more (the confidentiality test) that a connection has run before is kept prepared on it, so it is not parsed and planned again. At most 8 per connection, 4 of them kept for the single-record check. Memory is about 7 MB a statement, 56 MB a connection at most (count it for every pooled connection, up to 10 in one server process), freed when the connection closes.
+
+- Behind a transaction pooler (one that gives a server session to another client between transactions; statement pooling too), set `TL_PG_PREPARE=off`. Left on, statements fail with errors (26000 `prepared statement ... does not exist`, or 42P05 `already exists` once). The name of a statement is a hash of its text, so it does not answer with another statement's rows.
+- Run `ANALYZE` after a bulk load or a projection rebuild. A plan made on a small ledger is kept until the connection closes or the table is analysed.
+- After a schema change under a running process, a prepared `SELECT *` can fail once per connection with `cached plan must not change result type` (0A000); the next run succeeds.
+
 ## Verify
 - `uv run tl ledger verify` prints `hash chains intact`.
 - `curl -s localhost:8765/health` prints `{"status":"ok"}` with `tl serve` running. Sign in (`curl -s -X POST localhost:8765/auth/sign-in -H 'content-type: application/json' -d '{"username":"demo","password":"demo"}'` in a dev setup) and `GET /records?scope=project:P123` with `Authorization: Bearer <token>` lists `REC-1`.

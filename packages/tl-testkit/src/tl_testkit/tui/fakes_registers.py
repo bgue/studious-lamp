@@ -127,7 +127,9 @@ class FakeRegisterSupport(FakeScaffoldSupport):
             rows=rows[start : start + cap], total=len(rows), as_of=date.today().isoformat()
         )
 
-    def get_register_record(self, project: str, slug: str, key: str) -> reads.KitDetail:
+    def get_register_record(
+        self, project: str, slug: str, key: str, *, sections: bool = True
+    ) -> reads.KitDetail:
         row = next((r for r in self._register_rows(project, slug) if r["key"] == key), None)
         if row is None:
             raise RecordNotFoundError(reads.MSG_NOT_FOUND)

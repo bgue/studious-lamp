@@ -160,22 +160,22 @@ def test_a_restricted_iso_is_as_if_it_were_not_there(
 def test_more_than_the_cap_is_refused_with_the_count_and_nothing_written(
     register: Register,
 ) -> None:
-    assert act.MAX_TRAVELERS == 15
+    assert act.MAX_TRAVELERS == 30
     big, edge = register.iso(), register.iso()
     for _ in range(101):
         register.weld(big)
-    welds = [register.weld(edge) for _ in range(16)]
-    for under, count in ((big, 101), (edge, 16)):
+    welds = [register.weld(edge) for _ in range(31)]
+    for under, count in ((big, 101), (edge, 31)):
         _refused(
             register,
             lambda u=under: _make(register, u),
             KitRuleError,
-            e.MSG_TOO_MANY_TRAVELERS.format(count=count, most=15),
+            e.MSG_TOO_MANY_TRAVELERS.format(count=count, most=30),
         )
     assert _subjects(register) == {}
     register.call("VoidItem", item=welds[0], reason="twice")
     _make(register, edge)  # exactly the cap
-    assert len(_subjects(register)) == 15
+    assert len(_subjects(register)) == 30
 
 
 def test_a_refusal_at_the_last_item_leaves_no_traveler_and_names_it(register: Register) -> None:

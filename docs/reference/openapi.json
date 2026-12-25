@@ -24442,6 +24442,14 @@
             "additionalProperties": true,
             "title": "Row",
             "type": "object"
+          },
+          "sections": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KitSection"
+            },
+            "title": "Sections",
+            "type": "array"
           }
         },
         "required": [
@@ -24483,6 +24491,49 @@
           "total"
         ],
         "title": "KitPage",
+        "type": "object"
+      },
+      "KitSection": {
+        "description": "A computed table of a record's page (``ModuleSpec.detail_sections``). ``note`` may be empty;\nevery row has one text for each of ``columns``. ``ValueError`` for a row of another width, or\na heading, note, column or cell with a control or text-direction character.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "heading",
+          "note",
+          "columns",
+          "rows"
+        ],
+        "title": "KitSection",
         "type": "object"
       },
       "KpiTile": {
@@ -122651,7 +122702,7 @@
     },
     "/projects/{project}/registers/{slug}/records/{key}": {
       "get": {
-        "description": "One record with its child rows. 404 `record_not_found` when it is missing or hidden.",
+        "description": "One record with its child rows. `sections=false` leaves out the computed tables.\n404 `record_not_found` when it is missing or hidden.",
         "operationId": "get_register_record",
         "parameters": [
           {
@@ -122679,6 +122730,16 @@
             "schema": {
               "title": "Key",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sections",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Sections",
+              "type": "boolean"
             }
           }
         ],

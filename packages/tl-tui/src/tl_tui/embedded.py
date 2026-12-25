@@ -2119,7 +2119,9 @@ class EmbeddedClient:
                 viewer=confidentiality.current_viewer(),
             )
 
-    def get_register_record(self, project: str, slug: str, key: str) -> KitDetail:
+    def get_register_record(
+        self, project: str, slug: str, key: str, *, sections: bool = True
+    ) -> KitDetail:
         with self._uow(True) as uow:
             return register_routes.record_detail(
                 uow.conn(),
@@ -2128,6 +2130,7 @@ class EmbeddedClient:
                 slug,
                 key,
                 viewer=confidentiality.current_viewer(),
+                sections=sections,
             )
 
     def export_register(

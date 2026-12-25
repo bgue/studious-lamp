@@ -196,15 +196,21 @@ def package_of_item(scope: str, pack: str) -> PackageDoc | None:
     return _of_name(_in_force(scope)[1], pack)
 
 
-def routes_in_force(scope: str) -> dict[str, RouteDef | None]:
-    """Each item type of the packs ``scope`` has in force, with the route its items follow (the
-    highest version its pack carries) or ``None`` when the type names none."""
-    found: dict[str, RouteDef | None] = {}
-    for doc in _in_force(scope)[1]:
-        for item in doc.item_types:
-            versions = [r for r in doc.routes if r.id == item.route]
-            found.setdefault(item.key, max(versions, key=lambda r: r.version, default=None))
-    return found
+def packages_of_items(scope: str, packs: Iterable[str]) -> dict[str, PackageDoc | None]:
+    """``package_of_item`` of each of ``packs``, with one read of what is in force."""
+    docs = _in_force(scope)[1]
+    return {pack: _of_name(docs, pack) for pack in packs}
+
+
+def route_of_type(doc: PackageDoc, item_type: str) -> tuple[ItemTypeDef, RouteDef | None] | None:
+    """The item type of ``doc`` and the route its items follow (the highest version ``doc``
+    carries; ``None`` when the type names none). ``None``: ``doc`` has not the type. A route is
+    only ever taken from the pack of its own type: two packs may use one type key."""
+    item = _type_of(doc, item_type)
+    if item is None:
+        return None
+    versions = [r for r in doc.routes if r.id == item.route]
+    return item, max(versions, key=lambda r: r.version, default=None)
 
 
 class AdoptedPackRules:

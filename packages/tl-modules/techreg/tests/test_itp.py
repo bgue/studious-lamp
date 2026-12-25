@@ -11,7 +11,7 @@ from tl_mod_techreg import errors as e
 from tl_mod_techreg.views import ItpRow, itp
 from tl_testkit.kit.world import OTHER_SCOPE, SCOPE
 
-from .s4b_world import Target, Views, views_world
+from .s4b_world import PACK, Target, Views, views_world
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def world(new_db: Target) -> Iterator[Views]:
 
 def plan(world: Views, item_type: str, scope: str = SCOPE) -> tuple[ItpRow, ...]:
     with open_uow(world.db, readonly=True) as uow:
-        return itp(uow.conn(), scope, item_type)
+        return itp(uow.conn(), scope, PACK, item_type)
 
 
 def test_the_plan_is_the_inspection_steps_of_the_route(world: Views) -> None:

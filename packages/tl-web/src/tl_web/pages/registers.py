@@ -184,7 +184,9 @@ class RegisterWebLog(WebLog[Row]):
         return present.kit_ui.cells(self.register, row, self.labels, self.list_name)
 
     def panel_page(self, row: Row) -> present.Page:
-        detail = self.client.get_register_record(self.project, self.slug, self.row_record(row)[0])
+        detail = self.client.get_register_record(
+            self.project, self.slug, self.row_record(row)[0], sections=False
+        )
         return present.kit_ui.page(
             self.register, detail, self.labels, technical=self.technical, panel=False
         )

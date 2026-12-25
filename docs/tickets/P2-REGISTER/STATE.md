@@ -17,7 +17,7 @@ SX1 p mrg f 408117cbd fixes of the first security review
 S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
 S4a p mrg f a2538f808 travelers on items, required values, pack 1.1.0
 S4b p mrg f a043ee364 roll-up, ITP, flag, void
-S4c p mrg f 15c753334 `CreateTravelers`, cap 15 until PG4
+S4c p mrg f 15c753334 `CreateTravelers`, cap 30 since PG4
 S7 p blk f - credit source; waits Q23
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
@@ -27,13 +27,13 @@ T04 p mrg f ff823126c generator section techreg
 PF1 p mrg f 1cba2ef3b class filter cost of two lists
 PF2 p mrg f 1678c6155 eight lists at ten times the demo
 PF3 p mrg f 10fc4acf0 register lists; many links, many own rows
-T05 p disp f - roll-up, ITP on record read
+T05 p mrg f 998fd8ca2 roll-up, ITP on record read
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
-T11 p blk f 650ae078d clauses 1-4 pass; round 2 after U0b
+T11 p disp f 650ae078d clauses 1-4 pass; round 2 runs
 T12a p todo f - clauses 8-10; after T03 T05 T11
 T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
@@ -130,7 +130,7 @@ Q31 (QUAL U1a) `test_the_alias_saving_keeps_headroom` (red, Q15) gets further of
 1. Dispatch T05 and T03 side by side (builder), beside QUAL U0b. T11 may take the next slot (needs nothing open).
 2. `openapi.json`: T05 and U0b both regenerate it; the later merge runs `just gen`.
 3. T12a after T03, T05, T11. S7 then T12b wait for Q23.
-4. `CreateTravelers` cap: raise after P2-TOOLS-PG4 (measure again). T13 last.
+4. T13 last.
 5. Wave security review after S7 (SR1, SR3, SR4, SR5; add T03, T05), range from the p2/kit merge (D20).
 6. P2-QUAL U0b owns the route module: no register ticket edits `tl_mod_route` beside it.
 
