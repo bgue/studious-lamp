@@ -82,7 +82,8 @@ def evidence_options(
 ) -> list[tuple[str, str]]:
     """The ``(key, label)`` of the submissions a step of ``form`` version ``version`` may cite, for
     this reader: the list the forms route gives them (hidden and voided ones are not in it, and a
-    draft or a discarded one has no submitted date), those about a record of ``about`` first, at most
+    draft or a discarded one has no submitted date), those about a
+    record of ``about`` first, at most
     ``MAX_OPTIONS``. A reader the forms read refuses gets none. No id, actor or count."""
     try:
         listed = client.list_form_submissions(project, form_code=form, limit=SUBMISSIONS_READ)
