@@ -1,9 +1,4 @@
-"""What starting ``tl`` imports, by module name in a fresh process (P2-TOOLS-CL1).
-
-``jsonschema`` and ``rfc3987_syntax`` are not in ``ABSENT``: ``tl_schema.validation`` still
-imports them at its top, outside this piece's paths. The last test holds the parts that are free
-of them.
-"""
+"""What starting ``tl`` imports, by module name in a fresh process (P2-TOOLS-CL1)."""
 
 from __future__ import annotations
 
@@ -19,7 +14,15 @@ from tl_cli.main import app
 from tl_cli.sim_agent import provider
 from typer.testing import CliRunner
 
-ABSENT = ("linkml", "linkml_runtime", "mcp", "tl_sim", "tl_api.commands")
+ABSENT = (
+    "linkml",
+    "linkml_runtime",
+    "jsonschema",
+    "rfc3987_syntax",
+    "mcp",
+    "tl_sim",
+    "tl_api.commands",
+)
 SIM_VERBS = {"create", "advance", "inject", "status", "assert", "run", "seed"}
 
 PROBE = """
@@ -80,6 +83,7 @@ def test_compiling_and_validating_modules_import_no_compiler(tmp_path: Path) -> 
         tmp_path,
         preload=(
             "tl_core.extypes.provider",
+            "tl_schema.validation",
             "tl_mod_documents.derivation.validation",
             "tl_mod_documents.derivation.mapping",
         ),

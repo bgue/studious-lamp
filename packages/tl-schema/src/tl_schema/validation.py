@@ -11,8 +11,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from jsonschema import Draft202012Validator
-
 from tl_schema.compose import EffectiveCache
 from tl_schema.effective import EffectiveProperty, EffectivePset, EffectiveSchema
 
@@ -159,7 +157,7 @@ def validate_psets(
     validator: Any = _CACHE.get_or_build(
         schema,
         _cache_key("validator", record_type, bound),
-        lambda: Draft202012Validator(document),
+        lambda: _validator(document),
     )
     errors: list[Any] = list(validator.iter_errors(dict(psets)))
     found: set[ValueIssue] = set()
@@ -180,3 +178,10 @@ def validate_psets(
         else:
             found.add(ValueIssue(path=base, keyword=keyword, message=str(error.message)))
     return sorted(found, key=lambda issue: (issue.path, issue.keyword))
+
+
+def _validator(document: Any) -> Any:
+    # imported here for start time: jsonschema's format extras are slow to import
+    from jsonschema import Draft202012Validator
+
+    return Draft202012Validator(document)

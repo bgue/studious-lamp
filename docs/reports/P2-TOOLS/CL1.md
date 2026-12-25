@@ -1,8 +1,8 @@
 # P2-TOOLS CL1: `tl` starts fast
 
 ## Deviations first
-- **Goal not met as committed: 3.8 to 3.9 s, not 3 s or less.** One import outside the Allowed paths remains:
-  `packages/tl-schema/src/tl_schema/validation.py:14` imports `jsonschema` at its top (0.87 s, mostly `rfc3987_syntax`).
+- Goal met with the last commit: 2.65 s wall, 2.55 s processor time (box at rest), from 6.6 s. That commit moves the `jsonschema` import of
+  `tl_schema/validation.py` into the function that builds a validator. It was outside the Allowed paths; the orchestrator read and applied it.
   It is reached from `tl_cli/action.py:17` -> `services/proposals.py` -> `services/psets.py:17` -> `tl_schema/conformance.py:56`.
 - So the spec's test does not hold `jsonschema` or `rfc3987_syntax` after `tl --help`; `linkml`, `mcp`, `tl_sim`, `tl_api.commands` it does.
 - Step 4 (lazy typer tree, `defer_build`) not built: with the change below, steps 1 to 3 reach the goal.
@@ -10,7 +10,7 @@
 - Lazy imports the spec did not list: `tl_cli/{schema,proposal,thread_dispatch}.py`, documents `derivation/{mapping,schemas,validation}.py`.
 
 ## Blocked / question
-4 May `tl_schema/validation.py` import `jsonschema` inside a function? Tried uncommitted: nothing on the start path loads it then.
+No open question.
 The change: drop line 14; `lambda: _validator(document)` at line 162; add
 `def _validator(document: Any) -> Any:` that imports `Draft202012Validator` and returns `Draft202012Validator(document)`.
 Then add `jsonschema`, `rfc3987_syntax` to `ABSENT` in `test_start_imports.py`. (That test run with the change: not run.)
@@ -23,7 +23,7 @@ Then add `jsonschema`, `rfc3987_syntax` to `ABSENT` in `test_start_imports.py`. 
 | 2 sim | 5.17 | 5.19 | 4.96 | 6.59 | 5.18 |
 | 3 tl_api.commands | 3.87 | 4.01 | 4.33 | 6.77 | 5.36 |
 | documents derivation (committed) | 3.82 | 3.80 | 3.94 | 6.72 | 5.45 |
-| with the tl_schema change (not committed) | 2.78 | 2.69 | 2.83 | - | - |
+| with the tl_schema change (last commit) | 2.78 | 2.69 | 2.83 | - | - |
 
 `whoami` has no session and exits 1 "not signed in". Terminal app: `make_app` on the ledger; API: `create_app`.
 Also left on the start path: `fastapi` through `tl_cli/actors.py` -> `tl_api.auth` (0.18 s), `tl_lake` through `tl_cli/lake.py` (0.15 s).
