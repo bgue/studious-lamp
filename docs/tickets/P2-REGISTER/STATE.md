@@ -1,5 +1,5 @@
-# P2-REGISTER STATE  r=5 base=1e87ed7be C=C1 ck=1 gate=n/a wt=/home/user/wt/register
-r5 (2026-12-25): planning only, no suite; ck=1 is the recorded owner-held red (not re-run). p2/qual U0a and t1 merged; S3, S4a specs ready.
+# P2-REGISTER STATE  r=6 base=1e3fdaa40 C=C1 ck=0 gate=n/a wt=/home/user/wt/register
+r6 (2026-12-25): planning only, no suite; ck=0 is the green base (not re-run). Specs T05, T03, T11, T12a, T12b; report hook stub committed.
 README units and order of work hold except as changed here.
 
 ## BOARD
@@ -19,23 +19,24 @@ S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
 S4a p mrg f a2538f808 travelers on items, required values, pack 1.1.0
 S4b p mrg f a043ee364 roll-up, ITP, flag, void
 S4c p mrg f 15c753334 `CreateTravelers`, cap 15 until PG4
-S7 p blk f - credit source; after S4b and Q23
+S7 p blk f - credit source; waits Q23
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
-T03 t todo f - report, full list; after S4b
+T03 p todo f - report only; full list dropped, kit
 T04 p mrg f ff823126c generator section techreg
 PF1 p mrg f 1cba2ef3b class filter cost of two lists
 PF2 p mrg f 1678c6155 eight lists at ten times the demo
 PF3 p mrg f 10fc4acf0 register lists; many links, many own rows
-T05 t todo f - roll-up, ITP routes; after S4b
+T05 p todo f - roll-up, ITP on record read
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
 T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
-T11 t todo f - demo clauses 1-5; step, revision history
-T12 t todo f - demo clauses 6, 8-10
+T11 p todo f - demo clauses 1-5
+T12a p todo f - clauses 8-10; after T03 T05 T11
+T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
 T13 t todo l - module docs, runbook; after all
 
@@ -46,8 +47,8 @@ T13 t todo l - module docs, runbook; after all
 | S1b (Python about 125, yaml 50) | 175 | S5 | 200 |
 | S2a | 100 | S6a / S6b | 250 / 420 |
 | S2b | 250 | S7 | 300 |
-| S3 | 200 | T03 / T04 / T05 / T10 | 150 / 200 / 200 / 80 |
-Total about 3,600 (r5: S4 split, S7 recosted).
+| S3 | 200 | T03 / T04 / T05 / T10 | 80 / 200 / 120 / 80 |
+Total about 3,450 (r6: T03 shrunk, T05 one seam).
 
 ## DEC
 D1 2026-12-21 Owner defaults answer R1-R19; ADR-0043/0044/0041/0050/0051 accepted. Holds: no compat-update, no baseline refresh, no merge to default.
@@ -81,6 +82,9 @@ D38 2026-12-25 (S4a) `ITEM_SUBJECT.values` is the one refusal door (not Active, 
 D39 2026-12-25 (S7) the credit figure and the one-path refusal read members with no viewer (R16, design F6), returning a fraction or yes/no only; every other register read keeps its filter
 D40 2026-12-25 (S4a stop) `CreateTravelers` needs the register permission and the route permission (`CreateTraveler`), checked in its handler; `under` is a record input, not a target. Split off as S4c
 
+D41 2026-12-25 (T05) roll-up and ITP are computed sections of the register record read (`ModuleSpec.detail_sections`), so every door has them and no route is added (Q27)
+D42 2026-12-25 (T03) full list is `tl techreg export`; only the report is built, one for all types (Q29)
+D43 2026-12-25 (T11, T12) demo drivers are pieces (01-tiers 6 items 1, 4); T12 split so clauses 8-10 do not wait for S7
 ## SEC
 F1 LO fixed@SX1 (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
 First review 2026-12-23 @9801e05bb: 0 HI, 2 MD, 5 LO; SR6 pass; not covered: Postgres, a person with a grant in another project only, live webhooks and stream, S6b.
@@ -119,20 +123,29 @@ Q24 Until sampling exists the `nde` step is never in a traveler and its 15 leave
 Q25 `RetireSchemaPackage` looks only at the project's adoption: after a project moved to a newer version the old one can be retired while travelers run on it; `route_of` then refuses every step of them (by reading: `source.py` `_PACKAGES_SQL`, `handlers/step.py`). Older than the register. Default: refuse retiring while a live traveler uses the version (a module hook in schemareg, own piece). needs owner raised S4b review
 Q26 HSQL-S2 (ADR-0041 option C): the spike is done, `docs/reports/P2-PROCESS-V3/HSQL-S2-spike.md`; four decisions at its top (build it; missing connection hides; four hops as an own step; one rebuild). Schema, core interface, confidentiality: no piece spec before the owner answers. Room today: one more kind of record. needs owner raised spike
 
+Q27 T05 adds a core interface: `KitDetail.sections` and `ModuleSpec.detail_sections` (additive; API answers gain `sections`). Default: accept; alternative: two routes and four doors. needs owner raised r6
+Q28 Roll-up counts of traveler steps need only `techreg.view`, not `route.view`. Default: yes. needs owner raised r6
+Q29 Clause 8: report is `tl report technical-register`, all types (no `--type`), size = credit quantity, no NDE column. Default: accept. needs owner raised r6
+Q30 The item's QR card records nothing; clause 5 records on the web traveler page. Default: accept for this slice. needs owner raised r6
+Q31 (QUAL U1a) `test_the_alias_saving_keeps_headroom` (red, Q15) gets further off with the Issue row: spare 1,217 to about 290 (112 with a class source, which ADR-0050 d4 excludes). Default: stays red, not loosened; HSQL-S2 is Q26. needs owner raised r6
+
 ## NEXT
-1. Specs for T05 (roll-up and ITP doors), T03 (report, full list), T11, T12 (demo); then dispatch T05 and T03 side by side.
-2. S7 waits for the owner's answer to Q23. `CreateTravelers` cap: raise after P2-TOOLS-PG4 (measure again).
-3. T13 last. Wave security review after S7 (SR1, SR3, SR4, SR5), range from the p2/kit merge (D20).
-4. P2-QUAL U0b runs now and owns the route module: no register ticket edits `tl_mod_route` beside it.
+1. Dispatch T05 and T03 side by side (builder), beside QUAL U0b. T11 may take the next slot (needs nothing open).
+2. `openapi.json`: T05 and U0b both regenerate it; the later merge runs `just gen`.
+3. T12a after T03, T05, T11. S7 then T12b wait for Q23.
+4. `CreateTravelers` cap: raise after P2-TOOLS-PG4 (measure again). T13 last.
+5. Wave security review after S7 (SR1, SR3, SR4, SR5; add T03, T05), range from the p2/kit merge (D20).
+6. P2-QUAL U0b owns the route module: no register ticket edits `tl_mod_route` beside it.
 
 ## REFS
+r6 specs: T05-rollup-itp-doors.md, T03-report.md, T11-demo-1-5.md, T12a-demo-8-10.md, T12b-demo-credit.md; stub `report_rows.py`.
 r5 specs: S3-traveler-class.md, S4a-travelers.md, S4b-views-flag-void.md, S7-credit-source.md, T13a-deferred-rows.md.
 Specs S1b-kit-port.md, S2a-item-register.md, S2b-pack-item-types.md, S5-set-item-class.md, S6a-revise-supersede-void.md, S6b-import.md, T04-generator-section.md; K1: docs/tickets/P2-KIT/K1-register-needs.md (p2/kit-c3, /home/user/wt/kit-c3).
 README; reports S1, T01; design technical-register.md (2.3-2.5, 3, 4, 5). Kit: module-kit.md, ADR-0046, P2-KIT/{FANOUT,STATE}.md.
 Precedent: scaffold `kit.yaml`, `hooks.py`, `module.py`, `tests/kit/data/scaffold_script.json` (record then port).
 
 ## TRAPS
-Gates take ~45 min over tests/tools or demo seeds; name explicit files. `just check` red at tl_schema.compat and openapi --check (owner-held).
+Gates take ~45 min over tests/tools or demo seeds; name explicit files. `just check` is green on the base.
 check-pins reads added `len(...) == NN`: assert on names. `uv sync --all-packages` after a new package. Wide `just gen` rewrites
 gen_pin_manifest. Postgres confidentiality tree exceeds its part cap (S1): name the files. Kit gates ran with no memory cap (systemd-run missing).
 `just gate PATHS` is one process: set TL_GATE_PYTEST_ARGS="-n 2 --dist loadfile" for tl-api, tl-cli, tl-tui, tl-web; never for tests/tools.
