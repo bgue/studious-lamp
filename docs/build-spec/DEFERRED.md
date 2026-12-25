@@ -389,3 +389,4 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Technical register: list filters by IWP and by step state | The kit lists filter typed columns only | When a user asks for either view |
 | Technical register: column maps inside a pack (`techreg.import_maps`); maps are files today | P2-REGISTER D25 | With the second discipline pack |
 | Technical register: `CreateTravelers` for an IWP selection (it takes an item and what is under it) | An IWP holds scope items, not register items | With the IWP filter |
+| Package registry: refuse `RetireSchemaPackage` while a live traveler uses the version (hook per module; no unfiltered detail in the refusal, a count of restricted travelers must not leak) | Existing gap, found in the S4b review: the travelers' steps can no longer be recorded. P2-REGISTER Q25 | Before the first deployment |

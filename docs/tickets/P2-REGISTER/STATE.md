@@ -116,6 +116,7 @@ Q21 Demo clause 10 says the ITP view shows the RT step; the pack's `nde` step ha
 Q22 The refusal `scope item takes credit another way` tells a reader that something takes credit, even a member they may not read. Default: accepted (design F6); for the wave security review. needs owner raised r5
 Q23 S7 reads members with no viewer for the stored credit figure and for the one-path refusal; AGENTS.md allows no read without the class filter. Precedent: `TravelerSource` (RT-1). Allow it for these two, or count only what the acting user may see? needs owner raised r5
 Q24 Until sampling exists the `nde` step is never in a traveler and its 15 leaves the denominator: a weld can show 100 % with no radiography. Default: kept, stated as a limit; alternative: every weld gets the `nde` step until sampling decides. needs owner raised S4a review
+Q25 `RetireSchemaPackage` looks only at the project's adoption: after a project moved to a newer version the old one can be retired while travelers run on it; `route_of` then refuses every step of them (by reading: `source.py` `_PACKAGES_SQL`, `handlers/step.py`). Older than the register. Default: refuse retiring while a live traveler uses the version (a module hook in schemareg, own piece). needs owner raised S4b review
 
 ## NEXT
 1. Dispatch S3, S4a (side by side, disjoint) and T13a. Merge S3 first, then S4a; regenerate generated files, `uv sync --all-packages`, add the permissions entry (D34).
