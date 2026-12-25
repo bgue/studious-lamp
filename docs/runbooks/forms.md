@@ -76,8 +76,9 @@ Source of the access words: `schema/settings/access-words.yaml` (the `forms.*` r
    `this form belongs to a record's own step`.
 5. A sign-on is recorded and shown. No permit rule reads it.
 
-A permit cannot name a record that itself names a subject (`a permit cannot name that record`): request it for the work
-package or the equipment (ADR-0016, note of 2026-12-25).
+A permit is refused (`a permit cannot name that record`) only when its subject's chain ends at a record that can be
+restricted, such as a punch item or an inspection of a letter; one that ends at a work package or a tag is accepted.
+Request a refused permit for the work package or the equipment (ADR-0016, note of 2026-12-25).
 
 ## Fill by text or chat
 Not live: there is no provider or inbound route, and `forms.message.enabled` is off by default. The verbs, the codes, what

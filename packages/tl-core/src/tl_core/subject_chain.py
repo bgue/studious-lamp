@@ -5,7 +5,9 @@ further than that from the last one it names would be governed by a record in th
 may have no class. So every command that writes a link first asks how deep its target already is
 (``chain_depth``) and refuses one that leaves no room (``require_depth``). The rule of a traveler
 whose subject names a subject (ADR-0051 d5 to d7, ``is_long_traveler``) has its own guards and
-texts. The data decides: a subject whose link column is empty names nothing.
+texts. The data decides: a subject whose link column is empty names nothing, and a chain with no
+record that a confidential source classes (an IWP, a CWP, a tag at its end) has nothing to hide.
+The class value of a record does not matter, its type does.
 
 These reads apply no class filter and answer only ids and counts; a caller asks about a record
 only after the actor's readable check. Nothing here changes ``SUBJECT_LINKS`` or the hidden
@@ -20,7 +22,7 @@ from typing import Final
 from sqlalchemy import Connection, text
 
 from tl_core import confidentiality
-from tl_core.modules import is_module_record_type
+from tl_core.modules import confidential_sources, is_module_record_type
 
 _TRAVELER: Final = "route.Traveler"
 _CONSTRAINT: Final = "core.Constraint"
@@ -34,6 +36,8 @@ MAX_DEPTH: Final = 4
 #: permit, an item on an intake code). ``ROOM_LEAF``: nothing hangs deeper without its own check.
 ROOM_UNDER: Final = 0
 ROOM_LEAF: Final = 1
+#: A constraint is not a kind that hangs: it has the statement's two hops from its subject.
+ROOM_CONSTRAINT: Final = 2
 #: Types whose link a command can change after creation, and the least depth each counts as: the
 #: link set to the deepest target its command takes. A draft or a returned submission takes a new
 #: subject, which may itself name a record.
@@ -91,15 +95,28 @@ def _has_second_subject(conn: Connection, record_id: str, kind: str | None) -> b
     )
 
 
+def _classed_types() -> frozenset[str]:
+    """The record types a confidential source classes, roots and children. Read at call time."""
+    types: set[str] = set()
+    for source in confidential_sources():
+        types |= source.record_types
+        for child in source.children:
+            types |= child.record_types
+    return frozenset(types)
+
+
 def chain_depth(conn: Connection, record_id: str) -> int:
     """The hops from ``record_id`` to the last record its subject chain names, ``MAX_DEPTH`` at
     most. ``0``: it names nothing, or it is a traveler that is not long (its class is copied, it is
-    a source of its own; ADR-0040 d27). ``MAX_DEPTH``: the chain passes a constraint, or a record
-    with a second subject, which the statement does not follow after a hop. A submission counts at
-    least as deep as a later change of its subject could make it."""
-    depth, least, current = 0, 0, record_id
+    a source of its own; ADR-0040 d27), or no record of its chain is of a type a confidential
+    source classes (nothing can hide what hangs on it). ``MAX_DEPTH``: the chain passes a
+    constraint, or a record with a second subject, which the statement does not follow after a hop.
+    A submission counts at least as deep as a later change of its subject could make it."""
+    classed_types = _classed_types()
+    depth, least, current, classed = 0, 0, record_id, False
     while depth < MAX_DEPTH:
         kind = _type_of(conn, current)
+        classed = classed or kind in classed_types
         if kind == _CONSTRAINT or _has_second_subject(conn, current, kind):
             return MAX_DEPTH
         if kind == _TRAVELER and not is_long_traveler(conn, current):
@@ -110,6 +127,9 @@ def chain_depth(conn: Connection, record_id: str) -> int:
         if subject is None:
             break
         depth, current = depth + 1, subject
+    # a chain cut off by the count limit is not known to its end
+    if depth < MAX_DEPTH and not classed:
+        return 0
     return min(max(depth, least), MAX_DEPTH)
 
 

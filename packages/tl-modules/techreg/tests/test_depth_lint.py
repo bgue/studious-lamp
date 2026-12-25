@@ -55,7 +55,8 @@ EDGES: dict[str, tuple[str, ...]] = {
     "assign.Assignment": ("route.Traveler",),
 }
 #: The most hops the record named in each column may have itself: the room of the writer
-#: (``subject_chain.require_depth``), or what the only types it takes can have.
+#: (``subject_chain.require_depth``), or what the only types it takes can have. The rooms bound the
+#: chains that have a record of a source type; the others have nothing to hide and count 0.
 ROOM: dict[str, int] = {
     **{t: ROOM_UNDER for t in _REQUISITIONS},  # an IWP or a CWP
     "requisitions.WorkOrder": ROOM_LEAF,  # a requisition

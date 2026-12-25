@@ -126,8 +126,8 @@ def require_state(item: Inspection, command: str) -> None:
 
 def require_short_chain(uow: UnitOfWork, subject_id: str) -> None:
     """The subject names no subject, or one that names none: the chain from the inspection, or
-    from a punch item a failed answer raises, stays within the two hops of the confidentiality
-    join (design section 8)."""
+    from a punch item a failed answer on it raises, stays within the two hops of the
+    confidentiality join (design section 8)."""
     require_depth(
         uow.conn(), subject_id, room=ROOM_LEAF, refuse=lambda: InspectionRuleError(MSG_CHAIN)
     )
@@ -309,8 +309,8 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
     done_at = _done_at(cmd.at, str(item.row["planned_on"] or item.ref.created_on))
     result = result_of(questions, cmd.answers)
     failed = failed_questions(questions, cmd.answers) if result != "accept" else []
-    if failed:  # the punch items take the inspection's subject as their source
-        require_short_chain(uow, str(item.row["subject_id"]))
+    # A failed result is a safety fact and is never refused by the depth rule, though its punch
+    # items take the inspection's subject as their source (an old, too deep one: a known limit).
     punch_ids = _raise_punch_items(uow, cmd, item, questions, cmd.answers, failed)
     recorded = append(
         uow,

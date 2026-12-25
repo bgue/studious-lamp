@@ -3,7 +3,8 @@
 The statement follows a record's subject twice. Each writer of a link refuses a target whose own
 chain would leave the new record (or what hangs on it) further than that, after its readable
 check, with a fixed text. Chains are made by the modules' own commands. A record written before
-this piece is made by appending its events, and is a known limit.
+this piece is made by appending its events, and is a known limit. A chain that ends at a record no
+confidential source classes (an IWP, a CWP, a tag) has nothing to hide and counts 0 (fix round 1).
 
 ``dora`` (cleared, every word) writes. ``zed`` holds every module word and no clearance; ``uma``
 is a plain user. The root of a chain is an internal correspondence item that is restricted after
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core import subject_chain
@@ -26,8 +28,11 @@ from tl_core.auth import sessions
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.module_roles import require_command_access
 from tl_core.auth.queries import find_account
+from tl_core.constraints import raise_constraint
+from tl_core.constraints.errors import ConstraintRuleError
 from tl_core.intent import check_intent, intent_scope
 from tl_core.ledger import NewEvent
+from tl_core.modules import confidential_sources, module_record_types
 from tl_core.qr import registry
 from tl_core.qr.codes import new_code
 from tl_core.schema_provider import use_provider
@@ -57,6 +62,7 @@ from tl_testkit.models.world import write_viewpoint
 from tl_testkit.permits.permit_world import shared_provider
 from tl_testkit.qr.qr_world import BASE, FakeProvider, providers_of
 from tl_testkit.quality.insp_world import SCOPE, InspWorld, answers
+from tl_testkit.requisitions.req_world import World as Requisitions
 
 PASSWORD = "correct horse battery"
 PROJECT = "P123"
@@ -80,6 +86,7 @@ TEXTS: dict[str, tuple[type[Exception], str]] = {
     "inspection": (InspectionRuleError, MSG_CHAIN),
     "submit": (FormRuleError, "that record cannot be a form's subject"),
     "draft": (FormRuleError, "that record cannot be a form's subject"),
+    "constraint": (ConstraintRuleError, "a constraint cannot name that record"),
 }
 #: The room of each writer: the most hops the target's own chain may have.
 ROOM = {
@@ -90,6 +97,7 @@ ROOM = {
     "inspection": 1,
     "submit": 1,
     "draft": 1,
+    "constraint": 2,
 }
 #: The depth of each kind of target; 4 is the maximum (the statement does not follow it).
 DEPTH = {
@@ -270,8 +278,8 @@ class Chains:
         )
         return str(found[-1]["from_id"])
 
-    def constraint(self, about: str) -> str:
-        return self.w.advisory(about, who="dora")
+    def constraint(self, about: str, who: str = "dora") -> str:
+        return self.w.advisory(about, who=who)
 
     @property
     def models(self) -> Models:
@@ -445,6 +453,16 @@ def _punch(c: Chains, root: str) -> tuple[str, str]:
     return middle, c.failed(c.inspection(middle))
 
 
+def _constraint_of_gas(c: Chains, root: str) -> tuple[str, str]:
+    test = _gas(c, root)[1]
+    return test, c.constraint(test)
+
+
+def _constraint_of_inspection(c: Chains, root: str) -> tuple[str, str]:
+    middle = c.target("inspection_of_punch", root)
+    return middle, c.constraint(middle)
+
+
 def _submission(c: Chains, root: str) -> tuple[str, str]:
     middle = c.punch(root)
     return middle, c.submit(middle)
@@ -459,6 +477,8 @@ LONGEST: dict[str, Callable[[Chains, str], tuple[str, str]]] = {
     "inspection": _inspection,
     "punch_of_punch": _punch,
     "submission": _submission,
+    "constraint_of_gas": _constraint_of_gas,
+    "constraint_of_inspection_of_punch": _constraint_of_inspection,
 }
 
 
@@ -466,6 +486,9 @@ def _module_reads(c: Chains, name: str, middle: str, last: str) -> list[tuple[st
     """The module's own routes for the last record; ``{}`` stands for its id or key."""
     project: dict[str, Any] = {"project": PROJECT}
     key = c.w.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=last)
+    if name.startswith("constraint"):
+        listed = f"/projects/{PROJECT}/constraints"
+        return [(listed, {}), (f"{listed}/{key}", {})]
     if name == "gas":
         middle_key = c.w.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=middle)
         return [("/permits", project), (f"/permits/{middle_key}", project),
@@ -540,6 +563,15 @@ def test_the_longest_allowed_chain_is_hidden_with_its_root_on_every_path(
                 assert everything.status_code == 200 and last not in everything.text
         for path, params in _module_reads(chains, name, middle, last):
             found = get("zed", path, **params)
+            if name.startswith("constraint") and str(key) in path:  # the answer echoes the key
+                never = get("zed", path.replace(str(key), "P123-CON-9999"))
+                echoed = found.text.replace(str(key), "<key>")
+                assert (found.status_code, echoed) == (
+                    never.status_code,
+                    never.text.replace("P123-CON-9999", "<key>"),
+                )
+                assert get("dora", path).status_code == 200
+                continue
             assert not names(found), (path, found.text[:300])
             full = get("dora", path, **params)
             assert full.status_code == 200, (path, full.text[:300])
@@ -555,6 +587,192 @@ def test_the_longest_allowed_chain_is_hidden_with_its_root_on_every_path(
                     assert names(full) or middle in full.text, path
     finally:
         harness.close()
+
+
+def test_a_constraint_on_a_plain_viewpoint_is_hidden_with_the_document(
+    chains: Chains, target_db: DbTarget, tmp_path: Path
+) -> None:
+    viewpoint = chains.target("viewpoint", chains.root())
+    assert chains.depth(viewpoint) == 2
+    made = chains.constraint(viewpoint)
+    assert chains.hidden(made, "uma") and chains.hidden(made, "zed")
+    assert not chains.hidden(made, "dora")
+    ghost = new_ulid()
+    harness = Harness.build(tmp_path, target=target_db)
+    try:
+        client = harness.client_for(None)
+        token = sessions.sign_in(harness.backend, username="uma", password=PASSWORD)[1]
+        headers = {"Authorization": f"Bearer {token}"}
+        for path in ("/records/{}", "/records/{}/history", "/records/{}/links"):
+            real = client.get(path.format(made), headers=headers)
+            never = client.get(path.format(ghost), headers=headers)
+            assert real.status_code == never.status_code, path
+            assert real.text.replace(made, "<id>") == never.text.replace(ghost, "<id>")
+        listed = client.get(f"/projects/{PROJECT}/constraints", headers=headers)
+        assert listed.status_code == 200 and made not in listed.text
+    finally:
+        harness.close()
+
+
+def test_a_modules_raise_is_refused_on_the_same_line(chains: Chains) -> None:
+    target = chains.constraint(chains.root())
+    before = chains.w.count()
+    with pytest.raises(ConstraintRuleError) as caught, open_uow(chains.db) as uow:
+        with cf.system_view():
+            raise_constraint(
+                uow,
+                subject_id=target,
+                phase="start",
+                severity="advisory",
+                category="other",
+                source="rule",
+                check_name=None,
+                facts_hash=None,
+                by_module="awp",
+            )
+    assert str(caught.value) == TEXTS["constraint"][1]
+    assert chains.w.count() == before
+
+
+# --- 2b: a chain that ends at a record no source classes (fix round 1, F3) ----------------------
+
+
+def _unclassed(c: Chains, kind: str) -> str:
+    record_type = {"iwp": "awp.IWP", "cwp": "awp.CWP", "tag": "engineering.Tag"}[kind]
+    return c.w.record(record_type, f"END-{new_ulid()[-8:]}")
+
+
+@pytest.mark.parametrize("end", ["iwp", "cwp", "tag"])
+@pytest.mark.parametrize("middle", ["punch", "inspection"])
+def test_a_permit_takes_a_chain_that_ends_at_a_record_without_a_class(
+    chains: Chains, middle: str, end: str
+) -> None:
+    target = chains.target(middle, _unclassed(chains, end))
+    assert chains.depth(target) == 0
+    test = chains.permit(target)
+    assert not chains.hidden(test, "uma")
+
+
+@pytest.mark.parametrize("middle", ["punch", "inspection"])
+def test_a_permit_refuses_a_chain_that_ends_at_a_letter_not_yet_restricted(
+    chains: Chains, middle: str
+) -> None:
+    target = chains.target(middle, chains.root())
+    before = chains.w.count()
+    with pytest.raises(PermitRuleError, match="a permit cannot name that record"):
+        chains.permit(target)
+    assert chains.w.count() == before
+
+
+@pytest.mark.parametrize("record_type", ["awp.IWP", "awp.CWP"])
+def test_a_permit_takes_a_work_order(chains: Chains, record_type: str) -> None:
+    """A requisition names only an IWP or a CWP, so no command makes one over a tag or a letter."""
+    desk = Requisitions(chains.db)
+    desk.editions()
+    desk.person("sam", ("user",), grant="superuser")
+    end = chains.w.record(record_type, f"END-{new_ulid()[-8:]}")
+    made = desk.raise_labor("dora", for_record_id=end)
+    desk.call("sam", "ApproveRequisition", requisition=made, expected_version=desk.version(made))
+    order = desk.work_order_of(made)
+    with open_uow(chains.db, readonly=True) as uow:
+        assert subject_chain.named_subject(uow.conn(), order) == made
+        assert subject_chain.named_subject(uow.conn(), made) == end
+    assert chains.depth(order) == 0
+    chains.permit(order)
+
+
+def test_a_classed_record_in_the_middle_keeps_the_count(chains: Chains) -> None:
+    """The statement can land on it: an end without a class does not clear the chain."""
+    target = chains.target("punch", _unclassed(chains, "iwp"))
+    letter = chains.root()
+    with open_uow(chains.db) as uow:  # a source type with a subject of its own
+        uow.conn().execute(text("CREATE TABLE tmp_links (id TEXT PRIMARY KEY, sub TEXT)"))
+        uow.conn().execute(
+            text("INSERT INTO tmp_links (id, sub) VALUES (:i, :s)"), {"i": letter, "s": target}
+        )
+    real = subject_chain.link_rows
+    row = ("correspondence.Correspondence", "tmp_links", "id", "sub")
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(subject_chain, "link_rows", lambda: [*real(), row])
+        assert chains.depth(letter) == 2
+
+
+#: Every installed record type no confidential source classes: a chain may end at one of these and
+#: then counts 0. A type that leaves the list was a chain end, and old chains to it are not held.
+UNCLASSED = frozenset(
+    {
+        "assign.Assignment",
+        "awp.CWA",
+        "awp.CWP",
+        "awp.EWPRef",
+        "awp.IWP",
+        "awp.IWPCloseout",
+        "awp.PWPRef",
+        "awp.PathOfConstruction",
+        "awp.ScopeItem",
+        "awp.WBSNode",
+        "awp.WeeklyPlan",
+        "channel.Binding",
+        "correspondence.ContractClause",
+        "correspondence.Party",
+        "cost.CostCode",
+        "cost.CostSnapshot",
+        "documents.DocumentSchema",
+        "documents.Transmittal",
+        "engineering.CodeList",
+        "engineering.CodeValue",
+        "engineering.Mnemonic",
+        "engineering.NumberingPattern",
+        "engineering.Tag",
+        "engineering.TagClass",
+        "forms.Distribution",
+        "forms.IntakeCode",
+        "forms.IntakeItem",
+        "forms.Template",
+        "materials.InventoryLocation",
+        "materials.ItemMaster",
+        "materials.MTO",
+        "materials.MTOLine",
+        "materials.POLineRef",
+        "materials.ProjectItem",
+        "materials.Receipt",
+        "materials.StockLot",
+        "models.ModelRevision",
+        "models.Scope",
+        "models.Viewpoint",
+        "permits.GasTest",
+        "permits.Isolation",
+        "permits.Permit",
+        "qr.ScanCode",
+        "quality.Checklist",
+        "quality.Inspection",
+        "quality.PunchItem",
+        "requisitions.GeneralRequisition",
+        "requisitions.LaborRequisition",
+        "requisitions.MaterialRequisition",
+        "requisitions.ScaffoldRequest",
+        "requisitions.WorkOrder",
+        "scaffold.Scaffold",
+        "scaffold.ScaffoldInspection",
+        "schedule.ActivityRef",
+        "schedule.Certification",
+        "schedule.Schedule",
+        "schedule.ScheduleSnapshot",
+        "schemareg.Adoption",
+        "schemareg.SchemaPackage",
+        "schemareg.Waiver",
+    }
+)
+
+
+def test_the_types_that_end_a_chain_without_a_class_are_pinned() -> None:
+    classed: set[str] = set()
+    for source in confidential_sources():
+        classed |= source.record_types
+        for child in source.children:
+            classed |= child.record_types
+    found = frozenset(module_record_types()) - classed
+    assert found == UNCLASSED, "a type that gains a source makes old chains readable: see ADR-0016"
 
 
 # --- 3: records written before this piece (the known limit) -------------------------------------
@@ -612,30 +830,44 @@ def test_rotate_is_refused_on_an_old_code_of_a_deep_target(
     assert chains.w.count() == before
 
 
-def test_reinspect_and_a_failed_result_are_refused_on_an_old_deep_inspection(
-    chains: Chains, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Both write a subject column from the old inspection's subject."""
+def _old_inspections(c: Chains, root: str, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+    """``(not yet recorded, failed)``: two inspections of a subject two hops from ``root``."""
     from tl_mod_quality.handlers import inspection as handlers
 
-    root = chains.root()
-    subject = chains.target("inspection_of_punch", root)
+    subject = c.target("inspection_of_punch", root)
     with monkeypatch.context() as patched:
         patched.setattr(handlers, "require_depth", lambda *a, **k: None)
-        old = chains.inspection(subject)
-        failed = chains.inspection(subject)
-        chains.failed(failed)
-    for act in (
-        lambda: chains.w.call("dora", "ReinspectInspection", inspection=failed),
-        lambda: chains.failed(old),
-    ):
-        punches = chains.w.count("cur_quality_punch_item")
-        with pytest.raises(InspectionRuleError) as caught:
-            act()
-        assert str(caught.value) == MSG_CHAIN
-        assert chains.w.count("cur_quality_punch_item") == punches
-    # a result that raises nothing is still recorded
-    chains.w.call("dora", "RecordInspectionResult", inspection=old, answers=answers(q1="yes"))
+        old = c.inspection(subject)
+        failed = c.inspection(subject)
+        c.failed(failed)
+    return old, failed
+
+
+def test_reinspect_is_refused_on_an_old_deep_inspection(
+    chains: Chains, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, failed = _old_inspections(chains, chains.root(), monkeypatch)
+    before = chains.w.count()
+    with pytest.raises(InspectionRuleError) as caught:
+        chains.w.call("dora", "ReinspectInspection", inspection=failed)
+    assert str(caught.value) == MSG_CHAIN
+    assert chains.w.count() == before
+
+
+def test_known_limit_a_failed_result_on_an_old_deep_inspection_is_recorded(
+    chains: Chains, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed result is a safety fact and is never refused by this rule. Its punch item names
+    the same subject and stays readable, as the gas test on an old permit does."""
+    root = chains.root()
+    old, _ = _old_inspections(chains, root, monkeypatch)
+    punches = chains.w.count("cur_quality_punch_item")
+    item = chains.failed(old)
+    assert chains.w.count("cur_quality_punch_item") == punches + 1
+    result = chains.w.scalar("SELECT result FROM cur_quality_inspection WHERE id = :i", i=old)
+    assert result == "reject"
+    chains.restrict(root)
+    assert not chains.hidden(item, "uma")  # the known limit
 
 
 # --- the record types ----------------------------------------------------------------------------
