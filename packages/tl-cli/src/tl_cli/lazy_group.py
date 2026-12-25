@@ -7,7 +7,7 @@ walks ``commands`` loads it too.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 from typing import Any
 
 import typer
@@ -36,7 +36,7 @@ class LazyGroup(TyperGroup):
         return self._real is None
 
     @property
-    def commands(self) -> dict[str, Any]:  # pyright: ignore[reportIncompatibleVariableOverride]
+    def commands(self) -> MutableMapping[str, Any]:  # pyright: ignore[reportIncompatibleVariableOverride]
         return self.loaded().commands
 
     @commands.setter
