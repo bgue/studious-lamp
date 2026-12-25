@@ -162,8 +162,8 @@ SCAFFOLD = {
     "scaffold.remove": "user",
 }
 
-#: The six words of travelers and the four of assignments (P2-RT1 S2, ADR-0040). Neither confirm
-#: word implies the other; `route.step.waive` has no command until RT-2a.
+#: The seven words of travelers and the four of assignments (P2-RT1 S2, ADR-0040; the void word,
+#: ADR-0051). Neither confirm word implies the other.
 ROUTE = {
     "route.view": "read",
     "route.traveler.create": "user",
@@ -171,6 +171,7 @@ ROUTE = {
     "route.step.hold": "user",
     "route.step.confirm": "controller",
     "route.step.waive": "controller",
+    "route.traveler.void": "controller",
 }
 ASSIGN = {
     "assign.view": "read",

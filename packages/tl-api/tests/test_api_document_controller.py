@@ -169,6 +169,7 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
             | permits
             | {"CertifyScheduleSnapshot"}  # P2-SCH2 S2: the fine word schedule.certify
             | {"ConfirmStep", "RefuseStep", "LiftHold", "ConfirmAssignment"}  # P2-RT1 S3
+            | {"WaiveStep", "AddStep", "VoidTraveler"}  # P2-QUAL-U0b
             | models
             | techreg
         )

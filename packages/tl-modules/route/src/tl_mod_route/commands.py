@@ -1,8 +1,10 @@
-"""The route commands (P2-RT1 S3): create a traveler, record, confirm, refuse, hold, lift.
+"""The route commands (P2-RT1 S3): create a traveler, record, confirm, refuse, hold, lift; and
+waive, add a step, void (ADR-0051 decision 8).
 
 Every model is ``extra="forbid"``. ``recorded_by``, ``confirmed_by``, ``refused_by``, ``held_by``,
-``lifted_by``, ``proposal`` and ``actor_roles`` are never fields: the handler stamps them from the
-authenticated actor, and a body that names one is refused as an unknown field (L-P1-SEC1-1).
+``lifted_by``, ``waived_by``, ``added_by``, ``voided_by``, ``proposal`` and ``actor_roles`` are
+never fields: the handler stamps them from the authenticated actor, and a body that names one is
+refused as an unknown field (L-P1-SEC1-1).
 Every text has a length and is cleaned with ``tl_core.text`` before a handler reads it.
 """
 
@@ -157,6 +159,37 @@ class HoldStep(_OnStep):
 class LiftHold(_OnStep):
     """Lift the hold of a step. The person who held it may not lift it."""
 
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _one_line(value)
+
+
+class WaiveStep(_OnAttempt):
+    """Waive the open attempt of a step: it needs no work and earns no credit. Not on a strict
+    route."""
+
+    reason: str = Field(min_length=1, max_length=MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _one_line(value)
+
+
+class AddStep(_OnStep):
+    """Add another attempt of a finished step, or a step of the pinned route that was left out.
+    ``cause_ref`` is the record that calls for it."""
+
+    cause_ref: str = Field(min_length=1, max_length=MAX_ID)
+
+
+class VoidTraveler(_Strict):
+    """Void a traveler that is Open or In progress."""
+
+    traveler_id: str = Field(min_length=1, max_length=MAX_ID)
     reason: str = Field(min_length=1, max_length=MAX_REASON)
 
     @field_validator("reason")

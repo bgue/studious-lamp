@@ -57,6 +57,7 @@ from tl_mod_route.names import (
     STEP_CONFIRMED,
     T_COMPLETE,
     TRAVELER,
+    WAIVED,
 )
 from tl_mod_route.readiness import StepView, TravelerRow
 from tl_mod_route.route_source import route_of, step_def
@@ -69,7 +70,7 @@ _ASSIGNEE_SQL = text(
 )
 
 
-def _is_assignee(conn: Connection, actor: str, traveler_id: str, step_key: str) -> bool:
+def is_assignee(conn: Connection, actor: str, traveler_id: str, step_key: str) -> bool:
     found = conn.execute(
         _ASSIGNEE_SQL,
         {
@@ -129,7 +130,7 @@ def check_step(
         raise RouteStateError(MSG_NOT_DONE)
     if actor in doer_set(facts, step_key, attempt):
         raise ForbiddenError(MSG_DOER)
-    if _is_assignee(conn, actor, traveler.id, step_key):
+    if is_assignee(conn, actor, traveler.id, step_key):
         raise ForbiddenError(MSG_ASSIGNEE)
     if seen is not None:
         check_seen(facts, step_key, attempt, seen)
@@ -160,12 +161,13 @@ def confirmed_event(
 
 
 def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
-    """Move the traveler In progress to Complete when every included step is now confirmed."""
+    """Move the traveler In progress to Complete when every included step is now confirmed or
+    waived."""
     traveler = load_traveler(uow, cmd.scope, traveler_id)
     if traveler.status != IN_PROGRESS:
         return []
     views = views_for(uow, traveler, route_of(traveler))
-    if not views or any(v.state != CONFIRMED for v in views):
+    if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
         return []
     return list(move(uow, cmd, traveler_id, T_COMPLETE).events)
 

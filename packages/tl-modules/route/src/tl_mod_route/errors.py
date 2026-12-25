@@ -47,6 +47,7 @@ MSG_NO_QUANTITY: Final = "that step takes no quantity"
 MSG_EVIDENCE: Final = "the evidence is missing or does not fit the step"
 MSG_ASSIGNMENT_MISMATCH: Final = "that assignment does not give this person this step"
 MSG_SEEN: Final = "say which facts you saw for each step"
+MSG_STRICT: Final = "a strict route takes no waiver"
 
 # --- states (``RouteStateError``) --------------------------------------------------------------
 MSG_EXISTS: Final = "that record already has a traveler for that route"
@@ -60,6 +61,8 @@ MSG_NOT_DONE: Final = "that step is not waiting for confirmation"
 MSG_NOT_HOLDABLE: Final = "that step cannot be held now"
 MSG_ALREADY_RECORDED: Final = "that person has already recorded this step"
 MSG_FACT_CHANGED: Final = "the facts changed since you looked; look again"
+MSG_NOT_WAIVABLE: Final = "that step cannot be waived"
+MSG_ATTEMPT_OPEN: Final = "that step still has an open attempt"
 
 # --- who (core's ``ForbiddenError``) -----------------------------------------------------------
 MSG_DOER: Final = "the person who did a step may not confirm it"

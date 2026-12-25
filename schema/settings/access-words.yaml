@@ -68,6 +68,7 @@ words:
   # `assign.confirm` writes `Step.Confirmed` only when the actor also holds `route.step.confirm`; neither word implies the other; a walk test proves it (P2-RT1-S4).
   route.step.confirm: controller
   route.step.waive: controller
+  route.traveler.void: controller
   # assign: assignments of work to people (ADR-0040, P2-RT1)
   assign.view: read
   assign.offer: user
