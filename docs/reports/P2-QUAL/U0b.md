@@ -52,3 +52,25 @@ regenerated; compat baselines untouched. `Step.Added` omits `quantity_planned` w
 
 ## Open
 Owner approval before merge (three events, word `route.traveler.void`, SECURITY).
+
+## Fix round 1
+Deviations first:
+- F6 compares the attempt number with ConfirmStep's stale text (`MSG_NOT_DONE`). Work recorded on the same attempt
+  after the waiver was read is still covered (no seen list on `WaiveStep`); F1 still refuses the recorder. Open.
+- Ruling a, read literally: a Verified gate inspection refuses `VoidItem` whatever its result.
+- One 91 s run of three tl-api files overlapped the Postgres gate (rule: one heavy run at a time).
+
+F1 doers of every attempt; F2 `route.Traveler` scanned; F3 no offer unless Open or In progress; F5 own id as
+cause is missing; F6 `attempt` required (`openapi.json` regenerated); ruling a `work_ever_confirmed`; ruling c
+`VoidTraveler` reads no route; F4 and ruling b are two DEFERRED rows. This settles findings 1 and 4 above.
+
+History read, 52 events, median: SQLite 4.2 ms before, 5.1 ms after; Postgres 186 to 199 ms before, 263 ms after
+(runs spread up to 10 ms and 284 ms).
+
+Gates: `just check` green. `just gate` 1641 passed; `just gate-pg` 2823 passed, 1 skipped (route, assign, techreg,
+RT-1 walk, batched-equals-single walk, `tests/services`, scanned-set test, channel module spec). tl-api proposals,
+auth review and openapi baseline files: 69 passed. `just pins`: 247 passed, 1 failed (permission snapshot);
+headroom 1217 bytes, unchanged. Not run: whole tl-api, tl-core, tl-schema suites, `dev/tests`.
+
+Mutants (acts, void refusal, scanned set): sentinel killed (9 failed); F1 current attempt only (2); traveler out of
+the set (2); void travelers dropped from the new read (4).
