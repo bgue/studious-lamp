@@ -27,10 +27,9 @@ row in the source table is hidden from everyone, so a source on `cur_route_trave
    a type that is only a `ChildSource` member: `ModuleHookError`, fixed text. `internal` is written as NULL; any other word is copied as it is (fail closed).
 5. `module.py`: `confidential=(ConfidentialSource(frozenset({TRAVELER}), "cur_route_traveler_class", "id", "class", null_class="internal"),)`.
 6. New `tl_mod_route/subject_reads.py`, consumed by S4b and S7:
-   `live_step_states(conn, subject_ids, *, filtered: bool = True) -> dict[str, SubjectTraveler]`, `SubjectTraveler(traveler_id, route, steps: tuple[StepNow(key, state, attempt, quantity)], planned: Mapping)`;
+   `live_step_states(conn, subject_ids) -> dict[str, SubjectTraveler]`, `SubjectTraveler(traveler_id, route, steps: tuple[StepNow(key, state, attempt, quantity)], planned: Mapping)`;
    live = as `credit_source._LIVE_SQL`; `state` = the latest attempt through `readiness._base_state` (a gate is `confirmed` only from a Verified, passing inspection); only included steps.
-   With `filtered=True` apply `confidentiality.not_hidden_for` to the traveler rows in the SQL that selects them, before anything is read about them. `filtered=False` is for a stored
-   system figure only (as `credit_source.TravelerSource` reads rows). At most 4 statements for any number of subjects. A traveler whose route no longer resolves is left out.
+   Always apply `confidentiality.not_hidden_for` to the traveler rows in the SQL that selects them, before anything is read about them. No switch turns the filter off. At most 4 statements for any number of subjects. A traveler whose route no longer resolves is left out.
 7. `test_depth_lint.py`: `EDGES["route.Traveler"] = ("techreg.Item",)`; adjust the third test (the real tree now passes; without the source it fails).
 
 ## Budget (the cap stays 20,000; headroom today 1,403)
@@ -47,7 +46,7 @@ The test registers its own `TravelerSubject` for `techreg.Item` by replacing the
 5. `test_a_rebuild_gives_the_same_traveler_classes` (both adapters).
 6. `test_scope_item_travelers_are_unchanged` (event payload has no `subject_class`; row class NULL; visible).
 7. `test_every_classed_traveler_subject_is_followed` (every installed subject type with a source is a key of `CLASS_EVENTS`).
-8. `subject_reads`: route tests for gate confirmed/done, filtered drops a hidden traveler, statement count at 1 and 30 subjects.
+8. `subject_reads`: route tests for gate confirmed/done, a hidden traveler is left out, statement count at 1 and 30 subjects.
 9. One Assignment per traveler already holds (`assign/handlers/offer.py`); name the existing test in the report, or add one.
 Hand-written rows of `cur_route_traveler` in test worlds (`test_hidden_sql_equal_old.py` `TABLES`, grep `cur_route_traveler` in tests and `tl-testkit`) get a class row.
 
@@ -60,10 +59,10 @@ If a command wants a baseline or snapshot refresh, stop that step and report it.
 `tests/confidentiality/**`, `packages/tl-testkit/**` (traveler rows only), `docs/reports/P2-REGISTER/S3.md`. Not `tl_core/`, not any viewer path.
 
 ## Gates
-`just check` (red at `tl_schema.compat` and `openapi --check` on the base: no new failure). `just gate packages/tl-modules/route/tests packages/tl-modules/assign/tests
+`just check` (green on the base; a new optional event field keeps the compat check green). `just gate packages/tl-modules/route/tests packages/tl-modules/assign/tests
 packages/tl-modules/techreg/tests/test_depth_lint.py packages/tl-core/tests/test_hidden_sql_size.py tests/confidentiality/test_traveler_class.py tests/confidentiality/test_rt1_walk.py
 tests/confidentiality/test_hidden_sql_equal_old.py`; `just gate-pg` on the last three and `route/tests/test_projector.py`; `just pins`.
 ## Mutants (sentinel plus 5)
-source declaration removed; class not read at create; `Item.ClassSet` branch removed; lowering leaves the class; `filtered=True` ignored.
+source declaration removed; class not read at create; `Item.ClassSet` branch removed; lowering leaves the class; the filter of `live_step_states` removed.
 ## Report
 `docs/reports/P2-REGISTER/S3.md`, <= 50 lines: headroom before and after, owner-class list, mutants, gate summaries.

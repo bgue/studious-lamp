@@ -1,5 +1,5 @@
 # S7 register credit source and the one-credit-path rule   kind: piece   review: full (in SR4)   base: p2/register
-Branch `p2/register-s7-credit`, worktree `/home/user/wt/register-s7`. Depends: **S3, S4a, S4b merged**. Contract: design 1.4; R7, R15, R16; D39. Approver (awp registration): owner, A-REG-11.
+Branch `p2/register-s7-credit`, worktree `/home/user/wt/register-s7`. Depends: **S3, S4a, S4b merged**. Contract: design 1.4; R7, R15, R16; D39. Approver (awp registration): owner, A-REG-11. **Not to be dispatched before the owner answers Q23** (the unfiltered read below).
 
 ## Read first
 `tl_mod_awp/progress/{sources,engine}.py` (`ScopeItemRow`, `claim`), `handlers/progress.py` (`owner_iwp`, `record_progress`); `tl_mod_route/{credit_source,subject_reads}.py`, `handlers/create.py`;
@@ -13,7 +13,7 @@ Branch `p2/register-s7-credit`, worktree `/home/user/wt/register-s7`. Depends: *
 - A member: an Active, non-voided item with a live `belongs_to` link **with source `rule`** to the scope item (a generic `AddLink` cannot write `rule`: prove it).
 - `takes`: a member exists. `holders(item)`: the scope items of its `rule` links.
 - `item_fraction`: `sum(credit_qty x fraction) / sum(credit_qty)` over members, exact `Fraction`; a member with no traveler earns 0; no quantity: out of both sums; no member or zero sum: `None`.
-  `fraction` per item = the route's credit weights over confirmed steps: add `subject_fractions(conn, ids) -> dict[str, Fraction]` to `tl_mod_route/credit_source.py`, built on `live_step_states(..., filtered=False)`,
+  `fraction` per item = the route's credit weights over confirmed steps: add `subject_fractions(conn, ids) -> dict[str, Fraction]` to `tl_mod_route/credit_source.py`, with its own row read (`live_step_states` is always filtered),
   same arithmetic as `traveler_fraction` (share one function). `SourceFigure.steps = ()`: no key, name or count of a member leaves the source.
   At most 8 statements for any number of members; 2,000 members under 1 s on SQLite.
 - **Where the viewer filter goes.** This source and `takes` read rows with no viewer, like `TravelerSource`: the figure and the refusal do not depend on who asks (R16, design F6). That is the only

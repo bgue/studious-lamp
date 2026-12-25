@@ -15,10 +15,10 @@ S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
 S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
-S3 p todo f - traveler class; spec ready
-S4a p todo f - travelers, pack 1.1.0; spec ready
+S3 p disp f - traveler class; spec ready
+S4a p disp f - travelers, pack 1.1.0; spec ready
 S4b p todo f - roll-up, ITP, flag, void; after S3,S4a
-S7 p todo f - credit source; after S4b
+S7 p blk f - credit source; after S4b and Q23
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
@@ -35,7 +35,7 @@ T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 t todo f - demo clauses 1-5; step, revision history
 T12 t todo f - demo clauses 6, 8-10
-T13a t todo l - DEFERRED rows; ticket ready
+T13a t mrg l - DEFERRED rows, written by orch
 T13 t todo l - module docs, runbook; after all
 
 ## COUNT  estimated, not measured; hand-written production lines; tests, demo drivers (T11, T12) and docs (T13) not counted
@@ -112,6 +112,7 @@ Q15 Hidden-SQL statement is 18,597 bytes for `user:treyes`: under the 20,000 cap
 Q20 A traveler made before its item is superseded or voided stays live: steps can still be recorded and confirmed (credit counts Active items only). Default: stays until `VoidTraveler` (QUAL U0b). needs owner raised r5
 Q21 Demo clause 10 says the ITP view shows the RT step; the pack's `nde` step has no `inspection` (ADR-0051 d9), so it is not listed. Default: not listed; T12 follows. needs owner raised r5
 Q22 The refusal `scope item takes credit another way` tells a reader that something takes credit, even a member they may not read. Default: accepted (design F6); for the wave security review. needs owner raised r5
+Q23 S7 reads members with no viewer for the stored credit figure and for the one-path refusal; AGENTS.md allows no read without the class filter. Precedent: `TravelerSource` (RT-1). Allow it for these two, or count only what the acting user may see? needs owner raised r5
 
 ## NEXT
 1. Dispatch S3, S4a (side by side, disjoint) and T13a. Merge S3 first, then S4a; regenerate generated files, `uv sync --all-packages`, add the permissions entry (D34).

@@ -50,7 +50,7 @@ The kit conformance suite needs a `KitCase` for the new command (`testing.py`); 
 `dev/seed/demo_project/data/co.acme.techreg.piping@1.1.0.yaml`, the exclusion and recorded-count files a new command moves, `uv.lock`, generated files of `just gen`, `docs/reports/P2-REGISTER/S4a.md`.
 Not `packages/tl-modules/route/**` (S3 works there). Not the viewer paths.
 ## Gates
-`just check` (no new failure); `just gate packages/tl-modules/techreg/tests packages/tl-schema/tests packages/tl-modules/route/tests tests/confidentiality/test_rt1_walk.py`;
+`just check` (green on the base; the permissions snapshot is the one red allowed, name it); `just gate packages/tl-modules/techreg/tests packages/tl-schema/tests packages/tl-modules/route/tests tests/confidentiality/test_rt1_walk.py`;
 `just gate-pg packages/tl-modules/techreg/tests/test_travelers.py`; `just pins`.
 ## Mutants (sentinel plus 5)
 level filter removed; Active refusal removed; required-value check removed; `samples.` dropped from `reserved`; cap removed.
