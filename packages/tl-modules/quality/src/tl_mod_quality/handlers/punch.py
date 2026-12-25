@@ -133,6 +133,31 @@ def _holds_verify(uow: UnitOfWork, cmd: Command) -> bool:
     )
 
 
+def create_with_event(
+    uow: UnitOfWork,
+    cmd: Command,
+    *,
+    record_type: str,
+    title: str,
+    description: str | None = None,
+    event_type: str,
+    payload: dict[str, object],
+) -> CommandResult:
+    """``Record.Created``, then the module's event naming the new record in ``record_id`` (two
+    appends in the caller's unit of work: the id exists only once the record does)."""
+    made = create_module_record(
+        uow, cmd, record_type=record_type, title=title, description=description, key=None
+    )
+    event = NewEvent(event_type=event_type, payload={"record_id": made.stream_id, **payload})
+    done = append(uow, cmd, made.stream_id, record_type, [event])
+    return CommandResult(
+        stream_id=made.stream_id,
+        key=made.key,
+        version=done.new_version,
+        events=[*made.events, *done.events],
+    )
+
+
 def create_punch_item(
     uow: UnitOfWork,
     cmd: Command,
@@ -150,29 +175,24 @@ def create_punch_item(
     """Make a punch item in state Open, numbered per project (``raised_by`` is the actor of
     ``cmd``): ``source_id`` is the record it names, ``link_to`` the record a ``raised_against``
     link points at. One unit of work with the caller's."""
-    made = create_module_record(
+    made = create_with_event(
         uow,
         cmd,
         record_type=PUNCH_ITEM,
         title=subject,
         description=description,
-        key=None,
-        extra_events=[
-            NewEvent(
-                event_type=PUNCH_RAISED,
-                payload=silent(
-                    {
-                        "area": area,
-                        "system": system,
-                        "due_on": due_on,
-                        "category": category,
-                        "assignee": assignee,
-                        "raised_by": cmd.actor,
-                        "source_id": source_id,
-                    }
-                ),
-            )
-        ],
+        event_type=PUNCH_RAISED,
+        payload=silent(
+            {
+                "area": area,
+                "system": system,
+                "due_on": due_on,
+                "category": category,
+                "assignee": assignee,
+                "raised_by": cmd.actor,
+                "source_id": source_id,
+            }
+        ),
     )
     events = list(made.events)
     if link_to is not None:
@@ -257,7 +277,8 @@ def handle_edit_punch_item(uow: UnitOfWork, cmd: EditPunchItem) -> CommandResult
                 payload={"changes": {_ENVELOPE[f]: pair for f, pair in envelope.items()}},
             )
         )
-    events.append(NewEvent(event_type=PUNCH_EDITED, payload=silent({"changes": changes})))
+    edited = silent({"record_id": item.id, "changes": changes})
+    events.append(NewEvent(event_type=PUNCH_EDITED, payload=edited))
     done = append(uow, cmd, item.id, PUNCH_ITEM, events)
     return CommandResult(
         stream_id=item.id, key=item.key, version=done.new_version, events=done.events
@@ -273,9 +294,8 @@ def _step(
     payload: dict[str, Any],
 ) -> CommandResult:
     """Append the module's event, then run the workflow transition (one unit of work)."""
-    done = append(
-        uow, cmd, item.id, PUNCH_ITEM, [NewEvent(event_type=event_type, payload=silent(payload))]
-    )
+    event = NewEvent(event_type=event_type, payload=silent({"record_id": item.id, **payload}))
+    done = append(uow, cmd, item.id, PUNCH_ITEM, [event])
     moved = move(uow, cmd, item.id, transition)
     return CommandResult(
         stream_id=item.id,

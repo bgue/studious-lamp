@@ -19,7 +19,6 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.confidentiality import SUBJECT_LINKS
 from tl_core.ledger import NewEvent, iso_utc
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 
@@ -39,7 +38,7 @@ from tl_mod_quality.handlers.common import (
     require_version,
     silent,
 )
-from tl_mod_quality.handlers.punch import create_punch_item
+from tl_mod_quality.handlers.punch import create_punch_item, create_with_event
 from tl_mod_quality.insp_rules import failed_questions, result_of, validate_answers
 from tl_mod_quality.names import (
     CANCELLED,
@@ -165,40 +164,22 @@ def _plan(
     planned_on: str | None,
     reinspection_of_id: str | None,
 ) -> CommandResult:
-    made = create_module_record(
+    return create_with_event(
         uow,
         cmd,
         record_type=INSPECTION,
         title=title,
-        key=None,
-    )
-    done = append(
-        uow,
-        cmd,
-        made.stream_id,
-        INSPECTION,
-        [
-            NewEvent(
-                event_type=INSPECTION_PLANNED,
-                payload=silent(
-                    {
-                        "record_id": made.stream_id,
-                        "subject_id": subject_id,
-                        "for_iwp_id": for_iwp_id,
-                        "point": point,
-                        "area": area,
-                        "planned_on": planned_on,
-                        "reinspection_of_id": reinspection_of_id,
-                    }
-                ),
-            )
-        ],
-    )
-    return CommandResult(
-        stream_id=made.stream_id,
-        key=made.key,
-        version=done.new_version,
-        events=[*made.events, *done.events],
+        event_type=INSPECTION_PLANNED,
+        payload=silent(
+            {
+                "subject_id": subject_id,
+                "for_iwp_id": for_iwp_id,
+                "point": point,
+                "area": area,
+                "planned_on": planned_on,
+                "reinspection_of_id": reinspection_of_id,
+            }
+        ),
     )
 
 
@@ -255,6 +236,7 @@ def handle_schedule_inspection(uow: UnitOfWork, cmd: ScheduleInspection) -> Comm
                 event_type=INSPECTION_SCHEDULED,
                 payload=silent(
                     {
+                        "record_id": item.id,
                         "checklist_id": checklist.id,
                         "checklist_version": int(version),
                         "scheduled_for": cmd.scheduled_for,
@@ -357,6 +339,7 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
                 event_type=INSPECTION_RESULT_RECORDED,
                 payload=silent(
                     {
+                        "record_id": item.id,
                         "answers": cmd.answers,
                         "result": result,
                         "done_at": done_at,
@@ -393,7 +376,7 @@ def handle_verify_inspection(uow: UnitOfWork, cmd: VerifyInspection) -> CommandR
         [
             NewEvent(
                 event_type=INSPECTION_VERIFIED,
-                payload=silent({"verified_on": utcnow().date().isoformat()}),
+                payload=silent({"record_id": item.id, "verified_on": utcnow().date().isoformat()}),
             )
         ],
     )
@@ -441,7 +424,12 @@ def handle_cancel_inspection(uow: UnitOfWork, cmd: CancelInspection) -> CommandR
         cmd,
         item.id,
         INSPECTION,
-        [NewEvent(event_type=INSPECTION_CANCELLED, payload=silent({"reason": cmd.reason}))],
+        [
+            NewEvent(
+                event_type=INSPECTION_CANCELLED,
+                payload=silent({"record_id": item.id, "reason": cmd.reason}),
+            )
+        ],
     )
     moved = move(uow, cmd, item.id, T_CANCEL)
     return CommandResult(

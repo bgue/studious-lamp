@@ -140,29 +140,48 @@ def _check_numbering_unchanged(uow: UnitOfWork, code: str | None, own: list[str]
             raise FormRuleError(MSG_NUMBERING_CODE_FIXED)
 
 
-def _created_event(version: int, supersedes: str | None, body: dict[str, Any]) -> NewEvent:
+def create_with_event(
+    uow: UnitOfWork,
+    cmd: Command,
+    *,
+    record_type: str,
+    title: str,
+    event_type: str,
+    payload: dict[str, Any],
+) -> CommandResult:
+    """``Record.Created``, then the module's event naming the new record in ``record_id`` (two
+    appends in the caller's unit of work: the id exists only once the record does)."""
+    made = create_module_record(uow, cmd, record_type=record_type, title=title, key=None)
+    event = NewEvent(event_type=event_type, payload={"record_id": made.stream_id, **payload})
+    done = append(uow, cmd, made.stream_id, record_type, [event])
+    return CommandResult(
+        stream_id=made.stream_id,
+        key=made.key,
+        version=done.new_version,
+        events=[*made.events, *done.events],
+    )
+
+
+def _created(version: int, supersedes: str | None, body: dict[str, Any]) -> dict[str, Any]:
     fields = body["fields"]
-    return NewEvent(
-        event_type=TEMPLATE_CREATED,
-        payload=silent(
-            {
-                "format_version": body["format_version"],
-                "form_fields": fields,
-                "field_count": len(fields),
-                "version": version,
-                "supersedes_id": supersedes,
-                "form_code": body["form_code"],
-                "bound_record_type": body["bound_record_type"],
-                "answer_class": body["answer_class"],
-                "intake": body["intake"],
-                "purpose": body["purpose"],
-                "accepts_as": body["accepts_as"],
-                "numbering_code": body["numbering_code"],
-                "channels": body["channels"],
-                "package_id": body.get("package_id"),
-                "package_version": body.get("package_version"),
-            }
-        ),
+    return silent(
+        {
+            "format_version": body["format_version"],
+            "form_fields": fields,
+            "field_count": len(fields),
+            "version": version,
+            "supersedes_id": supersedes,
+            "form_code": body["form_code"],
+            "bound_record_type": body["bound_record_type"],
+            "answer_class": body["answer_class"],
+            "intake": body["intake"],
+            "purpose": body["purpose"],
+            "accepts_as": body["accepts_as"],
+            "numbering_code": body["numbering_code"],
+            "channels": body["channels"],
+            "package_id": body.get("package_id"),
+            "package_version": body.get("package_version"),
+        }
     )
 
 
@@ -187,13 +206,13 @@ def handle_draft_form_template(uow: UnitOfWork, cmd: DraftFormTemplate) -> Comma
         raise FormTemplateError(tuple(problems))
     _check_code(uow, cmd.form_code, [])
     _check_numbering_code(uow, cmd.numbering_code, [])
-    return create_module_record(
+    return create_with_event(
         uow,
         cmd,
         record_type=TEMPLATE,
         title=cmd.title,
-        key=None,
-        extra_events=[_created_event(1, None, body)],
+        event_type=TEMPLATE_CREATED,
+        payload=_created(1, None, body),
     )
 
 
@@ -243,9 +262,8 @@ def handle_edit_form_template(uow: UnitOfWork, cmd: EditFormTemplate) -> Command
     payload_changes = {_EDIT_COLUMN.get(n, n): pair for n, pair in changes.items()}
     if "fields" in changes:
         payload_changes["field_count"] = [len(template.fields), len(result["fields"])]
-    events.append(
-        NewEvent(event_type=TEMPLATE_EDITED, payload=silent({"changes": payload_changes}))
-    )
+    edited = silent({"record_id": template.id, "changes": payload_changes})
+    events.append(NewEvent(event_type=TEMPLATE_EDITED, payload=edited))
     done = append(uow, cmd, template.id, TEMPLATE, events)
     return CommandResult(
         stream_id=template.id, key=template.key, version=done.new_version, events=done.events
@@ -286,7 +304,9 @@ def _publish(uow: UnitOfWork, cmd: Command, template: Template, digest: str) -> 
         [
             NewEvent(
                 event_type=TEMPLATE_PUBLISHED,
-                payload=silent({"published_on": today(), "content_hash": digest}),
+                payload=silent(
+                    {"record_id": template.id, "published_on": today(), "content_hash": digest}
+                ),
             )
         ],
     )
@@ -345,13 +365,13 @@ def handle_revise_form_template(uow: UnitOfWork, cmd: ReviseFormTemplate) -> Com
         "numbering_code": template.numbering_code,
         "channels": list(template.channels),
     }
-    return create_module_record(
+    return create_with_event(
         uow,
         cmd,
         record_type=TEMPLATE,
         title=template.title,
-        key=None,
-        extra_events=[_created_event(top + 1, template.id, body)],
+        event_type=TEMPLATE_CREATED,
+        payload=_created(top + 1, template.id, body),
     )
 
 
@@ -368,13 +388,9 @@ def handle_retire_form_template(uow: UnitOfWork, cmd: RetireFormTemplate) -> Com
 
 def _retire(uow: UnitOfWork, cmd: Command, template: Template) -> CommandResult:
     """The events of a retirement: ``Template.Retired`` and the move to Retired."""
-    done = append(
-        uow,
-        cmd,
-        template.id,
-        TEMPLATE,
-        [NewEvent(event_type=TEMPLATE_RETIRED, payload=silent({"retired_on": today()}))],
-    )
+    payload = silent({"record_id": template.id, "retired_on": today()})
+    event = NewEvent(event_type=TEMPLATE_RETIRED, payload=payload)
+    done = append(uow, cmd, template.id, TEMPLATE, [event])
     moved = move(uow, cmd, template.id, T_RETIRE)
     return CommandResult(
         stream_id=template.id,
@@ -472,13 +488,13 @@ def load_package_forms(uow: UnitOfWork, cmd: Command, doc: Any) -> list[Any]:
             "package_version": doc.version,
         }
         previous = held[-1] if held else None
-        made = create_module_record(
+        made = create_with_event(
             uow,
             cmd,
             record_type=TEMPLATE,
             title=form.title,
-            key=None,
-            extra_events=[_created_event(form.version, previous.id if previous else None, body)],
+            event_type=TEMPLATE_CREATED,
+            payload=_created(form.version, previous.id if previous else None, body),
         )
         events += made.events
         new = load_template(uow, made.stream_id)

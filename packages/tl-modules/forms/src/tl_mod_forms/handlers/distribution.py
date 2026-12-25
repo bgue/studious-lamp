@@ -19,7 +19,6 @@ from tl_core import confidentiality
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError
-from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 
 from tl_mod_forms.audience import MAX_AUDIENCE, entry_known, parse_entry
@@ -44,6 +43,7 @@ from tl_mod_forms.handlers.common import (
     require_version,
     silent,
 )
+from tl_mod_forms.handlers.template import create_with_event
 from tl_mod_forms.names import (
     DISTRIBUTION,
     DISTRIBUTION_ISSUED,
@@ -117,29 +117,26 @@ def handle_distribute_form(uow: UnitOfWork, cmd: DistributeForm) -> CommandResul
     channels = _published_channels(uow, cmd)
     if "message" in cmd.surfaces and "message" not in channels:
         raise FormRuleError(MSG_MESSAGE_CHANNEL)
-    issued = NewEvent(
-        event_type=DISTRIBUTION_ISSUED,
-        payload=silent(
-            {
-                "form_code": cmd.form_code,
-                "version_policy": str(cmd.version_policy),
-                "audience": audience,
-                "cadence": cmd.cadence,
-                "due_time": cmd.due_time,
-                "surfaces": list(cmd.surfaces),
-                "active_from": cmd.active_from.isoformat(),
-                "active_until": None if cmd.active_until is None else cmd.active_until.isoformat(),
-                "heading": cmd.heading,
-            }
-        ),
+    payload = silent(
+        {
+            "form_code": cmd.form_code,
+            "version_policy": str(cmd.version_policy),
+            "audience": audience,
+            "cadence": cmd.cadence,
+            "due_time": cmd.due_time,
+            "surfaces": list(cmd.surfaces),
+            "active_from": cmd.active_from.isoformat(),
+            "active_until": None if cmd.active_until is None else cmd.active_until.isoformat(),
+            "heading": cmd.heading,
+        }
     )
-    return create_module_record(
+    return create_with_event(
         uow,
         cmd,
         record_type=DISTRIBUTION,
         title=cmd.heading,
-        key=None,
-        extra_events=[issued],
+        event_type=DISTRIBUTION_ISSUED,
+        payload=payload,
     )
 
 
@@ -174,7 +171,12 @@ def handle_withdraw_distribution(uow: UnitOfWork, cmd: WithdrawDistribution) -> 
         cmd,
         cmd.distribution_id,
         DISTRIBUTION,
-        [NewEvent(event_type=DISTRIBUTION_WITHDRAWN, payload=silent({}))],
+        [
+            NewEvent(
+                event_type=DISTRIBUTION_WITHDRAWN,
+                payload=silent({"record_id": cmd.distribution_id}),
+            )
+        ],
     )
     return CommandResult(
         stream_id=cmd.distribution_id,

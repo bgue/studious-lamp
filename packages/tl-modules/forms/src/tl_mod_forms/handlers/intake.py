@@ -133,10 +133,16 @@ def _require_state(found: _Row, command: str, state: str) -> None:
 
 
 def _create(
-    uow: UnitOfWork, cmd: Command, record_type: str, title: str, events: list[NewEvent]
+    uow: UnitOfWork,
+    cmd: Command,
+    record_type: str,
+    title: str,
+    event_type: str,
+    payload: dict[str, Any],
 ) -> CommandResult:
     """``Record.Created`` with no key (intake codes take no number, so there is no pattern for
-    ``create_module_record`` to allocate from) and the module's events, in one append."""
+    ``create_module_record`` to allocate from) and the module's event, naming the new record in
+    ``record_id``, in one append."""
     stream_id = new_ulid()
     made = uow.append(
         stream_id=stream_id,
@@ -154,7 +160,7 @@ def _create(
                     "psets": {},
                 },
             ),
-            *events,
+            NewEvent(event_type=event_type, payload={"record_id": stream_id, **payload}),
         ],
         actor=cmd.actor,
         source=cmd.source,
@@ -191,23 +197,20 @@ def handle_issue_intake_code(uow: UnitOfWork, cmd: IssueIntakeCode) -> CommandRe
     if cmd.context_id is not None:
         found = conn.execute(_TYPE_SQL, {"id": cmd.context_id}).scalar_one_or_none()
         context_type = None if found is None else str(found)
-    issued = NewEvent(
-        event_type=INTAKE_CODE_ISSUED,
-        payload=silent(
-            {
-                "code_hash": cmd.code_hash,
-                "template_id": template.id,
-                "template_version": template.version,
-                "template_hash": template.content_hash,
-                "context_id": cmd.context_id,
-                "context_type": context_type,
-                "heading": cmd.heading,
-                "controller_role": cmd.controller_role,
-                "expires_on": cmd.expires_on.isoformat(),
-            }
-        ),
+    issued = silent(
+        {
+            "code_hash": cmd.code_hash,
+            "template_id": template.id,
+            "template_version": template.version,
+            "template_hash": template.content_hash,
+            "context_id": cmd.context_id,
+            "context_type": context_type,
+            "heading": cmd.heading,
+            "controller_role": cmd.controller_role,
+            "expires_on": cmd.expires_on.isoformat(),
+        }
     )
-    return _create(uow, cmd, INTAKE_CODE, cmd.heading, [issued])
+    return _create(uow, cmd, INTAKE_CODE, cmd.heading, INTAKE_CODE_ISSUED, issued)
 
 
 def handle_revoke_intake_code(uow: UnitOfWork, cmd: RevokeIntakeCode) -> CommandResult:
@@ -217,13 +220,9 @@ def handle_revoke_intake_code(uow: UnitOfWork, cmd: RevokeIntakeCode) -> Command
     code = _load(uow, cmd, cmd.code_id, INTAKE_CODE, ACTIVE)
     _require_state(code, "RevokeIntakeCode", ACTIVE)
     require_version(uow, code.id, cmd.expected_version)
-    done = append(
-        uow,
-        cmd,
-        code.id,
-        INTAKE_CODE,
-        [NewEvent(event_type=INTAKE_CODE_REVOKED, payload=silent({"reason": cmd.reason}))],
-    )
+    payload = silent({"record_id": code.id, "reason": cmd.reason})
+    event = NewEvent(event_type=INTAKE_CODE_REVOKED, payload=payload)
+    done = append(uow, cmd, code.id, INTAKE_CODE, [event])
     moved = move(uow, cmd, code.id, T_REVOKE)
     return CommandResult(
         stream_id=code.id, key=None, version=moved.version, events=[*done.events, *moved.events]
@@ -308,6 +307,7 @@ def handle_accept_intake_item(uow: UnitOfWork, cmd: AcceptIntakeItem) -> Command
                 event_type=INTAKE_ITEM_ACCEPTED,
                 payload=silent(
                     {
+                        "record_id": item.id,
                         "accepted_as": cmd.command_type,
                         "on_behalf_of_claim": claim,
                         "cause_event_id": nested.events[0].event_id if nested.events else None,
@@ -326,7 +326,7 @@ def handle_accept_intake_item(uow: UnitOfWork, cmd: AcceptIntakeItem) -> Command
         [
             NewEvent(
                 event_type=INTAKE_ITEM_PURGED,
-                payload=silent({"purged_at": iso_utc(utcnow())}),
+                payload=silent({"record_id": item.id, "purged_at": iso_utc(utcnow())}),
             )
         ],
     )
@@ -346,13 +346,9 @@ def handle_reject_intake_item(uow: UnitOfWork, cmd: RejectIntakeItem) -> Command
     item = _load(uow, cmd, cmd.item_id, INTAKE_ITEM, PENDING)
     _require_state(item, "RejectIntakeItem", PENDING)
     require_version(uow, item.id, cmd.expected_version)
-    done = append(
-        uow,
-        cmd,
-        item.id,
-        INTAKE_ITEM,
-        [NewEvent(event_type=INTAKE_ITEM_REJECTED, payload=silent({"reason": cmd.reason}))],
-    )
+    payload = silent({"record_id": item.id, "reason": cmd.reason})
+    event = NewEvent(event_type=INTAKE_ITEM_REJECTED, payload=payload)
+    done = append(uow, cmd, item.id, INTAKE_ITEM, [event])
     moved = move(uow, cmd, item.id, T_REJECT)
     return CommandResult(
         stream_id=item.id, key=None, version=moved.version, events=[*done.events, *moved.events]

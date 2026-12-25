@@ -129,6 +129,7 @@ def record_send(
         channel_kind=KIND_OF[row.address_kind],
         relay=False,
         body_mac=hasher.body(body),
+        status="sent",  # every caller comes here only after the adapter accepted the message
     )
     return append(uow, cmd, row.id, [sent]).events
 
