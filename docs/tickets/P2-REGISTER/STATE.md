@@ -15,9 +15,10 @@ S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
 S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
-S3 p disp f - traveler class; spec ready
-S4a p disp f - travelers, pack 1.1.0; spec ready
+S3 p mrg f ead6795f9 traveler class, `subject_reads`; headroom 1,217
+S4a p disp f d8c641c31 review F1 MD (unadopted pack version), fixing
 S4b p todo f - roll-up, ITP, flag, void; after S3,S4a
+S4c p todo f - `CreateTravelers`, split from S4a; beside S4b
 S7 p blk f - credit source; after S4b and Q23
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
@@ -78,6 +79,7 @@ D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is 
 D37 2026-12-25 (S3) the traveler class lives in a new table `cur_route_traveler_class`, not a column of `cur_route_traveler` (design 2.5): inspections are planned before `Traveler.Created`, and a source row must exist by then. Optional event field `subject_class`; owner-class
 D38 2026-12-25 (S4a) `ITEM_SUBJECT.values` is the one refusal door (not Active, pack gone, required value empty); no new `TravelerSubject` field. Bulk creation calls the route handler directly (the command is not proposable)
 D39 2026-12-25 (S7) the credit figure and the one-path refusal read members with no viewer (R16, design F6), returning a fraction or yes/no only; every other register read keeps its filter
+D40 2026-12-25 (S4a stop) `CreateTravelers` needs the register permission and the route permission (`CreateTraveler`), checked in its handler; `under` is a record input, not a target. Split off as S4c
 
 ## SEC
 F1 LO fixed@SX1 (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
@@ -113,6 +115,7 @@ Q20 A traveler made before its item is superseded or voided stays live: steps ca
 Q21 Demo clause 10 says the ITP view shows the RT step; the pack's `nde` step has no `inspection` (ADR-0051 d9), so it is not listed. Default: not listed; T12 follows. needs owner raised r5
 Q22 The refusal `scope item takes credit another way` tells a reader that something takes credit, even a member they may not read. Default: accepted (design F6); for the wave security review. needs owner raised r5
 Q23 S7 reads members with no viewer for the stored credit figure and for the one-path refusal; AGENTS.md allows no read without the class filter. Precedent: `TravelerSource` (RT-1). Allow it for these two, or count only what the acting user may see? needs owner raised r5
+Q24 Until sampling exists the `nde` step is never in a traveler and its 15 leaves the denominator: a weld can show 100 % with no radiography. Default: kept, stated as a limit; alternative: every weld gets the `nde` step until sampling decides. needs owner raised S4a review
 
 ## NEXT
 1. Dispatch S3, S4a (side by side, disjoint) and T13a. Merge S3 first, then S4a; regenerate generated files, `uv sync --all-packages`, add the permissions entry (D34).

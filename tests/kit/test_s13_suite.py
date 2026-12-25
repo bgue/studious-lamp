@@ -148,7 +148,9 @@ def append(uow: Any, record_id: str, version: int, payload: dict[str, Any]) -> N
         stream_type=SCAFFOLD.record_type,
         scope="project:P123",
         expected_version=version,
-        events=[NewEvent(event_type="Scaffold.Designed", payload=payload)],
+        events=[
+            NewEvent(event_type="Scaffold.Designed", payload={"feed_policy": "none", **payload})
+        ],
         actor="user:lead",
         source="test",
         correlation_id=record_id,

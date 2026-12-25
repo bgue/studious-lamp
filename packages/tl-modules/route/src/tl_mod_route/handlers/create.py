@@ -1,6 +1,7 @@
 """CreateTraveler: a traveler for a subject (``subjects``), its gate inspections planned and linked.
 
-The unit of work does, in order: read the subject as the actor (hidden equals missing), resolve the
+The unit of work does, in order: read the subject as the actor (hidden equals missing), read its
+class through the declared source of its type (the new traveler carries it), resolve the
 published route, refuse a second live traveler for the subject (whatever its route), configure the
 steps from the subject's values and the inputs, make the traveler record, plan
 one inspection per included gate step through ``run_nested_command`` as the actor (the actor's own
@@ -15,11 +16,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from tl_core import confidentiality
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.ledger import NewEvent
-from tl_core.modules import TravelerSubject
+from tl_core.modules import ModuleHookError, TravelerSubject, confidential_sources
 from tl_core.routes import configure_steps, route_hash
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError
@@ -48,6 +49,7 @@ from tl_mod_route.handlers.common import (
     silent,
 )
 from tl_mod_route.names import (
+    INTERNAL,
     IWP,
     TRAVELER,
     TRAVELER_CREATED,
@@ -66,7 +68,30 @@ _LIVE_SQL = text(
     "AND COALESCE(r.status, 'Open') <> :void ORDER BY t.id"
 )
 MAX_TITLE = 200
+MSG_CHILD_SUBJECT = "a traveler subject that takes its class from another record is not supported"
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
+
+
+def subject_class(conn: Connection, record_type: str, record_id: str) -> str | None:
+    """The class of a subject the actor has already read (``load_record``), through the declared
+    source of its type; ``None`` for internal and for a type no source classes. Any other word is
+    copied as it is, and a NULL the source gives no meaning to is ``restricted`` (fail closed).
+    ``ModuleHookError`` for a type that only has its class through a root record."""
+    sources = confidential_sources()
+    for source in sources:
+        if record_type in source.record_types:
+            found = conn.execute(
+                text(
+                    f"SELECT {source.class_column} FROM {source.table} "
+                    f"WHERE {source.id_column} = :id"
+                ),
+                {"id": record_id},
+            ).scalar_one()
+            cls = str(found if found is not None else source.null_class or "restricted")
+            return None if cls == INTERNAL else cls
+    if any(record_type in child.record_types for s in sources for child in s.children):
+        raise ModuleHookError(MSG_CHILD_SUBJECT)
+    return None
 
 
 def _iwp_of(uow: UnitOfWork, subject: TravelerSubject, subject_id: str) -> str | None:
@@ -105,6 +130,7 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
     known = subjects()
     subject: RecordRef = load_record(uow, cmd.scope, cmd.subject_id, tuple(known))
     entry = known[subject.record_type]
+    cls = subject_class(conn, subject.record_type, subject.id)
     route = resolve_route(cmd.route_package, cmd.route_id, cmd.route_version)
     if route.applies_to.record_type != subject.record_type:
         raise RouteRuleError(MSG_NOT_FOR_SUBJECT)
@@ -196,6 +222,7 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
                         "activity_ref": cmd.activity_ref,
                         "location_ref": cmd.location_ref,
                         "created_by": cmd.actor,
+                        **({} if cls is None else {"subject_class": cls}),
                     }
                 ),
             )

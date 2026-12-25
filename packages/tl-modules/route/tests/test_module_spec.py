@@ -41,7 +41,8 @@ def test_the_platform_discovers_the_module_through_its_entry_point() -> None:
 
 
 def test_projector_handles_exactly_the_six_events() -> None:
-    assert TravelerProjector.handles == TRAVELER_EVENTS
+    # its own events, the record that makes its class row and the class events it follows
+    assert TravelerProjector.handles == TRAVELER_EVENTS | {"Record.Created", "Item.ClassSet"}
     assert TRAVELER_EVENTS == {
         "Traveler.Created",
         "Step.Recorded",
