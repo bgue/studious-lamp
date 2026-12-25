@@ -1,0 +1,30 @@
+# RT-2a: what you must decide before it starts
+
+ADR-0070 is still "proposed". Accepting it with the defaults below is enough. Each line: the question, the
+recommended default, and what changes for users. (The web evidence piece, U5, does not wait for this.)
+
+1. **Who forms and changes crews?** Default: controllers only, a new permission. Users: foremen and planners
+   cannot add or remove crew members themselves; they ask a controller.
+2. **Are crews per project or per company?** Default: per project. Users: a crew working on two projects is
+   entered twice. Company rosters with hours come later.
+3. **Who may mark an assignment Missed?** Default: the person who offered it, or a controller, not anyone in the
+   crew, and only after its last day. Users: nothing is marked Missed automatically.
+4. **Who may confirm crew work?** Default: nobody who was in the crew during the assignment, even if removed
+   since. Users: a second person outside the crew must always be available to confirm.
+5. **New assignment states** (declined, countered, on the way, on site, missed). Default: accept. Users: a
+   foreman can say no or propose other dates; a step under an open assignment cannot be confirmed until the
+   assignment is confirmed.
+6. **May AI agents read travelers, assignments and crews, and propose entries?** Default: yes, seeing only
+   unrestricted records; a person accepts each proposal; agents never confirm or accept. Users: agent drafts
+   appear in the review queue. Today agents cannot read these.
+7. **May any of these acts be delegated to run without a person?** Default: none for now.
+8. **Who may reconfigure a traveler after a route or a value changes?** Default: controllers only, after a
+   preview; work already done or assigned is never removed. Users: whoever creates travelers cannot do it.
+9. **Must a project adopt a route package before using it?** Default: yes. This is a deliberate break: external
+   scripts that send a route package version must stop sending it, and each project adopts once.
+10. **Longer late window for a step recorded with a photo?** Default: 7 days instead of 3, only with a photo you
+    uploaded in that time. Users: site work recorded late in the week is still accepted.
+11. **Cuts.** Default: subcontractor (party) assignments move to the next increment; no web pages for crews, and
+    none to waive or hold a step (command line only); no reliability score yet.
+12. **Merge the quality groundwork to the main line on its own**, so RT-2a, quality and the register share it.
+    Default: yes.
