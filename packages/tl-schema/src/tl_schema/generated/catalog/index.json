@@ -2801,6 +2801,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Step.Added.v1",
+      "event_type": "Step.Added",
+      "payload_class": "StepAddedPayload",
+      "sample": "samples/Step.Added.v1.json",
+      "schema": "schemas/Step.Added.v1.json",
+      "title": "An attempt of a step was added, or a step the traveler left out was included.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Step.ConfirmRefused.v1",
       "event_type": "Step.ConfirmRefused",
       "payload_class": "StepConfirmRefusedPayload",
@@ -2843,6 +2852,15 @@
       "sample": "samples/Step.Recorded.v1.json",
       "schema": "schemas/Step.Recorded.v1.json",
       "title": "A step was done: a fact, written under the actor session.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Step.Waived.v1",
+      "event_type": "Step.Waived",
+      "payload_class": "StepWaivedPayload",
+      "sample": "samples/Step.Waived.v1.json",
+      "schema": "schemas/Step.Waived.v1.json",
+      "title": "A step was waived: it needs no work and earns no credit.",
       "version": 1
     },
     {
@@ -3134,6 +3152,15 @@
       "sample": "samples/Traveler.Created.v1.json",
       "schema": "schemas/Traveler.Created.v1.json",
       "title": "A traveler was created.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Traveler.Voided.v1",
+      "event_type": "Traveler.Voided",
+      "payload_class": "TravelerVoidedPayload",
+      "sample": "samples/Traveler.Voided.v1.json",
+      "schema": "schemas/Traveler.Voided.v1.json",
+      "title": "A traveler was voided.",
       "version": 1
     },
     {

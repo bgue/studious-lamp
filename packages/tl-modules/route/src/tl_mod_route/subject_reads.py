@@ -1,4 +1,5 @@
-"""The live traveler of each of many subjects, with the state of its steps (P2-REGISTER S3).
+"""The live traveler of each of many subjects, with the state of its steps (P2-REGISTER S3), and
+whether a subject ever had confirmed work (``work_ever_confirmed``, every traveler of it).
 
 A read for other modules' views and checks. The viewer's class filter is on the traveler rows in the
 statement that selects them and again on the gate inspections; there is no way to turn it off, so a
@@ -22,8 +23,10 @@ from tl_core.routes import RouteDef, route_hash
 
 from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
+    CONFIRMED,
     INSPECTION_PLANNED,
     INSPECTION_TABLE,
+    INSPECTION_VERIFIED,
     STEP_TABLE,
     TRAVELER_TABLE,
     VOID,
@@ -123,6 +126,53 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
             SubjectTraveler(found, routes[pinned], tuple(steps), planned, complete),
         )
     return out
+
+
+#: Every traveler of the subject, voided ones included.
+_EVER = f"FROM {TRAVELER_TABLE} t WHERE t.subject_id = :subject"
+
+
+@dataclass(frozen=True)
+class WorkEver:
+    confirmed: bool  # an attempt of a step was confirmed, or a gate inspection was Verified
+    #: ``False``: the stored steps or a gate inspection of a traveler could not be read.
+    complete: bool
+
+
+def work_ever_confirmed(conn: Connection, subject_id: str) -> WorkEver:
+    """Whether any traveler of the subject the current viewer reads ever had confirmed work. A
+    later attempt and the void of the traveler take nothing back (an attempt keeps its row)."""
+    params = {"subject": subject_id}
+    clause, bound = confidentiality.not_hidden_for(conn, "t.id", _EVER, params)
+    joined = _EVER.replace(
+        " WHERE ", f" LEFT JOIN {STEP_TABLE} s ON s.traveler_id = t.id WHERE ", 1
+    )
+    statement = text(
+        "SELECT t.id, t.steps_json, t.gate_inspections_json, s.step_key, s.state "
+        f"{joined} AND {clause}"
+    )
+    heads: dict[str, Mapping[str, object]] = {}
+    worked: dict[str, set[str]] = {}  # traveler -> the step keys it has a row of
+    confirmed = False
+    for line in conn.execute(statement, {**params, **bound}).mappings():
+        found = str(line["id"])
+        heads[found] = dict(line)
+        keys = worked.setdefault(found, set())
+        if line["step_key"] is not None:
+            keys.add(str(line["step_key"]))
+            confirmed = confirmed or line["state"] == CONFIRMED
+    stored = {found: _stored(head) for found, head in heads.items()}
+    facts = _inspections(
+        conn, sorted({i for _, gates, _ in stored.values() for i in gates.values()})
+    )
+    complete = True
+    for found, (planned, gates, readable) in stored.items():
+        complete = complete and readable and (worked[found] | gates.keys()) <= planned.keys()
+        for inspection in gates.values():
+            fact = facts.get(inspection)
+            complete = complete and fact is not None
+            confirmed = confirmed or (fact is not None and fact.state == INSPECTION_VERIFIED)
+    return WorkEver(confirmed, complete)
 
 
 def _stored(

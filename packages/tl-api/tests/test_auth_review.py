@@ -438,6 +438,9 @@ AGENT_MAY_NOT = {
     "control.command.ConfirmStep",
     "control.command.RefuseStep",
     "control.command.LiftHold",
+    "control.command.WaiveStep",
+    "control.command.AddStep",
+    "control.command.VoidTraveler",
     "control.command.ConfirmAssignment",
     # requisitions (P2-I4A): approval, rejection and work order scheduling and close
     "control.command.ApproveRequisition",

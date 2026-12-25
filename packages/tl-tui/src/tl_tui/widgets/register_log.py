@@ -198,7 +198,7 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         noun = self.register.record.noun
         try:
             detail = self.client.get_register_record(
-                self.project, self.slug, self.row_record(row)[0]
+                self.project, self.slug, self.row_record(row)[0], sections=False
             )
         except RecordNotFoundError:
             self.say(f"No such {noun}.", error=True)

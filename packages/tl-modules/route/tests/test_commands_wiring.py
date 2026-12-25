@@ -20,8 +20,11 @@ WORDS = {
     "RefuseStep": "route.step.confirm",
     "LiftHold": "route.step.confirm",
     "HoldStep": "route.step.hold",
+    "WaiveStep": "route.step.waive",
+    "AddStep": "route.step.confirm",
+    "VoidTraveler": "route.traveler.void",
 }
-SIGNING = ("ConfirmStep", "RefuseStep", "LiftHold")
+SIGNING = ("ConfirmStep", "RefuseStep", "LiftHold", "WaiveStep", "AddStep", "VoidTraveler")
 #: A field a command takes from the session, never from a body (L-P1-SEC1-1).
 RESERVED = {
     "recorded_by",
@@ -29,6 +32,9 @@ RESERVED = {
     "refused_by",
     "held_by",
     "lifted_by",
+    "waived_by",
+    "added_by",
+    "voided_by",
     "proposal",
     "actor_roles",
     "created_by",

@@ -6,8 +6,9 @@ that has one and whether an open blocking constraint of phase ``start`` holds th
 ``read_effective`` gathers those values with one query each and calls it.
 
 A step that is not stored ``done``, ``confirmed``, ``held``, ``failed``, ``waived`` or ``void`` is
-``ready`` when every ``after`` step is ``done`` or ``confirmed`` (an excluded one is not part of the
-traveler and does not count), every earlier gate is ``confirmed`` and nothing blocks the traveler.
+``ready`` when every ``after`` step is ``done``, ``confirmed`` or ``waived`` (an excluded one is not
+part of the traveler and does not count), every earlier gate is ``confirmed`` or ``waived`` and
+nothing blocks the traveler.
 A step with an inspection takes its state from the inspection: ``done`` for a passing result that is
 Done, ``confirmed`` for one that is Verified, ``failed`` for a result that does not pass. Only the
 inspection's verify confirms a gate.
@@ -54,7 +55,8 @@ WHY_BLOCKED = "blocked"
 WHY_INSPECTION_CANCELLED = "inspection_cancelled"
 
 _FIXED = frozenset({HELD, WAIVED, STEP_VOID})
-_FINISHED = frozenset({DONE, CONFIRMED})
+_FINISHED = frozenset({DONE, CONFIRMED, WAIVED})
+_PASSED = frozenset({CONFIRMED, WAIVED})  # what lets the steps behind a gate start
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,7 @@ def _why_not(
 ) -> str | None:
     if any(k in included and base.get(k) not in _FINISHED for k in spec.after):
         return WHY_AFTER
-    if any(base.get(k) != CONFIRMED for k in earlier_gates):
+    if any(base.get(k) not in _PASSED for k in earlier_gates):
         return WHY_GATE
     if blocked:
         return WHY_BLOCKED

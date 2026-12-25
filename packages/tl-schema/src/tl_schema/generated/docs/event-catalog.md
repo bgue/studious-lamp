@@ -315,11 +315,13 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Setting.Locked`](#settinglocked) | `tl.core.Setting.Locked.v1` | The company locked a key for its projects, unlocked it, or changed the bounds projects must keep to. |
 | [`Standard.Closed`](#standardclosed) | `tl.core.Standard.Closed.v1` | A registry entry was superseded by another or retired; it stays resolvable for history. |
 | [`Standard.Defined`](#standarddefined) | `tl.core.Standard.Defined.v1` | A registry entry (a code list, a mnemonic or a numbering pattern) was defined. |
+| [`Step.Added`](#stepadded) | `tl.core.Step.Added.v1` | An attempt of a step was added, or a step the traveler left out was included. |
 | [`Step.ConfirmRefused`](#stepconfirmrefused) | `tl.core.Step.ConfirmRefused.v1` | A controller refused to confirm a recorded step; the attempt fails and the next opens. |
 | [`Step.Confirmed`](#stepconfirmed) | `tl.core.Step.Confirmed.v1` | A recorded step was confirmed by a controller. |
 | [`Step.Held`](#stepheld) | `tl.core.Step.Held.v1` | A step was held (a tightening act): no one may record it until the hold is lifted. |
 | [`Step.HoldLifted`](#stepholdlifted) | `tl.core.Step.HoldLifted.v1` | A hold on a step was lifted. |
 | [`Step.Recorded`](#steprecorded) | `tl.core.Step.Recorded.v1` | A step was done: a fact, written under the actor session. |
+| [`Step.Waived`](#stepwaived) | `tl.core.Step.Waived.v1` | A step was waived: it needs no work and earns no credit. |
 | [`StockLot.Defined`](#stocklotdefined) | `tl.core.StockLot.Defined.v1` | A stock lot was made for one line of an accepted receipt. |
 | [`StockLot.Moved`](#stocklotmoved) | `tl.core.StockLot.Moved.v1` | Stock moved: one movement of a lot. |
 | [`Submission.Accepted`](#submissionaccepted) | `tl.core.Submission.Accepted.v1` | A submitted form was accepted by a controller. |
@@ -351,6 +353,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Transmittal.Issued`](#transmittalissued) | `tl.core.Transmittal.Issued.v1` | A transmittal was issued to its recipients. |
 | [`Transmittal.ResponseRecorded`](#transmittalresponserecorded) | `tl.core.Transmittal.ResponseRecorded.v1` | The recipients answered a transmittal. |
 | [`Traveler.Created`](#travelercreated) | `tl.core.Traveler.Created.v1` | A traveler was created. |
+| [`Traveler.Voided`](#travelervoided) | `tl.core.Traveler.Voided.v1` | A traveler was voided. |
 | [`TypeRegistration.Deprecated`](#typeregistrationdeprecated) | `tl.core.TypeRegistration.Deprecated.v1` | The owner retired a version. |
 | [`TypeRegistration.Quarantined`](#typeregistrationquarantined) | `tl.core.TypeRegistration.Quarantined.v1` | A type package failed validation, or its files changed under a version that is already registered. |
 | [`TypeRegistration.Registered`](#typeregistrationregistered) | `tl.core.TypeRegistration.Registered.v1` | A type package validated and was registered. |
@@ -17944,6 +17947,66 @@ A registry entry (a code list, a mnemonic or a numbering pattern) was defined.
 }
 ```
 
+## Step.Added
+
+An attempt of a step was added, or a step the traveler left out was included. Stream type `route.Traveler`.
+
+- CloudEvents type: `tl.core.Step.Added.v1`
+- Ledger payload class: `StepAddedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `added_by` | string | yes | The account id of who added it. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `attempt` | integer | yes | The attempt added, from 1. |
+| `cause_ref` | string | yes | The record that calls for it. |
+| `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
+| `quantity_planned` | string or null | no | Decimal text, the planned quantity of the step. |
+| `record_id` | string | yes | The traveler. |
+| `step_key` | string | yes | The step. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "added_by": "user:sue",
+      "attempt": 2,
+      "cause_ref": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "step_key": "fit"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Step.Added/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Step.Added.v1"
+}
+```
+
 ## Step.ConfirmRefused
 
 A controller refused to confirm a recorded step; the attempt fails and the next opens. Stream type `route.Traveler`.
@@ -18247,6 +18310,65 @@ A step was done: a fact, written under the actor session. Stream type `route.Tra
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Step.Recorded.v1"
+}
+```
+
+## Step.Waived
+
+A step was waived: it needs no work and earns no credit. Stream type `route.Traveler`.
+
+- CloudEvents type: `tl.core.Step.Waived.v1`
+- Ledger payload class: `StepWaivedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `attempt` | integer | yes | The attempt. |
+| `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The traveler. |
+| `step_key` | string | yes | The step. |
+| `waived_by` | string | yes | The account id of who waived it. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "attempt": 1,
+      "feed_policy": "none",
+      "reason": "Not needed",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "step_key": "fit",
+      "waived_by": "user:sue"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Step.Waived/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Step.Waived.v1"
 }
 ```
 
@@ -20143,6 +20265,61 @@ A traveler was created. Stream type `route.Traveler`.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Traveler.Created.v1"
+}
+```
+
+## Traveler.Voided
+
+A traveler was voided. Stream type `route.Traveler`.
+
+- CloudEvents type: `tl.core.Traveler.Voided.v1`
+- Ledger payload class: `TravelerVoidedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time. |
+| `feed_policy` | string | yes | Always `none`: a traveler makes no feed card. |
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The traveler. |
+| `voided_by` | string | yes | The account id of who voided it. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Wrong item",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "voided_by": "user:sue"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Traveler.Voided/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Traveler.Voided.v1"
 }
 ```
 

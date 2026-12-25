@@ -284,3 +284,103 @@ classes:
         required: true
     examples:
       - value: '{"attempt": 1, "feed_policy": "none", "lifted_by": "user:sue", "reason": "Gasket replaced", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "step_key": "fit"}'
+  StepWaivedPayload:
+    is_a: EventPayload
+    description: >-
+      A step was waived: it needs no work and earns no credit. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.Waived
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      waived_by:
+        description: "The account id of who waived it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"attempt": 1, "feed_policy": "none", "reason": "Not needed", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "step_key": "fit", "waived_by": "user:sue"}'
+  StepAddedPayload:
+    is_a: EventPayload
+    description: >-
+      An attempt of a step was added, or a step the traveler left out was included. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Step.Added
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      step_key:
+        description: "The step."
+        required: true
+      attempt:
+        range: integer
+        description: "The attempt added, from 1."
+        required: true
+      cause_ref:
+        description: "The record that calls for it."
+        required: true
+      quantity_planned:
+        description: "Decimal text, the planned quantity of the step."
+      added_by:
+        description: "The account id of who added it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"added_by": "user:sue", "attempt": 2, "cause_ref": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5", "feed_policy": "none", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "step_key": "fit"}'
+  TravelerVoidedPayload:
+    is_a: EventPayload
+    description: >-
+      A traveler was voided. Stream type `route.Traveler`.
+    annotations:
+      tl:event_type: Traveler.Voided
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The traveler."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      voided_by:
+        description: "The account id of who voided it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a traveler makes no feed card."
+        required: true
+    examples:
+      - value: '{"feed_policy": "none", "reason": "Wrong item", "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2", "voided_by": "user:sue"}'

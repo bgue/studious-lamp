@@ -108,7 +108,9 @@ class TalksClient(FakeClient):
         ]
         return reads.KitPage(rows=rows, total=len(rows))
 
-    def get_register_record(self, project: str, slug: str, key: str) -> reads.KitDetail:
+    def get_register_record(
+        self, project: str, slug: str, key: str, *, sections: bool = True
+    ) -> reads.KitDetail:
         row = next(r for r in ROWS if r["key"] == key)
         return reads.KitDetail(row=dict(row), children={})
 

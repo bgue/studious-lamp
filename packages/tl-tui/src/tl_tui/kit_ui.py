@@ -339,7 +339,7 @@ def page(
     register: Register, detail: KitDetail, labels: Labels, *, technical: bool, panel: bool = False
 ) -> Page:
     """The record's page: identity, state, the detail columns with a value under the record's
-    section titles (one group when it declares none), then the children."""
+    section titles (one group when it declares none), then the children and the computed tables."""
     record, row = register.record, detail.row
     key = _name_of(record, "envelope", "key")
     title = _name_of(record, "envelope", "title")
@@ -371,6 +371,11 @@ def page(
         note = "" if rows else f"No {child.label.lower()} yet"
         items = limited(rows, PANEL_ROWS if panel else None)
         sections.append(Section(child.label, items, note))
+    for extra in detail.sections:
+        table = [TableRow(extra.columns, cells_of) for cells_of in extra.rows]
+        lead = (extra.note,) if extra.note else ()
+        shown_rows = limited(table, PANEL_ROWS if panel else None)
+        sections.append(Section(extra.heading, (*lead, *shown_rows)))
     facts: list[str] = []
     if panel:
         for column in _shown_columns(record, "all"):
