@@ -4,11 +4,12 @@ The unit of work does, in order: read the subject as the actor (hidden equals mi
 class through the declared source of its type (the new traveler carries it), resolve the
 published route, refuse a second live traveler for the subject (whatever its route), configure the
 steps from the subject's values and the inputs, make the traveler record, plan
-one inspection per included gate step through ``run_nested_command`` as the actor (the actor's own
+one inspection per included gate step (about the subject's own subject when it names one, else
+about the traveler) through ``run_nested_command`` as the actor (the actor's own
 ``quality.inspection.plan`` word is checked there: a refusal rolls the whole unit back), then
 append ``Traveler.Created`` with the inspection ids. The record is made before its inspections
-because an inspection names the traveler as its subject; ``Traveler.Created`` is a second append of
-the same unit.
+because an inspection names it (as its subject or its work package); ``Traveler.Created`` is a
+second append of the same unit.
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.nested import run_nested_command
 from tl_core.services.records import create_module_record
+from tl_core.subject_chain import named_subject
 from tl_core.uow import UnitOfWork
 
 from tl_mod_route.commands import CreateTraveler
 from tl_mod_route.errors import (
     MSG_COMMODITY,
+    MSG_DEEP_SUBJECT,
     MSG_EXISTS,
     MSG_INPUTS,
     MSG_LIVE_OTHER,
@@ -131,6 +134,10 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
     known = subjects()
     subject: RecordRef = load_record(uow, cmd.scope, cmd.subject_id, tuple(known))
     entry = known[subject.record_type]
+    # one depth rule: the subject may name a record, and that record names none
+    root = named_subject(conn, subject.id)
+    if root is not None and named_subject(conn, root) is not None:
+        raise RouteRuleError(MSG_DEEP_SUBJECT)
     cls = subject_class(conn, subject.record_type, subject.id)
     route = resolve_route(cmd.route_package, cmd.route_id, cmd.route_version)
     if route.applies_to.record_type != subject.record_type:
@@ -186,11 +193,12 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
             continue
         args: dict[str, Any] = {
             "title": f"{route.title}: {step.name}"[:MAX_TITLE],
-            "subject_id": traveler_id,
+            # a subject that names one: the inspection is about that root, so a code on it stays
+            # within two hops (ADR-0051 d5); the traveler keeps it in ``gate_inspections``
+            "subject_id": traveler_id if root is None else root,
+            "for_iwp_id": traveler_id if iwp is None else iwp,
             "point": step.inspection.point,
         }
-        if iwp is not None:
-            args["for_iwp_id"] = iwp
         planned = run_nested_command(
             uow,
             command_type="PlanInspection",

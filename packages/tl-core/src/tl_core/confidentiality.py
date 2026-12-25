@@ -180,12 +180,17 @@ SUBJECT_LINKS: Final = (
     ("forms.IntakeItem", "cur_forms_intake_item", "id", "code_id"),
     ("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
     # qr (P2-QR S2). A scan code is hidden when its target is. A code whose target is a permit or
-    # an inspection follows that record's own subject on the second hop; a deeper chain stops
-    # there (``_HOPS`` is unchanged: the record reached on the last hop governs).
+    # an inspection follows that record's own subject on the second hop. A target deeper than one
+    # hop, on a chain with a record that can be restricted, is refused at issue and rotate
+    # (``subject_chain.require_depth``, P2-QUAL U2c): the record reached on the last hop governs,
+    # so ``_HOPS`` bounds what may be written.
     ("qr.ScanCode", "cur_qr_scan_code", "id", "target_id"),
     # inspections (P2-INSP S2): an inspection is hidden when its subject is, as a punch item is
     # hidden through its source; a punch item a failed answer raises has the same subject. The
-    # handlers plan one only against a subject whose own subject names none (two hops).
+    # handlers plan and reinspect only against a subject at most one hop deep
+    # (``subject_chain.require_depth``, P2-QUAL U2c; a constraint and a record with a second
+    # subject count as too deep, a chain with no record that can be restricted as none). A failed
+    # result is never refused: its punch items on an old, deeper inspection are a known limit.
     ("quality.Inspection", "cur_quality_inspection", "id", "subject_id"),
     # a scaffold is hidden with the record its request serves; an inspection with its scaffold
     # (P2-I4B)

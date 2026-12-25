@@ -27,6 +27,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
+from tl_core.subject_chain import ROOM_LEAF, is_long_traveler, require_depth
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 
@@ -35,7 +36,9 @@ from tl_mod_qr.commands import IssueScanCode, RevokeScanCode, RotateScanCode
 from tl_mod_qr.errors import (
     MSG_BASE,
     MSG_CAP,
+    MSG_DEEP_TARGET,
     MSG_EXPIRY,
+    MSG_LONG_TRAVELER,
     MSG_REVOKED,
     MSG_UNKNOWN,
     QrRuleError,
@@ -140,6 +143,11 @@ def _issue(
     provider = _providers().get(str(target.type))
     if provider is None or not view_word_held(conn, cmd.actor, provider.view_word, cmd.scope):
         raise _unknown()
+    if is_long_traveler(conn, str(target.id)):
+        raise QrRuleError(MSG_LONG_TRAVELER)
+    require_depth(  # issue and rotate
+        conn, str(target.id), room=ROOM_LEAF, refuse=lambda: QrRuleError(MSG_DEEP_TARGET)
+    )
     today = utcnow().date().isoformat()
     if fields.expires_on is not None and fields.expires_on.isoformat() < today:
         raise QrRuleError(MSG_EXPIRY)

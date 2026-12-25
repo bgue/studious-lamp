@@ -5,7 +5,8 @@ U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`
 U0b p mrg f 1c33734d8 route acts; security re-check pass
 t1 t mrg f 268bd34db record_id only
 U1a p blk f 8d2f6404a measuring part merged; Issue row waits HSQL-S2
-U2a p disp f - spec ready: d5 to d7, open paths
+U2a p mrg f d037d5c25 hop rules for travelers
+U2c p mrg f d037d5c25 depth rule for all writers
 U1b p todo f - after U1a; kit
 U2b p todo f - after U1b, U2a; now owns d3, d4
 U3a p todo f - stage; blocked to merge by Q1
