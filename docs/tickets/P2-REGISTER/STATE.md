@@ -35,7 +35,7 @@ T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 p mrg f 6aa2e04f4 clauses 1-5 pass on both
 S9 p mrg f dbc94bec7 new traveler clears CHANGED
-T12a p disp f - clauses 8-10; next after T11
+T12a p disp f fe0c84a76 clauses 8-10 pass on both; in review
 T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
 T13 t todo l - module docs, runbook; after all
@@ -126,6 +126,7 @@ Q28 Roll-up counts of traveler steps need only `techreg.view`, not `route.view`.
 Q29 Clause 8: report is `tl report technical-register`, all types (no `--type`), size = credit quantity, no NDE column. Default: accept. needs owner raised r6
 Q30 The item's QR card records nothing; clause 5 records on the web traveler page. Default: accept for this slice. needs owner raised r6
 Q31 (QUAL U1a) `test_the_alias_saving_keeps_headroom` (red, Q15) gets further off with the Issue row: spare 1,217 to about 290 (112 with a class source, which ADR-0050 d4 excludes). Default: stays red, not loosened; HSQL-S2 is Q26. needs owner raised r6
+Q32 An agent token reads unrestricted records of every module, closed ones too, on the generic routes (`GET /records`, `/records/{id}`, `/history`: `record.read` is an `AGENT_MAY` row); "closed to agents" (R6, RT-1 D27) covers the module routes only. Restricted records stay hidden. Default: leave it, a printed known limit in demo clause 9; the other way: generic reads leave out the types of closed modules for agents (one core piece). needs owner raised T12a
 
 ## NEXT
 1. Dispatch T05 and T03 side by side (builder), beside QUAL U0b. T11 may take the next slot (needs nothing open).
