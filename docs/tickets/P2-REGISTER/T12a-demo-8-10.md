@@ -25,3 +25,19 @@ For each surface of clause 9, ask once with the hidden id or key and once with o
 None. Prove the compare bites: ask clause 9 as `mokafor` once, see `DEMO FAILED`, restore.
 ## Report
 `docs/reports/P2-REGISTER/T12a.md`, <= 50 lines.
+
+## Fix round 1 (review of fe0c84a76: no leak hidden, the proof has holes)
+- **F1 MD** `p2_register_demo_b.py` near :692 and :731: the control ("a cleared or earlier reader sees a difference") asserts nothing. Assert that every surface
+  kind tells the hidden record apart before the restriction, except a pinned, named list of kinds that never do; the list is checked both ways.
+- **F2 MD** near :458 and :723: the 26 commands: assert that each hidden answer is the not-found answer (status and text), not a permission refusal, and that the
+  same command before the restriction answers something else.
+- **F3 LO** The RESULT line says how many of the asked surfaces told the record apart beforehand.
+- **F4 LO** Report :20: say what the import plan was compared with, or add the comparison.
+- **F5 LO** The agent limit's text: "agents are refused on the register's own routes; the general record routes show them unrestricted records; `tl report` has no
+  agent door". The owner question is Q32.
+- **Run time** 2,125 s for both databases is too long. Time each pass first. Then: re-ask as the cleared reader one record of each kind, and ask the full table of surfaces for one
+  weld, one traveler and one inspection; for the others only the record by id, the lookup and the lists. Say in the report what is now asked of what.
+- **Clause 5a** (`p2_register_demo.py` `web_refused`): the web now records a step with its form and photo (P2-RT2A-U5, merged into this branch). Keep the refusal of a post
+  without a form; then record the fit-up of `PG-7101-01-W01` from the web page: the submission chosen from the page's own list and a photo uploaded through the page's
+  upload route. Take the "web sends no evidence" limit out of the printed limits and of the T11 report. The rest of clause 5 stays as it is.
+Added allowed paths: `dev/demos/p2_register_demo.py` (clause 5a and the limits), `docs/reports/P2-REGISTER/T11.md` (the limit's line).
