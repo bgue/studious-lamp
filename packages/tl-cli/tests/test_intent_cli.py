@@ -5,6 +5,9 @@ The events carry the intent with ids, not keys."""
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Callable
 
 import pytest
@@ -180,3 +183,28 @@ def test_a_malformed_toward_is_a_usage_error(env: dict[str, str], bad: str) -> N
     result = run(env, "record", "create", *P, "--title", "T", "--toward", bad)
     assert result.exit_code == 1
     assert "expected target:state or target:~condition" in result.stderr
+
+
+def fresh(env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    """``tl <args>`` in a new process. In this one another test's import of ``tl_api.commands``
+    would have registered the command names already."""
+    return subprocess.run(  # noqa: S603 - this interpreter and fixed text
+        [sys.executable, "-c", "from tl_cli.main import app; app()", *args],
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_a_fresh_process_knows_the_command_names_a_next_step_may_use(env: dict[str, str]) -> None:
+    _, key = create(env, "Gate")
+    _, other = create(env, "Valve")
+    step = f"EditRecord:{key}"
+    made = fresh(env, "record", "create", *P, "--title", "Pump", "--next", step)
+    assert made.returncode == 0, made.stderr
+    linked = fresh(env, "link", "add", *P, key, other, "--next", step)
+    assert linked.returncode == 0, linked.stderr
+    refused = fresh(env, "record", "create", *P, "--title", "B", "--next", f"NoSuchCommand:{key}")
+    assert refused.returncode == 1
+    assert "error: intent next names a command that does not exist" in refused.stderr

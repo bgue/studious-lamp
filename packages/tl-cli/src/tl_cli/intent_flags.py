@@ -49,6 +49,9 @@ def _next_item(item: str) -> dict[str, str]:
         return {"text": item[len("text:") :]}
     command, separator, target = item.partition(":")
     if separator and command and target:
+        # here for start time: the import registers the command names `check_intent` accepts
+        import tl_api.commands  # noqa: F401  # pyright: ignore[reportUnusedImport]
+
         return {"command": command, "target": target}
     raise click.UsageError(f"--next {item!r}: expected command:target or text:<words>")
 
