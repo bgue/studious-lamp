@@ -71,6 +71,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import NoNumberingPatternError, RecordNotFoundError
 from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
+from tl_core.subject_chain import ROOM_CONSTRAINT, require_depth
 from tl_core.uow import UnitOfWork
 from tl_core.util import new_ulid, utcnow
 from tl_core.workflow.provider import get_workflows
@@ -84,6 +85,7 @@ MSG_CHECK_ONLY = "only a check constraint carries a check name or a hash"
 MSG_OWNER = "the owner is not an account of this system"
 MSG_OWNER_REQUIRED = "a manual constraint needs an owner"
 MSG_FIELD = "the phase, severity, category or description is not valid"
+MSG_SUBJECT_DEPTH = "a constraint cannot name that record"
 MSG_DATE = "a date is YYYY-MM-DD and a time is YYYY-MM-DDTHH:MM:SSZ"
 MSG_TARGET = "a constraint has a target record or a plain reference, not both"
 MSG_REF = "a plain reference needs a type from the list and at most 60 characters of text"
@@ -439,6 +441,12 @@ def _raise(
     if str(subject.type) in confidentiality.OWN_CLASS_TYPES:
         # the chain does not walk a form submission's own class on a hop (V3-FN1): never a subject
         raise RecordNotFoundError(f"no record {subject_id!r}")
+    require_depth(  # the statement follows two hops from the constraint's subject, no further
+        conn,
+        subject_id,
+        room=ROOM_CONSTRAINT,
+        refuse=lambda: ConstraintRuleError(MSG_SUBJECT_DEPTH),
+    )
     if owner is None and source == SOURCE_MANUAL:
         raise ConstraintRuleError(MSG_OWNER_REQUIRED)
     if owner is not None:
