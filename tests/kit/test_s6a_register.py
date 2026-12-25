@@ -88,6 +88,8 @@ def test_the_lookup_of_500_ids_stays_under_the_statement_cap_and_changes_no_answ
         dialect = uow.conn().dialect.name
     # the headroom tool reports this statement: its figure is the one measured here
     assert max(len(s.encode()) for s in seen) == headroom.lookup_size(LOW, dialect)
+    # ... and its figure for the same kind of viewer (an account, level 0) includes it
+    assert headroom.sizes()[("user:treyes", 0)] >= headroom.lookup_size(LOW, dialect)
     monkeypatch.setattr(reads, "_HIDDEN_CHUNK", 10_000)
     whole, seen = looked_up()
     assert whole == rows and len(seen) == 2
