@@ -1188,8 +1188,10 @@ class ClientInterface(Protocol):
         """One page of a register; ``total`` counts the visible matches."""
         ...
 
-    def get_register_record(self, project: str, slug: str, key: str) -> KitDetail:
-        """One record with its child rows."""
+    def get_register_record(
+        self, project: str, slug: str, key: str, *, sections: bool = True
+    ) -> KitDetail:
+        """One record with its child rows; ``sections=False`` leaves out the computed tables."""
         ...
 
     def export_register(

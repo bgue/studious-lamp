@@ -27,7 +27,7 @@ T04 p mrg f ff823126c generator section techreg
 PF1 p mrg f 1cba2ef3b class filter cost of two lists
 PF2 p mrg f 1678c6155 eight lists at ten times the demo
 PF3 p mrg f 10fc4acf0 register lists; many links, many own rows
-T05 p disp f - roll-up, ITP on record read
+T05 p mrg f 998fd8ca2 roll-up, ITP on record read
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page

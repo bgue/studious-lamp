@@ -17,7 +17,7 @@ from tl_mod_techreg.handlers.imports import make_plan
 from tl_mod_techreg.imports.mapping import parse_mapping
 from tl_mod_techreg.module import spec
 from tl_mod_techreg.reconfig import condition_inputs
-from tl_mod_techreg.rules import routes_in_force
+from tl_mod_techreg.rules import package_of_item, route_of_type
 from tl_testkit.kit.world import LEAD, SCOPE
 
 from .s4b_world import PACK, Target, Views, pack_text, views_world
@@ -225,7 +225,11 @@ NESTED = (
 def test_the_names_under_any_all_and_not_are_read(new_db: Target, changed: str, value: Any) -> None:
     content = pack_text(**{"{q: psets.weld.pwht_required, is: true}": NESTED})
     with views_world(new_db(), content) as world:
-        assert condition_inputs(routes_in_force(SCOPE)["piping.weld"]) == {  # type: ignore[arg-type]
+        doc = package_of_item(SCOPE, PACK)
+        assert doc is not None
+        found = route_of_type(doc, "piping.weld")
+        assert found is not None and found[1] is not None
+        assert condition_inputs(found[1]) == {
             "psets.weld.schedule",
             PWHT,
             "samples.rt",

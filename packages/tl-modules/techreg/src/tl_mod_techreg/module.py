@@ -74,6 +74,7 @@ def spec() -> ModuleSpec:
         generic_guards={(ITEM, "SetPsetValues"): frozen_values},
         package_loaders=("tl_mod_techreg.types_loader:load_package_item_types",),
         traveler_subjects=("tl_mod_techreg.traveler_subject:ITEM_SUBJECT",),
+        detail_sections={ITEM: "tl_mod_techreg.sections:item_sections"},
     )
 
 
