@@ -1,6 +1,6 @@
-# P2-REGISTER STATE  r=4 base=3c56e12be C=C1 ck=1 gate=n/a wt=/home/user/wt/register
-r4 (2026-12-23): planning only on p2/register-r4-plan; no build, no suite; ck=1 is S1's recorded owner-held red. S1, T01, K1, S1b, S2a merged (git log).
-Plan check on r2: GO AFTER FIXES, all accepted (README, second check). K1 spec is on p2/kit-c3. README units and order of work hold except as changed here.
+# P2-REGISTER STATE  r=5 base=1e87ed7be C=C1 ck=1 gate=n/a wt=/home/user/wt/register
+r5 (2026-12-25): planning only, no suite; ck=1 is the recorded owner-held red (not re-run). p2/qual U0a and t1 merged; S3, S4a specs ready.
+README units and order of work hold except as changed here.
 
 ## BOARD
 S1 p mrg f cc1ab049a spine; hand-written, ported by S1b
@@ -15,18 +15,19 @@ S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
 S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
-S3 p todo f - traveler class; U0a merged
-S4 p todo f - travelers, roll-up, ITP, flag seam; U0a merged
-S7 p todo f - register credit source; after S4
+S3 p todo f - traveler class; spec ready
+S4a p todo f - travelers, pack 1.1.0; spec ready
+S4b p todo f - roll-up, ITP, flag, void; after S3,S4a
+S7 p todo f - credit source; after S4b
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
 T02b t mrg l 10793dbec maps, samples
-T03 t todo f - `tl report techreg`, full list; after S4
+T03 t todo f - report, full list; after S4b
 T04 p mrg f ff823126c generator section techreg
 PF1 p mrg f 1cba2ef3b class filter cost of two lists
 PF2 p mrg f 1678c6155 eight lists at ten times the demo
 PF3 p mrg f 10fc4acf0 register lists; many links, many own rows
-T05 t todo f - roll-up and ITP routes, verbs; after S4
+T05 t todo f - roll-up, ITP routes; after S4b
 T06 t abn f - kit routes serve list and detail
 T07 t abn f - kit client methods exist
 T08 t abn f - kit web register page
@@ -34,17 +35,18 @@ T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 t todo f - demo clauses 1-5; step, revision history
 T12 t todo f - demo clauses 6, 8-10
-T13 t todo l - docs; DEFERRED: IWP, step-state filters
+T13a t todo l - DEFERRED rows; ticket ready
+T13 t todo l - module docs, runbook; after all
 
 ## COUNT  estimated, not measured; hand-written production lines; tests, demo drivers (T11, T12) and docs (T13) not counted
 | item | lines | item | lines |
 |---|---|---|---|
-| K1 | 250-350 | S4 | 550 |
+| K1 | 250-350 | S4a / S4b | 450 / 300 |
 | S1b (Python about 125, yaml 50) | 175 | S5 | 200 |
 | S2a | 100 | S6a / S6b | 250 / 420 |
-| S2b | 250 | S7 | 150 |
+| S2b | 250 | S7 | 300 |
 | S3 | 200 | T03 / T04 / T05 / T10 | 150 / 200 / 200 / 80 |
-Total about 3,200 to 3,300.
+Total about 3,600 (r5: S4 split, S7 recosted).
 
 ## DEC
 D1 2026-12-21 Owner defaults answer R1-R19; ADR-0043/0044/0041/0050/0051 accepted. Holds: no compat-update, no baseline refresh, no merge to default.
@@ -72,6 +74,10 @@ D26 2026-12-23 T04 fails 01-tiers section 6 (1, 4, 7): a piece. Pack 1.0.0 lives
 D27 2026-12-23 `restricted` is read by admin and document_controller only: T11/T12 use mokafor or ipetrov, not lhartmann, for "visible" in clause 9
 D28 2026-12-23 Reference lookup is 20,101 bytes at 500 ids: S6a chunks `kit.reads._look_up` at 200 (kit change); list page ceiling 5 statements. Hidden-SQL: S5, S6, T02, T04 cost 0 (headroom 1,403); next growth is S3 traveler class (about 180, D2), not S4 or S5
 D30 2026-12-23 T02a: a property set applies to every item type (`applies_to` is the record type), so pack 1.0.0 has no `required` property; sets stay required at create by name
+
+D37 2026-12-25 (S3) the traveler class lives in a new table `cur_route_traveler_class`, not a column of `cur_route_traveler` (design 2.5): inspections are planned before `Traveler.Created`, and a source row must exist by then. Optional event field `subject_class`; owner-class
+D38 2026-12-25 (S4a) `ITEM_SUBJECT.values` is the one refusal door (not Active, pack gone, required value empty); no new `TravelerSubject` field. Bulk creation calls the route handler directly (the command is not proposable)
+D39 2026-12-25 (S7) the credit figure and the one-path refusal read members with no viewer (R16, design F6), returning a fraction or yes/no only; every other register read keeps its filter
 
 ## SEC
 F1 LO fixed@SX1 (S6a review) old internal item replaced under a restricted parent: its readers see the hidden successor's bare id in events, history and activity; no key or text; that a successor exists already shows from the state. Decide at the wave review.
@@ -103,16 +109,19 @@ Q17 Agents read internal items through the generic `get_record` and `search_reco
 Q18 A user without `techreg.item.revise` can change an Active item's property value by `SetPsetValues` (kit `while_open`; in the history, credit quantity not updated). Recommended: controller only; until answered it stays. needs owner raised SX1
 Q19 `SupersedeItem` of an open item under a restricted parent makes a restricted successor; the old item stays readable (existing test says so), so readers see it as replaced. Default: stays. needs owner raised SX1 review
 Q15 Hidden-SQL statement is 18,597 bytes for `user:treyes`: under the 20,000 cap, 97 over the 1,500 warning margin (ADR-0041), so tl-core `test_the_alias_saving_keeps_headroom` is red since S1. Not loosened. Choices: ADR-0041 option C (HSQL-S2, stored subject column; schema, interface and confidentiality gates; first step a spike) or a smaller margin until then. needs owner raised checkpoint 2026-12-23
+Q20 A traveler made before its item is superseded or voided stays live: steps can still be recorded and confirmed (credit counts Active items only). Default: stays until `VoidTraveler` (QUAL U0b). needs owner raised r5
+Q21 Demo clause 10 says the ITP view shows the RT step; the pack's `nde` step has no `inspection` (ADR-0051 d9), so it is not listed. Default: not listed; T12 follows. needs owner raised r5
+Q22 The refusal `scope item takes credit another way` tells a reader that something takes credit, even a member they may not read. Default: accepted (design F6); for the wave security review. needs owner raised r5
 
 ## NEXT
-1. done (S2b merged). T02a: no required set with `adoption: optional` (S2b review F8: publish accepts it, create then fails)
-2. done (S5, T02a merged).
-3. S6a after S5, then S6b (they edit kit.yaml, commands, hooks: never side by side with S5 or each other). First security review after S5.
-4. T04 after T02a, S5, S6b; T02b after S6b, beside T04 (disjoint: maps and samples under `dev/seed/{templates,legacy}`). T10 after S6b (edits module.py).
-5. S4 after S6a and QUAL U0 (fills `flag_reconfig`, R8 refusal on VoidItem); S3 on U0; then S7, T05, T03.
-6. T02a written: T02a-piping-pack.md, provided/test_piping_pack.py (lite).
+1. Dispatch S3, S4a (side by side, disjoint) and T13a. Merge S3 first, then S4a; regenerate generated files, `uv sync --all-packages`, add the permissions entry (D34).
+2. Then S4b (needs both). Then S7 (needs S4b; shared `hooks.py`, `kit.yaml`): never beside S4b.
+3. After S4b: ticket T05 (roll-up, ITP, verbs) and T03 (report). After S7, T03, T05: T11, T12 (clause 1-3 need no new piece, but one driver file, so T11 waits). T13 last.
+4. S4a's new command: permissions snapshot, exclusions row, agent-command count are owner-class. S3: new table needs a projection rebuild on an old database.
+5. Wave security review after S7 (SR1, SR3, SR4, SR5), range from the p2/kit merge (D20).
 
 ## REFS
+r5 specs: S3-traveler-class.md, S4a-travelers.md, S4b-views-flag-void.md, S7-credit-source.md, T13a-deferred-rows.md.
 Specs S1b-kit-port.md, S2a-item-register.md, S2b-pack-item-types.md, S5-set-item-class.md, S6a-revise-supersede-void.md, S6b-import.md, T04-generator-section.md; K1: docs/tickets/P2-KIT/K1-register-needs.md (p2/kit-c3, /home/user/wt/kit-c3).
 README; reports S1, T01; design technical-register.md (2.3-2.5, 3, 4, 5). Kit: module-kit.md, ADR-0046, P2-KIT/{FANOUT,STATE}.md.
 Precedent: scaffold `kit.yaml`, `hooks.py`, `module.py`, `tests/kit/data/scaffold_script.json` (record then port).
