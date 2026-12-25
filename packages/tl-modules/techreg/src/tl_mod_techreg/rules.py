@@ -67,6 +67,8 @@ class ItemTypeRule:
     credit: CreditRule = field(default_factory=lambda: CreditRule("count"))
     #: ``<set>.<property>`` names an item needs before a traveler is made for it.
     required_values: tuple[str, ...] = ()
+    #: The id of the route items of the type follow, in the package of the type.
+    route: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +161,7 @@ def _as_rule(item: ItemTypeDef) -> ItemTypeRule | None:
         tuple(item.required_psets),
         CreditRule(item.credit.unit, item.credit.source),
         tuple(item.required_values),
+        item.route,
     )
 
 

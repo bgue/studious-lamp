@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +18,11 @@ from tl_core import confidentiality as cf
 from tl_core.modules import resolve_traveler_subjects
 from tl_core.services.errors import UnsupportedRecordTypeError
 from tl_core.services.links import AddLink, RetractLink, handle_add_link, handle_retract_link
+from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.util import new_ulid
 from tl_mod_assign import testing as rt
 from tl_mod_route import errors as route_errors
+from tl_mod_route.readiness import read_effective
 from tl_mod_schemareg.errors import ImpactReviewRequiredError
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaPackage
 from tl_mod_schemareg.handlers.packages import (
@@ -49,8 +52,12 @@ WELD = {
 }
 
 
-def _publish(registry: RegistryWorld, version: str) -> None:
-    content = (DATA / f"{NAME}@{version}.yaml").read_text("utf-8")
+def _text(version: str) -> str:
+    return (DATA / f"{NAME}@{version}.yaml").read_text("utf-8")
+
+
+def _publish(registry: RegistryWorld, version: str, content: str | None = None) -> None:
+    content = content or _text(version)
     package_id = registry.do(DraftSchemaPackage, content=content).stream_id
     registry.do(AnalyseSchemaPackage, package_id=package_id)
     registry.do(SubmitSchemaPackage, package_id=package_id)
@@ -121,18 +128,36 @@ class Register(KitWorld):
             return list(ITEM_SUBJECT.iwps(uow.conn(), item))
 
 
-@pytest.fixture
-def register(new_db: Callable[[], DbTarget]) -> Iterator[Register]:
-    target = new_db()
+def _adopt(registry: RegistryWorld, version: str) -> None:
+    """Pin ``version``, with the digest of the impact report when the change asks for it."""
+    pin: dict[str, Any] = {"project": PROJECT, "package": NAME, "version": version}
+    try:
+        registry.do(AdoptSchemaPackage, ADMIN, **pin)
+    except ImpactReviewRequiredError as exc:
+        digest = re.findall(r"[0-9a-f]{64}", str(exc))[0]
+        registry.do(AdoptSchemaPackage, ADMIN, impact_sha256=digest, **pin)
+
+
+@contextmanager
+def _project(target: DbTarget) -> Iterator[tuple[RegistryWorld, Register]]:
+    """A ledger with the people of the register; no package yet."""
     create_schema(target)
     registry = RegistryWorld(target)
     with registry.installed():
         made = Register(target, "techreg")
         made.people()
+        try:
+            yield registry, made
+        finally:
+            made.close()
+
+
+@pytest.fixture
+def register(new_db: Callable[[], DbTarget]) -> Iterator[Register]:
+    with _project(new_db()) as (registry, made):
         _publish(registry, "1.1.0")
-        registry.do(AdoptSchemaPackage, ADMIN, project=PROJECT, package=NAME, version="1.1.0")
+        _adopt(registry, "1.1.0")
         yield made
-        made.close()
 
 
 def _refused(
@@ -313,9 +338,163 @@ def test_an_item_whose_pack_is_gone_is_refused(register: Register) -> None:
         )
 
 
-def test_an_item_type_without_the_list_needs_no_value(register: Register) -> None:
+def test_an_item_whose_type_has_no_route_is_refused(register: Register) -> None:
     line = register.line()
-    assert register.values(line)["item_type"] == "piping.line"
+    with pytest.raises(UnsupportedRecordTypeError) as caught:
+        register.values(line)
+    assert str(caught.value) == e.MSG_NO_ROUTE
+
+
+@pytest.mark.parametrize("blank", ["   ", "\t"])
+def test_a_text_of_spaces_is_a_missing_value(register: Register, blank: str) -> None:
+    weld = register.weld()
+    with open_uow(register.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET psets_json = :v WHERE id = :i"),
+            {"v": json.dumps({"weld": {**WELD, "weld_type": blank}}), "i": weld},
+        )
+    with pytest.raises(UnsupportedRecordTypeError) as caught:
+        register.values(weld)
+    assert str(caught.value) == e.MSG_REQUIRED_VALUES.format(names="weld.weld_type")
+
+
+# --- the version in force -----------------------------------------------------------------------
+
+
+def test_a_published_version_the_project_has_not_adopted_gives_no_traveler(
+    new_db: Callable[[], DbTarget],
+) -> None:
+    with _project(new_db()) as (registry, register):
+        _publish(registry, "1.0.0")
+        _adopt(registry, "1.0.0")
+        _publish(registry, "1.1.0")
+        data = {"class": "A1A", "size": 6, "service": "Crude feed", "fluid_code": "P"}
+        line = str(
+            register.call(
+                "CreateItem",
+                item_type="piping.line",
+                pack=f"{NAME}@1.0.0",
+                key="L-1",
+                values={"piping_line": data},
+            ).stream_id
+        )
+        iso = register.call(
+            "CreateItem",
+            item_type="piping.iso",
+            pack=f"{NAME}@1.0.0",
+            key="I-1",
+            parent_id=line,
+        ).stream_id
+        weld = str(
+            register.call(
+                "CreateItem",
+                item_type="piping.weld",
+                pack=f"{NAME}@1.0.0",
+                parent_id=str(iso),
+                values={"weld": {"size_in": 6}},
+            ).stream_id
+        )
+        _refused(
+            register,
+            lambda: register.traveler(weld),  # names 1.1.0
+            UnsupportedRecordTypeError,
+            e.MSG_NO_ROUTE,
+        )
+
+
+def test_a_newer_route_that_is_only_published_is_refused(new_db: Callable[[], DbTarget]) -> None:
+    with _project(new_db()) as (registry, register):
+        _publish(registry, "1.1.0")
+        _adopt(registry, "1.1.0")
+        _publish(registry, "1.2.0", _text("1.1.0").replace("version: 1.1.0\n", "version: 1.2.0\n"))
+        weld = register.weld()
+        _refused(
+            register,
+            lambda: register.traveler(weld, route_package=f"{NAME}@1.2.0"),
+            route_errors.RouteRuleError,
+            route_errors.MSG_ROUTE_NOT_IN_FORCE,
+        )
+        assert register.traveler(weld)
+
+
+def test_a_traveler_keeps_its_version_after_a_later_adoption(
+    new_db: Callable[[], DbTarget],
+) -> None:
+    plain = _text("1.1.0").replace("        evidence: {form: weld-fitup-record, version: 1}\n", "")
+    assert plain != _text("1.1.0")  # a fit-up that is recorded without a form
+    with _project(new_db()) as (registry, register):
+        _publish(registry, "1.1.0", plain)
+        _adopt(registry, "1.1.0")
+        weld = register.weld()
+        traveler = register.traveler(weld)
+        other = register.weld()
+        _publish(registry, "1.2.0", plain.replace("version: 1.1.0\n", "version: 1.2.0\n"))
+        _adopt(registry, "1.2.0")
+        register.call("RecordStep", traveler_id=traveler, step_key="fitup")
+        with open_uow(register.db, readonly=True) as uow:
+            conn = uow.conn()
+            with cf.use_viewer(cf.viewer_for_actor(conn, f"user:{LEAD}")):
+                states = {v.key: str(v.state) for v in read_effective(conn, traveler)}
+        assert states["fitup"] == "done"
+        _refused(
+            register,
+            lambda: register.traveler(other),  # still names 1.1.0
+            route_errors.RouteRuleError,
+            route_errors.MSG_ROUTE_NOT_IN_FORCE,
+        )
+
+
+def test_a_weld_made_under_1_0_0_needs_its_values_once_1_1_0_is_adopted(
+    new_db: Callable[[], DbTarget],
+) -> None:
+    with _project(new_db()) as (registry, register):
+        _publish(registry, "1.0.0")
+        _adopt(registry, "1.0.0")
+        old = f"{NAME}@1.0.0"
+        data = {"class": "A1A", "size": 6, "service": "Crude feed", "fluid_code": "P"}
+        line = register.call(
+            "CreateItem",
+            item_type="piping.line",
+            pack=old,
+            key="L-1",
+            values={"piping_line": data},
+        ).stream_id
+        iso = register.call(
+            "CreateItem", item_type="piping.iso", pack=old, key="I-1", parent_id=str(line)
+        ).stream_id
+        made = register.call(
+            "CreateItem",
+            item_type="piping.weld",
+            pack=old,
+            parent_id=str(iso),
+            values={"weld": {"size_in": 6}},
+        )
+        weld = str(made.stream_id)
+        _publish(registry, "1.1.0")
+        _adopt(registry, "1.1.0")
+        _refused(
+            register,
+            lambda: register.traveler(weld),
+            UnsupportedRecordTypeError,
+            e.MSG_REQUIRED_VALUES.format(
+                names="weld.weld_type, weld.shop_or_field, weld.pwht_required"
+            ),
+        )
+        with open_uow(register.db) as uow:
+            handle_set_pset_values(
+                uow,
+                SetPsetValues(
+                    actor=f"user:{LEAD}",
+                    source="test",
+                    scope=SCOPE,
+                    stream_id=weld,
+                    expected_version=register.version(weld),
+                    pset="weld",
+                    layer="standard",
+                    values={"weld_type": "BW", "shop_or_field": "field", "pwht_required": True},
+                ),
+            )
+        assert register.steps(register.traveler(weld))["pwht"]["included"] is True
 
 
 # --- the pack -----------------------------------------------------------------------------------

@@ -5,7 +5,8 @@ hidden item equals a missing one); nothing in this module calls them, and neithe
 visibility. ``iwps`` returns candidates: the route filters their type and visibility.
 
 ``values`` is also the door for what an item must be to take a traveler: Active, its pack still
-there, and every value its type names in ``required_values`` set.
+there, the type of the version in force naming a route, and every value that type names in
+``required_values`` set.
 """
 
 from __future__ import annotations
@@ -19,7 +20,12 @@ from tl_core.modules import TravelerSubject
 from tl_core.projection.pset import classify, flatten
 from tl_core.services.errors import UnsupportedRecordTypeError
 
-from tl_mod_techreg.errors import MSG_NOT_ACTIVE, MSG_PACK_GONE, MSG_REQUIRED_VALUES
+from tl_mod_techreg.errors import (
+    MSG_NO_ROUTE,
+    MSG_NOT_ACTIVE,
+    MSG_PACK_GONE,
+    MSG_REQUIRED_VALUES,
+)
 from tl_mod_techreg.names import ACTIVE, ITEM, ITEM_TABLE, SCOPE_ITEM, SCOPE_ITEM_RELATION
 from tl_mod_techreg.rules import item_rule
 
@@ -51,15 +57,22 @@ def _standard_values(raw: Any) -> dict[str, Any]:
     }
 
 
+def _unset(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
 def _values(conn: Connection, subject_id: str) -> Mapping[str, Any]:
     """The item's fields and property values. ``UnsupportedRecordTypeError`` when it may not take
-    a traveler: not Active, its pack gone, or a required value missing or empty."""
+    a traveler: not Active, its pack gone, its type without a route, or a required value missing
+    or blank."""
     row = conn.execute(_ITEM_SQL, {"id": subject_id}).one()
     if (row.status or ACTIVE) != ACTIVE:
         raise UnsupportedRecordTypeError(MSG_NOT_ACTIVE)
     rule = item_rule(conn, str(row.scope), str(row.pack), str(row.item_type)).rule
     if rule is None:
         raise UnsupportedRecordTypeError(MSG_PACK_GONE)
+    if rule.route is None:
+        raise UnsupportedRecordTypeError(MSG_NO_ROUTE)
     fields = zip(
         _FIELDS,
         (row.item_key, row.item_type, row.revision, row.credit_qty, row.credit_unit),
@@ -67,7 +80,7 @@ def _values(conn: Connection, subject_id: str) -> Mapping[str, Any]:
     )
     found: dict[str, Any] = {name: value for name, value in fields if value is not None}
     found.update(_standard_values(row.psets_json))
-    missing = [n for n in rule.required_values if found.get(f"psets.{n}") in (None, "")]
+    missing = [n for n in rule.required_values if _unset(found.get(f"psets.{n}"))]
     if missing:
         raise UnsupportedRecordTypeError(MSG_REQUIRED_VALUES.format(names=", ".join(missing)))
     return found
