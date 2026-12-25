@@ -1,0 +1,501 @@
+# Violations of append validation that are known (P2-TOOLS-PV1). A test session fails on any other.
+# `why` is the verdict (payload wrong, schema wrong, test fixture raw) and the writer. Remove the entry
+# with the fix; add one only with its reason.
+
+[[known]]
+event = "Inspection.Scheduled"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:248 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Inspection.ResultRecorded"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:350 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Inspection.Verified"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:388 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Inspection.Cancelled"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:439 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Checklist.Created"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/checklist.py:147 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Checklist.Edited"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/checklist.py:182 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Checklist.Published"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/checklist.py:193 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Checklist.Retired"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/checklist.py:236 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "PunchItem.Raised"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:153 and packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:316 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "PunchItem.Edited"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:261 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "PunchItem.Cleared"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:296 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "PunchItem.Verified"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:311 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "PunchItem.Reopened"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:321 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "PunchItem.Voided"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:331 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Template.Created"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/template.py:190 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Template.Edited"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/template.py:249 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Template.Published"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/template.py:281 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Template.Retired"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/template.py:371 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Distribution.Issued"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/distribution.py:136 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Distribution.Withdrawn"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/distribution.py:172 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "IntakeCode.Issued"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:194 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "IntakeCode.Revoked"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:220 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "IntakeItem.Accepted"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:301 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "IntakeItem.Purged"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:321 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "IntakeItem.Rejected"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:349 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Submission.DraftSaved"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/submission.py:198 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Submission.Submitted"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/submission.py:265 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Submission.DraftDiscarded"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/submission.py:410 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Submission.Accepted"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/review.py:68 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Submission.Returned"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/review.py:68 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "Submission.Voided"
+key = "record_id"
+reason = "required"
+why = "payload wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/review.py:110 omits it; the module's events.yaml says each payload names it"
+
+[[known]]
+event = "IntakeItem.Received"
+key = "record_id"
+reason = "required"
+why = "test fixture raw: packages/tl-testkit/src/tl_testkit/forms/forms_world.py:315; no product writer exists yet"
+
+[[known]]
+event = "IntakeCode.Issued"
+key = "context_id"
+reason = "type"
+why = "schema wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:194 sends null for a code with no context; the slot is required and not nullable"
+
+[[known]]
+event = "IntakeCode.Issued"
+key = "context_type"
+reason = "type"
+why = "schema wrong: packages/tl-modules/forms/src/tl_mod_forms/handlers/intake.py:194 sends null for a code with no context; the slot is required and not nullable"
+
+[[known]]
+event = "Channel.MessageSent"
+key = "status"
+reason = "required"
+why = "payload wrong: packages/tl-modules/channel/src/tl_mod_channel/handlers/proof.py:133 (record_send) omits it; the schema says normally `sent`"
+
+[[known]]
+event = "Channel.MessageSent"
+key = "message_id"
+reason = "pattern"
+why = "test fixture raw: packages/tl-modules/channel/tests/test_review_fixes.py:150 writes made-up ids"
+
+[[known]]
+event = "Correspondence.Issued"
+key = "rendition_file_id"
+reason = "type"
+why = "test fixture raw: packages/tl-modules/correspondence/src/tl_mod_correspondence/testing.py:1017 forges null; the handlers send a file"
+
+[[known]]
+event = "Correspondence.Issued"
+key = "rendition_sha256"
+reason = "type"
+why = "test fixture raw: packages/tl-modules/correspondence/src/tl_mod_correspondence/testing.py:1017 forges null; the handlers send a file"
+
+[[known]]
+event = "StockLot.Moved"
+key = "requisition_id"
+reason = "pattern"
+why = "test fixture raw: packages/tl-testkit/src/tl_testkit/materials/acc_s3.py:1236 passes `REQ-1`; movements.py:488 does not check the shape"
+
+[[known]]
+event = "Item.Created"
+key = "class"
+reason = "anyOf"
+why = "test fixture raw: packages/tl-modules/techreg/tests/test_class_words.py:56 writes a bad class word on purpose"
+
+[[known]]
+event = "Certification.Made"
+key = "record_id"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/schedule/tests/test_certification_projector.py:70; the handler sends it"
+
+[[known]]
+event = "Inspection.Planned"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Inspection.Scheduled"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Inspection.ResultRecorded"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Inspection.Verified"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Inspection.Cancelled"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Checklist.Created"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Checklist.Edited"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Checklist.Published"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Checklist.Retired"
+key = "feed_policy"
+reason = "required"
+why = "test fixture raw: packages/tl-modules/quality/tests/test_insp_projectors.py:45"
+
+[[known]]
+event = "Technical.Answered"
+key = "answer"
+reason = "required"
+why = "test fixture raw: tests/services/test_feed_projection.py:338"
+
+[[known]]
+event = "Technical.Answered"
+key = "answered_on"
+reason = "required"
+why = "test fixture raw: tests/services/test_feed_projection.py:338"
+
+[[known]]
+event = "Technical.Answered"
+key = "cost_impact"
+reason = "required"
+why = "test fixture raw: tests/services/test_feed_projection.py:338"
+
+[[known]]
+event = "Technical.Answered"
+key = "schedule_impact"
+reason = "required"
+why = "test fixture raw: tests/services/test_feed_projection.py:338"
+
+[[known]]
+event = "Link.Added"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:284 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Suggested"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:284 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Accepted"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:459 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Declined"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:466 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Repinned"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:474 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Verified"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:483 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Flagged"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:488 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Retracted"
+key = "link_id"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:502 sends it; the class does not declare it (known since P2-GUARD)"
+
+[[known]]
+event = "Link.Verified"
+key = "note"
+reason = "extra_forbidden"
+why = "schema wrong: packages/tl-core/src/tl_core/services/links.py:483 sends the note the projector reads"
+
+[[known]]
+event = "Action.Requested"
+key = "invoked_at"
+reason = "extra_forbidden"
+why = "test fixture raw: packages/tl-api/tests/test_integration_confidentiality.py:162 (seen in full runs, not in this piece's)"
+
+[[known]]
+event = "Action.Requested"
+key = "requires_approval"
+reason = "extra_forbidden"
+why = "test fixture raw: packages/tl-api/tests/test_integration_confidentiality.py:162 (seen in full runs, not in this piece's)"
+
+[[known]]
+event = "Feed.Posted"
+key = "author"
+reason = "missing"
+why = "test fixture raw: tests/webhooks/test_outbox_projector.py:176"
+
+[[known]]
+event = "Feed.Posted"
+key = "hashtags"
+reason = "extra_forbidden"
+why = "test fixture raw: tests/webhooks/test_outbox_projector.py:181"
+
+[[known]]
+event = "Test.Boom"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of packages/tl-adapters/tests/test_uow.py"
+
+[[known]]
+event = "Test.Bumped"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of packages/tl-adapters/tests/test_uow.py"
+
+[[known]]
+event = "Test.Noted"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of packages/tl-api/tests/test_intent_walk.py:166"
+
+[[known]]
+event = "Probe.Happened"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of packages/tl-api/tests/test_integration_confidentiality.py:249"
+
+[[known]]
+event = "Account.TwinFiller"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of tests/confidentiality/twin_world.py:176"
+
+[[known]]
+event = "Note.Added"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of the fixture module tests/ext_demo (never installed)"
+
+[[known]]
+event = "Thing.Defined"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of tests/services/test_modules.py:129"
+
+[[known]]
+event = "Thing.Happened"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of tests/services/test_schema_events.py:176"
+
+[[known]]
+event = "Widget.Created"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Widget.Started"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Widget.Closed"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Bolt.Created"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Bolt.Tightened"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Crane.Created"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Crane.Started"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
+
+[[known]]
+event = "Crane.Closed"
+key = "-"
+reason = "no payload class"
+why = "test fixture raw: an invented event type of a module scaffolded by the packages/tl-cli/tests new-kit tests"
