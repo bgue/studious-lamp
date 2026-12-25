@@ -67,3 +67,17 @@ Gates: `just check`; `just gate` on techreg, `tests/kit`, core `test_detail_sect
 this piece, `tests/confidentiality/test_techreg_sections.py`; `just gate-pg` on the techreg files touched and the
 confidentiality file. Mutants: route taken from the first adopted pack; panel flag ignored.
 Report: a `## Fix round 1` section in `T05.md` (20 lines at most).
+
+## Fix round 2: finish F2 (review of 6d9ddcc65)
+Allowed paths grow by the readers between the panels and `read_register`: `tl_tui/client.py`, `embedded.py`,
+`widgets/register_log.py`, `tl_api/client/registers.py`, `routes/registers.py`, `tl_web/reads.py`, `pages/registers.py`,
+`tl_testkit/tui/fakes_registers.py`, `docs/reference/openapi.json`, and their tests.
+1. A `sections: bool = True` argument on each reader; on the API route a query parameter `sections` (default true,
+   additive). The terminal's and the web's side panel pass `False`; page, `show` and the API default keep the tables.
+   Tests: each panel, embedded and remote, asks for none (no traveler statement, no section in the text); the page still has
+   them.
+2. Rulings: the "could not be read" note stays (an inspection is hidden only through its item, which the viewer reads; say so
+   in the `unread` comment). `CreateTraveler` with a route of another pack stays as it is: a DEFERRED row, "refuse a
+   route that is not the item's own pack's", with the second discipline pack.
+Gates: `just check`; the TUI, CLI, web and API files of the piece; `tests/confidentiality/test_techreg_sections.py` and the API
+walk on SQLite; the techreg files touched on both. Regenerate `openapi.json`.
