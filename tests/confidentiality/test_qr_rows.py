@@ -21,6 +21,7 @@ from tl_core.settings import resolver
 from tl_core.util import new_ulid
 from tl_mod_qr import service  # noqa: E402
 from tl_mod_qr.commands import IssueScanCode  # noqa: E402
+from tl_mod_qr.errors import QrRuleError  # noqa: E402
 from tl_mod_qr.labels import LabelFields, label_fields  # noqa: E402
 from tl_mod_qr.resolve import resolve  # noqa: E402
 from tl_testkit.forms.forms_world import SCOPE, World, answer  # noqa: E402
@@ -186,14 +187,21 @@ def test_a_code_for_a_punch_item_raised_from_a_restricted_record_is_hidden_on_th
     assert not hidden(world, code, CLEARED) and not hidden(world, code, ADMIN)
 
 
-def test_a_chain_of_three_stops_at_two_hops_and_the_last_record_governs(world: World) -> None:
+def test_a_chain_of_three_stops_at_two_hops_and_the_last_record_governs(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """code -> submission -> punch item -> restricted record: the punch item is reached on the
     last hop and governs (it is internal), so the code is not hidden; the submission, two hops from
-    the secret, is."""
+    the secret, is. No command makes this chain now (P2-QUAL U2c): the code here is one written
+    before that rule, the known limit of the statement."""
     secret = world.hidden_record()
     punch = raise_punch(world, secret)
     filed = submission(world, punch)
-    made = issue_code(world, filed)
+    with pytest.raises(QrRuleError):
+        issue_code(world, filed)
+    with monkeypatch.context() as patched:  # as it could be issued before the rule
+        patched.setattr(service, "require_depth", lambda *a, **k: None)
+        made = issue_code(world, filed)
     code = made.result.stream_id
     assert hidden(world, filed, LOW)
     assert hidden(world, punch, LOW)

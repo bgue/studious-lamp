@@ -21,6 +21,8 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | Viewer pane review LOs, P2-VP2 Sec3 F2 and F3, 2026-12-09: the 64 KiB JSON cap on a bridge message counts UTF-16 units, not bytes; dev mode has a gap when `api.public_base_url` is empty | Both are bounds on a viewer message or a dev-only setup; the review rated them LO | With the next change to `tl_core/viewer/` or the bridge (MOD-2) |
 | Sec8 off-tests (c) `viewer/open` refusal and (d) "View in model" absent, 2026-12-09 | Both need the route and the link that MOD-2 adds; T08 proves (a) (b) (e) (f) (g) | MOD-2 (it adds the route tests); the tranche note repeats this |
 | P2-VP2 reviewer LOs whose text is kept outside the tree: S8 F2 and F3, T14 F1 and F2 (test-strength notes), three of S6's five, 2026-12-09 | None blocks a release; the orchestrator holds the review text and gives it to the next piece that edits the file | With the next change to the upload route, `create_ui.py` or the slot tests; the DONE report lists them |
+| Records written before P2-QUAL U2c further than two hops from a classed record (a gas test on such a permit, an intake item on such a code, scan codes) stay readable | The hidden statement follows a subject twice; writes are refused since U2c, and a gas test stays recordable (safety) | With the hop engine that follows more hops (HSQL) |
+| Permits and intake codes about a record that names a subject (a punch item or an inspection with a source, a scaffold, a work order) are refused | Same limit: a gas test or an item hangs on them | With the same hop engine |
 
 ## Test runs
 | Item | Why deferred | Phase |

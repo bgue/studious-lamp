@@ -76,6 +76,9 @@ Source of the access words: `schema/settings/access-words.yaml` (the `forms.*` r
    `this form belongs to a record's own step`.
 5. A sign-on is recorded and shown. No permit rule reads it.
 
+A permit cannot name a record that itself names a subject (`a permit cannot name that record`): request it for the work
+package or the equipment (ADR-0016, note of 2026-12-25).
+
 ## Fill by text or chat
 Not live: there is no provider or inbound route, and `forms.message.enabled` is off by default. The verbs, the codes, what
 passes while a stop-work waits and the limits are in the [channel README](../../packages/tl-modules/channel/README.md).
