@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -217,6 +219,18 @@ def test_the_hash_changes_with_the_version_and_a_default_made_explicit_does_not(
     assert route_hash(base) == route_hash(_route([_step("a", after=[], gate=False)]))
     bumped = base.model_copy(update={"version": 2})
     assert route_hash(bumped) != route_hash(base)
+
+
+def test_a_route_with_no_subtype_hashes_as_before_and_a_subtype_moves_the_hash() -> None:
+    base = _route([_step("a")])
+    without = base.model_dump(mode="json")
+    del without["applies_to"]["subtype"]
+    canonical = json.dumps(without, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert route_hash(base) == hashlib.sha256(canonical.encode()).hexdigest()
+    narrowed = base.model_copy(
+        update={"applies_to": base.applies_to.model_copy(update={"subtype": "rfi.design"})}
+    )
+    assert route_hash(narrowed) != route_hash(base)
 
 
 def test_the_hash_of_the_shipped_route_is_frozen() -> None:

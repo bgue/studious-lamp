@@ -15,8 +15,8 @@ S6b p mrg f a021f0c63 import; after S6a
 S6c p mrg f ed96219a9 import: words to codes, warnings
 S6d p mrg f 9a52e8f4b credit, key and supersede after a pack upgrade
 SX1 p mrg f 408117cbd fixes of the first security review
-S3 p blk f - traveler class; waits QUAL U0
-S4 p blk f - travelers, roll-up, ITP, flag seam; U0
+S3 p todo f - traveler class; U0a merged
+S4 p todo f - travelers, roll-up, ITP, flag seam; U0a merged
 S7 p todo f - register credit source; after S4
 S8 p abn f - sampling moved to REG-2
 T02a t mrg l d034075ce pack 1.0.0
