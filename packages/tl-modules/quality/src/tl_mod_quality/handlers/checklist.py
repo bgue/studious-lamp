@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import text
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
 
@@ -34,6 +33,7 @@ from tl_mod_quality.handlers.common import (
     require_version,
     silent,
 )
+from tl_mod_quality.handlers.punch import create_with_event
 from tl_mod_quality.insp_rules import validate_questions
 from tl_mod_quality.names import (
     CHECKLIST,
@@ -125,18 +125,15 @@ def _today() -> str:
 
 def _created(
     questions: list[dict[str, Any]], discipline: str | None, version: int, supersedes: str | None
-) -> NewEvent:
-    return NewEvent(
-        event_type=CHECKLIST_CREATED,
-        payload=silent(
-            {
-                "discipline": discipline,
-                "questions": questions,
-                "question_count": len(questions),
-                "version": version,
-                "supersedes_id": supersedes,
-            }
-        ),
+) -> dict[str, object]:
+    return silent(
+        {
+            "discipline": discipline,
+            "questions": questions,
+            "question_count": len(questions),
+            "version": version,
+            "supersedes_id": supersedes,
+        }
     )
 
 
@@ -144,13 +141,13 @@ def handle_create_checklist(uow: UnitOfWork, cmd: CreateChecklist) -> CommandRes
     """Create a checklist in Draft, version 1, numbered per project."""
     require_project(cmd)
     cmd = correlated(cmd)
-    return create_module_record(
+    return create_with_event(
         uow,
         cmd,
         record_type=CHECKLIST,
         title=cmd.title,
-        key=None,
-        extra_events=[_created(cmd.questions, cmd.discipline, 1, None)],
+        event_type=CHECKLIST_CREATED,
+        payload=_created(cmd.questions, cmd.discipline, 1, None),
     )
 
 
@@ -178,7 +175,8 @@ def handle_edit_checklist(uow: UnitOfWork, cmd: EditChecklist) -> CommandResult:
         events.append(
             NewEvent(event_type="Record.Updated", payload={"changes": {"title": changes["title"]}})
         )
-    events.append(NewEvent(event_type=CHECKLIST_EDITED, payload=silent({"changes": changes})))
+    edited = silent({"record_id": item.id, "changes": changes})
+    events.append(NewEvent(event_type=CHECKLIST_EDITED, payload=edited))
     done = append(uow, cmd, item.id, CHECKLIST, events)
     return CommandResult(
         stream_id=item.id, key=item.key, version=done.new_version, events=done.events
@@ -190,13 +188,8 @@ def _step(
 ) -> CommandResult:
     """Append the module's event, then run the workflow transition (one unit of work)."""
     column = "published_on" if event_type == CHECKLIST_PUBLISHED else "retired_on"
-    done = append(
-        uow,
-        cmd,
-        record_id,
-        CHECKLIST,
-        [NewEvent(event_type=event_type, payload=silent({column: on}))],
-    )
+    event = NewEvent(event_type=event_type, payload=silent({"record_id": record_id, column: on}))
+    done = append(uow, cmd, record_id, CHECKLIST, [event])
     moved = move(uow, cmd, record_id, transition)
     return CommandResult(
         stream_id=record_id,
@@ -247,20 +240,18 @@ def handle_revise_checklist(uow: UnitOfWork, cmd: ReviseChecklist) -> CommandRes
     params = {"id": item.id, "no": False, "draft": DRAFT, "retired": RETIRED}
     if uow.conn().execute(_REVISION_SQL, params).first() is not None:
         raise ChecklistStateError(MSG_REVISED)
-    return create_module_record(
+    return create_with_event(
         uow,
         cmd,
         record_type=CHECKLIST,
         title=item.ref.title,
-        key=None,
-        extra_events=[
-            _created(
-                item.questions,
-                item.row["discipline"],
-                int(item.row["checklist_version"]) + 1,
-                item.id,
-            )
-        ],
+        event_type=CHECKLIST_CREATED,
+        payload=_created(
+            item.questions,
+            item.row["discipline"],
+            int(item.row["checklist_version"]) + 1,
+            item.id,
+        ),
     )
 
 

@@ -84,6 +84,7 @@ def test_distribute_issues_a_keyed_record_and_one_event_with_every_field(form: W
     assert [e["event_type"] for e in events] == ["Record.Created", "Distribution.Issued"]
     issued = events[1]["payload"]
     assert issued == {
+        "record_id": made.stream_id,
         "active_from": TODAY,
         "active_until": TOMORROW,
         "audience": ["role:user", "word:forms.submit", "account:uma"],
@@ -248,7 +249,8 @@ def test_withdraw_marks_the_row_once(form: World) -> None:
     made = form.call("ada", "DistributeForm", **distribute_fields())
     done = form.call("bea", "WithdrawDistribution", distribution_id=made.stream_id)
     assert [e["event_type"] for e in form.events(made.stream_id)][-1] == "Distribution.Withdrawn"
-    assert form.events(made.stream_id)[-1]["payload"] == {"feed_policy": "none"}
+    withdrawn = form.events(made.stream_id)[-1]["payload"]
+    assert withdrawn == {"feed_policy": "none", "record_id": made.stream_id}
     row = form.rows(f"SELECT * FROM {DISTRIBUTION_TABLE}")[0]
     assert row["withdrawn_by"] == "user:bea" and row["withdrawn_at"] is not None
     assert done.version == made.version + 1

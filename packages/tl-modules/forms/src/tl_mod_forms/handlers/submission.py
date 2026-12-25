@@ -23,7 +23,6 @@ from tl_core.numbering.allocator import allocate_key, segment_values
 from tl_core.numbering.config import numbering_for
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import NoNumberingPatternError
-from tl_core.services.records import create_module_record
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
 from tl_core.uow import UnitOfWork
@@ -52,6 +51,7 @@ from tl_mod_forms.handlers.common import (
     silent,
     today,
 )
+from tl_mod_forms.handlers.template import create_with_event
 from tl_mod_forms.lookups import check_lookups
 from tl_mod_forms.names import (
     DRAFT,
@@ -178,10 +178,12 @@ def handle_save_form_draft(uow: UnitOfWork, cmd: SaveFormDraft) -> CommandResult
     if saves >= limit:
         raise FormRuleError(MSG_DRAFT_SAVES)
     _check_answers(uow, cmd, template, cmd.answers, partial=True)
+    stream_id = new_ulid() if existing is None else existing.id
     saved = NewEvent(
         event_type=SUBMISSION_DRAFT_SAVED,
         payload=silent(
             {
+                "record_id": stream_id,
                 **_pin(template, existing),
                 "subject_id": cmd.subject_id,
                 "answers": cmd.answers,
@@ -194,7 +196,6 @@ def handle_save_form_draft(uow: UnitOfWork, cmd: SaveFormDraft) -> CommandResult
         return CommandResult(
             stream_id=existing.id, key=existing.key, version=done.new_version, events=done.events
         )
-    stream_id = new_ulid()
     made = uow.append(
         stream_id=stream_id,
         stream_type=SUBMISSION,
@@ -256,19 +257,19 @@ def _allocate(uow: UnitOfWork, cmd: SubmitForm, sub_id: str, template: Template)
 
 
 def _create_submitted(
-    uow: UnitOfWork, cmd: SubmitForm, template: Template, submitted: NewEvent
+    uow: UnitOfWork, cmd: SubmitForm, template: Template, payload: dict[str, Any]
 ) -> CommandResult:
     """A submit with no draft makes the record and takes the number at creation. A lineage with no
     numbering code uses the module-record path (``P123-FRM-0001``); one with a code takes its own
     pattern, so the key is allocated here and written on ``Record.Created``."""
     if template.numbering_code is None:
-        return create_module_record(
+        return create_with_event(
             uow,
             cmd,
             record_type=SUBMISSION,
             title=template.title,
-            key=None,
-            extra_events=[submitted],
+            event_type=SUBMISSION_SUBMITTED,
+            payload=payload,
         )
     stream_id = new_ulid()
     key = _allocate(uow, cmd, stream_id, template)
@@ -288,7 +289,7 @@ def _create_submitted(
                     "psets": {},
                 },
             ),
-            submitted,
+            NewEvent(event_type=SUBMISSION_SUBMITTED, payload={"record_id": stream_id, **payload}),
         ],
         actor=cmd.actor,
         source=cmd.source,
@@ -325,6 +326,7 @@ def _open_draft(
                 event_type=SUBMISSION_DRAFT_SAVED,
                 payload=silent(
                     {
+                        "record_id": stream_id,
                         **_pin(template, None),
                         "subject_id": cmd.subject_id,
                         "answers": answers,
@@ -358,19 +360,16 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
         answers = claim_signatures(
             uow, cmd, submission_id=existing.id, ids=signing, answers=answers
         )
-    submitted = NewEvent(
-        event_type=SUBMISSION_SUBMITTED,
-        payload=silent(
-            {
-                **_pin(template, existing),
-                "subject_id": cmd.subject_id,
-                "answers": answers,
-                "submitted_on": today(),
-            }
-        ),
+    payload = silent(
+        {
+            **_pin(template, existing),
+            "subject_id": cmd.subject_id,
+            "answers": answers,
+            "submitted_on": today(),
+        }
     )
     if existing is None:
-        made = _create_submitted(uow, cmd, template, submitted)
+        made = _create_submitted(uow, cmd, template, payload)
         moved = move(uow, cmd, made.stream_id, T_SUBMIT)
         return CommandResult(
             stream_id=made.stream_id,
@@ -385,7 +384,9 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
         events.append(
             NewEvent(event_type="Record.Updated", payload={"changes": {"key": [None, key]}})
         )
-    events.append(submitted)
+    events.append(
+        NewEvent(event_type=SUBMISSION_SUBMITTED, payload={"record_id": existing.id, **payload})
+    )
     done = append(uow, cmd, existing.id, SUBMISSION, events)
     moved = move(uow, cmd, existing.id, T_SUBMIT)
     return CommandResult(
@@ -412,7 +413,7 @@ def handle_discard_form_draft(uow: UnitOfWork, cmd: DiscardFormDraft) -> Command
         cmd,
         sub.id,
         SUBMISSION,
-        [NewEvent(event_type=SUBMISSION_DRAFT_DISCARDED, payload=silent({}))],
+        [NewEvent(event_type=SUBMISSION_DRAFT_DISCARDED, payload=silent({"record_id": sub.id}))],
     )
     if kept:
         return CommandResult(
