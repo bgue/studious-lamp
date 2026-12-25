@@ -15,7 +15,12 @@ from tl_core.routes import RouteDef, StepDef, route_hash
 from tl_core.schema_provider import get_provider
 from tl_schema.registry import PackageError
 
-from tl_mod_route.errors import MSG_ROUTE_CHANGED, MSG_ROUTE_UNKNOWN, RouteRuleError
+from tl_mod_route.errors import (
+    MSG_ROUTE_CHANGED,
+    MSG_ROUTE_NOT_IN_FORCE,
+    MSG_ROUTE_UNKNOWN,
+    RouteRuleError,
+)
 from tl_mod_route.readiness import StepSpec, TravelerRow
 
 _KEY = re.compile(r"^([a-z][a-z0-9_.-]{0,62})@([0-9]+\.[0-9]+\.[0-9]+)$")
@@ -46,6 +51,15 @@ def resolve_route(package: str, route_id: str, version: int) -> RouteDef:
         if route.id == route_id and route.version == version:
             return route
     raise RouteRuleError(MSG_ROUTE_UNKNOWN)
+
+
+def require_in_force(scope: str, package: str) -> None:
+    """``RouteRuleError`` unless ``package`` (``name@version``) is the version ``scope`` has in
+    force. For a new traveler only: a running one keeps the version it was made with."""
+    name, number = split_package(package)
+    adopted = get_provider().effective(scope).packages
+    if not any(ref.name == name and ref.version == number for ref in adopted):
+        raise RouteRuleError(MSG_ROUTE_NOT_IN_FORCE)
 
 
 def route_of(traveler: TravelerRow) -> RouteDef:

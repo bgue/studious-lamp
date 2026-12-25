@@ -32,6 +32,7 @@ MSG_UNKNOWN: Final = "no record with that id"
 # --- rules (``RouteRuleError``) ----------------------------------------------------------------
 MSG_SCOPE: Final = "travelers belong to a project"
 MSG_ROUTE_UNKNOWN: Final = "that route is not published"
+MSG_ROUTE_NOT_IN_FORCE: Final = "that route package is not in force here"
 MSG_ROUTE_CHANGED: Final = "the route no longer matches the one the traveler was made with"
 MSG_NOT_FOR_SUBJECT: Final = "that route does not apply to that record"
 MSG_COMMODITY: Final = "that route does not apply to the commodity of that record"

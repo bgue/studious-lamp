@@ -51,12 +51,13 @@ from tl_mod_route.handlers.common import (
 from tl_mod_route.names import (
     INTERNAL,
     IWP,
+    SCOPE_ITEM,
     TRAVELER,
     TRAVELER_CREATED,
     TRAVELER_TABLE,
     VOID,
 )
-from tl_mod_route.route_source import resolve_route
+from tl_mod_route.route_source import require_in_force, resolve_route
 from tl_mod_route.subjects import subjects
 
 #: Every live traveler of the item, whatever its route: the credit source claims an item only when
@@ -135,6 +136,9 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
     if route.applies_to.record_type != subject.record_type:
         raise RouteRuleError(MSG_NOT_FOR_SUBJECT)
     fields = entry.values(conn, subject.id)
+    # a module's subject takes the version in force; a scope item names any published one
+    if subject.record_type != SCOPE_ITEM:
+        require_in_force(cmd.scope, cmd.route_package)
     if route.applies_to.commodity is not None and fields.get("commodity") != (
         route.applies_to.commodity
     ):

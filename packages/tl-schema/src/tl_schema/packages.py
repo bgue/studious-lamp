@@ -677,6 +677,8 @@ class ItemTypeDef(StrictModel):
     parents: list[str] = Field(default=[], max_length=MAX_ITEM_TYPE_PARENTS)
     numbering: ItemNumbering
     required_psets: list[str] = Field(default=[], max_length=MAX_ITEM_TYPE_PSETS)
+    #: ``<set>.<property>`` names an item must have before a traveler is made for it (T009).
+    required_values: list[str] = Field(default=[], max_length=MAX_ITEM_TYPE_PSETS)
     credit: ItemCredit
     route: str | None = None
     model_map: ItemModelMap | None = None
