@@ -5,12 +5,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core.util import new_ulid
-from tl_mod_techreg.testing import CASE, PACK, RULES, use_rules
+from tl_mod_techreg.testing import CASE, PACK, case_world
 from tl_testkit.kit import conformance
 from tl_testkit.kit.conformance import (
     KitCase,
@@ -29,8 +30,9 @@ STILL = "a child of a hidden record is still readable"
 
 
 @pytest.fixture(autouse=True)
-def item_rules() -> Iterator[None]:
-    with use_rules(RULES):
+def item_rules(tmp_path: Path) -> Iterator[None]:
+    """``CASE`` walks ``CreateTravelers``, which makes nothing without a routed weld."""
+    with case_world(tmp_path):
         yield
 
 
@@ -114,13 +116,18 @@ def test_records_that_are_under_themselves_fail_in_plain_words(new_db: NewDb) ->
             s.hide(iso)
 
 
-@pytest.mark.parametrize("case", [CASE, FULL], ids=["json input", "no json input"])
+@pytest.mark.parametrize(
+    ("case", "missing"),
+    [(BEFORE, None), (CASE, "CreateTravelers"), (FULL, "RegisterScaffold")],
+    ids=["json input", "json inputs and one without", "no json input"],
+)
 def test_a_missing_form_passes_only_for_a_json_input(
-    new_db: NewDb, monkeypatch: pytest.MonkeyPatch, case: KitCase
+    new_db: NewDb, monkeypatch: pytest.MonkeyPatch, case: KitCase, missing: str | None
 ) -> None:
     monkeypatch.setattr(kit_ui, "create_rows", lambda register: ())
-    if case is CASE:  # ``CreateItem`` takes the property values as json
+    # ``CreateItem`` and ``ApplyRegisterImport`` have json inputs, ``CreateTravelers`` has none
+    if missing is None:
         check(case, "screens", new_db())
         return
-    with pytest.raises(AssertionError, match="RegisterScaffold has no form"):
+    with pytest.raises(AssertionError, match=f"{missing} has no form"):
         check(case, "screens", new_db())

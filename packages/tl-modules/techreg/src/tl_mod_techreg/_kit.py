@@ -98,6 +98,12 @@ class ApplyRegisterImport(KitCommand):
     run: Line = Field(min_length=1, max_length=64)
 
 
+class CreateTravelers(KitCommand):
+    """Create a traveler for an item and for every item under it that needs one."""
+
+    under: RecordId
+
+
 KIT = KitModule(
     name="techreg",
     projector="techreg_item",
@@ -542,6 +548,26 @@ KIT = KitModule(
             event="Item.Created",
             delegation="excluded:reserved",
         ),
+        CommandIR(
+            name="CreateTravelers",
+            kind="custom",
+            record="Item",
+            word="techreg.item.create",
+            label="Create travelers",
+            doc=CreateTravelers.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="under",
+                    label="Item",
+                    kind="record",
+                    required=True,
+                    record_types=("techreg.Item",),
+                    record_states=("Active",),
+                ),
+            ),
+            delegation="excluded:reserved",
+            confirm="Create travelers for this item and every item under it?",
+        ),
     ),
 )
 
@@ -552,4 +578,5 @@ MODELS = (
     SupersedeItem,
     VoidItem,
     ApplyRegisterImport,
+    CreateTravelers,
 )

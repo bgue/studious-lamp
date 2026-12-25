@@ -167,3 +167,4 @@ ReviseRegisterItem = "a controller revises a register item; closed to agents (ex
 SupersedeItem = "a controller replaces a register item; closed to agents (excluded:reserved)"
 VoidItem = "a controller voids a register item; closed to agents (excluded:reserved)"
 ApplyRegisterImport = "a controller imports a register file; closed to agents (excluded:reserved)"
+CreateTravelers = "a person makes the travelers of an item and of those under it; closed to agents (excluded:reserved)"

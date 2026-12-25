@@ -187,3 +187,12 @@ commands:
       skip_invalid: {label: Skip invalid rows, kind: bool}
       run: {label: Import run, max: 64, required: true}
     event: Item.Created
+  CreateTravelers:
+    custom: Item
+    word: techreg.item.create
+    label: Create travelers
+    confirm: Create travelers for this item and every item under it?
+    doc: |-
+      Create a traveler for an item and for every item under it that needs one.
+    inputs:
+      under: {label: Item, record: techreg.Item, in: [Active], required: true}

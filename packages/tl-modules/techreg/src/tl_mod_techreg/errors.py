@@ -50,6 +50,12 @@ MSG_TOO_MANY: Final = (
     "{count} items would change; one act sets at most {most}; set the class by parts"
 )
 
+# --- CreateTravelers (NoChangesError, KitRuleError); the count is of items the actor reads -------
+MSG_NO_TRAVELERS: Final = "no item here needs a traveler"
+MSG_TOO_MANY_TRAVELERS: Final = (
+    "{count} travelers would be made; one act makes at most {most}; choose a smaller item"
+)
+
 # --- the import (row texts and refusals of the whole file; no text holds a cell) -----------------
 MSG_KEY_REPEATED: Final = "key repeated in file"
 MSG_PARENT_FIXED: Final = "parent cannot change"

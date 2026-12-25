@@ -395,6 +395,11 @@
    "module": "route",
    "word": "route.traveler.create"
   },
+  "CreateTravelers": {
+   "delegation": "excluded:reserved",
+   "module": "techreg",
+   "word": "techreg.item.create"
+  },
   "DeclineLink": {
    "delegation": "unmarked (closed to agents)",
    "module": null,

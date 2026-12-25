@@ -1,6 +1,6 @@
 """The register commands (P2-REGISTER S1, S5, S6a, S6b): create, revise and replace one item, set a
-subtree's class, apply an imported file. ``VoidItem`` is declared only: its model is the
-generated one.
+subtree's class, apply an imported file, create the travelers under an item. ``VoidItem`` is
+declared only: its model is the generated one.
 
 Every model is ``extra="forbid"``. Every text has a length and is cleaned with ``tl_core.text``
 before a handler reads it. ``CreateItem`` has no class field (it takes the parent's); only
@@ -156,6 +156,13 @@ class SetItemClass(_Strict):
     @classmethod
     def _text(cls, value: str) -> str:
         return _one_line(value)
+
+
+class CreateTravelers(_Strict):
+    """Create a traveler for the item ``under`` and for every Active item below it whose type has
+    a route and that has none. The route, its version and its package come from the item's pack."""
+
+    under: str = Field(min_length=1, max_length=MAX_ID)
 
 
 class ApplyRegisterImport(_Strict):

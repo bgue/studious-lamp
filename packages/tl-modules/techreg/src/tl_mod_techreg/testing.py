@@ -18,6 +18,7 @@ import json
 import shutil
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,8 @@ WELD = ItemTypeRule(
     credit=CreditRule("inch-dia", "psets.weld.size_in"),
 )
 RULES = (LINE, ISO, WELD)
+#: ``RULES`` with a route on the weld: the route of the test package (``write_package``).
+ROUTED = (LINE, ISO, replace(WELD, route="test-weld"))
 
 
 @contextmanager
@@ -73,8 +76,17 @@ def use_rules(rules: PackRules | Iterable[ItemTypeRule]) -> Iterator[None]:
         yield
 
 
+@contextmanager
+def case_world(tmp: Path) -> Iterator[None]:
+    """What ``CASE`` needs: the test package as the schema provider and ``ROUTED`` as the rules
+    (``CreateTravelers`` makes nothing without a route)."""
+    with provider(tmp), use_rules(ROUTED):
+        yield
+
+
 def write_package(directory: Path) -> None:
-    """A company package that binds the property set ``weld`` to ``techreg.Item``."""
+    """A company package that binds the property set ``weld`` to ``techreg.Item`` and has a route
+    of one step for welds."""
     data: dict[str, Any] = {
         "package": "co.test.register",
         "version": "1.0.0",
@@ -103,6 +115,23 @@ def write_package(directory: Path) -> None:
                 },
             }
         },
+        "routes": [
+            {
+                "id": "test-weld",
+                "version": 1,
+                "title": "Test weld",
+                "applies_to": {"record_type": ITEM, "subtype": "piping.weld"},
+                "dial": "controlled",
+                "steps": [
+                    {
+                        "key": "weld",
+                        "name": "Weld",
+                        "instruction": "Weld the joint.",
+                        "credit": {"weight": 100},
+                    }
+                ],
+            }
+        ],
     }
     (directory / "co.test.register@1.0.0.yaml").write_text(yaml.safe_dump(data), "utf-8")
 
@@ -306,6 +335,7 @@ CASE = KitCase(
             "parent_id": _new_parent,
         },
         "VoidItem": {"reason": "Entered twice"},
+        "CreateTravelers": {"under": _iso},
         "ApplyRegisterImport": {
             "pack": PACK,
             "mapping": _IMPORT_MAP,
@@ -322,4 +352,13 @@ CASE = KitCase(
     },
 )
 
-__all__ = ["CASE", "PACK", "RULES", "ItemWorld", "provider", "use_rules"]
+__all__ = [
+    "CASE",
+    "PACK",
+    "ROUTED",
+    "RULES",
+    "ItemWorld",
+    "case_world",
+    "provider",
+    "use_rules",
+]
