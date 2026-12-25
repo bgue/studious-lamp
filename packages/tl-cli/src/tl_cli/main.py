@@ -35,7 +35,6 @@ from tl_core.auth.seed import DEMO_WARNING, seed_demo
 from tl_core.extypes.provider import attach
 from tl_core.modules import ModuleHookError, ModuleSpec, load_modules, refused_hook, resolve_hook
 from tl_core.settings.effects import mark_applied
-from tl_sim import cli as sim_cli
 from typer.core import TyperGroup
 
 from tl_cli import (
@@ -98,6 +97,7 @@ from tl_cli import (
     wf,
 )
 from tl_cli.kit_group import add_kit_groups
+from tl_cli.lazy_group import LazyGroup, lazy_group
 from tl_cli.session import open_backend, session_viewer
 
 
@@ -119,6 +119,13 @@ class TlGroup(TyperGroup):
                 raise
             typer.echo(f"error: {failure}", err=True)
             raise typer.Exit(code=1) from None
+
+    def resolve_command(self, ctx: Any, args: list[str]) -> Any:
+        """Swap a named stand-in for its real group before the root callback walks the tree."""
+        name, command, rest = super().resolve_command(ctx, args)
+        if isinstance(command, LazyGroup):
+            command = self.commands[str(name)] = command.loaded()
+        return name, command, rest
 
 
 log = logging.getLogger("tl_cli")
@@ -231,8 +238,17 @@ app.add_typer(enrich.app, name="enrich")
 app.add_typer(enricher.app, name="enricher")
 app.add_typer(action.app, name="action")
 app.add_typer(integration.app, name="integration")
-sim_cli.AGENT_TOKEN_SOURCE = sim_agent.provider  # the simulated assistant's MCP token
-app.add_typer(sim_cli.app, name="sim")
+
+
+def _sim_app() -> typer.Typer:
+    # imported here for start time: tl_sim loads the API and MCP clients
+    from tl_sim import cli as sim_cli
+
+    sim_cli.AGENT_TOKEN_SOURCE = sim_agent.provider  # the simulated assistant's MCP token
+    return sim_cli.app
+
+
+app.add_typer(lazy_group("Run a simulated project team against the API.", _sim_app), name="sim")
 app.add_typer(admin.app, name="admin")
 app.add_typer(agent_stop.app, name="agent")
 admin.app.add_typer(admin_user.app, name="user")

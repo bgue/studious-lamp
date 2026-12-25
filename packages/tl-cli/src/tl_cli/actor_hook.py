@@ -65,6 +65,8 @@ def install(command: Any, db: DbTarget, *, local: bool = True) -> None:
 
 
 def _install(command: Any) -> None:
+    if getattr(command, "unloaded", False):
+        return  # a group not imported yet (tl_cli.lazy_group): a named one is swapped in first
     for param in getattr(command, "params", []):
         if getattr(param, "name", None) != "actor" or "--actor" not in getattr(param, "opts", []):
             continue
