@@ -28,12 +28,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import yaml
-from jsonschema import Draft202012Validator
-from linkml.linter.linter import Linter
-from linkml_runtime.utils.schemaview import SchemaView
 from pydantic import ValidationError
 from tl_schema.forms import EnumValue
-from tl_schema.linkml_render import CORE_SCHEMA_DIR
 from tl_schema.packages import (
     NAME_PATTERN,
     CodeList,
@@ -44,7 +40,6 @@ from tl_schema.packages import (
     PsetDef,
     UnitDef,
 )
-from tl_schema.validation import DATE_PATTERN, DATETIME_PATTERN
 
 from tl_core.extypes.model import (
     OFFLINE_VALUES,
@@ -200,6 +195,9 @@ def _workspace(type_yaml: Path, extra: list[str] | None = None) -> Iterator[Path
     resolves, with its own imports next to it. ``extra`` are the package files ``check_imports``
     allowed, copied to the same relative paths.
     """
+    # imported here for start time: linkml is needed only to compile a package
+    from tl_schema.linkml_render import CORE_SCHEMA_DIR
+
     with tempfile.TemporaryDirectory(prefix="tl-type-") as directory:
         root = Path(directory)
         core = root / "throughline" / "core"
@@ -228,6 +226,9 @@ def _annotation(element: Any, tag: str) -> Any:
 
 def lint_issues(copy: Path) -> list[TypeIssue]:
     """Error-level LinkML lint problems of the (copied) ``type.yaml``."""
+    # imported here for start time: linkml is needed only to compile a package
+    from linkml.linter.linter import Linter
+
     issues: list[TypeIssue] = []
     for problem in Linter(_LINT_CONFIG).lint(str(copy)):
         if str(problem.level) == "error":
@@ -333,6 +334,9 @@ def compile_type(
     extra, import_issues = check_imports(package)
     if import_issues:
         return None, import_issues
+
+    # imported here for start time: linkml is needed only to compile a package
+    from linkml_runtime.utils.schemaview import SchemaView
 
     issues: list[TypeIssue] = []
     try:
@@ -505,6 +509,9 @@ def to_package_doc(compiled: CompiledType) -> PackageDoc:
 
 
 def _item_schema(slot: CompiledSlot) -> dict[str, Any]:
+    # imported here for start time: tl_schema.validation imports jsonschema
+    from tl_schema.validation import DATE_PATTERN, DATETIME_PATTERN
+
     out: dict[str, Any] = {}
     if slot.kind in ("string", "text", "ref"):
         out["type"] = "string"
@@ -555,6 +562,9 @@ def body_schema(compiled: CompiledType) -> dict[str, Any]:
 
 def body_issues(compiled: CompiledType, body: Any) -> list[str]:
     """Human-readable problems of ``body`` against the type, sorted; empty means valid."""
+    # imported here for start time: jsonschema is needed only to validate a body
+    from jsonschema import Draft202012Validator
+
     validator = Draft202012Validator(body_schema(compiled))
     problems: set[str] = set()
     for error in validator.iter_errors(body):

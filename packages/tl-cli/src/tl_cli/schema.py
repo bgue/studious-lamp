@@ -17,7 +17,6 @@ from tl_core.schema_provider import DirectorySchemaProvider
 from tl_core.services.schema_events import reload_and_record
 from tl_schema.compile import SchemaCompileError
 from tl_schema.compose import compose
-from tl_schema.linkml_render import build_view
 from tl_schema.lint import lint_documents
 from tl_schema.packages import PackageDoc
 from tl_schema.registry import PackageError, PackageRegistry, default_schema_dir
@@ -121,6 +120,9 @@ def validate(
         else:
             scopes = ["company", *(f"project:{project}" for project in registry.projects())]
     failed = False
+    # imported here for start time: it imports linkml_runtime
+    from tl_schema.linkml_render import build_view
+
     for scope in scopes:
         try:
             schema = compose(registry.adopted(scope), scope)
