@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v68 - 2026-12-25
 
 - **A direction funnel on the You are here dot.** On the live map page a funnel opens from the dot the way you face (or the way you walk, without a compass). Turn until it is on the red line to the issue: it goes green, and the panel says **In the funnel: ahead of you**. It is wider when the compass is less sure. This replaces the turn hint ("Turn 40° left"). The distance now reads **13.2 m SE**. The compass is also right when the phone is held sideways, and steadier.
