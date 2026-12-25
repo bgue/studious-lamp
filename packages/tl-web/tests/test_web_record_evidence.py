@@ -457,3 +457,90 @@ def test_a_rejected_scan_is_upload_missing(site: Site, monkeypatch: pytest.Monke
     before = site.ledger()
     sent = site.post(submission=key, uploads=[upload_id])
     assert_nothing_written(site, sent, before, {upload_id}, UPLOAD_MISSING)
+
+
+# --- fix round 1 -----------------------------------------------------------------------------
+
+
+def step_key_of(page: str) -> str:
+    found = re.search(r'name="idempotency_key" value="([^"]+)"', page)
+    assert found is not None
+    return found[1]
+
+
+def test_a_lost_photo_is_answered_with_a_fresh_photo_field_and_the_page_records(
+    site: Site,
+) -> None:
+    """F1: the dead upload id leaves the form; the same page (same key, same submission) goes on."""
+    _, key = site.submission(site.template())
+    page = site.page("rob")
+    wrapper = re.search(r'<span id="(photos-\d+)">\s*<span class="tl-photo">', page)
+    assert wrapper is not None
+    once = step_key_of(page)
+    lost = site.upload(jpeg(20))
+    with open_uow(site.w.db) as uow:
+        PendingUploads(site.harness.app.state.ctx.objects).release(uow, [lost])
+    sent = site.post(submission=key, uploads=[lost], idempotency_key=once)
+    assert sent.status_code == 422 and f"! {UPLOAD_MISSING}" in sent.text
+    fresh = sent.text.split(f'<span id="{wrapper[1]}" hx-swap-oob="true">')
+    assert len(fresh) == 2, sent.text
+    number = wrapper[1].rsplit("-", 1)[1]
+    assert f'id="f-photo-{number}" data-photo' in fresh[1]
+    assert 'data-upload-url="/web/uploads/p/P123"' in fresh[1]
+    assert "<span data-photo-ids></span>" in fresh[1] and lost not in sent.text
+    assert "submission" not in fresh[1]  # the picker is not swapped
+    again = site.post(submission=key, uploads=[site.upload(jpeg(21))], idempotency_key=once)
+    assert "Step recorded" in again.text, again.text
+
+
+def test_the_same_key_with_one_more_photo_is_a_changed_request(site: Site) -> None:
+    """F4: the upload ids are part of what the key covers."""
+    _, key = site.submission(site.template())
+    first, more = site.upload(jpeg(22)), site.upload(jpeg(23))
+    sent = site.post(submission=key, uploads=[first], idempotency_key="one-render-key")
+    assert "Step recorded" in sent.text, sent.text
+    before = site.ledger()
+    changed = site.post(submission=key, uploads=[first, more], idempotency_key="one-render-key")
+    assert changed.status_code == 409 and "Step recorded" not in changed.text, changed.text
+    assert site.ledger() == before and len(site.files()) == 1 and more in site.held()
+    same = site.post(submission=key, uploads=[first], idempotency_key="one-render-key")
+    assert same.status_code == 200 and "Step recorded" in same.text, same.text
+    assert site.ledger() == before
+
+
+def test_the_picker_is_newest_first_before_the_cut(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F3: the list's own order is by id ascending inside one instant; the picker is not."""
+    from tl_web.pages import travelers
+
+    template = site.template()
+    made = [site.submission(template) for _ in range(3)]
+    stamp = "2026-01-05T08:00:00+00:00"
+    with open_uow(site.w.db) as uow:
+        uow.conn().execute(text("UPDATE cur_forms_submission SET submitted_on = :s"), {"s": stamp})
+    newest = [key for _, key in sorted(made, reverse=True)]
+    assert [v for v, _ in options(site.page("rob"))] == newest
+    monkeypatch.setattr(travelers, "MAX_OPTIONS", 2)
+    assert [v for v, _ in options(site.page("rob"))] == newest[:2]
+
+
+def test_the_empty_picker_names_the_form_the_same_for_every_reader(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F6: nothing to choose, and the page says which form is wanted."""
+    note = re.compile(r'<p class="tl-note">This step needs a submitted form:.*?</p>', re.DOTALL)
+    template = site.template()
+    empty = note.findall(site.page("rob"))
+    assert empty == [
+        '<p class="tl-note">This step needs a submitted form: pour-record, version 1. '
+        '<a href="/web/forms/my?project=P123">My forms</a></p>'
+    ]
+    site.submission(template)
+    assert note.findall(site.page("rob")) == []
+
+    def refuse(*_: Any, **__: Any) -> Any:
+        raise ForbiddenError("you do not hold forms.view")
+
+    monkeypatch.setattr(forms_routes, "list_form_submissions", refuse)
+    assert note.findall(site.page("rob")) == empty

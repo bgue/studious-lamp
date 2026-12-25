@@ -6,7 +6,8 @@ header wins); a step that needs a form also posts ``submission`` (a submission k
 the list the page offered this reader) and ``upload_ids`` (photos already uploaded). The command is
 built by name from the command table, as ``pages/forms.py`` does, and run by ``run_command``: every
 refusal reaches the page as the status line ``! <text>`` (``WebRoute``). The photos are attached to
-the traveler in the command's own unit of work (``photo_attach.evidence_hooks``). ``done_at`` is not
+the traveler in the command's own unit of work (``photo_attach.evidence_hooks``); when a photo is
+no longer available the answer also swaps a fresh, empty photo field into the step. ``done_at`` is not
 posted and ``recorded_by`` is stamped from the actor; no form value reaches either.
 """
 
@@ -24,7 +25,7 @@ from tl_core.confidentiality import viewer_for
 from tl_core.files.photo_attach import UploadMissing, evidence_hooks
 
 from tl_web import csrf
-from tl_web.app import PROJECT_ID
+from tl_web.app import PROJECT_ID, render
 from tl_web.create import MAX_UPLOADS, REFUSAL_STATUS, UNAVAILABLE, UPLOAD_ID
 from tl_web.pages.travelers import evidence_options
 from tl_web.reads import WebReadClient
@@ -42,6 +43,20 @@ BAD_QUANTITY = "the quantity must be a number such as 12.5"
 #: the two equal).
 MSG_EVIDENCE = "the evidence is missing or does not fit the step"
 BAD_PHOTOS = "add the photos again"
+
+
+def _add_fresh_photo_field(request: Request, answer: Response, project: str, number: int) -> None:
+    """Swap an empty photo field over step ``number``'s (out of band), so a dead upload id leaves
+    the form; the rest of the form, the chosen submission with it, stays."""
+    field = render(
+        request,
+        "photo_field.html",
+        f={"name": f"photo-{number}"},
+        upload_url=f"/web/uploads/p/{project}",
+    )
+    swap = f'<span id="photos-{number}" hx-swap-oob="true">'.encode()
+    answer.body = bytes(answer.body) + swap + bytes(field.body) + b"</span>"
+    answer.headers["content-length"] = str(len(answer.body))
 
 
 def _record(
@@ -77,7 +92,9 @@ def _record(
             if submission not in {value for value, _ in offered}:
                 return status_fragment(request, MSG_EVIDENCE, 422)
             submission_id = client.get_form_submission(project, submission).row.id
-        evidence = {"submission_id": submission_id}
+        # The sorted upload ids stand where the file ids go until the hook puts those there: the
+        # idempotency key's body hash is taken in between, so one more photo is another request.
+        evidence = {"submission_id": submission_id, "file_ids": sorted(set(uploads))}
     ctx = request.app.state.ctx
     if uploads and (ctx.files is None or ctx.objects is None):
         return status_fragment(request, UNAVAILABLE, 503)
@@ -132,6 +149,7 @@ def _record(
     except UploadMissing as refusal:
         answer = status_fragment(request, str(refusal), REFUSAL_STATUS[refusal.reason])
         answer.headers["X-Refusal-Reason"] = refusal.reason
+        _add_fresh_photo_field(request, answer, project, detail.steps.index(step) + 1)
         return answer
     done = status_fragment(request, DONE, error=False)
     done.headers["HX-Refresh"] = "true"  # the traveler page follows what the step changed
