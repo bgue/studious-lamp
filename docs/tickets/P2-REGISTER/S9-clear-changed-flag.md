@@ -1,5 +1,5 @@
-# S8: a new traveler clears "CHANGED - check before work"   kind: piece   review: full   base: p2/register (after T11)
-Branch `p2/register-s8-clear-flag`, worktree `/home/user/wt/register-s8`. About 40 production lines.
+# S9: a new traveler clears "CHANGED - check before work"   kind: piece   review: full   base: p2/register (after T11)
+Branch `p2/register-s9-clear-flag`, worktree `/home/user/wt/register-s9`. About 40 production lines.
 
 ## Why
 `Item.ReconfigFlagged` sets `cur_techreg_item.reconfig_due`; nothing sets it back (`techreg/reconfig.py`, found by the demo, clause 5).
@@ -34,7 +34,7 @@ Clause 5 of `dev/demos/p2_register_demo.py` asserts that the flag stays: change 
 
 ## Allowed paths
 `techreg/src/tl_mod_techreg/{module.py,reconfig.py,projectors/}`, `techreg/tests/`, `techreg/README.md`, `dev/demos/p2_register_demo.py`,
-`docs/reports/P2-REGISTER/S8.md` (40 lines at most). `packages/tl-modules/` prefix for techreg.
+`docs/reports/P2-REGISTER/S9.md` (40 lines at most). `packages/tl-modules/` prefix for techreg.
 ## Gates
 `just check`; `just gate packages/tl-modules/techreg/tests`; `just gate-pg` of the changed test file; `just gate tests/confidentiality/test_techreg_rows.py`.
 The demo is run by the orchestrator.

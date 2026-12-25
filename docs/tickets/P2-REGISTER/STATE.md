@@ -34,7 +34,7 @@ T08 t abn f - kit web register page
 T09 t abn f - kit web record page
 T10 p mrg f 0db0f6315 QR card for items; none for agents
 T11 p disp f 650ae078d clauses 1-4 pass; round 2 runs
-S8 p todo f - new traveler clears CHANGED; after T11
+S9 p todo f - new traveler clears CHANGED; after T11
 T12a p todo f - clauses 8-10; next after T11
 T12b p blk f - clause 6, credit legs; after S7
 T13a t mrg l - DEFERRED rows, written by orch
