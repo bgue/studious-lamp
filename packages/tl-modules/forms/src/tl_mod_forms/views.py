@@ -307,6 +307,7 @@ def submission_list(
     template_id: str | None = None,
     subject_id: str | None = None,
     author: str | None = None,
+    form_code: str | None = None,
     limit: int = 100,
     offset: int = 0,
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
@@ -334,6 +335,11 @@ def submission_list(
     if author is not None:
         conditions.append("v.author = :author")
         params["author"] = author
+    if form_code is not None:
+        conditions.append(
+            f"v.template_id IN (SELECT t.id FROM {TEMPLATE_TABLE} t WHERE t.form_code = :form_code)"
+        )
+        params["form_code"] = form_code
     where = " AND ".join(conditions)
     rows = conn.execute(
         text(

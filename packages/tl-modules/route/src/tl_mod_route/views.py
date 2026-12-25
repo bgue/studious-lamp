@@ -65,6 +65,15 @@ class TravelerRow:
 
 
 @dataclass(frozen=True)
+class StepFormNeed:
+    """The form a step is recorded with: the template's form code and version, and the photos."""
+
+    form: str
+    version: int
+    min_photos: int
+
+
+@dataclass(frozen=True)
 class StepRow:
     step_key: str
     name: str
@@ -81,6 +90,7 @@ class StepRow:
     refused_reason: str | None
     assignment_key: str | None
     inspection_key: str | None
+    evidence: StepFormNeed | None = None  # None too when the route does not load
 
 
 @dataclass(frozen=True)
@@ -231,6 +241,7 @@ def _steps_of_one(
         k: row for k in included if (row := latest.get(f"{traveler.id}/{k}")) is not None
     }
     names: dict[str, tuple[str, str, str | None]] = {}
+    needs: dict[str, StepFormNeed] = {}
     if route is not None:
         specs = specs_for(route, set(included))
         rows = {
@@ -242,6 +253,9 @@ def _steps_of_one(
         for step in route.steps:
             unit = None if step.quantity is None else step.quantity.unit
             names[step.key] = (step.name, step.instruction, unit)
+            if step.evidence is not None:
+                need = step.evidence
+                needs[step.key] = StepFormNeed(need.form, need.version, need.min_photos)
     else:  # the route cannot be read: the stored states, in the order the traveler holds
         views = [
             readiness.StepView(
@@ -276,6 +290,7 @@ def _steps_of_one(
                 refused_reason=_text(row.get("refused_reason")),
                 assignment_key=_text(row.get("assignment_key")),
                 inspection_key=None if gate is None else keys.get(gate),
+                evidence=needs.get(view.key),
             )
         )
     return out
@@ -390,6 +405,7 @@ def next_ready_step(
 __all__ = [
     "MAX_LIMIT",
     "Pinned",
+    "StepFormNeed",
     "StepRow",
     "TravelerDetail",
     "TravelerPage",

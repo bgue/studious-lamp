@@ -22,7 +22,10 @@
 <input type="hidden" name="csrf" value="{{ csrf }}">
 {% if step.unit %}<p><label for="q-{{ loop.index }}">Quantity ({{ step.unit }})</label><input type="text" inputmode="decimal" id="q-{{ loop.index }}" name="quantity"></p>
 {% endif %}{% if step.my_assignment %}<p><input type="checkbox" id="a-{{ loop.index }}" name="assignment" value="{{ step.my_assignment }}" checked> <label for="a-{{ loop.index }}">Record under {{ step.my_assignment }}</label></p>
-{% endif %}<p><button type="submit">Record</button></p>
+{% endif %}{% if step.evidence %}<p><label for="s-{{ loop.index }}">Form submission</label><select id="s-{{ loop.index }}" name="submission"><option value="">Choose</option>{% for value, text in step.submissions %}<option value="{{ value }}">{{ text }}</option>{% endfor %}</select></p>
+{% if step.evidence.min_photos > 0 %}{% with f = {"name": "photo-" ~ loop.index} %}<p><label for="f-{{ f.name }}">Photos (at least {{ step.evidence.min_photos }})</label>{% include "photo_field.html" %}</p>
+{% endwith %}{% endif %}{% endif %}<input type="hidden" name="idempotency_key" value="{{ step.idempotency_key }}">
+<p><button type="submit">Record</button></p>
 </form>
 {% endif %}
 </section>
