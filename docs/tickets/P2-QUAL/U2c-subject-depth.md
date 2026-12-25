@@ -60,3 +60,22 @@ are refused until then". `docs/runbooks/` page of permits: one line. The comment
 `just check`; `just gate` for each touched module, `tests/confidentiality`, `tests/services`, `tests/kit`; `just gate-pg` of the new test files. Dev demos are run by the orchestrator.
 ## Stop (report)
 The rule breaks a real flow of a demo or seed; a chain is found that no write check can stop; a schema or `SUBJECT_LINKS` change seems needed.
+
+## Fix round 1 (security review of 2cd1fe04d; proofs in the scratchpad, `u2c-sec2/`)
+- **F1 HI** `tl_core/constraints/handlers.py:438`: a constraint on a constraint, and on a model scope or viewpoint with its own document, is readable when the root is restricted.
+  After the `OWN_CLASS_TYPES` check: `require_depth(conn, subject_id, room=2, ...)`, `ConstraintRuleError("a constraint cannot name that record")`, 422, after the readable
+  check, nothing written. Any other way to raise a constraint (nested, stop-work, requisition, import, agent proposal) goes through the same line or gets it. Tests: the
+  three refusals with text and event count; a depth-2 target (gas test, inspection of a punch item, plain viewpoint) accepted, then hidden with its root and equal to a
+  never-made id. Mutant: room 4. Correct the ADR-0016 note and the report: they name one open chain, and it is closed now.
+- **F2 MD** `quality/handlers/inspection.py:312`: a FAILED answer on an old, too deep inspection is refused while a pass is accepted. A failed result is a safety fact and
+  is never refused by this rule. Take the check out there; its test records the failure and the punch item. Known limit beside `RecordGasTest`. The check on
+  `ReinspectInspection` stays.
+- **F3 MD** False refusals. A chain that ends at a record of a type that **no confidential source classes** (IWP, CWP, a tag) has nothing to hide. `chain_depth` answers 0
+  when the last record's type is in no `confidential_sources()` row, read at call time. The constraint, second-document and submission cases stay as they are, and
+  so does a chain cut off by the count limit. The line "the class of the root does not matter" now means: the class **value** does not matter, the type does. This holds
+  for every writer, forms and inspections too; list each existing test that flips and why nothing can leak there.
+  Tests: a permit about a punch item, an inspection and a work order whose root is an IWP, a CWP or a tag is accepted; with a letter as the root it is refused, also while the
+  letter is unrestricted. A pin of the types at the end of chains that have no source, with the text "a type that gains a source makes old chains readable: see ADR-0016".
+  Correct the DEFERRED row and the runbook line: only a permit whose chain ends at a record that can be restricted is refused.
+- **F4 LO** `tests/confidentiality` in full, green, at the new head.
+Added allowed paths: `packages/tl-core/src/tl_core/constraints/{handlers,errors}.py` (or where the error lives) and the constraint tests of tl-core.
