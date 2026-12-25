@@ -3,22 +3,18 @@
 Deviations first: none from the spec. Code commits 63bc3f6cc, then 572f1a734 (review findings F1-F3).
 
 ## Built
-- `tl_core/modules.py`: `TravelerSubject`, `ModuleSpec.traveler_subjects`, `resolve_traveler_subjects()`.
-- `tl_mod_route/subjects.py`: built-in `awp.ScopeItem` entry and `subjects()`; `handlers/create.py` uses it.
-  The route keeps the `is_hidden` filter over the IWP candidates.
-- `tl_schema/packages.py`: `RouteAppliesTo.subtype`; `commodity` and `subtype` together are refused.
-- `tl_core/routes/model.py`: `route_hash` leaves out a null `subtype`. `MSG_SUBTYPE` added.
+`TravelerSubject`, `ModuleSpec.traveler_subjects`, `resolve_traveler_subjects()` (`tl_core/modules.py`); route
+`subjects.py` (built-in `awp.ScopeItem`) used by `handlers/create.py`, which keeps the visibility filter over IWP
+candidates; `applies_to.subtype` (`tl_schema/packages.py`), left out of `route_hash` when null; `MSG_SUBTYPE`.
 
 ## Checked first
-`techreg.Item` has no row in `SUBJECT_LINKS` or `ALSO_SUBJECT_LINKS` (it is in `SCANNED_STREAM_TYPES` only,
-which is another rule). The spec's test names and paths exist.
-
+`techreg.Item` has no row in `SUBJECT_LINKS` or `ALSO_SUBJECT_LINKS`. The spec's test names and paths exist.
 ## Moved tests
 `tests/kit/test_s3_spec.py::test_the_spec_is_the_modules_field_by_field`: recorded value in
 `tests/kit/data/scaffold_script.json` gains `"traveler_subjects":[]`, nothing else.
 New tests: `tl-core/tests/test_traveler_subjects.py`, `route/tests/test_traveler_subjects.py`, additions to
 `tl-core/tests/test_routes.py` and `tl-schema/tests/test_route_format.py`.
-Pins unchanged: the shipped route hash test, `co.acme.routes@1.0.0.yaml`, traveler fixtures.
+Pins unchanged: route hash test, `co.acme.routes@1.0.0.yaml`, traveler fixtures.
 
 ## Review findings (572f1a734)
 - F1: an input may not name anything in the subject's values, `subtype_field` or `quantity_field`, besides
@@ -54,13 +50,10 @@ Known red on the base: `test_hidden_sql_alias_clash.py::test_the_alias_saving_ke
 | `SUBJECT_LINKS` refusal removed | killed (2) |
 | hidden IWP filter removed | killed (2) |
 | IWP type filter removed (added for F2) | killed (1) |
-
 ## Notes for the next consumer (register S3/S4)
 - Declare `ModuleSpec.traveler_subjects=("tl_mod_techreg.<x>:<NAME>",)`; the ref must be in the module's own package.
 - A route with a `when` reads the flat names `values` returns; list in `reserved` every name an input must not set.
-- With no readable IWP candidate, `PlanInspection` records the traveler as `for_iwp_id` (as for a scope item
-  that is in no package).
+- With no readable IWP candidate, `for_iwp_id` is the traveler (as for a scope item in no package).
 - A broken or refused entry raises `ModuleHookError` on every `CreateTraveler`, scope items included (fail closed).
-
 ## Open
 Owner approval before merge: route package format (`subtype`) and module interface (spec header).
