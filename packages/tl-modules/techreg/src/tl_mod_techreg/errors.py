@@ -41,6 +41,8 @@ MSG_PACK_GONE: Final = "the project no longer has the pack of this item"
 # the pack's property names only, never a value
 MSG_REQUIRED_VALUES: Final = "a required value is missing: {names}"
 MSG_NO_ROUTE: Final = "the item type has no route"
+MSG_CONFIRMED_WORK: Final = "the item has confirmed work; replace it instead"
+MSG_WORK_UNREAD: Final = "the work of the item cannot be read; it cannot be voided"
 
 # --- the class of a subtree (KitRuleError, NoChangesError) ---------------------------------------
 MSG_LOWER_PARENT: Final = "the parent of this item is restricted; lower the parent first"

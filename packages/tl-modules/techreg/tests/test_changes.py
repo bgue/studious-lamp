@@ -160,9 +160,12 @@ def test_revise_records_before_and_after_and_derives_the_credit(
 ) -> None:
     b = Base(world)
     seen: list[tuple[str, tuple[str, ...]]] = []
-    monkeypatch.setattr(
-        reconfig, "flag_reconfig", lambda uow, item, names: seen.append((item, names))
-    )
+
+    def spy(uow: object, item: str, names: tuple[str, ...]) -> list[object]:
+        seen.append((item, names))
+        return []  # the events it appended
+
+    monkeypatch.setattr(reconfig, "flag_reconfig", spy)
     done = revise(
         world, b.weld, revision="C", source_ref="rev C", local_no="FW01",
         values={"weld": {"size_in": 8, "welder": "J1"}},

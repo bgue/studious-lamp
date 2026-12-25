@@ -167,6 +167,7 @@ commands:
     move: void
     word: techreg.item.void
     label: Void
+    hooks: [check]
     confirm: Void this item? This cannot be undone.
     doc: |-
       Void one item. Items under it stay where they are.

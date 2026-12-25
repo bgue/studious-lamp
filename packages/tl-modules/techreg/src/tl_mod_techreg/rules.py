@@ -20,7 +20,7 @@ from typing import Final, Literal, Protocol, cast, get_args
 
 from sqlalchemy import Connection
 from tl_core.schema_provider import get_provider
-from tl_schema.packages import ItemTypeDef, PackageDoc
+from tl_schema.packages import ItemTypeDef, PackageDoc, RouteDef
 from tl_schema.registry import PackageError, PackageRegistry
 
 NumberingKind = Literal["external", "composed", "allocated"]
@@ -194,6 +194,17 @@ def package_of_item(scope: str, pack: str) -> PackageDoc | None:
     else the version of the same package name in force (an item keeps the version it was made
     with). The card and the rules read through this."""
     return _of_name(_in_force(scope)[1], pack)
+
+
+def routes_in_force(scope: str) -> dict[str, RouteDef | None]:
+    """Each item type of the packs ``scope`` has in force, with the route its items follow (the
+    highest version its pack carries) or ``None`` when the type names none."""
+    found: dict[str, RouteDef | None] = {}
+    for doc in _in_force(scope)[1]:
+        for item in doc.item_types:
+            versions = [r for r in doc.routes if r.id == item.route]
+            found.setdefault(item.key, max(versions, key=lambda r: r.version, default=None))
+    return found
 
 
 class AdoptedPackRules:
