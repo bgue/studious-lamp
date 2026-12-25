@@ -771,6 +771,9 @@ def test_the_types_that_end_a_chain_without_a_class_are_pinned() -> None:
         classed |= source.record_types
         for child in source.children:
             classed |= child.record_types
+    # the rule reads the same set, the children of a source with its roots
+    assert subject_chain._classed_types() == classed  # pyright: ignore[reportPrivateUsage]
+    assert "documents.Revision" in classed
     found = frozenset(module_record_types()) - classed
     assert found == UNCLASSED, "a type that gains a source makes old chains readable: see ADR-0016"
 

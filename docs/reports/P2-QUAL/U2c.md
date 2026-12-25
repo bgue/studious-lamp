@@ -1,14 +1,15 @@
 # P2-QUAL U2c: one depth rule for every subject link (built; one chain still open)
 
-**Open:** a constraint raised on a constraint. `tl_core/constraints/handlers.py:438` accepts any readable record but a
-form submission. With a restricted root R: constraint on R is hidden, a constraint on that constraint is readable
-(probed: `is_hidden` False for a plain user). Not in Allowed paths. Proposed: refuse a `core.Constraint` subject there
-(`require_depth(conn, subject_id, room=2, ...)`, or a type test).
+**Fix round 1:** the chain that was open (a constraint on a constraint) is closed; no chain found open in a new write.
+`RaiseConstraint` and the module function share `_raise`, which now refuses a subject deeper than 2 hops
+(`a constraint cannot name that record`): constraint on a constraint, on a scope or viewpoint with its own document.
+A failed result is never refused (known limit beside `RecordGasTest`). A chain with no record of a classed type
+counts 0. Stricter than the spec's wording: a classed record anywhere in the chain keeps the count, not only at its
+end, because the statement can land on it (a test plants one; no installed link row needs it today).
 
-**Deviations:** (1) two more writers got the check: reinspection and the punch items of a failed inspection answer
-(`quality/handlers/inspection.py:313,385`); so an old too-deep inspection cannot record a failing answer or be
-reinspected. (2) `docs/runbooks` has no permit page; the line is in `forms.md`. (3) Tests changed where they used a now
-refused link (below). `SUBJECT_LINKS`, the hidden statement, viewer code, snapshots and baselines are unchanged.
+**Deviations (build):** (1) reinspection got the check too (`quality/handlers/inspection.py`). (2) `docs/runbooks` has
+no permit page; the line is in `forms.md`. (3) Tests changed where they used a now refused link (below).
+`SUBJECT_LINKS`, the hidden statement, viewer code, snapshots and baselines are unchanged.
 
 ## Writers of a subject link
 | Command (file under `packages/tl-modules/*/src`) | Column | Verdict |
@@ -18,7 +19,9 @@ refused link (below). `SUBJECT_LINKS`, the hidden statement, viewer code, snapsh
 | `IssueIntakeCode` (`forms/handlers/intake.py:191`) | `context_id` | checked, room 0 |
 | scan code issue, rotate (`qr/service.py:148`) | `target_id` | checked, room 1 |
 | `PlanInspection` (`quality/handlers/inspection.py:174`; also from a fragment and gate inspections) | `subject_id` | checked, room 1 |
-| `ReinspectInspection` (`:385`), failed `RecordInspectionResult` (`:313`) | `subject_id`, `source_id` | checked, room 1 |
+| `ReinspectInspection` (`:385`) | `subject_id` | checked, room 1 |
+| failed `RecordInspectionResult` | `source_id` | never refused (safety) |
+| every constraint raise: command, `raise_constraint` (awp readiness), seed (`core/constraints/handlers.py`) | `subject_id` | checked, room 2 |
 | `SaveFormDraft`, `SubmitForm` (`forms/subject_depth.py:52`) | `subject_id` | checked, room 1 |
 | `RaisePunchItem` (`quality/handlers/punch.py:229`) | `source_id` | proven 0: every link type and constraint refused |
 | raise requisition (`requisitions/handlers/requisitions.py:312`) | `for_record_id` | proven 0: IWP or CWP |
@@ -40,20 +43,23 @@ be looked at when its row lands.
 - No seed or demo found by reading (their targets: IWP, CWP, tag, document, letter, traveler). Demos were not run.
 - `tests/services/test_long_traveler_guards.py`: a permit and an intake code on a long traveler's subject (it names a
   record), and a form about a long traveler, were accepted by U2a; they now assert the refusal.
-- `tests/confidentiality/test_qr_rows.py:189`: a code on a submission about a punch item (fake card provider; no real
-  one). It tests the statement's limit, so it now asserts the refusal and builds the code with the guard off.
-- `forms/tests/test_subject_depth.py`: patches `subject_chain.link_rows`. A traveler that is not long now counts 0, so
-  a form about an inspection of a scope item's traveler or about its assignment is accepted (the traveler has the class).
+- `tests/confidentiality/test_qr_rows.py:189`: a code on a submission about a punch item (fake card provider). It
+  tests the statement's limit, so it asserts the refusal and builds the code with the guard off.
+- `forms/tests/test_subject_depth.py`: patches `subject_chain.link_rows`. A traveler that is not long counts 0.
+  Round 1 (F3): its chains ended at an IWP, so nothing could be hidden: the fixture's context is now a letter, the
+  item of a code with no context counts 0, and the synthetic IWP chain counts 0 until IWPs are patched classed.
+- Round 1 (F3): `quality/tests/test_inspection_commands.py` planned over an IWP expected a refusal; it now refuses over a
+  letter and accepts over the IWP (no record of that chain can be restricted).
+- Round 1 (F2): the old-deep-inspection test now records the failure and its punch item.
 
-## Tests and gates
-- `tests/confidentiality/test_subject_depth.py`; the techreg lint bounds each row by its writer's room and fails without.
-- `just check` exit 0. `just gate`: permits 634, qr 95, forms 505, quality 255, techreg 512, services 747, kit 319.
-- `just gate tests/confidentiality`: 702 passed, 4 xfailed, 1 failed (the qr row above); after its change the file: 5
-  passed. The directory was not run again.
-- `just gate-pg` (new test file and traveler guards): 78 passed.
-- Also: models 613, route 271, assign 67, requisitions 52, scaffold 163, awp 435 (2 skipped); files using the writers in
-  api 471, cli 15, mcp 24, tui 112, web 113, core 259, tests/api 10. Not run: full suite, `just pins`, demos.
+## Tests and gates (round 1)
+- New in `tests/confidentiality/test_subject_depth.py`: the constraint writer in the refusal and hidden-id cases;
+  constraints on a gas test, an inspection of a punch item, a plain viewpoint; the module raise; unclassed ends (IWP,
+  CWP, tag; work orders) and the letter refusals; a planted classed record mid-chain; the pin of unclassed types.
+- `just check` exit 0. `just gate`: confidentiality 721 passed 4 xfailed; services 747; permits 634; qr 95; forms 506;
+  quality 255 (first run 254 and the flip above); techreg 519; requisitions 52; route 271; awp 435 (2 skipped); core
+  constraint and channel files 195; api 18, cli 2, sim 14 constraint files. `just gate-pg`: depth and traveler 91,
+  forms 20, inspection commands 46. Not run: full suite, `just pins`, demos, models, assign, scaffold, kit.
 
-## Mutants (SQLite, new file and traveler guards, each restored)
-Sentinel (`require_depth` never refuses): 13 failed. 5/5 killed: permit room 1 (3 failed), constraint counted 0 (1),
-second document ignored (2), traveler counted by its subject (3), rotate unguarded (1).
+## Mutants (SQLite, each restored)
+MUTANTS

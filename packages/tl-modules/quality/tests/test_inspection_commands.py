@@ -7,8 +7,14 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from tl_adapters.db import open_uow
+from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
+from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
+from tl_mod_correspondence.handlers.create import create_item
+from tl_mod_correspondence.handlers.models import Recipient
+from tl_mod_correspondence.testing import frozen_today
 from tl_mod_quality.commands import PlanInspection, RecordInspectionResult
 from tl_mod_quality.errors import InspectionRuleError, InspectionStateError, StaleVersionError
 from tl_mod_quality.guards import MSG_CANCELLED
@@ -114,6 +120,25 @@ def test_plan_refuses_a_hidden_a_missing_and_a_foreign_subject_with_one_text(
     assert insp.rows("SELECT id FROM cur_quality_inspection") == []
 
 
+def _letter(insp: InspWorld) -> str:
+    """A correspondence item left at the internal class."""
+    cmd = Command(actor="user:dora", source="test", scope=SCOPE)
+    with cf.system_view(), frozen_today("2026-10-19"), open_uow(insp.db) as uow:
+        made = create_item(
+            uow,
+            cmd,
+            subject="Letter",
+            direction="in",
+            medium="letter",
+            received_via="manual",
+            to=[Recipient(name="Someone")],
+            body="Body",
+            received_on="2026-10-19",
+            received=True,
+        )
+    return str(made.stream_id)
+
+
 def test_a_cleared_person_plans_against_a_restricted_subject(insp: InspWorld) -> None:
     secret = insp.hidden_record()
     item = insp.plan(secret, who="dora")
@@ -128,10 +153,10 @@ def test_a_cleared_person_plans_against_a_restricted_subject(insp: InspWorld) ->
 def test_a_subject_that_names_a_subject_is_planned_only_when_that_subject_names_none(
     insp: InspWorld,
 ) -> None:
-    """Two hops from the inspection: subject, then the subject's subject; no third."""
-    iwp = insp.record(IWP, "IWP-1")
-    scaffold = insp.plan(iwp)  # an inspection names its subject
-    # an inspection is a subject that names a subject (the IWP) that names none: allowed
+    """Two hops from the inspection: subject, then the subject's subject; no third. The root is a
+    letter, which can be restricted."""
+    scaffold = insp.plan(_letter(insp))  # an inspection names its subject
+    # an inspection is a subject that names a subject (the letter) that names none: allowed
     assert insp.inspection_row(insp.plan(scaffold))["subject_id"] == scaffold
     # an inspection of that inspection names a chain of three: refused
     second = insp.plan(scaffold)
@@ -149,6 +174,9 @@ def test_a_subject_that_names_a_subject_is_planned_only_when_that_subject_names_
         == MSG_CHAIN
     )
     assert insp.count() == before
+    # a chain that ends at an IWP has nothing to hide: any length is planned
+    deep = insp.plan(insp.plan(insp.record(IWP, "IWP-1")))
+    assert insp.inspection_row(insp.plan(deep))["subject_id"] == deep
 
 
 # --- schedule ----------------------------------------------------------------------------------
