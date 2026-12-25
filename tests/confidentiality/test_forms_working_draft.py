@@ -142,7 +142,12 @@ def test_a_discard_event_restores_the_sent_answers_for_the_author_too(world: Wor
             stream_type="forms.Submission",
             scope=SCOPE,
             expected_version=uow.ledger.read_stream(sub)[-1].stream_version,
-            events=[NewEvent(event_type="Submission.DraftDiscarded", payload={})],
+            events=[
+                NewEvent(
+                    event_type="Submission.DraftDiscarded",
+                    payload={"feed_policy": "none", "record_id": sub},
+                )
+            ],
             actor="user:uma",
             source="test",
             correlation_id="01HZZZZZZZZZZZZZZZZZZZZZZZ",

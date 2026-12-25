@@ -3,34 +3,28 @@
 # with the fix; add one only with its reason.
 
 [[known]]
-event = "Inspection.Planned"
-key = "record_id"
-reason = "required"
-why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:168 omits it; the module's events.yaml says each payload names it; fixed on p2/qual-t01-planned-record-id"
-
-[[known]]
 event = "Inspection.Scheduled"
 key = "record_id"
 reason = "required"
-why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:235 omits it; the module's events.yaml says each payload names it"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:248 omits it; the module's events.yaml says each payload names it"
 
 [[known]]
 event = "Inspection.ResultRecorded"
 key = "record_id"
 reason = "required"
-why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:337 omits it; the module's events.yaml says each payload names it"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:350 omits it; the module's events.yaml says each payload names it"
 
 [[known]]
 event = "Inspection.Verified"
 key = "record_id"
 reason = "required"
-why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:375 omits it; the module's events.yaml says each payload names it"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:388 omits it; the module's events.yaml says each payload names it"
 
 [[known]]
 event = "Inspection.Cancelled"
 key = "record_id"
 reason = "required"
-why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:426 omits it; the module's events.yaml says each payload names it"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:439 omits it; the module's events.yaml says each payload names it"
 
 [[known]]
 event = "Checklist.Created"
@@ -60,7 +54,7 @@ why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/ch
 event = "PunchItem.Raised"
 key = "record_id"
 reason = "required"
-why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:153 and packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:303 omits it; the module's events.yaml says each payload names it"
+why = "payload wrong: packages/tl-modules/quality/src/tl_mod_quality/handlers/punch.py:153 and packages/tl-modules/quality/src/tl_mod_quality/handlers/inspection.py:316 omits it; the module's events.yaml says each payload names it"
 
 [[known]]
 event = "PunchItem.Edited"
