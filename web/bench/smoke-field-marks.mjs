@@ -275,6 +275,43 @@ try {
   await pg.click('#xf-send-x');
   await ctx.close();
 
+  // ------------------------------------------------------------ in the preview of an app: a frame, where a download arrives nowhere (a real iPhone, 2026-12-26)
+  {
+    const fc = await browser.newContext({ ...devices['iPhone 13'], permissions: [] });
+    const host = await fc.newPage();
+    await host.setContent('<meta name="viewport" content="width=device-width"><iframe id="f" sandbox="allow-scripts allow-same-origin" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>');
+    await host.evaluate((t) => { document.getElementById('f').srcdoc = t; }, exp.text);
+    const f = await (await host.waitForSelector('#f')).contentFrame();
+    await f.waitForSelector('#xf-send-btn', { state: 'attached' });
+    check('app preview: the line for apps that run nothing is gone', (await f.locator('#xo-off').count()) === 0);
+    await f.evaluate((g) => { const p = window.XO.pins.find((x) => x.g === g); window.XO.select(p.n); }, made[0]);
+    await f.evaluate(() => { if (!document.body.classList.contains('xf-upd')) document.getElementById('xf-upd-sw').click(); });
+    await f.locator('#xf-marks button', { hasText: 'Done' }).first().click();
+    await f.click('#xf-send-btn');
+    await f.waitForFunction(() => !document.getElementById('xf-send-dl').disabled);
+    await f.click('#xf-send-dl');
+    const at = () => f.evaluate(() => ({ msg: document.getElementById('xf-send-msg').textContent, ask: document.getElementById('xf-there-yes').offsetParent !== null, copy: document.getElementById('xf-copy').offsetParent !== null, btn: document.getElementById('xf-send-btn').textContent }));
+    const a1 = await at();
+    check('app preview: Download asks if the file is there; nothing counts as sent', a1.ask && !a1.copy && /is it there\?$/.test(a1.msg) && a1.btn === 'Send 1', JSON.stringify(a1));
+    await f.click('#xf-there-no');
+    const a2 = await at();
+    await f.evaluate(() => { window.__copied = ''; document.addEventListener('copy', () => { window.__copied = document.activeElement?.value ?? ''; }); Object.defineProperty(navigator, 'clipboard', { value: undefined }); });
+    await host.screenshot({ path: join(shots, 'send-in-app.png') });
+    await f.click('#xf-copy');
+    const text = await f.evaluate(() => window.__copied);
+    check('app preview: not there: the page says to open a browser, and the marks can be copied as text', !a2.ask && a2.copy && /lets no file out/.test(a2.msg) && (await at()).btn === 'Send 1' && /, field update \d{4}-\d\d-\d\d\n#\d+ .*: Done\n$/.test(text) && !hasDev(text), JSON.stringify([a2, text, await at()]));
+    await f.click('#xf-send-dl'); await f.click('#xf-there-yes');
+    check('app preview: it is there: sent', (await at()).btn === 'Send', JSON.stringify(await at()));
+    await fc.close();
+    const off = await browser.newContext({ ...devices['iPhone 13'], javaScriptEnabled: false });
+    const op = await off.newPage();
+    await op.goto('file://' + fileA);
+    await op.waitForTimeout(2300);
+    check('an app that runs no scripts: the page says that its buttons do not work', /The buttons do not work here/.test(await op.locator('#xo-off').innerText()) && await op.locator('#xo-off').isVisible());
+    await op.screenshot({ path: join(shots, 'no-scripts.png') });
+    await off.close();
+  }
+
   // ------------------------------------------------------------ WP7: the office reads the return
   const info = await vp.evaluate(async ([b64, guids]) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

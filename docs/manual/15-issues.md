@@ -801,6 +801,14 @@ where a page opened from Mail or a chat app may not be allowed to send or to kee
 
 ## 15.4e Test a phone first
 
+**Open the pages in a browser, not in the preview of an app.** On a real iPhone, the preview of a chat app gave a page no location and no compass, and a
+saved file arrived nowhere. A live page notices this: it says so when the location is refused, and after **Download** it asks **It is there** or **It is not there**
+before anything counts as sent. If it is not there, **Copy as text** gives the marks and notes to paste in a message (no photos). A preview that runs no scripts shows
+**The buttons do not work here**.
+
+**On an iPhone, plan for a web address.** An iPhone shows a page from Files or Mail in a preview, and gives its location only to a page with an https address. Put the
+pages on a web server with https that your crew can reach, and send the link instead of the file. Who can open the address can read the page, so protect it if it is not public.
+
 Phones differ in what they allow a page that was opened from a file. Find out before a crew depends on it:
 
 ```

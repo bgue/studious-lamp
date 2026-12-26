@@ -5,6 +5,7 @@
 import { writeFieldReturn } from '../bcf/writeField';
 import { el } from '../field/dom';
 import { funnelHalf, funnelSvg, inFunnel } from '../field/funnel';
+import { INSIDE_TEXT, insideApp } from '../field/inside';
 import { listenHeading } from '../field/heading';
 import { newGuid } from '../field/marks';
 import { reencode, thumb } from '../field/photo';
@@ -55,6 +56,8 @@ function start(two: Kept | null): void {
   const p = (text: string): HTMLElement => el('p', { text });
 
   app.append(p('Open this page the way your crew gets its pages. Do the steps in this order and send the result at the end. It takes about five minutes, outdoors.'));
+
+  if (insideApp()) app.append(el('p', { id: 'inside', text: `${INSIDE_TEXT} There the compass, GPS and saving a file are often blocked, so the result is about this app, not about the browser of your phone. To test that, open the page in Safari or Chrome. On an iPhone this needs a web address (https).` }));
 
   // ---- 1 where it was opened, and whether it keeps things
   const from = el('select', { id: 'from', attrs: { 'aria-label': 'Opened from' } }, ['', 'Files', 'Mail', 'WhatsApp', 'Teams', 'Another chat app', 'A web address', 'Another way'].map((x) => el('option', { text: x || 'Choose', attrs: { value: x } })));
@@ -323,7 +326,7 @@ function start(two: Kept | null): void {
     const d = new Date(), two2 = (n: number): string => String(n).padStart(2, '0');
     box.value = reportText({
       version: cfg.version, at: `${d.getFullYear()}-${two2(d.getMonth() + 1)}-${two2(d.getDate())}`, from: st.from, phone: `${navigator.userAgent}; screen ${screen.width} x ${screen.height}`,
-      page: `${location.protocol.replace(':', '')}, ${window.isSecureContext ? 'secure' : 'not secure'}, ${window.top === window ? 'on its own' : 'inside another page'}, opened ${st.opened} times`, results: r, canSend: !!cfg.to,
+      page: `${location.protocol.replace(':', '')}, ${window.isSecureContext ? 'secure' : 'not secure'}, ${insideApp() ? `inside an app${window.top === window ? '' : ' (in a frame)'}` : 'in a browser'}, opened ${st.opened} times`, results: r, canSend: !!cfg.to,
     });
   }
 

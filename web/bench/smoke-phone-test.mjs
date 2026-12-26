@@ -73,6 +73,7 @@ try {
   const a = await phone('iPhone 13');
   let p = await a.open('office.html');
   check('the warning for apps that run nothing is gone when the page runs', await p.locator('#off').isHidden());
+  check('in a browser there is no word about an app', (await p.locator('#inside').count()) === 0 && /, in a browser, /.test(await p.locator('#report').inputValue()));
   check('the first time nothing is done', /^0 of 7 done/.test(await p.locator('#sum').textContent()), await p.locator('#sum').textContent());
   await p.selectOption('#from', 'Mail');
   await p.waitForTimeout(300);
@@ -178,6 +179,17 @@ try {
   await p.click('#lost');
   check('It forgot me is kept as a problem', (await chip(p, 'keep')) === 'bad');
   await c.ctx.close();
+
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+    const host = await ctx.newPage();
+    await host.setContent('<iframe id="f" sandbox="allow-scripts allow-same-origin"></iframe>');
+    await host.evaluate((t) => { document.getElementById('f').srcdoc = t; }, readFileSync(at('plain.html'), 'utf8'));
+    const f = await (await host.waitForSelector('#f')).contentFrame();
+    await f.waitForSelector('#inside');
+    check('inside an app the page says that the result is about the app', /not about the browser/.test(await f.locator('#inside').textContent()) && /inside an app \(in a frame\)/.test(await f.locator('#report').inputValue()));
+    await ctx.close();
+  }
 
   const okUrls = new Set([`POST http://127.0.0.1:${port}/r/R-0000`, 'POST http://127.0.0.1:9/r/R-0000', `POST http://127.0.0.1:${other.address().port}/r/R-0000`]);
   check('nothing else is asked for', asked.every((u) => /^GET file:(office|nobody|other)\.html$/.test(u) || okUrls.has(u)), [...new Set(asked)].join(', '));

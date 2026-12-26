@@ -4030,6 +4030,12 @@ update and does not say who signed. No position is sent. <code>responses verify<
 <p><strong>Try it on the phones of your crew first.</strong> It is tested in Chromium with pages opened from a file. It is not tested on a real iPhone or Android phone,
 where a page opened from Mail or a chat app may not be allowed to send or to keep anything. Ask whoever is responsible for privacy before you use selfies.</p>
 <h2><a href="#s-15-4">15.4</a>e Test a phone first</h2>
+<p><strong>Open the pages in a browser, not in the preview of an app.</strong> On a real iPhone, the preview of a chat app gave a page no location and no compass, and a
+saved file arrived nowhere. A live page notices this: it says so when the location is refused, and after <strong>Download</strong> it asks <strong>It is there</strong> or <strong>It is not there</strong>
+before anything counts as sent. If it is not there, <strong>Copy as text</strong> gives the marks and notes to paste in a message (no photos). A preview that runs no scripts shows
+<strong>The buttons do not work here</strong>.</p>
+<p><strong>On an iPhone, plan for a web address.</strong> An iPhone shows a page from Files or Mail in a preview, and gives its location only to a page with an https address. Put the
+pages on a web server with https that your crew can reach, and send the link instead of the file. Who can open the address can read the page, so protect it if it is not public.</p>
 <p>Phones differ in what they allow a page that was opened from a file. Find out before a crew depends on it:</p>
 <pre tabindex="0"><code>xray phone-test --out phone-test.html
 xray phone-test --out phone-test.html --to https://updates.example.com

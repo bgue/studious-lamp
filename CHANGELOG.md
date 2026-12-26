@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Pages opened inside an app no longer say "Done" when no file was saved.** A test on a real iPhone showed that the preview of an app gives a page no location or compass, and that a saved file arrives nowhere. The live page now notices this, asks if the file is there before it counts the marks as sent, and offers **Copy as text**. A page that an app shows without running it says that its buttons do not work. The phone test says when it runs inside an app.
+
 ## v68 - 2026-12-25
 
 - **A direction funnel on the You are here dot.** On the live map page a funnel opens from the dot the way you face (or the way you walk, without a compass). Turn until it is on the red line to the issue: it goes green, and the panel says **In the funnel: ahead of you**. It is wider when the compass is less sure. This replaces the turn hint ("Turn 40° left"). The distance now reads **13.2 m SE**. The compass is also right when the phone is held sideways, and steadier.

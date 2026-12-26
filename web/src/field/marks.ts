@@ -145,6 +145,17 @@ export function sendSummary(c: Counts): string {
 /** Offer Send after every fifth unsent change. */
 export const offerSend = (unsent: number): boolean => unsent > 0 && unsent % 5 === 0;
 
+/** The marks and notes as text, for a phone that hands over no file. Photos are only counted. */
+export function marksAsText(title: string, day: string, ev: readonly Ev[], pins: ReadonlyArray<{ g: string; n: number; t: string }>): string {
+  const out = [`${title}, field update ${day}`];
+  for (const p of pins) {
+    if (!p.g || !ev.some((e) => e.g === p.g)) continue;
+    const m = lastMark(ev, p.g), note = noteOf(ev, p.g).replace(/\s+/g, ' ').trim(), k = photosOf(ev, p.g).length;
+    out.push(`#${p.n} ${p.t}: ${[m ? markText(m) : 'not marked', ...(note ? [`note: ${note}`] : []), ...(k ? [`${k} photo${k === 1 ? '' : 's'}, not in this text`] : [])].join('; ')}`);
+  }
+  return `${out.join('\n')}\n`;
+}
+
 /** The size a picture is drawn at: the long side at most `max`, never enlarged. */
 export function fitSize(w: number, h: number, max = 1600): { w: number; h: number } {
   const k = Math.min(1, max / Math.max(w, h, 1));

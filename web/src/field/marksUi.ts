@@ -4,10 +4,12 @@
 import { $, button, el } from './dom';
 import { REASONS, isReason } from '../issues/updateWords';
 import type { Reason } from '../issues/updateWords';
-import { MARKS, addEvent, counts, mergeStores, doneText, lastMark, markOf, markText, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
+import { MARKS, addEvent, counts, mergeStores, doneText, lastMark, markOf, markText, marksAsText, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
 import type { MarkKind, Store } from './marks';
 import { reencode, thumb } from './photo';
+import { dayOf } from './text';
 import { buildReturn, canShareFile, downloadFile, shareFile } from './send';
+import { INSIDE_TEXT, insideApp } from './inside';
 import { getPhoto, loadStore, putPhoto, saveStore, secondStore } from './store';
 import type { Shell } from './shell';
 import type { XoApi } from './xo';
@@ -163,10 +165,27 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   const dl = button('xf-send-dl', 'Download', 'Save the file on this phone', () => { void doDownload(); });
   const close = button('xf-send-x', 'Close', 'Close', () => { dlg.hidden = true; });
   let built: Awaited<ReturnType<typeof buildReturn>> | null = null;
+  // inside the preview of an app a download can arrive nowhere: nothing counts as sent before the person has seen the file
+  const inside = insideApp();
+  const there = el('div', { cls: 'xf-srow', id: 'xf-there', attrs: { hidden: '' } }, [
+    button('xf-there-yes', 'It is there', 'The file is on this phone', () => { there.hidden = true; sent(); }),
+    button('xf-there-no', 'It is not there', 'The file is not on this phone', () => { there.hidden = true; textRow.hidden = false; msg.textContent = `${INSIDE_TEXT} It lets no file out. Open the page in a browser, Safari or Chrome, and mark there. Or copy your marks and notes as text and send that; photos do not go with it.`; }),
+  ]);
+  const textRow = el('div', { cls: 'xf-srow', attrs: { hidden: '' } }, [button('xf-copy', 'Copy as text', 'Copy the marks and notes as text', () => { void copyText(); })]);
+  async function copyText(): Promise<void> {
+    const t = marksAsText(page.title || document.title, dayOf(new Date().toISOString()), store.ev, xo.pins.map((p) => ({ g: p.g ?? '', n: p.n, t: p.t })));
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch {
+      const a = el('textarea', {}); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; dlg.append(a); a.select();
+      try { ok = document.execCommand('copy'); } catch { /* told below */ }
+      a.remove();
+    }
+    msg.textContent = ok ? 'Copied. Paste it in a message to the office. The marks stay on this page as not sent.' : 'This app does not let the page copy either. Open the page in a browser, Safari or Chrome.';
+  }
   const dlg = el('section', { id: 'xf-send', attrs: { role: 'dialog', 'aria-label': 'Send the marks back', hidden: '' } }, [
     el('h2', { text: 'Send the marks back' }), sum,
     el('p', { cls: 'xf-fine', text: 'The file holds your marks, notes and photos. It holds no position and, unless you add one below, no name. Nothing leaves this phone until you share or save the file.' }),
-    el('label', { cls: 'xf-nm' }, [nameBox, ' Add my name (kept only in this page on this device)']), nameIn, msg,
+    el('label', { cls: 'xf-nm' }, [nameBox, ' Add my name (kept only in this page on this device)']), nameIn, msg, there, textRow,
     el('div', { cls: 'xf-srow' }, [share, dl, close]),
   ]);
   document.body.append(dlg);
@@ -188,6 +207,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   }
   function openSend(): void {
     dlg.hidden = false;
+    there.hidden = textRow.hidden = true;
     sendBtn.classList.remove('xf-attn');
     nameBox.checked = !!store.name;
     nameIn.value = store.name ?? '';
@@ -224,7 +244,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     if (busy) await pending;
     if (!built) return;
     downloadFile(built.file);
-    sent();
+    if (inside) { msg.textContent = `${INSIDE_TEXT} Look for ${built.file.name} on this phone: is it there?`; textRow.hidden = true; there.hidden = false; } else sent();
   }
   // the second copy: the first was lost or old when it has more, and is written again
   void secondStore(page.id).then((s) => {

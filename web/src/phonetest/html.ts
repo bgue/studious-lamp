@@ -23,6 +23,7 @@ button.go,.file.go{background:#1558b0;border-color:#1558b0;color:#fff;font-weigh
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 0}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center}.file input{position:absolute;inset:0;opacity:0;font-size:60px}
 .row img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+#inside{background:#fdeec4;border:1px solid #614300;border-radius:12px;padding:12px 14px}
 #off{background:#fadbd8;border:2px solid #8a1c13;border-radius:12px;padding:14px;margin:12px 0}
 [hidden]{display:none!important}
 #way{text-align:center;padding:6px 0 0}#way b{display:block;font-size:44px;line-height:1.15;font-variant-numeric:tabular-nums}#way svg{width:96px;height:96px}

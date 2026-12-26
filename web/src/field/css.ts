@@ -292,6 +292,7 @@ tr.xf-m-question td:nth-child(5)::after{content:" ?";color:var(--ac);font-weight
 #xf-send button{font:inherit;min-height:48px;padding:6px 14px;border:1px solid var(--bs);border-radius:8px;background:var(--sf);cursor:pointer;color:var(--tx)}
 #xf-send button:disabled{opacity:.5}
 #xf-send .xf-srow{display:flex;flex-wrap:wrap;gap:8px}
+#xf-send .xf-srow[hidden]{display:none}
 #xf-send #xf-send-dl{background:var(--ac);border-color:var(--ac);color:var(--oa)}
 @media print{#xf-top,#xf-tools,#xf-nav,#xf-sheet,.xf-fab{display:none}body.xf{height:auto;overflow:visible}}
 `;

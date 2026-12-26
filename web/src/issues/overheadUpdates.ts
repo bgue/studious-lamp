@@ -3,6 +3,7 @@
 // the page works without it) and leave only as a `<page>-updates.json` the person saves (format xray-issue-updates/2, src/issues/updates.ts).
 // The page makes no network request. The file has no name of a person and no position of the device; all text is set with textContent.
 
+import { INSIDE_JS, INSIDE_TEXT } from '../field/inside';
 import { RELEASE } from '../whatsnew/release';
 import { KEEP_JS } from './overheadKeep';
 import { safeJson } from './overheadPayload';
@@ -44,6 +45,7 @@ export const UPDATES_MARKUP = `<div class="xu-bar" id="xu-bar" role="region" ari
 export const UPDATES_SCRIPT = `(function(){
 'use strict';
 ${KEEP_JS}
+${INSIDE_JS}
 var raw=document.getElementById('xo-upd-data');if(!raw||typeof XP==='undefined'||!XP.page)return;
 var D=JSON.parse(raw.textContent),KEY='xo-upd:'+D.id,L=[],M=Object.create(null),DR=Object.create(null),kept=true,shown=null,
 NS='http://www.w3.org/2000/svg',LAB=${JSON.stringify(UPDATE_LABEL)},WHY=${JSON.stringify(REASONS)},COL={done:'#1a7f37',notdone:'#556071',constrained:'#a86200',question:'#1a5fb4'},
@@ -66,7 +68,7 @@ var pb=$('xu-psave');if(pb){pb.disabled=!n;pb.textContent=n?'Save updates ('+n+'
 function download(){var keys=Object.keys(M),now=new Date(),P=XP.page,f,u,a;if(!keys.length)return;
 f={format:'${UPDATES_FORMAT}',page:{title:String(P.page.title).slice(0,${UPDATE_LIMITS.textChars}),made:P.made,model:String(P.model.name).slice(0,${UPDATE_LIMITS.textChars}),viewer:D.viewer},made:now.toISOString(),updates:keys.map(function(k){return M[k]}).sort(function(x,y){return x.n-y.n})};
 u=URL.createObjectURL(new Blob([JSON.stringify(f,null,2)+'\\n'],{type:'application/json'}));a=document.createElement('a');a.href=u;a.download=D.name+'-updates.json';a.style.display='none';document.body.appendChild(a);a.click();a.parentNode.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u)},10000);
-var c=$('xu-count');if(c)c.textContent='Saved '+keys.length+' update'+(keys.length===1?'':'s')+'. Send the file to the office.'}
+var c=$('xu-count');if(c)c.textContent=xoInside()?'${INSIDE_TEXT} Look for '+a.download+': if it is not on the phone, open the page in a browser, Safari or Chrome, and mark there.':'Saved '+keys.length+' update'+(keys.length===1?'':'s')+'. Send the file to the office.'}
 function panel(box,n){var i=XP.by[n];if(!i)return;shown=i.key;
 var s=el('section','xu-sec'),row=el('div','xu-row'),ta=el('textarea'),msg=el('p','xu-msg'),btns={},m=M[i.key],ask=false,sl=el('select'),o0=el('option','','Why? Choose a reason');
 sl.id='xu-why';sl.setAttribute('aria-label','Why is it constrained?');o0.value='';sl.appendChild(o0);WHY.forEach(function(w){var o=el('option','',w[1]);o.value=w[0];sl.appendChild(o)});

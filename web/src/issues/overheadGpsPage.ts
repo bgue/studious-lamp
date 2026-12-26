@@ -10,6 +10,7 @@
 // other images, fonts or scripts from outside, and the CSP of the file (default-src 'none') would stop one. The Directions links carry the
 // issue's place, never yours, and only go anywhere when tapped.
 
+import { INSIDE_JS, INSIDE_TEXT, OFF_CSS, OFF_HTML, OFF_JS } from '../field/inside';
 import { sunTags } from './overheadSun';
 import { metaText, ringLegend, sincePart } from './overheadSincePage';
 import { dispatchCss, dispatchLegend, dispatchMeta } from './overheadDispatchPage';
@@ -152,6 +153,7 @@ function save(v){try{if(v===null)localStorage.removeItem(KEY);else localStorage.
 function restore(){try{var s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
 // ---- messages
 var msgs={};
+${INSIDE_JS}
 function msg(k,text,cls){if(text)msgs[k]={t:text,c:cls||''};else delete msgs[k];var b=$('xo-gps-msg');if(!b)return;b.textContent='';for(var key in msgs){var li=document.createElement('li');li.textContent=msgs[key].t;if(msgs[key].c)li.className=msgs[key].c;li.setAttribute('data-k',key);b.appendChild(li)}}
 // ---- view. The map may be turned by rot degrees (clockwise) about the middle of the view; the view point (x, -y) is shown at R(rot) of it.
 function size(){var r=map.getBoundingClientRect();return{w:Math.max(1,r.width),h:Math.max(1,r.height)}}
@@ -343,7 +345,8 @@ msg('wait','Waiting for a position fix...','');
 watchId=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:1000,timeout:30000});
 if(b){b.setAttribute('aria-pressed','true');b.textContent='Stop'}nav()}
 function onErr(er){
-if(er.code===1){msg('perm','Location permission was denied. Allow location for this page in the browser\\u2019s site settings, then press You are here again.'+(location.protocol==='file:'?' Some browsers never allow location for a file opened from disk: open it from an https address instead.':''),'err');msg('wait','');stopWatch()}
+if(er.code===1&&xoInside()){msg('perm','${INSIDE_TEXT} It gives the page no location. Open the page in a browser, Safari or Chrome.','err');msg('wait','');stopWatch()}
+else if(er.code===1){msg('perm','Location permission was denied. Allow location for this page in the browser\\u2019s site settings, then press You are here again.'+(location.protocol==='file:'?' Some browsers never allow location for a file opened from disk: open it from an https address instead.':''),'err');msg('wait','');stopWatch()}
 else if(er.code===2){msg('wait','Your device could not work out a position (no GPS or network signal). Still trying.','')}
 else msg('wait','Waiting for a position fix... (open sky helps)','')}
 // ---- next nearest open issue
@@ -560,11 +563,12 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
   const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div>${hasCap ? '<div id="xo-caps" aria-hidden="true"></div>' : ''}</div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
   const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null, false);
-  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${updatesPart(d.updates, 'css')}${sincePart(d, 'css')}${dispatchCss(d)}\n${FIELD_CSS}`;
+  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${updatesPart(d.updates, 'css')}${sincePart(d, 'css')}${dispatchCss(d)}\n${FIELD_CSS}\n${OFF_CSS}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg${wantCmp ? '' : ' xg-nocmp'}${wantNb ? '' : ' xg-nonb'}">
 <h1>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</h1>
+${OFF_HTML}
 <p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}${dispatchMeta(d).map(([k, v]) => meta(k, v)).join('')}</p>
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}${ringLegend(d)}${dispatchLegend(d)}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
@@ -578,6 +582,6 @@ ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: true, shots })}${readerScript(true)}<script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${updatesPart(d.updates, 'script')}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
+</main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: true, shots })}${readerScript(true)}<script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${OFF_JS}${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${updatesPart(d.updates, 'script')}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }
