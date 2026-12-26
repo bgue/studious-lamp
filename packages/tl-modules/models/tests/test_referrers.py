@@ -49,6 +49,7 @@ from tl_testkit.models.world import (
     World,
     without_xref_guard,
 )
+from tl_testkit.subjects import fill_subjects
 
 PROJECT = "P123"
 OTHER = "P999"
@@ -259,6 +260,7 @@ def forge(world: World, template: str, count: int, start: int = 0) -> list[str]:
             for n in range(start, start + count)
         ]
         conn.execute(statement, params)
+        fill_subjects(conn, [str(p["id"]) for p in params])
     return [str(p["id"]) for p in params]
 
 
