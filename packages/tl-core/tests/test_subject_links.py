@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from tl_core import confidentiality as cf
 from tl_core.modules import (
+    ChildSource,
     ConfidentialSource,
     ModuleLoadError,
     ModuleSpec,
@@ -27,7 +28,7 @@ def _spec(*links: SubjectLink, name: str = "demo", types: tuple[str, ...] = ("de
 def test_a_declared_link_is_read_after_the_cores_own_at_call_time() -> None:
     with use_modules([]):
         core = cf.subject_links()
-    assert {link.record_type for link in core} == cf.core_subject_types()
+    assert core == cf.core_subject_links()
     with use_modules([_spec(LINK)]):
         assert cf.subject_links() == (*core, LINK)
 
@@ -76,6 +77,27 @@ def test_an_item_of_another_kind_is_refused(field: str, item: object) -> None:
     given: dict[str, Any] = {field: [item]}
     with pytest.raises(ModuleLoadError, match=f"{field} must hold"):
         ModuleSpec(name="demo", record_types=frozenset({"demo.Thing"}), projectors=list, **given)
+
+
+CHILD = ChildSource(frozenset({"demo.Kid"}), "cur_demo_kid", "id", "thing_id")
+
+
+def _source(children: Any) -> ConfidentialSource:
+    return ConfidentialSource(
+        frozenset({"demo.Thing"}), "cur_demo_thing", "id", "class", children=children
+    )
+
+
+def test_a_one_shot_iterable_of_children_keeps_them() -> None:
+    source = _source(x for x in [CHILD])
+    for _ in range(2):
+        assert source.children == (CHILD,)
+
+
+def test_a_child_of_another_kind_is_refused() -> None:
+    item: Any = ("demo.Kid", "cur_demo_kid", "id", "thing_id")
+    with pytest.raises(ModuleLoadError, match="children must hold ChildSource"):
+        _source([CHILD, item])
 
 
 def test_a_type_of_another_module_is_refused() -> None:

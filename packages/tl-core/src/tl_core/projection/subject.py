@@ -1,13 +1,14 @@
 """``cur_core_subject``: the record each record is about, one table for every module (ADR-0041).
 
 ``Record.Created`` makes the row, with no subject, of a record whose type names none. A record of a
-type that names one (``_links``) gets its row when its module's own row exists; ``LATE`` types are
-the exception. A record of a type that is not core, not a registered extension type and not of an
-installed module gets no row at all: a rebuild without a module would else store "no subject" for
-its records. After an event of a declaring module, the column is copied again for the event's
-record and for every record its payload names, since a projector may write the row of another
-record than the stream's (``Scaffold.Inspected`` makes the inspection's row). Registered after the
-module projectors, so it reads what they wrote for the same event, in the same transaction.
+type that names one (``_links``) gets its row when its module's own row exists; a type whose link
+is ``late`` is the exception. A record of a type that is not core, not a registered extension type
+and not of an installed module gets no row at all: a rebuild without a module would else store "no
+subject" for its records. After an event of a declaring module, the column is copied again for the
+event's record and for every record its payload names, since a projector may write the row of
+another record than the stream's (``Scaffold.Inspected`` makes the inspection's row). Registered
+after the module projectors, so it reads what they wrote for the same event, in the same
+transaction.
 
 ``subject_drift`` compares the table with the modules' columns.
 """
@@ -20,15 +21,12 @@ from dataclasses import dataclass
 from sqlalchemy import Connection, bindparam, text
 from tl_schema.ddl_loader import statements
 
-from tl_core.confidentiality import SUBJECT_LINKS, payload_record_ids
+from tl_core.confidentiality import core_subject_links, payload_record_ids
 from tl_core.ledger import Event
-from tl_core.modules import ModuleSpec, load_modules
+from tl_core.modules import ModuleSpec, SubjectLink, load_modules
 from tl_core.projection.registry import handles_all
 
 TABLE = "cur_core_subject"
-#: Types whose records are named by others before their own row exists (a traveler's gate
-#: inspections): their row is made at once, with no subject.
-LATE = frozenset({"route.Traveler"})
 _CHUNK = 500
 
 _INSERT_NEW = text(
@@ -48,14 +46,13 @@ _REGISTERED = text(f"{_REGISTERED_TYPES} AND type_name = :type LIMIT 1")
 #: A record type ``r.type`` that has rows: core, an installed module's, or a registered one.
 _KNOWN = f"(r.type LIKE 'core.%' OR r.type IN :module_types OR r.type IN ({_REGISTERED_TYPES}))"
 
-#: ``(type, table, id column, subject column)``: the column that names a record's subject.
-Link = tuple[str, str, str, str]
 
-
-def _links(specs: Sequence[ModuleSpec]) -> tuple[Link, ...]:
-    """The declared subject columns of the types the modules in ``specs`` provide."""
+def _links(specs: Sequence[ModuleSpec]) -> tuple[SubjectLink, ...]:
+    """The core's own links of the types the modules in ``specs`` provide, then the links those
+    specs declare."""
     types = _module_types(specs)
-    return tuple(row for row in SUBJECT_LINKS if row[0] in types)
+    core = tuple(link for link in core_subject_links() if link.record_type in types)
+    return (*core, *(link for spec in specs for link in spec.subjects))
 
 
 def _module_types(specs: Sequence[ModuleSpec]) -> frozenset[str]:
@@ -66,7 +63,7 @@ class RecordSubjectProjector:
     name = "core_subject"
 
     def __init__(self, specs: Sequence[ModuleSpec]) -> None:
-        self._links = {row[0]: row for row in _links(specs)}
+        self._links = {link.record_type: link for link in _links(specs)}
         self._module_types = _module_types(specs)
         # A projector writes its own module's tables only, so what the projectors of the
         # declaring modules handle is what can change a declared column.
@@ -91,9 +88,10 @@ class RecordSubjectProjector:
     def apply(self, conn: Connection, event: Event) -> None:
         if event.event_type == "Record.Created":
             record_type: str = event.payload["record_type"]
-            if (record_type not in self._links or record_type in LATE) and self._known(
-                conn, record_type
-            ):
+            # A ``late`` link's records are named by others before their own row exists (a
+            # traveler's gate inspections): their row is made at once, with no subject.
+            link = self._links.get(record_type)
+            if (link is None or link.late) and self._known(conn, record_type):
                 # Never over a row: in a rebuild of part of the projectors the module's rows are
                 # already there, and an earlier event may have named this record.
                 conn.execute(_INSERT_NEW, {"id": event.stream_id})
@@ -107,16 +105,17 @@ class RecordSubjectProjector:
 
     def _copy(self, conn: Connection, ids: list[str]) -> None:
         """Store the declared column of each record in ``ids`` whose module row exists."""
-        by_link: dict[Link, list[str]] = {}
+        by_link: dict[SubjectLink, list[str]] = {}
         for start in range(0, len(ids), _CHUNK):
             chunk = {"ids": ids[start : start + _CHUNK]}
             for record_id, record_type in conn.execute(_TYPES, chunk):
                 link = self._links.get(record_type)
                 if link is not None:
                     by_link.setdefault(link, []).append(record_id)
-        for (_, table, id_column, column), found in by_link.items():
+        for link, found in by_link.items():
             read = text(
-                f"SELECT {id_column}, {column} FROM {table} WHERE {id_column} IN :ids"
+                f"SELECT {link.id_column}, {link.column} FROM {link.table} "
+                f"WHERE {link.id_column} IN :ids"
             ).bindparams(bindparam("ids", expanding=True))
             rows: list[dict[str, str | None]] = []
             for start in range(0, len(found), _CHUNK):
@@ -144,7 +143,9 @@ def subject_drift(conn: Connection) -> list[SubjectDrift]:
     specs = load_modules()
     links = _links(specs)
     found: list[SubjectDrift] = []
-    for record_type, table, id_column, column in links:
+    for link in links:
+        record_type, table = link.record_type, link.table
+        id_column, column = link.id_column, link.column
         differs = text(
             f"SELECT r.id, s.subject_id, m.{column}, m.{id_column} FROM cur_core_record r "
             f"LEFT JOIN {table} m ON m.{id_column} = r.id "
@@ -167,7 +168,7 @@ def subject_drift(conn: Connection) -> list[SubjectDrift]:
         f"AND {_KNOWN}"
     ).bindparams(bindparam("linked", expanding=True), bindparam("module_types", expanding=True))
     values = {
-        "linked": [row[0] for row in links],
+        "linked": [link.record_type for link in links],
         "module_types": sorted(_module_types(specs)),
     }
     found.extend(SubjectDrift(row[0], row[1], row[2], None) for row in conn.execute(plain, values))
@@ -189,7 +190,6 @@ def records_left_out(conn: Connection) -> int:
 
 
 __all__ = [
-    "LATE",
     "RecordSubjectProjector",
     "SubjectDrift",
     "records_left_out",

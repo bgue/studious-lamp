@@ -173,9 +173,10 @@ _CORE_SUBJECTS: Final = (
 )
 
 
-def core_subject_types() -> frozenset[str]:
-    """The record types whose subject link the core declares; no module may declare one again."""
-    return frozenset(link.record_type for link in _CORE_SUBJECTS)
+def core_subject_links() -> tuple[SubjectLink, ...]:
+    """The subject links the core declares itself; no module may declare one of their types
+    again."""
+    return _CORE_SUBJECTS
 
 
 def subject_links() -> tuple[SubjectLink, ...]:

@@ -192,6 +192,13 @@ class ConfidentialSource:
     children: tuple[ChildSource, ...] = ()
 
     def __post_init__(self) -> None:
+        # Kept as a tuple: a one-shot iterable would be used up by the checks and hide no child.
+        children: tuple[object, ...] = tuple(self.children)
+        if not all(isinstance(child, ChildSource) for child in children):
+            raise ModuleLoadError(
+                f"confidential source {self.table!r}: children must hold ChildSource items only"
+            )
+        object.__setattr__(self, "children", children)
         names = [self.table, self.id_column, self.class_column]
         names += [self.clearance_table] if self.clearance_table else []
         names += [self.clearance_record_column, self.clearance_account_column]
@@ -508,7 +515,7 @@ class ModuleSpec:
         while ``load_modules`` holds its lock: it must not call it, nor ``subject_links``."""
         from tl_core import confidentiality  # avoid an import cycle
 
-        declared = set(confidentiality.core_subject_types())
+        declared = {link.record_type for link in confidentiality.core_subject_links()}
         for link in self.subjects:
             if link.record_type not in self.record_types:
                 raise ModuleLoadError(

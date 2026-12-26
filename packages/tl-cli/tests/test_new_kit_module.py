@@ -37,6 +37,7 @@ from tl_core.kit.engine import command_rows, handler_for
 from tl_core.kit.errors import KitErrors, KitStateError
 from tl_core.kit.hooks import CommandHooks, KitHooks
 from tl_core.kit.module import module_spec
+from tl_core.modules import SubjectLink
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_schema.kit.ir import CommandIR, EventIR, InputIR, KitModule
@@ -511,6 +512,21 @@ def test_events_reached_an_event_no_command_appends(
     check(replace(case, unreached=named), "events_reached", new_db())
     stale = replace(generated.case, unreached={"Widget.Created": "a job"})
     _fails(stale, "events_reached", new_db, "Widget.Created")
+
+
+def test_stored_subject_a_declared_column_nothing_fills(
+    generated: Generated, monkeypatch: pytest.MonkeyPatch, new_db: NewDb
+) -> None:
+    link = SubjectLink("widget.Widget", "cur_widget_widget", "id", "note")
+    case = _broken(generated, monkeypatch, _kit(generated), subjects=(link,))
+    check(case, "stored_subject", new_db())  # the note is filled, and stored as it is
+    bare = {**case.answers, "CreateWidget": {"title": "First"}}
+
+    def make(world: Any) -> str:
+        return world.call("CreateWidget", title="First").stream_id
+
+    empty = replace(case, make=make, answers=bare)
+    _fails(empty, "stored_subject", new_db, "nothing fills cur_widget_widget.note")
 
 
 def test_register_reads_a_filter_without_the_stored_value(

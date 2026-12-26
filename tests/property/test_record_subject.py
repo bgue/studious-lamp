@@ -32,7 +32,7 @@ from tl_core import confidentiality as cf
 from tl_core.extypes import registry as registry_of_types
 from tl_core.extypes.provider import attach
 from tl_core.ledger import NewEvent
-from tl_core.modules import ModuleSpec, load_modules, use_modules
+from tl_core.modules import ModuleSpec, SubjectLink, load_modules, use_modules
 from tl_core.projection import subject
 from tl_core.qr import registry
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
@@ -273,8 +273,8 @@ def stored(db: DbTarget) -> dict[str, str | None]:
         return {row[0]: row[1] for row in rows}
 
 
-def declaring() -> dict[str, subject.Link]:
-    return {link[0]: link for link in subject._links(load_modules())}
+def declaring() -> dict[str, SubjectLink]:
+    return {link.record_type: link for link in subject._links(load_modules())}
 
 
 def drift(db: DbTarget) -> list[subject.SubjectDrift]:
@@ -284,10 +284,10 @@ def drift(db: DbTarget) -> list[subject.SubjectDrift]:
 
 def declared(db: DbTarget, record_type: str) -> list[tuple[str, str | None]]:
     """``(record, declared subject)`` for each record of ``record_type`` with a module row."""
-    _, table, id_column, column = declaring()[record_type]
+    link = declaring()[record_type]
     sql = text(
-        f"SELECT r.id, m.{column} FROM cur_core_record r JOIN {table} m ON m.{id_column} = r.id "
-        "WHERE r.type = :type"
+        f"SELECT r.id, m.{link.column} FROM cur_core_record r "
+        f"JOIN {link.table} m ON m.{link.id_column} = r.id WHERE r.type = :type"
     )
     with open_uow(db, readonly=True) as uow:
         return [(r[0], r[1]) for r in uow.conn().execute(sql, {"type": record_type})]
@@ -471,7 +471,7 @@ def test_a_type_that_gains_a_link_drifts_until_the_rebuild(
         before.setattr(
             subject,
             "_links",
-            lambda specs: tuple(x for x in declared_links(specs) if x[0] != punch),
+            lambda specs: tuple(x for x in declared_links(specs) if x.record_type != punch),
         )
         with use_modules([replace(spec) for spec in load_modules()]):  # new projector instances
             new_world(db, "quality_and_qr", tmp_path, monkeypatch)

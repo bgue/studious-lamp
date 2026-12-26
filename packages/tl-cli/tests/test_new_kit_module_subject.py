@@ -20,6 +20,7 @@ from test_new_kit_module_support import (
 from tl_adapters.db import DbTarget
 from tl_core import confidentiality as cf
 from tl_core.modules import SubjectLink
+from tl_core.projection import subject
 from tl_testkit.kit import review
 from tl_testkit.kit.conformance import KitCase, check, review_lines
 
@@ -155,3 +156,19 @@ def test_without_the_link_the_record_is_caught(
     )
     with pytest.raises(AssertionError, match="a bolt could not be hidden"):
         check(bolt, "hidden_left_out", new_db(), partial=True)
+
+
+def test_the_suite_compares_the_stored_subject_with_the_column(
+    bolt: KitCase, new_db: NewDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check(bolt, "stored_subject", new_db(), partial=True)
+    real = subject._links  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(  # the projector skips the kit module's link
+        subject,
+        "_links",
+        lambda specs: tuple(x for x in real(specs) if x.table != "cur_crane_bolt"),
+    )
+    spec = bolt.spec
+    fresh = replace(bolt, spec=lambda: replace(spec()))  # new projector instances
+    with pytest.raises(AssertionError, match="and None in cur_core_subject"):
+        check(fresh, "stored_subject", new_db(), partial=True)
