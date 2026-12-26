@@ -741,3 +741,11 @@ def _insert(db: DbTarget, table: str, column: str, record: str, subject: str | N
         uow.conn().execute(
             text(f"INSERT INTO {table} (id, {column}) VALUES (:i, :p)"), {"i": record, "p": subject}
         )
+        # the links are patched in, so no projector knows them: the stored row is written here
+        uow.conn().execute(
+            text(
+                "INSERT INTO cur_core_subject (id, subject_id) VALUES (:i, :p) "
+                "ON CONFLICT (id) DO UPDATE SET subject_id = excluded.subject_id"
+            ),
+            {"i": record, "p": subject},
+        )

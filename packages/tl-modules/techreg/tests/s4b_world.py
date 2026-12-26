@@ -26,6 +26,7 @@ from tl_mod_schemareg.testing import ADMIN, RegistryWorld
 from tl_mod_techreg.views import Rollup, TypeRow, rollup
 from tl_testkit.kit.world import LEAD, READER, SCOPE
 from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.subjects import fill_subjects
 
 from .test_travelers import (  # pyright: ignore[reportPrivateUsage]
     NAME,
@@ -169,6 +170,7 @@ class Views(Register):
                     ),
                     rows,
                 )
+            fill_subjects(uow.conn(), [row["id"] for row in copies["cur_core_record"]])
 
 
 def _renamed(value: Any, ids: dict[str, str]) -> Any:

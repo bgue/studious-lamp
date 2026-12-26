@@ -394,6 +394,7 @@ def test_many_own_rows_and_scope_links_look_for_the_hidden_records_once(
     from tl_mod_awp.iwp_views import iwp_list
     from tl_mod_awp.names import SCOPE_ITEM, SCOPE_RELATION
     from tl_mod_quality.views import punch_list
+    from tl_testkit.subjects import fill_subjects
 
     scope = f"project:{PROJECT}"
     mine = tmp_path / "own.db"
@@ -425,6 +426,7 @@ def test_many_own_rows_and_scope_links_look_for_the_hidden_records_once(
         _clone(conn, "cur_links", f"link_id = '{link}'", OWN_ROWS,
                link_id="01PERFLINK{:016d}".format, from_id=new_item,
                to_id=lambda n: iwps[n % len(iwps)])  # fmt: skip
+        fill_subjects(conn, [make(n) for make in (new_punch, new_item) for n in range(OWN_ROWS)])
 
     who = cf.Viewer(actor=LOW, level=0, account=LOW)
     with open_uow(str(mine), readonly=True) as uow, cf.use_viewer(who):

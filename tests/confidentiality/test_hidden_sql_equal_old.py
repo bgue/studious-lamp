@@ -37,6 +37,7 @@ from tl_core.modules import (
     confidential_sources,
     is_module_record_type,
 )
+from tl_testkit.subjects import fill_subjects
 
 # --- the old builder, verbatim (reference) ------------------------------------------------------
 
@@ -471,6 +472,7 @@ def build_world(conn: Connection, rows: list[Row] | None = None) -> list[str]:
         "account": "user:ann",
     }
     insert("cur_correspondence_clearance", clearance)
+    fill_subjects(conn, ids)
     return ids
 
 

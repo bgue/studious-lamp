@@ -61,10 +61,10 @@ def seed_world(conn: Connection) -> dict[str, str]:
     item is the only record that can have one); one visible and one hidden record named by the
     blocked check."""
     ids = {"iwp": record(conn, "awp.IWP", "P123-IWP-PIP-0042", status="Draft")}
-    ids["doc"] = record(conn, "test.Plain", "P123-DOC-0001")
+    ids["doc"] = record(conn, "core.Record", "P123-DOC-0001")
     ids["hidden"] = record(conn, "correspondence.Correspondence", "P123-COR-SECRET-0007")
     refs = [
-        {"record_id": ids["doc"], "record_type": "test.Plain", "key": "P123-DOC-0001"},
+        {"record_id": ids["doc"], "record_type": "core.Record", "key": "P123-DOC-0001"},
         {"record_id": ids["hidden"], "record_type": "x", "key": "P123-COR-SECRET-0007"},
     ]
     conn.execute(

@@ -32,6 +32,7 @@ from tl_core.auth import sessions
 from tl_core.kit import reads, registry
 from tl_mod_techreg.testing import RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import PASSWORD, SCOPE
+from tl_testkit.subjects import fill_subjects
 from tl_testkit.tui.helpers import run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
@@ -243,6 +244,7 @@ def _copies(rig: Rig, count: int) -> None:
                 names = ", ".join(copy)
                 marks = ", ".join(f":{c}" for c in copy)
                 conn.execute(text(f"INSERT INTO {table} ({names}) VALUES ({marks})"), copy)
+        fill_subjects(conn, [f"{n:026d}" for n in range(count)])
 
 
 # --- the API and the web ------------------------------------------------------------------------

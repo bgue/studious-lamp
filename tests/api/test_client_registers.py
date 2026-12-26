@@ -24,6 +24,7 @@ from tl_core.modules import load_modules, use_modules
 from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
+from tl_testkit.subjects import fill_subjects
 from tl_testkit.tui.fakes import FakeClient
 from tl_testkit.tui.fakes_scaffold import seed_scaffolds
 from tl_tui.embedded import EmbeddedClient
@@ -216,6 +217,7 @@ def hidden(rig: Rig, targets: list[DbTarget]) -> Hidden:
                 text(f"UPDATE {table} SET for_record_id = :s WHERE id = :i"),
                 {"s": secret, "i": record},
             )
+            fill_subjects(uow.conn(), [record])
     key, request_key = (
         str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=record))
         for record in (scaffold, spare)

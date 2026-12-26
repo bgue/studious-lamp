@@ -55,6 +55,7 @@ from tl_mod_scaffold import views as scaffold_views
 from tl_mod_schedule import registry as sched_registry
 from tl_mod_schedule import report_rows as sched_rows
 from tl_mod_schedule import views as sched_views
+from tl_testkit.subjects import fill_subjects
 
 ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = (
@@ -543,6 +544,7 @@ def point_subject_at(copy: Path, name: str, subject_id: str) -> str:
                     f"UPDATE {table} SET for_record_id = ? WHERE id = ?",
                     (subject_id, requisition),
                 )
+            fill_subjects(conn, [str(requisition)])
             return str(key)
         if name == "requisitions":
             first = min(
@@ -559,6 +561,7 @@ def point_subject_at(copy: Path, name: str, subject_id: str) -> str:
             conn.exec_driver_sql(
                 f"UPDATE {first[2]} SET for_record_id = ? WHERE id = ?", (subject_id, first[1])
             )
+            fill_subjects(conn, [first[1]])
             return first[0]
         table, column = SUBJECT_COLUMN[name]
         key, record = conn.exec_driver_sql(
@@ -567,6 +570,7 @@ def point_subject_at(copy: Path, name: str, subject_id: str) -> str:
             (SCOPE,),
         ).one()
         conn.exec_driver_sql(f"UPDATE {table} SET {column} = ? WHERE id = ?", (subject_id, record))
+        fill_subjects(conn, [str(record)])
         return str(key)
 
 
