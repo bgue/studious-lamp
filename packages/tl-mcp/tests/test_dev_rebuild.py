@@ -74,7 +74,7 @@ def test_only_the_named_projector_is_rebuilt(ledger: DevHarness) -> None:
 
     out = ledger.structured("rebuild_projections", only=["core_record"])
 
-    assert out["projectors"] == ["core_record"]
+    assert out["projectors"] == ["core_record", "core_subject"]  # any selection
     assert core_keys(ledger) == ["K-1", "K-2"]
     assert count(ledger, "cur_pset_values") == 1  # not rebuilt, so the sentinel stays
 
@@ -175,6 +175,6 @@ def test_postgres_rebuild_restores_the_projections_from_the_ledger(
     out = env.structured("rebuild_projections", only=["core_record"])
 
     assert out["dialect"] == "postgres" and out["replayed"] >= 2
-    assert out["projectors"] == ["core_record"]
+    assert out["projectors"] == ["core_record", "core_subject"]  # any selection
     assert pg_keys(url) == ["PG-1", "PG-2"]
     assert pg_count(url, "events") == events_before

@@ -42,3 +42,5 @@ Purpose: rebuild the current-state tables (`cur_*`) from the append-only ledger 
 - `docs/adr/0002-build-environment-constraints.md` (SQLite is the Phase 0 store).
 - `packages/tl-adapters/README.md` (`rebuild_projections`), `packages/tl-core/README.md` (projector contract).
 - `docs/runbooks/run-on-postgres.md` (the same commands on a Postgres ledger).
+
+The stored subject of each record is rebuilt with any selection and checked after every rebuild: `record-subjects.md`.

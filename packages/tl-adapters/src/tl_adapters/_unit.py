@@ -14,6 +14,7 @@ from typing import Any, Protocol, Self
 from sqlalchemy import Connection
 from tl_core.bus import Bus
 from tl_core.ledger import AppendResult, Event, Ledger, NewEvent
+from tl_core.projection.registry import InMemoryRegistry
 from tl_core.projection.types import Projector, ProjectorRegistry
 
 from tl_adapters._payload_check import validate_events
@@ -119,6 +120,26 @@ def create_projection_tables(conn: Connection, registry: ProjectorRegistry, dial
     for projector in registry.all():
         for statement in projector.ddl(dialect):
             conn.exec_driver_sql(statement)
+
+
+#: The projector that copies columns of the module projectors: any partial rebuild includes it.
+_SUBJECT_PROJECTOR = "core_subject"
+
+
+def selected_projectors(
+    registry: ProjectorRegistry, types: Sequence[str] | None
+) -> list[Projector]:
+    """The projectors a rebuild of ``types`` runs (``None``: all), in registry order. A selection
+    also rebuilds ``core_subject`` when the registry has it. An unknown name raises ``KeyError``
+    on an ``InMemoryRegistry`` and is ignored by any other."""
+    every = list(registry.all())
+    if types is None:
+        return every
+    wanted = set(types)
+    if isinstance(registry, InMemoryRegistry):
+        registry.named(wanted)  # refuses an unknown name
+    wanted.add(_SUBJECT_PROJECTOR)
+    return [projector for projector in every if projector.name in wanted]
 
 
 def replay(

@@ -26,6 +26,7 @@ from tl_core.projection.pset import PsetProjector
 from tl_core.projection.record import RecordProjector
 from tl_core.projection.registry import InMemoryRegistry
 from tl_core.projection.settings import SettingProjector
+from tl_core.projection.subject import RecordSubjectProjector
 from tl_core.projection.types import Projector
 from tl_core.projection.workflow import WorkflowProjector
 from tl_core.services.idempotency import IdempotencyTables
@@ -74,6 +75,7 @@ def _build(specs: Sequence[ModuleSpec]) -> list[Projector]:
     # after them; the outbox stays last.
     for projector in module_projectors(specs):
         registry.register(projector)
+    registry.register(RecordSubjectProjector(specs))  # copies the columns those wrote
     # Last, on purpose: it reads the rows the projectors above wrote for the same event.
     registry.register(OutboxProjector())
     return registry.all()

@@ -120,3 +120,22 @@ classes:
         unique_key_slots:
           - scope
           - key
+
+  RecordSubject:
+    title: Record subject
+    description: >-
+      The record each record is about, one row for every record, kept by the projector `core_subject` from the column the
+      record's module declares. Not a record. A NULL subject means the record has none. A record with no row is one whose
+      subject is not stored yet: its module's row does not exist, or its module was absent at a rebuild.
+    annotations:
+      tl:current_state: true
+      tl:table: cur_core_subject
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: The record; equals `cur_core_record.id`.
+      subject_id:
+        range: Ulid
+        description: The record it is about, copied from the column its module declares; null when it has none.
