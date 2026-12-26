@@ -16,7 +16,7 @@
    - Statements are bound and batched: one read of the types for the ids of an event, one read for each table. Table and column names come from declarations only.
 3. **Partial rebuild.** A rebuild of any selection also rebuilds `core_subject`: one shared helper that both `rebuild_projections` use, in place of their copies of the selection code. A registry
    without that projector (a test's own) is left as it is (F8). `tl-mcp` `dev/tool_rebuild.py` names what was rebuilt, this projector included.
-4. **The check.** `subject_drift(conn) -> list[SubjectDrift]` (record id, type, stored, declared): the module row exists and the stored row is missing or differs; a type without a link has
+4. **The check.** `subject_drift(conn) -> list[SubjectDrift]` (record id, type, stored, declared): the stored row is missing or differs, or the module row of a declaring type (module installed) is missing (reason `no row in <table>: full rebuild needed`; amended in fix round 1); a type without a link has
    no row or a subject; a stored row without a record. One statement for each declaring type, plus two. `tl projections rebuild` runs it after a rebuild, prints the count
    and at most 20 lines of ids and types (no titles), and exits 1 when there is any. On demand: `tl ledger verify` runs it too. Operator commands: no viewer filter, ids and types only.
 5. `docs/runbooks/`: the rebuild runbook (or a new short one) says: after this version, `tl init` or the create-schema step, then one `tl projections rebuild`; how to run the check;

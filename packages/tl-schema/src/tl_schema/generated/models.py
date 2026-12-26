@@ -732,6 +732,7 @@ class RecordEnvelope(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'abstract': True, 'from_schema': 'https://example.org/throughline/core/record'})
 
     id: str = Field(default=..., description="""Immutable global identifier; equals the ledger `stream_id`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -945,6 +946,7 @@ class Record(RecordEnvelope):
                                        'unique_key_slots': ['scope', 'key']}}})
 
     id: str = Field(default=..., description="""Immutable global identifier; equals the ledger `stream_id`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -1128,6 +1130,29 @@ class Record(RecordEnvelope):
                        'RecordBody',
                        'Account',
                        'AuthCredential']} })
+
+
+class RecordSubject(ConfiguredBaseModel):
+    """
+    The record each record is about, one row for every record, kept by the projector `core_subject` from the column the record's module declares. Not a record. A NULL subject means the record has none. A record with no row is one whose subject is not stored yet: its module's row does not exist, or its module was absent at a rebuild.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'annotations': {'tl:current_state': {'tag': 'tl:current_state', 'value': True},
+                         'tl:table': {'tag': 'tl:table', 'value': 'cur_core_subject'}},
+         'from_schema': 'https://example.org/throughline/core/record',
+         'title': 'Record subject'})
+
+    id: str = Field(default=..., description="""The record; equals `cur_core_record.id`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
+                       'EventOrigin',
+                       'EventLinkRef',
+                       'CloudEvent',
+                       'Constraint',
+                       'PendingUpload']} })
+    subject_id: Optional[str] = Field(default=None, description="""The record it is about, copied from the column its module declares; null when it has none.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordSubject',
+                       'OutboxEvent',
+                       'WebhookDelivery',
+                       'Constraint',
+                       'ConstraintRaisedPayload']} })
 
 
 class Event(ConfiguredBaseModel):
@@ -8456,6 +8481,7 @@ class EventOrigin(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://example.org/throughline/core/integration'})
 
     id: str = Field(default=..., description="""`urn:tl:<ulid>` of the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -8523,6 +8549,7 @@ class EventLinkRef(ConfiguredBaseModel):
 
     rel: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['EventLinkRef']} })
     id: Optional[str] = Field(default=None, description="""`urn:tl:<ulid>` of the record at the other end.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -8579,6 +8606,7 @@ class CloudEvent(ConfiguredBaseModel):
 
     specversion: Literal["1.0"] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CloudEvent'], 'equals_string': '1.0'} })
     id: str = Field(default=..., description="""The ledger event id. Receivers dedupe on it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -10395,7 +10423,8 @@ class OutboxEvent(ConfiguredBaseModel):
                        'Enricher',
                        'OutboxEvent']} })
     subject_id: str = Field(default=..., description="""The record the event is about, and the delivery ordering key: the stream for record events, the `from` record for link events, the record of a file, the record of a numbering allocation. Equal to `stream_id` when the event has no other subject.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:indexed': {'tag': 'tl:indexed', 'value': True}},
-         'domain_of': ['OutboxEvent',
+         'domain_of': ['RecordSubject',
+                       'OutboxEvent',
                        'WebhookDelivery',
                        'Constraint',
                        'ConstraintRaisedPayload']} })
@@ -10486,7 +10515,8 @@ class WebhookDelivery(ConfiguredBaseModel):
                        'AccountModuleRole',
                        'RuleFiring']} })
     event_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event', 'OutboxEvent', 'WebhookDelivery', 'RuleFiring']} })
-    subject_id: str = Field(default=..., description="""The delivery ordering key (see `OutboxEvent.subject_id`).""", json_schema_extra = { "linkml_meta": {'domain_of': ['OutboxEvent',
+    subject_id: str = Field(default=..., description="""The delivery ordering key (see `OutboxEvent.subject_id`).""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordSubject',
+                       'OutboxEvent',
                        'WebhookDelivery',
                        'Constraint',
                        'ConstraintRaisedPayload']} })
@@ -10738,6 +10768,7 @@ class ExtensionRecord(RecordEnvelope):
          'from_schema': 'https://example.org/throughline/core/extension'})
 
     id: str = Field(default=..., description="""Immutable global identifier; equals the ledger `stream_id`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -13167,6 +13198,7 @@ class Constraint(ConfiguredBaseModel):
          'title': 'Constraint'})
 
     id: str = Field(default=..., description="""Record id; equals the ledger stream id and the `cur_core_record` id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -13204,7 +13236,8 @@ class Constraint(ConfiguredBaseModel):
                        'InboundDelivery',
                        'Constraint',
                        'TelemetryNeed']} })
-    subject_id: str = Field(default=..., description="""The record held back (any record type). Its confidentiality class governs this row, by join at read time.""", json_schema_extra = { "linkml_meta": {'domain_of': ['OutboxEvent',
+    subject_id: str = Field(default=..., description="""The record held back (any record type). Its confidentiality class governs this row, by join at read time.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordSubject',
+                       'OutboxEvent',
                        'WebhookDelivery',
                        'Constraint',
                        'ConstraintRaisedPayload']} })
@@ -13454,7 +13487,8 @@ class ConstraintRaisedPayload(EventPayload):
                        'ConstraintAssignedPayload',
                        'ConstraintClearedPayload',
                        'ConstraintWithdrawnPayload']} })
-    subject_id: str = Field(default=..., description="""The record held back.""", json_schema_extra = { "linkml_meta": {'domain_of': ['OutboxEvent',
+    subject_id: str = Field(default=..., description="""The record held back.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordSubject',
+                       'OutboxEvent',
                        'WebhookDelivery',
                        'Constraint',
                        'ConstraintRaisedPayload']} })
@@ -13827,6 +13861,7 @@ class PendingUpload(ConfiguredBaseModel):
                                                                       'content_sha256']}}})
 
     id: str = Field(default=..., description="""The upload id, a record-style id issued by the server.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'RecordSubject',
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
@@ -13886,6 +13921,7 @@ class PendingUpload(ConfiguredBaseModel):
 # see https://pydantic-docs.helpmanual.io/usage/models/#rebuilding-a-model
 RecordEnvelope.model_rebuild()
 Record.model_rebuild()
+RecordSubject.model_rebuild()
 Event.model_rebuild()
 PsetValue.model_rebuild()
 Link.model_rebuild()

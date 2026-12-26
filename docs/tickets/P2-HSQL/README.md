@@ -7,9 +7,10 @@ Evidence, measurements and traps: `docs/reports/P2-PROCESS-V3/HSQL-S2-spike.md` 
 
 | Piece | What | Needs | Branch | Status |
 |---|---|---|---|---|
-| T | table `cur_core_subject`, its projector, the rebuild rule, the check; nothing reads it | - | `p2/register-hsqlt` | todo |
+| T | table `cur_core_subject`, its projector, the rebuild rule, the check; nothing reads it | - | `p2/register-hsqlt` | merged |
 | D | each module declares its subject columns in its `ModuleSpec`; the core list goes | T for its last step | `p2/register-hsqld` | todo |
 | B0 | tests and test worlds write rows the way the product does | T | `p2/register-hsqlb0` | todo |
+| N1 | a company type cannot take a module's namespace (ticket) | T | `p2/register-hsqln1` | todo |
 | D2 | guides and comments (ticket) | D | `p2/register-hsqld2` | todo |
 | B | the hidden statement reads the table; no row means hidden | T, D, B0 | `p2/register-hsqlb` | todo |
 
@@ -35,4 +36,5 @@ Then P2-QUAL U1a has its room (`docs/tickets/P2-QUAL/U1a-issue-spine.md`).
 
 ## Plan check (2026-12-26): F1 to F12
 Taken: F1 (no row for an absent module's type), F3 (B0 split out), F4, F5 (lock trap), F6, F7, F8, F9, F10 (Sec rows), F11, F12; D's texts are ticket D2. F2: one test file of the models package
-(`test_referrers.py`, `forge`) copies record rows by hand and needs one line before B can merge; that package is the owner's, so the owner is asked. T, D and B0 do not wait for it.
+(`test_referrers.py`, `forge`) copies record rows by hand and needs one line before B can merge; that package is the owner's. The owner said yes on 2026-12-26 to that one line of test data in that
+file, and to nothing else in the package. B0 adds it.

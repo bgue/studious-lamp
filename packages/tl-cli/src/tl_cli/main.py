@@ -370,7 +370,7 @@ def rebuild(
         typer.Option("--only", help="Projector name to rebuild; repeat for several. Default: all."),
     ] = None,
 ) -> None:
-    """Reset projectors and replay the whole ledger into them."""
+    """Reset projectors and replay the whole ledger into them, then check the stored subjects."""
     db: DbTarget = ctx.obj
 
     def carried_out(conn: Connection, last_seq: int) -> None:
@@ -382,6 +382,7 @@ def rebuild(
         db, types=only or None, after_replay=None if only else carried_out
     )
     typer.echo(f"replayed {replayed} events")
+    ledger.check_subjects(db)
 
 
 _add_groups(app, load_modules())  # last, so core names are taken (P2-X4, SR-X4 F1)

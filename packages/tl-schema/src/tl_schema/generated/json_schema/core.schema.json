@@ -6350,6 +6350,30 @@
             "title": "RecordEnvelope",
             "type": "object"
         },
+        "RecordSubject": {
+            "additionalProperties": false,
+            "description": "The record each record is about, one row for every record, kept by the projector `core_subject` from the column the record's module declares. Not a record. A NULL subject means the record has none. A record with no row is one whose subject is not stored yet: its module's row does not exist, or its module was absent at a rebuild.",
+            "properties": {
+                "id": {
+                    "description": "The record; equals `cur_core_record.id`.",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                    "type": "string"
+                },
+                "subject_id": {
+                    "description": "The record it is about, copied from the column its module declares; null when it has none.",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "title": "RecordSubject",
+            "type": "object"
+        },
         "RecordUpdatedPayload": {
             "additionalProperties": false,
             "description": "One or more fields of a record changed.",

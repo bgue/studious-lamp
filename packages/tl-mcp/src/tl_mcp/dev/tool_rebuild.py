@@ -10,6 +10,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 from tl_adapters import db as adapters_db
+from tl_adapters._unit import selected_projectors
 from tl_core.projection.defaults import default_registry
 
 from tl_mcp.dev.errors import DevToolFailure
@@ -55,14 +56,15 @@ def register(server: MCPServer, ctx: DevContext) -> None:
                     raise DevToolFailure(
                         "the dev database does not exist yet: run `tl init` or the seed tool"
                     )
-            names = [projector.name for projector in default_registry().all()]
+            registry = default_registry()
+            names = [projector.name for projector in registry.all()]
             if only:
                 unknown = sorted(set(only) - set(names))
                 if unknown:
                     raise ValueError(
                         f"unknown projector(s): {', '.join(unknown)}; valid: {', '.join(names)}"
                     )
-            selected = [name for name in names if not only or name in only]
+            selected = [p.name for p in selected_projectors(registry, only or None)]
             try:
                 replayed = adapters_db.rebuild_projections(ctx.target.db_arg, types=only or None)
             except SQLAlchemyError as exc:
