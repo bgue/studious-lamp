@@ -1,7 +1,8 @@
 """The `tl ledger` group: check the ledger itself (brief 24.5, "tampering suspicion").
 
 `tl ledger verify` recomputes every event hash from the stored fields and checks each scope's
-hash chain, with no archive. To compare with an archive too, use `tl archive verify --db TARGET
+hash chain, with no archive, and then that the stored subject of each record (ADR-0041) is the one
+its module keeps. To compare with an archive too, use `tl archive verify --db TARGET
 --deep`.
 """
 
@@ -11,10 +12,38 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from sqlalchemy.exc import SQLAlchemyError
 from tl_adapters.db import DbTarget, display_target, is_postgres, make_engine, make_ledger, read_tx
 from tl_core.archive import verify_ledger
+from tl_core.projection.subject import subject_drift
 
 app = typer.Typer(help="Check the ledger itself.", no_args_is_help=True)
+
+_SHOWN = 20
+
+
+def check_subjects(target: DbTarget) -> None:
+    """Print how many stored subjects differ from the modules' columns, with at most ``_SHOWN``
+    record ids and types, and exit 1 when any does. An operator's check: no viewer filter, so
+    ids and types only."""
+    engine = make_engine(target)
+    try:
+        with read_tx(engine) as conn:
+            drift = subject_drift(conn)
+    except SQLAlchemyError as exc:
+        typer.echo(
+            f"error: the subject check could not run ({type(exc).__name__}): after an upgrade run "
+            "`tl init`, then `tl projections rebuild`",
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
+    finally:
+        engine.dispose()
+    typer.echo(f"subject check: {len(drift)} records differ")
+    for one in drift[:_SHOWN]:
+        typer.echo(f"subject drift: {one.record_id} {one.record_type or '(no record)'}")
+    if drift:
+        raise typer.Exit(code=1)
 
 
 @app.command("verify")
@@ -25,7 +54,7 @@ def verify(
         typer.Option("--db", help="SQLite file or postgresql:// URL. Default: the root --db."),
     ] = None,
 ) -> None:
-    """Recompute every event hash and check each scope chain; report the first divergence."""
+    """Recompute every event hash and check each scope chain, then the stored subjects."""
     target: DbTarget = db if db is not None else ctx.obj
     if not is_postgres(target) and not Path(target).is_file():
         typer.echo(f"error: no ledger at {target}", err=True)
@@ -43,3 +72,4 @@ def verify(
             typer.echo(f"divergence: {issue.kind} seq={seq}: {issue.detail}")
         raise typer.Exit(code=1)
     typer.echo(f"verified ledger {display_target(target)}: {head} events, hash chains intact")
+    check_subjects(target)
