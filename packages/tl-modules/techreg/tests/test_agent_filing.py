@@ -23,6 +23,7 @@ from tl_core.services.records import create_module_record
 from tl_core.util import new_ulid
 from tl_mod_techreg.testing import RULES, ItemWorld, provider, use_rules
 from tl_testkit.quality.punch_world import SCOPE
+from tl_testkit.subjects import fill_subjects
 
 AGENT = "agent:bot"
 REFUSED = f"no scope {SCOPE!r}"
@@ -74,6 +75,7 @@ def _record(world: ItemWorld, record_type: str) -> str:
     with open_uow(world.db) as uow:
         cmd = Command(actor="user:uma", source="test", scope=SCOPE)
         made = create_module_record(uow, cmd, record_type=record_type, title=key, key=key)
+        fill_subjects(uow.conn(), [made.stream_id])
         return made.stream_id
 
 
