@@ -92,6 +92,7 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | `classify.py` does not look at `permits.kinds`: a later permit pack version that drops or changes a kind can be auto-adopted (P2-REGISTER-S2b F2; `_keyed_section` is there to reuse) | A separate ticket; S2b changes no permit behaviour | Before a site uses permits |
 | A package file with a duplicate YAML key is read with the last one winning, silently (`tl_schema/plain_yaml.py`) (P2-REGISTER-S2b F5) | Platform-wide loader change | With the next package format change |
 | A refused package echoes an unknown key the caller typed in the error location (`tl_schema/registry.py`, `parse_package`) (P2-REGISTER-S2b F6) | Platform-wide message change; the echo goes to the person who typed it | With the next package format change |
+| A type registered before its namespace was reserved: sync adds a quarantined `invalid:` row beside the active one while its directory stays (P2-HSQL-N1) | Same as `awp`, `materials` and `scaffold`; only a new registration is refused, the old one replays and loads | With the next change to `tl_core/extypes/registry.py` |
 
 ## Platform features (owner, 2026-11-07, parts B to E)
 | Item | Why deferred | Phase |

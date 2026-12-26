@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from tl_core.extypes import lock
 from tl_core.extypes.names import (
+    RESERVED_NAMESPACES,
     LayoutError,
     coordinates,
     package_coordinates,
@@ -21,6 +22,7 @@ from tl_core.extypes.names import (
     split_type_name,
     stream_id,
 )
+from tl_core.modules import load_modules
 
 FIXTURES = Path(__file__).resolve().parents[2] / "schema" / "fixtures" / "types"
 
@@ -88,6 +90,14 @@ def test_the_phase_2_module_namespaces_are_reserved(first: str, namespace: str) 
     """``awp``, ``materials`` and ``scaffold`` are the first segment of platform setting keys."""
     with pytest.raises(LayoutError, match="reserved for the platform"):
         coordinates(namespace.format(first=first), "Thing", "1.0.0")
+
+
+def test_every_module_namespace_is_reserved() -> None:
+    """A new module adds its name to ``RESERVED_NAMESPACES``; this names the ones that did not."""
+    types = [record_type for spec in load_modules() for record_type in spec.record_types]
+    assert types, "no module is installed, so this test would prove nothing"
+    missing = sorted({t.split(".")[0] for t in types} - RESERVED_NAMESPACES)
+    assert missing == [], f"add to RESERVED_NAMESPACES in extypes/names.py: {missing}"
 
 
 def test_a_namespace_that_only_starts_with_a_reserved_word_is_not_reserved() -> None:

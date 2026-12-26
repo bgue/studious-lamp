@@ -12,11 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from extworld import ALICE, LIFT, OBSERVATION, World
+from extworld import ALICE, FIXTURE_TYPES, LIFT, OBSERVATION, World
 from sqlalchemy import text
 from tl_adapters.db import rebuild_projections
-from tl_core.extypes import registry
+from tl_core.extypes import names, registry
 from tl_core.extypes.errors import TypeNotActiveError, UnknownTypeError
+from tl_core.extypes.loader import LoadedType, default_loader
 from tl_core.extypes.registry import scan
 from tl_core.extypes.types import TypeIssue
 
@@ -637,3 +638,37 @@ def test_reverting_a_conflict_on_a_deprecated_version_clears_it_and_keeps_it_dep
     before = rows(world)
     rebuild_projections(world.db)
     assert rows(world) == before
+
+
+def test_a_type_registered_before_its_namespace_was_reserved_still_replays_and_loads(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``permits`` was free once: the reservation refuses a new registration, never a read."""
+    shutil.rmtree(world.root / "co.acme")
+    old = world.root / "permits" / "SafetyObservation" / "1.0.0"
+    shutil.copytree(FIXTURE_TYPES / "co.acme" / "SafetyObservation" / "1.0.0", old)
+    for file in old.rglob("*"):
+        if file.is_file() and file.name != "type.lock":
+            content = file.read_text(encoding="utf-8")
+            content = content.replace("co.acme", "permits").replace("co_acme", "permits")
+            file.write_text(content, encoding="utf-8")
+    world.relock(old)
+    with monkeypatch.context() as before:
+        before.setattr(names, "RESERVED_NAMESPACES", names.RESERVED_NAMESPACES - {"permits"})
+        assert refs(world.sync()) == ["permits.SafetyObservation@1.0.0"]
+    registered = rows(world)
+
+    rebuild_projections(world.db)
+
+    assert rows(world) == registered
+    (view,) = world.types()
+    assert view.registration.status == "active"
+    default_loader().forget()
+    assert isinstance(default_loader().load(view.registration), LoadedType)
+    # The directory still under the root is now refused beside the registration (DEFERRED.md).
+    assert refs(world.sync()) == ["invalid:permits/SafetyObservation/1.0.0"]
+    assert {v.registration.type_ref: v.registration.status for v in world.types()} == {
+        "invalid:permits/SafetyObservation/1.0.0": "quarantined",
+        "permits.SafetyObservation@1.0.0": "active",
+    }
+    assert world.sync() == []
