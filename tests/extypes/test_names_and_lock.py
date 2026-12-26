@@ -94,9 +94,10 @@ def test_the_phase_2_module_namespaces_are_reserved(first: str, namespace: str) 
 
 def test_every_module_namespace_is_reserved() -> None:
     """A new module adds its name to ``RESERVED_NAMESPACES``; this names the ones that did not."""
-    types = [record_type for spec in load_modules() for record_type in spec.record_types]
-    assert types, "no module is installed, so this test would prove nothing"
-    missing = sorted({t.split(".")[0] for t in types} - RESERVED_NAMESPACES)
+    specs = load_modules()
+    assert specs, "no module is installed, so this test would prove nothing"
+    types = {t.split(".")[0] for spec in specs for t in spec.record_types}
+    missing = sorted((types | {spec.name for spec in specs}) - RESERVED_NAMESPACES)
     assert missing == [], f"add to RESERVED_NAMESPACES in extypes/names.py: {missing}"
 
 
