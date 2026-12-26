@@ -76,14 +76,10 @@ def test_stored_equals_declared_for_the_real_commands(
         assert sorted(table) == sorted(r[0] for r in rows)
     assert drift(db) == []
     modules = {kind.partition(".")[0] for kind in CASES[name].types}
-    rebuilds(
-        db, [p.name for s in load_modules() if s.name in modules for p in s.projectors()]
-    )
+    rebuilds(db, [p.name for s in load_modules() if s.name in modules for p in s.projectors()])
 
 
-def test_a_core_record_and_an_extension_type_have_no_subject(
-    new_db: NewDb, tmp_path: Path
-) -> None:
+def test_a_core_record_and_an_extension_type_have_no_subject(new_db: NewDb, tmp_path: Path) -> None:
     db = new_db()
     create_schema(db)
     record, observation = core_records(db, tmp_path)
@@ -150,7 +146,9 @@ def test_a_type_that_gains_a_link_drifts_until_the_rebuild(
     punch = "quality.PunchItem"
     with monkeypatch.context() as before:  # the ledger is written before punch items had a link
         before.setattr(
-            subject, "_links", lambda specs: tuple(x for x in declared_links(specs) if x[0] != punch)
+            subject,
+            "_links",
+            lambda specs: tuple(x for x in declared_links(specs) if x[0] != punch),
         )
         with use_modules([replace(spec) for spec in load_modules()]):  # new projector instances
             new_world(db, "quality_and_qr", tmp_path, monkeypatch)

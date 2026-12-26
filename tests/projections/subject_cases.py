@@ -46,7 +46,11 @@ def _requisitions(db: DbTarget, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> N
     about = world.record("awp.IWP", "IWP-1")
     item = world.record("materials.ProjectItem", "ITEM-1")
     bodies: list[dict[str, Any]] = [
-        {"kind": "material", "subject": "Pipe", "lines": [{"item_id": item, "qty": "2", "uom": "EA"}]},
+        {
+            "kind": "material",
+            "subject": "Pipe",
+            "lines": [{"item_id": item, "qty": "2", "uom": "EA"}],
+        },
         {"kind": "general", "subject": "Crane", "general_type": "crane_lift"},
         {"kind": "scaffold", "subject": "Deck", "purpose": "Access", "duration_days": 5},
     ]
@@ -180,17 +184,13 @@ CASES: dict[str, Case] = {
     "quality_and_qr": Case(
         frozenset({"quality.PunchItem", "quality.Inspection", "qr.ScanCode"}), _quality_and_qr
     ),
-    "forms": Case(
-        frozenset({"forms.Submission", "forms.IntakeCode", "forms.IntakeItem"}), _forms
-    ),
+    "forms": Case(frozenset({"forms.Submission", "forms.IntakeCode", "forms.IntakeItem"}), _forms),
     "scaffold": Case(frozenset({"scaffold.Scaffold", "scaffold.ScaffoldInspection"}), _scaffold),
     "permits": Case(
         frozenset({"permits.Permit", "permits.Isolation", "permits.GasTest"}), _permits
     ),
     "models": Case(
-        frozenset(
-            f"models.{kind}" for kind in ("Model", "ModelRevision", "Scope", "Viewpoint")
-        ),
+        frozenset(f"models.{kind}" for kind in ("Model", "ModelRevision", "Scope", "Viewpoint")),
         _models,
     ),
     "route": Case(frozenset({"route.Traveler", "assign.Assignment"}), _route),

@@ -13,7 +13,13 @@ from tl_core.projection.defaults import default_registry
 from tl_core.projection.registry import InMemoryRegistry
 from tl_core.projection.types import ProjectorRegistry
 
-from tl_adapters._unit import REPLAY_PAGE, BaseUnitOfWork, create_projection_tables, replay, selected_projectors
+from tl_adapters._unit import (
+    REPLAY_PAGE,
+    BaseUnitOfWork,
+    create_projection_tables,
+    replay,
+    selected_projectors,
+)
 from tl_adapters.sqlite.engine import make_engine, read_tx, write_tx
 from tl_adapters.sqlite.ledger import SqliteLedger
 
@@ -106,8 +112,9 @@ def rebuild_projections(
 ) -> int:
     """Reset projectors and replay the whole ledger into them, in one transaction.
 
-    ``types`` names projectors (default: all); a selection also rebuilds ``core_subject``. Returns the number of events replayed. If the replay
-    fails nothing changes: the transaction rolls back and the old rows remain. ``after_replay``
+    ``types`` names projectors (default: all); a selection also rebuilds ``core_subject``. Returns
+    the number of events replayed. If the replay fails nothing changes: the transaction rolls back
+    and the old rows remain. ``after_replay``
     (see ``_unit.replay``) runs in that transaction with the seq of the last event replayed.
     """
     reg = registry if registry is not None else _default_registry()

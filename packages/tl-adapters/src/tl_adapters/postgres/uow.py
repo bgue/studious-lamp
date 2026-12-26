@@ -99,8 +99,9 @@ def rebuild_projections(
 ) -> int:
     """Reset projectors and replay the whole ledger into them, in one transaction.
 
-    ``types`` names projectors (default: all); a selection also rebuilds ``core_subject``. Returns the number of events replayed. If the replay
-    fails nothing changes: the transaction rolls back and the old rows remain. ``after_replay``
+    ``types`` names projectors (default: all); a selection also rebuilds ``core_subject``. Returns
+    the number of events replayed. If the replay fails nothing changes: the transaction rolls back
+    and the old rows remain. ``after_replay``
     (see ``_unit.replay``) runs in that transaction with the seq of the last event replayed.
     """
     reg = registry if registry is not None else default_registry()
