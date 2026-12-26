@@ -22,6 +22,7 @@ from tl_core.extypes.compile import (
     TYPE_FILE,
     body_issues,
     compile_type,
+    load_compiler,
     to_package_doc,
 )
 from tl_core.extypes.lock import (
@@ -204,7 +205,7 @@ def validate_package(
 ) -> tuple[TypeRegistration | None, list[TypeIssue]]:
     """Validate the package at ``path``; see the module docstring.
 
-    Never raises: an unexpected failure while reading the package (a vanished file, a LinkML
+    Never raises for the package: an unexpected failure while reading it (a vanished file, a LinkML
     error) is a ``compile`` issue, so one bad package cannot stop a sync of the others.
     ``described`` is the identity ``describe_package`` already gave, so the files are read once.
 
@@ -213,7 +214,11 @@ def validate_package(
     (a one-pset package must compile and its pset name must not belong to another package of
     ``provider``), ``form.yaml``, ``workflow.yaml``, ``settings.yaml`` and every file in
     ``examples/``. ``unsupported`` marks directory-backed storage.
+
+    A LinkML or jsonschema that cannot be imported raises: that is this install's fault, not the
+    package's, and an issue would be written to the ledger as a quarantine.
     """
+    load_compiler()
     try:
         return _validate(path, provider, root, described)
     except Exception as exc:

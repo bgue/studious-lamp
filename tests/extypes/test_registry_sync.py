@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -485,6 +486,23 @@ def test_one_package_that_blows_up_is_quarantined_and_the_others_still_register(
         (entry,) = registry.list_quarantined(uow.conn())
     assert [(i.kind, i.path) for i in entry.report] == [("compile", None)]
     assert "FileNotFoundError" in entry.report[0].detail
+
+
+@pytest.mark.parametrize(
+    "module", ["linkml_runtime.utils.schemaview", "linkml.linter.linter", "jsonschema"]
+)
+def test_a_library_that_cannot_be_imported_stops_the_sync_and_quarantines_nothing(
+    world: World, monkeypatch: pytest.MonkeyPatch, module: str
+) -> None:
+    # it is the install that is broken: a quarantine would outlive the repair, as the files of the
+    # packages do not change
+    with monkeypatch.context() as broken:
+        broken.setitem(sys.modules, module, None)
+        with pytest.raises(ImportError):
+            world.sync()
+    assert world.type_events() == []
+    assert refs(world.sync()) == ["co.acme.LiftPlan@1.0.0", "co.acme.SafetyObservation@1.0.0"]
+    assert {v.registration.status for v in world.types()} == {"active"}
 
 
 def test_a_url_import_is_quarantined_without_stopping_the_run(world: World) -> None:

@@ -23,12 +23,15 @@ No open question.
 - `tl_adapters/before_write.py`: `before_write(run)` and `run_before_write()`; both `write_tx` call it first, before a
   connection is taken. A function that raises stays pending; a second thread waits. The 167-command list is gone.
 - `preload.py` keeps `validators()`; the root callback in `main.py` registers it. The API, MCP server and workers register
-  nothing. Reads use `read_tx` and never run it. `thread dispatch` still makes its runner before `open_uow`.
+  nothing of their own; started through `tl` they load it once, before their first write. Reads use `read_tx` and never run it. `thread dispatch` still makes its runner before `open_uow`.
 - Tests, new processes, no list: `pset set`, `record create`, `wf transition`, `qr revoke` hold `jsonschema` at the lock;
   signed-in `whoami` and `record show` end without it; `thread dispatch`, `proposal accept` as before.
   `tl-adapters/tests/test_before_write.py` on both databases: order, once, not for a read, again after a raise, two threads.
 - Mutants, new tests only: call after the lock in SQLite, 8 failed; call after the lock in Postgres, 3 failed;
   registration dropped, 5 failed. All three red.
+- F5 (re-check, orchestrator): a `linkml` that cannot be imported was caught as the package's fault, so `tl types sync` wrote a
+  quarantine that outlived the repair. `validate_package` now calls `load_compiler()` before its `except`: the sync stops with the
+  `ImportError` and appends nothing. Test for each of the three libraries, red without the call.
 - Left: `compile_type` with registered types still imports 0.2 s of `linkml` under the lock (below the 0.7 s line of F2).
 - Times, wall seconds (CPU within 0.01), median of 5, load 0.8 to 1.1, before is bb26c4ae0:
 

@@ -24,6 +24,7 @@ import shutil
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
 
@@ -222,6 +223,17 @@ def _annotation(element: Any, tag: str) -> Any:
     if not annotations or tag not in annotations:
         return None
     return annotations[tag].value
+
+
+def load_compiler() -> None:
+    """Import what compiling and checking a package needs, or raise the ``ImportError``.
+
+    Called where nothing catches it, before a package is read. ``schemaview`` stays first: threads
+    that first import linkml through different submodules can deadlock in rdflib.
+    """
+    # by name and not at import for start time: linkml is needed only to compile a package
+    for library in ("linkml_runtime.utils.schemaview", "linkml.linter.linter", "jsonschema"):
+        import_module(library)
 
 
 def lint_issues(copy: Path) -> list[TypeIssue]:
