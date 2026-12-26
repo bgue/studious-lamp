@@ -59,6 +59,7 @@ from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.api.harness import Harness
 from tl_testkit.models import world as mw
 from tl_testkit.models.world import FIXTURES, OTHER_SCOPE, SCOPE, World, without_xref_guard
+from tl_testkit.subjects import fill_subjects
 
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
 PRODUCT = "https://app.example.com"
@@ -145,6 +146,7 @@ def raise_record(world: World, key: str, scope: str = SCOPE) -> tuple[str, int]:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 

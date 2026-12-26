@@ -164,6 +164,7 @@ def raise_record(world: World, key: str, record_type: str) -> tuple[str, int]:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 
