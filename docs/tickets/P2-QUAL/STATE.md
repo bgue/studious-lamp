@@ -33,7 +33,7 @@ none
 Q1 punch fold removes quality.PunchItem, which tl_mod_models xref_locator and tests name: wait for the
    viewer work, or permit that change? needs owner raised U3d
 Q2 confirm D4 (waived earns no credit) and D5 needs owner raised U0b
-Q4 HSQL-S2 (register Q26): spare 806 bytes, the Issue row costs about 977 needs owner raised U1a
+Q4 ANSWERED 2026-12-26: HSQL-S2 is built (`docs/tickets/P2-HSQL/`); U1a waits for its piece B
 
 ## NEXT
 1. Dispatch U2a (`U2a-route-rules.md`); it can run beside RT-2a U5 (no shared file).

@@ -1,6 +1,7 @@
 # ADR-0041 — Headroom for the hidden-record SQL statement: how to stop each subject row costing a byte-cap breach
 
 Status: accepted (owner defaults, 2026-12-20; plan check F10 and F11 applied 2026-12-19)
+Option C: accepted by the owner, 2026-12-26 (build the table and switch the hiding rule to it; a missing stored connection hides from everyone; one rebuild). Built as `docs/tickets/P2-HSQL/`. More hops: not decided.
 Date: 2026-12-19
 Deciders: process-design session (drafts); the owner decides (core confidentiality code and, for option C, schema: owner gate)
 Brief sections: §25.5 (human gates); ADR-0016 (class filters); ADR-0034 (no migration code before first deployment)
