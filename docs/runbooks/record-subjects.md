@@ -13,7 +13,7 @@ Run both before anything writes: a write on a database without the table is refu
 ## The check
 
 `tl --db TARGET ledger verify` (after the hash chains) and every `tl projections rebuild` compare the table with the
-modules' columns. It prints `subject check: N records differ`, then at most 20 lines of record id and type, and exits 1
+modules' columns. It prints (on stderr) `subject check: N records differ`, then at most 20 lines of record id and type, and exits 1
 when N is not 0. It is an operator command: it applies no viewer filter and prints no titles.
 
 A difference is repaired by `tl --db TARGET projections rebuild --only core_subject`. A record of a module that is not

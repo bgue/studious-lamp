@@ -31,7 +31,7 @@ def target(new_db: Callable[[], DbTarget]) -> DbTarget:
 def test_a_clean_ledger_reports_no_difference(target: DbTarget, args: list[str]) -> None:
     result = run(target, *args)
     assert result.exit_code == 0, result.output
-    assert "subject check: 0 records differ" in result.stdout
+    assert "subject check: 0 records differ" in result.stderr
 
 
 def test_verify_lists_at_most_twenty_differences_and_exits_1(target: DbTarget) -> None:
@@ -42,8 +42,8 @@ def test_verify_lists_at_most_twenty_differences_and_exits_1(target: DbTarget) -
             )
     result = run(target, "ledger", "verify")
     assert result.exit_code == 1, result.output
-    assert "subject check: 25 records differ" in result.stdout
-    shown = [x for x in result.stdout.splitlines() if x.startswith("subject drift: ")]
+    assert "subject check: 25 records differ" in result.stderr
+    shown = [x for x in result.stderr.splitlines() if x.startswith("subject drift: ")]
     assert shown == [f"subject drift: stray{n:02} (no record)" for n in range(20)]
 
 
@@ -54,7 +54,7 @@ def test_rebuild_exits_1_when_a_difference_is_left(
     monkeypatch.setattr(ledger, "subject_drift", lambda conn: left)
     result = run(target, "projections", "rebuild")
     assert result.exit_code == 1, result.output
-    assert "subject drift: REC1 quality.PunchItem" in result.stdout
+    assert "subject drift: REC1 quality.PunchItem" in result.stderr
     assert "OTHER" not in result.output  # ids and types of the records only
 
 

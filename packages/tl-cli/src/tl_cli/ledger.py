@@ -39,9 +39,10 @@ def check_subjects(target: DbTarget) -> None:
         raise typer.Exit(code=1) from exc
     finally:
         engine.dispose()
-    typer.echo(f"subject check: {len(drift)} records differ")
+    # On stderr: a command's own lines on stdout stay what scripts read.
+    typer.echo(f"subject check: {len(drift)} records differ", err=True)
     for one in drift[:_SHOWN]:
-        typer.echo(f"subject drift: {one.record_id} {one.record_type or '(no record)'}")
+        typer.echo(f"subject drift: {one.record_id} {one.record_type or '(no record)'}", err=True)
     if drift:
         raise typer.Exit(code=1)
 
