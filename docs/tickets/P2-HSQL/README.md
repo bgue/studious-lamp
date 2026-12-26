@@ -35,4 +35,5 @@ Then P2-QUAL U1a has its room (`docs/tickets/P2-QUAL/U1a-issue-spine.md`).
 
 ## Plan check (2026-12-26): F1 to F12
 Taken: F1 (no row for an absent module's type), F3 (B0 split out), F4, F5 (lock trap), F6, F7, F8, F9, F10 (Sec rows), F11, F12; D's texts are ticket D2. F2: one test file of the models package
-(`test_referrers.py`, `forge`) copies record rows by hand and needs one line before B can merge; that package is the owner's, so the owner is asked. T, D and B0 do not wait for it.
+(`test_referrers.py`, `forge`) copies record rows by hand and needs one line before B can merge; that package is the owner's. The owner said yes on 2026-12-26 to that one line of test data in that
+file, and to nothing else in the package. B0 adds it.
