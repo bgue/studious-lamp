@@ -16,8 +16,10 @@ Run both before anything writes: a write on a database without the table is refu
 modules' columns. It prints (on stderr) `subject check: N records differ`, then at most 20 lines of record id and type, and exits 1
 when N is not 0. It is an operator command: it applies no viewer filter and prints no titles.
 
-A difference is repaired by `tl --db TARGET projections rebuild --only core_subject`. A record of a module that is not
-installed has no row and is not counted. If a module was absent during a rebuild, rebuild again with it installed.
+A difference is repaired by `tl --db TARGET projections rebuild --only core_subject`, except one that reads
+`no row in <table>: full rebuild needed`. A record of a module that is not installed has no row and is not counted as a
+difference; the check says how many it left out. If a module was absent during a rebuild (or a restore), run a FULL
+`tl --db TARGET projections rebuild` with it installed: `--only core_subject` is not enough.
 
 ## When a type gains or changes a subject
 

@@ -41,7 +41,12 @@ _STORE = text(
 _TYPES = text("SELECT id, type FROM cur_core_record WHERE id IN :ids").bindparams(
     bindparam("ids", expanding=True)
 )
-_REGISTERED = text("SELECT 1 FROM cur_core_type_registration WHERE type_name = :type LIMIT 1")
+#: The extension types that count as registered, for the projector and the check alike. A package
+#: that was only ever quarantined registers nothing: it may have an absent module's type name.
+_REGISTERED_TYPES = "SELECT type_name FROM cur_core_type_registration WHERE status <> 'quarantined'"
+_REGISTERED = text(f"{_REGISTERED_TYPES} AND type_name = :type LIMIT 1")
+#: A record type ``r.type`` that has rows: core, an installed module's, or a registered one.
+_KNOWN = f"(r.type LIKE 'core.%' OR r.type IN :module_types OR r.type IN ({_REGISTERED_TYPES}))"
 
 #: ``(type, table, id column, subject column)``: the column that names a record's subject.
 Link = tuple[str, str, str, str]
@@ -124,12 +129,13 @@ class RecordSubjectProjector:
 @dataclass(frozen=True)
 class SubjectDrift:
     """A record whose stored subject is not what its module keeps. ``record_type`` is empty for a
-    stored row of no record."""
+    stored row of no record. ``reason`` says what a rebuild of this table alone cannot repair."""
 
     record_id: str
     record_type: str
     stored: str | None
     declared: str | None
+    reason: str = ""
 
 
 def subject_drift(conn: Connection) -> list[SubjectDrift]:
@@ -140,16 +146,17 @@ def subject_drift(conn: Connection) -> list[SubjectDrift]:
     found: list[SubjectDrift] = []
     for record_type, table, id_column, column in links:
         differs = text(
-            f"SELECT r.id, s.subject_id, m.{column} FROM cur_core_record r "
-            f"JOIN {table} m ON m.{id_column} = r.id "
+            f"SELECT r.id, s.subject_id, m.{column}, m.{id_column} FROM cur_core_record r "
+            f"LEFT JOIN {table} m ON m.{id_column} = r.id "
             f"LEFT JOIN {TABLE} s ON s.id = r.id "
-            "WHERE r.type = :type AND (s.id IS NULL "
+            f"WHERE r.type = :type AND (m.{id_column} IS NULL OR s.id IS NULL "
             f"OR (s.subject_id IS NULL AND m.{column} IS NOT NULL) "
             f"OR (s.subject_id IS NOT NULL AND m.{column} IS NULL) "
             f"OR s.subject_id <> m.{column})"
         )
+        missing = f"no row in {table}: full rebuild needed"
         found.extend(
-            SubjectDrift(row[0], record_type, row[1], row[2])
+            SubjectDrift(row[0], record_type, row[1], row[2], missing if row[3] is None else "")
             for row in conn.execute(differs, {"type": record_type})
         )
     # A record of an absent module's type has no row on purpose, so it is left out.
@@ -157,8 +164,7 @@ def subject_drift(conn: Connection) -> list[SubjectDrift]:
         f"SELECT r.id, r.type, s.subject_id FROM cur_core_record r "
         f"LEFT JOIN {TABLE} s ON s.id = r.id "
         "WHERE r.type NOT IN :linked AND (s.id IS NULL OR s.subject_id IS NOT NULL) "
-        "AND (r.type LIKE 'core.%' OR r.type IN :module_types "
-        "OR r.type IN (SELECT type_name FROM cur_core_type_registration))"
+        f"AND {_KNOWN}"
     ).bindparams(bindparam("linked", expanding=True), bindparam("module_types", expanding=True))
     values = {
         "linked": [row[0] for row in links],
@@ -173,4 +179,19 @@ def subject_drift(conn: Connection) -> list[SubjectDrift]:
     return sorted(found, key=lambda one: one.record_id)
 
 
-__all__ = ["LATE", "RecordSubjectProjector", "SubjectDrift", "subject_drift"]
+def records_left_out(conn: Connection) -> int:
+    """How many records the check leaves out: their type is of a module that is not installed."""
+    count = text(f"SELECT COUNT(*) FROM cur_core_record r WHERE NOT {_KNOWN}").bindparams(
+        bindparam("module_types", expanding=True)
+    )
+    values = {"module_types": sorted(_module_types(load_modules()))}
+    return int(conn.execute(count, values).scalar_one())
+
+
+__all__ = [
+    "LATE",
+    "RecordSubjectProjector",
+    "SubjectDrift",
+    "records_left_out",
+    "subject_drift",
+]

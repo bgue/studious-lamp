@@ -16,7 +16,7 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import SQLAlchemyError
 from tl_adapters.db import DbTarget, display_target, is_postgres, make_engine, make_ledger, read_tx
 from tl_core.archive import verify_ledger
-from tl_core.projection.subject import subject_drift
+from tl_core.projection.subject import records_left_out, subject_drift
 
 app = typer.Typer(help="Check the ledger itself.", no_args_is_help=True)
 
@@ -30,9 +30,21 @@ def check_subjects(target: DbTarget) -> None:
     engine = make_engine(target)
     try:
         with read_tx(engine) as conn:
-            if not inspect(conn).has_table("cur_core_record"):
-                return  # a ledger with no projections at all (events only): nothing to compare
+            records, subjects = (
+                inspect(conn).has_table(name) for name in ("cur_core_record", "cur_core_subject")
+            )
+            if not records and not subjects:  # a ledger of events only: nothing to compare
+                typer.echo("subject check: skipped (no projections)", err=True)
+                return
+            if not records:
+                typer.echo(
+                    "error: cur_core_subject is there but cur_core_record is missing: run "
+                    "`tl init`, then `tl projections rebuild`",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
             drift = subject_drift(conn)
+            left_out = records_left_out(conn)
     except SQLAlchemyError as exc:
         typer.echo(
             f"error: the subject check could not run ({type(exc).__name__}): after an upgrade run "
@@ -44,8 +56,11 @@ def check_subjects(target: DbTarget) -> None:
         engine.dispose()
     # On stderr: a command's own lines on stdout stay what scripts read.
     typer.echo(f"subject check: {len(drift)} records differ", err=True)
+    if left_out:
+        typer.echo(f"subject check: {left_out} records of absent modules left out", err=True)
     for one in drift[:_SHOWN]:
-        typer.echo(f"subject drift: {one.record_id} {one.record_type or '(no record)'}", err=True)
+        line = f"subject drift: {one.record_id} {one.record_type or '(no record)'}"
+        typer.echo(f"{line}: {one.reason}" if one.reason else line, err=True)
     if drift:
         raise typer.Exit(code=1)
 

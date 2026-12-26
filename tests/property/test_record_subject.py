@@ -19,14 +19,20 @@ from sqlalchemy import text
 from tl_adapters.db import (
     DbTarget,
     create_schema,
+    is_postgres,
     make_uow_factory,
     open_uow,
     rebuild_projections,
 )
+from tl_adapters.postgres import admin as postgres_admin
+from tl_adapters.postgres import engine as postgres_engine
+from tl_adapters.sqlite import admin as sqlite_admin
+from tl_adapters.sqlite import engine as sqlite_engine
 from tl_core import confidentiality as cf
 from tl_core.extypes import registry as registry_of_types
 from tl_core.extypes.provider import attach
-from tl_core.modules import load_modules, use_modules
+from tl_core.ledger import NewEvent
+from tl_core.modules import ModuleSpec, load_modules, use_modules
 from tl_core.projection import subject
 from tl_core.qr import registry
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
@@ -380,6 +386,79 @@ def test_a_rebuild_without_a_module_leaves_its_records_without_a_row(
     rebuild_projections(db)
     assert stored(db) == live
     assert drift(db) == []
+
+
+def restored(source: DbTarget, db: DbTarget, specs: list[ModuleSpec]) -> None:
+    """``db`` made from the events of ``source`` with the modules ``specs`` installed."""
+    admin, engine = (
+        (postgres_admin, postgres_engine) if is_postgres(db) else (sqlite_admin, sqlite_engine)
+    )
+    with open_uow(source, readonly=True) as uow:
+        events = uow.ledger.read_after(0, limit=10_000)
+    with use_modules(specs):
+        create_schema(db)
+        with engine.write_tx(engine.make_engine(str(db))) as conn:
+            admin.restore_events(conn, events)
+        rebuild_projections(db)
+
+
+@pytest.mark.parametrize("module", ["route", "quality"])
+def test_a_restore_without_a_module_needs_a_full_rebuild(
+    module: str, new_db: NewDb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, db = new_db(), new_db()
+    case = "route" if module == "route" else "quality_and_qr"
+    new_world(source, case, tmp_path, monkeypatch)
+    restored(source, db, [spec for spec in load_modules() if spec.name != module])
+    create_schema(db)  # the module is back: its tables are there and empty
+    rebuild_projections(db, types=["core_subject"])
+    named = [d for d in drift(db) if d.record_type.startswith(f"{module}.")]
+    assert named and all(d.reason.endswith(": full rebuild needed") for d in named)
+    assert {d.record_type for d in named} >= {
+        "route.Traveler" if module == "route" else "quality.PunchItem"
+    }
+    rebuild_projections(db)
+    assert drift(db) == []
+    assert stored(db) == stored(source)
+
+
+def test_a_quarantined_package_does_not_register_an_absent_modules_type(
+    new_db: NewDb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = new_db()
+    create_schema(db)
+    payload = {
+        "type_ref": "permits.Permit@1.0.0",
+        "location_uri": "file:///srv/types/permits/Permit/1.0.0",
+        "content_hash": "0" * 64,
+        "report": [{"kind": "example", "path": "x", "detail": "bad"}],
+    }
+    with open_uow(db) as uow:
+        uow.append(
+            stream_id=new_ulid(),
+            stream_type="core.TypeRegistration",
+            scope="company",
+            expected_version=0,
+            events=[NewEvent(event_type="TypeRegistration.Quarantined", payload=payload)],
+            actor="user:ada",
+            source="test",
+            correlation_id=new_ulid(),
+        )
+    CASES["permits"].build(db, tmp_path, monkeypatch)
+    with open_uow(db, readonly=True) as uow:
+        rows = uow.conn().execute(text("SELECT type_name, status FROM cur_core_type_registration"))
+        assert [tuple(r) for r in rows] == [("permits.Permit", "quarantined")]
+        permits = uow.conn().execute(
+            text("SELECT id FROM cur_core_record WHERE type = 'permits.Permit'")
+        )
+        theirs = {r[0] for r in permits}
+    assert theirs
+    with use_modules([spec for spec in load_modules() if spec.name != "permits"]):
+        rebuild_projections(db)
+        assert theirs.isdisjoint(stored(db))
+        assert drift(db) == []
+        with open_uow(db, readonly=True) as uow:
+            assert subject.records_left_out(uow.conn()) >= len(theirs)
 
 
 def test_a_type_that_gains_a_link_drifts_until_the_rebuild(

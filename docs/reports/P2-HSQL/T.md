@@ -52,3 +52,12 @@ A full demo project on Postgres takes about 14 to 16 minutes to generate; `pytes
   `gate-pg tests/property tests/archive`: `part 1: exit 0, 195 passed in 587.74s (0:09:47)`.
 - `gate tests/kit`: `part 1: exit 0, 319 passed in 201.42s (0:03:21)`.
 - `gate dev/tests`: `part 1: exit 0, 472 passed in 305.15s (0:05:05)`.
+
+## Fix round 1
+- F1: the check LEFT JOINs the module table; a missing module row of an installed declaring type is drift
+  (`no row in <table>: full rebuild needed`). Ticket item 4 amended (coordinator's decision), runbook corrected.
+- F2: a quarantined registration no longer counts, in one fragment used by the projector and the check.
+- F3, F4: verify skips only with both tables absent (and says so), exits 1 with `cur_core_record` alone absent, and
+  prints how many records of absent modules were left out.
+- Mutants 2/2 killed (LEFT JOIN back to JOIN; status condition dropped).
+

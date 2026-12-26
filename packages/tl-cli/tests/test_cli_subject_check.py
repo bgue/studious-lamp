@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
@@ -64,3 +65,48 @@ def test_verify_of_a_ledger_without_the_table_says_what_to_run(target: DbTarget)
     result = run(target, "ledger", "verify")
     assert result.exit_code == 1, result.output
     assert "tl init" in result.output and "Traceback" not in result.output
+
+
+def tables_present(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    """The check sees only ``names`` (Postgres will not drop a table that views read)."""
+    found = SimpleNamespace(has_table=lambda name: name in names)
+    monkeypatch.setattr(ledger, "inspect", lambda conn: found)
+
+
+def test_verify_skips_a_ledger_with_no_projections_and_says_so(
+    target: DbTarget, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tables_present(monkeypatch)
+    result = run(target, "ledger", "verify")
+    assert result.exit_code == 0, result.output
+    assert "subject check: skipped (no projections)" in result.stderr
+
+
+def test_verify_without_the_record_table_alone_exits_1(
+    target: DbTarget, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tables_present(monkeypatch, "cur_core_subject")
+    result = run(target, "ledger", "verify")
+    assert result.exit_code == 1, result.output
+    assert "cur_core_record is missing" in result.stderr and "Traceback" not in result.output
+
+
+@pytest.mark.parametrize("count", [0, 3])
+def test_the_records_left_out_are_counted(
+    target: DbTarget, monkeypatch: pytest.MonkeyPatch, count: int
+) -> None:
+    monkeypatch.setattr(ledger, "records_left_out", lambda conn: count)
+    result = run(target, "ledger", "verify")
+    assert result.exit_code == 0, result.output
+    said = "subject check: 3 records of absent modules left out" in result.stderr
+    assert said is bool(count) and ("left out" in result.stderr) is bool(count)
+
+
+def test_a_missing_module_row_prints_its_reason(
+    target: DbTarget, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one = SubjectDrift("REC1", "route.Traveler", None, None, "no row in t: full rebuild needed")
+    monkeypatch.setattr(ledger, "subject_drift", lambda conn: [one])
+    result = run(target, "ledger", "verify")
+    assert result.exit_code == 1, result.output
+    assert "subject drift: REC1 route.Traveler: no row in t: full rebuild needed" in result.stderr
