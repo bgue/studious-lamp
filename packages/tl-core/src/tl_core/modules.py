@@ -194,7 +194,7 @@ class ConfidentialSource:
     def __post_init__(self) -> None:
         # Kept as a tuple: a one-shot iterable would be used up by the checks and hide no child.
         children: tuple[object, ...] = tuple(self.children)
-        if not all(isinstance(child, ChildSource) for child in children):
+        if not all(isinstance(child, ChildSource) for child in children):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ModuleLoadError(
                 f"confidential source {self.table!r}: children must hold ChildSource items only"
             )
