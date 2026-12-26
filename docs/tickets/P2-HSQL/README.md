@@ -10,6 +10,7 @@ Evidence, measurements and traps: `docs/reports/P2-PROCESS-V3/HSQL-S2-spike.md` 
 | T | table `cur_core_subject`, its projector, the rebuild rule, the check; nothing reads it | - | `p2/register-hsqlt` | todo |
 | D | each module declares its subject columns in its `ModuleSpec`; the core list goes | T for its last step | `p2/register-hsqld` | todo |
 | B0 | tests and test worlds write rows the way the product does | T | `p2/register-hsqlb0` | todo |
+| N1 | a company type cannot take a module's namespace (ticket) | T | `p2/register-hsqln1` | todo |
 | D2 | guides and comments (ticket) | D | `p2/register-hsqld2` | todo |
 | B | the hidden statement reads the table; no row means hidden | T, D, B0 | `p2/register-hsqlb` | todo |
 
