@@ -52,3 +52,10 @@ Postgres:
 
 ## Open
 - Known red: `test_the_alias_saving_keeps_headroom[user:treyes]`, 18783 bytes, unchanged.
+
+## Fix round 1
+- F1: `subjects` and `confidential` are kept as tuples and hold only their own kind. Mutant, freeze dropped: each killed (2 failed).
+- F2: `column == id_column` refused. F3: a module's `module.py` plans the Postgres walks in `gate-changed`. F4: docstring.
+- `just check` clean. tl-core, two confidentiality files, services: `1 failed, 5609 passed, 10 skipped` (the known red).
+- `tests/kit`: `321 passed`; `dev/tests`: `474 passed`. No Postgres run.
+- Not changed: `ConfidentialSource.children` given as a one-shot iterable is used up the same way (no module does).
