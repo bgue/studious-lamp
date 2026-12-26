@@ -58,3 +58,16 @@ Postgres:
 - tl-core, two confidentiality files, services: `1 failed, 5609 passed, 10 skipped` (the known red).
 - `tests/kit`: `321 passed`; `dev/tests`: `474 passed`. No Postgres run. `just check` clean.
 - Not changed: `ConfidentialSource.children` given as a one-shot iterable is used up the same way (no module does).
+## Step 6
+- `_links(specs)` = the core's rows of the types in `specs`, then `spec.subjects`; `LATE` and the tuple `Link` are gone (`link.late`).
+  `core_subject_types()` became `core_subject_links()`, the one public accessor of the core's rows.
+- Kit suite: rule `stored_subject` (module rows of each linked kit record type against `cur_core_subject`, one non-NULL at least).
+- `ConfidentialSource.children` is kept as a tuple and refuses an item that is not a `ChildSource`.
+- Deviations: `test_record_subject*.py` also read the old tuples by position, so those lines changed, not only imports;
+  `test_new_kit_module.py` gets the broken module the suite demands for every rule.
+- Mutants, sentinel (`_links` empty: 17 failed) and five, all killed: projector skips the kit's link (2 failed, scaffold and crane),
+  late ignored (1), core rows dropped (1), children not frozen (1), child kind unchecked (1).
+- Gates: `just check` clean. SQLite: confidentiality, property, services, tl-core `1 failed, 6326 passed, 10 skipped, 4 xfailed`
+  (the known red); kit 321; scaffold 164; techreg 520; tl-cli subject and scaffold tests 133. Postgres: property and
+  selected projectors 56; kit 474; confidentiality first half 614, second half 708 passed, 3 skipped, 8 xfailed.
+- Not changed: `record_types` of `ConfidentialSource` and `ChildSource` are not frozen (typed `frozenset`, as every module has it).
