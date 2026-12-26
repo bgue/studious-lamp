@@ -60,4 +60,5 @@ A full demo project on Postgres takes about 14 to 16 minutes to generate; `pytes
 - F3, F4: verify skips only with both tables absent (and says so), exits 1 with `cur_core_record` alone absent, and
   prints how many records of absent modules were left out.
 - Mutants 2/2 killed (LEFT JOIN back to JOIN; status condition dropped).
-
+- Gates: `gate-pg` subject, archive, cli, mcp files 233 passed; schema and settings 1306 passed; dev/tests 472 passed;
+  `just check` exit 0.
