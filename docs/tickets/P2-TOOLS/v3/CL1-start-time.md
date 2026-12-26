@@ -57,3 +57,19 @@ module files only for a lazy import; their tests; `docs/reports/P2-TOOLS/CL1.md`
 - **F4 LO** commit messages say what and why in a body.
 - Trap: threads that first import `linkml` through different submodules can deadlock (rdflib). `compile_type` enters by `linkml_runtime.utils.schemaview`; a preload uses the same entry.
 Start time stays 3 s or less for the three commands. Gates: `just check` under the lock; `just gate` of tl-cli (whole); the techreg CLI tests you touch.
+
+## Fix round 2 (orchestrator, at 4dd6be176): one hook, no list of commands
+F1 is accepted. F2 works, but by a list of 167 commands (and its copy in the test) that every new module must remember; a command left out is slow under the lock and nothing says so.
+Every write transaction on both databases starts in `write_tx` (`tl_adapters/{sqlite,postgres}/engine.py`); reads, the session check included, use `read_tx`. So:
+1. `tl_adapters/before_write.py`: `before_write(run)` registers a function of the process; `run_before_write()` calls each once in the life of the process, thread-safe; a function that
+   raises is not marked done and its error reaches the caller. No import of `tl_schema` or `tl_cli` there. Both `write_tx` call `run_before_write()` first, before a connection is
+   taken from the pool (Postgres: before `BEGIN`, so no transaction waits for the import). Nothing registered: no work.
+2. `tl_cli/preload.py` keeps `validators()` only; `main.py` registers it at the root callback. `_VERBS`, `paths`, `_before`, `install` go. Registering twice in one process (CliRunner)
+   runs it once. The API, the MCP server and the workers register nothing.
+3. `tests/test_preload.py`: no list. Fresh process: `pset set`, `record create`, `wf transition` and one module command take the lock with `jsonschema` loaded; `whoami` (signed in, on
+   a temp ledger) and `techreg list` or another read end without it; `thread dispatch` and `proposal accept` as now. In `tl-adapters` tests, both databases: the function runs before the
+   first statement of the first write transaction, once, not for a read, and again after it raised; two threads that write at the same time run it once and neither starts early.
+4. Mutants: the call after the lock in SQLite, the same in Postgres, the registration dropped: each red.
+5. Report: round 2 replaces the F2 lines of round 1; times again (add `pset set`, before CL1 against now). 60 lines at most.
+Allowed paths, added: `packages/tl-adapters/src/tl_adapters/{before_write.py,sqlite/engine.py,postgres/engine.py}`, `packages/tl-adapters/tests/**`.
+Gates: `just check` under the lock; `just gate packages/tl-cli/tests`; `just gate packages/tl-adapters/tests`; `just gate-pg packages/tl-adapters/tests` (cluster at localhost:5432).
