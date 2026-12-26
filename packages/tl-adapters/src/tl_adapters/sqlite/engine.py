@@ -19,6 +19,8 @@ from sqlalchemy import Connection, Engine, create_engine, event
 from sqlalchemy.engine import ExceptionContext
 from tl_core.services.errors import LockTimeoutError
 
+from tl_adapters.before_write import run_before_write
+
 WRITE_OPTION = "tl_write"
 
 
@@ -66,6 +68,7 @@ def write_tx(engine: Engine) -> Generator[Connection]:
     Waiting longer than the busy timeout for the write lock raises ``LockTimeoutError`` (nothing
     was written; retry), the same error the Postgres adapter raises.
     """
+    run_before_write()  # ahead of the connection, so ahead of the lock
     with engine.connect().execution_options(**{WRITE_OPTION: True}) as conn, conn.begin():
         yield conn
 

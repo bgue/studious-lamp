@@ -14,6 +14,7 @@ from tl_core.auth.errors import ForbiddenError, InvalidAccountError, InvalidCred
 from tl_core.auth.tokens import token_kind
 from tl_sim import cli as sim_cli
 from tl_sim.mcp_caller import stdio_caller
+from typer.testing import CliRunner
 
 
 def live_tokens(env: dict[str, str]) -> int:
@@ -135,8 +136,10 @@ def test_no_ledger_file_means_no_provider(tmp_path: Path) -> None:
 
 
 def test_tl_sim_is_wired_to_the_provider() -> None:
-    from tl_cli import main  # noqa: F401  (importing it installs the hook)
+    from tl_cli.main import app
 
+    # the hook is installed when the group is loaded, which naming it does
+    assert CliRunner().invoke(app, ["sim", "--help"]).exit_code == 0
     assert sim_cli.AGENT_TOKEN_SOURCE is sim_agent.provider
 
 

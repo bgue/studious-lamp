@@ -16,7 +16,6 @@ import typer
 from pydantic import ValidationError
 from tl_adapters.db import DbTarget, is_postgres, open_uow
 from tl_adapters.objectstore import make_object_store, object_secret
-from tl_api.thread_runner import thread_runner
 from tl_core.auth.module_roles import holder_for_actor
 from tl_core.files.service import FileService
 from tl_core.ledger import ConcurrencyError
@@ -229,6 +228,9 @@ def accept(
             if stored.command_type == "DispatchFromThread":
                 # the runner reads what the person holds from their account: so does this
                 holds = account_holds(uow.conn(), actor)
+        # imported here for start time: it brings tl_api.commands, a model for every command
+        from tl_api.thread_runner import thread_runner
+
         view = proposals.accept_or_fail(
             _factory(db),
             proposal_id=proposal_id,

@@ -33,6 +33,7 @@ from sqlalchemy.pool import NullPool
 from tl_core.ledger import iso_utc
 from tl_core.services.errors import LockTimeoutError, RetryableTransactionError
 
+from tl_adapters.before_write import run_before_write
 from tl_adapters.postgres import prepared
 
 WRITE_OPTION = "tl_write"
@@ -223,6 +224,7 @@ def write_tx(engine: Engine) -> Generator[Connection]:
     waiting writer would read stale data. Waiting longer than ``LOCK_TIMEOUT`` for the lock raises
     ``LockTimeoutError`` (nothing was written; retry).
     """
+    run_before_write()  # ahead of the connection, so no transaction waits for it
     options: dict[str, Any] = {WRITE_OPTION: True, "isolation_level": "READ COMMITTED"}
     with engine.connect().execution_options(**options) as conn, conn.begin():
         conn.exec_driver_sql(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")

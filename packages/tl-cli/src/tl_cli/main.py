@@ -20,6 +20,7 @@ from tl_adapters.backend import (
     connection_failure,
     ledger_exists,
 )
+from tl_adapters.before_write import before_write
 from tl_adapters.db import (
     DbTarget,
     as_target,
@@ -35,7 +36,6 @@ from tl_core.auth.seed import DEMO_WARNING, seed_demo
 from tl_core.extypes.provider import attach
 from tl_core.modules import ModuleHookError, ModuleSpec, load_modules, refused_hook, resolve_hook
 from tl_core.settings.effects import mark_applied
-from tl_sim import cli as sim_cli
 from typer.core import TyperGroup
 
 from tl_cli import (
@@ -77,6 +77,7 @@ from tl_cli import (
     link,
     login,
     new,
+    preload,
     proposal,
     pset,
     record,
@@ -98,6 +99,7 @@ from tl_cli import (
     wf,
 )
 from tl_cli.kit_group import add_kit_groups
+from tl_cli.lazy_group import LazyGroup, lazy_group
 from tl_cli.session import open_backend, session_viewer
 
 
@@ -119,6 +121,13 @@ class TlGroup(TyperGroup):
                 raise
             typer.echo(f"error: {failure}", err=True)
             raise typer.Exit(code=1) from None
+
+    def resolve_command(self, ctx: Any, args: list[str]) -> Any:
+        """Swap a named stand-in for its real group before the root callback walks the tree."""
+        name, command, rest = super().resolve_command(ctx, args)
+        if isinstance(command, LazyGroup):
+            command = self.commands[str(name)] = command.loaded()
+        return name, command, rest
 
 
 log = logging.getLogger("tl_cli")
@@ -231,8 +240,17 @@ app.add_typer(enrich.app, name="enrich")
 app.add_typer(enricher.app, name="enricher")
 app.add_typer(action.app, name="action")
 app.add_typer(integration.app, name="integration")
-sim_cli.AGENT_TOKEN_SOURCE = sim_agent.provider  # the simulated assistant's MCP token
-app.add_typer(sim_cli.app, name="sim")
+
+
+def _sim_app() -> typer.Typer:
+    # imported here for start time: tl_sim loads the API and MCP clients
+    from tl_sim import cli as sim_cli
+
+    sim_cli.AGENT_TOKEN_SOURCE = sim_agent.provider  # the simulated assistant's MCP token
+    return sim_cli.app
+
+
+app.add_typer(lazy_group("Run a simulated project team against the API.", _sim_app), name="sim")
 app.add_typer(admin.app, name="admin")
 app.add_typer(agent_stop.app, name="agent")
 admin.app.add_typer(admin_user.app, name="user")
@@ -298,6 +316,7 @@ def root(
     # the default --actor of every command is the signed-in user (ADR-0009 section 4); a database
     # server is never a file the caller owns, so there only a session lets a command act
     actor_hook.install(ctx.command, target, local=not is_postgres(target))
+    before_write(preload.validators)  # slow imports before a command takes the write lock
     # every read of this invocation sees what the signed-in person may read (ADR-0016)
     token = confidentiality.set_viewer(session_viewer(target))
     ctx.call_on_close(lambda: confidentiality.reset_viewer(token))

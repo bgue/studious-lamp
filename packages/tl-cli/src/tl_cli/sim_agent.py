@@ -29,7 +29,6 @@ from tl_core.auth.env import current_env, demo_allowed
 from tl_core.auth.errors import ForbiddenError, InvalidAccountError
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
-from tl_sim.orchestrator import all_identities
 
 from tl_cli.session import current_principal, open_backend, require_admin
 
@@ -104,6 +103,9 @@ def ensure_people(db: DbTarget, by: str) -> None:
     The simulator stays outside the ledger, so the people it acts as need an account here, as the
     agent does (the sim's owner of a manual constraint must be an account). Idempotent.
     """
+    # imported here for start time: tl_sim loads the API and MCP clients
+    from tl_sim.orchestrator import all_identities
+
     backend = open_backend(db)
     with backend() as uow:
         for identity in all_identities():

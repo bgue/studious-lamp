@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 import tl_schema.generated as _generated
-from jsonschema import Draft201909Validator
 from pydantic import BaseModel, ValidationError
 
 from tl_mod_documents.derivation.publish_targets import publish_targets
@@ -115,6 +114,9 @@ def check_mapping(
     """
     if not isinstance(raw, dict):
         raise MappingInvalidError(["the mapping must be an object"])
+    # imported here for start time: jsonschema's format extras are slow to import
+    from jsonschema import Draft201909Validator
+
     problems = [
         f"{'.'.join(str(p) for p in e.absolute_path) or '(mapping)'}: {e.message}"
         for e in sorted(

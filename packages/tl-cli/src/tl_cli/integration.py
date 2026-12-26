@@ -15,7 +15,6 @@ from typing import Annotated
 import typer
 from tl_adapters.objectstore import make_object_store
 from tl_adapters.queue import job_queue_for
-from tl_api.commands import command_runner
 from tl_core.integration.actions.jobs import ActionJobKind
 from tl_core.integration.actions.service import default_policy
 from tl_core.integration.actions.wiring import action_executors
@@ -68,6 +67,9 @@ def one_pass(opened: UowFactory) -> tuple[int, int, int, int]:
     Returns ``(events read by rules, events read by enrichers, jobs run, killed)``. The egress
     policy is read from the settings and the kinds are built here, every pass.
     """
+    # imported here for start time: tl_api.commands builds a request model for every command
+    from tl_api.commands import command_runner
+
     runner = command_runner()
     rule_stats = RulesWorker(opened, runner).run_until_idle()
     enrich_stats = EnrichmentDispatcher(opened).run_until_idle()
