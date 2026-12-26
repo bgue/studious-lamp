@@ -25,6 +25,7 @@ from tl_testkit.api.harness import Harness
 from tl_testkit.forms.forms_world import PASSWORD
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.quality.punch_world import SCOPE
+from tl_testkit.subjects import fill_subjects
 
 NOW = datetime(2026, 12, 2, 8, tzinfo=UTC)
 CODE = "pour-record"
@@ -86,6 +87,7 @@ class Setup:
                 text("UPDATE cur_route_traveler SET subject_id = :s WHERE id = :i"),
                 {"s": secret, "i": traveler},
             )
+            fill_subjects(uow.conn(), [traveler])
 
 
 def source_of() -> RouteFormSource:

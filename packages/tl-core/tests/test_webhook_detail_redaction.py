@@ -22,6 +22,7 @@ from tl_core.webhooks.dispatch import Dispatcher
 from tl_core.webhooks.envelope import build_envelope, to_body
 from tl_core.webhooks.rows import OutboxRow
 from tl_core.webhooks.uris import UriConfig
+from tl_testkit.subjects import fill_subjects
 
 B_ID = "01HIDDENB00000000000000000"
 SUBJECT = "01SUBJECT0000000000000000"
@@ -47,6 +48,7 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[DbTarget]:
                 ),
                 {"i": rid, "k": key, "n": now},
             )
+            fill_subjects(conn, [rid])
         conn.execute(text(f"INSERT INTO {CLASS_TABLE} VALUES (:i, 'internal')"), {"i": SUBJECT})
     source = ConfidentialSource(
         record_types=frozenset({"core.Record"}),

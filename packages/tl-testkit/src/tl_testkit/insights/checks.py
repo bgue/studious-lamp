@@ -25,6 +25,8 @@ from tl_mod_awp import insight_checks as awp_checks
 from tl_mod_correspondence import insight_checks as clock_checks
 from tl_mod_materials import insight_checks as material_checks
 
+from tl_testkit.subjects import fill_subjects
+
 SCOPE = "project:P123"
 HIDDEN_LINE = awp_checks.HIDDEN_LINE
 SOURCES = (
@@ -49,6 +51,7 @@ def record(
         ),
         {"i": rid, "k": key, "t": type_, "s": scope, "st": status},
     )
+    fill_subjects(conn, [rid])
     return rid
 
 

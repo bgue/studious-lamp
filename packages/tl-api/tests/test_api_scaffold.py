@@ -29,6 +29,7 @@ from tl_core.auth.errors import ForbiddenError
 from tl_mod_scaffold import views as scaffold_views
 from tl_mod_scaffold.views import EXPORT_COLUMNS
 from tl_testkit.api.harness import Harness
+from tl_testkit.subjects import fill_subjects
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -158,6 +159,7 @@ def seed(h: Harness) -> Seeded:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": request},
         )
+        fill_subjects(uow.conn(), [request])
     s.ids["hidden"] = world.register(request, who="dora")
     world.advance_as(s.ids["hidden"], "Erecting", "dora")
     world.call("dora", "TagScaffoldGreen", scaffold=s.ids["hidden"])

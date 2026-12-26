@@ -31,6 +31,7 @@ from test_constraint_route_word import (  # noqa: F401  (rig is the seeded fixtu
 )
 from tl_adapters.db import open_uow
 from tl_api.tokens import add_token
+from tl_testkit.subjects import fill_subjects
 
 AWP = "/projects/P123/awp/iwps"
 READERS = ("vera", "uma", "bot", "ctl", "ada")
@@ -225,6 +226,7 @@ def test_the_subject_filter_picks_the_constraints_own_subject(seeded: Seed) -> N
             ),
             {"k": r.shown},
         )
+        fill_subjects(uow.conn(), ["other-scope-1"])
     body = seeded.clients["uma"].get(BASE, params={"subject": r.shown}).json()
     assert body["total"] == 1
     assert [(x["key"], x["subject_key"]) for x in body["rows"]] == [(r.shown_con, r.shown)]

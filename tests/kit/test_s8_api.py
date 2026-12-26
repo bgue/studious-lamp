@@ -20,6 +20,7 @@ from tl_core.auth import sessions
 from tl_mod_scaffold import _kit
 from tl_testkit.api.harness import Harness
 from tl_testkit.scaffold.scaffold_world import PASSWORD, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 from tests.kit import s8_oracle as s8
 from tests.kit.s8_oracle import every_value_used  # noqa: F401
@@ -111,6 +112,7 @@ def hidden_one(w: ApiWorld) -> None:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": request},
         )
+        fill_subjects(uow.conn(), [request])
     made = w.register(request, who="dora")
     w.advance_as(made, "Erecting", "dora")
     w.call("dora", "TagScaffoldGreen", scaffold=made)

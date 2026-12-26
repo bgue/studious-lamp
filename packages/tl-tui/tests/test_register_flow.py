@@ -27,6 +27,7 @@ from tl_api.tokens import TokenStore
 from tl_core.auth import sessions
 from tl_core.services.errors import ServiceError
 from tl_testkit.scaffold.scaffold_world import PASSWORD, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 from tl_testkit.tui.helpers import run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.client import ClientInterface
@@ -298,6 +299,7 @@ def test_the_picker_filters_by_typing_and_never_offers_a_hidden_record(ledger: L
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": spare},
         )
+        fill_subjects(uow.conn(), [spare])
     seen: dict[str, Any] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:

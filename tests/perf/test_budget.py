@@ -330,6 +330,8 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
         return found
 
     before = measure()
+    from tl_testkit.subjects import fill_subjects
+
     with open_uow(str(mine)) as uow:
         conn = uow.conn()
         columns = [str(r[1]) for r in conn.exec_driver_sql("PRAGMA table_info(cur_core_record)")]
@@ -341,6 +343,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
                 f"SELECT {picked} FROM cur_core_record WHERE scope = ? ORDER BY id LIMIT 1",
                 (*[new[c] for c in columns if c in new], scope),
             )
+        fill_subjects(conn, [f"01PERFMORE{n:016d}" for n in range(MORE_RECORDS)])
     after = measure()
     for key, (steps, rows) in before.items():
         assert rows, key

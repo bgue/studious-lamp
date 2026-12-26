@@ -23,6 +23,7 @@ from tl_adapters.postgres import admin, prepared
 from tl_adapters.postgres.engine import make_engine, read_tx, write_tx
 from tl_core import confidentiality as cf
 from tl_core.confidentiality import Viewer
+from tl_testkit.subjects import fill_subjects
 
 pytestmark = pytest.mark.requires_postgres
 
@@ -261,6 +262,7 @@ def world(pg_db: str) -> str:
             values = {"id": rid, "scope": SCOPE, "subject_id": subject}
             _insert(conn, "cur_core_constraint", n, values)
         _clear(conn, "user:ann")
+        fill_subjects(conn)
     return pg_db
 
 
@@ -351,7 +353,9 @@ def test_the_generic_plan_reads_a_large_ledger_by_index(world: str) -> None:
             "version, last_seq FROM cur_core_record, generate_series(1, 20000) AS i "
             "WHERE id = 'c_res'"
         )
+        fill_subjects(conn)
         conn.exec_driver_sql("ANALYZE cur_core_record")
+        conn.exec_driver_sql("ANALYZE cur_core_subject")
     sql = cf.hidden_sql(ANN, only="hr.id = :_cf_id")
     statement = text(f"SELECT 1 FROM cur_core_record x WHERE x.id = :_cf_id AND x.id IN ({sql})")
     with engine_for(world) as on, on.connect() as conn:

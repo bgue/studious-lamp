@@ -19,6 +19,7 @@ from tl_mod_awp.targets import wbs_target
 from tl_mod_awp.worker import RollupKind, build_worker, requeue_orphans
 from tl_mod_legacy.model import Grid, LoaderDef
 from tl_testkit.awp.awp_world import SCOPE, SPEC, World
+from tl_testkit.subjects import fill_subjects
 
 STATES = (
     "Planned",
@@ -89,6 +90,8 @@ class Rig:
         i = new_ulid()
         self.sql(REC, i=i, k=f"C{i}", s=scope, st=state, v=void)
         self.sql(CWP, i=i, s=scope, h=hours)
+        with open_uow(self.db) as uow:
+            fill_subjects(uow.conn(), [i])
         for node, pct in allocs.items():
             self.sql(ALLOC, r=f"{i}:{node}", s=scope, c=i, n=node, p=pct)
 

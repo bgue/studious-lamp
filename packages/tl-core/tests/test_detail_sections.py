@@ -21,6 +21,7 @@ from tl_core.kit import reads
 from tl_core.kit.registry import find_register
 from tl_core.modules import ModuleLoadError, ModuleSpec, load_modules, use_modules
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 TYPE = "scaffold.Scaffold"
 NAME = "tl_mod_scaffold.fake_sections"
@@ -105,6 +106,7 @@ def test_a_record_that_is_not_read_calls_no_hook(world: World, probe: Probe) -> 
             uow.conn().exec_driver_sql(
                 f"UPDATE cur_scaffold_scaffold SET for_record_id = '{withheld}'"
             )
+            fill_subjects(uow.conn())
         assert read(world, key) is None
     assert probe.calls == []
 

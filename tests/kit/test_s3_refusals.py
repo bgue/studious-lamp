@@ -20,6 +20,7 @@ from tl_mod_scaffold import _kit
 from tl_mod_scaffold.hooks import HOOKS
 from tl_schema.kit.ir import InputIR
 from tl_testkit.scaffold.scaffold_world import SCOPE, SPEC, World
+from tl_testkit.subjects import fill_subjects
 
 from tests.kit import s8_oracle as s8
 from tests.kit.s8_oracle import every_value_used  # noqa: F401
@@ -120,6 +121,7 @@ def hidden_request(world: World, request: str) -> None:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": request},
         )
+        fill_subjects(uow.conn(), [request])
 
 
 def test_hidden_missing_voided_other_type_other_project_and_company(world: World) -> None:

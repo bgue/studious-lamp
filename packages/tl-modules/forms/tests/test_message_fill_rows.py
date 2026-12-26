@@ -20,6 +20,7 @@ from tl_testkit.channels.fill_world import (  # noqa: E402, I001
     fill_field,
     sms,
 )
+from tl_testkit.subjects import fill_subjects  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "fill_field", "sms"]
 NOFILL = render(FORM_NOFILL)
@@ -103,14 +104,16 @@ def in_projects(f: FillField, seen: int) -> None:
         row = conn.execute(text("SELECT * FROM cur_core_record WHERE id = :i"), {"i": permit}).one()
         columns = [str(c) for c in row._mapping]
         picked = ", ".join(f":{c}" if c in ("id", "scope", "key") else c for c in columns)
+        made = [new_ulid() for _ in range(seen)]
         for n in range(seen):
             conn.execute(
                 text(
                     f"INSERT INTO cur_core_record ({', '.join(columns)}) "
                     f"SELECT {picked} FROM cur_core_record WHERE id = :src"
                 ),
-                {"id": new_ulid(), "scope": f"project:P{n:02d}", "key": f"C-{n}", "src": permit},
+                {"id": made[n], "scope": f"project:P{n:02d}", "key": f"C-{n}", "src": permit},
             )
+        fill_subjects(conn, made)
 
 
 class _Made:

@@ -29,6 +29,7 @@ from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.modules import ModuleSpec, load_modules
 from tl_schema.kit.ir import CommandIR, KitModule
 from tl_testkit.scaffold.scaffold_world import World
+from tl_testkit.subjects import fill_subjects
 from typer.testing import CliRunner, Result
 
 PROJECT = "P123"
@@ -109,6 +110,7 @@ def hide(world: World, key: str) -> None:
             ),
             {"s": secret, "k": key},
         )
+        fill_subjects(uow.conn())
 
 
 def shown(cli: Cli, key: str, who: str = "user:uma") -> dict[str, Any]:
@@ -275,6 +277,7 @@ def test_a_hidden_record_input_answers_as_a_missing_one(cli: Cli) -> None:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": rid},
         )
+        fill_subjects(uow.conn(), [rid])
     said = {
         cli.said("register", "--title", "t", "--request-id", k)
         for k in (key_of(cli.world, rid), "NO-1", rid)  # an id is not a key

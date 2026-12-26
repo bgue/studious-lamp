@@ -19,6 +19,7 @@ from tl_core import confidentiality as cf
 from tl_core.kit import reads
 from tl_mod_scaffold import _kit, views
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 from tests.kit import s8_oracle as s8
 from tests.kit.s8_oracle import every_value_used  # noqa: F401
@@ -87,6 +88,7 @@ def _build(world: World) -> list[str]:
                 text("UPDATE cur_scaffold_scaffold SET for_record_id = :f WHERE id = :id"),
                 {"f": secret, "id": made[n]},
             )
+        fill_subjects(conn, [made[n] for n in (5, 12, 20)])
     return made
 
 
@@ -269,6 +271,7 @@ def test_a_page_and_a_detail_run_a_fixed_number_of_statements(built: World) -> N
             text("UPDATE cur_scaffold_scaffold SET for_record_id = :i WHERE for_record_id IS NULL"),
             {"i": iwp},
         )
+        fill_subjects(uow.conn())
     with open_uow(built.db, readonly=True) as uow:
         conn = uow.conn()
         lowest = cf.LOWEST
