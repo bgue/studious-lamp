@@ -94,7 +94,10 @@ class Empty(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         return importlib.util.spec_from_loader(name, self) if name == "jsonschema" else None
 
     def exec_module(self, module):
-        pass
+        # what tl_schema.validation takes from it
+        module.Draft202012Validator = lambda document: type(
+            "Passes", (), {"iter_errors": lambda self, value: []}
+        )()
 
 
 assert "jsonschema" not in sys.modules

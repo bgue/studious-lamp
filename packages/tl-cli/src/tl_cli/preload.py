@@ -1,4 +1,4 @@
-"""``jsonschema`` imported before a command takes the ledger's write lock (start time).
+"""``jsonschema`` loaded before a command takes the ledger's write lock (start time).
 
 The CLI loads it when it is first used (P2-TOOLS-CL1) and that takes most of a second. These
 commands write and check values against a schema, so without this the first use would be inside
@@ -14,6 +14,13 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from typing import Any
+
+from tl_schema.effective import EffectiveSchema
+from tl_schema.validation import validate_psets
+
+#: A schema with nothing in it, under a hash no composed schema has: checking an empty object
+#: against it runs nothing of anybody's.
+_EMPTY = EffectiveSchema(scope="company", packages=[], core_digest="", psets={}, hash="preload")
 
 #: Group path to the verbs that need it. A new command that checks pset values, runs a workflow
 #: transition or checks a JSON Schema is added here (``tests/test_preload.py`` has its own list).
@@ -71,8 +78,12 @@ def paths() -> list[str]:
 
 
 def validators() -> None:
-    """Import what checking a value against a JSON Schema needs."""
-    import jsonschema  # noqa: F401  # pyright: ignore[reportUnusedImport, reportMissingTypeStubs]
+    """Load what checking a value against a JSON Schema needs, through the checker itself.
+
+    No command imports ``jsonschema`` or runs a person's schema (ADR-0014); the checker does the
+    import when it is first asked.
+    """
+    validate_psets(_EMPTY, "core.Record", {})
 
 
 def _before(callback: Callable[..., Any]) -> Callable[..., Any]:
