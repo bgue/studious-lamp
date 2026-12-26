@@ -303,7 +303,7 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
     } else {
       const f = tightFrame(regionBox(d, shift), cam0.fov, top.w / top.h, [0.62, 0.5, 0.78], 1.06);
       cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
-      shots.areaNote = `3D view of the region from a three-quarter angle, ${session && o.look ? `${LOOK_LABELS[o.look].toLowerCase()} look` : 'in the display mode you had'}.`;
+      shots.areaNote = '3D picture of the area.';
     }
     const t = snapshot(env, cam, top.w, top.h, !!session);
     if (!t) throw new Error('The 3D view could not be drawn.');

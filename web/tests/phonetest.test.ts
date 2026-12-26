@@ -30,7 +30,7 @@ describe('the phone test page', () => {
     for (const to of ['http://example.com', 'https://a:b@example.com', 'https://example.com/?a=1', 'https://example.com/;x', 'nothing']) expect(() => phoneTestHtml({ ...o, to })).toThrow();
   });
   it('says so when an app shows the page without running it', () => {
-    expect(phoneTestHtml(o)).toMatch(/<div id="off"><b>This app only shows the page/);
+    expect(phoneTestHtml(o)).toMatch(/<div id="off"><b>This page does not work in this app/);
   });
   it('reports each step, tested or not', () => {
     const t = reportText({ version: '68', at: '2027-01-11', from: '', phone: 'A phone', page: 'file', canSend: false, results: { photo: { s: 'ok', text: 'image/heic.' }, compass: { s: 'bad', text: 'The compass was not allowed.' } } });

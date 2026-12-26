@@ -176,7 +176,7 @@ $('xp-save').disabled=!recs.length;$('xp-count').textContent=recs.length?recs.le
 function mark(st){var a=act(cur);if(!a)return;var p=null,d=$('xp-date').value||today();
 if(st==='percent'){p=Number($('xp-pct').value);if($('xp-pct').value===''||!isFinite(p)||p<0||p>100){say('Type a percent from 0 to 100.',true);return}p=Math.round(p);if(p>=100){st='installed';p=null}}
 var r={id:'f-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),c:a.c,l:a.n,st:st,d:d,t:new Date().toISOString()};if(p!==null)r.p=p;var n=$('xp-note').value.replace(/^\\s+|\\s+$/g,'');if(n)r.note=n.slice(0,200);
-recs.push(r);if(!save())say('This browser would not keep the marks here: save the file now.',true);else say('Marked '+a.c+': '+status(r)+', '+d+'.');$('xp-note').value='';list()}
+recs.push(r);if(!save())say('Save the file before you close the page.',true);else say('Marked '+a.c+': '+status(r)+', '+d+'.');$('xp-note').value='';list()}
 function download(){var text=xpFile(recs,P,new Date().toISOString()),b=new Blob([text],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a'),m=P.model.replace(/\\.[A-Za-z0-9]+$/,'').replace(/[^\\w.-]+/g,'-').replace(/^-+|-+$/g,'')||'model';
 a.href=u;a.download=m+'-site-progress-'+today()+'.progress.json';a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},10000);say('Saved the progress file. Send it to the office.')}
 $('xp-date').value=today();

@@ -45,7 +45,7 @@ export function dispatchMeta(d: OverheadData): Array<[string, string]> {
   const metres = x.walk.reduce((a, w) => a + w.metres, 0);
   const stops = x.order === 'given' ? d.pins.filter((p) => p.walkStep !== undefined).length : t.stopsFitted;
   const all = x.order === 'given' ? d.pins.reduce((a, p) => a + (p.walkLeg ?? 0), 0) : metres;
-  out.push(['Walk', `${stops} stop${stops === 1 ? '' : 's'}, about ${Math.round(all)} m walk (along the grid of the building, not round walls)`]);
+  out.push(['Walk', `${stops} stop${stops === 1 ? '' : 's'}, about ${Math.round(all)} m walk`]);
   const budget = x.params?.timeBudget;
   if (budget !== undefined) {
     const all = t.stopsFitted + t.stopsBeyond;

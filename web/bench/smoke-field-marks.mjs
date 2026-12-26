@@ -212,7 +212,7 @@ try {
   await pg.click('#xf-send-btn');
   await pg.waitForFunction(() => !document.getElementById('xf-send-dl').disabled, null, { timeout: 15000 });
   const sheet = await pg.evaluate(() => ({ sum: document.getElementById('xf-send-sum').textContent, share: document.getElementById('xf-send-share').hidden, name: document.getElementById('xf-name').checked }));
-  check('the Send sheet says what is in the file; the name is off by default', /^3 marks, 1 note, 1 photo in 3 issues\. .*-field-\d{4}-\d\d-\d\d\.bcfzip$/.test(sheet.sum) && !sheet.name, JSON.stringify(sheet));
+  check('the Send sheet says what is in the file; the name is off by default', /^3 marks, 1 note, 1 photo in 3 issues\.$/.test(sheet.sum) && !sheet.name, JSON.stringify(sheet));
   await pg.screenshot({ path: join(shots, 'send-sheet-portrait.png') });
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#xf-send-dl')]);
   const zipPath = join(tmp, dl.suggestedFilename());
@@ -220,6 +220,11 @@ try {
   check('Download gives <title>-field-<date>.bcfzip', /^[\w.-]+-field-\d{4}-\d\d-\d\d\.bcfzip$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   const unsentAfter = await pg.evaluate(() => document.getElementById('xf-send-btn').textContent);
   check('after Send nothing is "not sent"', unsentAfter === 'Send', unsentAfter);
+
+  // a crew reads what to do, not how the page works
+  const words = await pg.evaluate(() => { const o = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const e = w.currentNode.parentElement; if (!e.closest('script,style')) o.push(w.currentNode.textContent); } document.querySelectorAll('[title],[aria-label]').forEach((e) => o.push(e.title, e.getAttribute('aria-label') ?? '')); return o; });
+  const tech = words.filter((s) => /this device|this phone|this browser|in this page|on this page|memory|network|https|\bbcf\b|IfcMap|EPSG|storage|elements drawn|calibrat/i.test(s));
+  check('no text about how the page works', !tech.length, tech.map((s) => s.trim().slice(0, 80)).join(' | '));
 
   // privacy scans
   const zipBytes = readFileSync(zipPath);
@@ -266,7 +271,7 @@ try {
   await pg.fill('#xf-name-in', 'Sam Site');
   await pg.dispatchEvent('#xf-name-in', 'change');
   await pg.waitForTimeout(300);
-  await pg.waitForFunction(() => !document.getElementById('xf-send-dl').disabled && /field-/.test(document.getElementById('xf-send-sum').textContent));
+  await pg.waitForFunction(() => !document.getElementById('xf-send-dl').disabled);
   const [dl2] = await Promise.all([pg.waitForEvent('download'), pg.click('#xf-send-dl')]);
   const zip2 = join(tmp, 'named-' + dl2.suggestedFilename());
   await dl2.saveAs(zip2);
@@ -292,14 +297,14 @@ try {
     await f.click('#xf-send-dl');
     const at = () => f.evaluate(() => ({ msg: document.getElementById('xf-send-msg').textContent, ask: document.getElementById('xf-there-yes').offsetParent !== null, copy: document.getElementById('xf-copy').offsetParent !== null, btn: document.getElementById('xf-send-btn').textContent }));
     const a1 = await at();
-    check('app preview: Download asks if the file is there; nothing counts as sent', a1.ask && !a1.copy && /is it there\?$/.test(a1.msg) && a1.btn === 'Send 1', JSON.stringify(a1));
+    check('app preview: Download asks if the file is there; nothing counts as sent', a1.ask && !a1.copy && /Is it there\?$/.test(a1.msg) && a1.btn === 'Send 1', JSON.stringify(a1));
     await f.click('#xf-there-no');
     const a2 = await at();
     await f.evaluate(() => { window.__copied = ''; document.addEventListener('copy', () => { window.__copied = document.activeElement?.value ?? ''; }); Object.defineProperty(navigator, 'clipboard', { value: undefined }); });
     await host.screenshot({ path: join(shots, 'send-in-app.png') });
     await f.click('#xf-copy');
     const text = await f.evaluate(() => window.__copied);
-    check('app preview: not there: the page says to open a browser, and the marks can be copied as text', !a2.ask && a2.copy && /lets no file out/.test(a2.msg) && (await at()).btn === 'Send 1' && /, field update \d{4}-\d\d-\d\d\n#\d+ .*: Done\n$/.test(text) && !hasDev(text), JSON.stringify([a2, text, await at()]));
+    check('app preview: not there: the page says to open a browser, and the marks can be copied as text', !a2.ask && a2.copy && /cannot save the file/.test(a2.msg) && (await at()).btn === 'Send 1' && /, field update \d{4}-\d\d-\d\d\n#\d+ .*: Done\n$/.test(text) && !hasDev(text), JSON.stringify([a2, text, await at()]));
     await f.click('#xf-send-dl'); await f.click('#xf-there-yes');
     check('app preview: it is there: sent', (await at()).btn === 'Send', JSON.stringify(await at()));
     await fc.close();
@@ -307,7 +312,7 @@ try {
     const op = await off.newPage();
     await op.goto('file://' + fileA);
     await op.waitForTimeout(2300);
-    check('an app that runs no scripts: the page says that its buttons do not work', /The buttons do not work here/.test(await op.locator('#xo-off').innerText()) && await op.locator('#xo-off').isVisible());
+    check('an app that runs no scripts: the page says that its buttons do not work', /The buttons do not work in this app/.test(await op.locator('#xo-off').innerText()) && await op.locator('#xo-off').isVisible());
     await op.screenshot({ path: join(shots, 'no-scripts.png') });
     await off.close();
   }

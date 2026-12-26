@@ -5,7 +5,7 @@
 import { writeFieldReturn } from '../bcf/writeField';
 import { el } from '../field/dom';
 import { funnelHalf, funnelSvg, inFunnel } from '../field/funnel';
-import { INSIDE_TEXT, insideApp } from '../field/inside';
+import { insideApp } from '../field/inside';
 import { listenHeading } from '../field/heading';
 import { newGuid } from '../field/marks';
 import { reencode, thumb } from '../field/photo';
@@ -47,7 +47,7 @@ function start(two: Kept | null): void {
   const heads = new Map<Step, { chip: HTMLElement; res: HTMLElement }>();
   const section = (title: string, steps: Step[], kids: Array<Node | string>): HTMLElement => {
     const chips = steps.map((k) => { const chip = el('span', { cls: 'st' }), res = el('p', { cls: 'res', id: `r-${k}` }); heads.set(k, { chip, res }); return { chip, res }; });
-    const s = el('section', {}, [el('div', { cls: 'hd' }, [el('h2', { text: title }), ...chips.map((c) => c.chip)]), ...kids, ...chips.map((c, i) => (steps[i] === 'walk' ? el('details', { id: 'more' }, [el('summary', { text: 'Details' }), c.res]) : c.res))]);
+    const s = el('section', {}, [el('div', { cls: 'hd' }, [el('h2', { text: title }), ...chips.map((c) => c.chip)]), ...kids, el('details', { cls: 'more' }, [el('summary', { text: 'Details' }), ...chips.map((c) => c.res)])]);
     app.append(s);
     return s;
   };
@@ -55,9 +55,9 @@ function start(two: Kept | null): void {
   const row = (...kids: Array<Node | string>): HTMLElement => el('div', { cls: 'row' }, kids);
   const p = (text: string): HTMLElement => el('p', { text });
 
-  app.append(p('Open this page the way your crew gets its pages. Do the steps in this order and send the result at the end. It takes about five minutes, outdoors.'));
+  app.append(p('Do the steps in order, outdoors, and send the result at the end. It takes about five minutes.'));
 
-  if (insideApp()) app.append(el('p', { id: 'inside', text: `${INSIDE_TEXT} There the compass, GPS and saving a file are often blocked, so the result is about this app, not about the browser of your phone. To test that, open the page in Safari or Chrome. On an iPhone this needs a web address (https).` }));
+  if (insideApp()) app.append(el('p', { id: 'inside', text: 'You are testing this app. To test Safari or Chrome, open the page there.' }));
 
   // ---- 1 where it was opened, and whether it keeps things
   const from = el('select', { id: 'from', attrs: { 'aria-label': 'Opened from' } }, ['', 'Files', 'Mail', 'WhatsApp', 'Teams', 'Another chat app', 'A web address', 'Another way'].map((x) => el('option', { text: x || 'Choose', attrs: { value: x } })));
@@ -66,7 +66,7 @@ function start(two: Kept | null): void {
   const lost = btn('lost', 'It forgot me', () => say('keep', 'bad', 'Closed and opened again: nothing was kept.'));
   section('1. Close it and open it again', ['keep'], [
     el('label', {}, ['I opened this page from ', from]),
-    p('Then close the page completely and open it again in the same way. If this step is still not green, press It forgot me.'), row(lost),
+    p('Close the page and open it again the same way. If this is still not green, press It forgot me.'), row(lost),
   ]);
 
   // ---- 2 pictures
@@ -88,7 +88,7 @@ function start(two: Kept | null): void {
     });
     return el('span', { cls: 'file' }, [text, i]);
   };
-  section('2. Photo and selfie', ['photo', 'selfie'], [p('The camera should open by itself. The pictures stay on this phone.'), row(shoot('photo', 'Take a photo', 'environment'), shoot('selfie', 'Take a selfie', 'user')), pics]);
+  section('2. Photo and selfie', ['photo', 'selfie'], [p('The camera should open.'), row(shoot('photo', 'Take a photo', 'environment'), shoot('selfie', 'Take a selfie', 'user')), pics]);
 
   // ---- 3 compass
   let heading: number | null = null, headingAt = 0, how = '', compassOff: (() => void) | null = null, accuracy: number | null = null, count = 0, answer: string | null = null;
@@ -121,7 +121,7 @@ function start(two: Kept | null): void {
     try { const l = await listenHeading(onHeading); compassOff = l.stop; answer = l.answer; } catch (e) { compassOff = null; say('compass', 'bad', e instanceof Error ? e.message : 'It cannot be read.'); return; }
     setTimeout(() => { if (!count) { compassOff?.(); compassOff = null; say('compass', 'bad', answer === null || answer === 'granted' ? 'The phone gives no direction to this page.' : `The compass was not allowed (${answer.slice(0, 120)}).`); } }, 4000);
   };
-  section('3. Turn around with the compass', ['compass'], [p('Hold the phone flat. Start, then turn around once. The red N should stay in the same direction.'), row(btn('compass', 'Start the compass', () => { void compassOn(); }, true)), rose]);
+  section('3. Turn around with the compass', ['compass'], [p('Hold the phone flat, start, and turn around once. The red N should stay in place.'), row(btn('compass', 'Start the compass', () => { void compassOn(); }, true)), rose]);
 
   // ---- 4 the walk
   let trace: Trace | null = null, watch: number | null = null, timer: ReturnType<typeof setInterval> | undefined, spot: { x: number; y: number; far: number } | null = null, hiddenAt = 0, hidden = 0, hides = 0, lock = '', failed = '';
@@ -138,7 +138,7 @@ function start(two: Kept | null): void {
   const wayB = el('b', { id: 'way-text' }), waySub = el('span', { id: 'way-sub' });
   const way = el('div', { id: 'way', attrs: { hidden: '' } }, [svg('svg', { viewBox: '-48 -48 96 96', 'aria-hidden': 'true' }, [arrow]), wayB, waySub]);
   const num = (id: string, label: string): HTMLElement => el('div', {}, [el('b', { id, text: '–' }), el('span', { text: label })]);
-  const nums = el('div', { cls: 'nums', attrs: { hidden: '' } }, [num('n-d', 'Distance'), num('n-t', 'Moving'), num('n-v', 'Speed'), num('n-a', 'GPS off by up to'), num('n-g', 'Longest hole'), num('n-s', 'Start to here')]);
+  const nums = el('div', { cls: 'nums', attrs: { hidden: '' } }, [num('n-d', 'Distance'), num('n-t', 'Moving'), num('n-v', 'Speed'), num('n-a', 'GPS can be off')]);
   const note = el('p', { cls: 'res', id: 'walk-note', attrs: { 'aria-live': 'polite' } });
   const go = btn('walk', 'Start the walk', () => { if (watch === null) begin(); else finish(); }, true);
   const pause = btn('pause', 'Pause', () => { const t = Date.now(); if (trace!.paused) trace!.resume(t); else trace!.pause(t); pause.textContent = trace!.paused ? 'Go on' : 'Pause'; draw(); });
@@ -156,7 +156,7 @@ function start(two: Kept | null): void {
   const intro = el('div'), step = el('p', { id: 'walk-step', attrs: { 'aria-live': 'polite' } });
   intro.append(
     p('Outdoors, with the screen on. Start, stand on something you will recognise and press Mark this spot. Walk at least 50 m, around a corner. Then follow the distance and direction back to the spot, and press I am on the spot.'),
-    p('Finish there. Your track stays on this page and is gone when you close it.'),
+    p('Finish there.'),
   );
   section('4. Go for a walk', ['walk', 'way'], [
     intro, step, way, row(here, go, pause, mark), map as unknown as HTMLElement, nums, note,
@@ -241,7 +241,7 @@ function start(two: Kept | null): void {
     if (!t) return;
     const s = t.stats(Date.now());
     set('n-d', metres(s.distance)); set('n-t', clock(s.moving)); set('n-v', s.speed ? `${(s.speed * 3.6).toFixed(1)} km/h` : '–');
-    set('n-a', t.now ? `${Math.round(t.now.acc)} m` : '–'); set('n-g', `${Math.round(s.longestGap)} s`); set('n-s', `${s.startToEnd.toFixed(1)} m`);
+    set('n-a', t.now ? `${Math.round(t.now.acc)} m` : '–');
     const pts = [...t.parts.flat(), ...(t.now ? [t.now] : []), ...(spot ? [spot] : [])];
     map.replaceChildren();
     if (!pts.length) return;
@@ -288,7 +288,7 @@ function start(two: Kept | null): void {
   const arrived = el('div', { cls: 'row', attrs: { hidden: '' } }, ['Is phone-test.bcfzip there?', btn('file-yes', 'Yes', () => say('file', 'ok', `${tried}, and it was there. ${canText}.`)), btn('file-no', 'No', () => say('file', 'bad', `${tried}, but it was not there. ${canText}.`))]);
   const share = btn('share', 'Share the file', () => hand(true), true);
   share.hidden = !can.includes('bcfzip');
-  section('5. Hand over a file', ['file'], [p('This is the kind of file a crew sends back. Send it to yourself or save it, then look for it.'), row(share, btn('save', 'Save the file', () => hand(false), share.hidden)), arrived]);
+  section('5. Hand over a file', ['file'], [p('Send it to yourself or save it, then look for it.'), row(share, btn('save', 'Save the file', () => hand(false), share.hidden)), arrived]);
 
   // ---- 6 the office
   if (cfg.to) {
@@ -304,7 +304,7 @@ function start(two: Kept | null): void {
         } catch (e) { say('send', 'bad', `No answer from ${host}: ${e instanceof Error ? `${e.name}, ${e.message}`.slice(0, 160) : 'error'}. ${navigator.onLine ? 'The phone says it is online' : 'The phone is offline'}.`); } finally { clearTimeout(t); b.disabled = false; }
       })();
     }, true);
-    section('6. Reach the office', ['send'], [p(`Sends one empty message to ${host}. Nothing is kept there.`), row(b)]);
+    section('6. Reach the office', ['send'], [row(b)]);
   }
 
   // ---- the result
@@ -312,14 +312,13 @@ function start(two: Kept | null): void {
   const sum = el('span', { cls: 'st', id: 'sum' });
   const report = (): File => new File([box.value], 'phone-test-result.txt', { type: 'text/plain' });
   const copy = btn('copy', 'Copy', () => { box.select(); const done = (): void => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 2000); }; const old = (): void => { if (document.execCommand('copy')) done(); }; if (navigator.clipboard) navigator.clipboard.writeText(box.value).then(done, old); else old(); });
-  app.append(el('section', {}, [el('div', { cls: 'hd' }, [el('h2', { text: 'Send the result' }), sum]), p('Send this text to the office. It says which phone and browser this is. It has no position, picture or name.'), row(btn('result', 'Send the result', () => { const f = report(); if (canShareFile(f)) void shareFile(f, 'Phone test'); else downloadFile(f); }, true), copy), box]));
+  app.append(el('section', {}, [el('div', { cls: 'hd' }, [el('h2', { text: 'Send the result' }), sum]), row(btn('result', 'Send the result', () => { const f = report(); if (canShareFile(f)) void shareFile(f, 'Phone test'); else downloadFile(f); }, true), copy), el('details', {}, [el('summary', { text: 'Details' }), box])]));
 
   function paint(): void {
     const r = st.results;
     for (const [k, h] of heads) { const x = r[k]; h.chip.textContent = k === 'photo' || k === 'selfie' || (k === 'walk' && r.way) || k === 'way' ? `${STEPS[k]}: ${x ? WORD[x.s].toLowerCase() : 'to do'}` : x ? WORD[x.s] : 'To do'; if (x) h.chip.setAttribute('data-s', x.s); else h.chip.removeAttribute('data-s'); h.res.textContent = x?.text ?? ''; }
     heads.get('way')!.chip.hidden = !r.way;
-    document.getElementById('more')!.hidden = !r.walk;
-    if (r.walk?.s === 'bad') document.getElementById('more')!.setAttribute('open', '');
+    for (const d of Array.from(document.querySelectorAll<HTMLElement>('.more'))) d.hidden = !Array.from(d.querySelectorAll('.res')).some((x) => x.textContent);
     lost.hidden = r.keep?.s === 'ok';
     const all = [...heads.keys()].filter((k) => k !== 'way' || r.way);
     sum.textContent = `${all.filter((k) => r[k]).length} of ${all.length} done`;

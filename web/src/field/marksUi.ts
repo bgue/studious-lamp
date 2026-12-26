@@ -9,7 +9,7 @@ import type { MarkKind, Store } from './marks';
 import { reencode, thumb } from './photo';
 import { dayOf } from './text';
 import { buildReturn, canShareFile, downloadFile, shareFile } from './send';
-import { INSIDE_TEXT, insideApp } from './inside';
+import { OPEN_TEXT, insideApp } from './inside';
 import { getPhoto, loadStore, putPhoto, saveStore, secondStore } from './store';
 import type { Shell } from './shell';
 import type { XoApi } from './xo';
@@ -162,14 +162,14 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
   const nameIn = el('input', { id: 'xf-name-in', attrs: { type: 'text', maxlength: '60', 'aria-label': 'Your name', placeholder: 'Your name' } });
   const msg = el('p', { id: 'xf-send-msg', attrs: { 'aria-live': 'polite' } });
   const share = button('xf-send-share', 'Share...', 'Share the file by mail or chat', () => { void doShare(); });
-  const dl = button('xf-send-dl', 'Download', 'Save the file on this phone', () => { void doDownload(); });
+  const dl = button('xf-send-dl', 'Download', 'Save the file', () => { void doDownload(); });
   const close = button('xf-send-x', 'Close', 'Close', () => { dlg.hidden = true; });
   let built: Awaited<ReturnType<typeof buildReturn>> | null = null;
   // inside the preview of an app a download can arrive nowhere: nothing counts as sent before the person has seen the file
   const inside = insideApp();
   const there = el('div', { cls: 'xf-srow', id: 'xf-there', attrs: { hidden: '' } }, [
-    button('xf-there-yes', 'It is there', 'The file is on this phone', () => { there.hidden = true; sent(); }),
-    button('xf-there-no', 'It is not there', 'The file is not on this phone', () => { there.hidden = true; textRow.hidden = false; msg.textContent = `${INSIDE_TEXT} It lets no file out. Open the page in a browser, Safari or Chrome, and mark there. Or copy your marks and notes as text and send that; photos do not go with it.`; }),
+    button('xf-there-yes', 'It is there', 'Yes, the file is there', () => { there.hidden = true; sent(); }),
+    button('xf-there-no', 'It is not there', 'No, the file is not there', () => { there.hidden = true; textRow.hidden = false; msg.textContent = `This app cannot save the file. ${OPEN_TEXT} and mark there, or copy your marks as text and send that (without photos).`; }),
   ]);
   const textRow = el('div', { cls: 'xf-srow', attrs: { hidden: '' } }, [button('xf-copy', 'Copy as text', 'Copy the marks and notes as text', () => { void copyText(); })]);
   async function copyText(): Promise<void> {
@@ -180,12 +180,11 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
       try { ok = document.execCommand('copy'); } catch { /* told below */ }
       a.remove();
     }
-    msg.textContent = ok ? 'Copied. Paste it in a message to the office. The marks stay on this page as not sent.' : 'This app does not let the page copy either. Open the page in a browser, Safari or Chrome.';
+    msg.textContent = ok ? 'Copied. Paste it in a message to the office.' : `Copying does not work in this app. ${OPEN_TEXT}.`;
   }
   const dlg = el('section', { id: 'xf-send', attrs: { role: 'dialog', 'aria-label': 'Send the marks back', hidden: '' } }, [
     el('h2', { text: 'Send the marks back' }), sum,
-    el('p', { cls: 'xf-fine', text: 'The file holds your marks, notes and photos. It holds no position and, unless you add one below, no name. Nothing leaves this phone until you share or save the file.' }),
-    el('label', { cls: 'xf-nm' }, [nameBox, ' Add my name (kept only in this page on this device)']), nameIn, msg, there, textRow,
+    el('label', { cls: 'xf-nm' }, [nameBox, ' Add my name']), nameIn, msg, there, textRow,
     el('div', { cls: 'xf-srow' }, [share, dl, close]),
   ]);
   document.body.append(dlg);
@@ -203,7 +202,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     share.hidden = !canShareFile(b.file);
     share.disabled = dl.disabled = false;
     const c = counts(store);
-    sum.textContent = `${sendSummary(c)}. ${built.file.name}`;
+    sum.textContent = `${sendSummary(c)}.`;
   }
   function openSend(): void {
     dlg.hidden = false;
@@ -233,7 +232,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     store = { ...store, sent: store.ev.length, sentAt: new Date().toISOString() };
     persist();
     refresh();
-    msg.textContent = 'Done. Send the file to the office; it can be opened there with Issues > Open BCF.';
+    msg.textContent = `Done. Send the file to the office${built ? `: ${built.file.name}` : ''}.`;
   }
   async function doShare(): Promise<void> {
     if (busy) await pending;
@@ -244,7 +243,7 @@ export function mountMarks(xo: XoApi, shell: Shell): void {
     if (busy) await pending;
     if (!built) return;
     downloadFile(built.file);
-    if (inside) { msg.textContent = `${INSIDE_TEXT} Look for ${built.file.name} on this phone: is it there?`; textRow.hidden = true; there.hidden = false; } else sent();
+    if (inside) { msg.textContent = `Look for ${built.file.name} on your phone. Is it there?`; textRow.hidden = true; there.hidden = false; } else sent();
   }
   // the second copy: the first was lost or old when it has more, and is written again
   void secondStore(page.id).then((s) => {

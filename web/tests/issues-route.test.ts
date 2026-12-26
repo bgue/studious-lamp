@@ -216,7 +216,7 @@ describe('a page with the walking order', () => {
       expect(out.match(/class="xo-ra"/g), 'an arrowhead on every leg').toHaveLength(3);
       expect(out.indexOf('xo-route')).toBeLessThan(out.indexOf('class="xo-pins"'));
       expect(out).toContain('>Stop 1</text>');
-      expect(out).toContain('about 12 m walk (along the grid of the building, not round walls)');
+      expect(out).toContain('about 12 m walk');
       // the times are for the order and the budget: in the data block, not on the page
       expect(out.replace(/<script[\s\S]*?<\/script>/g, '')).not.toMatch(/pro forma|issue estimate|\d min\b/);
     }

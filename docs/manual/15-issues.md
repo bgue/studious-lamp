@@ -470,7 +470,7 @@ view (up to 150 m apart). There is no turn by turn, because GPS on a site is not
 panel says **Close by: look around**. Where pins overlap they merge into a bubble with a count, coloured as a small pie by type; tap a
 bubble to zoom in to its issues, or to list them when they share a point. The selected pin is never hidden in a bubble; the table and
 **Next nearest open issue** stay per issue. **Directions** on every row opens the maps app. If the dot is not where you stand, stand at a
-pin, select it and press **I'm at this pin**; at a second pin the rotation is corrected too. **Reset calibration** undoes it. The file
+pin, select it and press **I'm at this pin**; at a second pin the rotation is corrected too. **Undo the correction** takes it back. The file
 warns when the phone is only sure to 25 m or worse, when you are far from the site, when the browser refused the location, and when the
 page is not on https (some browsers give no location to a file opened from disk: put it on an https address). The page makes **no network
 request at all**: no map tiles, images, fonts or scripts from outside, and its security policy forbids them. Your position stays in the
@@ -804,7 +804,7 @@ where a page opened from Mail or a chat app may not be allowed to send or to kee
 **Open the pages in a browser, not in the preview of an app.** On a real iPhone, the preview of a chat app gave a page no location and no compass, and a
 saved file arrived nowhere. A live page notices this: it says so when the location is refused, and after **Download** it asks **It is there** or **It is not there**
 before anything counts as sent. If it is not there, **Copy as text** gives the marks and notes to paste in a message (no photos). A preview that runs no scripts shows
-**The buttons do not work here**.
+**The buttons do not work in this app**.
 
 **On an iPhone, plan for a web address.** An iPhone shows a page from Files or Mail in a preview, and gives its location only to a page with an https address. Put the
 pages on a web server with https that your crew can reach, and send the link instead of the file. Who can open the address can read the page, so protect it if it is not public.
@@ -837,7 +837,7 @@ the real error. Close to a place it says **Look around**.
 fixes was two to four times too long; real phones are what this page is for. When GPS is too poor, it gives no speed. The line stops while the screen is off.
 
 **Send the result** makes a text file with the findings and which phone and browser it was. It has no position, picture or name. The track is never kept or
-sent: it is gone when the page is closed. If the page shows only **This app only shows the page; it does not run it**, X-ray pages do not work from that app.
+sent: it is gone when the page is closed. If the page shows only **This page does not work in this app**, X-ray pages do not work from that app.
 
 ## 15.5 Older files
 

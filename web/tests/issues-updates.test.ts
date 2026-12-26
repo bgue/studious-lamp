@@ -359,7 +359,7 @@ describe('marking a page in a browser', () => {
     await page.goto(`file://${file}`);
     await page.evaluate(() => document.getElementById('xo-p1')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     await page.click('[data-xu=done]');
-    expect(await page.textContent('#xu-count')).toContain('does not keep the marks');
+    expect(await page.textContent('#xu-count')).toContain('Save before you close the page');
     expect(await page.isDisabled('#xu-save')).toBe(false);
     await ctx.close();
   });

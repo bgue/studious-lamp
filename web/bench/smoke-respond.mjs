@@ -84,7 +84,7 @@ try {
   await p.selectOption('#xu-why', 'access');
   await p.screenshot({ path: join(shots, 'card.png') });
   await p.click('#xu-sec .xr-open');
-  check('the dialog says what goes and where', (await text(p, '#xr-sum')) === `2 updates and 1 photo to send to 127.0.0.1:${port}.`, await text(p, '#xr-sum'));
+  check('the dialog says what goes and where', (await text(p, '#xr-sum')) === `2 updates and 1 photo to send to the office.`, await text(p, '#xr-sum'));
   check('no initials are filled in, and the selfie can be left out', (await p.inputValue('#xr-initials')) === '' && (await text(p, '#xr-go')) === 'Send without a selfie');
   await p.click('#xr-go');
   check('it asks for the initials first', /initials/.test(await text(p, '#xr-msg')) && a.asked.every((x) => x.startsWith('GET file:')));
@@ -129,7 +129,7 @@ try {
   await p.fill('#xr-initials', 'JM');
   await p.click('#xr-go');
   await p.waitForFunction(() => !document.getElementById('xr-pill').hidden && !/Sending/.test(document.getElementById('xr-msg').textContent), null, { timeout: 20000 });
-  check('no server: the update waits and says so', (await text(p, '#xr-pill')) === '1 update waiting' && /Kept on this phone/.test(await text(p, '#xr-msg')), await text(p, '#xr-msg'));
+  check('no server: the update waits and says so', (await text(p, '#xr-pill')) === '1 update waiting' && /Not sent yet/.test(await text(p, '#xr-msg')), await text(p, '#xr-msg'));
   await p.click('#xr-close');
   await p.screenshot({ path: join(shots, 'waiting.png') });
   // the browser can lose localStorage of a page opened from a file: the second copy is used
@@ -167,7 +167,7 @@ try {
   await q.fill('#xf-note', 'Look at this');
   await q.click('#xf-note-save');
   await q.click('#xf-send-btn');
-  check('GPS page: Send opens the same dialog, and names the issue that has only a note', (await text(q, '#xr-sum')) === `1 update and 1 photo to send to 127.0.0.1:${port}.` && /1 issue with only a note or photo: mark it/.test(await text(q, '#xr-box')), await text(q, '#xr-box'));
+  check('GPS page: Send opens the same dialog, and names the issue that has only a note', (await text(q, '#xr-sum')) === `1 update and 1 photo to send to the office.` && /1 issue with only a note or photo: mark it/.test(await text(q, '#xr-box')), await text(q, '#xr-box'));
   await q.screenshot({ path: join(shots, 'gps-send.png') });
   await q.fill('#xr-initials', 'KL');
   await q.click('#xr-go');

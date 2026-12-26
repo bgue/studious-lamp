@@ -10,7 +10,7 @@
 // other images, fonts or scripts from outside, and the CSP of the file (default-src 'none') would stop one. The Directions links carry the
 // issue's place, never yours, and only go anywhere when tapped.
 
-import { INSIDE_JS, INSIDE_TEXT, OFF_CSS, OFF_HTML, OFF_JS } from '../field/inside';
+import { INSIDE_JS, NO_PLACE, OFF_CSS, OFF_HTML, OFF_JS } from '../field/inside';
 import { sunTags } from './overheadSun';
 import { metaText, ringLegend, sincePart } from './overheadSincePage';
 import { dispatchCss, dispatchLegend, dispatchMeta } from './overheadDispatchPage';
@@ -76,7 +76,6 @@ ul.xg-msg li.ok{background:var(--ob);border-color:var(--bs)}
 td.xg-d{white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr.sel{background:var(--rs)}
 .xo-pin.sel circle{stroke:#e5322d;stroke-width:3.2}
-.xg-priv{color:var(--mu);font-size:12px;margin:10px 0}
 .xg-nb{margin:0 0 8px;padding:8px;background:var(--sf);border:1px solid var(--bd);border-radius:6px;display:flex;flex-direction:column;gap:8px;touch-action:pan-y}
 .xg-nb[hidden]{display:none}
 .xg-nbr{display:flex;gap:6px;align-items:stretch}
@@ -275,19 +274,20 @@ if(fu)tr.setAttribute('data-in',String(XG.inFunnel(fu.h,i.b,fu.half)));else tr.r
 tr.setAttribute('data-src',fu?fu.how:i?'none':'');
 if(tr.getAttribute('data-t')!==hint+how){tr.setAttribute('data-t',hint+how);tr.textContent=hint;if(how){var sm=document.createElement('small');sm.textContent=how;tr.appendChild(sm)}}}
 if(nx)nx.disabled=!me;if(at)at.disabled=!(me&&sel!==null&&!me.far);if(cr)cr.disabled=calPts.length===0;
-var cc=$('xo-cal');if(cc)cc.textContent=calText();
+var cc=$('xo-cal');if(cc){cc.textContent=calText();cc.setAttribute('data-cal',calData())}
 var ds=document.querySelectorAll('td.xg-d'),k,r,n,v;for(k=0;k<ds.length;k++){r=ds[k].parentNode;n=Number(r.getAttribute('data-n'));v=me?info(n):null;ds[k].textContent=v?say(v):'';ds[k].setAttribute('data-v',v?String(v.d):'1000000000')}
 nbRender();tell()}
-function calText(){if(!calPts.length)return 'Calibration: none. Stand at a pin, select it and press I\\u2019m at this pin if the dot is not where you are.';
-var q=XG.vecToEnu(T,cal.ox,cal.oy),e=q[0],n=q[1],t='Calibrated with '+calPts.length+' pin'+(calPts.length>1?'s':'')+': shifted '+Math.abs(e).toFixed(1)+' m '+(e>=0?'east':'west')+' and '+Math.abs(n).toFixed(1)+' m '+(n>=0?'north':'south');
-if(cal.rot)t+=', turned '+(cal.rot*180/Math.PI).toFixed(1)+'\\u00B0';return t+'. For this session in this browser only.'}
+// data-cal: the numbers of the correction, for the office and the tests
+function calText(){if(!calPts.length)return 'Is the dot in the wrong place? Stand at a pin, select it and press I\\u2019m at this pin.';
+return 'The dot is corrected at '+calPts.length+' pin'+(calPts.length>1?'s':'')+'.'}
+function calData(){if(!calPts.length)return '';var q=XG.vecToEnu(T,cal.ox,cal.oy);return [calPts.length,q[0].toFixed(1),q[1].toFixed(1),(cal.rot*180/Math.PI).toFixed(1)].join(' ')}
 function pushTrail(raw){var l=trail[trail.length-1];if(l&&Math.hypot(raw[0]-l[0],raw[1]-l[1])*T.sc<1.5)return;trail.push(raw);if(trail.length>TRAIL_MAX)trail.shift()}
 function setMe(lat,lon,acc){
 var raw=XG.llToPlan(T,lat,lon),plan=XG.calApply(cal,raw),b=G.bounds,cx=Math.max(b[0],Math.min(b[2],plan[0])),cy=Math.max(b[1],Math.min(b[3],plan[1])),e=XG.vecToEnu(T,plan[0]-cx,plan[1]-cy),off=Math.hypot(e[0],e[1]);
 var far=off>500;
 me={lat:lat,lon:lon,acc:acc,raw:raw,plan:plan,far:far};
-if(far){var c=XG.planToLL(T,(b[0]+b[2])/2,(b[1]+b[3])/2);msg('far','You are '+XG.fmtDist(XG.haversine(lat,lon,c[0],c[1]))+' from the site, far outside the plan. The dot is not drawn; the distance and direction to an issue and Directions still work.');setFollow(false)}else msg('far','');
-msg('acc',acc>25?'The position is only good to about '+Math.round(acc)+' m (worse than 25 m), so the dot can be well off. Wait for a better fix or move into the open.':'');
+if(far){var c=XG.planToLL(T,(b[0]+b[2])/2,(b[1]+b[3])/2);msg('far','You are '+XG.fmtDist(XG.haversine(lat,lon,c[0],c[1]))+' from the site, outside the plan. Distance and direction still work.');setFollow(false)}else msg('far','');
+msg('acc',acc>25?'Weak GPS: the dot can be off by '+Math.round(acc)+' m. Move into the open.':'');
 msg('wait','');turnMap();nbUpdate(true);draw();nav();if(follow&&!far){vp.cx=plan[0];vp.cy=-plan[1];applyView()}else if(!framed&&!far){framed=true;fitWith(plan,acc)}}
 // the course: from the fixes, jitter under 2.5 m (or the accuracy radius) ignored, smoothed; the trail: the last positions, in memory only
 function onPos(p){var c=p.coords,en=XG.llToEnu(T,c.latitude,c.longitude);
@@ -320,38 +320,38 @@ var now=Date.now();heading=XG.smoothHeading(heading,h,now-headingAt);headingAt=n
 if(!oriFrame)oriFrame=requestAnimationFrame(function(){oriFrame=0;turnMap();drawRose();if(me)draw();navSoon()})}
 var oriListening=false;
 function listenOri(){if(oriListening)return;oriListening=true;window.addEventListener('deviceorientationabsolute',onOri,true);window.addEventListener('deviceorientation',onOri,true);
-setTimeout(function(){if(!oriOn&&navigator.maxTouchPoints>0)msg('compass','This device gave no compass reading, so the rose shows north only. Your walking direction still works.','')},2500)}
+setTimeout(function(){if(!oriOn&&navigator.maxTouchPoints>0)msg('compass','No compass here. Walk a few steps to see your direction.','')},2500)}
 function enableCompass(){
 if(G.cmp===0)return;
 var DOE=window.DeviceOrientationEvent;
-if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().then(function(r){if(r==='granted')listenOri();else if(navigator.maxTouchPoints>0)msg('compass','The compass was not allowed, so the rose shows north only. Location itself still works.','')}).catch(function(){})}catch(x){}}else listenOri()}
+if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().then(function(r){if(r==='granted')listenOri();else if(navigator.maxTouchPoints>0)msg('compass','The compass is off. Walk a few steps to see your direction.','')}).catch(function(){})}catch(x){}}else listenOri()}
 // The dot, its arrow and its funnel sit in an upright (counter-rotated) group, so their angles add the map's turn. ---- Heading up: the way you face is up. The compass when there is one, else the walking direction; pins and labels stay upright.
 function upHeading(){return oriOn&&heading!==null?heading:(course&&course.brg!==null?course.brg:null)}
 function turnMap(){if(!hup)return;var h=upHeading();if(h===null)return;rot=XG.easeAngle(rot,XG.upRotation(h,northDeg()),0.35);applyView();draw()}
 function setHup(on){hup=on;var b=$('xo-hup');if(b)b.setAttribute('aria-pressed',String(on));tell();
 if(!on){rot=0;msg('hup','');applyView();draw();return}
 var h=upHeading();
-if(h===null)msg('hup','Heading up turns the map the way you face. It needs the compass or a few steps of walking to know that, so the map stays north up until then.','');
+if(h===null)msg('hup','The map turns when you walk a few steps or turn the compass on.','');
 else{rot=XG.upRotation(h,northDeg());msg('hup','');applyView();draw()}}
 function stopWatch(){if(watchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId);watchId=null;me=null;course=null;trail=[];nbUpdate(false);draw();nav();var b=$('xo-gps-btn');if(b){b.setAttribute('aria-pressed','false');b.textContent='You are here'}setFollow(false)}
 function start(){
 var b=$('xo-gps-btn');
 if(watchId!==null){stopWatch();msg('wait','');msg('far','');msg('acc','');return}
 msg('perm','');framed=false;
-if(!navigator.geolocation){msg('perm','This browser has no location service.','err');return}
-if(window.isSecureContext===false&&location.protocol!=='file:'){msg('perm','This page was opened over plain http, and browsers only give a location to a secure page (https). Open the file from an https address, or save it to the phone and open it from there.','err');return}
+if(!navigator.geolocation){msg('perm','${NO_PLACE}','err');return}
+if(window.isSecureContext===false&&location.protocol!=='file:'){msg('perm','${NO_PLACE}','err');return}
 enableCompass();
-msg('wait','Waiting for a position fix...','');
+msg('wait','Looking for your position...','');
 watchId=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:1000,timeout:30000});
 if(b){b.setAttribute('aria-pressed','true');b.textContent='Stop'}nav()}
 function onErr(er){
-if(er.code===1&&xoInside()){msg('perm','${INSIDE_TEXT} It gives the page no location. Open the page in a browser, Safari or Chrome.','err');msg('wait','');stopWatch()}
-else if(er.code===1){msg('perm','Location permission was denied. Allow location for this page in the browser\\u2019s site settings, then press You are here again.'+(location.protocol==='file:'?' Some browsers never allow location for a file opened from disk: open it from an https address instead.':''),'err');msg('wait','');stopWatch()}
-else if(er.code===2){msg('wait','Your device could not work out a position (no GPS or network signal). Still trying.','')}
-else msg('wait','Waiting for a position fix... (open sky helps)','')}
+if(er.code===1&&xoInside()){msg('perm','Location does not work in this app. Open the page in Safari or Chrome.','err');msg('wait','');stopWatch()}
+else if(er.code===1){msg('perm','Location is off. Allow it for this page in the settings of the phone, then press You are here again.'+(location.protocol==='file:'?' If that does not help, ask the office for a link to this page.':''),'err');msg('wait','');stopWatch()}
+else if(er.code===2){msg('wait','No GPS signal yet. Still trying.','')}
+else msg('wait','Looking for your position... Open sky helps.','')}
 // ---- next nearest open issue
 function nextNearest(){
-if(!me){msg('wait','Press You are here first: the nearest issue needs your position.','');return}
+if(!me){msg('wait','Press You are here first.','');return}
 var list=G.pins.filter(function(p){return p.o}).map(function(p){return{n:p.n,d:info(p.n).d}}).sort(function(a,b){return a.d-b.d});
 if(!list.length){msg('next','There is no open issue on this plan.','');return}msg('next','');
 var at=-1,i;for(i=0;i<list.length;i++)if(list[i].n===sel)at=i;
@@ -382,7 +382,7 @@ var m=nb.mode,i,at=-1,f=sel!==null&&m?nbFrom(sel):null,lv=m==='this'?nbLv(nb.anc
 box.setAttribute('data-mode',m||'');
 $('xo-nb-me').setAttribute('aria-pressed',String(m==='me'));$('xo-nb-me').disabled=!me;
 $('xo-nb-this').setAttribute('aria-pressed',String(m==='this'));$('xo-nb-this').textContent=m==='this'&&sel!==null&&sel!==nb.anchor&&nb.list.indexOf(sel)<0?'Re-centre here':'Near this';$('xo-nb-this').disabled=nb.anchor===null&&sel===null;
-$('xo-nb-anchor').textContent=m==='me'?'Near you: the distance is from the device position.':m==='this'?'Near #'+nb.anchor+' '+pins[nb.anchor].t:'Select an issue, or press You are here, to see what is near.';
+$('xo-nb-anchor').textContent=m==='me'?'Near you.':m==='this'?'Near #'+nb.anchor+' '+pins[nb.anchor].t:'Select an issue, or press You are here, to see what is near.';
 for(i=0;i<ch.length;i++)ch[i].setAttribute('aria-pressed',String(Number(ch[i].getAttribute('data-r'))===nb.r));
 sm.disabled=!(m==='this'&&lv);sm.setAttribute('aria-pressed',String(!sm.disabled&&nb.same));
 sm.title=m==='this'&&!lv?'This issue has no level, so there is nothing to compare':'Only the issues on the level of the anchor issue';
@@ -447,14 +447,14 @@ function hereAtPin(){
 if(!me||sel===null)return;var p=pins[sel],pt={raw:me.raw,pin:[p.x,p.y],n:sel},last=calPts[calPts.length-1];
 if(last&&last.n===sel)calPts[calPts.length-1]=pt;else calPts.push(pt);if(calPts.length>2)calPts=calPts.slice(-2);
 var c=null,note='';
-if(calPts.length===2){c=XG.cal2(calPts[0].raw,calPts[0].pin,calPts[1].raw,calPts[1].pin);if(!c){note=' The two pins are closer than 5 m, so only the offset was fixed.';calPts=[pt]}}
+if(calPts.length===2){c=XG.cal2(calPts[0].raw,calPts[0].pin,calPts[1].raw,calPts[1].pin);if(!c){note=' Next time choose a pin further away.';calPts=[pt]}}
 cal=c||XG.cal1(pt.raw,pt.pin);save({cal:cal,pts:calPts});recal();
-msg('cal',(calPts.length===2?'Two pins: position and rotation corrected.':'Position corrected with one pin; do the same at a second pin, 5 m or more away, to correct the rotation too.')+note,'ok')}
-function resetCal(){cal=CAL0;calPts=[];save(null);recal();msg('cal','Calibration cleared.','')}
+msg('cal',(calPts.length===2?'The dot is corrected.':'The dot is corrected. Still off somewhere else? Do the same at a second pin.')+note,'ok')}
+function resetCal(){cal=CAL0;calPts=[];save(null);recal();msg('cal','The correction is undone.','')}
 function recal(){if(me){me.plan=XG.calApply(cal,me.raw)}nbUpdate(true);applyView();draw();nav()}
 // ---- wire up
 function bind(id,f){var e=$(id);if(e)e.addEventListener('click',f)}
-bind('xo-gps-btn',start);bind('xo-follow',function(){var on=$('xo-follow').getAttribute('aria-pressed')!=='true';setFollow(on);if(on&&me&&!me.far){var z=size();vp.s=Math.min(vp.s,Math.max(0.05,60/z.w));vp.cx=me.plan[0];vp.cy=-me.plan[1];applyView()}else if(on&&!me)msg('wait','Follow me starts when your position arrives. Press You are here.','')});
+bind('xo-gps-btn',start);bind('xo-follow',function(){var on=$('xo-follow').getAttribute('aria-pressed')!=='true';setFollow(on);if(on&&me&&!me.far){var z=size();vp.s=Math.min(vp.s,Math.max(0.05,60/z.w));vp.cx=me.plan[0];vp.cy=-me.plan[1];applyView()}else if(on&&!me)msg('wait','Press You are here first.','')});
 bind('xo-fit',function(){setFollow(false);fit()});bind('xo-next',nextNearest);bind('xo-here',hereAtPin);bind('xo-calreset',resetCal);
 bind('xo-nb-opts',function(){var b=$('xo-nb'),o=!b.classList.contains('open');b.classList[o?'add':'remove']('open');$('xo-nb-opts').setAttribute('aria-expanded',String(o))});
 (function(){var hs=[$('xo-pp-nb'),document.querySelector('.xo-ph')],g=null;hs.forEach(function(e){if(!e)return;
@@ -477,8 +477,8 @@ document.addEventListener('keydown',nbKeys);swipe($('xo-nb'));swipe($('xo-pp-bod
 bind('xo-compass',enableCompass);bind('xo-nr',enableCompass);bind('xo-hup',function(){setHup($('xo-hup').getAttribute('aria-pressed')!=='true')});
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(function(){applyView()}).observe(map);
 var saved=restore();if(saved&&saved.cal&&typeof saved.cal.ox==='number'){cal=saved.cal;calPts=saved.pts||[]}
-if(!navigator.geolocation)msg('perm','This browser has no location service, so You are here cannot work.','err');
-else if(window.isSecureContext===false&&location.protocol!=='file:')msg('perm','This page is not on a secure (https) address, so the browser will not give it your location.','err');
+if(!navigator.geolocation)msg('perm','${NO_PLACE}','err');
+else if(window.isSecureContext===false&&location.protocol!=='file:')msg('perm','${NO_PLACE}','err');
 fit();
 if(G.hu&&G.cmp!==0)setHup(true);
 if(G.np&&pins[G.np]&&G.nbm!==0){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=XG.nbSameDefault('this',nbLv(G.np));nbUpdate(false);
@@ -505,7 +505,7 @@ on:function(f){hooks.push(f)},refit:function(){applyView()}};
 function roseSvg(): string {
   const ticks = [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path d="M0 -28V${a % 90 ? -25 : -23}" transform="rotate(${a})" stroke="#4a5667" stroke-width="${a % 90 ? 1 : 1.6}"/>`).join('');
   const letters = ([['N', 0], ['E', 90], ['S', 180], ['W', 270]] as const).map(([t, a]) => `<g transform="rotate(${a}) translate(0 -15)"><text transform="rotate(${-a})" text-anchor="middle" dy=".35em" font-size="9" font-weight="700" font-family="system-ui,sans-serif" fill="${t === 'N' ? '#c5221b' : '#27303b'}">${t}</text></g>`).join('');
-  return `<svg width="64" height="64" viewBox="-32 -32 64 64" role="img" aria-label="Compass rose: north, and the way the device faces"><g id="xo-rose"><circle r="30" fill="none" stroke="#9aa3af" stroke-width="1"/>${ticks}<path d="M0 -21L4 0L-4 0z" fill="#c5221b"/><path d="M0 21L4 0L-4 0z" fill="#9aa3af"/>${letters}</g><g id="xo-face" visibility="hidden"><path d="M0 0L-9 -28A29 29 0 0 1 9 -28z" fill="rgba(26,115,232,.45)" stroke="#1a73e8" stroke-width="1"/></g><circle r="2.2" fill="#27303b"/></svg>`;
+  return `<svg width="64" height="64" viewBox="-32 -32 64 64" role="img" aria-label="Compass: north, and the way you face"><g id="xo-rose"><circle r="30" fill="none" stroke="#9aa3af" stroke-width="1"/>${ticks}<path d="M0 -21L4 0L-4 0z" fill="#c5221b"/><path d="M0 21L4 0L-4 0z" fill="#9aa3af"/>${letters}</g><g id="xo-face" visibility="hidden"><path d="M0 0L-9 -28A29 29 0 0 1 9 -28z" fill="rgba(26,115,232,.45)" stroke="#1a73e8" stroke-width="1"/></g><circle r="2.2" fill="#27303b"/></svg>`;
 }
 
 /** The page: header, the live map, the controls, the table. `d.geo` must be there. */
@@ -553,15 +553,14 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const vb = `${d.bounds[0]} ${-d.bounds[3]} ${bw} ${bh}`;
   const live = `<svg id="xo-live" class="xo-svg" viewBox="${vb}" preserveAspectRatio="none" role="img" aria-label="${xml(`Plan of ${d.pins.length} issues`)}"><g id="xo-rot">${mapContent(d, upx, true)}<g id="xo-cl"></g><g id="xo-ov" pointer-events="none"></g></g></svg>`;
   const sb0 = niceScale(upx);
-  const bar = '<button type="button" id="xo-gps-btn" aria-pressed="false" title="Ask this device for its position and show it on the plan">You are here</button><button type="button" id="xo-follow" aria-pressed="false" title="Keep the dot in the middle of the map">Follow me</button><button type="button" id="xo-compass" aria-pressed="false" title="Turn on the compass: the rose follows the way the device faces (iPhones ask permission)">Compass</button><button type="button" id="xo-hup" aria-pressed="false" title="Turn the map so that the way you face is up. Labels and pins stay upright. North up is the default.">Heading up</button><button type="button" id="xo-nb-btn" aria-pressed="false" aria-controls="xo-nb" title="Nearby: flip through the issues within a radius of you (or of an issue), nearest first. Left and right arrow keys, [ and ], or a swipe step through them.">Nearby</button><button type="button" id="xo-fit">Fit the plan</button>';
+  const bar = '<button type="button" id="xo-gps-btn" aria-pressed="false" title="Show where you are on the plan">You are here</button><button type="button" id="xo-follow" aria-pressed="false" title="Keep the dot in the middle of the map">Follow me</button><button type="button" id="xo-compass" aria-pressed="false" title="Turn on the compass">Compass</button><button type="button" id="xo-hup" aria-pressed="false" title="Turn the map so that the way you face is up">Heading up</button><button type="button" id="xo-nb-btn" aria-pressed="false" aria-controls="xo-nb" title="Go through the issues near you, nearest first">Nearby</button><button type="button" id="xo-fit">Fit the plan</button>';
   const chips = nearbyRadii(parseNearby(nearby) ?? NEARBY_DEFAULT).map((r) => `<button type="button" class="xg-chip" data-r="${r}" aria-pressed="false" aria-label="Radius ${r} metres">${r} m</button>`).join('');
-  const nbBox = `<section class="xg-nb" id="xo-nb" aria-label="Nearby issues" hidden><button type="button" class="xg-nbsum" id="xo-nb-opts" aria-expanded="false" aria-controls="xo-nb-optbox"></button><div class="xg-opts" id="xo-nb-optbox"><div class="xg-nbr" role="group" aria-label="Near"><button type="button" id="xo-nb-me" aria-pressed="false" title="Issues near the device position (needs a position: press You are here)">Near me</button><button type="button" id="xo-nb-this" aria-pressed="false" title="Issues near the issue that is shown now">Near this</button><label class="xg-nbpin" title="Anchor on an issue by its number, without selecting it first">Near #<input type="number" inputmode="numeric" min="1" step="1" id="xo-nb-pin" aria-label="Anchor on the issue with this number"></label></div><div class="xg-nba" id="xo-nb-anchor" aria-live="polite"></div><div class="xg-nbr" role="group" aria-label="Radius">${chips}</div><div class="xg-nbr"><button type="button" id="xo-nb-same" aria-pressed="false">Same level</button><div class="xg-nbc" id="xo-nb-count" aria-live="polite"></div></div></div><div class="xg-nbflip"><button type="button" id="xo-nb-prev" aria-label="Previous nearby issue" title="Previous (left arrow or [)">&lsaquo; Prev</button><div class="xg-nbi"><span id="xo-nb-sel"></span><b id="xo-nb-pos"></b><span id="xo-nb-dir"></span><span class="xg-t" id="xo-nb-turn"></span></div><button type="button" id="xo-nb-next" aria-label="Next nearby issue" title="Next (right arrow or ])">Next &rsaquo;</button></div></section>`;
-  const navBox = '<div class="xg-nav" id="xo-nav"><div class="xg-sel" id="xo-nav-sel"></div><div class="xg-go" id="xo-nav-go" aria-live="polite"></div><div class="xg-turn" id="xo-nav-turn" aria-live="polite"></div><a id="xo-nav-dir" target="_blank" rel="noopener" hidden>Directions</a><button type="button" id="xo-next" title="The nearest open issue, then the next nearest each time you press it">Next nearest open issue</button><button type="button" id="xo-here" title="Stand at the selected pin, then press: the position of the plan is corrected by the difference. Do it at a second pin to correct the rotation too.">I’m at this pin</button><button type="button" id="xo-calreset">Reset calibration</button><div class="xg-cal" id="xo-cal"></div></div>';
-  const privacy = 'This page loads nothing from the web and sends nothing: no map tiles, no images, no fonts, no scripts. Your position is used only in this page: it is drawn on the plan and measured against the issues, and your walking direction and the trail of your last positions are kept in memory only, gone when you close the page. A calibration (the offset you fix with I’m at this pin) is kept in this browser for this file, and Reset calibration clears it. Directions opens your maps app with the issue’s place as the destination, only when you tap it. Nearby measures from your position in the page and keeps no position anywhere.';
+  const nbBox = `<section class="xg-nb" id="xo-nb" aria-label="Nearby issues" hidden><button type="button" class="xg-nbsum" id="xo-nb-opts" aria-expanded="false" aria-controls="xo-nb-optbox"></button><div class="xg-opts" id="xo-nb-optbox"><div class="xg-nbr" role="group" aria-label="Near"><button type="button" id="xo-nb-me" aria-pressed="false" title="Issues near you">Near me</button><button type="button" id="xo-nb-this" aria-pressed="false" title="Issues near this one">Near this</button><label class="xg-nbpin" title="Issues near the issue with this number">Near #<input type="number" inputmode="numeric" min="1" step="1" id="xo-nb-pin" aria-label="Near the issue with this number"></label></div><div class="xg-nba" id="xo-nb-anchor" aria-live="polite"></div><div class="xg-nbr" role="group" aria-label="Radius">${chips}</div><div class="xg-nbr"><button type="button" id="xo-nb-same" aria-pressed="false">Same level</button><div class="xg-nbc" id="xo-nb-count" aria-live="polite"></div></div></div><div class="xg-nbflip"><button type="button" id="xo-nb-prev" aria-label="Previous nearby issue" title="Previous (left arrow or [)">&lsaquo; Prev</button><div class="xg-nbi"><span id="xo-nb-sel"></span><b id="xo-nb-pos"></b><span id="xo-nb-dir"></span><span class="xg-t" id="xo-nb-turn"></span></div><button type="button" id="xo-nb-next" aria-label="Next nearby issue" title="Next (right arrow or ])">Next &rsaquo;</button></div></section>`;
+  const navBox = '<div class="xg-nav" id="xo-nav"><div class="xg-sel" id="xo-nav-sel"></div><div class="xg-go" id="xo-nav-go" aria-live="polite"></div><div class="xg-turn" id="xo-nav-turn" aria-live="polite"></div><a id="xo-nav-dir" target="_blank" rel="noopener" hidden>Directions</a><button type="button" id="xo-next" title="The nearest open issue, then the next nearest each time you press it">Next nearest open issue</button><button type="button" id="xo-here" title="Is the dot in the wrong place? Stand at the selected pin, then press">I’m at this pin</button><button type="button" id="xo-calreset">Undo the correction</button><div class="xg-cal" id="xo-cal"></div></div>';
   const shots = hasShots(shotsIn) ? shotsIn : null;
   const th = themeOf(d.look ?? 'solid');
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
-  const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div>${hasCap ? '<div id="xo-caps" aria-hidden="true"></div>' : ''}</div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
+  const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div>${hasCap ? '<div id="xo-caps" aria-hidden="true"></div>' : ''}</div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
   const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null, false);
   const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}${updatesPart(d.updates, 'css')}${sincePart(d, 'css')}${dispatchCss(d)}\n${FIELD_CSS}\n${OFF_CSS}`;
   return `<!doctype html>
@@ -569,7 +568,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
 <style>${css}</style></head><body><main class="xg${wantCmp ? '' : ' xg-nocmp'}${wantNb ? '' : ' xg-nonb'}">
 <h1>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</h1>
 ${OFF_HTML}
-<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}${dispatchMeta(d).map(([k, v]) => meta(k, v)).join('')}</p>
+<p class="xg-meta">${d.dispatch ? '' : meta('Region', d.regionLabel)}${d.filtered ? meta('Filter', d.filterText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${d.since ? `<span>${xml(metaText(d))}</span>` : ''}${dispatchMeta(d).map(([k, v]) => meta(k, v)).join('')}</p>
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}${ringLegend(d)}${dispatchLegend(d)}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
 <ul class="xg-msg" id="xo-gps-msg" role="status" aria-live="polite"></ul>
@@ -580,8 +579,7 @@ ${updatesPart(d.updates, 'block')}${progressPart(d.progress, 'block')}${sincePar
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
 </tbody></table></div>${sincePart(d, 'gone')}
-<p class="xg-priv">${xml(privacy)}</p>
-<p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
+<p class="note">Tap a pin or a row to select it. Drag and pinch to move the plan. Made by X-ray on ${date}.</p>
 </main>${payloadScript(d, { panel: !!lay?.hasPanel, gps: true, shots })}${readerScript(true)}<script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${OFF_JS}${TABLE_SCRIPT}</script>${sincePart(d, 'script')}<script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script><script id="xf-runtime">${FIELD_RUNTIME_JS}</script>${ext.model3d ? `<script type="text/plain" id="xo-m3d">${ext.model3d.text}</script><script type="text/plain" id="xo-f3d">${ext.model3d.runtime}</script>` : ''}${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${updatesPart(d.updates, 'script')}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

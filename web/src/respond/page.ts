@@ -224,10 +224,10 @@ function start(c: PageConfig, second: string | null): void {
     const waiting = st.waiting.reduce((a, w) => a + (w.words ? 0 : w.body.updates.length), 0);
     const left = st.waiting.reduce((a, w) => a + w.pictures.filter((p) => !p.done).length, 0);
     const stateText = st.refused ? 'This page can no longer send. Save the file and send it to the office.'
-      : waiting ? `${busy ? 'Sending…' : 'Kept on this phone.'} ${n(waiting, 'update')} waiting.`
+      : waiting ? `${busy ? 'Sending…' : 'Not sent yet.'} ${n(waiting, 'update')} waiting.`
         : left ? `Sent. ${n(left, 'photo')} still to go.` : '';
-    sum.textContent = f.length ? `${n(f.length, 'update')}${photos ? ` and ${n(photos, 'photo')}` : ''} to send to ${host}.` : st.waiting.length ? 'Everything is on its way.' : now().length ? 'Everything is sent.' : 'Nothing to send yet: mark an issue first.';
-    more.textContent = [unmarked ? `${n(unmarked, 'issue')} with only a note or photo: mark ${unmarked === 1 ? 'it' : 'them'} to send ${unmarked === 1 ? 'it' : 'them'}.` : '', kept ? '' : 'This browser does not keep the updates: send or save before you close the page.'].filter(Boolean).join(' ');
+    sum.textContent = f.length ? `${n(f.length, 'update')}${photos ? ` and ${n(photos, 'photo')}` : ''} to send to the office.` : st.waiting.length ? 'Everything is on its way.' : now().length ? 'Everything is sent.' : 'Nothing to send yet: mark an issue first.';
+    more.textContent = [unmarked ? `${n(unmarked, 'issue')} with only a note or photo: mark ${unmarked === 1 ? 'it' : 'them'} to send ${unmarked === 1 ? 'it' : 'them'}.` : '', kept ? '' : 'Send or save before you close the page.'].filter(Boolean).join(' ');
     more.hidden = !more.textContent;
     sign.hidden = !f.length || !!st.refused || c.signoff === 'none';
     faceBox.hidden = !f.length || !!st.refused || c.signoff !== 'initials+selfie';

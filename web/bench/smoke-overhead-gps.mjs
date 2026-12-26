@@ -175,7 +175,7 @@ try {
   await vp.check('[data-field=overhead-gps]');
   await vp.screenshot({ path: join(shots, 'gps-dialog.png') });
   const exp = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
-  check('Export HTML gives the live map page', !!exp && /xo-geo/.test(exp.text) && /fzk|FZK/i.test(exp.name) && /<b>Location<\/b>Manual/.test(exp.text), exp?.name);
+  check('Export HTML gives the live map page', !!exp && /xo-geo/.test(exp.text) && /fzk|FZK/i.test(exp.name) && /"georef"/.test(exp.text), exp?.name);
   const file = join(tmp, exp.name);
   writeFileSync(file, exp.text);
   // the gear's "Nearby starts near issue #" sets nearPin: that export opens in Nearby on that anchor
@@ -476,8 +476,8 @@ try {
 
   // accuracy and far
   await ctx.setGeolocation({ ...at(1, 4, 3), accuracy: 60 });
-  await page.waitForFunction(() => /good to about 60 m/.test(document.getElementById('xo-gps-msg').textContent));
-  check('an accuracy worse than 25 m is said', (await msgs(page)).some((t) => /worse than 25 m/.test(t)));
+  await page.waitForFunction(() => /off by 60 m/.test(document.getElementById('xo-gps-msg').textContent));
+  check('weak GPS is told', (await msgs(page)).some((t) => /^Weak GPS/.test(t)));
   await ctx.setGeolocation({ latitude: P(1).lat + 0.02, longitude: P(1).lon, accuracy: 8 });
   await page.waitForFunction(() => /km from the site/.test(document.getElementById('xo-gps-msg').textContent));
   const far = (await msgs(page)).find((t) => /km from the site/.test(t));
@@ -486,7 +486,7 @@ try {
   check('distance and direction still work from far away', /^2\.\d km [NESW]+ \(\d+°\)$/.test(t3), t3);
   await ctx.setGeolocation(at(1, 4, 3));
   await page.waitForSelector('#xo-dot');
-  check('back on site the messages clear', !(await msgs(page)).some((t) => /km from the site|worse than/.test(t)));
+  check('back on site the messages clear', !(await msgs(page)).some((t) => /km from the site|Weak GPS/.test(t)));
 
   // calibration: the GPS is 20 m east of where we really stand (at pin 1); stand at pin 1
   await ctx.setGeolocation(at(1, 20, 0));
@@ -497,8 +497,9 @@ try {
   await inAbout(page, '#xo-here');
   const after = await me(page);
   check('"I\'m at this pin" puts the dot on the pin', Math.hypot(after.x - P(1).x, after.y - P(1).y) < 0.05, JSON.stringify(after));
-  const calTxt = await page.textContent('#xo-cal');
-  check('the calibration is shown (offset in metres) and resettable', /Calibrated with 1 pin: shifted \d+\.\d m (east|west) and \d+\.\d m (north|south)/.test(calTxt) && !(await page.locator('#xo-calreset').isDisabled()), calTxt);
+  const calNow = () => page.evaluate(() => { const e = document.getElementById('xo-cal'); return { t: e.textContent, d: e.dataset.cal.split(' ').map(Number) }; });
+  const calTxt = await calNow();
+  check('the correction is told in plain words, and can be undone', calTxt.t === 'The dot is corrected at 1 pin.' && calTxt.d[0] === 1 && Math.hypot(calTxt.d[1], calTxt.d[2]) > 15 && calTxt.d[3] === 0 && !(await page.locator('#xo-calreset').isDisabled()), JSON.stringify(calTxt));
   // a second pin: stand at pin 4 while the plan is also turned by 12 degrees against the ground
   const raw1 = await page.evaluate(([la, lo]) => XG.llToPlan((g => ({ lat: g.lat, lon: g.lon, rot: g.rotation, sc: g.scale, sx: g.shift[0], sy: g.shift[1] }))(XP.page.frame.georef), la, lo), [at(1, 20, 0).latitude, at(1, 20, 0).longitude]);
   const ang = (12 * Math.PI) / 180;
@@ -510,17 +511,17 @@ try {
   await page.waitForFunction((x) => Math.abs(Number(document.getElementById('xo-me').dataset.x) - x) > 1, prevX);
   await tapPin(page, 4);
   await inAbout(page, '#xo-here');
-  const cal2 = await page.textContent('#xo-cal');
+  const cal2 = await calNow();
   const m4 = await me(page);
-  check('two pins also fix the rotation', /Calibrated with 2 pins.*turned -?\d+\.\d°/.test(cal2) && Math.hypot(m4.x - P(4).x, m4.y - P(4).y) < 0.05, cal2);
+  check('two pins also fix the rotation', cal2.t === 'The dot is corrected at 2 pins.' && Math.abs(cal2.d[3]) > 5 && Math.hypot(m4.x - P(4).x, m4.y - P(4).y) < 0.05, JSON.stringify(cal2));
   await page.screenshot({ path: join(shots, 'gps-calibrated.png') });
   // reload: the calibration is kept for this file, then reset
   await ctx.setGeolocation(at(1, 20, 0));
   await page.reload();
   await page.waitForSelector('#xo-gps-btn');
-  check('the calibration is kept in the page for the session (localStorage)', /Calibrated with 2 pins/.test(await page.textContent('#xo-cal')));
+  check('the calibration is kept in the page for the session (localStorage)', (await calNow()).d[0] === 2);
   await inAbout(page, '#xo-calreset');
-  check('Reset calibration clears it', /Calibration: none/.test(await page.textContent('#xo-cal')) && (await page.locator('#xo-calreset').isDisabled()));
+  check('Undo the correction clears it', /^Is the dot in the wrong place/.test((await calNow()).t) && (await page.locator('#xo-calreset').isDisabled()));
   const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('xo-cal:')).length);
   check('and removes what was stored', stored === 0, String(stored));
 
@@ -959,14 +960,14 @@ try {
   // ------------------------------------------------------------ denied, not secure, privacy
   const den = await open({ deny: true, tag: 'denied' });
   await den.page.evaluate(() => document.getElementById('xo-gps-btn').click());
-  await den.page.waitForFunction(() => /permission was denied/.test(document.getElementById('xo-gps-msg').textContent));
-  check('permission denied gives a clear message and the button is back', (await den.page.textContent('#xo-gps-btn')) === 'You are here' && /Allow location for this page/.test((await msgs(den.page)).join(' ')), (await msgs(den.page)).join(' | ').slice(0, 140));
+  await den.page.waitForFunction(() => /Location is off/.test(document.getElementById('xo-gps-msg').textContent));
+  check('permission denied gives a clear message and the button is back', (await den.page.textContent('#xo-gps-btn')) === 'You are here' && /Allow it for this page/.test((await msgs(den.page)).join(' ')), (await msgs(den.page)).join(' | ').slice(0, 140));
   await den.ctx.close();
 
   const ins = await open({ insecure: true, tag: 'insecure' });
   await ins.page.click('#xo-gps-btn');
   const insMsg = (await msgs(ins.page)).join(' | ');
-  check('a page that is not a secure context says so', /plain http.*https/.test(insMsg) && (await me(ins.page)) === null, insMsg.slice(0, 140));
+  check('a page that is not a secure context says so', /Location does not work here\. Ask the office for a link/.test(insMsg) && (await me(ins.page)) === null, insMsg.slice(0, 140));
   await ins.ctx.close();
 
   // the privacy ledger: every request of every page above

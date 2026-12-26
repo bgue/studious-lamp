@@ -187,7 +187,7 @@ try {
     await host.evaluate((t) => { document.getElementById('f').srcdoc = t; }, readFileSync(at('plain.html'), 'utf8'));
     const f = await (await host.waitForSelector('#f')).contentFrame();
     await f.waitForSelector('#inside');
-    check('inside an app the page says that the result is about the app', /not about the browser/.test(await f.locator('#inside').textContent()) && /inside an app \(in a frame\)/.test(await f.locator('#report').inputValue()));
+    check('inside an app the page says that the result is about the app', /You are testing this app/.test(await f.locator('#inside').textContent()) && /inside an app \(in a frame\)/.test(await f.locator('#report').inputValue()));
     await ctx.close();
   }
 

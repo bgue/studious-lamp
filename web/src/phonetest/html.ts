@@ -39,7 +39,7 @@ export function phoneTestHtml(o: { version: string; made: string; to?: string })
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${xml(policy)}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>X-ray phone test</title>
 <style>${CSS}</style></head><body><main><h1>Phone test</h1>
-<div id="off"><b>This app only shows the page; it does not run it.</b><p>If you still see this after a few seconds, X-ray pages do not work when they are opened this way. Use Share or Open in, and choose a browser. Tell the office which app you used.</p></div>
+<div id="off"><b>This page does not work in this app.</b><p>Open it in Safari or Chrome, and tell the office which app you used.</p></div>
 <div id="app"></div></main><script>window.PT_CONFIG=${safeJson(c)};${PHONETEST_JS}</script></body></html>
 `;
 }

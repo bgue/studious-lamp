@@ -223,8 +223,12 @@ describe('the HTML builder', () => {
     for (const id of ['xo-gps-btn', 'xo-follow', 'xo-next', 'xo-here', 'xo-calreset', 'xo-nav-dir', 'xo-compass', 'xo-hup', 'xo-nav-turn', 'xo-rose', 'xo-face', 'xo-cl', 'xo-cl-list']) expect(html).toContain(`id="${id}"`);
     expect(html).toContain("img-src data:;");
     expect(noAnchors(html)).not.toMatch(ext);
-    expect(html).toContain('This page loads nothing from the web and sends nothing');
-    expect(html).toContain('<b>Location</b>From IfcSite');
+    // a crew reads what to do, not how the page works: that is in the manual
+    const seen = html.replace(/<style>[\s\S]*?<\/style>|<script type="application\/json"[\s\S]*?<\/script>|<meta[^>]*>/g, '');
+    for (const w of [/(this|the) (browser|device)\b(?! (loses|runs))/i, /in memory/i, /network/i, /https\)|plain http/i, /nothing from the web/i, /IfcMapConversion|From IfcSite|EPSG:/, /elements drawn as/, /calibrat(ed|ion:)/i, /position fix/i, /bcf\b(?!zip)/i]) {
+      const strings = [...seen.replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/>([^<]+)<|(?:title|aria-label|placeholder)="([^"]*)"/g)].map((m) => m[1] ?? m[2]!).concat([...seen.matchAll(/msg\('[a-z]+','([^']*)'/g)].map((m) => m[1]!));
+      expect(strings.filter((s) => w.test(s))).toEqual([]);
+    }
     expect(html).not.toContain('<b>Issue 1'); // titles are escaped in the table
     expect(html).toContain('Issue 1 &lt;b&gt;');
   });
@@ -290,7 +294,7 @@ describe('issues.overhead headless with a located model (FZK-Haus: IfcSite latit
     const blockGeo = (t: string) => JSON.parse(/id="xray-issues"[^>]*>([\s\S]*?)<\/script>/.exec(t)![1]!).frame.georef;
     expect(blockGeo(html).lat).toBeCloseTo(49.1, 1);
     expect(blockGeo(html).lon).toBeCloseTo(8.44, 1);
-    expect(html).toContain('<b>Location</b>From IfcSite');
+    expect(html).toContain('id="xo-geo"');
     // the Process-Plant sample has a (fictional) location too: UTM 14N, turned 12 degrees
     const pp = await open('Process-Plant.ifc');
     expect(await reg.run('issues.overhead', { format: 'html', gps: true }, pp.ctx)).toMatchObject({ ok: true });
