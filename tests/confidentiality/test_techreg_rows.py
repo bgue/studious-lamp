@@ -2,7 +2,7 @@
 ADR-0043).
 
 ``cur_techreg_item.class`` is NULL for an internal item and ``restricted`` otherwise; the module
-adds no ``SUBJECT_LINKS`` row. Five readers walk a restricted item and the items made under it: the
+adds no subject link. Five readers walk a restricted item and the items made under it: the
 user with no clearance, the register controller (a module grant raises no clearance), the agent
 token, a reader with no name (``LOWEST``) hidden; the cleared reader and the admin read it. Records
 are made through the module's own command; the class by the item's own ``Item.ClassSet``, and in the
@@ -106,7 +106,7 @@ def listing(
 
 
 def test_the_row_is_a_source_not_a_subject_row() -> None:
-    assert "techreg.Item" not in {row[0] for row in cf.SUBJECT_LINKS}
+    assert "techreg.Item" not in {link.record_type for link in cf.subject_links()}
     assert {s.table for s in confidential_sources()} >= {"cur_techreg_item"}
     assert cf._HOPS == 2  # pyright: ignore[reportPrivateUsage]
 

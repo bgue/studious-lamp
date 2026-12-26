@@ -43,12 +43,13 @@ def test_the_projector_handles_the_eleven_events() -> None:
 
 
 def test_a_binding_has_no_confidentiality_row_and_no_scanned_stream() -> None:
-    """README D4, D15: no `SUBJECT_LINKS` row, no `channel.*` scanned stream, no source."""
+    """README D4, D15: no subject link, no `channel.*` scanned stream, no source."""
     assert spec().confidential == ()
     assert all(not str(s).startswith("channel.") for s in confidentiality.SCANNED_STREAM_TYPES)
+    assert spec().subjects == ()
     assert all(
-        BINDING not in row and "cur_channel_binding" not in row
-        for row in confidentiality.SUBJECT_LINKS
+        link.record_type != BINDING and link.table != "cur_channel_binding"
+        for link in confidentiality.subject_links()
     )
 
 

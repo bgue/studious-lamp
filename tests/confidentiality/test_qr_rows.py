@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
+from tl_core.modules import SubjectLink
 from tl_core.qr import registry
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
@@ -107,13 +108,10 @@ def submission(world: World, subject: str) -> str:
 # --- the row ----------------------------------------------------------------------------------
 
 
-def test_the_row_is_appended_after_the_forms_rows_and_the_hops_are_unchanged() -> None:
-    assert cf.SUBJECT_LINKS[9:10] == (("qr.ScanCode", "cur_qr_scan_code", "id", "target_id"),)
-    assert [row[0] for row in cf.SUBJECT_LINKS[6:9]] == [
-        "forms.Submission",
-        "forms.IntakeItem",
-        "forms.IntakeCode",
-    ]
+def test_the_row_is_declared_beside_the_forms_rows_and_the_hops_are_unchanged() -> None:
+    links = {link.record_type: link for link in cf.subject_links()}
+    assert links["qr.ScanCode"] == SubjectLink("qr.ScanCode", "cur_qr_scan_code", "id", "target_id")
+    assert {"forms.Submission", "forms.IntakeItem", "forms.IntakeCode"} <= set(links)
     assert cf._HOPS == 2  # pyright: ignore[reportPrivateUsage]
 
 

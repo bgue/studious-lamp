@@ -160,9 +160,9 @@ def append(uow: Any, record_id: str, version: int, payload: dict[str, Any]) -> N
 def without_subject_row(
     monkeypatch: pytest.MonkeyPatch, record_type: str = INSPECTION.record_type
 ) -> None:
-    """``record_type`` loses its ``SUBJECT_LINKS`` row: its subject no longer hides it."""
-    links = tuple(x for x in cf.SUBJECT_LINKS if x[0] != record_type)
-    monkeypatch.setattr(cf, "SUBJECT_LINKS", links)
+    """``record_type`` loses its subject link: its subject no longer hides it."""
+    links = tuple(x for x in cf.subject_links() if x.record_type != record_type)
+    monkeypatch.setattr(cf, "subject_links", lambda: links)
 
 
 def test_a_record_that_is_no_register_and_no_child_must_hide(

@@ -20,7 +20,7 @@ from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts, sessions
 from tl_core.ledger import NewEvent
-from tl_core.modules import confidential_sources, load_modules
+from tl_core.modules import SubjectLink, confidential_sources, load_modules
 from tl_core.services import link_queries, queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.links import AddLink, handle_add_link
@@ -122,20 +122,21 @@ def everything(world: World) -> list[dict[str, Any]]:
 # --- the rows -----------------------------------------------------------------------------------
 
 
-def test_the_forms_rows_are_one_block_and_the_old_rows_are_unchanged() -> None:
-    assert [row[0] for row in cf.SUBJECT_LINKS[:6]] == [
+def test_the_forms_rows_are_declared_and_the_older_rows_are_unchanged() -> None:
+    links = {link.record_type: link for link in cf.subject_links()}
+    assert {
         "requisitions.LaborRequisition",
         "requisitions.MaterialRequisition",
         "requisitions.GeneralRequisition",
         "requisitions.ScaffoldRequest",
         "requisitions.WorkOrder",
         "quality.PunchItem",
+    } <= set(links)
+    assert [x for x in cf.subject_links() if x.record_type.startswith("forms.")] == [
+        SubjectLink("forms.Submission", "cur_forms_submission", "id", "subject_id"),
+        SubjectLink("forms.IntakeItem", "cur_forms_intake_item", "id", "code_id"),
+        SubjectLink("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
     ]
-    assert cf.SUBJECT_LINKS[6:9] == (
-        ("forms.Submission", "cur_forms_submission", "id", "subject_id"),
-        ("forms.IntakeItem", "cur_forms_intake_item", "id", "code_id"),
-        ("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
-    )
     assert cf._HOPS == 2  # pyright: ignore[reportPrivateUsage]
 
 

@@ -119,8 +119,9 @@ def _canonical(value: Any) -> Any:
     return value if value is None or isinstance(value, str | int | float) else repr(value)
 
 
-#: The fields of a ``ModuleSpec`` that hold functions, a changed ref or the kit itself.
-SPEC_SKIPPED = frozenset({"projectors", "commands", "actions", "kit", "generic_guards"})
+#: The fields of a ``ModuleSpec`` that hold functions, a changed ref or the kit itself, and
+#: ``subjects``, a field added after the recording (``test_s3_spec`` compares it with a literal).
+SPEC_SKIPPED = frozenset({"projectors", "commands", "actions", "kit", "generic_guards", "subjects"})
 
 
 def spec_values(spec: ModuleSpec, skipped: Sequence[str] = tuple(SPEC_SKIPPED)) -> dict[str, Any]:
