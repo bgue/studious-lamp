@@ -29,7 +29,6 @@ Sentinel (the copy stores nothing) killed. 6/6 killed: NULL row for an absent mo
 copied; late rule dropped; partial-rebuild rule dropped; check ignores a missing row; projector before the modules.
 The late rule changes nothing after a live command (the traveler's own event follows in the same append); it is
 killed by a test that writes the envelope alone.
-
 ## Cost (demo ledger, 18,837 events, 5,065 reach the projector; two runs each)
 | | SQLite | Postgres |
 |---|---|---|
@@ -37,12 +36,10 @@ killed by a test that writes the envelope alone.
 | full rebuild without / with | 10.8-14.4 s / 12.2-14.3 s | 92-95 s / 102-104 s |
 | `tl projections rebuild` with its check | 17 s | not measured |
 
-A cheap change: one `INSERT ... SELECT ... ON CONFLICT` for each table would save the 694 column reads (about 7% of
+A cheap change (not made): one `INSERT ... SELECT ... ON CONFLICT` for each table would save the 694 column reads (about 7% of
 the statements). Most statements are the type read of each event and the row of each new record.
 
-## Candidate learning
-A full demo project on Postgres takes about 14 to 16 minutes to generate; `pytest-timeout` is 300 s by default.
-
+Candidate learning: a full demo project on Postgres takes 14 to 16 minutes to generate; pytest-timeout is 300 s.
 ## Gates
 - `just check` exit 0. `just pins` PASS, 248 passed; headroom 806 (WARN, not touched here).
 - `gate-pg` of adapters, tl-core tests, subject tests, cli, mcp dev, lake, schema, property, archive (before the last
@@ -52,7 +49,6 @@ A full demo project on Postgres takes about 14 to 16 minutes to generate; `pytes
   `gate-pg tests/property tests/archive`: `part 1: exit 0, 195 passed in 587.74s (0:09:47)`.
 - `gate tests/kit`: `part 1: exit 0, 319 passed in 201.42s (0:03:21)`.
 - `gate dev/tests`: `part 1: exit 0, 472 passed in 305.15s (0:05:05)`.
-
 ## Fix round 1
 - F1: the check LEFT JOINs the module table; a missing module row of an installed declaring type is drift
   (`no row in <table>: full rebuild needed`). Ticket item 4 amended (coordinator's decision), runbook corrected.
