@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from sqlalchemy import inspect
 from sqlalchemy.exc import SQLAlchemyError
 from tl_adapters.db import DbTarget, display_target, is_postgres, make_engine, make_ledger, read_tx
 from tl_core.archive import verify_ledger
@@ -29,6 +30,8 @@ def check_subjects(target: DbTarget) -> None:
     engine = make_engine(target)
     try:
         with read_tx(engine) as conn:
+            if not inspect(conn).has_table("cur_core_record"):
+                return  # a ledger with no projections at all (events only): nothing to compare
             drift = subject_drift(conn)
     except SQLAlchemyError as exc:
         typer.echo(
