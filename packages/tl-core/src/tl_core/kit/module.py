@@ -159,5 +159,7 @@ def module_spec(
         "kit": kit,
     }
     # a hand-written link never drops one of the kit's (a type named twice is refused)
-    subjects = (*_subjects(kit), *overrides.pop("subjects", ()))
-    return ModuleSpec(**{**fields, "subjects": subjects, **overrides})
+    added: Sequence[SubjectLink] = overrides.get("subjects", ())
+    made: dict[str, Any] = {**fields, **overrides}
+    made["subjects"] = (*_subjects(kit), *added)
+    return ModuleSpec(**made)
