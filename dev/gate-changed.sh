@@ -11,7 +11,8 @@
 #             on every run: packages/*/tests/*walk*, *confidential*, test_hidden_sql_size.py, tests/confidentiality
 #             walks, twin_channels users, the two equal_old files). --dry-run prints the reason for each file.
 #   gate-pg   bash dev/gate.sh --postgres tests/confidentiality, only when the diff touches packages/tl-adapters/,
-#             packages/tl-core/src/tl_core/confidentiality.py or a projectors/ path
+#             packages/tl-core/src/tl_core/confidentiality.py, a module's module.py (it declares what is
+#             hidden) or a projectors/ path
 # (the speed budget, tests/perf, is a release step only and is not run here)
 # The heavy steps (tests, gate-pg) take one of two heavy slots: tl-heavy.lock, else tl-heavy.2.lock, in
 # TL_HEAVY_LOCK_DIR (default /tmp/claude-0); when both are busy they wait on the first. A slot is held on an fd
@@ -85,6 +86,7 @@ for f in "${files[@]}"; do
   esac
   case "$f" in
     packages/tl-adapters/*|packages/tl-core/src/tl_core/confidentiality.py|*projectors/*) pg=1 ;;
+    packages/tl-modules/*/src/*/module.py) pg=1 ;;
   esac
 done
 

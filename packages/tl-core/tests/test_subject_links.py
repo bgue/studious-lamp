@@ -9,7 +9,13 @@ from typing import Any
 
 import pytest
 from tl_core import confidentiality as cf
-from tl_core.modules import ModuleLoadError, ModuleSpec, SubjectLink, use_modules
+from tl_core.modules import (
+    ConfidentialSource,
+    ModuleLoadError,
+    ModuleSpec,
+    SubjectLink,
+    use_modules,
+)
 
 LINK = SubjectLink("demo.Thing", "cur_demo_thing", "id", "about_id")
 
@@ -41,6 +47,35 @@ def test_an_unusable_name_is_refused(change: dict[str, Any]) -> None:
     values = {"record_type": "demo.Thing", "table": "cur_demo_thing", "id_column": "id"}
     with pytest.raises(ModuleLoadError, match="unusable name"):
         SubjectLink(**{**values, "column": "about_id", **change})
+
+
+def test_a_link_to_the_record_itself_is_refused() -> None:
+    with pytest.raises(ModuleLoadError, match="names the record as its subject"):
+        SubjectLink("demo.Thing", "cur_demo_thing", "id", "id")
+
+
+SOURCE = ConfidentialSource(frozenset({"demo.Thing"}), "cur_demo_thing", "id", "class")
+
+
+@pytest.mark.parametrize(("field", "item"), [("subjects", LINK), ("confidential", SOURCE)])
+def test_a_one_shot_iterable_keeps_its_rows(field: str, item: object) -> None:
+    given: dict[str, Any] = {field: (x for x in [item])}
+    spec = ModuleSpec(name="demo", record_types=frozenset({"demo.Thing"}), projectors=list, **given)
+    for _ in range(2):
+        assert tuple(getattr(spec, field)) == (item,)
+
+
+@pytest.mark.parametrize(
+    ("field", "item"),
+    [
+        ("subjects", ("demo.Thing", "cur_demo_thing", "id", "about_id")),
+        ("confidential", ("demo.Thing", "cur_demo_thing", "id", "class")),
+    ],
+)
+def test_an_item_of_another_kind_is_refused(field: str, item: object) -> None:
+    given: dict[str, Any] = {field: [item]}
+    with pytest.raises(ModuleLoadError, match=f"{field} must hold"):
+        ModuleSpec(name="demo", record_types=frozenset({"demo.Thing"}), projectors=list, **given)
 
 
 def test_a_type_of_another_module_is_refused() -> None:

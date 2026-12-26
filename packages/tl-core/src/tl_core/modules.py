@@ -229,6 +229,8 @@ class SubjectLink:
             or _TYPE_NAME.fullmatch(self.record_type) is None
         ):
             raise ModuleLoadError(f"subject link {self.table!r} has an unusable name")
+        if self.column == self.id_column:
+            raise ModuleLoadError(f"subject link {self.table!r} names the record as its subject")
 
 
 class ModuleLoadError(RuntimeError):
@@ -416,7 +418,19 @@ class ModuleSpec:
     #: read by every screen through ``tl_core.kit.registry``. ``None``: the module has its own.
     kit: KitModule | None = None
 
+    def _freeze(self, field_name: str, kind: type) -> None:
+        """Keep the items of a field that decides what is hidden: a one-shot iterable would be
+        used up by the checks and hide nothing afterwards."""
+        items: tuple[object, ...] = tuple(getattr(self, field_name))
+        if not all(isinstance(item, kind) for item in items):
+            raise ModuleLoadError(
+                f"module {self.name!r}: {field_name} must hold {kind.__name__} items only"
+            )
+        object.__setattr__(self, field_name, items)
+
     def __post_init__(self) -> None:
+        self._freeze("subjects", SubjectLink)
+        self._freeze("confidential", ConfidentialSource)
         if isinstance(self.package_loaders, str):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ModuleLoadError(f"module {self.name!r}: package_loaders must be a sequence")
         for ref in self.package_loaders:
