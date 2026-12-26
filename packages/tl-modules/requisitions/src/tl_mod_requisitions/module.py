@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from tl_core.modules import ModuleSpec, ProposableCommand
+from tl_core.modules import ModuleSpec, ProposableCommand, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -118,6 +118,19 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # a requisition is hidden with the record it is for, a work order with its requisition
+        subjects=(
+            *(
+                SubjectLink(t, f"cur_requisitions_{table}", "id", "for_record_id")
+                for t, table in (
+                    ("requisitions.LaborRequisition", "labor_requisition"),
+                    ("requisitions.MaterialRequisition", "material_requisition"),
+                    ("requisitions.GeneralRequisition", "general_requisition"),
+                    ("requisitions.ScaffoldRequest", "scaffold_request"),
+                )
+            ),
+            SubjectLink(WORK_ORDER, "cur_requisitions_work_order", "id", "requisition_id"),
+        ),
         company_roles=False,
         generic_commands={
             **{t: REQUISITION_GENERIC_COMMANDS for t in REQUISITION_TYPES},

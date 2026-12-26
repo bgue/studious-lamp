@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from tl_core.actions import ViewerAware
-from tl_core.modules import ModuleSpec, ProposableCommand
+from tl_core.modules import ModuleSpec, ProposableCommand, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -127,6 +127,14 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # permits (P2-PTW S2). A permit is hidden through the record the work is for. A gas test is
+        # hidden through its permit (the second hop reaches the permit's ``for_record_id``). An
+        # isolation with no ``point_record_id`` is its own subject and stays at the lowest class.
+        subjects=(
+            SubjectLink("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
+            SubjectLink("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
+            SubjectLink("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
+        ),
         proposable=PROPOSABLE,
         actions={PERMIT: ViewerAware(permit_actions)},
         command_words={c.model.__name__: c.access for c in COMMANDS},

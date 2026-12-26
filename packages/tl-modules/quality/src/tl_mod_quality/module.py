@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from tl_core.actions import ViewerAware
-from tl_core.modules import ModuleSpec, ProposableCommand
+from tl_core.modules import ModuleSpec, ProposableCommand, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -159,6 +159,17 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        subjects=(
+            SubjectLink(PUNCH_ITEM, "cur_quality_punch_item", "id", "source_id"),
+            # inspections (P2-INSP S2): an inspection is hidden when its subject is, as a punch
+            # item is hidden through its source; a punch item a failed answer raises has the same
+            # subject. The handlers plan and reinspect only against a subject at most one hop deep
+            # (``subject_chain.require_depth``, P2-QUAL U2c; a constraint and a record with a
+            # second subject count as too deep, a chain with no record that can be restricted as
+            # none). A failed result is never refused: its punch items on an old, deeper
+            # inspection are a known limit.
+            SubjectLink(INSPECTION, "cur_quality_inspection", "id", "subject_id"),
+        ),
         generic_commands={
             PUNCH_ITEM: PUNCH_GENERIC_COMMANDS,
             CHECKLIST: PUNCH_GENERIC_COMMANDS,

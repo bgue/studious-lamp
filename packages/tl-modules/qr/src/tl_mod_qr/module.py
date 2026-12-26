@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from tl_core.modules import ModuleSpec
+from tl_core.modules import ModuleSpec, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -54,6 +54,12 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # qr (P2-QR S2). A scan code is hidden when its target is. A code whose target is a permit
+        # or an inspection follows that record's own subject on the second hop. A target deeper
+        # than one hop, on a chain with a record that can be restricted, is refused at issue and
+        # rotate (``subject_chain.require_depth``, P2-QUAL U2c): the record reached on the last
+        # hop governs, so the statement's two hops bound what may be written.
+        subjects=(SubjectLink("qr.ScanCode", "cur_qr_scan_code", "id", "target_id"),),
         command_words={row.model.__name__: row.access for row in COMMANDS},
         proposable=(),
         commands="tl_mod_qr.module:COMMANDS",
