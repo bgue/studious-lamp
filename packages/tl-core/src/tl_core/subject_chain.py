@@ -10,7 +10,7 @@ record that a confidential source classes (an IWP, a CWP, a tag at its end) has 
 The class value of a record does not matter, its type does.
 
 These reads apply no class filter and answer only ids and counts; a caller asks about a record
-only after the actor's readable check. Nothing here changes ``SUBJECT_LINKS`` or the hidden
+only after the actor's readable check. Nothing here changes a subject link or the hidden
 statement.
 """
 
@@ -45,9 +45,13 @@ _CHANGEABLE: Final = {"forms.Submission": 1 + ROOM_LEAF}
 
 
 def link_rows() -> list[tuple[str, str, str, str]]:
-    """The ``SUBJECT_LINKS`` rows of installed modules: ``(type, table, id column, subject
-    column)``. Read at call time."""
-    return [row for row in confidentiality.SUBJECT_LINKS if is_module_record_type(row[0])]
+    """The subject links of installed modules (``confidentiality.subject_links``) as ``(type,
+    table, id column, subject column)``. Read at call time."""
+    return [
+        (link.record_type, link.table, link.id_column, link.column)
+        for link in confidentiality.subject_links()
+        if is_module_record_type(link.record_type)
+    ]
 
 
 def _type_of(conn: Connection, record_id: str) -> str | None:
@@ -56,7 +60,7 @@ def _type_of(conn: Connection, record_id: str) -> str | None:
 
 
 def _column_of(conn: Connection, table: str, id_column: str, column: str, record_id: str) -> object:
-    # names from the constants ``SUBJECT_LINKS`` and ``ALSO_SUBJECT_LINKS``, never input
+    # names from the subject links and ``ALSO_SUBJECT_LINKS`` (declared, checked), never input
     return conn.execute(
         text(f"SELECT {column} FROM {table} WHERE {id_column} = :id"), {"id": record_id}
     ).scalar_one_or_none()

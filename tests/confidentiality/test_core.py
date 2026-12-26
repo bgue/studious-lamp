@@ -22,6 +22,7 @@ from tl_core.modules import (
     ConfidentialSource,
     ModuleLoadError,
     ModuleSpec,
+    SubjectLink,
     use_modules,
 )
 from tl_core.query import QuerySpec, count_query, parse, run_query
@@ -706,11 +707,11 @@ def test_a_record_that_names_a_subject_is_hidden_when_its_subject_is_through_two
     """Requisition-like records (P2-I4A): ``Ask`` names an item, ``Reply`` names an ``Ask``; a null
     subject falls back to the record's own class, a dangling subject hides nothing."""
     ask, reply = "vaultx.Ask", "vaultx.Reply"
-    monkeypatch.setattr(
-        cf,
-        "SUBJECT_LINKS",
-        ((ask, "cur_vault_ask", "id", "item_id"), (reply, "cur_vault_reply", "id", "ask_id")),
+    links = (
+        SubjectLink(ask, "cur_vault_ask", "id", "item_id"),
+        SubjectLink(reply, "cur_vault_reply", "id", "ask_id"),
     )
+    monkeypatch.setattr(cf, "subject_links", lambda: links)
     other = ModuleSpec(name="vaultx", record_types=frozenset({ask, reply}), projectors=lambda: [])
     with open_uow(db) as uow:
         for ddl in (

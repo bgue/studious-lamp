@@ -606,9 +606,9 @@ def test_an_agent_reads_at_the_lowest_class_and_no_route_or_assign_command_is_op
 
 
 def test_the_two_new_subject_rows_are_the_ones_the_spec_names() -> None:
-    rows = {r[0]: r for r in cf.SUBJECT_LINKS}
-    assert rows[ROUTE_TYPE] == (ROUTE_TYPE, "cur_route_traveler", "id", "subject_id")
-    assert rows[ASSIGN_TYPE] == (ASSIGN_TYPE, "cur_assign_assignment", "id", "traveler_id")
+    rows = {x.record_type: (x.table, x.id_column, x.column) for x in cf.subject_links()}
+    assert rows[ROUTE_TYPE] == ("cur_route_traveler", "id", "subject_id")
+    assert rows[ASSIGN_TYPE] == ("cur_assign_assignment", "id", "traveler_id")
 
 
 def evidence_file(web: Web, record: str) -> str:

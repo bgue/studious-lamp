@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
+from tl_core.modules import SubjectLink
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
@@ -71,14 +72,10 @@ def visible_count(world: InspWorld, table: str, viewer: cf.Viewer) -> int:
         return int(uow.conn().execute(text(sql), extra).scalar_one())
 
 
-def test_the_row_is_the_last_of_the_table_and_the_chain_is_two_hops() -> None:
-    assert cf.SUBJECT_LINKS[10:11] == (
-        (
-            "quality.Inspection",
-            "cur_quality_inspection",
-            "id",
-            "subject_id",
-        ),
+def test_the_row_is_declared_and_the_chain_is_two_hops() -> None:
+    links = {link.record_type: link for link in cf.subject_links()}
+    assert links["quality.Inspection"] == SubjectLink(
+        "quality.Inspection", "cur_quality_inspection", "id", "subject_id"
     )
     assert cf._HOPS == 2  # pyright: ignore[reportPrivateUsage]
 

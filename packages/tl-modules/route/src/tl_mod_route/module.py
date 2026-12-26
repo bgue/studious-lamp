@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from tl_core.modules import ConfidentialSource, ModuleSpec
+from tl_core.modules import ConfidentialSource, ModuleSpec, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -89,6 +89,9 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # a traveler is hidden with its scope item (P2-RT1 S4, ADR-0040 d27); its gate
+        # inspections can name it before its subject is known
+        subjects=(SubjectLink(TRAVELER, "cur_route_traveler", "id", "subject_id", late=True),),
         # the traveler carries its subject's class: a chain that ends at a traveler (a scan code on
         # a hold inspection) is past the hops that reach the subject
         confidential=(

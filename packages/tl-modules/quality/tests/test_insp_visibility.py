@@ -8,10 +8,11 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.actions import Level
 from tl_core.auth.module_roles import normalise_word
-from tl_core.confidentiality import SUBJECT_LINKS
+from tl_core.confidentiality import subject_links
+from tl_core.modules import SubjectLink
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality.actions import RULES, inspection_actions, offers_for, states_for
-from tl_mod_quality.handlers.punch import SOURCE_REFUSED
+from tl_mod_quality.handlers.punch import source_refused
 from tl_mod_quality.module import QUALITY_COMMANDS
 from tl_mod_quality.names import CHECKLIST
 from tl_testkit.quality.insp_world import IWP, InspWorld, answers
@@ -78,8 +79,9 @@ def test_a_punch_item_raised_by_a_failed_answer_has_the_subjects_class(insp: Ins
 
 
 def test_the_subject_link_row_is_in_the_table_and_an_inspection_is_not_a_punch_source() -> None:
-    assert ("quality.Inspection", "cur_quality_inspection", "id", "subject_id") in SUBJECT_LINKS
-    assert "quality.Inspection" in SOURCE_REFUSED
+    link = SubjectLink("quality.Inspection", "cur_quality_inspection", "id", "subject_id")
+    assert link in subject_links()
+    assert "quality.Inspection" in source_refused()
 
 
 def test_every_rule_level_equals_the_table_word_of_its_command() -> None:

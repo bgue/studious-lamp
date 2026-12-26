@@ -192,6 +192,13 @@ class ConfidentialSource:
     children: tuple[ChildSource, ...] = ()
 
     def __post_init__(self) -> None:
+        # Kept as a tuple: a one-shot iterable would be used up by the checks and hide no child.
+        children: tuple[object, ...] = tuple(self.children)
+        if not all(isinstance(child, ChildSource) for child in children):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ModuleLoadError(
+                f"confidential source {self.table!r}: children must hold ChildSource items only"
+            )
+        object.__setattr__(self, "children", children)
         names = [self.table, self.id_column, self.class_column]
         names += [self.clearance_table] if self.clearance_table else []
         names += [self.clearance_record_column, self.clearance_account_column]
@@ -207,6 +214,30 @@ class ConfidentialSource:
             or self.null_class not in (None, "internal", "restricted")
         ):
             raise ModuleLoadError(f"confidential source {self.table!r} has an unusable name")
+
+
+@dataclass(frozen=True)
+class SubjectLink:
+    """A module's declaration that the records of ``record_type`` are about another record, and are
+    hidden when that one is. ``table`` holds one row per record (``id_column``) and ``column`` the
+    id of the subject. ``late``: the subject is set after records that hang on this one can exist.
+    """
+
+    record_type: str
+    table: str
+    id_column: str
+    column: str
+    late: bool = False
+
+    def __post_init__(self) -> None:
+        names = (self.table, self.id_column, self.column)
+        if (
+            any(_SQL_NAME.fullmatch(n) is None for n in names)
+            or _TYPE_NAME.fullmatch(self.record_type) is None
+        ):
+            raise ModuleLoadError(f"subject link {self.table!r} has an unusable name")
+        if self.column == self.id_column:
+            raise ModuleLoadError(f"subject link {self.table!r} names the record as its subject")
 
 
 class ModuleLoadError(RuntimeError):
@@ -336,6 +367,9 @@ class ModuleSpec:
     #: Record types of this module that carry a confidentiality class (ADR-0016). The core filters
     #: every read by them; a module that declares none has no confidential records.
     confidential: Sequence[ConfidentialSource] = ()
+    #: Record types of this module that are hidden with another record (``SubjectLink``), one per
+    #: type. Read by ``tl_core.confidentiality.subject_links``.
+    subjects: Sequence[SubjectLink] = ()
     #: ``(uow_factory)`` to the module's contribution to the effective schema (the schema registry
     #: module: published packages, pins, waivers). A process attaches it to its schema provider
     #: where it opens its ledger (``tl_core.extypes.provider.attach``). Module-less processes and
@@ -391,7 +425,19 @@ class ModuleSpec:
     #: read by every screen through ``tl_core.kit.registry``. ``None``: the module has its own.
     kit: KitModule | None = None
 
+    def _freeze(self, field_name: str, kind: type) -> None:
+        """Keep the items of a field that decides what is hidden: a one-shot iterable would be
+        used up by the checks and hide nothing afterwards."""
+        items: tuple[object, ...] = tuple(getattr(self, field_name))
+        if not all(isinstance(item, kind) for item in items):
+            raise ModuleLoadError(
+                f"module {self.name!r}: {field_name} must hold {kind.__name__} items only"
+            )
+        object.__setattr__(self, field_name, items)
+
     def __post_init__(self) -> None:
+        self._freeze("subjects", SubjectLink)
+        self._freeze("confidential", ConfidentialSource)
         if isinstance(self.package_loaders, str):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ModuleLoadError(f"module {self.name!r}: package_loaders must be a sequence")
         for ref in self.package_loaders:
@@ -461,6 +507,31 @@ class ModuleSpec:
                     f"module {self.name!r}: record type {record_type!r} must start with "
                     f"{self.name + '.'!r}"
                 )
+        if self.subjects:
+            self._check_subjects()
+
+    def _check_subjects(self) -> None:
+        """Refuse a subject link that is not this module's own, or a type declared twice. Runs
+        while ``load_modules`` holds its lock: it must not call it, nor ``subject_links``."""
+        from tl_core import confidentiality  # avoid an import cycle
+
+        declared = {link.record_type for link in confidentiality.core_subject_links()}
+        for link in self.subjects:
+            if link.record_type not in self.record_types:
+                raise ModuleLoadError(
+                    f"module {self.name!r}: subjects names {link.record_type!r}, "
+                    "which is not one of its record types"
+                )
+            if not link.table.startswith(f"cur_{self.name}_"):
+                raise ModuleLoadError(
+                    f"module {self.name!r}: the subject table of {link.record_type!r} must start "
+                    f"with {'cur_' + self.name + '_'!r}"
+                )
+            if link.record_type in declared:
+                raise ModuleLoadError(
+                    f"module {self.name!r}: the subject of {link.record_type!r} is declared twice"
+                )
+            declared.add(link.record_type)
 
 
 def check_offline(spec: ModuleSpec) -> None:
@@ -799,13 +870,13 @@ def resolve_traveler_subjects() -> dict[str, TravelerSubject]:
 
     Resolved at call time. ``ModuleHookError`` with a fixed text when a ref does not import or is
     not a ``TravelerSubject``, or a subject names a type its module does not declare, a type named
-    twice, a traveler, or a type that hides through another record (``SUBJECT_LINKS``,
+    twice, a traveler, or a type that hides through another record (``subject_links``,
     ``ALSO_SUBJECT_LINKS``): the last fails closed until the confidentiality engine follows that
     chain (ADR-0051 d5 to d7).
     """
     from tl_core import confidentiality  # avoid an import cycle
 
-    linked = {row[0] for row in confidentiality.SUBJECT_LINKS}
+    linked = {link.record_type for link in confidentiality.subject_links()}
     linked |= {row[0] for row in confidentiality.ALSO_SUBJECT_LINKS}
     found: dict[str, TravelerSubject] = {}
     for spec in load_modules():

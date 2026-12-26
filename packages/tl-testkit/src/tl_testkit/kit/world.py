@@ -204,9 +204,10 @@ class KitWorld:
                         i=record_id,
                     )
                     return self._hide(str(root), chain)
-        for record_type, table, id_column, column in cf.SUBJECT_LINKS:
-            if record_type != found:
+        for link in cf.subject_links():
+            if link.record_type != found:
                 continue
+            table, id_column, column = link.table, link.id_column, link.column
             subject = self.scalar(
                 f"SELECT s.id FROM {table} t JOIN cur_core_record s ON s.id = t.{column} "
                 f"WHERE t.{id_column} = :i",

@@ -10,7 +10,6 @@ from tl_schema.kit.ir import KitModule, RecordIR
 
 from tl_core.auth.access_words import AccessWordError
 from tl_core.auth.module_roles import normalise_word
-from tl_core.confidentiality import SUBJECT_LINKS
 from tl_core.kit.engine import KitRow, closed_text, initial_state
 from tl_core.kit.hooks import KitHooks
 from tl_core.kit.offers import actions_hook
@@ -22,6 +21,7 @@ from tl_core.modules import (
     ModuleLoadError,
     ModuleSpec,
     ProposableCommand,
+    SubjectLink,
 )
 from tl_core.projection.types import Projector
 from tl_core.services.errors import UnsupportedRecordTypeError
@@ -46,20 +46,12 @@ def _closed_guard(record: RecordIR) -> GenericGuard:
 
 def _confidential(kit: KitModule) -> tuple[ConfidentialSource, ...]:
     """The sources of the ``own_class`` records. Fail closed: a ``with_record`` record that
-    nothing would hide is refused, because everyone could read it."""
+    names a root with no class is refused, because nothing would hide it."""
     classed = {r.name for r in kit.records if r.hidden.kind == "own_class"}
     for r in kit.records:
-        if r.hidden.kind != "with_record":
-            continue
-        if r.hidden.root:
-            if r.hidden.root not in classed:
-                raise ModuleLoadError(
-                    f"module {kit.name!r}: {r.record_type} names a root that has no class"
-                )
-        elif (r.record_type, r.table, "id", r.hidden.column) not in SUBJECT_LINKS:
+        if r.hidden.kind == "with_record" and r.hidden.root and r.hidden.root not in classed:
             raise ModuleLoadError(
-                f"module {kit.name!r}: {r.record_type} has no row in SUBJECT_LINKS "
-                f"({r.table}, id, {r.hidden.column}), so everyone could read it"
+                f"module {kit.name!r}: {r.record_type} names a root that has no class"
             )
     return tuple(
         ConfidentialSource(
@@ -76,6 +68,16 @@ def _confidential(kit: KitModule) -> tuple[ConfidentialSource, ...]:
         )
         for r in kit.records
         if r.hidden.kind == "own_class"
+    )
+
+
+def _subjects(kit: KitModule) -> tuple[SubjectLink, ...]:
+    """The subject link of every ``with_record`` record without a ``root``: the declaration of the
+    record is all it takes to hide it with the record its column names."""
+    return tuple(
+        SubjectLink(r.record_type, r.table, "id", r.hidden.column)
+        for r in kit.records
+        if r.hidden.kind == "with_record" and not r.hidden.root
     )
 
 
@@ -126,7 +128,8 @@ def module_spec(
 ) -> ModuleSpec:
     """The spec of a kit module: record types, the kit projector, generic commands and their
     closed-state guard, command words, actions, proposable rows, the confidential source of an
-    ``own_class`` record. ``overrides`` replace a field (``reports=``, ``read_routers=``)."""
+    ``own_class`` record, the subject link of a ``with_record`` one. ``overrides`` replace a field
+    (``reports=``, ``read_routers=``), except ``subjects=``, which adds to the kit's own links."""
 
     def projectors() -> list[Projector]:
         return [KitProjector(kit, hooks)]
@@ -155,4 +158,8 @@ def module_spec(
         "confidential": _confidential(kit),
         "kit": kit,
     }
-    return ModuleSpec(**{**fields, **overrides})
+    # a hand-written link never drops one of the kit's (a type named twice is refused)
+    added: Sequence[SubjectLink] = overrides.get("subjects", ())
+    made: dict[str, Any] = {**fields, **overrides}
+    made["subjects"] = (*_subjects(kit), *added)
+    return ModuleSpec(**made)

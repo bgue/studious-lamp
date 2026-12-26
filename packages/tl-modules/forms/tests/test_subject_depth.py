@@ -2,7 +2,7 @@
 
 The hidden statement follows a subject two hops and lets the record reached govern, so a form about
 a record whose own subject has a subject is refused: ``MSG_UNKNOWN`` when the viewer cannot read the
-subject, else ``MSG_NOT_A_SUBJECT``. ``SUBJECT_LINKS`` is read and not changed.
+subject, else ``MSG_NOT_A_SUBJECT``. The subject links are read and not changed.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from tl_mod_forms.errors import MSG_NOT_A_SUBJECT, MSG_UNKNOWN, FormRuleError
 from tl_mod_forms.subject_depth import GOVERNED_HOPS, chain_hops, subject_hops
 from tl_testkit.forms.forms_world import SCOPE, World
 
-#: What each ``SUBJECT_LINKS`` column holds, for the three types the design names (section 7).
+#: What each subject link's column holds, for the three types the design names (section 7).
 TARGETS = {
     "permits.GasTest": "permits.Permit",
     "assign.Assignment": "route.Traveler",
@@ -168,7 +168,8 @@ class _nothing:
 
 def test_the_hops_are_the_hidden_statements_and_the_links_are_read_only() -> None:
     assert GOVERNED_HOPS == cf._HOPS == 2  # noqa: SLF001 (the pin: they move together)
-    assert len(cf.SUBJECT_LINKS) == 22
+    links = cf.subject_links()
+    assert len({link.record_type for link in links}) == len(links) == 22
     assert cf.OWN_CLASS_TYPES == frozenset({"forms.Submission"})
     assert len(cf.ALSO_SUBJECT_LINKS) == 2
     assert subject_hops("forms.IntakeItem") == 1

@@ -27,7 +27,6 @@ from tl_core.confidentiality import (
     DRAFT_TYPE,
     OWN_CLASS_TYPES,
     PRIVILEGED,
-    SUBJECT_LINKS,
     Viewer,
     current_viewer,
 )
@@ -37,6 +36,9 @@ from tl_core.modules import (
     confidential_sources,
     is_module_record_type,
 )
+
+# the list the core held, a literal: the old statement must not be built from the declarations
+from tests.confidentiality.old_links import OLD_LINKS as SUBJECT_LINKS
 
 # --- the old builder, verbatim (reference) ------------------------------------------------------
 
@@ -509,6 +511,8 @@ def test_the_world_has_every_source_and_both_hops() -> None:
         "cur_techreg_item",  # the register item is its own source (P2-REGISTER S1), world rows ti_*
     }
     assert _HOPS == 2
+    declared = {(x.record_type, x.table, x.id_column, x.column) for x in cf.subject_links()}
+    assert declared == set(SUBJECT_LINKS)
     assert {row[0] for row in SUBJECT_LINKS if is_module_record_type(row[0])} == {
         row[0] for row in SUBJECT_LINKS
     }

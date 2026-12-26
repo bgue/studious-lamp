@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from tl_core.modules import ModuleSpec
+from tl_core.modules import ModuleSpec, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -79,6 +79,10 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # an assignment is hidden with its traveler (hop one) and so with the traveler's scope item
+        # (hop two). One with no traveler (plain work lines) is its own subject at the lowest class
+        # (P2-RT1 S4, ADR-0040 d27).
+        subjects=(SubjectLink("assign.Assignment", "cur_assign_assignment", "id", "traveler_id"),),
         # an assignment allows no generic command (its fields and state change only through the
         # module's commands) and nothing is proposable
         proposable=(),

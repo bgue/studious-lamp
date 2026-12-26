@@ -12,6 +12,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "dev" / "gate-changed.sh"
 MAP = REPO / "dev" / "tools" / "test_map.py"
@@ -159,6 +161,19 @@ def test_core_confidentiality_plan(tmp_path: Path) -> None:
         f"plan tests: {HEAVY} bash dev/gate.sh " + " ".join(WALK) + " packages/tl-core/tests",
         f"plan gate-pg: {HEAVY} bash dev/gate.sh --postgres tests/confidentiality",
     )
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "packages/tl-modules/awp/src/tl_mod_awp/module.py",
+        "packages/tl-modules/awp/src/tl_mod_awp/sub/module.py",
+    ],
+)
+def test_a_module_declaration_plans_the_postgres_walks(tmp_path: Path, src: str) -> None:
+    repo, base = _fixture(tmp_path, {src: "VALUE = 2\n"})
+    lines = _dry_run(repo, base)
+    assert f"plan gate-pg: {HEAVY} bash dev/gate.sh --postgres tests/confidentiality" in lines
 
 
 def test_docs_only_plan(tmp_path: Path) -> None:

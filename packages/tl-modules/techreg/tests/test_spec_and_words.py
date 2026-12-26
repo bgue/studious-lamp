@@ -121,7 +121,7 @@ def test_the_item_is_its_own_confidential_source_and_adds_no_subject_row() -> No
     assert (source.id_column, source.class_column) == ("id", "class")
     assert source.null_class == "internal"
     assert source.clearance_table is None and source.children == ()
-    assert ITEM not in {row[0] for row in cf.SUBJECT_LINKS}
+    assert ITEM not in {link.record_type for link in cf.subject_links()}
 
 
 def test_the_platform_discovers_the_module_through_its_entry_point() -> None:

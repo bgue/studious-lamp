@@ -35,8 +35,10 @@ from tl_core.ledger import Event
 from tl_core.modules import (
     ChildSource,
     ConfidentialSource,
+    SubjectLink,
     confidential_sources,
     is_module_record_type,
+    load_modules,
 )
 from tl_core.services.errors import RecordNotFoundError
 
@@ -148,79 +150,44 @@ def _only(only: str | None) -> str:
 # A part also answers for the records that name a subject (ADR-0024 constraints; requisitions,
 # their work orders (P2-I4A F1), punch items (P2-PUNCH) and scaffolds with their inspections
 # (P2-I4B)): such a record is hidden when its subject is, class by join, no copy. ``_cf_k`` is the
-# constraint row (NULL for any other record). Each ``SUBJECT_LINKS`` row is a
-# table with one row per record of a type and the column naming that record's subject. The subject
-# is followed ``_HOPS`` times (constraint -> work order -> requisition -> work package), each hop
-# one flat LEFT JOIN per table on its primary key (nesting subqueries overflows SQLite's parser
-# stack). A record with no subject, or whose subject is not a record, is its own subject (a null
-# subject falls back to the record's own class). ``_cf_rr`` is the record that governs.
-SUBJECT_LINKS: Final = (
-    ("requisitions.LaborRequisition", "cur_requisitions_labor_requisition", "id", "for_record_id"),
-    (
-        "requisitions.MaterialRequisition",
-        "cur_requisitions_material_requisition",
-        "id",
-        "for_record_id",
-    ),
-    (
-        "requisitions.GeneralRequisition",
-        "cur_requisitions_general_requisition",
-        "id",
-        "for_record_id",
-    ),
-    ("requisitions.ScaffoldRequest", "cur_requisitions_scaffold_request", "id", "for_record_id"),
-    ("requisitions.WorkOrder", "cur_requisitions_work_order", "id", "requisition_id"),
-    ("quality.PunchItem", "cur_quality_punch_item", "id", "source_id"),
-    # forms (P2-FORMS CR1). A submission is hidden when its subject is. An intake item is hidden
-    # when its code's context is: item -> code (hop one) -> context (hop two). A submission whose
-    # subject is a punch item follows the punch item's own subject on the second hop; a chain
-    # deeper than ``_HOPS`` stops there (the record reached on the last hop governs). A code with
-    # no context is its own subject, and no source classes it.
-    ("forms.Submission", "cur_forms_submission", "id", "subject_id"),
-    ("forms.IntakeItem", "cur_forms_intake_item", "id", "code_id"),
-    ("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
-    # qr (P2-QR S2). A scan code is hidden when its target is. A code whose target is a permit or
-    # an inspection follows that record's own subject on the second hop. A target deeper than one
-    # hop, on a chain with a record that can be restricted, is refused at issue and rotate
-    # (``subject_chain.require_depth``, P2-QUAL U2c): the record reached on the last hop governs,
-    # so ``_HOPS`` bounds what may be written.
-    ("qr.ScanCode", "cur_qr_scan_code", "id", "target_id"),
-    # inspections (P2-INSP S2): an inspection is hidden when its subject is, as a punch item is
-    # hidden through its source; a punch item a failed answer raises has the same subject. The
-    # handlers plan and reinspect only against a subject at most one hop deep
-    # (``subject_chain.require_depth``, P2-QUAL U2c; a constraint and a record with a second
-    # subject count as too deep, a chain with no record that can be restricted as none). A failed
-    # result is never refused: its punch items on an old, deeper inspection are a known limit.
-    ("quality.Inspection", "cur_quality_inspection", "id", "subject_id"),
-    # a scaffold is hidden with the record its request serves; an inspection with its scaffold
-    # (P2-I4B)
-    ("scaffold.Scaffold", "cur_scaffold_scaffold", "id", "for_record_id"),
-    ("scaffold.ScaffoldInspection", "cur_scaffold_scaffold_inspection", "id", "scaffold_id"),
-    # permits (P2-PTW S2). A permit is hidden through the record the work is for. A gas test is
-    # hidden through its permit (the second hop reaches the permit's ``for_record_id``). An
-    # isolation with no ``point_record_id`` is its own subject and stays at the lowest class.
-    ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
-    ("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
-    ("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
-    # models (P2-VP2 S4, ADR-0033). A stored model is hidden with its document (an external one has
-    # none and is its own subject, with the class of its source). An external revision and a scope
-    # are hidden with their model; a viewpoint takes the class of its model, by join, and so of
-    # the model's document on the second hop. No class is copied.
-    # A scope with a document of its own is also hidden with that document, and a viewpoint with
-    # its pinned scope's own document (``ALSO_SUBJECT_LINKS``; the viewpoint holds the id).
-    ("models.Model", "cur_models_model", "id", "document_id"),
-    ("models.ModelRevision", "cur_models_model_revision", "id", "model_id"),
-    ("models.Scope", "cur_models_scope", "id", "model_id"),
-    ("models.Viewpoint", "cur_models_viewpoint", "id", "model_id"),
-    # route and assign (P2-RT1 S4, ADR-0040 d27). A traveler is hidden with its scope item; an
-    # assignment with its traveler (hop one) and so with the traveler's scope item (hop two). An
-    # assignment with no traveler (plain work lines) is its own subject at the lowest class.
-    ("route.Traveler", "cur_route_traveler", "id", "subject_id"),
-    ("assign.Assignment", "cur_assign_assignment", "id", "traveler_id"),
+# constraint row (NULL for any other record). Each link of ``subject_links()`` is a table with one
+# row per record of a type and the column naming that record's subject; a module declares its own
+# (``ModuleSpec.subjects``). The subject is followed ``_HOPS`` times (constraint -> work order ->
+# requisition -> work package), each hop one flat LEFT JOIN per table on its primary key (nesting
+# subqueries overflows SQLite's parser stack). A record with no subject, or whose subject is not a
+# record, is its own subject (a null subject falls back to the record's own class). ``_cf_rr`` is
+# the record that governs.
+#
+# The links of the models package, whose module does not declare them yet (DEFERRED): the core
+# keeps them until it does. models (P2-VP2 S4, ADR-0033): a stored model is hidden with its
+# document (an external one has none and is its own subject, with the class of its source). An
+# external revision and a scope are hidden with their model; a viewpoint takes the class of its
+# model, by join, and so of the model's document on the second hop. No class is copied. A scope
+# with a document of its own is also hidden with that document, and a viewpoint with its pinned
+# scope's own document (``ALSO_SUBJECT_LINKS``; the viewpoint holds the id).
+_CORE_SUBJECTS: Final = (
+    SubjectLink("models.Model", "cur_models_model", "id", "document_id"),
+    SubjectLink("models.ModelRevision", "cur_models_model_revision", "id", "model_id"),
+    SubjectLink("models.Scope", "cur_models_scope", "id", "model_id"),
+    SubjectLink("models.Viewpoint", "cur_models_viewpoint", "id", "model_id"),
 )
+
+
+def core_subject_links() -> tuple[SubjectLink, ...]:
+    """The subject links the core declares itself; no module may declare one of their types
+    again."""
+    return _CORE_SUBJECTS
+
+
+def subject_links() -> tuple[SubjectLink, ...]:
+    """Every subject link: the core's own, then those the loaded modules declare, in module
+    order. Read at call time; a caller keeps the links of installed types."""
+    return (*_CORE_SUBJECTS, *(link for spec in load_modules() for link in spec.subjects))
+
+
 _HOPS: Final = 2
 #: A second subject (P2-VP2 S4 review F1). A record of one of these types has one governing subject
-#: in ``SUBJECT_LINKS`` and a second record that must be readable too: a scope is hidden with its
+#: in ``subject_links()`` and a second record that must be readable too: a scope is hidden with its
 #: model and also with its own document (a scope may be a stored mini-model with a document of its
 #: own); a viewpoint is hidden with the own document of its pinned scope, copied onto it when it is
 #: recorded (second review F2). ``(type, table, id column, column naming the second record, the
@@ -279,7 +246,7 @@ class _Chain:
 
 
 def _hop_alias(hop: int, number: int) -> str:
-    """The alias of ``SUBJECT_LINKS`` row ``number`` at ``hop``: ``_c`` (the reserved
+    """The alias of subject link ``number`` at ``hop``: ``_c`` (the reserved
     prefix, never an outer alias; ``_cf_k`` and the other names have ``f`` after it, a hop alias a
     digit), the hop as one digit, the row as a base-36 numeral. Each alias is written about
     ``len(links)`` times in each hop's ``COALESCE``, so its length is the statement's size
@@ -294,10 +261,10 @@ def _hop_alias(hop: int, number: int) -> str:
 
 def _chain_sql() -> tuple[str, str]:
     """``(joins, id expression)``: the constraint row and the hops from ``hr`` (a flat LEFT JOIN
-    to each ``SUBJECT_LINKS`` table on its primary key, the planner then knows each table's key
+    to each subject link's table on its primary key, the planner then knows each table's key
     is unique and sizes the result right), and the id of the record that governs it. Only the
     tables of installed modules are named."""
-    links = [link for link in SUBJECT_LINKS if is_module_record_type(link[0])]
+    links = [link for link in subject_links() if is_module_record_type(link.record_type)]
     joins = (
         " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
     )
@@ -305,10 +272,10 @@ def _chain_sql() -> tuple[str, str]:
     for hop in range(_HOPS if links else 0):
         current = f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
         hopped: list[str] = []
-        for number, (_, table, id_column, subject_column) in enumerate(links):
+        for number, link in enumerate(links):
             alias = _hop_alias(hop, number)
-            joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
-            hopped.append(f"{alias}.{subject_column}")
+            joins += f" LEFT JOIN {link.table} {alias} ON {alias}.{link.id_column} = {current}"
+            hopped.append(f"{alias}.{link.column}")
         found = [*hopped, *found]
     return joins, f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
 
@@ -320,7 +287,7 @@ def _staged_chain_sql() -> tuple[str, str, str]:
     table is a fence, so each hop (at most sixteen joins) is planned alone, in a few ms
     (P2-TOOLS-PG3). The rows are the same. ``with_items`` is ``""`` or ends in ``", "``;
     ``from_item`` is the last table with the joins of the last hop."""
-    links = [link for link in SUBJECT_LINKS if is_module_record_type(link[0])]
+    links = [link for link in subject_links() if is_module_record_type(link.record_type)]
     source = "cur_core_record hr"
     joins = (
         " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
@@ -331,10 +298,10 @@ def _staged_chain_sql() -> tuple[str, str, str]:
     for hop in range(_HOPS if links else 0):
         current = f"COALESCE({', '.join([*found, key, 'hr.id'])})"
         hopped: list[str] = []
-        for number, (_, table, id_column, subject_column) in enumerate(links):
+        for number, link in enumerate(links):
             alias = _hop_alias(hop, number)
-            joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
-            hopped.append(f"{alias}.{subject_column}")
+            joins += f" LEFT JOIN {link.table} {alias} ON {alias}.{link.id_column} = {current}"
+            hopped.append(f"{alias}.{link.column}")
         found = [*hopped, *found]
         if hop < _HOPS - 1:  # close the stage: its subject columns become columns of a table
             named = ", ".join(f"{expr} AS s{i}" for i, expr in enumerate(found))

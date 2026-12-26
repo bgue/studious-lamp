@@ -8,12 +8,12 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.actions import Level
 from tl_core.auth.module_roles import normalise_word
-from tl_core.confidentiality import SUBJECT_LINKS
+from tl_core.confidentiality import subject_links
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality import api
 from tl_mod_quality.actions import RULES, punch_actions, states_for
 from tl_mod_quality.errors import PunchRuleError
-from tl_mod_quality.handlers.punch import MSG_SOURCE_LINKED, SOURCE_REFUSED
+from tl_mod_quality.handlers.punch import MSG_SOURCE_LINKED, source_refused
 from tl_mod_quality.module import INSP_COMMANDS, PUNCH_COMMANDS, spec
 from tl_testkit.quality.punch_world import IWP, World
 
@@ -174,5 +174,6 @@ def test_a_hidden_source_still_answers_as_a_missing_one(world: World) -> None:
 
 
 def test_the_refused_source_types_derive_from_the_subject_links() -> None:
-    assert SOURCE_REFUSED == {"core.Constraint"} | {row[0] for row in SUBJECT_LINKS}
-    assert "quality.PunchItem" in SOURCE_REFUSED
+    linked = {link.record_type for link in subject_links()}
+    assert source_refused() == {"core.Constraint"} | linked
+    assert "quality.PunchItem" in source_refused()
