@@ -38,6 +38,7 @@ from tl_mod_models.referrers import derive_cursor_key
 from tl_testkit.api.harness import Harness
 from tl_testkit.models import world as mw
 from tl_testkit.models.world import FIXTURES, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
@@ -108,6 +109,7 @@ def ledger(harness: Harness, tmp_path: Path) -> Iterator[Ledger]:
             title="K-1",
             key="K-1",
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     with open_uow(world.db) as uow, cf.use_viewer(cf.Viewer("user:dora", 1, "user:dora")):
         handle_set_pset_values(
             uow,

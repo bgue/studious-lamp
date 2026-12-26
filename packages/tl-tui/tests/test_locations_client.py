@@ -28,6 +28,7 @@ from tl_core.services.records import create_module_record
 from tl_testkit.api.harness import Harness
 from tl_testkit.models import world as mw
 from tl_testkit.models.world import FIXTURES, World
+from tl_testkit.subjects import fill_subjects
 from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient, _principal_for  # pyright: ignore[reportPrivateUsage]
@@ -52,6 +53,7 @@ def raise_record(world: World, key: str) -> str:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id
 
 
