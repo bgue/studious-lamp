@@ -66,9 +66,10 @@ def check_record_subjects(conn: Connection) -> None:
     """Refuse to start while ``cur_core_subject`` differs from the modules' columns (ADR-0041):
     a stale table hides records that should be readable, or shows records that should not be.
 
-    ``conn`` is in a read transaction. Call it once, when a process that serves readers or judges
-    what they may see starts; never per request. The refusal gives a count and no record id or
-    title. Records of modules that are not installed are a warning only.
+    ``conn`` is in a read transaction. Let the refusal leave the transaction block: after a failed
+    statement the transaction can only be rolled back. Call it once, when a process that serves
+    readers or judges what they may see starts; never per request. The refusal gives a count and no
+    record id or title. Records of modules that are not installed are a warning only.
     """
     try:
         found = inspect(conn)

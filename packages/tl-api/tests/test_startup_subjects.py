@@ -26,11 +26,13 @@ def target(new_db: Callable[[], DbTarget]) -> DbTarget:
 
 def check(target: DbTarget) -> str:
     """The refusal of a start on ``target``, or an empty string."""
-    with open_uow(target, readonly=True) as uow:
-        try:
+    # as every entry does: the refusal leaves the block, so a failed transaction is rolled back
+    # (on Postgres a commit of one raises)
+    try:
+        with open_uow(target, readonly=True) as uow:
             check_record_subjects(uow.conn())
-        except StartupRefused as exc:
-            return str(exc)
+    except StartupRefused as exc:
+        return str(exc)
     return ""
 
 

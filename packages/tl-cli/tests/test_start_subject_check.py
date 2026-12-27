@@ -11,9 +11,10 @@ from types import SimpleNamespace
 import pytest
 import tl_mcp.main
 import tl_mcp.server
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from tl_adapters.db import DbTarget, open_uow
 from tl_api import main as api_main
+from tl_api import startup
 from tl_cli.main import app
 from tl_core.modules import load_modules, use_modules
 from typer.testing import CliRunner
@@ -151,6 +152,27 @@ def test_an_entry_refuses_and_starts_after_the_rebuild(
     ok(run(target, "projections", "rebuild", "--only", "core_subject"))
     after = start(target, tmp_path, monkeypatch, capsys)
     assert (after.code, after.served) == (0, True), after.said
+
+
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_a_check_that_fails_in_the_database_is_a_refusal_at_every_entry(
+    target: DbTarget,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    entry: str,
+) -> None:
+    def broken(conn: Connection) -> None:
+        conn.execute(text("SELECT 1 FROM no_such_SECRET"))
+
+    monkeypatch.setattr(startup, "subject_drift", broken)
+    start, refused = ENTRIES[entry]
+
+    result = start(target, tmp_path, monkeypatch, capsys)
+
+    assert (result.code, result.served) == (refused, False), result.said
+    assert "could not be checked" in result.said
+    assert "SECRET" not in result.said and "Traceback" not in result.said
 
 
 @pytest.mark.parametrize("entry", ENTRIES)
