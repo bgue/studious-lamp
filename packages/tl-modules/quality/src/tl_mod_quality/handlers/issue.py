@@ -12,6 +12,7 @@ package in force, and plans its gate inspections, all in one unit and under the 
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -58,6 +59,8 @@ MSG_SEVERITY = "this kind of issue takes a severity and no category"
 MSG_CATEGORY = "this kind of issue takes a category and no severity"
 MSG_OWNER = "the owner is not a person or a party that can be named"
 MSG_NO_ROUTE = "no route is in force for that kind of issue"
+MSG_TWO_ROUTES = "more than one package in force has a route for that kind of issue"
+MSG_DUE = "a date must be a calendar date, YYYY-MM-DD"
 MSG_NOT_OPEN = "only an open issue can be changed"
 MSG_NOTHING = "nothing to change"
 MSG_NO_TITLE = "the title cannot be cleared"
@@ -105,8 +108,10 @@ def _adopted_route(scope: str, issue_type: str) -> tuple[str, RouteDef]:
         routes = [r for r in doc.routes if r.id == wanted]
         if routes:
             found[f"{ref.name}@{ref.version}"] = max(routes, key=lambda r: r.version)
-    if len(found) != 1:
+    if not found:
         raise PunchRuleError(MSG_NO_ROUTE)
+    if len(found) > 1:
+        raise PunchRuleError(MSG_TWO_ROUTES)
     return next(iter(found.items()))
 
 
@@ -116,6 +121,16 @@ def _check_kind(issue_type: str, severity: str | None, category: str | None) -> 
             raise PunchRuleError(MSG_SEVERITY)
     elif category is None or severity is not None:
         raise PunchRuleError(MSG_CATEGORY)
+
+
+def _check_due(due_on: str | None) -> None:
+    """The pattern of the command lets through a day that no calendar has; it is never stored."""
+    if due_on is None:
+        return
+    try:
+        date.fromisoformat(due_on)
+    except ValueError:
+        raise PunchRuleError(MSG_DUE) from None
 
 
 def _check_owner(uow: UnitOfWork, scope: str, kind: str | None, ref: str | None) -> None:
@@ -152,6 +167,7 @@ def handle_raise_issue(uow: UnitOfWork, cmd: RaiseIssue) -> CommandResult:
     if category is None and cmd.issue_type not in SEVERITY_TYPES:
         category = "B"
     _check_kind(cmd.issue_type, cmd.severity, category)
+    _check_due(cmd.due_on)
     _check_owner(uow, cmd.scope, cmd.owner_kind, cmd.owner_ref)
     package, route = _adopted_route(cmd.scope, cmd.issue_type)
     made = create_module_record(
@@ -248,6 +264,7 @@ def handle_edit_issue(uow: UnitOfWork, cmd: EditIssue) -> CommandResult:
     if not changes:
         raise PunchRuleError(MSG_NOTHING)
     _check_kind(str(row["issue_type"]), new["severity"], new["category"])
+    _check_due(cmd.due_on)
     if {"owner_kind", "owner_ref"} & set(changes):
         _check_owner(uow, cmd.scope, new["owner_kind"], new["owner_ref"])
     events: list[NewEvent] = []

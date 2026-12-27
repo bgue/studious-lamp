@@ -8,9 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
+from tl_core.auth import accounts
 from tl_core.auth.queries import find_account
+from tl_core.modules import ConfidentialSource
 from tl_core.projection.subject import subject_drift
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
@@ -19,7 +22,7 @@ from tl_mod_quality.errors import PunchRuleError, PunchStateError
 from tl_mod_quality.handlers import issue as handlers
 from tl_mod_quality.testing import PACKAGE, provider, write_routes
 from tl_mod_route import errors as route_errors
-from tl_mod_route.handlers import create
+from tl_mod_route.handlers import acts, create
 from tl_testkit.quality.insp_world import QUESTIONS, answers
 
 
@@ -230,7 +233,7 @@ def test_no_route_in_force_or_two_packages_with_one_refuse(
         encoding="utf-8",
     )
     with use_provider(DirectorySchemaProvider(schema_dir)):
-        refused(lambda: raise_issue(world, "car"), PunchRuleError, handlers.MSG_NO_ROUTE)
+        refused(lambda: raise_issue(world, "car"), PunchRuleError, handlers.MSG_TWO_ROUTES)
 
 
 def test_the_word_alone_raises_no_inspection_word_is_asked(
@@ -304,14 +307,14 @@ def test_an_edit_changes_fields_and_never_the_links_or_the_kind(world: RtWorld) 
     for name in ("subject_id", "about_id", "from_issue_id", "issue_type"):
         with pytest.raises(ValueError):
             world.call("uma", "EditIssue", issue=issue, **{name: new_ulid()})
-    for fields, error, text in (
+    for fields, error, message in (
         ({}, PunchRuleError, handlers.MSG_NOTHING),
         ({"title": None}, PunchRuleError, handlers.MSG_NO_TITLE),
         ({"severity": None}, PunchRuleError, handlers.MSG_SEVERITY),
         ({"category": "A"}, PunchRuleError, handlers.MSG_SEVERITY),
         ({"owner_ref": new_ulid()}, PunchRuleError, handlers.MSG_OWNER),
     ):
-        refused(lambda f=fields: world.call("uma", "EditIssue", issue=issue, **f), error, text)
+        refused(lambda f=fields: world.call("uma", "EditIssue", issue=issue, **f), error, message)
     with pytest.raises(Exception, match="changed since"):
         world.call("uma", "EditIssue", issue=issue, area="A3", expected_version=1)
 
@@ -433,10 +436,128 @@ def test_the_stored_subjects_are_right_at_once_and_after_a_rebuild(world: RtWorl
     assert _snapshot(world) == live
 
 
-def test_a_hidden_record_answers_a_raise_as_one_that_never_was(world: RtWorld) -> None:
+# --- the guards of the review fix round ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("day", ["2026-02-31", "2026-13-45", "0000-00-00"])
+def test_a_due_day_that_no_calendar_has_is_never_stored(world: RtWorld, day: str) -> None:
+    issue = raise_issue(world, due_on="2028-02-29")
+    before = counts(world)
+    for run in (
+        lambda: raise_issue(world, due_on=day),
+        lambda: world.call("uma", "EditIssue", issue=issue, due_on=day),
+    ):
+        refused(run, PunchRuleError, handlers.MSG_DUE)
+    assert counts(world) == before
+    assert row(world, issue)["due_on"] == "2028-02-29"
+
+
+def test_an_edit_of_a_hidden_issue_answers_as_one_that_never_was(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    about = world.record("awp.IWP", "I-1")
+    issue = raise_issue(world, about_id=about)
+    _class_type(world, monkeypatch, "awp.IWP", shut=about)
+    before = counts(world)
     seen: list[str] = []
-    for about in (new_ulid(), new_ulid()):
+    for target in (issue, new_ulid()):
         with pytest.raises(RecordNotFoundError) as caught:
-            raise_issue(world, about_id=about)
+            world.call("uma", "EditIssue", issue=target, area="A9")
         seen.append(str(caught.value))
     assert seen[0] == seen[1]
+    assert counts(world) == before
+
+
+def _class_type(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch, record_type: str, *, shut: str
+) -> None:
+    """A stand-in source (as the kit suite's) over a type no module classes: every record of it
+    is ``internal`` but ``shut``, which nobody here is cleared for."""
+    with open_uow(world.db) as uow:
+        conn = uow.conn()
+        conn.execute(text("CREATE TABLE tmp_class (id TEXT PRIMARY KEY, class TEXT)"))
+        conn.execute(
+            text(
+                "INSERT INTO tmp_class (id, class) SELECT id, CASE WHEN id = :shut THEN "
+                "'restricted' ELSE 'internal' END FROM cur_core_record WHERE type = :type"
+            ),
+            {"shut": shut, "type": record_type},
+        )
+    stood = ConfidentialSource(frozenset({record_type}), "tmp_class", "id", "class")
+    real = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
+    monkeypatch.setattr(cf, "confidential_sources", lambda: (*real(), stood))
+
+
+def test_a_party_owner_is_a_party_the_actor_reads(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    party = world.record("correspondence.Party", "PA-1")
+    company = world.record("correspondence.Party", "PA-2", scope="company")
+    shut = world.record("correspondence.Party", "PA-3")
+    elsewhere = world.record("correspondence.Party", "PA-4", scope="project:P999")
+    voided = world.record("correspondence.Party", "PA-5")
+    not_a_party = world.record("awp.IWP", "I-9")
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET voided = :v WHERE id = :i"),
+            {"v": True, "i": voided},
+        )
+    _class_type(world, monkeypatch, "correspondence.Party", shut=shut)
+    issue = raise_issue(world, owner_kind="party", owner_ref=party)
+    raise_issue(world, owner_kind="party", owner_ref=company)
+    before = counts(world)
+    for ref in (shut, elsewhere, voided, not_a_party, new_ulid()):
+        for run in (
+            lambda r=ref: raise_issue(world, owner_kind="party", owner_ref=r),
+            lambda r=ref: world.call("uma", "EditIssue", issue=issue, owner_ref=r),
+        ):
+            refused(run, PunchRuleError, handlers.MSG_OWNER)
+    assert counts(world) == before
+
+
+def test_a_person_owner_is_the_account_of_a_person(world: RtWorld) -> None:
+    ids: dict[str, str] = {}
+    for name, kind in (("pat", "person"), ("bot", "agent")):
+        with open_uow(world.db) as uow:
+            ids[kind] = accounts.create_account(
+                uow,
+                username=name,
+                display_name=name,
+                kind=kind,
+                roles=["user"],
+                password=None,
+                by="svc:test",
+            ).account_id
+    raise_issue(world, owner_kind="person", owner_ref=ids["person"])
+    before = counts(world)
+    refused(
+        lambda: raise_issue(world, owner_kind="person", owner_ref=ids["agent"]),
+        PunchRuleError,
+        handlers.MSG_OWNER,
+    )
+    assert counts(world) == before
+
+
+def test_a_refused_confirm_does_not_pass_the_step(world: RtWorld) -> None:
+    issue = raise_issue(world)
+    traveler = traveler_of(world, issue)
+    world.step("rob", traveler, "fix", done_at=now())
+    world.call("con", "RefuseStep", traveler_id=traveler, step_key="fix", attempt=1, reason="no")
+    assert row(world, issue)["stage"] == "fix"
+
+
+def test_the_void_of_its_traveler_voids_the_issue(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No command voids an issue's traveler yet (that guard is lifted here); the projector is
+    ready for the one that will."""
+    issue = raise_issue(world)
+    monkeypatch.setattr(acts, "ISSUE", "")
+    world.call("con", "VoidTraveler", traveler_id=traveler_of(world, issue), reason="dup")
+    made = row(world, issue)
+    assert (made["issue_status"], made["stage"], made["closed_on"]) == ("Void", None, None)
+    live = _snapshot(world)
+    rebuild_projections(world.db, types=["quality_issue"])
+    assert _snapshot(world) == live
+    rebuild_projections(world.db)
+    assert _snapshot(world) == live
