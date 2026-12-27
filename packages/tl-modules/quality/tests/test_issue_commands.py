@@ -13,6 +13,7 @@ from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projection
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts
 from tl_core.auth.queries import find_account
+from tl_core.auth.types import AccountKind
 from tl_core.modules import ConfidentialSource
 from tl_core.projection.subject import subject_drift
 from tl_core.services.errors import RecordNotFoundError
@@ -517,7 +518,8 @@ def test_a_party_owner_is_a_party_the_actor_reads(
 
 def test_a_person_owner_is_the_account_of_a_person(world: RtWorld) -> None:
     ids: dict[str, str] = {}
-    for name, kind in (("pat", "person"), ("bot", "agent")):
+    kinds: tuple[tuple[str, AccountKind], ...] = (("pat", "person"), ("bot", "agent"))
+    for name, kind in kinds:
         with open_uow(world.db) as uow:
             ids[kind] = accounts.create_account(
                 uow,
