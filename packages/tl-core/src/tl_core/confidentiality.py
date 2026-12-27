@@ -6,6 +6,12 @@ helpers every read path uses. The rules, in short:
 
 * classes are ``internal`` < ``restricted`` < ``privileged``; any other value is **hidden from
   everyone** and so is a confidential record that has no row in its module table;
+* a record that is about another record (its subject) is hidden with it. The subject is read from
+  ``cur_core_subject``, one row per record (ADR-0041, ``tl_core.projection.subject``), followed
+  ``_HOPS`` times by primary key; a constraint is followed to its subject first. A record with a
+  record on the way that has **no stored row** is hidden from everyone, administrators and named
+  accounts included (the ``system`` viewer reads everything). The record that ends the chain, and a
+  constraint itself, are not looked up: nothing is read from their rows;
 * an agent reads ``internal``; a person reads ``internal``; a document controller or an admin also
   reads ``restricted``; ``privileged`` is read only by the accounts named in the module's clearance
   table (an admin is not special) and never by an agent;
@@ -149,14 +155,15 @@ def _only(only: str | None) -> str:
 
 # A part also answers for the records that name a subject (ADR-0024 constraints; requisitions,
 # their work orders (P2-I4A F1), punch items (P2-PUNCH) and scaffolds with their inspections
-# (P2-I4B)): such a record is hidden when its subject is, class by join, no copy. ``_cf_k`` is the
-# constraint row (NULL for any other record). Each link of ``subject_links()`` is a table with one
-# row per record of a type and the column naming that record's subject; a module declares its own
-# (``ModuleSpec.subjects``). The subject is followed ``_HOPS`` times (constraint -> work order ->
-# requisition -> work package), each hop one flat LEFT JOIN per table on its primary key (nesting
-# subqueries overflows SQLite's parser stack). A record with no subject, or whose subject is not a
-# record, is its own subject (a null subject falls back to the record's own class). ``_cf_rr`` is
-# the record that governs.
+# (P2-I4B)): such a record is hidden when its subject is, class by join, no copy. Each link of
+# ``subject_links()`` is a module's table with one row per record of a type and the column naming
+# that record's subject; a module declares its own (``ModuleSpec.subjects``). The statement does
+# not read those tables: the subject projector copies the column into ``cur_core_subject``, and the
+# statement follows that table ``_HOPS`` times (constraint -> work order -> requisition -> work
+# package), each hop one flat LEFT JOIN on its primary key, so its text does not grow with the
+# modules. ``_cf_k`` is the constraint row (NULL for any other record). A record with no subject,
+# or whose subject is not a record, is its own subject (a null subject falls back to the record's
+# own class). ``_cf_rr`` is the record that governs.
 #
 # The links of the models package, whose module does not declare them yet (DEFERRED): the core
 # keeps them until it does. models (P2-VP2 S4, ADR-0033): a stored model is hidden with its
@@ -181,7 +188,8 @@ def core_subject_links() -> tuple[SubjectLink, ...]:
 
 def subject_links() -> tuple[SubjectLink, ...]:
     """Every subject link: the core's own, then those the loaded modules declare, in module
-    order. Read at call time; a caller keeps the links of installed types."""
+    order. Read at call time; a caller keeps the links of installed types. The statement reads
+    the stored copy of these columns, not the links."""
     return (*_CORE_SUBJECTS, *(link for spec in load_modules() for link in spec.subjects))
 
 
@@ -233,111 +241,67 @@ class _Chain:
     whose rows are the records under test (alias ``hr``; the other aliases of the chain are
     ``_c``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
     of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
-    record). ``shared`` (the whole-ledger form) reads the chain from one ``WITH`` table, its
-    ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``, read once); otherwise
-    the chain is inline and a source is tested for the one record (``NOT EXISTS``, a lookup)."""
+    record). ``lost`` is the id read by the last lookup of the stored subject, NULL when a record
+    on the way has no row. ``shared`` (the whole-ledger form) reads the chain from one ``WITH``
+    table, its ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``, read once);
+    otherwise the chain is inline and a source is tested for the one record (``NOT EXISTS``, a
+    lookup)."""
 
     source: str
     subj: str
     rid: str
     rtype: str
+    lost: str
     prefix: str = ""
     shared: bool = False
 
 
-def _hop_alias(hop: int, number: int) -> str:
-    """The alias of subject link ``number`` at ``hop``: ``_c`` (the reserved
-    prefix, never an outer alias; ``_cf_k`` and the other names have ``f`` after it, a hop alias a
-    digit), the hop as one digit, the row as a base-36 numeral. Each alias is written about
-    ``len(links)`` times in each hop's ``COALESCE``, so its length is the statement's size
-    (P2-RT1 S8, HSQL-S1)."""
-    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
-    row = digits[number % 36]
-    while number >= 36:
-        number //= 36
-        row = digits[number % 36] + row
-    return f"_c{hop}{row}"
-
-
-def _chain_sql() -> tuple[str, str]:
-    """``(joins, id expression)``: the constraint row and the hops from ``hr`` (a flat LEFT JOIN
-    to each subject link's table on its primary key, the planner then knows each table's key
-    is unique and sizes the result right), and the id of the record that governs it. Only the
-    tables of installed modules are named."""
-    links = [link for link in subject_links() if is_module_record_type(link.record_type)]
+def _chain_sql() -> tuple[str, str, str]:
+    """``(joins, id expression, lost)``: the constraint row and the ``_HOPS`` lookups in
+    ``cur_core_subject`` from ``hr`` (each a flat LEFT JOIN on its primary key), the id of the
+    record that governs ``hr``, and the id read by the last lookup. A record with no subject stays
+    where it is, so every later lookup reads its row again: ``lost`` is NULL when any record on the
+    way has no row."""
     joins = (
         " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
     )
-    found: list[str] = []  # the subject columns reached so far, the latest hop first
-    for hop in range(_HOPS if links else 0):
-        current = f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
-        hopped: list[str] = []
-        for number, link in enumerate(links):
-            alias = _hop_alias(hop, number)
-            joins += f" LEFT JOIN {link.table} {alias} ON {alias}.{link.id_column} = {current}"
-            hopped.append(f"{alias}.{link.column}")
-        found = [*hopped, *found]
-    return joins, f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
-
-
-def _staged_chain_sql() -> tuple[str, str, str]:
-    """``(with_items, from_item, id expression)`` for the whole-ledger form: the chain of
-    ``_chain_sql`` cut into one ``MATERIALIZED`` table for each hop but the last. Postgres tries
-    the orders of a long run of ``LEFT JOIN`` and plans the thirty-four of them in 80 ms; a
-    table is a fence, so each hop (at most sixteen joins) is planned alone, in a few ms
-    (P2-TOOLS-PG3). The rows are the same. ``with_items`` is ``""`` or ends in ``", "``;
-    ``from_item`` is the last table with the joins of the last hop."""
-    links = [link for link in subject_links() if is_module_record_type(link.record_type)]
-    source = "cur_core_record hr"
-    joins = (
-        " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
-    )
-    key = "_cf_k.subject_id"
-    found: list[str] = []
-    items = ""
-    for hop in range(_HOPS if links else 0):
-        current = f"COALESCE({', '.join([*found, key, 'hr.id'])})"
-        hopped: list[str] = []
-        for number, link in enumerate(links):
-            alias = _hop_alias(hop, number)
-            joins += f" LEFT JOIN {link.table} {alias} ON {alias}.{link.id_column} = {current}"
-            hopped.append(f"{alias}.{link.column}")
-        found = [*hopped, *found]
-        if hop < _HOPS - 1:  # close the stage: its subject columns become columns of a table
-            named = ", ".join(f"{expr} AS s{i}" for i, expr in enumerate(found))
-            items += (
-                f"_cf_h{hop} AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, "
-                f"{key} AS ks, {named} FROM {source}{joins}), "
-            )
-            source, joins, key = f"_cf_h{hop} hr", "", "hr.ks"
-            found = [f"hr.s{i}" for i in range(len(found))]
-    return items, f"{source}{joins}", f"COALESCE({', '.join([*found, key, 'hr.id'])})"
+    found = ["_cf_k.subject_id", "hr.id"]  # the subjects reached so far, the latest hop first
+    lost = "hr.id"  # nothing is looked up, so no row can be missing
+    for hop in range(_HOPS):
+        alias = f"_c{hop}s"  # ``_c``: the reserved prefix, never an outer alias
+        key = f"COALESCE({', '.join(found)})"
+        joins += f" LEFT JOIN cur_core_subject {alias} ON {alias}.id = {key}"
+        found = [f"{alias}.subject_id", *found]
+        lost = f"{alias}.id"
+    return joins, f"COALESCE({', '.join(found)})", lost
 
 
 def _subject_chain(shared: bool) -> _Chain:
     """The chain every part reads, in one ``SELECT`` whose parts are the alternatives of its
     ``WHERE`` (V3-P1). ``shared`` (the whole-ledger form): the chain is one ``WITH`` table, read
     by the one ``FROM`` item and ``MATERIALIZED``, so it is computed once and the planner does not
-    look through it (Postgres plans a ``NOT IN`` over the thirty-way join in seconds without the
-    fence, in milliseconds with it). Otherwise (``only`` names the records asked about) the chain is
-    inline and the database follows it for those records.
+    look through it. Otherwise (``only`` names the records asked about) the chain is inline and the
+    database follows it for those records.
 
     The table is read once, not by each part (P2-TOOLS-CF1): SQLite 3.54 refuses ("VIEWs and/or
     subqueries nested too deep") a statement that embeds three copies of a table read by twenty
     parts; with one read per copy it accepts sixteen, and without a table, hundreds."""
+    joins, final, lost = _chain_sql()
+    source = f"cur_core_record hr{joins} LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
     if shared:
-        items, from_item, final = _staged_chain_sql()
-        rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
         table = (
-            f"{items}_cf_chain AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, "
-            f"{final} AS subj, _cf_rr.id AS rid, _cf_rr.type AS rtype FROM {from_item}{rr})"
+            f"_cf_chain AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, {final} AS subj, "
+            f"_cf_rr.id AS rid, _cf_rr.type AS rtype, {lost} AS lost FROM {source})"
         )
-        return _Chain(
-            "_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ", shared=True
-        )
-    joins, final = _chain_sql()
-    rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
-    return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
+        read = ("hr.subj", "hr.rid", "hr.rtype", "hr.lost")
+        return _Chain("_cf_chain hr", *read, prefix=f"WITH {table} ", shared=True)
+    return _Chain(source, final, "_cf_rr.id", "_cf_rr.type", lost)
+
+
+def _row_missing(chain: _Chain) -> _Part:
+    """A record on the way has no stored subject row: hidden, whatever the viewer. A subject that
+    is no record has no row either and hides nothing (``rid`` is NULL then)."""
+    return f"{chain.rid} IS NOT NULL AND {chain.lost} IS NULL"
 
 
 def _of_types(chain: _Chain, types: frozenset[str]) -> str:
@@ -483,10 +447,12 @@ def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> 
 
 
 def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str | None:
-    """A ``SELECT id`` of every record ``viewer`` must not read; ``None`` when nothing is hidden.
+    """A ``SELECT id`` of every record ``viewer`` must not read; ``None`` for a system viewer
+    alone, which hides nothing (the author-only draft rule included). Every other viewer is refused
+    a record with no stored subject row, whatever modules are installed.
 
     The text holds only names the modules declared and the bind parameter ``_cf_acct`` (see
-    ``params_for``). A system viewer hides nothing (the author-only draft rule included).
+    ``params_for``).
 
     ``only`` is a condition on ``hr.id`` (``hr`` is the record under test) written by the caller
     (``hr.id = :_cf_id``, ``hr.id IN :_cf_ids`` or ``hr.id = l.from_id``, never user input): the
@@ -497,23 +463,20 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     each hop), and the parts are the alternatives of one ``WHERE``, each led by a test of type, so a
     record is read once, not once for each part (V3-P1). With ``only`` the chain is inline and each
     source is looked up for the records asked about. Without it the text starts with one
-    ``WITH`` of ``MATERIALIZED`` tables (one for each hop but the last, then ``_cf_chain``; a
-    join-order fence for Postgres) that the one ``FROM`` reads, so the chain of the whole
-    ledger is computed once (P2-IP-PERF1), and each source is tested by a set read once. There is
-    no ``UNION``, and a statement can embed it sixteen times within SQLite 3.54's limit
-    (P2-TOOLS-CF1).
+    ``WITH`` of the ``MATERIALIZED`` table ``_cf_chain`` that the one ``FROM`` reads, so the chain
+    of the whole ledger is computed once (P2-IP-PERF1), and each source is tested by a set read
+    once. There is no ``UNION``, and a statement can embed it sixteen times within SQLite 3.54's
+    limit (P2-TOOLS-CF1).
     """
     who = viewer if viewer is not None else current_viewer()
     if who.system:
         return None
     chain = _subject_chain(shared=only is None)
-    parts: list[_Part] = []
+    parts: list[_Part] = [_row_missing(chain)]
     for source in confidential_sources():
         parts.extend(_source_parts(source, who, chain))
     parts.extend(_also_parts(who, chain))
     parts.extend(_draft_parts(who, chain))
-    if not parts:
-        return None
     alternatives = " OR ".join(f"({cond})" for cond in parts)
     return f"{chain.prefix}SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
 

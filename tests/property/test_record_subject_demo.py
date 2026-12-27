@@ -25,9 +25,12 @@ from tl_adapters.db import (
 )
 from tl_adapters.postgres.admin import restore_events
 from tl_adapters.postgres.engine import write_tx
+from tl_core import confidentiality as cf
 from tl_core.ledger import Event
 from tl_core.modules import load_modules
 from tl_core.projection import subject
+
+from tests.confidentiality.test_hidden_sql_equal_old import ids_of, old_hidden_sql
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -72,6 +75,30 @@ def events(path: Path) -> Iterator[Event]:
         cursor = page[-1].seq
 
 
+_SECOND = text(
+    "SELECT id, document_id FROM cur_models_scope UNION ALL "
+    "SELECT id, scope_document_id FROM cur_models_viewpoint"
+)
+
+
+def equals_the_old_statement(db: DbTarget) -> None:
+    """P2-HSQL-B: the whole-ledger and the per-row form hide what the old statement hid, plus the
+    scopes and viewpoints whose own document is hidden (which the old builder never read)."""
+    with open_uow(db, readonly=True) as uow:
+        conn = uow.conn()
+        second = conn.execute(_SECOND).all()
+        for account in ("", "user:treyes", "user:mokafor"):
+            for level in (0, 1):
+                viewer = cf.Viewer(actor=account or "agent:x", level=level, account=account)
+                old = ids_of(conn, old_hidden_sql(viewer), viewer)
+                whole = ids_of(conn, cf.hidden_sql(viewer), viewer)
+                assert old, (account, level)
+                assert whole == old | {rid for rid, doc in second if doc in old}
+                each = cf.hidden_sql(viewer, only="hr.id = l.id")
+                rows = f"SELECT l.id FROM cur_core_record l WHERE l.id IN ({each})"
+                assert ids_of(conn, rows, viewer) == whole, (account, level)
+
+
 @pytest.mark.timeout(1200)  # the project is generated in the fixture
 def test_the_demo_project_has_no_drift(new_db: Callable[[], DbTarget], demo: Path) -> None:
     db = new_db()
@@ -88,3 +115,4 @@ def test_the_demo_project_has_no_drift(new_db: Callable[[], DbTarget], demo: Pat
         db = demo
     rebuild_projections(db)
     assert checked(db) == live
+    equals_the_old_statement(db)

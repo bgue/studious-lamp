@@ -1,6 +1,7 @@
 """What a record names as its subject, and the one depth rule of the write guards.
 
-The hidden statement (``tl_core.confidentiality``) follows a record's subject twice. A record
+The hidden statement (``tl_core.confidentiality``) follows a record's subject twice, in the
+stored copy of the modules' columns (``cur_core_subject``); these reads ask the columns. A record
 further than that from the last one it names would be governed by a record in the middle, which
 may have no class. So every command that writes a link first asks how deep its target already is
 (``chain_depth``) and refuses one that leaves no room (``require_depth``). The rule of a traveler

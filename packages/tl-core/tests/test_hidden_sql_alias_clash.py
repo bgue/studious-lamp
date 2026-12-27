@@ -24,17 +24,16 @@ def all_rows(monkeypatch: pytest.MonkeyPatch) -> int:
 
 
 def _texts() -> list[str]:
-    joins, _ = cf._chain_sql()
-    items, from_item, _ = cf._staged_chain_sql()
-    return [joins, items + from_item]
+    """The per-row chain's joins and the whole-ledger form's ``WITH`` table."""
+    joins, _, _ = cf._chain_sql()
+    return [joins, cf._subject_chain(shared=True).prefix]
 
 
-def test_hop_aliases_are_unique_and_reserved(all_rows: int) -> None:
-    aliases = [cf._hop_alias(hop, number) for hop in range(cf._HOPS) for number in range(all_rows)]
-    assert len(set(aliases)) == len(aliases) == cf._HOPS * all_rows
-    assert all(a.startswith(_RESERVED) and a[len(_RESERVED)].isdigit() for a in aliases)
-    # a row past the first base-36 digit still has its own alias
-    assert len({cf._hop_alias(0, n) for n in range(2000)}) == 2000
+def test_hop_aliases_are_reserved_and_one_for_each_hop(all_rows: int) -> None:
+    for text in _texts():
+        aliases = [a for t, a in _JOIN.findall(text) if t == "cur_core_subject"]
+        assert aliases == [f"_c{hop}s" for hop in range(cf._HOPS)]
+        assert all(a.startswith(_RESERVED) and a[len(_RESERVED)].isdigit() for a in aliases)
 
 
 def test_a_statement_over_every_hop_has_no_duplicate_alias(all_rows: int) -> None:
@@ -42,15 +41,15 @@ def test_a_statement_over_every_hop_has_no_duplicate_alias(all_rows: int) -> Non
         aliases = [alias for _, alias in _JOIN.findall(text)]
         assert len(aliases) == len(set(aliases)), "an alias is written twice"
         hops = [a for a in aliases if a[2].isdigit()]
-        assert len(hops) == cf._HOPS * all_rows
+        assert len(hops) == cf._HOPS
         assert all(a.startswith(_RESERVED) for a in aliases)
 
 
 def test_no_alias_is_a_table_or_column_name(all_rows: int) -> None:
     links = cf.subject_links()
-    tables = {link.table for link in links}
+    tables = {link.table for link in links} | {"cur_core_subject"}
     columns = {link.id_column for link in links} | {link.column for link in links}
-    named = tables | columns | _OUTER | {"id", "type", "subject_id", "subj", "rid", "rtype"}
+    named = tables | columns | _OUTER | {"id", "type", "subject_id", "subj", "rid", "rtype", "lost"}
     for text in _texts():
         named |= {table for table, _alias in _JOIN.findall(text)}
         aliases = {alias for _, alias in _JOIN.findall(text)}
