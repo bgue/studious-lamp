@@ -23,15 +23,32 @@
                 "null"
               ]
             },
+            "feed_policy": {
+              "const": "none",
+              "description": "The feed policy the handler fixed when it wrote the event; always \"none\" (no feed card).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "lines": {},
+            "short_lines": {
+              "description": "How many lines of the requisition are still short.",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "shortage_qty": {
-              "description": "Total quantity still short, decimal text; \"0\" when none.",
-              "type": "string"
+              "description": "Never written.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
-            "lines",
-            "shortage_qty"
+            "lines"
           ],
           "title": "RequisitionFulfilledPayload",
           "type": "object"

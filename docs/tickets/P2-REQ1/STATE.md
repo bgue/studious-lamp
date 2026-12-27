@@ -2,7 +2,7 @@
 
 ## BOARD
 S1  p mrg f 6e9535025 materials reads, dependency
-S2  p disp f - event, start guard, demo stub
+S2  p mrg f 1ad5b598f event, start guard, demo stub
 T01 t mrg f c985f92db quantity and unit; after S1
 S3  p todo f - fulfil and shortage; spec next round
 S4  p todo f - readiness check; spec next round
