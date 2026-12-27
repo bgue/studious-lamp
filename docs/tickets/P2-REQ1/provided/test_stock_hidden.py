@@ -21,9 +21,7 @@ def test_a_hidden_location_answers_as_a_missing_one(world3: acc_s3.World) -> Non
     assert places(world3, "WH", subtree=True) == ["LA"]
     with classes(world3, warehouse):
         for subtree in (False, True):
-            assert places(world3, "WH", subtree=subtree) == places(
-                world3, "NOPE", subtree=subtree
-            )
+            assert places(world3, "WH", subtree=subtree) == places(world3, "NOPE", subtree=subtree)
 
 
 def test_stock_is_not_reached_through_a_hidden_parent(world3: acc_s3.World) -> None:
