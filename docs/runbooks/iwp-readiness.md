@@ -19,6 +19,7 @@ Examples use project `P123`. Replace the IWP number, keys and actors with yours.
   | issue | `awp.iwp.issue` | controller |
   | hold, release the hold | `awp.iwp.hold` | controller |
   | raise, assign, clear, withdraw a constraint | `core.constraint.edit` | user |
+  | withdraw a constraint that a check raised | also `core.constraint.waive` | controller |
   | read constraints (`constraint ls`, `show`, `groups`) | `core.constraint.view` | read |
 - The sign-off roles are the project setting `awp.release.signoff_roles`. Two distinct people with one of those roles must sign off. Ask the project administrator which roles it holds before the sign-off day.
 - The `--actor` flag names the person recorded on the events. On a dev ledger file any `user:X` may be given; on a Postgres ledger or a signed-in session the actor is the signed-in account (`docs/runbooks/accounts-and-access.md`). The examples below use `user:` names for a dev ledger.
@@ -143,7 +144,7 @@ Expected: one line per row, fields two spaces apart; with `--csv` a header line,
 
 ## Roll back
 - A wrong scope item or pin: remove it with `uv run tl awp iwp remove-scope P123-IWP-PIP-0001 <key> --project P123`, or pin the right revision. Nothing is deleted; the earlier state stays in the history.
-- A wrong constraint: withdraw it with `uv run tl constraint withdraw <constraint-key> --project P123 --reason "..."`. Do not edit it.
+- A wrong constraint: withdraw it with `uv run tl constraint withdraw <constraint-key> --project P123 --reason "..."`. Do not edit it. One that a check raised needs `core.constraint.waive` as well.
 - An IWP that should not go ahead: cancel it with `uv run tl awp iwp cancel P123-IWP-PIP-0001 --project P123 --reason "..."` (access `awp.void`). Cancel is allowed only from the live states (`IWP_LIVE_STATES` in `packages/tl-modules/awp/src/tl_mod_awp/actions.py`).
 - Events are never edited. Corrections are new events (ADR-0024; `packages/tl-modules/awp/AGENTS.md`).
 
