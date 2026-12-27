@@ -12,7 +12,7 @@ Evidence, measurements and traps: `docs/reports/P2-PROCESS-V3/HSQL-S2-spike.md` 
 | B0 | tests and test worlds write rows the way the product does | T | `p2/register-hsqlb0` | merged |
 | N1 | a company type cannot take a module's namespace (ticket) | T | `p2/register-hsqln1` | merged |
 | D2 | guides and comments (ticket) | D | `p2/register-hsqld2` | merged |
-| B | the hidden statement reads the table; no row means hidden | T, D, B0 | `p2/register-hsqlb` | fix round 1 |
+| B | the hidden statement reads the table; no row means hidden | T, D, B0 | `p2/register-hsqlb` | merged |
 | S | a server, sync or dispatcher does not start on stale stored subjects | B | `p2/register-hsqls` | todo |
 | L | a record readable again returns to the lake | B | `p2/register-hsqll` | todo |
 

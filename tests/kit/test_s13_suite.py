@@ -16,6 +16,7 @@ from tl_core.kit import reads
 from tl_core.kit.projector import KitProjector
 from tl_core.ledger import NewEvent
 from tl_core.modules import ConfidentialSource, ModuleSpec
+from tl_core.projection import subject as subject_projection
 from tl_core.services import queries
 from tl_mod_scaffold._kit import KIT
 from tl_mod_scaffold.module import spec
@@ -160,9 +161,16 @@ def append(uow: Any, record_id: str, version: int, payload: dict[str, Any]) -> N
 def without_subject_row(
     monkeypatch: pytest.MonkeyPatch, record_type: str = INSPECTION.record_type
 ) -> None:
-    """``record_type`` loses its subject link: its subject no longer hides it."""
+    """``record_type`` loses its subject link: the projector stores no subject for it and the
+    suite's walk knows none, so its subject no longer hides it."""
     links = tuple(x for x in cf.subject_links() if x.record_type != record_type)
     monkeypatch.setattr(cf, "subject_links", lambda: links)
+    real = subject_projection._links  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(
+        subject_projection,
+        "_links",
+        lambda specs: tuple(x for x in real(specs) if x.record_type != record_type),
+    )
 
 
 def test_a_record_that_is_no_register_and_no_child_must_hide(

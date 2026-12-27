@@ -423,12 +423,19 @@ def test_visible_rows_are_the_first_readable_rows_whatever_is_hidden_among_them(
                 assert [str(r.id) for r in got] == expected[:limit]
 
 
-def test_with_no_confidential_module_nothing_is_hidden(db: DbTarget, vault: Vault) -> None:
+def test_with_no_confidential_module_only_a_record_without_its_row_is_hidden(
+    db: DbTarget, vault: Vault
+) -> None:
     with use_modules([]):
-        assert cf.hidden_sql(NOBODY) is None
-        assert cf.not_hidden("id", NOBODY) == ("1 = 1", {})
         with open_uow(db, readonly=True) as uow:
             assert not cf.is_hidden(uow.conn(), vault.ids["restricted"], NOBODY)
+        with open_uow(db) as uow:
+            uow.conn().execute(
+                text("DELETE FROM cur_core_subject WHERE id = :i"), {"i": vault.ids["restricted"]}
+            )
+        with open_uow(db, readonly=True) as uow:
+            assert cf.is_hidden(uow.conn(), vault.ids["restricted"], NOBODY)
+            assert not cf.is_hidden(uow.conn(), vault.ids["open"], NOBODY)
 
 
 def test_the_sql_is_flat_enough_for_sqlite_whatever_the_number_of_sources() -> None:
@@ -457,7 +464,8 @@ def test_the_sql_is_flat_enough_for_sqlite_whatever_the_number_of_sources() -> N
     # copies of a table every part reads, P2-TOOLS-CF1): one alternative per part, 120 of them
     assert sql is not None and "UNION" not in sql
     assert sql.count("WITH") == 1 and sql.count("FROM _cf_chain") == 1
-    assert sql.count(") OR (") == 119
+    # and the two parts of a missing row: the stored subject's, the constraint's
+    assert sql.count(") OR (") == 121
     # depth: no subquery sits inside another more than six levels deep, whatever the sources
     assert _depth(sql) <= 6
 
