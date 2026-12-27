@@ -45,7 +45,9 @@ def test_spec_loads_with_four_record_types_and_four_projectors() -> None:
     built = spec()
     assert isinstance(built, ModuleSpec)
     assert built.name == MODULE == "quality"
-    assert built.record_types == frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE}) == RECORD_TYPES
+    assert (
+        built.record_types == frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE}) == RECORD_TYPES
+    )
     kinds = [PunchItemProjector, ChecklistProjector, InspectionProjector, IssueProjector]
     assert [type(p) for p in built.projectors()] == kinds
     assert [type(p) for p in projectors()] == kinds

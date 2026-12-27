@@ -1,6 +1,7 @@
 """P2-HSQL D: the subject links come from the modules' declarations. The list is the 22 the core
-held and the issue's (P2-QUAL U1a); the subject projector copies exactly those, and the statement reads their stored
-copy, never the tables (P2-HSQL-B). No ledger: the text is built from the sources."""
+held and the issue's (P2-QUAL U1a); the subject projector copies exactly those, and the statement
+reads their stored copy, never the tables (P2-HSQL-B). No ledger: the text is built from the
+sources."""
 
 from __future__ import annotations
 
