@@ -30,7 +30,7 @@ Purpose: scaffold a new module, add one record type and one command row, and kno
    uv lock && uv sync --all-packages
    ```
    Expected: `uv.lock` is updated to include the new package; the sync finishes without error.
-3. Edit the two files the scaffold names: `docs/modules/inspection/README.md` (what the module is for) and `schema/modules/inspection/module.yaml` (its record types and classes).
+3. Edit the two files the scaffold names: `docs/modules/inspection/README.md` (what the module is for) and `schema/modules/inspection/module.yaml` (its record types and classes). Then add the module name to `RESERVED_NAMESPACES` in `packages/tl-core/src/tl_core/extypes/names.py`, so no company type can take its namespace (`tests/extypes` fails until you do).
 4. Add a record type. The name is `<module>.<Class>`, for example `inspection.Finding`.
    ```
    uv run tl new record-type inspection.Finding

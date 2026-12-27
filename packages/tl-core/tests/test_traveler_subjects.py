@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from types import ModuleType
 from typing import Any
 
@@ -13,6 +14,7 @@ from tl_core.modules import (
     ModuleHookError,
     ModuleLoadError,
     ModuleSpec,
+    SubjectLink,
     TravelerSubject,
     resolve_traveler_subjects,
     use_modules,
@@ -107,10 +109,11 @@ def test_a_traveler_is_never_a_subject(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_type_that_hides_through_another_record_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """``scaffold.Scaffold`` has a ``SUBJECT_LINKS`` row (the module is renamed for the test)."""
+    """``scaffold.Scaffold`` declares a subject link (the module is renamed for the test)."""
     _install(monkeypatch, "scaffold", THING=_subject("scaffold.Scaffold"))
     spec = _spec("tl_mod_scaffold.subjects:THING", name="scaffold", types=("scaffold.Scaffold",))
-    _refusal([spec], HIDES.replace("'demo'", "'scaffold'"))
+    link = SubjectLink("scaffold.Scaffold", "cur_scaffold_scaffold", "id", "for_record_id")
+    _refusal([replace(spec, subjects=(link,))], HIDES.replace("'demo'", "'scaffold'"))
 
 
 def test_a_type_with_a_second_subject_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
-from tl_core.modules import load_modules
+from tl_core.modules import SubjectLink, load_modules
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
@@ -63,16 +63,14 @@ def secret_set(world: World) -> tuple[str, str, str, str]:
     return hid, world.gas_test(hid), open_, world.gas_test(open_)
 
 
-def test_the_three_permits_rows_are_adjacent_subject_links() -> None:
-    # found by type, so a row another module adds after them (models, P2-VP2 S4) does not move them
-    types = [row[0] for row in cf.SUBJECT_LINKS]
-    first = types.index(PERMIT)
-    assert cf.SUBJECT_LINKS[first : first + 3] == (
-        ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
-        ("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
-        ("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
-    )
-    assert {r[0] for r in cf.SUBJECT_LINKS[first : first + 3]} == {PERMIT, ISOLATION, GAS_TEST}
+def test_the_three_permits_rows_are_declared_subject_links() -> None:
+    links = [x for x in cf.subject_links() if x.record_type.startswith("permits.")]
+    assert links == [
+        SubjectLink("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
+        SubjectLink("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
+        SubjectLink("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
+    ]
+    assert {x.record_type for x in links} == {PERMIT, ISOLATION, GAS_TEST}
 
 
 def test_a_permit_and_its_gas_test_on_a_restricted_record_are_absent_for_five_readers(

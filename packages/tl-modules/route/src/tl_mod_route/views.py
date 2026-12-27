@@ -3,8 +3,9 @@
 Every read takes keyword-only ``viewer=`` (default ``confidentiality.LOWEST``) and joins the hidden
 filter before ``LIMIT`` and before counting: a traveler the viewer may not read is absent from a
 list, not counted, and ``None`` in a detail, exactly as one that never existed. A traveler is
-hidden with its scope item (``SUBJECT_LINKS``). Nothing here reads the clock, and a list never
-asks a question for each row: the page's travelers, steps, linked inspections and blocking
+hidden with its scope item (its subject link, ``ModuleSpec.subjects``). Nothing here reads the
+clock, and a list never asks a question for each row:
+the page's travelers, steps, linked inspections and blocking
 constraints are read in a fixed number of statements (at most five a call) and the pure
 ``effective_states`` of S3 runs for each traveler.
 

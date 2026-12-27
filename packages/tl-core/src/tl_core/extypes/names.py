@@ -36,7 +36,10 @@ _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 RESERVED_NAMESPACES = frozenset(
     {"core", "tl", "throughline"}
     | {"ai", "feed", "lake", "project", "schema", "ui", "webhooks"}
-    | {"awp", "materials", "scaffold"}  # Phase 2 module namespaces (contracts §7)
+    # Every module's namespace, written out here because this file must not load modules.
+    | {"assign", "awp", "channel", "correspondence", "cost", "documents", "engineering", "forms"}
+    | {"legacy", "materials", "models", "permits", "qr", "quality", "requisitions", "route"}
+    | {"scaffold", "schedule", "schemareg", "techreg"}
 )
 
 STREAM_TYPE = "core.TypeRegistration"

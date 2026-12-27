@@ -10,7 +10,13 @@ from tl_adapters.db import open_uow
 from tl_core.kit.engine import KitRow, command_rows
 from tl_core.kit.hooks import CommandHooks, KitHooks
 from tl_core.kit.module import module_spec
-from tl_core.modules import ChildSource, ConfidentialSource, ModuleLoadError, ModuleSpec
+from tl_core.modules import (
+    ChildSource,
+    ConfidentialSource,
+    ModuleLoadError,
+    ModuleSpec,
+    SubjectLink,
+)
 from tl_core.services.errors import UnsupportedRecordTypeError
 from tl_mod_scaffold import _kit, module
 from tl_mod_scaffold.hooks import HOOKS
@@ -22,6 +28,13 @@ from tests.kit.s8_oracle import every_value_used  # noqa: F401
 
 KIT = _kit.KIT
 REF = "tl_mod_scaffold.module:SCAFFOLD_COMMANDS"
+#: What the core listed for the module before the kit declared it (P2-HSQL D).
+LINKS = (
+    SubjectLink("scaffold.Scaffold", "cur_scaffold_scaffold", "id", "for_record_id"),
+    SubjectLink(
+        "scaffold.ScaffoldInspection", "cur_scaffold_scaffold_inspection", "id", "scaffold_id"
+    ),
+)
 ROWS = command_rows(KIT, _kit.MODELS, HOOKS)
 
 
@@ -44,6 +57,7 @@ def test_the_spec_is_the_modules_field_by_field() -> None:
         == s8.recorded()["spec"]["test_the_spec_is_the_modules_field_by_field"][0]
     )
     assert new.kit is KIT and new.commands == REF
+    assert tuple(new.subjects) == tuple(now.subjects) == LINKS
     assert set(new.actions) == {"scaffold.Scaffold"}
 
 
@@ -91,16 +105,31 @@ def records(*changed: RecordIR) -> KitModule:
     "change",
     [
         {"table": "cur_scaffold_other"},
-        {"record_type": "scaffold.Other"},
+        {"record_type": "scaffold.ScaffoldOther"},
         {"hidden": Hidden(kind="with_record", column="request_id")},
     ],
     ids=["table", "type", "column"],
 )
-def test_a_with_record_record_without_its_exact_row_refuses_to_load(
+def test_the_kit_declares_the_link_of_a_with_record_record_as_it_says(
     change: dict[str, Any],
 ) -> None:
-    with pytest.raises(ModuleLoadError, match="SUBJECT_LINKS"):
-        built(records(replace(KIT.record("Scaffold"), **change)))
+    record = replace(KIT.record("Scaffold"), **change)
+    kit = records(record)
+    found = built(kit).subjects[0]
+    assert found == SubjectLink(record.record_type, record.table, "id", record.hidden.column)
+    assert found != LINKS[0]
+
+
+def test_a_with_record_record_whose_table_is_not_the_modules_refuses_to_load() -> None:
+    with pytest.raises(ModuleLoadError, match="must start with 'cur_scaffold_'"):
+        built(records(replace(KIT.record("Scaffold"), table="cur_other_scaffold")))
+
+
+def test_an_override_adds_a_link_and_drops_none_of_the_kits() -> None:
+    other = SubjectLink("scaffold.Scaffold", "cur_scaffold_scaffold", "id", "request_id")
+    with pytest.raises(ModuleLoadError, match="declared twice"):
+        built(subjects=(other,))
+    assert tuple(built(subjects=()).subjects) == LINKS
 
 
 def test_an_own_class_record_hides_itself_and_its_children() -> None:
@@ -109,7 +138,9 @@ def test_an_own_class_record_hides_itself_and_its_children() -> None:
         KIT.record("ScaffoldInspection"),
         hidden=Hidden(kind="with_record", column="scaffold_id", root="Scaffold"),
     )
-    assert tuple(built(records(scaffold, inspection)).confidential) == (
+    spec = built(records(scaffold, inspection))
+    assert tuple(spec.subjects) == ()  # a child of a classed record needs no link
+    assert tuple(spec.confidential) == (
         ConfidentialSource(
             record_types=frozenset({"scaffold.Scaffold"}),
             table="cur_scaffold_scaffold",

@@ -26,8 +26,8 @@ lines (steps of one traveler, or plain work) to one person for a window, accepte
 
 ## Read views (S4)
 `tl_mod_assign.views`; the same rules as the route views (keyword-only `viewer=`, filter before `LIMIT` and the count, at most
-five statements a call). An assignment is hidden with its traveler and so with the traveler's scope item (`SUBJECT_LINKS` row
-`assign.Assignment`); one with no traveler is its own subject at the lowest class.
+five statements a call). An assignment is hidden with its traveler and so with the traveler's scope item (the subject link
+`assign.Assignment` in `ModuleSpec.subjects`); one with no traveler is its own subject at the lowest class.
 - `assignment_list(conn, scope, *, state=None, assignee_id=None, on=None, limit=200, viewer=LOWEST) -> AssignmentPage`
   (`on` is a `YYYY-MM-DD` day inside the window), `assignment_detail(conn, scope, key, *, viewer=LOWEST) -> AssignmentDetail | None`,
   `my_work_today(conn, scope, assignee_id, today, *, viewer=LOWEST) -> list[AssignmentDetail]` (`Offered`, `Accepted`, `Done`,
@@ -36,7 +36,7 @@ five statements a call). An assignment is hidden with its traveler and so with t
 ## The walk harness (`tl_mod_assign.walk_world`)
 `WalkWorld(db)` (an `RtWorld`): `people()`, `editions()`, `build()` (two scope items, a traveler and an assignment on each, as `uma`),
 then `classify(monkeypatch)` makes the second scope item `restricted` by a test-only class source (no awp record carries a class, so
-the real `SUBJECT_LINKS` rows hide the traveler and the assignment with it). `READERS` are the five viewers (`user`, `controller`,
+the real subject links (`ModuleSpec.subjects`) hide the traveler and the assignment with it). `READERS` are the five viewers (`user`, `controller`,
 `agent`, `admin`, `system`); `MAY_READ_SECRET` names those that read the restricted item. `Answer`, `answer_of_response`,
 `answer_of_error` and `assert_hidden_equals_missing(hidden, missing, swap=...)` compare two answers (status, text, count).
 

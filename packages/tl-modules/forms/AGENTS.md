@@ -14,8 +14,8 @@ Rules of the root `AGENTS.md` apply. Local rules:
 - Answers are confidential text: never put them in a log line, an error text, a feed card or a webhook body. Only
   `Submission.DraftSaved` and `Submission.Submitted` hold them. A problem text names field ids, never a value (and
   `handlers/submission._safe` drops an id or key an answer made up).
-- Visibility (P2-FORMS CR1; rows in `tl_core.confidentiality`, source in `confidential.py`): a submission is hidden when its
-  subject is (`SUBJECT_LINKS`: submission, intake item through its code, intake code through its context; two hops, a deeper
+- Visibility (P2-FORMS CR1; subject links in `ModuleSpec.subjects`, source in `confidential.py`): a submission is hidden when its
+  subject is (the subject links in `ModuleSpec.subjects`: submission, intake item through its code, intake code through its context; two hops, a deeper
   chain stops); its `answer_class` (null is `internal`) also hides it from a viewer who may not read that class, whatever
   its subject (`OWN_CLASS_TYPES`); a draft (`submitted_on` null, kept or discarded) is read by its author alone, the
   `system` viewer excepted (jobs and rebuilds; no reader serves a person through it). A proposal for a template whose class

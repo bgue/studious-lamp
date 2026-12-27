@@ -1,5 +1,5 @@
 """HSQL-S1: the hop aliases are short (``_c<hop><base36>``) and still cannot meet any other name.
-No ledger: the text is built from the sources, with every ``SUBJECT_LINKS`` row taken."""
+No ledger: the text is built from the sources, with every subject link taken."""
 
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ _RESERVED = "_c"
 
 @pytest.fixture
 def all_rows(monkeypatch: pytest.MonkeyPatch) -> int:
-    """Take every row of ``SUBJECT_LINKS``, whatever modules this environment installed."""
+    """Take every subject link, whatever modules this environment installed."""
     monkeypatch.setattr(cf, "is_module_record_type", lambda _type: True)
-    return len(cf.SUBJECT_LINKS)
+    return len(cf.subject_links())
 
 
 def _texts() -> list[str]:
@@ -47,8 +47,9 @@ def test_a_statement_over_every_hop_has_no_duplicate_alias(all_rows: int) -> Non
 
 
 def test_no_alias_is_a_table_or_column_name(all_rows: int) -> None:
-    tables = {link[1] for link in cf.SUBJECT_LINKS}
-    columns = {link[2] for link in cf.SUBJECT_LINKS} | {link[3] for link in cf.SUBJECT_LINKS}
+    links = cf.subject_links()
+    tables = {link.table for link in links}
+    columns = {link.id_column for link in links} | {link.column for link in links}
     named = tables | columns | _OUTER | {"id", "type", "subject_id", "subj", "rid", "rtype"}
     for text in _texts():
         named |= {table for table, _alias in _JOIN.findall(text)}

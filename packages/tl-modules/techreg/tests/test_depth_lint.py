@@ -10,11 +10,11 @@ from tl_core.modules import confidential_sources
 from tl_core.subject_chain import ROOM_LEAF, ROOM_UNDER
 from tl_mod_techreg.depth_lint import deep_chains, reaches, undeclared
 
-#: What the subject column of each `SUBJECT_LINKS` row can name, as far as it matters to the
+#: What the subject column of each subject link can name, as far as it matters to the
 #: depth: other link types and sources. A plain record (an IWP, a CWP, a tag, a scope item) ends a
 #: chain and is left out. Reviewed by hand from the handlers. How DEEP the named record may be is
 #: ``ROOM``; a constraint is in no row (``subject_chain`` answers the maximum for one).
-_LINK_TYPES = tuple(row[0] for row in cf.SUBJECT_LINKS)
+_LINK_TYPES = tuple(link.record_type for link in cf.subject_links())
 #: A command that takes any record of its project but a form submission.
 _ANY = (*(t for t in _LINK_TYPES if t != "forms.Submission"), "documents.Document", "techreg.Item")
 _REQUISITIONS = (
@@ -122,7 +122,7 @@ def governing_types() -> frozenset[str]:
 
 
 def test_the_real_tree_has_no_chain_that_ends_at_a_record_without_a_class() -> None:
-    links = [row[0] for row in cf.SUBJECT_LINKS]
+    links = [link.record_type for link in cf.subject_links()]
     assert undeclared(links, EDGES) == [], "state what the subject of each row can be"
     assert set(ROOM) == set(EDGES)
     assert "techreg.Item" in governing_types()
@@ -166,7 +166,7 @@ def test_a_planted_deep_chain_fails() -> None:
 def test_the_traveler_on_an_item_is_the_case_the_lint_exists_for() -> None:
     """The chain code, inspection, traveler, item ends at the traveler: the real tree passes because
     the traveler is a source, and without that source the lint fails."""
-    links = [row[0] for row in cf.SUBJECT_LINKS]
+    links = [link.record_type for link in cf.subject_links()]
     assert "route.Traveler" in governing_types()
     without = governing_types() - {"route.Traveler"}
     found = deep_chains(links, EDGES, without, cf._HOPS)  # pyright: ignore[reportPrivateUsage]

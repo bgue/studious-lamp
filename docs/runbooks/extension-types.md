@@ -16,7 +16,7 @@ Purpose: add, check, change and retire a company record type (a package of files
 ## A package
 `<root>/<namespace>/<Name>/<version>/` with `type.yaml` (LinkML, `is_a ExtensionRecord`), optional `form.yaml`, `workflow.yaml`, `settings.yaml`, `examples/`, `README.md`, and `type.lock`. Examples: `schema/fixtures/types/co.acme/`.
 - `tl:storage_mode` on the class: `managed` (every value is a pset value in the ledger) or `object-backed` (the body is an object in the store; only `tl:index` slots are pset values and queryable).
-- The namespaces `core`, `tl` and `throughline` are reserved. Imports are limited to `linkml:types`, `throughline/core/extension` and files in the package.
+- The namespaces `core`, `tl` and `throughline` and every module's name (`quality`, `permits`, ...) are reserved. Imports are limited to `linkml:types`, `throughline/core/extension` and files in the package.
 
 ## Steps
 ### Register a type
@@ -75,7 +75,7 @@ tl types deprecate <type_ref> --reason "replaced by 2.0.0"
 Expected: `deprecated <type_ref>`. Existing records stay readable and editable; creating one answers 409 `type_not_active`.
 
 ### Settings of a type
-A package's `settings.yaml` defines keys of the form `<namespace>.<snake_case(Name)>.<segment>`: `co.acme.lift_plan.max_load_tonnes` for `co.acme.LiftPlan` (one segment after the prefix, no dot). The first segments `ai`, `feed`, `lake`, `project`, `schema`, `ui`, `webhooks` (and `core`, `tl`, `throughline`) are reserved and cannot be a type namespace; secret settings are refused. The newest usable version of each type registers its keys, under the type name as owner, in every process that attaches to the ledger (the CLI, the API, MCP, the TUI), so `tl config ls|get|set`, the API and the TUI list and validate them like platform keys.
+A package's `settings.yaml` defines keys of the form `<namespace>.<snake_case(Name)>.<segment>`: `co.acme.lift_plan.max_load_tonnes` for `co.acme.LiftPlan` (one segment after the prefix, no dot). The first segments `ai`, `feed`, `lake`, `project`, `schema`, `ui`, `webhooks` (and `core`, `tl`, `throughline`, and every module's name) are reserved and cannot be a type namespace; secret settings are refused. The newest usable version of each type registers its keys, under the type name as owner, in every process that attaches to the ledger (the CLI, the API, MCP, the TUI), so `tl config ls|get|set`, the API and the TUI list and validate them like platform keys.
 - A refresh happens when the registry changes (a `tl types sync` or `deprecate`, noticed within about a second) and at `sync`. Editing a package file alone triggers nothing: the new content counts after the next registry change or a restart. Each refresh hashes every registered package, which is cheap because refreshes are rare.
 - A key leaves the registry when its type's files no longer match the registration (or the type is quarantined) and returns with them; values already stored stay in the ledger and are skipped while the key is gone.
 - If a newer version changes a definition (its type, bounds or choices), a value stored for the old definition is returned as it is stored until it is set again.

@@ -1,6 +1,6 @@
 """The hop rules for a traveler whose subject names a subject (P2-QUAL U2a, ADR-0051 d5 to d7).
 
-No record type that is a traveler subject has a ``SUBJECT_LINKS`` row yet, so ``demo`` is a module
+No record type that is a traveler subject has a subject link yet, so ``demo`` is a module
 of this test (as in ``route/tests/test_traveler_subjects.py``) with an ``about`` column, and
 ``subject_chain.link_rows`` returns the real rows plus its row. The hidden statement does not
 follow the demo row: these are tests of write refusals, not a walk of what is visible.

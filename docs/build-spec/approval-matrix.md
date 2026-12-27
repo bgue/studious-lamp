@@ -96,5 +96,5 @@ this file, fixed in `dev/approval-class.sh` and `dev/tests/test_approval_class.p
 The gate rules changed, not the classes. Per `process-v3.md` section 9, a piece gate or DONE gate no longer includes
 `tests/confidentiality` or the module walk suites unless the piece changes confidentiality code; those runs are on the pre-live
 checklist (`DEFERRED.md`). No class in section 2 changes, no AUTO or OWNER verdict changes, and the security review still runs on
-every access or confidentiality diff (section 5). A diff to `tl_core/confidentiality.py`, `SUBJECT_LINKS` or the hidden-SQL
+every access or confidentiality diff (section 5). A diff to `tl_core/confidentiality.py`, a subject link (`ModuleSpec.subjects`) or the hidden-SQL
 statement stays OWNER and still runs the existing confidentiality tests once on sqlite.

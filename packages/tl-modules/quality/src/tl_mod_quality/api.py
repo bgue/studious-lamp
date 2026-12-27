@@ -3,7 +3,7 @@
 Imports only ``tl_core`` and this module's own names. The viewer default is the lowest clearance
 (``confidentiality.LOWEST``), never the ambient viewer and never widened: a caller that reads for a
 person says so. A punch item whose source the viewer may not read is hidden whole
-(``tl_core.confidentiality``, ``SUBJECT_LINKS``). The hidden filter is in the query, before the
+(its subject link, ``ModuleSpec.subjects``). The hidden filter is in the query, before the
 limit; an answer holds at most ``MAX_ROWS`` items, more is a ``ValueError`` with a fixed message.
 """
 

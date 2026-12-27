@@ -115,7 +115,7 @@ Settings are read from `schema/settings/platform.yaml` (the `channel.*` keys, 21
 - A fill held by the spend cap or the kill switch gets no line saying so (`form.capped` is not built).
 
 ## Confidentiality
-No `SUBJECT_LINKS` row, no `ConfidentialSource`, no scanned stream type. Reads go only through this module's own views, answered to
+No subject link (`ModuleSpec.subjects`), no `ConfidentialSource`, no scanned stream type. Reads go only through this module's own views, answered to
 an admin or the binding's own account (`channel.view`).
 
 ## Depends on / used by

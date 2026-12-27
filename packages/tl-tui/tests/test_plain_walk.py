@@ -50,7 +50,8 @@ MODE_STATUS = re.compile(r"Technical details (?:on|off)")
 
 # The tab bar's underline row (heavy and half-heavy bars only). The bar slides to the active tab
 # over about 0.3 s, so a reading taken mid-slide differs from one taken after; speed, not Ctrl+D.
-TAB_UNDERLINE = re.compile(r"^[ \t]*[━╸╺]+[ \t]*$", re.MULTILINE)
+# Anywhere in a line: on a wide screen the side menu's text stands on the same line.
+TAB_UNDERLINE = re.compile(r"[━╸╺]{8,}")
 
 # Screens whose world shows technical details: each differs under Ctrl+D in at least one reading.
 MUST_CHANGE: dict[str, str] = {
@@ -238,7 +239,15 @@ async def walk(pilot: Pilot[Any], app: TlApp) -> list[Seen]:
 def content(text: str) -> str:
     """The screen as the toggle sees it: the mode's status line, the sliding tab underline and the
     whitespace taken out."""
-    return " ".join(TAB_UNDERLINE.sub("", MODE_STATUS.sub("", text)).split())
+    return " ".join(TAB_UNDERLINE.sub(" ", MODE_STATUS.sub("", text)).split())
+
+
+def test_a_sliding_tab_underline_is_no_difference_beside_the_side_menu() -> None:
+    line = "└──  ★  Saved views│{}│Design\n                   {}\n Weld 12"
+    early = line.format("━" * 38 + "╺━━━━╸" + "━" * 24, "━" * 20)
+    late = line.format("━" * 38 + "╸━━━━━╺" + "━" * 23, "━" * 9 + "╸━━╺" + "━" * 7)
+    assert content(early) == content(late)
+    assert content(early) != content(late.replace("Weld 12", "Weld 13"))
 
 
 def reading_diff(plain: str, back: str, context: int = 4) -> str:

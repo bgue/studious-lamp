@@ -485,7 +485,7 @@ def test_a_viewer_without_the_view_word_gets_the_refusal_and_no_header(
 # --- V3-P0b review 13: records hidden through their subject link ---------------------------------
 
 #: The table and the subject column of one record per report that a subject link hides
-#: (``tl_core.confidentiality.SUBJECT_LINKS``). Work orders are below (two tables).
+#: (``confidentiality.subject_links()``). Work orders are below (two tables).
 SUBJECT_COLUMN = {
     "punch": ("cur_quality_punch_item", "source_id"),
     "inspections": ("cur_quality_inspection", "subject_id"),
@@ -606,7 +606,7 @@ def test_a_record_hidden_through_its_subject_is_missing_for_the_low_viewer(
 def test_a_report_with_no_subject_link_is_the_same_for_both_viewers(
     ledger: Path, name: str
 ) -> None:
-    """Tags, CWPs and IWPs are not in ``SUBJECT_LINKS`` and carry no class of their own, so no
+    """Tags, CWPs and IWPs have no subject link and carry no class of their own, so no
     viewer loses a row: the low viewer's bytes are the controller's (as scaffolds are)."""
     assert out(ledger, name, LOW) == out(ledger, name, FULL)
 

@@ -714,6 +714,41 @@ def events_reached(s: _Suite) -> None:
     assert not wrong, f"unreached names an event that is reached or not declared: {wrong}"
 
 
+def stored_subject(s: _Suite) -> None:
+    """A record with a subject link is stored in ``cur_core_subject`` with the subject its column
+    declares, and some record of the type has one."""
+    records = {r.record_type: r for r in s.kit.records}
+    links = [link for link in s.spec.subjects if link.record_type in records]
+    if not links:
+        return
+    s.walk()
+    mine = {c.record for c in s.commands()}
+    for link in links:
+        record = records[link.record_type]
+        rows = s.world.rows(
+            f"SELECT r.id, m.{link.column} AS declared, k.id AS kept, k.subject_id AS stored "
+            f"FROM {link.table} m JOIN cur_core_record r ON r.id = m.{link.id_column} "
+            "LEFT JOIN cur_core_subject k ON k.id = r.id WHERE r.type = :t",
+            t=link.record_type,
+        )
+        if not rows:
+            if s.partial and record.name not in mine:
+                continue
+            assert _excused(s, record.name), (
+                f"make and paths give no {record.noun}, so its stored subject is untested; "
+                f"name {record.name} in KitCase.exempt with why"
+            )
+            continue
+        for row in rows:
+            assert row["kept"] is not None and row["stored"] == row["declared"], (
+                f"the {record.noun} {row['id']} has {row['declared']} in "
+                f"{link.table}.{link.column} and {row['stored']} in cur_core_subject"
+            )
+        assert any(row["declared"] is not None for row in rows), (
+            f"nothing fills {link.table}.{link.column}: no {record.noun} has a subject"
+        )
+
+
 def _text(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -1328,6 +1363,7 @@ RULES: Mapping[str, Callable[[_Suite], None]] = {
     "offers": offers,
     "rebuild": rebuild,
     "events_reached": events_reached,
+    "stored_subject": stored_subject,
     "register_reads": register_reads,
     "hidden_left_out": hidden_left_out,
     "export_gate": export_gate,

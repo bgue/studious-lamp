@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from tl_core.modules import ModuleSpec, ProposableCommand
+from tl_core.modules import ModuleSpec, ProposableCommand, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
@@ -162,6 +162,17 @@ def spec() -> ModuleSpec:
         name=MODULE,
         record_types=RECORD_TYPES,
         projectors=projectors,
+        # forms (P2-FORMS CR1). A submission is hidden when its subject is. An intake item is
+        # hidden when its code's context is: item -> code (hop one) -> context (hop two). A
+        # submission whose subject is a punch item follows the punch item's own subject on the
+        # second hop; a chain deeper than the statement's two hops stops there (the record reached
+        # on the last hop governs). A code with no context is its own subject, and no source
+        # classes it.
+        subjects=(
+            SubjectLink(SUBMISSION, "cur_forms_submission", "id", "subject_id"),
+            SubjectLink("forms.IntakeItem", "cur_forms_intake_item", "id", "code_id"),
+            SubjectLink("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
+        ),
         generic_commands={SUBMISSION: FORMS_GENERIC_COMMANDS},
         generic_guards={(SUBMISSION, c): submitted_or_later for c in FORMS_GENERIC_COMMANDS},
         proposable=PROPOSABLE,

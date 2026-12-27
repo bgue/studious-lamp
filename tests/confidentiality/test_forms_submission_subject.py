@@ -5,7 +5,8 @@ on a hop, so a record about a privileged submission (or about someone's draft) w
 readers who may not see that submission, and would name its id. The commands refuse such a subject
 in the one ``no record with that id`` text, byte for byte the text of an absent id: the forms
 (S2, S5 over a draft, an intake code's context) and every other command whose link column is in
-``SUBJECT_LINKS`` and takes any record type (permit, isolation, inspection). A plain subject works.
+a subject link (``ModuleSpec.subjects``) and takes any record type (permit, isolation,
+inspection). A plain subject works.
 """
 
 from __future__ import annotations

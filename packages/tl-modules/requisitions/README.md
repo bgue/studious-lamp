@@ -47,7 +47,7 @@ command yet.
 ## Confidentiality
 A requisition inherits the class of its subject, `for_record_id` (the IWP or CWP it serves). A requisition with no
 subject is its own subject. A work order is hidden with its requisition. A hidden requisition is absent from the
-lists and its detail reads as a missing one. The join is `SUBJECT_LINKS` in `tl_core.confidentiality`; every read
+lists and its detail reads as a missing one. The join is the subject link the module declares (`ModuleSpec.subjects`); every read
 here takes the viewer's class filter.
 
 ## Events

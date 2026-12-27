@@ -76,7 +76,7 @@ def events(path: Path) -> Iterator[Event]:
 def test_the_demo_project_has_no_drift(new_db: Callable[[], DbTarget], demo: Path) -> None:
     db = new_db()
     live = checked(demo)
-    declaring = {link[0] for link in subject._links(load_modules())}
+    declaring = {link.record_type for link in subject._links(load_modules())}
     with open_uow(demo, readonly=True) as uow:
         kinds = dict(uow.conn().execute(text("SELECT id, type FROM cur_core_record")).all())
     assert len({kinds[i] for i, about in live.items() if about} & declaring) >= 12
