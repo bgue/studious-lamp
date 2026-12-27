@@ -42,7 +42,6 @@ def test_family(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         return [*real(), mine]
 
     monkeypatch.setattr("tl_core.confidentiality.confidential_sources", sources)
-    monkeypatch.setattr("tl_lake.sync.confidential_sources", sources)
     yield
 
 

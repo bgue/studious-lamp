@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 from pg_support import account_events
-from tl_adapters.db import DbTarget
+from sqlalchemy import text
+from tl_adapters.db import DbTarget, open_uow
 from tl_cli.main import app
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
@@ -67,6 +68,19 @@ def test_a_second_sync_with_nothing_new_makes_no_snapshot(env: dict[str, str]) -
     result = run(env, "lake", "sync")
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [f"lake is up to date as of seq {2 + account_events(env)}"]
+
+
+def test_a_sync_after_readability_changed_counts_records_and_names_no_range(
+    env: dict[str, str],
+) -> None:
+    run(env, "lake", "sync")
+    with open_uow(env["TL_DB"]) as uow:
+        uow.conn().execute(text("DELETE FROM cur_core_subject"))
+    hidden = run(env, "lake", "sync").stdout.splitlines()[0]
+    assert hidden.startswith("no new events; 0 records brought back, 2 removed in snapshot ")
+    assert run(env, "projections", "rebuild").exit_code == 0
+    back = run(env, "lake", "sync").stdout.splitlines()[0]
+    assert back.startswith("no new events; 2 records brought back, 0 removed in snapshot ")
 
 
 def test_sync_is_incremental(env: dict[str, str]) -> None:

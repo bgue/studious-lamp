@@ -121,6 +121,16 @@ def _wipe(config: LakeConfig) -> None:
     shutil.rmtree(config.tmp_dir, ignore_errors=True)
 
 
+def _clear_leftovers(config: LakeConfig) -> None:
+    """Remove what a killed or earlier writer left in the lake directory: the loader's scratch
+    files in ``tmp/`` and the ``subjects.count`` file of an earlier build. Only a writer calls it,
+    under the exclusive lock, so no load is running."""
+    (config.lake_dir / "subjects.count").unlink(missing_ok=True)
+    if not config.tmp_dir.is_symlink():  # a link could point outside the lake directory
+        for path in config.tmp_dir.glob("*.ndjson"):
+            path.unlink(missing_ok=True)
+
+
 @contextmanager
 def open_lake(
     config: LakeConfig, *, write: bool, timeout_s: float = LOCK_TIMEOUT_S, wipe: bool = False
@@ -136,6 +146,7 @@ def open_lake(
         if write:
             if wipe:
                 _wipe(config)
+            _clear_leftovers(config)
             config.data_path.mkdir(parents=True, exist_ok=True)
             config.tmp_dir.mkdir(parents=True, exist_ok=True)
         elif not config.catalog_path.exists():

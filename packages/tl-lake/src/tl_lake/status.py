@@ -28,7 +28,8 @@ def as_of(con: Duck) -> tuple[int, int | None]:
     if SYNC_TABLE not in lake_tables(con):
         return 0, None
     row = con.execute(
-        f"SELECT last_seq, snapshot_id FROM {table_ref(SYNC_TABLE)} ORDER BY last_seq DESC LIMIT 1"
+        f"SELECT last_seq, snapshot_id FROM {table_ref(SYNC_TABLE)} "
+        "ORDER BY snapshot_id DESC LIMIT 1"
     ).fetchone()
     return (0, None) if row is None else (int(row[0]), int(row[1]))
 

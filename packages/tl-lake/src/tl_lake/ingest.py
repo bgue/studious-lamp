@@ -112,20 +112,26 @@ def insert_rows(
 
 
 def delete_keys(
-    con: Duck, table: str, key: str, keys: Iterable[str], tmp_dir: Path, *, chunk: int = CHUNK_ROWS
+    con: Duck,
+    table: str,
+    key: str,
+    keys: Iterable[str],
+    *,
+    chunk: int = CHUNK_ROWS,
+    key_type: str = "VARCHAR",
 ) -> None:
-    """DELETE every row of ``table`` whose ``key`` column is in ``keys``."""
+    """DELETE every row of ``table`` whose ``key`` column (of ``key_type``) is in ``keys``.
+
+    The keys name records that may be hidden, so they are bound as one JSON parameter and never
+    written to a file: a crash would leave it in the lake directory. (A list parameter is bound
+    element by element, hundreds of times slower.)
+    """
     for batch in batched(keys, chunk):
-        path = tmp_dir / f"{table}-keys-{uuid4().hex}.ndjson"
-        try:
-            path.write_text("\n".join(json.dumps({"k": k}) for k in batch) + "\n", encoding="utf-8")
-            con.execute(
-                f"DELETE FROM {table_ref(table)} WHERE {ident(key)} IN "
-                f"(SELECT k FROM read_json({sql_str(str(path))}, format = 'newline_delimited', "
-                "columns = {'k': 'VARCHAR'}))"
-            )
-        finally:
-            path.unlink(missing_ok=True)
+        con.execute(
+            f"DELETE FROM {table_ref(table)} WHERE {ident(key)} IN "
+            "(SELECT unnest(from_json(?, ?)))",
+            [json.dumps(batch), json.dumps([key_type])],
+        )
 
 
 def batched(items: Iterable[str], size: int) -> Iterator[list[str]]:
