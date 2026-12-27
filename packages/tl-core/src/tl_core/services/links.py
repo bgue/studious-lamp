@@ -18,11 +18,18 @@ from pydantic import Field, field_validator
 from sqlalchemy import text
 
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.ledger import Event, NewEvent
 from tl_core.links.lifecycle import next_status
 from tl_core.links.provider import get_vocabulary
 from tl_core.links.vocabulary import LinkSource, default_relation
-from tl_core.modules import is_module_record_type, require_generic
+from tl_core.modules import (
+    CORE_OWN_COMMANDS,
+    held_links,
+    is_module_record_type,
+    require_generic,
+)
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import (
     CrossScopeLinkError,
@@ -43,6 +50,11 @@ from tl_core.util import new_ulid
 
 LINK_STREAM_TYPE = "core.Link"
 POST_RECORD_TYPE = "core.ActivityPost"
+CONSTRAINT_RECORD_TYPE = "core.Constraint"
+MSG_HELD_LINK = (
+    "a readiness check reads this link: removing it needs the core.constraint.waive access word"
+)
+MSG_HELD_PIN = "a pin that a readiness check reads names an issued revision of its document"
 
 
 class AddLink(Command):
@@ -124,7 +136,7 @@ _POST_SQL = text(
     "WHERE item_id = :id AND item_type = 'post'"
 )
 _LINK_SQL = text(
-    "SELECT link_id, scope, status, pin, version, from_id, to_id, source "
+    "SELECT link_id, scope, status, pin, version, from_id, to_id, source, relation "
     "FROM cur_links WHERE link_id = :id"
 )
 _ENDS_SQL = text("SELECT from_id, to_id FROM cur_links WHERE link_id = :id")
@@ -197,6 +209,35 @@ def _record(uow: UnitOfWork, record_id: str, *, allow_post: bool = False) -> Any
     return row
 
 
+def _require_constraint_word(
+    uow: UnitOfWork, actor: str, scope: str, word: str, refusal: str | None = None
+) -> None:
+    """The actor holds a constraint access word on ``scope``; ``refusal`` replaces the text."""
+    # imported here: the constraints package imports this module
+    from tl_core.constraints.commands import ACCESS_MODULE
+
+    try:
+        require_word(
+            uow.conn(),
+            holder_for_actor(uow.conn(), actor),
+            scope=scope,
+            module=ACCESS_MODULE,
+            word=normalise_word(word),
+            what=word,
+        )
+    except ForbiddenError:
+        if refusal is None:
+            raise
+        raise ForbiddenError(refusal) from None
+
+
+def _require_constraint_edit(uow: UnitOfWork, actor: str, scope: str) -> None:
+    """A link that starts at a constraint is part of it: ``core.constraint.edit`` (P2-REQ1-C3)."""
+    from tl_core.constraints.commands import EDIT_WORD
+
+    _require_constraint_word(uow, actor, scope, EDIT_WORD)
+
+
 def _create(
     uow: UnitOfWork,
     cmd: AddLink,
@@ -233,6 +274,8 @@ def _create(
         )
     if source.scope != cmd.scope:
         raise RecordNotFoundError(f"no record {cmd.from_id!r} in scope {cmd.scope!r}")
+    if not by_module and source.type == CONSTRAINT_RECORD_TYPE:
+        _require_constraint_edit(uow, cmd.actor, source.scope)
     target = _record(uow, cmd.to_id)
     if cmd.from_id == cmd.to_id:
         raise SelfLinkError("a record cannot be linked to itself")
@@ -348,7 +391,7 @@ def _act(
         raise LinkNotFoundError(f"no link {cmd.link_id!r} in scope {cmd.scope!r}")
     if not by_module:
         require_link_visible(uow, link, cmd.link_id, cmd.scope)
-        _require_owner_allows(uow, link, event_type, cmd.actor)
+        _require_owner_allows(uow, link, event_type, cmd.actor, payload.get("pin"))
     next_status(link.status, event_type, flag=flag)  # raises InvalidLinkTransitionError
     if same_pin_is_noop and link.status == "active" and link.pin == payload["pin"]:
         raise NoChangesError(f"link {cmd.link_id} already has that pin")
@@ -373,27 +416,56 @@ def _act(
     )
 
 
-def _require_owner_allows(uow: UnitOfWork, link: Any, event_type: str, actor: str) -> None:
+def _require_owner_allows(
+    uow: UnitOfWork, link: Any, event_type: str, actor: str, pin: str | None
+) -> None:
     """The record a link starts at must allow the generic command, and a rule's link is kept.
 
     A link belongs to the record it starts at (ADR-0010 addendum). Phase 1 has no per-record
     access lists, so this is about the record *type* and the link's origin, not about who owns it.
-    A link a module wrote by rule (``source`` rule, from a module record) is flagged or retracted
-    only by that module's commands.
+    A link a module wrote by rule (``source`` rule, from a module record or a core type with its
+    own commands) is flagged, retracted or re-pinned only by those commands. A link that a
+    readiness check reads is taken away only with the waive word (``_require_held_allows``).
     """
     owner = uow.conn().execute(_TYPE_SQL, {"id": link.from_id}).scalar_one_or_none()
     if owner is None:  # a feed post is the start of a reference, not a module record
         return
     require_generic(uow.conn(), owner, _COMMAND_OF[event_type], link.from_id, actor=actor)
+    if owner == CONSTRAINT_RECORD_TYPE:
+        _require_constraint_edit(uow, actor, link.scope)
     if (
         link.source == "rule"
-        and event_type in ("Link.Flagged", "Link.Retracted")
-        and is_module_record_type(owner)
+        and event_type in ("Link.Flagged", "Link.Retracted", "Link.Repinned")
+        and (is_module_record_type(owner) or owner in CORE_OWN_COMMANDS)
     ):
         raise UnsupportedRecordTypeError(
             f"this link was written by a rule of the module that owns {owner}; "
             "it changes through that module's commands"
         )
+    _require_held_allows(uow, link, owner, event_type, actor, pin)
+
+
+def _require_held_allows(
+    uow: UnitOfWork, link: Any, owner: str, event_type: str, actor: str, pin: str | None
+) -> None:
+    """A person takes a link a readiness check reads away only with ``core.constraint.waive``,
+    whether or not a hold stands now, and re-pins it only to what its module allows."""
+    target = uow.conn().execute(_TYPE_SQL, {"id": link.to_id}).scalar_one_or_none()
+    rows = held_links(owner, link.relation, target)
+    if not rows:
+        return
+    takes_away = event_type in ("Link.Flagged", "Link.Retracted") or (
+        event_type == "Link.Declined" and any(row.suggested for row in rows)
+    )
+    if takes_away:
+        from tl_core.constraints.commands import WAIVE_WORD
+
+        _require_constraint_word(uow, actor, link.scope, WAIVE_WORD, MSG_HELD_LINK)
+    if event_type == "Link.Repinned" and any(
+        row.pin_allowed is not None and not row.pin_allowed(uow.conn(), str(link.to_id), pin)
+        for row in rows
+    ):
+        raise UnsupportedRecordTypeError(MSG_HELD_PIN)
 
 
 def handle_add_link(

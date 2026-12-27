@@ -20,6 +20,7 @@ Examples use project `P123`. Replace the IWP number, keys and actors with yours.
   | hold, release the hold | `awp.iwp.hold` | controller |
   | raise, assign, clear, withdraw a constraint | `core.constraint.edit` | user |
   | withdraw a constraint that a check raised | also `core.constraint.waive` | controller |
+  | remove or flag a document pin, an RFI link or a required scaffold of a package | `core.constraint.waive` | controller |
   | read constraints (`constraint ls`, `show`, `groups`) | `core.constraint.view` | read |
 - The sign-off roles are the project setting `awp.release.signoff_roles`. Two distinct people with one of those roles must sign off. Ask the project administrator which roles it holds before the sign-off day.
 - The `--actor` flag names the person recorded on the events. On a dev ledger file any `user:X` may be given; on a Postgres ledger or a signed-in session the actor is the signed-in account (`docs/runbooks/accounts-and-access.md`). The examples below use `user:` names for a dev ledger.
