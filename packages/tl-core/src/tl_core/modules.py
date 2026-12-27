@@ -788,6 +788,24 @@ def confidential_stream_types() -> frozenset[str]:
     return frozenset(types)
 
 
+#: ``subject_stream_types`` of the modules it was made from.
+_subject_types: tuple[tuple[ModuleSpec, ...], frozenset[str]] | None = None
+
+
+def subject_stream_types() -> frozenset[str]:
+    """The record types hidden through another record (ADR-0016): every declared subject link,
+    the core's rows included, and a constraint, which follows ``cur_core_constraint``. Kept until
+    the loaded modules change."""
+    global _subject_types
+    from tl_core.confidentiality import subject_links  # it imports this module
+
+    specs = load_modules()
+    if _subject_types is None or _subject_types[0] is not specs:
+        types = {link.record_type for link in subject_links()}
+        _subject_types = (specs, frozenset({"core.Constraint", *types}))
+    return _subject_types[1]
+
+
 def confidential_sources() -> list[ConfidentialSource]:
     """Every module's confidential sources, module by module in name order (ADR-0016)."""
     found: list[ConfidentialSource] = []

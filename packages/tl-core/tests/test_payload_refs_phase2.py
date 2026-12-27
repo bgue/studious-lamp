@@ -51,6 +51,21 @@ def _fulfilled(*picks: dict[str, Any]) -> dict[str, Any]:
     return {"lines": [line], "short_lines": 0}
 
 
+#: Every record id a movement carries; each is judged on its own.
+MOVED_REFS = (
+    "iwp_id",
+    "requisition_id",
+    "cost_code_id",
+    "mto_line_id",
+    "from_location_id",
+    "to_location_id",
+)
+
+
+def _moved() -> dict[str, Any]:
+    return {"kind": "issue", **{field: SHOWN for field in MOVED_REFS}}
+
+
 #: (stream type, event type, payload with the hidden id, payload with only the shown id, expected)
 ADDED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
     (
@@ -81,20 +96,16 @@ ADDED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
         _payload("record_id", SHOWN),
         _payload("record_id", None),  # type: ignore[arg-type]
     ),
-    (
-        "materials.StockLot",
-        "StockLot.Moved",
-        {"iwp_id": SHOWN, "requisition_id": HIDDEN},
-        {"iwp_id": SHOWN, "requisition_id": SHOWN},
-        {"iwp_id": SHOWN, "requisition_id": None},
-    ),
-    (
-        "materials.StockLot",
-        "StockLot.Moved",
-        {"iwp_id": HIDDEN, "requisition_id": None},
-        {"iwp_id": SHOWN, "requisition_id": None},
-        {"iwp_id": None, "requisition_id": None},
-    ),
+    *[
+        (
+            "materials.StockLot",
+            "StockLot.Moved",
+            {**_moved(), field: HIDDEN},
+            _moved(),
+            {**_moved(), field: None},
+        )
+        for field in MOVED_REFS
+    ],
     (
         "materials.MTO",
         "MTO.Defined",

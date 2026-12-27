@@ -260,11 +260,16 @@ def subjects_of(event: Event) -> list[str]:
     stream whose type a module declared confidential (an item, a thread, a clock of the
     correspondence module) is about that stream's record too, whatever its name: a card that
     names no record would show a reader who may not read the item that "someone defined a
-    commercial" (ADR-0016, the P1-I6 security review). ``Link.*`` are about both ends
-    (``from_ref``, ``to_ref``). ``File.*`` are about ``record_id`` when the payload has one.
-    Anything else is about no record.
+    commercial" (ADR-0016, the P1-I6 security review). The same holds for a stream whose type
+    hides through another record (``subject_stream_types``: a constraint, a work order, a punch
+    item): the class filter hides it with its subject only if the card names it.
+    ``Link.*`` are about both ends (``from_ref``, ``to_ref``). ``File.*`` are about ``record_id``
+    when the payload has one. Anything else is about no record.
     """
-    from tl_core.modules import confidential_stream_types  # a module imports the projections
+    from tl_core.modules import (  # a module imports the projections
+        confidential_stream_types,
+        subject_stream_types,
+    )
 
     event_type = event.event_type
     found: list[str] = []
@@ -272,7 +277,7 @@ def subjects_of(event: Event) -> list[str]:
         found = [event.stream_id]
     elif event_type.startswith(_STREAM_SUBJECT_PREFIXES):
         found = [event.stream_id]
-    elif event.stream_type in confidential_stream_types():
+    elif event.stream_type in confidential_stream_types() | subject_stream_types():
         found = [event.stream_id]
     elif event_type.startswith("Link."):
         found = [str(event.payload[k]) for k in ("from_ref", "to_ref") if event.payload.get(k)]

@@ -6,9 +6,9 @@ U0b p mrg f 1c33734d8 route acts
 t1 t mrg f 268bd34db record_id only
 U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
-U1a p disp f b51487ab3 security review: no leak; fixed @b83f9b373; hosted run next
-Q1 p todo f - ready at U1a merge; beside Q2
-Q2 p todo f - ready at U1a merge
+U1a p mrg f 57ecef052 issue record, two commands
+Q1 p disp f - p2/register-q1
+Q2 p disp f - p2/register-q2
 t2 t todo l - after Q1; files provided
 G1 p todo f - after Q1; before Q3
 Q3 p todo f - outline only; spec after Q1, Q2
