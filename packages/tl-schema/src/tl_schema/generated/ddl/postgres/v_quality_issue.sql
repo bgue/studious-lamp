@@ -1,0 +1,33 @@
+CREATE OR REPLACE VIEW v_quality_issue AS
+SELECT
+  r.id AS id,
+  r.key AS key,
+  r.type AS record_type,
+  r.scope AS scope,
+  r.title AS title,
+  r.description AS description,
+  r.status AS status,
+  r.voided AS voided,
+  r.version AS version,
+  r.conformance AS conformance,
+  r.psets_json AS psets_json,
+  r.created_at AS created_at,
+  r.updated_at AS updated_at,
+  t.issue_type AS issue_type,
+  t.subject_id AS subject_id,
+  t.about_id AS about_id,
+  t.severity AS severity,
+  t.category AS category,
+  t.area AS area,
+  t.system AS system,
+  t.owner_kind AS owner_kind,
+  t.owner_ref AS owner_ref,
+  t.due_on AS due_on,
+  t.raised_by AS raised_by,
+  t.traveler_id AS traveler_id,
+  t.issue_status AS issue_status,
+  t.stage AS stage,
+  t.closed_on AS closed_on,
+  t.steps_json AS steps_json
+FROM cur_quality_issue AS t
+JOIN cur_core_record AS r ON r.id = t.id;

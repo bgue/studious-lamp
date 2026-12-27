@@ -5,7 +5,8 @@ The entry point ``throughline.modules`` / ``quality`` in this package's ``pyproj
 items offline (``RaisePunchItem`` is the draft); clearing, verifying, reopening and voiding are
 central. ``Inspection`` is ``draft_only`` too: ``RecordInspectionResult`` is its draft. The
 ``commands`` hook names ``QUALITY_COMMANDS``: the six punch commands then the eleven of checklists
-and inspections. ``PUNCH_COMMANDS`` stays as it was (the terminal's embedded client imports it).
+and inspections, then ``RaiseIssue`` and ``EditIssue``. ``PUNCH_COMMANDS`` stays as it was (the
+terminal's embedded client imports it).
 """
 
 from __future__ import annotations
@@ -14,11 +15,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from tl_core.actions import ViewerAware
+from tl_core.kit.engine import KitRow, command_rows
+from tl_core.kit.hooks import KitHooks
 from tl_core.modules import ModuleSpec, ProposableCommand, SubjectLink
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
 from tl_mod_quality import MODULE
+from tl_mod_quality._kit import KIT
+from tl_mod_quality._kit import MODELS as ISSUE_MODELS
 from tl_mod_quality.actions import inspection_actions, punch_actions
 from tl_mod_quality.commands import (
     CancelInspection,
@@ -55,6 +60,7 @@ from tl_mod_quality.handlers.inspection import (
     handle_schedule_inspection,
     handle_verify_inspection,
 )
+from tl_mod_quality.handlers.issue import handle_edit_issue, handle_raise_issue
 from tl_mod_quality.handlers.punch import (
     handle_clear_punch_item,
     handle_edit_punch_item,
@@ -74,6 +80,8 @@ from tl_mod_quality.names import (
     INSPECTION_PLAN,
     INSPECTION_RECORD,
     INSPECTION_VERIFY,
+    ISSUE,
+    ISSUE_TABLE,
     PUNCH_ITEM,
     RAISE,
     RECORD_TYPES,
@@ -84,6 +92,7 @@ from tl_mod_quality.names import (
 from tl_mod_quality.projectors import (
     ChecklistProjector,
     InspectionProjector,
+    IssueProjector,
     PunchItemProjector,
 )
 
@@ -125,8 +134,17 @@ INSP_COMMANDS: tuple[PunchCommand, ...] = (
     PunchCommand(CancelInspection, handle_cancel_inspection, INSPECTION_CANCEL),
 )
 
+#: The two commands of the issue (ADR-0050), declared in ``kit.yaml`` and written by hand. Their
+#: rows carry the delegation mark, so a change of it is a change of the declaration.
+ISSUE_HOOKS = KitHooks(handlers={"RaiseIssue": handle_raise_issue, "EditIssue": handle_edit_issue})
+ISSUE_COMMANDS = command_rows(KIT, ISSUE_MODELS, ISSUE_HOOKS)
+
 #: The table the ``commands`` hook names: every command of the module.
-QUALITY_COMMANDS: tuple[PunchCommand, ...] = PUNCH_COMMANDS + INSP_COMMANDS
+QUALITY_COMMANDS: tuple[PunchCommand | KitRow, ...] = (
+    *PUNCH_COMMANDS,
+    *INSP_COMMANDS,
+    *ISSUE_COMMANDS,
+)
 
 #: The life of a link that starts at the record (accept, decline, re-pin, verify, flag, retract).
 LINK_LIFE = frozenset(
@@ -151,7 +169,7 @@ PROPOSABLE = (
 
 def projectors() -> list[Projector]:
     """Fresh projectors in the order they are registered."""
-    return [PunchItemProjector(), ChecklistProjector(), InspectionProjector()]
+    return [PunchItemProjector(), ChecklistProjector(), InspectionProjector(), IssueProjector(KIT)]
 
 
 def spec() -> ModuleSpec:
@@ -169,7 +187,12 @@ def spec() -> ModuleSpec:
             # none). A failed result is never refused: its punch items on an old, deeper
             # inspection are a known limit.
             SubjectLink(INSPECTION, "cur_quality_inspection", "id", "subject_id"),
+            # an issue is hidden with the root it stores (ADR-0050 d4); the kit record declares it
+            # ``with_record``, which a hand-written spec states here
+            SubjectLink(ISSUE, ISSUE_TABLE, "id", "subject_id"),
         ),
+        kit=KIT,
+        traveler_subjects=("tl_mod_quality.traveler_subject:ISSUE_SUBJECT",),
         generic_commands={
             PUNCH_ITEM: PUNCH_GENERIC_COMMANDS,
             CHECKLIST: PUNCH_GENERIC_COMMANDS,

@@ -163,6 +163,8 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Isolation.Applied`](#isolationapplied) | `tl.core.Isolation.Applied.v1` | An isolation was applied. |
 | [`Isolation.Removed`](#isolationremoved) | `tl.core.Isolation.Removed.v1` | An isolation was removed. |
 | [`Isolation.Verified`](#isolationverified) | `tl.core.Isolation.Verified.v1` | An applied isolation was verified by a controller. |
+| [`Issue.Edited`](#issueedited) | `tl.core.Issue.Edited.v1` | Fields of an issue changed. |
+| [`Issue.Raised`](#issueraised) | `tl.core.Issue.Raised.v1` | An issue was raised. |
 | [`Item.ClassSet`](#itemclassset) | `tl.core.Item.ClassSet.v1` | The class of an item was set (an act). |
 | [`Item.Created`](#itemcreated) | `tl.core.Item.Created.v1` | An item was created (an act). |
 | [`Item.ReconfigFlagged`](#itemreconfigflagged) | `tl.core.Item.ReconfigFlagged.v1` | The traveler of an item no longer matches its configuration inputs (a fact, written by the server). |
@@ -9391,6 +9393,135 @@ An applied isolation was verified by a controller. Stream type `permits.Isolatio
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Isolation.Verified.v1"
+}
+```
+
+## Issue.Edited
+
+Fields of an issue changed. Stream type `quality.Issue`.
+
+- CloudEvents type: `tl.core.Issue.Edited.v1`
+- Ledger payload class: `IssueEditedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `changes` | any | yes |  |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The issue. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "changes": {
+        "due_on": [
+          null,
+          "2026-12-30"
+        ]
+      },
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Issue.Edited/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Issue.Edited.v1"
+}
+```
+
+## Issue.Raised
+
+An issue was raised. Stream type `quality.Issue`.
+
+- CloudEvents type: `tl.core.Issue.Raised.v1`
+- Ledger payload class: `IssueRaisedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `about_id` | string or null | no | The record it was raised against, or null. |
+| `area` | string or null | no | Area, or null. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `category` | string or null | no | Category, or null. |
+| `due_on` | string or null | no | Due date, or null. |
+| `issue_type` | string | yes | The kind. |
+| `owner_kind` | string or null | no | person, party or null. |
+| `owner_ref` | string or null | no | Account or party id, or null. |
+| `raised_by` | string | yes | Actor who raised it. |
+| `record_id` | string | yes | The issue. |
+| `severity` | string or null | no | Severity, or null. |
+| `subject_id` | string or null | no | The root record, or null. |
+| `system` | string or null | no | System, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "about_id": null,
+      "area": null,
+      "category": null,
+      "due_on": null,
+      "issue_type": "ncr",
+      "owner_kind": null,
+      "owner_ref": null,
+      "raised_by": "user:uma",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "severity": "minor",
+      "subject_id": null,
+      "system": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Issue.Raised/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Issue.Raised.v1"
 }
 ```
 

@@ -16,6 +16,7 @@ imports:
   - linkml:types
   - ../../core/annotations
   - ../../core/record
+  - issue
   - punch_item
   - checklist
   - inspection

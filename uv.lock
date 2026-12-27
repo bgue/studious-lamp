@@ -3410,6 +3410,7 @@ dependencies = [
     { name = "tl-adapters" },
     { name = "tl-core" },
     { name = "tl-mod-correspondence" },
+    { name = "tl-mod-route" },
     { name = "tl-schema" },
 ]
 
@@ -3420,6 +3421,7 @@ requires-dist = [
     { name = "tl-adapters", editable = "packages/tl-adapters" },
     { name = "tl-core", editable = "packages/tl-core" },
     { name = "tl-mod-correspondence", editable = "packages/tl-modules/correspondence" },
+    { name = "tl-mod-route", editable = "packages/tl-modules/route" },
     { name = "tl-schema", editable = "packages/tl-schema" },
 ]
 

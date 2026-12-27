@@ -1424,6 +1424,24 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Issue.Edited.v1",
+      "event_type": "Issue.Edited",
+      "payload_class": "IssueEditedPayload",
+      "sample": "samples/Issue.Edited.v1.json",
+      "schema": "schemas/Issue.Edited.v1.json",
+      "title": "Fields of an issue changed.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Issue.Raised.v1",
+      "event_type": "Issue.Raised",
+      "payload_class": "IssueRaisedPayload",
+      "sample": "samples/Issue.Raised.v1.json",
+      "schema": "schemas/Issue.Raised.v1.json",
+      "title": "An issue was raised.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Item.ClassSet.v1",
       "event_type": "Item.ClassSet",
       "payload_class": "ItemClassSetPayload",

@@ -26,6 +26,7 @@ from tl_mod_route.errors import (
     MSG_DOER,
     MSG_HELD,
     MSG_INSPECTION_STEP,
+    MSG_ISSUE_TRAVELER,
     MSG_NO_STEP,
     MSG_NOT_DONE,
     MSG_NOT_WAIVABLE,
@@ -53,6 +54,7 @@ from tl_mod_route.names import (
     CONFIRMED,
     HELD,
     IN_PROGRESS,
+    ISSUE,
     OPEN,
     START_PHASE,
     STEP_ADDED,
@@ -206,6 +208,8 @@ def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
     require_project(cmd)
     cmd = correlated(cmd)
     traveler = load_traveler(uow, cmd.scope, cmd.traveler_id)
+    if traveler.subject_type == ISSUE:
+        raise RouteRuleError(MSG_ISSUE_TRAVELER)
     if traveler.status not in (OPEN, IN_PROGRESS):
         raise RouteStateError(MSG_TRAVELER_STATE)
     voided = append(

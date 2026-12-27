@@ -22,6 +22,9 @@ CLASS_EVENTS: Final = {"techreg.Item": "Item.ClassSet"}
 #: The envelope event that makes a traveler record: its class row is made there.
 RECORD_CREATED: Final = "Record.Created"
 INTERNAL: Final = "internal"
+#: A subject whose traveler only its own command makes and voids (ADR-0051 d10), and whose step
+#: evidence names it (d7). A string only: route imports no subject module.
+ISSUE: Final = "quality.Issue"
 
 TRAVELER_WORKFLOW: Final = "route.traveler"
 

@@ -116,6 +116,26 @@ def test_a_type_that_hides_through_another_record_is_refused(
     _refusal([replace(spec, subjects=(link,))], HIDES.replace("'demo'", "'scaffold'"))
 
 
+def test_the_issue_is_the_one_linked_type_that_may_be_a_subject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its chain is followed whole (ADR-0051 d5 to d7). With a second subject too it is not."""
+    _install(monkeypatch, "quality", THING=_subject("quality.Issue"))
+    spec = _spec("tl_mod_quality.subjects:THING", name="quality", types=("quality.Issue",))
+    link = SubjectLink("quality.Issue", "cur_quality_issue", "id", "subject_id")
+    with use_modules([replace(spec, subjects=(link,))]):
+        assert list(resolve_traveler_subjects()) == ["quality.Issue"]
+    row = (
+        "quality.Issue",
+        "cur_quality_issue",
+        "id",
+        "other_id",
+        frozenset({"documents.Document"}),
+    )
+    monkeypatch.setattr(cf, "ALSO_SUBJECT_LINKS", (*cf.ALSO_SUBJECT_LINKS, row))
+    _refusal([replace(spec, subjects=(link,))], HIDES.replace("'demo'", "'quality'"))
+
+
 def test_a_type_with_a_second_subject_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     """A row in ``ALSO_SUBJECT_LINKS`` alone hides through another record too."""
     row = ("demo.Thing", "demo_thing", "id", "document_id", frozenset({"documents.Document"}))

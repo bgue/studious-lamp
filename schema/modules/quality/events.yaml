@@ -15,6 +15,7 @@ imports:
   - ../../core/annotations
   - ../../core/record
   - ../../core/events
+  - issue
   - punch_item
   - checklist
   - inspection
@@ -23,6 +24,80 @@ annotations:
   tl:module: quality
 
 classes:
+  IssueRaisedPayload:
+    is_a: EventPayload
+    description: >-
+      An issue was raised. Stream type `quality.Issue`.
+    annotations:
+      tl:event_type: Issue.Raised
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The issue."
+        required: true
+      issue_type:
+        range: IssueType
+        description: "The kind."
+        required: true
+      subject_id:
+        description: "The root record, or null."
+      about_id:
+        description: "The record it was raised against, or null."
+      severity:
+        range: IssueSeverity
+        description: "Severity, or null."
+      category:
+        range: IssueCategory
+        description: "Category, or null."
+      area:
+        description: "Area, or null."
+      system:
+        description: "System, or null."
+      owner_kind:
+        range: IssueOwnerKind
+        description: "person, party or null."
+      owner_ref:
+        description: "Account or party id, or null."
+      due_on:
+        description: "Due date, or null."
+      raised_by:
+        description: "Actor who raised it."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"about_id\": null, \"area\": null, \"category\": null, \"due_on\": null, \"issue_type\": \"ncr\", \"owner_kind\": null, \"owner_ref\": null, \"raised_by\": \"user:uma\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"severity\": \"minor\", \"subject_id\": null, \"system\": null}"
+  IssueEditedPayload:
+    is_a: EventPayload
+    description: >-
+      Fields of an issue changed. Stream type `quality.Issue`.
+    annotations:
+      tl:event_type: Issue.Edited
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The issue."
+        required: true
+      changes:
+        description: "Field to [old, new], changed fields only."
+        range: Any
+        required: true
+        annotations:
+          tl:json: true
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: no feed card."
+        required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
+    examples:
+      - value: "{\"changes\": {\"due_on\": [null, \"2026-12-30\"]}, \"feed_policy\": \"none\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
   PunchItemRaisedPayload:
     is_a: EventPayload
     description: >-

@@ -281,6 +281,8 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
     assert NO_CARD <= POLICY_EVENT_TYPES
     assert not CARD & POLICY_EVENT_TYPES
     assert POLICY_EVENT_TYPES - NO_CARD == {
+        # P2-QUAL-U1a: an edit makes no card; Issue.Raised keeps the ordinary card
+        "Issue.Edited",
         "Correspondence.Issued",
         "Technical.Answered",
         "Commercial.Assessed",

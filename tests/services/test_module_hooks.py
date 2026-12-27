@@ -111,7 +111,8 @@ def test_rows_keep_model_handler_access_and_an_empty_meta() -> None:
         assert callable(row.handler)
         # a module outside the in-tree set carries its delegation mark in row meta (D6)
         kit = kits.get(row.module)
-        if kit is not None:  # a kit row carries its declared mark, also in tree (P2-KIT D10)
+        # a module may declare only some of its commands in the kit (quality: the issue's two)
+        if kit is not None and row.name in {command.name for command in kit.commands}:
             assert dict(row.meta) == {"delegation": kit.command(row.name).delegation}
         elif row.module in IN_TREE_SURFACES:
             assert dict(row.meta) == {}

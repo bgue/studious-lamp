@@ -501,6 +501,8 @@ MODULE_STREAMS = (
             "Item.Voided",
         ),
     ),
+    # quality (P2-QUAL-U1a): the issue, raised and edited. Last, so no earlier stream id moves
+    ("quality.Issue", "Issue.Raised", ("Issue.Edited",)),
 )
 
 

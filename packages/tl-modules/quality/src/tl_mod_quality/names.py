@@ -10,7 +10,26 @@ from typing import Final
 PUNCH_ITEM: Final = "quality.PunchItem"
 CHECKLIST: Final = "quality.Checklist"
 INSPECTION: Final = "quality.Inspection"
-RECORD_TYPES: Final = frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION})
+#: A quality issue (ADR-0050): declared in ``kit.yaml``, its life is a route traveler on it.
+ISSUE: Final = "quality.Issue"
+RECORD_TYPES: Final = frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE})
+
+ISSUE_TABLE: Final = "cur_quality_issue"
+ISSUE_RAISED: Final = "Issue.Raised"
+ISSUE_EDITED: Final = "Issue.Edited"
+ISSUE_RAISE: Final = "quality.issue.raise"
+ISSUE_EDIT: Final = "quality.issue.edit"
+#: The kinds that carry a severity; the others (punch, deficiency) carry a category.
+SEVERITY_TYPES: Final = frozenset({"ncr", "car", "qsr", "calibration"})
+#: The key segment of each kind that can be raised. ``punch`` is still ``quality.PunchItem``
+#: until the fold (ADR-0050 d5).
+ISSUE_KEY_KINDS: Final = {
+    "ncr": "NCR",
+    "car": "CAR",
+    "qsr": "QSR",
+    "deficiency": "DEF",
+    "calibration": "CAL",
+}
 
 PUNCH_ITEM_TABLE: Final = "cur_quality_punch_item"
 PUNCH_ITEM_VIEW: Final = "v_quality_punch_item"

@@ -49,6 +49,11 @@ EDGES: dict[str, tuple[str, ...]] = {
     "models.ModelRevision": ("models.Model",),
     "models.Scope": ("models.Model",),
     "models.Viewpoint": ("models.Model",),
+    # the root of the chain of what the issue was raised against (quality handlers/issue.py
+    # `root_of`): a record that names no subject, never a submission or a constraint. Its own
+    # traveler names the issue; that traveler is long, and every writer refuses on it
+    # (tests/confidentiality/test_issue_depth.py)
+    "quality.Issue": tuple(t for t in _ANY if t not in ("quality.Issue", "route.Traveler")),
     # a scope item of the work packaging module (no class, no subject) or a register item: the
     # traveler is a source, so a chain that ends at it is governed by it (P2-REGISTER S3)
     "route.Traveler": ("techreg.Item",),
@@ -66,6 +71,7 @@ ROOM: dict[str, int] = {
     "forms.IntakeCode": ROOM_UNDER,
     "qr.ScanCode": ROOM_LEAF,
     "quality.Inspection": ROOM_LEAF,
+    "quality.Issue": ROOM_UNDER,  # the root names nothing
     "scaffold.Scaffold": ROOM_UNDER,
     "scaffold.ScaffoldInspection": ROOM_LEAF,
     "permits.Permit": ROOM_UNDER,

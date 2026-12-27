@@ -8,6 +8,9 @@ EditPunchItem = "person acts directly"
 VerifyPunchItem = "act: verifying is the controller's decision"
 ReopenPunchItem = "act: reopening is the controller's decision"
 VoidPunchItem = "act: voiding is the controller's decision"
+# P2-QUAL U1a issues (the propose tool `propose_issue` is piece U3c)
+RaiseIssue = "person acts directly"
+EditIssue = "person acts directly"
 # P2-I4A S2 requisitions (the row is `propose_requisition`, RaiseRequisition)
 ApproveRequisition = "act: approving a request is the approver's decision"
 RejectRequisition = "act: rejecting a request is the approver's decision"

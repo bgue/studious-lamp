@@ -15,7 +15,7 @@ second append of the same unit.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
@@ -36,6 +36,7 @@ from tl_mod_route.errors import (
     MSG_DEEP_SUBJECT,
     MSG_EXISTS,
     MSG_INPUTS,
+    MSG_ISSUE_TRAVELER,
     MSG_LIVE_OTHER,
     MSG_NOT_FOR_SUBJECT,
     MSG_SUBTYPE,
@@ -53,6 +54,7 @@ from tl_mod_route.handlers.common import (
 )
 from tl_mod_route.names import (
     INTERNAL,
+    ISSUE,
     IWP,
     SCOPE_ITEM,
     TRAVELER,
@@ -74,6 +76,21 @@ _LIVE_SQL = text(
 MAX_TITLE = 200
 MSG_CHILD_SUBJECT = "a traveler subject that takes its class from another record is not supported"
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
+
+
+class PlanGate(Protocol):
+    """Plans one gate inspection as a part of the caller's command; answers its id."""
+
+    def __call__(
+        self,
+        uow: UnitOfWork,
+        cmd: CreateTraveler,
+        *,
+        title: str,
+        subject_id: str,
+        for_iwp_id: str,
+        point: str,
+    ) -> str: ...
 
 
 def subject_class(conn: Connection, record_type: str, record_id: str) -> str | None:
@@ -127,13 +144,24 @@ def _checked_inputs(
 
 def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResult:
     """Create a traveler (state Open) numbered per project, with every gate inspection planned and
-    linked in the same unit of work."""
+    linked in the same unit of work. An issue takes its traveler from its own command."""
+    return create_traveler(uow, cmd)
+
+
+def create_traveler(
+    uow: UnitOfWork, cmd: CreateTraveler, *, plan: PlanGate | None = None
+) -> CommandResult:
+    """``CreateTraveler``. With ``plan`` it is the internal part of the command that owns the
+    subject (ADR-0051 d10): that command's word is the only one asked and ``plan`` makes the gate
+    inspections. Without it, each is ``PlanInspection`` run as the actor."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
     known = subjects()
     subject: RecordRef = load_record(uow, cmd.scope, cmd.subject_id, tuple(known))
     entry = known[subject.record_type]
+    if plan is None and subject.record_type == ISSUE:
+        raise RouteRuleError(MSG_ISSUE_TRAVELER)
     # one depth rule: the subject may name a record, and that record names none
     root = named_subject(conn, subject.id)
     if root is not None and named_subject(conn, root) is not None:
@@ -199,6 +227,12 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
             "for_iwp_id": traveler_id if iwp is None else iwp,
             "point": step.inspection.point,
         }
+        causation_id = made.events[0].event_id if made.events else None
+        if plan is not None:
+            gates[step.key] = plan(
+                uow, cmd.model_copy(update={"causation_id": causation_id}), **args
+            )
+            continue
         planned = run_nested_command(
             uow,
             command_type="PlanInspection",
@@ -206,7 +240,7 @@ def handle_create_traveler(uow: UnitOfWork, cmd: CreateTraveler) -> CommandResul
             actor=cmd.actor,
             scope=cmd.scope,
             source=cmd.source,
-            causation_id=made.events[0].event_id if made.events else None,
+            causation_id=causation_id,
             correlation_id=cmd.correlation_id,
             holder=holder,
         )
