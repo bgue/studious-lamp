@@ -113,6 +113,7 @@ POLICY_EVENT_TYPES: frozenset[str] = frozenset(
         "Item.ClassSet",
         "Item.SampleSelected",
         "Item.ReconfigFlagged",
+        "Issue.Edited",
     }
 )
 

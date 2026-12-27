@@ -164,6 +164,31 @@ def _plan(
     )
 
 
+def plan_for_issue(
+    uow: UnitOfWork,
+    cmd: Command,
+    *,
+    title: str,
+    subject_id: str,
+    for_iwp_id: str,
+    point: str,
+) -> str:
+    """The gate inspection of an issue's traveler, planned as a part of ``RaiseIssue``: no
+    inspection word is asked (ADR-0051 d10). ``subject_id`` is the issue's root (d5)."""
+    require_short_chain(uow, subject_id)
+    return _plan(
+        uow,
+        cmd,
+        title=title,
+        subject_id=subject_id,
+        for_iwp_id=for_iwp_id,
+        point=point,
+        area=None,
+        planned_on=None,
+        reinspection_of_id=None,
+    ).stream_id
+
+
 def handle_plan_inspection(uow: UnitOfWork, cmd: PlanInspection) -> CommandResult:
     """Plan an inspection in state Planned, numbered per project. The subject (and the work
     package, when named) must be readable by the actor: a hidden, absent or foreign id answers

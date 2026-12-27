@@ -54,6 +54,9 @@ words:
 
   # quality: punch list (P2-PUNCH; an assignment is an edit, so there is no assign word)
   quality.view: read
+  # quality: issues (ADR-0050 decision 6)
+  quality.issue.raise: user
+  quality.issue.edit: user
   quality.punch.raise: user
   quality.punch.edit: user
   quality.punch.clear: user

@@ -88,6 +88,8 @@ CORRESPONDENCE = {"correspondence.view": "read"}
 #: six of checklists and inspections (P2-INSP S1).
 QUALITY = {
     "quality.view": "read",
+    "quality.issue.raise": "user",
+    "quality.issue.edit": "user",
     "quality.punch.raise": "user",
     "quality.punch.edit": "user",
     "quality.punch.clear": "user",

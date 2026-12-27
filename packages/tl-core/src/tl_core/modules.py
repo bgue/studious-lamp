@@ -39,7 +39,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from sqlalchemy import Connection, text
 from tl_schema.kit.ir import KitModule
@@ -865,18 +865,24 @@ def resolve_package_loaders() -> list[PackageLoader]:
     return found
 
 
+#: The traveler subjects that may hide through another record: the confidentiality join follows
+#: their whole chain (a traveler on an issue is two hops from the root, and every writer refuses a
+#: third). Every other linked type is refused.
+_LINKED_SUBJECTS: Final = frozenset({"quality.Issue"})
+
+
 def resolve_traveler_subjects() -> dict[str, TravelerSubject]:
     """The traveler subjects of every installed module, by record type.
 
     Resolved at call time. ``ModuleHookError`` with a fixed text when a ref does not import or is
     not a ``TravelerSubject``, or a subject names a type its module does not declare, a type named
-    twice, a traveler, or a type that hides through another record (``subject_links``,
-    ``ALSO_SUBJECT_LINKS``): the last fails closed until the confidentiality engine follows that
-    chain (ADR-0051 d5 to d7).
+    twice, a traveler, or a type that hides through another record (``subject_links`` outside
+    ``_LINKED_SUBJECTS``, ``ALSO_SUBJECT_LINKS``): the last fails closed until the
+    confidentiality engine follows that chain (ADR-0051 d5 to d7).
     """
     from tl_core import confidentiality  # avoid an import cycle
 
-    linked = {link.record_type for link in confidentiality.subject_links()}
+    linked = {link.record_type for link in confidentiality.subject_links()} - _LINKED_SUBJECTS
     linked |= {row[0] for row in confidentiality.ALSO_SUBJECT_LINKS}
     found: dict[str, TravelerSubject] = {}
     for spec in load_modules():

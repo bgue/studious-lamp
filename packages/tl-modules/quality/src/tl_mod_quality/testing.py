@@ -1,0 +1,76 @@
+"""A route package for the issue tests (P2-QUAL U1a). The product's quality routes are later
+tickets; this one is the tests' own.
+
+Each route ``issue-<kind>`` has a step to record and confirm (``fix``), a second sign-off taken
+only by a major or critical issue (``concur``), a hold inspection (``verify``) and ``close``.
+"""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import yaml
+from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+
+from tl_mod_quality.names import ISSUE, ISSUE_KEY_KINDS
+
+PACKAGE = "co.test.quality-routes@1.0.0"
+_FIXTURES = Path(__file__).resolve().parents[5] / "schema" / "fixtures"
+
+
+def _route(kind: str) -> dict[str, Any]:
+    plain = {"instruction": "Do it."}
+    return {
+        "id": f"issue-{kind}",
+        "version": 1,
+        "title": f"Test {kind}",
+        "applies_to": {"record_type": ISSUE, "subtype": kind},
+        "dial": "controlled",
+        "steps": [
+            {"key": "fix", "name": "Fix", **plain},
+            {
+                "key": "concur",
+                "name": "Concur",
+                "when": {"q": "severity", "in": ["major", "critical"]},
+                "after": ["fix"],
+                **plain,
+            },
+            {
+                "key": "verify",
+                "name": "Verify",
+                "gate": True,
+                "inspection": {"point": "hold", "checklist": "issue-verify", "party": "client"},
+                **plain,
+            },
+            {"key": "close", "name": "Close", "after": ["verify"], **plain},
+        ],
+    }
+
+
+def write_routes(directory: Path, kinds: tuple[str, ...] = tuple(ISSUE_KEY_KINDS)) -> None:
+    """The package with a route for each of ``kinds``, as a file of ``directory``."""
+    package = {
+        "package": "co.test.quality-routes",
+        "version": "1.0.0",
+        "kind": "company",
+        "title": "Test quality routes",
+        "description": "Routes of the issue tests.",
+        "routes": [_route(kind) for kind in kinds],
+    }
+    (directory / f"{PACKAGE}.yaml").write_text(yaml.safe_dump(package, sort_keys=False), "utf-8")
+
+
+@contextmanager
+def provider(tmp: Path) -> Iterator[Path]:
+    """The fixtures and the test routes, as the process-wide schema provider."""
+    directory = tmp / "schema"
+    directory.mkdir()
+    for path in _FIXTURES.glob("*.yaml"):
+        shutil.copy(path, directory / path.name)
+    write_routes(directory)
+    with use_provider(DirectorySchemaProvider(directory)):
+        yield directory

@@ -70,6 +70,9 @@ Store on each issue the root record that governs its visibility. Fold the punch 
    only to holders of `quality.issue.impact` and are absent from exports, reports, MCP tools, agent reads and feed
    cards (a walk row proves it).
 
+Amendment (P2-QUAL U1a, 2026-12-27): the projected column of decision 1 is `issue_status`; the payload and the texts say
+"status".
+
 ## Consequences
 - Contracts changed: record types `quality.Issue`, `quality.Instrument` (new), `quality.PunchItem` (removed); events of
   decisions 1, 5, 8; projections `cur_quality_issue`, `cur_quality_instrument`, `cur_quality_inspection_instrument`;

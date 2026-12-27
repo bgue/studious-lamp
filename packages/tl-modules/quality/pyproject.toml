@@ -8,6 +8,8 @@ dependencies = [
   "tl-core",
   "tl-schema",
   "tl-adapters",
+  # an issue runs on a route traveler (ADR-0050 d2)
+  "tl-mod-route",
   # the test world makes a restricted record through the correspondence module's own commands
   "tl-mod-correspondence",
 ]
