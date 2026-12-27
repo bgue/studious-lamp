@@ -1,4 +1,4 @@
-# P2-REQ1 STATE  r=2 base=523f63ca5 C=C0 ck=- gate=n/a wt=/home/user/wt/req1-plan2
+# P2-REQ1 STATE  r=3 base=528a57233 C=C2 ck=- gate=n/a wt=/home/user/wt/req1-plan3
 
 ## BOARD
 S1  p mrg f 6e9535025 materials reads, dependency
@@ -6,12 +6,12 @@ S2  p mrg f 523f63ca5 event, start guard, demo stub
 T01 t mrg f c985f92db quantity and unit
 S3  p mrg f 5be3af865 fulfil and shortage
 S4  p mrg f 7e34f5102 readiness check, seed
-T06 t mrg f done stock() hidden places; test provided
-C1  p disp f - feed cards, withdraw, payload refs (S3 review F4-F6)
+T06 t mrg f f9cc8bc9d stock() hidden places
+C1  p disp f - feed cards, withdraw, payload refs
+T02 p todo f - reads on every surface, clause 10
+T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
-T02 t todo f - reads: view, API, TUI, web, MCP
-T03 t todo f - tl req fulfil, ACTION_UI row
-T04 t todo l - docs, runbook, DEFERRED, clause 7, all ten
+T04 p todo f - docs, tour, clause 7, all ten
 
 ## DEC
 D1 2026-12-27 Base p2/register; unit branches p2/register-req1-<unit>. README "Re-plan r1".
@@ -23,34 +23,38 @@ D6 2026-12-27 Pick skips other units and hidden or voided lots, locations, MTO l
 D7 2026-12-27 Own-package reservations first across all lots, then free stock.
 D8 2026-12-27 Fulfil always appends Requisition.Fulfilled, also with nothing issued.
 D9 2026-12-27 No shortage clear at start or completion; clear on full fulfil and cancel.
-D10 2026-12-27 Fulfil reads materials as the lowest viewer: nothing stored is hidden from a reader. README r2.
-D11 2026-12-27 PAYLOAD_REFS drops a pick classed later, quantities stay; residual accepted. S3 step 5.
+D10 2026-12-27 Fulfil reads materials as the lowest viewer: nothing stored is hidden from a reader.
+D11 2026-12-27 PAYLOAD_REFS drops a pick classed later, quantities stay; residual accepted.
 D12 2026-12-27 S3 one piece; MAX_ISSUES 200 in requisitions, asserted equal to materials.
-D13 2026-12-27 Seeded material requisitions never serve an IWP; no named set. S4.
-D14 2026-12-27 coverage takes work_package_id; covered means available >= short quantity. S4.
-D15 2026-12-27 The readiness check also watches materials.StockLot. S4.
-D16 2026-12-27 Demo clause 7 moves to T04 (S4 runs beside S3).
+D13 2026-12-27 Seeded material requisitions never serve an IWP; no named set.
+D14 2026-12-27 coverage takes work_package_id; covered means available >= short quantity.
+D15 2026-12-27 The readiness check also watches materials.StockLot.
+D16 2026-12-27 Demo clause 7 moves to T04.
+D17 2026-12-27 No ACTION_UI row for fulfil: web builds it with version=None and fails; TUI ignores it. README r3; Q1.
+D18 2026-12-27 T02 and T04 are builder pieces; T02 also fills `tl req show` (clause 10). README r3.
 
 ## SEC
-F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review); S3 steps 2e, 5.
-F2 LO fixed@S3 restricted-IWP start must answer as unknown id; S3 test.
+F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
+F2 LO fixed@S3 restricted-IWP start must answer as unknown id.
 
 ## OPEN
-none
+Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs orch raised T03
+Q2 Panel and `tl req show` list picks (lot, location, qty), not only the design's line table; default: yes (clause 1). needs orch raised T02
+Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; default: leave, SR1 rules. needs orch raised T02
 
 ## NEXT
-1. Dispatch S3, S4, T06 (no shared file). At most two heavy test runs at once.
-2. Owner batch: A-REQ1-1 (S2), -2 (S1), -3 (T01, then S3 with D10), -4 (S4 with D14).
-3. Merge order: T06, S3, S4. Beside P2-QUAL U1a and Q1: `just gen`, append toml rows.
-4. S4 after S3: merge `p2/register` into S4 first; its hand-set `lines_json` test stays.
-5. Next round: specs S5, T02, T03; T04 last.
-6. Baselines not refreshed: event-schemas compat (S2, `just compat-update` is the orchestrator's).
+1. Dispatch T02 (builder) beside C1; gate A-REQ1-3.
+2. T02 merged: dispatch T03 (ticket).
+3. T03 and C1 merged: dispatch S5, then T04. Demo driver shared: serial.
+4. Wave security review at DONE: range and six questions, README "Re-plan r3".
+5. Orchestrator runs, never a builder: `just compat-update` (S2 event schema), `just pins-update` (FulfilRequisition permission row), openapi baseline at release only.
+6. Human gates A-REQ1-ADR, -1..-5, -SEC: owner only, one APPROVALS line each.
 
 ## REFS
-`S3-fulfil.md`, `S4-readiness.md`, `T06-stock-hidden.md`, `provided/{test_line_rules,test_stock_hidden}.py`,
+`T02-fulfilment-reads.md`, `T03-cli-fulfil.md`, `S5-hidden-pins.md`, `T04-docs-and-demo.md`, `C1-feed-and-withdraw.md`;
 design `docs/build-spec/module-designs/req-1-stock-fulfilment.md`, ADR-0060 (with amendments).
-S2 reviewer's proof (session scratch, may vanish): `scratchpad/req1s2-review/test_leak.py`.
 
 ## TRAPS
-The plan worktree has no .venv; `just check` not run on plan commits (docs and a provided test only).
+The plan worktree has no .venv; `just check` not run on plan commits (docs only).
 Envelope-only items in tests have no project item row: T01 leaves such a line, S3 refuses its fulfil.
+`fulfil_world.restrict` creates its class table: one call per database.
