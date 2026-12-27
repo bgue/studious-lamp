@@ -123,10 +123,10 @@ class RequisitionProjector:
                 )
             elif kind == REQUISITION_REJECTED:
                 update_row(conn, table, event, {"reject_reason": payload["reason"]})
-            elif kind == REQUISITION_CANCELLED:
-                update_row(conn, table, event, {})
-            elif kind == REQUISITION_FULFILLED:
+            elif kind == REQUISITION_FULFILLED and table == MATERIAL_TABLE:
                 self._fulfil(conn, table, event, payload["lines"])
+            elif kind in (REQUISITION_CANCELLED, REQUISITION_FULFILLED):
+                update_row(conn, table, event, {})  # only a material requisition has lines
             else:
                 raise ValueError(f"RequisitionProjector cannot apply event type: {kind}")
         touch_record(conn, event)
