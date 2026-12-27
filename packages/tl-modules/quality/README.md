@@ -49,12 +49,12 @@ fixed text `the person who cleared a punch item may not verify it`. Edit is open
 (`only the raiser, the assignee or a verifier may edit a punch item`).
 
 ## Visibility
-A punch item is hidden when its source record is hidden. The subject join is one row in `SUBJECT_LINKS`
-(`tl_core.confidentiality`): `("quality.PunchItem", "cur_quality_punch_item", "id", "source_id")`, followed up to two hops.
+A punch item is hidden when its source record is hidden. The subject join is one subject link (`ModuleSpec.subjects`):
+`SubjectLink("quality.PunchItem", "cur_quality_punch_item", "id", "source_id")`, followed up to two hops.
 A hidden item looks like a missing one: reads and commands return the same text (`no punch item <key>`). Do not give punch
 items a class of their own; the source decides.
 Source rule: a punch item is raised only from a record that names no subject itself (not a `core.Constraint`, and no
-type in `SUBJECT_LINKS`, including another punch item), so a chain of subjects never passes the two-hop join.
+type with a subject link, including another punch item), so a chain of subjects never passes the two-hop join.
 
 ## Record shape and Phase 3 compatibility
 `quality.PunchItem` (table `cur_quality_punch_item`; title is the subject, envelope description is the detail):
@@ -112,7 +112,7 @@ checklist never changes.
 or Verified one with `reject` or `conditional`. A `reject` or `conditional` result raises one punch item per failed question in the same
 unit of work, linked `raised_against` the inspection; a failed required question on a hold point is category A, else B.
 
-**Visibility.** An inspection is hidden through its subject (the `SUBJECT_LINKS` row for `quality.Inspection`, two hops at most). A hidden
+**Visibility.** An inspection is hidden through its subject (the subject link of `quality.Inspection` in `ModuleSpec.subjects`, two hops at most). A hidden
 inspection answers `no inspection <key>`, with the same text and count as a missing one. Checklists carry no project text and are readable
 with `quality.view`. `for_iwp_id` is not part of the chain.
 

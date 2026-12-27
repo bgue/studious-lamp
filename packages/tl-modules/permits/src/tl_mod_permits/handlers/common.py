@@ -24,7 +24,7 @@ from tl_mod_permits.errors import PermitScopeError, StaleVersionError
 from tl_mod_permits.names import FEED_NONE
 
 MSG_UNKNOWN = "no record with that id"
-#: The record type no link column may name (V3-FN1; ``confidentiality.SUBJECT_LINKS``).
+#: The record type no link column may name (V3-FN1; ``confidentiality.subject_links()``).
 SUBMISSION = "forms.Submission"
 MSG_STALE = "the record changed since it was read"
 _VERSION_SQL = text("SELECT version FROM cur_core_record WHERE id = :id")

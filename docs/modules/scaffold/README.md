@@ -80,7 +80,7 @@ The API routes pass the caller's viewer. Export is CSV with a formula guard (a c
 a leading quote) or JSON lines; the CSV carries no `id` column.
 
 ## Visibility
-A scaffold is hidden when its source is hidden: two `SUBJECT_LINKS` rows in `tl_core.confidentiality` (scaffold over
+A scaffold is hidden when its source is hidden: two subject links that the kit gives its `with_record` records (scaffold over
 `for_record_id`; inspection over `scaffold_id`). A hidden scaffold reads as a missing one. An inspection has no class of its own.
 
 ## Surfaces

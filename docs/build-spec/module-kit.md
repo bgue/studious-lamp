@@ -30,7 +30,7 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 
 | Rule (a failure reads `rule <name>: ...`) | What it proves |
 |---|---|
-| `review_lines` | The lines a person reviews are there (access words, proposal exclusions, numbering, `SUBJECT_LINKS`, and `POLICY_EVENT_TYPES` for `feed_policy` `full` or `minimal`); the message is those lines, by file |
+| `review_lines` | The lines a person reviews are there (access words, proposal exclusions, numbering, subject links, and `POLICY_EVENT_TYPES` for `feed_policy` `full` or `minimal`); the message is those lines, by file |
 | `events_declared` | Every event class of the module's schema has an entry under `events` (the compiler does not ask) |
 | `generated_lines` | No line of `_kit.py` is over 100 characters: a long `doc` or `label` fails ruff (E501) |
 | `commands_work`, `other_states` | Each command runs in every state it takes and in no other |
@@ -175,8 +175,9 @@ A source is `payload.x`, `change.x`, `item.x`, `item` (the element itself), `pos
   field is an input or `computed`; each required column of an inserted table has a source. Each input is copied, the title,
   a link's end, or read by a declared hook.
 - **C7 References.** Every column, state, transition, record, event, input and relation named exists. Slugs, command names and
-  event types are unique in the module. A `with_record` record needs its row in `SUBJECT_LINKS` until ADR-0041 option C lands:
-  the compiler cannot see it, so `module_spec` refuses to load the module without it. With `root` it needs none; then the
+  event types are unique in the module. A `with_record` record gets its subject link by itself; a hand-written module fills
+  `ModuleSpec.subjects`. An existing type that gains a subject needs `tl projections rebuild --only core_subject`.
+  With `root` it needs no link; then the
   column must be required and the root an `own_class` record of the module. `tables` stands only beside `custom: true`.
 - **C8 Order.** Output follows the order of `kit.yaml`; sets (`while_open`) are sorted. A field equal to its default is left out.
   The text is passed through `ruff format`, so the result is what a person's editor would leave.

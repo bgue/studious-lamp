@@ -1,7 +1,7 @@
 """Inspection commands: plan, schedule, record the result, verify, reinspect, cancel (P2-INSP S2).
 
 An inspection is one record of ``quality.Inspection``, hidden through its subject (``subject_id``,
-``tl_core.confidentiality.SUBJECT_LINKS``). Every id a command is given goes through
+its subject link in ``ModuleSpec.subjects``). Every id a command is given goes through
 ``load_record``: a record the actor may not read, one in another project and one that does not
 exist answer alike. Every state move is a ``by_module`` workflow transition run in the same unit of
 work as the module's own event. The result is computed by ``insp_rules.result_of``; a reject or a

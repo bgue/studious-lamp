@@ -2,7 +2,7 @@
 
 A submission carries answers, which are record text: its class is its ``answer_class`` (copied from
 the template at the first save; NULL is ``internal``). A submission with a subject is also hidden
-when its subject is (``SUBJECT_LINKS`` in ``tl_core.confidentiality``), and ``OWN_CLASS_TYPES``
+when its subject is (``confidentiality.subject_links()``), and ``OWN_CLASS_TYPES``
 makes its own class count when it is higher than the subject's. A draft is read by its author alone
 (a rule of ``tl_core.confidentiality``, not a class). Intake codes and items are classed through
 their context only; one with no context is not hidden by this module.

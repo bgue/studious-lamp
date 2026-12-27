@@ -2,7 +2,7 @@
 
 Every read takes keyword-only ``viewer=`` (default ``confidentiality.LOWEST``, never widened) and
 applies the hidden filter before ``LIMIT`` and before counting: an inspection is hidden through
-its subject (``tl_core.confidentiality.SUBJECT_LINKS``), so a hidden subject reads as no rows, a
+its subject link (``ModuleSpec.subjects``), so a hidden subject reads as no rows, a
 ``None`` detail and a count of zero. Nothing here writes, checks an access word or reads the clock.
 At most two SQL statements per call.
 
