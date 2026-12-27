@@ -20657,7 +20657,7 @@
         "type": "object"
       },
       "Fulfilment": {
-        "description": "What a material requisition asked, got and still lacks, as one reader may see it.\n``from_location`` is the code of the location it draws from: ``None`` when it names none,\n\"not available\" when the reader may not read it.",
+        "description": "What a material requisition asked, got and still lacks, as one reader may see it.\n``from_location`` is the code of the location it draws from: ``None`` when it names none, and\nalso when the reader may not read it.",
         "properties": {
           "from_location": {
             "anyOf": [

@@ -176,17 +176,12 @@ def test_the_fulfilment_table_passes_lint_at_80_and_170() -> None:
         assert any("not available" in line for line in lines)
 
 
-def test_a_hidden_from_location_reads_not_available() -> None:
+def test_a_hidden_from_location_reads_as_none_set() -> None:
     detail = fulfilled_material()
-    assert detail.fulfilment is not None
-    hidden = detail.model_copy(
-        update={
-            "fields": {"from_location_id": None, "lines_json": "[]"},
-            "fulfilment": Fulfilment([], [], None, "not available"),
-        }
-    )
-    lines = [line.split() for line in plain_lines(req_page(hidden, panel=True))]
-    assert ["From", "location", "not", "available"] in lines
+    fields = {"from_location_id": None, "lines_json": "[]"}
+    hidden = detail.model_copy(update={"fields": fields, "fulfilment": Fulfilment([], [], None)})
+    page = "\n".join(plain_lines(req_page(hidden, panel=True)))
+    assert "not available" not in page and PLACE_ID not in page
 
 
 def test_the_embedded_client_reads_fulfilment_as_its_reader(

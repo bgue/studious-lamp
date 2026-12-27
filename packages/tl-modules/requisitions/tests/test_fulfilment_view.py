@@ -250,14 +250,19 @@ def test_picks_and_from_location_do_not_stop_at_the_location_views_limit(
     assert found.from_location == "LA"
 
 
-def test_the_from_location_is_a_code_not_available_or_nothing(
+def test_a_hidden_from_location_reads_as_none_set(
     yard: Yard, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     place = location_id(yard, "LA")
     named = yard.raised((FLANGE, "1"), from_location=place)
     bare = yard.raised((FLANGE, "1"))
     restrict(yard.world, monkeypatch, [LOCATION], place)
-    assert fulfilment(yard, named).from_location == "not available"
+    low = fulfilment(yard, named)
+    assert low.from_location is None and low == fulfilment(yard, bare)
+    cleared = read(yard, named, CLEARED)  # the detail still holds the id: the key read filters too
+    with open_uow(yard.world.db, readonly=True) as uow:
+        found = views.fulfilment(uow, cleared, viewer=cf.LOWEST)
+    assert found is not None and found.from_location is None
     assert fulfilment(yard, named, CLEARED).from_location == "LA"
     assert fulfilment(yard, bare).from_location is None
 
