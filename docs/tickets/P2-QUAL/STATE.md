@@ -7,8 +7,8 @@ t1 t mrg f 268bd34db record_id only
 U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
 U1a p mrg f 57ecef052 issue record, two commands
-Q1 p disp f 94470bf15 security review: engine sound; fix round
-Q2 p disp f - p2/register-q2
+Q1 p pass f 7b23107a8 fixes read by the orchestrator; hosted run owed
+Q2 p disp f 609c05cd8 security review: no access fault; fix round
 t2 t todo l - after Q1; files provided
 G1 p todo f - after Q1; before Q3
 Q3 p todo f - outline only; spec after Q1, Q2

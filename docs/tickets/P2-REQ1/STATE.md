@@ -8,8 +8,8 @@ S3  p mrg f 5be3af865 fulfil and shortage
 S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f f9cc8bc9d stock() hidden places
 C1  p mrg f 441de18ed feed cards, withdraw, payload refs
-C2  p pass f 150539c10 security review pass; hosted run owed
-C3  p disp f - links that hold: pins, RFIs, scaffolds
+C2  p mrg f 150539c10 generic commands no longer go round a constraint's rules
+C3  p disp f ce0e11f47 links that hold; security review running
 T02 p disp f 0fa9f66b5 reviewed: no leak; fix round
 T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
@@ -35,6 +35,9 @@ D16 2026-12-27 Demo clause 7 moves to T04.
 D17 2026-12-27 No ACTION_UI row for fulfil: web builds it with version=None and fails; TUI ignores it. README r3; Q1.
 D18 2026-12-27 T02 and T04 are builder pieces; T02 also fills `tl req show` (clause 10). README r3.
 D19 2026-12-27 Detail holds no id of a record hidden from the reader (`lines_json`, plain id columns). T02; review question 2 is answered.
+D20 2026-12-27 taking away a link that a readiness check reads needs `core.constraint.waive`, hold or no hold (C3; gate A-REQ1-7).
+D21 2026-12-27 the module whose check reads the link declares it (`held_links`); core enforces it once (C3).
+D22 2026-12-27 `VoidDraft` of a draft RFI, `RemoveIwpScope`, `AssignMtoLines` and the requester's `CancelRequisition` end a hold by changing the plan, each a named act in the log: intended, no follow-up piece (C3 sweep F1 to F4).
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
@@ -52,7 +55,7 @@ Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; defau
 3. T03 and C1 merged: dispatch S5, then T04. Demo driver shared: serial.
 4. Wave security review at DONE: range and six questions, README "Re-plan r3".
 5. Orchestrator runs, never a builder: `just compat-update` (S2 event schema), `just pins-update` (FulfilRequisition permission row), openapi baseline at release only.
-6. Human gates A-REQ1-ADR, -1..-5, -SEC: owner only, one APPROVALS line each.
+6. Human gates A-REQ1-ADR, -1..-7, -SEC: owner only, one APPROVALS line each.
 
 ## REFS
 `T02-fulfilment-reads.md`, `T03-cli-fulfil.md`, `S5-hidden-pins.md`, `T04-docs-and-demo.md`, `C1-feed-and-withdraw.md`;
