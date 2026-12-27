@@ -1,5 +1,5 @@
 # P2-QUAL G1: a gate step follows the newest reinspection   kind: piece   review: full
-Base `p2/register` with U1a and Q1 merged (same route files). Branch `p2/qual-g1-reinspection`, worktree `/home/user/wt/qual-g1`.
+Base `p2/register` with U1a and Q1 merged (same route files). Branch `p2/register-g1`, worktree `/home/user/wt/register-g1` (cut from `p2/register-q1`, which passed review).
 Implementer: `builder`. Beside: Q2, t2. Before Q3. Fault in what is built (weld and pour travelers), PLANCHECK-r2 F1.
 Not touched: `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, the viewer pages of tl-web (owner's work).
 Never edit `packages/tl-web/tests/test_web_imports.py`. No baseline, pin or permission snapshot refreshed.
