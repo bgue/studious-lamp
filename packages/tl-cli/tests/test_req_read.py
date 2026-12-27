@@ -24,6 +24,7 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from tl_adapters.db import as_target, create_schema, open_uow
 from tl_cli.main import app
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard, restrict
 from typer.testing import CliRunner, Result
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -322,3 +323,55 @@ def test_no_read_output_holds_an_id_or_a_traceback(cli: Cli) -> None:
     for text_out in outputs:
         assert "Traceback" not in text_out
         assert HEX_ID.search(text_out) is None, text_out
+
+
+def test_req_show_material_prints_fulfilment_lines_and_no_json(cli: Cli, tmp_path: Path) -> None:
+    world = load_req_world().World(as_target(str(cli.db)))
+    yard = Yard(world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "8"))
+    yard.fulfil(rid)
+    key = str(world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"])
+    shortage = yard.open_constraints(rid)[0]["id"]
+    held = str(world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=shortage)[0]["key"])
+    lines = cli.ok(cli.run("req", "show", key, "--project", PROJECT, "--actor", "user:uma"))
+    assert not any("lines_json" in line or "{" in line for line in lines)
+    assert lines[-4:-1] == [
+        f"line 1  {FLANGE}  qty 8 EA  fulfilled 6  short 2",
+        f"pick 1  {yard.mat.lot_key(lot)}  LA  6",
+        f"shortage {held}",
+    ]
+    assert lines[-1].startswith("work order ")
+
+
+def test_req_show_reads_fulfilment_as_its_reader(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    world = load_req_world().World(as_target(str(cli.db)))
+    world.person("ctl", ("document_controller",))
+    yard = Yard(world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "4"))
+    yard.fulfil(rid)
+    key = str(world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"])
+    lot_key = yard.mat.lot_key(lot)
+    restrict(world, monkeypatch, ["materials.StockLot", "materials.ProjectItem"], lot,
+             yard.items[FLANGE])  # fmt: skip
+
+    def shown(who: str) -> str:
+        signed = CliRunner().invoke(
+            app,
+            ["--db", str(cli.db), "login", who, "--password-stdin"],
+            input=load_req_world().PASSWORD + "\n",
+            env=cli.env,
+        )
+        assert signed.exit_code == 0, signed.output
+        found = cli.run("req", "show", key, "--project", PROJECT)
+        assert found.exit_code == 0, found.output
+        return found.output
+
+    low = shown("uma")
+    assert lot_key not in low and FLANGE not in low and "pick " not in low
+    assert "line 1  not available  qty 4 EA" in low
+    seen = shown("ctl")
+    assert f"line 1  {FLANGE}  qty 4 EA" in seen and f"pick 1  {lot_key}  LA  4" in seen

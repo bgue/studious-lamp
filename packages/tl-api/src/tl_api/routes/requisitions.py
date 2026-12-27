@@ -10,6 +10,7 @@ answers the same 404 as a missing one, and no list total counts a hidden row.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -70,11 +71,13 @@ class RequisitionList(BaseModel):
 
 
 class RequisitionDetailBody(BaseModel):
-    """A requisition with its kind-specific fields as stored, and its work order or null."""
+    """A requisition with its kind-specific fields as stored (ids of records the reader may not
+    read are null), its work order or null, and for a material one its fulfilment."""
 
     row: RequisitionRow
     fields: dict[str, str | None]
     work_order: WorkOrderRow | None
+    fulfilment: views.Fulfilment | None = None
 
 
 class WorkOrderList(BaseModel):
@@ -175,9 +178,16 @@ def get_requisition(ctx: Ctx, actor: Reader, project: str, key: str) -> Requisit
     viewer = confidentiality.current_viewer()
     with ctx.backend(True) as uow:
         detail = views.requisition_detail(uow.conn(), f"project:{project}", key, viewer=viewer)
+        if detail is not None:
+            detail = replace(detail, fulfilment=views.fulfilment(uow, detail, viewer=viewer))
     if detail is None:
         raise RecordNotFoundError(f"no requisition {key!r}")
-    return RequisitionDetailBody(row=detail.row, fields=detail.fields, work_order=detail.work_order)
+    return RequisitionDetailBody(
+        row=detail.row,
+        fields=detail.fields,
+        work_order=detail.work_order,
+        fulfilment=detail.fulfilment,
+    )
 
 
 @router.get("/projects/{project}/work-orders", operation_id="list_work_orders")

@@ -10,7 +10,7 @@ T06 t mrg f f9cc8bc9d stock() hidden places
 C1  p mrg f 441de18ed feed cards, withdraw, payload refs
 C2  p mrg f 150539c10 generic commands no longer go round a constraint's rules
 C3  p disp f 2976c4e5b links that hold: pins, RFIs, scaffolds (cut from C2)
-T02 p disp f 0fa9f66b5 reviewed: no leak; fix round
+T02 p mrg f 29ac798a1 fulfilment read-outs, five surfaces
 T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
 T04 p todo f - docs, tour, clause 7, all ten

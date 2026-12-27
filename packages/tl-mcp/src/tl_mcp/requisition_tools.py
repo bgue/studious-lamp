@@ -14,6 +14,7 @@ argument: the requester is whoever accepts.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -134,10 +135,11 @@ def list_requisitions_impl(
 def get_requisition_impl(ctx: McpContext, *, project: str, key: str) -> views.RequisitionDetail:
     """One requisition with its kind's fields and its work order. A missing, hidden or
     other-project key answers the same error."""
+    viewer = confidentiality.current_viewer()
     with ctx.factory(True) as uow:
-        found = views.requisition_detail(
-            uow.conn(), _scope(project), key, viewer=confidentiality.current_viewer()
-        )
+        found = views.requisition_detail(uow.conn(), _scope(project), key, viewer=viewer)
+        if found is not None:
+            found = replace(found, fulfilment=views.fulfilment(uow, found, viewer=viewer))
     if found is None:
         raise RecordNotFoundError(f"no requisition {key!r} in project {project!r}")
     return found
