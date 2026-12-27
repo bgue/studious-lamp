@@ -8,7 +8,8 @@ S3  p mrg f 5be3af865 fulfil and shortage
 S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f f9cc8bc9d stock() hidden places
 C1  p mrg f 441de18ed feed cards, withdraw, payload refs
-C2  p disp f - generic commands go round a constraint's rules
+C2  p pass f 150539c10 security review pass; hosted run owed
+C3  p disp f - links that hold: pins, RFIs, scaffolds
 T02 p disp f 0fa9f66b5 reviewed: no leak; fix round
 T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
