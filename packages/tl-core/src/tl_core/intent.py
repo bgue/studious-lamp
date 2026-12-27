@@ -262,7 +262,9 @@ def redact_intent_ids(intent: Intent, hidden: set[str]) -> Intent:
 #: An entry whose second part is empty nulls each hidden id field by itself (and a field of the
 #: first part is a path: ``a[].b`` is ``b`` of each item of the list ``a``; a hidden id inside a
 #: list of ids is dropped from it, and an item of the last listed ``[]`` whose id field is hidden
-#: is dropped whole, so none of its other fields, such as a key, remains).
+#: is dropped whole, so none of its other fields, such as a key, remains). ``a[*].b`` is for a line
+#: that stays: every item of ``a`` is walked, also through a list of lists (the ``[old, new]`` of a
+#: change), nothing is dropped, and a hidden id reads null where it stands.
 #: No event changes: the stored payload is the same, only the read.
 _RequisitionRefs = dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
 _REQUISITION_RAISED: Final[_RequisitionRefs] = {
@@ -298,8 +300,22 @@ PAYLOAD_REFS: Final[dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
     # quantities are the line's own facts and stay (ADR-0060)
     "requisitions.MaterialRequisition": {
         **_REQUISITION_RAISED,
+        # the line and its quantities stay, as the read-out shows them: only the id is null
+        "Requisition.Raised": (
+            ("for_record_id", "from_location_id", "lines[*].item_id", "lines[*].cost_code_id"),
+            (),
+        ),
+        "Requisition.Revised": (
+            (
+                "changes.from_location_id[*]",
+                "changes.lines[*].item_id",
+                "changes.lines[*].cost_code_id",
+            ),
+            (),
+        ),
         "Requisition.Fulfilled": (
             (
+                "lines[*].item_id",
                 "lines[].picks[].lot_id",
                 "lines[].picks[].location_id",
                 "lines[].picks[].mto_line_id",
@@ -323,8 +339,27 @@ PAYLOAD_REFS: Final[dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
 }
 
 
+def _leaves(value: Any) -> Iterator[Any]:
+    """``value``, or, of a list and the lists in it, each item."""
+    if isinstance(value, list):
+        for item in cast("list[Any]", value):
+            yield from _leaves(item)
+    else:
+        yield value
+
+
+def _each_in_place(value: Any, parts: Sequence[str], hidden: set[str]) -> Any:
+    """``name[*]``: the same lists and items, each hidden id at ``parts`` below an item null."""
+    if isinstance(value, list):
+        return [_each_in_place(item, parts, hidden) for item in cast("list[Any]", value)]
+    if parts:
+        return _path_without(value, parts, hidden)
+    return None if isinstance(value, str) and value in hidden else value
+
+
 def _path_ids(data: Any, parts: Sequence[str]) -> Iterator[str]:
-    """The ids at ``parts`` (``name`` or ``name[]``) below ``data``: a string, or a list of them."""
+    """The ids at ``parts`` (``name``, ``name[]`` or ``name[*]``) below ``data``: a string, or a
+    list of them."""
     if not parts:
         if isinstance(data, str):
             yield data
@@ -336,6 +371,10 @@ def _path_ids(data: Any, parts: Sequence[str]) -> Iterator[str]:
     if not isinstance(data, dict):
         return
     name = parts[0]
+    if name.endswith("[*]"):
+        for item in _leaves(cast("dict[str, Any]", data).get(name.removesuffix("[*]"))):
+            yield from _path_ids(item, parts[1:])
+        return
     each = name.endswith("[]")
     value = cast("dict[str, Any]", data).get(name.removesuffix("[]"))
     if each and isinstance(value, list):
@@ -357,11 +396,13 @@ def _path_without(data: Any, parts: Sequence[str], hidden: set[str]) -> Any:
     if not parts or not isinstance(original, dict):
         return original
     name = parts[0]
-    key = name.removesuffix("[]")
+    key = name.removesuffix("[*]").removesuffix("[]")
     source = cast("dict[str, Any]", original)
     if key not in source:
         return source
     value = source[key]
+    if name.endswith("[*]"):
+        return _with(source, key, _each_in_place(value, parts[1:], hidden))
     if name.endswith("[]"):
         if not isinstance(value, list):
             return source
