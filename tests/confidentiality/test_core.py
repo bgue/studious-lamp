@@ -464,7 +464,8 @@ def test_the_sql_is_flat_enough_for_sqlite_whatever_the_number_of_sources() -> N
     # copies of a table every part reads, P2-TOOLS-CF1): one alternative per part, 120 of them
     assert sql is not None and "UNION" not in sql
     assert sql.count("WITH") == 1 and sql.count("FROM _cf_chain") == 1
-    assert sql.count(") OR (") == 120  # and the one part of a record with no stored row
+    # and the two parts of a missing row: the stored subject's, the constraint's
+    assert sql.count(") OR (") == 121
     # depth: no subquery sits inside another more than six levels deep, whatever the sources
     assert _depth(sql) <= 6
 

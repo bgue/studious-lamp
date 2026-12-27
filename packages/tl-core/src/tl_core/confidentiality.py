@@ -9,9 +9,10 @@ helpers every read path uses. The rules, in short:
 * a record that is about another record (its subject) is hidden with it. The subject is read from
   ``cur_core_subject``, one row per record (ADR-0041, ``tl_core.projection.subject``), followed
   ``_HOPS`` times by primary key; a constraint is followed to its subject first. A record with a
-  record on the way that has **no stored row** is hidden from everyone, administrators and named
-  accounts included (the ``system`` viewer reads everything). The record that ends the chain, and a
-  constraint itself, are not looked up: nothing is read from their rows;
+  record on the way that has **no stored row**, the one that ends the chain included, is hidden from
+  everyone, administrators and named accounts included (the ``system`` viewer reads everything). So
+  is a constraint with no row in ``cur_core_constraint``. Only a constraint's own row in
+  ``cur_core_subject`` is not looked up: its subject is read from ``cur_core_constraint``;
 * an agent reads ``internal``; a person reads ``internal``; a document controller or an admin also
   reads ``restricted``; ``privileged`` is read only by the accounts named in the module's clearance
   table (an admin is not special) and never by an agent;
@@ -241,11 +242,11 @@ class _Chain:
     whose rows are the records under test (alias ``hr``; the other aliases of the chain are
     ``_c``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
     of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
-    record). ``lost`` is the id read by the last lookup of the stored subject, NULL when a record
-    on the way has no row. ``shared`` (the whole-ledger form) reads the chain from one ``WITH``
-    table, its ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``, read once);
-    otherwise the chain is inline and a source is tested for the one record (``NOT EXISTS``, a
-    lookup)."""
+    record). ``lost`` is the id read by the lookup of the governing record's stored row, NULL when
+    a record on the way has no row. ``shared`` (the whole-ledger form) reads the chain from one
+    ``WITH`` table, its ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``,
+    read once); otherwise the chain is inline and a source is tested for the one record
+    (``NOT EXISTS``, a lookup)."""
 
     source: str
     subj: str
@@ -257,23 +258,24 @@ class _Chain:
 
 
 def _chain_sql() -> tuple[str, str, str]:
-    """``(joins, id expression, lost)``: the constraint row and the ``_HOPS`` lookups in
-    ``cur_core_subject`` from ``hr`` (each a flat LEFT JOIN on its primary key), the id of the
-    record that governs ``hr``, and the id read by the last lookup. A record with no subject stays
-    where it is, so every later lookup reads its row again: ``lost`` is NULL when any record on the
-    way has no row."""
+    """``(joins, id expression, lost)``: the constraint row, the ``_HOPS`` lookups in
+    ``cur_core_subject`` from ``hr`` and one more by the id they end at (each a flat LEFT JOIN on
+    its primary key), the id of the record that governs ``hr``, and the id read by that last lookup.
+    Its ``subject_id`` is never followed. A missing row earlier on the way leaves the governing id
+    at that same record, so ``lost`` is NULL when any record on the way has no row."""
     joins = (
         " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
     )
     found = ["_cf_k.subject_id", "hr.id"]  # the subjects reached so far, the latest hop first
-    lost = "hr.id"  # nothing is looked up, so no row can be missing
     for hop in range(_HOPS):
         alias = f"_c{hop}s"  # ``_c``: the reserved prefix, never an outer alias
         key = f"COALESCE({', '.join(found)})"
         joins += f" LEFT JOIN cur_core_subject {alias} ON {alias}.id = {key}"
         found = [f"{alias}.subject_id", *found]
-        lost = f"{alias}.id"
-    return joins, f"COALESCE({', '.join(found)})", lost
+    final = f"COALESCE({', '.join(found)})"
+    end = f"_c{_HOPS}s"
+    joins += f" LEFT JOIN cur_core_subject {end} ON {end}.id = {final}"
+    return joins, final, f"{end}.id"
 
 
 def _subject_chain(shared: bool) -> _Chain:
@@ -302,6 +304,14 @@ def _row_missing(chain: _Chain) -> _Part:
     """A record on the way has no stored subject row: hidden, whatever the viewer. A subject that
     is no record has no row either and hides nothing (``rid`` is NULL then)."""
     return f"{chain.rid} IS NOT NULL AND {chain.lost} IS NULL"
+
+
+def _constraint_missing(chain: _Chain) -> _Part:
+    """A constraint with no row in ``cur_core_constraint`` names no subject to follow: hidden,
+    whatever the viewer, and not taken for its own subject."""
+    return "hr.type = 'core.Constraint' AND " + _no_row(
+        chain, "hr.id", "id", "cur_core_constraint", "1 = 1"
+    )
 
 
 def _of_types(chain: _Chain, types: frozenset[str]) -> str:
@@ -449,7 +459,8 @@ def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> 
 def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str | None:
     """A ``SELECT id`` of every record ``viewer`` must not read; ``None`` for a system viewer
     alone, which hides nothing (the author-only draft rule included). Every other viewer is refused
-    a record with no stored subject row, whatever modules are installed.
+    a record with no stored subject row, and a constraint with no constraint row, whatever modules
+    are installed.
 
     The text holds only names the modules declared and the bind parameter ``_cf_acct`` (see
     ``params_for``).
@@ -472,7 +483,7 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     if who.system:
         return None
     chain = _subject_chain(shared=only is None)
-    parts: list[_Part] = [_row_missing(chain)]
+    parts: list[_Part] = [_row_missing(chain), _constraint_missing(chain)]
     for source in confidential_sources():
         parts.extend(_source_parts(source, who, chain))
     parts.extend(_also_parts(who, chain))

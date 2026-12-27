@@ -1,9 +1,10 @@
 """P2-HSQL-B: the old statement and the stored-subject statement agree on 3,000 random records.
 
-Random chains of every linked type, constraints, travelers with a class of their own, drafts,
-empty and dangling subjects, over the hand-written world of ``test_hidden_sql_equal_old``. The
-second subjects (a scope's own document, a viewpoint's pinned one) are the one thing the old
-statement never read, so they are the one difference allowed, and it is computed, not assumed.
+Random chains of every linked type, constraints (some about a constraint), travelers with a class of
+their own, drafts, empty, dangling, self and circular subjects, over the hand-written world of
+``test_hidden_sql_equal_old``. The second subjects (a scope's own document, a viewpoint's pinned
+one) are the one thing the old statement never read, so they are the one difference allowed, and it
+is computed, not assumed.
 """
 
 from __future__ import annotations
@@ -80,7 +81,28 @@ def random_rows(count: int, seed: int = 7) -> tuple[list[Row], dict[str, str]]:
                 cols[own] = second[rid] = rnd.choice(documents)
         rows.append((rid, kind, cols))
         ids.append(rid)
+    _close_loops(rnd, rows)
     return rows, second
+
+
+def _close_loops(rnd: random.Random, rows: list[Row]) -> None:
+    """Point some linked rows at themselves, some pairs at each other, and some constraints at a
+    constraint."""
+    columns = {link[0]: link[3] for link in OLD_LINKS} | {"core.Constraint": "subject_id"}
+    linked = [n for n, (_, kind, _) in enumerate(rows) if kind in columns]
+    picked = rnd.sample(linked, 180)
+
+    def point(n: int, at: int) -> None:
+        rows[n][2][columns[rows[n][1]]] = rows[at][0]  # pyright: ignore[reportIndexIssue]
+
+    for n in picked[:60]:
+        point(n, n)
+    for a, b in zip(picked[60:120:2], picked[61:120:2], strict=True):
+        point(a, b)
+        point(b, a)
+    constraints = [n for n in linked if rows[n][1] == "core.Constraint"]
+    for n in rnd.sample(constraints, 30):
+        point(n, rnd.choice(constraints))
 
 
 def test_three_thousand_random_records_get_the_old_answers(
@@ -112,3 +134,10 @@ def test_the_random_world_is_not_vacuous() -> None:
     assert {kind for _, kind, _ in rows} >= {link[0] for link in OLD_LINKS} | {"core.Constraint"}
     assert "nowhere" in named and len(second) > 50
     assert any(kind == SUB and "submitted_on" not in cols for _, kind, cols in rows)
+    about = {
+        rid: cols[c] for rid, _, cols in rows for c in subjects & cols.keys()
+    }  # one subject column each
+    assert sum(rid == to for rid, to in about.items()) >= 30
+    assert sum(rid != to and about.get(to) == rid for rid, to in about.items()) >= 30
+    kinds = {rid: kind for rid, kind, _ in rows}
+    assert any(kinds[rid] == kinds.get(to) == "core.Constraint" for rid, to in about.items())

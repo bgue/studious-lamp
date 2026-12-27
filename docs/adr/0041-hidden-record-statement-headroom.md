@@ -2,7 +2,7 @@
 
 Status: accepted (owner defaults, 2026-12-20; plan check F10 and F11 applied 2026-12-19)
 Option C: accepted by the owner, 2026-12-26 (build the table and switch the hiding rule to it; a missing stored connection hides from everyone; one rebuild). Built as `docs/tickets/P2-HSQL/`. More hops: not decided.
-**Option C built** (P2-HSQL, 2026-12-27): the statement follows `cur_core_subject`, a side table, not a column of `cur_core_record` as the option below describes. Largest statement of the cap test 5,825 bytes (was 18,783); largest of the headroom tool 6,236 bytes, headroom 13,764; ten more kinds with a subject add 0 bytes. Option A's aliases per row are gone.
+**Option C built** (P2-HSQL, 2026-12-27): the statement follows `cur_core_subject`, a side table, not a column of `cur_core_record` as the option below describes. Largest statement of the cap test 6,051 bytes (was 18,783); largest of the headroom tool 6,462 bytes, headroom 13,538; ten more kinds with a subject add 0 bytes. Option A's aliases per row are gone.
 Date: 2026-12-19
 Deciders: process-design session (drafts); the owner decides (core confidentiality code and, for option C, schema: owner gate)
 Brief sections: §25.5 (human gates); ADR-0016 (class filters); ADR-0034 (no migration code before first deployment)

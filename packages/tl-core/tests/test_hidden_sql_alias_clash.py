@@ -29,10 +29,10 @@ def _texts() -> list[str]:
     return [joins, cf._subject_chain(shared=True).prefix]
 
 
-def test_hop_aliases_are_reserved_and_one_for_each_hop(all_rows: int) -> None:
+def test_hop_aliases_are_reserved_one_for_each_hop_and_one_for_the_end(all_rows: int) -> None:
     for text in _texts():
         aliases = [a for t, a in _JOIN.findall(text) if t == "cur_core_subject"]
-        assert aliases == [f"_c{hop}s" for hop in range(cf._HOPS)]
+        assert aliases == [f"_c{hop}s" for hop in range(cf._HOPS + 1)]
         assert all(a.startswith(_RESERVED) and a[len(_RESERVED)].isdigit() for a in aliases)
 
 
@@ -41,7 +41,7 @@ def test_a_statement_over_every_hop_has_no_duplicate_alias(all_rows: int) -> Non
         aliases = [alias for _, alias in _JOIN.findall(text)]
         assert len(aliases) == len(set(aliases)), "an alias is written twice"
         hops = [a for a in aliases if a[2].isdigit()]
-        assert len(hops) == cf._HOPS
+        assert len(hops) == cf._HOPS + 1
         assert all(a.startswith(_RESERVED) for a in aliases)
 
 

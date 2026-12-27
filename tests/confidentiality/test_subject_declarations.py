@@ -59,6 +59,6 @@ def test_the_statement_looks_up_the_stored_subject_and_no_declared_table(
 ) -> None:
     now = cf.hidden_sql(VIEWERS[who], only=only)
     assert now is not None
-    assert _LOOKUP.findall(now) == [("cur_core_subject", "_c0s"), ("cur_core_subject", "_c1s")]
+    assert _LOOKUP.findall(now) == [("cur_core_subject", f"_c{n}s") for n in range(3)]
     monkeypatch.setattr(cf, "subject_links", lambda: ())
     assert cf.hidden_sql(VIEWERS[who], only=only) == now

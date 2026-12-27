@@ -139,7 +139,8 @@ class SubjectDrift:
 
 def subject_drift(conn: Connection) -> list[SubjectDrift]:
     """Where ``cur_core_subject`` differs from the modules' columns, by record id: one statement
-    for each declaring type, plus two."""
+    for each declaring type, plus three. A constraint with no row in ``cur_core_constraint`` is
+    named too: it is hidden from everyone."""
     specs = load_modules()
     links = _links(specs)
     found: list[SubjectDrift] = []
@@ -172,6 +173,19 @@ def subject_drift(conn: Connection) -> list[SubjectDrift]:
         "module_types": sorted(_module_types(specs)),
     }
     found.extend(SubjectDrift(row[0], row[1], row[2], None) for row in conn.execute(plain, values))
+    unmade = text(
+        f"SELECT r.id, s.subject_id FROM cur_core_record r "
+        f"LEFT JOIN cur_core_constraint c ON c.id = r.id "
+        f"LEFT JOIN {TABLE} s ON s.id = r.id "
+        "WHERE r.type = 'core.Constraint' AND c.id IS NULL"
+    )
+    reason = "no row in cur_core_constraint: full rebuild needed"
+    rowless = [
+        SubjectDrift(row[0], "core.Constraint", row[1], None, reason)
+        for row in conn.execute(unmade)
+    ]
+    named = {one.record_id for one in rowless}
+    found = [one for one in found if one.record_id not in named] + rowless
     stray = text(
         f"SELECT s.id, s.subject_id FROM {TABLE} s "
         "LEFT JOIN cur_core_record r ON r.id = s.id WHERE r.id IS NULL"

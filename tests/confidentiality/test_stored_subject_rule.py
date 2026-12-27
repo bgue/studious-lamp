@@ -3,11 +3,9 @@ stored row is hidden from everyone.
 
 The world is the hand-written one of ``test_hidden_sql_equal_old``, all of it readable by every
 viewer along the chains used here: ``wo_int`` is about ``lab_int``, which is about ``c_int``; a
-constraint on ``wo_int`` follows ``wo_int`` and ``lab_int``. A row is deleted from the stored table
-and every read path is asked, as each kind of viewer.
-
-Not looked up, so not hidden by a missing row: the record that ends a two-hop chain, and a
-constraint's own row (its subject is in ``cur_core_constraint``). Nothing is read from either.
+constraint on ``wo_int`` follows ``wo_int`` and ``lab_int`` and ends at ``c_int``. A row is deleted
+and every read path is asked, as each kind of viewer. Only a constraint's own row in the stored
+table is not looked up (its subject is in ``cur_core_constraint``).
 """
 
 from __future__ import annotations
@@ -45,7 +43,7 @@ EXTRA: list[Row] = [("con_wo_int", "core.Constraint", {"subject_id": "wo_int"})]
 CASES = {
     "its own": ("wo_int", {"wo_int", "con_wo_int"}),
     "its subject": ("lab_int", {"lab_int", "wo_int", "con_wo_int"}),
-    "the end of a chain": ("c_int", {"c_int", "lab_int"}),
+    "the end of a chain": ("c_int", {"c_int", "lab_int", "wo_int", "con_wo_int"}),
 }
 CHAIN = ["c_int", "lab_int", "wo_int", "con_wo_int"]
 
@@ -175,6 +173,47 @@ def test_a_record_of_an_absent_modules_type_is_the_one_difference(
         new = ids_of(conn, cf.hidden_sql(viewer), viewer)
         assert "gone_1" not in old and new == old | {"gone_1"}
         assert cf.hidden_among(conn, ids, viewer) == new
+
+
+@pytest.mark.parametrize("who", sorted(VIEWERS))
+def test_a_constraint_without_its_constraint_row_is_hidden_on_every_path(
+    world: tuple[DbTarget, list[str]], who: str
+) -> None:
+    """Without the row the constraint would be its own subject, which everyone reads."""
+    target, ids = world
+    viewer = VIEWERS[who]
+    with open_uow(target, readonly=True) as uow:
+        before = ids_of(uow.conn(), cf.hidden_sql(viewer), viewer)
+    assert "con_wo_int" not in before
+    with open_uow(target) as uow:
+        uow.conn().execute(text("DELETE FROM cur_core_constraint WHERE id = 'con_wo_int'"))
+    with open_uow(target, readonly=True) as uow:
+        conn = uow.conn()
+        for path, hidden in _paths(conn, ids, viewer).items():
+            assert hidden == before | {"con_wo_int"}, path
+        with cf.system_view():
+            assert not cf.hidden_among(conn, ids)
+
+
+def test_a_constraints_own_stored_row_is_not_looked_up(
+    world: tuple[DbTarget, list[str]],
+) -> None:
+    target, ids = world
+    _delete_row(target, "con_wo_int")
+    with open_uow(target, readonly=True) as uow:
+        assert "con_wo_int" not in cf.hidden_among(uow.conn(), ids, cf.LOWEST)
+
+
+def test_the_check_names_a_constraint_without_its_constraint_row(
+    world: tuple[DbTarget, list[str]],
+) -> None:
+    target, _ = world
+    with open_uow(target) as uow:
+        conn = uow.conn()
+        conn.execute(text("DELETE FROM cur_core_constraint WHERE id = 'con_wo_int'"))
+        conn.execute(text("DELETE FROM cur_core_subject WHERE id = 'con_wo_int'"))
+        found = [d for d in subject_drift(conn) if d.record_id == "con_wo_int"]
+        assert [d.reason for d in found] == ["no row in cur_core_constraint: full rebuild needed"]
 
 
 def test_the_check_finds_a_stored_subject_that_differs(world: tuple[DbTarget, list[str]]) -> None:
