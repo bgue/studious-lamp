@@ -41,6 +41,7 @@ from tl_core.modules import load_modules, use_modules
 from tl_core.services.commands import Command
 from tl_schema.kit.ir import ColumnIR, FilterIR, Hidden, KitModule, ListIR, RecordIR, Term
 from tl_testkit.scaffold.scaffold_world import PASSWORD, World
+from tl_testkit.subjects import fill_subjects
 from tl_tui import kit_ui
 from tl_tui.action_ui import ActionUi, FormField
 from tl_web import actions as web_actions
@@ -523,6 +524,7 @@ def test_a_forged_hidden_request_is_as_one_that_never_was(site: Site) -> None:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": hidden},
         )
+        fill_subjects(uow.conn(), [hidden])
     uma = site.person("uma")
     form = uma.post(f"{NEW}/form")
     assert spare in form.text and hidden not in form.text
@@ -575,6 +577,7 @@ def test_a_hidden_scaffold_is_as_one_that_never_was(site: Site) -> None:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": hidden},
         )
+        fill_subjects(uow.conn(), [hidden])
     made = site.world.register(hidden, who="dora")
     key = site.key(made)
     assert key in keys_of(site.person("dora").doc(LOG))
@@ -609,6 +612,7 @@ def test_every_register_route_walked_as_five_kinds_of_reader(site: Site) -> None
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": hidden},
         )
+        fill_subjects(uow.conn(), [hidden])
     made = site.world.register(hidden, who="dora")
     key = site.key(made)
     # a second restricted request, not yet used: what the create picker must not offer
@@ -618,6 +622,7 @@ def test_every_register_route_walked_as_five_kinds_of_reader(site: Site) -> None
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": spare},
         )
+        fill_subjects(uow.conn(), [spare])
     picker = f"{LOG}/options/RegisterScaffold/request_id"
     with open_uow(site.world.db) as uow:
         agent = accounts.create_account(

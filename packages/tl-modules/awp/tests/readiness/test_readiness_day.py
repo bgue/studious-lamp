@@ -27,6 +27,7 @@ from tl_testkit.awp.awp_world import SCOPE, refuses
 from tl_testkit.awp.awp_world import World as AwpWorld
 from tl_testkit.awp.s3_checks import ROLES, hash_of
 from tl_testkit.scaffold.scaffold_world import World as ScaffoldWorld
+from tl_testkit.subjects import fill_subjects
 
 DUE = date(2027, 1, 15)
 EVALUATED = "IWP.ReadinessEvaluated"
@@ -399,6 +400,7 @@ def copy_to_projects(site: Site, iwp: str, count: int) -> None:
             copies = [{**row, key: f"copy-{n}", "scope": f"project:C{n}"} for n in range(count)]
             if copies:
                 conn.execute(insert, copies)
+        fill_subjects(conn, [f"copy-{n}" for n in range(count)])
 
 
 @pytest.mark.parametrize("projects", [1, 200])

@@ -48,6 +48,7 @@ from tl_mod_models.referrers import derive_cursor_key, referrers
 from tl_testkit.api.harness import Harness
 from tl_testkit.models import world as mw
 from tl_testkit.models.world import FIXTURES, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 PROJECT = "P123"
 PATH = f"/projects/{PROJECT}/locations/records"
@@ -163,6 +164,7 @@ def raise_record(world: World, key: str, record_type: str) -> tuple[str, int]:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 
@@ -457,6 +459,7 @@ def test_a_cursor_walks_the_pages_through_the_route(rig: Rig) -> None:
                 for n in range(60)
             ],
         )
+        fill_subjects(conn, [f"01JF{n:022d}" for n in range(60)])
     first = rig.get("uma")
     assert len(ids(first)) == 50 and first.json()["next_cursor"] is not None
     second = rig.get("uma", cursor=first.json()["next_cursor"])

@@ -92,6 +92,24 @@ LINKS = [
 ]
 
 
+#: The made-up types of this seed. A record of a type nobody provides gets no stored subject, and so
+#: is hidden from everyone (ADR-0041): the seed writes their registrations by hand.
+SEED_TYPES = ("piping.Weld", "piping.Valve", "quality.NCR", "permit", "test.Hostile")
+
+
+def register_seed_types(uow: BaseUnitOfWork) -> None:
+    for name in SEED_TYPES:
+        uow.conn().execute(
+            text(
+                "INSERT INTO cur_core_type_registration (type_ref, type_name, namespace, name, "
+                "version, location_uri, content_hash, status, first_seq, last_seq, version_n, "
+                "updated_at) VALUES (:t, :t, 'seed', :t, '1', 'seed:', 'seed', 'active', 0, 0, 1, "
+                "'2026-10-01T00:00:00+00:00')"
+            ),
+            {"t": name},
+        )
+
+
 def record_id(key: str, scope: str = SCOPE) -> str:
     return f"R-{scope}-{key}"
 
@@ -133,6 +151,7 @@ def build_db(path: DbTarget) -> None:
     """Create the schema at ``path`` and load the records and links described above."""
     create_schema(path)
     with open_uow(path) as uow:
+        register_seed_types(uow)
         for key, (rtype, title, description, status, psets, created) in RECORDS.items():
             create_record(
                 uow,

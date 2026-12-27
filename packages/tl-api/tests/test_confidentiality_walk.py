@@ -38,6 +38,7 @@ from tl_testkit.api.walk import (
 )
 from tl_testkit.models.walk_seed import MODEL_TOKEN, seed_restricted_model
 from tl_testkit.scaffold.scaffold_world import World
+from tl_testkit.subjects import fill_subjects
 
 
 @pytest.fixture
@@ -757,6 +758,7 @@ def _seed_scaffolds(harness: Harness, seeded: Seed) -> dict[str, dict[str, str]]
                     text(f"UPDATE {table} SET for_record_id = :s WHERE id = :i"),
                     {"s": seeded.ids[kind], "i": record},
                 )
+                fill_subjects(uow.conn(), [record])
         key = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=scaffold))
         number = str(world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=spare))
         made[kind] = {"id": scaffold, "key": key, "request": spare, "request_key": number}

@@ -46,6 +46,7 @@ from tl_mod_forms.names import (
 )
 
 from tl_testkit.api.harness import grant_filing  # noqa: E402
+from tl_testkit.subjects import fill_subjects
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)
@@ -120,9 +121,9 @@ class World:
         """An envelope-only record of another module's type: its id."""
         cmd = Command(actor="user:uma", source="test", scope=scope)
         with open_uow(self.db) as uow:
-            return create_module_record(
-                uow, cmd, record_type=record_type, title=key, key=key
-            ).stream_id
+            made = create_module_record(uow, cmd, record_type=record_type, title=key, key=key)
+            fill_subjects(uow.conn(), [made.stream_id])  # a linked type gets no row by itself
+            return made.stream_id
 
     def hidden_record(self, to_class: Literal["restricted", "privileged"] = "restricted") -> str:
         """The id of a correspondence item of class ``to_class``: ``restricted`` is hidden from

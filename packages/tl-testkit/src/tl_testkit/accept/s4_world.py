@@ -19,6 +19,7 @@ from tl_mod_awp.readiness.projector import readiness_projectors  # noqa: E402
 from tl_schema.ddl_loader import statements  # noqa: E402
 
 from tl_testkit.awp.awp_world import SCOPE, World  # noqa: E402,I001
+from tl_testkit.subjects import fill_subjects
 
 TODAY = date(2026, 11, 7)
 SOURCE_EVENTS = "SELECT payload FROM events WHERE stream_id = :i AND event_type = :t ORDER BY seq"
@@ -174,4 +175,5 @@ def constraint_row(w: World, iwp: str, phase: str, severity: str, status: str | 
             ),
             {"i": cid, "s": SCOPE, "w": iwp, "p": phase, "v": severity},
         )
+        fill_subjects(uow.conn(), [cid])
     return cid

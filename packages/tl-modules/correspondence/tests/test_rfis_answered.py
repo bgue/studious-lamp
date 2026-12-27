@@ -23,6 +23,7 @@ from tl_core.readiness import (
     load_checks,
 )
 from tl_mod_correspondence.names import TECHNICAL
+from tl_testkit.subjects import fill_subjects
 
 TODAY = date(2026, 11, 2)
 IWP_TYPE = "awp.IWP"
@@ -63,6 +64,7 @@ class Ledger:
                     "voided": voided,
                 },
             )
+            fill_subjects(conn, [rid])
         return rid
 
     def item(self, rid: str, subtype: str) -> None:

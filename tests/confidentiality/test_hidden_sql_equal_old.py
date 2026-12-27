@@ -36,6 +36,7 @@ from tl_core.modules import (
     confidential_sources,
     is_module_record_type,
 )
+from tl_testkit.subjects import fill_subjects
 
 # the list the core held, a literal: the old statement must not be built from the declarations
 from tests.confidentiality.old_links import OLD_LINKS as SUBJECT_LINKS
@@ -473,6 +474,7 @@ def build_world(conn: Connection, rows: list[Row] | None = None) -> list[str]:
         "account": "user:ann",
     }
     insert("cur_correspondence_clearance", clearance)
+    fill_subjects(conn, ids)
     return ids
 
 

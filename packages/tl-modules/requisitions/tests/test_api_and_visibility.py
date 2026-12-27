@@ -13,6 +13,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_requisitions import api, views
 from tl_mod_requisitions.names import LABOR_TABLE
 from tl_testkit.requisitions.req_world import IWP, LABOR, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 CLEARED = cf.Viewer(actor="user:ctl", level=1, account="user:ctl")
 
@@ -31,6 +32,7 @@ def hide(world: World, requisition: str) -> str:
             text(f"UPDATE {LABOR_TABLE} SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": requisition},
         )
+        fill_subjects(uow.conn(), [requisition])
     return subject
 
 

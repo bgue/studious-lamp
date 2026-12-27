@@ -330,6 +330,8 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
         return found
 
     before = measure()
+    from tl_testkit.subjects import fill_subjects
+
     with open_uow(str(mine)) as uow:
         conn = uow.conn()
         columns = [str(r[1]) for r in conn.exec_driver_sql("PRAGMA table_info(cur_core_record)")]
@@ -341,6 +343,7 @@ def test_a_page_does_not_cost_more_for_unrelated_records(ledger: Path, tmp_path:
                 f"SELECT {picked} FROM cur_core_record WHERE scope = ? ORDER BY id LIMIT 1",
                 (*[new[c] for c in columns if c in new], scope),
             )
+        fill_subjects(conn, [f"01PERFMORE{n:016d}" for n in range(MORE_RECORDS)])
     after = measure()
     for key, (steps, rows) in before.items():
         assert rows, key
@@ -391,6 +394,7 @@ def test_many_own_rows_and_scope_links_look_for_the_hidden_records_once(
     from tl_mod_awp.iwp_views import iwp_list
     from tl_mod_awp.names import SCOPE_ITEM, SCOPE_RELATION
     from tl_mod_quality.views import punch_list
+    from tl_testkit.subjects import fill_subjects
 
     scope = f"project:{PROJECT}"
     mine = tmp_path / "own.db"
@@ -422,6 +426,7 @@ def test_many_own_rows_and_scope_links_look_for_the_hidden_records_once(
         _clone(conn, "cur_links", f"link_id = '{link}'", OWN_ROWS,
                link_id="01PERFLINK{:016d}".format, from_id=new_item,
                to_id=lambda n: iwps[n % len(iwps)])  # fmt: skip
+        fill_subjects(conn, [make(n) for make in (new_punch, new_item) for n in range(OWN_ROWS)])
 
     who = cf.Viewer(actor=LOW, level=0, account=LOW)
     with open_uow(str(mine), readonly=True) as uow, cf.use_viewer(who):

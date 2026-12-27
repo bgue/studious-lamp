@@ -33,6 +33,8 @@ from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.testing import frozen_today
 from tl_mod_qr.module import COMMANDS
 
+from tl_testkit.subjects import fill_subjects
+
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
@@ -127,9 +129,9 @@ class World:
         key = key or f"T-{self.made}"
         cmd = Command(actor="user:uma", source="test", scope=scope)
         with open_uow(self.db) as uow:
-            return create_module_record(
-                uow, cmd, record_type=record_type, title=key, key=key
-            ).stream_id
+            made = create_module_record(uow, cmd, record_type=record_type, title=key, key=key)
+            fill_subjects(uow.conn(), [made.stream_id])  # no module row: written by hand
+            return made.stream_id
 
     def hidden_record(self, to_class: Literal["restricted", "privileged"] = "restricted") -> str:
         """A correspondence item of class ``to_class`` (hidden from the lowest viewer)."""

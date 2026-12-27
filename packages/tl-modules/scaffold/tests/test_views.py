@@ -24,6 +24,7 @@ from tl_mod_scaffold.views import (
     scaffold_list,
 )
 from tl_testkit.scaffold.scaffold_world import IWP, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 FAR = "2099-01-01"
@@ -101,6 +102,7 @@ def hidden_scaffold(world: World) -> str:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": request},
         )
+        fill_subjects(uow.conn(), [request])
     sid = world.register(request, who="dora")
     world.advance_as(sid, "Erecting", "dora")
     world.call("dora", "TagScaffoldGreen", scaffold=sid)

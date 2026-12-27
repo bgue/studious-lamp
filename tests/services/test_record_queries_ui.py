@@ -32,7 +32,7 @@ def _create(db: DbTarget, record_id: str, key: str, record_type: str = "core.Rec
 def _seed(db: DbTarget, count: int = 5) -> None:
     create_schema(db)
     for i in range(count):
-        _create(db, f"rec-{i}", f"T-{i}", "core.Record" if i % 2 == 0 else "other.Thing")
+        _create(db, f"rec-{i}", f"T-{i}", "core.Record" if i % 2 == 0 else "core.Thing")
 
 
 def test_get_record_by_id(new_db: Callable[[], DbTarget]) -> None:
@@ -75,7 +75,7 @@ def test_list_records_record_type_filter(new_db: Callable[[], DbTarget]) -> None
     _seed(db, 5)
     with open_uow(db, readonly=True) as uow:
         core = list_records(uow, "project:p1", record_type="core.Record")
-        other = list_records(uow, "project:p1", record_type="other.Thing")
+        other = list_records(uow, "project:p1", record_type="core.Thing")
     assert [r["id"] for r in core] == ["rec-0", "rec-2", "rec-4"]
     assert [r["id"] for r in other] == ["rec-1", "rec-3"]
 

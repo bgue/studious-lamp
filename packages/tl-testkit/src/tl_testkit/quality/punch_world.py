@@ -33,6 +33,8 @@ from tl_mod_correspondence.testing import frozen_today
 from tl_mod_quality.module import QUALITY_COMMANDS
 from tl_mod_quality.names import PUNCH_ITEM, PUNCH_ITEM_TABLE
 
+from tl_testkit.subjects import fill_subjects
+
 SCOPE = "project:P123"
 PASSWORD = "correct horse battery"
 SPEC = {c.model.__name__: c for c in QUALITY_COMMANDS}
@@ -83,9 +85,9 @@ class World:
         """An envelope-only record of another module's type (an IWP, say): its id."""
         cmd = Command(actor="user:uma", source="test", scope=scope)
         with open_uow(self.db) as uow:
-            return create_module_record(
-                uow, cmd, record_type=record_type, title=key, key=key
-            ).stream_id
+            made = create_module_record(uow, cmd, record_type=record_type, title=key, key=key)
+            fill_subjects(uow.conn(), [made.stream_id])  # a linked type gets no row by itself
+            return made.stream_id
 
     def hidden_record(self) -> str:
         """The id of a restricted correspondence item (the lowest viewer cannot read it): an item

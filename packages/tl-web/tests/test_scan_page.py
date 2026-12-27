@@ -19,6 +19,7 @@ from tl_core.settings import resolver
 from tl_mod_qr import service
 from tl_mod_qr.codes import code_hash
 from tl_mod_qr.commands import IssueScanCode, RevokeScanCode
+from tl_testkit.subjects import fill_subjects
 from tl_web import scan_limit
 from tl_web.pages import scan
 
@@ -76,7 +77,9 @@ def issue(world: Any, target: str) -> str:
 def record(world: Any, record_type: str, key: str) -> str:
     cmd = Command(actor="user:boss", source="test", scope="project:P123")
     with open_uow(world.target) as uow:
-        return create_module_record(uow, cmd, record_type=record_type, title=key, key=key).stream_id
+        made = create_module_record(uow, cmd, record_type=record_type, title=key, key=key)
+        fill_subjects(uow.conn(), [made.stream_id])
+        return made.stream_id
 
 
 @pytest.fixture(scope="module")

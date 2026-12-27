@@ -40,7 +40,12 @@ def _create(
             events=[
                 NewEvent(
                     event_type="Record.Created",
-                    payload={"record_type": "task", "key": key, "title": title, "psets": psets},
+                    payload={
+                        "record_type": "core.Task",
+                        "key": key,
+                        "title": title,
+                        "psets": psets,
+                    },
                 )
             ],
             actor="user:t",
@@ -94,7 +99,7 @@ def test_get_record_returns_envelope(new_db: Callable[[], DbTarget]) -> None:
     assert set(record.keys()) == ENVELOPE_KEYS
     assert record["id"] == "rec-1"
     assert record["key"] == "T-1"
-    assert record["type"] == "task"
+    assert record["type"] == "core.Task"
     assert record["scope"] == "project:p1"
     assert record["title"] == "First task"
     assert record["psets"] == {"a": 1}

@@ -37,6 +37,7 @@ from tl_testkit.channels.stopwork_world import (  # noqa: E402, I001
     field,
     sms,
 )
+from tl_testkit.subjects import fill_subjects  # noqa: E402
 
 __all__ = ["chat", "clock", "db", "field", "sms"]
 NOTHING = render(HALT_NOTHING)
@@ -334,6 +335,7 @@ def _hide(field: Field, permit: str, secret: str) -> None:
             text("UPDATE cur_permits_permit SET for_record_id = :s WHERE id = :p"),
             {"s": secret, "p": permit},
         )
+        fill_subjects(uow.conn(), [permit])
     with open_uow(field.lab.db, readonly=True) as uow:
         assert cf.is_hidden(uow.conn(), permit, cf.viewer_for_actor(uow.conn(), "user:uma"))
 

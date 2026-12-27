@@ -43,6 +43,7 @@ from tl_mod_models.referrers import referrers as models_referrers
 from tl_testkit.api.harness import Harness
 from tl_testkit.models import world as mw
 from tl_testkit.models.world import FIXTURES, SCOPE
+from tl_testkit.subjects import fill_subjects
 from tl_web.reads import WebReadClient
 
 PROJECT = "P123"
@@ -114,6 +115,7 @@ def raise_record(world: mw.World, key: str, record_type: str) -> tuple[str, int]
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 
@@ -356,6 +358,7 @@ def test_a_cursor_from_page_one_opens_page_two_and_a_changed_fragment_is_bad(rig
                 for n in range(60)
             ],
         )
+        fill_subjects(conn, [f"01JF{n:022d}" for n in range(60)])
     reader = rig.reads("uma")
     first = reader.referrers(PROJECT, rig.here)
     assert len(first.rows) == 50 and first.next_cursor is not None

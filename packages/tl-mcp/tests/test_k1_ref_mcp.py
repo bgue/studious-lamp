@@ -16,6 +16,7 @@ from tl_core.modules import use_modules
 from tl_schema.kit.ir import FilterIR, Term
 from tl_testkit.mcp.mcp_harness import ACTOR, McpHarness
 from tl_testkit.scaffold.scaffold_world import World
+from tl_testkit.subjects import fill_subjects
 
 env = tools.env
 world = tools.world
@@ -57,6 +58,7 @@ def test_a_hidden_key_answers_as_an_unknown_one(env: McpHarness, world: World, a
             text("UPDATE cur_scaffold_scaffold SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": made},
         )
+        fill_subjects(uow.conn(), [made])
     hidden = tools.key_of(world, secret)
     said = tools.listed(env, actor, filters={"for_key": hidden})
     assert said == tools.listed(env, actor, filters={"for_key": NEVER})

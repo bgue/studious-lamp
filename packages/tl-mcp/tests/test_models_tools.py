@@ -39,6 +39,7 @@ from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_mod_models.tools import MODELS_MCP_ACTIONS
 from tl_testkit.mcp.mcp_harness import McpHarness
 from tl_testkit.models.world import FIXTURES, SCOPE, World, without_xref_guard
+from tl_testkit.subjects import fill_subjects
 
 PROJECT = "P123"
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
@@ -62,6 +63,7 @@ def raise_record(world: World, key: str, stale: bool = False, **xref: Any) -> st
         made = create_module_record(
             uow, command, record_type="quality.PunchItem", title=key, key=key
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     if xref:
         with without_xref_guard() if stale else nullcontext(), open_uow(world.db) as uow:
             handle_set_pset_values(

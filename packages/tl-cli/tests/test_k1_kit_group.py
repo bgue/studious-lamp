@@ -27,6 +27,7 @@ from tl_core.kit import reads
 from tl_core.modules import ModuleSpec, load_modules, use_modules
 from tl_schema.kit.ir import FilterIR, Term
 from tl_testkit.scaffold.scaffold_world import World
+from tl_testkit.subjects import fill_subjects
 from typer.testing import CliRunner, Result
 
 WORD = "scaffold.tag.green"
@@ -128,6 +129,7 @@ def _copies(world: World, count: int) -> None:
                 names = ", ".join(copy)
                 marks = ", ".join(f":{c}" for c in copy)
                 conn.execute(text(f"INSERT INTO {table} ({names}) VALUES ({marks})"), copy)
+        fill_subjects(conn, [f"{n:026d}" for n in range(count)])
 
 
 def verbs(spec: ModuleSpec) -> list[str]:

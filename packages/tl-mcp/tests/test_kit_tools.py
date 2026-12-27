@@ -23,6 +23,7 @@ from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
 from tl_testkit.mcp.mcp_harness import ACTOR, McpHarness, grant_filing
 from tl_testkit.scaffold.scaffold_world import World
+from tl_testkit.subjects import fill_subjects
 
 PROJECT = "P123"
 SLUG = "towers"
@@ -100,6 +101,7 @@ def hidden_one(world: World) -> str:
             text("UPDATE cur_scaffold_scaffold SET for_record_id = :s WHERE id = :i"),
             {"s": secret, "i": made},
         )
+        fill_subjects(uow.conn(), [made])
     return made
 
 

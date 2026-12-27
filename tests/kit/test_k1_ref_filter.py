@@ -20,6 +20,7 @@ from tl_core.modules import ModuleLoadError
 from tl_mod_scaffold import _kit
 from tl_schema.kit.ir import FilterIR, RecordIR, Term
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 SCAFFOLD = _kit.KIT.record("Scaffold")
 BY_REQUEST = FilterIR("request_key", "Request", "ref", (Term("typed", "request_id", "eq"),))
@@ -36,6 +37,7 @@ def _set(world: World, table: str, column: str, value: str, record: str) -> None
         uow.conn().execute(
             text(f"UPDATE {table} SET {column} = :v WHERE id = :i"), {"v": value, "i": record}
         )
+        fill_subjects(uow.conn(), [record])
 
 
 def _scalar(world: World, sql: str, **params: Any) -> Any:

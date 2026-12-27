@@ -14,6 +14,7 @@ from tl_mod_forms import views
 from tl_mod_forms.errors import MSG_LOOKUP_UNKNOWN, FormRuleError
 from tl_mod_forms.lookups import NOT_AVAILABLE, lookup_display
 from tl_testkit.forms.forms_world import SCOPE, World, answer, field
+from tl_testkit.subjects import fill_subjects
 
 ADA = cf.Viewer(actor="user:ada", level=1, account="user:ada")
 UMA = cf.Viewer(actor="user:uma", level=0, account="user:uma")
@@ -48,6 +49,7 @@ def scaffold_about(world: World, subject: str, key: str = "SCF-1", scope: str = 
             ),
             {"i": record, "s": scope, "r": new_ulid(), "f": subject},
         )
+        fill_subjects(uow.conn(), [record])
     return record
 
 
@@ -57,6 +59,7 @@ def reclass(world: World, scaffold: str, subject: str) -> None:
             text("UPDATE cur_scaffold_scaffold SET for_record_id = :f WHERE id = :i"),
             {"f": subject, "i": scaffold},
         )
+        fill_subjects(uow.conn(), [scaffold])
 
 
 def answers(target: str) -> list[dict[str, Any]]:

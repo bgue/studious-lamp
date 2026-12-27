@@ -11,6 +11,7 @@ from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold.names import INSPECTION, SCAFFOLD
 from tl_testkit.scaffold.scaffold_world import World
+from tl_testkit.subjects import fill_subjects
 
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PZ"
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
@@ -27,6 +28,7 @@ def hidden_scaffold(world: World) -> tuple[str, str, str]:
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": request},
         )
+        fill_subjects(uow.conn(), [request])
     sid = world.register(request, who="dora")
     world.advance_as(sid, "Erecting", "dora")
     world.call("dora", "TagScaffoldGreen", scaffold=sid)
@@ -125,6 +127,7 @@ def test_a_request_of_a_hidden_record_cannot_be_registered_by_the_lowest_viewer(
             text("UPDATE cur_requisitions_scaffold_request SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": request},
         )
+        fill_subjects(uow.conn(), [request])
     with pytest.raises(RecordNotFoundError):
         world.call("uma", "RegisterScaffold", request_id=request, title="A")
     assert world.scalar("SELECT count(*) FROM cur_scaffold_scaffold") == 0

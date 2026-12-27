@@ -16,6 +16,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold import _kit
 from tl_schema.kit.ir import ChildIR, ColumnIR, Hidden, InputIR, RecordIR
 from tl_testkit.scaffold.scaffold_world import SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 KIT = _kit.KIT
 RECORD = KIT.record("Scaffold")
@@ -31,6 +32,7 @@ def _set(world: World, table: str, column: str, value: str | int, record: str) -
         uow.conn().execute(
             text(f"UPDATE {table} SET {column} = :v WHERE id = :i"), {"v": value, "i": record}
         )
+        fill_subjects(uow.conn(), [record])
 
 
 def _key(world: World, record: str) -> str:

@@ -29,6 +29,7 @@ from tl_core.services.errors import UnknownPsetError
 from tl_core.services.psets import SetPsetValues, conformance, handle_set_pset_values
 from tl_core.services.records import create_module_record, handle_create_record
 from tl_mod_correspondence.testing import CorrWorld
+from tl_testkit.subjects import fill_subjects
 
 FIXTURES = Path(__file__).resolve().parents[2] / "schema" / "fixtures"
 SCOPE = "project:P123"
@@ -90,6 +91,7 @@ def make(db: DbTarget, record_type: str, key: str = "K-1") -> tuple[str, int]:
         made = create_module_record(
             uow, Command(**BASE), record_type=record_type, title=key, key=key
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 
