@@ -1,49 +1,55 @@
-# P2-QUAL STATE  r=7 base=f20af28c5 C=C0 ck=0 gate=n/a wt=/home/user/wt/qual
+# P2-QUAL STATE  r=8 base=852e8988b C=C0 ck=- gate=n/a wt=/home/user/wt/qual-plan
 
 ## BOARD
 U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`
-U0b p mrg f 1c33734d8 route acts; security re-check pass
+U0b p mrg f 1c33734d8 route acts
 t1 t mrg f 268bd34db record_id only
-U1a p blk f 8d2f6404a measuring part merged; Issue row waits HSQL-S2
-U2a p mrg f d037d5c25 hop rules for travelers
-U2c p mrg f d037d5c25 depth rule for all writers
-U1b p todo f - after U1a; kit
-U2b p todo f - after U1b, U2a; now owns d3, d4
-U3a p todo f - stage; blocked to merge by Q1
-U3c p todo f - stage
-U3d p todo f - models part waits, Q1
-U4 p todo f - after U1b
-U6-T6 p todo f - after stage
+U2a p mrg f d037d5c25 hop rules
+U2c p mrg f d037d5c25 depth rule, all writers
+U1a p disp f 76ef24ea3 p2/register-u1a; built, not merged; report stale
+Q1 p todo f - ready at U1a merge; beside Q2
+Q2 p todo f - ready at U1a merge
+t2 t todo l - after Q1; files provided
+G1 p todo f - after Q1; before Q3
+Q3 p todo f - outline only; spec after Q1, Q2
+Q4 p todo f - demo, both databases, one security review U1a-Q3
+U4a p todo f - after Q4
+U4b p todo f - after U4a
 
 ## DEC
-D1 2026-12-24 p2/qual cut from p2/register @10fc4acf0; README "Re-plan r1".
-D2 2026-12-24 U0 split: U0a (d1, d2) then U0b (d8).
-D3 2026-12-24 Subjects are a ModuleSpec field; types with a SUBJECT_LINKS row refused until d5-d7.
-D4 2026-12-24 Waived step: no credit, stays in denominator; inspection steps not waivable or added.
-D5 2026-12-24 VoidTraveler leaves gate inspections and assignments as they are.
-D6 2026-12-24 route_hash drops a null subtype (keeps RT-1 hashes).
-D7 2026-12-25 U2a cuts d3 (no route signs yet) and d4 (no registrar before issues) to U2b.
-D8 2026-12-25 U2a extends d6 to intake code, permit, isolation; refuses a traveler over a two-deep subject.
-D9 2026-12-25 U1a lifts the modules.py SUBJECT_LINKS refusal for quality.Issue only, with its row.
+D1 2026-12-24 p2/qual cut from p2/register; README "Re-plan r1".
+D2 2026-12-24 Waived step: no credit, stays in denominator; inspection steps not waivable or added.
+D3 2026-12-24 VoidTraveler leaves gate inspections and assignments.
+D4 2026-12-24 route_hash drops a null subtype.
+D5 2026-12-25 U2a, U2c: third hop refused at every writer.
+D6 2026-12-27 O1 punch fold parked. O2 CAR holds NCR until closed. O3 impact out.
+D7 2026-12-27 O4 issue has own record/sign commands. O5 waived earns no credit; signed waive needs word.
+D8 2026-12-27 NCR/CAR v1: plain steps; disposition and concurrence are gates (PLANCHECK-r2 F1, F2).
+D9 2026-12-27 G1 resolves reinspections at read time: no event, no rebuild for travelers.
+D10 2026-12-27 `propose_issue` moved into Q3 (inside the security review range).
 
 ## SEC
 none
 
 ## OPEN
-Q1 punch fold removes quality.PunchItem, which tl_mod_models xref_locator and tests name: wait for the
-   viewer work, or permit that change? needs owner raised U3d
-Q2 confirm D4 (waived earns no credit) and D5 needs owner raised U0b
-Q4 ANSWERED 2026-12-26: HSQL-S2 is built (`docs/tickets/P2-HSQL/`); U1a waits for its piece B
+Q1 route format: `sign` becomes one word; default approve. needs owner raised Q1
+Q2 `TravelerSubject.blockers` field (route module interface); default approve. needs owner raised Q1
+Q3 words `quality.ncr.disposition`, `quality.issue.close` (controller; any quality controller signs either until row 9); default approve. needs owner raised Q1
+Q4 publish `co.acme.quality-routes@1.0.0` (2 routes, 7 forms); default approve after Q1. needs owner raised t2
+Q5 ADR amendments `ADR-AMENDMENTS.md`; default accept. needs owner raised r2
+Q6 U1a merge gates: schema, record type, numbering, two words, subject link; default approve. needs owner raised U1a
+Q7 Q2 adds `/issues` routes: permission snapshot entry if one is needed; default approve. needs owner raised Q2
+Q8 Q3: word `quality.issue.void`, MCP allow line `propose_issue`; default approve. needs owner raised Q3
 
 ## NEXT
-1. Dispatch U2a (`U2a-route-rules.md`); it can run beside RT-2a U5 (no shared file).
-2. U1a after HSQL-S2; its spec takes D9 and ADR-0051 d10, and needs U2a merged first.
-3. Owner packet before any U0 merge to trunk: route format, module field, events, route.traveler.void, Q1, Q2.
+1. Orchestrator: gate, review, merge U1a; its report must describe 76ef24ea3, not the blocked first run.
+2. Cherry-pick or merge this plan branch (p2/register-qual-plan) before dispatch.
+3. Dispatch Q1 and Q2; then t2 and G1 when Q1 merges.
+4. Next round: full Q3 spec, Q4.
+5. Owner packet: Q1 to Q8 before any trunk merge.
 
 ## REFS
-`README.md` (Re-plan r1), `docs/adr/0051*`, `docs/reports/P2-QUAL/U1a.md`,
-`docs/build-spec/module-designs/quality-issue-engine.md`, `docs/tickets/P2-REGISTER/STATE.md` (D11, D16).
+`PLANCHECK-r2.md`, `ADR-AMENDMENTS.md`, `provided/` (t2 files; checked against the U1a tree with `sign` removed), `docs/reports/P2-QUAL/U1a.md`.
 
 ## TRAPS
-A register gate may run in /home/user/wt/register: do not touch it.
-`just check` not run on f20af28c5 by this round.
+`p2/register-u1a` is read-only for planners. Kit register and new routes may move TUI or permission snapshots: report, never refresh.

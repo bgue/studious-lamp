@@ -146,6 +146,11 @@ class World:
         sql = "SELECT id FROM cur_core_record WHERE type = 'materials.ProjectItem' AND NOT voided"
         return str(self.one(sql + " ORDER BY id LIMIT 1").id)
 
+    def item_uom(self) -> str:
+        """The unit of the item ``item_id`` names, as its project item row holds it."""
+        row = self.one("SELECT uom FROM cur_materials_project_item WHERE id = :i", i=self.item_id())
+        return str(row.uom)
+
     def close(self) -> None:
         self.backend.close()
 
@@ -402,7 +407,7 @@ def others(world: World) -> None:
             ("idempotency_key", key_token()),
         ]
         if variant == "material":
-            fields += [("item_id", world.item_id()), ("qty", "40"), ("uom", "ea")]
+            fields += [("item_id", world.item_id()), ("qty", "40"), ("uom", world.item_uom())]
             label = "Raise a material requisition"
         else:
             fields += [("general_type", "crane_lift")]

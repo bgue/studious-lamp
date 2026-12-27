@@ -161,6 +161,17 @@ def _ids(world: World, record_type: str) -> list[str]:
     ]
 
 
+def _units(world: World) -> dict[str, str]:
+    """Item id to its unit, for the project's items (a line uses the item's own unit)."""
+    return {
+        str(r["id"]): str(r["uom"])
+        for r in world.rows(
+            "SELECT id, uom FROM cur_materials_project_item WHERE scope = :s",
+            s=PROJECT,
+        )
+    }
+
+
 def _cost_codes(world: World) -> dict[str, str]:
     """Cost code key to id, for the project's cost codes."""
     return {
@@ -208,6 +219,7 @@ def _body(
     index: int,
     kind: str,
     items: list[str],
+    units: dict[str, str],
     codes: list[str],
     need_by: date,
 ) -> dict[str, Any]:
@@ -235,7 +247,7 @@ def _body(
                 {
                     "item_id": item,
                     "qty": str(rng.randint(2, 40)),
-                    "uom": "EA",
+                    "uom": units[item],
                     "cost_code_id": rng.choice(codes) if codes else None,
                 }
                 for item in picked
@@ -259,6 +271,7 @@ def _body(
 
 def build(world: World, rng: random.Random) -> None:
     items = _ids(world, "materials.ProjectItem")
+    units = _units(world)
     if not items:
         print(NO_MATERIALS_NOTE)
     pool = _ids(world, "awp.IWP") + _ids(world, "awp.CWP")
@@ -282,7 +295,7 @@ def build(world: World, rng: random.Random) -> None:
             _at(raised_off),
             handle_raise_requisition,
             RaiseRequisition,
-            requisition=_body(rng, index, kind, items, material_codes, need_by),
+            requisition=_body(rng, index, kind, items, units, material_codes, need_by),
             for_record_id=rng.choice(pool) if pool else None,
             cost_code_id=rng.choice(awp_codes) if awp_codes else None,
         )

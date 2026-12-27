@@ -1,8 +1,42 @@
 # P2-QUAL — Quality: one Issue engine on Routes, punch folded in, calibration, ITP views
 
-Status: round 1 (2026-12-24), see "Re-plan r1". Process: `docs/build-spec/process-v3.md` (demo first, units not tickets).
-Design: `docs/build-spec/module-designs/quality-issue-engine.md`. Contracts: ADR-0050 and ADR-0051 (proposed; the
-build starts after the owner accepts them). Roadmap row 5. Plan check: GO AFTER FIXES, answered below.
+Status: re-planned (2026-12-27), see "Re-plan r2". Process: `docs/build-spec/process-v3.md` (demo first, units not tickets).
+Design: `docs/build-spec/module-designs/quality-issue-engine.md`. Contracts: ADR-0050 and ADR-0051 (accepted,
+2026-12-20). Roadmap row 5. Plan check: GO AFTER FIXES, answered below.
+
+## Re-plan r2 (2026-12-27)
+Binding: `PLANCHECK-r2.md` (findings, rulings O1 to O5, order). Where it or this section differs from anything below, it wins. Board and gates: `STATE.md`.
+Proposed ADR lines: `ADR-AMENDMENTS.md` (not applied). Specs: `Q1-route-sign.md`, `Q2-issue-register.md`, `G1-gate-follows-reinspection.md`,
+`t2-quality-routes.md` (files in `provided/`), `Q3-issue-acts-outline.md`. First demo: U1a, Q1, Q2, G1 (beside), Q3, t2, Q4.
+
+| Item (of the tables below) | r2 |
+|---|---|
+| U0a, U0b, U2a, U2c, t1 | merged |
+| U1a | being built; as built: `RaiseIssue` is `excluded:reserved`, `punch` is not raisable |
+| U1b | replaced by Q2 (kit register); `open_issues`, `itp_compliance` parked (P2-COMPLETIONS); impact dropped |
+| U2b | replaced by Q1 (sign, blocker seam, waive rule, log filter), Q3 (issue acts, VoidIssue, CAR blocker); `addresses`, `escalated_from`, `from_issue_id` dropped; `LinkAffected` parked |
+| U3a, U3c, U3d, t7 (punch route), t8 (punch fold) | parked until after the owner's viewer work (O1) |
+| U4 | U4a instruments on the kit, U4b block rule and CAL issue, after Q4; impact dropped |
+| t3, t11, t13, t14, t15, report rows of t16 | dropped (the kit gives them) |
+| t5 | folded into t2 (forms travel in the package) |
+| U6-T6 (issue QR card), t10 (`itp_of` move), `propose_issue` | QR card and `itp_of` are tickets after Q4; `propose_issue` moved into Q3 |
+| t4, t6, t9, t12, t17 | after Q4 and U4, rewritten then |
+| G1 | new: a gate step follows the newest reinspection (fault in weld and pour travelers) |
+
+Security rows of the plan check, placed: waive past a sign step or a blocker, Q1; assignment and scan code on an issue without a subject, Q1; blocker text under
+a restricted root, Q1 (seam) and Q3 (real); link from an issue to a hidden record and its history, Q2; full `kit_tests` on Issue, Q2; evidence picker, Q3;
+pending proposal under a root that turns restricted, Q3.
+
+Findings checked against the code of U1a. F1 to F9, F11, F14, F15 hold. Refinements:
+- F1: recovery exists today only by `VoidTraveler` and a new traveler, which loses the confirmed steps.
+- F3: prospective (no route can carry `sign` yet). ADR-0051 d3 says no awp word qualifies, but `awp.iwp.signoff` is a controller word: Q1 refuses awp routes by name.
+- F13: not re-counted exactly; the conclusion holds.
+
+Seen while checking, outside these specs (default: one later ticket each, not in this increment):
+- A cancelled first gate inspection is also a dead end (`ReinspectInspection` takes only a Done or Verified one).
+- `ScheduleInspection` takes any published checklist, not the one the route step names, on first inspections and reinspections.
+- `VerifyInspection` neither completes a traveler nor recomputes credit: a route that ends in a gate never completes.
+- CAR "someone other than the owner signs effectiveness" is an instruction only; the engine knows the doer, not the owner.
 
 ## Re-plan r1 (2026-12-24)
 Where this section and the text below differ, this section holds. Board: `STATE.md`.

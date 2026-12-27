@@ -115,10 +115,16 @@ def _print_sync(result: SyncResult) -> None:
     if result.up_to_date:
         typer.echo(f"lake is up to date as of seq {result.last_seq}")
         return
-    typer.echo(
-        f"synced seq {result.first_seq}..{result.last_seq} ({result.events} events) "
-        f"in snapshot {result.snapshot_id}"
-    )
+    if result.events == 0:  # readability changed without an event: there is no seq range
+        typer.echo(
+            f"no new events; {result.brought_back} records brought back, {result.removed} removed "
+            f"in snapshot {result.snapshot_id}"
+        )
+    else:
+        typer.echo(
+            f"synced seq {result.first_seq}..{result.last_seq} ({result.events} events) "
+            f"in snapshot {result.snapshot_id}"
+        )
     counts = ", ".join(f"{table} {rows}" for table, rows in result.silver_rows.items())
     typer.echo(f"silver rows: {counts}")
 

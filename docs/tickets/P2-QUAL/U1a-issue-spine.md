@@ -61,3 +61,23 @@ Steps 1 and 2 are done (`docs/reports/P2-QUAL/U1a.md`): Q3 is yes. The cap of 20
 7. `Issue.Raised` carries no `traveler_id`; the projector takes it from `Traveler.Created`; kit events and traveler events are one projector.
 Probe patch to start from: `.gate/u1a-probe.patch` in this worktree (untracked), then `just gen`.
 Size: if hand-written production lines pass 600, stop at a clean seam and report what is left.
+
+## Rulings of 2026-12-27 (P2-HSQL, U2a and U2c are merged; they win over everything above)
+Base `p2/register`, branch `p2/register-u1a`, worktree `/home/user/wt/register-u1a`.
+1. **The cap is no longer a question.** The hidden statement reads `cur_core_subject`; a new link adds 0 bytes. Ruling 1 above and "After this row no further row fits" are void: print the headroom tool's
+   line before and after, nothing else.
+2. **The link** is `SubjectLink("quality.Issue", "cur_quality_issue", "id", "subject_id")`. The kit record with `with_record` declares it by itself (`ModuleSpec.subjects`); see that it is there once,
+   not twice, in the hand-written `spec()`. No line goes into `tl_core/confidentiality.py`. The kit suite's rule `stored_subject` must hold for the issue.
+3. **`modules.py`** (ruling 2 above): `resolve_traveler_subjects` accepts a linked type only when it is in a fixed set, `quality.Issue` alone. Fail closed for every other type, `ALSO_SUBJECT_LINKS` included.
+4. **Root.** ADR-0050 d4, and also: a `core.Constraint` is refused as the record an issue is raised against and as a root (the statement follows a constraint only as the record under test). Use
+   `tl_core.subject_chain` (`chain_depth`), not a second walk of links. The root names no subject at the time of the raise. Say what can give the root a subject later (`_CHANGEABLE` in `subject_chain.py`) and
+   that it is refused as a root.
+5. **What hangs on an issue or its traveler** (ruling 3 above): U2a and U2c refuse a third hop at every writer (`is_long_traveler`, `require_depth`). Prove it with real issues: a restricted root, an issue, its
+   traveler; then every type in the table of `docs/reports/P2-QUAL/U1a.md`, each at its command, and a constraint on the issue and on the traveler. For the lowest reader each answer equals the answer for a
+   missing id. A type that a table of link types lists and the test does not is a test failure, so a later module cannot forget it.
+6. **Stored rows.** `Issue.Raised` and the traveler's events come in one unit: the stored subject of the issue, the traveler and the gate inspections is right inside the same transaction and after a
+   full and an `--only` rebuild.
+7. d3 (sign words) and d4 (ready blockers) are U2b's. No route package of the product is published here.
+8. `packages/tl-modules/models/**` and the viewers are not touched. Test worlds write rows by commands; a hand-made row uses `tl_testkit.subjects.fill_subjects`.
+9. Gates also: `tests/confidentiality` whole on SQLite, its issue and depth files and the kit suite on Postgres, `packages/tl-core/tests`, `dev/tests`. `just sqlite354` is the orchestrator's.
+Probe patch of the first run: `/tmp/claude-0/-home-user-studious-lamp/c1e9f617-74c2-581f-aa0c-d2601bd9e1da/scratchpad/u1a-probe.patch` (reads the old list; port by hand).

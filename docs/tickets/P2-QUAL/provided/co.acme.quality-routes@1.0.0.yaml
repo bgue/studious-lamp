@@ -1,0 +1,152 @@
+# Quality routes, first edition (P2-QUAL t2; ADR-0050 decision 2, ADR-0051 decisions 2 and 3). Two routes, `issue-ncr` and
+# `issue-car`, and the seven forms their steps name. All steps are plain steps: no gate inspection (a failed one has no
+# way back until P2-QUAL G1). `sign` names the word the confirmer also needs. Published through the schema registry.
+package: co.acme.quality-routes
+version: 1.0.0
+kind: company
+title: Acme quality routes
+description: 'Routes of quality issues, first edition: the nonconformance and the corrective action.'
+forms:
+- form_code: ncr-disposition
+  version: 1
+  title: Nonconformance disposition
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: disposition, text: 'Disposition', kind: choice, required: true, unit: null, min: null, max: null,
+     choices: ['Use as is', 'Repair', 'Rework', 'Reject'], fails_when: null, section: Decision, help: null, visible_when: null}
+  - {id: technical_reason, text: 'Technical reason', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Decision, help: null, visible_when: null}
+- form_code: ncr-concurrence
+  version: 1
+  title: Client concurrence
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: answered_by, text: 'Who answered for the client', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Answer, help: null, visible_when: null}
+  - {id: answered_on, text: 'Date of the answer', kind: date, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Answer, help: null, visible_when: null}
+  - {id: concurs, text: 'Does the client concur?', kind: yes_no_na, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: 'no', section: Answer, help: null, visible_when: null}
+  - {id: comment, text: 'Comment', kind: text, required: false, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Answer, help: null, visible_when: null}
+- form_code: ncr-correction
+  version: 1
+  title: Correction record
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: work_done, text: 'What was done', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Work, help: null, visible_when: null}
+  - {id: done_on, text: 'Date done', kind: date, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Work, help: null, visible_when: null}
+- form_code: ncr-verify
+  version: 1
+  title: Verification of the correction
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: accepted, text: 'Is the corrected work accepted?', kind: yes_no_na, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: 'no', section: Result, help: null, visible_when: null}
+  - {id: basis, text: 'What was checked', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Result, help: null, visible_when: null}
+- form_code: car-root-cause
+  version: 1
+  title: Root cause
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: method, text: 'Method', kind: choice, required: true, unit: null, min: null, max: null,
+     choices: ['5-why', 'Fishbone'], fails_when: null, section: Analysis, help: null, visible_when: null}
+  - {id: cause, text: 'Root cause', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Analysis, help: null, visible_when: null}
+- form_code: car-actions
+  version: 1
+  title: Corrective actions
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: actions, text: 'Actions', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Plan, help: null, visible_when: null}
+  - {id: responsible, text: 'Who carries them out', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Plan, help: null, visible_when: null}
+  - {id: planned_on, text: 'Planned date', kind: date, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Plan, help: null, visible_when: null}
+  - {id: check_on, text: 'Date to check that they worked', kind: date, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Plan, help: null, visible_when: null}
+- form_code: car-effectiveness
+  version: 1
+  title: Effectiveness check
+  format_version: 3
+  channels: [web]
+  fields:
+  - {id: effective, text: 'Did the actions work?', kind: yes_no_na, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: 'no', section: Result, help: null, visible_when: null}
+  - {id: basis, text: 'What was checked', kind: text, required: true, unit: null, min: null, max: null,
+     choices: null, fails_when: null, section: Result, help: null, visible_when: null}
+routes:
+  - id: issue-ncr
+    version: 1
+    title: Nonconformance
+    applies_to: {record_type: quality.Issue, subtype: ncr}
+    dial: controlled
+    steps:
+      - key: disposition
+        name: Disposition
+        instruction: 'Propose use as is, repair, rework or reject, with the technical reason.'
+        gate: true
+        evidence: {form: ncr-disposition, version: 1}
+        sign: quality.ncr.disposition
+      - key: client-concurrence
+        name: Client concurrence
+        instruction: 'Ask the client about the disposition. Sign only when the client concurs; refuse the step when not.'
+        gate: true
+        when: {q: severity, in: [major, critical]}
+        evidence: {form: ncr-concurrence, version: 1}
+        sign: quality.ncr.disposition
+      - key: correct
+        name: Correction
+        instruction: 'Carry out the disposition and record what was done, with a photo.'
+        evidence: {form: ncr-correction, version: 1, min_photos: 1}
+      - key: verify
+        name: Verification
+        instruction: 'Check the corrected work. Sign only when it is accepted; refuse the step when not.'
+        after: [correct]
+        evidence: {form: ncr-verify, version: 1}
+        sign: quality.issue.close
+      - key: close
+        name: Close
+        instruction: 'One person records that the nonconformance is ready to close; a second signs it closed.'
+        after: [correct, verify]
+        sign: quality.issue.close
+  - id: issue-car
+    version: 1
+    title: Corrective action
+    applies_to: {record_type: quality.Issue, subtype: car}
+    dial: controlled
+    steps:
+      - key: root-cause
+        name: Root cause
+        instruction: 'Find the root cause by 5-why or fishbone and record it.'
+        evidence: {form: car-root-cause, version: 1}
+      - key: actions
+        name: Actions
+        instruction: 'Plan the actions that remove the root cause, who does them and by when.'
+        after: [root-cause]
+        evidence: {form: car-actions, version: 1}
+      - key: actions-done
+        name: Actions done
+        instruction: 'Record that every planned action is carried out.'
+        after: [actions]
+      - key: effectiveness
+        name: Effectiveness
+        instruction: 'On or after the planned check date, check that the actions worked. Someone other than the owner signs.'
+        after: [actions-done]
+        evidence: {form: car-effectiveness, version: 1}
+        sign: quality.issue.close
+      - key: close
+        name: Close
+        instruction: 'One person records that the corrective action is ready to close; a second signs it closed.'
+        after: [effectiveness]
+        sign: quality.issue.close
