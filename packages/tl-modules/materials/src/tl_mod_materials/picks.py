@@ -12,13 +12,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from sqlalchemy import Connection, bindparam, text
 from tl_core.confidentiality import hidden_among
 
 from tl_mod_materials.common import ZERO, dec
+from tl_mod_materials.limits import QTY_STEP
 from tl_mod_materials.names import (
     LOCATION_TABLE,
     LOT_TABLE,
@@ -195,7 +196,7 @@ def pick_fifo(
     ``taken`` is subtracted from what is there and extended by the answer, so the calls of one
     batch never claim the same stock. The answer is short of ``qty`` when the stock is.
     """
-    want = dec(qty)
+    want = qty.quantize(QTY_STEP, rounding=ROUND_DOWN)  # a pick never exceeds ``qty``
     if want <= ZERO or project_item_id not in item_facts(conn, scope, [project_item_id]):
         return []
     stock = [r for r in _stock(conn, scope, [project_item_id]) if str(r.uom) == uom]

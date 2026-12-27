@@ -9,12 +9,13 @@ from contextlib import contextmanager
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import event, text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality
 from tl_core.modules import ConfidentialSource, load_modules, use_modules
 from tl_core.util import new_ulid
-from tl_mod_materials import api
+from tl_mod_materials import api, picks
 from tl_mod_materials.common import qty_text
 from tl_mod_materials.handlers.movements import (
     ReserveStock,
@@ -23,7 +24,14 @@ from tl_mod_materials.handlers.movements import (
     handle_transfer_stock,
 )
 from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_line
-from tl_mod_materials.handlers.receipts import CreateReceipt, handle_create_receipt
+from tl_mod_materials.handlers.receipts import (
+    CreateReceipt,
+    InspectReceipt,
+    RejectReceipt,
+    handle_create_receipt,
+    handle_inspect_receipt,
+    handle_reject_receipt,
+)
 from tl_testkit.materials import acc_s3
 
 D = Decimal
@@ -39,11 +47,20 @@ class Yard:
         self.code = w.code("FLG")
         self.item = w.item(self.code, category="flange")
 
-    def lot(self, qty: str, day: int = 2, *, location: str = "LA", code: str | None = None) -> str:
+    def lot(
+        self,
+        qty: str,
+        day: int = 2,
+        *,
+        location: str = "LA",
+        code: str | None = None,
+        po_line: str | None = None,
+    ) -> str:
         made = self.w.deliver(
             [{"item_code": code or self.code, "qty": qty}],
             location=location,
             received_on=f"{NOV}{day:02d}",
+            po_line=po_line,
         )
         return self.w.lot(made.stream_id)
 
@@ -215,6 +232,36 @@ def test_order_by_received_date_then_created_then_id(world3: acc_s3.World) -> No
     assert [p.lot_id for p in y.pick("6")] == [early, *sorted([late, same])]
 
 
+def test_ties_do_not_depend_on_the_order_of_the_rows(
+    world3: acc_s3.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    y = Yard(world3)
+    one, two = y.lot("4"), y.lot("4")
+    y.move(one, "2", "LB")
+    y.move(two, "2", "LB")
+    stamp = "UPDATE cur_core_record SET created_at = :t WHERE id IN (:a, :b)"
+    sql(world3, stamp, t="2030-01-01T00:00:00+00:00", a=one, b=two)
+    codes = {world3.id_of(c): c for c in ("LA", "LB")}
+    real = picks._stock  # pyright: ignore[reportPrivateUsage]
+
+    def backwards(*args: Any) -> list[Any]:
+        """The rows by lot id and location code, last first: LB comes before LA."""
+        rows = real(*args)
+        return sorted(rows, key=lambda r: (str(r.lot_id), codes[str(r.location_id)]), reverse=True)
+
+    monkeypatch.setattr(picks, "_stock", backwards)
+    assert got(y.pick("8")) == [
+        (lot, code, D(2), None) for lot in sorted([one, two]) for code in ("LA", "LB")
+    ]
+
+
+def test_a_pick_never_exceeds_the_quantity_asked(world3: acc_s3.World) -> None:
+    y = Yard(world3)
+    lot = y.lot("5")
+    assert got(y.pick("1.0015")) == [(lot, "LA", D("1.001"), None)]
+    assert y.pick("0.0009") == []
+
+
 def test_split_across_lots_and_locations(world3: acc_s3.World) -> None:
     y = Yard(world3)
     a, b = y.lot("6", 2), y.lot("10", 9)
@@ -247,6 +294,57 @@ def test_other_unit_voided_and_other_scope(world3: acc_s3.World) -> None:
     assert y.pick("9") == []
     assert y.pick("9", uom="m", scope="project:other") == []
     assert [p.lot_id for p in y.pick("9", uom="m")] == [a]
+
+
+@contextmanager
+def gone(w: acc_s3.World, how: str, table: str, record_id: str) -> Iterator[None]:
+    """``record_id`` is voided, or its row of ``table`` is another project's, for the block."""
+    if how == "voided":
+        statement = "UPDATE cur_core_record SET voided = :v WHERE id = :i"
+        there, away = False, True
+    else:
+        statement = f"UPDATE {table} SET scope = :v WHERE id = :i"
+        there, away = w.project, "project:other"
+    sql(w, statement, v=away, i=record_id)
+    yield
+    sql(w, statement, v=there, i=record_id)
+
+
+@pytest.mark.parametrize("how", ["voided", "other_scope"])
+def test_voided_and_other_scope_records_are_not_there(world3: acc_s3.World, how: str) -> None:
+    y = Yard(world3)
+    a, b = y.lot("5", 2), y.lot("4", 9, location="LB")
+    wp = world3.create("awp.IWP", "P1-IWP-0001", "IWP 1")
+    line = world3.mto_line(y.item, "4", work_package=wp)
+    y.reserve(a, "2", line)
+    po, booked = y.po("9001", "4", None), y.booked("1")
+    full = [(a, "LA", D(2), line), (a, "LA", D(3), None), (b, "LB", D(4), None)]
+    only_b = [(b, "LB", D(4), None)]
+    assert got(y.pick("9", wp=wp)) == full
+    assert y.coverage(y.item)[y.item].open_receipt
+
+    with gone(world3, how, "cur_materials_mto_line", line):
+        assert got(y.pick("9", wp=wp)) == full[1:]
+    with gone(world3, how, "cur_materials_project_item", y.item):
+        assert y.facts(y.item) == {}
+        assert y.cover() == []
+        assert y.coverage(y.item) == {}
+        assert y.pick("9") == []
+    with gone(world3, how, "cur_materials_po_line", po):
+        assert y.cover() == []
+        assert y.coverage(y.item)[y.item].po_lines == ()
+    with gone(world3, how, "cur_materials_receipt", booked):
+        assert not y.coverage(y.item)[y.item].open_receipt
+    with gone(world3, how, "cur_materials_receipt", y.receipt_of(a)):
+        assert [p.lot_id for p in y.pick("9")] == [b, a]
+    for table, record_id in [
+        ("cur_materials_lot", a),
+        ("cur_materials_location", world3.id_of("LA")),
+    ]:
+        with gone(world3, how, table, record_id):
+            assert got(y.pick("9", wp=wp)) == only_b
+            assert y.coverage(y.item)[y.item].available == D(4)
+    assert got(y.pick("9", wp=wp)) == full
 
 
 # --- reservations and the taken ledger -----------------------------------------------------------
@@ -393,10 +491,9 @@ def test_po_cover_order_and_open_quantity(world3: acc_s3.World) -> None:
     undated = y.po("9001", "4", None)
     later = y.po("9002", "6", f"{NOV}20")
     sooner = y.po("9003", "7", f"{NOV}10")
-    done = y.po("9004", "3", f"{NOV}01")
-    set_received = "UPDATE cur_materials_po_line SET qty_received = :q WHERE id = :i"
-    sql(world3, set_received, q=3, i=done)
-    sql(world3, set_received, q=2.5, i=sooner)
+    y.po("9004", "3", f"{NOV}01")
+    y.lot("3", po_line="9004-1")
+    y.lot("2.5", po_line="9003-1")
     assert y.cover() == [
         api.POCover(sooner, f"{NOV}10", D("4.5")),
         api.POCover(later, f"{NOV}20", D(6)),
@@ -424,9 +521,38 @@ def test_coverage(world3: acc_s3.World) -> None:
     }
     booked = y.booked("3")
     assert y.coverage(y.item)[y.item].open_receipt
-    status = "UPDATE cur_core_record SET status = :s WHERE id = :i"
-    sql(world3, status, s="Inspected", i=booked)
+    world3.run(handle_inspect_receipt, InspectReceipt, stream_id=booked)
+    assert world3.status(booked)[0] == "Inspected"
     assert y.coverage(y.item)[y.item].open_receipt
-    sql(world3, status, s="Rejected", i=booked)
+    world3.run(handle_reject_receipt, RejectReceipt, stream_id=booked, reason="wrong item")
     assert not y.coverage(y.item)[y.item].open_receipt
     assert y.coverage() == {}
+
+
+def test_coverage_statements_do_not_grow_with_the_items(world3: acc_s3.World) -> None:
+    y = Yard(world3)
+    items = [y.item]
+    y.lot("1")
+    for n in range(24):
+        code = world3.code(f"I{n}")
+        items.append(world3.item(code))
+        y.lot("1", code=code)
+
+    def statements(count: int) -> int:
+        seen: list[str] = []
+
+        def watch(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+            seen.append(statement)
+
+        with open_uow(world3.target, readonly=True) as uow:
+            conn = uow.conn()
+            event.listen(conn, "before_cursor_execute", watch)
+            try:
+                found = api.coverage(conn, world3.project, items=items[:count], by_date=None)
+            finally:
+                event.remove(conn, "before_cursor_execute", watch)
+        assert len(found) == count and all(c.available == D(1) for c in found.values())
+        return len(seen)
+
+    with classes(world3):
+        assert statements(2) == statements(25)
