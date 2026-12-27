@@ -324,6 +324,8 @@ def shortage_key(
 def _lot_keys(conn: Connection, ids: list[str], viewer: confidentiality.Viewer) -> dict[str, str]:
     """The key of each lot among ``ids`` that the viewer may read."""
     shown = sorted(set(ids) - confidentiality.hidden_among(conn, ids, viewer))
+    if not shown:  # Postgres refuses the empty ``IN`` list of a text column
+        return {}
     statement = text("SELECT id, key FROM cur_core_record WHERE id IN :ids").bindparams(
         bindparam("ids", expanding=True)
     )
