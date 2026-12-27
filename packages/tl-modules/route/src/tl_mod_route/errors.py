@@ -49,6 +49,7 @@ MSG_ASSIGNMENT_MISMATCH: Final = "that assignment does not give this person this
 MSG_SEEN: Final = "say which facts you saw for each step"
 MSG_STRICT: Final = "a strict route takes no waiver"
 MSG_DEEP_SUBJECT: Final = "that record cannot have a traveler"
+MSG_ISSUE_TRAVELER: Final = "the traveler of an issue is made and voided with the issue"
 
 # --- states (``RouteStateError``) --------------------------------------------------------------
 MSG_EXISTS: Final = "that record already has a traveler for that route"

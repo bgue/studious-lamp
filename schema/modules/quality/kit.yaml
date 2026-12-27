@@ -1,0 +1,66 @@
+# The declared part of the quality module (ADR-0046), beside its hand-written code: the Issue record (ADR-0050).
+# No slug: there is no register surface yet (P2-QUAL U1b). Both commands are custom (handlers/issue.py).
+kit: 1
+module: quality
+delegation: excluded:reserved
+projector: quality_issue
+
+records:
+  Issue:
+    noun: issue
+    hidden: {with_record: subject_id}
+
+events:
+  Issue.Raised:
+    insert: Issue
+    set:
+      issue_status: {const: Open}
+  Issue.Edited:
+    update: Issue
+    set:
+      severity: change.severity
+      category: change.category
+      area: change.area
+      system: change.system
+      owner_kind: change.owner_kind
+      owner_ref: change.owner_ref
+      due_on: change.due_on
+
+commands:
+  RaiseIssue:
+    custom: Issue
+    word: quality.issue.raise
+    label: Raise an issue
+    doc: |-
+      Raise an issue and start the traveler of its type.
+    inputs:
+      issue_type: {label: Type, choices: [ncr, car, qsr, deficiency, calibration], required: true}
+      title: {label: Title, max: 200, required: true}
+      description: {label: Description, max: 1000, kind: text}
+      about_id: {label: Raised against, max: 40}
+      severity: {label: Severity, choices: [minor, major, critical]}
+      category: {label: Category, choices: [A, B, C]}
+      area: {label: Area, max: 64}
+      system: {label: System, max: 64}
+      owner_kind: {label: Owner kind, choices: [person, party]}
+      owner_ref: {label: Owner, max: 40}
+      due_on: {label: Due}
+    event: Issue.Raised
+  EditIssue:
+    custom: Issue
+    target: issue
+    word: quality.issue.edit
+    label: Edit
+    doc: |-
+      Change fields of an open issue.
+    inputs:
+      title: {label: Title, max: 200}
+      description: {label: Description, max: 1000, kind: text}
+      severity: {label: Severity, choices: [minor, major, critical]}
+      category: {label: Category, choices: [A, B, C]}
+      area: {label: Area, max: 64}
+      system: {label: System, max: 64}
+      owner_kind: {label: Owner kind, choices: [person, party]}
+      owner_ref: {label: Owner, max: 40}
+      due_on: {label: Due}
+    event: Issue.Edited

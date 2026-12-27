@@ -90,6 +90,8 @@ API_COMMANDS_OF = {
 
 # A kit module's commands are declared in its kit.yaml, so a new one needs no row above.
 KIT_WORDS = schema_facts.kit_commands()
+#: Modules whose kit.yaml declares some of their commands only.
+MIXED = frozenset({"quality"})
 
 
 # --- the word tables ---------------------------------------------------------------------------
@@ -99,7 +101,9 @@ KIT_WORDS = schema_facts.kit_commands()
 def test_command_words_equal_the_modules_api_commands(module: str) -> None:
     spec = next(s for s in load_modules() if s.name == module)
     declared = {c.model.__name__: c.access for c in API_COMMANDS_OF.get(module, ())}
-    if module in KIT_WORDS:
+    if module in MIXED:  # hand-written beside a kit.yaml: the table carries the kit's rows too
+        assert KIT_WORDS[module].items() <= declared.items()
+    elif module in KIT_WORDS:
         assert module not in API_COMMANDS_OF or declared == KIT_WORDS[module]
         declared = KIT_WORDS[module]
     assert dict(spec.command_words) == declared and declared

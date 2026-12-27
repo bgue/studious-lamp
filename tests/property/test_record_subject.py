@@ -43,6 +43,7 @@ from tl_core.util import new_ulid
 from tl_mod_assign.testing import RtWorld, provider
 from tl_mod_qr import service
 from tl_mod_qr.commands import IssueScanCode
+from tl_mod_quality.testing import provider as issue_routes
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.forms.forms_world import answer
 from tl_testkit.kit.world import WORKER, KitWorld
@@ -109,6 +110,17 @@ def _quality_and_qr(db: DbTarget, tmp: Path, monkeypatch: pytest.MonkeyPatch) ->
     with open_uow(db) as uow:
         with cf.use_viewer(cf.viewer_for_actor(uow.conn(), cmd.actor)):
             service.issue(uow, cmd)
+
+
+def _issue(db: DbTarget, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with issue_routes(tmp):
+        world = KitWorld(db, "quality")
+        world.people()
+        about = world.record("awp.IWP")
+        made = world.call(
+            "RaiseIssue", issue_type="ncr", title="Weld", severity="minor", about_id=about
+        )
+        world.call("EditIssue", issue=made.stream_id, expected_version=made.version, area="A2")
 
 
 def _forms(db: DbTarget, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -217,6 +229,7 @@ CASES: dict[str, Case] = {
     "quality_and_qr": Case(
         frozenset({"quality.PunchItem", "quality.Inspection", "qr.ScanCode"}), _quality_and_qr
     ),
+    "issue": Case(frozenset({"quality.Issue"}), _issue),
     "forms": Case(frozenset({"forms.Submission", "forms.IntakeCode", "forms.IntakeItem"}), _forms),
     "scaffold": Case(frozenset({"scaffold.Scaffold", "scaffold.ScaffoldInspection"}), _scaffold),
     "permits": Case(

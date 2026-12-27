@@ -25,6 +25,7 @@ OLD_LINKS = (
     ("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
     ("qr.ScanCode", "cur_qr_scan_code", "id", "target_id"),
     ("quality.Inspection", "cur_quality_inspection", "id", "subject_id"),
+    ("quality.Issue", "cur_quality_issue", "id", "subject_id"),
     ("scaffold.Scaffold", "cur_scaffold_scaffold", "id", "for_record_id"),
     ("scaffold.ScaffoldInspection", "cur_scaffold_scaffold_inspection", "id", "scaffold_id"),
     ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),

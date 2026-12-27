@@ -392,7 +392,8 @@ def test_nine_new_events_with_their_payload_fields() -> None:
         event = _annotation(view.get_class(name), "tl:event_type")
         if event is not None and not event.startswith("PunchItem."):
             found[event] = name
-    assert found == {e: c for e, (c, _) in INSP_EVENTS.items()}
+    issue = {"Issue.Raised": "IssueRaisedPayload", "Issue.Edited": "IssueEditedPayload"}
+    assert found == {**{e: c for e, (c, _) in INSP_EVENTS.items()}, **issue}
     for cls_name, fields in INSP_EVENTS.values():
         slots = {s.name: s for s in view.class_induced_slots(cls_name)}
         assert set(slots) - {"record_id", "feed_policy", "at"} == fields, cls_name
@@ -483,8 +484,9 @@ def test_new_numbering_patterns_allocate(type_code: str, record_type: str) -> No
 def test_six_new_access_words_and_the_punch_words_unchanged() -> None:
     words = load_access_words()
     quality = {w: t for w, t in words.items() if w.startswith("quality.")}
-    assert quality == {**WORDS, **INSP_WORDS}
-    assert len(quality) == 13
+    issue = {"quality.issue.raise": "user", "quality.issue.edit": "user"}  # P2-QUAL-U1a
+    assert quality == {**WORDS, **INSP_WORDS, **issue}
+    assert len(quality) == 15
     for word, table in INSP_WORDS.items():
         assert table_word(word) == table
 

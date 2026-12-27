@@ -6,9 +6,9 @@ U0b p mrg f 1c33734d8 route acts
 t1 t mrg f 268bd34db record_id only
 U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
-U1a p disp f b51487ab3 security review: no leak; fix round (dates, tests)
-Q1 p todo f - ready at U1a merge; beside Q2
-Q2 p todo f - ready at U1a merge
+U1a p mrg f 57ecef052 issue record, two commands
+Q1 p disp f - p2/register-q1
+Q2 p disp f - p2/register-q2
 t2 t todo l - after Q1; files provided
 G1 p todo f - after Q1; before Q3
 Q3 p todo f - outline only; spec after Q1, Q2
@@ -30,8 +30,8 @@ D10 2026-12-27 `propose_issue` moved into Q3 (inside the security review range).
 D11 2026-12-27 No release holds U1a without Q1: before `sign`, a controller may waive `fix` and `concur` of a critical NCR (needs a site's own `issue-*` route).
 
 ## SEC
-F1 MD open U1a impossible `due_on` dates stored for good
-F2 MD open U1a four guards without a failing test
+F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
+F2 MD fixed@cdb0829fb U1a four guards without a failing test
 F7 MD open Q1 waive of `fix`/`concur` on an issue traveler before signs (release stop, D11)
 
 ## OPEN
@@ -43,6 +43,7 @@ Q5 ADR amendments `ADR-AMENDMENTS.md`; default accept. needs owner raised r2
 Q6 U1a merge gates: schema, record type, numbering, two words, subject link; default approve. needs owner raised U1a
 Q7 Q2 adds `/issues` routes: permission snapshot entry if one is needed; default approve. needs owner raised Q2
 Q8 Q3: word `quality.issue.void`, MCP allow line `propose_issue`; default approve. needs owner raised Q3
+Q9 may the person who raised a nonconformance also sign or waive its disposition when they hold the word? default yes (small sites have one controller). needs owner raised U1a review
 
 ## NEXT
 1. Orchestrator: gate, review, merge U1a; its report must describe 76ef24ea3, not the blocked first run.

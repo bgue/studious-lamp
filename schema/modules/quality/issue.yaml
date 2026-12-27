@@ -1,0 +1,131 @@
+id: https://example.org/throughline/modules/quality/issue
+name: tl_mod_quality_issue
+title: Quality issues (ADR-0050)
+description: >-
+  One engine for NCR, CAR, QSR, punch, deficiency and calibration findings. The register fields of an issue; its
+  life is a route traveler on it.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: quality
+
+enums:
+  IssueType:
+    description: The kind of an issue; it picks the route.
+    permissible_values:
+      ncr:
+      car:
+      qsr:
+      punch:
+      deficiency:
+      calibration:
+  IssueSeverity:
+    description: Severity of an NCR, CAR, QSR or calibration finding.
+    permissible_values:
+      minor:
+      major:
+      critical:
+  IssueCategory:
+    description: Category of a punch item or deficiency.
+    permissible_values:
+      A:
+      B:
+      C:
+  IssueOwnerKind:
+    description: What the owner reference of an issue names.
+    permissible_values:
+      person:
+        description: An account.
+      party:
+        description: A `correspondence.Party` record.
+  IssueStatus:
+    description: Projected from the issue's traveler, never typed by a command.
+    permissible_values:
+      Open:
+      Closed:
+      Void:
+
+classes:
+  Issue:
+    title: Issue
+    description: >-
+      One quality issue. Record type `quality.Issue`. It is hidden through its root record (`subject_id`); with no
+      subject it is its own subject at the lowest class.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "quality.Issue"
+      tl:offline: draft_only
+      tl:table: cur_quality_issue
+      tl:ix_subject: "subject_id"
+      tl:ix_traveler: "traveler_id"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope."
+      issue_type:
+        range: IssueType
+        required: true
+        description: "The kind."
+      subject_id:
+        range: Ulid
+        description: "The root record that governs visibility; null when the issue is raised against nothing."
+      about_id:
+        range: Ulid
+        description: "The record it was raised against; null when none."
+      severity:
+        range: IssueSeverity
+        description: "NCR, CAR, QSR and calibration only."
+      category:
+        range: IssueCategory
+        description: "Punch and deficiency only."
+      area:
+        pattern: "^.{1,64}$"
+        description: "Area of the plant or site; null when none."
+      system:
+        pattern: "^.{1,64}$"
+        description: "System code or name; null when none."
+      owner_kind:
+        range: IssueOwnerKind
+        description: "What `owner_ref` names; null when there is no owner."
+      owner_ref:
+        range: Ulid
+        description: "The account or party that must act; null when none."
+      due_on:
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        description: "Due date, `YYYY-MM-DD`; null when none."
+      raised_by:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of the person who raised it."
+      traveler_id:
+        range: Ulid
+        description: "The traveler that carries the steps of the issue."
+      issue_status:
+        range: IssueStatus
+        required: true
+        ifabsent: string(Open)
+        description: "Open, Closed or Void."
+      stage:
+        description: "Key of the first step, in route order, that is not passed; null when all are."
+      closed_on:
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        description: "Date the traveler was completed; null unless closed."
+      steps_json:
+        description: "The traveler's steps as the projector follows them (JSON text); rebuilt from events."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."

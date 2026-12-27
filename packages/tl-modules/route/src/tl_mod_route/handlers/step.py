@@ -67,6 +67,7 @@ from tl_mod_route.names import (
     DONE,
     HELD,
     IN_PROGRESS,
+    ISSUE,
     NOT_READY,
     OPEN,
     READY,
@@ -80,7 +81,7 @@ from tl_mod_route.names import (
     TEMPLATE_TABLE,
     TRAVELER,
 )
-from tl_mod_route.readiness import WHY_BLOCKED, StepView, TravelerRow, views_of
+from tl_mod_route.readiness import WHY_BLOCKED, StepView, TravelerRow, load_row, views_of
 from tl_mod_route.route_source import route_of, specs_for, step_def
 
 _ASSIGNED_SQL = text(
@@ -172,10 +173,20 @@ def _checked_evidence(
     }
 
 
+def _names_subject(conn: Connection, traveler_id: str, submitted_on: str | None) -> bool:
+    """The form may be about ``submitted_on``: on a long traveler and on an issue's, only the
+    traveler's subject itself (ADR-0051 d7)."""
+    row = load_row(conn, traveler_id)
+    issue = row is not None and row.subject_type == ISSUE
+    if not issue and not is_long_traveler(conn, traveler_id):
+        return True
+    return submitted_on == named_subject(conn, traveler_id)
+
+
 def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) -> None:
     """Each id of the evidence exists and is readable by the current viewer; the submission is of
-    the step's form and version and, on a long traveler, about the traveler's subject. One text
-    (``MSG_EVIDENCE``) for every failure."""
+    the step's form and version and, on a long traveler or an issue's, about the traveler's
+    subject. One text (``MSG_EVIDENCE``) for every failure."""
     given = cmd.evidence
     assert given is not None
     if given.submission_id is not None:
@@ -189,10 +200,7 @@ def _check_ids(uow: UnitOfWork, cmd: RecordStep, needed: StepEvidence | None) ->
             and (row["form"] != needed.form or int(row["version"]) != needed.version)
         ):
             raise RouteRuleError(MSG_EVIDENCE)
-        # on a long traveler the form is about the traveler's subject itself (ADR-0051 d7)
-        if is_long_traveler(uow.conn(), cmd.traveler_id) and row["subject"] != named_subject(
-            uow.conn(), cmd.traveler_id
-        ):
+        if not _names_subject(uow.conn(), cmd.traveler_id, row["subject"]):
             raise RouteRuleError(MSG_EVIDENCE)
     for file_id in given.file_ids:
         try:

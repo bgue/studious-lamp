@@ -243,6 +243,7 @@ TABLES = {
     "forms.IntakeCode": "cur_forms_intake_code",
     "qr.ScanCode": "cur_qr_scan_code",
     "quality.Inspection": "cur_quality_inspection",
+    "quality.Issue": "cur_quality_issue",
     PERMIT: "cur_permits_permit",
     "permits.Isolation": "cur_permits_isolation",
     "permits.GasTest": "cur_permits_gas_test",
@@ -334,6 +335,12 @@ def world_rows() -> list[Row]:
     add("in_res", "quality.Inspection", subject_id="c_res")
     add("in_pm", "quality.Inspection", subject_id="pm_res")
     add("in_int", "quality.Inspection", subject_id="c_int")
+    # issues (P2-QUAL U1a): one hop to the root, the traveler on one two
+    add("is_res", "quality.Issue", subject_id="c_res")
+    add("is_int", "quality.Issue", subject_id="c_int")
+    add("is_free", "quality.Issue")
+    add("tv_is_res", "route.Traveler", subject_id="is_res")
+    add("tv_is_int", "route.Traveler", subject_id="is_int")
     # scaffolds (one hop to a requisition's record, two hops through the request) and inspections
     add("sf_res", "scaffold.Scaffold", for_record_id="c_res")
     add("sf_int", "scaffold.Scaffold", for_record_id="c_int")
