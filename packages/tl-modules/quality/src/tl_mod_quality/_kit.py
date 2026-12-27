@@ -110,7 +110,16 @@ KIT = KitModule(
                     column="owner_kind",
                     kind="enum",
                 ),
-                ColumnIR(name="raised_by", label="Raised by", source="typed", column="raised_by"),
+                ColumnIR(
+                    name="raised_by",
+                    label="Raised by",
+                    source="typed",
+                    column="raised_by",
+                    kind="actor",
+                ),
+                ColumnIR(
+                    name="description", label="Description", source="envelope", column="description"
+                ),
                 ColumnIR(
                     name="closed_on",
                     label="Closed",
@@ -213,6 +222,7 @@ KIT = KitModule(
                 "due_on",
                 "owner_kind",
                 "raised_by",
+                "description",
                 "closed_on",
                 "about_key",
                 "steps_key",
@@ -240,7 +250,7 @@ KIT = KitModule(
                         ("owner_kind", Value(source="payload", name="owner_kind")),
                         ("owner_ref", Value(source="payload", name="owner_ref")),
                         ("due_on", Value(source="payload", name="due_on")),
-                        ("raised_by", Value(source="payload", name="raised_by", required=True)),
+                        ("raised_by", Value(source="actor")),
                         ("issue_status", Value(source="const", const="Open")),
                     ),
                 ),

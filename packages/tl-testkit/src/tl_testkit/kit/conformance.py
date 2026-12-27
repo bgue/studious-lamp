@@ -600,8 +600,14 @@ def _input_not_found(s: _Suite, command: CommandIR, item: InputIR) -> None:
         return _answer(s, lambda: s.act(command, target, scope=scope, fields=fields))
 
     answers = {"missing": give(new_ulid())}
-    if not _excused(s, f"{command.name}.{item.name}{_WRONG_TYPE}"):
-        answers["wrong type"] = give(s.wrong_type_id(item.record_types))
+    leg = f"{command.name}.{item.name}{_WRONG_TYPE}"
+    wrong = give(s.wrong_type_id(item.record_types))
+    if _excused(s, leg):
+        assert wrong != answers["missing"], (
+            f"exempt names {leg}: a wrong type answers as a missing id, so it is not needed"
+        )
+    else:
+        answers["wrong type"] = wrong
     if command.target:
         other = _elsewhere(s, command, item)
         if other is not None:

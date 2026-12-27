@@ -16,6 +16,7 @@ from tl_testkit.kit.conformance import (
     _installed,  # pyright: ignore[reportPrivateUsage]
     check,
 )
+from tl_testkit.scaffold.case import CASE as SCAFFOLD_CASE
 
 NewDb = Callable[[], DbTarget]
 WRONG_TYPE = "RaiseIssue.about_id wrong type"
@@ -54,6 +55,14 @@ def test_without_the_exemption_the_wrong_type_is_tried_and_found(
     that is off the list, which the handler takes."""
     with pytest.raises(AssertionError, match="answers a wrong type Raised against"):
         check(replace(CASE, exempt=exempt), "not_found", new_db())
+
+
+def test_an_exemption_from_the_wrong_type_that_is_not_needed_fails(new_db: NewDb) -> None:
+    """The scaffold kit answers a wrong type as a missing id, so it has nothing to be excused."""
+    leg = "RegisterScaffold.request_id wrong type"
+    excused = replace(SCAFFOLD_CASE, exempt={**SCAFFOLD_CASE.exempt, leg: "not tried"})
+    with pytest.raises(AssertionError, match=f"exempt names {leg}: .* not needed"):
+        check(excused, "not_found", new_db())
 
 
 def test_the_exemption_names_a_record_input(new_db: NewDb) -> None:

@@ -26,6 +26,7 @@ records:
       due_on: {label: Due}
       owner_kind: {label: Owner kind}
       raised_by: {label: Raised by}
+      description: {label: Description, envelope: description}
       closed_on: {label: Closed}
       about_key: {label: About, ref_key: about_id}
       steps_key: {label: Steps, ref_key: traveler_id}
@@ -56,6 +57,8 @@ events:
     insert: Issue
     set:
       issue_status: {const: Open}
+      raised_by: actor
+    unused: [raised_by]
   Issue.Edited:
     update: Issue
     set:

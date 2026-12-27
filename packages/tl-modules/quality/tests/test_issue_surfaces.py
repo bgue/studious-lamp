@@ -12,10 +12,18 @@ from typing import Any
 
 import pytest
 import typer
+from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 from test_issue_commands import raise_issue, row, schema_dir
 from tl_adapters.db import DbTarget, create_schema, make_engine, open_uow
+from tl_api.app import create_app
+from tl_api.backend import open_backend
+from tl_api.settings import ApiSettings
+from tl_api.tokens import TokenStore
 from tl_cli import kit_group
+from tl_core import confidentiality as cf
+from tl_core.auth import sessions
+from tl_core.kit import reads, registry
 from tl_core.util import new_ulid
 from tl_core.webhooks.dispatch import Dispatcher
 from tl_core.webhooks.subscriptions import CreateWebhookSubscription, create_subscription
@@ -24,7 +32,9 @@ from tl_lake.duck import open_lake
 from tl_mod_assign.testing import RtWorld
 from tl_mod_quality.module import spec
 from tl_testkit.mcp.mcp_harness import McpHarness
-from tl_testkit.quality.punch_world import SCOPE
+from tl_testkit.quality.punch_world import PASSWORD, SCOPE
+from tl_tui import kit_ui
+from tl_tui.display import Labels
 from typer.testing import CliRunner
 
 __all__ = ["schema_dir"]  # the fixture of the test routes, used by ``pair``
@@ -59,6 +69,52 @@ def pair(new_db: Callable[[], DbTarget], schema_dir: Path) -> Pair:
     secret = world.hidden_record()
     unseen = raise_issue(world, who="dora", title="Unseenissue", about_id=secret)
     return Pair(world, shown, unseen)
+
+
+def test_the_pages_name_the_raiser_and_show_the_description_and_no_username(
+    pair: Pair, tmp_path: Path
+) -> None:
+    """``raised_by`` is an actor column: the terminal and web name the person. The command line
+    and the export print the stored text of every actor column of the kit."""
+    world = pair.world
+    world.call("uma", "EditIssue", issue=pair.shown, description="Seen at the east face")
+    key = pair.told(pair.shown)[2]
+    register = registry.find_register("issues")
+    assert register is not None
+    with open_uow(world.db, readonly=True) as uow:
+        viewer = cf.viewer_for_actor(uow.conn(), "user:uma")
+        with cf.use_viewer(viewer):
+            detail = reads.read_register(
+                uow.conn(),
+                spec().kit,
+                register.record,
+                SCOPE,
+                key,
+                viewer=viewer,  # type: ignore[arg-type]
+            )
+    assert detail is not None
+    page = kit_ui.page(register, detail, Labels(), technical=False)
+    said = repr(page)
+    assert "Seen at the east face" in said and "user:" not in said
+    assert "Description" not in kit_ui.columns(register)
+
+    backend = open_backend(world.db)
+    tokens = tmp_path / "tokens.json"
+    signed = sessions.sign_in(backend, username="uma", password=PASSWORD)[1]
+    app = create_app(
+        backend,
+        settings=ApiSettings(db_path=world.db, tokens_path=tokens),
+        tokens=TokenStore(tokens),
+    )
+    web = TestClient(app)
+    web.cookies.set("tl_session", signed)
+    log = "/web/p/P123/registers/issues"
+    for url in (log, f"{log}/panel/{key}", f"/web/p/P123/records/{pair.shown}"):
+        answer = web.get(url)
+        assert answer.status_code == 200, (url, answer.text[:300])
+        assert key in answer.text and "user:" not in answer.text, url
+    panel = web.get(f"{log}/panel/{key}").text
+    assert all(said in panel for said in ("Seen at the east face", "Raised by", "Uma"))
 
 
 def test_a_webhook_of_the_lowest_reader_delivers_nothing_of_it(pair: Pair) -> None:
