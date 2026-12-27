@@ -284,7 +284,13 @@ PAYLOAD_REFS: Final[dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
         "IWP.ScopeAdded": (("record_id",), ()),
         "IWP.ScopeRemoved": (("record_id",), ()),
     },
-    "materials.StockLot": {"StockLot.Moved": (("iwp_id", "requisition_id"), ())},
+    "materials.StockLot": {
+        "StockLot.Moved": (
+            ("iwp_id", "requisition_id", "cost_code_id", "mto_line_id")
+            + ("from_location_id", "to_location_id"),
+            (),
+        )
+    },
     "materials.MTO": {"MTO.Defined": (("derived_document_id", "revision_id"), ())},
     "materials.MTOLine": {"MTOLine.Assigned": (("work_package_id",), ())},
     "requisitions.LaborRequisition": _REQUISITION_RAISED,

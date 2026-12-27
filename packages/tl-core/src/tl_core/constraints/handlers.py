@@ -660,12 +660,15 @@ def handle_clear_constraint(uow: UnitOfWork, cmd: ClearConstraint) -> CommandRes
 
 
 def handle_withdraw_constraint(uow: UnitOfWork, cmd: WithdrawConstraint) -> CommandResult:
-    """Open or assigned to Withdrawn: ``Constraint.Withdrawn`` and ``Workflow.Transitioned``."""
+    """Open or assigned to Withdrawn: ``Constraint.Withdrawn`` and ``Workflow.Transitioned``.
+    A constraint a module raised takes ``core.constraint.waive`` as well (ADR-0024)."""
     ctx = _Ctx.of(cmd)
     if not cmd.reason.strip() or len(cmd.reason) > MAX_REASON:
         raise ConstraintRuleError(MSG_REASON)
     require_edit(uow.conn(), ctx)
     held = _load(uow, cmd.constraint, ctx.scope)
+    if held.source != SOURCE_MANUAL:
+        require_waive(uow.conn(), ctx)  # after _load, as in _clear
     if held.state not in (ST_OPEN, ST_ASSIGNED):
         raise ConstraintStateError(MSG_OPEN_ONLY)
     done = _append(

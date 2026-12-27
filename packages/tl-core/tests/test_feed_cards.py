@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from tl_core.confidentiality import subject_links
 from tl_core.feed.cards import (
     OpenCard,
     card_id_for,
@@ -18,7 +19,7 @@ from tl_core.feed.cards import (
 )
 from tl_core.feed.types import CARD_WINDOW_SECONDS
 from tl_core.ledger import Event
-from tl_core.modules import ConfidentialSource, ModuleSpec, use_modules
+from tl_core.modules import ConfidentialSource, ModuleSpec, SubjectLink, use_modules
 
 T0 = datetime(2026, 10, 9, 9, 0, 0, tzinfo=UTC)
 
@@ -282,3 +283,27 @@ def test_any_event_of_a_confidential_stream_is_about_its_record() -> None:
         assert subjects_of(on("demo.Other", "Demo.Defined")) == []
         assert subjects_of(on("core.Record", "Demo.Defined")) == []
     assert subjects_of(on("demo.Item", "Demo.Defined")) == []  # no module declares the type
+
+
+@pytest.mark.parametrize(
+    "record_type", sorted({"core.Constraint", *(link.record_type for link in subject_links())})
+)
+def test_an_event_of_a_type_with_a_subject_is_about_its_stream(record_type: str) -> None:
+    """P2-REQ1-C1: such a record hides through another one, so its card has to name it."""
+    event = ev(1, "Anything.Happened").model_copy(update={"stream_type": record_type})
+    assert subjects_of(event) == [event.stream_id]
+
+
+def test_the_subject_types_follow_the_installed_modules() -> None:
+    event = ev(1, "Anything.Happened").model_copy(update={"stream_type": "toy.Thing"})
+    assert subjects_of(event) == []
+    link = SubjectLink("toy.Thing", "cur_toy_thing", "id", "about_id")
+    toy = ModuleSpec(
+        name="toy",
+        record_types=frozenset({"toy.Thing"}),
+        projectors=lambda: [],
+        subjects=(link,),
+    )
+    with use_modules([toy]):
+        assert subjects_of(event) == [event.stream_id]
+    assert subjects_of(event) == []

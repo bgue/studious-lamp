@@ -35,3 +35,10 @@ A type that exists and gains or changes a declared subject column: run `tl --db 
 core_subject` with the new release **before it serves anyone**, then check that the command ends with `0 records differ`.
 Until then the records of that type are readable without the new link. Any `--only` selection rebuilds `core_subject`
 too.
+
+## Feed cards made before P2-REQ1-C1
+
+Cards are a projection. A card of a record that hides through another one (a constraint, a work order, a punch item),
+made by an earlier release, names no record and no class filter can hide it. Run `tl --db TARGET projections rebuild
+--only feed` with the new release **before it serves anyone**.
+
