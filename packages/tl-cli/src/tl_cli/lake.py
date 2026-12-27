@@ -89,7 +89,7 @@ def _ledger_snapshot(ctx: typer.Context) -> Iterator[Connection]:
 
 
 def _check_subjects(ctx: typer.Context) -> None:
-    """A sync judges who may read what it copies: refuse on stale stored subjects."""
+    """A sync or rebuild judges who may read what it copies: refuse on stale stored subjects."""
     # imported here for start time
     from tl_api.startup import StartupRefused, check_record_subjects
 
@@ -260,6 +260,7 @@ def rebuild(
     yes: Annotated[bool, typer.Option("--yes", help="Confirm deleting the lake's files.")] = False,
 ) -> None:
     """Delete the lake's catalog and data files and load everything again from the ledger."""
+    _check_subjects(ctx)  # first: a refused rebuild leaves the old lake whole
     if not yes:
         _fail("rebuild deletes the lake's catalog and data files; pass --yes to continue")
     with _lake_errors():

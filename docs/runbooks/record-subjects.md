@@ -11,6 +11,7 @@ Do this before anything reads the database:
 1. Stop the server, `tl lake sync`, and the webhook dispatcher (`tl webhook run`) and other workers (`tl integration serve`).
 2. `tl --db TARGET init` (creates the new table; harmless on an existing ledger).
 3. `tl --db TARGET projections rebuild` (one full rebuild; it ends with the check below).
+4. Only after it says `0 records differ`, the lake: `tl --db TARGET lake rebuild --yes` when you need one.
 
 Until the rebuild every record is hidden from everyone. A write on a database without the table is refused.
 
@@ -31,9 +32,10 @@ difference; the check says how many it left out. If a module was absent during a
 
 ## A process that will not start
 
-The API and web server, the MCP server, `tl lake sync`, `tl webhook run` and `tl integration serve` run the same
-comparison once, when they start (not per request, and `--watch` not again between syncs). They do not start while it
-finds a difference. The message gives a count and no record id. Stop the other processes too, then run the command the
+The API and web server, the MCP server, `tl lake sync`, `tl lake rebuild`, `tl webhook run`, `tl webhook replay` and
+`tl integration serve` run the same comparison once, when they start (not per request, and `--watch` not again between
+syncs). They do not start while it finds a difference; a refused `lake rebuild` leaves the old lake as it was. The
+message gives a count and no record id. Stop the other processes too, then run the command the
 message names (`TARGET` is your `--db` or `TL_DB`):
 
 | Message | Do |
@@ -45,10 +47,11 @@ message names (`TARGET` is your `--db` or `TL_DB`):
 `tl --db TARGET ledger verify` lists which records differ. A new, empty ledger starts. Records of modules that are not
 installed are logged as a count and do not stop a start.
 
-Never refused: `init`, `projections`, `ledger`, `lake rebuild`, `admin`. Not checked either: the terminal app on a
-local ledger and one-shot commands, including reads (the terminal app with `--remote` talks to a checked server).
-Do not use them to read records before the rebuild. Run `lake rebuild` only after the check says `0 records differ`: on a
-stale table it copies records into the lake that should be hidden.
+Never refused: `init`, `projections`, `ledger`, `admin`: they are the repair. Repair the projections first and the lake
+second.
+
+Not checked: the terminal app on a local ledger and one-shot commands, including reads (the terminal app with `--remote`
+talks to a checked server). Do not use them to read records before the rebuild.
 
 ## When a type gains or changes a subject
 

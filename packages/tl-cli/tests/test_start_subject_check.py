@@ -1,5 +1,6 @@
 """No serving process starts on stale stored subjects (P2-HSQL-S): the API and web server, the
-MCP server, ``tl lake sync``, ``tl webhook run`` and ``tl integration serve``."""
+MCP server, ``tl lake sync`` and ``rebuild``, ``tl webhook run`` and ``replay``, and
+``tl integration serve``."""
 
 from __future__ import annotations
 
@@ -115,6 +116,7 @@ ENTRIES: dict[str, tuple[Callable[..., Start], int]] = {
     "mcp": (mcp_server, 2),
     "lake-sync": (command(*LAKE), 1),
     "lake-watch": (command(*LAKE, "--watch", "--max-runs", "1"), 1),
+    "lake-rebuild": (command("lake", "--lake-dir", "LAKE", "rebuild", "--yes"), 1),
     "webhook-run": (command("webhook", "run", "--once"), 1),
     "integration-serve": (command("integration", "serve", "--once"), 1),
 }
@@ -187,14 +189,58 @@ def test_a_new_empty_ledger_starts(
     assert (after.code, after.served) == (0, True), after.said
 
 
-@pytest.mark.parametrize(
-    "args", [["ledger", "verify"], ["lake", "--lake-dir", "L", "rebuild", "--yes"]]
-)
-def test_a_repair_command_is_not_refused_by_the_start_check(
-    target: DbTarget, tmp_path: Path, args: list[str]
+def files_of(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_a_refused_lake_rebuild_leaves_the_old_lake_byte_for_byte(
+    target: DbTarget, tmp_path: Path
 ) -> None:
+    lake = tmp_path / "lake"
+    words = ("lake", "--lake-dir", str(lake), "rebuild")
+    raise_punch(target)
+    ok(run(target, *words, "--yes"))
+    before = files_of(lake)
+    with open_uow(target) as uow:
+        uow.conn().execute(text("UPDATE cur_core_subject SET subject_id = NULL"))
+
+    for extra in (["--yes"], []):  # refused before the question about --yes
+        result = run(target, *words, *extra)
+        assert result.exit_code == 1 and "1 records differ" in result.stderr, result.output
+        assert before and files_of(lake) == before
+
+    ok(run(target, "projections", "rebuild", "--only", "core_subject"))
+    ok(run(target, *words, "--yes"))
+
+
+@pytest.mark.parametrize(
+    "span",
+    [["--from-seq", "1", "--to-seq", "99"], ["--since", "2000-01-01", "--until", "2999-01-01"]],
+)
+def test_a_webhook_replay_is_refused_and_queues_nothing(target: DbTarget, span: list[str]) -> None:
+    hook = ("--project", "P1", "--name", "n", "--url", "http://127.0.0.1:9/h")
+    added = ok(run(target, "webhook", "add", *hook))
+    (subscription,) = [
+        line.removeprefix("subscription ")
+        for line in added.stdout.splitlines()
+        if line.startswith("subscription ")
+    ]
     one_stale_row(target)
-    words = [str(tmp_path / "lake") if a == "L" else a for a in args]
-    result = run(target, *words)
-    assert "start again" not in result.output
-    assert result.exit_code == (1 if "verify" in args else 0), result.output
+
+    def queued() -> int:
+        with open_uow(target, readonly=True) as uow:
+            return uow.conn().execute(text("SELECT COUNT(*) FROM wh_delivery")).scalar_one()
+
+    result = run(target, "webhook", "replay", subscription, *span)
+    assert result.exit_code == 1 and "1 records differ" in result.stderr, result.output
+    assert queued() == 0
+
+    ok(run(target, "projections", "rebuild", "--only", "core_subject"))
+    ok(run(target, "webhook", "replay", subscription, *span))
+    assert queued() > 0
+
+
+def test_a_repair_command_is_not_refused_by_the_start_check(target: DbTarget) -> None:
+    one_stale_row(target)
+    result = run(target, "ledger", "verify")
+    assert result.exit_code == 1 and "start again" not in result.output, result.output

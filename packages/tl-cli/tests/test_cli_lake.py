@@ -10,6 +10,7 @@ import pytest
 from pg_support import account_events
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
+from tl_api import startup
 from tl_cli.main import app
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
@@ -71,9 +72,12 @@ def test_a_second_sync_with_nothing_new_makes_no_snapshot(env: dict[str, str]) -
 
 
 def test_a_sync_after_readability_changed_counts_records_and_names_no_range(
-    env: dict[str, str],
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run(env, "lake", "sync")
+    # A sync does not start on an emptied table (P2-HSQL-S); this is about what a sync that is
+    # already running (``--watch``) prints when readability changes under it.
+    monkeypatch.setattr(startup, "check_record_subjects", lambda conn: None)
     with open_uow(env["TL_DB"]) as uow:
         uow.conn().execute(text("DELETE FROM cur_core_subject"))
     hidden = run(env, "lake", "sync").stdout.splitlines()[0]
