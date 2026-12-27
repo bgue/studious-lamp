@@ -78,6 +78,11 @@ WORK_ORDER_EVENTS: Final = frozenset(
 )
 
 MAX_LINES: Final = 200
+#: The movements one fulfilment may post: ``tl_mod_materials.limits.MAX_MOVEMENTS`` (a test holds
+#: the two equal).
+MAX_ISSUES: Final = 200
+#: The check name of the shortage constraint a fulfilment raises on its requisition.
+SHORTAGE_CHECK: Final = "requisition_shortage"
 
 # --- states (the workflow files ``schema/fixtures/workflows/requisitions-*.yaml``) ---------------
 ST_REQUESTED: Final = "Requested"
@@ -115,6 +120,8 @@ EDIT: Final = "requisitions.edit"
 APPROVE: Final = "requisitions.approve"
 REJECT: Final = "requisitions.reject"
 CANCEL: Final = "requisitions.cancel"
+FULFIL: Final = "requisitions.fulfil"
+MOVE_STOCK: Final = "materials.move"  # the second word of a fulfilment (ADR-0060)
 SCHEDULE: Final = "requisitions.schedule"
 ASSIGN: Final = "requisitions.assign"
 START: Final = "requisitions.start"

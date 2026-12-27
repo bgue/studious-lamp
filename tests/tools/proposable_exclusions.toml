@@ -171,3 +171,4 @@ SupersedeItem = "a controller replaces a register item; closed to agents (exclud
 VoidItem = "a controller voids a register item; closed to agents (excluded:reserved)"
 ApplyRegisterImport = "a controller imports a register file; closed to agents (excluded:reserved)"
 CreateTravelers = "a person makes the travelers of an item and of those under it; closed to agents (excluded:reserved)"
+FulfilRequisition = "act: issuing stock is a person's act"

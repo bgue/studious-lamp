@@ -257,6 +257,31 @@ class CancelRequisition(_Strict):
         return _text(value)
 
 
+class FulfilLine(BaseModel):
+    """One line to fulfil: its 1-based position and a quantity, or all that is left of it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line: int = Field(ge=1, le=MAX_LINES)
+    qty: str | None = Field(default=None, pattern=QTY_PATTERN)
+
+
+class FulfilRequisition(_Strict):
+    """Issue stock against a material requisition, first in first out (ADR-0060). Without ``lines``
+    every line with something left is fulfilled. ``at``: when the stock was handed over (not in the
+    future). The actor holds ``requisitions.fulfil`` and ``materials.move``."""
+
+    requisition: str = Field(min_length=1, max_length=MAX_ID)
+    expected_version: int = Field(ge=1)
+    lines: list[FulfilLine] | None = Field(default=None, min_length=1, max_length=MAX_LINES)
+    at: datetime | None = None
+
+    @field_validator("at")
+    @classmethod
+    def _at(cls, value: datetime | None) -> datetime | None:
+        return _aware(value)
+
+
 class _OnWorkOrder(_Strict):
     work_order: str = Field(min_length=1, max_length=MAX_ID)
     expected_version: int = Field(ge=1)
@@ -315,6 +340,8 @@ __all__ = [
     "CloseWorkOrder",
     "CompleteWorkOrder",
     "EditRequisition",
+    "FulfilLine",
+    "FulfilRequisition",
     "GeneralBody",
     "LaborBody",
     "MaterialBody",

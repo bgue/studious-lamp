@@ -280,6 +280,7 @@ def check_module_spec() -> None:
         "StartWorkOrder": "requisitions.start",
         "CompleteWorkOrder": "requisitions.complete",
         "CloseWorkOrder": "requisitions.close",
+        "FulfilRequisition": "requisitions.fulfil",
     }, words
 
 

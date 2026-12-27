@@ -3,8 +3,9 @@
 A work order has its own stream; the requisition it carries out moves with it (D5): in one unit of
 work the work order takes its ``by_module`` transition (the guard ``no_open_blocking_constraints``
 of phase ``start`` runs there), its own event is appended, and the requisition takes the transition
-of the same name. Dates the person gives for work that happened (``at``) are valid time (ADR-0026):
-never in the future.
+of the same name; a material requisition's ``start`` carries the same guard, so a blocking
+constraint on the work order **or on the material requisition** refuses the start (ADR-0060). Dates
+the person gives for work that happened (``at``) are valid time (ADR-0026): never in the future.
 """
 
 from __future__ import annotations
@@ -216,7 +217,8 @@ def handle_assign_work_order(uow: UnitOfWork, cmd: AssignWorkOrder) -> CommandRe
 
 def handle_start_work_order(uow: UnitOfWork, cmd: StartWorkOrder) -> CommandResult:
     """Scheduled to In progress; ``at`` (not in the future) else now is the start. Refused while an
-    open blocking constraint of phase ``start`` sits on the work order."""
+    open blocking constraint of phase ``start`` sits on the work order or the material
+    requisition."""
     require_project(cmd)
     cmd = correlated(cmd)
     return _step(

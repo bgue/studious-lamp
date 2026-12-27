@@ -2,9 +2,8 @@
 
 ``Raised`` inserts the row of the kind its payload names (and checks it against the record type of
 the stream); ``Revised`` changes the fields it carries; ``Approved`` records who, when and the
-work order; ``Rejected`` records the reason; ``Cancelled`` and ``Fulfilled`` change no column here
-(the state is the envelope's, and the fulfilled quantities are written with the fulfilment
-command, P2-I4A S3)."""
+work order; ``Rejected`` records the reason; ``Cancelled`` changes no column (the state is the
+envelope's); ``Fulfilled`` writes each line's ``fulfilled_qty`` into ``lines_json``."""
 
 from __future__ import annotations
 
@@ -124,8 +123,10 @@ class RequisitionProjector:
                 )
             elif kind == REQUISITION_REJECTED:
                 update_row(conn, table, event, {"reject_reason": payload["reason"]})
-            elif kind in (REQUISITION_CANCELLED, REQUISITION_FULFILLED):
+            elif kind == REQUISITION_CANCELLED:
                 update_row(conn, table, event, {})
+            elif kind == REQUISITION_FULFILLED:
+                self._fulfil(conn, table, event, payload["lines"])
             else:
                 raise ValueError(f"RequisitionProjector cannot apply event type: {kind}")
         touch_record(conn, event)
@@ -149,6 +150,16 @@ class RequisitionProjector:
         conn.execute(
             text(f"INSERT INTO {TABLES[record_type]} ({columns}) VALUES ({marks})"), values
         )
+
+    @staticmethod
+    def _fulfil(conn: Connection, table: str, event: Event, issued: list[dict[str, Any]]) -> None:
+        held = conn.execute(
+            text(f"SELECT lines_json FROM {table} WHERE id = :id"), {"id": event.stream_id}
+        ).scalar_one()
+        lines: list[dict[str, Any]] = json.loads(held)
+        for entry in issued:
+            lines[int(entry["line"]) - 1]["fulfilled_qty"] = entry["fulfilled_qty"]
+        update_row(conn, table, event, {"lines_json": _cell("lines", lines)})
 
     @staticmethod
     def _revise(conn: Connection, table: str, event: Event, changes: dict[str, list[Any]]) -> None:

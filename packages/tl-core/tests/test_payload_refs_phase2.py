@@ -41,6 +41,16 @@ def _payload(field: str, value: str) -> dict[str, Any]:
     return {field: value, "other": "x"}
 
 
+def _pick(**ids: str) -> dict[str, Any]:
+    return {"lot_id": SHOWN, "location_id": SHOWN, "mto_line_id": SHOWN, "qty": "1.000", **ids}
+
+
+def _fulfilled(*picks: dict[str, Any]) -> dict[str, Any]:
+    """A ``Requisition.Fulfilled`` payload: a hidden pick goes whole, the quantities stay."""
+    line = {"line": 1, "item_id": SHOWN, "issued_qty": "2.000", "picks": list(picks)}
+    return {"lines": [line], "short_lines": 0}
+
+
 #: (stream type, event type, payload with the hidden id, payload with only the shown id, expected)
 ADDED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
     (
@@ -128,6 +138,16 @@ ADDED: list[tuple[str, str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
             "requisitions.GeneralRequisition",
             "requisitions.ScaffoldRequest",
         )
+    ],
+    *[
+        (
+            "requisitions.MaterialRequisition",
+            "Requisition.Fulfilled",
+            _fulfilled(_pick(**{field: HIDDEN}), _pick()),
+            _fulfilled(_pick(), _pick()),
+            _fulfilled(_pick()),
+        )
+        for field in ("lot_id", "location_id", "mto_line_id")
     ],
     *[
         (

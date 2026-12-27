@@ -1,10 +1,10 @@
 """What the requisitions module gives the platform (``tl_core.modules``; ADR-0010).
 
 The entry point ``throughline.modules`` / ``requisitions`` in this package's ``pyproject.toml``
-names ``spec``. The module registers its record types and projectors; it has ten commands
-(``REQUISITIONS_COMMANDS`` is the ten commands of P2-I4A S2). The four requisition kinds are
-``draft_only`` offline and the work order is ``none`` (``schema/modules/requisitions``); the
-drafts a foreman captures are listed with the commands."""
+names ``spec``. The module registers its record types and projectors; it has eleven commands
+(``REQUISITIONS_COMMANDS``: the ten of P2-I4A S2 and ``FulfilRequisition``). The four requisition
+kinds are ``draft_only`` offline and the work order is ``none`` (``schema/modules/requisitions``);
+the drafts a foreman captures are listed with the commands."""
 
 from __future__ import annotations
 
@@ -24,12 +24,14 @@ from tl_mod_requisitions.commands import (
     CloseWorkOrder,
     CompleteWorkOrder,
     EditRequisition,
+    FulfilRequisition,
     RaiseRequisition,
     RejectRequisition,
     ScheduleWorkOrder,
     StartWorkOrder,
 )
 from tl_mod_requisitions.guards import not_final
+from tl_mod_requisitions.handlers.fulfil import handle_fulfil_requisition
 from tl_mod_requisitions.handlers.requisitions import (
     handle_approve_requisition,
     handle_cancel_requisition,
@@ -51,6 +53,7 @@ from tl_mod_requisitions.names import (
     CLOSE,
     COMPLETE,
     EDIT,
+    FULFIL,
     RAISE,
     RECORD_TYPES,
     REJECT,
@@ -85,6 +88,7 @@ REQUISITIONS_COMMANDS: tuple[RequisitionCommand, ...] = (
     RequisitionCommand(StartWorkOrder, handle_start_work_order, START),
     RequisitionCommand(CompleteWorkOrder, handle_complete_work_order, COMPLETE),
     RequisitionCommand(CloseWorkOrder, handle_close_work_order, CLOSE),
+    RequisitionCommand(FulfilRequisition, handle_fulfil_requisition, FULFIL),
 )
 
 #: The life of a link that starts at the record (accept, decline, re-pin, verify, flag, retract).

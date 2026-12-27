@@ -13,7 +13,8 @@ def test_spec_registers_five_record_types_and_two_projectors() -> None:
     assert [p.name for p in projectors()] == ["requisitions_requisition", "requisitions_work_order"]
 
 
-def test_ten_commands_and_one_table_per_type() -> None:
-    assert len(REQUISITIONS_COMMANDS) == 10
+def test_the_commands_and_one_table_per_type() -> None:
+    assert [c.model.__name__ for c in REQUISITIONS_COMMANDS][-1] == "FulfilRequisition"
+    assert len({c.model for c in REQUISITIONS_COMMANDS}) == len(REQUISITIONS_COMMANDS)
     assert set(TABLES) == RECORD_TYPES
     assert all(t.startswith("cur_requisitions_") for t in TABLES.values())

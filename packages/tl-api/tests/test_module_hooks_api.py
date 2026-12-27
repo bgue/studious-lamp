@@ -46,6 +46,7 @@ REQUISITION_NAMES = [
     "StartWorkOrder",
     "CompleteWorkOrder",
     "CloseWorkOrder",
+    "FulfilRequisition",  # P2-REQ1 S3
 ]
 
 # The kit modules (scaffold, P2-I4B) were added after the capture; their commands are in kit.yaml.
@@ -484,7 +485,7 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert {(r[0], r[1]) for r in models} == {(c.model.__name__, c.access) for c in MODELS_COMMANDS}
     assert len(new) == (
         len(OLD_COMMANDS)
-        + 10
+        + 11
         + len(KIT_NAMES)
         + len(MODELS_COMMANDS)
         + len(schedule)
@@ -529,7 +530,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     rt1 = len(RT1_READ_ROUTES)  # P2-RT1 T0a
     assert len(route_lines(harness.app)) == (
         len(old_lines())
-        + 10
+        + 11
         + len(KIT_NAMES)
         + len(MODELS_NAMES)
         + 1
