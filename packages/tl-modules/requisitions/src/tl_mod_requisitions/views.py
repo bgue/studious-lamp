@@ -15,11 +15,18 @@ The template list in ``tl_mod_forms.views`` names its table's id the same way.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import Connection, Row, text
+from sqlalchemy import Connection, Row, bindparam, text
 from tl_core import confidentiality
+from tl_core.constraints.queries import list_constraints
+from tl_core.intent import NOT_AVAILABLE
+from tl_core.services.queries import record_history
+from tl_core.uow import UnitOfWork
+from tl_mod_materials.api import item_facts
 
 from tl_mod_requisitions.api import RequisitionRow, WorkOrderRow, work_order_for
 from tl_mod_requisitions.names import (
@@ -27,14 +34,18 @@ from tl_mod_requisitions.names import (
     KINDS,
     LABOR,
     MATERIAL,
+    REQUISITION_FULFILLED,
     REQUISITION_TYPES,
     SCAFFOLD,
+    SHORTAGE_CHECK,
     ST_OPEN,
     ST_REQUESTED,
     TABLES,
     WORK_ORDER_TABLE,
 )
 
+#: ``RequisitionRow.kind`` of a material requisition.
+MATERIAL_KIND: Final = "material"
 MAX_LIMIT: Final = 500
 MIN_LIMIT: Final = 1
 MSG_UNKNOWN_KIND: Final = "unknown requisition kind"
@@ -77,12 +88,49 @@ _WORK_ORDER_COLUMNS: Final = (
 
 
 @dataclass(frozen=True)
+class FulfilmentLine:
+    """One line of a material requisition: the item's code and the quantities as text."""
+
+    line: int
+    item: str
+    uom: str
+    asked: str
+    issued: str
+    short: str
+
+
+@dataclass(frozen=True)
+class FulfilmentPick:
+    """Stock issued for a line, from one lot at one location."""
+
+    line: int
+    lot: str
+    location: str
+    qty: str
+
+
+@dataclass(frozen=True)
+class Fulfilment:
+    """What a material requisition asked, got and still lacks, as one reader may see it.
+    ``from_location`` is the code of the location it draws from: ``None`` when it names none, and
+    also when the reader may not read it."""
+
+    lines: list[FulfilmentLine]
+    picks: list[FulfilmentPick]
+    shortage: str | None
+    from_location: str | None = None
+
+
+@dataclass(frozen=True)
 class RequisitionDetail:
-    """A requisition with its kind-specific columns as stored, and its work order if it has one."""
+    """A requisition with its kind-specific columns as stored (ids of records the reader may not
+    read are null), its work order if it has one, and for a material one its fulfilment when the
+    caller filled it (``fulfilment``)."""
 
     row: RequisitionRow
     fields: dict[str, str | None]
     work_order: WorkOrderRow | None
+    fulfilment: Fulfilment | None = None
 
 
 @dataclass(frozen=True)
@@ -135,6 +183,31 @@ def _work_order(row: Row[Any]) -> WorkOrderRow:
         hours_actual=_opt(row.hours_actual),
         version=int(row.version),
     )
+
+
+def _readable_fields(
+    conn: Connection, fields: dict[str, str | None], viewer: confidentiality.Viewer
+) -> dict[str, str | None]:
+    """``fields`` with null for every record id (an ``..._id`` column, or such a value in a line of
+    ``lines_json``) of a record the viewer may not read. Nothing else changes."""
+    stored = fields.get("lines_json")
+    lines: list[dict[str, Any]] = [] if stored is None else json.loads(stored)
+    held = [value for name, value in fields.items() if name.endswith("_id")]
+    held += [value for line in lines for name, value in line.items() if name.endswith("_id")]
+    hidden = confidentiality.hidden_among(conn, [str(v) for v in held if v], viewer)
+    if not hidden:
+        return fields
+    found = {
+        name: None if name.endswith("_id") and value in hidden else value
+        for name, value in fields.items()
+    }
+    if stored is not None:
+        for line in lines:
+            line.update({n: None for n, v in line.items() if n.endswith("_id") and v in hidden})
+        found["lines_json"] = json.dumps(
+            lines, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+    return found
 
 
 def requisition_list(
@@ -218,10 +291,130 @@ def requisition_detail(
         requisition = _requisition(record_type, row)
         return RequisitionDetail(
             row=requisition,
-            fields={column: _opt(getattr(row, column)) for column in columns},
+            fields=_readable_fields(
+                conn, {column: _opt(getattr(row, column)) for column in columns}, viewer
+            ),
             work_order=work_order_for(conn, requisition.id, viewer=viewer),
         )
     return None
+
+
+def quantity_text(value: str | Decimal) -> str:
+    """A quantity without trailing zeros: ``4``, ``2.5``, ``10``."""
+    return format(Decimal(value).normalize(), "f")
+
+
+def shortage_key(
+    conn: Connection,
+    scope: str,
+    requisition_id: str,
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> str | None:
+    """The key of the requisition's shortage constraint that is not Cleared or Withdrawn, as the
+    viewer may read it; else ``None``."""
+    return next(
+        (
+            c.key
+            for c in list_constraints(conn, scope, subject_id=requisition_id, viewer=viewer)
+            if c.check_name == SHORTAGE_CHECK and c.state not in ("Cleared", "Withdrawn")
+        ),
+        None,
+    )
+
+
+def _keys(conn: Connection, ids: list[str], viewer: confidentiality.Viewer) -> dict[str, str]:
+    """The key (a lot's number, a location's code) of each record among ``ids`` that the viewer
+    may read, a voided one too (what was issued stays issued). It reads the ids asked about,
+    however many the project has."""
+    shown = sorted(set(ids) - confidentiality.hidden_among(conn, ids, viewer))
+    if not shown:  # Postgres refuses the empty ``IN`` list of a text column
+        return {}
+    statement = text("SELECT id, key FROM cur_core_record WHERE id IN :ids").bindparams(
+        bindparam("ids", expanding=True)
+    )
+    return {str(r.id): str(r.key) for r in conn.execute(statement, {"ids": shown})}
+
+
+def _from_location(
+    conn: Connection, detail: RequisitionDetail, viewer: confidentiality.Viewer
+) -> str | None:
+    """The code of the requisition's from-location. One the viewer may not read answers ``None``,
+    as a requisition that names none does: nothing says that a hidden one is set."""
+    place = detail.fields.get("from_location_id")
+    return _keys(conn, [str(place)], viewer).get(str(place)) if place else None
+
+
+def _picks(
+    uow: UnitOfWork, requisition_id: str, viewer: confidentiality.Viewer
+) -> list[FulfilmentPick]:
+    """The picks of every fulfilment, oldest first, from the history as the viewer reads it (never
+    from a movement or stock row). A pick whose lot or location has no name is left out."""
+    with confidentiality.use_viewer(viewer):
+        events = record_history(uow, requisition_id)
+    picks: list[tuple[int, dict[str, Any]]] = [
+        (int(line["line"]), pick)
+        for event in events
+        if event.event_type == REQUISITION_FULFILLED
+        for line in event.payload["lines"]
+        for pick in line["picks"]
+    ]
+    if not picks:
+        return []
+    conn = uow.conn()
+    lots = _keys(conn, [str(p.get("lot_id")) for _, p in picks], viewer)
+    codes = _keys(conn, [str(p.get("location_id")) for _, p in picks], viewer)
+    named = (
+        (n, lots.get(str(p.get("lot_id"))), codes.get(str(p.get("location_id"))), p)
+        for n, p in picks
+    )
+    return [
+        FulfilmentPick(line=n, lot=lot, location=code, qty=quantity_text(p["qty"]))
+        for n, lot, code, p in named
+        if lot is not None and code is not None
+    ]
+
+
+def fulfilment(
+    uow: UnitOfWork,
+    detail: RequisitionDetail,
+    *,
+    viewer: confidentiality.Viewer = confidentiality.LOWEST,
+) -> Fulfilment | None:
+    """The lines, picks and shortage of a material requisition; ``None`` for another kind. Call it
+    only with a ``detail`` that ``requisition_detail`` returned for this same viewer. A line whose
+    item the viewer may not read says "not available"; nothing counts what was left out."""
+    if detail.row.kind != MATERIAL_KIND:
+        return None
+    conn = uow.conn()
+    scope = str(
+        conn.execute(
+            text("SELECT scope FROM cur_core_record WHERE id = :id"), {"id": detail.row.id}
+        ).scalar_one()
+    )
+    stored: list[dict[str, Any]] = json.loads(detail.fields["lines_json"] or "[]")
+    with confidentiality.use_viewer(viewer):
+        facts = item_facts(conn, scope, [str(x["item_id"]) for x in stored if x["item_id"]])
+    lines: list[FulfilmentLine] = []
+    for n, line in enumerate(stored, start=1):
+        item = facts.get(str(line["item_id"]))
+        asked, issued = Decimal(line["qty"]), Decimal(line["fulfilled_qty"])
+        lines.append(
+            FulfilmentLine(
+                line=n,
+                item=NOT_AVAILABLE if item is None else item.code,
+                uom=str(line["uom"]),
+                asked=quantity_text(asked),
+                issued=quantity_text(issued),
+                short=quantity_text(asked - issued),
+            )
+        )
+    return Fulfilment(
+        lines=lines,
+        picks=_picks(uow, detail.row.id, viewer),
+        shortage=shortage_key(conn, scope, detail.row.id, viewer=viewer),
+        from_location=_from_location(conn, detail, viewer),
+    )
 
 
 def work_order_list(
@@ -306,10 +499,16 @@ def work_order_detail(
 __all__ = [
     "KIND_COLUMNS",
     "MAX_LIMIT",
+    "Fulfilment",
+    "FulfilmentLine",
+    "FulfilmentPick",
     "RequisitionDetail",
     "WorkOrderDetail",
+    "fulfilment",
+    "quantity_text",
     "requisition_detail",
     "requisition_list",
+    "shortage_key",
     "work_order_detail",
     "work_order_list",
 ]

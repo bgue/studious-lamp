@@ -18664,6 +18664,102 @@
      ],
      "type": "object"
     },
+    "Fulfilment": {
+     "properties": {
+      "from_location": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "lines": {
+       "items": {
+        "$ref": "#/components/schemas/FulfilmentLine"
+       },
+       "type": "array"
+      },
+      "picks": {
+       "items": {
+        "$ref": "#/components/schemas/FulfilmentPick"
+       },
+       "type": "array"
+      },
+      "shortage": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "lines",
+      "picks",
+      "shortage"
+     ],
+     "type": "object"
+    },
+    "FulfilmentLine": {
+     "properties": {
+      "asked": {
+       "type": "string"
+      },
+      "issued": {
+       "type": "string"
+      },
+      "item": {
+       "type": "string"
+      },
+      "line": {
+       "type": "integer"
+      },
+      "short": {
+       "type": "string"
+      },
+      "uom": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "line",
+      "item",
+      "uom",
+      "asked",
+      "issued",
+      "short"
+     ],
+     "type": "object"
+    },
+    "FulfilmentPick": {
+     "properties": {
+      "line": {
+       "type": "integer"
+      },
+      "location": {
+       "type": "string"
+      },
+      "lot": {
+       "type": "string"
+      },
+      "qty": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "line",
+      "lot",
+      "location",
+      "qty"
+     ],
+     "type": "object"
+    },
     "GeneralBody": {
      "additionalProperties": false,
      "properties": {
@@ -37030,6 +37126,16 @@
         ]
        },
        "type": "object"
+      },
+      "fulfilment": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Fulfilment"
+        },
+        {
+         "type": "null"
+        }
+       ]
       },
       "row": {
        "$ref": "#/components/schemas/RequisitionRow"

@@ -8,9 +8,14 @@ which is the one 404 page for a reader who may not read the record. No row actio
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
+from tl_core import confidentiality as cf
+from tl_core import modules as tl_modules
+from tl_testkit.requisitions import req_world as req_world_module
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard
 from tl_web import present, routers
 from tl_web.log import LOGS
 
@@ -230,3 +235,33 @@ def test_the_record_page_of_a_hidden_requisition_is_the_404_page_for_a_reader_wh
         assert bob.get(f"{P}/records/{record}").status_code == 404
         assert bob.get(f"{P}/records/{record}").content == never.content
         assert ctl.get(f"{P}/records/{record}").status_code == 200
+
+
+def test_the_panel_shows_the_fulfilment_lines(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    htmlkit: Any,
+    tmp_path: Path,
+) -> None:
+    # the module's read-only world leaves its class source on until the module ends; a new world
+    # has no table for it, so the real sources are put back before the new one is built
+    monkeypatch.setattr(cf, "confidential_sources", tl_modules.confidential_sources)
+    fresh_world = request.getfixturevalue("fresh_world")
+    reqs = req_world_module.World(fresh_world.target)
+    reqs.people()
+    reqs.editions()
+    yard = Yard(reqs, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "8"))
+    yard.fulfil(rid)
+    key = reqs.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"]
+    panel = fresh_world.web("uma").client.get(f"{PAGE}/panel/{key}")
+    assert panel.status_code == 200
+    doc = htmlkit.parse(panel.text)
+    root = doc.by_id("log-panel") or doc.root
+    headings = [h.text() for h in root.find_all("h3")]
+    assert headings == ["Detail", "Fulfilment", "Picks", "Work order"]
+    shown = htmlkit.visible(root)
+    for fact in (FLANGE, yard.mat.lot_key(lot), "LA", "Shortage"):
+        assert fact in shown, fact
+    assert "lines_json" not in panel.text and "Lines json" not in panel.text

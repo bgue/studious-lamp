@@ -2807,13 +2807,18 @@ class EmbeddedClient:
         scope = f"project:{project}"
         with self._uow(True) as uow:
             self._require_requisition_view(uow, scope)
-            detail = requisition_views.requisition_detail(
-                uow.conn(), scope, key, viewer=confidentiality.current_viewer()
-            )
+            viewer = confidentiality.current_viewer()
+            detail = requisition_views.requisition_detail(uow.conn(), scope, key, viewer=viewer)
+            if detail is not None:
+                filled = requisition_views.fulfilment(uow, detail, viewer=viewer)
+                detail = dataclasses.replace(detail, fulfilment=filled)
         if detail is None:
             raise RecordNotFoundError(f"no requisition {key!r}")
         return RequisitionDetailBody(
-            row=detail.row, fields=detail.fields, work_order=detail.work_order
+            row=detail.row,
+            fields=detail.fields,
+            work_order=detail.work_order,
+            fulfilment=detail.fulfilment,
         )
 
     def list_work_orders(

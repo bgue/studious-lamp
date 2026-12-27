@@ -20656,6 +20656,122 @@
         "title": "FulfilRequisitionBody",
         "type": "object"
       },
+      "Fulfilment": {
+        "description": "What a material requisition asked, got and still lacks, as one reader may see it.\n``from_location`` is the code of the location it draws from: ``None`` when it names none, and\nalso when the reader may not read it.",
+        "properties": {
+          "from_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Location"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentPick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "shortage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortage"
+          }
+        },
+        "required": [
+          "lines",
+          "picks",
+          "shortage"
+        ],
+        "title": "Fulfilment",
+        "type": "object"
+      },
+      "FulfilmentLine": {
+        "description": "One line of a material requisition: the item's code and the quantities as text.",
+        "properties": {
+          "asked": {
+            "title": "Asked",
+            "type": "string"
+          },
+          "issued": {
+            "title": "Issued",
+            "type": "string"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "uom": {
+            "title": "Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "item",
+          "uom",
+          "asked",
+          "issued",
+          "short"
+        ],
+        "title": "FulfilmentLine",
+        "type": "object"
+      },
+      "FulfilmentPick": {
+        "description": "Stock issued for a line, from one lot at one location.",
+        "properties": {
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "lot": {
+            "title": "Lot",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "lot",
+          "location",
+          "qty"
+        ],
+        "title": "FulfilmentPick",
+        "type": "object"
+      },
       "GeneralBody": {
         "additionalProperties": false,
         "properties": {
@@ -41415,7 +41531,7 @@
         "type": "object"
       },
       "RequisitionDetailBody": {
-        "description": "A requisition with its kind-specific fields as stored, and its work order or null.",
+        "description": "A requisition with its kind-specific fields as stored (ids of records the reader may not\nread are null), its work order or null, and for a material one its fulfilment.",
         "properties": {
           "fields": {
             "additionalProperties": {
@@ -41430,6 +41546,16 @@
             },
             "title": "Fields",
             "type": "object"
+          },
+          "fulfilment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fulfilment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "row": {
             "$ref": "#/components/schemas/RequisitionRow"

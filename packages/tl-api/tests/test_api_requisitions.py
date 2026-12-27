@@ -26,12 +26,14 @@ from tl_core.auth import module_roles, sessions
 from tl_core.modules import ConfidentialSource
 from tl_mod_requisitions import views
 from tl_testkit.api.harness import Harness
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard, restrict
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
 PROJECT = "/projects/P123"
 IWP = "awp.IWP"
 MISSING = "P123-REQ-9999"
+HIDDEN_TYPES = ["materials.StockLot", "materials.ProjectItem"]
 CLASS_TABLE = "p2i4a_t04c1_class"
 
 
@@ -252,3 +254,38 @@ def test_a_hidden_key_answers_as_a_missing_one(rig: Rig) -> None:
     assert hidden.content == elsewhere.content
     missing = _get(rig, "uma", f"{PROJECT}/requisitions/{MISSING}")
     assert missing.status_code == 404 and missing.json()["error"] == "record_not_found"
+
+
+def test_the_detail_carries_fulfilment_for_material_only(rig: Rig, tmp_path: Path) -> None:
+    yard = Yard(rig.world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "8"))
+    yard.fulfil(rid)
+    body = _get(rig, "uma", f"{PROJECT}/requisitions/{_key(rig.world, rid)}").json()
+    assert body["fulfilment"]["lines"] == [
+        {"line": 1, "item": FLANGE, "uom": "EA", "asked": "8", "issued": "6", "short": "2"}
+    ]
+    assert body["fulfilment"]["picks"] == [
+        {"line": 1, "lot": yard.mat.lot_key(lot), "location": "LA", "qty": "6"}
+    ]
+    assert body["fulfilment"]["shortage"] == _key(rig.world, yard.open_constraints(rid)[0]["id"])
+    assert "lines_json" in body["fields"]
+    assert _get(rig, "uma", f"{PROJECT}/requisitions/{rig.raised}").json()["fulfilment"] is None
+
+
+def test_the_route_reads_fulfilment_as_its_reader(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    yard = Yard(rig.world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "4"))
+    yard.fulfil(rid)
+    key, lot_key = _key(rig.world, rid), yard.mat.lot_key(lot)
+    restrict(rig.world, monkeypatch, HIDDEN_TYPES, lot, yard.items[FLANGE])
+    low = _get(rig, "uma", f"{PROJECT}/requisitions/{key}")
+    assert low.json()["fulfilment"]["picks"] == []
+    assert low.json()["fulfilment"]["lines"][0]["item"] == "not available"
+    assert lot_key not in low.text and FLANGE not in low.text
+    seen = _get(rig, "ada", f"{PROJECT}/requisitions/{key}").json()["fulfilment"]
+    assert seen["lines"][0]["item"] == FLANGE
+    assert [p["lot"] for p in seen["picks"]] == [lot_key]

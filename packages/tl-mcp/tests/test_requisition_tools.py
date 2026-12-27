@@ -21,6 +21,7 @@ from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.requisition_tools import REQUISITION_MCP_ACTIONS
 from tl_mcp.server import build_server
 from tl_testkit.mcp.mcp_harness import McpHarness
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard, restrict
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -260,3 +261,47 @@ def test_every_reader_sees_the_open_requisition_and_a_made_up_key_gets_one_text(
         assert f"no requisition {FAKE_KEY!r} in project {PROJECT!r}" in missing
     finally:
         env.close()
+
+
+def test_get_requisition_carries_fulfilment(env: McpHarness, world: Any, tmp_path: Path) -> None:
+    yard = Yard(world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "8"))
+    yard.fulfil(rid)
+    detail = env.structured("get_requisition", project=PROJECT, key=key_of(world, rid))
+    assert detail["fulfilment"]["lines"][0] == {
+        "line": 1,
+        "item": FLANGE,
+        "uom": "EA",
+        "asked": "8",
+        "issued": "6",
+        "short": "2",
+    }
+    assert detail["fulfilment"]["picks"][0]["lot"] == yard.mat.lot_key(lot)
+    assert detail["fulfilment"]["shortage"] is not None
+    labour = key_of(world, world.raise_labor("uma"))
+    other = env.structured("get_requisition", project=PROJECT, key=labour)
+    assert other["fulfilment"] is None
+
+
+def test_get_requisition_reads_fulfilment_as_its_reader(
+    env: McpHarness, world: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    world.person("ctl", ("document_controller",))
+    yard = Yard(world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "4"))
+    yard.fulfil(rid)
+    key, lot_key = key_of(world, rid), yard.mat.lot_key(lot)
+    restrict(world, monkeypatch, ["materials.StockLot", "materials.ProjectItem"], lot,
+             yard.items[FLANGE])  # fmt: skip
+
+    def read(who: str) -> str:
+        server = build_server(env.factory, actor=f"user:{who}", lake_dir=tmp_path / who)
+        return text_of(server, "get_requisition", {"project": PROJECT, "key": key})
+
+    low = read("uma")
+    assert "not available" in low
+    assert lot_key not in low and FLANGE not in low
+    seen = read("ctl")
+    assert lot_key in seen and FLANGE in seen

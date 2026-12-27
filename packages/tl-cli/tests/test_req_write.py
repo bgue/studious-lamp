@@ -12,6 +12,7 @@ import importlib.util
 import shutil
 import sqlite3
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -30,6 +31,11 @@ IWP_TITLE = "Rack 12 piping"
 def load_req_world() -> ModuleType:
     """The ``req_world`` helper of the requisitions tests."""
     return importlib.import_module("tl_testkit.requisitions.req_world")
+
+
+def load_fulfil_world() -> ModuleType:
+    """The ``fulfil_world`` helper: stock (``Yard``) and material requisitions for fulfilment."""
+    return importlib.import_module("tl_testkit.requisitions.fulfil_world")
 
 
 def load_awp_world() -> ModuleType:
@@ -257,3 +263,80 @@ def test_help_lists_the_write_verbs_of_both_groups(cli: Cli) -> None:
         assert verb in req_help
     for verb in ("schedule", "assign", "start", "complete", "close"):
         assert verb in wo_help
+
+
+# --- fulfil ---------------------------------------------------------------------------------------
+
+
+def stocked(tmp_path: Path, asked: str = "10") -> tuple[Cli, Any, str, str]:
+    """A new ledger in ``tmp_path``: people, standards, four flanges in stock (one lot), and one
+    material requisition for ``asked`` flanges, approved (its work order is open). Returns the CLI,
+    the yard, the requisition key and the lot."""
+    db = tmp_path / "stock.db"
+    target = as_target(str(db))
+    create_schema(target)
+    world = load_req_world().World(target)
+    world.people()
+    world.editions()
+    yard = load_fulfil_world().Yard(world, tmp_path / "objects")
+    lot = yard.lot("4")
+    rid = yard.approved((load_fulfil_world().FLANGE, asked))
+    cli = Cli(db, tmp_path)
+    return cli, yard, cli.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=rid), lot
+
+
+def test_fulfil_prints_each_line_and_the_shortage_key(tmp_path: Path) -> None:
+    cli, _yard, key, _lot = stocked(tmp_path)
+    lines = cli.ok(cli.req("fulfil", key))
+    assert lines[0].startswith(f"fulfil {key}  version ")
+    assert lines[1] == "line 1  issued 4  fulfilled 4  short 6 EA"
+    shortages = [line for line in lines if line.startswith("shortage ")]
+    assert len(shortages) == 1
+    assert shortages[0].startswith("shortage P123-")
+
+
+def test_fulfil_with_line_and_quantity_issues_only_that(tmp_path: Path) -> None:
+    cli, yard, key, lot = stocked(tmp_path)
+    lines = cli.ok(cli.req("fulfil", key, "--line", "1:1"))
+    assert lines[1] == "line 1  issued 1  fulfilled 1  short 9 EA"
+    assert yard.on_hand(lot) == Decimal("3")
+
+
+def test_a_full_fulfil_prints_no_shortage_line(tmp_path: Path) -> None:
+    cli, _yard, key, _lot = stocked(tmp_path, asked="4")
+    lines = cli.ok(cli.req("fulfil", key))
+    assert lines[1] == "line 1  issued 4  fulfilled 4  short 0 EA"
+    assert not [line for line in lines if line.startswith("shortage ")]
+
+
+def test_a_repeated_or_zero_line_is_refused_before_the_ledger(tmp_path: Path) -> None:
+    cli, yard, key, _lot = stocked(tmp_path)
+    before = yard.events()
+    refused = [
+        (("--line", "1", "--line", "1"), "error: line 1: the line is named twice"),
+        (("--line", "1:0"), "error: --line 1:0: expected N or N:QTY"),
+        (("--line", "x"), "error: --line x: expected N or N:QTY"),
+    ]
+    for options, said in refused:
+        result = cli.req("fulfil", key, *options)
+        assert result.exit_code == 1, result.output
+        assert result.stderr.splitlines() == [said]
+        assert "Traceback" not in result.output
+    assert yard.events() == before
+
+
+def test_fulfil_of_an_unknown_key_says_no_requisition(tmp_path: Path) -> None:
+    cli, _yard, _key, _lot = stocked(tmp_path)
+    result = cli.req("fulfil", "P123-REQ-MAT-9999")
+    assert result.exit_code == 1
+    assert result.stderr.splitlines() == ["error: no requisition P123-REQ-MAT-9999"]
+
+
+def test_a_viewer_may_not_fulfil(tmp_path: Path) -> None:
+    cli, yard, key, _lot = stocked(tmp_path)
+    yard.world.person("val", ("user",), grant="viewer")
+    before = yard.events()
+    result = cli.req("fulfil", key, who="user:val")
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: forbidden")
+    assert yard.events() == before
