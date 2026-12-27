@@ -1,4 +1,4 @@
-"""The requisitions module spec: record types, projectors, ten commands (P2-I4A S1, S2)."""
+"""The requisitions module spec: record types, projectors, commands (P2-I4A S1, S2; P2-REQ1 S3)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,19 @@ def test_spec_registers_five_record_types_and_two_projectors() -> None:
     assert [p.name for p in projectors()] == ["requisitions_requisition", "requisitions_work_order"]
 
 
-def test_ten_commands_and_one_table_per_type() -> None:
-    assert len(REQUISITIONS_COMMANDS) == 10
+def test_the_commands_and_one_table_per_type() -> None:
+    assert [c.model.__name__ for c in REQUISITIONS_COMMANDS] == [
+        "RaiseRequisition",
+        "EditRequisition",
+        "ApproveRequisition",
+        "RejectRequisition",
+        "CancelRequisition",
+        "ScheduleWorkOrder",
+        "AssignWorkOrder",
+        "StartWorkOrder",
+        "CompleteWorkOrder",
+        "CloseWorkOrder",
+        "FulfilRequisition",
+    ]
     assert set(TABLES) == RECORD_TYPES
     assert all(t.startswith("cur_requisitions_") for t in TABLES.values())

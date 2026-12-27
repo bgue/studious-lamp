@@ -18356,6 +18356,125 @@
      ],
      "type": "object"
     },
+    "FulfilLine": {
+     "additionalProperties": false,
+     "properties": {
+      "line": {
+       "maximum": 200.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "qty": {
+       "anyOf": [
+        {
+         "pattern": "^(0|[1-9][0-9]{0,9})(\\.[0-9]{1,4})?$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "line"
+     ],
+     "type": "object"
+    },
+    "FulfilRequisitionBody": {
+     "additionalProperties": false,
+     "properties": {
+      "at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "lines": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/components/schemas/FulfilLine"
+         },
+         "maxItems": 200,
+         "minItems": 1,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "requisition": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "scope",
+      "requisition",
+      "expected_version"
+     ],
+     "type": "object"
+    },
     "GeneralBody": {
      "additionalProperties": false,
      "properties": {
@@ -69504,6 +69623,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/FlagLinkBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/FulfilRequisition": {
+    "post": {
+     "operationId": "command_FulfilRequisition",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FulfilRequisitionBody"
         }
        }
       },

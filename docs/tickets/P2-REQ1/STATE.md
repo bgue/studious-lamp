@@ -4,8 +4,8 @@
 S1  p mrg f 6e9535025 materials reads, dependency
 S2  p mrg f 523f63ca5 event, start guard, demo stub
 T01 t mrg f c985f92db quantity and unit
-S3  p disp f 826d0071c review: tests only; fulfil and shortage; spec written
-S4  p disp f - readiness check, seed; beside S3
+S3  p mrg f 5be3af865 fulfil and shortage
+S4  p disp f 7e34f5102 reviewed, fixed; merges next
 T06 t mrg f done stock() hidden places; test provided
 C1  p disp f - feed cards, withdraw, payload refs (S3 review F4-F6)
 S5  p todo f - hidden pins, clause 8
@@ -32,8 +32,8 @@ D15 2026-12-27 The readiness check also watches materials.StockLot. S4.
 D16 2026-12-27 Demo clause 7 moves to T04 (S4 runs beside S3).
 
 ## SEC
-F1 MD open Fulfilled payload ids unredacted (S2 review); S3 steps 2e, 5.
-F2 LO open restricted-IWP start must answer as unknown id; S3 test.
+F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review); S3 steps 2e, 5.
+F2 LO fixed@S3 restricted-IWP start must answer as unknown id; S3 test.
 
 ## OPEN
 none

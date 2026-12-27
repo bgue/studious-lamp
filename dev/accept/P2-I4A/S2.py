@@ -27,6 +27,7 @@ from tl_mod_requisitions import api  # noqa: E402
 from tl_mod_requisitions.errors import RequisitionStateError, StaleVersionError  # noqa: E402
 from tl_mod_requisitions.module import PROPOSABLE, REQUISITIONS_COMMANDS  # noqa: E402
 from tl_testkit.requisitions.req_world import IWP, LABOR, World  # noqa: E402
+from tl_testkit.subjects import fill_subjects  # noqa: E402
 
 CLEARED = cf.Viewer(actor="user:ctl", level=1, account="user:ctl")
 SCOPE = "project:P123"
@@ -167,6 +168,7 @@ def main() -> None:
             text("UPDATE cur_requisitions_labor_requisition SET for_record_id = :s WHERE id = :i"),
             {"s": subject, "i": mine},
         )
+        fill_subjects(uow.conn(), [mine])
     assert read(w, api.open_requisitions_for, subject) == []
     assert read(w, api.work_order_for, mine) is None
     assert [r.id for r in read(w, api.open_requisitions_for, subject, viewer=CLEARED)] == [mine]
@@ -240,6 +242,7 @@ def main() -> None:
     excluded = set(
         tomllib.loads((ROOT / "tests/tools/proposable_exclusions.toml").read_text())["commands"]
     )
+    excluded &= {c.model.__name__ for c in REQUISITIONS_COMMANDS}  # the file lists every module's
     rows = {p.model.__name__ for p in PROPOSABLE}
     assert rows | excluded == {c.model.__name__ for c in REQUISITIONS_COMMANDS}
     passed("every command is a proposable row or an exclusion")

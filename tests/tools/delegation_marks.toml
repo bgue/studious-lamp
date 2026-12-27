@@ -15,6 +15,7 @@ RaiseRequisition = "requisitions proposal row, access requisitions.raise"
 PlanInspection = "quality proposal row, access quality.inspection.plan"
 
 [excluded]
+FulfilRequisition = "reserved"
 # awp
 DefineWbsNode = "reserved"
 ReviseWbsNode = "reserved"

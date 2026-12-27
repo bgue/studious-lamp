@@ -288,7 +288,19 @@ PAYLOAD_REFS: Final[dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
     "materials.MTO": {"MTO.Defined": (("derived_document_id", "revision_id"), ())},
     "materials.MTOLine": {"MTOLine.Assigned": (("work_package_id",), ())},
     "requisitions.LaborRequisition": _REQUISITION_RAISED,
-    "requisitions.MaterialRequisition": _REQUISITION_RAISED,
+    # a pick whose lot, location or take-off line the viewer may not read goes whole; the
+    # quantities are the line's own facts and stay (ADR-0060)
+    "requisitions.MaterialRequisition": {
+        **_REQUISITION_RAISED,
+        "Requisition.Fulfilled": (
+            (
+                "lines[].picks[].lot_id",
+                "lines[].picks[].location_id",
+                "lines[].picks[].mto_line_id",
+            ),
+            (),
+        ),
+    },
     "requisitions.GeneralRequisition": _REQUISITION_RAISED,
     "requisitions.ScaffoldRequest": _REQUISITION_RAISED,
     "requisitions.WorkOrder": {
