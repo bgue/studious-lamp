@@ -9,7 +9,7 @@ S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f f9cc8bc9d stock() hidden places
 C1  p mrg f 441de18ed feed cards, withdraw, payload refs
 C2  p disp f - generic commands go round a constraint's rules
-T02 p disp f - reads on every surface, clause 10
+T02 p disp f 0fa9f66b5 reviewed: no leak; fix round
 T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
 T04 p todo f - docs, tour, clause 7, all ten
