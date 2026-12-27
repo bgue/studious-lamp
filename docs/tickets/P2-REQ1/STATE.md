@@ -1,9 +1,9 @@
 # P2-REQ1 STATE  r=1 base=53552ab95 C=C0 ck=- gate=n/a wt=/home/user/wt/req1-plan
 
 ## BOARD
-S1  p disp f ebed7bc9c materials reads; review: tests to add
+S1  p mrg f 6e9535025 materials reads, dependency
 S2  p disp f - event, start guard, demo stub
-T01 t todo f - quantity and unit; after S1
+T01 t disp f - quantity and unit; after S1
 S3  p todo f - fulfil and shortage; spec next round
 S4  p todo f - readiness check; spec next round
 S5  p todo f - hidden pins (was U4p)

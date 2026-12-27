@@ -378,13 +378,14 @@ class World:
         location: str = "LA",
         po_line: str | None = None,
         mtr: bool = False,
+        received_on: str = "2026-11-02",
         **more: Any,
     ) -> CommandResult:
         """Create, inspect, (attach the MTR) and accept a receipt; the accept's result."""
         made = self.run(
             handle_create_receipt,
             CreateReceipt,
-            received_on="2026-11-02",
+            received_on=received_on,
             location_code=location,
             po_line=po_line,
             lines=lines,
