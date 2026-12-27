@@ -412,3 +412,6 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | Two requisitions that want the same stock each count it as cover (`pending`, never Ready) until one is fulfilled | P2-REQ1 S4 review F4; as specified | If planners ask for it |
 | 200 stock movements in one receipt cost 30 to 40 s of follower time at 200 open work packages (estimate from 0.15 to 0.2 s per event on Postgres): readiness is queued again per event | P2-REQ1 S4 review; `materials_reserved` already does this | When a site posts receipts of that size |
 | `RaiseIssue` has no offline draft: raising an issue without a connection is refused | P2-QUAL U1a; the design asks for a draft | With the field work on issues, before site use |
+| Another person may decline the link suggestion of someone else's post, and the same suggestion is then refused for good: a link that starts at a feed post has no owner check | P2-REQ1 C2 review F3 | With the next change to feed links |
+| `SplitIwp` says it voids the source's open constraints; it does not, and the new packages do not carry them: holds raised by a person are lost (a check's hold is raised again) | P2-REQ1 C2 review F6, by reading | Before site use; decide copy or refuse |
+| A generic `supersede` ends an `engineering.Tag` with no successor and no `Tag.Superseded` | P2-REQ1 C2 review (4) | With the next change to tags |

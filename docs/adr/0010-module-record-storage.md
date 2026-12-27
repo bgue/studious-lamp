@@ -160,3 +160,7 @@ asks it through `tl_core.actions.allowed_actions` (`GET /records/{id}/actions`; 
 4. **An offer is advice.** The command still checks its state and its access when it runs, and a refusal is shown as it is.
    What the table cannot say (a letter we received is never issued; an RFI is escalated once, after an answer) is a check
    on the row, read from the rows the handler reads. Commands that need no record (register, create) are never offered.
+
+## Amendments (2026-12-27)
+
+- A core record type with commands of its own (`CORE_OWN_COMMANDS`, today `core.Constraint`) takes no generic command but links and files, like a module type (P2-REQ1-C2).

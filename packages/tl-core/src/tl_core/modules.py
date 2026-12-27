@@ -83,6 +83,30 @@ GENERIC_COMMANDS = frozenset(
     }
 )
 
+#: Core record types that change through their own commands (ADR-0010 and ADR-0024, amendments
+#: 2026-12-27): record type to (the generic commands it still takes, its name in the refusal). A
+#: type listed here is closed to every other generic command: links and files only.
+CORE_OWN_COMMANDS: Final[Mapping[str, tuple[frozenset[str], str]]] = MappingProxyType(
+    {
+        "core.Constraint": (
+            frozenset(
+                {
+                    "AddLink",
+                    "SuggestLink",
+                    "AttachFile",
+                    "AcceptLink",
+                    "DeclineLink",
+                    "RepinLink",
+                    "VerifyLink",
+                    "FlagLink",
+                    "RetractLink",
+                }
+            ),
+            "constraint",
+        ),
+    }
+)
+
 #: ``(conn, record_id, slot)``: raise ``UnsupportedRecordTypeError`` when the record's *state* does
 #: not allow the generic command (ADR-0010 addendum, P1-I2). ``slot`` is the file slot of an
 #: ``AttachFile`` (``None`` for an unslotted attachment and for every other command).
@@ -654,20 +678,32 @@ def module_projectors(specs: Sequence[ModuleSpec] | None = None) -> list[Project
     return projectors
 
 
-def require_generic_command(record_type: str, command: str) -> None:
-    """Refuse ``command`` on a record of a module type that does not allow it.
+def core_refusal(record_type: str, command: str) -> str | None:
+    """The refusal text when ``record_type`` is a core type that does not take ``command``."""
+    allowed, name = CORE_OWN_COMMANDS.get(record_type, (GENERIC_COMMANDS, ""))
+    if command in allowed:
+        return None
+    return f"{command} cannot change a {record_type} record: it changes through the {name} commands"
 
-    A core or extension record type is not a module's and passes. Raises
+
+def require_generic_command(record_type: str, command: str) -> None:
+    """Refuse ``command`` on a record of a type that does not allow it.
+
+    A module's record type allows what its spec lists; a core type in ``CORE_OWN_COMMANDS`` what
+    its row lists; ``core.Record`` and extension types pass. Raises
     ``UnsupportedRecordTypeError`` (422 ``unsupported_record_type``) with a fixed message that
     names the type and the command, so every entry point (API, CLI, MCP, a proposal accepted
     later) answers the same.
     """
+    from tl_core.services.errors import UnsupportedRecordTypeError  # avoid an import cycle
+
+    refusal = core_refusal(record_type, command)
+    if refusal is not None:
+        raise UnsupportedRecordTypeError(refusal)
     for spec in load_modules():
         if record_type in spec.record_types:
             if command in spec.generic_commands.get(record_type, frozenset()):
                 return
-            from tl_core.services.errors import UnsupportedRecordTypeError  # avoid an import cycle
-
             raise UnsupportedRecordTypeError(
                 f"{command} cannot change a {record_type} record: it changes through the "
                 f"{spec.name} module's own commands"
@@ -686,7 +722,7 @@ def require_generic(
     """``require_generic_command``, the module role check, and the module's state guard.
 
     The guard (``ModuleSpec.generic_guards``) sees the record as it is now: the same command may be
-    allowed in one state and refused in another. A core or extension type passes.
+    allowed in one state and refused in another. ``core.Record`` and extension types pass.
 
     When ``actor`` is given and the type is a module's, the actor needs the access word ``user`` for
     that module on the record's scope (``ForbiddenError``; ADR-0021): a generic command on a module
