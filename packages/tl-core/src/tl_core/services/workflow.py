@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from tl_core import confidentiality
 from tl_core.ledger import NewEvent
-from tl_core.modules import bound_psets, require_generic
+from tl_core.modules import bound_psets, core_refusal, require_generic
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import (
     GuardFailedError,
@@ -113,6 +113,9 @@ def workflow_status(
 ) -> WorkflowStatus:
     """The record's state and every transition that starts there, each with its guard results.
 
+    A core type that changes through its own commands (``CORE_OWN_COMMANDS``) shows its state and
+    offers no transition: ``TransitionWorkflow`` refuses it.
+
     Raises ``RecordNotFoundError``, ``NoWorkflowError`` or ``InvalidStateError``. The guard
     results are the same ones ``TransitionWorkflow`` would act on, so a client can show why an
     action is blocked before the user tries it.
@@ -123,7 +126,8 @@ def workflow_status(
     facts = _facts(uow, row)
     today = utcnow().date()
     options: list[TransitionOption] = []
-    for transition in definition.transitions_from(state):
+    refused = core_refusal(row.type, "TransitionWorkflow")
+    for transition in [] if refused else definition.transitions_from(state):
         guards = evaluate_guards(uow, facts, transition, roles=roles, today=today)
         options.append(
             TransitionOption(

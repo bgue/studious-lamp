@@ -168,3 +168,7 @@ v2 of this ADR folds them in before the first core piece.
 F1, F2, F7, F8, F9, F11, F12 and F13 are in the Decision text above; F10 in the thin slice. Plan: pieces C1 (schema, gate:
 orchestrator with an APPROVALS line) and C2 (commands), see `docs/tickets/P2-I2/C1-core-constraint-schema.md` and
 `C2-core-constraint-commands.md`. Sec rows: the guard evaluation and the constraint class join, each over its commit range.
+
+## Amendments (2026-12-27)
+
+- A constraint changes through the constraint commands only: `TransitionWorkflow`, `VoidRecord`, `UpdateRecord` and `SetPsetValues` are refused and no surface offers a transition; links and files stay (P2-REQ1-C2).
