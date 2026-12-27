@@ -7,8 +7,9 @@ T01 t mrg f c985f92db quantity and unit
 S3  p mrg f 5be3af865 fulfil and shortage
 S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f f9cc8bc9d stock() hidden places
-C1  p disp f - feed cards, withdraw, payload refs
-T02 p disp f - reads on every surface, clause 10
+C1  p mrg f 441de18ed feed cards, withdraw, payload refs
+C2  p disp f - generic commands go round a constraint's rules
+T02 p disp f 0fa9f66b5 reviewed: no leak; fix round
 T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
 T04 p todo f - docs, tour, clause 7, all ten
@@ -37,6 +38,7 @@ D19 2026-12-27 Detail holds no id of a record hidden from the reader (`lines_jso
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
 F2 LO fixed@S3 restricted-IWP start must answer as unknown id.
+F3 HI open TransitionWorkflow and VoidRecord move a check-raised constraint without its words (older than this increment); C2.
 
 ## OPEN
 Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs orch raised T03

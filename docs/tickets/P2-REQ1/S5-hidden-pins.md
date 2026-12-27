@@ -1,6 +1,6 @@
 # P2-REQ1 S5: hidden equals missing for a fulfilled requisition; demo clause 8   kind: piece   review: full   tier: builder
 
-Base `p2/register` with T02, T03 and C1 merged, branch `p2/register-req1-s5`, worktree `/home/user/wt/register-req1-s5`. Tests and demo only: no production code.
+Base `p2/register` with T02, T03 and C1 merged, branch `p2/register-req1-s5`, worktree `/home/user/wt/register-req1-s5`. Production code: step 0 only.
 Read: `tests/confidentiality/test_rt1_walk.py` (walk shape), `tl_mod_assign/walk_world.py` (`Answer`, `answer_of_response`, `answer_of_error`, `assert_hidden_equals_missing`, `MISSING_KEY`), `tl_testkit/requisitions/fulfil_world.py`, `tests/services/test_req_fulfil_readers.py`.
 
 ## Already proven; do not repeat
@@ -9,6 +9,12 @@ Read: `tests/confidentiality/test_rt1_walk.py` (walk shape), `tl_mod_assign/walk
 - `test_readiness_requisitions.py`: restricted PO line, lot, IWP holds; `test_what_is_stored_for_a_restricted_iwp_is_hidden_from_the_lowest_viewer`.
 - `tests/services/test_req_fulfil_readers.py`: a lot classed after issue, on the requisition's history, `/events`, stream, webhook body, lake.
 - `tl-core/tests/test_payload_refs_phase2.py`; C1's `tests/property/test_feed_subject_cards.py`.
+
+## Step 0: the history names no hidden id (from the T02 review, probed as the lowest reader)
+`tl_core/intent.py` `PAYLOAD_REFS`, the three material rows: `Requisition.Raised` `from_location_id`, `lines[].item_id`, `lines[].cost_code_id`; `Requisition.Revised` `changes.from_location_id[0|1]`, `changes.lines[0|1][].item_id`, `changes.lines[0|1][].cost_code_id`;
+`Requisition.Fulfilled` `lines[].item_id`. The id reads null; the line itself and its quantities stay (T02 shows "not available" for the same line), so the "drop the whole item" rule of a path that ends in `[]` does not fit here: extend the path language by the smallest step (say how in the module comment),
+with the old rows unchanged. Every other row of the dict keeps its result (its tests stay as they are). A case for each path in `tl-core/tests/test_payload_refs_phase2.py`; readers: history, `/events`, stream, webhook body, lake, MCP.
+Then T02's read-out of the same requisition is unchanged for a cleared reader. Stop when a required key of a reader (projector, lake silver, history text) breaks on null. Mutants: one path dropped; the line dropped whole.
 
 ## Build
 `tests/confidentiality/test_req_fulfil_walk.py` (new). Fixture: `World.people()`, `editions()`, `world.person("dora", ("user", "document_controller"))`; two IWPs made by the awp world (`AwpWorld(db).iwp(...)`, as `test_readiness_requisitions.py` does), one to be restricted; a `Yard`; one requisition per IWP, asked above stock, approved, scheduled, fulfilled by the cleared viewer; readiness evaluated for both; then `restrict(world, monkeypatch, ["awp.IWP"], iwp)`. HTTP readers `{"user": "rob", "controller": "dora", "admin": "ada", "agent": "bot"}` through `Harness.build(..., target=db)`; `system` on view functions. Hidden for user and agent; controller, admin, system read it (positive control in the same test).
@@ -32,8 +38,8 @@ Demo: `dev/demos/p2_req1_demo.py` `def hidden() -> str` in `CLAUSES["hidden"]`. 
 `requisition_detail` ignores `viewer`; the constraint list drops its subject filter; fulfil posts `requisition_id` on a `PostedMovement`; `redact_for_viewer` returns events unchanged; `tl req fulfil` looks the key up with the system viewer.
 
 ## Allowed paths
-The new test, the two demo files, `docs/reports/P2-REQ1/S5.md`.
-**Not touched:** all production code; `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, viewer pages of `tl-web`; `test_web_imports.py`. No baseline, pin manifest or permission snapshot refreshed.
+`tl_core/intent.py` and its test (step 0), the new test, the two demo files, `docs/reports/P2-REQ1/S5.md`.
+**Not touched:** all other production code; `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, viewer pages of `tl-web`; `test_web_imports.py`. No baseline, pin manifest or permission snapshot refreshed.
 
 ## Gates
 `just check`; `just gate tests/confidentiality tests/services packages/tl-modules/requisitions/tests`; `just gate-pg packages/tl-modules/requisitions/tests tests/confidentiality`; `CLAUSES="8" bash dev/demos/P2-REQ1.sh`.
