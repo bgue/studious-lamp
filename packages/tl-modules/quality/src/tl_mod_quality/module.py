@@ -24,7 +24,7 @@ from tl_core.services.commands import Command
 from tl_mod_quality import MODULE
 from tl_mod_quality._kit import KIT
 from tl_mod_quality._kit import MODELS as ISSUE_MODELS
-from tl_mod_quality.actions import inspection_actions, punch_actions
+from tl_mod_quality.actions import inspection_actions, issue_actions, punch_actions
 from tl_mod_quality.commands import (
     CancelInspection,
     ClearPunchItem,
@@ -44,7 +44,7 @@ from tl_mod_quality.commands import (
     VerifyPunchItem,
     VoidPunchItem,
 )
-from tl_mod_quality.guards import not_cancelled, not_retired, not_void
+from tl_mod_quality.guards import issue_open, not_cancelled, not_retired, not_void
 from tl_mod_quality.handlers.checklist import (
     handle_create_checklist,
     handle_edit_checklist,
@@ -156,6 +156,9 @@ LINK_LIFE = frozenset(
 #: the module's commands: not ``UpdateRecord``, ``VoidRecord`` or ``TransitionWorkflow``
 #: (ADR-0010 addendum 1).
 PUNCH_GENERIC_COMMANDS = frozenset({"SetPsetValues", "AddLink", "AttachFile"}) | LINK_LIFE
+#: An issue takes links, files and the life of its links while it is Open (``guards.issue_open``):
+#: no property values and no ``VoidRecord``.
+ISSUE_GENERIC_COMMANDS = frozenset({"AddLink", "AttachFile"}) | LINK_LIFE
 
 #: What an agent may propose (ADR-0014 section 8, ADR-0027): a new punch item and a planned
 #: inspection. Accepting runs ``RaisePunchItem`` or ``PlanInspection`` as the accepting person, who
@@ -197,16 +200,19 @@ def spec() -> ModuleSpec:
             PUNCH_ITEM: PUNCH_GENERIC_COMMANDS,
             CHECKLIST: PUNCH_GENERIC_COMMANDS,
             INSPECTION: PUNCH_GENERIC_COMMANDS,
+            ISSUE: ISSUE_GENERIC_COMMANDS,
         },
         generic_guards={
             **{(PUNCH_ITEM, c): not_void for c in PUNCH_GENERIC_COMMANDS},
             **{(CHECKLIST, c): not_retired for c in PUNCH_GENERIC_COMMANDS},
             **{(INSPECTION, c): not_cancelled for c in PUNCH_GENERIC_COMMANDS},
+            **{(ISSUE, c): issue_open for c in ISSUE_GENERIC_COMMANDS},
         },
         proposable=PROPOSABLE,
         actions={
             PUNCH_ITEM: ViewerAware(punch_actions),
             INSPECTION: ViewerAware(inspection_actions),
+            ISSUE: issue_actions,
         },
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in QUALITY_COMMANDS},
