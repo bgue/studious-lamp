@@ -169,7 +169,7 @@ class _nothing:
 def test_the_hops_are_the_hidden_statements_and_the_links_are_read_only() -> None:
     assert GOVERNED_HOPS == cf._HOPS == 2  # noqa: SLF001 (the pin: they move together)
     links = cf.subject_links()
-    assert len({link.record_type for link in links}) == len(links) == 22
+    assert len({link.record_type for link in links}) == len(links) == 23
     assert cf.OWN_CLASS_TYPES == frozenset({"forms.Submission"})
     assert len(cf.ALSO_SUBJECT_LINKS) == 2
     assert subject_hops("forms.IntakeItem") == 1

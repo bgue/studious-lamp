@@ -9408,6 +9408,7 @@ Fields of an issue changed. Stream type `quality.Issue`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `changes` | any | yes |  |
 | `feed_policy` | string | yes | Always `none`: no feed card. |
 | `record_id` | string | yes | The issue. |
@@ -9467,6 +9468,7 @@ An issue was raised. Stream type `quality.Issue`.
 |---|---|---|---|
 | `about_id` | string or null | no | The record it was raised against, or null. |
 | `area` | string or null | no | Area, or null. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `category` | string or null | no | Category, or null. |
 | `due_on` | string or null | no | Due date, or null. |
 | `issue_type` | string | yes | The kind. |

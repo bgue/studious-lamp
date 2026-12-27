@@ -63,6 +63,11 @@ classes:
       raised_by:
         description: "Actor who raised it."
         required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
     examples:
       - value: "{\"about_id\": null, \"area\": null, \"category\": null, \"due_on\": null, \"issue_type\": \"ncr\", \"owner_kind\": null, \"owner_ref\": null, \"raised_by\": \"user:uma\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"severity\": \"minor\", \"subject_id\": null, \"system\": null}"
   IssueEditedPayload:
@@ -86,6 +91,11 @@ classes:
         equals_string: none
         description: "Always `none`: no feed card."
         required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
     examples:
       - value: "{\"changes\": {\"due_on\": [null, \"2026-12-30\"]}, \"feed_policy\": \"none\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
   PunchItemRaisedPayload:
