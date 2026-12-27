@@ -93,7 +93,7 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
     if view.attempt != cmd.attempt:
         raise RouteStateError(MSG_NOT_DONE)
     conn = uow.conn()
-    require_sign(conn, cmd.actor, traveler.scope, step)
+    require_sign(conn, cmd.actor, traveler, step)
     if cmd.step_key in linked_of(conn, traveler):
         raise RouteStateError(MSG_LINKED)
     facts = facts_of(conn, traveler.id)
@@ -178,7 +178,7 @@ def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
         planned = line.get("quantity_planned")
     elif step.quantity is not None:
         planned = _planned(uow, traveler)
-    require_sign(uow.conn(), cmd.actor, traveler.scope, step)
+    require_sign(uow.conn(), cmd.actor, traveler, step)
     _require_cause(uow, cmd, traveler.id)
     added = append(
         uow,

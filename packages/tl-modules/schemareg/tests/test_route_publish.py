@@ -86,10 +86,11 @@ def test_an_unbuilt_key_is_refused_and_writes_nothing(world: RegistryWorld) -> N
 
 
 def _issue_route(sign: str, step: str = "rebar") -> str:
-    """The fixture's route made one for NCRs, with ``sign`` on ``step``."""
+    """The fixture's route made one for a kind of issue that owes no ``close``, with ``sign`` on
+    ``step``."""
     data = _data()
     route = data["routes"][0]
-    route["applies_to"] = {"record_type": "quality.Issue", "subtype": "ncr"}
+    route["applies_to"] = {"record_type": "quality.Issue", "subtype": "qsr"}
     next(s for s in route["steps"] if s["key"] == step)["sign"] = sign
     return yaml.safe_dump(data, sort_keys=False)
 
@@ -201,3 +202,78 @@ def test_the_package_is_not_in_the_directory_the_registry_reads() -> None:
 
     assert not list(Path(DEFAULT_SCHEMA_DIR).glob("co.acme.routes@*.yaml"))
     assert routes.BUILT_KEYS  # the re-export is in place
+
+
+# --- an NCR or CAR route ends in a signed plain "close" -----------------------------------------
+
+_NO_CLOSE = (
+    'routes: a route of a nonconformance or a corrective action ends in a signed plain step "close"'
+)
+_SIGN = "quality.issue.close"
+
+
+def _ending(*steps: dict[str, Any], subtype: str | None = "ncr") -> str:
+    data = _data()
+    route = data["routes"][0]
+    applies = {"record_type": "quality.Issue"}
+    route["applies_to"] = applies if subtype is None else {**applies, "subtype": subtype}
+    route["steps"] = [{"name": s["key"], "instruction": "Do it.", **s} for s in steps]
+    return yaml.safe_dump(data, sort_keys=False)
+
+
+_FIX: dict[str, Any] = {"key": "fix"}
+_CLOSE: dict[str, Any] = {"key": "close", "after": ["fix"], "sign": _SIGN}
+_INSPECTION = {"point": "hold", "checklist": "pre-pour-hold", "party": "client"}
+
+_BAD = {
+    "unsigned": (_FIX, {"key": "close", "after": ["fix"]}),
+    "closeout": (_FIX, {**_CLOSE, "key": "closeout"}),
+    "with an inspection": (_FIX, {"key": "close", "after": ["fix"], "inspection": _INSPECTION}),
+    "conditional": (_FIX, {**_CLOSE, "when": {"q": "severity", "in": ["major"]}}),
+    "a step after": (_FIX, _CLOSE, {"key": "file", "after": ["close"]}),
+    "a step beside": (_FIX, _CLOSE, {"key": "file"}),
+    "a step named by nothing": (_FIX, {"key": "close", "sign": _SIGN}),
+    "a later gate": (_FIX, _CLOSE, {"key": "file", "gate": True}),
+    "a step behind close as a gate": (
+        _FIX,
+        {"key": "close", "gate": True, "sign": _SIGN},
+        {"key": "file"},
+    ),
+}
+
+
+@pytest.mark.parametrize("subtype", ["ncr", "car", None])
+@pytest.mark.parametrize("shape", list(_BAD))
+def test_a_route_that_does_not_end_in_a_signed_close_is_refused(
+    shape: str, subtype: str | None
+) -> None:
+    issues = lint_errors(parse_content(_ending(*_BAD[shape], subtype=subtype)))
+    assert ("R008", _NO_CLOSE) in [(i.rule, i.message) for i in issues]
+
+
+def test_an_unsigned_route_is_refused_at_submit(world: RegistryWorld) -> None:
+    text, before, after = _submit_refusal(world, _ending(*_BAD["unsigned"]))
+    assert f"R008 routes.concrete-pour.v1.steps: {_NO_CLOSE}" in text
+    assert before == after
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        (_FIX, _CLOSE),
+        (_FIX, {"key": "close", "gate": True, "sign": _SIGN}),
+        ({"key": "agree", "gate": True}, {"key": "fix"}, _CLOSE),
+    ],
+    ids=["after", "close is a gate", "behind an earlier gate"],
+)
+def test_a_route_that_ends_in_a_signed_close_passes(steps: tuple[dict[str, Any], ...]) -> None:
+    assert lint_errors(parse_content(_ending(*steps))) == []
+
+
+def test_another_kind_of_issue_owes_no_close() -> None:
+    assert lint_errors(parse_content(_ending(_FIX, subtype="deficiency"))) == []
+
+
+def test_the_provided_quality_routes_pass() -> None:
+    path = REPO / "docs/tickets/P2-QUAL/provided/co.acme.quality-routes@1.0.0.yaml"
+    assert lint_errors(parse_content(path.read_text(encoding="utf-8"))) == []

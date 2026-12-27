@@ -44,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T009"
+    rule: str  # "L001"-"L008", "R001"-"R008", "F001"-"F005", "K001"-"K006", "T001"-"T009"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str

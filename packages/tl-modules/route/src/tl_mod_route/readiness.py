@@ -26,6 +26,7 @@ from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
 from tl_core.confidentiality import Viewer
 from tl_core.constraints.guard import open_blocking
+from tl_core.modules import ModuleHookError
 from tl_core.services.errors import RecordNotFoundError
 
 from tl_mod_route import subjects as subject_registry
@@ -56,6 +57,7 @@ WHY_GATE = "gate"
 WHY_BLOCKED = "blocked"
 WHY_INSPECTION_CANCELLED = "inspection_cancelled"
 WHY_LINKED = "linked"
+MSG_NO_SUBJECT_TYPE = "no module declares the subject type of a traveler"
 
 _FIXED = frozenset({HELD, WAIVED, STEP_VOID})
 _FINISHED = frozenset({DONE, CONFIRMED, WAIVED})
@@ -169,7 +171,7 @@ def _why_not(
         return WHY_GATE
     if blocked:
         return WHY_BLOCKED
-    if spec.key in linked:
+    if spec.key in linked and not spec.inspection:
         return WHY_LINKED
     return None
 
@@ -276,9 +278,12 @@ def linked_steps(
     conn: Connection, subject_type: str, subject_ids: Sequence[str]
 ) -> Mapping[str, Collection[str]]:
     """The step keys each subject's module holds back until a linked record is closed, asked once
-    for all ``subject_ids`` of one type. A subject not in the answer waits for nothing."""
+    for all ``subject_ids`` of one type. A subject not in the answer waits for nothing.
+    ``ModuleHookError`` for a type no module declares: what may hold it is unknown."""
     entry = subject_registry.subjects().get(subject_type)
-    if entry is None or entry.blockers is None:
+    if entry is None:
+        raise ModuleHookError(MSG_NO_SUBJECT_TYPE)
+    if entry.blockers is None:
         return {}
     return entry.blockers(conn, subject_ids)
 

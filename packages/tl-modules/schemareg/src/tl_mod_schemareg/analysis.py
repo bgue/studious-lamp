@@ -126,7 +126,8 @@ def lint_errors(doc: PackageDoc) -> list[LintIssue]:
 
 def _sign_issues(doc: PackageDoc, route: RouteDef) -> list[LintIssue]:
     """R008: a step's ``sign`` is a controller word of the module of the route's record type
-    (ADR-0051 d3), never on a scope item route and never beside ``inspection``."""
+    (ADR-0051 d3), never on a scope item route and never beside ``inspection``; and the route of a
+    nonconformance or a corrective action ends in a signed plain step ``close``."""
     found: list[LintIssue] = []
     record_type = route.applies_to.record_type
     module = record_type.split(".")[0]
@@ -149,7 +150,38 @@ def _sign_issues(doc: PackageDoc, route: RouteDef) -> list[LintIssue]:
                 "no sign"
             )
         found.extend(LintIssue("error", "R008", doc.key(), path, m) for m in problems)
+    applies = route.applies_to
+    if applies.record_type == "quality.Issue" and applies.subtype in ("ncr", "car", None):
+        if not _ends_in_signed_close(route):
+            path = f"routes.{route.id}.v{route.version}.steps"
+            message = (
+                "routes: a route of a nonconformance or a corrective action ends in a signed "
+                'plain step "close"'
+            )
+            found.append(LintIssue("error", "R008", doc.key(), path, message))
     return found
+
+
+def _ends_in_signed_close(route: RouteDef) -> bool:
+    """``close`` is in every traveler (no ``when``), signed, with no inspection, and it is the one
+    step that no other step follows. A step follows those it names in ``after``; a gate follows
+    every earlier step, and every later step follows a gate."""
+    followed: set[str] = set()
+    earlier: list[str] = []
+    gates: list[str] = []
+    for step in route.steps:
+        followed.update(step.after, gates, earlier if step.gate else ())
+        earlier.append(step.key)
+        if step.gate:
+            gates.append(step.key)
+    close = next((s for s in route.steps if s.key == "close"), None)
+    return (
+        close is not None
+        and close.sign is not None
+        and close.inspection is None
+        and close.when is None
+        and [k for k in earlier if k not in followed] == ["close"]
+    )
 
 
 def _form_field_issues(doc: PackageDoc) -> list[LintIssue]:

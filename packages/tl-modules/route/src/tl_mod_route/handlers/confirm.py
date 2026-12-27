@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import Connection, text
-from tl_core.auth.access_words import table_word
+from tl_core.auth.access_words import load_access_words, table_word
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, holds_word
 from tl_core.ledger import Event, NewEvent
@@ -110,17 +110,25 @@ def check_seen(facts: Sequence[Fact], step_key: str, attempt: int, seen: Sequenc
             raise RouteStateError(MSG_FACT_CHANGED)
 
 
-def require_sign(conn: Connection, actor: str, scope: str, step: StepDef) -> None:
+def require_sign(conn: Connection, actor: str, traveler: TravelerRow, step: StepDef) -> None:
     """``ForbiddenError(MSG_SIGN)`` unless a step that names ``sign`` is acted on by someone who
-    holds that word's table word in its module (ADR-0051 d3). The command's own word is separate."""
+    holds that word's table word in its module (ADR-0051 d3). The command's own word is separate.
+
+    Nobody signs with a word that is not a controller word of the module of the traveler's subject
+    type: a package read from a file never went through publish rule R008."""
     if step.sign is None:
         return
-    if not holds_word(
-        conn,
-        holder_for_actor(conn, actor),
-        scope=scope,
-        module=step.sign.split(".")[0],
-        word=table_word(step.sign),
+    module = traveler.subject_type.split(".")[0]
+    if (
+        step.sign.split(".")[0] != module
+        or load_access_words().get(step.sign) != "controller"
+        or not holds_word(
+            conn,
+            holder_for_actor(conn, actor),
+            scope=traveler.scope,
+            module=module,
+            word=table_word(step.sign),
+        )
     ):
         raise ForbiddenError(MSG_SIGN)
 
@@ -148,7 +156,7 @@ def check_step(
     if view.state != DONE or view.attempt != attempt:
         raise RouteStateError(MSG_NOT_DONE)
     if step is not None:
-        require_sign(conn, actor, traveler.scope, step)
+        require_sign(conn, actor, traveler, step)
     if seen is not None and step_key in linked_of(conn, traveler):
         raise RouteStateError(MSG_LINKED)
     if actor in doer_set(facts, step_key, attempt):

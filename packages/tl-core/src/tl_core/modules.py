@@ -116,7 +116,9 @@ class TravelerSubject:
     #: ``(conn, subject ids)`` to the step keys of each subject's traveler that must wait for a
     #: linked record (ADR-0051 d4); a subject that waits for nothing may be left out. One call for
     #: a whole list, with no viewer: the answer is step keys only and the text a reader gets is
-    #: fixed. An error propagates, so a read or an act fails closed.
+    #: fixed. An error propagates, so a read or an act fails closed. A key the route lacks, or a
+    #: step with an inspection, is not held. Reading with no viewer holds while a linked issue
+    #: hides only through the same root; an issue with a class of its own needs a viewer here.
     blockers: Callable[[Connection, Sequence[str]], Mapping[str, Collection[str]]] | None = None
 
 

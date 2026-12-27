@@ -22,7 +22,7 @@ from sqlalchemy import Connection, text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
-from tl_core.modules import ConfidentialSource
+from tl_core.modules import ConfidentialSource, ModuleHookError
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.settings import resolver
 from tl_core.subject_chain import is_issue_traveler
@@ -231,6 +231,24 @@ def test_a_signed_step_is_added_again_only_with_the_word(world: RtWorld) -> None
     assert world.views(traveler)["disposition"].attempt == 2
 
 
+@pytest.mark.parametrize("word", ["quality.issue.edit", "route.step.confirm", "quality.view"])
+def test_a_word_that_publish_would_refuse_signs_for_nobody(
+    world: RtWorld, tmp_path: Path, word: str
+) -> None:
+    """A package read from a file never went through R008: ``con`` holds each of these words."""
+    package = _package()
+    package["routes"][0]["steps"][0]["sign"] = word
+    directory = tmp_path / "schema"
+    (directory / f"{PACKAGE}.yaml").write_text(yaml.safe_dump(package, sort_keys=False), "utf-8")
+    with use_provider(DirectorySchemaProvider(directory)):
+        traveler = raise_ncr(world)
+        record(world, traveler, "fix")
+        events = world.count("events")
+        for act in (confirm, refuse, waive):
+            says(lambda a=act: a(world, traveler, "fix"), ForbiddenError, errors.MSG_SIGN)
+        assert world.count("events") == events
+
+
 # --- the ready blocker --------------------------------------------------------------------------
 
 
@@ -304,6 +322,28 @@ def test_a_blocker_that_fails_fails_the_read_and_the_act(world: RtWorld, holds: 
         with pytest.raises(RuntimeError):
             run()
     assert world.count("events") == events
+
+
+def test_a_subject_type_no_module_declares_fails_the_read_and_the_act(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    traveler = raise_ncr(world)
+    real = subject_registry.subjects
+    monkeypatch.setattr(
+        subject_registry,
+        "subjects",
+        lambda: {k: v for k, v in real().items() if k != "quality.Issue"},
+    )
+    events = world.count("events")
+    for run in (lambda: world.views(traveler), lambda: record(world, traveler, "fix")):
+        says(run, ModuleHookError, readiness.MSG_NO_SUBJECT_TYPE)
+    assert world.count("events") == events
+
+
+def test_a_step_with_an_inspection_is_not_held() -> None:
+    specs = [readiness.StepSpec("verify", inspection=True), readiness.StepSpec("close")]
+    found = readiness.effective_states(specs, {}, {}, False, {"verify", "close", "gone"})
+    assert [(v.key, v.why) for v in found] == [("verify", None), ("close", readiness.WHY_LINKED)]
 
 
 # --- a restricted root --------------------------------------------------------------------------
