@@ -32,3 +32,18 @@ from **everyone**, administrators and named persons too (the `system` viewer rea
 `just check`; `just gate` of every module's tests, tl-core, tl-api, tl-mcp, tl-web, tests/confidentiality, tests/kit, tests/services, tests/perf, tests/reports, tests/query, tests/integration, tl-cli, tl-tui, tl-lake;
 `just sqlite354`; `just pins`;
 `just gate-pg` of tests/confidentiality, tests/kit, tests/services, quality, permits, forms, route, scaffold. The orchestrator says which run on the box and which on the hosted run.
+
+## Fix round 1 (review of 2026-12-27; no record readable now that the old statement hid)
+Allowed paths grow by `projection/subject.py` (the check only), `docs/runbooks/record-subjects.md`, `docs/build-spec/DEFERRED.md`.
+1. **The end of the chain needs a row too** (deviation 1 undone; the owner's rule is "a missing stored connection hides from everyone"). One more lookup by the id that governs; `lost` is its
+   id; the condition stays `rid IS NOT NULL AND lost IS NULL`. One lookup is enough: a row missing earlier leaves the final id at that same record. `_HOPS` stays 2 and the last lookup's
+   `subject_id` is never followed.
+2. **F1.** A record of type `core.Constraint` without its `cur_core_constraint` row is hidden from everyone (today it falls back to itself). `subject_drift` names it, with a text that says a full
+   rebuild is needed. A constraint's own `cur_core_subject` row stays outside the statement; docstring and ADR-0016 say so for that row only.
+3. **F2, F3, F4: the runbook** says what is true now. Before anything reads the database: stop the server, `tl lake sync` and the webhook dispatcher; `init`; the full rebuild. Until the rebuild every
+   record is hidden from everyone. If a lake sync ran in between, `tl lake rebuild --yes` after it (records do not come back by themselves; ticket L); webhook events judged in between are not sent
+   again. A type that gains or changes a link: the `--only core_subject` rebuild comes before the new release serves anyone; until then the records of that type are readable without the new link.
+4. **F7.** The two DEFERRED rows about `_hop_alias` go; a row about `awp/tests/test_cwp.py:390` (leaves `SCHEDULE_BASE["actor"]` changed, so two schedule tests fail when both directories run in one session) comes.
+5. Random equality worlds also hold self and circular subjects and a constraint about a constraint.
+6. Two more mutants: the last lookup dropped; the constraint condition dropped.
+Gates again: `just check`; tl-core; tests/confidentiality on both databases (halves); tests/kit; tests/property; tests/perf; `just pins`; the lake and CLI tests that read the check's text.
