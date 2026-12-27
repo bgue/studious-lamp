@@ -37,6 +37,7 @@ from tl_mod_models.xref_guard import (
     check_xref,
 )
 from tl_testkit.models.world import FIXTURES, SCOPE, World, restricted_model
+from tl_testkit.subjects import fill_subjects
 
 SIX = (
     "requisitions.LaborRequisition",
@@ -73,6 +74,7 @@ def make(world: World, record_type: str, key: str = "K-1") -> tuple[str, int]:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 

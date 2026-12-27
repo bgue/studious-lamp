@@ -152,6 +152,7 @@ def make(world: World, record_type: str, key: str, title: str | None = None) -> 
             title=title or key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 

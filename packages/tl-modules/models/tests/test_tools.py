@@ -26,6 +26,7 @@ from tl_mcp.context import McpContext
 from tl_mod_models import routes, tools, views
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.models.world import FIXTURES, LOCATOR, SCOPE, World
+from tl_testkit.subjects import fill_subjects
 
 PROJECT = "P123"
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
@@ -57,6 +58,7 @@ def raise_record(world: World, key: str, **xref: Any) -> str:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     with open_uow(world.db) as uow:
         handle_set_pset_values(
             uow,
