@@ -4,7 +4,7 @@
 U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`
 U0b p mrg f 1c33734d8 route acts; security re-check pass
 t1 t mrg f 268bd34db record_id only
-U1a p blk f 8d2f6404a measuring part merged; Issue row waits HSQL-S2
+U1a p disp f - p2/register-u1a; rulings of 2026-12-27
 U2a p mrg f d037d5c25 hop rules for travelers
 U2c p mrg f d037d5c25 depth rule for all writers
 U1b p todo f - after U1a; kit
@@ -33,7 +33,7 @@ none
 Q1 punch fold removes quality.PunchItem, which tl_mod_models xref_locator and tests name: wait for the
    viewer work, or permit that change? needs owner raised U3d
 Q2 confirm D4 (waived earns no credit) and D5 needs owner raised U0b
-Q4 ANSWERED 2026-12-26: HSQL-S2 is built (`docs/tickets/P2-HSQL/`); U1a waits for its piece B
+Q4 ANSWERED 2026-12-26: HSQL-S2 is built (`docs/tickets/P2-HSQL/`); piece B merged 2026-12-27
 
 ## NEXT
 1. Dispatch U2a (`U2a-route-rules.md`); it can run beside RT-2a U5 (no shared file).

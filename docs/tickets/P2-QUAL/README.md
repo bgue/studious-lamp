@@ -1,8 +1,8 @@
 # P2-QUAL — Quality: one Issue engine on Routes, punch folded in, calibration, ITP views
 
 Status: round 1 (2026-12-24), see "Re-plan r1". Process: `docs/build-spec/process-v3.md` (demo first, units not tickets).
-Design: `docs/build-spec/module-designs/quality-issue-engine.md`. Contracts: ADR-0050 and ADR-0051 (proposed; the
-build starts after the owner accepts them). Roadmap row 5. Plan check: GO AFTER FIXES, answered below.
+Design: `docs/build-spec/module-designs/quality-issue-engine.md`. Contracts: ADR-0050 and ADR-0051 (accepted,
+2026-12-20). Roadmap row 5. Plan check: GO AFTER FIXES, answered below.
 
 ## Re-plan r1 (2026-12-24)
 Where this section and the text below differ, this section holds. Board: `STATE.md`.
