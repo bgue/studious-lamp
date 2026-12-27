@@ -15,6 +15,9 @@ dependencies = [
 [project.entry-points."throughline.modules"]
 requisitions = "tl_mod_requisitions.module:spec"
 
+[project.entry-points."throughline.readiness_checks"]
+requisitions_fulfilled = "tl_mod_requisitions.readiness:requisitions_fulfilled"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

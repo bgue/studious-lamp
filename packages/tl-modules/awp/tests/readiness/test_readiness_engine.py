@@ -77,7 +77,7 @@ def test_one_event_and_rows_equal_the_view(w: World) -> None:
 def test_nine_checks_and_n_a_counts_as_passing(w: World) -> None:
     i = in_check(w)
     view = ev(w, i, None)  # the real registry
-    assert len(view.checks) == 10
+    assert len(view.checks) == 11
     assert {c.name for c in view.checks} >= {
         "constraints_cleared",
         "documents_current",
@@ -220,7 +220,7 @@ def line(w: World, monkeypatch: pytest.MonkeyPatch) -> tuple[str, Any]:
     sql(w, "DELETE FROM job_queue")
     sql(w, "CREATE TABLE zz_line (id TEXT, work_package_id TEXT)")
     sql(w, "INSERT INTO zz_line VALUES ('L1', :wp)", wp=two)
-    monkeypatch.setitem(hooks.WORK_PACKAGE_TABLES, "zz.Line", "zz_line")
+    monkeypatch.setitem(hooks.WORK_PACKAGE_TABLES, "zz.Line", ("zz_line", "work_package_id"))
     return two, cs
 
 
@@ -238,6 +238,29 @@ def test_event_maps_by_work_package_id(w: World, line: tuple[str, Any]) -> None:
     _, cs = line
     assert on(w, cs, "zz.Line", "L1") == 1
     assert on(w, cs, "zz.Line", "L1") == 0  # already queued
+
+
+def test_a_material_requisition_event_queues_the_one_iwp_it_serves(w: World) -> None:
+    """The real row of the map (``for_record_id``); no requisition is made, only its table row."""
+    one, other = in_check(w, "x"), in_check(w, "y")
+    w.call("uma", "DefineCwa", code="A1", title="Area 1", location_text="North")
+    cwp = str(w.call("uma", "CreateCwp", discipline="PIP", title="Pkg", cwa_code="A1").stream_id)
+    cs = sw.checks(sw.Stand("zz_req", watches=("requisitions.MaterialRequisition",)))
+    sql(w, "DELETE FROM job_queue")
+    table = "cur_requisitions_material_requisition"
+    for rid, served in (("R1", one), ("R2", cwp)):
+        sql(
+            w,
+            f"INSERT INTO {table} (id, scope, kind, subject, priority, "
+            "requester, for_record_id, last_seq) "
+            "VALUES (:i, :s, 'material', 'x', 'normal', 'user:uma', :f, 0)",
+            i=rid,
+            s=SCOPE,
+            f=served,
+        )
+    assert on(w, cs, "requisitions.MaterialRequisition", "R1") == 1
+    assert queue_rows(w, f"ready:{one}") and not queue_rows(w, f"ready:{other}")
+    assert on(w, cs, "requisitions.MaterialRequisition", "R2") == 0  # a CWP's: nothing queued
 
 
 def test_own_events_are_ignored(w: World, line: tuple[str, Any]) -> None:

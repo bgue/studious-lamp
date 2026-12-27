@@ -58,6 +58,7 @@ def test_only_the_materials_check_is_installed_by_default() -> None:
         "model_slice_available",
         "permits_planned",
         "predecessors_handed_over",
+        "requisitions_fulfilled",
         "rfis_answered",
         "documents_current",
         "scaffold_tagged",
