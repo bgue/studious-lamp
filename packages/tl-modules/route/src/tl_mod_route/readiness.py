@@ -13,6 +13,9 @@ nothing blocks the traveler and the subject's module holds no linked record agai
 A step with an inspection takes its state from the inspection: ``done`` for a passing result that is
 Done, ``confirmed`` for one that is Verified, ``failed`` for a result that does not pass. Only the
 inspection's verify confirms a gate.
+
+The traveler stores the id of the inspection it was made with. The step follows
+``current_inspection`` of that one and every reinspection of it (P2-QUAL G1).
 """
 
 from __future__ import annotations
@@ -90,6 +93,31 @@ class InspectionFact:
 
     state: str
     result: str | None = None
+
+
+@dataclass(frozen=True)
+class InspectionLink:
+    """One inspection of a gate's chain: the stored one or a reinspection of it."""
+
+    id: str
+    state: str
+    result: str | None = None
+    key: str | None = None
+
+
+def current_inspection(stored_id: str, chain: Sequence[InspectionLink]) -> InspectionLink | None:
+    """The inspection a gate step follows, of the stored one and all its reinspections:
+
+    1. the oldest that is Verified with result ``accept`` (a passed gate never un-passes);
+    2. else the newest (largest id) that is not Cancelled;
+    3. else the stored one (``None`` when ``chain`` does not hold it)."""
+    passed = [i for i in chain if i.state == INSPECTION_VERIFIED and i.result == PASSING_RESULT]
+    if passed:
+        return min(passed, key=lambda i: i.id)
+    live = [i for i in chain if i.state != INSPECTION_CANCELLED]
+    if live:
+        return max(live, key=lambda i: i.id)
+    return next((i for i in chain if i.id == stored_id), None)
 
 
 @dataclass(frozen=True)
@@ -188,10 +216,16 @@ _TRAVELER_SQL = text(
     f"LEFT JOIN {STEP_TABLE} s ON s.traveler_id = t.id WHERE t.id = :id "
     "ORDER BY s.step_key, s.attempt"
 )
-_INSPECTIONS_SQL = text(
-    f"SELECT r.id AS id, r.status AS status, i.result AS result FROM {INSPECTION_TABLE} i "
-    "JOIN cur_core_record r ON r.id = i.id WHERE i.id IN :ids"
-).bindparams(bindparam("ids", expanding=True))
+#: Each stored id (``head``) with itself and every reinspection of it, however long the chain.
+_CHAIN_SQL = (
+    "WITH RECURSIVE chain(head, id) AS ("
+    f"SELECT i.id, i.id FROM {INSPECTION_TABLE} i WHERE i.id IN :ids "
+    f"UNION SELECT c.head, n.id FROM chain c JOIN {INSPECTION_TABLE} n "
+    "ON n.reinspection_of_id = c.id) "
+    "SELECT chain.head AS head, i.id AS id, r.key AS key, r.status AS status, "
+    f"i.result AS result FROM chain JOIN {INSPECTION_TABLE} i ON i.id = chain.id "
+    "JOIN cur_core_record r ON r.id = i.id WHERE {visible}"
+)
 
 
 @dataclass(frozen=True)
@@ -259,19 +293,51 @@ def load_row(conn: Connection, traveler_id: str) -> TravelerRow | None:
     )
 
 
+def read_chains(
+    conn: Connection,
+    stored_ids: Collection[str],
+    visible: str = "1 = 1",
+    params: Mapping[str, Any] | None = None,
+) -> dict[str, list[InspectionLink]]:
+    """The chain of each stored inspection id, in one statement. ``visible`` is the caller's class
+    filter on ``i.id``, with its ``params``; an id whose whole chain it drops has no entry."""
+    if not stored_ids:
+        return {}
+    statement = text(_CHAIN_SQL.format(visible=visible)).bindparams(
+        bindparam("ids", expanding=True)
+    )
+    found: dict[str, list[InspectionLink]] = {}
+    bound = {"ids": sorted(set(stored_ids)), **(params or {})}
+    for r in conn.execute(statement, bound).mappings():
+        link = InspectionLink(
+            str(r["id"]),
+            str(r["status"] or INSPECTION_PLANNED),
+            r["result"],
+            None if r["key"] is None else str(r["key"]),
+        )
+        found.setdefault(str(r["head"]), []).append(link)
+    return found
+
+
+def current_of(chains: Mapping[str, Sequence[InspectionLink]]) -> dict[str, InspectionLink]:
+    """``current_inspection`` of each chain that has one, by stored id."""
+    return {
+        head: found
+        for head, chain in chains.items()
+        if (found := current_inspection(head, chain)) is not None
+    }
+
+
 def inspection_facts(
     conn: Connection, gate_inspections: Mapping[str, str]
 ) -> dict[str, InspectionFact]:
-    """The linked inspection of each gate step, in one query."""
-    if not gate_inspections:
-        return {}
-    found = {
-        str(r["id"]): InspectionFact(str(r["status"] or INSPECTION_PLANNED), r["result"])
-        for r in conn.execute(_INSPECTIONS_SQL, {"ids": sorted(set(gate_inspections.values()))})
-        .mappings()
-        .all()
+    """The current inspection of each gate step, in one query."""
+    found = current_of(read_chains(conn, gate_inspections.values()))
+    return {
+        k: InspectionFact(found[v].state, found[v].result)
+        for k, v in gate_inspections.items()
+        if v in found
     }
-    return {k: found[v] for k, v in gate_inspections.items() if v in found}
 
 
 def linked_steps(

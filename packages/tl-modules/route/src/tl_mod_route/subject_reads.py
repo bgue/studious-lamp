@@ -24,7 +24,6 @@ from tl_core.routes import RouteDef, route_hash
 from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
     CONFIRMED,
-    INSPECTION_PLANNED,
     INSPECTION_TABLE,
     INSPECTION_VERIFIED,
     STEP_TABLE,
@@ -33,10 +32,13 @@ from tl_mod_route.names import (
 )
 from tl_mod_route.readiness import (
     InspectionFact,
+    InspectionLink,
     StepRow,
     StepSpec,
     _base_state,  # pyright: ignore[reportPrivateUsage]
+    current_of,
     parse_json,
+    read_chains,
 )
 from tl_mod_route.route_source import resolve_route
 
@@ -50,6 +52,7 @@ _SELECT = (
     "SELECT t.id, t.subject_id, t.route_package, t.route_id, t.route_version, t.route_hash, "
     "t.steps_json, t.gate_inspections_json, s.step_key, s.attempt, s.state, s.quantity "
 )
+#: The stored inspections, to choose the form of the class filter of their chains.
 _INSPECTIONS = f"FROM {INSPECTION_TABLE} i JOIN cur_core_record r ON r.id = i.id WHERE i.id IN :ids"
 
 
@@ -96,9 +99,10 @@ def live_step_states(conn: Connection, subject_ids: Sequence[str]) -> dict[str, 
             row = StepRow(attempt=int(line["attempt"]), state=str(line["state"]))
             latest[str(line["step_key"])] = (row, quantity)
     stored = {found: _stored(head) for found, head in heads.items()}
-    facts = _inspections(
+    chains = _inspections(
         conn, sorted({i for _, gates, _ in stored.values() for i in gates.values()})
     )
+    facts = {i: InspectionFact(c.state, c.result) for i, c in current_of(chains).items()}
     routes: dict[tuple[str, str, int, str], RouteDef | None] = {}
     out: dict[str, SubjectTraveler] = {}
     for found, head in heads.items():
@@ -134,7 +138,8 @@ _EVER = f"FROM {TRAVELER_TABLE} t WHERE t.subject_id = :subject"
 
 @dataclass(frozen=True)
 class WorkEver:
-    confirmed: bool  # an attempt of a step was confirmed, or a gate inspection was Verified
+    #: An attempt of a step was confirmed, or a gate inspection (or a reinspection) was Verified.
+    confirmed: bool
     #: ``False``: the stored steps or a gate inspection of a traveler could not be read.
     complete: bool
 
@@ -162,16 +167,17 @@ def work_ever_confirmed(conn: Connection, subject_id: str) -> WorkEver:
             keys.add(str(line["step_key"]))
             confirmed = confirmed or line["state"] == CONFIRMED
     stored = {found: _stored(head) for found, head in heads.items()}
-    facts = _inspections(
+    chains = _inspections(
         conn, sorted({i for _, gates, _ in stored.values() for i in gates.values()})
     )
     complete = True
     for found, (planned, gates, readable) in stored.items():
         complete = complete and readable and (worked[found] | gates.keys()) <= planned.keys()
         for inspection in gates.values():
-            fact = facts.get(inspection)
-            complete = complete and fact is not None
-            confirmed = confirmed or (fact is not None and fact.state == INSPECTION_VERIFIED)
+            chain = chains.get(inspection, [])
+            complete = complete and bool(chain)
+            # any of the chain: a reinspection takes nothing back
+            confirmed = confirmed or any(i.state == INSPECTION_VERIFIED for i in chain)
     return WorkEver(confirmed, complete)
 
 
@@ -198,16 +204,10 @@ def _route(package: str, route_id: str, version: int, pinned: str) -> RouteDef |
     return route if route_hash(route) == pinned else None
 
 
-def _inspections(conn: Connection, ids: list[str]) -> dict[str, InspectionFact]:
-    """The inspections among ``ids`` the viewer reads, by id."""
+def _inspections(conn: Connection, ids: list[str]) -> dict[str, list[InspectionLink]]:
+    """The chain of each inspection among ``ids``, as the viewer reads it."""
     if not ids:
         return {}
     params = {"ids": ids}
     clause, bound = confidentiality.not_hidden_for(conn, "i.id", _INSPECTIONS, params)
-    statement = text(f"SELECT i.id, r.status, i.result {_INSPECTIONS} AND {clause}").bindparams(
-        bindparam("ids", expanding=True)
-    )
-    return {
-        str(r["id"]): InspectionFact(str(r["status"] or INSPECTION_PLANNED), r["result"])
-        for r in conn.execute(statement, {**params, **bound}).mappings()
-    }
+    return read_chains(conn, ids, clause, bound)

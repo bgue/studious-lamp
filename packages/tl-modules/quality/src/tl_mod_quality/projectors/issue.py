@@ -2,7 +2,8 @@
 ``issue_status`` and ``closed_on`` from the events of the issue's traveler (ADR-0050 d2).
 
 ``stage`` is the key of the first included step, in route order, that is not passed: a step is
-passed when it is confirmed or waived, a gate step when its inspection was accepted and verified.
+passed when it is confirmed or waived, a gate step when its inspection, or a reinspection of it,
+was accepted and verified; a passed gate stays passed.
 The status is Closed when the traveler is Complete and Void when it is Void. The steps are kept in
 ``steps_json`` from the events alone, so a rebuild of this projector reads no other table.
 """
@@ -10,6 +11,7 @@ The status is Closed when the traveler is Complete and Void when it is Void. The
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -29,6 +31,7 @@ from tl_mod_route.names import (
 from tl_schema.kit.ir import KitModule
 
 from tl_mod_quality.names import (
+    INSPECTION_PLANNED,
     INSPECTION_RESULT_RECORDED,
     INSPECTION_VERIFIED,
     ISSUE,
@@ -73,6 +76,7 @@ class IssueProjector(KitProjector):
             TRAVELER_CREATED,
             *_STEP_EVENTS,
             _TRANSITIONED,
+            INSPECTION_PLANNED,
             INSPECTION_RESULT_RECORDED,
             INSPECTION_VERIFIED,
         }
@@ -88,6 +92,8 @@ class IssueProjector(KitProjector):
             self._step(conn, event, _STEP_EVENTS[kind])
         elif kind == _TRANSITIONED:
             self._moved(conn, event)
+        elif kind == INSPECTION_PLANNED:
+            self._reinspected(conn, event)
         else:
             self._inspected(conn, event)
 
@@ -99,8 +105,8 @@ class IssueProjector(KitProjector):
                 "key": line["key"],
                 "included": bool(line["included"]),
                 "passed": False,
-                "inspection": gates.get(line["key"]),
-                "result": None,
+                # the gate's inspection and its reinspections, each with its result
+                "inspections": {gates[line["key"]]: None} if line["key"] in gates else {},
             }
             for line in payload["steps"]
         ]
@@ -129,18 +135,33 @@ class IssueProjector(KitProjector):
                     step["passed"], step["included"] = passed, True
             self._write(conn, event, row.id, steps)
 
-    def _inspected(self, conn: Connection, event: Event) -> None:
-        gate = f'%"inspection":"{event.stream_id}"%'
-        for row in conn.execute(_BY_GATE, {"gate": gate}).all():
+    def _gates(
+        self, conn: Connection, event: Event, inspection_id: str, change: Callable[..., None]
+    ) -> None:
+        """``change`` each step whose chain holds the inspection, and write its issue."""
+        for row in conn.execute(_BY_GATE, {"gate": f'%"{inspection_id}"%'}).all():
             steps = json.loads(row.steps_json)
-            for step in steps:
-                if step["inspection"] != event.stream_id:
-                    continue
-                if event.event_type == INSPECTION_RESULT_RECORDED:
-                    step["result"] = event.payload.get("result")
-                else:
-                    step["passed"] = step["result"] == "accept"
-            self._write(conn, event, row.id, steps)
+            found = [s for s in steps if inspection_id in s.get("inspections", {})]
+            for step in found:
+                change(step)
+            if found:
+                self._write(conn, event, row.id, steps)
+
+    def _reinspected(self, conn: Connection, event: Event) -> None:
+        again = event.payload.get("reinspection_of_id")
+        if again is not None:
+            self._gates(
+                conn, event, again, lambda s: s["inspections"].update({event.stream_id: None})
+            )
+
+    def _inspected(self, conn: Connection, event: Event) -> None:
+        def change(step: dict[str, Any]) -> None:
+            if event.event_type == INSPECTION_RESULT_RECORDED:
+                step["inspections"][event.stream_id] = event.payload.get("result")
+            elif step["inspections"][event.stream_id] == "accept":
+                step["passed"] = True
+
+        self._gates(conn, event, event.stream_id, change)
 
     def _moved(self, conn: Connection, event: Event) -> None:
         state = event.payload["to_state"]
