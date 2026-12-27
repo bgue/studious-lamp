@@ -117,7 +117,7 @@ def at_state(insp: InspWorld) -> dict[str, str]:
 
 
 def test_the_hook_is_registered_for_inspections_and_levels_are_table_words() -> None:
-    assert set(spec().actions) == {"quality.PunchItem", "quality.Inspection"}
+    assert set(spec().actions) == {"quality.PunchItem", "quality.Inspection", "quality.Issue"}
     for rule in RULES:
         if INSPECTION in rule.record_types:
             assert rule.level == WORDS[rule.command], rule.command
