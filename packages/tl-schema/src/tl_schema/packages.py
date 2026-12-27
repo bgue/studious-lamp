@@ -291,12 +291,14 @@ ROUTE_CODE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 #: ``<module>.<Class>``, the record type a route applies to.
 ROUTE_RECORD_TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_]*\.[A-Z][A-Za-z0-9]*")
 ROUTE_SUBTYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}(\.[a-z][a-z0-9_-]{0,31})?")
+#: An access word, ``<module>.<word>...``; which words a route may name is rule R008.
+ROUTE_SIGN_PATTERN = r"^[a-z][a-z_]*(\.[a-z][a-z_]*)+$"
 ROUTE_UNIT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._%-]{0,19}")
 RouteDial = Literal["guide", "controlled", "strict"]
 InspectionPoint = Literal["hold", "witness", "review", "surveillance"]
 InspectionParty = Literal["client", "contractor", "engineer", "owner", "supplier"]
-#: The step keys of ADR-0040 decision 6 whose increment is built (RT-1), besides ``key``, ``name``
-#: and ``instruction``. ``after`` and ``gate`` are the order of decision 5.
+#: The step keys of ADR-0040 decision 6 that are built (RT-1; ``sign``, ADR-0051 d3), besides
+#: ``key``, ``name`` and ``instruction``. ``after`` and ``gate`` are the order of decision 5.
 BUILT_KEYS: tuple[str, ...] = (
     "after",
     "gate",
@@ -305,6 +307,7 @@ BUILT_KEYS: tuple[str, ...] = (
     "inspection",
     "credit",
     "quantity",
+    "sign",
 )
 #: In the grammar and refused by publish until their increment is built (lint R004).
 UNBUILT_KEYS: tuple[str, ...] = (
@@ -312,7 +315,6 @@ UNBUILT_KEYS: tuple[str, ...] = (
     "labour",
     "tools",
     "documents",
-    "sign",
     "on_reject",
     "dial",
 )
@@ -435,13 +437,14 @@ class StepDef(StrictModel):
     evidence: StepEvidence | None = None
     inspection: StepInspection | None = None
     credit: StepCredit | None = None
+    #: The controller word of the subject's module needed to confirm, refuse, waive or add it.
+    sign: str | None = Field(default=None, pattern=ROUTE_SIGN_PATTERN)
     # In the grammar, refused by lint R004 until their increment is built: the model keeps the
     # frozen name and takes any object.
     material: dict[str, Any] | None = None
     labour: dict[str, Any] | None = None
     tools: dict[str, Any] | None = None
     documents: dict[str, Any] | None = None
-    sign: dict[str, Any] | None = None
     on_reject: dict[str, Any] | None = None
     dial: dict[str, Any] | None = None
 

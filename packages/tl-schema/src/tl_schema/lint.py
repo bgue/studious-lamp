@@ -331,7 +331,6 @@ _UNBUILT_TEXT = {
     "labour": "routes: step {step} names labour, which is not published yet",
     "tools": "routes: step {step} names tools, which is not published yet",
     "documents": "routes: step {step} names documents, which is not published yet",
-    "sign": "routes: step {step} names sign, which is not published yet",
     "on_reject": "routes: step {step} names on_reject, which is not published yet",
     "dial": "routes: step {step} names a dial, which is not published yet",
 }

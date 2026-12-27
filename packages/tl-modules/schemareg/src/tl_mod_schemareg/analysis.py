@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.auth.access_words import load_access_words
 from tl_core.forms.message import message_problems, numbering_code_problem
 from tl_core.forms.registry import UNCHECKED_STEP_KINDS
 from tl_core.forms.rules import validate_questions
@@ -26,7 +27,7 @@ from tl_schema.classify import ClassificationReport, classify_packages
 from tl_schema.compile import SchemaCompileError
 from tl_schema.effective import EffectiveSchema
 from tl_schema.lint import LintIssue, lint_documents
-from tl_schema.packages import PackageDoc, version_tuple
+from tl_schema.packages import PackageDoc, RouteDef, version_tuple
 from tl_schema.registry import PackageError, PackageRegistry, parse_package
 
 from tl_mod_schemareg.errors import InvalidSchemaPackageError
@@ -106,7 +107,8 @@ def base_of(registry: PackageRegistry, doc: PackageDoc) -> PackageDoc | None:
 
 def lint_errors(doc: PackageDoc) -> list[LintIssue]:
     """The error-level lint issues of the package on its own: the lint rules of ``tl_schema`` and,
-    for the ``when`` of a route step, the condition grammar of ``tl_core`` (R007), the rules of
+    for the ``when`` of a route step, the condition grammar of ``tl_core`` (R007), for its
+    ``sign`` the access words (R008), the rules of
     the stage forms of a permit kind (K004 to K007) and of the forms themselves (F005)."""
     found = [issue for issue in lint_documents([doc]) if issue.severity == "error"]
     for route in doc.routes:
@@ -116,8 +118,37 @@ def lint_errors(doc: PackageDoc) -> list[LintIssue]:
             path = f"routes.{route.id}.v{route.version}.steps.{step.key}.when"
             for message in condition_problems(step.when, label=f"step {step.key}"):
                 found.append(LintIssue("error", "R007", doc.key(), path, message))
+        found.extend(_sign_issues(doc, route))
     found.extend(_form_field_issues(doc))
     found.extend(_kind_form_issues(doc))
+    return found
+
+
+def _sign_issues(doc: PackageDoc, route: RouteDef) -> list[LintIssue]:
+    """R008: a step's ``sign`` is a controller word of the module of the route's record type
+    (ADR-0051 d3), never on a scope item route and never beside ``inspection``."""
+    found: list[LintIssue] = []
+    record_type = route.applies_to.record_type
+    module = record_type.split(".")[0]
+    words = load_access_words()
+    for step in route.steps:
+        if step.sign is None:
+            continue
+        path = f"routes.{route.id}.v{route.version}.steps.{step.key}.sign"
+        problems: list[str] = []
+        if record_type == "awp.ScopeItem":
+            problems.append(f"routes: step {step.key} of a scope item route cannot name sign")
+        elif step.sign.split(".")[0] != module or words.get(step.sign) != "controller":
+            problems.append(
+                f"routes: step {step.key} names a sign word that is not a controller word of "
+                "its module"
+            )
+        if step.inspection is not None:
+            problems.append(
+                f"routes: step {step.key} is signed by its inspection's verification and names "
+                "no sign"
+            )
+        found.extend(LintIssue("error", "R008", doc.key(), path, m) for m in problems)
     return found
 
 

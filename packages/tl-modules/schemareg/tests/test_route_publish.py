@@ -85,6 +85,57 @@ def test_an_unbuilt_key_is_refused_and_writes_nothing(world: RegistryWorld) -> N
     assert before == after
 
 
+def _issue_route(sign: str, step: str = "rebar") -> str:
+    """The fixture's route made one for NCRs, with ``sign`` on ``step``."""
+    data = _data()
+    route = data["routes"][0]
+    route["applies_to"] = {"record_type": "quality.Issue", "subtype": "ncr"}
+    next(s for s in route["steps"] if s["key"] == step)["sign"] = sign
+    return yaml.safe_dump(data, sort_keys=False)
+
+
+_NOT_A_WORD = "names a sign word that is not a controller word of its module"
+
+
+@pytest.mark.parametrize(
+    "word",
+    ["quality.ncr.teleport", "quality.punch.raise", "route.step.confirm"],
+    ids=["unknown", "a user word", "another module's"],
+)
+def test_a_sign_word_that_is_not_a_controller_word_of_the_module_is_refused(
+    world: RegistryWorld, word: str
+) -> None:
+    text, before, after = _submit_refusal(world, _issue_route(word))
+    where = "R008 routes.concrete-pour.v1.steps.rebar.sign"
+    assert f"{where}: routes: step rebar {_NOT_A_WORD}" in text
+    assert before == after
+
+
+def test_a_scope_item_route_names_no_sign(world: RegistryWorld) -> None:
+    def signed(steps: list[dict[str, Any]]) -> None:
+        steps[1]["sign"] = "awp.iwp.signoff"  # a controller word of awp all the same
+
+    text, before, after = _submit_refusal(world, _content(signed))
+    assert "R008" in text
+    assert "routes: step rebar of a scope item route cannot name sign" in text
+    assert before == after
+
+
+def test_a_step_signed_by_its_inspection_names_no_sign(world: RegistryWorld) -> None:
+    content = _issue_route("quality.ncr.disposition", "client-hold")
+    text, before, after = _submit_refusal(world, content)
+    assert (
+        "routes: step client-hold is signed by its inspection's verification and names no sign"
+        in text
+    )
+    assert before == after
+
+
+@pytest.mark.parametrize("word", ["quality.ncr.disposition", "quality.issue.close"])
+def test_a_controller_word_of_the_module_lints_clean(word: str) -> None:
+    assert lint_errors(parse_content(_issue_route(word))) == []
+
+
 def test_a_bad_when_is_refused_and_writes_nothing(world: RegistryWorld) -> None:
     def bad(steps: list[dict[str, Any]]) -> None:
         steps[-1]["when"] = {"q": "psets.Site.Cold Weather", "is": True}

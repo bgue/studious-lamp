@@ -113,6 +113,11 @@ class TravelerSubject:
     #: Every name ``values`` may return, set or not: refused as an input. "x." is a prefix.
     reserved: tuple[str, ...] = ()
     iwps: Callable[[Connection, str], Sequence[str]] | None = None  # candidate IWPs, any visibility
+    #: ``(conn, subject ids)`` to the step keys of each subject's traveler that must wait for a
+    #: linked record (ADR-0051 d4); a subject that waits for nothing may be left out. One call for
+    #: a whole list, with no viewer: the answer is step keys only and the text a reader gets is
+    #: fixed. An error propagates, so a read or an act fails closed.
+    blockers: Callable[[Connection, Sequence[str]], Mapping[str, Collection[str]]] | None = None
 
 
 ProjectorFactory = Callable[[], Sequence[Projector]]
