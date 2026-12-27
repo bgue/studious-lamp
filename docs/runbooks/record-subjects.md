@@ -14,7 +14,8 @@ Do this before anything reads the database:
 
 Until the rebuild every record is hidden from everyone. A write on a database without the table is refused.
 
-Webhook events judged in between are not sent again.
+Webhook events judged in between are not sent again. An event the lake copied with one reference removed stays so until
+`tl lake rebuild`.
 
 ## The check
 

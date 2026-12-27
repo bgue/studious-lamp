@@ -20,7 +20,15 @@ from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.modules import load_modules, use_modules
-from tl_lake import LakeConfig, read_snapshot, sync, sync_lake
+from tl_lake import (
+    LakeConfig,
+    SyncResult,
+    lake_query,
+    lake_status,
+    read_snapshot,
+    sync,
+    sync_lake,
+)
 from tl_lake.duck import connect, open_lake, sql_str
 from tl_mod_documents.testing import DocumentsWorld
 
@@ -186,7 +194,7 @@ def crash(*args: Any, **kwargs: Any) -> None:
     raise Crash
 
 
-@pytest.mark.parametrize("step", ["_purge_hidden", "build_gold_marts", "_write_stamp"])
+@pytest.mark.parametrize("step", ["_purge_hidden", "build_gold_marts", "build_document_marts"])
 def test_a_crash_between_steps_stores_nothing_and_the_next_sync_finishes(
     world: World,
     lake: LakeConfig,
@@ -217,31 +225,129 @@ def test_a_crash_between_steps_stores_nothing_and_the_next_sync_finishes(
     assert_equals_fresh(ledger, lake, tmp_path / "fresh")
 
 
-def test_a_sync_with_nothing_to_bring_back_does_not_read_every_record(
-    world: World, lake: LakeConfig, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    do_sync(world.ledger, lake)
-    monkeypatch.setattr(sync, "_hidden_ids", crash)
-    engine = world.ledger.engine()
+def current_snapshot(config: LakeConfig) -> tuple[int, int]:
+    """The catalog's snapshot id and the number of ``_tl_sync`` rows."""
+    with open_lake(config, write=False) as con:
+        row = con.execute(
+            "SELECT (SELECT id FROM lake.current_snapshot()), (SELECT count(*) FROM _tl_sync)"
+        ).fetchone()
+    assert row is not None
+    return int(row[0]), int(row[1])
+
+
+def run_sync(ledger: LedgerBuilder, config: LakeConfig) -> SyncResult:
+    engine = ledger.engine()
     try:
         with read_snapshot(engine) as conn:
-            assert sync_lake(lake, conn).up_to_date
+            return sync_lake(config, conn)
     finally:
         engine.dispose()
 
 
-def test_a_rebuild_that_brings_nothing_back_adds_no_snapshot(
+def assert_the_next_sync_writes_nothing(ledger: LedgerBuilder, config: LakeConfig) -> None:
+    before = current_snapshot(config)
+    assert run_sync(ledger, config).up_to_date
+    assert current_snapshot(config) == before
+
+
+def queried(config: LakeConfig, sql: str) -> str:
+    return str(lake_query(sql, lake_dir=str(config.lake_dir), caller="test").rows)
+
+
+def test_a_record_hidden_at_an_unchanged_head_is_gone_after_one_sync(
+    world: World, lake: LakeConfig, written: list[str]
+) -> None:
+    ledger = world.ledger
+    hidden = (*world.records, *world.document)
+    do_sync(ledger, lake)
+    with open_lake(lake, write=False) as con:
+        events = con.execute("SELECT * FROM events ORDER BY seq").fetchall()
+    world.empty_subjects()  # no event: the head stays where it was
+    written.clear()
+    result = run_sync(ledger, lake)
+    assert result.events == 0 and result.brought_back == 0 and result.removed > 0
+    assert_nothing_of(hidden, silver_text(lake))  # every current table and mart
+    assert_nothing_of(hidden, "\n".join(written))
+    for table in ("cur_core_record", "links", "pset_values", "mart_iwp_readiness_history"):
+        assert_nothing_of(hidden, queried(lake, f"SELECT * FROM {table}"))
+    with open_lake(lake, write=False) as con:  # bronze copied while readable stays (ADR-0016)
+        assert con.execute("SELECT * FROM events ORDER BY seq").fetchall() == events
+    assert_the_next_sync_writes_nothing(ledger, lake)
+
+
+def test_one_record_hidden_while_another_returns_and_a_link_to_a_hidden_end_stays_out(
+    ledger: LedgerBuilder, lake: LakeConfig
+) -> None:
+    a, b, c = (ledger.record(k) for k in ("A-1", "B-1", "C-1"))
+    ab, bc = ledger.link(a, b), ledger.link(b, c)
+
+    def subject(record_id: str, *, stored_: bool) -> None:
+        sql = (
+            "INSERT INTO cur_core_subject (id) VALUES (:i)"
+            if stored_
+            else "DELETE FROM cur_core_subject WHERE id = :i"
+        )
+        with open_uow(ledger.db) as uow:
+            uow.conn().execute(text(sql), {"i": record_id})
+
+    def held(column: str, table: str) -> set[str]:
+        with open_lake(lake, write=False) as con:
+            return {r[0] for r in con.execute(f"SELECT {column} FROM {table}").fetchall()}
+
+    subject(c, stored_=False)
+    do_sync(ledger, lake)
+    assert held("id", "cur_core_record") == {a, b} and held("link_id", "links") == {ab}
+    subject(b, stored_=False)  # as many stored subjects as before: one gone, one back
+    subject(c, stored_=True)
+    result = run_sync(ledger, lake)
+    assert (result.brought_back, result.removed) == (1, 1)
+    assert held("id", "cur_core_record") == {a, c}
+    assert held("link_id", "links") == set()  # each link has the hidden end
+    assert_the_next_sync_writes_nothing(ledger, lake)
+    subject(b, stored_=True)
+    do_sync(ledger, lake)
+    assert held("link_id", "links") == {ab, bc}
+
+
+def test_after_a_sync_with_no_new_event_status_and_query_name_the_current_snapshot(
+    world: World, lake: LakeConfig
+) -> None:
+    ledger = world.ledger
+    do_sync(ledger, lake)
+    world.empty_subjects()
+    do_sync(ledger, lake)
+    ledger.rebuild_projections()
+    do_sync(ledger, lake)
+    snapshot, syncs = current_snapshot(lake)
+    assert syncs == 3
+    assert lake_status(lake).snapshot_id == snapshot
+    assert (
+        lake_query("SELECT 1", lake_dir=str(lake.lake_dir), caller="test").snapshot_id == snapshot
+    )
+
+
+def test_a_sync_with_nothing_to_do_writes_no_snapshot_and_no_count_file(
     world: World, lake: LakeConfig, tmp_path: Path
 ) -> None:
     documents = DocumentsWorld(world.ledger.db, tmp_path / "more")
     with cf.system_view():  # a record that stays hidden is not one the lake lacks
         documents.register("SECDOC-2", title="t", confidentiality="restricted")
     do_sync(world.ledger, lake)
-    (lake.lake_dir / "subjects.count").unlink()
-    engine = world.ledger.engine()
-    try:
-        with read_snapshot(engine) as conn:
-            assert sync_lake(lake, conn).up_to_date
-            assert (lake.lake_dir / "subjects.count").exists()
-    finally:
-        engine.dispose()
+    assert_the_next_sync_writes_nothing(world.ledger, lake)
+    names = {path.name for path in lake.lake_dir.iterdir()}
+    assert names <= {"catalog.ducklake", "catalog.ducklake.wal", "data", "tmp", ".lake.lock"}
+
+
+def test_a_writer_clears_what_an_earlier_one_left_and_nothing_else(
+    world: World, lake: LakeConfig, tmp_path: Path
+) -> None:
+    do_sync(world.ledger, lake)
+    left = (lake.tmp_dir / "links-keys-0.ndjson", lake.lake_dir / "subjects.count")
+    kept = (lake.tmp_dir / "notes.txt", lake.lake_dir / "other.ndjson", tmp_path / "out.ndjson")
+    for path in (*left, *kept):
+        path.write_text("x", encoding="utf-8")
+    with open_lake(lake, write=False):
+        assert all(path.exists() for path in left)  # a reader removes nothing
+    do_sync(world.ledger, lake)
+    assert not any(path.exists() for path in left)
+    assert all(path.exists() for path in kept)

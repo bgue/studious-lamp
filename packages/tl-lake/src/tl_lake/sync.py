@@ -13,15 +13,18 @@ Order inside the transaction:
 3. silver: for every ledger row whose ``last_seq`` is after the watermark, replace the lake row;
 4. write the ``_tl_sync`` row, then COMMIT.
 
+A sync with no new event runs the same steps, with nothing to append, when step 3 has work: a record
+to bring back or to remove (below). Otherwise it writes nothing.
+
 The caller passes a ledger connection inside a read transaction that sees one consistent snapshot
 (see :func:`tl_lake.source.read_snapshot`). Events and current-state rows are then from the same
 instant, so silver is exactly the state at ``head`` and ``_tl_sync.last_seq`` is honest. A row with
 ``last_seq`` past the head means the connection is not a snapshot, and the sync refuses.
 
-A record can become readable without an event of its own (ADR-0041: its stored subject is rebuilt),
-so every pass also copies each record the lowest reader may read and the lake lacks. When the head
-has not moved, that whole-ledger question is asked only if the number of stored subjects changed
-(:data:`STAMP_FILE`).
+Who may be read can change without an event (ADR-0041: a stored subject is rebuilt, a module is
+installed or removed), so every sync asks the whole ledger, the head moved or not: each record the
+lowest reader may read and the lake lacks is copied, and each one the lake holds and that reader may
+not read is removed. Nothing about the answer is kept outside the lake's tables.
 
 Only one sync runs at a time (an exclusive file lock), so the snapshot id the row names, which is
 the current snapshot plus one, is the one the commit produces. That is checked after COMMIT.
@@ -82,21 +85,24 @@ from tl_lake.schema import (
 
 KEY_BATCH = 500
 """How many keys go into one ``IN (...)`` query against the ledger."""
-STAMP_FILE = "subjects.count"
-"""A file in the lake directory: how many stored subjects (``cur_core_subject``) the ledger had at
-the last finished sync. A number for the whole ledger, never a record; no lake table holds it, so
-``lake_query`` cannot read it."""
 
 
 @dataclass(frozen=True)
 class SyncResult:
-    """What one sync did. ``snapshot_id`` is ``None`` when the lake was already up to date."""
+    """What one sync did. ``snapshot_id`` is ``None`` when the lake was already up to date.
+
+    A snapshot with no new event has ``first_seq == last_seq + 1``. ``brought_back`` counts the
+    readable records the lake lacked (new ones included), ``removed`` the hidden ones it held.
+    They are for the person who runs the sync; no lake table holds them.
+    """
 
     snapshot_id: int | None
     first_seq: int | None
     last_seq: int
     events: int
     silver_rows: Mapping[str, int]
+    brought_back: int = 0
+    removed: int = 0
 
     @property
     def up_to_date(self) -> bool:
@@ -484,16 +490,14 @@ def _sync(
         )
     if watermark > 0:
         _verify_tip(con, ledger, watermark)
-    stamp = str(ledger.execute(text("SELECT COUNT(*) FROM cur_core_subject")).scalar_one())
-    hidden_now: set[str] | None = None
-    if watermark == head:
-        up_to_date = SyncResult(None, None, head, 0, {})
-        if head == 0 or _read_stamp(config) == stamp:
-            return up_to_date
-        hidden_now = _hidden_ids(ledger)
-        if not _visible_again(con, ledger, tables, hidden_now):
-            _write_stamp(config, stamp)
-            return up_to_date
+    if head == 0:
+        return SyncResult(None, None, head, 0, {})
+    hidden_now = _hidden_ids(ledger)
+    held = _held_records(con, tables)
+    visible_again = _visible_again(ledger, hidden_now, held) if watermark > 0 else []
+    removed = held & hidden_now
+    if watermark == head and not visible_again and not removed:
+        return SyncResult(None, None, head, 0, {})
 
     sources = {t.source: _read_table(ledger, t.source) for t in SILVER_TABLES}
     for silver in SILVER_TABLES:
@@ -529,9 +533,6 @@ def _sync(
         # ADR-0041). A record that is readable now and not in the lake is copied (with its links,
         # values and events), and every record that is hidden now is deleted from every silver
         # table that holds one of its ends.
-        if hidden_now is None:
-            hidden_now = _hidden_ids(ledger)
-        visible_again = _visible_again(con, ledger, tables, hidden_now) if watermark > 0 else []
         if _had_events(ledger, visible_again, watermark):
             _restore_events(con, ledger, watermark, tmp, chunk)
         record_keys = sorted(
@@ -574,24 +575,17 @@ def _sync(
             f"{predicted} recorded in {SYNC_TABLE}: the lake may have a concurrent writer "
             "outside the lake lock. Run `tl lake rebuild --yes` if the lake looks wrong."
         )
-    _write_stamp(config, stamp)
-    return SyncResult(actual, first, head, events, silver_rows)
+    return SyncResult(actual, first, head, events, silver_rows, len(visible_again), len(removed))
 
 
-def _read_stamp(config: LakeConfig) -> str | None:
-    path = config.lake_dir / STAMP_FILE
-    return path.read_text(encoding="utf-8") if path.exists() else None
+def _held_records(con: Duck, tables: Mapping[str, Any]) -> set[str]:
+    """The ids in the lake's ``cur_core_record``."""
+    if RECORD_SOURCE not in tables:
+        return set()
+    return {str(r[0]) for r in con.execute(f"SELECT id FROM {table_ref(RECORD_SOURCE)}").fetchall()}
 
 
-def _write_stamp(config: LakeConfig, stamp: str) -> None:
-    """Written after the COMMIT: a crash in between leaves the old number, so the next sync only
-    asks again."""
-    (config.lake_dir / STAMP_FILE).write_text(stamp, encoding="utf-8")
-
-
-def _visible_again(
-    con: Duck, ledger: Connection, tables: Mapping[str, Any], hidden: set[str]
-) -> list[str]:
+def _visible_again(ledger: Connection, hidden: set[str], held: set[str]) -> list[str]:
     """Records the lowest reader may read and the lake lacks.
 
     Nothing about a hidden record is stored in the lake (not even its id), so a record that
@@ -599,10 +593,7 @@ def _visible_again(
     module is installed again) is found by what is missing: readable in the ledger, not in the
     lake's ``cur_core_record``. Records made since the last sync are among them.
     """
-    if RECORD_SOURCE not in tables:
-        return []
     known = {str(v) for v in ledger.execute(text("SELECT id FROM cur_core_record")).scalars()}
-    held = {str(r[0]) for r in con.execute(f"SELECT id FROM {table_ref(RECORD_SOURCE)}").fetchall()}
     return sorted(known - hidden - held)
 
 
