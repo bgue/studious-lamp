@@ -129,7 +129,11 @@ def test_the_mcp_server_has_no_issue_register_and_answers_it_as_a_missing_record
         env.close()
 
 
-def test_the_command_line_reads_the_register_without_it(pair: Pair, tmp_path: Path) -> None:
+def test_the_command_line_reads_the_register_without_it(
+    pair: Pair, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # who is signed in is not under test, and a Postgres ledger takes no bare --actor
+    monkeypatch.setattr(kit_group, "acting", lambda db, actor: actor)
     root = typer.Typer()
 
     @root.callback()
