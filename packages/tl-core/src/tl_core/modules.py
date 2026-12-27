@@ -792,13 +792,16 @@ def _require_user_word(
 
 
 def held_links(from_type: str, relation: str, to_type: str | None) -> list[HeldLink]:
-    """The rows of every module that match a link; empty when no readiness check reads it."""
-    wanted = (from_type, relation, to_type)
+    """The rows of every module that match a link; empty when no readiness check reads it.
+
+    ``to_type`` ``None`` is a target with no record row: the link matches on the rest, so a
+    damaged ledger does not open a link."""
     return [
         row
         for spec in load_modules()
         for row in spec.held_links
-        if (row.from_type, row.relation, row.to_type) == wanted
+        if (row.from_type, row.relation) == (from_type, relation)
+        and (to_type is None or row.to_type == to_type)
     ]
 
 

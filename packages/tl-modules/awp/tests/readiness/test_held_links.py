@@ -1,4 +1,5 @@
-"""P2-REQ1-C3: a link that a readiness check reads is not removed by a plain user (D20, D21).
+"""P2-REQ1-C3: a link that a readiness check reads is not removed by a plain user (D20, D21), and a
+split drops no hold (D23).
 
 ``uma`` is a plain user; ``cy`` is a superuser, who holds ``core.constraint.waive``.
 The system raises the hold from a blocked check, and clears it when the check passes. So taking
@@ -20,6 +21,8 @@ from tl_adapters.db import make_engine, open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
+from tl_core.constraints.commands import RaiseConstraint
+from tl_core.constraints.handlers import handle_raise_constraint
 from tl_core.modules import load_modules
 from tl_core.readiness import IwpFacts, load_checks
 from tl_core.services.errors import UnsupportedRecordTypeError
@@ -37,6 +40,7 @@ from tl_core.services.links import (
     handle_retract_link,
     handle_suggest_link,
 )
+from tl_mod_awp.errors import ScopeRuleError
 from tl_mod_awp.readiness import engine
 from tl_mod_correspondence.testing import CorrWorld
 from tl_mod_documents.resolver import RepinDocumentLink, handle_repin_document_link
@@ -47,6 +51,14 @@ from tl_testkit.scaffold.scaffold_world import World as ScaffoldWorld
 TEXT = "a readiness check reads this link: removing it needs the core.constraint.waive access word"
 PIN_TEXT = "a pin that a readiness check reads names an issued revision of its document"
 TODAY = date(2026, 10, 1)
+
+
+#: Each readiness check that reads links: the relation and the type of the record it reads.
+LINK_CHECKS = {
+    "documents_current": ("references", "documents.Document"),
+    "rfis_answered": ("references", "correspondence.TechnicalItem"),
+    "scaffold_tagged": ("requires", "scaffold.Scaffold"),
+}
 
 
 @dataclass
@@ -321,7 +333,8 @@ def test_a_pin_to_a_voided_document_is_not_moved(w: World, tmp_path: Path) -> No
 
 
 def test_every_check_that_reads_links_has_its_row(w: World) -> None:
-    """A new check whose SQL reads ``cur_links`` needs a ``held_links`` row in its module."""
+    """A new check whose SQL reads ``cur_links`` is added to ``LINK_CHECKS`` with what it reads,
+    and its module declares that row."""
     specs = {spec.name: spec for spec in load_modules()}
     iwp = w.iwp()
     facts = IwpFacts(
@@ -336,7 +349,7 @@ def test_every_check_that_reads_links_has_its_row(w: World) -> None:
     engine_ = make_engine(w.db)
     seen: list[str] = []
     event.listen(engine_, "before_cursor_execute", lambda *a: seen.append(str(a[2])))
-    readers: set[str] = set()
+    readers: dict[str, str] = {}
     try:
         for name, check in sorted(load_checks().items()):
             seen.clear()
@@ -347,9 +360,228 @@ def test_every_check_that_reads_links_has_its_row(w: World) -> None:
             assert found is not None and found.origin is not None
             source = Path(found.origin).read_text(encoding="utf-8")
             if "cur_links" in source or any("cur_links" in s for s in seen):
-                readers.add(package.split(".")[0].removeprefix("tl_mod_"))
+                readers[name] = package.split(".")[0].removeprefix("tl_mod_")
     finally:
         engine_.dispose()
-    assert readers == {"documents", "correspondence", "scaffold"}
-    for name in readers:
-        assert any(row.from_type == "awp.IWP" for row in specs[name].held_links), name
+    assert sorted(readers) == sorted(LINK_CHECKS)
+    for name, module in readers.items():
+        relation, to_type = LINK_CHECKS[name]
+        declared = {(r.from_type, r.relation, r.to_type) for r in specs[module].held_links}
+        assert ("awp.IWP", relation, to_type) in declared, name
+    every = {(r.relation, r.to_type) for s in specs.values() for r in s.held_links}
+    assert every == set(LINK_CHECKS.values())  # no row that no check reads
+
+
+# --- a split drops no hold (D23) -------------------------------------------------------------
+
+MSG_OPEN = "clear or withdraw the open constraints of this package first"
+MSG_CHECK = (
+    "a readiness check raised a hold on this package: "
+    "splitting it needs the core.constraint.waive access word"
+)
+
+
+def split(w: World, who: str, iwp: str) -> Any:
+    sql = "SELECT from_id FROM cur_links WHERE to_id = :i AND relation = 'belongs_to'"
+    items = [str(r["from_id"]) for r in w.rows(sql + " AND status = 'active'", i=iwp)]
+    return w.call(
+        who, "SplitIwp", iwp=iwp, mode="by_scope", groups=[items[:4], items[4:]], reason="x"
+    )
+
+
+def new_ids(made: Any) -> list[str]:
+    return next(e.payload["new_ids"] for e in made.events if e.event_type == "IWP.Split")
+
+
+def links_of(w: World, iwp: str) -> list[tuple[str, str, str, str | None, str]]:
+    sql = (
+        "SELECT to_id, relation, status, pin, source FROM cur_links WHERE from_id = :i "
+        "AND status <> 'retracted' ORDER BY relation, to_id, pin"
+    )
+    return [
+        (str(r["to_id"]), str(r["relation"]), str(r["status"]), r["pin"], str(r["source"]))
+        for r in w.rows(sql, i=iwp)
+    ]
+
+
+def constraints_of(w: World, iwp: str) -> list[tuple[str, str]]:
+    sql = (
+        "SELECT c.source, r.status FROM cur_core_constraint c JOIN cur_core_record r "
+        "ON r.id = c.id WHERE c.subject_id = :i ORDER BY r.key"
+    )
+    return [(str(r["source"]), str(r["status"] or "Open")) for r in w.rows(sql, i=iwp)]
+
+
+def untouched(w: World, iwp: str, call: Any, error: type[Exception]) -> str:
+    """``call`` is refused and writes nothing; the refusal text."""
+    before = (w.scalar("SELECT COUNT(*) FROM events"), w.state(iwp), links_of(w, iwp))
+    with pytest.raises(error) as refused:
+        call()
+    assert (w.scalar("SELECT COUNT(*) FROM events"), w.state(iwp), links_of(w, iwp)) == before
+    return str(refused.value)
+
+
+def raise_manual(w: World, iwp: str) -> None:
+    cmd = RaiseConstraint(
+        actor="user:uma",
+        source="test",
+        scope=SCOPE,
+        subject=iwp,
+        phase="complete",
+        severity="advisory",
+        category="other",
+        owner="user:uma",
+    )
+    with open_uow(w.db) as uow:
+        handle_raise_constraint(uow, cmd)
+
+
+def raise_by_module(w: World, iwp: str, source: str) -> None:
+    from tl_core.constraints import raise_constraint
+
+    with open_uow(w.db) as uow:
+        raise_constraint(
+            uow,
+            subject_id=iwp,
+            phase="ready",
+            severity="advisory",
+            category="other",
+            source=source,  # pyright: ignore[reportArgumentType]
+            check_name=None,
+            facts_hash=None,
+            by_module="awp",
+        )
+
+
+def follow(w: World, held: Held, new: str) -> Held:
+    """The same hold as it stands on a package made by a split."""
+    link = next(
+        str(r["link_id"])
+        for r in w.rows("SELECT link_id FROM cur_links WHERE from_id = :i", i=new)
+        if held.row()["to_id"]
+        == w.scalar("SELECT to_id FROM cur_links WHERE link_id = :l", l=r["link_id"])
+    )
+    return Held(w, new, link, held.check, held.cause)
+
+
+@pytest.mark.parametrize("relation", sorted(BUILDERS))
+def test_a_split_of_a_held_package_needs_the_waive_word_and_carries_the_link(
+    w: World, tmp_path: Path, relation: str
+) -> None:
+    held = BUILDERS[relation](w, tmp_path)
+    assert held.evaluate() is False
+    refusal = untouched(w, held.iwp, lambda: split(w, "uma", held.iwp), ForbiddenError)
+    assert refusal == MSG_CHECK
+    carried = links_of(w, held.iwp)
+
+    made = split(w, "cy", held.iwp)
+
+    new = new_ids(made)
+    keys = [str(w.column("cur_core_record", "key", n)) for n in new]
+    assert w.state(held.iwp) == "Split"
+    assert held.holds() == ["Cleared"]
+    reason = w.rows(
+        "SELECT payload FROM events WHERE event_type = 'Constraint.Cleared' AND actor = 'svc:awp'"
+    )
+    assert f"split into {', '.join(keys)}" in str(reason[-1]["payload"])
+    for n in new:
+        assert links_of(w, n) == carried
+        assert w.state(n) == "Planned"  # not Ready before its own evaluation
+        w.call("uma", "StartIwpDevelopment", iwp=n)
+        w.call("uma", "SendIwpToConstraintCheck", iwp=n)
+        part = follow(w, held, n)
+        assert part.evaluate() is False
+        assert w.state(n) == "Constraint check"
+        assert part.holds() == ["Open"]
+
+
+@pytest.mark.parametrize("relation", sorted(BUILDERS))
+def test_a_split_with_no_hold_runs_as_a_user_and_carries_the_link(
+    w: World, tmp_path: Path, relation: str
+) -> None:
+    held = BUILDERS[relation](w, tmp_path)
+    carried = links_of(w, held.iwp)
+    for n in new_ids(split(w, "uma", held.iwp)):
+        assert links_of(w, n) == carried
+
+
+@pytest.mark.parametrize("who", ["uma", "cy", "ada"])
+@pytest.mark.parametrize("source", ["manual", "rule", "feed_hold", "thread_hold"])
+def test_an_open_constraint_no_check_raised_refuses_everybody(
+    w: World, who: str, source: str
+) -> None:
+    iwp = iwp_in_check(w)
+    if source == "manual":
+        raise_manual(w, iwp)
+    else:
+        raise_by_module(w, iwp, source)
+    key = w.rows("SELECT r.key FROM cur_core_constraint c JOIN cur_core_record r ON r.id = c.id")
+    refusal = untouched(w, iwp, lambda: split(w, who, iwp), ScopeRuleError)
+    assert refusal == f"{MSG_OPEN} (1: {key[0]['key']})"
+    assert [state for _, state in constraints_of(w, iwp)] == ["Open"]
+
+
+def test_a_cleared_constraint_does_not_stop_a_split(w: World) -> None:
+    iwp = iwp_in_check(w)
+    raise_manual(w, iwp)
+    cid = w.rows("SELECT id FROM cur_core_constraint")[0]["id"]
+    w.set_status(str(cid), "Cleared")
+    assert len(new_ids(split(w, "uma", iwp))) == 2
+
+
+def test_a_stale_and_a_suggested_link_stay_as_they_are(w: World, tmp_path: Path) -> None:
+    held = BUILDERS["document"](w, tmp_path)  # the pin of A is stale: B is issued
+    scaffold = BUILDERS["scaffold"]
+    other = scaffold(w, tmp_path)
+    scaffold_id = str(other.row()["to_id"])
+    run(w, "cy", RetractLink, handle_retract_link, link_id=other.link, reason="x")
+    run(
+        w, "uma", SuggestLink, handle_suggest_link,
+        from_id=held.iwp, to_id=scaffold_id, relation="requires", link_source="manual",
+    )  # fmt: skip
+    carried = links_of(w, held.iwp)
+    assert sorted(row[2] for row in carried) == ["stale", "suggested"]
+    for n in new_ids(split(w, "uma", held.iwp)):
+        assert links_of(w, n) == carried
+
+
+def test_a_hidden_pinned_document_is_carried_and_named_to_nobody(w: World, tmp_path: Path) -> None:
+    iwp = iwp_in_check(w)
+    _, doc = documents(w, tmp_path, iwp)
+    with open_uow(w.db) as uow:  # a projection write: the document becomes restricted
+        uow.conn().execute(
+            text("UPDATE cur_documents_document SET confidentiality = 'restricted' WHERE id = :i"),
+            {"i": doc},
+        )
+    with open_uow(w.db, readonly=True) as uow:
+        viewer = cf.viewer_for_actor(uow.conn(), "user:uma")
+        assert cf.is_hidden(uow.conn(), doc, viewer)
+    carried = links_of(w, iwp)
+    mark = int(w.scalar("SELECT MAX(seq) FROM events"))
+
+    with cf.use_viewer(viewer):
+        made = split(w, "uma", iwp)
+
+    assert doc not in made.model_dump_json()
+    for n in new_ids(made):
+        assert links_of(w, n) == carried
+    rows = w.rows(
+        "SELECT event_id, stream_id, stream_type, event_type, payload FROM events WHERE seq > :s",
+        s=mark,
+    )
+    with open_uow(w.db, readonly=True) as uow:
+        hidden = cf.hidden_row_ids(uow.conn(), rows, viewer)
+    shown = [r for r in rows if r["event_id"] not in hidden]
+    assert shown and not [r for r in shown if doc in str(r["payload"])]
+
+
+def test_a_link_to_a_missing_record_is_kept_and_carried(w: World, tmp_path: Path) -> None:
+    held = BUILDERS["document"](w, tmp_path)
+    doc = str(held.row()["to_id"])
+    with open_uow(w.db) as uow:  # a damaged ledger: the target row is gone
+        uow.conn().execute(text("DELETE FROM cur_core_record WHERE id = :i"), {"i": doc})
+    with pytest.raises(ForbiddenError):
+        run(w, "uma", RetractLink, handle_retract_link, link_id=held.link, reason="x")
+    carried = links_of(w, held.iwp)
+    for n in new_ids(split(w, "uma", held.iwp)):
+        assert links_of(w, n) == carried

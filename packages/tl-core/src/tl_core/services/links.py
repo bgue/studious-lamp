@@ -11,11 +11,12 @@ A link is its own ledger stream (``core.Link``, stream id = ``link_id``) in the 
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Literal
 
 from pydantic import Field, field_validator
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
@@ -139,6 +140,14 @@ _LINK_SQL = text(
     "SELECT link_id, scope, status, pin, version, from_id, to_id, source, relation "
     "FROM cur_links WHERE link_id = :id"
 )
+#: The live links of one record, for carrying the held ones to another.
+_FROM_SQL = text(
+    "SELECT l.scope, l.to_id, l.relation, l.status, l.pin, l.source, l.note, l.confidence, "
+    "f.type AS from_type, t.type AS to_type FROM cur_links l "
+    "JOIN cur_core_record f ON f.id = l.from_id LEFT JOIN cur_core_record t ON t.id = l.to_id "
+    "WHERE l.from_id = :id AND l.status <> 'retracted' ORDER BY l.created_at, l.link_id"
+)
+MSG_CARRIED = "carried from the package it replaces"
 _ENDS_SQL = text("SELECT from_id, to_id FROM cur_links WHERE link_id = :id")
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
 #: The generic command that makes each link event (ADR-0010 addendum: the life of a link).
@@ -355,6 +364,79 @@ def _create(
         version=result.new_version,
         events=result.events,
     )
+
+
+@dataclass(frozen=True)
+class HeldRow:
+    """One live link of a record that a readiness check reads."""
+
+    scope: str
+    to_id: str
+    to_type: str | None
+    relation: str
+    status: str
+    pin: str | None
+    source: str
+    note: str | None
+    confidence: float | None
+
+
+def held_rows(conn: Connection, from_id: str) -> list[HeldRow]:
+    """The live links from ``from_id`` that a readiness check reads (``ModuleSpec.held_links``).
+
+    It reads with no viewer filter: a module uses it to keep a hold, never to show a link."""
+    return [
+        HeldRow(
+            scope=str(r.scope),
+            to_id=str(r.to_id),
+            to_type=None if r.to_type is None else str(r.to_type),
+            relation=str(r.relation),
+            status=str(r.status),
+            pin=None if r.pin is None else str(r.pin),
+            source=str(r.source),
+            note=None if r.note is None else str(r.note),
+            confidence=None if r.confidence is None else float(r.confidence),
+        )
+        for r in conn.execute(_FROM_SQL, {"id": from_id}).all()
+        if held_links(str(r.from_type), str(r.relation), r.to_type)
+    ]
+
+
+def carry_link(uow: UnitOfWork, cmd: Command, row: HeldRow, from_id: str) -> list[Event]:
+    """Write ``row`` again from ``from_id``, in the state it has, as a module's own path.
+
+    For a module that replaces a record (a split): the new record is held as the old one was. The
+    target is not checked, so a hidden, voided or missing one is kept too. The caller must not
+    show the events of a target the actor may not read."""
+    link_id = new_ulid()
+    suggested = row.status == "suggested"
+    payload: dict[str, Any] = {
+        "link_id": link_id,
+        "from_ref": from_id,
+        "to_ref": row.to_id,
+        "relation": row.relation,
+        "pin": row.pin,
+        "source": row.source,
+        "note": row.note,
+    }
+    if suggested:
+        payload["confidence"] = row.confidence
+    events = [NewEvent(event_type="Link.Suggested" if suggested else "Link.Added", payload=payload)]
+    if row.status in ("stale", "broken"):
+        flagged = {"link_id": link_id, "status": row.status, "reason": MSG_CARRIED}
+        events.append(NewEvent(event_type="Link.Flagged", payload=flagged))
+    result = uow.append(
+        stream_id=link_id,
+        stream_type=LINK_STREAM_TYPE,
+        scope=row.scope,
+        expected_version=0,
+        events=events,
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id or new_ulid(),
+        causation_id=cmd.causation_id,
+    )
+    return list(result.events)
 
 
 def require_link_visible(
