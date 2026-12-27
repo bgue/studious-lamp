@@ -1,8 +1,8 @@
 # P2-REQ1 STATE  r=1 base=53552ab95 C=C0 ck=- gate=n/a wt=/home/user/wt/req1-plan
 
 ## BOARD
-S1  p todo f - materials reads, dependency; dispatch now
-S2  p todo f - event, start guard, demo stub; dispatch now
+S1  p disp f ebed7bc9c materials reads; review: tests to add
+S2  p disp f - event, start guard, demo stub
 T01 t todo f - quantity and unit; after S1
 S3  p todo f - fulfil and shortage; spec next round
 S4  p todo f - readiness check; spec next round
@@ -34,6 +34,8 @@ none
 3. Next round, after S1 and S2: specs S3 and S4 from README "For wave 2" and design 2, 4, 5 with D3-D9.
 4. S3 spec also: two-thread test on both databases, delegation_marks and proposable_exclusions rows, agent count pin,
    requisitions command base `meta`, the company-scope cost code refusal, restricted-IWP shortage test.
+   Also: at most 200 movements in one batch (MAX_MOVEMENTS; a pick list can be longer), a consumable needs a cost code,
+   and `views.stock(subtree)` through a hidden parent (DEFERRED).
 5. Merge of S2 beside P2-QUAL U1a: `just gen`, never hand-merge generated files; uv.lock keeps both edits (S1).
 
 ## REFS
