@@ -18,6 +18,11 @@ The caller passes a ledger connection inside a read transaction that sees one co
 instant, so silver is exactly the state at ``head`` and ``_tl_sync.last_seq`` is honest. A row with
 ``last_seq`` past the head means the connection is not a snapshot, and the sync refuses.
 
+A record can become readable without an event of its own (ADR-0041: its stored subject is rebuilt),
+so every pass also copies each record the lowest reader may read and the lake lacks. When the head
+has not moved, that whole-ledger question is asked only if the number of stored subjects changed
+(:data:`STAMP_FILE`).
+
 Only one sync runs at a time (an exclusive file lock), so the snapshot id the row names, which is
 the current snapshot plus one, is the one the commit produces. That is checked after COMMIT.
 """
@@ -42,7 +47,6 @@ from tl_core.intent import (
     redacted_payload,
 )
 from tl_core.ledger.hashing import canonical_json
-from tl_core.modules import confidential_sources
 from tl_core.projection.promoted import table_columns
 from tl_core.schema_provider import get_provider
 from tl_schema.generators.ddl_types import column_type
@@ -56,7 +60,6 @@ from tl_lake.duck import (
     ident,
     lake_tables,
     open_lake,
-    sql_str,
     table_ref,
 )
 from tl_lake.errors import LakeAheadError, LakeDivergedError, LakeSyncError
@@ -79,6 +82,10 @@ from tl_lake.schema import (
 
 KEY_BATCH = 500
 """How many keys go into one ``IN (...)`` query against the ledger."""
+STAMP_FILE = "subjects.count"
+"""A file in the lake directory: how many stored subjects (``cur_core_subject``) the ledger had at
+the last finished sync. A number for the whole ledger, never a record; no lake table holds it, so
+``lake_query`` cannot read it."""
 
 
 @dataclass(frozen=True)
@@ -104,12 +111,19 @@ def _pages(conn: Connection, statement: Any, size: int) -> Iterator[Sequence[Any
         result.close()
 
 
-def _event_rows(conn: Connection, after: int, upto: int, size: int) -> Iterator[Mapping[str, Any]]:
+def _event_rows(
+    conn: Connection, after: int, upto: int, size: int, seqs: Sequence[int] | None = None
+) -> Iterator[Mapping[str, Any]]:
+    """The events after ``after`` up to ``upto``, or those of them in ``seqs``, judged."""
     have = set(table_columns(conn, EVENTS_TABLE))  # a ledger made before ADR-0025 has no intent
     names = ", ".join(c.name if c.name in have else f"NULL AS {c.name}" for c in EVENTS_COLUMNS)
+    among = "" if seqs is None else " AND seq IN :seqs"
     statement = text(
-        f"SELECT {names} FROM {EVENTS_TABLE} WHERE seq > :after AND seq <= :upto ORDER BY seq"
+        f"SELECT {names} FROM {EVENTS_TABLE} "
+        f"WHERE seq > :after AND seq <= :upto{among} ORDER BY seq"
     ).bindparams(after=after, upto=upto)
+    if seqs is not None:
+        statement = statement.bindparams(bindparam("seqs", value=list(seqs), expanding=True))
     for page in _pages(conn, statement, size):
         rows = [row._mapping for row in page]
         # The lake is read by every user and by agents: events of a record that is not `internal`
@@ -470,8 +484,16 @@ def _sync(
         )
     if watermark > 0:
         _verify_tip(con, ledger, watermark)
+    stamp = str(ledger.execute(text("SELECT COUNT(*) FROM cur_core_subject")).scalar_one())
+    hidden_now: set[str] | None = None
     if watermark == head:
-        return SyncResult(None, None, head, 0, {})
+        up_to_date = SyncResult(None, None, head, 0, {})
+        if head == 0 or _read_stamp(config) == stamp:
+            return up_to_date
+        hidden_now = _hidden_ids(ledger)
+        if not _visible_again(con, ledger, tables, hidden_now):
+            _write_stamp(config, stamp)
+            return up_to_date
 
     sources = {t.source: _read_table(ledger, t.source) for t in SILVER_TABLES}
     for silver in SILVER_TABLES:
@@ -502,12 +524,16 @@ def _sync(
             chunk=chunk,
         )
 
-        # Who the lowest reader may read changes without the rows of the children changing: a
-        # document's class moves its revisions (ADR-0016). A record of a confidential family that
-        # is readable now and not in the lake is copied (with its links), and every record that
-        # is hidden now is deleted from every silver table that holds one of its ends.
-        hidden_now = _hidden_ids(ledger)
-        visible_again = _visible_again(con, ledger, tables) if watermark > 0 else []
+        # Who the lowest reader may read changes without a record's own row changing: a
+        # document's class moves its revisions, and a stored subject is rebuilt (ADR-0016,
+        # ADR-0041). A record that is readable now and not in the lake is copied (with its links,
+        # values and events), and every record that is hidden now is deleted from every silver
+        # table that holds one of its ends.
+        if hidden_now is None:
+            hidden_now = _hidden_ids(ledger)
+        visible_again = _visible_again(con, ledger, tables, hidden_now) if watermark > 0 else []
+        if _had_events(ledger, visible_again, watermark):
+            _restore_events(con, ledger, watermark, tmp, chunk)
         record_keys = sorted(
             {*_changed_keys(ledger, sources[RECORD_SOURCE], "id", watermark), *visible_again}
         )
@@ -525,7 +551,7 @@ def _sync(
                 tmp,
                 chunk,
             )
-        _purge_hidden(con, hidden_now, tmp, chunk)
+        _purge_hidden(con, hidden_now, chunk)
         build_document_marts(con)
         build_gold_marts(con)
 
@@ -548,45 +574,75 @@ def _sync(
             f"{predicted} recorded in {SYNC_TABLE}: the lake may have a concurrent writer "
             "outside the lake lock. Run `tl lake rebuild --yes` if the lake looks wrong."
         )
+    _write_stamp(config, stamp)
     return SyncResult(actual, first, head, events, silver_rows)
 
 
-def _family_types() -> list[str]:
-    """Record types with a class of their own or hanging on one that has (the confidential
-    sources of the modules and their children)."""
-    found: set[str] = set()
-    for source in confidential_sources():
-        found.update(source.record_types)
-        for child in source.children:
-            found.update(child.record_types)
-    return sorted(found)
+def _read_stamp(config: LakeConfig) -> str | None:
+    path = config.lake_dir / STAMP_FILE
+    return path.read_text(encoding="utf-8") if path.exists() else None
 
 
-def _visible_again(con: Duck, ledger: Connection, tables: Mapping[str, Any]) -> list[str]:
-    """Records of the confidential families that the lowest reader may read and the lake lacks.
+def _write_stamp(config: LakeConfig, stamp: str) -> None:
+    """Written after the COMMIT: a crash in between leaves the old number, so the next sync only
+    asks again."""
+    (config.lake_dir / STAMP_FILE).write_text(stamp, encoding="utf-8")
+
+
+def _visible_again(
+    con: Duck, ledger: Connection, tables: Mapping[str, Any], hidden: set[str]
+) -> list[str]:
+    """Records the lowest reader may read and the lake lacks.
 
     Nothing about a hidden record is stored in the lake (not even its id), so a record that
-    becomes readable again (its document is declassified, a clearance changes) is found by what
-    is missing: readable in the ledger, not in the lake's ``cur_core_record``.
+    becomes readable again (its document is declassified, its stored subject is rebuilt, its
+    module is installed again) is found by what is missing: readable in the ledger, not in the
+    lake's ``cur_core_record``. Records made since the last sync are among them.
     """
-    types = _family_types()
-    if not types or RECORD_SOURCE not in tables:
+    if RECORD_SOURCE not in tables:
         return []
-    clause, params = confidentiality.not_hidden("x.id", confidentiality.LOWEST)
+    known = {str(v) for v in ledger.execute(text("SELECT id FROM cur_core_record")).scalars()}
+    held = {str(r[0]) for r in con.execute(f"SELECT id FROM {table_ref(RECORD_SOURCE)}").fetchall()}
+    return sorted(known - hidden - held)
+
+
+def _had_events(ledger: Connection, record_ids: Sequence[str], watermark: int) -> bool:
+    """Whether one of the records already had an event when the lake was last synced."""
     statement = text(
-        f"SELECT x.id FROM cur_core_record x WHERE x.type IN :types AND {clause}"
-    ).bindparams(bindparam("types", expanding=True), **params)
-    readable = {str(v) for v in ledger.execute(statement, {"types": types}).scalars()}
-    if not readable:
-        return []
-    marks = ", ".join(sql_str(t) for t in types)
-    held = {
-        str(r[0])
+        f"SELECT seq FROM {EVENTS_TABLE} WHERE stream_id IN :ids AND seq <= :w LIMIT 1"
+    ).bindparams(bindparam("ids", expanding=True), w=watermark)
+    return any(
+        ledger.execute(statement, {"ids": list(record_ids[start : start + KEY_BATCH])}).first()
+        for start in range(0, len(record_ids), KEY_BATCH)
+    )
+
+
+def _restore_events(con: Duck, ledger: Connection, watermark: int, tmp: Path, chunk: int) -> None:
+    """Copy again each redacted event up to ``watermark`` that the lowest reader may read now.
+
+    The lake keeps only the ``seq`` of a redacted event, so every one of them is judged again. An
+    event that was copied readable is never touched.
+    """
+    redacted = [
+        int(r[0])
         for r in con.execute(
-            f"SELECT id FROM {table_ref(RECORD_SOURCE)} WHERE type IN ({marks})"
+            f"SELECT seq FROM {table_ref(EVENTS_TABLE)} "
+            f"WHERE event_type = ? AND seq <= ? ORDER BY seq",
+            [REDACTED_TYPE, watermark],
         ).fetchall()
-    }
-    return sorted(readable - held)
+    ]
+    for start in range(0, len(redacted), KEY_BATCH):
+        batch = redacted[start : start + KEY_BATCH]
+        rows = [
+            row
+            for row in _redacted(_event_rows(ledger, 0, watermark, chunk, batch))
+            if row["event_type"] != REDACTED_TYPE
+        ]
+        if not rows:
+            continue
+        seqs = [str(row["seq"]) for row in rows]
+        delete_keys(con, EVENTS_TABLE, "seq", seqs, chunk=chunk, key_type="BIGINT")
+        insert_rows(con, EVENTS_TABLE, EVENTS_COLUMNS, rows, tmp, chunk=chunk)
 
 
 @dataclass(frozen=True)
@@ -597,13 +653,13 @@ class _Again:
     links: list[str]
 
 
-def _purge_hidden(con: Duck, hidden: set[str], tmp: Path, chunk: int) -> None:
+def _purge_hidden(con: Duck, hidden: set[str], chunk: int) -> None:
     """Delete from every silver table the rows that have a hidden record at one end."""
     if not hidden:
         return
     for silver in SILVER_TABLES:
         for column in _VISIBLE_ENDS.get(silver.source, ()):
-            delete_keys(con, silver.name, column, sorted(hidden), tmp, chunk=chunk)
+            delete_keys(con, silver.name, column, sorted(hidden), chunk=chunk)
 
 
 def _seq_keys(
@@ -673,7 +729,7 @@ def _sync_silver(
             keys = record_keys
         if not keys:
             return 0
-        delete_keys(con, silver.name, silver.key, keys, tmp, chunk=chunk)
+        delete_keys(con, silver.name, silver.key, keys, chunk=chunk)
     return insert_rows(
         con,
         silver.name,

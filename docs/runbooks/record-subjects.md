@@ -14,8 +14,7 @@ Do this before anything reads the database:
 
 Until the rebuild every record is hidden from everyone. A write on a database without the table is refused.
 
-If a lake sync ran in between, run `tl --db TARGET lake rebuild --yes` after the rebuild: the records it took out of the
-lake do not come back by themselves. Webhook events judged in between are not sent again.
+Webhook events judged in between are not sent again.
 
 ## The check
 
