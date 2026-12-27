@@ -1,5 +1,5 @@
 # P2-QUAL Q1: `sign`, the ready-blocker seam, waive and add on signed steps, issue travelers kept out   kind: piece   review: full
-Base `p2/register` with U1a merged. Branch `p2/qual-q1-route-sign`, worktree `/home/user/wt/qual-q1`. Implementer: `builder`.
+Base `p2/register` with U1a merged. Branch `p2/register-q1`, worktree `/home/user/wt/register-q1`. Implementer: `builder`.
 Beside: Q2, t2. Not beside G1 (route files). Ready once U1a merges.
 Contract: ADR-0051 d3, d4, d6 with `ADR-AMENDMENTS.md`; PLANCHECK-r2 F3, F4, F14, F15.
 Owner gates (before merge, not before start): route format `sign`; `TravelerSubject.blockers`; two access words.
@@ -48,5 +48,7 @@ RT-1 hash or traveler fixture changes; a path outside the steps and generated fi
 `just check`; `just gate packages/tl-schema/tests packages/tl-core/tests packages/tl-modules/route/tests packages/tl-modules/assign/tests packages/tl-modules/qr/tests packages/tl-modules/quality/tests packages/tl-modules/schemareg/tests tests/confidentiality tests/services tests/kit`;
 `just gate-pg packages/tl-modules/route/tests packages/tl-modules/quality/tests packages/tl-modules/schemareg/tests`; `just pins`.
 Report `docs/reports/P2-QUAL/Q1.md`, at most 60 lines.
+
 ## From the U1a review
-Test: on an issue traveler with a critical NCR, the raiser who is a controller may not waive `fix` or `concur`; today they can. This piece closes the release stop D11. A rejected gate, or `close` waived early, leaves the issue Open: `close` is not waivable.
+Test on an issue traveler with a critical NCR and signed `disposition` and `close`: a controller without the sign word may not waive either; a holder may (O5), except on a step they did themselves.
+Today no sign word exists, so any controller waives both: this piece closes the release stop D11.

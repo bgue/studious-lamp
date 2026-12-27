@@ -1,5 +1,5 @@
 # P2-QUAL Q2: the issue register on the kit, with edit offers, files and links   kind: piece   review: full
-Base `p2/register` with U1a merged. Branch `p2/qual-q2-register`, worktree `/home/user/wt/qual-q2`. Implementer: `builder`.
+Base `p2/register` with U1a merged. Branch `p2/register-q2`, worktree `/home/user/wt/register-q2`. Implementer: `builder`.
 Beside: Q1, t2. Quality module only. Ready once U1a merges. Contract: ADR-0050; `docs/build-spec/module-kit.md`; PLANCHECK-r2 F6, F8, F9, F11.
 Not touched: `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, the viewer pages of tl-web (owner's work).
 Never edit `packages/tl-web/tests/test_web_imports.py`. Refresh no baseline, pin manifest or permission snapshot: list what is needed.
