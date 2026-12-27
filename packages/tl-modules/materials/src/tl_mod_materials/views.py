@@ -399,9 +399,13 @@ def stock(
     statement_params: dict[str, Any] = {}
     ids: list[str] | None = None
     if location is not None:
+        visible_location, location_params = _hide("t.id", viewer=viewer)
         locations = conn.execute(
-            text(f"SELECT id, parent_id, code FROM {LOCATION_TABLE} WHERE scope = :scope"),
-            {"scope": scope},
+            text(
+                f"SELECT t.id, t.parent_id, t.code FROM {LOCATION_TABLE} t "
+                f"WHERE t.scope = :scope AND {visible_location}"
+            ),
+            {"scope": scope, **location_params},
         ).all()
         root = next((str(r.id) for r in locations if r.code == location), None)
         if root is None:

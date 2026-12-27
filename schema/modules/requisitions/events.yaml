@@ -211,17 +211,23 @@ classes:
         annotations:
           tl:json: true
         required: true
-        description: "List of {item_id, qty, uom, fulfilled_qty} issued by this call; quantities are decimal text."
+        description: >-
+          List of {line, item_id, uom, issued_qty, fulfilled_qty, short_qty, picks}, one entry per line this call touched. `line` is 1-based; `picks` is a list of {lot_id, location_id, qty, mto_line_id?, movement_event_id} and may be empty, with `issued_qty` "0.000". Quantities are decimal text.
+      short_lines:
+        range: integer
+        description: "How many lines of the requisition are still short."
       shortage_qty:
-        required: true
-        description: "Total quantity still short, decimal text; \"0\" when none."
+        description: "Never written."
+      feed_policy:
+        equals_string: none
+        description: "The feed policy the handler fixed when it wrote the event; always \"none\" (no feed card)."
       at:
         range: datetime
         annotations:
           tl:valid_time: at
         description: "UTC time the fact happened; null means the time it was recorded (valid time, ADR-0026)."
     examples:
-      - value: "{\"at\": \"2026-11-02T08:00:00Z\", \"lines\": [{\"fulfilled_qty\": \"4\", \"item_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P1\", \"qty\": \"4\", \"uom\": \"EA\"}], \"shortage_qty\": \"2\"}"
+      - value: "{\"at\": \"2026-11-02T08:00:00Z\", \"feed_policy\": \"none\", \"lines\": [{\"fulfilled_qty\": \"6.000\", \"issued_qty\": \"6.000\", \"item_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P1\", \"line\": 1, \"picks\": [{\"location_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"lot_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P3\", \"movement_event_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P4\", \"qty\": \"6.000\"}], \"short_qty\": \"2.000\", \"uom\": \"EA\"}], \"short_lines\": 1}"
   WorkOrderOpenedPayload:
     is_a: EventPayload
     description: >-

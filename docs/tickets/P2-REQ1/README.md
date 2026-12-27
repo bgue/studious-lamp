@@ -268,3 +268,23 @@ T01 none; U1a's route files and `tl_core/modules.py` are not touched. Later, S3 
 
 **Security rows** (one review per wave): SR1 to SR5 stand. Wave 1 range is S1, S2, T01: SR1 = each read of S1 answers hidden exactly as absent; SR3 = picks never exceed free stock or take a foreign reservation; SR5 = the T01 texts name positions only.
 **Owner gates.** Wave 1: A-REQ1-1 (S2: event schema, workflow guard; the guard also lets a person raise a blocking constraint on a material requisition), A-REQ1-2 (S1: public reads, dependency), A-REQ1-3 (T01: new refusals at raise and edit). No new question.
+
+## Re-plan r2 (2026-12-27; wins over everything above where they differ)
+
+**Board.** S1, S2 and T01 are on `p2/register` (523f63ca5). Wave 2 is S3, S4 and T06, three at once. S3 stays one piece (about 400 production lines). Specs: `S3-fulfil.md`, `S4-readiness.md`, `T06-stock-hidden.md`.
+
+**Decisions** (`STATE.md` D10 to D16). The one that changes the design: fulfil reads materials (item, lot, location, MTO line, PO line) as the **lowest** viewer, not as the actor (design 2.2 rule 5, 4.2 F9). Nothing the event or the
+constraint names is then hidden from any reader of the requisition, so nothing has to be left out. Dropping a hidden pick from a payload would let `issued_qty` minus the visible picks tell that hidden stock exists; blanking all picks tells it too. For a source classed after the issue, `PAYLOAD_REFS` drops the pick whole and
+the difference can show: accepted. No materials record can be classed today, so no behaviour changes now. It joins gate A-REQ1-3. ADR-0060 d4's "no per-viewer filter of an event field exists" is wrong (`intent.PAYLOAD_REFS`); d4 itself stands.
+Also: `coverage` gains `work_package_id` (A-REQ1-4), so stock reserved for the IWP counts for its requisition.
+
+**Clashes.** P2-QUAL U1a (built, not merged): `tests/tools/proposable_exclusions.toml`, generated `openapi.json` and catalog, `uv.lock` (S3, S4: append rows, `just gen`, never hand-merge generated files). P2-QUAL Q1: `tests/tools/*.toml` (S3 appends rows); route and quality: no shared file.
+P2-HSQL S (tl-api `startup.py`, `main.py`, MCP, lake and dispatcher entry points): no shared file.
+
+**Wave 3 (outline).**
+| Unit | What | Needs |
+|---|---|---|
+| S5 piece | hidden pins: walk rows for five readers and an agent (written, not gated), movements carry no `requisition_id`, demo clause 8 | S3 |
+| T02 Haiku | Fulfilment lines in view, API, TUI panel, requisition web page (not a viewer page), MCP read; picks come only from history after `redact_for_viewer`, never from rows; clause 10 | S3 |
+| T03 Haiku | `tl req fulfil <key> [--line N[:QTY]]... [--at]`, the `ACTION_UI` row and `ACTION_UI_KEYS` pin | S3 |
+| T04 Haiku | READMEs, runbook (line 43: a constraint on the material requisition refuses the start too), DEFERRED rows, tour shot, clause 7, all ten on both databases | all |
