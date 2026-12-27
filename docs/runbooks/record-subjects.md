@@ -32,10 +32,20 @@ difference; the check says how many it left out. If a module was absent during a
 
 ## A process that will not start
 
-The API and web server, the MCP server, `tl lake sync`, `tl lake rebuild`, `tl webhook run`, `tl webhook replay` and
-`tl integration serve` run the same comparison once, when they start (not per request, and `--watch` not again between
-syncs). They do not start while it finds a difference; a refused `lake rebuild` leaves the old lake as it was. The
-message gives a count and no record id. Stop the other processes too, then run the command the
+These run the same comparison before they do anything, and refuse while it finds a difference (once when they start,
+never per request):
+
+| Process or command | When it checks |
+|---|---|
+| API and web server, MCP server, `tl webhook run`, `tl integration serve` | at start |
+| terminal app on a local ledger (`tl tui`, `tl-tui`) | at start, before the sign-in screen |
+| `tl lake sync`, `--watch` too | every round; a refused round ends the watch with the message |
+| `tl lake rebuild` | first: a refused rebuild leaves the old lake as it was |
+| `tl webhook replay`, `tl action invoke`, `tl proposal accept`, `tl channel relay send` | before they send or queue |
+| `tl thread reminders` | first: a due reminder found unreadable would be dropped for good |
+| `tl awp iwp pack --attach` | before the pack is built (`--out` alone is not checked) |
+
+The message gives a count and no record id. Stop the other processes too, then run the command the
 message names (`TARGET` is your `--db` or `TL_DB`):
 
 | Message | Do |
@@ -50,8 +60,10 @@ installed are logged as a count and do not stop a start.
 Never refused: `init`, `projections`, `ledger`, `admin`: they are the repair. Repair the projections first and the lake
 second.
 
-Not checked: the terminal app on a local ledger and one-shot commands, including reads (the terminal app with `--remote`
-talks to a checked server). Do not use them to read records before the rebuild.
+Not checked: one-shot reads, and writes on a named record that nothing sends (`tl enrich run` among them). Do not use
+them to read records before the rebuild. `tl webhook dlq redrive` queues bodies again as they were built. The awp,
+derive and xer workers build from their own record or file and are judged when read. No command runs the notice worker.
+With `--remote` the terminal app talks to a checked server.
 
 ## When a type gains or changes a subject
 

@@ -45,6 +45,7 @@ from tl_cli.integration_support import (
     scope_of,
     service_errors,
 )
+from tl_cli.subject_gate import require_current_subjects
 
 app = typer.Typer(help="Actions: define, list, invoke, read invocations.", no_args_is_help=True)
 
@@ -207,6 +208,7 @@ def invoke(
     scope = scope_of(project, company)
     values = pairs(param or [], "--param")
     db: DbTarget = ctx.obj
+    require_current_subjects(db)  # the targets are judged here; the worker sends them as stored
     principal = session.current_principal(db)
 
     def holds(level: str) -> bool:

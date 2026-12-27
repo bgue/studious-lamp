@@ -21,6 +21,7 @@ from tl_core.threads.planner import ThreadPlanner
 from tl_core.threads.reminders import ThreadReminderKind
 
 from tl_cli.derive_support import DEV_ACTOR, Actor, Project, acting, fail, service_errors
+from tl_cli.subject_gate import require_current_subjects
 from tl_cli.thread_common import SOURCE, holds_of, record_of
 
 
@@ -155,6 +156,7 @@ def reminders(
     from tl_adapters.queue import job_queue_for
 
     db: DbTarget = ctx.obj
+    require_current_subjects(db)  # a reminder found unreadable is dropped for good
     with service_errors():
         with open_uow(db, readonly=True) as uow:
             queue = job_queue_for(uow.conn())

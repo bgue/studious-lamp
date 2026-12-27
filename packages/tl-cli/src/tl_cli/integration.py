@@ -42,13 +42,13 @@ from tl_cli.integration_support import (
     ProjectOption,
     admin_gate,
     factory,
-    fail,
     line,
     one,
     rows,
     scope_of,
     service_errors,
 )
+from tl_cli.subject_gate import require_current_subjects
 
 app = typer.Typer(help="Run the integration workers; see their state.", no_args_is_help=True)
 
@@ -114,14 +114,7 @@ def serve(
     Without ``--once`` it runs until interrupted and prints nothing per pass.
     """
     with factory(ctx) as opened, service_errors():
-        # imported here for start time
-        from tl_api.startup import StartupRefused, check_record_subjects
-
-        try:
-            with opened(readonly=True) as uow:
-                check_record_subjects(uow.conn())
-        except StartupRefused as exc:
-            fail(str(exc))
+        require_current_subjects(ctx.obj)
         if once:
             r, e, j, k = one_pass(opened)
             typer.echo(f"rules {r} enrich {e} jobs {j} killed {k}")

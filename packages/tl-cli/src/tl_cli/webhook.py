@@ -14,12 +14,12 @@ from typing import Annotated, Any
 
 import typer
 from tl_core.webhooks import queries
-from tl_core.webhooks.base import UowFactory
 from tl_core.webhooks.subscriptions import CreateWebhookSubscription, create_subscription
 from tl_core.webhooks.wiring import make_dispatcher, make_engine
 from tl_core.webhooks.worker import WebhookWorker
 
 from tl_cli import webhook_ops
+from tl_cli.subject_gate import require_current_subjects
 from tl_cli.webhook_common import ACTOR, SOURCE, factory, fail, scope_of, service_errors
 
 app = typer.Typer(help="Outbound webhooks: subscriptions, tests, replay.", no_args_is_help=True)
@@ -32,18 +32,6 @@ def _moment(text: str) -> datetime:
     """An ISO-8601 time as an aware datetime; without an offset it is UTC (bad text: ValueError)."""
     moment = datetime.fromisoformat(text)
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
-
-
-def _check_subjects(opened: UowFactory) -> None:
-    """Refuse to judge deliveries on stale stored subjects."""
-    # imported here for start time
-    from tl_api.startup import StartupRefused, check_record_subjects
-
-    try:
-        with opened(readonly=True) as uow:
-            check_record_subjects(uow.conn())
-    except StartupRefused as exc:
-        fail(str(exc))
 
 
 @app.command("add")
@@ -184,8 +172,7 @@ def replay(
     until: Annotated[str | None, typer.Option("--until", help="ISO-8601 end time.")] = None,
 ) -> None:
     """Re-send a seq range or a time range to one subscription."""
-    with factory(ctx) as opened:  # a replay judges who may read what it sends
-        _check_subjects(opened)
+    require_current_subjects(ctx.obj)  # a replay judges who may read what it sends
     if from_seq is not None and to_seq is not None and since is None and until is None:
         with factory(ctx) as opened:
             with service_errors():
@@ -219,7 +206,7 @@ def run(
 ) -> None:
     """Run the webhook worker: dispatch new events and deliver them, until interrupted."""
     with service_errors(), factory(ctx) as opened:
-        _check_subjects(opened)
+        require_current_subjects(ctx.obj)
         worker = WebhookWorker(
             make_dispatcher(opened),
             make_engine(opened, allow_hosts=allow_host or ()),

@@ -32,6 +32,7 @@ from tl_cli.derive_support import (
     service_errors,
 )
 from tl_cli.session import session_viewer
+from tl_cli.subject_gate import require_current_subjects
 
 #: The file slot of an IWP that holds its pack.
 PACK_SLOT = "pack"
@@ -62,6 +63,8 @@ def iwp_pack(
     """Write the work pack of an IWP as one HTML file. Prints `pack <number>  <bytes> bytes  qr
     <yes|no>`, then `note: <text>` lines, then `slot pack  file <id>` with --attach."""
     db: DbTarget = ctx.obj
+    if attach:  # the stored file is what other readers open
+        require_current_subjects(db)
     target = out if out is not None else Path(f"{number}.html")
     with service_errors(), open_uow(db, readonly=True) as uow:
         try:
