@@ -1,60 +1,42 @@
-# P2-QUAL U1a: blocked at ruling 1 (still over the cap on both databases; the Issue spine is not built)
+# P2-QUAL U1a: the `quality.Issue` spine is built
 
-Q3 (first run): yes, `kit.yaml` compiles beside the hand-written `spec()`; `test_module_hooks.py:108` then needs
-the kit mark asserted only for the names the kit declares.
+Q3: yes. `kit.yaml` compiles beside the hand-written `spec()`; `test_module_hooks.py` asserts the kit mark only for declared names.
 
-## Ruling 1: measured with the Issue row (probe patch, then dropped), bytes, cap 20,000
-Worst viewer: a named account at level 1 (a controller). LOW is the viewer of the S6a test (account, level 0).
+## Built
+- `quality.Issue` (schema, table `cur_quality_issue`, `Issue.Raised`/`Issue.Edited`, keys `NCR CAR QSR DEF CAL`), `RaiseIssue`, `EditIssue`, projector, subject link.
+- `RaiseIssue` stores the root of the chain as `subject_id` (`require_depth`, then a `named_subject` walk), makes the traveler on the adopted route `issue-<type>`, and names gate inspections on the root.
+- Never a root or in the chain: `core.Constraint`, `forms.Submission` (the only type whose subject can change later, `_CHANGEABLE`), types with a second subject.
+- Route module: internal `create_traveler(..., plan=)`; direct create or void of an issue traveler refused; step evidence must name the issue.
+- Depth test (`tests/confidentiality/test_issue_depth.py`), restricted root: each link type and a constraint, at its own command, on issue, traveler and gate. What is allowed is listed in `ALLOWED` and is hidden from the lowest reader as a missing id is; every other pair is refused; a link type with no writer in the test fails it.
 
-| statement | SQLite, worst | Postgres, worst | SQLite, LOW | Postgres, LOW |
-|---|---|---|---|---|
-| reference lookup, 200 ids | 20,364 | 20,571 | 20,126 | 20,333 |
-| reference lookup, 100 ids | **20,064** | **20,171** | 19,826 | 19,933 |
-| register list statement (technical items) | **20,202** | **20,215** | 19,964 | 19,977 |
-| per-row statement | 19,760 | 19,760 | 19,522 | 19,522 |
-| without the row: lookup 100 / list, worst | 19,087 / 19,225 | 19,194 / 19,238 | | |
+## Deviations
+- No offline draft is declared, so `RaiseIssue` is refused offline on site and device (design 2 and 5.2 say draft; the record class is `draft_only`). A later piece declares the draft.
+- Outside Allowed paths, each required by an inventory test: `tests/tools/proposable_exclusions.toml`; the tests `traveler_subjects`, `access_words`, `module_role_seams`, `insp_s2_rules`, `subject_declarations`, `old_links`, `hidden_sql_equal_old`, `subject_depth` (core and forms), `depth_lint`, `awp_schema`, `offline_classes`, `quality_schema`, `api_proposals`, `record_subject`; the webhook scenario (two rows, last, so no stream id moves). `tl-mod-quality` now depends on `tl-mod-route` (ruling 6; `uv.lock`).
+- `from_issue_id`, `link_kind` and the impact fields are left to U2b. No generic command on an issue. `punch` cannot be raised until U3a. Severity is required for ncr, car, qsr, calibration.
+- One redundant count assertion in `test_module_spec.py` now compares with `len(QUALITY_COMMANDS)` (`check-pins` refuses a new literal).
 
-- No chunk size helps the list statement (and at 1 id the lookup is still 19,767, 233 bytes under).
-- The S6a test asks as LOW only and measures no list statement: with the row it would pass while a controller's
-  statements are over. A green gate is not proof here.
-- To get back under: at least 215 bytes (list, Postgres), which leaves nothing spare. HSQL-S2 is the structural cut.
-## Committed (valid without the row)
-- `_HIDDEN_CHUNK` 200 to 100; the S6a test expects six statements.
-- `dev/tools/hidden_sql_headroom.py` also measures the lookup, on both dialects. The spare on this base is **806**, not
-  1,217 (lookup 19,194, Postgres). The tool does not measure list statements (largest here 19,238).
-- `DEFERRED.md` headroom row: the numbers above. Not the ruled sentence "no further row fits after this one".
-## Ruling 3, by reading only (no test written; nothing below is proven)
-A traveler on an issue is two hops from the root. What can hang on it, once the row and the subject exist:
+## Reasons for the inventory changes that are not routine
+- `UNCLASSED` + `quality.Issue`: the rule guards a type that stops being a chain end. No old chain ended at an issue: at b5466d2c4 no schema or code declares the type, only `RaiseIssue` (new) appends `Issue.Raised`, and `cur_quality_issue` (new) is filled only from it. The type gains no confidential source and has no class of its own (ADR-0050 d4), so the classed set is unchanged.
+- Depth lint: an issue's subject is its root, a record naming no subject, never a submission, constraint, traveler or issue; room 0. The `route.Traveler` row is not widened: an issue's traveler is long, and writers refuse it through `is_long_traveler` (the depth test).
+- Forms count 22 to 23: the one new link. The walker and the hop bound (2) are unchanged.
+- Offline capture: see Deviations; `test_offline_capture` passes unchanged.
+- Agents: `RaiseIssue` and `EditIssue` are `excluded:reserved`; an agent gets 403 `agent_must_propose`, and no tool proposes them before U3c. The sum gains `+ 2`.
+- Valid time: both events carry an optional `at` (tagged `at`; absent means the recorded time). No command sets it yet. No baseline row.
 
-| on the traveler | today | to close |
-|---|---|---|
-| gate inspection (`route/handlers/create.py:189`) | names the traveler: `require_short_chain` refuses the raise | name the root (allowed) |
-| manual `PlanInspection` (`quality/handlers/inspection.py:143`) | refused by `require_short_chain` | nothing |
-| form draft or submission (`forms/subject_depth.py:86`) | refused by depth | nothing |
-| step evidence submission (`route/handlers/step.py:142`) | subject not checked | d7 (allowed) |
-| `AddStep` cause (`route/handlers/acts.py:114`) | payload only, checked as the traveler's audience | nothing |
-| punch item source (`quality/handlers/punch.py:81`) | refused (`SOURCE_REFUSED`) | nothing |
-| requisition, scaffold request (`requisitions.py:300`) | IWP or CWP only | nothing |
-| constraint on the traveler | the constraint join is not a hop; followed whole | nothing |
-| **assignment line** (`assign/handlers/offer.py:96`) | accepted: 3 hops | **outside Allowed paths** |
-| **scan code** (`qr/service.py:139`) | accepted: 3 hops | **outside** |
-| **intake code context** (`forms/handlers/intake.py:183`) | accepted; its intake items are 4 | **outside** |
-| **permit** `for_record_id` (`permits/handlers/permit.py:274`) | accepted; its gas tests are 4 | **outside** |
-| **isolation** `point_record_id` (`permits/handlers/isolation.py:119`) | accepted | **outside** |
+## Coordinator writes (not refreshed here)
+`dev/permissions.snapshot.json`, under `"commands"`, in key order (the file indents each on its own lines; no other section differs):
 
-Why the open five leak: an issue has no class source, so its traveler is stored as internal (`create.py`
-`subject_class`), and a chain that stops at the issue or the traveler is read by everyone.
-Intake code, permit and isolation are in neither ADR-0051 d6 nor any P2-QUAL piece. d6 (assignment, QR) is planned
-for U2a, so U1a alone would create issue travelers that both accept.
-## Blocked: questions for the orchestrator / owner
-1. Cap: HSQL-S2 before U1a (recommended; it also answers Q31), or another cut? Ruling 1 is not enough.
-2. The five open rows: add `assign/handlers/offer.py`, `qr/service.py`, `forms/handlers/intake.py`,
-   `permits/handlers/{permit,isolation}.py` to U1a, or to a piece merged before it? One shared guard would do.
+    "EditIssue": {"delegation": "excluded:reserved", "module": "quality", "word": "quality.issue.edit"},
+    "RaiseIssue": {"delegation": "excluded:reserved", "module": "quality", "word": "quality.issue.raise"},
+
+Until then `test_the_permissions_snapshot_is_current` is red.
+OpenAPI baseline (release step; `--compat` passes without it): paths `/commands/EditIssue`, `/commands/RaiseIssue`; schemas `EditIssueBody`, `RaiseIssueBody`.
+Event-schema baseline (`just compat-update`; `--check` passes, "baseline stale"): `Issue.Raised`, `Issue.Edited`.
+
+## Owner review PENDING (nothing here is approved)
+Schema and record type `quality.Issue`; numbering pattern `quality.Issue` (`{project}-{kind}-{seq:4}`, `ISS`, gap free); words `quality.issue.raise`, `.edit` (`user`); the subject link; `Issue.Edited` in `POLICY_EVENT_TYPES`; `_LINKED_SUBJECTS = {quality.Issue}`; hidden-SQL headroom 13,538 of 20,000 bytes (unchanged by the link).
+
 ## Gates
-- `just check`: exit 0. The first run failed on one long line in the tool's docstring; fixed (docstring only).
-- `just gate tests/kit`: 319 passed. `just gate` of `test_hidden_sql_size.py` and `test_pins_update.py`: 39 passed.
-  `just gate-pg tests/kit/test_s6a_register.py`: 6 passed.
-- Mutants on the committed tree (S6a lookup test): sentinel killed; 4/4 more killed (chunk 200, last chunk dropped,
-  tool drops the lookup, tool compiles one dialect only). The spec's five guard mutants have no code to mutate.
-- Not run: the spec's quality and route module gates, the RT-1 walk, `gate-pg` of quality (no code of theirs changed),
-  `just pins`. No permission snapshot entry, baseline, schema or generated file changes.
+- At 7298e42dd: `just check` exit 0. `just gate-pg` of the quality and route tests, `tests/confidentiality` and `tests/kit`: PASS, 2,940 passed, 4 skipped, 8 xfailed (1 h 40 min).
+- Hosted run of 76ef24ea3: 23 reds; at this head all pass but the permission snapshot. Full `dev/tests` and `just pins` were not rerun after the fixes; the later hosted runs cover the broad suite.
+- Mutants: sentinel killed; 5/5 killed (root walk one step early; `OWN_CLASS_TYPES` refusal removed; link row removed; gate named on the issue; `EditIssue` accepts `subject_id`). The `require_depth` call and the walk's own refusal overlap; both are kept.
