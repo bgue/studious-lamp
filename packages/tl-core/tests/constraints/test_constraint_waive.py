@@ -180,3 +180,53 @@ def test_rebuild_equals_incremental_after_a_waived_clear(w: c2.C2, iwp: str) -> 
     rebuild_projections(w.db)
     assert before == [w.rows(f"SELECT * FROM {t} ORDER BY 1") for t in tables]
     assert waived(w, "admin", made.constraint_id) is True
+
+
+# --- P2-REQ1-C1: withdrawing a constraint that was not raised by a person --------------------
+
+
+def test_withdraw_of_a_check_constraint_needs_the_waive_word(w: c2.C2, iwp: str) -> None:
+    made = check_constraint(w, iwp)
+    events = w.scalar("SELECT COUNT(*) FROM events")
+    err = refuses(
+        ForbiddenError,
+        lambda: w.run("user", "WithdrawConstraint", constraint=made.constraint_id, reason="x"),
+    )
+    assert str(err) == MSG_WAIVE_WORD
+    assert status(w, made.constraint_id) == "Open"
+    assert w.scalar("SELECT COUNT(*) FROM events") == events
+    w.run("waiver", "WithdrawConstraint", constraint=made.constraint_id, reason="raised in error")
+    assert status(w, made.constraint_id) == "Withdrawn"
+
+
+@pytest.mark.parametrize("source", ["rule", "feed_hold", "thread_hold"])
+def test_withdraw_of_any_other_module_source_needs_the_waive_word(
+    w: c2.C2, iwp: str, source: str
+) -> None:
+    made = w.modraise(iwp, source, phase="start")
+    err = refuses(
+        ForbiddenError,
+        lambda: w.run("user", "WithdrawConstraint", constraint=made.constraint_id, reason="x"),
+    )
+    assert str(err) == MSG_WAIVE_WORD
+    w.run("waiver", "WithdrawConstraint", constraint=made.constraint_id, reason="x")
+    assert status(w, made.constraint_id) == "Withdrawn"
+
+
+def test_a_manual_constraint_is_withdrawn_with_the_edit_word_alone(w: c2.C2, iwp: str) -> None:
+    made = w.raise_(iwp)
+    w.run("user", "WithdrawConstraint", constraint=made.stream_id, reason="raised twice")
+    assert status(w, made.stream_id) == "Withdrawn"
+
+
+def test_withdraw_of_a_hidden_check_constraint_reads_as_missing(w: c2.C2) -> None:
+    secret = hidden_record(w)
+    with cf.system_view():
+        made = w.modraise(secret, "check", check_name="c9", facts_hash=H1)
+    for who in ("user", "waiver"):
+        refuses(
+            RecordNotFoundError,
+            lambda who=who: w.run(
+                who, "WithdrawConstraint", constraint=made.constraint_id, reason="r"
+            ),
+        )

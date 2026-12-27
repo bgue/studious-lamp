@@ -7,7 +7,7 @@ t1 t mrg f 268bd34db record_id only
 U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
 U1a p mrg f 57ecef052 issue record, two commands
-Q1 p disp f - p2/register-q1
+Q1 p disp f 94470bf15 security review: engine sound; fix round
 Q2 p disp f - p2/register-q2
 t2 t todo l - after Q1; files provided
 G1 p todo f - after Q1; before Q3
@@ -28,6 +28,7 @@ D8 2026-12-27 NCR/CAR v1: plain steps; disposition and concurrence are gates (PL
 D9 2026-12-27 G1 resolves reinspections at read time: no event, no rebuild for travelers.
 D10 2026-12-27 `propose_issue` moved into Q3 (inside the security review range).
 D11 2026-12-27 No release holds U1a without Q1: before `sign`, a controller may waive `fix` and `concur` of a critical NCR (needs a site's own `issue-*` route).
+D12 2026-12-27 R008 refuses an `ncr` or `car` route (or one without a subtype) that does not end in a signed plain step `close`; this closes D11.
 
 ## SEC
 F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
@@ -43,7 +44,7 @@ Q5 ADR amendments `ADR-AMENDMENTS.md`; default accept. needs owner raised r2
 Q6 U1a merge gates: schema, record type, numbering, two words, subject link; default approve. needs owner raised U1a
 Q7 Q2 adds `/issues` routes: permission snapshot entry if one is needed; default approve. needs owner raised Q2
 Q8 Q3: word `quality.issue.void`, MCP allow line `propose_issue`; default approve. needs owner raised Q3
-Q9 may the person who raised a nonconformance also sign or waive its disposition when they hold the word? default yes (small sites have one controller). needs owner raised U1a review
+Q9 one holder of the words may raise a critical nonconformance, record nothing, waive every step they did not do and close it alone (probed). Allowed (small sites have one controller), or a second person for critical ones? default allowed. needs owner raised Q1 review
 
 ## NEXT
 1. Orchestrator: gate, review, merge U1a; its report must describe 76ef24ea3, not the blocked first run.
