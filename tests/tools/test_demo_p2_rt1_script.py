@@ -54,7 +54,14 @@ def test_clauses_default_to_all_eight() -> None:
 
 def test_backends_default_to_sqlite_and_postgres() -> None:
     text = SCRIPT.read_text(encoding="utf-8")
-    assert "for backend in ${TL_DEMO_BACKENDS:-sqlite postgres}" in text
+    assert 'BACKENDS="${TL_DEMO_BACKENDS:-sqlite postgres}"' in text
+    assert "for backend in $BACKENDS;" in text
+
+
+def test_a_blank_backend_list_is_refused() -> None:
+    """Without the check the loop runs zero times and the script reports success."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert '[ -n "${BACKENDS// /}" ] || {' in text
 
 
 def test_the_script_passes_bash_syntax_check() -> None:
