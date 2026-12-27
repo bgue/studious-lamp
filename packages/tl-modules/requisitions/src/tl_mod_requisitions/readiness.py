@@ -7,8 +7,11 @@ module's own table and materials only through ``tl_mod_materials.api.coverage``.
 The answer is stored and then shown to every reader of the IWP, so it is worked out as the
 **lowest** viewer whoever runs it (the readiness job runs under the system view, a release command
 under its caller's): a requisition, lot, receipt or PO line that the lowest viewer may not read is
-not there. The detail is fixed text and counts; ``resolve_via`` holds record ids. It never raises:
-a failed read is ``unknown``.
+not there. One exception: when the IWP itself is hidden from the lowest viewer, its requisitions
+are hidden only through it, and they are counted, or the gate would pass for want of them; only a
+reader of that IWP gets its result. Materials are read as the lowest viewer in every case. The
+detail is fixed text and counts; ``resolve_via`` holds record ids. It never raises: a failed read
+is ``unknown``.
 """
 
 from __future__ import annotations
@@ -108,6 +111,8 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         },
     ).all()
     hidden = confidentiality.hidden_among(conn, [str(r.id) for r in rows])
+    if hidden and confidentiality.is_hidden(conn, iwp.record_id):
+        hidden = set()
     rows = [r for r in rows if str(r.id) not in hidden]
     if not rows:
         return _result("n_a", NO_REQUISITION)

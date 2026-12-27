@@ -16,6 +16,7 @@ from sqlalchemy import event, text
 from tl_adapters.db import DbTarget, as_target, make_engine, open_uow
 from tl_core import confidentiality as cf
 from tl_core import modules as core_modules
+from tl_core.constraints.queries import list_constraints
 from tl_core.modules import ConfidentialSource
 from tl_core.readiness import (
     CheckResult,
@@ -26,6 +27,7 @@ from tl_core.readiness import (
     load_checks,
 )
 from tl_mod_awp import readiness as rd
+from tl_mod_awp.readiness import hooks, views
 from tl_mod_awp.readiness.checks import ConstraintsCleared
 from tl_mod_materials.handlers.movements import ReserveStock, handle_reserve_stock
 from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_line
@@ -37,6 +39,7 @@ from tl_mod_requisitions.readiness import (
     RequisitionsFulfilled,
     requisitions_fulfilled,
 )
+from tl_testkit.accept.s4_world import fake_event
 from tl_testkit.awp.awp_world import World as AwpWorld
 from tl_testkit.materials import acc_s3
 from tl_testkit.requisitions.req_world import IWP, SCOPE, World
@@ -396,14 +399,72 @@ def test_a_restricted_lot_does_not_cover(
         assert rig.answer(iwp).state == "blocked"
 
 
-def test_the_requisition_of_a_restricted_iwp_is_not_there(
+def test_the_requisition_of_a_restricted_iwp_still_holds_it(
+    rig: Rig, iwp: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rid = rig.raise_one(iwp)
+    with restricted(rig.world.db, monkeypatch, {IWP}, iwp):
+        got = rig.answer(iwp)
+        assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {SHORT}")
+        assert refs(got) == [rid]
+
+
+def test_an_own_reservation_covers_on_a_restricted_iwp(
     rig: Rig, iwp: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rig.raise_one(iwp)
+    rig.reserve(rig.lot("4"), "4", iwp)
     with restricted(rig.world.db, monkeypatch, {IWP}, iwp):
-        got = rig.answer(iwp)
-        assert (got.state, got.detail, got.resolve_via) == ("n_a", NO_REQUISITION, [])
-        assert got.count_total is None
+        assert rig.answer(iwp).state == "pending"
+
+
+def test_a_hidden_requisition_of_a_visible_iwp_changes_nothing(rig: Rig, iwp: str) -> None:
+    """With no stored subject row a requisition is hidden from every reader."""
+    rig.raise_one(iwp)
+    before = rig.answer(iwp)
+    hidden = rig.raise_one(iwp)
+    rig.sql("DELETE FROM cur_core_subject WHERE id = :i", i=hidden)
+    with cf.system_view():
+        assert rig.answer(iwp) == before
+
+
+def test_what_is_stored_for_a_restricted_iwp_is_hidden_from_the_lowest_viewer(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    awp = AwpWorld(rig.world.db)
+    iwp = awp.iwp(planned_start=START.isoformat(), planned_finish="2026-11-27")
+    rig.raise_one(iwp)
+    key = str(rig.world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=iwp))
+    checks = {c.name: c for c in (ConstraintsCleared(), rig.check)}
+    with restricted(rig.world.db, monkeypatch, {IWP}, iwp):
+        with open_uow(rig.world.db) as uow:
+            rd.evaluate_now(uow, iwp, TODAY, checks)
+    constraint = str(
+        rig.world.scalar("SELECT id FROM cur_core_constraint WHERE subject_id = :i", i=iwp)
+    )
+    with open_uow(rig.world.db, readonly=True) as uow:
+        conn = uow.conn()
+        assert views.visible_readiness(conn, SCOPE, key, cf.LOWEST) is None
+        assert cf.is_hidden(conn, constraint, cf.LOWEST)
+        assert list_constraints(conn, SCOPE) == []
+
+
+# --- the hooks row (on both databases) -----------------------------------------------------------
+
+
+def test_a_material_requisition_event_queues_its_iwp_and_no_cwp(rig: Rig, iwp: str) -> None:
+    served = rig.raise_one(iwp)
+    of_a_cwp = rig.raise_one(rig.world.record("awp.CWP", "CWP-1"))
+    checks = {rig.check.name: rig.check}
+
+    def on(rid: str) -> int:
+        with open_uow(rig.world.db) as uow:
+            return hooks.on_event(uow, fake_event(MATERIAL, rid), checks)
+
+    assert on(of_a_cwp) == 0
+    assert on(served) == 1
+    jobs = rig.world.rows("SELECT job_id FROM job_queue WHERE kind = 'awp.readiness'")
+    assert [j["job_id"] for j in jobs] == [f"ready:{iwp}"]
 
 
 # --- the engine ----------------------------------------------------------------------------------
