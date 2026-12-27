@@ -11,8 +11,10 @@ approver edits and cancels.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
@@ -25,6 +27,7 @@ from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 from tl_mod_engineering import codelists
 from tl_mod_engineering.errors import UnknownCodeError, UnknownCodeListError
+from tl_mod_materials.api import item_facts
 
 from tl_mod_requisitions.actions import states_for
 from tl_mod_requisitions.errors import RequisitionRuleError, RequisitionStateError
@@ -96,6 +99,12 @@ MSG_TYPE = "the type is not a value of the code list GeneralRequisitionType"
 MSG_FIELD = "a field does not belong to this kind of requisition"
 MSG_REQUIRED = "a required field cannot be cleared"
 MSG_NOTHING = "nothing to change"
+MSG_QTY = (
+    "line {n}: the quantity must be above zero, with at most 3 decimals, and at most 1000000000"
+)
+MSG_UNIT = "line {n}: the unit is not the item's unit"
+MAX_QTY = Decimal("1000000000")
+_QTY_TEXT = re.compile(r"[0-9]+(?:\.([0-9]+))?")
 MAX_PERIOD_DAYS = 366
 _ROW_SQL = "SELECT * FROM {table} WHERE id = :id"
 _EDITABLE_BASE = ("subject", "need_by", "location_text", "priority")
@@ -214,12 +223,31 @@ def require_general_type(uow: UnitOfWork, scope: str, code: str) -> None:
         raise RequisitionRuleError(MSG_TYPE)
 
 
+def _qty_ok(qty: str) -> bool:
+    """Decimal text, above zero, at most 3 decimals as written, at most 1000000000."""
+    found = _QTY_TEXT.fullmatch(qty)
+    if found is None or len(found.group(1) or "") > 3:
+        return False
+    return Decimal(qty) > 0 and Decimal(qty) <= MAX_QTY
+
+
 def check_lines(uow: UnitOfWork, scope: str, lines: list[dict[str, Any]]) -> None:
-    """Every line names a project item, and a cost code when it names one."""
+    """Every line names a project item, and a cost code when it names one; a quantity stock could
+    be issued against; the item's own unit (set in place on each line when the item is read)."""
     for item in sorted({str(line["item_id"]) for line in lines}):
         _find(uow, scope, item, (PROJECT_ITEM_TYPE,), MSG_NO_ITEM)
     for code in sorted({str(c) for line in lines if (c := line.get("cost_code_id")) is not None}):
         _find(uow, scope, code, (COST_CODE_TYPE,), MSG_NO_COST_LINE)
+    facts = item_facts(uow.conn(), scope, sorted({str(line["item_id"]) for line in lines}))
+    for n, line in enumerate(lines, start=1):
+        if not _qty_ok(str(line["qty"])):
+            raise RequisitionRuleError(MSG_QTY.format(n=n))
+        item = facts.get(str(line["item_id"]))
+        if item is None:
+            continue
+        if str(line["uom"]).casefold() != item.uom.casefold():
+            raise RequisitionRuleError(MSG_UNIT.format(n=n))
+        line["uom"] = item.uom
 
 
 def check_location(uow: UnitOfWork, scope: str, location_id: str | None) -> None:
