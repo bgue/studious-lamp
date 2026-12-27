@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
+import pytest
+from tl_adapters.db import as_target, create_schema
 from tl_api.routes.requisitions import RequisitionDetailBody
 from tl_mod_requisitions.views import Fulfilment, FulfilmentLine, FulfilmentPick
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard, restrict
+from tl_testkit.requisitions.req_world import World
 from tl_testkit.tui.fakes import FakeClient
 from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
 from tl_tui.display import Labels
+from tl_tui.embedded import EmbeddedClient
 from tl_tui.layout import Prop, lint, plain_lines
 from tl_tui.requisition_text import (
     REQ_COLUMNS,
@@ -118,6 +124,10 @@ def test_technical_mode_adds_the_id_only_there() -> None:
     assert any(line.startswith("Id") and "REQ-1" in line for line in technical)
 
 
+LOT_KEY = f"{PROJECT}-RCPT-0002@1"  # a lot's real number
+PLACE_ID = "01MAWFHES87Z0FNBTV5PSGEGTA"
+
+
 def fulfilled_material() -> RequisitionDetailBody:
     """The seeded material requisition with real material fields and a fulfilment."""
     detail = seeded().get_requisition(PROJECT, f"{PROJECT}-REQ-0003")
@@ -125,11 +135,11 @@ def fulfilled_material() -> RequisitionDetailBody:
         FulfilmentLine(1, "FLG-6-150", "EA", "8", "6", "2"),
         FulfilmentLine(2, "not available", "EA", "2.5", "0", "2.5"),
     ]
-    picks = [FulfilmentPick(1, f"{PROJECT}-LOT-0001", "L2", "6")]
+    picks = [FulfilmentPick(1, LOT_KEY, "L2", "6")]
     return detail.model_copy(
         update={
-            "fields": {"from_location_id": None, "lines_json": '[{"qty":"8"}]'},
-            "fulfilment": Fulfilment(lines, picks, f"{PROJECT}-CON-0001"),
+            "fields": {"from_location_id": PLACE_ID, "lines_json": '[{"qty":"8"}]'},
+            "fulfilment": Fulfilment(lines, picks, f"{PROJECT}-CON-0001", "L2"),
         }
     )
 
@@ -143,8 +153,10 @@ def test_the_panel_shows_fulfilment_lines_and_picks() -> None:
     assert ["Line", "Item", "Qty", "Fulfilled", "Short", "UOM"] in rows
     assert ["1", "FLG-6-150", "8", "6", "2", unit_label("EA")] in rows
     assert ["Line", "Lot", "Location", "Qty"] in rows
-    assert ["1", f"{PROJECT}-LOT-0001", "L2", "6"] in rows
+    assert ["1", LOT_KEY, "L2", "6"] in rows
     assert ["Shortage", f"{PROJECT}-CON-0001"] in rows
+    assert ["From", "location", "L2"] in rows
+    assert PLACE_ID not in text
     detail = fulfilled_material()
     assert detail.fulfilment is not None
     bare = detail.model_copy(update={"fulfilment": Fulfilment(detail.fulfilment.lines, [], None)})
@@ -155,8 +167,57 @@ def test_the_panel_shows_fulfilment_lines_and_picks() -> None:
 
 def test_the_fulfilment_table_passes_lint_at_80_and_170() -> None:
     page = req_page(fulfilled_material(), panel=True)
-    assert lint(page) == []
+    # one stated exception: the linter takes a lot's real number (``...@1``) for a technical token;
+    # it is the number a reader knows the lot by, so it stays
+    assert [(f.rule, f.line) for f in lint(page)] == [("technical-token", LOT_KEY)]
     for width in (80, 170):
         lines = plain_lines(page, width=width)
         assert max(len(line) for line in lines) <= width
         assert any("not available" in line for line in lines)
+
+
+def test_a_hidden_from_location_reads_not_available() -> None:
+    detail = fulfilled_material()
+    assert detail.fulfilment is not None
+    hidden = detail.model_copy(
+        update={
+            "fields": {"from_location_id": None, "lines_json": "[]"},
+            "fulfilment": Fulfilment([], [], None, "not available"),
+        }
+    )
+    lines = [line.split() for line in plain_lines(req_page(hidden, panel=True))]
+    assert ["From", "location", "not", "available"] in lines
+
+
+def test_the_embedded_client_reads_fulfilment_as_its_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = as_target(str(tmp_path / "ledger.db"))
+    create_schema(db)
+    world = World(db)
+    world.people()
+    world.editions()
+    world.person("ctl", ("document_controller",))
+    yard = Yard(world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "4"))
+    yard.fulfil(rid)
+    key = str(world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"])
+    lot_key = yard.mat.lot_key(lot)
+    restrict(world, monkeypatch, ["materials.StockLot", "materials.ProjectItem"], lot,
+             yard.items[FLANGE])  # fmt: skip
+
+    def read(who: str) -> RequisitionDetailBody:
+        client = EmbeddedClient.for_target(db, actor=f"user:{who}")
+        try:
+            return client.get_requisition(PROJECT, key)
+        finally:
+            client.close()
+
+    low = read("uma")
+    assert low.fulfilment is not None and low.fulfilment.picks == []
+    assert low.fulfilment.lines[0].item == "not available"
+    assert lot_key not in low.model_dump_json() and FLANGE not in low.model_dump_json()
+    seen = read("ctl").fulfilment
+    assert seen is not None and seen.lines[0].item == FLANGE
+    assert [pick.lot for pick in seen.picks] == [lot_key]

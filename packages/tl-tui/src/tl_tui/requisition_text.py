@@ -135,8 +135,11 @@ def req_page(
         actor_label(lab, row.requester, technical=technical),
         humanize(row.priority),
     )
+    place = None if detail.fulfilment is None else detail.fulfilment.from_location
     fields = tuple(
-        prop(humanize(name), shown(value))
+        prop("From location", shown(place))  # the code, never the stored id
+        if name == "from_location_id"
+        else prop(humanize(name), shown(value))
         for name, value in detail.fields.items()
         if name != "lines_json"
     )

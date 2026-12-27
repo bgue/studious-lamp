@@ -6,15 +6,19 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.services import queries
+from tl_mod_materials import views as materials_views
 from tl_mod_requisitions import views
 from tl_testkit.requisitions.fulfil_world import CLEARED, FLANGE, Yard, restrict
-from tl_testkit.requisitions.req_world import SCOPE, World
+from tl_testkit.requisitions.req_world import IWP, SCOPE, World
 
 LINE = views.FulfilmentLine
 PICK = views.FulfilmentPick
@@ -124,7 +128,12 @@ def test_a_hidden_lot_drops_its_pick_and_no_count_says_so(
     assert low.fulfilment.picks == [PICK(1, keys[1], "LA", "2")]
     assert low.fulfilment.lines == [LINE(1, FLANGE, "EA", "8", "8", "0")]
     assert keys[0] not in body(low) and first not in body(low)
-    assert set(dataclasses.asdict(low.fulfilment)) == {"lines", "picks", "shortage"}
+    assert set(dataclasses.asdict(low.fulfilment)) == {
+        "lines",
+        "picks",
+        "shortage",
+        "from_location",
+    }
     seen = fulfilment(yard, rid, CLEARED)
     assert seen.picks == [PICK(1, keys[0], "LA", "6"), PICK(1, keys[1], "LA", "2")]
 
@@ -227,3 +236,79 @@ def test_the_item_code_is_filtered_even_when_the_detail_still_holds_the_id(
         found = views.fulfilment(uow, cleared, viewer=cf.LOWEST)
     assert found is not None
     assert [line.item for line in found.lines] == ["not available"]
+
+
+def test_picks_and_from_location_do_not_stop_at_the_location_views_limit(
+    yard: Yard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "4"), from_location=location_id(yard, "LA"))
+    yard.fulfil(rid)
+    monkeypatch.setattr(materials_views, "_limit", lambda limit: 1)  # a very large project
+    found = fulfilment(yard, rid)
+    assert found.picks == [PICK(1, yard.mat.lot_key(lot), "LA", "4")]
+    assert found.from_location == "LA"
+
+
+def test_the_from_location_is_a_code_not_available_or_nothing(
+    yard: Yard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    place = location_id(yard, "LA")
+    named = yard.raised((FLANGE, "1"), from_location=place)
+    bare = yard.raised((FLANGE, "1"))
+    restrict(yard.world, monkeypatch, [LOCATION], place)
+    assert fulfilment(yard, named).from_location == "not available"
+    assert fulfilment(yard, named, CLEARED).from_location == "LA"
+    assert fulfilment(yard, bare).from_location is None
+
+
+def test_no_lot_key_statement_is_sent_when_every_lot_is_hidden(
+    yard: Yard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "4"))
+    yard.fulfil(rid)
+    restrict(yard.world, monkeypatch, [LOT], lot)
+    monkeypatch.setattr(queries, "redact_for_viewer", lambda conn, events: events)
+    sent: list[str] = []
+
+    def record(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        sent.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        assert fulfilment(yard, rid).picks == []
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    reads = [s for s in sent if s.startswith("SELECT id, key FROM cur_core_record")]
+    assert len(reads) == 1  # the locations'; the lots had nothing to ask about
+
+
+def test_the_location_is_filtered_even_when_the_history_is_not(
+    yard: Yard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yard.lot("6")
+    rid = yard.approved((FLANGE, "4"))
+    yard.fulfil(rid)
+    restrict(yard.world, monkeypatch, [LOCATION], location_id(yard, "LA"))
+    monkeypatch.setattr(queries, "redact_for_viewer", lambda conn, events: events)
+    assert fulfilment(yard, rid).picks == []
+    assert len(fulfilment(yard, rid, CLEARED).picks) == 1
+
+
+def test_a_pick_whose_take_off_line_is_hidden_is_left_out(
+    world: World, yard: Yard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    iwp = world.record(IWP, "IWP-1")
+    lot = yard.lot("6")
+    line = yard.mto("2", wp=iwp)
+    yard.reserve(lot, "2", line)
+    rid = yard.approved((FLANGE, "5"), for_record_id=iwp)
+    yard.fulfil(rid)
+    key = yard.mat.lot_key(lot)
+    restrict(yard.world, monkeypatch, ["materials.MTOLine"], line)
+    assert fulfilment(yard, rid).picks == [PICK(1, key, "LA", "3")]
+    assert fulfilment(yard, rid, CLEARED).picks == [
+        PICK(1, key, "LA", "2"),
+        PICK(1, key, "LA", "3"),
+    ]

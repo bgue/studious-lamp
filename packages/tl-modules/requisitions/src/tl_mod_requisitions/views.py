@@ -27,7 +27,6 @@ from tl_core.intent import NOT_AVAILABLE
 from tl_core.services.queries import record_history
 from tl_core.uow import UnitOfWork
 from tl_mod_materials.api import item_facts
-from tl_mod_materials.views import locations_tree
 
 from tl_mod_requisitions.api import RequisitionRow, WorkOrderRow, work_order_for
 from tl_mod_requisitions.names import (
@@ -35,6 +34,7 @@ from tl_mod_requisitions.names import (
     KINDS,
     LABOR,
     MATERIAL,
+    MATERIAL_TABLE,
     REQUISITION_FULFILLED,
     REQUISITION_TYPES,
     SCAFFOLD,
@@ -112,11 +112,14 @@ class FulfilmentPick:
 
 @dataclass(frozen=True)
 class Fulfilment:
-    """What a material requisition asked, got and still lacks, as one reader may see it."""
+    """What a material requisition asked, got and still lacks, as one reader may see it.
+    ``from_location`` is the code of the location it draws from: ``None`` when it names none,
+    "not available" when the reader may not read it."""
 
     lines: list[FulfilmentLine]
     picks: list[FulfilmentPick]
     shortage: str | None
+    from_location: str | None = None
 
 
 @dataclass(frozen=True)
@@ -321,19 +324,34 @@ def shortage_key(
     )
 
 
-def _lot_keys(conn: Connection, ids: list[str], viewer: confidentiality.Viewer) -> dict[str, str]:
-    """The key of each lot among ``ids`` that the viewer may read."""
+def _keys(conn: Connection, ids: list[str], viewer: confidentiality.Viewer) -> dict[str, str]:
+    """The key (a lot's number, a location's code) of each record among ``ids`` that the viewer
+    may read and that is not voided. It reads the ids asked about, however many the project has."""
     shown = sorted(set(ids) - confidentiality.hidden_among(conn, ids, viewer))
     if not shown:  # Postgres refuses the empty ``IN`` list of a text column
         return {}
-    statement = text("SELECT id, key FROM cur_core_record WHERE id IN :ids").bindparams(
-        bindparam("ids", expanding=True)
-    )
-    return {str(r.id): str(r.key) for r in conn.execute(statement, {"ids": shown})}
+    statement = text(
+        "SELECT id, key FROM cur_core_record WHERE voided = :no AND id IN :ids"
+    ).bindparams(bindparam("ids", expanding=True))
+    return {str(r.id): str(r.key) for r in conn.execute(statement, {"no": False, "ids": shown})}
+
+
+def _from_location(
+    conn: Connection, requisition_id: str, viewer: confidentiality.Viewer
+) -> str | None:
+    """The code of the requisition's from-location, from its own row (the detail a reader gets
+    holds no id of a hidden one)."""
+    stored = conn.execute(
+        text(f"SELECT from_location_id FROM {MATERIAL_TABLE} WHERE id = :id"),
+        {"id": requisition_id},
+    ).scalar_one()
+    if stored is None:
+        return None
+    return _keys(conn, [str(stored)], viewer).get(str(stored), NOT_AVAILABLE)
 
 
 def _picks(
-    uow: UnitOfWork, scope: str, requisition_id: str, viewer: confidentiality.Viewer
+    uow: UnitOfWork, requisition_id: str, viewer: confidentiality.Viewer
 ) -> list[FulfilmentPick]:
     """The picks of every fulfilment, oldest first, from the history as the viewer reads it (never
     from a movement or stock row). A pick whose lot or location has no name is left out."""
@@ -349,8 +367,8 @@ def _picks(
     if not picks:
         return []
     conn = uow.conn()
-    lots = _lot_keys(conn, [str(p.get("lot_id")) for _, p in picks], viewer)
-    codes = {place.id: place.code for place in locations_tree(conn, scope, viewer=viewer)}
+    lots = _keys(conn, [str(p.get("lot_id")) for _, p in picks], viewer)
+    codes = _keys(conn, [str(p.get("location_id")) for _, p in picks], viewer)
     named = (
         (n, lots.get(str(p.get("lot_id"))), codes.get(str(p.get("location_id"))), p)
         for n, p in picks
@@ -398,8 +416,9 @@ def fulfilment(
         )
     return Fulfilment(
         lines=lines,
-        picks=_picks(uow, scope, detail.row.id, viewer),
+        picks=_picks(uow, detail.row.id, viewer),
         shortage=shortage_key(conn, scope, detail.row.id, viewer=viewer),
+        from_location=_from_location(conn, detail.row.id, viewer),
     )
 
 
