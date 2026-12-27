@@ -2,18 +2,18 @@
 
 ``core.Constraint`` is a core type whose workflow has no guards, so a generic command would end a
 hold with no constraint event, no word check and no suppress hash. Every test here runs on both
-databases; the world is the harness of ``test_constraint_commands``.
+databases, with the world class of ``test_constraint_commands``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from tl_adapters.db import open_uow, rebuild_projections
+from tl_adapters.db import as_target, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
+from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.constraints import open_blocking
 from tl_core.integration.contract import Problem, RecordRef
 from tl_core.modules import require_generic, require_generic_command
@@ -57,8 +57,27 @@ def text_of(command: str) -> str:
 
 
 @pytest.fixture
-def w(new_db: Callable[[], str | Path]) -> c2.C2:
-    return c2.build(new_db())[0]  # type: ignore[arg-type]  # build() reads a path or a URL
+def w(db: str | Path) -> c2.C2:
+    """The people of ``c2.build``, on either database (``build`` itself takes a file only)."""
+    world = c2.C2(as_target(str(db)))
+    world.people()
+    world.editions()
+    world.person("user", ("user",))
+    world.person("controller", ("document_controller",))
+    world.person("waiver", ("user",))
+    account = world.scalar("SELECT account_id FROM cur_account WHERE username = 'waiver'")
+    grant = GrantModuleRole(
+        actor="user:ada",
+        source="test",
+        account_id=account,
+        project=SCOPE,
+        module="*",
+        role="superuser",  # holds core.constraint.waive, the word a waive needs
+        reason="test",
+    )
+    with open_uow(world.db) as uow:
+        grant_module_role(uow, grant)
+    return world
 
 
 def make(w: c2.C2, iwp: str, kind: str) -> str:
@@ -188,6 +207,13 @@ def test_the_constraint_commands_still_move_it(w: c2.C2) -> None:
         "Constraint.Cleared",
         "Constraint.Withdrawn",
     ]
+
+
+def test_a_check_constraint_is_waived_by_its_command(w: c2.C2) -> None:
+    iwp = c2.iwp_in_check(w)
+    cid = make(w, iwp, "check")
+    w.run("waiver", "ClearConstraint", constraint=cid, reason="r")
+    assert (w.state(cid), w.row(cid)["suppress_hash"]) == ("Cleared", c2.H1)
 
 
 def test_links_on_a_constraint_still_work(w: c2.C2) -> None:
