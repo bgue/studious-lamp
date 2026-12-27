@@ -45,6 +45,7 @@ from tl_mod_models.locations import (
 )
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.models.world import FIXTURES, SCOPE, World, without_xref_guard
+from tl_testkit.subjects import fill_subjects
 
 USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")
@@ -133,6 +134,7 @@ def raise_record(world: World, key: str = "K-1") -> tuple[str, int]:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 

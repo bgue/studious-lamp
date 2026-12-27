@@ -30,6 +30,7 @@ from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.services.records import create_module_record
 from tl_mod_models.xref_locator import XrefLocator, build_xref_locator
 from tl_testkit.models.world import FIXTURES, SCOPE, World, without_xref_guard
+from tl_testkit.subjects import fill_subjects
 
 AGENT = cf.Viewer(actor="agent:bot", level=0, account="")
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")
@@ -53,6 +54,7 @@ def raise_record(world: World, key: str = "K-1") -> tuple[str, int]:
             title=key,
             key=key,
         )
+        fill_subjects(uow.conn(), [made.stream_id])
     return made.stream_id, made.version
 
 
