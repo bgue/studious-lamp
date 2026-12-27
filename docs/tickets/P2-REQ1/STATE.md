@@ -38,6 +38,7 @@ D19 2026-12-27 Detail holds no id of a record hidden from the reader (`lines_jso
 D20 2026-12-27 taking away a link that a readiness check reads needs `core.constraint.waive`, hold or no hold (C3; gate A-REQ1-7).
 D21 2026-12-27 the module whose check reads the link declares it (`held_links`); core enforces it once (C3).
 D22 2026-12-27 `VoidDraft` of a draft RFI, `RemoveIwpScope`, `AssignMtoLines` and the requester's `CancelRequisition` end a hold by changing the plan, each a named act in the log: intended, no follow-up piece (C3 sweep F1 to F4).
+D23 2026-12-27 `SplitIwp`: refused while a constraint no check raised is open; needs `core.constraint.waive` while a check's is; the new packages carry every held link, stale pins stay stale (C3 round 2; with gate A-REQ1-7).
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).

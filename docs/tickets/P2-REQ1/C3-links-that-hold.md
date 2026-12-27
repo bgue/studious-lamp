@@ -37,3 +37,15 @@ Core: step 3 (a) and (b), hidden before refusal, an agent refused. API and CLI: 
 `just gate-pg` on the new test files and `packages/tl-core/tests/constraints`; `just pins`. Mutants (sentinel plus 5): a row of each module dropped, the word check dropped, step 3 (b) dropped.
 ## Stop and report
 A shipped flow where a plain user must remove such a link; a schema or access word change; a leak.
+
+## Round 2: a split drops no hold (review F1, proved: a blocked IWP split in two gives two IWPs that go Ready)
+`awp/handlers/scope.py` `handle_split_iwp` copies active pins only: stale pins, RFI and scaffold links and open constraints are lost. Rule D23, checked before anything is made:
+1. An open constraint of the source that no check raised: `ScopeRuleError` for everybody, "clear or withdraw the open constraints of this package first" (count and keys as the reader sees them elsewhere).
+2. An open constraint that a check raised: the word `core.constraint.waive` (`ForbiddenError`, text of the held link rule's kind). With the word: the split runs and the source's check constraints are closed through the module path with the reason "split into <keys>"; the docstring says what happens.
+3. Every new package gets every held link of the source (`held_links()` rows for `awp.IWP`): a pin with its pin text and its state (a stale pin stays stale, so the check blocks again), RFI `references`, scaffold `requires` (a suggested one stays suggested). Use the declarations, never a list of modules in awp.
+4. A held link to a record the actor may not read is carried too and named to nobody: not in the result, the message or a count. Today such a pin is dropped in silence. If the result or the feed would show it, stop and report.
+5. The new packages are evaluated by the usual path; none is Ready before its own evaluation.
+Tests (both databases): the reviewer's `test_split` for document, RFI, scaffold; a manual hold; a module hold; a check hold as user and as controller; a split with no hold still runs as a user; a hidden pinned document; `materials_reserved` or `permits_planned` blocked at the source (their rows stay with the source: rule 2 is the guard).
+F2: the walk test maps each check to its expected (relation, target type) and compares with `held_links`, keyed by check, not by package; the reviewer's two cases (`needs_crew`, all rows `nonsense`) must fail.
+F3: a link whose target row is missing matches on from type and relation (fail closed). F4: the report names the agent's proposal. The sweep table gets the split; `VoidDraft` also takes an RFI in internal review.
+Allowed besides: `awp/handlers/scope.py`, `awp` tests, `tl_testkit/awp/s2_checks.py` when a check pins the old split, the runbook row for a split. Mutants: rule 1, rule 2, stale pins left out, hidden pin dropped.
