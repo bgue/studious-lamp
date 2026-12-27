@@ -8,11 +8,11 @@ from pathlib import Path
 from tl_adapters.db import as_target, create_schema, open_uow
 from tl_cli.main import app
 from tl_core import confidentiality as cf
-from tl_core.constraints import command_table
+from tl_core.constraints.commands import RaiseConstraint
+from tl_core.constraints.handlers import handle_raise_constraint
 from typer.testing import CliRunner
 
 SCOPE = "project:P123"
-CMDS = {c.model.__name__: c for c in command_table()}
 
 
 def test_wf_show_and_transition(tmp_path: Path) -> None:
@@ -21,7 +21,7 @@ def test_wf_show_and_transition(tmp_path: Path) -> None:
     world = importlib.import_module("tl_testkit.awp.awp_world").World(db)
     world.people()
     world.editions()
-    cmd = CMDS["RaiseConstraint"].model(
+    cmd = RaiseConstraint(
         actor="user:uma",
         source="test",
         scope=SCOPE,
@@ -33,7 +33,7 @@ def test_wf_show_and_transition(tmp_path: Path) -> None:
         due_at="2026-12-01",
     )
     with open_uow(db) as uow, cf.use_viewer(cf.viewer_for_actor(uow.conn(), cmd.actor)):
-        key = str(CMDS["RaiseConstraint"].handler(uow, cmd).key)
+        key = str(handle_raise_constraint(uow, cmd).key)
 
     runner = CliRunner()
     where = ["--db", str(db), "wf"]

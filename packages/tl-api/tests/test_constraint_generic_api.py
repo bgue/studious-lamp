@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
-from tl_core.constraints import command_table
+from tl_core.constraints.commands import RaiseConstraint
+from tl_core.constraints.handlers import handle_raise_constraint
 from tl_testkit.api.harness import Harness
 
 SCOPE = "project:P123"
-CMDS = {c.model.__name__: c for c in command_table()}
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ def made(tmp_path: Path) -> Iterator[tuple[Harness, str, str]]:
         world.people()
         world.editions()
         iwp = world.iwp(discipline="PIP", title="Spools")
-        cmd = CMDS["RaiseConstraint"].model(
+        cmd = RaiseConstraint(
             actor="user:uma",
             source="test",
             scope=SCOPE,
@@ -38,7 +38,7 @@ def made(tmp_path: Path) -> Iterator[tuple[Harness, str, str]]:
             due_at="2026-12-01",
         )
         with open_uow(target) as uow, cf.use_viewer(cf.viewer_for_actor(uow.conn(), cmd.actor)):
-            raised = CMDS["RaiseConstraint"].handler(uow, cmd)
+            raised = handle_raise_constraint(uow, cmd)
         yield h, str(raised.stream_id), iwp
     finally:
         h.close()
