@@ -4,9 +4,10 @@
 S1  p mrg f 6e9535025 materials reads, dependency
 S2  p mrg f 523f63ca5 event, start guard, demo stub
 T01 t mrg f c985f92db quantity and unit
-S3  p disp f - fulfil and shortage; spec written
+S3  p disp f 826d0071c review: tests only; fulfil and shortage; spec written
 S4  p disp f - readiness check, seed; beside S3
 T06 t mrg f done stock() hidden places; test provided
+C1  p disp f - feed cards, withdraw, payload refs (S3 review F4-F6)
 S5  p todo f - hidden pins, clause 8
 T02 t todo f - reads: view, API, TUI, web, MCP
 T03 t todo f - tl req fulfil, ACTION_UI row
