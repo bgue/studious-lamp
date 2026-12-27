@@ -123,9 +123,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
 
+    from tl_api.startup import StartupRefused, check_record_subjects
+
     from tl_mcp.server import build_server
 
     try:
+        try:
+            with factory(True) as uow:
+                check_record_subjects(uow.conn())
+        except StartupRefused as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         try:
             principal = resolve_agent(factory, token)
         except AgentTokenError as exc:

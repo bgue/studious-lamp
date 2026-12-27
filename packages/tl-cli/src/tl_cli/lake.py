@@ -158,10 +158,22 @@ def _print_xer(result: XerSyncResult) -> None:
         )
 
 
+def _check_subjects(conn: Connection) -> None:
+    """A sync or rebuild judges who may read what it copies: refuse on stale stored subjects."""
+    # imported here for start time
+    from tl_api.startup import StartupRefused, check_record_subjects
+
+    try:
+        check_record_subjects(conn)
+    except StartupRefused as exc:
+        _fail(str(exc))
+
+
 def _sync_all(ctx: typer.Context, *, rebuild: bool = False) -> None:
     """One sync of the ledger's events and records, then of the schedule snapshots."""
     db: DbTarget = ctx.obj
     with _ledger_snapshot(ctx) as conn:
+        _check_subjects(conn)  # on the snapshot the copy reads
         result = sync_lake(_config(ctx), conn, rebuild=rebuild)
     _print_sync(result)
     with _ledger_snapshot(ctx) as conn:
@@ -247,6 +259,8 @@ def rebuild(
     yes: Annotated[bool, typer.Option("--yes", help="Confirm deleting the lake's files.")] = False,
 ) -> None:
     """Delete the lake's catalog and data files and load everything again from the ledger."""
+    with _ledger_snapshot(ctx) as conn:
+        _check_subjects(conn)  # first: a refused rebuild leaves the old lake whole
     if not yes:
         _fail("rebuild deletes the lake's catalog and data files; pass --yes to continue")
     with _lake_errors():

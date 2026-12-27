@@ -19,6 +19,7 @@ from tl_core.webhooks.wiring import make_dispatcher, make_engine
 from tl_core.webhooks.worker import WebhookWorker
 
 from tl_cli import webhook_ops
+from tl_cli.subject_gate import require_current_subjects
 from tl_cli.webhook_common import ACTOR, SOURCE, factory, fail, scope_of, service_errors
 
 app = typer.Typer(help="Outbound webhooks: subscriptions, tests, replay.", no_args_is_help=True)
@@ -171,6 +172,7 @@ def replay(
     until: Annotated[str | None, typer.Option("--until", help="ISO-8601 end time.")] = None,
 ) -> None:
     """Re-send a seq range or a time range to one subscription."""
+    require_current_subjects(ctx.obj)  # a replay judges who may read what it sends
     if from_seq is not None and to_seq is not None and since is None and until is None:
         with factory(ctx) as opened:
             with service_errors():
@@ -204,6 +206,7 @@ def run(
 ) -> None:
     """Run the webhook worker: dispatch new events and deliver them, until interrupted."""
     with service_errors(), factory(ctx) as opened:
+        require_current_subjects(ctx.obj)
         worker = WebhookWorker(
             make_dispatcher(opened),
             make_engine(opened, allow_hosts=allow_host or ()),

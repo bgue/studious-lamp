@@ -234,10 +234,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     try:
-        from tl_api.startup import StartupRefused, check_demo_account
+        from tl_api.startup import StartupRefused, check_demo_account, check_record_subjects
 
         try:
             check_demo_account(backend, host=settings.host)
+            with backend(True) as uow:
+                check_record_subjects(uow.conn())
         except StartupRefused as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2

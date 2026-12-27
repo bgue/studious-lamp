@@ -73,13 +73,25 @@ def test_a_second_sync_with_nothing_new_makes_no_snapshot(env: dict[str, str]) -
 def test_a_sync_after_readability_changed_counts_records_and_names_no_range(
     env: dict[str, str],
 ) -> None:
+    for number in ("ISO-1001", "ISO-1002"):
+        made = run(env, "doc", "register", number, "--project", "P123", "--title", number)
+        assert made.exit_code == 0, made.output
     run(env, "lake", "sync")
-    with open_uow(env["TL_DB"]) as uow:
-        uow.conn().execute(text("DELETE FROM cur_core_subject"))
-    hidden = run(env, "lake", "sync").stdout.splitlines()[0]
+
+    def classify(value: str | None) -> str:
+        # written to the column itself: who may read changes, and no event says so
+        with open_uow(env["TL_DB"]) as uow:
+            uow.conn().execute(
+                text("UPDATE cur_documents_document SET confidentiality = :c"), {"c": value}
+            )
+        return run(env, "lake", "sync").stdout.splitlines()[0]
+
+    with open_uow(env["TL_DB"], readonly=True) as uow:
+        was = uow.conn().execute(text("SELECT confidentiality FROM cur_documents_document"))
+        original = was.scalars().first()
+    hidden = classify("restricted")
     assert hidden.startswith("no new events; 0 records brought back, 2 removed in snapshot ")
-    assert run(env, "projections", "rebuild").exit_code == 0
-    back = run(env, "lake", "sync").stdout.splitlines()[0]
+    back = classify(original)
     assert back.startswith("no new events; 2 records brought back, 0 removed in snapshot ")
 
 
