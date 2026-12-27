@@ -68,7 +68,7 @@ def test_the_hook_table_is_punch_then_inspections_then_the_two_of_issues() -> No
     assert (len(PUNCH_COMMANDS), len(INSP_COMMANDS), len(QUALITY_COMMANDS)) == (6, 11, 19)
     assert built.commands == "tl_mod_quality.module:QUALITY_COMMANDS"
     assert dict(built.command_words) == {c.model.__name__: c.access for c in QUALITY_COMMANDS}
-    assert len(built.command_words) == 19
+    assert len(built.command_words) == len(QUALITY_COMMANDS)
     assert dict(built.offline_drafts) == {
         PUNCH_ITEM: frozenset({"RaisePunchItem"}),
         INSPECTION: frozenset({"RecordInspectionResult"}),
