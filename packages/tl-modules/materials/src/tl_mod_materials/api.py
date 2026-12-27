@@ -3,7 +3,9 @@
 Movements are events on the lot's stream (ADR-0022). :func:`post_movements` is what P2-I4-A
 fulfilment calls to issue what a requisition asked for; the seven movement commands of
 ``MATERIALS_COMMANDS`` take the same path (``handlers.movements.post_batch``), so there is one
-set of rules. Reads are in ``tl_mod_materials.views``.
+set of rules. Screen reads are in ``tl_mod_materials.views``; the reads another module plans with
+(:func:`pick_fifo`, :func:`item_facts`, :func:`po_cover`, :func:`coverage`; ADR-0060) are
+re-exported here from ``tl_mod_materials.picks``.
 """
 
 from __future__ import annotations
@@ -15,8 +17,32 @@ from tl_core.uow import UnitOfWork
 from tl_mod_materials.errors import MovementRuleError
 from tl_mod_materials.handlers.movements import Movement, PostedMovement, post_batch
 from tl_mod_materials.limits import MAX_MOVEMENTS
+from tl_mod_materials.picks import (
+    Coverage,
+    ItemFacts,
+    Pick,
+    POCover,
+    Taken,
+    coverage,
+    item_facts,
+    pick_fifo,
+    po_cover,
+)
 
-__all__ = ["Movement", "PostedMovement", "post_movements"]
+__all__ = [
+    "Coverage",
+    "ItemFacts",
+    "Movement",
+    "POCover",
+    "Pick",
+    "PostedMovement",
+    "Taken",
+    "coverage",
+    "item_facts",
+    "pick_fifo",
+    "po_cover",
+    "post_movements",
+]
 
 
 def post_movements(

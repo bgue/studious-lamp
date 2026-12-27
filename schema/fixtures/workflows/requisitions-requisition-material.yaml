@@ -2,8 +2,10 @@
 # Requested goes to Rejected; Requested and Approved go to Cancelled. Closed, Rejected and Cancelled are final.
 # After Approved the moves follow the work order (D5): the engine moves the requisition when its work order moves.
 # One definition per concrete class (the loader finds a definition by exact record type); the four files differ
-# only in `id` and `record_type`. Every move is a command of the requisitions module (by_module), so the file
-# names no role and no constraint guard (F7): who may do what is the access word of each command (ADR-0013).
+# only in `id`, `record_type` and, in this file, one guard. Every move is a command of the requisitions module
+# (by_module), so the file names no role: who may do what is the access word of each command (ADR-0013). The only
+# gated move is Scheduled -> In progress (phase `start`, ADR-0060 decision 5): a blocking constraint of that
+# phase on the material requisition, such as a shortage, stops the start.
 id: requisitions.requisition-material
 version: 1
 record_type: requisitions.MaterialRequisition
@@ -35,6 +37,8 @@ transitions:
     label: Start the work
     from: [Scheduled]
     to: In progress
+    guards:
+      - {kind: no_open_blocking_constraints, phase: start}
   - name: complete
     label: Complete the work
     from: [In progress]

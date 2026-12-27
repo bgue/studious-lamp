@@ -3434,6 +3434,7 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "tl-core" },
     { name = "tl-mod-engineering" },
+    { name = "tl-mod-materials" },
     { name = "tl-schema" },
 ]
 
@@ -3443,6 +3444,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2" },
     { name = "tl-core", editable = "packages/tl-core" },
     { name = "tl-mod-engineering", editable = "packages/tl-modules/engineering" },
+    { name = "tl-mod-materials", editable = "packages/tl-modules/materials" },
     { name = "tl-schema", editable = "packages/tl-schema" },
 ]
 

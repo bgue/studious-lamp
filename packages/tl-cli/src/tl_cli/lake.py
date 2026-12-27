@@ -103,10 +103,16 @@ def _print_sync(result: SyncResult) -> None:
     if result.up_to_date:
         typer.echo(f"lake is up to date as of seq {result.last_seq}")
         return
-    typer.echo(
-        f"synced seq {result.first_seq}..{result.last_seq} ({result.events} events) "
-        f"in snapshot {result.snapshot_id}"
-    )
+    if result.events == 0:  # readability changed without an event: there is no seq range
+        typer.echo(
+            f"no new events; {result.brought_back} records brought back, {result.removed} removed "
+            f"in snapshot {result.snapshot_id}"
+        )
+    else:
+        typer.echo(
+            f"synced seq {result.first_seq}..{result.last_seq} ({result.events} events) "
+            f"in snapshot {result.snapshot_id}"
+        )
     counts = ", ".join(f"{table} {rows}" for table, rows in result.silver_rows.items())
     typer.echo(f"silver rows: {counts}")
 
@@ -152,10 +158,22 @@ def _print_xer(result: XerSyncResult) -> None:
         )
 
 
+def _check_subjects(conn: Connection) -> None:
+    """A sync or rebuild judges who may read what it copies: refuse on stale stored subjects."""
+    # imported here for start time
+    from tl_api.startup import StartupRefused, check_record_subjects
+
+    try:
+        check_record_subjects(conn)
+    except StartupRefused as exc:
+        _fail(str(exc))
+
+
 def _sync_all(ctx: typer.Context, *, rebuild: bool = False) -> None:
     """One sync of the ledger's events and records, then of the schedule snapshots."""
     db: DbTarget = ctx.obj
     with _ledger_snapshot(ctx) as conn:
+        _check_subjects(conn)  # on the snapshot the copy reads
         result = sync_lake(_config(ctx), conn, rebuild=rebuild)
     _print_sync(result)
     with _ledger_snapshot(ctx) as conn:
@@ -241,6 +259,8 @@ def rebuild(
     yes: Annotated[bool, typer.Option("--yes", help="Confirm deleting the lake's files.")] = False,
 ) -> None:
     """Delete the lake's catalog and data files and load everything again from the ledger."""
+    with _ledger_snapshot(ctx) as conn:
+        _check_subjects(conn)  # first: a refused rebuild leaves the old lake whole
     if not yes:
         _fail("rebuild deletes the lake's catalog and data files; pass --yes to continue")
     with _lake_errors():

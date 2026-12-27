@@ -53,7 +53,7 @@ EVENTS: dict[str, tuple[str | None, bool]] = {
     "Requisition.Approved": ("card", True),
     "Requisition.Rejected": ("card", True),
     "Requisition.Cancelled": (None, True),
-    "Requisition.Fulfilled": (None, True),
+    "Requisition.Fulfilled": ("none", True),
     "WorkOrder.Opened": ("none", True),
     "WorkOrder.Scheduled": (None, True),
     "WorkOrder.Assigned": ("none", True),
@@ -136,6 +136,10 @@ def check_ddl() -> None:
     assert set(TABLES) <= names, set(TABLES) - names
 
 
+START_GUARD = ("start", "no_open_blocking_constraints", "start")
+MATERIAL = "requisitions.MaterialRequisition"
+
+
 def check_workflows() -> None:
     folder = FIXTURES / "workflows"
     for record_type, (kind, _, _) in KINDS.items():
@@ -146,7 +150,11 @@ def check_workflows() -> None:
         terminal = {s for s in d.state_names() if not d.transitions_from(s)}
         assert terminal == {"Closed", "Rejected", "Cancelled"}, terminal
         assert ("Approved", "Closed") not in _moves(d)
-        assert not [g for t in d.transitions for g in t.guards], "a requisition move is gated"
+        guards = [
+            (t.name, g.kind, getattr(g, "phase", None)) for t in d.transitions for g in t.guards
+        ]
+        # ADR-0060: only the material requisition's start is gated
+        assert guards == ([START_GUARD] if record_type == MATERIAL else []), (record_type, guards)
     wo = load_workflow(folder / "requisitions-work-order.yaml")
     assert wo.record_type == WORK_ORDER and wo.initial_state == "Open"
     assert wo.state_names() == WO_STATES
@@ -202,7 +210,7 @@ def check_constraint_opt_in() -> None:
         for t in d.transitions:
             for g in t.guards:
                 gated.append((d.record_type, t.name, g.kind, getattr(g, "phase", None)))
-    assert gated == [(WORK_ORDER, "start", "no_open_blocking_constraints", "start")], gated
+    assert gated == [(MATERIAL, *START_GUARD), (WORK_ORDER, *START_GUARD)], gated
 
 
 def check_crane_lift() -> None:
@@ -260,7 +268,19 @@ def check_module_spec() -> None:
     assert spec.record_types == frozenset(OFFLINE), spec.record_types
     names = [p.name for p in spec.projectors()]
     assert names == ["requisitions_requisition", "requisitions_work_order"], names
-    assert not spec.command_words
+    words = dict(spec.command_words)  # the ten commands came after S1 (P2-I4A S2)
+    assert words == {
+        "RaiseRequisition": "requisitions.raise",
+        "EditRequisition": "requisitions.edit",
+        "ApproveRequisition": "requisitions.approve",
+        "RejectRequisition": "requisitions.reject",
+        "CancelRequisition": "requisitions.cancel",
+        "ScheduleWorkOrder": "requisitions.schedule",
+        "AssignWorkOrder": "requisitions.assign",
+        "StartWorkOrder": "requisitions.start",
+        "CompleteWorkOrder": "requisitions.complete",
+        "CloseWorkOrder": "requisitions.close",
+    }, words
 
 
 def _raised(kind: str) -> dict[str, object]:
@@ -481,7 +501,10 @@ CHECKS: list[tuple[str, Callable[[], None]]] = [
         check_workflows,
     ),
     ("five gap-free patterns allocate -0001, -0002, one counter per kind", check_numbering),
-    ("one constraint opt-in guard: work order start, phase start", check_constraint_opt_in),
+    (
+        "two constraint opt-in guards: material requisition and work order start, phase start",
+        check_constraint_opt_in,
+    ),
     ("crane_lift pset binds to GeneralRequisition; GeneralRequisitionType list", check_crane_lift),
     ("twelve events with tl:event_type, feed policy and valid-time tag", check_events),
     ("twelve access words resolve to their table words", check_words),

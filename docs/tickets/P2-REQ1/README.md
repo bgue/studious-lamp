@@ -1,7 +1,6 @@
 # Increment plan — P2-REQ1 Material requisitions fulfilled from stock, first in, first out
 
-Status: planning (plan check done 2026-12-19, GO AFTER FIXES, F1 to F12 answered below; no unit is dispatched before
-the owner answers Q1 to Q12 and accepts ADR-0060)
+Status: wave 1 ready to dispatch (see "Re-plan r1" at the end). Plan check 2026-12-19, GO AFTER FIXES, F1 to F12 answered below.
 Purpose: the units, order, gates and security rows that build roadmap row 3, the way of `docs/build-spec/process-v3.md`
 (demo first, units not tickets). Contract: ADR-0060 (proposed). Design
 `docs/build-spec/module-designs/req-1-stock-fulfilment.md` (v0.2). Integration branch `p2/req1` (cut from trunk once
@@ -222,3 +221,70 @@ Answers (2026-12-19; design v0.2, ADR-0060 and this plan revised; nothing waived
 
 ## Blocked / Decision
 None yet.
+
+## Re-plan r1 (2026-12-27; this section wins over the text above and over the design where they differ)
+
+**Owner answers.** Q1 to Q12 are answered "use defaults" (`docs/reports/APPROVALS.md`, 2026-12-19); ADR acceptance rides the first schema commit. The status line at the top is history: dispatch is open. Code gates per unit still apply.
+
+**What changed since the design.** Integration branch is `p2/register` (no `p2/req1`); unit branches `p2/register-req1-<unit>`. The hidden rule reads `cur_core_subject`; requisitions already declares its subjects in `module.py`, so REQ-1 adds no
+`ModuleSpec.subjects` row and needs no `core_subject` rebuild. The module kit does not apply (requisitions and materials are hand-written; no `kit.yaml`). The chain depth rule (`require_depth`, `ROOM_CONSTRAINT` = 2) cannot refuse a shortage:
+requisition to IWP or CWP is one hop and neither names a subject; S3 still pins it with a restricted IWP.
+
+**Design claims that do not hold against the tree (decisions D3 to D9 in `STATE.md`).**
+1. Removing `shortage_qty` is a breaking schema change and `just check` refuses it. The field stays, optional, never written; `short_lines` and `feed_policy` are optional.
+2. A requisition line takes "0" and 4 decimals today (`QTY_PATTERN`); a movement takes neither. Refused at raise and edit (T01), with the unit; case of the unit is folded to the item's (the demos send "ea").
+3. The materials surface was short: target choice needs PO lines and texts need item code and unit. Added `po_cover` and `item_facts` (S1), so requisitions reads no materials table.
+4. A lot keeps the unit it was received in while an item's unit can be revised: the pick filters on the line's unit. Hidden locations and hidden MTO lines must be skipped like hidden lots, or the issue batch refuses the whole call.
+5. The design and ADR disagree on reservations (per lot or first overall). Taken: all own-package reservations first, then free stock (demo clause 3).
+6. Clearing the shortage at start and completion (design 2.4) is dead code: the guard refuses a start while one is open and none is raised after Scheduled. S3 has no such clear and tests that none is open after a start.
+7. A call that issues nothing wrote no event, so its replay would run again and could write nothing at all. `Requisition.Fulfilled` is always appended (empty picks), which moves the version.
+
+**For wave 2 (recorded now, specced after S1 and S2 are merged).**
+- *Concurrency.* Both databases serialise write units on one lock taken by the first statement (SQLite `BEGIN IMMEDIATE`, Postgres advisory lock), so pick and issue in one unit cannot interleave. S3 tests two requisitions on one lot with two threads, both databases, as `acc_s3.check_concurrent_issues`.
+- *Replay.* The API's idempotency key replays the stored answer; without a key the same `expected_version` is stale after the first call (D8).
+- *Refusals.* S3 checks everything before `post_movements`, so a materials text ("movement 3 ...") never reaches a person. Lines are named by position. A company-scope cost code (which requisitions accepts and a movement refuses) is refused naming the line. No lot, location or PO line in any text.
+- *Agents.* No propose tool; `FulfilRequisition` is closed to agents by default and marked `excluded:reserved` in `tests/tools/delegation_marks.toml` and `proposable_exclusions.toml`. An agent may still propose a requisition; accepting one with a wrong unit is refused.
+- *Money.* No price exists on PO lines, movements or requisitions; none is added.
+- *Leak to rule on at SR1.* One fulfil's movements share a correlation id and a time (the requisition is not named); an issue from an MTO reservation carries that line's `iwp_id`, as a manual issue does.
+- *Constraint targets.* A reader of the requisition who cannot read the PO line sees no target (`constraints/queries.py` does this already). The `buy <code> <qty> <uom>` text names only the item of the line.
+- *Known limit (DEFERRED row in T3).* A shortage is raised only by a fulfil: an approved requisition nobody tried to fulfil starts without a constraint. The readiness check covers its IWP.
+
+**Units and order.**
+| Wave | Unit | What | Needs | Spec |
+|---|---|---|---|---|
+| 1 | S1 piece | materials reads and the dependency | - | written |
+| 1 | S2 piece | event, start guard, feed row, demo stub, ADR amendments | - | written |
+| 1 | T01 Haiku | quantity and unit at raise and edit, seed and demo units | S1 | written |
+| 2 | S3 piece (was U1b) | fulfil command and shortage; over 600 production lines: stop after fulfil | S1, S2, T01 | next round |
+| 2 | S4 piece (was U3) | readiness check `requisitions_fulfilled`, awp rows, seed | S1 | next round |
+| 3 | S5 piece (was U4p), T02 (was U4t), T03 (was T1) | hidden pins; reads; CLI and action | S3 | later |
+| 4 | T04 (was T3) | docs, runbook, all ten clauses | all | later |
+
+**Parallel seams.** S1 (materials package, requisitions `pyproject.toml`) and S2 (schema, workflow, feed row, demo) share no file. S4 may run beside S3 (`readiness.py`, awp, seed against requisitions handlers); both extend nothing of the other's.
+T01 and S3 share `handlers/` of requisitions: T01 first.
+
+**Files against the running pieces.** P2-QUAL U1a: S1 shares `uv.lock` only (different package entry; keep both on merge, or `uv lock --offline`); S2 shares generated catalog files (`asyncapi.json`, `index.json`, `event-catalog.md`: regenerate with `just gen`, never merge by hand);
+T01 none; U1a's route files and `tl_core/modules.py` are not touched. Later, S3 shares `tests/tools/proposable_exclusions.toml` with U1a (append rows). P2-HSQL S (tl-api `startup.py`, `main.py`, MCP main, CLI lake, webhook, integration): no shared file. P2-HSQL L (tl-lake): none.
+
+**Security rows** (one review per wave): SR1 to SR5 stand. Wave 1 range is S1, S2, T01: SR1 = each read of S1 answers hidden exactly as absent; SR3 = picks never exceed free stock or take a foreign reservation; SR5 = the T01 texts name positions only.
+**Owner gates.** Wave 1: A-REQ1-1 (S2: event schema, workflow guard; the guard also lets a person raise a blocking constraint on a material requisition), A-REQ1-2 (S1: public reads, dependency), A-REQ1-3 (T01: new refusals at raise and edit). No new question.
+
+## Re-plan r2 (2026-12-27; wins over everything above where they differ)
+
+**Board.** S1, S2 and T01 are on `p2/register` (523f63ca5). Wave 2 is S3, S4 and T06, three at once. S3 stays one piece (about 400 production lines). Specs: `S3-fulfil.md`, `S4-readiness.md`, `T06-stock-hidden.md`.
+
+**Decisions** (`STATE.md` D10 to D16). The one that changes the design: fulfil reads materials (item, lot, location, MTO line, PO line) as the **lowest** viewer, not as the actor (design 2.2 rule 5, 4.2 F9). Nothing the event or the
+constraint names is then hidden from any reader of the requisition, so nothing has to be left out. Dropping a hidden pick from a payload would let `issued_qty` minus the visible picks tell that hidden stock exists; blanking all picks tells it too. For a source classed after the issue, `PAYLOAD_REFS` drops the pick whole and
+the difference can show: accepted. No materials record can be classed today, so no behaviour changes now. It joins gate A-REQ1-3. ADR-0060 d4's "no per-viewer filter of an event field exists" is wrong (`intent.PAYLOAD_REFS`); d4 itself stands.
+Also: `coverage` gains `work_package_id` (A-REQ1-4), so stock reserved for the IWP counts for its requisition.
+
+**Clashes.** P2-QUAL U1a (built, not merged): `tests/tools/proposable_exclusions.toml`, generated `openapi.json` and catalog, `uv.lock` (S3, S4: append rows, `just gen`, never hand-merge generated files). P2-QUAL Q1: `tests/tools/*.toml` (S3 appends rows); route and quality: no shared file.
+P2-HSQL S (tl-api `startup.py`, `main.py`, MCP, lake and dispatcher entry points): no shared file.
+
+**Wave 3 (outline).**
+| Unit | What | Needs |
+|---|---|---|
+| S5 piece | hidden pins: walk rows for five readers and an agent (written, not gated), movements carry no `requisition_id`, demo clause 8 | S3 |
+| T02 Haiku | Fulfilment lines in view, API, TUI panel, requisition web page (not a viewer page), MCP read; picks come only from history after `redact_for_viewer`, never from rows; clause 10 | S3 |
+| T03 Haiku | `tl req fulfil <key> [--line N[:QTY]]... [--at]`, the `ACTION_UI` row and `ACTION_UI_KEYS` pin | S3 |
+| T04 Haiku | READMEs, runbook (line 43: a constraint on the material requisition refuses the start too), DEFERRED rows, tour shot, clause 7, all ten on both databases | all |

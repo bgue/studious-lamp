@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from tl_adapters.backend import BackendUnavailableError, ledger_exists
-from tl_adapters.db import as_target, display_target
+from tl_adapters.db import as_target, display_target, open_uow
 from tl_core.offline import NodeKindNotBuiltError, require_node_built
 
 from tl_tui.app import TlApp
@@ -235,6 +235,22 @@ def sign_in_first(*, remote: str | None = None, db: str | Path | None = None) ->
     return SignInApp(authenticator, target=f"ledger {where}", hint=authenticator.demo_hint()).run()
 
 
+def _require_current_subjects(db: str | Path | None) -> None:
+    """``error: ...`` on stderr and exit 1, before any screen, while the ledger's stored record
+    subjects are stale (ADR-0041). A missing ledger is left to the sign-in."""
+    target = as_target(db or os.environ.get("TL_DB", DEFAULT_DB))
+    if not ledger_exists(target):
+        return
+    from tl_api.startup import StartupRefused, check_record_subjects
+
+    try:
+        with open_uow(target, readonly=True) as uow:
+            check_record_subjects(uow.conn())
+    except StartupRefused as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
 def run(
     *,
     remote: str | None = None,
@@ -260,6 +276,8 @@ def run(
     url = remote or os.environ.get("TL_REMOTE") or None
     if url is not None and url.startswith(("http://", "https://")):
         check_remote_policy(url)  # before any prompt, token or no token
+    if url is None:
+        _require_current_subjects(db)  # embedded: this process is the reader's filter
     session_token: str | None = None  # a server session this call made and must end
     if signed_in is None and needs_sign_in(remote=remote, token=token):
         signed_in = sign_in_first(remote=remote, db=db)

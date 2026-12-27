@@ -1,6 +1,6 @@
 # ADR-0060 — Material requisitions are fulfilled from stock first in, first out, with the shortage as a constraint
 
-Status: proposed
+Status: accepted (owner defaults of 2026-12-19; acceptance rides the schema commit)
 Date: 2026-12-19
 Deciders: REQ-1 design lead (drafting); the owner (decision, at the plan's gate A-REQ1-ADR)
 Brief sections: §9 M4, §9 M9, §5.2 (events), §7.1 (links), §8 (guards). Related: ADR-0010, ADR-0016, ADR-0022,
@@ -77,3 +77,13 @@ check (`docs/tickets/P2-REQ1/README.md`, F1 to F12) shaped decisions 2, 4 and 5 
 | A new reservation kind keyed by requisition line | Changes `cur_materials_reservation` and `materials_reserved`; DEFERRED |
 | Auto-constraint as a module rule raising on the IWP | Duplicates the readiness engine |
 | Value the issues from PO prices | The money edge is the completion line (owner, 2026-12-13) |
+
+## Amendments (2026-12-27)
+Re-plan r1 of P2-REQ1; where an amendment differs from a decision above, the amendment holds.
+- D3 Requisition.Fulfilled grows additively: shortage_qty stays, optional, never written; short_lines, feed_policy optional.
+- D4 Material line: qty > 0, <= 3 decimals, <= 1e9; unit matches the item's ignoring case and is stored as the item's.
+- D5 Materials surface also has item_facts and po_cover; Coverage carries po_lines; pick_fifo takes uom.
+- D6 Pick skips lots of another unit and hidden or voided lots, locations and MTO lines.
+- D7 Own-package reservations first across all lots, then free stock (design 2.2, clause 3).
+- D8 Fulfil always appends Requisition.Fulfilled, also when nothing was issued (replay is stale).
+- D9 No shortage clear at start or completion (the guard makes it dead code); clear on full fulfil and cancel.

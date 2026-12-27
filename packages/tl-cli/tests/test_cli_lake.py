@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 from pg_support import account_events
-from tl_adapters.db import DbTarget
+from sqlalchemy import text
+from tl_adapters.db import DbTarget, open_uow
 from tl_cli.main import app
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
@@ -67,6 +68,31 @@ def test_a_second_sync_with_nothing_new_makes_no_snapshot(env: dict[str, str]) -
     result = run(env, "lake", "sync")
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [f"lake is up to date as of seq {2 + account_events(env)}"]
+
+
+def test_a_sync_after_readability_changed_counts_records_and_names_no_range(
+    env: dict[str, str],
+) -> None:
+    for number in ("ISO-1001", "ISO-1002"):
+        made = run(env, "doc", "register", number, "--project", "P123", "--title", number)
+        assert made.exit_code == 0, made.output
+    run(env, "lake", "sync")
+
+    def classify(value: str | None) -> str:
+        # written to the column itself: who may read changes, and no event says so
+        with open_uow(env["TL_DB"]) as uow:
+            uow.conn().execute(
+                text("UPDATE cur_documents_document SET confidentiality = :c"), {"c": value}
+            )
+        return run(env, "lake", "sync").stdout.splitlines()[0]
+
+    with open_uow(env["TL_DB"], readonly=True) as uow:
+        was = uow.conn().execute(text("SELECT confidentiality FROM cur_documents_document"))
+        original = was.scalars().first()
+    hidden = classify("restricted")
+    assert hidden.startswith("no new events; 0 records brought back, 2 removed in snapshot ")
+    back = classify(original)
+    assert back.startswith("no new events; 2 records brought back, 0 removed in snapshot ")
 
 
 def test_sync_is_incremental(env: dict[str, str]) -> None:

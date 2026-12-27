@@ -28,6 +28,7 @@ from tl_core.uow import UnitOfWork
 from tl_mod_documents.derivation import store
 
 from tl_cli import session
+from tl_cli.subject_gate import require_current_subjects
 
 app = typer.Typer(
     help="Review what agents proposed: list, show, accept, reject.", no_args_is_help=True
@@ -208,6 +209,7 @@ def accept(
     ``result <view.result_stream_id>``.
     """
     db: DbTarget = ctx.obj
+    require_current_subjects(db)  # an accepted action is queued and sent as judged here
     principal = session.current_principal(db)
 
     def session_holds(level: str) -> bool:

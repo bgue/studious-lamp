@@ -11,11 +11,12 @@ Do this before anything reads the database:
 1. Stop the server, `tl lake sync`, and the webhook dispatcher (`tl webhook run`) and other workers (`tl integration serve`).
 2. `tl --db TARGET init` (creates the new table; harmless on an existing ledger).
 3. `tl --db TARGET projections rebuild` (one full rebuild; it ends with the check below).
+4. Only after it says `0 records differ`, the lake: `tl --db TARGET lake rebuild --yes` when you need one.
 
 Until the rebuild every record is hidden from everyone. A write on a database without the table is refused.
 
-If a lake sync ran in between, run `tl --db TARGET lake rebuild --yes` after the rebuild: the records it took out of the
-lake do not come back by themselves. Webhook events judged in between are not sent again.
+Webhook events judged in between are not sent again. An event the lake copied with one reference removed stays so until
+`tl lake rebuild`.
 
 ## The check
 
@@ -28,6 +29,41 @@ A difference is repaired by `tl --db TARGET projections rebuild --only core_subj
 hidden from everyone until the rebuild. A record of a module that is not installed has no row and is not counted as a
 difference; the check says how many it left out. If a module was absent during a rebuild (or a restore), run a FULL
 `tl --db TARGET projections rebuild` with it installed: `--only core_subject` is not enough.
+
+## A process that will not start
+
+These run the same comparison before they do anything, and refuse while it finds a difference (once when they start,
+never per request):
+
+| Process or command | When it checks |
+|---|---|
+| API and web server, MCP server, `tl webhook run`, `tl integration serve` | at start |
+| terminal app on a local ledger (`tl tui`, `tl-tui`) | at start, before the sign-in screen |
+| `tl lake sync`, `--watch` too | every round; a refused round ends the watch with the message |
+| `tl lake rebuild` | first: a refused rebuild leaves the old lake as it was |
+| `tl webhook replay`, `tl action invoke`, `tl proposal accept`, `tl channel relay send` | before they send or queue |
+| `tl thread reminders` | first: a due reminder found unreadable would be dropped for good |
+| `tl awp iwp pack --attach` | before the pack is built (`--out` alone is not checked) |
+
+The message gives a count and no record id. Stop the other processes too, then run the command the
+message names (`TARGET` is your `--db` or `TL_DB`):
+
+| Message | Do |
+|---|---|
+| `N records differ ...: run ... rebuild --only core_subject` | `tl --db TARGET projections rebuild --only core_subject` |
+| `N records differ ...: run ... projections rebuild` | `tl --db TARGET projections rebuild` (full; a module row is missing) |
+| `the ledger lacks a table ...` or `... could not be checked` | `tl --db TARGET init`, then the full rebuild |
+
+`tl --db TARGET ledger verify` lists which records differ. A new, empty ledger starts. Records of modules that are not
+installed are logged as a count and do not stop a start.
+
+Never refused: `init`, `projections`, `ledger`, `admin`: they are the repair. Repair the projections first and the lake
+second.
+
+Not checked: one-shot reads, and writes on a named record that nothing sends (`tl enrich run` among them). Do not use
+them to read records before the rebuild. `tl webhook dlq redrive` queues bodies again as they were built. The awp,
+derive and xer workers build from their own record or file and are judged when read. No command runs the notice worker.
+With `--remote` the terminal app talks to a checked server.
 
 ## When a type gains or changes a subject
 

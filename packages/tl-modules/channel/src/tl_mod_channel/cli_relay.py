@@ -26,6 +26,7 @@ from tl_cli.derive_support import (
     service_errors,
 )
 from tl_cli.session import require_command
+from tl_cli.subject_gate import require_current_subjects
 from tl_core import confidentiality as cf
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.queries import get_record
@@ -73,6 +74,7 @@ def relay_send(
     a text was not sent (`  not sent: <reason> <n>`).
     """
     db: DbTarget = ctx.obj
+    require_current_subjects(db)  # the text goes out of this process
     who = acting(db, actor)
     scope = scope_of(project)
 
