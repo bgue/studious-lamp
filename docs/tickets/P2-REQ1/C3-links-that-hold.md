@@ -49,3 +49,10 @@ Tests (both databases): the reviewer's `test_split` for document, RFI, scaffold;
 F2: the walk test maps each check to its expected (relation, target type) and compares with `held_links`, keyed by check, not by package; the reviewer's two cases (`needs_crew`, all rows `nonsense`) must fail.
 F3: a link whose target row is missing matches on from type and relation (fail closed). F4: the report names the agent's proposal. The sweep table gets the split; `VoidDraft` also takes an RFI in internal review.
 Allowed besides: `awp/handlers/scope.py`, `awp` tests, `tl_testkit/awp/s2_checks.py` when a check pins the old split, the runbook row for a split. Mutants: rule 1, rule 2, stale pins left out, hidden pin dropped.
+
+## Round 3 (re-check: rounds 1 and 2 hold)
+1. The split looks at the source itself: before anything is made it evaluates the source's checks read-only (nothing is written, no hold raised or cleared). When a check that does not pass (`blocked` or `pending`, and one that fails to answer) names a `resolve_via` record that is not the target of a carried link,
+   the split needs `core.constraint.waive`, with the text of rule 2. No list of modules. A split of an early package (for example `labour_requested` with no requisition: it names no record) stays free. The clock is the one the usual evaluation uses.
+2. The source's holds are closed under the split's correlation id, so the clear event leads to the person who split.
+3. Tests, both databases: `permits_planned` (Requested and evaluated; Rejected and not evaluated) and `materials_reserved` at the source, as user (refused, nothing written) and as controller; an early split as user still runs; no check result or event is stored by a refused split; the statement count does not grow with the scope.
+4. The sweep table: `RemoveIwpScope`, `CreateIwp`, `AddIwpScope` by hand gives a new package with nothing pinned: named acts, the old package keeps its hold; intended (D24). The line on an agent's proposal: the builder's reading was right.

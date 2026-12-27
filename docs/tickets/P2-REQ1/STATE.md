@@ -39,6 +39,7 @@ D20 2026-12-27 taking away a link that a readiness check reads needs `core.const
 D21 2026-12-27 the module whose check reads the link declares it (`held_links`); core enforces it once (C3).
 D22 2026-12-27 `VoidDraft` of a draft RFI, `RemoveIwpScope`, `AssignMtoLines` and the requester's `CancelRequisition` end a hold by changing the plan, each a named act in the log: intended, no follow-up piece (C3 sweep F1 to F4).
 D23 2026-12-27 `SplitIwp`: refused while a constraint no check raised is open; needs `core.constraint.waive` while a check's is; the new packages carry every held link, stale pins stay stale (C3 round 2; with gate A-REQ1-7).
+D24 2026-12-27 `SplitIwp` evaluates the source read-only and asks the waive word when a check that does not pass names a record the split leaves behind. Moving scope by hand to a new package is a named act and stays free (C3 round 3).
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
@@ -49,6 +50,7 @@ F3 HI open TransitionWorkflow and VoidRecord move a check-raised constraint with
 Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs orch raised T03
 Q2 Panel and `tl req show` list picks (lot, location, qty), not only the design's line table; default: yes (clause 1). needs orch raised T02
 Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; default: leave, SR1 rules. needs orch raised T02
+Q4 May a work package with no drawing pinned go Ready? Today yes: `documents_current` answers "no documents pinned" (n_a), so a package made by hand has nothing to hold it. default: stays. needs owner raised C3 re-check
 
 ## NEXT
 1. Dispatch T02 (builder) beside C1; gate A-REQ1-3.
