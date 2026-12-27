@@ -414,3 +414,4 @@ Review notes of single pieces are the `P2-SITEFORMS` and `review notes` rows abo
 | `RaiseIssue` has no offline draft: raising an issue without a connection is refused | P2-QUAL U1a; the design asks for a draft | With the field work on issues, before site use |
 | The issue forms ask for the owner as a typed account or party id (no picker for a person), and a blank field on the kit's edit form leaves the value, so no field is cleared there | P2-QUAL Q2 | A picker for a person in the kit, before site use |
 | The issue Type filter offers `punch` and shows types in lower case: the kit has no word map | P2-QUAL Q2 review F3 | A word map for choices in the kit; `punch` goes with the fold |
+| `tl <module> show`, `list --all-columns` and the CSV export of a kit register print a person as `user:<name>`; the screens show the name | P2-QUAL Q2 review F1; the same for every kit module (`tl_cli/kit_group.py`, `tl_core/kit/reads.py`) | One small kit piece, before site use |
