@@ -42,6 +42,7 @@ from tl_cli.integration_support import (
     ProjectOption,
     admin_gate,
     factory,
+    fail,
     line,
     one,
     rows,
@@ -113,6 +114,14 @@ def serve(
     Without ``--once`` it runs until interrupted and prints nothing per pass.
     """
     with factory(ctx) as opened, service_errors():
+        # imported here for start time
+        from tl_api.startup import StartupRefused, check_record_subjects
+
+        try:
+            with opened(readonly=True) as uow:
+                check_record_subjects(uow.conn())
+        except StartupRefused as exc:
+            fail(str(exc))
         if once:
             r, e, j, k = one_pass(opened)
             typer.echo(f"rules {r} enrich {e} jobs {j} killed {k}")

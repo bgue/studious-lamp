@@ -29,6 +29,27 @@ hidden from everyone until the rebuild. A record of a module that is not install
 difference; the check says how many it left out. If a module was absent during a rebuild (or a restore), run a FULL
 `tl --db TARGET projections rebuild` with it installed: `--only core_subject` is not enough.
 
+## A process that will not start
+
+The API and web server, the MCP server, `tl lake sync`, `tl webhook run` and `tl integration serve` run the same
+comparison once, when they start (not per request, and `--watch` not again between syncs). They do not start while it
+finds a difference. The message gives a count and no record id. Stop the other processes too, then run the command the
+message names (`TARGET` is your `--db` or `TL_DB`):
+
+| Message | Do |
+|---|---|
+| `N records differ ...: run ... rebuild --only core_subject` | `tl --db TARGET projections rebuild --only core_subject` |
+| `N records differ ...: run ... projections rebuild` | `tl --db TARGET projections rebuild` (full; a module row is missing) |
+| `the ledger lacks a table ...` or `... could not be checked` | `tl --db TARGET init`, then the full rebuild |
+
+`tl --db TARGET ledger verify` lists which records differ. A new, empty ledger starts. Records of modules that are not
+installed are logged as a count and do not stop a start.
+
+Never refused: `init`, `projections`, `ledger`, `lake rebuild`, `admin`. Not checked either: the terminal app on a
+local ledger and one-shot commands, including reads (the terminal app with `--remote` talks to a checked server).
+Do not use them to read records before the rebuild. Run `lake rebuild` only after the check says `0 records differ`: on a
+stale table it copies records into the lake that should be hidden.
+
 ## When a type gains or changes a subject
 
 A type that exists and gains or changes a declared subject column: run `tl --db TARGET projections rebuild --only

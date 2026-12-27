@@ -204,6 +204,14 @@ def run(
 ) -> None:
     """Run the webhook worker: dispatch new events and deliver them, until interrupted."""
     with service_errors(), factory(ctx) as opened:
+        # imported here for start time
+        from tl_api.startup import StartupRefused, check_record_subjects
+
+        try:
+            with opened(readonly=True) as uow:
+                check_record_subjects(uow.conn())
+        except StartupRefused as exc:
+            fail(str(exc))
         worker = WebhookWorker(
             make_dispatcher(opened),
             make_engine(opened, allow_hosts=allow_host or ()),

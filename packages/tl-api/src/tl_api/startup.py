@@ -1,14 +1,17 @@
-"""Checks a server makes before it listens (ADR-0008 decision 4, ADR-0009 section 9)."""
+"""Checks a serving process makes before it starts (ADR-0008 decision 4, ADR-0009 section 9,
+ADR-0041)."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
 
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy import Connection, inspect
+from sqlalchemy.exc import OperationalError, ProgrammingError, SQLAlchemyError
 from tl_core.auth.env import current_env, demo_allowed
 from tl_core.auth.queries import demo_account_enabled
 from tl_core.auth.seed import DEMO_WARNING
+from tl_core.projection.subject import TABLE, records_left_out, subject_drift
 
 from tl_api.backend import Backend
 from tl_api.settings import is_loopback
@@ -53,3 +56,40 @@ def check_demo_account(
         )
     log.warning(DEMO_WARNING)
     return True
+
+
+_FULL = "`tl --db TARGET projections rebuild`"
+_UPGRADE = f"run `tl --db TARGET init`, then {_FULL}, then start again"
+
+
+def check_record_subjects(conn: Connection) -> None:
+    """Refuse to start while ``cur_core_subject`` differs from the modules' columns (ADR-0041):
+    a stale table hides records that should be readable, or shows records that should not be.
+
+    ``conn`` is in a read transaction. Call it once, when a process that serves readers or judges
+    what they may see starts; never per request. The refusal gives a count and no record id or
+    title. Records of modules that are not installed are a warning only.
+    """
+    try:
+        found = inspect(conn)
+        if not all(found.has_table(name) for name in ("cur_core_record", TABLE)):
+            raise StartupRefused(f"the ledger lacks a table this release reads: {_UPGRADE}")
+        drift = subject_drift(conn)
+        left_out = records_left_out(conn)
+    except SQLAlchemyError as exc:
+        raise StartupRefused(
+            f"the stored record subjects could not be checked ({type(exc).__name__}): {_UPGRADE}"
+        ) from exc
+    if drift:
+        # a row with a reason is one that a rebuild of this table alone cannot repair
+        full = any(one.reason for one in drift)
+        command = _FULL if full else "`tl --db TARGET projections rebuild --only core_subject`"
+        raise StartupRefused(
+            f"{len(drift)} records differ between cur_core_subject and the modules' columns: "
+            f"run {command}, then start again"
+        )
+    if left_out:
+        log.warning(
+            "%d records belong to modules that are not installed: they are hidden from everyone",
+            left_out,
+        )

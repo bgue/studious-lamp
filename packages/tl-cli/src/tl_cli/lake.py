@@ -88,6 +88,18 @@ def _ledger_snapshot(ctx: typer.Context) -> Iterator[Connection]:
         engine.dispose()
 
 
+def _check_subjects(ctx: typer.Context) -> None:
+    """A sync judges who may read what it copies: refuse on stale stored subjects."""
+    # imported here for start time
+    from tl_api.startup import StartupRefused, check_record_subjects
+
+    try:
+        with _ledger_snapshot(ctx) as conn:
+            check_record_subjects(conn)
+    except StartupRefused as exc:
+        _fail(str(exc))
+
+
 @contextmanager
 def _lake_errors() -> Iterator[None]:
     """`error: refused: <why>` for a guard refusal, `error: <message>` for any other lake error."""
@@ -221,6 +233,7 @@ def sync(
     """Copy new ledger events and changed records into the lake: one snapshot per sync."""
     if max_runs is not None and not watch:
         _fail("--max-runs only applies with --watch")
+    _check_subjects(ctx)
     if not watch:
         with _lake_errors():
             _sync_all(ctx)
