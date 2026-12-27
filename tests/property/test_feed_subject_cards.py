@@ -28,7 +28,7 @@ from tl_mod_assign.testing import RtWorld, provider
 from tl_testkit.kit.world import KitWorld
 from tl_testkit.requisitions.req_world import IWP, SCOPE, World
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "property"))
+sys.path.insert(0, str(Path(__file__).parent))
 from test_record_subject import CASES, declaring, new_world  # noqa: E402
 
 NewDb = Callable[[], DbTarget]
