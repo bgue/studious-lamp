@@ -8,7 +8,7 @@ S3  p mrg f 5be3af865 fulfil and shortage
 S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f f9cc8bc9d stock() hidden places
 C1  p disp f - feed cards, withdraw, payload refs
-T02 p todo f - reads on every surface, clause 10
+T02 p disp f - reads on every surface, clause 10
 T03 t todo f - tl req fulfil
 S5  p todo f - hidden pins, clause 8
 T04 p todo f - docs, tour, clause 7, all ten
@@ -32,6 +32,7 @@ D15 2026-12-27 The readiness check also watches materials.StockLot.
 D16 2026-12-27 Demo clause 7 moves to T04.
 D17 2026-12-27 No ACTION_UI row for fulfil: web builds it with version=None and fails; TUI ignores it. README r3; Q1.
 D18 2026-12-27 T02 and T04 are builder pieces; T02 also fills `tl req show` (clause 10). README r3.
+D19 2026-12-27 Detail holds no id of a record hidden from the reader (`lines_json`, plain id columns). T02; review question 2 is answered.
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
