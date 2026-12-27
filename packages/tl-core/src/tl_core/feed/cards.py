@@ -90,6 +90,7 @@ POLICY_EVENT_TYPES: frozenset[str] = frozenset(
         "Assignment.Done",
         "Assignment.Confirmed",
         "Assignment.Cancelled",
+        "Requisition.Fulfilled",
         "Inspection.Planned",
         "Inspection.Scheduled",
         "Inspection.ResultRecorded",

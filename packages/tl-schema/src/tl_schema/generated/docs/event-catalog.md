@@ -14428,8 +14428,10 @@ Stock was issued against a material requisition, in part or in full. Stream type
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `at` | string or null | no | UTC time the fact happened; null means the time it was recorded (valid time, ADR-0026). |
+| `feed_policy` | string or null | no | The feed policy the handler fixed when it wrote the event; always "none" (no feed card). |
 | `lines` | any | yes |  |
-| `shortage_qty` | string | yes | Total quantity still short, decimal text; "0" when none. |
+| `short_lines` | integer or null | no | How many lines of the requisition are still short. |
+| `shortage_qty` | string or null | no | Never written. |
 
 ### Sample delivered event
 
@@ -14439,15 +14441,26 @@ Stock was issued against a material requisition, in part or in full. Stream type
     "changes": {},
     "detail": {
       "at": "2026-11-02T08:00:00Z",
+      "feed_policy": "none",
       "lines": [
         {
-          "fulfilled_qty": "4",
+          "fulfilled_qty": "6.000",
+          "issued_qty": "6.000",
           "item_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P1",
-          "qty": "4",
+          "line": 1,
+          "picks": [
+            {
+              "location_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+              "lot_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+              "movement_event_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P4",
+              "qty": "6.000"
+            }
+          ],
+          "short_qty": "2.000",
           "uom": "EA"
         }
       ],
-      "shortage_qty": "2"
+      "short_lines": 1
     },
     "links": [],
     "origin": {

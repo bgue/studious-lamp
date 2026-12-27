@@ -285,6 +285,8 @@ def test_the_eight_no_card_events_are_in_the_feed_policy_set_and_the_others_are_
         "Technical.Answered",
         "Commercial.Assessed",
         # P2-RT1 (S4, F1): the eleven route and assign events carry ``feed_policy: none``
+        # P2-REQ1 (S2): the fulfilment event carries ``feed_policy: none``
+        "Requisition.Fulfilled",
         "Traveler.Created",
         "Step.Recorded",
         "Step.Confirmed",
