@@ -150,6 +150,24 @@ def test_a_link_to_a_hidden_record_answers_as_one_to_a_missing_id(world: RtWorld
     assert world.count() == before
 
 
+def test_a_hidden_record_off_the_picker_list_is_raised_against_as_a_missing_id(
+    world: RtWorld,
+) -> None:
+    """The handler takes types off the list, so the suite's wrong-type leg is exempt: what holds
+    for them is that a hidden one says nothing."""
+    secret = world.hidden_record()  # a correspondence item, not on the list
+    punch = str(world.call(CLEARED, "RaisePunchItem", subject="x", from_record_id=secret).stream_id)
+    before = world.count()
+    for hidden in (secret, punch):
+        said: list[str] = []
+        for target in (hidden, new_ulid()):
+            with pytest.raises(RecordNotFoundError) as caught:
+                raise_issue(world, who=LOWEST_READER, about_id=target)
+            said.append(str(caught.value).replace(target, "X"))
+        assert said[0] == said[1]
+    assert world.count() == before
+
+
 # --- what the lowest reader reads ---------------------------------------------------------------
 
 

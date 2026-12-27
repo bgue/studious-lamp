@@ -192,7 +192,9 @@ class KitWorld:
         repeated = any(step.endswith(f" {record_id}") for step in chain)
         chain.append(f"{found} {record_id}")
         assert not repeated, "the chain of subjects repeats: " + " -> ".join(chain)
-        for source in confidential_sources():
+        # a record with a subject is read by its subject's class: its own source is not asked
+        sources = () if self._has_subject(found, record_id) else confidential_sources()
+        for source in sources:
             if found in source.record_types:
                 self._write(source.table, source.class_column, source.id_column, record_id)
                 return True
@@ -222,6 +224,16 @@ class KitWorld:
                 self._stand_in(str(subject))
             return True
         return False
+
+    def _has_subject(self, record_type: str, record_id: str) -> bool:
+        return any(
+            self.scalar(
+                f"SELECT {link.column} FROM {link.table} WHERE {link.id_column} = :i", i=record_id
+            )
+            is not None
+            for link in cf.subject_links()
+            if link.record_type == record_type
+        )
 
     def _own_types(self) -> set[str]:
         return {t for s in load_modules() if s.name == self.module for t in s.record_types}

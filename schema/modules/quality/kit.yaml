@@ -87,7 +87,7 @@ commands:
       area: {label: Area, max: 64}
       system: {label: System, max: 64}
       owner_kind: {label: Owner kind, choices: [person, party]}
-      owner_ref: {label: Owner, max: 40}
+      owner_ref: {label: Owner (account or party id), max: 40}
       due_on: {label: Due}
     event: Issue.Raised
   EditIssue:
@@ -105,6 +105,6 @@ commands:
       area: {label: Area, max: 64}
       system: {label: System, max: 64}
       owner_kind: {label: Owner kind, choices: [person, party]}
-      owner_ref: {label: Owner, max: 40}
+      owner_ref: {label: Owner (account or party id), max: 40}
       due_on: {label: Due}
     event: Issue.Edited

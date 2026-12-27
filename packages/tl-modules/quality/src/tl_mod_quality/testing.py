@@ -110,4 +110,10 @@ CASE = KitCase(
         "EditIssue": {"area": "A2"},
     },
     paths={},
+    exempt={
+        "RaiseIssue.about_id wrong type": (
+            "the list is a picker: the handler takes records off it (ADR-0050 d4) and refuses "
+            "the types it must by its own rules"
+        )
+    },
 )
