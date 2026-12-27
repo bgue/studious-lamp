@@ -78,7 +78,9 @@ run_backend() {
   drop_pg
 }
 
-for backend in ${TL_DEMO_BACKENDS:-sqlite postgres}; do
+BACKENDS="${TL_DEMO_BACKENDS:-sqlite postgres}"
+[ -n "${BACKENDS// /}" ] || { echo "DEMO FAILED: TL_DEMO_BACKENDS is empty" >&2; exit 1; }
+for backend in $BACKENDS; do
   run_backend "$backend"
 done
 
