@@ -29,6 +29,8 @@ Issue rows: `stage` is a projection; a development ledger that already has issue
 3. `route/subject_reads.py` `work_ever_confirmed`: confirmed when any inspection of any chain is Verified (a reinspection takes nothing back).
 4. `quality/projectors/issue.py`: a step keeps `inspections: {id: result}`; handle `Inspection.Planned` whose `reinspection_of_id` is in it
    (add the id), `ResultRecorded` (its result), `Verified` (`passed` when that result is `accept`; never set back to false).
+5. From the U1a review: an issue traveler whose last open step is a gate stays Open when that gate is verified last (all steps passed, stage null).
+   Say which command completes it and test it; if that needs an event or a change to the traveler projector, stop and report. Step 4 can also drop the `LIKE` scan in `projectors/issue.py`.
 
 ## Tests (`route/tests/test_reinspection.py`, `quality/tests/test_issue_reinspection.py`; each fails without the change)
 - Pure function: none; one planned; reject, reinspect, accept; two siblings; a newer cancelled; all cancelled; accept then a newer planned.

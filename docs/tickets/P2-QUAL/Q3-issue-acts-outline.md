@@ -14,3 +14,4 @@ Needs Q1, Q2; G1 first if files allow. Quality module only. Same "not touched" l
    MCP allow line (owner). Test: a proposal pending when its root turns restricted is missing for the agent and the lowest reader, and accepting it fails as missing.
 7. An issue raised against another issue: state in the texts that severity changes add no step (F12).
 8. Security review after Q3 covers U1a to Q3 (Q4 demo follows).
+From the U1a review: the blocker query needs an index on `cur_quality_issue.about_id` (projection only). The internal void drops the stage; U1a tests it.

@@ -505,6 +505,11 @@
    "module": "forms",
    "word": "forms.template.edit"
   },
+  "EditIssue": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.edit"
+  },
   "EditPost": {
    "delegation": "unmarked (closed to agents)",
    "module": null,
@@ -559,6 +564,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "user"
+  },
+  "FulfilRequisition": {
+   "delegation": "excluded:reserved",
+   "module": "requisitions",
+   "word": "requisitions.fulfil"
   },
   "GrantClearance": {
    "delegation": "excluded:access",
@@ -824,6 +834,11 @@
    "delegation": "unmarked (closed to agents)",
    "module": null,
    "word": "core.constraint.edit"
+  },
+  "RaiseIssue": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.raise"
   },
   "RaisePunchItem": {
    "delegation": "eligible",

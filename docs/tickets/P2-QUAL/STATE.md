@@ -6,7 +6,7 @@ U0b p mrg f 1c33734d8 route acts
 t1 t mrg f 268bd34db record_id only
 U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
-U1a p disp f 76ef24ea3 p2/register-u1a; built, not merged; report stale
+U1a p disp f b51487ab3 security review: no leak; fix round (dates, tests)
 Q1 p todo f - ready at U1a merge; beside Q2
 Q2 p todo f - ready at U1a merge
 t2 t todo l - after Q1; files provided
@@ -27,9 +27,12 @@ D7 2026-12-27 O4 issue has own record/sign commands. O5 waived earns no credit; 
 D8 2026-12-27 NCR/CAR v1: plain steps; disposition and concurrence are gates (PLANCHECK-r2 F1, F2).
 D9 2026-12-27 G1 resolves reinspections at read time: no event, no rebuild for travelers.
 D10 2026-12-27 `propose_issue` moved into Q3 (inside the security review range).
+D11 2026-12-27 No release holds U1a without Q1: before `sign`, a controller may waive `fix` and `concur` of a critical NCR (needs a site's own `issue-*` route).
 
 ## SEC
-none
+F1 MD open U1a impossible `due_on` dates stored for good
+F2 MD open U1a four guards without a failing test
+F7 MD open Q1 waive of `fix`/`concur` on an issue traveler before signs (release stop, D11)
 
 ## OPEN
 Q1 route format: `sign` becomes one word; default approve. needs owner raised Q1

@@ -138,10 +138,14 @@ class Yard:
         assert self.w.events() == before
         return found
 
-    def coverage(self, *items: str, by_date: str | None = None) -> dict[str, api.Coverage]:
+    def coverage(
+        self, *items: str, by_date: str | None = None, wp: str | None = None
+    ) -> dict[str, api.Coverage]:
         before = self.w.events()
         with open_uow(self.w.target, readonly=True) as uow:
-            found = api.coverage(uow.conn(), self.w.project, items=items, by_date=by_date)
+            found = api.coverage(
+                uow.conn(), self.w.project, items=items, by_date=by_date, work_package_id=wp
+            )
         assert self.w.events() == before
         return found
 
@@ -529,6 +533,27 @@ def test_coverage(world3: acc_s3.World) -> None:
     assert y.coverage() == {}
 
 
+def test_coverage_counts_what_is_reserved_for_the_work_package(world3: acc_s3.World) -> None:
+    y = Yard(world3)
+    a = y.lot("5")
+    y.lot("2", location="LB")
+    wp = world3.create("awp.IWP", "P1-IWP-0001", "IWP 1")
+    other = world3.create("awp.IWP", "P1-IWP-0002", "IWP 2")
+    mine = world3.mto_line(y.item, "1.5", work_package=wp, n=1)
+    y.reserve(a, "1.5", mine)
+    y.reserve(a, "1", world3.mto_line(y.item, "1", work_package=other, n=2))
+    assert y.coverage(y.item)[y.item].available == D("4.5")
+    assert y.coverage(y.item, wp=wp)[y.item].available == D(6)
+    assert y.coverage(y.item, wp=other)[y.item].available == D("5.5")
+    with classes(world3, mine):  # a hidden line's reservation stays reserved
+        assert y.coverage(y.item, wp=wp)[y.item].available == D("4.5")
+    sql(world3, "DROP TABLE x_class")
+    with classes(world3, a):  # and nothing of a hidden lot comes back through it
+        assert y.coverage(y.item, wp=wp)[y.item].available == D(2)
+    sql(world3, "UPDATE cur_core_record SET voided = :y WHERE id = :i", y=True, i=mine)
+    assert y.coverage(y.item, wp=wp)[y.item].available == D("4.5")
+
+
 def test_coverage_statements_do_not_grow_with_the_items(world3: acc_s3.World) -> None:
     y = Yard(world3)
     items = [y.item]
@@ -538,7 +563,9 @@ def test_coverage_statements_do_not_grow_with_the_items(world3: acc_s3.World) ->
         items.append(world3.item(code))
         y.lot("1", code=code)
 
-    def statements(count: int) -> int:
+    wp = world3.create("awp.IWP", "P1-IWP-0001", "IWP 1")
+
+    def statements(count: int, work_package_id: str | None = None) -> int:
         seen: list[str] = []
 
         def watch(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
@@ -548,7 +575,13 @@ def test_coverage_statements_do_not_grow_with_the_items(world3: acc_s3.World) ->
             conn = uow.conn()
             event.listen(conn, "before_cursor_execute", watch)
             try:
-                found = api.coverage(conn, world3.project, items=items[:count], by_date=None)
+                found = api.coverage(
+                    conn,
+                    world3.project,
+                    items=items[:count],
+                    by_date=None,
+                    work_package_id=work_package_id,
+                )
             finally:
                 event.remove(conn, "before_cursor_execute", watch)
         assert len(found) == count and all(c.available == D(1) for c in found.values())
@@ -556,3 +589,4 @@ def test_coverage_statements_do_not_grow_with_the_items(world3: acc_s3.World) ->
 
     with classes(world3):
         assert statements(2) == statements(25)
+        assert statements(2, wp) == statements(25, wp)

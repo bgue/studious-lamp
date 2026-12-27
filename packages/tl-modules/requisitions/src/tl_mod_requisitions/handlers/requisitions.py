@@ -45,6 +45,7 @@ from tl_mod_requisitions.handlers.common import (
     silent,
     version_of,
 )
+from tl_mod_requisitions.handlers.shortage import clear_shortage, issued_anything
 from tl_mod_requisitions.names import (
     ACTIVITY_TYPE,
     COST_CODE_TYPE,
@@ -87,6 +88,7 @@ if TYPE_CHECKING:
 
 MSG_SELF = "the requester may not approve their own requisition"
 MSG_NOT_PARTY = "only the requester or an approver may do this"
+MSG_ISSUED = "a requisition with issued stock cannot be cancelled; complete it"
 MSG_NO_SUBJECT = "no work package with that id in the project"
 MSG_NO_COST_CODE = "no cost code with that id"
 MSG_NO_ACTIVITY = "no schedule activity with that id in the project"
@@ -526,6 +528,9 @@ def handle_cancel_requisition(uow: UnitOfWork, cmd: CancelRequisition) -> Comman
     _require_party(uow, cmd, requisition)
     require_state(requisition, "CancelRequisition")
     require_version(uow, requisition.id, cmd.expected_version)
+    if issued_anything(requisition.row):
+        raise RequisitionStateError(MSG_ISSUED)
+    clear_shortage(uow, requisition.id, "requisition cancelled")
     cancelled = append(
         uow,
         cmd,

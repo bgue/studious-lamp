@@ -288,3 +288,20 @@ P2-HSQL S (tl-api `startup.py`, `main.py`, MCP, lake and dispatcher entry points
 | T02 Haiku | Fulfilment lines in view, API, TUI panel, requisition web page (not a viewer page), MCP read; picks come only from history after `redact_for_viewer`, never from rows; clause 10 | S3 |
 | T03 Haiku | `tl req fulfil <key> [--line N[:QTY]]... [--at]`, the `ACTION_UI` row and `ACTION_UI_KEYS` pin | S3 |
 | T04 Haiku | READMEs, runbook (line 43: a constraint on the material requisition refuses the start too), DEFERRED rows, tour shot, clause 7, all ten on both databases | all |
+
+## Re-plan r3 (2026-12-27; specs of the last units; wins over the text above)
+
+| Unit | Spec | Tier, review | Needs | Shares files with |
+|---|---|---|---|---|
+| T02 | `T02-fulfilment-reads.md` | builder, full | `p2/register` as is | QUAL U1a (`openapi.json`: merge, then `just gen`); demo driver |
+| T03 | `T03-cli-fulfil.md` | cheapest, full | T02 | none |
+| S5 | `S5-hidden-pins.md` | builder, full | T02, T03, C1 | demo driver |
+| T04 | `T04-docs-and-demo.md` | builder, full | T02, T03, S5, C1 | demo driver |
+
+- Order T02, T03, S5, T04. T02 runs beside C1 (no common file: T02 does not edit `intent.py`, `feed/` or `constraints/`) and beside U1a (generated files only; U1a also appends `tests/tools/proposable_exclusions.toml`, which no unit here edits).
+- T03 has no `ACTION_UI` row (STATE D17): on the web `ACTION_UI` commands are built with `version=None`, which `FulfilRequisition` refuses, and the terminal requisition screens read no `ACTION_UI`. So `test_action_ui_pure.py` does not move.
+- Demo driver `p2_req1_demo.py` and `P2-REQ1.sh`: T02 (clause 10), S5 (8), T04 (7) each append one function; serial order above means no conflict.
+
+### Security review of the wave (SR1 to SR5)
+Range: first-parent `423a65587^1..<p2/register head after S5>`, the P2-REQ1 merges only (S1, S2, T01, T06, S3, S4, C1, T02, T03, S5). Open after the per-piece reviews, to rule on: (1) one fulfil's movements share a correlation id and a time, so a reader of lot history can group them; with a restricted IWP, does that reveal a hidden requisition? (2) the detail's `fields.lines_json` carries item ids of lines, also of an item the reader may not read (there since raise). (3) line quantities above the sum of the picks show that a lot was classed later (D11). (4) fulfil reads stock as the lowest viewer (D10): can a cleared actor's shortage or PO text differ from what is stored for others? (5) `constraints` raised or cleared by fulfil: every reader of a constraint, its events and its webhook body filters by subject (SR1, SR5). (6) no price or value on any new surface (SR4).
+

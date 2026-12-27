@@ -71,6 +71,7 @@ PASSING: Final = frozenset({"ok", "n_a"})
 #: The category a check-sourced constraint carries; other names are ``other``.
 CATEGORY: Final = {
     "materials_reserved": "materials",
+    "requisitions_fulfilled": "materials",
     "documents_current": "engineering",
     "rfis_answered": "rfi",
 }

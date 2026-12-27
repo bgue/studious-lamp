@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Demo for P2-REQ1, material requisitions fulfilled from stock (the ten clauses of
-# docs/tickets/P2-REQ1/README.md "Demo"): `just demo P2-REQ1`. This is the stub: no clause is built,
-# each is printed with its number as failing, and the script exits non-zero. A unit that builds a
-# clause adds its function to the driver dev/demos/p2_req1_demo.py and the set-up it needs (the
-# generator, the people, the server: the model is dev/demos/P2-RT1.sh) to run_backend here.
+# docs/tickets/P2-REQ1/README.md "Demo"): `just demo P2-REQ1`. Built: clauses 1 to 6 and 9 (its
+# command part). A clause not built (7, 8, 10) is printed with its number as failing, and the
+# script exits non-zero. A unit that builds a clause adds its function to the driver
+# dev/demos/p2_req1_demo.py. Each clause runs on a new ledger of its own.
 #
 # Clauses, each ending in a `PASS clause N: ...` line that is printed only after its check passed:
 #   1  FIFO across two lots; the requisition and the movement log show the picks (driver fifo);
@@ -64,17 +64,19 @@ run_clause() { # run_clause BACKEND N: the driver's lines are shown; PASS only a
 
 run_backend() {
   local backend="$1" n
-  step "[$backend] a new ledger"
-  drop_pg
-  case "$backend" in
-    sqlite) export TL_DB="$workdir/$backend.db" ;;
-    postgres)
-      pg_url="$(quiet uv run python dev/demos/p1_i0_demo.py pg-create)" || fail "Postgres is not reachable at TL_PG_URL (try: just dev up)"
-      export TL_DB="$pg_url"
-      ;;
-    *) fail "unknown backend $backend" ;;
-  esac
-  for n in $CLAUSES; do run_clause "$backend" "$n"; done
+  for n in $CLAUSES; do
+    step "[$backend] clause $n on a new ledger"
+    drop_pg
+    case "$backend" in
+      sqlite) export TL_DB="$workdir/$backend-$n.db" ;;
+      postgres)
+        pg_url="$(quiet uv run python dev/demos/p1_i0_demo.py pg-create)" || fail "Postgres is not reachable at TL_PG_URL (try: just dev up)"
+        export TL_DB="$pg_url"
+        ;;
+      *) fail "unknown backend $backend" ;;
+    esac
+    run_clause "$backend" "$n"
+  done
   drop_pg
 }
 

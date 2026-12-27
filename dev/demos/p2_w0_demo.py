@@ -329,6 +329,7 @@ def clause9() -> None:
             "model_slice_available",
             "permits_planned",
             "predecessors_handed_over",
+            "requisitions_fulfilled",
             "rfis_answered",
             "scaffold_tagged",
         },
