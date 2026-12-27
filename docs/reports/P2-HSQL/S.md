@@ -51,14 +51,10 @@ Mutants, each call dropped, all killed (failures): relay 3, invoke 5, accept 4, 
 rebuild pre-check 1, replay, run and integration serve (below).
 Also run: 217 existing tests of the guarded commands (tl-cli, tl-tui main, relay): passed.
 
-## Fix after the hosted run of 8f0714311
-`test_a_check_that_cannot_run_...[postgres]` raised `in failed transaction block`: the test helper caught the refusal
-inside `with open_uow(...)`, so the block committed a failed transaction. Not a product path (every entry lets the refusal
-leave the block, which rolls back). My local gates were SQLite only, so it had never run on Postgres here. Helper fixed;
-a new test breaks the check's SQL at each entry. That test 20 times on Postgres: 20/20; `-n 2`, both databases: passed.
+## Fix after the hosted run (round 1)
+A test helper caught the refusal inside `with open_uow(...)` and so committed a failed Postgres transaction. Not a
+product path. My local gates were SQLite only, so it had not run there. Helper fixed; 20 of 20 repeats on Postgres.
 
 ## Gates
-Round 2, after merging `p2/register` (with P2-HSQL-L): `just check` green; the five-path gate 367 passed (SQLite);
-`gate-pg` of the two start-check files 94 passed. After that only the replay test's id parsing changed (4 passed, both).
-Round 1: tl-api 2571 passed; tl-mcp, tl-lake and two tools tests 1072 passed, 1 skipped. tl-web not run locally; the
-hosted full run of 8f0714311 had the one red above and passed everything else.
+This round: `just check` green; `gate` on the three changed or start-check test files plus the channel tests 363 passed;
+`gate-pg` on the same 624 passed, 1 skipped. Whole suite: hosted, run by the coordinator.
