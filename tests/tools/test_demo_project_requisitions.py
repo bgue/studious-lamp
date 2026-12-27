@@ -168,6 +168,15 @@ def test_three_need_by_dates_are_overdue(runs: dict[str, Run]) -> None:
     assert sum(1 for d in dates if d < TODAY) == 3
 
 
+def test_no_material_requisition_serves_an_iwp(runs: dict[str, Run]) -> None:
+    served = rows(
+        runs["main"].db,
+        "SELECT s.type AS type FROM cur_requisitions_material_requisition m "
+        "JOIN cur_core_record s ON s.id = m.for_record_id",
+    )
+    assert [str(r["type"]) for r in served] == ["awp.CWP"] * 8
+
+
 def test_one_closed_work_order_closes_its_requisition(runs: dict[str, Run]) -> None:
     closed = [w for w in rows(runs["main"].db, WORK_ORDERS) if w["state"] == "Closed"]
     assert len(closed) == 1

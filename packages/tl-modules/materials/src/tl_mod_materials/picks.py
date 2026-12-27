@@ -154,25 +154,33 @@ def _received_on(conn: Connection, scope: str, receipts: list[str]) -> dict[str,
     return {str(r.id): str(r.received_on) for r in _shown(conn, rows)}
 
 
-def _reserved_for(
-    conn: Connection, scope: str, item: str, work_package_id: str
-) -> dict[tuple[str, str], list[tuple[str, Decimal]]]:
-    """``(lot, location)`` to ``(line id, quantity)`` of the work package's lines of the item,
-    by line id."""
+def _reservations(
+    conn: Connection, scope: str, items: list[str], work_package_id: str
+) -> list[Any]:
+    """The reservations of the work package's take-off lines of ``items`` the viewer may read."""
     rows = _rows(
         conn,
         f"SELECT x.lot_id, x.location_id, x.mto_line_id, x.qty FROM {RESERVATION_TABLE} x "
         f"JOIN {MTO_LINE_TABLE} l ON l.id = x.mto_line_id "
         "JOIN cur_core_record r ON r.id = l.id "
-        "WHERE l.scope = :scope AND r.voided = :no AND l.project_item_id = :item "
+        "WHERE l.scope = :scope AND r.voided = :no AND l.project_item_id IN :items "
         "AND l.work_package_id = :wp",
         scope=scope,
         no=False,
-        item=item,
+        items=items,
         wp=work_package_id,
     )
+    return _shown(conn, rows, "mto_line_id")
+
+
+def _reserved_for(
+    conn: Connection, scope: str, item: str, work_package_id: str
+) -> dict[tuple[str, str], list[tuple[str, Decimal]]]:
+    """``(lot, location)`` to ``(line id, quantity)`` of the work package's lines of the item,
+    by line id."""
+    rows = _reservations(conn, scope, [item], work_package_id)
     found: dict[tuple[str, str], list[tuple[str, Decimal]]] = {}
-    for r in sorted(_shown(conn, rows, "mto_line_id"), key=lambda x: str(x.mto_line_id)):
+    for r in sorted(rows, key=lambda x: str(x.mto_line_id)):
         key = (str(r.lot_id), str(r.location_id))
         found.setdefault(key, []).append((str(r.mto_line_id), dec(r.qty)))
     return found
@@ -289,11 +297,17 @@ def po_cover(
 
 
 def coverage(
-    conn: Connection, scope: str, *, items: Sequence[str], by_date: str | None
+    conn: Connection,
+    scope: str,
+    *,
+    items: Sequence[str],
+    by_date: str | None,
+    work_package_id: str | None = None,
 ) -> dict[str, Coverage]:
     """Per item of ``items``, in the item's unit: free stock, whether a receipt not yet decided
-    holds it, and its ``po_cover``. An item that is not there has no entry. The number of
-    statements does not grow with the number of items."""
+    holds it, and its ``po_cover``. With ``work_package_id``, what is available also counts what
+    is reserved for take-off lines of that work package (a pick takes it first). An item that is
+    not there has no entry. The number of statements does not grow with the number of items."""
     facts = item_facts(conn, scope, items)
     if not facts:
         return {}
@@ -301,10 +315,17 @@ def coverage(
     stock = _stock(conn, scope, list(units))
     locations = _locations(conn, scope) if stock else {}
     free = dict.fromkeys(units, ZERO)
+    counted: dict[tuple[str, str], str] = {}  # (lot, location) that counts, to its item
     for r in stock:
         item = str(r.project_item_id)
         if str(r.location_id) in locations and str(r.uom) == units[item]:
             free[item] += dec(r.on_hand) - dec(r.reserved)
+            counted[(str(r.lot_id), str(r.location_id))] = item
+    if work_package_id is not None and counted:
+        for r in _reservations(conn, scope, list(units), work_package_id):
+            held = counted.get((str(r.lot_id), str(r.location_id)))
+            if held is not None:
+                free[held] += dec(r.qty)
     # open as ``readiness._OPEN_RECEIPTS``: Received (status NULL) or Inspected
     receipts = _rows(
         conn,

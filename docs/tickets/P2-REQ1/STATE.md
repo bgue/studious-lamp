@@ -5,7 +5,7 @@ S1  p mrg f 6e9535025 materials reads, dependency
 S2  p mrg f 523f63ca5 event, start guard, demo stub
 T01 t mrg f c985f92db quantity and unit
 S3  p mrg f 5be3af865 fulfil and shortage
-S4  p disp f 7e34f5102 reviewed, fixed; merges next
+S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f done stock() hidden places; test provided
 C1  p disp f - feed cards, withdraw, payload refs (S3 review F4-F6)
 S5  p todo f - hidden pins, clause 8

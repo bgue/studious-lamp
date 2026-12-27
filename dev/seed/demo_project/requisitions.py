@@ -274,7 +274,8 @@ def build(world: World, rng: random.Random) -> None:
     units = _units(world)
     if not items:
         print(NO_MATERIALS_NOTE)
-    pool = _ids(world, "awp.IWP") + _ids(world, "awp.CWP")
+    cwps = _ids(world, "awp.CWP")
+    pool = _ids(world, "awp.IWP") + cwps
     codes = _cost_codes(world)
     awp_codes = _awp_codes(codes)
     material_codes = [codes[code] for code, _ in COST_CODES if code in codes]
@@ -289,14 +290,20 @@ def build(world: World, rng: random.Random) -> None:
             else TODAY + timedelta(days=rng.randint(5, 40))
         )
         raised_off = rng.randint(20, 29) if state == "Requested" else rng.randint(0, 14)
+        body = _body(rng, index, kind, items, units, material_codes, need_by)
+        served = rng.choice(pool) if pool else None
+        if kind == "material":
+            # never an IWP: an open one would keep that IWP from Ready (``requisitions_fulfilled``).
+            # The draw above is kept, so that no later draw moves.
+            served = cwps[index % len(cwps)] if cwps else None
         made = _run(
             world,
             raiser,
             _at(raised_off),
             handle_raise_requisition,
             RaiseRequisition,
-            requisition=_body(rng, index, kind, items, units, material_codes, need_by),
-            for_record_id=rng.choice(pool) if pool else None,
+            requisition=body,
+            for_record_id=served,
             cost_code_id=rng.choice(awp_codes) if awp_codes else None,
         )
         rid = str(made.stream_id)

@@ -30,10 +30,15 @@ from tl_mod_awp.readiness.engine import Checks, request
 
 #: Most IWPs the fallback queues for one event.
 FALLBACK_CAP: Final = 200
-#: Record types whose table points to an IWP by ``work_package_id`` (the materials take-off
-#: line; the table belongs to the materials module, which awp never imports: names only).
-WORK_PACKAGE_TABLES: Final = {"materials.MTOLine": "cur_materials_mto_line"}
-WORK_PACKAGE_COLUMN: Final = "work_package_id"
+#: Record types whose table points to an IWP, to ``(table, column)`` (the materials take-off line
+#: and the material requisition; the tables belong to modules awp never imports: names only).
+WORK_PACKAGE_TABLES: Final = {
+    "materials.MTOLine": ("cur_materials_mto_line", "work_package_id"),
+    "requisitions.MaterialRequisition": (
+        "cur_requisitions_material_requisition",
+        "for_record_id",
+    ),
+}
 _OWN: Final = frozenset({IWP_READINESS_EVALUATED, IWP_READY_EVENT})
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
 _SUBJECT_SQL = text(f"SELECT subject_id FROM {CONSTRAINT_TABLE} WHERE id = :id")
@@ -53,10 +58,10 @@ def _mapped(conn: Connection, event: Event) -> tuple[bool, str | None]:
         found = conn.execute(_SUBJECT_SQL, {"id": event.stream_id}).scalar_one_or_none()
         subject = found if found is not None else event.payload.get("subject_id")
         return True, (str(subject) if subject and _is_iwp(conn, str(subject)) else None)
-    table = WORK_PACKAGE_TABLES.get(event.stream_type)
-    if table is None or not has_table(conn, table):
+    table, column = WORK_PACKAGE_TABLES.get(event.stream_type, ("", ""))
+    if not table or not has_table(conn, table):
         return False, None
-    sql = text(f"SELECT {WORK_PACKAGE_COLUMN} FROM {table} WHERE id = :id")
+    sql = text(f"SELECT {column} FROM {table} WHERE id = :id")
     found = conn.execute(sql, {"id": event.stream_id}).scalar_one_or_none()
     return True, (str(found) if found and _is_iwp(conn, str(found)) else None)
 
