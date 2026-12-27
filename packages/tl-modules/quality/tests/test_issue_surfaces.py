@@ -80,17 +80,13 @@ def test_the_pages_name_the_raiser_and_show_the_description_and_no_username(
     world.call("uma", "EditIssue", issue=pair.shown, description="Seen at the east face")
     key = pair.told(pair.shown)[2]
     register = registry.find_register("issues")
-    assert register is not None
+    kit = spec().kit
+    assert register is not None and kit is not None
     with open_uow(world.db, readonly=True) as uow:
         viewer = cf.viewer_for_actor(uow.conn(), "user:uma")
         with cf.use_viewer(viewer):
             detail = reads.read_register(
-                uow.conn(),
-                spec().kit,
-                register.record,
-                SCOPE,
-                key,
-                viewer=viewer,  # type: ignore[arg-type]
+                uow.conn(), kit, register.record, SCOPE, key, viewer=viewer
             )
     assert detail is not None
     page = kit_ui.page(register, detail, Labels(), technical=False)
