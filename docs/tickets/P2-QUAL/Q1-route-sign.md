@@ -48,3 +48,5 @@ RT-1 hash or traveler fixture changes; a path outside the steps and generated fi
 `just check`; `just gate packages/tl-schema/tests packages/tl-core/tests packages/tl-modules/route/tests packages/tl-modules/assign/tests packages/tl-modules/qr/tests packages/tl-modules/quality/tests packages/tl-modules/schemareg/tests tests/confidentiality tests/services tests/kit`;
 `just gate-pg packages/tl-modules/route/tests packages/tl-modules/quality/tests packages/tl-modules/schemareg/tests`; `just pins`.
 Report `docs/reports/P2-QUAL/Q1.md`, at most 60 lines.
+## From the U1a review
+Test: on an issue traveler with a critical NCR, the raiser who is a controller may not waive `fix` or `concur`; today they can. This piece closes the release stop D11. A rejected gate, or `close` waived early, leaves the issue Open: `close` is not waivable.
