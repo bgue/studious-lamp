@@ -3,7 +3,7 @@
 ## BOARD
 S1  p mrg f 6e9535025 materials reads, dependency
 S2  p disp f - event, start guard, demo stub
-T01 t disp f - quantity and unit; after S1
+T01 t mrg f c985f92db quantity and unit; after S1
 S3  p todo f - fulfil and shortage; spec next round
 S4  p todo f - readiness check; spec next round
 S5  p todo f - hidden pins (was U4p)
