@@ -603,6 +603,7 @@ CLASSES: dict[tuple[str, str], str] = {
         qr: label rotate revoke
         record: create void
         req: raise-labor raise-material raise-general raise-scaffold edit approve reject cancel
+        req: fulfil
         review: open answer on-behalf close override
         rfi: raise update submit return issue answer review reissue close escalate
         rule: create enable disable mode

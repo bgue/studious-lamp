@@ -6,38 +6,55 @@ Each verb builds one command model of ``tl_mod_requisitions.commands``, gates it
 (``awp_write._execute`` with ``table=REQUISITIONS_COMMANDS``), on one unit of work. A requisition or
 work order is named by its record key and resolved with ``get_record``, which answers an unknown and
 a hidden record the same way. The CLI parses options and prints one line; the handlers decide.
-No fulfil verb (roadmap 3c); the reads come with T04d.
+The reads come with T04d.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 import typer
-from tl_adapters.db import DbTarget
+from tl_adapters.db import DbTarget, open_uow
 from tl_core.services.commands import Command
 from tl_core.services.queries import get_record
 from tl_core.uow import UnitOfWork
 from tl_mod_awp import iwp_views
 from tl_mod_requisitions.commands import (
+    MAX_LINES,
+    QTY_PATTERN,
     ApproveRequisition,
     AssignWorkOrder,
     CancelRequisition,
     CloseWorkOrder,
     CompleteWorkOrder,
     EditRequisition,
+    FulfilLine,
+    FulfilRequisition,
     RaiseRequisition,
     RejectRequisition,
     ScheduleWorkOrder,
     StartWorkOrder,
 )
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
-from tl_mod_requisitions.names import REQUISITION_TYPES, WORK_ORDER
+from tl_mod_requisitions.names import REQUISITION_FULFILLED, REQUISITION_TYPES, WORK_ORDER
+from tl_mod_requisitions.views import quantity_text, shortage_key
 
 from tl_cli.awp_write import _execute, _line
-from tl_cli.derive_support import DEV_ACTOR, SOURCE, Actor, Project, acting, fail, scope_of
+from tl_cli.derive_support import (
+    DEV_ACTOR,
+    SOURCE,
+    Actor,
+    Project,
+    acting,
+    fail,
+    scope_of,
+    service_errors,
+)
+from tl_cli.session import session_viewer
 
 REQUISITION = "requisition"
 WORK_ORDER_KIND = "work order"
@@ -376,6 +393,87 @@ def cancel(
     )
 
 
+# --- fulfil ---------------------------------------------------------------------------------------
+
+_DIGITS = re.compile(r"[0-9]+")
+
+
+def _fulfil_line(value: str) -> FulfilLine:
+    """``N`` (the whole of what is left of line N) or ``N:QTY`` (QTY of it), QTY above zero."""
+    parts = value.split(":")
+    if len(parts) > 2 or not _DIGITS.fullmatch(parts[0]) or not 1 <= int(parts[0]) <= MAX_LINES:
+        fail(f"--line {value}: expected N or N:QTY")
+    if len(parts) == 1:
+        return FulfilLine(line=int(parts[0]))
+    qty = parts[1]
+    if not re.fullmatch(QTY_PATTERN, qty) or Decimal(qty) <= 0:
+        fail(f"--line {value}: expected N or N:QTY")
+    return FulfilLine(line=int(parts[0]), qty=qty)
+
+
+def _fulfil_lines(values: list[str]) -> list[FulfilLine]:
+    """Every ``--line`` value, each line named once."""
+    lines = [_fulfil_line(value) for value in values]
+    named: set[int] = set()
+    for item in lines:
+        if item.line in named:
+            fail(f"line {item.line}: the line is named twice")
+        named.add(item.line)
+    return lines
+
+
+def fulfil(
+    ctx: typer.Context,
+    number: Annotated[str, typer.Argument(help="The requisition key.")],
+    project: Project,
+    line: Annotated[
+        list[str] | None,
+        typer.Option("--line", help="N or N:QTY, repeatable (1 to 200). Default: every line."),
+    ] = None,
+    at: Annotated[
+        str | None, typer.Option("--at", help="When the stock was handed over (ISO).")
+    ] = None,
+    expected_version: Annotated[
+        int | None, typer.Option("--expected-version", help="The version you read.")
+    ] = None,
+    actor: Actor = DEV_ACTOR,
+) -> None:
+    """Fulfil a material requisition from stock. Prints `fulfil <key>  version <v>`, a
+    `line <n>  issued <q>  fulfilled <q>  short <q> <uom>` line per line, and `shortage <key>`
+    when something is still short."""
+    lines = _fulfil_lines(line) if line else None
+    db: DbTarget = ctx.obj
+    who = acting(db, actor)
+
+    def build(uow: UnitOfWork) -> Command:
+        row = _record(uow, project, number, _REQUISITION_TYPES, REQUISITION)
+        return FulfilRequisition(
+            actor=who,
+            source=SOURCE,
+            scope=scope_of(project),
+            requisition=str(row["id"]),
+            expected_version=_expected(row, expected_version),
+            lines=lines,
+            at=_when(at),
+        )
+
+    result = _execute(db, build, table=REQUISITIONS_COMMANDS)
+    _line("fulfil", number, result)
+    fulfilled = next(e for e in result.events if e.event_type == REQUISITION_FULFILLED)
+    for entry in fulfilled.payload["lines"]:
+        typer.echo(
+            f"line {entry['line']}  issued {quantity_text(entry['issued_qty'])}  "
+            f"fulfilled {quantity_text(entry['fulfilled_qty'])}  "
+            f"short {quantity_text(entry['short_qty'])} {entry['uom']}"
+        )
+    with service_errors(), open_uow(db, readonly=True) as uow:
+        key = shortage_key(
+            uow.conn(), scope_of(project), result.stream_id, viewer=session_viewer(db)
+        )
+    if key is not None:
+        typer.echo(f"shortage {key}")
+
+
 # --- work order verbs -----------------------------------------------------------------------------
 
 
@@ -529,6 +627,7 @@ def register(req_app: typer.Typer, wo_app: typer.Typer) -> None:
         ("approve", approve),
         ("reject", reject),
         ("cancel", cancel),
+        ("fulfil", fulfil),
     )
     work_order_verbs: tuple[tuple[str, Callable[..., None]], ...] = (
         ("schedule", schedule),
