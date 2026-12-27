@@ -15,11 +15,23 @@ from typing import TYPE_CHECKING
 
 from tl_tui.awp_text import date_text
 from tl_tui.display import Labels, actor_label, humanize
-from tl_tui.layout import Page, Section, identity_line, join_facts, prop, shown, state_line
+from tl_tui.layout import (
+    EMPTY,
+    Page,
+    Section,
+    TableRow,
+    identity_line,
+    join_facts,
+    prop,
+    shown,
+    state_line,
+)
+from tl_tui.text import unit_label
 
 if TYPE_CHECKING:
     from tl_api.routes.requisitions import RequisitionDetailBody
     from tl_mod_requisitions.api import RequisitionRow
+    from tl_mod_requisitions.views import Fulfilment
 
 REQ_COLUMNS = ("Number", "Subject", "Kind", "State", "Priority", "Need by", "Requester")
 REQ_DROP = ("Requester", "Need by", "Priority")  # dropped first at narrow width
@@ -33,6 +45,10 @@ KIND_WORDS = {
 }  # the kind code (the ``kind`` slot value) to the word a reader sees
 DETAIL = "Detail"
 WORK_ORDER = "Work order"
+FULFILMENT = "Fulfilment"
+PICKS = "Picks"
+LINE_COLUMNS = ("Line", "Item", "Qty", "Fulfilled", "Short", "UOM")
+PICK_COLUMNS = ("Line", "Lot", "Location", "Qty")
 TECHNICAL = "Technical"
 NO_DETAIL = "No details"
 NO_WORK_ORDER = "none yet"
@@ -79,6 +95,26 @@ def req_summary(
     return ", ".join([f"{shown} of {count}", *named])
 
 
+def _fulfilment_sections(done: Fulfilment) -> list[Section]:
+    """The Fulfilment section (the lines as a table, then the shortage key if there is one) and,
+    when something was picked, the Picks section."""
+    lines = [
+        TableRow(
+            LINE_COLUMNS,
+            (str(x.line), shown(x.item), x.asked, x.issued, x.short, shown(unit_label(x.uom))),
+        )
+        for x in done.lines
+    ]
+    shortage = () if done.shortage is None else (prop("Shortage", done.shortage),)
+    sections = [Section(FULFILMENT, (*lines, *shortage))]
+    if done.picks:
+        picks = tuple(
+            TableRow(PICK_COLUMNS, (str(p.line), p.lot, p.location, p.qty)) for p in done.picks
+        )
+        sections.append(Section(PICKS, picks))
+    return sections
+
+
 def req_page(
     detail: RequisitionDetailBody,
     labels: Labels | None = None,
@@ -87,7 +123,8 @@ def req_page(
 ) -> Page:
     """The requisition as a page: the identity line (``<key> · <subject>``), the state line, the
     summary line (kind, need by, requester, priority), then the sections Detail (the kind fields
-    as ``Label  value`` lines), Work order (``<key> · <state>`` or ``none yet``) and, in technical
+    as ``Label  value`` lines, never the raw ``lines_json``), for a material requisition
+    Fulfilment and Picks, Work order (``<key> · <state>`` or ``none yet``) and, in technical
     mode only, Technical (the id and the version). The panel and the screen show the same page: a
     requisition is short enough that the panel cuts nothing."""
     row = detail.row
@@ -98,10 +135,17 @@ def req_page(
         actor_label(lab, row.requester, technical=technical),
         humanize(row.priority),
     )
-    fields = tuple(prop(humanize(name), shown(value)) for name, value in detail.fields.items())
+    fields = tuple(
+        prop(humanize(name), shown(value))
+        for name, value in detail.fields.items()
+        if name != "lines_json"
+    )
+    if all(item.value == EMPTY for item in fields):
+        fields = ()  # a section of dashes collapses to its note
     work = detail.work_order
     sections = [
         Section(DETAIL, fields, note=NO_DETAIL),
+        *([] if detail.fulfilment is None else _fulfilment_sections(detail.fulfilment)),
         Section(
             WORK_ORDER,
             () if work is None else (f"{work.key} · {humanize(work.state)}",),

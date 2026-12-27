@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 
+from tl_api.routes.requisitions import RequisitionDetailBody
+from tl_mod_requisitions.views import Fulfilment, FulfilmentLine, FulfilmentPick
 from tl_testkit.tui.fakes import FakeClient
 from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
 from tl_tui.display import Labels
-from tl_tui.layout import Prop, plain_lines
+from tl_tui.layout import Prop, lint, plain_lines
 from tl_tui.requisition_text import (
     REQ_COLUMNS,
     REQ_DROP,
@@ -16,6 +18,7 @@ from tl_tui.requisition_text import (
     req_page,
     req_summary,
 )
+from tl_tui.text import unit_label
 
 HEX32 = re.compile(r"[0-9a-f]{32}")
 KIND_WORDS = {"labour", "material", "general", "scaffold"}
@@ -113,3 +116,47 @@ def test_technical_mode_adds_the_id_only_there() -> None:
     technical = plain_lines(req_page(detail, technical=True))
     assert not any(line.startswith("Id") for line in plain)
     assert any(line.startswith("Id") and "REQ-1" in line for line in technical)
+
+
+def fulfilled_material() -> RequisitionDetailBody:
+    """The seeded material requisition with real material fields and a fulfilment."""
+    detail = seeded().get_requisition(PROJECT, f"{PROJECT}-REQ-0003")
+    lines = [
+        FulfilmentLine(1, "FLG-6-150", "EA", "8", "6", "2"),
+        FulfilmentLine(2, "not available", "EA", "2.5", "0", "2.5"),
+    ]
+    picks = [FulfilmentPick(1, f"{PROJECT}-LOT-0001", "L2", "6")]
+    return detail.model_copy(
+        update={
+            "fields": {"from_location_id": None, "lines_json": '[{"qty":"8"}]'},
+            "fulfilment": Fulfilment(lines, picks, f"{PROJECT}-CON-0001"),
+        }
+    )
+
+
+def test_the_panel_shows_fulfilment_lines_and_picks() -> None:
+    page = req_page(fulfilled_material(), panel=True)
+    assert [s.heading for s in page.sections] == ["Detail", "Fulfilment", "Picks", "Work order"]
+    text = "\n".join(plain_lines(page, width=170))
+    assert "lines_json" not in text.lower() and "Lines json" not in text and "{" not in text
+    rows = [line.split() for line in text.splitlines()]
+    assert ["Line", "Item", "Qty", "Fulfilled", "Short", "UOM"] in rows
+    assert ["1", "FLG-6-150", "8", "6", "2", unit_label("EA")] in rows
+    assert ["Line", "Lot", "Location", "Qty"] in rows
+    assert ["1", f"{PROJECT}-LOT-0001", "L2", "6"] in rows
+    assert ["Shortage", f"{PROJECT}-CON-0001"] in rows
+    detail = fulfilled_material()
+    assert detail.fulfilment is not None
+    bare = detail.model_copy(update={"fulfilment": Fulfilment(detail.fulfilment.lines, [], None)})
+    bare_page = req_page(bare, panel=True)
+    assert [s.heading for s in bare_page.sections] == ["Detail", "Fulfilment", "Work order"]
+    assert "Shortage" not in "\n".join(plain_lines(bare_page))
+
+
+def test_the_fulfilment_table_passes_lint_at_80_and_170() -> None:
+    page = req_page(fulfilled_material(), panel=True)
+    assert lint(page) == []
+    for width in (80, 170):
+        lines = plain_lines(page, width=width)
+        assert max(len(line) for line in lines) <= width
+        assert any("not available" in line for line in lines)

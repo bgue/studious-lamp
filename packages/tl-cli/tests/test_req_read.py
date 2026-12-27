@@ -24,6 +24,7 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from tl_adapters.db import as_target, create_schema, open_uow
 from tl_cli.main import app
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard
 from typer.testing import CliRunner, Result
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -322,3 +323,22 @@ def test_no_read_output_holds_an_id_or_a_traceback(cli: Cli) -> None:
     for text_out in outputs:
         assert "Traceback" not in text_out
         assert HEX_ID.search(text_out) is None, text_out
+
+
+def test_req_show_material_prints_fulfilment_lines_and_no_json(cli: Cli, tmp_path: Path) -> None:
+    world = load_req_world().World(as_target(str(cli.db)))
+    yard = Yard(world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "8"))
+    yard.fulfil(rid)
+    key = str(world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"])
+    shortage = yard.open_constraints(rid)[0]["id"]
+    held = str(world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=shortage)[0]["key"])
+    lines = cli.ok(cli.run("req", "show", key, "--project", PROJECT, "--actor", "user:uma"))
+    assert not any("lines_json" in line or "{" in line for line in lines)
+    assert lines[-4:-1] == [
+        f"line 1  {FLANGE}  qty 8 EA  fulfilled 6  short 2",
+        f"pick 1  {yard.mat.lot_key(lot)}  LA  6",
+        f"shortage {held}",
+    ]
+    assert lines[-1].startswith("work order ")

@@ -21,7 +21,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from tl_adapters.db import as_target, create_schema, open_uow
+from tl_adapters.db import as_target, create_schema, open_uow, rebuild_projections
+from tl_api.routes.requisitions import RequisitionDetailBody
 from tl_api.tokens import add_token
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
@@ -36,7 +37,10 @@ from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_li
 from tl_mod_requisitions.module import PROPOSABLE
 from tl_testkit.api.harness import Harness
 from tl_testkit.materials import acc_s3
-from tl_testkit.requisitions.req_world import IWP, SCOPE, World
+from tl_testkit.requisitions.req_world import IWP, PASSWORD, SCOPE, World
+from tl_tui.layout import plain_lines
+from tl_tui.requisition_text import req_page
+from tl_tui.text import unit_label
 
 FLANGE = "FLG-6-150"
 PROJECT = SCOPE.removeprefix("project:")
@@ -390,6 +394,79 @@ def access() -> str:
     return "both access words, no agent, and no cancel after an issue"
 
 
+def rebuild() -> str:
+    y = Yard()
+    y.lot("6", 2)
+    y.lot("1", 3)
+    rid, _ = y.approved((FLANGE, "8"), ("GSK", "2"))
+    y.fulfil(rid)
+    key = y.world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"]
+
+    def stored() -> list[Any]:
+        return [
+            y.world.requisition(rid)["lines_json"],
+            y.world.rows("SELECT * FROM cur_materials_stock ORDER BY lot_id, location_id"),
+            y.shortages(rid),
+        ]
+
+    def surfaces() -> list[Any]:
+        with tempfile.TemporaryDirectory() as root:
+            harness = Harness.build(Path(root), target=y.db)
+            try:
+                harness.tokens["user:uma"] = add_token(harness.settings.tokens_path, "user:uma")
+                response = harness.client_for("user:uma").get(
+                    f"/projects/{PROJECT}/requisitions/{key}"
+                )
+            finally:
+                harness.close()
+        body = RequisitionDetailBody.model_validate(response.json())
+        with tempfile.TemporaryDirectory() as home:  # a session of this clause alone
+            env = {**os.environ, "TL_SESSION_FILE": str(Path(home) / "session.json")}
+
+            def tl(*argv: str, stdin: str = "") -> str:
+                return subprocess.run(
+                    ["tl", *argv], input=stdin, env=env, check=True, capture_output=True, text=True
+                ).stdout
+
+            tl("login", "uma", "--password-stdin", stdin=PASSWORD + "\n")
+            shown = tl("req", "show", key, "--project", PROJECT).splitlines()
+        page = plain_lines(req_page(body, panel=True), width=170)
+        return [body, shown, [line.split() for line in page]]
+
+    before, seen = stored(), surfaces()
+    rebuild_projections(y.db)
+    check(stored() == before, "a rebuild gives the same fulfilled quantities, stock, constraints")
+    again = surfaces()
+    check(again == seen, "and API, CLI and TUI say the same as before it")
+    body, shown, rows = again
+    done = body.fulfilment
+    check(
+        done is not None
+        and [(x.issued, x.short) for x in done.lines] == [("7", "1"), ("0", "2")]
+        and len(done.picks) == 2
+        and done.shortage == y.open_shortage(rid)["key"],
+        "the API shows 7 of 8 and 0 of 2, two picks and the open shortage",
+    )
+    assert done is not None
+    printed = [
+        f"line {x.line}  {x.item}  qty {x.asked} {x.uom}  fulfilled {x.issued}  short {x.short}"
+        for x in done.lines
+    ]
+    printed += [f"pick {p.line}  {p.lot}  {p.location}  {p.qty}" for p in done.picks]
+    printed.append(f"shortage {done.shortage}")
+    check(
+        [line for line in shown if line.startswith(("line ", "pick ", "shortage "))] == printed,
+        "tl req show prints the same lines, picks and shortage key",
+    )
+    table = [
+        [str(x.line), x.item, x.asked, x.issued, x.short, unit_label(x.uom)] for x in done.lines
+    ]
+    table += [[str(p.line), p.lot, p.location, p.qty] for p in done.picks]
+    table.append(["Shortage", str(done.shortage)])
+    check(all(row in rows for row in table), "the terminal panel shows the same")
+    return "a rebuild agrees; API, CLI and TUI show the same fulfilment"
+
+
 #: mode -> (clause number, what the clause shows), in the plan's order
 MODES: dict[str, tuple[int, str]] = {
     "fifo": (1, "stock is issued first in, first out, and the requisition shows both picks"),
@@ -411,6 +488,7 @@ CLAUSES: dict[str, Callable[[], str]] = {
     "purchase": purchase,
     "poline": poline,
     "access": access,
+    "rebuild": rebuild,
 }
 
 

@@ -26,6 +26,7 @@ from tl_core.auth import module_roles, sessions
 from tl_core.modules import ConfidentialSource
 from tl_mod_requisitions import views
 from tl_testkit.api.harness import Harness
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -252,3 +253,20 @@ def test_a_hidden_key_answers_as_a_missing_one(rig: Rig) -> None:
     assert hidden.content == elsewhere.content
     missing = _get(rig, "uma", f"{PROJECT}/requisitions/{MISSING}")
     assert missing.status_code == 404 and missing.json()["error"] == "record_not_found"
+
+
+def test_the_detail_carries_fulfilment_for_material_only(rig: Rig, tmp_path: Path) -> None:
+    yard = Yard(rig.world, tmp_path / "objects")
+    lot = yard.lot("6")
+    rid = yard.approved((FLANGE, "8"))
+    yard.fulfil(rid)
+    body = _get(rig, "uma", f"{PROJECT}/requisitions/{_key(rig.world, rid)}").json()
+    assert body["fulfilment"]["lines"] == [
+        {"line": 1, "item": FLANGE, "uom": "EA", "asked": "8", "issued": "6", "short": "2"}
+    ]
+    assert body["fulfilment"]["picks"] == [
+        {"line": 1, "lot": yard.mat.lot_key(lot), "location": "LA", "qty": "6"}
+    ]
+    assert body["fulfilment"]["shortage"] == _key(rig.world, yard.open_constraints(rid)[0]["id"])
+    assert "lines_json" in body["fields"]
+    assert _get(rig, "uma", f"{PROJECT}/requisitions/{rig.raised}").json()["fulfilment"] is None

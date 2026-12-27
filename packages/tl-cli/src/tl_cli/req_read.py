@@ -154,13 +154,17 @@ def req_show(
 
     Lines: `requisition <key>`, `kind`, `state`, `subject`, `priority`, `need by`, `requester`,
     `approved by`, `serves <IWP key or ->`, then `  <name>  <value>` for each kind field in
-    name order, then `work order <key or ->`. A missing or hidden requisition is
+    name order (never the raw `lines_json`); for a material requisition then
+    `line <n>  <item>  qty <asked> <uom>  fulfilled <issued>  short <short>` for each line,
+    `pick <n>  <lot>  <location>  <qty>` (`<n>` the line) and `shortage <key>` when there is one;
+    then `work order <key or ->`. A missing or hidden requisition is
     `error: no requisition <key>`.
     """
     db: DbTarget = ctx.obj
     scope, viewer = enter(db, project, actor)
     with service_errors(), open_uow(db, readonly=True) as uow:
         d = views.requisition_detail(uow.conn(), scope, number, viewer=viewer)
+        done = None if d is None else views.fulfilment(uow, d, viewer=viewer)
         serves = None if d is None else serves_key(uow, d.row.for_record_id, viewer)
     if d is None:
         fail(f"no requisition {number}")
@@ -175,10 +179,29 @@ def req_show(
         f"approved by {cell(d.row.approved_by)}",
         f"serves {cell(serves)}",
     ]
-    lines.extend(f"  {name}  {cell(d.fields[name], 1000)}" for name in sorted(d.fields))
+    lines.extend(
+        f"  {name}  {cell(d.fields[name], 1000)}"
+        for name in sorted(d.fields)
+        if name != "lines_json"
+    )
+    if done is not None:
+        lines.extend(fulfilment_lines(done))
     lines.append(f"work order {cell(None if d.work_order is None else d.work_order.key)}")
     for line in lines:
         typer.echo(line)
+
+
+def fulfilment_lines(done: views.Fulfilment) -> list[str]:
+    """A material requisition's lines, picks and shortage key as `req show` prints them."""
+    lines = [
+        f"line {x.line}  {cell(x.item)}  qty {x.asked} {cell(x.uom)}  fulfilled {x.issued}  "
+        f"short {x.short}"
+        for x in done.lines
+    ]
+    lines.extend(f"pick {p.line}  {cell(p.lot)}  {cell(p.location)}  {p.qty}" for p in done.picks)
+    if done.shortage is not None:
+        lines.append(f"shortage {done.shortage}")
+    return lines
 
 
 # --- work orders ----------------------------------------------------------------------------------
