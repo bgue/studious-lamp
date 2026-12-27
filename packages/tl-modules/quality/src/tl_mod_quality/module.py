@@ -222,6 +222,5 @@ def spec() -> ModuleSpec:
         offline_drafts={
             PUNCH_ITEM: frozenset({"RaisePunchItem"}),
             INSPECTION: frozenset({"RecordInspectionResult"}),
-            ISSUE: frozenset({"RaiseIssue"}),
         },
     )

@@ -746,6 +746,7 @@ UNCLASSED = frozenset(
         "qr.ScanCode",
         "quality.Checklist",
         "quality.Inspection",
+        "quality.Issue",
         "quality.PunchItem",
         "requisitions.GeneralRequisition",
         "requisitions.LaborRequisition",

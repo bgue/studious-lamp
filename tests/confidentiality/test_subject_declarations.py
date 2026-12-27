@@ -1,5 +1,5 @@
-"""P2-HSQL D: the subject links come from the modules' declarations. The list of the 22 is the
-one the core held; the subject projector copies exactly those, and the statement reads their stored
+"""P2-HSQL D: the subject links come from the modules' declarations. The list is the 22 the core
+held and the issue's (P2-QUAL U1a); the subject projector copies exactly those, and the statement reads their stored
 copy, never the tables (P2-HSQL-B). No ledger: the text is built from the sources."""
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def test_each_link_is_declared_with_the_same_table_and_columns(
 
 def test_there_is_no_link_beyond_the_list_and_only_the_traveler_is_late() -> None:
     links = cf.subject_links()
-    assert len(links) == len(declared()) == len(OLD_LINKS) == 22
+    assert len(links) == len(declared()) == len(OLD_LINKS) == 23
     assert set(declared()) == {row[0] for row in OLD_LINKS}
     assert [link.record_type for link in links if link.late] == ["route.Traveler"]
 
