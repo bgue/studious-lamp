@@ -10,12 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fulfil_world import CLEARED, FLANGE, Yard, grant, restrict
-from tl_adapters.db import rebuild_projections
+from tl_adapters.db import open_uow, rebuild_projections
 from tl_api.tokens import add_token
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError, ServiceError
+from tl_core.services.links import AddLink, handle_add_link
 from tl_core.util import new_ulid
 from tl_mod_materials import limits
 from tl_mod_requisitions import names
@@ -27,6 +27,7 @@ from tl_mod_requisitions.errors import (
 from tl_mod_requisitions.handlers import fulfil as fulfil_module
 from tl_mod_requisitions.module import PROPOSABLE
 from tl_testkit.api.harness import Harness
+from tl_testkit.requisitions.fulfil_world import CLEARED, FLANGE, Yard, grant, restrict
 from tl_testkit.requisitions.req_world import CWP, IWP, SCOPE, World
 
 WORDS = "fulfilling a requisition needs requisitions.fulfil and materials.move"
@@ -252,6 +253,56 @@ def test_a_hidden_cost_code_link_is_no_link(yard: Yard, monkeypatch: pytest.Monk
     assert refused(yard, RequisitionRuleError, lambda: yard.fulfil(rid)) == (
         "line 1: a consumable is issued against a cost code"
     )
+
+
+def test_the_oldest_cost_code_link_is_the_one_issued_against(yard: Yard) -> None:
+    yard.item("GLV", consumable=True)
+    yard.lot("10", code="GLV")
+    first, second = yard.cost_code("4210"), yard.cost_code("4220")
+    rid = yard.raised(("GLV", "2"), cost_code_id=first)
+    with open_uow(yard.world.db) as uow:
+        handle_add_link(
+            uow,
+            AddLink(
+                actor="user:uma",
+                source="test",
+                scope=SCOPE,
+                from_id=rid,
+                to_id=second,
+                relation="references",
+            ),
+        )
+    yard.fulfil(yard.approve(rid))
+    found = yard.world.rows("SELECT cost_code_id FROM cur_materials_movement WHERE kind='issue'")
+    assert [f["cost_code_id"] for f in found] == [first]
+
+
+def test_short_lines_counts_every_line_not_only_the_calls(yard: Yard) -> None:
+    yard.lot("10")
+    rid = yard.approved((FLANGE, "2"), (FLANGE, "3"))
+    yard.fulfil(rid, (1, None))
+    payload = yard.payloads(rid)[-1]
+    assert [e["line"] for e in payload["lines"]] == [1]
+    assert payload["short_lines"] == 1
+
+
+def test_a_cost_code_hidden_from_the_actor_is_refused_when_they_act(
+    yard: Yard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yard.lot("10")
+    secret = yard.cost_code("4211")
+    rid = yard.approved((FLANGE, "1", secret))
+    restrict(yard.world, monkeypatch, ["cost.CostCode"], secret)
+    said = refused(yard, RequisitionRuleError, lambda: yard.raised((FLANGE, "1", secret)))
+    assert said == refused(
+        yard, RequisitionRuleError, lambda: yard.raised((FLANGE, "1", new_ulid()))
+    )
+    assert refused(yard, RequisitionRuleError, lambda: yard.fulfil(rid)) == (
+        "line 1: the cost code is not a cost code of this project"
+    )
+    with cf.use_viewer(CLEARED):  # the refusal was the viewer's: a cleared actor issues
+        yard.fulfil(rid)
+    assert yard.fulfilled(rid) == ["1.000"]
 
 
 def test_a_hidden_item_and_an_unknown_one_answer_alike(

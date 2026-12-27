@@ -1,5 +1,6 @@
-"""Stock and requisitions for the fulfilment tests: ``acc_s3.World`` makes the stock (in the
-requisitions test project), ``req_world.World`` runs the commands as a person."""
+"""Stock and requisitions for the fulfilment tests (the module's and ``tests/services``):
+``acc_s3.World`` makes the stock (in the requisitions test project), ``req_world.World`` runs the
+commands as a person."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from tl_core.modules import ConfidentialSource
 from tl_core.services.commands import CommandResult
 from tl_mod_materials.handlers.movements import ReserveStock, handle_reserve_stock
 from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_line
+
 from tl_testkit.materials import acc_s3
 from tl_testkit.requisitions.req_world import SCOPE, World
 

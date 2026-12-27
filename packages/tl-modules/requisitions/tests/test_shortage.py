@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fulfil_world import CLEARED, FLANGE, Yard, restrict
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.constraints.commands import ClearConstraint
 from tl_core.constraints.queries import count_constraints, list_constraints
 from tl_core.services.errors import ServiceError
+from tl_testkit.requisitions.fulfil_world import CLEARED, FLANGE, Yard, restrict
 from tl_testkit.requisitions.req_world import IWP, SCOPE, World
 
 
@@ -128,6 +128,32 @@ def test_a_waiver_holds_for_the_same_lines_and_nothing_is_raised_after_the_start
     yard.fulfil(rid)  # In progress: short, and nothing is raised
     assert yard.open_constraints(rid) == []
     assert len(yard.constraints(rid)) == 1
+
+
+def test_a_short_requisition_completes_and_closes_and_stays_short(yard: Yard) -> None:
+    yard.lot("1")
+    rid = yard.approved((FLANGE, "4"))
+    wid = yard.schedule(rid)
+    yard.fulfil(rid)
+    yard.world.core_call(
+        "ada",
+        ClearConstraint(
+            actor="user:ada",
+            source="test",
+            scope=SCOPE,
+            constraint=only(yard, rid)["id"],
+            reason="Waived",
+        ),
+    )
+    yard.start(wid)
+    for name in ("CompleteWorkOrder", "CloseWorkOrder"):
+        yard.world.call("sue", name, work_order=wid, expected_version=yard.world.version(wid))
+    assert (yard.world.state(rid), yard.world.state(wid)) == ("Closed", "Closed")
+    assert yard.fulfilled(rid) == ["1.000"] and yard.open_constraints(rid) == []
+    assert [c["clear_reason"] for c in yard.constraints(rid)] == ["Waived"]
+    with pytest.raises(ServiceError) as caught:
+        yard.fulfil(rid)
+    assert str(caught.value) == "a requisition that is Closed takes no fulfilment"
 
 
 def test_in_progress_raises_nothing(yard: Yard) -> None:

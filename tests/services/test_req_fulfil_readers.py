@@ -5,7 +5,6 @@ each as the lowest reader."""
 from __future__ import annotations
 
 import json
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,17 +20,8 @@ from tl_core.webhooks.rows import OutboxRow
 from tl_lake import LakeConfig, read_snapshot, sync_lake
 from tl_lake.duck import open_lake
 from tl_testkit.api.harness import Harness
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard, restrict
 from tl_testkit.requisitions.req_world import SCOPE, World
-
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[2] / "packages/tl-modules/requisitions/tests")
-)
-
-from fulfil_world import (  # noqa: E402  # pyright: ignore[reportMissingImports]
-    FLANGE,
-    Yard,
-    restrict,
-)
 
 
 @dataclass
