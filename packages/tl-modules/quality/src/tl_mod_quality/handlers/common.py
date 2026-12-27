@@ -24,7 +24,7 @@ from tl_mod_quality.errors import PunchRuleError, QualityScopeError, StaleVersio
 from tl_mod_quality.names import FEED_NONE
 
 MSG_UNKNOWN = "no record with that id"
-#: The record type no link column may name (V3-FN1; ``confidentiality.SUBJECT_LINKS``).
+#: The record type no link column may name (V3-FN1; ``confidentiality.subject_links()``).
 SUBMISSION = "forms.Submission"
 MSG_STALE = "the record changed since it was read"
 MSG_FUTURE = "the time is in the future"

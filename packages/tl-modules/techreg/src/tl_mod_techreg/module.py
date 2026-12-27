@@ -9,7 +9,7 @@ declared ``VoidItem`` change an Active item. ``CreateTravelers`` (``handlers/tra
 the route travelers of an item and of everything under it; it needs the route module's create word
 too. ``ApplyRegisterImport`` (``handlers/imports.py``; CLI ``tl techreg import``, ``cli.py``)
 creates and revises items from a file. An item is its own confidentiality source
-(``cur_techreg_item.class``, NULL means internal), so the module adds no ``SUBJECT_LINKS`` row.
+(``cur_techreg_item.class``, NULL means internal), so the module declares no subject link.
 ``techreg.Item`` is online only (offline class ``none``). No command is proposable; all are
 ``delegation: excluded:reserved`` (the first slice is closed to agents). The only generic command
 an item takes is ``SetPsetValues`` (the values of its property sets), refused on a Superseded or

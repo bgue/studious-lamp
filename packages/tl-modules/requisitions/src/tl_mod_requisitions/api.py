@@ -4,7 +4,7 @@ a record, and the work order of a requisition.
 Imports only ``tl_core`` and this module's own names. Every function takes ``viewer=`` and its
 default is the lowest clearance (``confidentiality.LOWEST``), never the ambient viewer: a caller
 that reads for a person says so. A requisition whose subject (``for_record_id``) the viewer may not
-read is hidden whole, with its work order (``tl_core.confidentiality``, ``SUBJECT_LINKS``): it is
+read is hidden whole, with its work order (its subject link, ``ModuleSpec.subjects``): it is
 absent from the answers as a missing one is. Answers hold at most ``MAX_ROWS`` rows; more is a
 ``ValueError`` with a fixed message.
 """

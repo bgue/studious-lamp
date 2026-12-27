@@ -57,12 +57,12 @@ on approval. A refusal discards the stack above the refused item; 0 of 6 RT-1 as
 
 **3b. `just pins`.** Runs only the tests that enumerate registries: a list file `tests/pins/pins.txt` (one test path per line;
 seeded from the test files RT-1 S8 and S9 changed and the MOD2 and MOD3 pin-fix commits). The piece gate calls it when the diff
-adds or changes a module, a command, an event, a settings key, a role or a `SUBJECT_LINKS` row (path triggers in `dev/gate-changed.sh`).
+adds or changes a module, a command, an event, a settings key, a role or a subject link in `ModuleSpec.subjects` (path triggers in `dev/gate-changed.sh`).
 A failure prints which row to add. A whole-suite red outside the list prints "add to pins.txt: <test>". Runtime is printed
 and must stay under 15 minutes. It is not `dev/check-pins.sh` (the `just check` guard that refuses hand-written count pins).
 **Headroom rule:** `just pins` also prints each size-capped statement against its cap (today the hidden-record statement,
 `test_hidden_sql_size.py`: 20,000 bytes, 347 spare) and warns when headroom is under 2,500 bytes, so the next
-`SUBJECT_LINKS` row is planned as a piece, not discovered by a red gate (a row costs about 1,000 bytes by an unverified measurement and rising; 2,500 is about two rows). Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
+subject link is planned as a piece, not discovered by a red gate (a row costs about 1,000 bytes by an unverified measurement and rising; 2,500 is about two rows). Fix path: `docs/adr/0041-hidden-record-statement-headroom.md` (proposed).
 
 **3c. Detached gate.** `just gate-bg [PATHS]` starts `dev/gate.sh` detached, writes `.gate/status.json`
 (`id, mode, state=running|pass|fail|env, part, done, total, red[], updated`) and returns in under 2 s; `just gate-wait` prints the
@@ -175,7 +175,7 @@ confidentiality code. The pre-live rows are in `DEFERRED.md` ("Before the first 
 - Piece gate paths and the DONE gate no longer include `tests/confidentiality` or the per-module hidden-equals-missing walk
   suites. The section 4 "Parity" row (`just gate-pg tests/confidentiality`) and the confidentiality part of the "Release proof"
   row wait for the checklist.
-- A piece that changes confidentiality code (`tl_core/confidentiality.py`, `SUBJECT_LINKS`, the hidden-SQL statement, ADR-0016
+- A piece that changes confidentiality code (`tl_core/confidentiality.py`, a subject link, the hidden-SQL statement, ADR-0016
   or ADR-0041 work) still runs the existing confidentiality tests once on sqlite. The hidden-SQL size pin stays in `just pins`.
   The whole-suite gate runs whatever the normal suite already includes.
 - Designed in, not deferred: every plan keeps its hop-rule table, hidden-equals-missing wording, depth lint and security review

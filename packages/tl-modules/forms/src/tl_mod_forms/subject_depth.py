@@ -32,8 +32,8 @@ GOVERNED_HOPS: Final = 2
 
 def subject_hops(record_type: str) -> int | None:
     """How many hops a record of ``record_type`` takes to its subject at least: ``1`` when
-    ``SUBJECT_LINKS`` has a row for the type, ``None`` when it has none (such a record is its own
-    root). Whether the subject has one of its own is data: ``chain_hops``."""
+    ``confidentiality.subject_links()`` has a row for the type, ``None`` when it has none (such a
+    record is its own root). Whether the subject has one of its own is data: ``chain_hops``."""
     return 1 if any(row[0] == record_type for row in link_rows()) else None
 
 

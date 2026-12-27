@@ -1,9 +1,10 @@
 """The QR module's line-level report (``tl report qr-codes``; V3-P0c).
 
 One row per scan code of the project, oldest first (issue time, then label), through one select
-with ``confidentiality.not_hidden`` on the code's subject (``qr.ScanCode`` is in
-``SUBJECT_LINKS``): a code whose subject the viewer may not read is not a row. The report checks
-the module word ``qr.view`` first, as the register routes do. Columns are the register fields and
+with ``confidentiality.not_hidden`` on the code's subject (``qr.ScanCode`` has a
+subject link in ``ModuleSpec.subjects``): a code whose subject the viewer may not read is not a
+row. The report checks the module word ``qr.view`` first, as the register routes do.
+Columns are the register fields and
 the subject's key; never a code, a token, a hash or a salt, and nothing a scan URL can be rebuilt
 from (no register id either).
 """

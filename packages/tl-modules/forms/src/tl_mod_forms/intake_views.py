@@ -3,10 +3,11 @@ received (P2-FORMS I03). Nothing here writes, and no access word is checked (the
 ``forms.intake.review`` and ``forms.intake.issue``).
 
 Every function takes ``viewer=`` keyword-only; its default is ``confidentiality.LOWEST``, never the
-ambient viewer. An intake item is hidden through its code and a code through its context (the core
-``SUBJECT_LINKS``); the hidden filter is inside each statement and before ``LIMIT``, so a hidden row
-is absent from a list, from ``total`` and from ``pending``, and its detail is ``None``, as a missing
-row is. A code with no context is not hidden by this module. Limits are clamped to 1..``MAX_LIMIT``;
+ambient viewer. An intake item is hidden through its code and a code through its context (the
+subject links, ``confidentiality.subject_links()``); the hidden filter is inside each statement and
+before ``LIMIT``, so a hidden row is absent from a list, from ``total`` and from ``pending``, and
+its detail is ``None``, as a missing row is.
+A code with no context is not hidden by this module. Limits are clamped to 1..``MAX_LIMIT``;
 an unknown state is a ``ValueError``.
 
 Secret columns stay out of every row: the columns are named one by one in each statement, and the

@@ -6,10 +6,11 @@ source, would be governed by a record that has no class of its own: the hidden r
 visible. The lint finds every such chain from the declarations alone: it takes no database and no
 module state, so a test can plant a deep chain and the next pack inherits it.
 
-``links`` are the record types that have a subject (the ``SUBJECT_LINKS`` rows); ``edges`` say, for
-each link type, which record types its subject can be (only the types that matter: other link types
-and sources; a plain record ends a chain); ``governing`` are the record types of every
-``ConfidentialSource`` and of its ``ChildSource`` declarations. A chain is a violation when it
+``links`` are the record types that have a subject (``confidentiality.subject_links()``);
+``edges`` say, for each link type, which record types its subject can be (only the types
+that matter: other link types and sources; a plain record ends a chain); ``governing`` are the
+record types of every ``ConfidentialSource`` and of its ``ChildSource`` declarations.
+A chain is a violation when it
 lands, after ``hops`` hops, on a record type that has a subject, is not governing, and can still
 reach a governing type.
 """
@@ -67,6 +68,6 @@ def deep_chains(
 
 
 def undeclared(links: Collection[str], edges: Mapping[str, Collection[str]]) -> list[str]:
-    """The link types that have no row in ``edges`` (a new ``SUBJECT_LINKS`` row must say what its
+    """The link types that have no row in ``edges`` (a new subject link must say what its
     subject can be), and the rows of ``edges`` that name no link type (a stale row)."""
     return sorted({*links} ^ {*edges})

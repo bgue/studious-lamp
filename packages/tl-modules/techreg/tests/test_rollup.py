@@ -172,7 +172,7 @@ def test_the_statements_do_not_grow_with_the_welds(world: Views) -> None:
 
 
 def test_no_statement_reads_items_or_travelers_without_the_class_filter(world: Views) -> None:
-    """A traveler is hidden with its item (``SUBJECT_LINKS``), so no figure can show a read of the
+    """A traveler is hidden with its item (its subject link), so no figure can show a read of the
     travelers that skips the filter: the statements themselves are looked at. The one read before
     the filter is the core's bounded count, which returns no row of a record."""
     line, _, welds = world.line_of(welds=1)

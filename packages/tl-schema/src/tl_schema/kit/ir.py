@@ -150,9 +150,10 @@ class ChildIR:
 @dataclass(frozen=True)
 class Hidden:
     """Who hides the record (ADR-0016). ``own_class``: ``column`` holds the class. ``with_record``:
-    hidden exactly as the record in ``column`` is. Without ``root`` that needs the type's row in
-    ``SUBJECT_LINKS`` and a NULL column hides nothing; with ``root`` (an ``own_class`` record of the
-    same module, named by a required column) it is a ``ChildSource`` and needs no row. ``open``:
+    hidden exactly as the record in ``column`` is. Without ``root`` that needs the type's subject
+    link (a kit record with ``with_record`` gets it by itself) and a NULL column hides nothing; with
+    ``root`` (an ``own_class`` record of the same module, named by a required column) it is a
+    ``ChildSource`` and needs no link. ``open``:
     never hidden, and ``reason`` says why."""
 
     kind: Literal["own_class", "with_record", "open"]

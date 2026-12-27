@@ -11,7 +11,7 @@ compares them; see the README of this package.
 
 No awp record carries a confidentiality class (D22), so the restricted scope item is classed by a
 test-only confidential source (a table of ids and classes) that ``classify`` installs. A traveler is
-then hidden with its item and an assignment with its traveler, by the real ``SUBJECT_LINKS`` rows;
+then hidden with its item and an assignment with its traveler, by the real subject links;
 nothing here patches ``is_hidden``. Everything the walk needs is made before the class is set (as a
 person who may read it), so the one world serves every reader.
 """

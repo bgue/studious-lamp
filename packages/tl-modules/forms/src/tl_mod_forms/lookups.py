@@ -10,7 +10,7 @@ is not checked (``SaveFormDraft``): it may hold an id that is not valid yet.
 
 Display (``lookup_display``) resolves each id under the reader's own viewer: the record's key, or
 the one text ``not available`` for a target that is hidden from that reader, voided, retired or
-gone. A lookup adds no confidentiality subject (``SUBJECT_LINKS`` is unchanged).
+gone. A lookup adds no confidentiality subject (the subject links are unchanged).
 """
 
 from __future__ import annotations

@@ -39,7 +39,7 @@ moves the IWP's earned percent. Online only, a person assignee only.
 - `steps_of(conn, travelers, *, viewer=LOWEST)` is the step read the assign views share (three statements for any number of
   travelers). A step's name, instruction and unit come from the route the traveler pinned (its hash must still match); a traveler
   whose package is gone still reads, with the stored states and the step key for a name.
-- A traveler is hidden with its scope item (`SUBJECT_LINKS` row `route.Traveler`): absent from lists, uncounted, `None` in a detail.
+- A traveler is hidden with its scope item (its subject link `route.Traveler` in `ModuleSpec.subjects`): absent from lists, uncounted, `None` in a detail.
 
 ## Surfaces
 - API: five GET read routes of travelers and assignments (`tl_api/routes/route.py`, `assign.py`); closed to agents (`route.view`).
