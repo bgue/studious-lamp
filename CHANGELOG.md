@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v69 - 2026-12-28
 
 - The phone test no longer reports "no compass while walking" when nobody walked.
 - **Plain words in the field.** The pages for crews say what to do, not how they work: gone are the notes about memory, storage and network, the source of the model's location, the numbers of the drawing, and "kept only in this page on this device". The dialog says **to send to the office** and not a server name. "Reset calibration" is now **Undo the correction**. The phone test shows works, partly or problem, with the rest under **Details**.
