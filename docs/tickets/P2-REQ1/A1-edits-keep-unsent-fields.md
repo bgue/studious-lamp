@@ -23,3 +23,16 @@ Mutants (sentinel plus 5): server dump back to all; client dump back to all; nes
 ## Stop
 A stored shape or the OpenAPI document changes; a command relies on a cleared field; more than about 15 places in the sweep need code.
 Report `docs/reports/P2-REQ1/A1.md`, at most 70 lines.
+
+# Round 2 (security review 2026-12-28; the reviewer's proofs are in the orchestrator's scratch, described here)
+1. **F1.** `test_api_sent_fields.py` `_reads_fields_set`: a new indirect reader stays unseen (a helper `given(cmd: Command)`, `cmd: Any`, keyword-only `cmd`, `cmd: A | B`, `model_dump(exclude_unset=True)`).
+   Fail on every function or class in the sources that reads `model_fields_set`, `__pydantic_fields_set__` or `exclude_unset` and gives no command name, unless it is on a short named list with a reason (today `sent_fields`, `_stored_command`, `tl_schema/compile.py`).
+   Read keyword-only arguments and unions. One test feeds synthetic sources of all five shapes.
+2. **F2.** `idempotency.shown_events(own=...)`: `own` overrides only "this stream is hidden from the caller". An event of the own stream that names a hidden record is redacted where the type has `PAYLOAD_REFS`, else dropped, as a replay does. Correct the docstring.
+   Test: one scanned type (`route.Traveler` `Step.Added` or `techreg.Item` `Item.Superseded`) and `awp.IWP` `ScopeAdded`. The replay walks stay green unchanged. If a caller needs "events not empty" to go on, stop and report.
+3. **F3.** `tl proposal show` prints a stored null as `<field>  (cleared)`; the terminal and web review pages the same (check them; change only what hides it). A reviewer sees every field an accept will change.
+4. **F4.** The other routes that return a `CommandResult` or events straight from a handler: `routes/threads.py` dispatch, `routes/extypes.py` records, and `FileResult.events` of upload and attach. All pass `shown_events` with the caller's viewer. Search for more; a test lists the routes and fails on a new one.
+5. **F5.** `docs/runbooks/api-retries.md`: one sentence, a field left out and the same field null count as the same body, so use a new key for a new request. No OpenAPI change.
+6. Report: correct the line on `tl proposal show`; add that an old client on a new server, and a new client on an old server, still clear unsent fields until both are upgraded. Commits have a body that says why (rule 9); no history is rewritten.
+Mutants (sentinel plus 3): helper reader unseen; `own` keeps the naming event; a null hidden from the reviewer.
+Gates: `just check`; `just gate packages/tl-api/tests/test_api_sent_fields.py packages/tl-api/tests/test_run_command.py tests/confidentiality tests/services`; `just gate packages/tl-cli/tests packages/tl-tui/tests`; `just gate packages/tl-web/tests packages/tl-mcp/tests`; `just gate-pg packages/tl-api/tests/test_api_sent_fields.py`; `just pins`.
