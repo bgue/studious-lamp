@@ -21,6 +21,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
+from tl_core.confidentiality import current_viewer
 from tl_core.extypes import body as bodies
 from tl_core.extypes import registry
 from tl_core.extypes.errors import BodyNotFoundError
@@ -38,6 +39,7 @@ from tl_core.services.commands import CommandResult, CreateRecord
 from tl_core.services.records import handle_create_record
 
 from tl_api.auth import guard
+from tl_api.commands import shown_result
 from tl_api.context import ApiContext, get_ctx
 from tl_api.errors import ApiError
 
@@ -113,10 +115,12 @@ def create_instance(
     )
     if request.body is None:
         with ctx.backend(False) as uow:
-            return handle_create_record(uow, command)
+            made = handle_create_record(uow, command)
+            return shown_result(uow.conn(), made, current_viewer(), own=made.stream_id)
     store = _objects(ctx)
     with ctx.backend(False) as uow:
-        return bodies.create_extension_record(uow, store, command, request.body)
+        made = bodies.create_extension_record(uow, store, command, request.body)
+        return shown_result(uow.conn(), made, current_viewer(), own=made.stream_id)
 
 
 @router.get("/records/{record_id}/body", operation_id="get_record_body")

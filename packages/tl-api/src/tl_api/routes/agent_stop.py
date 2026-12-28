@@ -28,6 +28,7 @@ from tl_core.services.agent_stop import (
 )
 
 from tl_api.auth import guard
+from tl_api.commands import shown_result
 from tl_api.context import ApiContext, get_ctx
 
 router = APIRouter(tags=["admin"])
@@ -66,7 +67,8 @@ def stop_agent(body: AdminStopAgentBody, ctx: Ctx, actor: Stopper) -> AgentStopR
     """
     command = StopAgent(actor=actor, source=AGENT_STOP_SOURCE, agent=body.agent, reason=body.reason)
     with ctx.backend() as uow:
-        return handle_stop_agent(uow, command)
+        done = handle_stop_agent(uow, command)
+        return shown_result(uow.conn(), done, confidentiality.current_viewer(), own=done.stream_id)
 
 
 @router.post(
@@ -81,7 +83,8 @@ def resume_agent(body: AdminResumeAgentBody, ctx: Ctx, actor: Resumer) -> AgentS
     """
     command = ResumeAgent(actor=actor, source=AGENT_STOP_SOURCE, agent=body.agent)
     with ctx.backend() as uow:
-        return handle_resume_agent(uow, command)
+        done = handle_resume_agent(uow, command)
+        return shown_result(uow.conn(), done, confidentiality.current_viewer(), own=done.stream_id)
 
 
 @router.get(

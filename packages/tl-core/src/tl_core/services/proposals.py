@@ -64,7 +64,12 @@ from tl_core.proposals.types import (
     SettingProposalInfo,
 )
 from tl_core.services import agent_scope, agent_stop, idempotency
-from tl_core.services.commands import Command, CommandResult, CreateRecord, UpdateRecord
+from tl_core.services.commands import (
+    Command,
+    CommandResult,
+    CreateRecord,
+    UpdateRecord,
+)
 from tl_core.services.errors import (
     BudgetExceededError,
     GuardFailedError,
@@ -460,6 +465,19 @@ def _check_proposal(tool: str, agent: str, command: Command, summary: str) -> st
     return clean
 
 
+def _stored_command(command: Command, *, without: str | None = None) -> dict[str, Any]:
+    """The command as a proposal keeps it: a field that was neither set nor has a value is left
+    out, so that accepting it builds a command that changes the same fields (a null that was set is
+    kept and clears). A default with a value stays, for the reviewer to read. An older proposal
+    holds every field and reads as it did."""
+    sent = command.model_fields_set
+    return {
+        name: value
+        for name, value in command.model_dump(mode="json").items()
+        if name != without and (value is not None or name in sent)
+    }
+
+
 def propose(
     uow: UnitOfWork,
     *,
@@ -538,7 +556,7 @@ def propose(
                     "tool": tool,
                     "agent": agent,
                     "command_type": type(command).__name__,
-                    "command": stored.model_dump(mode="json", exclude={"intent"}),
+                    "command": _stored_command(stored, without="intent"),
                     "summary": clean,
                 },
             )
@@ -612,7 +630,7 @@ def propose_for_rule(
                     "tool": RULE_PROPOSAL_TOOL,
                     "agent": proposer,
                     "command_type": command_type,
-                    "command": stored.model_dump(mode="json"),
+                    "command": _stored_command(stored),
                     "summary": clean,
                 },
             )

@@ -16,6 +16,7 @@ from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+from sqlalchemy import Connection
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import (
     command_index,
@@ -24,8 +25,9 @@ from tl_core.auth.module_roles import (
     require_command_access,
 )
 from tl_core.auth.types import Principal
-from tl_core.confidentiality import viewer_for
+from tl_core.confidentiality import Viewer, viewer_for
 from tl_core.constraints.commands import command_table as constraint_commands
+from tl_core.files.service import FileResult
 from tl_core.integration.actions.service import (
     RetireAction,
     ReviseAction,
@@ -87,7 +89,13 @@ from tl_core.services.agent_stop import (
     handle_resume_agent,
     handle_stop_agent,
 )
-from tl_core.services.commands import Command, CommandResult, CreateRecord, UpdateRecord
+from tl_core.services.commands import (
+    Command,
+    CommandResult,
+    CreateRecord,
+    UpdateRecord,
+    sent_fields,
+)
 from tl_core.services.edit import EditRecord, handle_edit_record
 from tl_core.services.feed import EditPost, PostToFeed, handle_edit_post, handle_post
 from tl_core.services.feed_actions import (
@@ -319,6 +327,16 @@ def command_spec(name: str) -> CommandSpec | None:
 register_command_names(spec.name for spec in COMMANDS)
 
 
+def shown_result[R: CommandResult | FileResult](
+    conn: Connection, result: R, viewer: Viewer, *, own: str
+) -> R:
+    """``result`` with its events as ``viewer`` may read them (ADR-0016): what every route that
+    answers with a handler's events returns. ``own`` is the stream the answer is about
+    (``idempotency.shown_events``). The handler's object is returned when nothing is hidden."""
+    events = idempotency.shown_events(conn, result.events, viewer, own=own)
+    return result if events == result.events else result.model_copy(update={"events": events})
+
+
 def run_command(
     ctx: ApiContext,
     spec: CommandSpec,
@@ -387,7 +405,9 @@ def run_command(
             idempotency.record(
                 uow.conn(), actor, command.idempotency_key, idempotency.result_ids_of(result)
             )
-            return result
+            # the hooks and the key above have the ids as written; the caller gets what they may
+            # read, as a replay does (ADR-0016)
+            return shown_result(uow.conn(), result, viewer_for(principal), own=result.stream_id)
 
 
 def _make_endpoint(spec: CommandSpec, body_model: type[BaseModel]) -> Callable[..., CommandResult]:
@@ -420,7 +440,7 @@ def _make_endpoint(spec: CommandSpec, body_model: type[BaseModel]) -> Callable[.
         ] = None,
     ) -> CommandResult:
         ctx = get_ctx(request)
-        fields = body.model_dump()
+        fields = sent_fields(body)
         if idempotency_key is not None:  # the header is the documented way (decision D4)
             body_key = fields.get("idempotency_key")
             if body_key is not None and body_key != idempotency_key:

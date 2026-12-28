@@ -37,9 +37,11 @@ from tl_core.auth.module_role_views import (
 from tl_core.auth.password import prepare_password
 from tl_core.auth.project_admin import PersonRef, find_person
 from tl_core.auth.types import ROLES, AccountKind, AccountView, AgentTokenView, Role
+from tl_core.confidentiality import current_viewer
 from tl_core.util import utcnow
 
 from tl_api.auth import guard
+from tl_api.commands import shown_result
 from tl_api.context import ApiContext, get_ctx
 
 router = APIRouter(tags=["admin"])
@@ -363,7 +365,8 @@ def grant_role(
         actor=actor, source=MODULE_ROLE_SOURCE, account_id=account_id, **body.model_dump()
     )
     with ctx.backend() as uow:
-        return grant_module_role(uow, command)
+        done = grant_module_role(uow, command)
+        return shown_result(uow.conn(), done, current_viewer(), own=done.stream_id)
 
 
 @router.post(
@@ -379,7 +382,8 @@ def revoke_role(
         actor=actor, source=MODULE_ROLE_SOURCE, account_id=account_id, **body.model_dump()
     )
     with ctx.backend() as uow:
-        return revoke_module_role(uow, command)
+        done = revoke_module_role(uow, command)
+        return shown_result(uow.conn(), done, current_viewer(), own=done.stream_id)
 
 
 @router.get(

@@ -153,6 +153,20 @@ def test_show_prints_the_proposal_and_the_command_it_would_run(env: dict[str, st
     assert [line.split()[0] for line in lines[7:]] == sorted(line.split()[0] for line in lines[7:])
 
 
+def test_show_marks_every_field_an_accept_will_clear(env: dict[str, str]) -> None:
+    command = CreateRecord(
+        actor=AGENT, source="mcp:triage", scope=SCOPE, record_type="core.Record",
+        title="Weld NCR", description=None,
+    )  # fmt: skip
+    ensure_agent(env)
+    view = proposals.submit(
+        factory(env), tool="create_record", agent=AGENT, command=command, summary="Weld"
+    )
+    lines = run(env, "proposal", "show", view.proposal_id).stdout.splitlines()
+    assert "  description  (empty)" in lines
+    assert not any(line.startswith("  key") for line in lines)  # not sent: not listed
+
+
 def test_show_of_a_decided_proposal_adds_who_why_and_what_resulted(env: dict[str, str]) -> None:
     accepted, rejected = propose_create(env, "P123-REC-0001"), propose_create(env, "P123-REC-0002")
     run(env, "proposal", "accept", accepted, "--actor", "user:alice")
