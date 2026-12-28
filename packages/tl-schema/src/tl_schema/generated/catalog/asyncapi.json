@@ -16090,6 +16090,13 @@
                         "null"
                       ]
                     },
+                    "code": {
+                      "description": "The code a route step names the checklist by, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "discipline": {
                       "description": "Discipline, or null.",
                       "type": [

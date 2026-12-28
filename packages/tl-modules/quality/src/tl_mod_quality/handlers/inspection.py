@@ -21,7 +21,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.subject_chain import ROOM_LEAF, require_depth
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
-from tl_mod_route.handlers.confirm import pass_gate
+from tl_mod_route.handlers.confirm import gate_checklist, pass_gate
 from tl_mod_route.readiness import read_chains
 
 from tl_mod_quality.actions import states_for
@@ -84,8 +84,12 @@ MSG_NOT_REINSPECTABLE = "only a rejected or conditional inspection can be reinsp
 MSG_FUTURE = "the time is in the future"
 MSG_BEFORE_PLANNED = "the time is before the day the inspection was planned"
 MSG_NO_CHECKLIST = "the inspection has no checklist"
+MSG_GATE_CHECKLIST = (
+    "this inspection is a route step: schedule it on a published checklist with code "
+)
 _ROW_SQL = text(f"SELECT * FROM {INSPECTION_TABLE} WHERE id = :id")
 _CHECKLIST_SQL = text(f"SELECT questions_json FROM {CHECKLIST_TABLE} WHERE id = :id")
+_PINNED_SQL = text(f"SELECT checklist_version, code FROM {CHECKLIST_TABLE} WHERE id = :id")
 _EARLIER_SQL = text(f"SELECT reinspection_of_id FROM {INSPECTION_TABLE} WHERE id = :id")
 
 
@@ -227,14 +231,10 @@ def handle_schedule_inspection(uow: UnitOfWork, cmd: ScheduleInspection) -> Comm
         raise InspectionStateError(
             f"a checklist that is {state} cannot be scheduled; it needs {PUBLISHED}"
         )
-    version = (
-        uow.conn()
-        .execute(
-            text(f"SELECT checklist_version FROM {CHECKLIST_TABLE} WHERE id = :id"),
-            {"id": checklist.id},
-        )
-        .scalar_one()
-    )
+    version, code = uow.conn().execute(_PINNED_SQL, {"id": checklist.id}).one()
+    wanted = gate_checklist(uow, cmd.scope, _first_of(uow, item.id))
+    if wanted is not None and code != wanted:
+        raise InspectionRuleError(MSG_GATE_CHECKLIST + wanted)
     require_version(uow, item.id, cmd.expected_version)
     done = append(
         uow,

@@ -1,5 +1,6 @@
 # Sample checklist: Pre-pour hold. Plain data in the question shape of schema/modules/quality/checklist.yaml.
-# The hold point of the `concrete-pour` route (schema/fixtures/packages/co.acme.routes@1.0.0.yaml) names it by id (the file name).
+# The hold point of the `concrete-pour` route (schema/fixtures/packages/co.acme.routes@1.0.0.yaml) names it by its code (the file name).
+code: pre-pour-hold
 title: Pre-pour hold
 discipline: civil
 questions:

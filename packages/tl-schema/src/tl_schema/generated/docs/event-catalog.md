@@ -3016,6 +3016,7 @@ A checklist was created. Stream type `quality.Checklist`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `code` | string or null | no | The code a route step names the checklist by, or null. |
 | `discipline` | string or null | no | Discipline, or null. |
 | `feed_policy` | string | yes | Always `none`: no feed card. |
 | `question_count` | integer or null | no | Number of questions. |

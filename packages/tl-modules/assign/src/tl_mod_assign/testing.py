@@ -41,7 +41,7 @@ from tl_mod_engineering.document import load_standards_file
 from tl_mod_engineering.loader import load_standards
 from tl_mod_quality.module import QUALITY_COMMANDS
 from tl_mod_route.module import ROUTE_COMMANDS
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE, World
 
 from tl_mod_assign.module import ASSIGN_COMMANDS
@@ -247,12 +247,7 @@ class RtWorld(World):
     def verify_gate(self, traveler: str, result: str = "yes") -> None:
         """Schedule, record and verify the pre-pour hold inspection of a traveler."""
         inspection = self.gate_inspection(traveler)
-        checklist = str(
-            self.call(
-                "uma", "CreateChecklist", title="Pre-pour hold", questions=QUESTIONS
-            ).stream_id
-        )
-        self.call("con", "PublishChecklist", checklist=checklist)
+        checklist = coded_checklist(self, "pre-pour-hold", title="Pre-pour hold")
         self.call(
             "uma",
             "ScheduleInspection",

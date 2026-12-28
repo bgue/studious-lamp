@@ -1,4 +1,5 @@
 # Sample checklist: Hydrotest pre-check. Plain data in the question shape of schema/modules/quality/checklist.yaml.
+code: hydrotest-precheck
 title: Hydrotest pre-check
 discipline: piping
 questions:

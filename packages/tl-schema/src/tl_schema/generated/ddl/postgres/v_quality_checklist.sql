@@ -13,6 +13,7 @@ SELECT
   r.psets_json AS psets_json,
   r.created_at AS created_at,
   r.updated_at AS updated_at,
+  t.code AS code,
   t.discipline AS discipline,
   t.checklist_version AS checklist_version,
   t.questions_json AS questions_json,

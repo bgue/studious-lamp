@@ -26,8 +26,8 @@ Actor: the signed-in person (`tl login`); the ledger from `--db` or `TL_DB`.
 ### `tl checklist` (checklists)
 | Verb | Arguments and options | Word (table word) | From state → to state |
 |---|---|---|---|
-| `create` | `--project`, `--title TEXT`, `--discipline TEXT`, `--questions-file FILE` (JSON list, 256 KiB) | `quality.checklist.edit` (user) | none → Draft, version 1 |
-| `edit KEY` | `--title`, `--discipline`, `--questions-file` (at least one) | `quality.checklist.edit` (user) | Draft → Draft |
+| `create` | `--project`, `--title TEXT`, `--code CODE`, `--discipline TEXT`, `--questions-file FILE` (JSON list, 256 KiB) | `quality.checklist.edit` (user) | none → Draft, version 1 |
+| `edit KEY` | `--title`, `--code`, `--discipline`, `--questions-file` (at least one) | `quality.checklist.edit` (user) | Draft → Draft |
 | `publish KEY` | `--project` | `quality.checklist.publish` (controller) | Draft → Published |
 | `revise KEY` | `--project` | `quality.checklist.publish` (controller) | Published → new Draft (version n+1, `supersedes_id`) |
 | `retire KEY` | `--project` | `quality.checklist.publish` (controller) | Draft or Published → Retired |

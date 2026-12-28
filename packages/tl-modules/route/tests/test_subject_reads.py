@@ -26,7 +26,7 @@ from tl_mod_assign.walk_world import count_statements
 from tl_mod_route.handlers.create import MSG_CHILD_SUBJECT, subject_class
 from tl_mod_route.names import CONFIRMED, DONE, NOT_READY
 from tl_mod_route.subject_reads import SubjectTraveler, live_step_states
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 
 SEES_ALL = cf.Viewer(actor="user:ada", level=1, account="user:ada")
 LOW = cf.Viewer(actor="user:rob", level=0, account="user:rob")
@@ -52,8 +52,7 @@ def test_a_gate_is_done_from_a_result_and_confirmed_only_when_verified(world: Rt
         s.key for s in found.route.steps if s.key in found.planned
     ]
     assert found.planned["pour"] == "12"
-    checklist = str(world.call("uma", "CreateChecklist", title="P", questions=QUESTIONS).stream_id)
-    world.call("con", "PublishChecklist", checklist=checklist)
+    checklist = coded_checklist(world, "pre-pour-hold", title="P")
     inspection = world.gate_inspection(traveler)
     world.call(
         "uma",
