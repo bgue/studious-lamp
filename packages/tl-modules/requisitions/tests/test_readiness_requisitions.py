@@ -260,11 +260,14 @@ def test_finished_is_counted_beside_the_short_and_the_waiting(rig: Rig, iwp: str
     done, waiting = rig.raise_one(iwp), rig.raise_one(iwp, approve=False)
     rig.state(done, "Done")
     got = rig.answer(iwp)
-    assert (got.state, got.detail) == ("blocked", f"{met(0, 2)}; 1 {FINISHED}; quantity short 8")
+    assert (got.state, got.detail) == (
+        "blocked",
+        f"{met(0, 2)}; 1 {FINISHED}; 1 {WAITING}; quantity short 8",
+    )
     assert refs(got) == [done, waiting]
     short = rig.raise_one(iwp)
     got = rig.answer(iwp)
-    assert got.detail == f"{met(0, 3)}; 1 {FINISHED}; 1 {SHORT}; quantity short 12"
+    assert got.detail == f"{met(0, 3)}; 1 {FINISHED}; 1 {SHORT}; 1 {WAITING}; quantity short 12"
     assert refs(got) == [done, waiting, short]
 
 
@@ -319,7 +322,10 @@ def test_blocked_with_nothing_to_cover_it(rig: Rig, iwp: str) -> None:
     rig.po("9001", "2026-11-21")  # after the planned start
     contract(rig, iwp, False)
     got = rig.answer(iwp)
-    assert got.state == "blocked" and got.detail == f"{met(1, 3)}; 1 {SHORT}; quantity short 8"
+    assert (
+        got.state == "blocked"
+        and got.detail == f"{met(1, 3)}; 1 {SHORT}; 1 {WAITING}; quantity short 8"
+    )
     assert (got.count_ok, got.count_total) == (1, 3)
     assert refs(got) == [short, waiting]
 

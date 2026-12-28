@@ -60,7 +60,7 @@ from tl_mod_permits.names import (
 from tl_mod_permits.shifts import window_end
 
 NAME = "permits_planned"
-VERSION = "2"
+VERSION = "3"
 SETTING = "permits.required_for_iwp"
 NO_PERMITS = "no permit is planned for this work package"
 REQUIRED_NONE = "a permit is required and none is planned"
@@ -148,24 +148,33 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date, now: datetime) -> Chec
     ok = sum(1 for r in counted if r["state"] in _GOOD)
     if not counted and not blocking:
         if required:
-            return _result("blocked", REQUIRED_NONE, facts=facts_fingerprint())
+            return _result(
+                "blocked", REQUIRED_NONE, facts=facts_fingerprint(("required", required))
+            )
         return _result("n_a", NO_PERMITS)
     detail = f"{ok}/{total} permits approved or active"
+    requested = [r for r in counted if r["state"] == REQUESTED]
+    other = [r for r in counted if r["state"] not in _GOOD and r["state"] != REQUESTED]
     if blocking:
         detail += f"; {len(blocking)} rejected, suspended or lapsed with no live permit of its type"
+        # a blocked answer covers everything that keeps the check from ok, and counts it
+        if requested:
+            detail += f"; {len(requested)} awaiting approval"
+        if more := [r for r in other if r not in blocking]:
+            detail += f"; {len(more)} not in force"
+        behind = {str(r["id"]): r for r in [*blocking, *requested, *other]}
         facts = facts_fingerprint(
+            ("required", required),
             *(
-                (str(r["id"]), str(r["permit_kind"]), str(r["state"]))
+                (rid, str(r["permit_kind"]), str(r["state"]))
                 + (str(r["valid_until"]), str(r["needed_until"]))
-                for r in blocking
-            )
+                for rid, r in behind.items()
+            ),
         )
         return _result("blocked", detail, [_ref(r) for r in blocking], ok, total, facts)
-    requested = [r for r in counted if r["state"] == REQUESTED]
     if requested:
         detail += f"; {len(requested)} awaiting approval"
         return _result("pending", detail, [_ref(r) for r in requested], ok, total)
-    other = [r for r in counted if r["state"] not in _GOOD]
     if other:
         detail += f"; {len(other)} not in force"
         return _result("pending", detail, [_ref(r) for r in other], ok, total)

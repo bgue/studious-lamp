@@ -217,7 +217,7 @@ def test_sending_an_open_rfi_back_changes_the_blocked_answer(check: Any, ledger:
             text("UPDATE cur_core_record SET status = 'Rejected' WHERE id = :i"), {"i": sent}
         )
     after, _ = ledger.evaluate(check)
-    assert before.detail == "0/2 RFIs answered; 1 not asked or sent back"
+    assert before.detail == "0/2 RFIs answered; 1 not asked or sent back; 1 awaiting a response"
     assert after.detail == "0/2 RFIs answered; 2 not asked or sent back"
     assert [r.record_id for r in before.resolve_via] == [r.record_id for r in after.resolve_via]
 

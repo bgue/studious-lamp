@@ -235,3 +235,15 @@ def test_two_scaffolds_that_swap_states_move_the_facts_alone(rig: Rig) -> None:
     after = rig.answer(iwp)
     assert before.state == "blocked" and before.model_dump() == after.model_dump()
     assert before.facts is not None and before.facts != after.facts
+
+
+def test_a_scaffold_that_becomes_overdue_ends_a_waiver(rig: Rig) -> None:
+    """P2-REQ1-R2 (review F6): the verdict flips with the day; the day itself is no fact."""
+    iwp = iwp_of(rig)
+    sid = rig.scaffold("In Use", iwp)
+    rig.world.call("uma", "InspectScaffold", scaffold=sid, result="conditional")
+    before = rig.answer(iwp, PAST)
+    assert rig.answer(iwp, PAST + timedelta(days=1)).facts == before.facts
+    after = rig.answer(iwp, FAR)
+    assert after.detail == f"{before.detail}; 1 overdue"
+    assert before.facts is not None and before.facts != after.facts

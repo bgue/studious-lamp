@@ -142,10 +142,12 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         ]
         # how much is short, so a waiver of this answer ends when that grows
         quantity = sum((q for _, _, q in lines_short), dec(0))
+        coming = len(short) - len(uncovered)
+        also = f"; {coming} short with an open receipt or a PO line due" if coming else ""
         return _result(
             "blocked",
             f"{covered}/{total} material take-off lines covered; {len(uncovered)} short with no "
-            "open receipt and no PO line due by planned start; quantity short "
+            f"open receipt and no PO line due by planned start{also}; quantity short "
             f"{quantity.normalize():f}",
             resolve,
             covered,

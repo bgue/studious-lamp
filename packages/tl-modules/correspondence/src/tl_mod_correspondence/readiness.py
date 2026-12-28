@@ -119,6 +119,8 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     detail = f"{answered}/{total} RFIs answered"
     if blocked:  # a waiver ends when an open RFI is sent back
         detail += f"; {len(blocked)} not asked or sent back"
+        if pending:
+            detail += f"; {len(pending)} awaiting a response"
     facts = None
     if blocked:
         facts = facts_fingerprint(

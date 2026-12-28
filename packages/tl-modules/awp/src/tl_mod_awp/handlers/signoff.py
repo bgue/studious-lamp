@@ -8,7 +8,8 @@ platform's check before the handler runs. Every refusal has a fixed text: no rol
 
 Sign-off and issue need the saved readiness answer to say ready and the checks, run again at that
 moment and read only, to say so too: a saved answer may be from before a date passed. A ``blocked``
-check counts there only while its hold is waived for the facts it answers now.
+check counts there only while its hold is waived for the facts it answers now. A sign-off counts
+only when given after the package last made the move ``ready``.
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ from tl_mod_awp.names import (
     SIGNOFF_ROLES_SETTING,
     UNKNOWN_CHECKS_SETTING,
 )
-from tl_mod_awp.projectors.iwp import signoff_rows
+from tl_mod_awp.projectors.iwp import live_signoffs
 from tl_mod_awp.readiness import engine
 
 if TYPE_CHECKING:
@@ -121,7 +122,8 @@ def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
     allow_unknown = bool(setting_value(conn, scope, UNKNOWN_CHECKS_SETTING))
     if not allow_unknown and conn.execute(_UNKNOWN_SQL, {"id": iwp_id}).first() is not None:
         raise IwpNotReadyError(MSG_NOT_READY)
-    # as the job reads them, whoever asks
+    # as the lowest viewer, whoever asks; the job reads as the system, so a pin it can read and
+    # this viewer cannot gives no facts here, and its waiver does not count (documents_current)
     with confidentiality.use_viewer(confidentiality.LOWEST):
         fresh = engine.evaluate(conn, iwp_id, engine.evaluation_day(conn, scope))
     passing = engine.PASSING | {"unknown"} if allow_unknown else engine.PASSING
@@ -131,8 +133,10 @@ def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
 
 
 def _signers(conn: Connection, iwp_id: str, record_hash: str) -> list[str]:
+    """Who has a sign-off of this hash that still counts."""
     held = conn.execute(_SIGNOFFS_SQL, {"id": iwp_id}).scalar_one_or_none()
-    return [str(r["by"]) for r in signoff_rows(held) if r["record_hash"] == record_hash]
+    rows = live_signoffs(conn, iwp_id, held)
+    return [str(r["by"]) for r in rows if r["record_hash"] == record_hash]
 
 
 def _signing_role(conn: Connection, actor: str, scope: str) -> str:

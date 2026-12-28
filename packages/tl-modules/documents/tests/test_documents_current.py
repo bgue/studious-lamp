@@ -22,7 +22,6 @@ from tl_core.readiness import (  # noqa: E402
     ContractWorld,
     IwpFacts,
     check_readiness_contract,
-    facts_fingerprint,
     load_checks,
 )
 from tl_mod_awp.facts import iwp_facts  # noqa: E402
@@ -70,15 +69,6 @@ class Rig:
     def answer(self, found: IwpFacts) -> CheckResult:
         with self.engine.connect() as conn:
             return self.check.evaluate(conn, found, TODAY)
-
-    def pin_of(self, iwp: str, number: str) -> str:
-        with self.engine.connect() as conn:
-            return str(
-                conn.execute(
-                    text("SELECT link_id FROM cur_links WHERE from_id = :i AND to_id = :d"),
-                    {"i": iwp, "d": self.docs[number]},
-                ).scalar_one()
-            )
 
     def pin(self, iwp: str, number: str, code: str | None) -> None:
         self.world.call("uma", "PinIwpDocument", iwp=iwp, document=self.docs[number], pin=code)
@@ -207,15 +197,11 @@ def test_twin_hidden_pinned_document_equals_a_missing_one(rig: Rig) -> None:
     with rig.engine.begin() as conn:  # the pin now names no document
         conn.execute(text("DELETE FROM cur_core_record WHERE id = :id"), {"id": missing_id})
     a, b = rig.answer(rig.facts(with_hidden)), rig.answer(rig.facts(with_missing))
-    assert a.model_dump() == b.model_dump()
-    # the hidden pin and the missing one are each their link alone (the two IWPs' links differ)
-    for iwp, got in ((with_hidden, a), (with_missing, b)):
-        with cf.system_view():
-            links = [link for link in rig.pin_ids(iwp) if link != rig.pin_of(iwp, "ISO-2")]
-        assert got.facts == facts_fingerprint(*[(link,) for link in links])
+    assert a == b
     assert a.model_dump_json() == b.model_dump_json()  # byte for byte
     assert a.state == "blocked" and (a.count_ok, a.count_total) == (1, 2)
     assert hidden_id not in refs(a) and "ISO-H" not in a.detail
+    assert a.facts is None  # P2-REQ1-R2: what the reader could not read is never waived
 
 
 # --- T06a3: the resolver by link ids -----------------------------------------------------------

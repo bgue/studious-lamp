@@ -64,7 +64,7 @@ from tl_mod_awp.names import (
     TRANSITION_UNREADY,
 )
 from tl_mod_awp.readiness.checks import NAME as CONSTRAINTS_CLEARED
-from tl_mod_awp.readiness.views import ReadinessView
+from tl_mod_awp.readiness.views import ReadinessView, readiness_of
 
 Clock = Callable[[], float]
 Checks = Mapping[str, ReadinessCheck]
@@ -129,6 +129,12 @@ def is_ready(results: list[CheckResult], waived: frozenset[str] = frozenset()) -
 def is_waived(state: str, detail: str) -> bool:
     """A stored check that is ``blocked`` with its hold waived."""
     return state == "blocked" and (detail == WAIVED or detail.endswith(f"; {WAIVED}"))
+
+
+def waived_names(conn: Connection, iwp_id: str) -> list[str]:
+    """The checks of the last evaluation that are ``blocked`` with their hold waived, by name."""
+    view = readiness_of(conn, iwp_id)
+    return [] if view is None else [c.name for c in view.checks if is_waived(c.state, c.detail)]
 
 
 def _waiver_hash(result: CheckResult) -> str:

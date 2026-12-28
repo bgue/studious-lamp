@@ -27,6 +27,7 @@ from tl_mod_awp.names import (
     IWP_TABLE,
     IWP_VIEW,
     MAX_SIGNOFFS,
+    TRANSITION_READY,
 )
 from tl_mod_awp.projectors._common import ddl_for, touch_record
 
@@ -60,6 +61,11 @@ _SIGNOFF_SQL = text(
 _FOREMAN_SQL = text(
     f"UPDATE {IWP_TABLE} SET foreman = :foreman, last_seq = :last_seq WHERE id = :id"
 )
+_MOVED = "Workflow.Transitioned"
+_SINCE_SQL = text(
+    "SELECT event_type, payload FROM events WHERE stream_id = :id "
+    "AND event_type IN (:signed, :moved) ORDER BY stream_version"
+)
 _BUMPS = frozenset(
     {
         IWP_SCOPE_ADDED,
@@ -70,6 +76,22 @@ _BUMPS = frozenset(
         IWP_HOLD_RELEASED,
     }
 )
+
+
+def live_signoffs(conn: Connection, iwp_id: str, stored: Any) -> list[dict[str, Any]]:
+    """The rows of ``signoff_rows`` given since the package last made the move ``ready``, so two
+    signers sign one state of affairs. Ordered by stream version, never by a clock."""
+    since = 0
+    params = {"id": iwp_id, "signed": IWP_SIGNED_OFF, "moved": _MOVED}
+    for event_type, payload in conn.execute(_SINCE_SQL, params):
+        if event_type == IWP_SIGNED_OFF:
+            since += 1
+        elif (json.loads(payload) if isinstance(payload, str) else payload)[
+            "transition"
+        ] == TRANSITION_READY:
+            since = 0
+    rows = signoff_rows(stored)
+    return rows[-since:] if since else []
 
 
 def signoff_rows(value: Any) -> list[dict[str, Any]]:

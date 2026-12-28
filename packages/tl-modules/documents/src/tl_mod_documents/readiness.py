@@ -93,16 +93,17 @@ def _pin_ids(conn: Connection, iwp: IwpFacts) -> list[str]:
     return [str(row[0]) for row in conn.execute(_PIN_LINKS_SQL, params).all()]
 
 
-def _facts(pinned: list[str], found: list[PinnedLink]) -> str:
-    """Every pin that is not current, with what it pins and what is current now; a pin the
-    resolver does not return is its link id alone."""
+def _facts(pinned: list[str], found: list[PinnedLink]) -> str | None:
+    """Every pin that is not current, with what it pins and what is current now. ``None``, so the
+    answer is never waived, when any pin is not resolved for this reader: a waiver does not cover
+    a drawing the check could not read."""
     resolved = {link.link_id: link for link in found}
     parts: list[tuple[object, ...]] = []
     for link_id in pinned:
         link = resolved.get(link_id)
         if link is None:
-            parts.append((link_id,))
-        elif link.resolution.state not in CURRENT_STATES:
+            return None
+        if link.resolution.state not in CURRENT_STATES:
             now = link.resolution
             parts.append(
                 (

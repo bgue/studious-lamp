@@ -144,8 +144,13 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
         detail += f"; {down} not standing"
     if red := sum(1 for r in bad if r.tag == RED):
         detail += f"; {red} tagged red"
+    due = {str(r.id): _due_day(r.next_due_on) for r in bad}
+    overdue = {rid for rid, on in due.items() if on is not None and on < day}
+    if overdue:
+        detail += f"; {len(overdue)} overdue"
+    # the verdict that flips with the day, never the day itself
     facts = facts_fingerprint(
-        *((str(r.id), str(r.state), r.tag, _due_day(r.next_due_on)) for r in bad)
+        *((str(r.id), str(r.state), r.tag, due[str(r.id)], str(r.id) in overdue) for r in bad)
     )
     return _result("blocked", detail, not_good[:MAX_RESOLVE_VIA], good, total, facts)
 

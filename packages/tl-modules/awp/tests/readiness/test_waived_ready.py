@@ -33,9 +33,9 @@ from tl_core.constraints.queries import list_constraints
 from tl_core.readiness.registry import load_checks
 from tl_core.readiness.types import CheckResult, RecordRef, facts_fingerprint
 from tl_core.services.queries import record_history
-from tl_mod_awp import insight_checks, iwp_reports
+from tl_mod_awp import insight_checks, iwp_reports, iwp_views
 from tl_mod_awp import readiness as rd
-from tl_mod_awp.errors import IwpNotReadyError
+from tl_mod_awp.errors import IwpNotReadyError, IwpSignoffError
 from tl_mod_awp.handlers import signoff
 from tl_mod_awp.names import IWP
 from tl_mod_awp.readiness import engine, views
@@ -407,6 +407,54 @@ def issued(w: World, iwp: str) -> None:
     assert w.state(iwp) == "Issued"
 
 
+def signed_by(w: World, iwp: str) -> list[str]:
+    """Who ``iwp show`` and the screens list as signers."""
+    number = str(w.column("cur_core_record", "key", iwp))
+    with open_uow(w.db, readonly=True) as uow:
+        found = iwp_views.iwp_detail(uow.conn(), SCOPE, number)
+    assert found is not None
+    return [str(s["by"]) for s in found.signoffs]
+
+
+@pytest.mark.parametrize("by", ["job", "release by hand"])
+def test_two_signers_sign_one_state_of_affairs(
+    world: World, monkeypatch: pytest.MonkeyPatch, by: str
+) -> None:
+    """A sign-off counts only when given after the package last made the move ready; a release
+    from a hold is not that move, the evaluation that follows it is."""
+    w = world
+    stand = Stand(state="ok", detail="fine")
+    cs = checks(stand)
+    monkeypatch.setattr(engine, "load_checks", lambda: cs)
+    iwp = package(w)
+    assert evaluate(w, iwp, cs).ready and w.state(iwp) == "Ready"
+    current = signers(w, iwp)
+    w.call("ada", "SignOffIwp", iwp=iwp, record_hash=current)
+    assert signed_by(w, iwp) == ["user:ada"]
+    if by == "job":
+        stand.state = "blocked"
+        evaluate(w, iwp, cs)
+        assert w.state(iwp) == "Constraint check"
+        stand.state = "ok"
+    else:
+        w.call("ada", "HoldIwp", iwp=iwp, reason="x")
+        w.call("ada", "ReleaseHold", iwp=iwp, reason="y")
+        assert w.state(iwp) == "Constraint check"
+        assert signed_by(w, iwp) == ["user:ada"]  # nothing has moved it to ready since
+    evaluate(w, iwp, cs)
+    assert w.state(iwp) == "Ready" and signed_by(w, iwp) == []
+    w.call("amy", "SignOffIwp", iwp=iwp, record_hash=current)
+    with pytest.raises(IwpSignoffError):
+        w.call("ada", "IssueIwp", iwp=iwp, record_hash=current, foreman="user:uma")
+    w.call("ada", "SignOffIwp", iwp=iwp, record_hash=current)
+    with pytest.raises(IwpSignoffError):  # one that counts is still not given twice
+        w.call("ada", "SignOffIwp", iwp=iwp, record_hash=current)
+    w.call("ada", "IssueIwp", iwp=iwp, record_hash=current, foreman="user:uma")
+    assert w.state(iwp) == "Issued"
+    rebuild_projections(w.db)
+    assert signed_by(w, iwp) == ["user:amy", "user:ada"]
+
+
 def test_a_waived_package_is_signed_and_issued_and_then_the_hold_rule_is_as_ever(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -511,9 +559,14 @@ def test_a_stale_pin_is_waived_to_issue_and_a_newer_revision_ends_it(
 
     waive(w, iwp, "documents_current")
     assert evaluate(w, iwp, cs).ready
+    # ada's sign-off was of the package before it left Ready: it counts no longer
     w.call("amy", "SignOffIwp", iwp=iwp, record_hash=current)
+    with pytest.raises(IwpSignoffError):
+        w.call("ada", "IssueIwp", iwp=iwp, record_hash=current, foreman="user:uma")
+    assert signed_by(w, iwp) == ["user:amy"]
+    w.call("ada", "SignOffIwp", iwp=iwp, record_hash=current)  # no "repeat" for a lapsed one
     w.call("ada", "IssueIwp", iwp=iwp, record_hash=current, foreman="user:uma")
-    assert w.state(iwp) == "Issued"
+    assert w.state(iwp) == "Issued" and signed_by(w, iwp) == ["user:amy", "user:ada"]
 
 
 def test_a_labour_window_moved_after_the_waiver_ends_it(

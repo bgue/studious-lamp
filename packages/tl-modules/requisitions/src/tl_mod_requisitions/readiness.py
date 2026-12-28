@@ -176,11 +176,13 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     if uncovered:
         detail += SHORT.format(k=uncovered)
     if finished or uncovered:
+        if waiting := len(unmet) - finished - uncovered:
+            detail += WAITING.format(k=waiting)
         quantity = sum((q for _, _, short in unmet for q in short.values()), _ZERO)
         detail += QUANTITY.format(q=f"{quantity.normalize():f}")
         # per unmet requisition and item; the planned start only where the verdict compared it
         facts = facts_fingerprint(
-            ("planned", planned if uncovered else None),
+            ("planned", planned if live else None),
             *(
                 (rid, state, item, qty, rid in lacking)
                 for rid, state, short in unmet

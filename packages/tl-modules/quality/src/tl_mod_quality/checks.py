@@ -37,7 +37,7 @@ from tl_core.settings.resolver import value_of
 from tl_mod_quality.names import CANCELLED, DONE, INSPECTION, INSPECTION_TABLE, PLANNED, VERIFIED
 
 NAME = "inspections_planned"
-VERSION = "1"
+VERSION = "2"
 SETTING = "quality.inspections.required_for_iwp"
 NO_INSPECTIONS = "no inspection is planned for this work package"
 REQUIRED_NONE = "an inspection is required and none is planned"
@@ -106,18 +106,6 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         and r["result"] == "reject"
         and not r["children"]
     ]
-    if planned or rejected:
-        detail = f"{ok}/{total} inspections scheduled or done"
-        if planned:
-            detail += f"; {len(planned)} not yet scheduled"
-        if rejected:
-            detail += f"; {len(rejected)} hold point rejected without reinspection"
-        behind = [*planned, *rejected]
-        facts = facts_fingerprint(
-            ("planned", iwp.planned_start),
-            *((str(r["id"]), _status(r), r["point"], r["result"]) for r in behind),
-        )
-        return _result("blocked", detail, [_ref(r) for r in behind], ok, total, facts)
     start = None if iwp.planned_start is None else iwp.planned_start.isoformat()
     late = [
         r
@@ -127,6 +115,23 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         and r["scheduled_for"] is not None
         and str(r["scheduled_for"]) < start
     ]
+    if planned or rejected:
+        detail = f"{ok}/{total} inspections scheduled or done"
+        if planned:
+            detail += f"; {len(planned)} not yet scheduled"
+        if rejected:
+            detail += f"; {len(rejected)} hold point rejected without reinspection"
+        # a blocked answer covers what would make it pending too, and counts it
+        due = [r for r in late if r not in planned]
+        if due:
+            detail += f"; {len(due)} due before the start"
+        behind = [*planned, *rejected]
+        facts = facts_fingerprint(
+            ("planned", iwp.planned_start),
+            *((str(r["id"]), _status(r), r["point"], r["result"]) for r in behind),
+            *(("late", str(r["id"]), _status(r), str(r["scheduled_for"])) for r in due),
+        )
+        return _result("blocked", detail, [_ref(r) for r in behind], ok, total, facts)
     if late:
         detail = f"{ok}/{total} inspections scheduled or done; {len(late)} due before the start"
         return _result("pending", detail, [_ref(r) for r in late], ok, total)

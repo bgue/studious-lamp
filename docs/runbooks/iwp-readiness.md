@@ -108,6 +108,8 @@ uv run tl constraint clear <constraint-key> --project P123 --reason "..."
 - What it opens: at the next evaluation the check stays `blocked`, its detail ends in `waived`, and it no longer keeps the package from `Ready`, from either sign-off or from the issue. It works for a package that is not yet `Ready` and for one already issued. A split still treats the check as not passing, and the new packages raise their own holds.
 - What it covers: the answer as it was waived, with every record behind it (also those past the 50 listed): for example their states, the quantity short per line, the pinned and current revisions, the planned window where the check compares it.
 - What ends it: any change in those facts raises a new hold. The package is then not `Ready` again (an issued one goes On hold, as for any new hold), and a sign-off or issue is refused even before the job has run. A change in state counts, including ordinary progress of a record behind the answer.
+- An improvement is a change too: stock reserved for one line of a waived shortage raises a new hold. A hold left open keeps the facts it was raised with: if they moved before the clear, the clear is of the older ones and the check asks again.
+- Restricted drawings: the job reads every pin, but sign-off and issue read as the lowest viewer. A package with a restricted pinned drawing still stops at sign-off, waived or not, as before this release (open owner question, REQ1 Q6).
 - Never waived: an `unknown` or `pending` check, `constraints_cleared` (clear the constraint itself), and a check that gives no fingerprint of its facts. A withdrawn hold is raised again: waive with clear, not withdraw.
 - Holds waived before this release are asked once more.
 
@@ -119,13 +121,14 @@ Note: each worker poll reads one batch of 100 outbox events (`BATCH = 100` in `p
    uv run tl awp iwp hash P123-IWP-PIP-0001 --project P123
    ```
    Expected: `record hash <sha256>`.
-2. Each of two distinct controllers signs off with that hash. The IWP must be `Ready`. Before you sign, read `uv run tl awp readiness show <number> --project P123`: a check marked `waived` is one a person chose to let through. The terminal's release step names the waived checks in its panel.
+2. Each of two distinct controllers signs off with that hash. The IWP must be `Ready`. Before you sign, read `uv run tl awp readiness show <number> --project P123`: a check marked `waived` is one a person chose to let through. The terminal's release step names the waived checks in its panel, and `iwp hash` and `iwp sign-off` print `waived <check>, ...` after their line. The web has no page to sign or issue.
    ```
    uv run tl awp iwp sign-off P123-IWP-PIP-0001 --project P123 --hash <sha256> --actor user:controller-a
    uv run tl awp iwp sign-off P123-IWP-PIP-0001 --project P123 --hash <sha256> --actor user:controller-b
    ```
    Expected: `sign-off P123-IWP-PIP-0001  version <n>` each time.
 3. If the scope or a pin changes after a sign-off, the hash changes. Read the hash again and have both signers sign again.
+4. A sign-off counts only when it was given after the package last became `Ready` through readiness. When the package leaves `Ready` and comes back (a new hold, or a released hold), earlier sign-offs are no longer counted or shown, and the same people may sign again.
 
 ### 5. Issue
 1. Issue to the foreman with the hash of the current record.
