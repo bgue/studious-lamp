@@ -49,16 +49,18 @@ def test_a_sign_needs_the_version_that_was_read(
         argv = ["quality", "sign-step", str(made.key), "--project", "P123", "--actor", "user:con"]
         return CliRunner().invoke(app, [*argv, *more], env=env)
 
-    asked = sign()
+    unnamed = sign()
+    assert unnamed.exit_code != 0 and "one of these: Fix (fix)" in unnamed.output, unnamed.output
+    asked = sign("--step", "fix")
     assert asked.exit_code != 0 and "recorded by Rob at " in asked.output, asked.output
     found = re.search(r"traveler_version (\d+):", asked.output)
     assert found is not None
     version = found.group(1)
     world.call("ria", "RecordIssueStep", issue=issue, step="fix")
     events = world.count("events")
-    stale = sign("--traveler-version", version)
+    stale = sign("--step", "fix", "--traveler-version", version)
     assert stale.exit_code != 0 and "changed since it was read" in stale.output
     assert world.count("events") == events
-    done = sign("--traveler-version", str(int(version) + 1))
+    done = sign("--step", "fix", "--traveler-version", str(int(version) + 1))
     assert done.exit_code == 0, done.output
     assert world.count("events") > events
