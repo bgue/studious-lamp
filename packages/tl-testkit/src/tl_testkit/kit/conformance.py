@@ -61,7 +61,9 @@ __all__ = ["KitCase", "RULES", "UNION", "check", "check_union", "kit_tests", "re
 
 MAX_LINE = 100
 #: The types a "wrong type" id may have, the first the module does not declare.
-_OTHER_TYPES = ("awp.IWP", "engineering.Tag")
+_OTHER_TYPES = ("awp.IWP", "engineering.Tag", "awp.CWA")
+#: ``KitCase.exempt``: the key of a record input plus this leaves out its wrong type alone.
+_WRONG_TYPE = " wrong type"
 #: The most records hidden together with one above them.
 MAX_BELOW = 1000
 
@@ -79,7 +81,8 @@ class KitCase:
     #: why a check cannot be made (never blank): ``"<Record>"`` (a record that is not ``open``
     #: and that ``make`` and ``paths`` make no row of), ``"<Command>.<input>"`` (a record nothing
     #: hides), ``"<Record>.<column>"`` or ``"<Record>.<child>.<column>"`` (a reference column
-    #: that ``make`` and ``paths`` leave empty)
+    #: that ``make`` and ``paths`` leave empty). ``"<Command>.<input> wrong type"``: the handler
+    #: takes a record of a type off the input's list, so that one leg of ``not_found`` is not tried
     exempt: Mapping[str, str] = field(default_factory=dict[str, str])
     #: state -> how to bring a record of ``make`` there, only for a state that no command of the
     #: kit reaches and ``paths`` does not name: through the workflow transition, never a row write
@@ -378,7 +381,15 @@ def review(s: _Suite) -> None:
 def events_declared(s: _Suite) -> None:
     root = _module_root(s.kit)
     source = load_module(root, root.directory.parent.parent / "fixtures" / "workflows")
-    missing = sorted(set(source.events) - {e.event_type for e in s.kit.events})
+    # an event of a hand-written record of the module (a type kit.yaml does not declare) has a
+    # projector of its own
+    declared = {r.record_type for r in s.kit.records}
+    by_hand = {t.partition(".")[2] for t in s.spec.record_types if t not in declared}
+    missing = sorted(
+        event
+        for event in set(source.events) - {e.event_type for e in s.kit.events}
+        if event.partition(".")[0] not in by_hand
+    )
     assert not missing, (
         f"no entry under events in kit.yaml for {', '.join(missing)}: its first append would "
         "move no row and no version"
@@ -399,7 +410,13 @@ def commands_work(s: _Suite) -> None:
     named = {*s.case.answers, *(n for path in s.case.paths.values() for n in path)}
     assert named <= known, f"answers or paths name no command: {sorted(named - known)}"
     keys = (
-        {f"{c.name}.{i.name}" for c in s.kit.commands for i in c.inputs if i.kind == "record"}
+        {
+            f"{c.name}.{i.name}{leg}"
+            for c in s.kit.commands
+            for i in c.inputs
+            if i.kind == "record"
+            for leg in ("", _WRONG_TYPE)
+        }
         | {
             f"{r.name}.{c.name}"
             for r in s.kit.records
@@ -582,10 +599,15 @@ def _input_not_found(s: _Suite, command: CommandIR, item: InputIR) -> None:
         fields = {**s.fields(command.name), item.name: value}
         return _answer(s, lambda: s.act(command, target, scope=scope, fields=fields))
 
-    answers = {
-        "missing": give(new_ulid()),
-        "wrong type": give(s.wrong_type_id(item.record_types)),
-    }
+    answers = {"missing": give(new_ulid())}
+    leg = f"{command.name}.{item.name}{_WRONG_TYPE}"
+    wrong = give(s.wrong_type_id(item.record_types))
+    if _excused(s, leg):
+        assert wrong != answers["missing"], (
+            f"exempt names {leg}: a wrong type answers as a missing id, so it is not needed"
+        )
+    else:
+        answers["wrong type"] = wrong
     if command.target:
         other = _elsewhere(s, command, item)
         if other is not None:

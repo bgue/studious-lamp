@@ -82,7 +82,7 @@ def test_the_shipped_package_loads_and_lints_clean() -> None:
 def test_the_key_lists_and_the_model_agree() -> None:
     fields = set(StepDef.model_fields)
     assert fields == {"key", "name", "instruction", *BUILT_KEYS, *UNBUILT_KEYS}
-    assert len(BUILT_KEYS) == 7 and len(UNBUILT_KEYS) == 7
+    assert len(BUILT_KEYS) == 8 and len(UNBUILT_KEYS) == 6
     assert not set(BUILT_KEYS) & set(UNBUILT_KEYS)
 
 
@@ -143,7 +143,6 @@ _OPAQUE = {
     "labour": {"crew": 4},
     "tools": {"kit": ["vibrator"]},
     "documents": {"need": ["permit"]},
-    "sign": {"word": "route.sign.x.y"},
     "on_reject": {"go_to": "a"},
     "dial": {"level": "strict"},
 }
@@ -157,6 +156,13 @@ def test_r004_each_unbuilt_key_is_refused_by_name(name: str) -> None:
     assert "step a" in errors[0][1] and "not published yet" in errors[0][1]
     if name != "dial":
         assert name in errors[0][1]
+
+
+def test_sign_is_built_and_takes_one_word() -> None:
+    assert _errors(_doc([_step("a", sign="quality.issue.close")])) == []
+    for bad in ({"word": "quality.issue.close"}, "quality", "Quality.close", "quality.", "a.b c"):
+        with pytest.raises(PackageError):
+            _doc([_step("a", sign=bad)])
 
 
 def test_r004_the_cases_cover_every_unbuilt_key() -> None:

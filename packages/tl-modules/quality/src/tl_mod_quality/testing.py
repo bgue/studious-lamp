@@ -1,5 +1,5 @@
-"""A route package for the issue tests (P2-QUAL U1a). The product's quality routes are later
-tickets; this one is the tests' own.
+"""A route package for the issue tests (P2-QUAL U1a) and the kit case of the issue (Q2). The
+product's quality routes are later tickets; this one is the tests' own.
 
 Each route ``issue-<kind>`` has a step to record and confirm (``fix``), a second sign-off taken
 only by a major or critical issue (``concur``), a hold inspection (``verify``) and ``close``.
@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from tl_core.modules import ModuleSpec
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_testkit.kit.conformance import KitCase
+from tl_testkit.kit.world import KitWorld
 
 from tl_mod_quality.names import ISSUE, ISSUE_KEY_KINDS
 
@@ -74,3 +77,43 @@ def provider(tmp: Path) -> Iterator[Path]:
     write_routes(directory)
     with use_provider(DirectorySchemaProvider(directory)):
         yield directory
+
+
+_RAISE: dict[str, Any] = {"issue_type": "ncr", "title": "Cracked weld", "severity": "minor"}
+
+
+def _raise_issue(world: KitWorld) -> str:
+    about = world.record("awp.IWP")
+    return str(world.call("RaiseIssue", **_RAISE, about_id=about).stream_id)
+
+
+def _an_inspection(world: KitWorld) -> str:
+    """A record an issue is raised against that the suite can hide: it has a subject of its own
+    (an IWP alone has no way to be restricted)."""
+    subject = world.record("awp.IWP")
+    made = world.call("PlanInspection", title="Check", subject_id=subject, point="hold")
+    return str(made.stream_id)
+
+
+def _spec() -> ModuleSpec:
+    from tl_mod_quality.module import spec
+
+    return spec()
+
+
+#: ``kit_tests(CASE)``; a run needs ``provider`` (the test routes) installed.
+CASE = KitCase(
+    spec=_spec,
+    make=_raise_issue,
+    answers={
+        "RaiseIssue": {**_RAISE, "about_id": _an_inspection},
+        "EditIssue": {"area": "A2"},
+    },
+    paths={},
+    exempt={
+        "RaiseIssue.about_id wrong type": (
+            "the list is a picker: the handler takes records off it (ADR-0050 d4) and refuses "
+            "the types it must by its own rules"
+        )
+    },
+)

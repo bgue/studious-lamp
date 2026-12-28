@@ -26,6 +26,7 @@ from tl_core import confidentiality
 from tl_core.modules import confidential_sources, is_module_record_type
 
 _TRAVELER: Final = "route.Traveler"
+_ISSUE: Final = "quality.Issue"
 _CONSTRAINT: Final = "core.Constraint"
 #: The statement reads a constraint's subject only of the record under test, never after a hop.
 _CONSTRAINT_LINK: Final = (_CONSTRAINT, "cur_core_constraint", "id", "subject_id")
@@ -87,6 +88,15 @@ def is_long_traveler(conn: Connection, record_id: str) -> bool:
         return False
     subject = named_subject(conn, record_id)
     return subject is not None and named_subject(conn, subject) is not None
+
+
+def is_issue_traveler(conn: Connection, record_id: str) -> bool:
+    """``record_id`` is a traveler whose subject is an issue, whatever the issue itself names: it
+    takes no assignment and no scan code (ADR-0051 d6)."""
+    if _type_of(conn, record_id) != _TRAVELER:
+        return False
+    subject = named_subject(conn, record_id)
+    return subject is not None and _type_of(conn, subject) == _ISSUE
 
 
 def _has_second_subject(conn: Connection, record_id: str, kind: str | None) -> bool:

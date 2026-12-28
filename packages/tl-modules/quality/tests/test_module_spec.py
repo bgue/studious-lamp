@@ -58,8 +58,8 @@ def test_the_punch_commands_and_words_are_as_before() -> None:
     assert len(PUNCH_COMMANDS) == 6
     assert RAISE == "quality.punch.raise"
     assert {c.model.__name__ for c in PUNCH_COMMANDS} <= set(built.command_words)
-    assert set(built.generic_commands) == {PUNCH_ITEM, CHECKLIST, INSPECTION}
-    assert set(built.actions) == {PUNCH_ITEM, INSPECTION}  # P2-UX1-H1
+    assert set(built.generic_commands) == {PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE}
+    assert set(built.actions) == {PUNCH_ITEM, INSPECTION, ISSUE}  # P2-UX1-H1, P2-QUAL Q2
 
 
 def test_the_hook_table_is_punch_then_inspections_then_the_two_of_issues() -> None:

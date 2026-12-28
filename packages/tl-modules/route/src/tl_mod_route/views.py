@@ -16,7 +16,7 @@ resolves still reads, with the stored step states and the step key for a name.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -31,8 +31,7 @@ from tl_mod_route import readiness
 from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
     CONFIRMED,
-    INSPECTION_PLANNED,
-    INSPECTION_TABLE,
+    ISSUE,
     NOT_READY,
     OPEN,
     READY,
@@ -120,6 +119,8 @@ class Pinned:
     route_hash: str
     steps: list[dict[str, Any]]
     gate_inspections: dict[str, str]
+    subject_id: str
+    subject_type: str
 
 
 _FROM = (
@@ -127,7 +128,7 @@ _FROM = (
     "LEFT JOIN cur_core_record sr ON sr.id = t.subject_id "
 )
 _COLUMNS = (
-    "r.id, r.key, r.version, COALESCE(r.status, :open) AS state, t.subject_id, "
+    "r.id, r.key, r.version, COALESCE(r.status, :open) AS state, t.subject_id, t.subject_type, "
     "sr.key AS subject_key, sr.title AS subject_title, t.route_package, t.route_id, "
     "t.route_version, t.route_hash, t.steps_json, t.gate_inspections_json, t.location_ref"
 )
@@ -136,11 +137,6 @@ _STEPS_SQL = (
     "s.recorded_by_json, s.disagrees, s.held_reason, s.refused_reason, ar.key AS assignment_key "
     f"FROM {STEP_TABLE} s LEFT JOIN cur_core_record ar ON ar.id = s.assignment_id AND {{visible}} "
     "WHERE s.traveler_id IN :ids ORDER BY s.traveler_id, s.step_key, s.attempt"
-)
-_INSPECTIONS_SQL = (
-    "SELECT i.id, r.key, r.status, i.result "
-    f"FROM {INSPECTION_TABLE} i JOIN cur_core_record r ON r.id = i.id "
-    "WHERE i.id IN :ids AND {visible}"
 )
 _BLOCKED_SQL = text(
     "SELECT DISTINCT c.subject_id FROM cur_core_constraint c "
@@ -163,6 +159,8 @@ def _pinned(raw: RowMapping) -> Pinned:
         route_hash=str(raw["route_hash"]),
         steps=list(readiness.parse_json(raw["steps_json"], [])),
         gate_inspections=dict(readiness.parse_json(raw["gate_inspections_json"], {})),
+        subject_id=str(raw["subject_id"]),
+        subject_type=str(raw["subject_type"]),
     )
 
 
@@ -189,8 +187,9 @@ def steps_of(
     """The included steps of each traveler in file order, with their effective state.
 
     Three statements for any number of travelers (the stored steps with the key of the assignment,
-    the linked inspections, the open blocking constraints); the caller has already read each
-    traveler as ``viewer``. An assignment or inspection the viewer may not read gives no key."""
+    the linked inspections, the open blocking constraints) and one call of the blocker of each
+    subject type that has one; the caller has already read each traveler as ``viewer``. An
+    assignment or inspection the viewer may not read gives no key."""
     if not travelers:
         return {}
     ids = [t.id for t in travelers]
@@ -199,18 +198,11 @@ def steps_of(
     steps_sql = _in_ids(_STEPS_SQL.format(visible=visible))
     for raw in conn.execute(steps_sql, {"ids": ids, **extra}).mappings():
         latest[f"{raw['traveler_id']}/{raw['step_key']}"] = dict(raw)  # ordered: last is newest
-    inspection_ids = sorted({i for t in travelers for i in t.gate_inspections.values()})
-    facts: dict[str, readiness.InspectionFact] = {}
-    keys: dict[str, str | None] = {}
-    if inspection_ids:
-        visible, extra = confidentiality.not_hidden_each("i.id", viewer)
-        inspections_sql = _in_ids(_INSPECTIONS_SQL.format(visible=visible))
-        for raw in conn.execute(inspections_sql, {"ids": inspection_ids, **extra}).mappings():
-            found = str(raw["id"])
-            facts[found] = readiness.InspectionFact(
-                str(raw["status"] or INSPECTION_PLANNED), _text(raw["result"])
-            )
-            keys[found] = _text(raw["key"])
+    inspection_ids = {i for t in travelers for i in t.gate_inspections.values()}
+    visible, extra = confidentiality.not_hidden_each("i.id", viewer)
+    current = readiness.current_of(readiness.read_chains(conn, inspection_ids, visible, extra))
+    facts = {i: readiness.InspectionFact(c.state, c.result) for i, c in current.items()}
+    keys = {i: c.key for i, c in current.items()}
     asked = {
         "ids": ids,
         "phase": START_PHASE,
@@ -220,10 +212,21 @@ def steps_of(
         "assigned": OPEN_STATES[1],
     }
     blocked = {str(r[0]) for r in conn.execute(_BLOCKED_SQL, asked)}
+    subject_ids: dict[str, list[str]] = {}
+    for traveler in travelers:
+        subject_ids.setdefault(traveler.subject_type, []).append(traveler.subject_id)
+    linked: dict[str, Collection[str]] = {}
+    for subject_type, asked_ids in subject_ids.items():
+        linked.update(readiness.linked_steps(conn, subject_type, asked_ids))
     found_steps: dict[str, list[StepRow]] = {}
     for traveler in travelers:
         found_steps[traveler.id] = _steps_of_one(
-            traveler, latest, facts, keys, traveler.id in blocked
+            traveler,
+            latest,
+            facts,
+            keys,
+            traveler.id in blocked,
+            linked.get(traveler.subject_id, ()),
         )
     return found_steps
 
@@ -234,6 +237,7 @@ def _steps_of_one(
     facts: Mapping[str, readiness.InspectionFact],
     keys: Mapping[str, str | None],
     blocked: bool,
+    linked: Collection[str],
 ) -> list[StepRow]:
     configured = {str(s["key"]): s for s in traveler.steps}
     included = [k for k, s in configured.items() if s.get("included")]
@@ -250,7 +254,7 @@ def _steps_of_one(
             for k, r in stored.items()
         }
         inspections = {k: facts[i] for k, i in traveler.gate_inspections.items() if i in facts}
-        views = readiness.effective_states(specs, rows, inspections, blocked)
+        views = readiness.effective_states(specs, rows, inspections, blocked, linked)
         for step in route.steps:
             unit = None if step.quantity is None else step.quantity.unit
             names[step.key] = (step.name, step.instruction, unit)
@@ -324,7 +328,8 @@ def traveler_list(
     viewer: confidentiality.Viewer = confidentiality.LOWEST,
 ) -> TravelerPage:
     """Visible travelers of ``scope`` by key; ``total`` counts the visible matches before
-    ``limit`` (at most five statements). ``ValueError`` for a state that is not one."""
+    ``limit`` (at most five statements). ``ValueError`` for a state that is not one. The traveler
+    of an issue is in neither: the issue register shows it (ADR-0051; its detail still reads)."""
     if state is not None and state not in STATES:
         raise ValueError(MSG_STATE)
     params: dict[str, Any] = {
@@ -333,7 +338,8 @@ def traveler_list(
         "no": False,
         "limit": max(1, min(int(limit), MAX_LIMIT)),
     }
-    conds = ["r.scope = :scope", "r.voided = :no"]
+    conds = ["r.scope = :scope", "r.voided = :no", "t.subject_type <> :issue"]
+    params["issue"] = ISSUE
     if state is not None:
         conds.append("COALESCE(r.status, :open) = :state")
         params["state"] = state

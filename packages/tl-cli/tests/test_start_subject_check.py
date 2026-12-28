@@ -502,6 +502,7 @@ CLASSES: dict[tuple[str, str], str] = {
         pset: get
         punch: ls show
         qr: ls export resolve
+        quality: list open show export
         record: show
         req: ls show
         review: ls
@@ -601,6 +602,7 @@ CLASSES: dict[tuple[str, str], str] = {
         pset: set
         punch: raise edit clear verify reopen void
         qr: label rotate revoke
+        quality: raise edit
         record: create void
         req: raise-labor raise-material raise-general raise-scaffold edit approve reject cancel
         req: fulfil

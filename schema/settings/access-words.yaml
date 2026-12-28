@@ -57,6 +57,9 @@ words:
   # quality: issues (ADR-0050 decision 6)
   quality.issue.raise: user
   quality.issue.edit: user
+  # the sign words of issue route steps (ADR-0051 d3): a route step names one, no command does
+  quality.ncr.disposition: controller
+  quality.issue.close: controller
   quality.punch.raise: user
   quality.punch.edit: user
   quality.punch.clear: user

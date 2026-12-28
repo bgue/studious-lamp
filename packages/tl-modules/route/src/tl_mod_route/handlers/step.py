@@ -36,6 +36,7 @@ from tl_mod_route.errors import (
     MSG_HELD,
     MSG_HOLDER,
     MSG_INSPECTION_STEP,
+    MSG_LINKED,
     MSG_NO_QUANTITY,
     MSG_NO_STEP,
     MSG_NOT_HELD,
@@ -81,7 +82,14 @@ from tl_mod_route.names import (
     TEMPLATE_TABLE,
     TRAVELER,
 )
-from tl_mod_route.readiness import WHY_BLOCKED, StepView, TravelerRow, load_row, views_of
+from tl_mod_route.readiness import (
+    WHY_BLOCKED,
+    WHY_LINKED,
+    StepView,
+    TravelerRow,
+    load_row,
+    views_of,
+)
 from tl_mod_route.route_source import route_of, specs_for, step_def
 
 _ASSIGNED_SQL = text(
@@ -249,6 +257,8 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
         raise RouteStateError(MSG_HELD)
     if view.state == NOT_READY and view.why == WHY_BLOCKED:
         raise RouteStateError(MSG_BLOCKED)
+    if view.state == NOT_READY and view.why == WHY_LINKED:
+        raise RouteStateError(MSG_LINKED)
     if view.state not in (READY, DONE):
         raise RouteStateError(MSG_NOT_READY)
     if step.quantity is not None and cmd.quantity is None:

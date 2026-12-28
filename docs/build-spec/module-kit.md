@@ -31,11 +31,11 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | Rule (a failure reads `rule <name>: ...`) | What it proves |
 |---|---|
 | `review_lines` | The lines a person reviews are there (access words, proposal exclusions, numbering, subject links, and `POLICY_EVENT_TYPES` for `feed_policy` `full` or `minimal`); the message is those lines, by file |
-| `events_declared` | Every event class of the module's schema has an entry under `events` (the compiler does not ask) |
+| `events_declared` | Every event class of the module's schema has an entry under `events` (the compiler does not ask). Events of a hand-written record of the same module are left out. |
 | `generated_lines` | No line of `_kit.py` is over 100 characters: a long `doc` or `label` fails ruff (E501) |
 | `commands_work`, `other_states` | Each command runs in every state it takes and in no other |
 | `stale_version` | A command that takes a version refuses a wrong one, tried in the first state it takes |
-| `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input. Not tried: a hidden target of an `open` record, a hidden input that is `exempt`, another project for a company record |
+| `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input. Not tried: a hidden target of an `open` record, a hidden input that is `exempt`, the wrong type of an input whose `exempt` key ends in ` wrong type` (`"RaiseIssue.about_id wrong type"`: the handler takes types off the list; it is still tried, and fails as not needed when it answers as a missing one), another project for a company record |
 | `export_gate` | An export that is off answers as an unknown slug; one that is on can be used, and is refused to a person without its word |
 | `word_missing` | A reader runs no command; a plain user runs no controller's command |
 | `offers` | A record is offered what it takes; an offered command is never refused for state or word |
