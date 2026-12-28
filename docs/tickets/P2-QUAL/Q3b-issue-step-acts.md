@@ -45,3 +45,8 @@ Route word check dropped; evidence watermark dropped; subject filter of the subm
 ## Stop
 The kit cannot declare a custom command with these inputs; a route handler needs a changed rule; a TUI snapshot or baseline must change (report the lines); production lines past 500.
 Report `docs/reports/P2-QUAL/Q3b.md`, at most 60 lines. Permission snapshot: five entries, written by the orchestrator.
+
+## After K6 (2026-12-28)
+Step 6 is built (963a58749). Step 4: the hook gives `SignIssueStep` its `shows` (who recorded, when, form key and result, photo count) and `carries` (`step`, `traveler_version`), read as the viewer. Evidence the viewer may not read is
+said to exist and not named, and then `SignIssueStep` is not offered: nobody signs what they could not see. The input `traveler_version` is declared like any other. Conformance: the two legs and `before` of K6 for the five commands.
+Do not offer the act that would complete a traveler held by an open CAR or NCR (Q3a round 2, `MSG_LINKED`).

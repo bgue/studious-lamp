@@ -14,7 +14,8 @@ G1 p mrg f 9a7131bba gate follows the newest reinspection
 G2 p mrg f c1066ccc2 verified gate completes and credits
 G3 p mrg f e7038d9a1 checklist code
 Q3a p gate f fc54645d4 void, CAR hold, propose_issue; on GitHub
-Q3b p disp f - step acts and offers; cut from Q3a
+Q3b p blk f 963a58749 screens built; steps 1-5 wait for K6
+K6 p disp f - an offer carries what is shown; kit test legs
 Q4 p todo f - demo, both databases, security review
 U4a p todo f - after review fixes
 U4b p todo f - after U4a
@@ -35,6 +36,8 @@ D13 2026-12-28 Q3 split: Q3a (void, hold, agent proposal), Q3b (step acts, scree
 D14 2026-12-28 The hold reads `about_id`, no viewer: a child's root equals its parent's, pinned by test (Q3a).
 D15 2026-12-28 Issue step evidence is chosen by the server since the last sign; no picker (Q3b).
 D16 2026-12-28 A sign from the issue covers the evidence shown, at the traveler version shown; newer is stale (Q3b step 4, orchestrator).
+D17 2026-12-28 What a person signs is carried by the offer (`shows`, `carries`), not by the kit declaration: the declaration stays as it is (K6, orchestrator; owner review PENDING).
+D18 2026-12-28 Kit conformance takes reasoned exemptions `<Command> version` and `<Command> offers`; offered-then-refused is never exempt (K6, orchestrator; owner review PENDING).
 
 ## SEC
 F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
