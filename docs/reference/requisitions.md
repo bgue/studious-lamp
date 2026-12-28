@@ -1,6 +1,6 @@
 # Reference — requisitions: API routes, MCP tools and CLI verbs
 
-Purpose: the exact routes, tools and verbs of the requisitions module as built in P2-I4A. Module: `docs/modules/requisitions/README.md`.
+Purpose: the exact routes, tools and verbs of the requisitions module as built in P2-I4A and P2-REQ1. Module: `docs/modules/requisitions/README.md`.
 Runbook: `docs/runbooks/requisitions.md`. Access words: `docs/reference/access-words.md`.
 
 ## API routes (`packages/tl-api/src/tl_api/routes/requisitions.py`)
@@ -10,13 +10,13 @@ Paths are the router's; the client builds them the same way.
 | Method and path | Operation | Query | Returns |
 |---|---|---|---|
 | `GET /projects/{project}/requisitions` | `list_requisitions` | `kind` (`labor`, `material`, `general`, `scaffold`), `state`, `requester`, `for` (IWP or CWP key), `limit` (1 to 200, default 200) | requisition rows, by key |
-| `GET /projects/{project}/requisitions/{key}` | `get_requisition` | none | one requisition with its kind's fields and its work order |
+| `GET /projects/{project}/requisitions/{key}` | `get_requisition` | none | one requisition with its kind's fields, its work order and, for a material one, its fulfilment |
 | `GET /projects/{project}/work-orders` | `list_work_orders` | `state`, `assigned_to`, `limit` (1 to 200, default 200) | work order rows, by key |
 | `GET /projects/{project}/work-orders/{key}` | `get_work_order` | none | one work order with the key of its requisition |
 
 Writes are not on these routes. The API builds one `POST /commands/<Name>` route per command of `REQUISITIONS_COMMANDS`:
 `RaiseRequisition`, `EditRequisition`, `ApproveRequisition`, `RejectRequisition`, `CancelRequisition`,
-`ScheduleWorkOrder`, `AssignWorkOrder`, `StartWorkOrder`, `CompleteWorkOrder`, `CloseWorkOrder`. Each checks its access word
+`FulfilRequisition`, `ScheduleWorkOrder`, `AssignWorkOrder`, `StartWorkOrder`, `CompleteWorkOrder`, `CloseWorkOrder`. Each checks its access word
 (table in the module README).
 
 ## MCP tools (`packages/tl-mcp/src/tl_mcp/requisition_tools.py`)
@@ -46,8 +46,9 @@ Every verb takes `--db` or `TL_DB` (the ledger) and prints one line on success. 
 | `approve NUMBER` | `--project`, `--expected-version`, `--actor` | `approve <key>  version <v>` (opens the work order) |
 | `reject NUMBER` | `--project`, `*--reason`, `--expected-version`, `--actor` | `reject <key>  version <v>` |
 | `cancel NUMBER` | `--project`, `*--reason`, `--expected-version`, `--actor` | `cancel <key>  version <v>` |
+| `fulfil NUMBER` | `*--project`, `--line N` or `N:QTY` (repeat; default every line), `--at` (ISO), `--expected-version`, `--actor` | `fulfil <key>  version <v>`, one line per line served, `shortage <key>` when one is open |
 | `ls` | `--project`, `--kind`, `--state`, `--requester`, `--for`, `--limit`, `--actor` | `requisitions: <n>`, then one line per row: key, kind, state, priority, need by, requester, subject |
-| `show NUMBER` | `--project`, `--actor` | the state, the kind's fields, `serves <IWP>`, `work order <key>` or `-`, `approved by` |
+| `show NUMBER` | `--project`, `--actor` | the state, the kind's fields, `serves <IWP>`, `work order <key>` or `-`, `approved by`; for a material one its lines, picks and `shortage <key>` |
 
 ### `tl wo`
 | Verb | Options (required marked `*`) | Prints |
@@ -61,7 +62,8 @@ Every verb takes `--db` or `TL_DB` (the ledger) and prints one line on success. 
 | `show NUMBER` | `*--project`, `--actor` | the work order with the requisition it belongs to |
 
 `--actor` defaults to the signed-in user. `--expected-version` is the version you read; a stale one is refused.
-The fulfilment verb (`tl req fulfil`) does not exist yet (`docs/build-spec/DEFERRED.md`).
+`fulfil` needs `requisitions.fulfil` and `materials.move` (`docs/runbooks/requisitions.md`). The history of a requisition
+shows no id of a record the reader may not read.
 
 ## Events and access
 Events and their payloads: `docs/modules/requisitions/README.md`. Words and holders: `docs/reference/access-words.md`

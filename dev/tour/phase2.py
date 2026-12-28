@@ -6,7 +6,7 @@
 Same method as `wave1.py` (see `tourkit.py`): a fresh SQLite ledger in a temporary directory, the
 real TUI driven headless, the frozen clock, and the leak check on every plain screenshot. The
 project is built once by the demo project generator (`seed_demo_project` from `wave1`); no
-network, no Postgres. It writes twenty-seven SVGs. Every actor is written ``user:<name>``: a bare
+network, no Postgres. It writes twenty-eight SVGs. Every actor is written ``user:<name>``: a bare
 name resolves to no account, so a screen that checks a read word (constraints, requisitions, work
 orders, punch, scaffolds, the toolcrib) refuses it:
 
@@ -18,6 +18,7 @@ orders, punch, scaffolds, the toolcrib) refuses it:
     06-commitments   the commitments of the open week         user:lhartmann
     07-progress      the progress of the IWPs in field work   user:lhartmann
     08-requisitions  the requisitions                          user:treyes
+    08b-requisition-fulfilment  one material requisition, lines all short  user:treyes
     09-work-orders   the work order backlog                    user:treyes
     10-punch         the punch list                            user:hsato
     11-schedule      the schedules                            user:lhartmann
@@ -30,7 +31,7 @@ orders, punch, scaffolds, the toolcrib) refuses it:
     18-permits       the permit register                      user:ipetrov
     19-permit        one Active permit, with its gas tests    user:ipetrov (P200-PTW-0001)
     20-forms-log    the form submissions log                   user:cbrooks
-    21-form-submission  one accepted form, each answer in words  user:cbrooks (P200-FRM-0006)
+    21-form-submission  one accepted form, each answer in words  user:cbrooks (P200-PUC-0002)
     22-form-runner  the runner, mid-fill (question 3 of 7)     user:cbrooks (toolbox talk)
     23-intake-log   the Intake log (not made: no intake item exists yet, see the report)
     24-report-form-submissions  tl report form-submissions, CLI  user:cbrooks
@@ -76,12 +77,13 @@ AWP = "lhartmann"  # the project engineer: awp (IWPs, readiness, weekly cycle), 
 IWP = "P200-IWP-CIV-0001"  # an IWP number from the 01-iwps shot
 STORES = "treyes"  # the materials coordinator: requisitions, work orders, the toolcrib
 SCAFFOLD = "P200-SCF-0001"  # the one scaffold of the demo project (scaffold section, T11a)
+MATERIAL_REQ = "P200-REQ-MAT-0001"  # an Approved material requisition; the seed issues no stock
 CRIB = "TC1"  # the toolcrib of P200
 INSPECTION = "P200-INS-0009"  # a Done inspection with a failed question (the generator is fixed)
 PERMIT = "P200-PTW-0001"  # an Active permit with three gas tests (the generator is fixed)
 FILLER = "cbrooks"  # a foreman who fills forms: the forms log, the runner, the report
-FORM_SUBMISSION = "P200-FRM-0006"  # an Accepted pre-use check (the generator's fixed position 5)
-TOOLBOX_TALK = "TPL-0001"  # the published toolbox talk template
+FORM_SUBMISSION = "P200-PUC-0002"  # an Accepted pre-use check (the generator's fixed position 5)
+TOOLBOX_TALK = "Toolbox talk"  # the title: the number depends on what the seed publishes before it
 CERTIFIER = "ipetrov"  # the document controller: holds schedule.certify through the role
 SCHEDULE = "MAIN"  # the schedule of P200 (four published snapshots, shot 11)
 MODELLER = AWP  # a plain `user` holds models.register; retiring a model needs the controller word
@@ -411,7 +413,7 @@ def shots(ws: Workspace) -> None:
     from tl_tui.widgets.permit_log import PermitLogScreen, PermitScreen
     from tl_tui.widgets.punch_log import PunchLogScreen
     from tl_tui.widgets.readiness_screen import ReadinessScreen
-    from tl_tui.widgets.requisition_register import RequisitionLogScreen
+    from tl_tui.widgets.requisition_register import RequisitionLogScreen, RequisitionScreen
     from tl_tui.widgets.scaffold_register import ScaffoldLogScreen
     from tl_tui.widgets.schedule_screen import ScheduleScreen
     from tl_tui.widgets.weekly_screen import (
@@ -501,6 +503,17 @@ def shots(ws: Workspace) -> None:
         "the requisitions",
         "P200-REQ-GEN-0001",
         "Crane lift for the pipe rack steel",
+    )
+    record(
+        ws,
+        "08b-requisition-fulfilment",
+        "One material requisition of P200: asked, fulfilled and short on each line",
+        f"user:{STORES}",
+        lambda c: RequisitionScreen(c, PROJECT, MATERIAL_REQ),
+        "the requisition",
+        MATERIAL_REQ,
+        "Fulfilment",
+        "Short",
     )
     scenario(
         ws,

@@ -37,6 +37,7 @@ from tl_core.modules import ConfidentialSource
 from tl_core.services.errors import ServiceError
 from tl_core.webhooks.dispatch import Dispatcher
 from tl_core.webhooks.rows import OutboxRow
+from tl_mod_awp.readiness.checks import ConstraintsCleared
 from tl_mod_awp.readiness.engine import evaluate_now
 from tl_mod_cost.handlers.snapshots import ImportCostSnapshot, handle_import_cost_snapshot
 from tl_mod_cost.imports.model import CostRow
@@ -45,6 +46,7 @@ from tl_mod_materials.handlers.movements import ReserveStock, handle_reserve_sto
 from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_line
 from tl_mod_materials.reports import build_report, to_csv
 from tl_mod_requisitions.module import PROPOSABLE
+from tl_mod_requisitions.readiness import requisitions_fulfilled
 from tl_testkit.api.harness import Harness
 from tl_testkit.awp.awp_world import World as AwpWorld
 from tl_testkit.materials import acc_s3
@@ -406,6 +408,56 @@ def access() -> str:
     return "both access words, no agent, and no cancel after an issue"
 
 
+def readiness() -> str:
+    y = Yard()
+    y.item()
+    iwp = AwpWorld(y.db).iwp("Rack A", planned_start="2026-11-20", planned_finish="2026-11-27")
+    rid, _ = y.approved((FLANGE, "8"), for_record_id=iwp)
+    checks = {c.name: c for c in (ConstraintsCleared(), requisitions_fulfilled())}
+
+    def evaluate() -> tuple[bool, str]:
+        with open_uow(y.db) as uow:
+            found = evaluate_now(uow, iwp, date(2026, 11, 1), checks)
+        states = {c.name: c.state for c in found.checks}
+        return found.ready, states["requisitions_fulfilled"]
+
+    def holds() -> list[tuple[str, str, str]]:
+        found = y.world.rows(
+            "SELECT c.phase, c.check_name, COALESCE(r.status, 'Open') AS state "
+            "FROM cur_core_constraint c JOIN cur_core_record r ON r.id = c.id "
+            "WHERE c.subject_id = :i",
+            i=iwp,
+        )
+        return [(c["phase"], c["check_name"], c["state"]) for c in found]
+
+    held = [("ready", "requisitions_fulfilled", "Open")]
+    check(
+        evaluate() == (False, "blocked") and holds() == held,
+        "blocked, and the IWP carries one readiness constraint of phase ready",
+    )
+    y.mat.run(
+        handle_record_po_line,
+        RecordPoLine,
+        po_number="4471",
+        line_no=3,
+        item_code=FLANGE,
+        qty_ordered="8",
+        uom="EA",
+        promised_date="2026-11-18",
+    )
+    check(
+        evaluate() == (False, "pending") and holds() == held,
+        "with a PO line promised before the planned start: pending, still not ready",
+    )
+    y.lot("8", 18, po_line="4471-3")
+    y.fulfil(rid)
+    check(
+        evaluate() == (True, "ok") and holds() == [("ready", "requisitions_fulfilled", "Cleared")],
+        "after the receipt and a full fulfil: ok, and the IWP constraint is Cleared",
+    )
+    return "the IWP is not ready until its requisition is met"
+
+
 @contextmanager
 def restricted_iwp(y: Yard, iwp: str) -> Iterator[None]:
     """A test-only class source, as no command classes a record: every IWP is ``internal``, ``iwp``
@@ -628,6 +680,7 @@ CLAUSES: dict[str, Callable[[], str]] = {
     "units": units,
     "purchase": purchase,
     "poline": poline,
+    "readiness": readiness,
     "hidden": hidden,
     "access": access,
     "rebuild": rebuild,

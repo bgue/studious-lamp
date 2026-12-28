@@ -88,7 +88,7 @@ when it lists `message`, has no answer class, no required photo, signature or lo
 `forms.message.max_fields` (15) and `max_text_fields` (5).
 
 ## Fill and submit from the command line
-1. Start a draft. Answers may be partial:
+1. Start a draft (the key is the toolbox talk's, from `uv run tl form ls`). Answers may be partial:
    ```
    uv run tl form fill TPL-0001 --project P200 --answer topic="Working at height" --answer talk_date=2026-11-06
    ```

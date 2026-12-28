@@ -16,7 +16,7 @@ S5  p mrg f 878c0ccb6 history ids, hidden pins, clause 8
 R1  p mrg f a6aa73b2a finished work order no longer meets the material check (wave F1)
 A1  p disp f - an API edit keeps the fields it was not sent (wave F5)
 R2  p disp f - a waived hold lets the package go Ready; after R1
-T04 p pass f b373f36ff docs, tour, clause 7, all ten; merge after R1
+T04 p mrg f e89e803eb docs, tour, clause 7, all ten
 
 ## DEC
 D1 2026-12-27 Base p2/register; unit branches p2/register-req1-<unit>. README "Re-plan r1".

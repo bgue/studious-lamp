@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Demo for P2-REQ1, material requisitions fulfilled from stock (the ten clauses of
-# docs/tickets/P2-REQ1/README.md "Demo"): `just demo P2-REQ1`. Built: clauses 1 to 6, 8, 9 (its
-# command part) and 10. A clause not built (7) is printed with its number as failing, and the
-# script exits non-zero. A unit that builds a clause adds its function to the driver
-# dev/demos/p2_req1_demo.py. Each clause runs on a new ledger of its own.
+# docs/tickets/P2-REQ1/README.md "Demo"): `just demo P2-REQ1`. Each clause is a function of the
+# driver dev/demos/p2_req1_demo.py (clause 9 is its command part) and runs on a new ledger of its
+# own. A clause that is not met fails the script.
 #
 # Clauses, each ending in a `PASS clause N: ...` line that is printed only after its check passed:
 #   1  FIFO across two lots; the requisition and the movement log show the picks (driver fifo);

@@ -9,6 +9,7 @@ Materials module: the item library, storage locations, purchase-order lines, goo
 | `tl_mod_materials.commands.MATERIALS_COMMANDS` | tuple of `CommandSpec` | Every command with its handler and access word (the API builds one route per row). |
 | `tl_mod_materials.views` | module | Read models (`StockRowView`, `LotDetailView`, `ReceiptDetailView`, `MtoLineView`, ...) used by the API, CLI, TUI and MCP. |
 | `tl_mod_materials.api.post_movements` | function | The public surface for posting stock movements from another module (for fulfilment); `by_module=True` skips the lot type's allow-list, never the access word. |
+| `tl_mod_materials.api.pick_fifo`, `coverage`, `item_facts`, `po_cover` | functions | The reads another module plans with (ADR-0060): first-in first-out picks, what could cover a shortage, item facts, open PO lines. |
 | `tl_mod_materials.mto.mto_target` | entry point `throughline.publish_targets` (`mto`) | Publish target for a derived take-off document (`PublishDerivedMto`). |
 | `tl_mod_materials.readiness.materials_reserved` | entry point `throughline.readiness_checks` | Readiness check for an IWP: are its take-off lines covered by reservations and issues. |
 | `tl_mod_materials.targets.*`, `loaders.materials` | entry points | Load targets and legacy loaders (table below). |

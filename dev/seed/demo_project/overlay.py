@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 from tl_schema.registry import DEFAULT_SCHEMA_DIR
@@ -21,20 +22,50 @@ OVERLAY = ROOT / "dev" / "data" / "demo-project-schema"
 CALENDAR = HERE / "data" / "P200-default@1.yaml"
 
 
+def _links(source: Path) -> dict[str, Path]:
+    """Path in the overlay to the fixture it stands for."""
+    found = {e.name: e.resolve() for e in source.iterdir() if e.name != "calendars"}
+    found |= {f"calendars/{e.name}": e.resolve() for e in (source / "calendars").iterdir()}
+    return found
+
+
+def _is_current(target: Path, links: dict[str, Path]) -> bool:
+    calendars = target / "calendars"
+    if not calendars.is_dir():
+        return False
+    names = {e.name for e in target.iterdir() if e.name != "calendars"}
+    names |= {f"calendars/{e.name}" for e in calendars.iterdir()}
+    own = calendars / CALENDAR.name
+    return (
+        names == {*links, f"calendars/{CALENDAR.name}"}
+        and all((target / name).resolve() == fixture for name, fixture in links.items())
+        and own.read_bytes() == CALENDAR.read_bytes()
+    )
+
+
 def build_overlay(target: Path = OVERLAY) -> Path:
-    """Make (or refresh) the overlay directory and return it."""
-    source = Path(DEFAULT_SCHEMA_DIR)
+    """Make the overlay directory, or leave it when it is right, and return it.
+
+    Another generator, tour or server of this checkout may be reading it, so a directory that is
+    right is never taken away, and a new one is built beside it and moved into place."""
+    links = _links(Path(DEFAULT_SCHEMA_DIR))
+    if _is_current(target, links):
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = Path(tempfile.mkdtemp(prefix=f"{target.name}.", dir=target.parent))
+    (fresh / "calendars").mkdir()
+    for name, fixture in sorted(links.items()):
+        (fresh / name).symlink_to(fixture)
+    shutil.copyfile(CALENDAR, fresh / "calendars" / CALENDAR.name)
+    fresh.chmod(0o755)
     if target.exists():
         shutil.rmtree(target)
-    target.mkdir(parents=True)
-    for entry in sorted(source.iterdir()):
-        if entry.name != "calendars":
-            (target / entry.name).symlink_to(entry.resolve())
-    calendars = target / "calendars"
-    calendars.mkdir()
-    for entry in sorted((source / "calendars").iterdir()):
-        (calendars / entry.name).symlink_to(entry.resolve())
-    shutil.copyfile(CALENDAR, calendars / CALENDAR.name)
+    try:
+        fresh.rename(target)
+    except OSError:  # another build was first
+        shutil.rmtree(fresh)
+        if not _is_current(target, links):
+            raise
     return target
 
 

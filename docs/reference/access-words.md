@@ -81,7 +81,7 @@ A module role does not filter reads: a `superuser` grant gives no restricted rea
 | `requisitions.start` | `user` | requisitions |
 | `requisitions.complete` | `user` | requisitions |
 | `requisitions.close` | `controller` | requisitions |
-| `requisitions.fulfil` | `user` | requisitions (no command yet) |
+| `requisitions.fulfil` | `user` | requisitions |
 
 ## How a module author uses a fine word
 
