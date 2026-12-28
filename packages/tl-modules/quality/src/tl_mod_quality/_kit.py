@@ -99,7 +99,7 @@ class ReopenIssueStep(KitCommand):
 
     issue: RecordId
     expected_version: int | None = Field(default=None, ge=1)
-    step: Line = Field(min_length=1, max_length=64)
+    step: Line | None = Field(default=None, min_length=1, max_length=64)
 
 
 class WaiveIssueStep(KitCommand):
@@ -471,7 +471,7 @@ KIT = KitModule(
                     label="Step",
                     kind="line",
                     max_length=64,
-                    help="the step key; left out when only one step can be taken",
+                    help="the step key, as the offer lists it; it is never guessed",
                 ),
                 InputIR(
                     name="quantity",
@@ -497,7 +497,7 @@ KIT = KitModule(
                     label="Step",
                     kind="line",
                     max_length=64,
-                    help="the step key; left out when only one step can be taken",
+                    help="the step key, as the offer lists it; it is never guessed",
                 ),
                 InputIR(
                     name="traveler_version",
@@ -522,7 +522,7 @@ KIT = KitModule(
                     label="Step",
                     kind="line",
                     max_length=64,
-                    help="the step key; left out when only one step can be taken",
+                    help="the step key, as the offer lists it; it is never guessed",
                 ),
                 InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
             ),
@@ -541,9 +541,8 @@ KIT = KitModule(
                     name="step",
                     label="Step",
                     kind="line",
-                    required=True,
                     max_length=64,
-                    help="the step key",
+                    help="the step key, as the offer lists it; it is never guessed",
                 ),
             ),
             target="issue",
@@ -562,7 +561,7 @@ KIT = KitModule(
                     label="Step",
                     kind="line",
                     max_length=64,
-                    help="the step key; left out when only one step can be taken",
+                    help="the step key, as the offer lists it; it is never guessed",
                 ),
                 InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
             ),

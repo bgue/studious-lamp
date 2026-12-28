@@ -41085,16 +41085,22 @@
             "type": "string"
           },
           "step": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Step",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
           }
         },
         "required": [
           "scope",
-          "issue",
-          "step"
+          "issue"
         ],
         "title": "ReopenIssueStepBody",
         "type": "object"

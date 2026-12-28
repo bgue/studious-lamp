@@ -235,7 +235,7 @@ def test_an_ncr_and_its_car_close_by_the_issue_commands_alone(site: Site) -> Non
     car = raise_issue(world, "car", about_id=ncr)
     site.pass_step(ncr, "disposition")
     site.record(ncr, "correct")
-    do(world, "con", "RefuseIssueStep", issue=ncr, reason="Cracks remain")
+    do(world, "con", "RefuseIssueStep", issue=ncr, step="correct", reason="Cracks remain")
     assert site.state(ncr, "correct") == "ready"
     # the evidence of the refused attempt is not taken again
     with pytest.raises(PunchRuleError, match="ncr-correction"):
@@ -257,16 +257,15 @@ def test_an_ncr_and_its_car_close_by_the_issue_commands_alone(site: Site) -> Non
     assert row(world, ncr)["issue_status"] == "Closed"
 
 
-def test_the_correction_is_waived_and_the_step_is_found_when_only_one_can_take_it(
-    site: Site,
-) -> None:
+def which(*steps_: str) -> str:
+    """The refusal of an empty step, listing the steps the act can take."""
+    return steps.MSG_WHICH_STEP.format(steps=", ".join(steps_))
+
+
+def test_a_waived_step_lets_the_ncr_close_and_a_closed_one_takes_no_act(site: Site) -> None:
     world = site.world
     ncr = raise_issue(world, "ncr")
-    site.form("ncr-disposition", ncr)
-    do(world, "rob", "RecordIssueStep", issue=ncr)  # the only step that is ready
-    do(world, "con", "SignIssueStep", issue=ncr, traveler_version=site.version(ncr))
-    with pytest.raises(PunchRuleError, match=steps.MSG_WHICH_STEP):
-        do(world, "con", "WaiveIssueStep", issue=ncr, reason="n/a")  # correct, verify or close
+    site.pass_step(ncr, "disposition")
     do(world, "con", "WaiveIssueStep", issue=ncr, step="correct", reason="n/a")
     assert site.state(ncr, "correct") == "waived"
     site.pass_step(ncr, "verify")
@@ -280,6 +279,97 @@ def test_the_correction_is_waived_and_the_step_is_found_when_only_one_can_take_i
             PunchStateError,
             "only an open issue can be changed",
         )
+
+
+def test_no_act_guesses_its_step_even_when_one_fits(site: Site) -> None:
+    world, empty = site.world, None
+    ncr = raise_issue(world, "ncr")
+    site.evidence(ncr, "disposition")
+    events = world.count("events")
+    refused(
+        lambda: do(world, "rob", "RecordIssueStep", issue=ncr, step=empty),
+        PunchRuleError,
+        which("Disposition (disposition)"),
+    )
+    refused(
+        lambda: do(world, "con", "ReopenIssueStep", issue=ncr, step=empty),
+        PunchRuleError,
+        which("Client concurrence (client-concurrence)"),
+    )
+    with pytest.raises(PunchRuleError, match=r"Disposition \(disposition\), .*\(close\)"):
+        do(world, "con", "WaiveIssueStep", issue=ncr, step=empty, reason="n/a")
+    assert world.count("events") == events
+    site.record(ncr, "disposition")
+    events = world.count("events")
+    for name in ("SignIssueStep", "RefuseIssueStep"):
+        refused(
+            lambda name=name: do(world, "con", name, issue=ncr, step=empty, **REASON.get(name, {})),
+            PunchRuleError,
+            which("Disposition (disposition)"),
+        )
+    assert world.count("events") == events
+
+
+@pytest.mark.parametrize(
+    ("kind", "before", "step", "after"),
+    [
+        ("car", ("root-cause",), "actions", "actions-done"),
+        ("ncr", ("disposition", "correct"), "verify", "close"),
+    ],
+)
+def test_the_same_record_sent_twice_records_one_step(
+    site: Site, kind: str, before: tuple[str, ...], step: str, after: str
+) -> None:
+    world = site.world
+    issue = raise_issue(world, kind)
+    for key in before:
+        site.pass_step(issue, key)
+    site.evidence(issue, step)
+    offer = offers(world, issue, "rob")["RecordIssueStep"]
+    assert offer.carries == {"step": step}
+    assert [line.endswith(f"({step})") for line in offer.shows] == [True]
+    do(world, "rob", "RecordIssueStep", issue=issue, **offer.carries)
+    events = world.count("events")
+    with pytest.raises((PunchStateError, RouteStateError)):
+        do(world, "rob", "RecordIssueStep", issue=issue, **offer.carries)
+    with pytest.raises(PunchRuleError, match=rf"\({after}\)"):
+        do(world, "rob", "RecordIssueStep", issue=issue)
+    assert world.count("events") == events
+    assert site.state(issue, step) == "done" and site.state(issue, after) == "ready"
+
+
+def test_a_refusal_drawn_for_one_step_never_refuses_another(site: Site) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    site.record(ncr, "disposition")
+    drawn = offers(world, ncr, "con")["RefuseIssueStep"]
+    assert drawn.carries == {"step": "disposition"}
+    assert drawn.shows == ["Disposition (disposition)"]
+    site.sign(ncr, "disposition", who="con2")
+    site.record(ncr, "correct")
+    events = world.count("events")
+    with pytest.raises(RouteStateError):
+        do(world, "con", "RefuseIssueStep", issue=ncr, reason="wrong", **drawn.carries)
+    assert world.count("events") == events and site.state(ncr, "correct") == "done"
+
+
+def test_a_reopen_says_whether_it_adds_the_step(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    offer = offers(world, ncr, "con")["ReopenIssueStep"]
+    assert offer.shows == ["add Client concurrence (client-concurrence)"]
+    assert offer.carries == {"step": "client-concurrence"}
+    site.pass_step(ncr, "disposition")
+    offer = offers(world, ncr, "con")["ReopenIssueStep"]
+    assert offer.carries == {}
+    assert offer.shows == [
+        "reopen Disposition (disposition)",
+        "add Client concurrence (client-concurrence)",
+    ]
+    monkeypatch.setattr(steps, "MAX_SHOWN", 1)
+    assert offers(world, ncr, "con")["ReopenIssueStep"].shows == ["; ".join(offer.shows)]
 
 
 def test_an_empty_step_with_none_to_take_is_one_refusal(site: Site) -> None:
@@ -444,12 +534,12 @@ def test_a_sign_covers_what_was_shown_and_no_newer_fact(site: Site) -> None:
     offer = offers(world, ncr, "con")["SignIssueStep"]
     version = site.version(ncr)
     assert offer.carries == {"step": "disposition", "traveler_version": str(version)}
-    assert offer.shows[0].startswith("Disposition: recorded by Rob at 2")
+    assert offer.shows[0].startswith("Disposition (disposition): recorded by Rob at 2")
     assert offer.shows[1].startswith("form P123-FRM-")
-    assert "(Submitted): Disposition: Repair; Technical reason: Said for" in offer.shows[1]
+    assert "(Submitted, by Rob): Disposition: Repair; Technical reason: Said for" in offer.shows[1]
     events = world.count("events")
     with pytest.raises(PunchRuleError) as caught:
-        do(world, "con", "SignIssueStep", issue=ncr)
+        do(world, "con", "SignIssueStep", issue=ncr, step="disposition")
     said = str(caught.value)
     assert said.startswith(steps.MSG_READ_FIRST.format(version=version))
     assert said.endswith(" | ".join(offer.shows))
@@ -458,7 +548,14 @@ def test_a_sign_covers_what_was_shown_and_no_newer_fact(site: Site) -> None:
     site.record(ncr, "disposition", who="ria")  # after the page was drawn
     events = world.count("events")
     refused(
-        lambda: do(world, "con", "SignIssueStep", issue=ncr, traveler_version=version),
+        lambda: do(
+            world,
+            "con",
+            "SignIssueStep",
+            issue=ncr,
+            step="disposition",
+            traveler_version=version,
+        ),
         StaleVersionError,
         "the record changed since it was read",
     )
@@ -490,7 +587,12 @@ def test_facts_that_disagree_are_signed_on_the_traveler_only(site: Site) -> None
     for version in (site.version(car), None):
         refused(
             lambda version=version: do(
-                world, "con", "SignIssueStep", issue=car, traveler_version=version
+                world,
+                "con",
+                "SignIssueStep",
+                issue=car,
+                step="actions-done",
+                traveler_version=version,
             ),
             PunchStateError,
             steps.MSG_DISAGREE.format(key=key),
@@ -535,7 +637,12 @@ def test_evidence_the_signer_may_not_read_is_not_named_and_not_signed(
     for version in (site.version(ncr), None):
         refused(
             lambda version=version: do(
-                world, "con", "SignIssueStep", issue=ncr, traveler_version=version
+                world,
+                "con",
+                "SignIssueStep",
+                issue=ncr,
+                step="correct",
+                traveler_version=version,
             ),
             PunchStateError,
             steps.MSG_UNREADABLE,
@@ -543,20 +650,193 @@ def test_evidence_the_signer_may_not_read_is_not_named_and_not_signed(
     assert world.count("events") == events
 
 
-@pytest.mark.parametrize("mark", ["long", "lines"])
-def test_a_shown_line_is_one_plain_line_of_at_most_300_characters(site: Site, mark: str) -> None:
+def _answers(site: Site, issue: str, key: str, answers: list[dict[str, Any]]) -> None:
+    """The answers of the form a step was recorded with, rewritten: a projection write."""
+    form = site.recorded(issue, key)["submission_id"]
+    site.set("cur_forms_submission", "answers_json", json.dumps(answers), form)
+
+
+def _sign_lines(site: Site, issue: str) -> list[str]:
+    lines = offers(site.world, issue, "con")["SignIssueStep"].shows
+    assert all(len(line) <= 300 for line in lines)
+    return lines
+
+
+def _whole(lines: list[str]) -> str:
+    """The form of a shown step, its further lines joined to the first."""
+    first = next(i for i, line in enumerate(lines) if line.startswith("form "))
+    more = [line.removeprefix("... ") for line in lines[first + 1 :] if line.startswith("... ")]
+    return " ".join([lines[first], *more])
+
+
+def test_a_long_answer_goes_on_over_further_lines_and_none_of_it_is_cut(site: Site) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    value = "fine " * 198 + "DO NOT USE"
+    assert len(value) == 1000
+    given = [answer("disposition", "Reject"), answer("technical_reason", value)]
+    site.forms.submit("rob", site.templates["ncr-disposition"], answers=given, subject_id=ncr)
+    do(world, "rob", "RecordIssueStep", issue=ncr, step="disposition")
+    lines = _sign_lines(site, ncr)
+    assert len(lines) > 3 and lines[-1].endswith("DO NOT USE")
+    assert _whole(lines).endswith(f"Technical reason: {value}")
+    do(
+        world,
+        "con",
+        "SignIssueStep",
+        issue=ncr,
+        step="disposition",
+        traveler_version=site.version(ncr),
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "said"),
+    [
+        ("x" * 900, "x" * 900),
+        ("one\ntwo\u202eeerht\u2028four", "one two eerht four"),
+    ],
+)
+def test_a_shown_line_is_plain_and_a_word_longer_than_a_line_is_shown_whole(
+    site: Site, value: str, said: str
+) -> None:
+    ncr = raise_issue(site.world, "ncr")
+    site.record(ncr, "disposition")
+    _answers(site, ncr, "disposition", [{"q": "technical_reason", "value": value}])
+    shown = "".join(line.removeprefix("... ") for line in _sign_lines(site, ncr)[1:])
+    assert shown.replace(" ", "").endswith(said.replace(" ", ""))
+
+
+def _kinds(site: Site, issue: str, record: str, long: str = "as built") -> None:
+    """A form with one question of each kind, the long one first: a projection write."""
+    fields = [
+        {"id": "long", "text": "Remarks", "kind": "text"},
+        {"id": "ok", "text": "Holds", "kind": "yes_no_na", "fails_when": "no"},
+        {"id": "gap", "text": "Gap", "kind": "number", "max": 3, "fails_when": "out_of_range"},
+        {"id": "pick", "text": "Grade", "kind": "choice"},
+        {"id": "many", "text": "Defects", "kind": "multi"},
+        {"id": "day", "text": "Day", "kind": "date"},
+        {"id": "at", "text": "At", "kind": "time"},
+        {"id": "pics", "text": "Pictures", "kind": "photo"},
+        {"id": "sig", "text": "Signature", "kind": "signature"},
+        {"id": "ref", "text": "Lot", "kind": "record"},
+        {"id": "none", "text": "Comment", "kind": "text"},
+    ]
+    values: dict[str, Any] = {
+        "long": long,
+        "ok": "no",
+        "gap": 5,
+        "pick": "B",
+        "many": ["crack", "void"],
+        "day": "2026-12-01",
+        "at": "10:30",
+        "pics": [new_ulid(), new_ulid()],
+        "sig": new_ulid(),
+        "ref": record,
+    }
+    text_ = json.dumps(fields)
+    site.set("cur_forms_template", "form_fields_json", text_, site.templates["ncr-disposition"])
+    _answers(site, issue, "disposition", [answer(q, v) for q, v in values.items()])
+
+
+def test_each_kind_of_answer_says_what_is_there(site: Site) -> None:
     world = site.world
     ncr = raise_issue(world, "ncr")
     site.record(ncr, "disposition")
-    form = site.recorded(ncr, "disposition")["submission_id"]
-    value = "x" * 900 if mark == "long" else "one\ntwo\u202eeerht\u2028four"
-    answers = [{"q": "technical_reason", "value": value}]
-    site.set("cur_forms_submission", "answers_json", json.dumps(answers), form)
-    (line,) = offers(world, ncr, "con")["SignIssueStep"].shows[1:]
-    if mark == "long":
-        assert len(line) == 300 and line.endswith("xxx...")
-    else:
-        assert line.endswith("Technical reason: one two eerht four")
+    lot = site.forms.record("materials.StockLot", "LOT-1")
+    key = world.scalar("SELECT key FROM cur_core_record WHERE id = :i", i=lot)
+    _kinds(site, ncr, lot, long=" ".join(["word"] * 180))
+    said = _whole(_sign_lines(site, ncr))
+    assert said.endswith(
+        "word; Holds: no (fails); Gap: 5 (fails); Grade: B; Defects: crack, void; "
+        "Day: 2026-12-01; At: 10:30; Pictures: files: 2; Signature: signed; "
+        f"Lot: {key}; Comment: not answered"
+    )
+
+
+@pytest.mark.parametrize("target", ["hidden", "missing"])
+def test_an_answer_naming_a_record_the_signer_cannot_read_is_not_signed(
+    site: Site, target: str
+) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    site.record(ncr, "disposition")
+    _kinds(site, ncr, world.hidden_record() if target == "hidden" else new_ulid())
+    assert "SignIssueStep" not in offers(world, ncr, "con")
+    refused(
+        lambda: do(world, "con", "SignIssueStep", issue=ncr, step="disposition"),
+        PunchStateError,
+        steps.MSG_UNREADABLE,
+    )
+
+
+def test_more_than_twenty_lines_of_answers_are_signed_on_the_traveler(site: Site) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    site.record(ncr, "disposition")
+    _answers(site, ncr, "disposition", [answer("technical_reason", "word " * 1300)])
+    assert "SignIssueStep" not in offers(world, ncr, "con")
+    with pytest.raises(PunchStateError, match="too much recorded"):
+        do(world, "con", "SignIssueStep", issue=ncr, step="disposition")
+
+
+# --- a form that changed after it was recorded --------------------------------------------------
+
+
+def _change(site: Site, form: str, how: str) -> None:
+    if how == "voided":
+        site.forms.call("ada", "VoidFormSubmission", submission_id=form, reason="Wrong job")
+        return
+    site.forms.call("ada", "ReturnFormSubmission", submission_id=form, note="Again")
+    if how == "resent":
+        given = [answer("disposition", "Use as is"), answer("technical_reason", "Changed")]
+        site.forms.submit("rob", None, draft_id=form, answers=given)
+
+
+@pytest.mark.parametrize("how", ["returned", "resent", "voided"])
+def test_a_step_whose_form_changed_is_refused_and_recorded_again_not_signed(
+    site: Site, how: str
+) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    site.record(ncr, "disposition")
+    before = offers(world, ncr, "con")["SignIssueStep"].carries
+    _change(site, site.recorded(ncr, "disposition")["submission_id"], how)
+    after = offers(world, ncr, "con")
+    assert "SignIssueStep" not in after and after["RefuseIssueStep"].carries
+    events = world.count("events")
+    for carried in (
+        before,
+        {"step": "disposition", "traveler_version": str(site.version(ncr))},
+        {"step": "disposition"},
+    ):
+        refused(
+            lambda carried=carried: do(world, "con", "SignIssueStep", issue=ncr, **carried),
+            PunchStateError,
+            steps.MSG_FORM_CHANGED,
+        )
+    refused(
+        lambda: do(world, "con", "SignIssueStep", issue=ncr),
+        PunchStateError,
+        steps.MSG_NO_STEP_NOW,
+    )
+    assert world.count("events") == events
+    do(world, "con", "RefuseIssueStep", issue=ncr, step="disposition", reason="Form changed")
+    site.record(ncr, "disposition")
+    site.sign(ncr, "disposition")
+    assert site.state(ncr, "disposition") == "confirmed"
+
+
+def test_a_returned_form_is_not_taken_as_evidence(site: Site) -> None:
+    world = site.world
+    ncr = raise_issue(world, "ncr")
+    form = site.form("ncr-disposition", ncr)
+    _change(site, form, "returned")
+    refused(
+        lambda: do(world, "rob", "RecordIssueStep", issue=ncr, step="disposition"),
+        PunchRuleError,
+        steps.MSG_NO_FORM.format(form="ncr-disposition"),
+    )
 
 
 def test_two_steps_to_sign_are_both_shown_and_the_step_is_asked(site: Site) -> None:
@@ -567,11 +847,12 @@ def test_two_steps_to_sign_are_both_shown_and_the_step_is_asked(site: Site) -> N
     site.record(ncr, "verify")
     offer = offers(world, ncr, "con")["SignIssueStep"]
     assert offer.carries == {"traveler_version": str(site.version(ncr))}
-    assert {line.split(":")[0] for line in offer.shows} >= {"Correction", "Verification"}
+    heads = {line.split(":")[0] for line in offer.shows}
+    assert heads >= {"Correction (correct)", "Verification (verify)"}
     refused(
         lambda: do(world, "con", "SignIssueStep", issue=ncr, traveler_version=site.version(ncr)),
         PunchRuleError,
-        steps.MSG_WHICH_STEP,
+        which("Correction (correct)", "Verification (verify)"),
     )
 
 
@@ -584,7 +865,14 @@ def test_more_than_an_offer_shows_is_signed_on_the_traveler(
     monkeypatch.setattr(steps, "MAX_SHOWN", 1)
     assert "SignIssueStep" not in offers(world, ncr, "con")
     with pytest.raises(PunchStateError, match="too much recorded"):
-        do(world, "con", "SignIssueStep", issue=ncr, traveler_version=site.version(ncr))
+        do(
+            world,
+            "con",
+            "SignIssueStep",
+            issue=ncr,
+            step="disposition",
+            traveler_version=site.version(ncr),
+        )
 
 
 # --- the offers --------------------------------------------------------------------------------
@@ -616,7 +904,11 @@ def _check_offers(site: Site, issue: str) -> None:
             assert ran, f"{name} is offered to {who} and takes no step"
             carried = offered[name].carries
             if "step" in carried:
-                do(world, who, name, dry=True, issue=issue, **{**more, **carried})
+                assert ran == [carried["step"]], (who, name, ran)
+                try:
+                    do(world, who, name, dry=True, issue=issue, **{**more, **carried})
+                except PunchRuleError as exc:
+                    assert "this step needs" in str(exc), (who, name, exc)
 
 
 def test_every_offered_command_runs_and_every_withheld_one_is_refused(site: Site) -> None:
