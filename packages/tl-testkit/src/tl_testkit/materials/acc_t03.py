@@ -114,7 +114,7 @@ def flange_wp(w: World, qty: str = "6.000", n: int = 1) -> tuple[str, str, str]:
 def check_registry_finds_the_check() -> None:
     check = check_object()
     assert check.name == NAME, check.name
-    assert check.version == "1", check.version
+    assert check.version == "2", check.version
     assert check.watches == WATCHES, check.watches
 
 

@@ -30,7 +30,7 @@ from tl_mod_materials.names import (
 )
 
 NAME = "materials_reserved"
-VERSION = "1"
+VERSION = "2"
 NO_LINES = "no material take-off lines on this work package"
 UNKNOWN = "the material take-off lines of this work package could not be read"
 
@@ -122,10 +122,15 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     resolve = (short_refs + receipt_refs)[:MAX_RESOLVE_VIA]
 
     if uncovered:
+        # how much is short, so a waiver of this answer ends when that grows
+        quantity = sum(
+            (dec(r.qty) - dec(r.reserved_qty) - dec(r.issued_qty) for r in short), dec(0)
+        )
         return _result(
             "blocked",
             f"{covered}/{total} material take-off lines covered; {len(uncovered)} short with no "
-            "open receipt and no PO line due by planned start",
+            "open receipt and no PO line due by planned start; quantity short "
+            f"{quantity.normalize():f}",
             resolve,
             covered,
             total,

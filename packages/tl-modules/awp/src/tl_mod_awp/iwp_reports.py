@@ -33,7 +33,7 @@ from tl_mod_awp.names import (
     IWP_SPLIT_STATE,
 )
 from tl_mod_awp.readiness import views as readiness_views
-from tl_mod_awp.readiness.engine import PASSING
+from tl_mod_awp.readiness.engine import PASSING, WAIVED, is_waived
 from tl_mod_awp.reports import NONE_TEXT, ZERO
 
 IWP_REPORT_NAMES: Final = (
@@ -155,7 +155,11 @@ def iwp_readiness(conn: Connection, scope: str) -> list[IwpReadinessRow]:
                 )
             )
             continue
-        blocked = [c.name for c in evaluation.checks if c.state == "blocked"]
+        blocked = [
+            f"{c.name} ({WAIVED})" if is_waived(c.state, c.detail) else c.name
+            for c in evaluation.checks
+            if c.state == "blocked"
+        ]
         rows.append(
             IwpReadinessRow(
                 number=iwp.number,

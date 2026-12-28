@@ -42,12 +42,14 @@ from tl_mod_requisitions.names import (
 )
 
 NAME: Final = "requisitions_fulfilled"
-VERSION: Final = "2"
+VERSION: Final = "3"
 NO_REQUISITION: Final = "no material requisition serves this work package"
 MET: Final = "{m}/{t} material requisitions met"
 WAITING: Final = "; {k} waiting on approval, stock, a receipt or a PO line"
 SHORT: Final = "; {k} short with nothing to cover it"
 FINISHED: Final = "; {k} finished with material not issued"
+#: A blocked answer says how much is short, so a waiver of it ends when that grows.
+QUANTITY: Final = "; quantity short {q}"
 UNKNOWN: Final = "the material requisitions of this work package could not be read"
 _ZERO: Final = Decimal(0)
 
@@ -164,6 +166,8 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     if uncovered:
         detail += SHORT.format(k=uncovered)
     if finished or uncovered:
+        quantity = sum((q for _, _, short in unmet for q in short.values()), _ZERO)
+        detail += QUANTITY.format(q=f"{quantity.normalize():f}")
         return _result("blocked", detail, resolve, done, total)
     return _result("pending", detail + WAITING.format(k=len(unmet)), resolve, done, total)
 

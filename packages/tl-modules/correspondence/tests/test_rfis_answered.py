@@ -205,3 +205,18 @@ def test_a_failed_read_is_unknown_with_the_fixed_detail(
         res = check.evaluate(conn, ledger.facts(), TODAY)
     engine.dispose()
     assert res.state == "unknown" and res.detail == UNKNOWN
+
+
+def test_sending_an_open_rfi_back_changes_the_blocked_answer(check: Any, ledger: Ledger) -> None:
+    """P2-REQ1-R2: a waiver is of the answer, so an RFI sent back must change it."""
+    ledger.rfi("P123-RFI-0001", None)
+    sent = ledger.rfi("P123-RFI-0002", "Issued")
+    before, _ = ledger.evaluate(check)
+    with ledger.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE cur_core_record SET status = 'Rejected' WHERE id = :i"), {"i": sent}
+        )
+    after, _ = ledger.evaluate(check)
+    assert before.detail == "0/2 RFIs answered; 1 not asked or sent back"
+    assert after.detail == "0/2 RFIs answered; 2 not asked or sent back"
+    assert [r.record_id for r in before.resolve_via] == [r.record_id for r in after.resolve_via]

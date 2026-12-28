@@ -36,7 +36,7 @@ from tl_mod_correspondence.names import (
 )
 
 NAME = "rfis_answered"
-VERSION = "1"
+VERSION = "2"
 NO_RFIS = "no RFIs linked to this work package"
 UNKNOWN = "the RFIs of this work package could not be read"
 
@@ -107,9 +107,12 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     else:
         state = "ok"
     resolve = (blocked + pending)[:MAX_RESOLVE_VIA]
+    detail = f"{answered}/{total} RFIs answered"
+    if blocked:  # a waiver ends when an open RFI is sent back
+        detail += f"; {len(blocked)} not asked or sent back"
     return _result(
         state,
-        f"{answered}/{total} RFIs answered",
+        detail,
         resolve,
         answered,
         total,

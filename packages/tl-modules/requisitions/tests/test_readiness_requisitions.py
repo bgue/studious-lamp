@@ -180,7 +180,7 @@ def contract(rig: Rig, iwp: str, expect_n_a: bool) -> None:
 def test_the_check_is_found_by_name_and_watches_four_types() -> None:
     found = load_checks()["requisitions_fulfilled"]
     assert isinstance(found, RequisitionsFulfilled)
-    assert (found.name, found.version) == ("requisitions_fulfilled", "2")
+    assert (found.name, found.version) == ("requisitions_fulfilled", "3")
     assert found.watches == TYPES
 
 
@@ -229,7 +229,10 @@ def test_ok_by_state(rig: Rig, iwp: str, status: str) -> None:
     rig.state(rid, status)
     rig.fulfilled(rid, "4", "1.999")
     got = rig.answer(iwp)
-    assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {FINISHED}")
+    assert (got.state, got.detail) == (
+        "blocked",
+        f"{met(0, 1)}; 1 {FINISHED}; quantity short 0.001",
+    )
     assert (refs(got), got.count_ok, got.count_total) == ([rid], 0, 1)
     rig.fulfilled(rid, "4", "2")
     got = rig.answer(iwp)
@@ -248,7 +251,7 @@ def test_a_finished_requisition_is_blocked_whatever_could_cover_it(
     rig.po("9001", "2026-11-03")
     contract(rig, iwp, False)
     got = rig.answer(iwp)
-    assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {FINISHED}")
+    assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {FINISHED}; quantity short 4")
     assert refs(got) == [rid]  # no PO line: it could not resolve anything
 
 
@@ -256,11 +259,11 @@ def test_finished_is_counted_beside_the_short_and_the_waiting(rig: Rig, iwp: str
     done, waiting = rig.raise_one(iwp), rig.raise_one(iwp, approve=False)
     rig.state(done, "Done")
     got = rig.answer(iwp)
-    assert (got.state, got.detail) == ("blocked", f"{met(0, 2)}; 1 {FINISHED}")
+    assert (got.state, got.detail) == ("blocked", f"{met(0, 2)}; 1 {FINISHED}; quantity short 8")
     assert refs(got) == [done, waiting]
     short = rig.raise_one(iwp)
     got = rig.answer(iwp)
-    assert got.detail == f"{met(0, 3)}; 1 {FINISHED}; 1 {SHORT}"
+    assert got.detail == f"{met(0, 3)}; 1 {FINISHED}; 1 {SHORT}; quantity short 12"
     assert refs(got) == [done, waiting, short]
 
 
@@ -315,7 +318,7 @@ def test_blocked_with_nothing_to_cover_it(rig: Rig, iwp: str) -> None:
     rig.po("9001", "2026-11-21")  # after the planned start
     contract(rig, iwp, False)
     got = rig.answer(iwp)
-    assert got.state == "blocked" and got.detail == f"{met(1, 3)}; 1 {SHORT}"
+    assert got.state == "blocked" and got.detail == f"{met(1, 3)}; 1 {SHORT}; quantity short 8"
     assert (got.count_ok, got.count_total) == (1, 3)
     assert refs(got) == [short, waiting]
 
@@ -443,7 +446,7 @@ def test_the_requisition_of_a_restricted_iwp_still_holds_it(
     rid = rig.raise_one(iwp)
     with restricted(rig.world.db, monkeypatch, {IWP}, iwp):
         got = rig.answer(iwp)
-        assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {SHORT}")
+        assert (got.state, got.detail) == ("blocked", f"{met(0, 1)}; 1 {SHORT}; quantity short 4")
         assert refs(got) == [rid]
 
 
@@ -636,7 +639,57 @@ def test_a_waived_hold_is_not_raised_again_for_the_same_facts(rig: Rig) -> None:
     view = package.evaluate()  # the same facts again
     assert package.holds() == [(hold, "Cleared")]
     assert answered(view) == {"constraints_cleared": "ok", "requisitions_fulfilled": "blocked"}
-    # Open question (report, Blocked): the engine counts the check's own answer, so a waived
-    # hold still leaves the package not Ready.
-    assert not view.ready
-    assert rig.world.state(package.iwp) == "Constraint check"
+    assert view.ready and rig.world.state(package.iwp) == "Ready"
+    detail = {c.name: c.detail for c in view.checks}["requisitions_fulfilled"]
+    assert detail == f"{met(0, 1)}; 1 {FINISHED}; quantity short 4; waived"
+
+
+# --- a waiver is for exactly the facts waived (R2) -----------------------------------------------
+
+
+@pytest.mark.parametrize("change", ["another with the same counts", "one more", "quantity"])
+def test_a_waiver_ends_when_the_requisitions_change(rig: Rig, change: str) -> None:
+    awp = AwpWorld(rig.world.db)
+    iwp = awp.iwp(planned_start=START.isoformat(), planned_finish="2026-11-27")
+    rig.sql("UPDATE cur_core_record SET status = 'Constraint check' WHERE id = :i", i=iwp)
+    first, second = rig.raise_one(iwp), rig.raise_one(iwp)
+    checks = {c.name: c for c in (ConstraintsCleared(), rig.check)}
+
+    def run() -> Any:
+        with open_uow(rig.world.db) as uow:
+            return rd.evaluate_now(uow, iwp, TODAY, checks)
+
+    def holds() -> list[tuple[str, str]]:
+        return [
+            (r["id"], r["status"] or "Open")
+            for r in rig.world.rows(
+                "SELECT c.id, r.status FROM cur_core_constraint c JOIN cur_core_record r "
+                "ON r.id = c.id WHERE c.subject_id = :i ORDER BY r.key",
+                i=iwp,
+            )
+        ]
+
+    assert not run().ready
+    ((hold, _),) = holds()
+    rig.world.core_call(
+        "ada",
+        ClearConstraint(
+            actor="user:ada", source="test", scope=SCOPE, constraint=hold, reason="not needed"
+        ),
+    )
+    assert run().ready and rig.world.state(iwp) == "Ready"
+
+    if change == "quantity":
+        rig.sql(
+            "UPDATE cur_requisitions_material_requisition SET lines_json = :j WHERE id = :i",
+            j=json.dumps([{"item_id": rig.item, "qty": "400", "uom": "EA"}]),
+            i=second,
+        )
+    else:
+        if change == "another with the same counts":
+            rig.state(first, "Cancelled")
+        rig.raise_one(iwp)
+
+    view = run()
+    assert not view.ready and rig.world.state(iwp) == "Constraint check"
+    assert [status for _, status in holds()] == ["Cleared", "Open"]

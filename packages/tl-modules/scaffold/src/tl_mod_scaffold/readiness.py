@@ -27,6 +27,7 @@ from tl_mod_scaffold.names import (
     GREEN,
     IN_USE,
     INSPECTED_STATE,
+    RED,
     REQUESTED,
     REQUIRES,
     SCAFFOLD,
@@ -34,7 +35,7 @@ from tl_mod_scaffold.names import (
 )
 
 NAME: Final = "scaffold_tagged"
-VERSION: Final = "1"
+VERSION: Final = "2"
 NO_SCAFFOLD: Final = "this work package requires no scaffold"
 UNKNOWN: Final = "the scaffolds of this work package could not be read"
 
@@ -128,6 +129,12 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
     detail = f"{good}/{total} required scaffolds tagged green and in date"
     if not not_good:
         return _result("ok", detail, ok=good, total=total)
+    # counts, so a waiver ends when a listed scaffold gets worse
+    bad = [by_id[ref.record_id] for ref in not_good]
+    if down := sum(1 for r in bad if str(r.state) not in (INSPECTED_STATE, IN_USE)):
+        detail += f"; {down} not standing"
+    if red := sum(1 for r in bad if r.tag == RED):
+        detail += f"; {red} tagged red"
     return _result("blocked", detail, not_good[:MAX_RESOLVE_VIA], good, total)
 
 
