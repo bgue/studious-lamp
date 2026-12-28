@@ -95,7 +95,8 @@ _COLUMNS = (
     "a.window_start, a.window_end, a.shift, a.place, tr.key AS traveler_key, a.offered_by, "
     "a.accepted_at, a.done_at, a.confirmed_by, a.confirmed_at, a.cancel_reason, "
     f"(SELECT COUNT(*) FROM {LINE_TABLE} n WHERE n.assignment_id = a.id) AS lines_total, "
-    "t.id AS t_id, t.route_package, t.route_id, t.route_version, t.route_hash, t.steps_json, "
+    "t.id AS t_id, t.subject_id, t.subject_type, t.route_package, t.route_id, t.route_version, "
+    "t.route_hash, t.steps_json, "
     "t.gate_inspections_json"
 )
 _LINES_SQL = text(
@@ -161,6 +162,8 @@ def _details(
             route_hash=str(h["route_hash"]),
             steps=list(_json(h["steps_json"], [])),
             gate_inspections=dict(_json(h["gate_inspections_json"], {})),
+            subject_id=str(h["subject_id"]),
+            subject_type=str(h["subject_type"]),
         )
         for h in heads
         if h["t_id"] is not None

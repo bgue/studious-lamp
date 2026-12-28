@@ -84,12 +84,15 @@ MODELS = {
 #: The one word of the correspondence module the RFI create form asks (P2-VP2 T14b).
 CORRESPONDENCE = {"correspondence.view": "read"}
 
-#: The seven words of the punch list (P2-PUNCH S1; an assignment is an edit, no assign word) and the
-#: six of checklists and inspections (P2-INSP S1).
+#: The seven words of the punch list (P2-PUNCH S1; an assignment is an edit, no assign word), the
+#: six of checklists and inspections (P2-INSP S1) and the four of issues (ADR-0050; two are the
+#: sign words of route steps, ADR-0051 d3).
 QUALITY = {
     "quality.view": "read",
     "quality.issue.raise": "user",
     "quality.issue.edit": "user",
+    "quality.ncr.disposition": "controller",
+    "quality.issue.close": "controller",
     "quality.punch.raise": "user",
     "quality.punch.edit": "user",
     "quality.punch.clear": "user",

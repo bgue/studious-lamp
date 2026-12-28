@@ -485,8 +485,9 @@ def test_six_new_access_words_and_the_punch_words_unchanged() -> None:
     words = load_access_words()
     quality = {w: t for w, t in words.items() if w.startswith("quality.")}
     issue = {"quality.issue.raise": "user", "quality.issue.edit": "user"}  # P2-QUAL-U1a
-    assert quality == {**WORDS, **INSP_WORDS, **issue}
-    assert len(quality) == 15
+    signs = {"quality.ncr.disposition": "controller", "quality.issue.close": "controller"}  # Q1
+    assert quality == {**WORDS, **INSP_WORDS, **issue, **signs}
+    assert len(quality) == 17
     for word, table in INSP_WORDS.items():
         assert table_word(word) == table
 

@@ -60,9 +60,9 @@ def _shipped() -> RouteDef:
 # ---- BUILT_KEYS ------------------------------------------------------------------------------
 
 
-def test_the_built_keys_are_the_seven_of_rt1() -> None:
+def test_the_built_keys_are_those_of_rt1_and_sign() -> None:
     assert sorted(BUILT_KEYS) == sorted(
-        ["after", "gate", "when", "evidence", "inspection", "credit", "quantity"]
+        ["after", "gate", "when", "evidence", "inspection", "credit", "quantity", "sign"]
     )
 
 

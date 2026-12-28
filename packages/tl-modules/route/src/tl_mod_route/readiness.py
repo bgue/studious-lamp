@@ -8,7 +8,8 @@ that has one and whether an open blocking constraint of phase ``start`` holds th
 A step that is not stored ``done``, ``confirmed``, ``held``, ``failed``, ``waived`` or ``void`` is
 ``ready`` when every ``after`` step is ``done``, ``confirmed`` or ``waived`` (an excluded one is not
 part of the traveler and does not count), every earlier gate is ``confirmed`` or ``waived`` and
-nothing blocks the traveler.
+nothing blocks the traveler and the subject's module holds no linked record against the step
+(``linked_steps``, ADR-0051 d4).
 A step with an inspection takes its state from the inspection: ``done`` for a passing result that is
 Done, ``confirmed`` for one that is Verified, ``failed`` for a result that does not pass. Only the
 inspection's verify confirms a gate.
@@ -17,7 +18,7 @@ inspection's verify confirms a gate.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,8 +26,10 @@ from sqlalchemy import Connection, bindparam, text
 from tl_core import confidentiality
 from tl_core.confidentiality import Viewer
 from tl_core.constraints.guard import open_blocking
+from tl_core.modules import ModuleHookError
 from tl_core.services.errors import RecordNotFoundError
 
+from tl_mod_route import subjects as subject_registry
 from tl_mod_route.errors import MSG_UNKNOWN
 from tl_mod_route.names import (
     CONFIRMED,
@@ -53,6 +56,8 @@ WHY_AFTER = "after"
 WHY_GATE = "gate"
 WHY_BLOCKED = "blocked"
 WHY_INSPECTION_CANCELLED = "inspection_cancelled"
+WHY_LINKED = "linked"
+MSG_NO_SUBJECT_TYPE = "no module declares the subject type of a traveler"
 
 _FIXED = frozenset({HELD, WAIVED, STEP_VOID})
 _FINISHED = frozenset({DONE, CONFIRMED, WAIVED})
@@ -116,6 +121,7 @@ def effective_states(
     rows: Mapping[str, StepRow],
     inspections: Mapping[str, InspectionFact],
     blocked: bool,
+    linked: Collection[str] = (),
 ) -> list[StepView]:
     """The included steps in file order with their effective state (see the module text)."""
     base = {s.key: _base_state(s, rows.get(s.key), inspections.get(s.key)) for s in steps}
@@ -133,7 +139,7 @@ def effective_states(
             if found is not None and found.state == INSPECTION_CANCELLED:
                 why = WHY_INSPECTION_CANCELLED
             else:
-                why = _why_not(spec, base, included, earlier_gates, blocked)
+                why = _why_not(spec, base, included, earlier_gates, blocked, linked)
                 if why is None:
                     state = READY
         views.append(
@@ -157,6 +163,7 @@ def _why_not(
     included: set[str],
     earlier_gates: Sequence[str],
     blocked: bool,
+    linked: Collection[str],
 ) -> str | None:
     if any(k in included and base.get(k) not in _FINISHED for k in spec.after):
         return WHY_AFTER
@@ -164,6 +171,8 @@ def _why_not(
         return WHY_GATE
     if blocked:
         return WHY_BLOCKED
+    if spec.key in linked and not spec.inspection:
+        return WHY_LINKED
     return None
 
 
@@ -265,13 +274,35 @@ def inspection_facts(
     return {k: found[v] for k, v in gate_inspections.items() if v in found}
 
 
+def linked_steps(
+    conn: Connection, subject_type: str, subject_ids: Sequence[str]
+) -> Mapping[str, Collection[str]]:
+    """The step keys each subject's module holds back until a linked record is closed, asked once
+    for all ``subject_ids`` of one type. A subject not in the answer waits for nothing.
+    ``ModuleHookError`` for a type no module declares: what may hold it is unknown."""
+    entry = subject_registry.subjects().get(subject_type)
+    if entry is None:
+        raise ModuleHookError(MSG_NO_SUBJECT_TYPE)
+    if entry.blockers is None:
+        return {}
+    return entry.blockers(conn, subject_ids)
+
+
+def linked_of(conn: Connection, traveler: TravelerRow) -> Collection[str]:
+    """``linked_steps`` for one traveler."""
+    found = linked_steps(conn, traveler.subject_type, [traveler.subject_id])
+    return found.get(traveler.subject_id, ())
+
+
 def views_of(conn: Connection, traveler: TravelerRow, specs: Sequence[StepSpec]) -> list[StepView]:
-    """``effective_states`` for an already loaded traveler: two more queries."""
+    """``effective_states`` for an already loaded traveler: two more queries, and the blocker of
+    its subject type when it has one."""
     return effective_states(
         specs,
         traveler.rows,
         inspection_facts(conn, traveler.gate_inspections),
         bool(open_blocking(conn, traveler.id, START_PHASE)),
+        linked_of(conn, traveler),
     )
 
 

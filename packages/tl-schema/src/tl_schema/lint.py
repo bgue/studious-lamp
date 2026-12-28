@@ -44,7 +44,7 @@ _SHORT_DESCRIPTION = f"description is shorter than {MIN_DESCRIPTION_LENGTH} char
 @dataclass(frozen=True)
 class LintIssue:
     severity: Literal["error", "warning"]
-    rule: str  # "L001"-"L008", "R001"-"R007", "F001"-"F005", "K001"-"K006", "T001"-"T009"
+    rule: str  # "L001"-"L008", "R001"-"R008", "F001"-"F005", "K001"-"K006", "T001"-"T009"
     package: str  # "name@version"
     path: str  # "psets.valve_data.properties.size_in", "code_lists.MaterialCode"
     message: str
@@ -331,7 +331,6 @@ _UNBUILT_TEXT = {
     "labour": "routes: step {step} names labour, which is not published yet",
     "tools": "routes: step {step} names tools, which is not published yet",
     "documents": "routes: step {step} names documents, which is not published yet",
-    "sign": "routes: step {step} names sign, which is not published yet",
     "on_reject": "routes: step {step} names on_reject, which is not published yet",
     "dial": "routes: step {step} names a dial, which is not published yet",
 }
