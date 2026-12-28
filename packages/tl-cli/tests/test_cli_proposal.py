@@ -163,7 +163,7 @@ def test_show_marks_every_field_an_accept_will_clear(env: dict[str, str]) -> Non
         factory(env), tool="create_record", agent=AGENT, command=command, summary="Weld"
     )
     lines = run(env, "proposal", "show", view.proposal_id).stdout.splitlines()
-    assert "  description  (cleared)" in lines
+    assert "  description  (empty)" in lines
     assert not any(line.startswith("  key") for line in lines)  # not sent: not listed
 
 
