@@ -99,6 +99,11 @@ def refused(run: Callable[[], Any], error: type[Exception], message: str) -> Non
     assert str(caught.value) == message
 
 
+def _sent(carried: dict[str, str]) -> dict[str, Any]:
+    """What an offer carries, as the fields of its command."""
+    return dict(carried)
+
+
 class Site:
     """The route world with the shipped routes, their forms published and a place for photos."""
 
@@ -328,10 +333,10 @@ def test_the_same_record_sent_twice_records_one_step(
     offer = offers(world, issue, "rob")["RecordIssueStep"]
     assert offer.carries == {"step": step}
     assert [line.endswith(f"({step})") for line in offer.shows] == [True]
-    do(world, "rob", "RecordIssueStep", issue=issue, **offer.carries)
+    do(world, "rob", "RecordIssueStep", issue=issue, **_sent(offer.carries))
     events = world.count("events")
     with pytest.raises((PunchStateError, RouteStateError)):
-        do(world, "rob", "RecordIssueStep", issue=issue, **offer.carries)
+        do(world, "rob", "RecordIssueStep", issue=issue, **_sent(offer.carries))
     with pytest.raises(PunchRuleError, match=rf"\({after}\)"):
         do(world, "rob", "RecordIssueStep", issue=issue)
     assert world.count("events") == events
@@ -349,7 +354,7 @@ def test_a_refusal_drawn_for_one_step_never_refuses_another(site: Site) -> None:
     site.record(ncr, "correct")
     events = world.count("events")
     with pytest.raises(RouteStateError):
-        do(world, "con", "RefuseIssueStep", issue=ncr, reason="wrong", **drawn.carries)
+        do(world, "con", "RefuseIssueStep", issue=ncr, reason="wrong", **_sent(drawn.carries))
     assert world.count("events") == events and site.state(ncr, "correct") == "done"
 
 
@@ -811,7 +816,7 @@ def test_a_step_whose_form_changed_is_refused_and_recorded_again_not_signed(
         {"step": "disposition"},
     ):
         refused(
-            lambda carried=carried: do(world, "con", "SignIssueStep", issue=ncr, **carried),
+            lambda carried=carried: do(world, "con", "SignIssueStep", issue=ncr, **_sent(carried)),
             PunchStateError,
             steps.MSG_FORM_CHANGED,
         )
