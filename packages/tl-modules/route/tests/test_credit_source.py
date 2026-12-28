@@ -196,8 +196,7 @@ def test_a_gate_earns_on_its_verify_and_not_on_a_result_alone(world: RtWorld) ->
     world.call("con", "VerifyInspection", inspection=world.gate_inspection(traveler))
     figure = _figure(world, iwp)
     assert figure.pct == Decimal("10.0") and figure.items[0].steps == ("Pre-pour hold",)
-    # verify is a quality command and triggers no recompute: the stored figure waits (Q4)
-    assert _stored(world, iwp) is None
+    assert _stored(world, iwp) == "10.0"  # the verify records it (P2-QUAL G2)
     _do_and_confirm(world, traveler, "formwork")
     assert _stored(world, iwp) == "25.0"
 

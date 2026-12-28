@@ -68,6 +68,10 @@ driver() { # driver MODE [ARG...]: the API, TUI and MCP checks; their output is 
   uv run python dev/demos/p2_i4_demo.py "$@" 2>"$workdir/driver.err" \
     || { grep -v 'UV_NATIVE_TLS' "$workdir/driver.err" >&2; fail "an exit clause was not met: $*"; }
 }
+driver_b() { # driver_b MODE [ARG...]: the material, scaffold and toolcrib steps (their output is shown)
+  uv run python dev/demos/p2_i4b_demo.py "$@" 2>"$workdir/driver.err" \
+    || { grep -v 'UV_NATIVE_TLS' "$workdir/driver.err" >&2; fail "an exit clause was not met: $*"; }
+}
 as() { # as NAME cmd...: run a command with that person's CLI session
   local who="$1"; shift
   TL_SESSION_FILE="$workdir/session-$who.json" "$@"
@@ -173,6 +177,11 @@ run_backend() {
   out="$(as uma tl wo show "$WO" --project P123)"; echo "$out"
   expect "requisition $MAT" "$out"
   expect "state Open" "$out"
+  # a work order closed with material not issued holds the IWP (ADR-0060 D25): issue it first
+  out="$(as ada tl admin roles grant sue --project P123 --module materials --role superuser --reason demo)"; echo "$out"
+  expect "granted superuser on materials for project:P123 to sue" "$out"
+  driver_b flanges
+  out="$(as uma tl req fulfil "$MAT" --project P123)"; echo "$out"
   out="$(as sue tl wo schedule "$WO" --start 2026-11-16 --finish 2026-11-20 --project P123)"; echo "$out"
   expect "schedule $WO  version" "$out"
   out="$(as sue tl wo assign "$WO" --to user:rob --project P123)"; echo "$out"
@@ -236,10 +245,6 @@ run_backend() {
   expect "P123-REQ-LAB-$(printf '%04d' $((labour + 1)))  labor  Requested  normal  -  user:uma" "$out"
   clause 4 "API, palette screens (170x44) and MCP agree with tl req show; an agent's proposal waits for uma, who accepts it"
 
-  driver_b() { # driver_b MODE [ARG...]: the scaffold checks of clauses 5 and 6 (their output is shown)
-    uv run python dev/demos/p2_i4b_demo.py "$@" 2>"$workdir/driver.err" \
-      || { grep -v 'UV_NATIVE_TLS' "$workdir/driver.err" >&2; fail "an exit clause was not met: $*"; }
-  }
   step "[$backend] clause 5: a scaffold for the IWP, tagged green, the IWP's check ok; a failed inspection blocks it"
   out="$(as ada tl admin roles grant sue --project P123 --module scaffold --role superuser --reason demo)"; echo "$out"
   expect "granted superuser on scaffold for project:P123 to sue" "$out"
@@ -258,8 +263,6 @@ run_backend() {
   clause 6 "the job flags the overdue scaffold once; dismantle refused while the IWP is Issued; allowed after it is cancelled"
 
   step "[$backend] clause 7: the toolcrib screen issues a tool to a person and takes it back, one line each"
-  out="$(as ada tl admin roles grant sue --project P123 --module materials --role superuser --reason demo)"; echo "$out"
-  expect "granted superuser on materials for project:P123 to sue" "$out"
   driver_b toolcrib
   clause 7 "F2 issues one elbow from TC1 to Ana Ruiz and Ctrl+R takes it back; on hand 5 -> 4 -> 5 (keyboard only, sue defines TC1, uma receives 5 EA into it)"
 

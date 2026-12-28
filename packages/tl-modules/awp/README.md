@@ -2,7 +2,7 @@
 
 The awp module (M3, part 1) keeps the WBS and its cost-code allocation, the path of construction, the construction work areas (CWA), the construction work packages (CWP) and the owner's EWP and PWP references for a project. It implements the budget rollup from CWP to WBS node to cost code (§1 scope of `docs/build-spec/specs/m3-wbs-cwp.md`; brief §8 and §9 for the packaging context, `docs/brief-v0.4.md`).
 
-From P2-I2 it also keeps the interim work packages (IWP): their scope, pins, sign-off, issue and hold, and their readiness, the last evaluation of the nine readiness checks. Constraints on any record are a core type (`tl_core.constraints`, ADR-0024); this module only reads them and reads their effect on readiness. Runbook: `docs/runbooks/iwp-readiness.md`.
+From P2-I2 it also keeps the interim work packages (IWP): their scope, pins, sign-off, issue and hold, and their readiness, the last evaluation of the eleven readiness checks. Constraints on any record are a core type (`tl_core.constraints`, ADR-0024); this module only reads them and reads their effect on readiness. Runbook: `docs/runbooks/iwp-readiness.md`.
 
 From P2-I5 it also keeps the weekly plan (`awp.WeeklyPlan`: one per ISO week, its commitments and outcomes), the earned progress of each IWP under the rules of credit in force for the project, the KPI tiles and the IWP work pack. Runbooks: `docs/runbooks/weekly-cycle.md`, `docs/runbooks/rules-of-credit.md`, `docs/runbooks/iwp-pack.md`.
 
@@ -187,7 +187,7 @@ From `packages/tl-mcp/src/tl_mcp/iwp_tools.py` (not `awp_tools.py`). Each needs 
 
 ### Readiness (P2-I2)
 
-`tl_mod_awp/readiness/` (engine, job, projector, view) evaluates one IWP per job (`ready:<iwp>`). It runs the nine checks named in D9 and writes `IWP.ReadinessEvaluated`; when the IWP is Ready after the evaluation it also writes `IWP.Ready`. The checks are registered through the entry-point group `throughline.readiness_checks`.
+`tl_mod_awp/readiness/` (engine, job, projector, view) evaluates one IWP per job (`ready:<iwp>`). It runs the eleven registered checks and writes `IWP.ReadinessEvaluated`; when the IWP is Ready after the evaluation it also writes `IWP.Ready`. The checks are registered through the entry-point group `throughline.readiness_checks`.
 
 | Check | Source | Answer in this release |
 |---|---|---|

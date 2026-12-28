@@ -133,12 +133,18 @@ Five steps; keys `1` to `5` switch between them. Actions are keys on the highlig
 - `tl constraint ls` filters: `--subject`, `--state`, `--category`, `--phase`, `--blocking` or `--advisory`, `--owner`.
   `tl constraint groups` groups the filtered list by `owner`, `category` or `age`.
 - The total counts only the constraints the viewer may see.
+- A constraint changes only through its own commands; clearing or withdrawing a check's hold needs
+  `core.constraint.waive`. Removing a link that a readiness check reads, and some splits, need the same word
+  (`docs/runbooks/iwp-readiness.md` step 2).
 
 ## Readiness reads
 
-- One evaluation per IWP: the last of the nine checks (`documents_current`, `rfis_answered`, `materials_reserved`,
-  `constraints_cleared`, `permits_planned`, `inspections_planned`, `labour_requested`, `predecessors_handed_over`,
-  `model_slice_available`).
+- One evaluation per IWP: the last of the eleven checks (`documents_current`, `rfis_answered`, `materials_reserved`,
+  `constraints_cleared`, `permits_planned`, `inspections_planned`, `labour_requested`, `scaffold_tagged`,
+  `requisitions_fulfilled`, `predecessors_handed_over`, `model_slice_available`). The last two always answer `n_a`.
+- `requisitions_fulfilled` is met only when every line of the IWP's material requisitions is issued in full; Done or
+  Closed with a line short is `blocked`, and only a clear with a reason by a holder of `core.constraint.waive` passes
+  its hold.
 - A check answers `ok`, `blocked`, `pending`, `n_a` or `unknown`. `ok` and `n_a` pass (D9).
 - `readiness ls` lists each IWP with its last evaluation. Counts per IWP row on the IWP log are a follow-up (D33).
 - The web readiness page takes `number` as a query value and shows that IWP's evaluation.

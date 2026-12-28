@@ -1,6 +1,6 @@
 # Module spec: requisitions
 
-Status: as built for P2-I4A (raise to close). Written by: P2-I4A-T12. Brief sections: §9 (M9), §18.3, §24.
+Status: as built for P2-I4A (raise to close) and P2-REQ1 (fulfilment from stock). Written by: P2-I4A-T12. Brief sections: §9 (M9), §18.3, §24.
 Contract: [phase2-contracts-draft.md](../../build-spec/phase2-contracts-draft.md) §3. Decisions: ADR-0016 (confidentiality),
 ADR-0014 section 8 and ADR-0027 (what an agent may propose). Package: `packages/tl-modules/requisitions/README.md`.
 
@@ -34,7 +34,7 @@ moves the requisition when the work order moves. Requested or Approved can be ca
 requisition also cancels its Open work order.
 
 ## Commands and who may run them
-`REQUISITIONS_COMMANDS` in `packages/tl-modules/requisitions/src/tl_mod_requisitions/module.py` lists ten commands,
+`REQUISITIONS_COMMANDS` in `packages/tl-modules/requisitions/src/tl_mod_requisitions/module.py` lists eleven commands,
 each with one access word from [`docs/reference/access-words.md`](../../reference/access-words.md).
 
 | Access word | Commands |
@@ -44,13 +44,14 @@ each with one access word from [`docs/reference/access-words.md`](../../referenc
 | `requisitions.cancel` (user) | `CancelRequisition` (reason required) |
 | `requisitions.start` (user) | `StartWorkOrder` |
 | `requisitions.complete` (user) | `CompleteWorkOrder` |
+| `requisitions.fulfil` (user), with `materials.move` | `FulfilRequisition` (a material requisition in Approved, Scheduled or In progress) |
 | `requisitions.approve` (controller) | `ApproveRequisition`: opens the work order |
 | `requisitions.reject` (controller) | `RejectRequisition` (reason required) |
 | `requisitions.schedule` (controller) | `ScheduleWorkOrder` |
 | `requisitions.assign` (controller) | `AssignWorkOrder` |
 | `requisitions.close` (controller) | `CloseWorkOrder` |
 
-`requisitions.fulfil` (user) is in the access words yaml. No command carries it yet. The word `requisitions.view`
+The word `requisitions.view`
 (read) gates the API routes and the CLI reads (`ls`, `show`). The MCP reads do not check it yet (see the reference page).
 
 Who holds a word: a module role grants words (`viewer` holds `read`; `user` holds `read` and `user`; `superuser` holds
@@ -61,13 +62,16 @@ holds the `user` role in every module, so a person is `user` unless a grant says
 ## Confidentiality
 A requisition inherits the class of its subject: `for_record_id`, the IWP or CWP it serves (ADR-0016). A hidden
 requisition is absent from every list, its work order is hidden with it, and its detail reads as a missing record.
+A requisition's history shows no id of a record the reader may not read (item, cost code, from-location, lot,
+location, take-off line); the quantities stay. Fulfilment reads stock as the lowest viewer, so restricted stock is
+never issued.
 The MCP tests read as five kinds of reader (`packages/tl-mcp/tests/test_requisition_tools.py`); the confidentiality
 tests are in `tests/confidentiality/test_core.py`.
 
 ## Agents
 An agent never runs a requisition command. It proposes a new requisition with `propose_requisition` (MCP), and a person
 with `requisitions.raise` accepts it as themselves. Approve, reject, schedule, assign, start, complete, close, edit and
-cancel are not proposable; `tests/tools/proposable_exclusions.toml` records each one and its reason.
+cancel are not proposable, and fulfil has no propose tool; `tests/tools/proposable_exclusions.toml` records each one and its reason.
 
 ## Events
 | Event | Stream | Meaning |
@@ -75,7 +79,7 @@ cancel are not proposable; `tests/tools/proposable_exclusions.toml` records each
 | `Requisition.Raised` | the requisition's | Created; the payload is flat: base fields and the fields of its kind |
 | `Requisition.Revised` | the requisition's | Fields changed while Requested; `changes` maps each field to `[old, new]` |
 | `Requisition.Approved`, `.Rejected`, `.Cancelled` | the requisition's | The decision; the reason is in the payload for reject and cancel |
-| `Requisition.Fulfilled` | the requisition's | Declared; not emitted by any command yet |
+| `Requisition.Fulfilled` | the requisition's | What a fulfil issued, per line with its picks; also when nothing was issued |
 | `WorkOrder.Opened`, `.Scheduled`, `.Assigned`, `.Started`, `.Completed`, `.Closed` | the work order's | The work order's life; each carries `requisition_id` |
 
 `Requisition.Approved`, `Requisition.Rejected` and `WorkOrder.Completed` carry feed text. Every payload has an
@@ -86,15 +90,16 @@ and the generated catalog.
 | Surface | Reads | Doc |
 |---|---|---|
 | API | four routes under `/projects/{project}/requisitions` and `/projects/{project}/work-orders` | [reference](../../reference/requisitions.md) |
-| CLI | `tl req ls`, `tl req show`, `tl wo ls`, `tl wo show` | [runbook](../../runbooks/requisitions.md) |
-| TUI | the requisition log (palette: `requisitions`), the work order backlog (palette: `work-orders`) and one-item screens | [runbook](../../runbooks/requisitions.md) |
+| CLI | `tl req ls`, `tl req show` (lines, picks, shortage key), `tl wo ls`, `tl wo show` | [runbook](../../runbooks/requisitions.md) |
+| TUI | the requisition log (palette: `requisitions`), the work order backlog (palette: `work-orders`) and one-item screens; a material requisition has a Fulfilment section | [runbook](../../runbooks/requisitions.md) |
 | MCP | `list_requisitions`, `get_requisition`, `list_work_orders`, `get_work_order`, `propose_requisition` | [reference](../../reference/requisitions.md) |
 
 ## Not built yet
-Stock fulfilment, first-in first-out lots, the shortage constraint, the labour forecast, reports, the TUI write actions
-for requisitions, and the first module-to-module import (the scaffold module reading `api.py`). See
-[`docs/build-spec/DEFERRED.md`](../../build-spec/DEFERRED.md).
+The labour forecast, `tl req report`, the web and TUI write actions for requisitions (fulfil among them) and reserving
+stock at approval. See [`docs/build-spec/DEFERRED.md`](../../build-spec/DEFERRED.md).
 
 ## Demo
 `just demo P2-I4` runs `dev/demos/P2-I4.sh` on SQLite and Postgres: raise, approve, a work order to close, the
 refusal of an unauthorised approve, numbering under two writers, and one state across API, TUI and MCP.
+`just demo P2-REQ1` runs `dev/demos/P2-REQ1.sh`: fulfilment from stock, the shortage constraint and the IWP readiness
+check.
