@@ -16,8 +16,8 @@ G3 p mrg f e7038d9a1 checklist code
 Q3a p mrg f d4fb2d00d void, CAR hold, propose_issue
 Q3b p todo f - step acts and offers; after Q3a
 Q4 p todo f - demo, both databases, security review
-U4a p todo f - after review fixes
-U4b p todo f - after U4a
+U4a p todo f - spec r10; after K6, Q3b merge
+U4b p todo f - spec r10; after U4a; splits at 600
 
 ## DEC
 D1 2026-12-24 p2/qual cut from p2/register; README "Re-plan r1".
@@ -55,13 +55,17 @@ Q11 voiding an open CAR releases its NCR (controller, reason). default yes. need
 Q12 a CAR names one NCR; added links hold nothing; several NCRs need one CAR each. default accept. needs owner raised r9
 Q13 issue step evidence: newest form and new photos since the last sign, no picker (web traveler page picks). default yes. needs owner raised r9
 Q14 The demo project has no quality routes adopted: `tl quality raise` answers "no route is in force" until an admin publishes and adopts `co.acme.quality-routes@1.0.0`. default: the seed adopts it with Q4. needs orch raised release 0.2.0
+Q16 U4b: in `hard` mode, is a reject or conditional reading with a bad instrument refused too? default no: a failed result is a safety fact, recorded with a warning. needs owner raised r10
+Q17 U4b: no `issue-calibration` route in force when a calibration fails. default the failure is still recorded, no issue, raised by hand later. needs owner raised r10
+Q18 U4b: results already recorded or verified with a failed instrument. default nothing by itself: the impact read lists them, a person decides in the CAL issue. needs owner raised r10
+Q19 U4a: the server takes as certificate the newest image or PDF attached since the last entry, whoever attached it. default accept; the controller is shown the file and its uploader before recording, and a later file is refused. needs owner raised r10
 
 ## NEXT
 1. Merge p2/register-qual-plan into p2/register.
 2. When P2-REQ1-A1 is merged: dispatch Q3a and G3 (2 slots; generated files: later side reruns `just gen`).
 3. After Q3a: Q3b. Write its permission snapshot entries by hand (and Q3a's: `VoidIssue`, `RaiseIssue`).
 4. After Q3b and G3: Q4 and the wave security review (`Q4-demo-review.md`), then fixes.
-5. Next planning round: U4a, U4b specs.
+5. After the DONE of Q4: dispatch U4a (`U4a-instruments.md`), then U4b; U4b holds the security questions.
 6. Owner packet: Q1 to Q6, Q8 to Q13 before any trunk merge.
 
 ## REFS
