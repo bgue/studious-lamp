@@ -74,6 +74,7 @@ class RecordIssueStep(KitCommand):
     quantity: Line | None = Field(
         default=None, min_length=1, max_length=16, pattern=r"^[0-9]{1,12}(\.[0-9]{1,3})?$"
     )
+    traveler_version: int | None = None
 
 
 class SignIssueStep(KitCommand):
@@ -91,6 +92,7 @@ class RefuseIssueStep(KitCommand):
     issue: RecordId
     expected_version: int | None = Field(default=None, ge=1)
     step: Line | None = Field(default=None, min_length=1, max_length=64)
+    traveler_version: int | None = None
     reason: Line = Field(min_length=1, max_length=300)
 
 
@@ -108,6 +110,7 @@ class WaiveIssueStep(KitCommand):
     issue: RecordId
     expected_version: int | None = Field(default=None, ge=1)
     step: Line | None = Field(default=None, min_length=1, max_length=64)
+    traveler_version: int | None = None
     reason: Line = Field(min_length=1, max_length=300)
 
 
@@ -480,6 +483,12 @@ KIT = KitModule(
                     max_length=16,
                     pattern="^[0-9]{1,12}(\\.[0-9]{1,3})?$",
                 ),
+                InputIR(
+                    name="traveler_version",
+                    label="Traveler version",
+                    kind="int",
+                    help="the version that what you read was at",
+                ),
             ),
             target="issue",
             delegation="excluded:reserved",
@@ -524,6 +533,12 @@ KIT = KitModule(
                     max_length=64,
                     help="the step key, as the offer lists it; it is never guessed",
                 ),
+                InputIR(
+                    name="traveler_version",
+                    label="Traveler version",
+                    kind="int",
+                    help="the version that what you read was at",
+                ),
                 InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
             ),
             target="issue",
@@ -562,6 +577,12 @@ KIT = KitModule(
                     kind="line",
                     max_length=64,
                     help="the step key, as the offer lists it; it is never guessed",
+                ),
+                InputIR(
+                    name="traveler_version",
+                    label="Traveler version",
+                    kind="int",
+                    help="the version that what you read was at",
                 ),
                 InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
             ),

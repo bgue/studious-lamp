@@ -104,6 +104,7 @@ MSG_FORM_CHANGED = (
 )
 MSG_TOO_MUCH = "there is too much recorded to show here; read it on {key} and sign the step there"
 MSG_READ_FIRST = "to sign, read what follows, then pass traveler_version {version}: "
+MSG_OTHERS_WAIT = "other steps wait for a signature too"
 
 #: (command, its label, the route word its handler asks).
 ACTS = (
@@ -268,6 +269,7 @@ def step_offers(conn: Connection, issue_id: str, *, actor: str) -> list[ActionOf
     except RouteError:  # over, or a route that no longer loads
         return []
     holder = holder_for_actor(conn, actor)
+    version = {"traveler_version": str(ctx.version)}
     offers: list[ActionOffer] = []
     for command, label, word in ACTS:
         if not holds_word(
@@ -279,7 +281,9 @@ def step_offers(conn: Connection, issue_id: str, *, actor: str) -> list[ActionOf
             offer = _sign_offer(ctx, label, keys)
             offers.extend([] if offer is None else [offer])
         elif keys:
-            offers.append(_offer(command, label, _named_lines(ctx, command, keys), keys))
+            # a reopen acts on no attempt a page showed, so it takes no version
+            read_at = None if command == "ReopenIssueStep" else version
+            offers.append(_offer(command, label, _named_lines(ctx, command, keys), keys, read_at))
     return offers
 
 
@@ -298,14 +302,15 @@ def _offer(
 
 
 def _named_lines(ctx: _Steps, command: str, keys: Sequence[str]) -> list[str]:
-    """Each step the act can take as ``name (key)``; a reopen also says whether it adds it."""
+    """Each step the act can take as ``name (key)``; a reopen also says whether it adds it. When
+    that is more than an offer can show, the keys alone."""
     included = {str(s["key"]): bool(s["included"]) for s in ctx.traveler.steps}
     said = [listed(ctx.route, key) for key in keys]
     if command == "ReopenIssueStep":
         verbs = ["reopen" if included[key] else "add" for key in keys]
         said = [f"{verb} {step}" for verb, step in zip(verbs, said, strict=True)]
     lines = [part for line in said for part in wrap(line)]
-    return lines if len(lines) <= MAX_SHOWN else wrap("; ".join(said))
+    return lines if len(lines) <= MAX_SHOWN else wrap("; ".join(keys))
 
 
 def _signable(ctx: _Steps, keys: Sequence[str]) -> dict[str, list[str]]:
@@ -322,13 +327,20 @@ def _signable(ctx: _Steps, keys: Sequence[str]) -> dict[str, list[str]]:
 
 def _sign_offer(ctx: _Steps, label: str, keys: Sequence[str]) -> ActionOffer | None:
     """Offered for the steps whose facts agree, whose forms are as recorded and whose evidence the
-    viewer reads, with all of it shown; none when that is more than an offer can show."""
+    viewer reads, with all of it shown. When they do not fit an offer together, for the first that
+    fits alone, saying that others wait; none when no step fits."""
     found = _signable(ctx, keys)
     lines = [line for said in found.values() for line in said]
-    if not found or len(lines) > MAX_SHOWN:
+    signed = list(found)
+    if len(lines) > MAX_SHOWN:
+        first = next((key for key, said in found.items() if len(said) < MAX_SHOWN), None)
+        if first is None:
+            return None
+        lines, signed = [*found[first], MSG_OTHERS_WAIT], [first]
+    if not signed:
         return None
     version = {"traveler_version": str(ctx.version)}
-    return _offer("SignIssueStep", label, lines, list(found), version)
+    return _offer("SignIssueStep", label, lines, signed, version)
 
 
 # --- the commands --------------------------------------------------------------------------------
@@ -375,6 +387,12 @@ def _named(ctx: _Steps, command: str, issue_id: str, step: str | None) -> str:
         raise PunchStateError(MSG_NO_STEP_NOW)
     steps = ", ".join(listed(ctx.route, key) for key in found)
     raise PunchRuleError(MSG_WHICH_STEP.format(steps=steps))
+
+
+def _current(ctx: _Steps, read_at: int | None) -> None:
+    """A page acts on the traveler it showed: ``read_at``, when given, is the current version."""
+    if read_at not in (None, ctx.version):
+        raise StaleVersionError(MSG_STALE)
 
 
 def _route_cmd(cmd: Command, ctx: _Steps, key: str) -> dict[str, Any]:
@@ -441,6 +459,7 @@ def handle_record_issue_step(uow: UnitOfWork, cmd: RecordIssueStep) -> CommandRe
     """Record a step of the issue with the evidence the server finds."""
     cmd, issue, ctx = _open(uow, cmd, cmd.issue, cmd.expected_version)
     key = _named(ctx, "RecordIssueStep", issue.id, cmd.step)
+    _current(ctx, cmd.traveler_version)
     _check(ctx, "RecordIssueStep", key, issue.id)  # a state is refused as one, before evidence
     evidence = _evidence(uow, ctx, issue, key, cmd.scope)
     record = RecordStep(**_route_cmd(cmd, ctx, key), quantity=cmd.quantity, evidence=evidence)
@@ -452,8 +471,7 @@ def handle_sign_issue_step(uow: UnitOfWork, cmd: SignIssueStep) -> CommandResult
     cmd, issue, ctx = _open(uow, cmd, cmd.issue, cmd.expected_version)
     key = _named(ctx, "SignIssueStep", issue.id, cmd.step)
     _check(ctx, "SignIssueStep", key, issue.id)
-    if cmd.traveler_version not in (None, ctx.version):
-        raise StaleVersionError(MSG_STALE)
+    _current(ctx, cmd.traveler_version)
     lines, readable = shown(ctx.conn, ctx.route, ctx.views, ctx.facts, key)
     if not readable:
         raise PunchStateError(MSG_UNREADABLE)
@@ -464,7 +482,7 @@ def handle_sign_issue_step(uow: UnitOfWork, cmd: SignIssueStep) -> CommandResult
     if len(lines) > MAX_SHOWN:
         raise PunchStateError(MSG_TOO_MUCH.format(key=ctx.key))
     if cmd.traveler_version is None:
-        raise PunchRuleError(MSG_READ_FIRST.format(version=ctx.version) + " | ".join(lines))
+        raise PunchRuleError(MSG_READ_FIRST.format(version=ctx.version) + "\n".join(lines))
     attempt = view_of(ctx.views, key).attempt
     seen = [f.event_id for f in _facts(ctx, key)]
     confirm = ConfirmStep(**_route_cmd(cmd, ctx, key), attempt=attempt, seen_fact_event_ids=seen)
@@ -475,6 +493,7 @@ def handle_refuse_issue_step(uow: UnitOfWork, cmd: RefuseIssueStep) -> CommandRe
     """Refuse to sign a recorded step."""
     cmd, issue, ctx = _open(uow, cmd, cmd.issue, cmd.expected_version)
     key = _named(ctx, "RefuseIssueStep", issue.id, cmd.step)
+    _current(ctx, cmd.traveler_version)
     attempt = view_of(ctx.views, key).attempt
     refuse = RefuseStep(**_route_cmd(cmd, ctx, key), attempt=attempt, reason=cmd.reason)
     return _answer(uow, issue, handle_refuse_step(uow, refuse))
@@ -492,6 +511,7 @@ def handle_waive_issue_step(uow: UnitOfWork, cmd: WaiveIssueStep) -> CommandResu
     """Waive a step of the issue."""
     cmd, issue, ctx = _open(uow, cmd, cmd.issue, cmd.expected_version)
     key = _named(ctx, "WaiveIssueStep", issue.id, cmd.step)
+    _current(ctx, cmd.traveler_version)
     attempt = view_of(ctx.views, key).attempt
     waive = WaiveStep(**_route_cmd(cmd, ctx, key), attempt=attempt, reason=cmd.reason)
     return _answer(uow, issue, handle_waive_step(uow, waive))

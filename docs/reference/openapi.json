@@ -35895,6 +35895,17 @@
               }
             ],
             "title": "Step"
+          },
+          "traveler_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traveler Version"
           }
         },
         "required": [
@@ -37385,6 +37396,17 @@
               }
             ],
             "title": "Step"
+          },
+          "traveler_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traveler Version"
           }
         },
         "required": [
@@ -60566,6 +60588,17 @@
               }
             ],
             "title": "Step"
+          },
+          "traveler_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traveler Version"
           }
         },
         "required": [

@@ -141,6 +141,7 @@ commands:
     inputs:
       step: {label: Step, max: 64, help: "the step key, as the offer lists it; it is never guessed"}
       quantity: {label: Quantity, max: 16, pattern: '^[0-9]{1,12}(\.[0-9]{1,3})?$'}
+      traveler_version: {label: Traveler version, kind: int, help: the version that what you read was at}
   SignIssueStep:
     custom: Issue
     target: issue
@@ -160,6 +161,7 @@ commands:
       Refuse to sign a recorded step: it is to be done again.
     inputs:
       step: {label: Step, max: 64, help: "the step key, as the offer lists it; it is never guessed"}
+      traveler_version: {label: Traveler version, kind: int, help: the version that what you read was at}
       reason: {label: Reason, max: 300, required: true}
   ReopenIssueStep:
     custom: Issue
@@ -179,4 +181,5 @@ commands:
       Waive a step of the issue: it needs no work.
     inputs:
       step: {label: Step, max: 64, help: "the step key, as the offer lists it; it is never guessed"}
+      traveler_version: {label: Traveler version, kind: int, help: the version that what you read was at}
       reason: {label: Reason, max: 300, required: true}

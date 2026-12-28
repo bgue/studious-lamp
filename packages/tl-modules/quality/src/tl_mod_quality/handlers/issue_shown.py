@@ -88,10 +88,17 @@ def _rows(value: Any) -> list[dict[str, Any]]:
     return [item for item in parsed or [] if isinstance(item, dict)]
 
 
+def _quoted(typed: str) -> str:
+    """Text a person typed, between double quotes that it cannot close."""
+    return '"' + typed.replace('"', "'") + '"'
+
+
 def _value(conn: Connection, kind: object, value: Any) -> str | None:
     """One answer in words; ``None`` for a record the viewer may not read."""
-    if value is None:
+    if value is None or not plain(str(value)):
         return NOT_ANSWERED
+    if kind == "text":
+        return _quoted(str(value))
     many = value if isinstance(value, list) else [value]
     if kind == "multi":
         return ", ".join(map(str, many)) or "none"
@@ -120,11 +127,11 @@ def _result(
         value = _value(conn, field.get("kind"), answer.get("value"))
         if value is None:
             return None
-        note = answer.get("note")
+        note = str(answer.get("note") or "")
         said.append(
             f"{field.get('text')}: {value}"
             + (" (fails)" if field.get("id") in failed else "")
-            + (f" ({note})" if note else "")
+            + (f" ({_quoted(note)})" if plain(note) else "")
         )
     return "; ".join(said)
 
