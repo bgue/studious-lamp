@@ -61,6 +61,8 @@ def test_a_sign_needs_the_version_that_was_read(
     stale = sign("--step", "fix", "--traveler-version", version)
     assert stale.exit_code != 0 and "changed since it was read" in stale.output
     assert world.count("events") == events
+    first, second = sign("--step", "fix").output.splitlines()  # two facts, two lines
+    assert "recorded by Rob at " in first and second.startswith("Fix (fix): recorded by Ria at ")
     done = sign("--step", "fix", "--traveler-version", str(int(version) + 1))
     assert done.exit_code == 0, done.output
     assert world.count("events") > events

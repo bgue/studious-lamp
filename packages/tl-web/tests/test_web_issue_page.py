@@ -46,6 +46,8 @@ def ready(schema_dir: Path, new_db: Callable[[], DbTarget], case: tuple[Any, ...
     issue = str(world.call("uma", "RaiseIssue", **title).stream_id)
     for key in waived:
         world.call("con", "WaiveIssueStep", issue=issue, step=key, reason="n/a")
+    if code is None:  # a step that asks for no evidence
+        return world, issue
     forms = Forms(world.db)
     package = yaml.safe_load(SHIPPED.read_text("utf-8"))
     (fields,) = [f["fields"] for f in package["forms"] if f["form_code"] == code]
@@ -232,5 +234,41 @@ def test_the_same_record_form_sent_twice_records_one_step(
         assert again.status_code == 409, again.text
         assert world.count("events") == events
         assert (states(world, issue)[step], states(world, issue)[after]) == ("done", "ready")
+    finally:
+        harness.close()
+
+
+def test_a_record_form_drawn_before_a_refusal_writes_nothing(
+    schema_dir: Path,
+    new_db: Callable[[], DbTarget],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    htmlkit: Any,
+) -> None:
+    monkeypatch.delenv("TL_SCHEMA_DIR", raising=False)
+    waived = ("disposition", "correct", "verify")
+    world, issue = ready(schema_dir, new_db, ("ncr", waived, "close", None, None))
+    root = tmp_path / "http"
+    root.mkdir()
+    harness = Harness.build(root, target=world.db)
+    try:
+        token = sessions.sign_in(harness.backend, username="rob", password=PASSWORD)[1]
+        client = TestClient(harness.app, base_url=OWN, follow_redirects=False)
+        url = f"{P}/records/{issue}/do/RecordIssueStep"
+        drawn = client.get(f"{url}/form", headers={"Cookie": f"tl_session={token}"})
+        hidden = {
+            e.attrs["name"]: e.attrs.get("value", "")
+            for e in htmlkit.parse(drawn.text).root.find_all("input")
+            if e.attrs.get("type") == "hidden"
+        }
+        assert hidden["step"] == "close" and hidden["traveler_version"]
+        csrf = hidden.pop("csrf")
+        headers = {"Cookie": f"tl_session={token}", "Origin": OWN, "X-CSRF-Token": csrf}
+        assert client.post(url, data=hidden, headers=headers).status_code == 200
+        world.call("con", "RefuseIssueStep", issue=issue, step="close", reason="Not yet")
+        events = world.count("events")
+        again = client.post(url, data=hidden, headers=headers)
+        assert again.status_code == 409 and "changed since it was read" in again.text
+        assert world.count("events") == events and states(world, issue)["close"] == "ready"
     finally:
         harness.close()

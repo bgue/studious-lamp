@@ -109,6 +109,9 @@ def test_a_sign_needs_the_version_that_was_read(
         stale = sign(step="fix", traveler_version=version)
         assert stale.status_code == 409 and "changed since it was read" in stale.text
         assert world.count("events") == events
+        first, second = sign(step="fix").json()["message"].split("\n")  # two facts, two lines
+        assert "recorded by Rob at " in first
+        assert second.startswith("Fix (fix): recorded by Ria at ")
         done = sign(step="fix", traveler_version=version + 1)
         assert done.status_code == 200, done.text
         assert done.json()["stream_id"] == issue
