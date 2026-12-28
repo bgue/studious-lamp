@@ -279,3 +279,25 @@ def test_a_gate_verified_before_this_heals_by_a_rework_of_a_plain_step(
     )
     assert status(world, traveler) == "Complete"
     assert stored(world, iwp) == live(world, iwp) == "100.0"
+
+
+def test_a_held_last_gate_is_not_passed_and_earns_after_the_lift(
+    world: RtWorld, schema_dir: Path
+) -> None:
+    keep(schema_dir, LAST)
+    iwp, traveler = package(world)
+    for key in LAST:
+        if key != GATE:
+            confirm(world, traveler, key)
+    inspection = world.gate_inspection(traveler)
+    record(world, inspection)
+    world.call("con", "HoldStep", traveler_id=traveler, step_key=GATE, reason="wait")
+    events = world.count("events")
+    with pytest.raises(e.RouteStateError) as caught:
+        verify(world, inspection)
+    assert str(caught.value) == e.MSG_HELD
+    assert world.count("events") == events
+    world.call("con2", "LiftHold", traveler_id=traveler, step_key=GATE, reason="ok")
+    verify(world, inspection)
+    assert status(world, traveler) == "Complete"
+    assert stored(world, iwp) == live(world, iwp) and stored(world, iwp) is not None

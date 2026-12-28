@@ -231,6 +231,22 @@ def site(new_db: Callable[[], DbTarget], schema_dir: Path, tmp_path: Path) -> An
         yield Site(world, tmp_path)
 
 
+@pytest.fixture
+def plain_site(new_db: Callable[[], DbTarget], schema_dir: Path, tmp_path: Path) -> Any:
+    """The shipped routes with no ``sign`` on the NCR's ``verify`` and ``close``. A signed step
+    waits for every step before it (SR1 F2), so only such a route has two steps to sign at once,
+    or a ``close`` passed before the rest."""
+    package = yaml.safe_load(SHIPPED.read_text("utf-8"))
+    (route,) = [r for r in package["routes"] if r["id"] == "issue-ncr"]
+    for step in route["steps"]:
+        if step["key"] in ("verify", "close"):
+            step.pop("sign")
+    (schema_dir / f"{PACKAGE}.yaml").unlink()
+    (schema_dir / SHIPPED.name).write_text(yaml.safe_dump(package, sort_keys=False), "utf-8")
+    with use_provider(DirectorySchemaProvider(schema_dir)):
+        yield Site(make_world(new_db()), tmp_path)
+
+
 # --- the walks ---------------------------------------------------------------------------------
 
 
@@ -301,8 +317,11 @@ def test_no_act_guesses_its_step_even_when_one_fits(site: Site) -> None:
         PunchRuleError,
         which("Client concurrence (client-concurrence)"),
     )
-    with pytest.raises(PunchRuleError, match=r"Disposition \(disposition\), .*\(close\)"):
-        do(world, "con", "WaiveIssueStep", issue=ncr, step=empty, reason="n/a")
+    refused(  # the signed steps wait for what is before them
+        lambda: do(world, "con", "WaiveIssueStep", issue=ncr, step=empty, reason="n/a"),
+        PunchRuleError,
+        which("Disposition (disposition)", "Correction (correct)"),
+    )
     assert world.count("events") == events
     site.record(ncr, "disposition")
     events = world.count("events")
@@ -842,9 +861,9 @@ def _two_waiting(site: Site, correct: int, verify: int) -> str:
     [(700, 700, "correct", "verify"), (1300, 10, "verify", None)],
 )
 def test_steps_that_do_not_fit_together_are_signed_one_after_another(
-    site: Site, correct: int, verify: int, first: str, then: str | None
+    plain_site: Site, correct: int, verify: int, first: str, then: str | None
 ) -> None:
-    world = site.world
+    site, world = plain_site, plain_site.world
     ncr = _two_waiting(site, correct, verify)
     offer = offers(world, ncr, "con")["SignIssueStep"]
     assert offer.carries == {"step": first, "traveler_version": str(site.version(ncr))}
@@ -956,8 +975,8 @@ def test_a_returned_form_is_not_taken_as_evidence(site: Site) -> None:
     )
 
 
-def test_two_steps_to_sign_are_both_shown_and_the_step_is_asked(site: Site) -> None:
-    world = site.world
+def test_two_steps_to_sign_are_both_shown_and_the_step_is_asked(plain_site: Site) -> None:
+    site, world = plain_site, plain_site.world
     ncr = raise_issue(world, "ncr")
     site.pass_step(ncr, "disposition")
     site.record(ncr, "correct")
@@ -1074,8 +1093,8 @@ def test_a_held_close_recorded_before_the_car_offers_only_its_refusal(site: Site
         )
 
 
-def test_a_waive_that_would_complete_a_held_traveler_is_not_offered(site: Site) -> None:
-    world = site.world
+def test_a_waive_that_would_complete_a_held_traveler_is_not_offered(plain_site: Site) -> None:
+    site, world = plain_site, plain_site.world
     ncr = raise_issue(world, "ncr")
     site.pass_step(ncr, "disposition")
     site.record(ncr, "correct")
