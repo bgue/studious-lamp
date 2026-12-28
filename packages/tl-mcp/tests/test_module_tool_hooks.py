@@ -206,7 +206,8 @@ def test_every_installed_tools_ref_resolves_to_a_callable() -> None:
     # P2-INSP-T07 added a registrar (the inspection tools)
     # P2-SCH2 S2 added a registrar (the certified-schedule tools; none registered yet)
     # P2-MOD2 S5 added a registrar (the three Models reads)
-    assert count == 18
+    # P2-QUAL-Q3a added a registrar (the issue proposal)
+    assert count == 19
 
 
 def test_a_module_tool_is_closed_until_its_action_is_allowed(
