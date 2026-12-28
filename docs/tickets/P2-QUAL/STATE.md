@@ -34,6 +34,7 @@ D12 2026-12-27 R008: an `ncr`, `car` or no-subtype route ends in a signed plain 
 D13 2026-12-28 Q3 split: Q3a (void, hold, agent proposal), Q3b (step acts, screens). Outline deleted.
 D14 2026-12-28 The hold reads `about_id`, no viewer: a child's root equals its parent's, pinned by test (Q3a).
 D15 2026-12-28 Issue step evidence is chosen by the server since the last sign; no picker (Q3b).
+D16 2026-12-28 A sign from the issue covers the evidence shown, at the traveler version shown; newer is stale (Q3b step 4, orchestrator).
 
 ## SEC
 F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
