@@ -14,6 +14,7 @@ from tl_mod_assign.testing import RtWorld, now
 from tl_mod_quality.actions import issue_actions
 from tl_mod_quality.errors import PunchStateError, StaleVersionError
 from tl_mod_quality.handlers import issue as handlers
+from tl_testkit.quality.insp_world import QUESTIONS, answers
 
 __all__ = ["schema_dir", "world"]  # fixtures
 
@@ -117,3 +118,43 @@ def test_a_rebuild_of_the_voided_issue_is_what_was_live(world: RtWorld, schema_d
     assert snapshot() == live
     rebuild_projections(world.db)
     assert snapshot() == live
+
+
+def _record_and_verify(world: RtWorld, inspection: str, result: str) -> None:
+    checklist = str(
+        world.call("uma", "CreateChecklist", title="Verify", questions=QUESTIONS).stream_id
+    )
+    world.call("con", "PublishChecklist", checklist=checklist)
+    world.call(
+        "uma",
+        "ScheduleInspection",
+        inspection=inspection,
+        checklist=checklist,
+        scheduled_for="2026-12-01",
+        inspector="M. Okafor",
+    )
+    given = answers(q1=result)
+    world.call("rob", "RecordInspectionResult", inspection=inspection, answers=given)
+    world.call("con", "VerifyInspection", inspection=inspection)
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_gate_verified_after_the_void_gives_the_issue_no_stage(
+    world: RtWorld, again: bool
+) -> None:
+    ncr = raise_issue(world, about_id=world.scope_item())
+    (gate,) = world.traveler_gates(traveler_of(world, ncr)).values()
+    void(world, ncr)
+    _record_and_verify(world, gate, "no" if again else "yes")
+    if again:
+        second = world.call("uma", "ReinspectInspection", inspection=gate).stream_id
+        _record_and_verify(world, str(second), "yes")
+
+    def stored() -> tuple[str, str | None]:
+        made = row(world, ncr)
+        return made["issue_status"], made["stage"]
+
+    assert stored() == ("Void", None)
+    live = row(world, ncr)
+    rebuild_projections(world.db, types=["quality_issue"])
+    assert row(world, ncr) == live

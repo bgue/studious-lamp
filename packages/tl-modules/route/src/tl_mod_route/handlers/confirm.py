@@ -205,13 +205,16 @@ def confirmed_event(
 
 def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
     """Move the traveler In progress to Complete when every included step is now confirmed or
-    waived."""
+    waived. While a linked record holds one of them, even one signed or waived before the record
+    was raised, the act that would complete the traveler is refused (``MSG_LINKED``)."""
     traveler = load_traveler(uow, cmd.scope, traveler_id)
     if traveler.status != IN_PROGRESS:
         return []
     views = views_for(uow, traveler, route_of(traveler))
     if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
         return []
+    if {v.key for v in views} & set(linked_of(uow.conn(), traveler)):
+        raise RouteStateError(MSG_LINKED)
     return list(move(uow, cmd, traveler_id, T_COMPLETE).events)
 
 

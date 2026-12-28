@@ -14,6 +14,7 @@ from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.commands import UpdateRecord, VoidRecord
+from tl_core.services.errors import UnsupportedRecordTypeError
 from tl_core.services.links import (
     AddLink,
     FlagLink,
@@ -28,11 +29,13 @@ from tl_core.services.psets import SetPsetValues, handle_set_pset_values
 from tl_core.services.records import handle_update_record, handle_void_record
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.util import new_ulid
-from tl_mod_assign.testing import RtWorld, now
+from tl_mod_assign.errors import MSG_LONG_TRAVELER, AssignRuleError
+from tl_mod_assign.testing import FIXTURES, RtWorld, now
 from tl_mod_quality.testing import PACKAGE
 from tl_mod_quality.traveler_subject import ISSUE_SUBJECT
 from tl_mod_route import readiness, views
 from tl_mod_route.errors import MSG_ISSUE_TRAVELER, MSG_LINKED, RouteStateError
+from tl_mod_route.handlers import confirm as route_confirm
 from tl_testkit.quality.insp_world import QUESTIONS, answers
 from tl_testkit.quality.punch_world import SCOPE
 
@@ -192,7 +195,7 @@ def test_an_assignment_takes_no_step_of_a_held_issue(world: RtWorld) -> None:
     raise_issue(world, "car", about_id=ncr)
     events = world.count("events")
     line = {"kind": "step", "traveler_id": traveler_of(world, ncr), "step_key": "close"}
-    with pytest.raises(Exception):  # noqa: B017, PT011 - the text is test_issue_signs'
+    with pytest.raises(AssignRuleError, match=MSG_LONG_TRAVELER):
         world.call(
             "uma",
             "OfferAssignment",
@@ -299,7 +302,8 @@ def test_the_generic_commands_change_neither_an_issue_nor_its_traveler(
         ),
         (handle_transition_workflow, TransitionWorkflow(**at, transition="void")),
     ):
-        with pytest.raises(Exception):  # noqa: B017, PT011 - each handler has its own text
+        closed = f"{type(cmd).__name__} cannot change a .*record: it changes through"
+        with pytest.raises(UnsupportedRecordTypeError, match=closed):
             _generic(world, handler, cmd)
     assert world.count("events") == events
     with pytest.raises(Exception) as caught:
@@ -361,6 +365,102 @@ def test_qual_q9_one_person_alone_raises_waives_and_voids(world: RtWorld) -> Non
     )
     world.call("con", "VoidIssue", issue=ncr, reason="alone")
     assert row(world, ncr)["issue_status"] == "Void"
+
+
+# --- a step signed or waived before the CAR was raised -------------------------------------------
+
+_SHIPPED = FIXTURES / "packages" / "co.acme.quality-routes@1.0.0.yaml"
+
+
+@pytest.fixture
+def shipped(new_db: Callable[[], DbTarget], schema_dir: Path) -> Any:
+    """The shipped NCR and CAR routes (``close`` waits for no signature), their evidence taken
+    off."""
+    routes = yaml.safe_load(_SHIPPED.read_text("utf-8"))["routes"]
+    for route in routes:
+        for step in route["steps"]:
+            step.pop("evidence", None)
+    path = schema_dir / f"{PACKAGE}.yaml"
+    package = yaml.safe_load(path.read_text("utf-8"))
+    package["routes"] = routes
+    path.write_text(yaml.safe_dump(package, sort_keys=False), "utf-8")
+    with use_provider(DirectorySchemaProvider(schema_dir)):
+        yield make_world(new_db())
+
+
+def sign(world: RtWorld, issue: str, key: str, how: str) -> None:
+    """Confirm the recorded step, or waive it."""
+    step = {"traveler_id": traveler_of(world, issue), "step_key": key, "attempt": 1}
+    if how == "waive":
+        world.call("con", "WaiveStep", reason="n/a", **step)
+    else:
+        seen = world.fact_ids(step["traveler_id"], key)
+        world.call("con", "ConfirmStep", seen_fact_event_ids=seen, **step)
+
+
+@pytest.mark.parametrize("release", ["closed", "voided"])
+@pytest.mark.parametrize("last", ["confirm", "waive"])
+@pytest.mark.parametrize("early", ["confirm", "waive"])
+def test_a_close_signed_before_the_car_holds_the_completing_act(
+    shipped: RtWorld, early: str, last: str, release: str
+) -> None:
+    world = shipped
+    ncr = raise_issue(world, "ncr")
+    traveler = traveler_of(world, ncr)
+    confirm(world, ncr, "disposition")
+    for key in ("correct", "verify", *(["close"] if early == "confirm" else [])):
+        world.step("rob", traveler, key, done_at=now())
+    sign(world, ncr, "close", early)
+    car = raise_issue(world, "car", about_id=ncr)
+    sign(world, ncr, "correct", last)  # not the completing act
+    events = world.count("events")
+    refused(lambda: sign(world, ncr, "verify", last))
+    assert world.count("events") == events
+    assert row(world, ncr)["issue_status"] == "Open"
+    if release == "closed":
+        for key in ("root-cause", "actions", "actions-done", "effectiveness", "close"):
+            confirm(world, car, key)
+        assert row(world, car)["issue_status"] == "Closed"
+    else:
+        world.call("con", "VoidIssue", issue=car, reason="no")
+    sign(world, ncr, "verify", last)
+    assert row(world, ncr)["issue_status"] == "Closed"
+
+
+def test_the_blocker_is_read_once_more_only_by_the_completing_act(
+    shipped: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = shipped
+    ncr = raise_issue(world, "ncr")
+    real = route_confirm.linked_of
+    reads: list[str] = []
+
+    def counted(conn: Any, traveler: Any) -> Any:
+        reads.append(traveler.id)
+        return real(conn, traveler)
+
+    monkeypatch.setattr(route_confirm, "linked_of", counted)
+    seen: list[int] = []
+    for key in ("disposition", "correct", "verify", "close"):
+        reads.clear()
+        confirm(world, ncr, key)
+        seen.append(len(reads))
+    assert seen == [1, 1, 1, 2]
+
+
+def test_a_traveler_of_another_subject_type_asks_no_blocker(world: RtWorld) -> None:
+    item = world.scope_item()
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        said: list[str] = []
+
+        def note(_c: Any, _cur: Any, statement: str, *_: Any) -> None:
+            said.append(statement)
+
+        event.listen(conn, "before_cursor_execute", note)
+        assert readiness.linked_steps(conn, "awp.ScopeItem", [item]) == {}
+        event.remove(conn, "before_cursor_execute", note)
+    assert said == []
 
 
 # --- a restricted root ---------------------------------------------------------------------------

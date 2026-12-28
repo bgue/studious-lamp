@@ -50,7 +50,12 @@ _START = text(
     "last_seq = :seq WHERE id = :id"
 )
 _BY_TRAVELER = text(f"SELECT id, steps_json FROM {ISSUE_TABLE} WHERE traveler_id = :traveler")
-_BY_GATE = text(f"SELECT id, steps_json FROM {ISSUE_TABLE} WHERE steps_json LIKE :gate")
+# a voided issue has no stage, whatever its gate inspections do; a Closed one is still Open when the
+# verify of its last gate is projected
+_BY_GATE = text(
+    f"SELECT id, steps_json FROM {ISSUE_TABLE} "
+    "WHERE steps_json LIKE :gate AND issue_status = 'Open'"
+)
 _STEPS = text(
     f"UPDATE {ISSUE_TABLE} SET steps_json = :steps, stage = :stage, last_seq = :seq WHERE id = :id"
 )
