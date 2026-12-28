@@ -717,7 +717,8 @@ def _adopt_routes(world: World) -> None:
             _run(world, who, ROUTES_DAY, handler, model, scope="company", package_id=package_id)
         _run(
             world, ADMIN, ROUTES_DAY, handle_adopt_schema_package, AdoptSchemaPackage,
-            scope="company", project=PROJECT.split(":", 1)[1], package=ROUTES_PACKAGE, version=ROUTES_VERSION,
+            scope="company", project=PROJECT.split(":", 1)[1],
+            package=ROUTES_PACKAGE, version=ROUTES_VERSION,
         )  # fmt: skip
 
 
