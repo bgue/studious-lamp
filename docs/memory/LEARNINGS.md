@@ -515,3 +515,11 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-KIT-3** · 2026-12-23 · tags: security, design
   Three review rounds of compile rules for one hole each left another way in. Put the guard where the value is written, and let the compile rule be an allow list.
   Evidence: P2-KIT D20, S13 report. Status: active
+
+- **L-P2-REQ1-1** · 2026-12-28 · tags: tests, process
+  A new command must be decided in about ten lists in tests of other packages (API, agents, CLI classes, tools). Before the first gate, take the last command merged and `git grep` its name: every list that holds it needs the new one.
+  Evidence: hosted runs 52290326488 and 52301622382 (`VoidIssue` missing in five lists). Status: active
+
+- **L-P2-REQ1-2** · 2026-12-28 · tags: tests, security
+  A demo that waives a hold proves only that the hold goes away. Drive the record on to the act the hold guards: no waived package could go Ready since P2-I5, and no test asked.
+  Evidence: P2-REQ1 D27, `docs/reports/P2-REQ1/R2.md`. Status: active

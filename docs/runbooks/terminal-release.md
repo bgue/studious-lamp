@@ -35,6 +35,9 @@ Copied from `docs/tickets/P2-REL/README.md` (owner answer to R-1, 2026-11-08: th
 
 ## 1. Install
 
+**From 0.1.x to 0.2.0: a new ledger.** Checklists have a column that a 0.1 ledger does not get by itself, so 0.2.0 starts with
+`tl init` on a new database or with its own starter. Server and every client move together.
+
 1. Get the release folder (the owner or the person who cut the release gives you the folder). It holds the
    `*.whl` files, `requirements.txt`, `install.sh`, `SHA256SUMS` and `starter-p200-<version>.tar.gz`. It must be on your
    machine; a URL does not work. Replace `0.1.0` below with the release version.

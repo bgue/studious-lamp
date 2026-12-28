@@ -51,7 +51,7 @@ D28 2026-12-28 A1: a first answer keeps the events of the command's own stream, 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
 F2 LO fixed@S3 restricted-IWP start must answer as unknown id.
-F3 HI open TransitionWorkflow and VoidRecord move a check-raised constraint without its words (older than this increment); C2.
+F3 HI fixed@C2 TransitionWorkflow and VoidRecord moved a check-raised constraint without its words (older than this increment).
 
 ## OPEN
 Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs orch raised T03
@@ -62,7 +62,7 @@ Q5 A waived hold lets the package go Ready until the facts change (design R-P2-1
 Q6 Sign-off and issue read the checks as the lowest viewer, so a waived hold on a restricted drawing stops there. Run them as the system there, showing yes or no only? recommended: yes. until then: refused. needs owner raised R2
 
 ## NEXT
-1. All units merged. Increment report, then DONE.
+1. DONE 2026-12-28: docs/reports/P2-REQ1.md.
 2. Follow-up piece: comparable waived facts (R2 F7, F8, F12).
 
 ## REFS
