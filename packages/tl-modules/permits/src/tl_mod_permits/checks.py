@@ -32,7 +32,14 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core import util
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
@@ -53,7 +60,7 @@ from tl_mod_permits.names import (
 from tl_mod_permits.shifts import window_end
 
 NAME = "permits_planned"
-VERSION = "2"
+VERSION = "3"
 SETTING = "permits.required_for_iwp"
 NO_PERMITS = "no permit is planned for this work package"
 REQUIRED_NONE = "a permit is required and none is planned"
@@ -81,6 +88,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -90,6 +98,7 @@ def _result(
         resolve_via=(resolve or [])[:MAX_RESOLVE_VIA],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -138,16 +147,34 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date, now: datetime) -> Chec
     total = len(counted)
     ok = sum(1 for r in counted if r["state"] in _GOOD)
     if not counted and not blocking:
-        return _result("blocked", REQUIRED_NONE) if required else _result("n_a", NO_PERMITS)
+        if required:
+            return _result(
+                "blocked", REQUIRED_NONE, facts=facts_fingerprint(("required", required))
+            )
+        return _result("n_a", NO_PERMITS)
     detail = f"{ok}/{total} permits approved or active"
+    requested = [r for r in counted if r["state"] == REQUESTED]
+    other = [r for r in counted if r["state"] not in _GOOD and r["state"] != REQUESTED]
     if blocking:
         detail += f"; {len(blocking)} rejected, suspended or lapsed with no live permit of its type"
-        return _result("blocked", detail, [_ref(r) for r in blocking], ok, total)
-    requested = [r for r in counted if r["state"] == REQUESTED]
+        # a blocked answer covers everything that keeps the check from ok, and counts it
+        if requested:
+            detail += f"; {len(requested)} awaiting approval"
+        if more := [r for r in other if r not in blocking]:
+            detail += f"; {len(more)} not in force"
+        behind = {str(r["id"]): r for r in [*blocking, *requested, *other]}
+        facts = facts_fingerprint(
+            ("required", required),
+            *(
+                (rid, str(r["permit_kind"]), str(r["state"]))
+                + (str(r["valid_until"]), str(r["needed_until"]))
+                for rid, r in behind.items()
+            ),
+        )
+        return _result("blocked", detail, [_ref(r) for r in blocking], ok, total, facts)
     if requested:
         detail += f"; {len(requested)} awaiting approval"
         return _result("pending", detail, [_ref(r) for r in requested], ok, total)
-    other = [r for r in counted if r["state"] not in _GOOD]
     if other:
         detail += f"; {len(other)} not in force"
         return _result("pending", detail, [_ref(r) for r in other], ok, total)

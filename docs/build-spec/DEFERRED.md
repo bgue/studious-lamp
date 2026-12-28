@@ -24,6 +24,9 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | P2-VP2 reviewer LOs whose text is kept outside the tree: S8 F2 and F3, T14 F1 and F2 (test-strength notes), three of S6's five, 2026-12-09 | None blocks a release; the orchestrator holds the review text and gives it to the next piece that edits the file | With the next change to the upload route, `create_ui.py` or the slot tests; the DONE report lists them |
 | Records written before P2-QUAL U2c further than two hops from a classed record (a gas test on such a permit, the punch items of a failed result on such an inspection, an intake item on such a code, scan codes) stay readable | The hidden statement follows a subject twice; writes are refused since U2c, and a gas test and a failed inspection result stay recordable (safety) | With the hop engine that follows more hops (HSQL) |
 | A permit or an intake code about a record that names a subject is refused only when its chain ends at, or passes, a record that can be restricted (a punch item of a letter; not one of an IWP, a CWP or a tag) | Same limit: a gas test or an item hangs on them | With the same hop engine |
+| A waived drawing hold on a package with a restricted pin still stops at sign-off and issue, which read as the lowest viewer (owner question REQ1 Q6) | The owner has not answered on restricted drawings; refusing is the safe side | On the owner's answer |
+| A waiver ends on an improvement too, an open hold keeps the facts it was raised with, and two signers may sign at two waived states when the facts return to one waived earlier (P2-REQ1-R2 review F7, F8, F12; ADR-0024) | Both need the waived facts in a comparable form | One follow-up piece |
+| The lake's `checks_blocked` and `blocked_names` do not mark waived checks (P2-REQ1-R2) | A count in a mart; no gate reads it | With the next change to the readiness mart |
 
 ## Test runs
 | Item | Why deferred | Phase |

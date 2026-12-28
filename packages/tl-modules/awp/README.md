@@ -208,6 +208,7 @@ A check answers `ok`, `blocked`, `pending`, `n_a` or `unknown`. `ok` and `n_a` p
 - The life cycle: `Planned` (`iwp move start-development`), `Constraint check` (`iwp move constraint-check`), `Ready` (only by the readiness job), `Issued`, `In progress` (`iwp start-work`), `On hold`, `Cancelled`.
 - `SignOffIwp` needs the IWP `Ready` and `SIGNERS_NEEDED` = 2 distinct signers, each holding a role in `awp.release.signoff_roles` in the project. The hash passed (`iwp hash`) must equal the record hash now; a stale hash is refused.
 - `IssueIwp` needs `Ready`, the same hash, and two distinct signers among the recorded sign-offs.
+- A sign-off counts, and is shown, only when given after the package's last move `ready` (ordered by stream version). A check that is `blocked` passes sign-off and issue only while its hold is waived for the facts it answers then (`docs/runbooks/iwp-readiness.md`).
 - `HoldIwp` acts from `Ready`, `Issued` or `In progress`; `ReleaseHold` from `On hold`.
 - A new blocking constraint on an Issued IWP puts it On hold through the worker (P2-I5, see *Weekly cycle, rules of credit and progress*).
 

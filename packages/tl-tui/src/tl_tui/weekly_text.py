@@ -8,7 +8,7 @@ empty mark is ``tl_tui.layout.EMPTY``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -257,12 +257,14 @@ def release_cells(
     )
 
 
-def release_panel(row: IwpRow, signoffs: int | None) -> str:
+def release_panel(row: IwpRow, signoffs: int | None, waived: Sequence[str] = ()) -> str:
     """The Ready IWP in full: its subject, planned start and sign-off count (the empty mark when
-    the read does not give it)."""
+    the read does not give it), and the readiness checks whose hold is ``waived``, so a signer
+    knows of them."""
+    named = f" · waived: {', '.join(humanize(name) for name in waived)}" if waived else ""
     return (
         f"{row.title or EMPTY} · planned start {date_text(row.planned_start)}\n"
-        f"{signoff_cell(signoffs)}"
+        f"{signoff_cell(signoffs)}{named}"
     )
 
 

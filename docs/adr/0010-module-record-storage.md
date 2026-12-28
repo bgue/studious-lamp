@@ -165,3 +165,4 @@ asks it through `tl_core.actions.allowed_actions` (`GET /records/{id}/actions`; 
 
 - A core record type with commands of its own (`CORE_OWN_COMMANDS`, today `core.Constraint`) takes no generic command but links and files, like a module type (P2-REQ1-C2).
 - 2026-12-27, P2-REQ1-C3: a link a readiness check reads is declared by that module (`ModuleSpec.held_links`); a person flags or retracts it only with `core.constraint.waive`, and re-pins it only to what the module allows. A constraint's links need `core.constraint.edit`, and its rule links change through its commands only.
+- 2026-12-28, P2-REQ1-R2: a readiness check that answers `blocked` also gives `CheckResult.facts`, a fingerprint of everything that verdict rests on (`facts_fingerprint`); it is never stored, shown or logged (owner review PENDING).

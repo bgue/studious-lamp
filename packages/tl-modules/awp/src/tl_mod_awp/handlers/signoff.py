@@ -7,7 +7,9 @@ transitions; the access words (``awp.iwp.signoff``, ``awp.iwp.issue``, ``awp.iwp
 platform's check before the handler runs. Every refusal has a fixed text: no role list, no cell.
 
 Sign-off and issue need the saved readiness answer to say ready and the checks, run again at that
-moment and read only, to say so too: a saved answer may be from before a date passed.
+moment and read only, to say so too: a saved answer may be from before a date passed. A ``blocked``
+check counts there only while its hold is waived for the facts it answers now. A sign-off counts
+only when given after the package last made the move ``ready``.
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ from tl_mod_awp.names import (
     SIGNOFF_ROLES_SETTING,
     UNKNOWN_CHECKS_SETTING,
 )
-from tl_mod_awp.projectors.iwp import signoff_rows
+from tl_mod_awp.projectors.iwp import live_signoffs
 from tl_mod_awp.readiness import engine
 
 if TYPE_CHECKING:
@@ -109,8 +111,9 @@ def _require_hash(uow: UnitOfWork, iwp: Iwp, given: str) -> str:
 
 
 def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
-    """The last readiness result says ready (absent is not ready) and the checks, run now, agree;
-    an unknown check, saved or fresh, refuses unless ``awp.release.allow_unknown_checks``."""
+    """The last readiness result says ready (absent is not ready) and the checks, run now, agree
+    (passing, or waived as they answer now); an unknown check, saved or fresh, refuses unless
+    ``awp.release.allow_unknown_checks``."""
     if not has_table(conn, READINESS_TABLE):
         raise IwpNotReadyError(MSG_NOT_READY)
     ready = conn.execute(_READY_SQL, {"id": iwp_id}).scalar_one_or_none()
@@ -119,17 +122,21 @@ def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
     allow_unknown = bool(setting_value(conn, scope, UNKNOWN_CHECKS_SETTING))
     if not allow_unknown and conn.execute(_UNKNOWN_SQL, {"id": iwp_id}).first() is not None:
         raise IwpNotReadyError(MSG_NOT_READY)
-    # as the job reads them, whoever asks
+    # as the lowest viewer, whoever asks; the job reads as the system, so a pin it can read and
+    # this viewer cannot gives no facts here, and its waiver does not count (documents_current)
     with confidentiality.use_viewer(confidentiality.LOWEST):
         fresh = engine.evaluate(conn, iwp_id, engine.evaluation_day(conn, scope))
     passing = engine.PASSING | {"unknown"} if allow_unknown else engine.PASSING
-    if any(result.state not in passing for result in fresh.results):
+    waived = engine.waived_checks(conn, iwp_id, fresh.results)
+    if any(r.state not in passing and r.name not in waived for r in fresh.results):
         raise IwpNotReadyError(MSG_NOT_READY)
 
 
 def _signers(conn: Connection, iwp_id: str, record_hash: str) -> list[str]:
+    """Who has a sign-off of this hash that still counts."""
     held = conn.execute(_SIGNOFFS_SQL, {"id": iwp_id}).scalar_one_or_none()
-    return [str(r["by"]) for r in signoff_rows(held) if r["record_hash"] == record_hash]
+    rows = live_signoffs(conn, iwp_id, held)
+    return [str(r["by"]) for r in rows if r["record_hash"] == record_hash]
 
 
 def _signing_role(conn: Connection, actor: str, scope: str) -> str:

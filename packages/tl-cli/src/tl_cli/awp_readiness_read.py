@@ -16,7 +16,7 @@ import typer
 from tl_adapters.db import DbTarget, open_uow
 from tl_mod_awp import iwp_views
 from tl_mod_awp.readiness import views
-from tl_mod_awp.readiness.engine import PASSING
+from tl_mod_awp.readiness.engine import PASSING, WAIVED, is_waived
 from tl_mod_awp.readiness.views import ReadinessView
 
 from tl_cli.derive_support import Project, cell, fail, scope_of, service_errors
@@ -34,12 +34,27 @@ def _ls_line(number: str, view: ReadinessView | None) -> str:
     """One IWP of `readiness ls`; an IWP never evaluated has `-` for every figure."""
     if view is None:
         return f"{number}  not evaluated  -/-  -  -"
-    blocked = ",".join(c.name for c in view.checks if c.state == "blocked") or "-"
+    blocked = (
+        ",".join(
+            f"{c.name} ({WAIVED})" if is_waived(c.state, c.detail) else c.name
+            for c in view.checks
+            if c.state == "blocked"
+        )
+        or "-"
+    )
     ready = "ready" if view.ready else "not ready"
     return (
         f"{number}  {ready}  {_passing(view)}/{len(view.checks)}  "
         f"{view.evaluated_at[:10]}  {blocked}"
     )
+
+
+def _detail(state: str, detail: str) -> str:
+    """The detail cut to 80; the cut never takes the mark of a waived check."""
+    if not is_waived(state, detail) or detail == WAIVED:
+        return cell(detail, 80)
+    end = f"; {WAIVED}"
+    return cell(detail.removesuffix(end), 80 - len(end)) + end
 
 
 def readiness_ls(
@@ -99,7 +114,7 @@ def readiness_show(
     ]
     for c in sorted(view.checks, key=lambda check: check.name):
         count = "-" if c.count_total is None else f"{c.count_ok}/{c.count_total}"
-        lines.append(f"{c.name}  {c.state}  {count}  {cell(c.detail, 80)}")
+        lines.append(f"{c.name}  {c.state}  {count}  {_detail(c.state, c.detail)}")
         lines.extend(f"  resolve  {r.record_type}  {r.key}" for r in c.resolve_via)
     for line in lines:
         typer.echo(line)

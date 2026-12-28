@@ -1,4 +1,4 @@
-"""Core constraints (ADR-0024): the three frozen functions a module calls.
+"""Core constraints (ADR-0024): the frozen functions a module calls.
 
 The signatures are frozen by ADR-0024 decision 6 and change only by orchestrator decision. A
 module passes its name as ``by_module``; the call acts as the service ``svc:<module>`` (source
@@ -113,6 +113,14 @@ def clear_constraint(
     return ConstraintOutcome(constraint_id=cleared_id, key=key, action="cleared")
 
 
+def is_suppressed(conn: Connection, subject_id: str, check_name: str, facts_hash: str) -> bool:
+    """Did a person clear this check's hold on the subject for this facts hash? The statement
+    ``raise_constraint`` answers ``suppressed`` by; no viewer."""
+    from tl_core.constraints.handlers import suppressing
+
+    return suppressing(conn, subject_id, check_name, facts_hash) is not None
+
+
 def open_blocking(conn: Connection, subject_id: str, phase: str) -> list[str]:
     """Keys of the open blocking constraints of a subject and phase; no viewer, keys only."""
     return guard.open_blocking(conn, subject_id, phase)
@@ -134,6 +142,7 @@ __all__ = [
     "WithdrawConstraint",
     "clear_constraint",
     "command_table",
+    "is_suppressed",
     "open_blocking",
     "raise_constraint",
     "review_groups",

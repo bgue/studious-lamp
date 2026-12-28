@@ -26,7 +26,14 @@ from typing import Any, Final
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_mod_materials.api import Coverage, coverage
 from tl_mod_materials.names import PO_LINE, RECEIPT, STOCK_LOT
@@ -42,12 +49,14 @@ from tl_mod_requisitions.names import (
 )
 
 NAME: Final = "requisitions_fulfilled"
-VERSION: Final = "2"
+VERSION: Final = "3"
 NO_REQUISITION: Final = "no material requisition serves this work package"
 MET: Final = "{m}/{t} material requisitions met"
 WAITING: Final = "; {k} waiting on approval, stock, a receipt or a PO line"
 SHORT: Final = "; {k} short with nothing to cover it"
 FINISHED: Final = "; {k} finished with material not issued"
+#: A blocked answer says how much is short, so a waiver of it ends when that grows.
+QUANTITY: Final = "; quantity short {q}"
 UNKNOWN: Final = "the material requisitions of this work package could not be read"
 _ZERO: Final = Decimal(0)
 
@@ -65,6 +74,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -74,6 +84,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -143,12 +154,13 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         by_date=None if planned is None else planned.isoformat(),
         work_package_id=iwp.record_id,
     )
-    uncovered = sum(
-        1
-        for _, state, short in live
+    lacking = {
+        rid
+        for rid, state, short in live
         if state != ST_REQUESTED
         and not all(_covers(covering.get(item), qty, planned) for item, qty in short.items())
-    )
+    }
+    uncovered = len(lacking)
     resolve = [_ref(rid, MATERIAL) for rid, _, _ in unmet]
     if planned is not None:
         po_lines = [
@@ -164,7 +176,20 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     if uncovered:
         detail += SHORT.format(k=uncovered)
     if finished or uncovered:
-        return _result("blocked", detail, resolve, done, total)
+        if waiting := len(unmet) - finished - uncovered:
+            detail += WAITING.format(k=waiting)
+        quantity = sum((q for _, _, short in unmet for q in short.values()), _ZERO)
+        detail += QUANTITY.format(q=f"{quantity.normalize():f}")
+        # per unmet requisition and item; the planned start only where the verdict compared it
+        facts = facts_fingerprint(
+            ("planned", planned if live else None),
+            *(
+                (rid, state, item, qty, rid in lacking)
+                for rid, state, short in unmet
+                for item, qty in short.items()
+            ),
+        )
+        return _result("blocked", detail, resolve, done, total, facts)
     return _result("pending", detail + WAITING.format(k=len(unmet)), resolve, done, total)
 
 

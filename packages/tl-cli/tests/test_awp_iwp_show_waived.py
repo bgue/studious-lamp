@@ -3,11 +3,15 @@
 # ruff: noqa: F811
 from __future__ import annotations
 
+import pytest
+from sqlalchemy import text
 from test_awp_progress import Built, built  # noqa: F401
 from tl_adapters.db import open_uow
 from tl_core.constraints import raise_constraint
 from tl_core.constraints.commands import ClearConstraint
 from tl_core.constraints.handlers import handle_clear_constraint
+from tl_mod_awp.readiness import engine
+from tl_testkit.awp.s3_checks import readiness
 
 
 def raise_check(b: Built) -> str:
@@ -71,3 +75,29 @@ def test_a_cleared_constraint_that_was_not_waived_is_not_listed(built: Built) ->
     lines = built.cli.ok("iwp", "show", built.number)
     assert "waived constraints 0" in lines
     assert not [ln for ln in lines if "waived by" in ln]
+
+
+@pytest.mark.parametrize("waived", [True, False])
+def test_hash_and_sign_off_name_the_waived_checks(
+    built: Built, monkeypatch: pytest.MonkeyPatch, waived: bool
+) -> None:
+    """P2-REQ1-R2 (review F9): what a signer on the command line is shown beside the hash."""
+    monkeypatch.setattr(engine, "load_checks", dict)  # the fresh run at sign-off asks nothing
+    readiness(built.w, built.iwp, True)
+    detail = "0/1 met; waived" if waived else "0/1 met"
+    with open_uow(built.w.db) as uow:
+        uow.conn().execute(
+            text(
+                "INSERT INTO cur_awp_readiness_check (row_id, scope, iwp_id, name, version, "
+                "state, detail, as_of_seq) VALUES ('r', 'project:P123', :i, 'zz_stock', '1', "
+                "'blocked', :d, 1)"
+            ),
+            {"i": built.iwp, "d": detail},
+        )
+    built.w.set_status(built.iwp, "Ready")
+    said = built.cli.ok("iwp", "hash", built.number)
+    assert said[1:] == (["waived zz_stock"] if waived else [])
+    digest = said[0].removeprefix("record hash ")
+    signed = built.cli.ok("iwp", "sign-off", built.number, "--hash", digest, "--actor", "user:ada")
+    assert signed[0].startswith("sign-off ")
+    assert signed[1:] == (["waived zz_stock"] if waived else [])

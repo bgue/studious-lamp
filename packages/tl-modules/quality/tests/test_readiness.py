@@ -209,3 +209,37 @@ def test_a_conditional_hold_point_does_not_block(insp: InspWorld, engine: Engine
     insp.recorded(item, answers=answers(q2="no"))
     assert insp.inspection_row(item)["result"] == "conditional"
     assert answer(insp, engine, iwp).state == "ok"
+
+
+def test_a_planned_start_moved_moves_the_facts_alone(insp: InspWorld, engine: Engine) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    iwp = iwp_of(insp)
+    insp.plan(iwp)
+    before = answer(insp, engine, iwp, LATE_START)
+    after = answer(insp, engine, iwp, EARLY_START)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts
+    check_readiness_contract(
+        InspectionsPlanned(),
+        ContractWorld(engine.connect, facts(iwp, LATE_START), TODAY, RECORD_TYPES),
+    )
+
+
+def test_a_blocked_answer_covers_the_inspections_due_before_the_start(
+    insp: InspWorld, engine: Engine
+) -> None:
+    """P2-REQ1-R2 (review F2): a waiver of a planned one must not hide a late one."""
+    iwp = iwp_of(insp)
+    insp.plan(iwp)
+    late = insp.scheduled(iwp, point="hold")  # for 2026-12-01
+    covered = answer(insp, engine, iwp, LATE_START)
+    assert covered.state == "blocked" and covered.detail.endswith("; 1 due before the start")
+    assert answer(insp, engine, iwp, LATE_START).facts == covered.facts is not None
+    insp.call("sue", "CancelInspection", inspection=late, reason="not needed")
+    other = insp.scheduled(iwp, point="hold")
+    swapped = answer(insp, engine, iwp, LATE_START)
+    assert swapped.model_dump() == covered.model_dump() and swapped.facts != covered.facts
+    assert other != late
+    insp.scheduled(iwp, point="hold")
+    more = answer(insp, engine, iwp, LATE_START)
+    assert more.detail.endswith("; 2 due before the start") and more.facts != swapped.facts
