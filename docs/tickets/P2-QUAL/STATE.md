@@ -15,7 +15,7 @@ G2 p mrg f c1066ccc2 verified gate completes and credits
 G3 p mrg f e7038d9a1 checklist code
 Q3a p mrg f d4fb2d00d void, CAR hold, propose_issue
 K6 p blt f d96ca4737 an offer carries what is shown; reviewed with Q3b
-Q3b p blt f dd57e8b4a acts and offers; security review with K6
+Q3b p disp f - round 2: review F1 to F5, F7
 Q4 p todo f - demo, both databases, security review
 U4a p todo f - after review fixes
 U4b p todo f - after U4a
@@ -38,6 +38,7 @@ D15 2026-12-28 Issue step evidence is chosen by the server since the last sign; 
 D16 2026-12-28 A sign from the issue covers the evidence shown, at the traveler version shown; newer is stale (Q3b step 4, orchestrator).
 D17 2026-12-28 What a person signs is carried by the offer (`shows`, `carries`), not by the kit declaration: the declaration stays as it is (K6, orchestrator; owner review PENDING).
 D18 2026-12-28 Kit conformance takes reasoned exemptions `<Command> version` and `<Command> offers`; offered-then-refused is never exempt (K6, orchestrator; owner review PENDING).
+D19 2026-12-28 An act on an issue step never guesses its step: screens carry the step they drew, the command line and API name it. A guessed step let a form sent twice record the next step (Q3b review F3).
 
 ## SEC
 F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
@@ -58,6 +59,7 @@ Q11 voiding an open CAR releases its NCR (controller, reason). default yes. need
 Q12 a CAR names one NCR; added links hold nothing; several NCRs need one CAR each. default accept. needs owner raised r9
 Q13 issue step evidence: newest form and new photos since the last sign, no picker (web traveler page picks). default yes. needs owner raised r9
 Q14 The demo project has no quality routes adopted: `tl quality raise` answers "no route is in force" until an admin publishes and adopts `co.acme.quality-routes@1.0.0`. default: the seed adopts it with Q4. needs orch raised release 0.2.0
+Q15 may a person sign an issue step whose form they filled in, when another person recorded the step? Today yes: the route counts the recorder as the doer; the signer now sees whose form it is. default: stays. needs owner raised Q3b review F7
 
 ## NEXT
 1. Merge p2/register-qual-plan into p2/register.

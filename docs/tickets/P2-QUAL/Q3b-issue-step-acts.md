@@ -52,3 +52,20 @@ said to exist and not named, and then `SignIssueStep` is not offered: nobody sig
 Do not offer the act that would complete a traveler held by an open CAR or NCR (Q3a round 2, `MSG_LINKED`).
 A shown line that is over 300 characters or not one plain line makes the whole read of the offers fail (K6). So the hook shortens and cleans every text it takes from a record, a form or a file name; one test with a long form result and
 one with a line break and U+202E: the offer is there and reads as one line.
+
+## Round 2 (security review of K6 and Q3b at a89e3f68d; this section wins)
+The reviewer's probes are the start of the tests: `scratchpad/q3brev/test_p1.py` to `test_p5.py` (copy what fits, assert the fix).
+1. **F1, a form that changed.** A fact whose form got `Submission.Submitted`, `Submission.Returned` or `Submission.Voided` (a stream sequence above the fact's event) is not signable: no Sign offer for that step, and
+   `SignIssueStep` refuses with one fixed text: "the form changed since it was recorded; refuse the step and have it recorded again". Refuse stays. Tests: returned, returned and sent again, voided; drawn before and drawn after.
+2. **F2, all of it or nothing.** No shown text is cut: a long one goes on over further lines of at most 300 characters (break at a space where there is one). Over 20 lines: `MSG_TOO_MUCH`, as now. `multi` and `time` answers are shown as values.
+   `photo`, `signature` and `record` answers say what is there (number of files, "signed", the record's key when the viewer reads it, else the step counts as unreadable). A question without an answer: "not answered".
+   Test: a 1000 character answer whose last words are shown; a failing answer after a long one keeps "(fails)"; one of each kind.
+3. **F3, an act never guesses its step (D19).** For all five commands an empty `step` is refused, also when one step fits: the text lists the steps the act can take now as `name (key)`, or says none can. `_pick` goes.
+   Every offer lists its steps in `shows` as `name (key)` and carries `step` when there is one; with two or more the form asks for it. The Sign lines name the key too. Reopen's line says "add" for a step the issue was raised without, else "reopen".
+   Tests: the same Record form sent twice records one step (a CAR's `actions`, an NCR's `verify`), web and API; Refuse drawn for `disposition` never refuses `correct`.
+4. **F4, conformance.** For a record type without states any refusal of an offered command fails the `offers` rule. Mutant: Record, Waive and Void always refuse. **F5:** under the version exemption `result.version == before`.
+5. **F7.** The shown form line names the form's author ("by <display name>"). Who may sign does not change (Q15, owner).
+6. A repository test that a returned form is not taken as evidence.
+7. Not built, the orchestrator logs them: F6 (a replay answers `version: 0`), and `ConfirmStep` itself signing a fact whose form changed.
+If `issue_steps.py` passes 600 lines, move what a signer is shown to `handlers/issue_shown.py`; no other split.
+Mutants: sentinel plus one per item 1 to 4. Gates: `just check`; quality + route; tests/kit; the issue tests of web, TUI, API, CLI; `gate-pg` quality. The whole suite runs on GitHub.
