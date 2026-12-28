@@ -219,7 +219,7 @@ def publish_forms(world: World) -> None:
         check(row["s"] == "Published", f"the form {code} is {row['s']}")
     ok(f"the forms {', '.join(FORMS)} are published")
     spec = fixture("quality", "checklists", "weld-visual.yaml")
-    body = {k: spec[k] for k in ("title", "discipline", "questions")}
+    body = {k: spec[k] for k in ("code", "title", "discipline", "questions")}
     checklist = str(lead.ok("CreateChecklist", **body)["stream_id"])
     lead.ok("PublishChecklist", checklist=checklist)
     ok("the checklist weld-visual is published")
@@ -560,7 +560,7 @@ def hold(world: World, key: str, inspection: str) -> None:
     record = record_id_of(world, inspection)
     checklist = world.one(
         "SELECT c.id AS id FROM cur_quality_checklist c JOIN cur_core_record r ON r.id = c.id "
-        "WHERE r.title = 'Weld visual hold' AND r.status = 'Published' AND r.scope = :s",
+        "WHERE c.code = 'weld-visual' AND r.status = 'Published' AND r.scope = :s",
         s=SCOPE,
     )["id"]
     inspector = world.api("hsato")

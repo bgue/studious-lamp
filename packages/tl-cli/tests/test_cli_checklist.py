@@ -128,6 +128,22 @@ def cli(tmp_path: Path) -> Iterator[Cli]:
 # --- 1. create, edit, publish, revise, retire -----------------------------------------------------
 
 
+def test_the_code_is_given_changed_and_shown(cli: Cli) -> None:
+    made = cli.run(
+        "create", "--project", PROJECT, "--title", "Hold", "--code", "hold", "--actor", "user:uma"
+    )
+    assert made.exit_code == 0, made.output
+    key = made.output.split()[1]
+    assert cli.ls()[1][0].endswith("  code hold")
+    assert cli.verb("edit", key, "uma", "--code", "other").exit_code == 0
+    assert cli.ls()[1][0].endswith("  code other")
+    shown = cli.read("uma", "show", key, "--project", PROJECT)
+    assert "code  other" in shown.output.splitlines()
+    bare = cli.run("create", "--project", PROJECT, "--title", "Bare", "--actor", "user:uma")
+    assert bare.exit_code == 0, bare.output
+    assert cli.ls()[1][1].endswith(" questions")
+
+
 def test_create_edit_publish_revise_retire_move_the_states(cli: Cli) -> None:
     questions = cli.question_file("q.json", QUESTIONS)
     created = cli.run(

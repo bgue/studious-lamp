@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS cur_quality_checklist (
   id TEXT PRIMARY KEY,
   scope TEXT NOT NULL,
+  code TEXT,
   discipline TEXT,
   checklist_version INTEGER NOT NULL DEFAULT 1,
   questions_json TEXT NOT NULL DEFAULT '[]',

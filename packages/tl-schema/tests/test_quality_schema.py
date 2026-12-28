@@ -251,6 +251,7 @@ INS_TABLE = "cur_quality_inspection"
 CHK_COLUMNS = [
     "id",
     "scope",
+    "code",
     "discipline",
     "checklist_version",
     "questions_json",
@@ -298,7 +299,7 @@ INSP_WORDS = {
 INSP_EVENTS = {
     "Checklist.Created": (
         "ChecklistCreatedPayload",
-        {"discipline", "questions", "question_count", "version", "supersedes_id"},
+        {"code", "discipline", "questions", "question_count", "version", "supersedes_id"},
     ),
     "Checklist.Edited": ("ChecklistEditedPayload", {"changes"}),
     "Checklist.Published": ("ChecklistPublishedPayload", {"published_on"}),

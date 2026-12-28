@@ -125,6 +125,11 @@ def _line(verb: str, key: str, result: CommandResult) -> None:
 # --- create, edit --------------------------------------------------------------------------------
 
 
+CODE = Annotated[
+    str | None, typer.Option("--code", help="The code a route step names the checklist by.")
+]
+
+
 def checklist_create(
     ctx: typer.Context,
     project: Project,
@@ -132,6 +137,7 @@ def checklist_create(
     discipline: Annotated[str | None, typer.Option("--discipline", help="The discipline.")] = None,
     questions_file: QUESTIONS_FILE = None,
     actor: Actor = DEV_ACTOR,
+    code: CODE = None,
 ) -> None:
     """Create a checklist in Draft, version 1. Prints `created <key>  version <v>`."""
     db: DbTarget = ctx.obj
@@ -141,6 +147,7 @@ def checklist_create(
     def build(uow: UnitOfWork) -> Command:
         fields = _given(
             title=title,
+            code=code,
             discipline=discipline,
             questions=_questions(questions_file),
         )
@@ -158,6 +165,7 @@ def checklist_edit(
     discipline: Annotated[str | None, typer.Option("--discipline", help="The discipline.")] = None,
     questions_file: QUESTIONS_FILE = None,
     actor: Actor = DEV_ACTOR,
+    code: CODE = None,
 ) -> None:
     """Change fields of a Draft checklist; at least one is needed.
 
@@ -172,6 +180,7 @@ def checklist_edit(
         row = _checklist(uow, scope, key, viewer)
         fields = _given(
             title=title,
+            code=code,
             discipline=discipline,
             questions=_questions(questions_file),
         )

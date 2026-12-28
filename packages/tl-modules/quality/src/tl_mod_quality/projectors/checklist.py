@@ -25,12 +25,13 @@ from tl_mod_quality.names import (
 from tl_mod_quality.projectors._common import ddl_for, require_row, touch_record
 
 #: The columns an ``Edited`` event may change (the title lives on the envelope).
-EDITABLE = ("discipline", "questions", "question_count", "supersedes_id")
+EDITABLE = ("code", "discipline", "questions", "question_count", "supersedes_id")
 
 _INSERT = text(
-    f"INSERT INTO {CHECKLIST_TABLE} (id, scope, discipline, checklist_version, questions_json, "
-    "question_count, supersedes_id, last_seq) VALUES (:id, :scope, :discipline, "
-    ":checklist_version, :questions_json, :question_count, :supersedes_id, :last_seq)"
+    f"INSERT INTO {CHECKLIST_TABLE} (id, scope, code, discipline, checklist_version, "
+    "questions_json, question_count, supersedes_id, last_seq) "
+    "VALUES (:id, :scope, :code, :discipline, :checklist_version, :questions_json, "
+    ":question_count, :supersedes_id, :last_seq)"
 )
 _PUBLISH = text(
     f"UPDATE {CHECKLIST_TABLE} SET published_by = :by, published_on = :on, last_seq = :last_seq "
@@ -64,6 +65,7 @@ class ChecklistProjector:
                 {
                     "id": event.stream_id,
                     "scope": event.scope,
+                    "code": payload.get("code"),
                     "discipline": payload.get("discipline"),
                     "checklist_version": payload.get("version") or 1,
                     "questions_json": dump_json(questions),

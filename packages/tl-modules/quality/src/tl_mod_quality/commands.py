@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from tl_core.services.commands import Command
 from tl_core.text import clean_text
+from tl_schema.packages import ROUTE_CODE_PATTERN
 
 from tl_mod_quality.insp_rules import (
     MAX_ANSWER_TEXT,
@@ -44,7 +45,9 @@ Point = Literal["hold", "witness", "review", "surveillance"]
 #: The fields an edit may name.
 EDIT_FIELDS = ("subject", "description", "area", "system", "due_on", "assignee", "category")
 #: The fields a checklist edit may name.
-CHECKLIST_EDIT_FIELDS = ("title", "discipline", "questions")
+CHECKLIST_EDIT_FIELDS = ("title", "code", "discipline", "questions")
+#: The code a route step names a checklist by (ADR-0040, ``inspection.checklist``).
+CHECKLIST_CODE_PATTERN = f"^{ROUTE_CODE_PATTERN.pattern}$"
 
 
 def _text(value: str) -> str:
@@ -254,6 +257,7 @@ class CreateChecklist(_Strict):
     checked on publish; here it is only bounded."""
 
     title: str = Field(min_length=1, max_length=MAX_TITLE)
+    code: str | None = Field(default=None, pattern=CHECKLIST_CODE_PATTERN)
     discipline: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT)
     questions: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_QUESTIONS)
 
@@ -274,10 +278,11 @@ class _OnChecklist(_Strict):
 
 
 class EditChecklist(_OnChecklist):
-    """Change fields of a Draft checklist; at least one is named. ``discipline`` sent as ``null``
-    clears; the title and the questions cannot be cleared."""
+    """Change fields of a Draft checklist; at least one is named. ``code`` or ``discipline`` sent
+    as ``null`` clears; the title and the questions cannot be cleared."""
 
     title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE)
+    code: str | None = Field(default=None, pattern=CHECKLIST_CODE_PATTERN)
     discipline: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT)
     questions: list[dict[str, Any]] | None = Field(default=None, max_length=MAX_QUESTIONS)
 

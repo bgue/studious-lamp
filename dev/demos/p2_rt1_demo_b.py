@@ -132,12 +132,12 @@ def hold(world: World) -> str:
         checklist = published_id(
             world,
             "SELECT c.id AS id FROM cur_quality_checklist c JOIN cur_core_record r ON r.id = c.id "
-            "WHERE r.title = 'Pre-pour hold' AND r.status = 'Published' AND r.scope = :s",
+            "WHERE c.code = 'pre-pour-hold' AND r.status = 'Published' AND r.scope = :s",
             s=SCOPE,
         )
         if checklist is None:
             spec = fixture("quality", "checklists", "pre-pour-hold.yaml")
-            body = {k: spec[k] for k in ("title", "discipline", "questions")}
+            body = {k: spec[k] for k in ("code", "title", "discipline", "questions")}
             checklist = str(lh.ok("CreateChecklist", **body)["stream_id"])
             lh.ok("PublishChecklist", checklist=checklist)
         hs.ok("ScheduleInspection", inspection=inspection, checklist=checklist,

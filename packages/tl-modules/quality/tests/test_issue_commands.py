@@ -24,7 +24,7 @@ from tl_mod_quality.handlers import issue as handlers
 from tl_mod_quality.testing import PACKAGE, provider, write_routes
 from tl_mod_route import errors as route_errors
 from tl_mod_route.handlers import acts, create
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 
 
 @pytest.fixture
@@ -357,10 +357,7 @@ def finish(world: RtWorld, issue: str, result: str = "yes") -> list[tuple[str, s
 
     confirm("fix")
     (inspection,) = world.traveler_gates(traveler).values()
-    checklist = str(
-        world.call("uma", "CreateChecklist", title="Verify", questions=QUESTIONS).stream_id
-    )
-    world.call("con", "PublishChecklist", checklist=checklist)
+    checklist = coded_checklist(world, "issue-verify", title="Verify")
     world.call(
         "uma",
         "ScheduleInspection",

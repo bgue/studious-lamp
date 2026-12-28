@@ -1,6 +1,7 @@
 # Sample checklist: Weld visual hold (P2-REGISTER T01). Plain data in the question shape of schema/modules/quality/checklist.yaml.
-# The `cs-butt-weld` route of the piping pack names it by id (the file name); the hold is taken by the contractor QC party.
+# The `cs-butt-weld` route of the piping pack names it by its code (the file name); the hold is taken by the contractor QC party.
 # The mm limits are placeholders for the sample package; the owner confirms them against the welding procedure before publishing.
+code: weld-visual
 title: Weld visual hold
 discipline: piping
 questions:

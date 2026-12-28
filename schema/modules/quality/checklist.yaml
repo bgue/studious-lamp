@@ -42,6 +42,11 @@ classes:
         range: ScopeId
         required: true
         description: "The project scope, `project:<id>`."
+      code:
+        pattern: "^[a-z][a-z0-9_-]{0,39}$"
+        description: >-
+          The code a route step names the checklist by (`inspection.checklist`); null when none. A revision
+          keeps it. No two live checklists of a project that are not versions of one another share it.
       discipline:
         pattern: "^.{1,64}$"
         description: "Discipline the checklist is for, at most 64 characters; null when none."

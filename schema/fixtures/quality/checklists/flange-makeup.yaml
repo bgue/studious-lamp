@@ -1,4 +1,5 @@
 # Sample checklist: Flange joint make-up. Plain data in the question shape of schema/modules/quality/checklist.yaml.
+code: flange-makeup
 title: Flange joint make-up
 discipline: piping
 questions:
