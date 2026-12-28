@@ -1,0 +1,52 @@
+# P2-QUAL Q3a: void an issue, the CAR hold on `close`, `propose_issue`
+
+## Deviations
+- `Issue.Voided` also declares an optional `at` (valid-time rule for module events). The handler writes only `record_id`, `reason`, `voided_by`.
+- `kit.yaml`: `RaiseIssue` also gets `propose_tool: propose_issue`. The kit review list asks for it once the exclusion line is gone.
+- "Record refused" holds for the first record of `close`. A step recorded before the CAR still takes a further fact; confirm, waive and completion are refused.
+- Tests outside the named files were updated for the new command, tool and word: quality, tl-mcp, tl-core access words, tl-schema, `tl-api/tests/test_commands.py` and `test_api_proposals.py`, `tl_mod_quality/testing.py` (kit case).
+- `docs/reference/openapi.json` regenerated (`POST /commands/VoidIssue`).
+
+## Built
+- `VoidIssue`, `Issue.Voided`, word `quality.issue.void`; `void_traveler` cut out of `handle_void_traveler`; offer to `controller`.
+- `ISSUE_SUBJECT.blockers` (one statement), index `ix_about`; `propose_issue` (`tl_mcp/issue_tools.py`); three History labels.
+- About 250 hand-written production lines.
+
+## Answers
+| Point | Answer and test (`test_issue_hold.py` unless named) |
+|---|---|
+| Linked record classed above the root | impossible: `test_an_issue_raised_against_another_is_never_classed_above_it`; restricted root test |
+| Generic links | `test_the_generic_link_commands_neither_release_nor_make_a_hold` |
+| Generic void and state | `test_the_generic_commands_change_neither_an_issue_nor_its_traveler` |
+| Waive, confirm, assignment on a held `close` | `test_an_open_car_holds_the_close_of_its_ncr`, `test_an_assignment_takes_no_step_of_a_held_issue` |
+| Verify of a gate | `test_a_gate_after_close_is_not_verified_until_the_child_closes` |
+| Kind with no `close` step | not held: `test_a_kind_with_no_close_step_is_not_held`; said in the `RaiseIssue` doc |
+| One CAR one NCR, several CARs each hold | `test_every_open_car_and_ncr_holds_and_no_other_kind_does` |
+| Void of the CAR releases | `test_an_open_car_holds_...[voided]`; `test_issue_void.py` |
+| QUAL-Q9 | `test_qual_q9_one_person_alone_raises_waives_and_voids` |
+| Agents | `tl-mcp/tests/test_issue_tools.py` |
+
+## Mutants (on the three new test files)
+Sentinel (blocker answers nothing) killed, 7 fail. 5/5 killed: status filter (5), `ncr` dropped (1), void without Open check (2), traveler not voided (1), about read as system (1). No survivor.
+
+## Gates
+| Run | Result |
+|---|---|
+| `just check` (at the last source change) | exit 0; prints `baseline stale: just compat-update` |
+| quality, route, tl-mcp, confidentiality | 2 failed, 2309 passed, 1 skipped, 4 xfailed: two tool lists, fixed (`0f7c91e5c`); their files then 58 passed. Gate not rerun |
+| `tests/kit` | PASS, 329 passed |
+| `tl-schema/tests` | 1 failed, 1097 passed: valid-time tag, fixed (`3e973c020`); that file and four others then 67 passed. Gate not rerun |
+| `dev/tests` | 1 failed, 473 passed: permission snapshot |
+| `just gate-pg` quality, route (at `3e973c020`) | PASS, 1230 passed, 1 skipped |
+| `just pins` (at `3e973c020`) | 1 failed, 251 passed: permission snapshot; hidden-SQL headroom 13538 |
+
+`tl-core/tests` did not run here (spec line two: hosted).
+
+## Needed from the orchestrator (nothing refreshed)
+- `dev/permissions.snapshot.json`: `commands.VoidIssue` = `{"delegation": "excluded:reserved", "module": "quality", "word": "quality.issue.void"}`;
+  `commands.RaiseIssue.delegation` = `"eligible"`; `proposable.RaiseIssue` = `"user"`.
+- Event baseline is stale (`just compat-update`); it was before this piece and now also lacks `Issue.Voided`.
+- Pins moved in this branch: webhook scenario row (`Issue.Voided`), event catalog (generated).
+
+## Owner gates PENDING
+Word `quality.issue.void`; event `Issue.Voided`; MCP allow `mcp.propose_issue`; `RaiseIssue` eligible; snapshot entries.
