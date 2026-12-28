@@ -12,4 +12,6 @@ NAMES |= {"VerifyInspection", "ReinspectInspection", "CancelInspection"}
 
 
 def test_the_quality_rows_of_the_inspection_pass_every_rule() -> None:
-    assert problems("quality", PUNCH | NAMES | {"RaiseIssue", "EditIssue", "VoidIssue"}) == []
+    issue = {"RaiseIssue", "EditIssue", "VoidIssue"}
+    issue |= {f"{act}IssueStep" for act in ("Record", "Sign", "Refuse", "Reopen", "Waive")}
+    assert problems("quality", PUNCH | NAMES | issue) == []

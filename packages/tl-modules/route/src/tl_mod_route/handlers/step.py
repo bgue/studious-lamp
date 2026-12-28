@@ -9,6 +9,7 @@ same attempt by another account is corroboration. Readiness is ``readiness.effec
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import timedelta
 
 from sqlalchemy import Connection, text
@@ -49,6 +50,7 @@ from tl_mod_route.errors import (
     RouteStateError,
 )
 from tl_mod_route.handlers.common import (
+    Fact,
     append,
     correlated,
     doer_set,
@@ -110,9 +112,14 @@ def live_traveler(uow: UnitOfWork, scope: str, traveler_id: str) -> tuple[Travel
     """The traveler (one text for hidden, absent, voided and another project's) that still takes
     steps, with the route it was made with."""
     traveler = load_traveler(uow, scope, traveler_id)
+    return traveler, require_live(traveler)
+
+
+def require_live(traveler: TravelerRow) -> RouteDef:
+    """The route of a traveler that still takes steps."""
     if traveler.status not in (OPEN, IN_PROGRESS):
         raise RouteStateError(MSG_TRAVELER_STATE)
-    return traveler, route_of(traveler)
+    return route_of(traveler)
 
 
 def view_of(views: list[StepView], key: str) -> StepView:
@@ -123,8 +130,32 @@ def view_of(views: list[StepView], key: str) -> StepView:
 
 
 def views_for(uow: UnitOfWork, traveler: TravelerRow, route: RouteDef) -> list[StepView]:
+    return views_now(uow.conn(), traveler, route)
+
+
+def views_now(conn: Connection, traveler: TravelerRow, route: RouteDef) -> list[StepView]:
     included = {str(s["key"]) for s in traveler.steps if s.get("included")}
-    return views_of(uow.conn(), traveler, specs_for(route, included))
+    return views_of(conn, traveler, specs_for(route, included))
+
+
+def check_recordable(view: StepView, step: StepDef) -> None:
+    """The step takes a fact now. Raises; writes nothing."""
+    if step.inspection is not None:
+        raise RouteRuleError(MSG_INSPECTION_STEP)
+    if view.state == HELD:
+        raise RouteStateError(MSG_HELD)
+    if view.state == NOT_READY and view.why == WHY_BLOCKED:
+        raise RouteStateError(MSG_BLOCKED)
+    if view.state == NOT_READY and view.why == WHY_LINKED:
+        raise RouteStateError(MSG_LINKED)
+    if view.state not in (READY, DONE):
+        raise RouteStateError(MSG_NOT_READY)
+
+
+def check_not_recorded(view: StepView, facts: Sequence[Fact], actor: str) -> None:
+    """A second fact of an attempt is another person's."""
+    if view.state == DONE and actor in doer_set(facts, view.key, view.attempt):
+        raise RouteStateError(MSG_ALREADY_RECORDED)
 
 
 def _field_time(cmd: RecordStep) -> str:
@@ -251,16 +282,7 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
     view = view_of(views_for(uow, traveler, route), cmd.step_key)
     step = step_def(route, cmd.step_key)
     assert step is not None
-    if step.inspection is not None:
-        raise RouteRuleError(MSG_INSPECTION_STEP)
-    if view.state == HELD:
-        raise RouteStateError(MSG_HELD)
-    if view.state == NOT_READY and view.why == WHY_BLOCKED:
-        raise RouteStateError(MSG_BLOCKED)
-    if view.state == NOT_READY and view.why == WHY_LINKED:
-        raise RouteStateError(MSG_LINKED)
-    if view.state not in (READY, DONE):
-        raise RouteStateError(MSG_NOT_READY)
+    check_recordable(view, step)
     if step.quantity is not None and cmd.quantity is None:
         raise RouteRuleError(MSG_QUANTITY_NEEDED)
     if step.quantity is None and cmd.quantity is not None:
@@ -269,9 +291,7 @@ def handle_record_step(uow: UnitOfWork, cmd: RecordStep) -> CommandResult:
     evidence = _checked_evidence(uow, cmd, step, traveler.id)
     if cmd.assignment_id is not None:
         _check_assignment(uow, cmd)
-    facts = facts_of(uow.conn(), traveler.id)
-    if view.state == DONE and cmd.actor in doer_set(facts, cmd.step_key, view.attempt):
-        raise RouteStateError(MSG_ALREADY_RECORDED)
+    check_not_recorded(view, facts_of(uow.conn(), traveler.id), cmd.actor)
     recorded = append(
         uow,
         cmd,

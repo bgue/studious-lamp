@@ -5,8 +5,8 @@ The entry point ``throughline.modules`` / ``quality`` in this package's ``pyproj
 items offline (``RaisePunchItem`` is the draft); clearing, verifying, reopening and voiding are
 central. ``Inspection`` is ``draft_only`` too: ``RecordInspectionResult`` is its draft. The
 ``commands`` hook names ``QUALITY_COMMANDS``: the six punch commands then the eleven of checklists
-and inspections, then ``RaiseIssue``, ``EditIssue`` and
-``VoidIssue``. ``PUNCH_COMMANDS`` stays as it was (the
+and inspections, then ``RaiseIssue``, ``EditIssue``,
+``VoidIssue`` and the five step commands of an issue. ``PUNCH_COMMANDS`` stays as it was (the
 terminal's embedded client imports it).
 """
 
@@ -65,6 +65,13 @@ from tl_mod_quality.handlers.issue import (
     handle_edit_issue,
     handle_raise_issue,
     handle_void_issue,
+)
+from tl_mod_quality.handlers.issue_steps import (
+    handle_record_issue_step,
+    handle_refuse_issue_step,
+    handle_reopen_issue_step,
+    handle_sign_issue_step,
+    handle_waive_issue_step,
 )
 from tl_mod_quality.handlers.punch import (
     handle_clear_punch_item,
@@ -146,6 +153,11 @@ ISSUE_HOOKS = KitHooks(
         "RaiseIssue": handle_raise_issue,
         "EditIssue": handle_edit_issue,
         "VoidIssue": handle_void_issue,
+        "RecordIssueStep": handle_record_issue_step,
+        "SignIssueStep": handle_sign_issue_step,
+        "RefuseIssueStep": handle_refuse_issue_step,
+        "ReopenIssueStep": handle_reopen_issue_step,
+        "WaiveIssueStep": handle_waive_issue_step,
     }
 )
 ISSUE_COMMANDS = command_rows(KIT, ISSUE_MODELS, ISSUE_HOOKS)
@@ -224,7 +236,7 @@ def spec() -> ModuleSpec:
         actions={
             PUNCH_ITEM: ViewerAware(punch_actions),
             INSPECTION: ViewerAware(inspection_actions),
-            ISSUE: issue_actions,
+            ISSUE: ViewerAware(issue_actions),
         },
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in QUALITY_COMMANDS},

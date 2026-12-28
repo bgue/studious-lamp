@@ -9,11 +9,15 @@ inspections and assignments as they are.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+from sqlalchemy import Connection
 from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
 from tl_core.confidentiality import use_viewer
 from tl_core.constraints.guard import open_blocking
 from tl_core.ledger import Event, NewEvent
+from tl_core.routes import RouteDef, StepDef
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.uow import UnitOfWork
@@ -68,9 +72,48 @@ from tl_mod_route.names import (
     TRAVELER_VOIDED,
     WAIVED,
 )
-from tl_mod_route.readiness import TravelerRow, linked_of
+from tl_mod_route.readiness import StepView, TravelerRow, linked_of
 from tl_mod_route.route_source import step_def
 from tl_mod_route.subjects import subjects
+
+
+def check_waive(
+    conn: Connection,
+    *,
+    actor: str,
+    traveler: TravelerRow,
+    route: RouteDef,
+    views: Sequence[StepView],
+    step_key: str,
+    attempt: int,
+) -> StepView:
+    """Everything that must hold before ``actor`` waives the open attempt of a step. Raises;
+    writes nothing."""
+    if route.dial == STRICT:
+        raise RouteRuleError(MSG_STRICT)
+    view = view_of(list(views), step_key)
+    step = step_def(route, step_key)
+    assert step is not None
+    if step.inspection is not None:
+        raise RouteRuleError(MSG_INSPECTION_STEP)
+    if view.state == HELD:
+        raise RouteStateError(MSG_HELD)
+    if view.state in (CONFIRMED, WAIVED, STEP_VOID):
+        raise RouteStateError(MSG_NOT_WAIVABLE)
+    if view.attempt != attempt:
+        raise RouteStateError(MSG_NOT_DONE)
+    require_sign(conn, actor, traveler, step)
+    if step_key in linked_of(conn, traveler):
+        raise RouteStateError(MSG_LINKED)
+    facts = facts_of(conn, traveler.id)
+    doers: set[str] = set()
+    for each in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
+        doers |= doer_set(facts, step_key, each)
+    if actor in doers or is_assignee(conn, actor, traveler.id, step_key):
+        raise ForbiddenError(MSG_DOER)
+    if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
+        raise RouteStateError(MSG_BLOCKED)
+    return view
 
 
 def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
@@ -79,31 +122,15 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
     require_project(cmd)
     cmd = correlated(cmd)
     traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
-    if route.dial == STRICT:
-        raise RouteRuleError(MSG_STRICT)
-    view = view_of(views_for(uow, traveler, route), cmd.step_key)
-    step = step_def(route, cmd.step_key)
-    assert step is not None
-    if step.inspection is not None:
-        raise RouteRuleError(MSG_INSPECTION_STEP)
-    if view.state == HELD:
-        raise RouteStateError(MSG_HELD)
-    if view.state in (CONFIRMED, WAIVED, STEP_VOID):
-        raise RouteStateError(MSG_NOT_WAIVABLE)
-    if view.attempt != cmd.attempt:
-        raise RouteStateError(MSG_NOT_DONE)
-    conn = uow.conn()
-    require_sign(conn, cmd.actor, traveler, step)
-    if cmd.step_key in linked_of(conn, traveler):
-        raise RouteStateError(MSG_LINKED)
-    facts = facts_of(conn, traveler.id)
-    doers: set[str] = set()
-    for attempt in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
-        doers |= doer_set(facts, cmd.step_key, attempt)
-    if cmd.actor in doers or is_assignee(conn, cmd.actor, traveler.id, cmd.step_key):
-        raise ForbiddenError(MSG_DOER)
-    if traveler.status == OPEN and open_blocking(conn, traveler.id, START_PHASE):
-        raise RouteStateError(MSG_BLOCKED)
+    view = check_waive(
+        uow.conn(),
+        actor=cmd.actor,
+        traveler=traveler,
+        route=route,
+        views=views_for(uow, traveler, route),
+        step_key=cmd.step_key,
+        attempt=cmd.attempt,
+    )
     waived = append(
         uow,
         cmd,
@@ -140,11 +167,16 @@ def _require_cause(uow: UnitOfWork, cmd: AddStep, traveler_id: str) -> None:
     if cmd.cause_ref == traveler_id:
         raise RecordNotFoundError(MSG_UNKNOWN)
     load_record(uow, cmd.scope, cmd.cause_ref)
-    audience = evidence_audience(uow.conn(), traveler_id)
+    check_cause_audience(uow.conn(), cmd.cause_ref, traveler_id)
+
+
+def check_cause_audience(conn: Connection, cause_ref: str, traveler_id: str) -> None:
+    """Every reader of the traveler can read the cause."""
+    audience = evidence_audience(conn, traveler_id)
     if audience is None:
         raise RecordNotFoundError(MSG_UNKNOWN)
     with use_viewer(audience):
-        if confidentiality.is_hidden(uow.conn(), cmd.cause_ref):
+        if confidentiality.is_hidden(conn, cause_ref):
             raise RecordNotFoundError(MSG_UNKNOWN)
 
 
@@ -157,28 +189,40 @@ def _planned(uow: UnitOfWork, traveler: TravelerRow) -> str | None:
     return None if found is None else str(found)
 
 
+def check_add(
+    conn: Connection, *, actor: str, traveler: TravelerRow, route: RouteDef, step_key: str
+) -> tuple[StepDef, int]:
+    """The step and the attempt ``actor`` may open now. Raises; writes nothing."""
+    step = step_def(route, step_key)
+    if step is None:
+        raise RouteRuleError(MSG_NO_STEP)
+    if step.inspection is not None:
+        raise RouteRuleError(MSG_INSPECTION_STEP)
+    line = next(s for s in traveler.steps if s["key"] == step_key)
+    attempt = 1
+    if line["included"]:
+        latest = traveler.rows.get(step_key)
+        if latest is None or latest.state not in (CONFIRMED, WAIVED):
+            raise RouteStateError(MSG_ATTEMPT_OPEN)
+        attempt = latest.attempt + 1
+    require_sign(conn, actor, traveler, step)
+    return step, attempt
+
+
 def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
     """Open another attempt of a finished step, or include a step the traveler left out."""
     require_project(cmd)
     cmd = correlated(cmd)
     traveler, route = live_traveler(uow, cmd.scope, cmd.traveler_id)
-    step = step_def(route, cmd.step_key)
-    if step is None:
-        raise RouteRuleError(MSG_NO_STEP)
-    if step.inspection is not None:
-        raise RouteRuleError(MSG_INSPECTION_STEP)
+    step, attempt = check_add(
+        uow.conn(), actor=cmd.actor, traveler=traveler, route=route, step_key=cmd.step_key
+    )
     line = next(s for s in traveler.steps if s["key"] == cmd.step_key)
-    attempt = 1
     planned: str | None = None
     if line["included"]:
-        latest = traveler.rows.get(cmd.step_key)
-        if latest is None or latest.state not in (CONFIRMED, WAIVED):
-            raise RouteStateError(MSG_ATTEMPT_OPEN)
-        attempt = latest.attempt + 1
         planned = line.get("quantity_planned")
     elif step.quantity is not None:
         planned = _planned(uow, traveler)
-    require_sign(uow.conn(), cmd.actor, traveler, step)
     _require_cause(uow, cmd, traveler.id)
     added = append(
         uow,

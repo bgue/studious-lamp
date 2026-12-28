@@ -130,3 +130,53 @@ commands:
     inputs:
       reason: {label: Reason, max: 300, required: true}
     event: Issue.Voided
+  RecordIssueStep:
+    custom: Issue
+    target: issue
+    word: quality.issue.edit
+    label: Record step
+    doc: |-
+      Record that a step of the issue is done. The newest form of the step about this
+      issue, and the photos attached to the issue, since the last signature, are its evidence.
+    inputs:
+      step: {label: Step, max: 64, help: the step key; left out when only one step can be taken}
+      quantity: {label: Quantity, max: 16, pattern: '^[0-9]{1,12}(\.[0-9]{1,3})?$'}
+  SignIssueStep:
+    custom: Issue
+    target: issue
+    word: quality.issue.edit
+    label: Sign step
+    doc: |-
+      Sign a recorded step, as someone who did not do it, after reading what was recorded.
+    inputs:
+      step: {label: Step, max: 64, help: the step key; left out when only one step can be taken}
+      traveler_version: {label: Traveler version, kind: int, help: the version that what you read was at}
+  RefuseIssueStep:
+    custom: Issue
+    target: issue
+    word: quality.issue.edit
+    label: Refuse step
+    doc: |-
+      Refuse to sign a recorded step: it is to be done again.
+    inputs:
+      step: {label: Step, max: 64, help: the step key; left out when only one step can be taken}
+      reason: {label: Reason, max: 300, required: true}
+  ReopenIssueStep:
+    custom: Issue
+    target: issue
+    word: quality.issue.edit
+    label: Reopen step
+    doc: |-
+      Open another attempt of a finished step, or add a step the issue was raised without.
+    inputs:
+      step: {label: Step, max: 64, required: true, help: the step key}
+  WaiveIssueStep:
+    custom: Issue
+    target: issue
+    word: quality.issue.edit
+    label: Waive step
+    doc: |-
+      Waive a step of the issue: it needs no work.
+    inputs:
+      step: {label: Step, max: 64, help: the step key; left out when only one step can be taken}
+      reason: {label: Reason, max: 300, required: true}

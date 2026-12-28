@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from sqlalchemy import Connection, text
 from tl_core.actions import ActionOffer, Holds, Level
 
+from tl_mod_quality.handlers.issue_steps import step_offers
 from tl_mod_quality.names import (
     CHECKLIST,
     CLEARED,
@@ -111,10 +112,13 @@ def inspection_actions(
     return offered
 
 
-def issue_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
+def issue_actions(
+    conn: Connection, record_id: str, holds: Holds, *, actor: str | None = None
+) -> list[ActionOffer]:
     """``EditIssue`` on an Open issue for a person who holds ``user``, ``VoidIssue`` for one who
     holds ``controller``. The envelope of an issue
-    has no status, so this reads the issue's own row and not the table of ``RULES``."""
+    has no status, so this reads the issue's own row and not the table of ``RULES``. With an
+    ``actor``, the step commands that have a step to take now (``handlers.issue_steps``)."""
     row = conn.execute(_STATE_SQL, {"id": record_id}).first()
     if row is None or row.type != ISSUE or bool(row.voided):
         return []
@@ -124,6 +128,8 @@ def issue_actions(conn: Connection, record_id: str, holds: Holds) -> list[Action
     offers = [ActionOffer(command="EditIssue", label="Edit")] if holds("user") else []
     if holds("controller"):
         offers.append(ActionOffer(command="VoidIssue", label="Void"))
+    if actor is not None and holds("user"):
+        offers += step_offers(conn, record_id, actor=actor)
     return offers
 
 

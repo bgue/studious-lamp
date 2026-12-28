@@ -37,6 +37,9 @@ from tl_schema.registry import PackageError
 from tl_mod_quality._kit import EditIssue, RaiseIssue, VoidIssue
 from tl_mod_quality.errors import PunchRuleError, PunchStateError
 from tl_mod_quality.handlers.common import (
+    MSG_NOT_OPEN as MSG_NOT_OPEN,
+)
+from tl_mod_quality.handlers.common import (
     MSG_UNKNOWN,
     append,
     correlated,
@@ -65,7 +68,6 @@ MSG_OWNER = "the owner is not a person or a party that can be named"
 MSG_NO_ROUTE = "no route is in force for that kind of issue"
 MSG_TWO_ROUTES = "more than one package in force has a route for that kind of issue"
 MSG_DUE = "a date must be a calendar date, YYYY-MM-DD"
-MSG_NOT_OPEN = "only an open issue can be changed"
 MSG_NOTHING = "nothing to change"
 MSG_NO_TITLE = "the title cannot be cleared"
 _PARTY = "correspondence.Party"

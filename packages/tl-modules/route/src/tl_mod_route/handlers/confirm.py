@@ -204,6 +204,16 @@ def confirmed_event(
     )
 
 
+def check_completion(conn: Connection, traveler: TravelerRow, views: Sequence[StepView]) -> bool:
+    """Whether these states finish the traveler; ``MSG_LINKED`` when a linked record holds one of
+    them, even one signed or waived before the record was raised."""
+    if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
+        return False
+    if {v.key for v in views} & set(linked_of(conn, traveler)):
+        raise RouteStateError(MSG_LINKED)
+    return True
+
+
 def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
     """Move the traveler In progress to Complete when every included step is now confirmed or
     waived. While a linked record holds one of them, even one signed or waived before the record
@@ -212,10 +222,8 @@ def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> lis
     if traveler.status != IN_PROGRESS:
         return []
     views = views_for(uow, traveler, route_of(traveler))
-    if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
+    if not check_completion(uow.conn(), traveler, views):
         return []
-    if {v.key for v in views} & set(linked_of(uow.conn(), traveler)):
-        raise RouteStateError(MSG_LINKED)
     return list(move(uow, cmd, traveler_id, T_COMPLETE).events)
 
 

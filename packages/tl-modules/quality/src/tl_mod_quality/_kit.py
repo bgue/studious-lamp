@@ -64,6 +64,53 @@ class VoidIssue(KitCommand):
     reason: Line = Field(min_length=1, max_length=300)
 
 
+class RecordIssueStep(KitCommand):
+    """Record that a step of the issue is done. The newest form of the step about this
+    issue, and the photos attached to the issue, since the last signature, are its evidence."""
+
+    issue: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    step: Line | None = Field(default=None, min_length=1, max_length=64)
+    quantity: Line | None = Field(
+        default=None, min_length=1, max_length=16, pattern=r"^[0-9]{1,12}(\.[0-9]{1,3})?$"
+    )
+
+
+class SignIssueStep(KitCommand):
+    """Sign a recorded step, as someone who did not do it, after reading what was recorded."""
+
+    issue: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    step: Line | None = Field(default=None, min_length=1, max_length=64)
+    traveler_version: int | None = None
+
+
+class RefuseIssueStep(KitCommand):
+    """Refuse to sign a recorded step: it is to be done again."""
+
+    issue: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    step: Line | None = Field(default=None, min_length=1, max_length=64)
+    reason: Line = Field(min_length=1, max_length=300)
+
+
+class ReopenIssueStep(KitCommand):
+    """Open another attempt of a finished step, or add a step the issue was raised without."""
+
+    issue: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    step: Line = Field(min_length=1, max_length=64)
+
+
+class WaiveIssueStep(KitCommand):
+    """Waive a step of the issue: it needs no work."""
+
+    issue: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    step: Line | None = Field(default=None, min_length=1, max_length=64)
+    reason: Line = Field(min_length=1, max_length=300)
+
+
 KIT = KitModule(
     name="quality",
     projector="quality_issue",
@@ -411,7 +458,127 @@ KIT = KitModule(
             event="Issue.Voided",
             delegation="excluded:reserved",
         ),
+        CommandIR(
+            name="RecordIssueStep",
+            kind="custom",
+            record="Issue",
+            word="quality.issue.edit",
+            label="Record step",
+            doc=RecordIssueStep.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="step",
+                    label="Step",
+                    kind="line",
+                    max_length=64,
+                    help="the step key; left out when only one step can be taken",
+                ),
+                InputIR(
+                    name="quantity",
+                    label="Quantity",
+                    kind="line",
+                    max_length=16,
+                    pattern="^[0-9]{1,12}(\\.[0-9]{1,3})?$",
+                ),
+            ),
+            target="issue",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="SignIssueStep",
+            kind="custom",
+            record="Issue",
+            word="quality.issue.edit",
+            label="Sign step",
+            doc=SignIssueStep.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="step",
+                    label="Step",
+                    kind="line",
+                    max_length=64,
+                    help="the step key; left out when only one step can be taken",
+                ),
+                InputIR(
+                    name="traveler_version",
+                    label="Traveler version",
+                    kind="int",
+                    help="the version that what you read was at",
+                ),
+            ),
+            target="issue",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="RefuseIssueStep",
+            kind="custom",
+            record="Issue",
+            word="quality.issue.edit",
+            label="Refuse step",
+            doc=RefuseIssueStep.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="step",
+                    label="Step",
+                    kind="line",
+                    max_length=64,
+                    help="the step key; left out when only one step can be taken",
+                ),
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+            ),
+            target="issue",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="ReopenIssueStep",
+            kind="custom",
+            record="Issue",
+            word="quality.issue.edit",
+            label="Reopen step",
+            doc=ReopenIssueStep.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="step",
+                    label="Step",
+                    kind="line",
+                    required=True,
+                    max_length=64,
+                    help="the step key",
+                ),
+            ),
+            target="issue",
+            delegation="excluded:reserved",
+        ),
+        CommandIR(
+            name="WaiveIssueStep",
+            kind="custom",
+            record="Issue",
+            word="quality.issue.edit",
+            label="Waive step",
+            doc=WaiveIssueStep.__doc__ or "",
+            inputs=(
+                InputIR(
+                    name="step",
+                    label="Step",
+                    kind="line",
+                    max_length=64,
+                    help="the step key; left out when only one step can be taken",
+                ),
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+            ),
+            target="issue",
+            delegation="excluded:reserved",
+        ),
     ),
 )
 
-MODELS = (RaiseIssue, EditIssue, VoidIssue)
+MODELS = (
+    RaiseIssue,
+    EditIssue,
+    VoidIssue,
+    RecordIssueStep,
+    SignIssueStep,
+    RefuseIssueStep,
+    ReopenIssueStep,
+    WaiveIssueStep,
+)

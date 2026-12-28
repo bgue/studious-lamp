@@ -103,3 +103,50 @@ def test_an_issue_traveler_page_offers_no_assignment(world: RtWorld, web: Web) -
     other = world.scalar(keys, i=world.traveler())
     assert "Offer work" not in web.get("uma", f"{P}/travelers/{number}")
     assert "Offer work" in web.get("uma", f"{P}/travelers/{other}")
+
+
+def recorded(world: RtWorld, issue: str, who: str) -> None:
+    world.call(who, "RecordIssueStep", issue=issue, step="fix")
+
+
+def test_a_sign_from_a_page_drawn_before_a_new_fact_is_refused_as_stale(
+    world: RtWorld, web: Web, htmlkit: Any
+) -> None:
+    issue = raised(world)
+    recorded(world, issue, "rob")
+    _, token = sessions.sign_in(web.harness.backend, username="con", password=PASSWORD)
+    web.cookies["con"] = token
+    url = f"{P}/records/{issue}/do/SignIssueStep"
+    drawn = web.get("con", f"{url}/form")
+    assert "recorded by Rob at " in drawn
+    form = htmlkit.parse(drawn)
+    assert "traveler_version" in form.field_names()
+    carried = {
+        e.attrs["name"]: e.attrs.get("value", "")
+        for e in form.root.find_all("input")
+        if e.attrs.get("type") == "hidden" and e.attrs.get("name") in ("step", "traveler_version")
+    }
+    assert set(carried) == {"step", "traveler_version"}
+    recorded(world, issue, "ria")  # after the page was drawn
+    events = world.count("events")
+
+    (csrf,) = [
+        e.attrs["value"]
+        for e in form.root.find_all("input")
+        if e.attrs.get("type") == "hidden" and e.attrs.get("name") not in carried
+    ]
+
+    def send(values: dict[str, str]) -> Any:
+        headers = {"Cookie": f"tl_session={token}", "Origin": OWN, "X-CSRF-Token": csrf}
+        return web.client.post(url, data=values, headers=headers)
+
+    stale = send(carried)
+    assert stale.status_code == 409 and "changed since it was read" in stale.text
+    assert world.count("events") == events
+    again = htmlkit.parse(web.get("con", f"{url}/form"))
+    fresh = {
+        e.attrs["name"]: e.attrs.get("value", "")
+        for e in again.root.find_all("input")
+        if e.attrs.get("type") == "hidden" and e.attrs.get("name") in carried
+    }
+    assert send(fresh).status_code == 200 and world.count("events") > events
