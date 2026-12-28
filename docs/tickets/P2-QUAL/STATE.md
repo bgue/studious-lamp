@@ -1,4 +1,4 @@
-# P2-QUAL STATE  r=8 base=852e8988b C=C0 ck=- gate=n/a wt=/home/user/wt/qual-plan
+# P2-QUAL STATE  r=9 base=7a9682365 C=C0 ck=- gate=n/a wt=/home/user/wt/qual-plan
 
 ## BOARD
 U0a p mrg f 4bab63531 route subjects, `applies_to.subtype`
@@ -11,11 +11,12 @@ Q1 p mrg f 7b23107a8 signed steps, ready blocker
 Q2 p mrg f 942650e62 issue register on every surface
 t2 t mrg l 417845e8c quality routes package
 G1 p mrg f 9a7131bba gate follows the newest reinspection
-G2 p mrg f c1066ccc2 a verified gate completes and credits; part 2 to G3
-G3 p todo f - checklist code, named checklist on a gate (schema); after the plan round
-Q3 p todo f - outline only; spec after Q1, Q2
-Q4 p todo f - demo, both databases, one security review U1a-Q3
-U4a p todo f - after Q4
+G2 p mrg f c1066ccc2 verified gate completes and credits
+G3 p todo f - checklist code; needs A1 (P2-REQ1)
+Q3a p todo f - void, CAR hold, propose_issue; needs A1
+Q3b p todo f - step acts and offers; after Q3a
+Q4 p todo f - demo, both databases, security review
+U4a p todo f - after review fixes
 U4b p todo f - after U4a
 
 ## DEC
@@ -29,35 +30,41 @@ D7 2026-12-27 O4 issue has own record/sign commands. O5 waived earns no credit; 
 D8 2026-12-27 NCR/CAR v1: plain steps; disposition and concurrence are gates (PLANCHECK-r2 F1, F2).
 D9 2026-12-27 G1 resolves reinspections at read time: no event, no rebuild for travelers.
 D10 2026-12-27 `propose_issue` moved into Q3 (inside the security review range).
-D11 2026-12-27 No release holds U1a without Q1: before `sign`, a controller may waive `fix` and `concur` of a critical NCR (needs a site's own `issue-*` route). LIFTED 2026-12-28: Q1 merged; R008 wants a signed `close` on every published NCR/CAR route.
-D12 2026-12-27 R008 refuses an `ncr` or `car` route (or one without a subtype) that does not end in a signed plain step `close`; this closes D11.
+D12 2026-12-27 R008: an `ncr`, `car` or no-subtype route ends in a signed plain step `close` (closes D11).
+D13 2026-12-28 Q3 split: Q3a (void, hold, agent proposal), Q3b (step acts, screens). Outline deleted.
+D14 2026-12-28 The hold reads `about_id`, no viewer: a child's root equals its parent's, pinned by test (Q3a).
+D15 2026-12-28 Issue step evidence is chosen by the server since the last sign; no picker (Q3b).
+D16 2026-12-28 A sign from the issue covers the evidence shown, at the traveler version shown; newer is stale (Q3b step 4, orchestrator).
 
 ## SEC
 F1 MD fixed@cdb0829fb U1a impossible `due_on` dates stored for good
 F2 MD fixed@cdb0829fb U1a four guards without a failing test
-F7 MD open Q1 waive of `fix`/`concur` on an issue traveler before signs (release stop, D11)
+F7 MD fixed@7b23107a8 Q1 waive of `fix`/`concur` before signs (D11, D12)
 
 ## OPEN
-Q1 route format: `sign` becomes one word; default approve. needs owner raised Q1
-Q2 `TravelerSubject.blockers` field (route module interface); default approve. needs owner raised Q1
-Q3 words `quality.ncr.disposition`, `quality.issue.close` (controller; any quality controller signs either until row 9); default approve. needs owner raised Q1
-Q4 publish `co.acme.quality-routes@1.0.0` (2 routes, 7 forms); default approve after Q1. needs owner raised t2
+Q1 route format: `sign` is one word; default approve. needs owner raised Q1
+Q2 `TravelerSubject.blockers` field; default approve. needs owner raised Q1
+Q3 words `quality.ncr.disposition`, `quality.issue.close` (any quality controller until row 9); default approve. needs owner raised Q1
+Q4 publish `co.acme.quality-routes@1.0.0`; default approve. needs owner raised t2
 Q5 ADR amendments `ADR-AMENDMENTS.md`; default accept. needs owner raised r2
-Q6 U1a merge gates: schema, record type, numbering, two words, subject link; default approve. needs owner raised U1a
-Q7 Q2 adds `/issues` routes: permission snapshot entry if one is needed; default approve. needs owner raised Q2
-Q8 Q3: word `quality.issue.void`, MCP allow line `propose_issue`; default approve. needs owner raised Q3
-Q9 one holder of the words may raise a critical nonconformance, record nothing, waive every step they did not do and close it alone (probed). Allowed (small sites have one controller), or a second person for critical ones? default allowed. needs owner raised Q1 review
-Q10 A gate can be inspected on any published checklist: the route names a code, `quality.Checklist` stores none. Add an optional `code`, kept by revisions, and refuse another checklist for a gate? default yes (schema, owner review PENDING). needs owner raised G2
+Q6 U1a gates: schema, record type, numbering, two words, subject link; default approve. needs owner raised U1a
+Q8 Q3a: word `quality.issue.void`, event `Issue.Voided`, MCP allow `propose_issue`; default approve. needs owner raised Q3
+Q9 one holder of the words raises a critical NCR, waives and closes alone. Allowed, or a second person? default allowed. needs owner raised Q1
+Q10 G3 adds an optional checklist `code`; a gate takes only its step's code. default yes (schema, review PENDING). needs owner raised G2
+Q11 voiding an open CAR releases its NCR (controller, reason). default yes. needs owner raised r9
+Q12 a CAR names one NCR; added links hold nothing; several NCRs need one CAR each. default accept. needs owner raised r9
+Q13 issue step evidence: newest form and new photos since the last sign, no picker (web traveler page picks). default yes. needs owner raised r9
 
 ## NEXT
-1. Orchestrator: gate, review, merge U1a; its report must describe 76ef24ea3, not the blocked first run.
-2. Cherry-pick or merge this plan branch (p2/register-qual-plan) before dispatch.
-3. Dispatch Q1 and Q2; then t2 and G1 when Q1 merges.
-4. Next round: full Q3 spec, Q4.
-5. Owner packet: Q1 to Q8 before any trunk merge.
+1. Merge p2/register-qual-plan into p2/register.
+2. When P2-REQ1-A1 is merged: dispatch Q3a and G3 (2 slots; generated files: later side reruns `just gen`).
+3. After Q3a: Q3b. Write its permission snapshot entries by hand (and Q3a's: `VoidIssue`, `RaiseIssue`).
+4. After Q3b and G3: Q4 and the wave security review (`Q4-demo-review.md`), then fixes.
+5. Next planning round: U4a, U4b specs.
+6. Owner packet: Q1 to Q6, Q8 to Q13 before any trunk merge.
 
 ## REFS
-`PLANCHECK-r2.md`, `ADR-AMENDMENTS.md`, `provided/` (t2 files; checked against the U1a tree with `sign` removed), `docs/reports/P2-QUAL/U1a.md`.
+`PLANCHECK-r2.md`, `ADR-AMENDMENTS.md`, reports `docs/reports/P2-QUAL/`.
 
 ## TRAPS
-`p2/register-u1a` is read-only for planners. Kit register and new routes may move TUI or permission snapshots: report, never refresh.
+Kit register and new routes may move TUI or permission snapshots: report, never refresh. Old dev ledgers with issues need `projections rebuild --only quality_issue` (G1).
