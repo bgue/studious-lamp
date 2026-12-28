@@ -17,7 +17,7 @@ answers ``exists``."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -695,6 +695,7 @@ def clear_by_module(
     by_module: str,
     cleared_at: str | None,
     resolved_by: str | None,
+    correlation_id: str | None = None,
 ) -> tuple[str, str | None]:
     """A module's clear: only a constraint that is not ``manual``; ``(id, key)`` of the cleared."""
     scope = (
@@ -704,9 +705,12 @@ def clear_by_module(
     )
     if scope is None:
         raise RecordNotFoundError(f"no record {constraint_id!r}")
+    ctx = _Ctx.module(by_module, str(scope))
+    if correlation_id is not None:
+        ctx = replace(ctx, correlation_id=correlation_id)
     result = _clear(
         uow,
-        _Ctx.module(by_module, str(scope)),
+        ctx,
         by_module=True,
         constraint_id=constraint_id,
         reason=reason,

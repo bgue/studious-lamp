@@ -17,9 +17,21 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_actor, holds_word, normalise_word
+from tl_core.constraints import clear_constraint
+from tl_core.constraints.commands import ACCESS_MODULE, MAX_REASON, SOURCE_CHECK, WAIVE_WORD
 from tl_core.ledger import NewEvent
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.links import AddLink, RetractLink, handle_add_link, handle_retract_link
+from tl_core.services.links import (
+    AddLink,
+    HeldRow,
+    RetractLink,
+    carry_link,
+    handle_add_link,
+    handle_retract_link,
+    held_rows,
+)
 from tl_core.services.records import create_module_record
 from tl_core.uow import UnitOfWork
 
@@ -40,7 +52,6 @@ from tl_mod_awp.handlers.iwp import (
     IwpFields,
     create_iwp,
     load_iwp,
-    pin_document,
     require_cwp,
     require_state,
     size_bounds,
@@ -49,8 +60,10 @@ from tl_mod_awp.handlers.iwp import (
 )
 from tl_mod_awp.limits import MAX_SPLIT_GROUPS, MAX_TITLE
 from tl_mod_awp.names import (
+    CONSTRAINT_TABLE,
     DOCUMENT_TYPE,
     IWP,
+    IWP_DOCUMENT_PINNED,
     IWP_REVISED,
     IWP_SCOPE_ADDED,
     IWP_SCOPE_REMOVED,
@@ -66,6 +79,7 @@ from tl_mod_awp.names import (
     SCOPE_RELATION,
     TAG_TYPE,
 )
+from tl_mod_awp.readiness import engine
 
 if TYPE_CHECKING:
     from tl_mod_awp.commands import AddIwpScope, CreateScopeItem, RemoveIwpScope, SplitIwp
@@ -83,6 +97,13 @@ MSG_GROUPS = "the groups must be non-empty and together hold exactly the scope"
 MSG_ONE_GROUP = "the split gives fewer than two packages"
 MSG_MANY_GROUPS = "the split gives more than 50 packages"
 MSG_CWP_UNKNOWN = "no work package with that id in the project"
+MSG_OPEN_CONSTRAINTS = "clear or withdraw the open constraints of this package first"
+MSG_CHECK_HOLD = (
+    "a readiness check raised a hold on this package: "
+    "splitting it needs the core.constraint.waive access word"
+)
+SPLIT_REASON = "split into "
+MAX_NAMED = 10
 SCOPE_REASON = "removed from the scope of the package"
 MOVE_REASON = "moved to a package made by a split"
 MAX_HOURS = Decimal("10000000.0")
@@ -101,10 +122,16 @@ _OWNER_SQL = text(
     "AND l.status = 'active' AND r.type = :iwp_type AND r.id <> :iwp ORDER BY r.key"
 )
 _ITEM_HOURS_SQL = text("SELECT est_hours FROM cur_awp_scope_item WHERE id = :id")
-_PINS_SQL = text(
-    "SELECT l.to_id, l.pin FROM cur_links l JOIN cur_core_record d ON d.id = l.to_id "
-    "WHERE l.from_id = :iwp AND l.relation = :relation AND l.status = 'active' "
-    "AND d.type = :document_type ORDER BY l.created_at, l.link_id"
+_OPEN_CONSTRAINTS_SQL = text(
+    f"SELECT c.id, c.source, r.key FROM {CONSTRAINT_TABLE} c JOIN cur_core_record r "
+    "ON r.id = c.id WHERE c.subject_id = :iwp AND r.voided = :no "
+    "AND COALESCE(r.status, 'Open') NOT IN ('Cleared', 'Withdrawn') ORDER BY r.key, c.id"
+)
+_REVISION_ID_SQL = text(
+    "SELECT id FROM v_documents_revision WHERE document_id = :document AND code = :code"
+)
+_CURRENT_ID_SQL = text(
+    "SELECT id FROM v_documents_revision WHERE document_id = :document AND is_current = :yes"
 )
 
 
@@ -382,14 +409,91 @@ def _title(source: str, number: int, count: int) -> str:
     return source[: MAX_TITLE - len(suffix)] + suffix
 
 
+def _leaves_behind(conn: Connection, scope: str, iwp_id: str, links: list[HeldRow]) -> bool:
+    """A check of the source does not pass and its cause stays with the source (D24). The checks
+    run read only, as the job reads them. A check that names a record no carried link targets
+    leaves it behind; one that fails to answer may, so it counts too."""
+    with confidentiality.use_viewer(confidentiality.LOWEST):
+        found = engine.evaluate(conn, iwp_id, engine.evaluation_day(conn, scope))
+    carried = {link.to_id for link in links}
+    return any(
+        result.state == "unknown"
+        or (
+            result.state not in engine.PASSING
+            and any(ref.record_id not in carried for ref in result.resolve_via)
+        )
+        for result in found.results
+    )
+
+
+def _check_holds(conn: Connection, cmd: Command, iwp_id: str, links: list[HeldRow]) -> list[str]:
+    """The open check constraints a split closes, after the refusals of D23 and D24. The reader of
+    the package reads its constraints, so the refusal names them by key."""
+    rows = conn.execute(_OPEN_CONSTRAINTS_SQL, {"iwp": iwp_id, "no": False}).all()
+    others = [str(r.key or "") for r in rows if r.source != SOURCE_CHECK]
+    if others:
+        named = ", ".join(others[:MAX_NAMED])
+        raise ScopeRuleError(f"{MSG_OPEN_CONSTRAINTS} ({len(others)}: {named})")
+    waives = holds_word(
+        conn,
+        holder_for_actor(conn, cmd.actor),
+        scope=cmd.scope,
+        module=ACCESS_MODULE,
+        word=normalise_word(WAIVE_WORD),
+    )
+    if not waives and (rows or _leaves_behind(conn, cmd.scope, iwp_id, links)):
+        raise ForbiddenError(MSG_CHECK_HOLD)
+    return [str(r.id) for r in rows]
+
+
+def _carry(uow: UnitOfWork, cmd: Command, iwp_id: str, link: HeldRow) -> list[Any]:
+    """One held link written again from a new package, with ``IWP.DocumentPinned`` for a pin. A
+    target the actor may not read gives no event to the result and none on the package's stream
+    (the link's own stream is hidden with its target)."""
+    events = carry_link(uow, cmd, link, iwp_id)
+    conn = uow.conn()
+    if confidentiality.is_hidden(conn, link.to_id):
+        return []
+    if (link.to_type, link.relation) != (DOCUMENT_TYPE, PIN_RELATION) or link.status == "suggested":
+        return events
+    if link.pin is None:
+        found = conn.execute(_CURRENT_ID_SQL, {"document": link.to_id, "yes": True})
+    else:
+        found = conn.execute(_REVISION_ID_SQL, {"document": link.to_id, "code": link.pin})
+    revision = found.scalar_one_or_none()
+    pinned = append(
+        uow,
+        cmd,
+        iwp_id,
+        IWP,
+        [
+            NewEvent(
+                event_type=IWP_DOCUMENT_PINNED,
+                payload={
+                    "document_id": link.to_id,
+                    "revision_id": None if revision is None else str(revision),
+                },
+            )
+        ],
+    )
+    return [*pinned.events, *events]
+
+
 def handle_split_iwp(uow: UnitOfWork, cmd: SplitIwp) -> CommandResult:
     """Split an IWP into two or more of the same discipline, each taking a group of the scope.
 
-    The new packages copy the foreman, the work package, the planned dates, the crew text and the
-    pins; the ``belongs_to`` scope links move to them; the open constraints of the source are
-    voided with the reason ``split``; the source gets ``IWP.Split`` {new_ids} and goes to Split.
+    The new packages copy the foreman, the work package, the planned dates and the crew text; the
+    ``belongs_to`` scope links move to them; the source gets ``IWP.Split`` {new_ids} and goes to
+    Split. A split drops no hold (P2-REQ1-C3, D23). Before anything is made: an open constraint
+    that no check raised refuses it for everybody; an open constraint that a check raised needs
+    ``core.constraint.waive``, and the split then clears it (by the module) with the reason
+    ``split into <keys>``, under the split's correlation id. The same word is needed when a check
+    of the source, run now and read only, does not pass and names a record that no carried link
+    targets, or fails to answer (D24): that cause would stay behind. Every new package gets every
+    link of the source that a readiness check reads, in the state it has, so its own checks block
+    again; a link to a record the actor may not read is carried too and is not in the result.
     Raises ``IwpStateError``, ``ScopeRuleError`` (no scope, bad groups, fewer than two or more
-    than 50 packages)."""
+    than 50 packages, open constraints), ``ForbiddenError`` (a check's hold or cause)."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
@@ -406,14 +510,11 @@ def handle_split_iwp(uow: UnitOfWork, cmd: SplitIwp) -> CommandResult:
         raise ScopeRuleError(MSG_ONE_GROUP)
     if len(groups) > MAX_SPLIT_GROUPS:
         raise ScopeRuleError(MSG_MANY_GROUPS)
-    pins = [
-        (str(r.to_id), None if r.pin is None else str(r.pin))
-        for r in conn.execute(
-            _PINS_SQL, {"iwp": iwp.id, "relation": PIN_RELATION, "document_type": DOCUMENT_TYPE}
-        )
-    ]
+    links = held_rows(conn, iwp.id)
+    check_holds = _check_holds(conn, cmd, iwp.id, links)
     events: list[Any] = []
     new_ids: list[str] = []
+    keys: list[str] = []
     for number, group in enumerate(groups, start=1):
         made = create_iwp(
             uow,
@@ -431,12 +532,21 @@ def handle_split_iwp(uow: UnitOfWork, cmd: SplitIwp) -> CommandResult:
         )
         events.extend(made.events)
         new_ids.append(made.stream_id)
+        keys.append(made.key or "")
         for member in group:
             events.extend(_unlink(uow, cmd, member.link_id, MOVE_REASON))
             events.extend(_link(uow, cmd, member.item_id, made.stream_id))
-        for document_id, pin in pins:
-            if not confidentiality.is_hidden(conn, document_id):
-                events.extend(pin_document(uow, cmd, made.stream_id, document_id, pin))
+        for link in links:
+            events.extend(_carry(uow, cmd, made.stream_id, link))
+    reason = (SPLIT_REASON + ", ".join(keys))[:MAX_REASON]
+    for constraint_id in check_holds:
+        clear_constraint(
+            uow,
+            constraint_id=constraint_id,
+            reason=reason,
+            by_module="awp",
+            correlation_id=cmd.correlation_id,
+        )
     split = append(
         uow, cmd, iwp.id, IWP, [NewEvent(event_type=IWP_SPLIT, payload={"new_ids": new_ids})]
     )

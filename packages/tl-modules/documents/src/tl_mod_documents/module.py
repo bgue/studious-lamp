@@ -6,10 +6,17 @@ The entry point ``throughline.modules`` / ``documents`` in this package's ``pypr
 
 from __future__ import annotations
 
-from tl_core.modules import ChildSource, ConfidentialSource, ModuleSpec, ProposableCommand
+from sqlalchemy import Connection
+from tl_core.modules import (
+    ChildSource,
+    ConfidentialSource,
+    HeldLink,
+    ModuleSpec,
+    ProposableCommand,
+)
 from tl_core.projection.types import Projector
 
-from tl_mod_documents import MODULE
+from tl_mod_documents import MODULE, registry
 from tl_mod_documents.actions import document_actions, revision_actions, transmittal_actions
 from tl_mod_documents.commands import API_COMMANDS
 from tl_mod_documents.derivation.derived import StartExtraction, handle_start_extraction
@@ -26,6 +33,7 @@ from tl_mod_documents.names import (
     DOCUMENT,
     DOCUMENT_SCHEMA,
     DOCUMENT_TABLE,
+    PIN_RELATION,
     PROCESSING_JOB,
     PROCESSING_JOB_TABLE,
     RECORD_TYPES,
@@ -123,6 +131,22 @@ CONFIDENTIAL = (
 )
 
 
+def pin_allowed(conn: Connection, document_id: str, pin: str | None) -> bool:
+    """What a person may re-pin a work package's document to: what ``PinIwpDocument`` allows, a
+    live document and either no pin (floating) or one of its issued revisions."""
+    document = registry.get_document(conn, document_id)
+    if document is None or document.voided:
+        return False
+    if pin is None:
+        return True
+    found = registry.find_revision(conn, document_id, pin)
+    return found is not None and found.issued and not found.voided
+
+
+#: ``documents_current`` reads a work package's pins. The package is another module's type.
+HELD_LINKS = frozenset({HeldLink("awp.IWP", PIN_RELATION, DOCUMENT, pin_allowed=pin_allowed)})
+
+
 def projectors() -> list[Projector]:
     """Fresh projectors in the order they are registered."""
     return [
@@ -158,6 +182,7 @@ def spec() -> ModuleSpec:
             (TRANSMITTAL, "RetractLink"): transmittal_draft_only,
             (DERIVED_DOCUMENT, "AttachFile"): derived_upload,
         },
+        held_links=HELD_LINKS,
         proposable=PROPOSABLE,
         confidential=CONFIDENTIAL,
         # which of the commands a viewer may run on a record now (P1-UX2); one table, actions.py

@@ -11,18 +11,26 @@ A link is its own ledger stream (``core.Link``, stream id = ``link_id``) in the 
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Literal
 
 from pydantic import Field, field_validator
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 
 from tl_core import confidentiality
+from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_actor, normalise_word, require_word
 from tl_core.ledger import Event, NewEvent
 from tl_core.links.lifecycle import next_status
 from tl_core.links.provider import get_vocabulary
 from tl_core.links.vocabulary import LinkSource, default_relation
-from tl_core.modules import is_module_record_type, require_generic
+from tl_core.modules import (
+    CORE_OWN_COMMANDS,
+    held_links,
+    is_module_record_type,
+    require_generic,
+)
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import (
     CrossScopeLinkError,
@@ -43,6 +51,11 @@ from tl_core.util import new_ulid
 
 LINK_STREAM_TYPE = "core.Link"
 POST_RECORD_TYPE = "core.ActivityPost"
+CONSTRAINT_RECORD_TYPE = "core.Constraint"
+MSG_HELD_LINK = (
+    "a readiness check reads this link: removing it needs the core.constraint.waive access word"
+)
+MSG_HELD_PIN = "a pin that a readiness check reads names an issued revision of its document"
 
 
 class AddLink(Command):
@@ -124,9 +137,17 @@ _POST_SQL = text(
     "WHERE item_id = :id AND item_type = 'post'"
 )
 _LINK_SQL = text(
-    "SELECT link_id, scope, status, pin, version, from_id, to_id, source "
+    "SELECT link_id, scope, status, pin, version, from_id, to_id, source, relation "
     "FROM cur_links WHERE link_id = :id"
 )
+#: The live links of one record, for carrying the held ones to another.
+_FROM_SQL = text(
+    "SELECT l.scope, l.to_id, l.relation, l.status, l.pin, l.source, l.note, l.confidence, "
+    "f.type AS from_type, t.type AS to_type FROM cur_links l "
+    "JOIN cur_core_record f ON f.id = l.from_id LEFT JOIN cur_core_record t ON t.id = l.to_id "
+    "WHERE l.from_id = :id AND l.status <> 'retracted' ORDER BY l.created_at, l.link_id"
+)
+MSG_CARRIED = "carried from the package it replaces"
 _ENDS_SQL = text("SELECT from_id, to_id FROM cur_links WHERE link_id = :id")
 _TYPE_SQL = text("SELECT type FROM cur_core_record WHERE id = :id")
 #: The generic command that makes each link event (ADR-0010 addendum: the life of a link).
@@ -197,6 +218,35 @@ def _record(uow: UnitOfWork, record_id: str, *, allow_post: bool = False) -> Any
     return row
 
 
+def _require_constraint_word(
+    uow: UnitOfWork, actor: str, scope: str, word: str, refusal: str | None = None
+) -> None:
+    """The actor holds a constraint access word on ``scope``; ``refusal`` replaces the text."""
+    # imported here: the constraints package imports this module
+    from tl_core.constraints.commands import ACCESS_MODULE
+
+    try:
+        require_word(
+            uow.conn(),
+            holder_for_actor(uow.conn(), actor),
+            scope=scope,
+            module=ACCESS_MODULE,
+            word=normalise_word(word),
+            what=word,
+        )
+    except ForbiddenError:
+        if refusal is None:
+            raise
+        raise ForbiddenError(refusal) from None
+
+
+def _require_constraint_edit(uow: UnitOfWork, actor: str, scope: str) -> None:
+    """A link that starts at a constraint is part of it: ``core.constraint.edit`` (P2-REQ1-C3)."""
+    from tl_core.constraints.commands import EDIT_WORD
+
+    _require_constraint_word(uow, actor, scope, EDIT_WORD)
+
+
 def _create(
     uow: UnitOfWork,
     cmd: AddLink,
@@ -233,6 +283,8 @@ def _create(
         )
     if source.scope != cmd.scope:
         raise RecordNotFoundError(f"no record {cmd.from_id!r} in scope {cmd.scope!r}")
+    if not by_module and source.type == CONSTRAINT_RECORD_TYPE:
+        _require_constraint_edit(uow, cmd.actor, source.scope)
     target = _record(uow, cmd.to_id)
     if cmd.from_id == cmd.to_id:
         raise SelfLinkError("a record cannot be linked to itself")
@@ -314,6 +366,79 @@ def _create(
     )
 
 
+@dataclass(frozen=True)
+class HeldRow:
+    """One live link of a record that a readiness check reads."""
+
+    scope: str
+    to_id: str
+    to_type: str | None
+    relation: str
+    status: str
+    pin: str | None
+    source: str
+    note: str | None
+    confidence: float | None
+
+
+def held_rows(conn: Connection, from_id: str) -> list[HeldRow]:
+    """The live links from ``from_id`` that a readiness check reads (``ModuleSpec.held_links``).
+
+    It reads with no viewer filter: a module uses it to keep a hold, never to show a link."""
+    return [
+        HeldRow(
+            scope=str(r.scope),
+            to_id=str(r.to_id),
+            to_type=None if r.to_type is None else str(r.to_type),
+            relation=str(r.relation),
+            status=str(r.status),
+            pin=None if r.pin is None else str(r.pin),
+            source=str(r.source),
+            note=None if r.note is None else str(r.note),
+            confidence=None if r.confidence is None else float(r.confidence),
+        )
+        for r in conn.execute(_FROM_SQL, {"id": from_id}).all()
+        if held_links(str(r.from_type), str(r.relation), r.to_type)
+    ]
+
+
+def carry_link(uow: UnitOfWork, cmd: Command, row: HeldRow, from_id: str) -> list[Event]:
+    """Write ``row`` again from ``from_id``, in the state it has, as a module's own path.
+
+    For a module that replaces a record (a split): the new record is held as the old one was. The
+    target is not checked, so a hidden, voided or missing one is kept too. The caller must not
+    show the events of a target the actor may not read."""
+    link_id = new_ulid()
+    suggested = row.status == "suggested"
+    payload: dict[str, Any] = {
+        "link_id": link_id,
+        "from_ref": from_id,
+        "to_ref": row.to_id,
+        "relation": row.relation,
+        "pin": row.pin,
+        "source": row.source,
+        "note": row.note,
+    }
+    if suggested:
+        payload["confidence"] = row.confidence
+    events = [NewEvent(event_type="Link.Suggested" if suggested else "Link.Added", payload=payload)]
+    if row.status in ("stale", "broken"):
+        flagged = {"link_id": link_id, "status": row.status, "reason": MSG_CARRIED}
+        events.append(NewEvent(event_type="Link.Flagged", payload=flagged))
+    result = uow.append(
+        stream_id=link_id,
+        stream_type=LINK_STREAM_TYPE,
+        scope=row.scope,
+        expected_version=0,
+        events=events,
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id or new_ulid(),
+        causation_id=cmd.causation_id,
+    )
+    return list(result.events)
+
+
 def require_link_visible(
     uow: UnitOfWork,
     link: Any,
@@ -348,7 +473,7 @@ def _act(
         raise LinkNotFoundError(f"no link {cmd.link_id!r} in scope {cmd.scope!r}")
     if not by_module:
         require_link_visible(uow, link, cmd.link_id, cmd.scope)
-        _require_owner_allows(uow, link, event_type, cmd.actor)
+        _require_owner_allows(uow, link, event_type, cmd.actor, payload.get("pin"))
     next_status(link.status, event_type, flag=flag)  # raises InvalidLinkTransitionError
     if same_pin_is_noop and link.status == "active" and link.pin == payload["pin"]:
         raise NoChangesError(f"link {cmd.link_id} already has that pin")
@@ -373,27 +498,56 @@ def _act(
     )
 
 
-def _require_owner_allows(uow: UnitOfWork, link: Any, event_type: str, actor: str) -> None:
+def _require_owner_allows(
+    uow: UnitOfWork, link: Any, event_type: str, actor: str, pin: str | None
+) -> None:
     """The record a link starts at must allow the generic command, and a rule's link is kept.
 
     A link belongs to the record it starts at (ADR-0010 addendum). Phase 1 has no per-record
     access lists, so this is about the record *type* and the link's origin, not about who owns it.
-    A link a module wrote by rule (``source`` rule, from a module record) is flagged or retracted
-    only by that module's commands.
+    A link a module wrote by rule (``source`` rule, from a module record or a core type with its
+    own commands) is flagged, retracted or re-pinned only by those commands. A link that a
+    readiness check reads is taken away only with the waive word (``_require_held_allows``).
     """
     owner = uow.conn().execute(_TYPE_SQL, {"id": link.from_id}).scalar_one_or_none()
     if owner is None:  # a feed post is the start of a reference, not a module record
         return
     require_generic(uow.conn(), owner, _COMMAND_OF[event_type], link.from_id, actor=actor)
+    if owner == CONSTRAINT_RECORD_TYPE:
+        _require_constraint_edit(uow, actor, link.scope)
     if (
         link.source == "rule"
-        and event_type in ("Link.Flagged", "Link.Retracted")
-        and is_module_record_type(owner)
+        and event_type in ("Link.Flagged", "Link.Retracted", "Link.Repinned")
+        and (is_module_record_type(owner) or owner in CORE_OWN_COMMANDS)
     ):
         raise UnsupportedRecordTypeError(
             f"this link was written by a rule of the module that owns {owner}; "
             "it changes through that module's commands"
         )
+    _require_held_allows(uow, link, owner, event_type, actor, pin)
+
+
+def _require_held_allows(
+    uow: UnitOfWork, link: Any, owner: str, event_type: str, actor: str, pin: str | None
+) -> None:
+    """A person takes a link a readiness check reads away only with ``core.constraint.waive``,
+    whether or not a hold stands now, and re-pins it only to what its module allows."""
+    target = uow.conn().execute(_TYPE_SQL, {"id": link.to_id}).scalar_one_or_none()
+    rows = held_links(owner, link.relation, target)
+    if not rows:
+        return
+    takes_away = event_type in ("Link.Flagged", "Link.Retracted") or (
+        event_type == "Link.Declined" and any(row.suggested for row in rows)
+    )
+    if takes_away:
+        from tl_core.constraints.commands import WAIVE_WORD
+
+        _require_constraint_word(uow, actor, link.scope, WAIVE_WORD, MSG_HELD_LINK)
+    if event_type == "Link.Repinned" and any(
+        row.pin_allowed is not None and not row.pin_allowed(uow.conn(), str(link.to_id), pin)
+        for row in rows
+    ):
+        raise UnsupportedRecordTypeError(MSG_HELD_PIN)
 
 
 def handle_add_link(

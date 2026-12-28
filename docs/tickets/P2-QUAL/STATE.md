@@ -7,10 +7,11 @@ t1 t mrg f 268bd34db record_id only
 U2a p mrg f d037d5c25 hop rules
 U2c p mrg f d037d5c25 depth rule, all writers
 U1a p mrg f 57ecef052 issue record, two commands
-Q1 p pass f 7b23107a8 fixes read by the orchestrator; hosted run owed
-Q2 p disp f 609c05cd8 security review: no access fault; fix round
-t2 t todo l - after Q1; files provided
-G1 p todo f - after Q1; before Q3
+Q1 p mrg f 7b23107a8 signed steps, ready blocker
+Q2 p mrg f 942650e62 issue register on every surface
+t2 t mrg l 417845e8c quality routes package
+G1 p mrg f 9a7131bba gate follows the newest reinspection
+G2 p todo f - gate as last step: credit, named checklist; before Q3
 Q3 p todo f - outline only; spec after Q1, Q2
 Q4 p todo f - demo, both databases, one security review U1a-Q3
 U4a p todo f - after Q4
@@ -27,7 +28,7 @@ D7 2026-12-27 O4 issue has own record/sign commands. O5 waived earns no credit; 
 D8 2026-12-27 NCR/CAR v1: plain steps; disposition and concurrence are gates (PLANCHECK-r2 F1, F2).
 D9 2026-12-27 G1 resolves reinspections at read time: no event, no rebuild for travelers.
 D10 2026-12-27 `propose_issue` moved into Q3 (inside the security review range).
-D11 2026-12-27 No release holds U1a without Q1: before `sign`, a controller may waive `fix` and `concur` of a critical NCR (needs a site's own `issue-*` route).
+D11 2026-12-27 No release holds U1a without Q1: before `sign`, a controller may waive `fix` and `concur` of a critical NCR (needs a site's own `issue-*` route). LIFTED 2026-12-28: Q1 merged; R008 wants a signed `close` on every published NCR/CAR route.
 D12 2026-12-27 R008 refuses an `ncr` or `car` route (or one without a subtype) that does not end in a signed plain step `close`; this closes D11.
 
 ## SEC

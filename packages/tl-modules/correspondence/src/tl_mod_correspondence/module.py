@@ -6,7 +6,13 @@ names ``spec``. The platform calls it once per process.
 
 from __future__ import annotations
 
-from tl_core.modules import ChildSource, ConfidentialSource, ModuleSpec, ProposableCommand
+from tl_core.modules import (
+    ChildSource,
+    ConfidentialSource,
+    HeldLink,
+    ModuleSpec,
+    ProposableCommand,
+)
 from tl_core.projection.types import Projector
 
 from tl_mod_correspondence import MODULE
@@ -146,6 +152,8 @@ def spec() -> ModuleSpec:
                 for command in ITEM_GENERIC_COMMANDS
             },
         },
+        # ``rfis_answered`` reads a work package's references to technical items
+        held_links=frozenset({HeldLink("awp.IWP", "references", TECHNICAL)}),
         proposable=PROPOSABLE,
         confidential=CONFIDENTIAL,
         # which of the commands a viewer may run on an item now (P1-UX2); one table, actions.py

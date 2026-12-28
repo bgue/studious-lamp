@@ -65,8 +65,10 @@ MSG_ALREADY_RECORDED: Final = "that person has already recorded this step"
 MSG_FACT_CHANGED: Final = "the facts changed since you looked; look again"
 MSG_NOT_WAIVABLE: Final = "that step cannot be waived"
 MSG_ATTEMPT_OPEN: Final = "that step still has an open attempt"
+MSG_LINKED: Final = "this step waits for a linked record to be closed"
 
 # --- who (core's ``ForbiddenError``) -----------------------------------------------------------
 MSG_DOER: Final = "the person who did a step may not confirm it"
 MSG_ASSIGNEE: Final = "the person a step was assigned to may not confirm it"
 MSG_HOLDER: Final = "the person who held a step may not lift the hold"
+MSG_SIGN: Final = "this step needs a sign-off word you do not hold"

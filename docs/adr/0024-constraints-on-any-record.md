@@ -172,3 +172,4 @@ orchestrator with an APPROVALS line) and C2 (commands), see `docs/tickets/P2-I2/
 ## Amendments (2026-12-27)
 - A constraint whose `source` is not `manual` is withdrawn only by a holder of `core.constraint.waive` (the refusal text is the waive's); a manual one is withdrawn with `core.constraint.edit` as before (P2-REQ1-C1, gate A-REQ1-5).
 - A constraint changes through the constraint commands only: `TransitionWorkflow`, `VoidRecord`, `UpdateRecord` and `SetPsetValues` are refused and no surface offers a transition; links and files stay (P2-REQ1-C2).
+- 2026-12-27, P2-REQ1-C3: a check's hold is not ended by taking away the link the check reads. That needs `core.constraint.waive`, hold or no hold (D20; owner gate A-REQ1-7 pending).

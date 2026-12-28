@@ -14,9 +14,12 @@ from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import Connection, text
+from tl_core.auth.access_words import load_access_words, table_word
 from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.module_roles import holder_for_actor, holds_word
+from tl_core.constraints.guard import open_blocking
 from tl_core.ledger import Event, NewEvent
-from tl_core.routes import RouteDef
+from tl_core.routes import RouteDef, StepDef
 from tl_core.services.commands import Command, CommandResult
 from tl_core.uow import UnitOfWork
 
@@ -24,11 +27,15 @@ from tl_mod_route.commands import ConfirmStep, RefuseStep
 from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
     MSG_ASSIGNEE,
+    MSG_BLOCKED,
     MSG_DOER,
     MSG_FACT_CHANGED,
     MSG_HELD,
     MSG_INSPECTION_STEP,
+    MSG_LINKED,
     MSG_NOT_DONE,
+    MSG_SIGN,
+    RouteRuleError,
     RouteStateError,
 )
 from tl_mod_route.handlers.common import (
@@ -53,13 +60,16 @@ from tl_mod_route.names import (
     DONE,
     HELD,
     IN_PROGRESS,
+    OPEN,
+    START_PHASE,
     STEP_CONFIRM_REFUSED,
     STEP_CONFIRMED,
     T_COMPLETE,
+    T_START,
     TRAVELER,
     WAIVED,
 )
-from tl_mod_route.readiness import StepView, TravelerRow
+from tl_mod_route.readiness import StepView, TravelerRow, linked_of
 from tl_mod_route.route_source import route_of, step_def
 
 _ASSIGNEE_SQL = text(
@@ -106,6 +116,29 @@ def check_seen(facts: Sequence[Fact], step_key: str, attempt: int, seen: Sequenc
             raise RouteStateError(MSG_FACT_CHANGED)
 
 
+def require_sign(conn: Connection, actor: str, traveler: TravelerRow, step: StepDef) -> None:
+    """``ForbiddenError(MSG_SIGN)`` unless a step that names ``sign`` is acted on by someone who
+    holds that word's table word in its module (ADR-0051 d3). The command's own word is separate.
+
+    Nobody signs with a word that is not a controller word of the module of the traveler's subject
+    type: a package read from a file never went through publish rule R008."""
+    if step.sign is None:
+        return
+    module = traveler.subject_type.split(".")[0]
+    if (
+        step.sign.split(".")[0] != module
+        or load_access_words().get(step.sign) != "controller"
+        or not holds_word(
+            conn,
+            holder_for_actor(conn, actor),
+            scope=traveler.scope,
+            module=module,
+            word=table_word(step.sign),
+        )
+    ):
+        raise ForbiddenError(MSG_SIGN)
+
+
 def check_step(
     conn: Connection,
     *,
@@ -128,6 +161,10 @@ def check_step(
         raise RouteStateError(MSG_HELD)
     if view.state != DONE or view.attempt != attempt:
         raise RouteStateError(MSG_NOT_DONE)
+    if step is not None:
+        require_sign(conn, actor, traveler, step)
+    if seen is not None and step_key in linked_of(conn, traveler):
+        raise RouteStateError(MSG_LINKED)
     if actor in doer_set(facts, step_key, attempt):
         raise ForbiddenError(MSG_DOER)
     if is_assignee(conn, actor, traveler.id, step_key):
@@ -170,6 +207,32 @@ def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> lis
     if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
         return []
     return list(move(uow, cmd, traveler_id, T_COMPLETE).events)
+
+
+def complete_after_gate(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
+    """Complete a traveler whose last open step was a gate, as the verify of its inspection
+    passes it: no act on a step follows. It raises, and so refuses the whole verify, while a
+    linked record holds a step (``MSG_LINKED``) or a blocking constraint holds the start of a
+    traveler with no act yet (``MSG_BLOCKED``): no later command would complete it. One whose
+    route no longer loads is left as it is: the verify is never refused for it."""
+    traveler = load_traveler(uow, cmd.scope, traveler_id)
+    if traveler.status not in (OPEN, IN_PROGRESS):
+        return []
+    try:
+        route = route_of(traveler)
+    except RouteRuleError:
+        return []
+    views = views_for(uow, traveler, route)
+    if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
+        return []
+    if {v.key for v in views} & set(linked_of(uow.conn(), traveler)):
+        raise RouteStateError(MSG_LINKED)
+    events: list[Event] = []
+    if traveler.status == OPEN:
+        if open_blocking(uow.conn(), traveler.id, START_PHASE):
+            raise RouteStateError(MSG_BLOCKED)
+        events += move(uow, cmd, traveler.id, T_START).events
+    return events + complete_if_finished(uow, cmd, traveler.id)
 
 
 def handle_confirm_step(uow: UnitOfWork, cmd: ConfirmStep) -> CommandResult:

@@ -164,3 +164,4 @@ asks it through `tl_core.actions.allowed_actions` (`GET /records/{id}/actions`; 
 ## Amendments (2026-12-27)
 
 - A core record type with commands of its own (`CORE_OWN_COMMANDS`, today `core.Constraint`) takes no generic command but links and files, like a module type (P2-REQ1-C2).
+- 2026-12-27, P2-REQ1-C3: a link a readiness check reads is declared by that module (`ModuleSpec.held_links`); a person flags or retracts it only with `core.constraint.waive`, and re-pins it only to what the module allows. A constraint's links need `core.constraint.edit`, and its rule links change through its commands only.

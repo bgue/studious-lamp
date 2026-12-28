@@ -376,7 +376,7 @@ def test_a_retracted_link_does_not_block(world: World) -> None:
         handle_retract_link(
             uow,
             RetractLink(
-                actor="user:uma", source="test", scope=SCOPE, link_id=link, reason="Not needed"
+                actor="user:ada", source="test", scope=SCOPE, link_id=link, reason="Not needed"
             ),
         )
     world.call("uma", "DismantleScaffold", scaffold=sid, reason="Done")

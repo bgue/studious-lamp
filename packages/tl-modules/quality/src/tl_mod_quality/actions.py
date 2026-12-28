@@ -7,6 +7,8 @@ a screen shows for it, and the workflow states in which the handlers take it (``
 record's state and ``holds``. An offer is advice: the handler still checks the state, who may act
 (the raiser, the assignee or a verifier edits; nobody verifies what they cleared) and the access
 word when the command runs. ``RaisePunchItem`` needs no record and is not an offer.
+
+An issue has no workflow: ``issue_actions`` offers from the status its projector keeps.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from tl_mod_quality.names import (
     DRAFT,
     INSPECTION,
     INSPECTION_TABLE,
+    ISSUE,
+    ISSUE_TABLE,
     OPEN,
     PLANNED,
     PUBLISHED,
@@ -41,6 +45,7 @@ _DONE_BY_SQL = {
 _VERIFY = frozenset({"VerifyInspection", "VerifyPunchItem"})
 _RESULT_SQL = text("SELECT result FROM cur_quality_inspection WHERE id = :id")
 _STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
+_ISSUE_SQL = text(f"SELECT issue_status FROM {ISSUE_TABLE} WHERE id = :id")
 
 
 @dataclass(frozen=True)
@@ -106,6 +111,18 @@ def inspection_actions(
     return offered
 
 
+def issue_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
+    """``EditIssue`` on an Open issue, for a person who holds ``user``. The envelope of an issue
+    has no status, so this reads the issue's own row and not the table of ``RULES``."""
+    row = conn.execute(_STATE_SQL, {"id": record_id}).first()
+    if row is None or row.type != ISSUE or bool(row.voided):
+        return []
+    status = conn.execute(_ISSUE_SQL, {"id": record_id}).scalar()
+    if status != OPEN or not holds("user"):
+        return []
+    return [ActionOffer(command="EditIssue", label="Edit")]
+
+
 def offers_for(
     conn: Connection,
     record_id: str,
@@ -133,4 +150,12 @@ def offers_for(
     return offers
 
 
-__all__ = ["RULES", "Rule", "inspection_actions", "offers_for", "punch_actions", "states_for"]
+__all__ = [
+    "RULES",
+    "Rule",
+    "inspection_actions",
+    "issue_actions",
+    "offers_for",
+    "punch_actions",
+    "states_for",
+]

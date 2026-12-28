@@ -27,6 +27,7 @@ from tl_mod_route.errors import (
     MSG_HELD,
     MSG_INSPECTION_STEP,
     MSG_ISSUE_TRAVELER,
+    MSG_LINKED,
     MSG_NO_STEP,
     MSG_NOT_DONE,
     MSG_NOT_WAIVABLE,
@@ -48,7 +49,7 @@ from tl_mod_route.handlers.common import (
     silent,
     version_of,
 )
-from tl_mod_route.handlers.confirm import complete_if_finished, is_assignee
+from tl_mod_route.handlers.confirm import complete_if_finished, is_assignee, require_sign
 from tl_mod_route.handlers.step import evidence_audience, live_traveler, view_of, views_for
 from tl_mod_route.names import (
     CONFIRMED,
@@ -67,7 +68,7 @@ from tl_mod_route.names import (
     TRAVELER_VOIDED,
     WAIVED,
 )
-from tl_mod_route.readiness import TravelerRow
+from tl_mod_route.readiness import TravelerRow, linked_of
 from tl_mod_route.route_source import step_def
 from tl_mod_route.subjects import subjects
 
@@ -92,6 +93,9 @@ def handle_waive_step(uow: UnitOfWork, cmd: WaiveStep) -> CommandResult:
     if view.attempt != cmd.attempt:
         raise RouteStateError(MSG_NOT_DONE)
     conn = uow.conn()
+    require_sign(conn, cmd.actor, traveler, step)
+    if cmd.step_key in linked_of(conn, traveler):
+        raise RouteStateError(MSG_LINKED)
     facts = facts_of(conn, traveler.id)
     doers: set[str] = set()
     for attempt in range(1, view.attempt + 1):  # a waiver passes over the work of every attempt
@@ -174,6 +178,7 @@ def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
         planned = line.get("quantity_planned")
     elif step.quantity is not None:
         planned = _planned(uow, traveler)
+    require_sign(uow.conn(), cmd.actor, traveler, step)
     _require_cause(uow, cmd, traveler.id)
     added = append(
         uow,
