@@ -5,7 +5,8 @@ The entry point ``throughline.modules`` / ``quality`` in this package's ``pyproj
 items offline (``RaisePunchItem`` is the draft); clearing, verifying, reopening and voiding are
 central. ``Inspection`` is ``draft_only`` too: ``RecordInspectionResult`` is its draft. The
 ``commands`` hook names ``QUALITY_COMMANDS``: the six punch commands then the eleven of checklists
-and inspections, then ``RaiseIssue`` and ``EditIssue``. ``PUNCH_COMMANDS`` stays as it was (the
+and inspections, then ``RaiseIssue``, ``EditIssue`` and
+``VoidIssue``. ``PUNCH_COMMANDS`` stays as it was (the
 terminal's embedded client imports it).
 """
 
@@ -22,7 +23,7 @@ from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
 from tl_mod_quality import MODULE
-from tl_mod_quality._kit import KIT
+from tl_mod_quality._kit import KIT, RaiseIssue
 from tl_mod_quality._kit import MODELS as ISSUE_MODELS
 from tl_mod_quality.actions import inspection_actions, issue_actions, punch_actions
 from tl_mod_quality.commands import (
@@ -60,7 +61,11 @@ from tl_mod_quality.handlers.inspection import (
     handle_schedule_inspection,
     handle_verify_inspection,
 )
-from tl_mod_quality.handlers.issue import handle_edit_issue, handle_raise_issue
+from tl_mod_quality.handlers.issue import (
+    handle_edit_issue,
+    handle_raise_issue,
+    handle_void_issue,
+)
 from tl_mod_quality.handlers.punch import (
     handle_clear_punch_item,
     handle_edit_punch_item,
@@ -134,9 +139,15 @@ INSP_COMMANDS: tuple[PunchCommand, ...] = (
     PunchCommand(CancelInspection, handle_cancel_inspection, INSPECTION_CANCEL),
 )
 
-#: The two commands of the issue (ADR-0050), declared in ``kit.yaml`` and written by hand. Their
+#: The commands of the issue (ADR-0050), declared in ``kit.yaml`` and written by hand. Their
 #: rows carry the delegation mark, so a change of it is a change of the declaration.
-ISSUE_HOOKS = KitHooks(handlers={"RaiseIssue": handle_raise_issue, "EditIssue": handle_edit_issue})
+ISSUE_HOOKS = KitHooks(
+    handlers={
+        "RaiseIssue": handle_raise_issue,
+        "EditIssue": handle_edit_issue,
+        "VoidIssue": handle_void_issue,
+    }
+)
 ISSUE_COMMANDS = command_rows(KIT, ISSUE_MODELS, ISSUE_HOOKS)
 
 #: The table the ``commands`` hook names: every command of the module.
@@ -160,13 +171,14 @@ PUNCH_GENERIC_COMMANDS = frozenset({"SetPsetValues", "AddLink", "AttachFile"}) |
 #: no property values and no ``VoidRecord``.
 ISSUE_GENERIC_COMMANDS = frozenset({"AddLink", "AttachFile"}) | LINK_LIFE
 
-#: What an agent may propose (ADR-0014 section 8, ADR-0027): a new punch item and a planned
-#: inspection. Accepting runs ``RaisePunchItem`` or ``PlanInspection`` as the accepting person, who
-#: needs ``quality.punch.raise`` or ``quality.inspection.plan`` (both ``user`` words). The other
-#: commands are in ``tests/tools/proposable_exclusions.toml`` with the reason.
+#: What an agent may propose (ADR-0014 section 8, ADR-0027): a new punch item, a planned
+#: inspection and a new issue. Accepting runs ``RaisePunchItem``, ``PlanInspection`` or
+#: ``RaiseIssue`` as the accepting person, who needs the command's word (all ``user`` words). The
+#: other commands are in ``tests/tools/proposable_exclusions.toml`` with the reason.
 PROPOSABLE = (
     ProposableCommand("propose_punch_item", RaisePunchItem, handle_raise_punch_item, "user"),
     ProposableCommand("propose_inspection", PlanInspection, handle_plan_inspection, "user"),
+    ProposableCommand("propose_issue", RaiseIssue, handle_raise_issue, "user"),
 )
 
 
@@ -221,6 +233,7 @@ def spec() -> ModuleSpec:
         tools=(
             "tl_mcp.punch_tools:register_punch_tools",
             "tl_mcp.insp_tools:register_insp_tools",
+            "tl_mcp.issue_tools:register_issue_tools",
         ),
         cli_groups=("tl_cli.punch:app", "tl_cli.insp:app", "tl_cli.checklist:app"),
         reports=("tl_mod_quality.report_rows:REPORTS",),

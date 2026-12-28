@@ -1442,6 +1442,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Issue.Voided.v1",
+      "event_type": "Issue.Voided",
+      "payload_class": "IssueVoidedPayload",
+      "sample": "samples/Issue.Voided.v1.json",
+      "schema": "schemas/Issue.Voided.v1.json",
+      "title": "An issue was voided.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Item.ClassSet.v1",
       "event_type": "Item.ClassSet",
       "payload_class": "ItemClassSetPayload",

@@ -80,6 +80,16 @@ def test_the_proposal_is_pending_and_nothing_ran(env: McpHarness) -> None:
     assert other
 
 
+def test_the_automatic_summary_of_a_message_is_one_plain_line(env: McpHarness) -> None:
+    switch_on(env)
+    env.create_record("P123-REC-0001")
+    env.create_record("P123-REC-0002")
+    text = "/link P123-REC-0002\n\u05d0\u200f (W-1)"
+    out = env.structured("propose_dispatch", record="P123-REC-0001", scope=SCOPE, text=text)
+    assert out["proposal"]["summary"].endswith(": /link P123-REC-0002 \u05d0 (W-1)")
+    assert out["proposal"]["command"]["text"] == text
+
+
 def test_a_person_accepting_runs_the_dispatch_as_the_person_on_the_agents_suggestion(
     env: McpHarness,
 ) -> None:

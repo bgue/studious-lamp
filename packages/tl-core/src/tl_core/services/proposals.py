@@ -95,6 +95,8 @@ from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.settings.views import get_view
+from tl_core.text import MESSAGE as FORBIDDEN_MESSAGE
+from tl_core.text import has_forbidden_text
 from tl_core.threads.dispatch import (
     DispatchFromThread,
     check_dispatch_proposal,
@@ -458,6 +460,8 @@ def _check_proposal(tool: str, agent: str, command: Command, summary: str) -> st
     clean = summary.strip()
     if not clean or len(clean) > MAX_SUMMARY:
         raise InvalidProposalError(f"summary must be 1 to {MAX_SUMMARY} characters")
+    if has_forbidden_text(clean):  # a person reads this line and decides by it
+        raise InvalidProposalError(f"summary: {FORBIDDEN_MESSAGE}")
     if isinstance(command, ChangeSetting) and command.accept_risk:
         raise InvalidProposalError(
             "an agent cannot accept a risk; the person who accepts the proposal decides"

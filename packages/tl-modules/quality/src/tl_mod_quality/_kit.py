@@ -23,7 +23,9 @@ from tl_schema.kit.ir import (
 
 
 class RaiseIssue(KitCommand):
-    """Raise an issue and start the traveler of its type."""
+    """Raise an issue and start the traveler of its type. An open CAR or NCR raised against an
+    issue holds that issue's `close` step; a kind of issue whose route has no `close` step is not
+    held."""
 
     issue_type: Literal["ncr", "car", "qsr", "deficiency", "calibration"]
     title: Line = Field(min_length=1, max_length=200)
@@ -52,6 +54,14 @@ class EditIssue(KitCommand):
     owner_kind: Literal["person", "party"] | None = None
     owner_ref: Line | None = Field(default=None, min_length=1, max_length=40)
     due_on: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+class VoidIssue(KitCommand):
+    """Void an open issue and its traveler. Its corrective actions stay Open."""
+
+    issue: RecordId
+    expected_version: int | None = Field(default=None, ge=1)
+    reason: Line = Field(min_length=1, max_length=300)
 
 
 KIT = KitModule(
@@ -276,6 +286,17 @@ KIT = KitModule(
             ),
             feed_policy="none",
         ),
+        EventIR(
+            event_type="Issue.Voided",
+            ops=(
+                RowOp(
+                    op="update",
+                    table="cur_quality_issue",
+                    key=(("id", Value(source="stream")),),
+                    set=(("issue_status", Value(source="const", const="Void")),),
+                ),
+            ),
+        ),
     ),
     commands=(
         CommandIR(
@@ -336,7 +357,8 @@ KIT = KitModule(
                 InputIR(name="due_on", label="Due", kind="date"),
             ),
             event="Issue.Raised",
-            delegation="excluded:reserved",
+            delegation="eligible",
+            propose_tool="propose_issue",
         ),
         CommandIR(
             name="EditIssue",
@@ -375,7 +397,21 @@ KIT = KitModule(
             event="Issue.Edited",
             delegation="excluded:reserved",
         ),
+        CommandIR(
+            name="VoidIssue",
+            kind="custom",
+            record="Issue",
+            word="quality.issue.void",
+            label="Void",
+            doc=VoidIssue.__doc__ or "",
+            inputs=(
+                InputIR(name="reason", label="Reason", kind="line", required=True, max_length=300),
+            ),
+            target="issue",
+            event="Issue.Voided",
+            delegation="excluded:reserved",
+        ),
     ),
 )
 
-MODELS = (RaiseIssue, EditIssue)
+MODELS = (RaiseIssue, EditIssue, VoidIssue)

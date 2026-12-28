@@ -45,6 +45,9 @@ _EVENT_WORDS: dict[str, str] = {
     "Record.Corrected": "Corrected",
     "Record.Voided": "Voided",
     "Pset.ValuesSet": "Properties set",
+    "Issue.Raised": "Raised",
+    "Issue.Edited": "Changed",
+    "Issue.Voided": "Voided",
 }
 
 

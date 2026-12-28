@@ -140,6 +140,7 @@ names the IWP and `quality.inspections.required_for_iwp` is off (the default). W
 It is `blocked` while a linked inspection is still Planned, or while a hold point is Done with `reject` and has no reinspection.
 It is `pending` while an inspection due before the IWP's planned start is not Done. It is `ok` once every linked inspection is Scheduled
 or better. A conditional hold point does not block. Cancelled inspections count in neither number.
+Voiding a quality issue leaves its gate inspections: a Planned one still counts for `inspections_planned` until it is cancelled.
 A fresh IWP shows `no readiness` until it reaches constraint-check and the awp worker has run (`tl awp worker --once`).
 
 ## What an agent may propose

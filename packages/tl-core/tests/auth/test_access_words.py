@@ -91,6 +91,7 @@ QUALITY = {
     "quality.view": "read",
     "quality.issue.raise": "user",
     "quality.issue.edit": "user",
+    "quality.issue.void": "controller",
     "quality.ncr.disposition": "controller",
     "quality.issue.close": "controller",
     "quality.punch.raise": "user",

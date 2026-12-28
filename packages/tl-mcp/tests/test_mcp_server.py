@@ -151,6 +151,7 @@ TOOLS = (
     | {"propose_permit"}  # PTW-T08: permit proposal
     | {"propose_form_submission"}  # V3-F2: form submission proposal
     | {"propose_inspection"}  # P2-INSP-T07: planning proposal
+    | {"propose_issue"}  # P2-QUAL-Q3a: the issue proposal
     | {"post_feed", "post_thread_message", "propose_dispatch"}
 )
 

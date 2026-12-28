@@ -836,7 +836,7 @@
    "word": "core.constraint.edit"
   },
   "RaiseIssue": {
-   "delegation": "excluded:reserved",
+   "delegation": "eligible",
    "module": "quality",
    "word": "quality.issue.raise"
   },
@@ -1700,6 +1700,11 @@
    "module": "forms",
    "word": "forms.void"
   },
+  "VoidIssue": {
+   "delegation": "excluded:reserved",
+   "module": "quality",
+   "word": "quality.issue.void"
+  },
   "VoidItem": {
    "delegation": "excluded:reserved",
    "module": "techreg",
@@ -1768,6 +1773,7 @@
   "PublishDerivedDocuments": "controller",
   "PublishDerivedTags": "admin",
   "PublishScheduleSnapshot": "controller",
+  "RaiseIssue": "user",
   "RaisePunchItem": "user",
   "RaiseRequisition": "user",
   "RaiseTechnical": "user",

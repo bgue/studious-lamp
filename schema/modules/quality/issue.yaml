@@ -65,6 +65,7 @@ classes:
       tl:table: cur_quality_issue
       tl:ix_subject: "subject_id"
       tl:ix_traveler: "traveler_id"
+      tl:ix_about: "about_id"
     attributes:
       id:
         identifier: true

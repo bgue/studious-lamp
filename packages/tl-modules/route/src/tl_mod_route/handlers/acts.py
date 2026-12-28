@@ -13,8 +13,8 @@ from tl_core import confidentiality
 from tl_core.auth.errors import ForbiddenError
 from tl_core.confidentiality import use_viewer
 from tl_core.constraints.guard import open_blocking
-from tl_core.ledger import NewEvent
-from tl_core.services.commands import CommandResult
+from tl_core.ledger import Event, NewEvent
+from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.uow import UnitOfWork
 
@@ -207,14 +207,9 @@ def handle_add_step(uow: UnitOfWork, cmd: AddStep) -> CommandResult:
     )
 
 
-def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
-    """Void the traveler; its subject may take a new one. Its route is not read: a traveler whose
-    pack version is retired is voided like any other."""
-    require_project(cmd)
-    cmd = correlated(cmd)
-    traveler = load_traveler(uow, cmd.scope, cmd.traveler_id)
-    if traveler.subject_type == ISSUE:
-        raise RouteRuleError(MSG_ISSUE_TRAVELER)
+def void_traveler(uow: UnitOfWork, cmd: Command, traveler: TravelerRow, reason: str) -> list[Event]:
+    """Void a traveler that is Open or In progress, as ``cmd``'s actor. The caller has decided who
+    may: ``VoidTraveler``, and the quality module for an issue's traveler (ADR-0051 d10)."""
     if traveler.status not in (OPEN, IN_PROGRESS):
         raise RouteStateError(MSG_TRAVELER_STATE)
     voided = append(
@@ -226,7 +221,7 @@ def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
             NewEvent(
                 event_type=TRAVELER_VOIDED,
                 payload=silent(
-                    {"record_id": traveler.id, "reason": cmd.reason, "voided_by": cmd.actor}
+                    {"record_id": traveler.id, "reason": reason, "voided_by": cmd.actor}
                 ),
             )
         ],
@@ -234,6 +229,18 @@ def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
     events = list(voided.events)
     events += move(uow, cmd, traveler.id, T_VOID).events
     events += recompute_for_traveler(uow, cmd, traveler.id)  # the item is the rules' again
+    return events
+
+
+def handle_void_traveler(uow: UnitOfWork, cmd: VoidTraveler) -> CommandResult:
+    """Void the traveler; its subject may take a new one. Its route is not read: a traveler whose
+    pack version is retired is voided like any other."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    traveler = load_traveler(uow, cmd.scope, cmd.traveler_id)
+    if traveler.subject_type == ISSUE:
+        raise RouteRuleError(MSG_ISSUE_TRAVELER)
+    events = void_traveler(uow, cmd, traveler, cmd.reason)
     return CommandResult(
         stream_id=traveler.id, key=None, version=version_of(uow, traveler.id), events=events
     )
