@@ -123,6 +123,7 @@ OLD_TOOL_NAMES = frozenset(
         "propose_dispatch",
         "propose_import",
         "propose_inspection",
+        "propose_issue",
         "propose_iwp_scope",
         "propose_permit",
         "propose_progress",

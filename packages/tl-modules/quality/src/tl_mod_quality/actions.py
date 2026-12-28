@@ -112,15 +112,19 @@ def inspection_actions(
 
 
 def issue_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
-    """``EditIssue`` on an Open issue, for a person who holds ``user``. The envelope of an issue
+    """``EditIssue`` on an Open issue for a person who holds ``user``, ``VoidIssue`` for one who
+    holds ``controller``. The envelope of an issue
     has no status, so this reads the issue's own row and not the table of ``RULES``."""
     row = conn.execute(_STATE_SQL, {"id": record_id}).first()
     if row is None or row.type != ISSUE or bool(row.voided):
         return []
     status = conn.execute(_ISSUE_SQL, {"id": record_id}).scalar()
-    if status != OPEN or not holds("user"):
+    if status != OPEN:
         return []
-    return [ActionOffer(command="EditIssue", label="Edit")]
+    offers = [ActionOffer(command="EditIssue", label="Edit")] if holds("user") else []
+    if holds("controller"):
+        offers.append(ActionOffer(command="VoidIssue", label="Void"))
+    return offers
 
 
 def offers_for(

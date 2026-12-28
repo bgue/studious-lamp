@@ -98,6 +98,25 @@ classes:
           tl:valid_time: at
     examples:
       - value: "{\"changes\": {\"due_on\": [null, \"2026-12-30\"]}, \"feed_policy\": \"none\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\"}"
+  IssueVoidedPayload:
+    is_a: EventPayload
+    description: >-
+      An issue was voided. Stream type `quality.Issue`. No `feed_policy`: it makes a card on the issue's own stream.
+    annotations:
+      tl:event_type: Issue.Voided
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The issue."
+        required: true
+      reason:
+        description: "Why, at most 300 characters."
+        required: true
+      voided_by:
+        description: "Actor who voided it."
+        required: true
+    examples:
+      - value: "{\"reason\": \"Raised twice\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"voided_by\": \"user:uma\"}"
   PunchItemRaisedPayload:
     is_a: EventPayload
     description: >-

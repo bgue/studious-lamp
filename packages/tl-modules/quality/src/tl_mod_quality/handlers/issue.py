@@ -1,4 +1,4 @@
-"""RaiseIssue and EditIssue (ADR-0050 decisions 1 to 4; ADR-0051 decisions 5, 7, 10).
+"""RaiseIssue, EditIssue and VoidIssue (ADR-0050 decisions 1 to 4; ADR-0051 decisions 5, 7, 10).
 
 An issue is hidden with the root of the chain of the record it is raised against: ``subject_id``
 is that root, read as the actor, and the record at the root names nothing. A chain that would not
@@ -7,7 +7,8 @@ cut short.
 
 Raising an issue also makes the traveler of its type, on the route ``issue-<type>`` of the schema
 package in force, and plans its gate inspections, all in one unit and under the issue word alone
-(d10): the route's own commands cannot make or void that traveler.
+(d10): the route's own commands cannot make or void that traveler. Voiding an issue voids it the
+same way, under the void word alone.
 """
 
 from __future__ import annotations
@@ -28,10 +29,12 @@ from tl_core.services.records import create_module_record
 from tl_core.subject_chain import ROOM_CONSTRAINT, named_subject, require_depth
 from tl_core.uow import UnitOfWork
 from tl_mod_route.commands import CreateTraveler
+from tl_mod_route.handlers.acts import void_traveler
+from tl_mod_route.handlers.common import load_traveler
 from tl_mod_route.handlers.create import create_traveler
 from tl_schema.registry import PackageError
 
-from tl_mod_quality._kit import EditIssue, RaiseIssue
+from tl_mod_quality._kit import EditIssue, RaiseIssue, VoidIssue
 from tl_mod_quality.errors import PunchRuleError, PunchStateError
 from tl_mod_quality.handlers.common import (
     MSG_UNKNOWN,
@@ -49,6 +52,7 @@ from tl_mod_quality.names import (
     ISSUE_KEY_KINDS,
     ISSUE_RAISED,
     ISSUE_TABLE,
+    ISSUE_VOIDED,
     RAISED_AGAINST,
     RULE_LINK_SOURCE,
     SEVERITY_TYPES,
@@ -277,3 +281,22 @@ def handle_edit_issue(uow: UnitOfWork, cmd: EditIssue) -> CommandResult:
     return CommandResult(
         stream_id=issue.id, key=issue.key, version=done.new_version, events=done.events
     )
+
+
+def handle_void_issue(uow: UnitOfWork, cmd: VoidIssue) -> CommandResult:
+    """Void an open issue and its traveler. The record stays readable; the issues raised against it
+    and the inspections of its gates are left as they are. Void is final."""
+    require_project(cmd)
+    cmd = correlated(cmd)
+    issue = load_record(uow, cmd.scope, cmd.issue, (ISSUE,))
+    row = uow.conn().execute(_ROW_SQL, {"id": issue.id}).mappings().first()
+    if row is None:
+        raise RecordNotFoundError(MSG_UNKNOWN)
+    if row["issue_status"] != "Open":
+        raise PunchStateError(MSG_NOT_OPEN)
+    require_version(uow, issue.id, cmd.expected_version)
+    payload = {"record_id": issue.id, "reason": cmd.reason, "voided_by": cmd.actor}
+    done = append(uow, cmd, issue.id, ISSUE, [NewEvent(event_type=ISSUE_VOIDED, payload=payload)])
+    traveler = load_traveler(uow, cmd.scope, str(row["traveler_id"]))
+    events = [*done.events, *void_traveler(uow, cmd, traveler, cmd.reason)]
+    return CommandResult(stream_id=issue.id, key=issue.key, version=done.new_version, events=events)

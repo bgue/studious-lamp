@@ -165,6 +165,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Isolation.Verified`](#isolationverified) | `tl.core.Isolation.Verified.v1` | An applied isolation was verified by a controller. |
 | [`Issue.Edited`](#issueedited) | `tl.core.Issue.Edited.v1` | Fields of an issue changed. |
 | [`Issue.Raised`](#issueraised) | `tl.core.Issue.Raised.v1` | An issue was raised. |
+| [`Issue.Voided`](#issuevoided) | `tl.core.Issue.Voided.v1` | An issue was voided. |
 | [`Item.ClassSet`](#itemclassset) | `tl.core.Item.ClassSet.v1` | The class of an item was set (an act). |
 | [`Item.Created`](#itemcreated) | `tl.core.Item.Created.v1` | An item was created (an act). |
 | [`Item.ReconfigFlagged`](#itemreconfigflagged) | `tl.core.Item.ReconfigFlagged.v1` | The traveler of an item no longer matches its configuration inputs (a fact, written by the server). |
@@ -9522,6 +9523,58 @@ An issue was raised. Stream type `quality.Issue`.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Issue.Raised.v1"
+}
+```
+
+## Issue.Voided
+
+An issue was voided. Stream type `quality.Issue`. No `feed_policy`: it makes a card on the issue's own stream.
+
+- CloudEvents type: `tl.core.Issue.Voided.v1`
+- Ledger payload class: `IssueVoidedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reason` | string | yes | Why, at most 300 characters. |
+| `record_id` | string | yes | The issue. |
+| `voided_by` | string | yes | Actor who voided it. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "reason": "Raised twice",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "voided_by": "user:uma"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Issue.Voided/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Issue.Voided.v1"
 }
 ```
 
