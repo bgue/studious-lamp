@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- The phone test no longer reports "no compass while walking" when nobody walked.
 - **Plain words in the field.** The pages for crews say what to do, not how they work: gone are the notes about memory, storage and network, the source of the model's location, the numbers of the drawing, and "kept only in this page on this device". The dialog says **to send to the office** and not a server name. "Reset calibration" is now **Undo the correction**. The phone test shows works, partly or problem, with the rest under **Details**.
 - **Pages opened inside an app no longer say "Done" when no file was saved.** A test on a real iPhone showed that the preview of an app gives a page no location or compass, and that a saved file arrives nowhere. The live page now notices this, asks if the file is there before it counts the marks as sent, and offers **Copy as text**. A page that an app shows without running it says that its buttons do not work. The phone test says when it runs inside an app.
 

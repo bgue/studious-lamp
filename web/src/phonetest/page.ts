@@ -200,7 +200,7 @@ function start(two: Kept | null): void {
       `${s.fixes} fixes, off by up to ${Math.round(s.accuracy ?? 0)} m (worst tenth ${Math.round(s.accuracyBad ?? 0)} m), ${s.poor} too poor, ${s.jumps} jumps`,
       `${s.gaps} holes, longest without a fix ${Math.round(s.longestGap)} s, page out of sight ${hides} times for ${Math.round(hidden / 1000)} s, ${lock}`,
       `start to end ${s.startToEnd.toFixed(1)} m`,
-      s.compass === null ? 'no compass while walking' : `compass ${Math.abs(Math.round(s.compass))}° ${s.compass < 0 ? 'left' : 'right'} of the walking direction, give or take ${Math.round(s.compassSpread ?? 0)}° (${s.compassSteps} steps)`,
+      s.compass === null ? (s.distance > 0 ? 'no compass while walking' : 'the compass was not compared: no steps seen') : `compass ${Math.abs(Math.round(s.compass))}° ${s.compass < 0 ? 'left' : 'right'} of the walking direction, give or take ${Math.round(s.compassSpread ?? 0)}° (${s.compassSteps} steps)`,
       ...(s.distance < 30 ? ['a short walk: 50 m or more says more'] : []),
     ].join('; ') + '.');
     if (spot && !backs.length) say('way', 'part', 'A spot was marked, but nobody pressed I am on the spot.');
