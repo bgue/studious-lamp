@@ -478,8 +478,9 @@ def commands_work(s: _Suite) -> None:
                 ) from exc
             leg = f"{command.name}{_VERSION}"
             if _excused(s, leg):
-                assert s.world.version(record_id) == before and result.events, (
-                    f"exempt names {leg}: the act moves the record's version or writes nothing"
+                assert result.version == s.world.version(record_id) == before and result.events, (
+                    f"exempt names {leg}: the act moves the record's version, says another one "
+                    "or writes nothing"
                 )
             else:
                 assert result.version == s.world.version(record_id) > before, (
@@ -716,10 +717,11 @@ def offers(s: _Suite) -> None:
             for name in dict.fromkeys([*offered, *ready]):
                 fresh = s.reach(state, name)
                 exc = s.refusal(lambda: s.act(mine[name], fresh, who=who))  # noqa: B023
-                refused = (ForbiddenError, *state_errors)
+                # without states no refusal can be told from one for the state: none passes
+                refused = (ForbiddenError, *state_errors) if record.states else (Exception,)
                 assert not isinstance(exc, refused), (
                     f"{name} is offered to {who} on a {record.noun} that is {state} and then "
-                    f"refused for its state or word: {exc}"
+                    f"refused{' for its state or word' if record.states else ''}: {exc}"
                 )
     for name in sorted(ruled - withheld):
         raise AssertionError(f"exempt names {name}{_OFFERS}: the lead is offered it as the others")

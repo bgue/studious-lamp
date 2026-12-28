@@ -13,6 +13,7 @@ from tl_core.actions import ActionOffer
 from tl_core.modules import ModuleSpec
 from tl_core.services.errors import ServiceError
 from tl_mod_scaffold.module import spec
+from tl_testkit.kit import conformance
 from tl_testkit.kit.conformance import RULES, KitCase, check
 from tl_testkit.kit.world import KitWorld
 from tl_testkit.scaffold.case import CASE
@@ -36,14 +37,24 @@ def excused(leg: str, *names: str, reason: str = "a rule of its own") -> KitCase
 
 @pytest.fixture
 def another_stream(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A record's version reads as it did the first time, as if every act wrote elsewhere."""
+    """A record's version reads as it did the first time, as if every act wrote elsewhere, and
+    an act on a record answers with that version."""
     real = KitWorld.version
+    real_act = conformance._Suite.act
     first: dict[str, int] = {}
 
     def version(world: KitWorld, record_id: str) -> int:
         return first.setdefault(record_id, real(world, record_id))
 
+    def act(suite: Any, command: Any, record_id: str, **kwargs: Any) -> Any:
+        done = real_act(suite, command, record_id, **kwargs)
+        # only a version already read: reading here would change what "first" is
+        if not command.target or record_id not in first:
+            return done
+        return done.model_copy(update={"version": first[record_id]})
+
     monkeypatch.setattr(KitWorld, "version", version)
+    monkeypatch.setattr(conformance._Suite, "act", act)
 
 
 @pytest.mark.usefixtures("another_stream")
@@ -56,6 +67,19 @@ def test_an_act_that_writes_another_stream_is_excused_from_the_version(new_db: N
 def test_an_exemption_from_the_version_that_is_not_needed_fails(new_db: NewDb) -> None:
     says = f"exempt names {DESIGN} version: the act moves the record's version"
     fails(excused("version", DESIGN), "commands_work", new_db(), says)
+
+
+def test_an_excused_act_still_answers_with_the_record_s_own_version(
+    new_db: NewDb, another_stream: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = conformance._Suite.act
+
+    def act(suite: Any, command: Any, record_id: str, **kwargs: Any) -> Any:
+        done = real(suite, command, record_id, **kwargs)
+        return done.model_copy(update={"version": done.version + 1})
+
+    monkeypatch.setattr(conformance._Suite, "act", act)
+    fails(excused("version", *ACTS), "commands_work", new_db(), "says another one")
 
 
 @pytest.mark.parametrize("leg", ["version", "offers"])
