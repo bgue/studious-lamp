@@ -174,16 +174,27 @@ def shown_events(
     filter and the redaction ``/events`` applies for the same viewer (SR-X1 F1). A hidden event is
     dropped and a hidden reference in a shown one is nulled.
 
-    ``own`` is the stream a first answer is about: its events stay (the caller has just written to
-    it), with their hidden references nulled. A replay passes none: it answers a stream the viewer
-    cannot see as an absent one.
+    ``own`` is the stream a first answer is about. It overrides one thing only, "this stream is
+    hidden from the caller" (they have just written to it). An event of it that names another
+    hidden record is redacted where ``PAYLOAD_REFS`` covers the reference, else dropped. A replay
+    passes none: it answers a stream the viewer cannot see as an absent one.
     """
-    from tl_core.confidentiality import filter_events
+    from tl_core.confidentiality import filter_events, names_hidden_record, payload_record_ids
     from tl_core.intent import redact_for_viewer
 
     seen = {event.event_id for event in filter_events(conn, events, viewer)}
-    kept = [e for e in events if e.event_id in seen or e.stream_id == own]
-    return redact_for_viewer(conn, kept, viewer)
+    # the stream itself, or the record whose thread it is
+    itself = None if own is None else own.removeprefix("thread:")
+
+    def of_own(event: Event) -> bool:
+        """``event`` (redacted) is of ``own`` and no longer names a hidden record."""
+        if event.stream_id != own:
+            return False
+        others = sorted(payload_record_ids(event.payload) - {itself})
+        return not names_hidden_record(conn, event.stream_type, others, viewer)
+
+    redacted = redact_for_viewer(conn, events, viewer)
+    return [e for e in redacted if e.event_id in seen or of_own(e)]
 
 
 def replay_result(conn: Connection, replay: Replay, viewer: Viewer | None = None) -> CommandResult:

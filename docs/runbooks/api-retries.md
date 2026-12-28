@@ -36,6 +36,7 @@ OpenAPI compatibility gate is run and what to do when it refuses. Reference: `do
 - Two concurrent sends with one key make one record and no 500 (demo clause 2).
 - Integrator steps: wait and resend the same request with the same key on `409 idempotency_in_progress`. On
   `409 idempotency_mismatch`, do not reuse the key: send the new body with a new key.
+- A field left out and the same field sent as null count as the same body, so use a new key for a new request.
 
 ## A replay after a clearance drop
 A replay checks the viewer again. If the viewer can no longer see the record, the replay answers as if the id never

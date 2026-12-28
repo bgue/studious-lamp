@@ -27,6 +27,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from tl_core.confidentiality import current_viewer
 from tl_core.files.queries import FileInfo, get_file, list_files
 from tl_core.files.service import (
     AttachFile,
@@ -40,7 +41,7 @@ from tl_core.services.commands import sent_fields
 from tl_core.services.errors import FileTooLargeError
 
 from tl_api.auth import guard
-from tl_api.commands import request_model
+from tl_api.commands import request_model, shown_result
 from tl_api.context import ApiContext, get_ctx
 from tl_api.errors import ApiError, ErrorBody
 from tl_api.preview import cache, render
@@ -127,7 +128,8 @@ async def upload_content(
         def complete() -> FileResult:
             command = CompleteUpload(actor=actor, source="api", scope=scope, upload_id=upload_id)
             with ctx.backend(False) as uow:
-                return service.complete_upload(uow, command, cast(BinaryIO, spool))
+                done = service.complete_upload(uow, command, cast(BinaryIO, spool))
+                return shown_result(uow.conn(), done, current_viewer(), own=done.file_id)
 
         return await run_in_threadpool(complete)
     finally:
@@ -145,7 +147,8 @@ def complete_upload(
     service = _service(ctx)
     command = CompleteUpload(actor=actor, source="api", scope=scope, upload_id=upload_id)
     with ctx.backend(False) as uow:
-        return service.complete_upload(uow, command)
+        done = service.complete_upload(uow, command)
+        return shown_result(uow.conn(), done, current_viewer(), own=done.file_id)
 
 
 @router.post("/files/attach", operation_id="attach_file")
@@ -158,7 +161,8 @@ def attach_file(
     service = _service(ctx)
     command = AttachFile(**sent_fields(body), actor=actor)  # pyright: ignore[reportAttributeAccessIssue]
     with ctx.backend(False) as uow:
-        return service.attach_file(uow, command)
+        done = service.attach_file(uow, command)
+        return shown_result(uow.conn(), done, current_viewer(), own=done.file_id)
 
 
 @router.get("/records/{record_id}/files", operation_id="list_record_files")

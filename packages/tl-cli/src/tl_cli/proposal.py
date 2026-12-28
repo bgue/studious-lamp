@@ -90,8 +90,9 @@ def show_lines(view: ProposalView) -> list[str]:
     ``proposal <id>``, ``scope <scope>``, ``status <status>``, ``agent <agent>``,
     ``tool <tool>``, ``summary <summary>``, ``command <command_type>``; then one line
     ``  <name> <json>`` for each field of ``view.command`` in sorted name order, leaving out the
-    names in ``_HIDDEN_FIELDS`` and the fields whose value is ``None`` (the json is
-    ``json.dumps(value, sort_keys=True, ensure_ascii=False)``, so a string keeps its quotes);
+    names in ``_HIDDEN_FIELDS`` (the json is ``json.dumps(value, sort_keys=True,
+    ensure_ascii=False)``, so a string keeps its quotes), and ``  <name>  (cleared)`` for a field
+    stored as ``None``: accepting sends it, so it clears;
     then, only when set, ``decided by <view.decided_by>``, ``reason <view.reason>`` and
     ``result <view.result_stream_id>``. For a setting change (``view.setting``) the lines
     ``setting <key> at <layer>``, ``owner <user>`` (a ``user:`` layer only), ``current <value>``,
@@ -109,7 +110,10 @@ def show_lines(view: ProposalView) -> list[str]:
     ]
     for name in sorted(view.command):
         value = view.command[name]
-        if name in _HIDDEN_FIELDS or value is None:
+        if name in _HIDDEN_FIELDS:
+            continue
+        if value is None:
+            lines.append(f"  {name}  (cleared)")
             continue
         lines.append(f"  {name} {json.dumps(value, sort_keys=True, ensure_ascii=False)}")
     if view.setting is not None:

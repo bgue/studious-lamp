@@ -16,6 +16,7 @@ from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+from sqlalchemy import Connection
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import (
     command_index,
@@ -24,8 +25,9 @@ from tl_core.auth.module_roles import (
     require_command_access,
 )
 from tl_core.auth.types import Principal
-from tl_core.confidentiality import viewer_for
+from tl_core.confidentiality import Viewer, viewer_for
 from tl_core.constraints.commands import command_table as constraint_commands
+from tl_core.files.service import FileResult
 from tl_core.integration.actions.service import (
     RetireAction,
     ReviseAction,
@@ -325,6 +327,16 @@ def command_spec(name: str) -> CommandSpec | None:
 register_command_names(spec.name for spec in COMMANDS)
 
 
+def shown_result[R: (CommandResult, FileResult)](
+    conn: Connection, result: R, viewer: Viewer, *, own: str
+) -> R:
+    """``result`` with its events as ``viewer`` may read them (ADR-0016): what every route that
+    answers with a handler's events returns. ``own`` is the stream the answer is about
+    (``idempotency.shown_events``). The handler's object is returned when nothing is hidden."""
+    events = idempotency.shown_events(conn, result.events, viewer, own=own)
+    return result if events == result.events else result.model_copy(update={"events": events})
+
+
 def run_command(
     ctx: ApiContext,
     spec: CommandSpec,
@@ -395,12 +407,7 @@ def run_command(
             )
             # the hooks and the key above have the ids as written; the caller gets what they may
             # read, as a replay does (ADR-0016)
-            events = idempotency.shown_events(
-                uow.conn(), result.events, viewer_for(principal), own=result.stream_id
-            )
-            return (
-                result if events == result.events else result.model_copy(update={"events": events})
-            )
+            return shown_result(uow.conn(), result, viewer_for(principal), own=result.stream_id)
 
 
 def _make_endpoint(spec: CommandSpec, body_model: type[BaseModel]) -> Callable[..., CommandResult]:

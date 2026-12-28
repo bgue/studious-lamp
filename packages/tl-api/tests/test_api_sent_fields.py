@@ -43,28 +43,98 @@ PASSWORD = "correct horse battery"
 # --- the table, found by source -------------------------------------------------------------
 
 
-def _reads_fields_set() -> set[str]:
-    """The command classes named by a function or a model that reads ``model_fields_set``."""
+#: How a piece of code asks which fields were sent. ``exclude_unset`` is the indirect way.
+MARKS = frozenset({"model_fields_set", "__pydantic_fields_set__"})
+UNSET = "exclude_unset"
+
+#: The readers that are not the handler of one command, each with why that is safe.
+NOT_A_COMMAND = {
+    ("tl_core/services/commands.py", "sent_fields"): "the rule itself: what a command sends",
+    ("tl_core/services/proposals.py", "_stored_command"): "the same rule for a stored command",
+    ("tl_schema/compile.py", "_build_pset"): "reads a LinkML definition, not a command",
+}
+
+Function = ast.FunctionDef | ast.AsyncFunctionDef
+Scope = Function | ast.ClassDef
+
+
+def _reads(node: ast.AST) -> list[ast.expr | None]:
+    """What ``node`` asks about, when it reads the sent fields (``None``: it cannot be told)."""
+    if isinstance(node, ast.Attribute) and node.attr in MARKS:
+        return [node.value]
+    if isinstance(node, ast.Call):
+        if any(k.arg == UNSET for k in node.keywords):
+            return [node.func.value if isinstance(node.func, ast.Attribute) else None]
+        texts = [a.value for a in node.args if isinstance(a, ast.Constant)]
+        if MARKS & {t for t in texts if isinstance(t, str)}:  # getattr(cmd, "...")
+            return [node.args[0]]
+    return []
+
+
+def _annotated(note: ast.expr | None) -> list[str]:
+    """The class names of an annotation, the members of a union each; ``None`` adds nothing."""
+    if isinstance(note, ast.BinOp) and isinstance(note.op, ast.BitOr):
+        return _annotated(note.left) + _annotated(note.right)
+    if isinstance(note, ast.Constant):
+        if note.value is None:
+            return []
+        return _annotated(ast.parse(str(note.value), mode="eval").body)
+    return [ast.unparse(note) if note is not None else "?"]
+
+
+def _commands_read(about: ast.expr | None, chain: list[Scope], names: set[str]) -> set[str]:
+    """The commands whose sent fields are read, or nothing when any of them cannot be named."""
+    if not isinstance(about, ast.Name):
+        return set()
+    if about.id == "self":
+        owners = {s.name for s in chain if isinstance(s, ast.ClassDef)}
+        return owners & names
+    for scope in reversed(chain):
+        if isinstance(scope, ast.ClassDef):
+            continue
+        a = scope.args
+        for arg in [*a.posonlyargs, *a.args, *a.kwonlyargs]:
+            if arg.arg == about.id:
+                read = set(_annotated(arg.annotation))
+                return read if read <= names else set()
+    return set()
+
+
+def _readers(source: str, names: set[str]) -> tuple[set[str], set[str]]:
+    """``(commands, unnamed)``: the commands a source reads the sent fields of, and the functions
+    or classes that read them of something no command name can be given to."""
+    found: set[str] = set()
+    unnamed: set[str] = set()
+
+    def walk(node: ast.AST, chain: list[Scope]) -> None:
+        for about in _reads(node):
+            read = _commands_read(about, chain, names)
+            found.update(read)
+            if not read:
+                unnamed.add(chain[-1].name if chain else "<module>")
+        inner = [*chain, node] if isinstance(node, Scope) else chain
+        for child in ast.iter_child_nodes(node):
+            walk(child, inner)
+
+    walk(ast.parse(source), [])
+    return found, unnamed
+
+
+def _source_readers() -> tuple[set[str], set[tuple[str, str]]]:
     names = {spec.name for spec in COMMANDS}
     found: set[str] = set()
+    unnamed: set[tuple[str, str]] = set()
     for path in PACKAGES.rglob("*.py"):
         if "src" not in path.parts or "generated" in path.parts:
             continue
         source = path.read_text(encoding="utf-8")
-        if "model_fields_set" not in source:
+        if not any(mark in source for mark in (*MARKS, UNSET)):
             continue
-        for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, ast.FunctionDef | ast.ClassDef):
-                continue
-            if "model_fields_set" not in (ast.get_source_segment(source, node) or ""):
-                continue
-            if isinstance(node, ast.ClassDef):
-                found |= {node.name} & names
-                continue
-            for arg in node.args.args:
-                if isinstance(arg.annotation, ast.Name) and arg.annotation.id in names:
-                    found.add(arg.annotation.id)
-    return found
+        read, others = _readers(source, names)
+        found |= read
+        where = "/".join(path.parts[path.parts.index("src") + 1 :])
+        unnamed |= {(where, name) for name in others}
+    return found, unnamed
 
 
 @dataclass(frozen=True)
@@ -268,7 +338,27 @@ BY_NAME = {case.name: case for case in CASES}
 
 
 def test_every_command_that_reads_the_sent_fields_is_listed() -> None:
-    assert _reads_fields_set() == set(BY_NAME)
+    found, unnamed = _source_readers()
+    assert found == set(BY_NAME)
+    assert unnamed == set(NOT_A_COMMAND)
+
+
+def test_a_reader_the_table_cannot_name_is_seen() -> None:
+    names = {"A", "B"}
+    for source, want in (
+        ("def given(cmd: Command):\n    return cmd.model_fields_set", (set(), {"given"})),
+        ("def anything(cmd: Any):\n    return cmd.model_fields_set", (set(), {"anything"})),
+        ("def kw(uow, *, cmd: A):\n    return cmd.model_fields_set", ({"A"}, set())),
+        ("def either(cmd: A | B | None):\n    cmd.__pydantic_fields_set__", ({"A", "B"}, set())),
+        ("def dumped(cmd: Command):\n    cmd.model_dump(exclude_unset=True)", (set(), {"dumped"})),
+        ("def half(cmd: A | Command):\n    cmd.model_fields_set", (set(), {"half"})),
+        ("def named(cmd: A):\n    getattr(cmd, 'model_fields_set')", ({"A"}, set())),
+        (
+            "def other(cmd: A, x):\n    return x.model_dump(exclude_unset=True)",
+            (set(), {"other"}),
+        ),
+    ):
+        assert _readers(source, names) == want, source
 
 
 # --- the harness, on both databases ---------------------------------------------------------
@@ -531,3 +621,63 @@ def test_the_first_answer_names_no_record_the_caller_may_not_read(
         low = cf.viewer_for_actor(conn, "user:uma")
         assert theirs and idempotency.shown_events(conn, theirs, low, own=rid) == []
         assert idempotency.shown_events(conn, theirs, low, own=old) == theirs
+
+
+@pytest.mark.parametrize(
+    "stream_type, event_type, field_name, covered",
+    [
+        ("route.Traveler", "Step.Added", "cause_ref", False),
+        ("awp.IWP", "IWP.ScopeAdded", "record_id", True),
+    ],
+)
+def test_the_own_stream_does_not_show_a_hidden_record_it_names(
+    parity_harness: Harness,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stream_type: str,
+    event_type: str,
+    field_name: str,
+    covered: bool,
+) -> None:
+    """``own`` only overrides "the caller may not see this stream": an event of it that names a
+    hidden record is redacted where ``PAYLOAD_REFS`` covers it, else left out."""
+    h = parity_harness
+    world = req_world.World(h.target or h.db)
+    world.people()
+    world.editions()
+    yard = Yard(world, tmp_path / "yard")
+    old, new = (
+        str(world.scalar("SELECT id FROM cur_core_record WHERE key LIKE :k", k=f"%{code}"))
+        for code in ("LA", "LB")
+    )
+    rid = yard.raised((FLANGE, "1"), from_location=new)
+    restrict(world, monkeypatch, ["materials.InventoryLocation"], old)
+    with h.backend(True) as uow:
+        conn = uow.conn()
+        base = next(e for e in read_events(conn, 1, 100_000) if e.stream_id == rid)
+        low = cf.viewer_for_actor(conn, "user:uma")
+
+        def made(stream: str, kind: str, event: str, name: str, value: str) -> list[Any]:
+            update = {
+                "stream_id": stream,
+                "stream_type": kind,
+                "event_type": event,
+                "payload": {name: value},
+            }
+            return [base.model_copy(update=update)]
+
+        naming = made(rid, stream_type, event_type, field_name, old)
+        shown = idempotency.shown_events(conn, naming, low, own=rid)
+        # the IWP's reference is nulled; the traveler's has no rule, so the event goes
+        assert [e.payload for e in shown] == ([{field_name: None}] if covered else [])
+        assert idempotency.shown_events(conn, naming, low) == []
+        # a second mention that no rule covers takes the event with it
+        twice = [naming[0].model_copy(update={"payload": {field_name: old, "note": old}})]
+        assert idempotency.shown_events(conn, twice, low, own=rid) == []
+        readable = made(rid, stream_type, event_type, field_name, new)
+        assert idempotency.shown_events(conn, readable, low, own=rid) == readable
+        # a hidden own stream that names only itself (or, for a thread, its record) stays
+        for stream, kind in ((old, stream_type), (f"thread:{old}", "core.Thread")):
+            itself = made(stream, kind, event_type, "about", old)
+            assert idempotency.shown_events(conn, itself, low, own=stream) == itself
+            assert idempotency.shown_events(conn, itself, low) == []
