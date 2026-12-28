@@ -27,6 +27,7 @@ from tl_mod_route.commands import ConfirmStep, RefuseStep
 from tl_mod_route.credit_source import recompute_for_traveler
 from tl_mod_route.errors import (
     MSG_ASSIGNEE,
+    MSG_BLOCKED,
     MSG_DOER,
     MSG_FACT_CHANGED,
     MSG_HELD,
@@ -210,9 +211,10 @@ def complete_if_finished(uow: UnitOfWork, cmd: Command, traveler_id: str) -> lis
 
 def complete_after_gate(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list[Event]:
     """Complete a traveler whose last open step was a gate, as the verify of its inspection
-    passes it: no act on a step follows. A traveler with no act yet is started first, unless a
-    blocking constraint holds its start. One whose route no longer loads is left as it is: the
-    verify is never refused for it."""
+    passes it: no act on a step follows. It raises, and so refuses the whole verify, while a
+    linked record holds a step (``MSG_LINKED``) or a blocking constraint holds the start of a
+    traveler with no act yet (``MSG_BLOCKED``): no later command would complete it. One whose
+    route no longer loads is left as it is: the verify is never refused for it."""
     traveler = load_traveler(uow, cmd.scope, traveler_id)
     if traveler.status not in (OPEN, IN_PROGRESS):
         return []
@@ -223,10 +225,12 @@ def complete_after_gate(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list
     views = views_for(uow, traveler, route)
     if not views or any(v.state not in (CONFIRMED, WAIVED) for v in views):
         return []
+    if {v.key for v in views} & set(linked_of(uow.conn(), traveler)):
+        raise RouteStateError(MSG_LINKED)
     events: list[Event] = []
     if traveler.status == OPEN:
         if open_blocking(uow.conn(), traveler.id, START_PHASE):
-            return []
+            raise RouteStateError(MSG_BLOCKED)
         events += move(uow, cmd, traveler.id, T_START).events
     return events + complete_if_finished(uow, cmd, traveler.id)
 

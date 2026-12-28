@@ -141,7 +141,7 @@ class IssueProjector(KitProjector):
         """``change`` each step whose chain holds the inspection, and write its issue."""
         for row in conn.execute(_BY_GATE, {"gate": f'%"{inspection_id}"%'}).all():
             steps = json.loads(row.steps_json)
-            found = [s for s in steps if inspection_id in s.get("inspections", {})]
+            found = [s for s in steps if inspection_id in s["inspections"]]
             for step in found:
                 change(step)
             if found:

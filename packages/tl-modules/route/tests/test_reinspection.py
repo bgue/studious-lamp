@@ -9,13 +9,16 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
+from tl_core.modules import ConfidentialSource
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_assign.testing import RtWorld
 from tl_mod_assign.walk_world import MISSING_ID, WalkWorld
-from tl_mod_quality.handlers.inspection import MSG_SELF_VERIFY
+from tl_mod_quality.errors import InspectionStateError
+from tl_mod_quality.handlers.inspection import MSG_NEWER_NOT_ACCEPTED, MSG_SELF_VERIFY
 from tl_mod_route import subject_reads, views
 from tl_mod_route.readiness import InspectionLink, current_inspection
 from tl_testkit.quality.insp_world import QUESTIONS, answers
@@ -229,3 +232,67 @@ def test_the_lowest_reader_of_a_restricted_item_gets_the_missing_answer(
     seen = walk.read("controller", views.traveler_detail, key)
     gate = next(s for s in seen.steps if s.step_key == GATE)
     assert gate.inspection_key == walk.key(again)
+
+
+@pytest.mark.parametrize("gate", [True, False])
+def test_an_accept_is_not_verified_past_a_newer_reject(world: RtWorld, gate: bool) -> None:
+    """On the pour's gate and on an inspection that is no step's gate."""
+    traveler = world.traveler()
+    first = world.gate_inspection(traveler)
+    if not gate:
+        subject = world.scope_item()
+        made = world.call("uma", "PlanInspection", title="Check", subject_id=subject, point="hold")
+        first = str(made.stream_id)
+    record(world, first, "no")
+    old = reinspect(world, first)
+    record(world, old)
+    newer = reinspect(world, first)
+    record(world, newer, "no")
+    verify(world, newer)
+    events = world.count("events")
+    with pytest.raises(InspectionStateError) as caught:
+        verify(world, old)
+    assert str(caught.value) == MSG_NEWER_NOT_ACCEPTED
+    assert world.count("events") == events
+    if gate:
+        assert world.step_state(traveler, GATE) == "failed"
+        assert world.step_state(traveler, "pour") == "not_ready"
+    last = reinspect(world, newer)
+    record(world, last)
+    verify(world, last)
+    if gate:
+        assert world.step_state(traveler, "pour") == "ready"
+
+
+def test_a_chain_member_the_viewer_may_not_read_gives_no_state_and_no_key(
+    world: RtWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reinspection has its stored inspection's subject, so no command hides one alone: the
+    stored subject of the reinspection is moved to a restricted item (a stand-in source)."""
+    traveler, first = rejected_pour(world)
+    again = reinspect(world, first)
+    record(world, again)
+    verify(world, again)
+    secret = world.record("awp.IWP", "I-1")
+    with open_uow(world.db) as uow:
+        conn = uow.conn()
+        conn.execute(text("CREATE TABLE tmp_class (id TEXT PRIMARY KEY, class TEXT)"))
+        conn.execute(
+            text("INSERT INTO tmp_class (id, class) VALUES (:id, 'restricted')"), {"id": secret}
+        )
+        for table in ("cur_core_subject", "cur_quality_inspection"):
+            moved = conn.execute(
+                text(f"UPDATE {table} SET subject_id = :to WHERE id = :id"),
+                {"to": secret, "id": again},
+            )
+            assert moved.rowcount == 1
+    source = ConfidentialSource(frozenset({"awp.IWP"}), "tmp_class", "id", "class")
+    real = cf.confidential_sources  # pyright: ignore[reportPrivateImportUsage]
+    monkeypatch.setattr(cf, "confidential_sources", lambda: (*real(), source))
+    old_key = key_of(world, first)
+    assert shown(world, traveler) == [("failed", old_key)] * 2  # the lowest reader
+    subject = world.traveler_row(traveler)["subject_id"]
+    with open_uow(world.db, readonly=True) as uow, cf.use_viewer(cf.LOWEST):
+        live = subject_reads.live_step_states(uow.conn(), [subject])[subject]
+        assert next(s.state for s in live.steps if s.key == GATE) == "failed"
+        assert not subject_reads.work_ever_confirmed(uow.conn(), subject).confirmed

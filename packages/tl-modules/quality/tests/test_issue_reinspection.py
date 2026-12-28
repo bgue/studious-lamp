@@ -3,18 +3,26 @@
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+from sqlalchemy import Connection
 from tl_adapters.db import DbTarget, create_schema, rebuild_projections
+from tl_core.constraints.commands import ClearConstraint
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_assign.testing import RtWorld, now
+from tl_mod_quality.errors import InspectionStateError
+from tl_mod_quality.handlers.inspection import MSG_NEWER_NOT_ACCEPTED
 from tl_mod_quality.testing import PACKAGE, provider
+from tl_mod_route import subjects as subject_registry
+from tl_mod_route.errors import MSG_BLOCKED, MSG_LINKED, RouteStateError
 from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.punch_world import SCOPE
 
 
 @pytest.fixture
@@ -76,7 +84,7 @@ def confirm(world: RtWorld, issue: str, key: str) -> None:
     )
 
 
-def record(world: RtWorld, inspection: str, q1: str = "yes") -> None:
+def record(world: RtWorld, inspection: str, q1: str = "yes", q2: str = "yes") -> None:
     made = world.call("uma", "CreateChecklist", title="Verify", questions=QUESTIONS)
     world.call("con", "PublishChecklist", checklist=str(made.stream_id))
     world.call(
@@ -87,7 +95,9 @@ def record(world: RtWorld, inspection: str, q1: str = "yes") -> None:
         scheduled_for="2026-12-01",
         inspector="M. Okafor",
     )
-    world.call("rob", "RecordInspectionResult", inspection=inspection, answers=answers(q1=q1))
+    world.call(
+        "rob", "RecordInspectionResult", inspection=inspection, answers=answers(q1=q1, q2=q2)
+    )
 
 
 def verify(world: RtWorld, inspection: str) -> Any:
@@ -170,13 +180,103 @@ def test_a_gate_verified_before_the_last_step_does_not_complete(world: RtWorld) 
     assert traveler_state(world, issue) == "Open"
 
 
-def test_a_blocked_traveler_is_not_started_by_the_verify(world: RtWorld) -> None:
+def refused(world: RtWorld, inspection: str, error: type[Exception], message: str) -> None:
+    """The verify says ``message`` and nothing is written."""
+    events = world.count("events")
+    with pytest.raises(error) as caught:
+        verify(world, inspection)
+    assert str(caught.value) == message
+    assert world.count("events") == events
+
+
+@pytest.mark.parametrize("newer_verified", [True, False])
+@pytest.mark.parametrize(("q1", "q2"), [("no", "yes"), ("yes", "no")])  # reject, conditional
+def test_an_accept_is_not_verified_past_a_newer_result_that_is_not_one(
+    world: RtWorld, newer_verified: bool, q1: str, q2: str
+) -> None:
     issue = raise_issue(world, "deficiency")
-    record(world, gate_of(world, issue))
-    world.block(traveler_of(world, issue))
-    verify(world, gate_of(world, issue))
-    assert traveler_state(world, issue) == "Open"
-    assert at(world, issue) == ("Open", None)
+    first = gate_of(world, issue)
+    record(world, first, "no")
+    old = reinspect(world, first)
+    record(world, old)
+    newer = reinspect(world, first)
+    record(world, newer, q1, q2)
+    if newer_verified:
+        verify(world, newer)
+    refused(world, old, InspectionStateError, MSG_NEWER_NOT_ACCEPTED)
+    assert at(world, issue) == ("Open", "verify")
+    last = reinspect(world, newer)
+    record(world, last)
+    verify(world, last)
+    assert at(world, issue) == ("Closed", None)
+
+
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_a_newer_reinspection_with_no_result_does_not_hold_the_verify(
+    world: RtWorld, scheduled: bool
+) -> None:
+    issue = raise_issue(world, "deficiency")
+    first = gate_of(world, issue)
+    record(world, first, "no")
+    old = reinspect(world, first)
+    record(world, old)
+    newer = reinspect(world, first)
+    if scheduled:
+        made = world.call("uma", "CreateChecklist", title="Again", questions=QUESTIONS)
+        world.call("con", "PublishChecklist", checklist=str(made.stream_id))
+        world.call(
+            "uma",
+            "ScheduleInspection",
+            inspection=newer,
+            checklist=str(made.stream_id),
+            scheduled_for="2026-12-02",
+            inspector="M. Okafor",
+        )
+    verify(world, old)
+    assert at(world, issue) == ("Closed", None)
+
+
+def test_a_blocked_traveler_is_not_finished_until_the_constraint_is_cleared(
+    world: RtWorld,
+) -> None:
+    issue = raise_issue(world, "deficiency")
+    inspection = gate_of(world, issue)
+    record(world, inspection)
+    constraint = world.block(traveler_of(world, issue))
+    refused(world, inspection, RouteStateError, MSG_BLOCKED)
+    clear = ClearConstraint(
+        actor="user:con", source="test", scope=SCOPE, constraint=constraint, reason="done"
+    )
+    world.core_call("con", clear)
+    verify(world, inspection)
+    assert at(world, issue) == ("Closed", None)
+
+
+@pytest.mark.parametrize("kind", ["qsr", "deficiency"])
+def test_a_linked_record_that_holds_a_step_holds_the_completion(
+    world: RtWorld, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = {"verify"}
+    real = subject_registry.subjects
+
+    def blockers(conn: Connection, ids: Sequence[str]) -> Mapping[str, Collection[str]]:
+        return {i: held for i in ids}
+
+    def patched() -> dict[str, Any]:
+        found = real()
+        found["quality.Issue"] = dataclasses.replace(found["quality.Issue"], blockers=blockers)
+        return found
+
+    monkeypatch.setattr(subject_registry, "subjects", patched)
+    issue = raise_issue(world, kind)
+    if kind == "qsr":
+        confirm(world, issue, "fix")
+    inspection = gate_of(world, issue)
+    record(world, inspection)
+    refused(world, inspection, RouteStateError, MSG_LINKED)
+    held.clear()
+    verify(world, inspection)
+    assert at(world, issue) == ("Closed", None)
 
 
 def test_a_route_that_no_longer_loads_does_not_stop_the_verify(
