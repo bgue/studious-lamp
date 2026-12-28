@@ -24,7 +24,11 @@ The test file of a module is five lines: `TestConformance = kit_tests(CASE)`. `C
 a value may be a function of the `KitWorld`, for the id of a record a command takes, made in `world.scope`), `paths` (state
 to the commands that reach it; for a record no command acts on, only the states named here are checked), `moves` (only for a state no command reaches yet: how the case brings a record there through the workflow transition; when a command reaches it, replace the `moves` entry by a `paths` one, or `commands_work` fails), `unreached` (a declared event no command appends, and who does) and `exempt` (why a check
 cannot be made, never blank: `"<Record>"` for a record that is not `open` and that `make` and `paths` make no row of,
-`"<Command>.<input>"`, `"<Record>.<column>"` or `"<Record>.<child>.<column>"`). One case covers one acted
+`"<Command>.<input>"`, `"<Record>.<column>"` or `"<Record>.<child>.<column>"`; for an act also `"<Command> version"`,
+it writes another stream, so the record's version stays, and `"<Command> offers"`, it is offered by a rule of its own,
+so the lead need not be offered it; each fails when not needed). `before` (act name to `(world, record_id)`) brings the
+record `make` gives to where that act can run: every rule that runs the act calls it, before the path to the state, and
+`offers` also looks at a record so prepared; a name that is no act of the record fails. One case covers one acted
 record. A module that acts on several gives one for each, `kit_tests(CASE, OTHER)`: each runs its record's commands and
 the other creates its `answers` names, and `every_command_and_event` fails for a command, event or register none reaches.
 
@@ -38,7 +42,7 @@ the other creates its `answers` names, and `every_command_and_event` fails for a
 | `not_found` | Missing, hidden, wrong type and another project answer alike, for the target and every record input. Not tried: a hidden target of an `open` record, a hidden input that is `exempt`, the wrong type of an input whose `exempt` key ends in ` wrong type` (`"RaiseIssue.about_id wrong type"`: the handler takes types off the list; it is still tried, and fails as not needed when it answers as a missing one), another project for a company record |
 | `export_gate` | An export that is off answers as an unknown slug; one that is on can be used, and is refused to a person without its word |
 | `word_missing` | A reader runs no command; a plain user runs no controller's command |
-| `offers` | A record is offered what it takes; an offered command is never refused for state or word |
+| `offers` | A record is offered what it takes (an act exempt by `<Command> offers` may be withheld); an offered command is never refused for state or word, exempt or not |
 | `rebuild`, `events_reached` | A rebuild gives the live rows; every declared event is reached or named |
 | `register_reads` | List, detail, export; a choice filter keeps what has the value and nothing else, a reference filter what shows the key, and nothing for an unknown key. A flag filter is only shown not to add rows |
 | `hidden_left_out` | A hidden record is in no row, total, export, picker or detail, and the total drops by exactly the records hidden; each child list of records loses a row hidden alone; each reference column, of the record and of its child lists, is filled and empties when its record is hidden, and a reference filter on it then finds nothing. A row or record with no class to set is withheld from the viewer filter instead. `KitWorld.hide` (also used by `not_found`) hides the subject the module's commands stored and never writes its `with_record` column: an empty one fails (`nothing fills <table>.<column>`), and the record must end up hidden. A subject of a type nothing hides is classed by a source of the suite's own, so the chain is tested but not that production can hide it. A made row of every record that is not `open` can be hidden (or `KitCase.exempt` names the record with why). The history of another stream says neither the id nor a value of a hidden `own_class` record's row. A record with its own class is hidden together with the child records that have their own class, the whole subtree (see C9) |
