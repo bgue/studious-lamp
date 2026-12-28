@@ -116,7 +116,8 @@ def header_parts(record: dict[str, Any], badges: str = "", *, technical: bool) -
     """The header of ``record`` as ``HeaderParts``."""
     return HeaderParts(
         identity=f"{record['key']} · {record['title']}",
-        status=_or_empty(record.get("status")),
+        # an issue has no workflow status: its Status row (details/quality.py) is the one place
+        status="" if record.get("type") == "quality.Issue" else _or_empty(record.get("status")),
         version=f" · v{record['version']}" if technical else "",
         mark=conformance_mark(record.get("conformance")),
         rest=(" · voided" if record.get("voided") else "") + (f" · {badges}" if badges else ""),
