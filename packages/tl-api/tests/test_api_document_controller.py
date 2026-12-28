@@ -121,6 +121,7 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
     quality = {
         "VerifyPunchItem", "ReopenPunchItem", "VoidPunchItem", "PublishChecklist",
         "ReviseChecklist", "RetireChecklist", "VerifyInspection", "CancelInspection",
+        "VoidIssue",  # P2-QUAL-Q3a
     }  # fmt: skip
     # forms (P2-FORMS), qr (P2-QR) and permits (P2-PTW): the controller's decisions
     forms = {

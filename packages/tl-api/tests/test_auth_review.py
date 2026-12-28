@@ -562,6 +562,8 @@ AGENT_MAY_NOT = {
     "control.command.VerifyPunchItem",
     "control.command.ReopenPunchItem",
     "control.command.VoidPunchItem",
+    # voiding an issue releases its nonconformance: a controller's decision (P2-QUAL-Q3a)
+    "control.command.VoidIssue",
     # the MTO publish (P2-I3-S4): a controlling act, access word controller (superuser holds it)
     "control.command.PublishDerivedMto",
     # the awp module (P2-I1): the superuser's acts; an agent proposes
