@@ -377,6 +377,27 @@ class ModuleCommand:
         return self.model.__name__
 
 
+#: ``(conn, to_id, pin)``: may a person set this pin on a held link (``None``: floating)?
+PinCheck = Callable[[Connection, str, "str | None"], bool]
+
+
+@dataclass(frozen=True)
+class HeldLink:
+    """A link a module's readiness check reads (P2-REQ1-C3).
+
+    Taking it away would end the hold the check caused with its cause still there, so a person
+    needs ``core.constraint.waive`` to flag or retract it (``tl_core.services.links``). With
+    ``suggested`` the check also reads the link while it is only suggested, so declining it needs
+    the word too. ``pin_allowed`` bounds what a person may re-pin it to.
+    """
+
+    from_type: str
+    relation: str
+    to_type: str
+    suggested: bool = False
+    pin_allowed: PinCheck | None = None
+
+
 @dataclass(frozen=True)
 class ModuleSpec:
     name: str  # ``engineering``; equal to the directory under ``schema/modules`` and the tl:module
@@ -393,6 +414,8 @@ class ModuleSpec:
     #: was issued takes no new PDF). Called by ``require_generic`` from the same places as the
     #: allow-list, including the file upload path, so every entry point inherits it.
     generic_guards: Mapping[tuple[str, str], GenericGuard] = field(default_factory=_no_guards)
+    #: The links a readiness check of this module reads (``HeldLink``).
+    held_links: frozenset[HeldLink] = frozenset()
     #: Module commands an agent may propose, each with the access the accepting person needs.
     proposable: Sequence[ProposableCommand] = ()
     #: Record types of this module that carry a confidentiality class (ADR-0016). The core filters
@@ -773,6 +796,20 @@ def _require_user_word(
         word="user",
         what=command,
     )
+
+
+def held_links(from_type: str, relation: str, to_type: str | None) -> list[HeldLink]:
+    """The rows of every module that match a link; empty when no readiness check reads it.
+
+    ``to_type`` ``None`` is a target with no record row: the link matches on the rest, so a
+    damaged ledger does not open a link."""
+    return [
+        row
+        for spec in load_modules()
+        for row in spec.held_links
+        if (row.from_type, row.relation) == (from_type, relation)
+        and (to_type is None or row.to_type == to_type)
+    ]
 
 
 def module_record_types() -> frozenset[str]:

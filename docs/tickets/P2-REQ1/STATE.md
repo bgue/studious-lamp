@@ -9,7 +9,7 @@ S4  p mrg f 7e34f5102 readiness check, seed
 T06 t mrg f f9cc8bc9d stock() hidden places
 C1  p mrg f 441de18ed feed cards, withdraw, payload refs
 C2  p mrg f 150539c10 generic commands no longer go round a constraint's rules
-C3  p disp f 2976c4e5b links that hold: pins, RFIs, scaffolds (cut from C2)
+C3  p mrg f d552157d1 links that hold, split drops no hold
 T02 p mrg f 29ac798a1 fulfilment read-outs, five surfaces
 T03 t mrg f bca9c94c3 tl req fulfil
 S5  p disp f - history ids, hidden pins, clause 8
@@ -35,6 +35,11 @@ D16 2026-12-27 Demo clause 7 moves to T04.
 D17 2026-12-27 No ACTION_UI row for fulfil: web builds it with version=None and fails; TUI ignores it. README r3; Q1.
 D18 2026-12-27 T02 and T04 are builder pieces; T02 also fills `tl req show` (clause 10). README r3.
 D19 2026-12-27 Detail holds no id of a record hidden from the reader (`lines_json`, plain id columns). T02; review question 2 is answered.
+D20 2026-12-27 taking away a link that a readiness check reads needs `core.constraint.waive`, hold or no hold (C3; gate A-REQ1-7).
+D21 2026-12-27 the module whose check reads the link declares it (`held_links`); core enforces it once (C3).
+D22 2026-12-27 `VoidDraft` of a draft RFI, `RemoveIwpScope`, `AssignMtoLines` and the requester's `CancelRequisition` end a hold by changing the plan, each a named act in the log: intended, no follow-up piece (C3 sweep F1 to F4).
+D23 2026-12-27 `SplitIwp`: refused while a constraint no check raised is open; needs `core.constraint.waive` while a check's is; the new packages carry every held link, stale pins stay stale (C3 round 2; with gate A-REQ1-7).
+D24 2026-12-27 `SplitIwp` evaluates the source read-only and asks the waive word when a check that does not pass names a record the split leaves behind. Moving scope by hand to a new package is a named act and stays free (C3 round 3).
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).
@@ -45,6 +50,7 @@ F3 HI open TransitionWorkflow and VoidRecord move a check-raised constraint with
 Q1 ACTION_UI row asked for T03; default: none, deferred row in T04 (D17). needs orch raised T03
 Q2 Panel and `tl req show` list picks (lot, location, qty), not only the design's line table; default: yes (clause 1). needs orch raised T02
 Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; default: leave, SR1 rules. needs orch raised T02
+Q4 May a work package with no drawing pinned go Ready? Today yes: `documents_current` answers "no documents pinned" (n_a), so a package made by hand has nothing to hold it. default: stays. needs owner raised C3 re-check
 
 ## NEXT
 1. Dispatch T02 (builder) beside C1; gate A-REQ1-3.
@@ -52,7 +58,7 @@ Q3 `fields.lines_json` keeps item ids of unreadable items in the API body; defau
 3. T03 and C1 merged: dispatch S5, then T04. Demo driver shared: serial.
 4. Wave security review at DONE: range and six questions, README "Re-plan r3".
 5. Orchestrator runs, never a builder: `just compat-update` (S2 event schema), `just pins-update` (FulfilRequisition permission row), openapi baseline at release only.
-6. Human gates A-REQ1-ADR, -1..-5, -SEC: owner only, one APPROVALS line each.
+6. Human gates A-REQ1-ADR, -1..-7, -SEC: owner only, one APPROVALS line each.
 
 ## REFS
 `T02-fulfilment-reads.md`, `T03-cli-fulfil.md`, `S5-hidden-pins.md`, `T04-docs-and-demo.md`, `C1-feed-and-withdraw.md`;
