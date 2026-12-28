@@ -21,7 +21,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.subject_chain import ROOM_LEAF, require_depth
 from tl_core.uow import UnitOfWork
 from tl_core.util import utcnow
-from tl_mod_route.handlers.confirm import complete_after_gate
+from tl_mod_route.handlers.confirm import pass_gate
 from tl_mod_route.readiness import read_chains
 
 from tl_mod_quality.actions import states_for
@@ -54,7 +54,6 @@ from tl_mod_quality.names import (
     INSPECTION_SCHEDULED,
     INSPECTION_TABLE,
     INSPECTION_VERIFIED,
-    ISSUE_TABLE,
     PLANNED,
     PUBLISHED,
     T_CANCEL,
@@ -87,10 +86,6 @@ MSG_BEFORE_PLANNED = "the time is before the day the inspection was planned"
 MSG_NO_CHECKLIST = "the inspection has no checklist"
 _ROW_SQL = text(f"SELECT * FROM {INSPECTION_TABLE} WHERE id = :id")
 _CHECKLIST_SQL = text(f"SELECT questions_json FROM {CHECKLIST_TABLE} WHERE id = :id")
-#: The issue whose traveler has the inspection as a gate or a reinspection of one.
-_ISSUE_OF_SQL = text(
-    f"SELECT traveler_id FROM {ISSUE_TABLE} WHERE scope = :scope AND steps_json LIKE :gate"
-)
 _EARLIER_SQL = text(f"SELECT reinspection_of_id FROM {INSPECTION_TABLE} WHERE id = :id")
 
 
@@ -376,14 +371,20 @@ def handle_record_inspection_result(uow: UnitOfWork, cmd: RecordInspectionResult
     )
 
 
+def _first_of(uow: UnitOfWork, inspection_id: str) -> str:
+    """The first inspection of the chain: the one a traveler stores."""
+    first = inspection_id
+    while earlier := uow.conn().execute(_EARLIER_SQL, {"id": first}).scalar_one_or_none():
+        first = str(earlier)
+    return first
+
+
 def _require_no_newer_refusal(uow: UnitOfWork, item: Inspection) -> None:
     """An accept is not verified while a newer, not cancelled inspection of the same chain (the
     first inspection and every reinspection of it) has a recorded result other than ``accept``."""
     if item.row["result"] != "accept":
         return
-    first = item.id
-    while earlier := uow.conn().execute(_EARLIER_SQL, {"id": first}).scalar_one_or_none():
-        first = str(earlier)
+    first = _first_of(uow, item.id)
     for other in read_chains(uow.conn(), [first]).get(first, []):
         if other.id > item.id and other.state != CANCELLED and other.result not in (None, "accept"):
             raise InspectionStateError(MSG_NEWER_NOT_ACCEPTED)
@@ -391,7 +392,7 @@ def _require_no_newer_refusal(uow: UnitOfWork, item: Inspection) -> None:
 
 def handle_verify_inspection(uow: UnitOfWork, cmd: VerifyInspection) -> CommandResult:
     """Done to Verified, by someone other than the person who recorded it. An accepted result
-    that was the last open step of an issue's traveler completes the traveler."""
+    on a traveler's gate records the credit and, as the last open step, completes the traveler."""
     require_project(cmd)
     cmd = correlated(cmd)
     item = load_inspection(uow, cmd.scope, cmd.inspection)
@@ -415,9 +416,7 @@ def handle_verify_inspection(uow: UnitOfWork, cmd: VerifyInspection) -> CommandR
     moved = move(uow, cmd, item.id, T_VERIFY)
     events = [*done.events, *moved.events]
     if item.row["result"] == "accept":
-        gate = {"scope": cmd.scope, "gate": f'%"{item.id}"%'}
-        for traveler_id in uow.conn().execute(_ISSUE_OF_SQL, gate).scalars().all():
-            events += complete_after_gate(uow, cmd, str(traveler_id))
+        events += pass_gate(uow, cmd, _first_of(uow, item.id))
     return CommandResult(stream_id=item.id, key=item.key, version=moved.version, events=events)
 
 
