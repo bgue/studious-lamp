@@ -12,8 +12,8 @@ Q2 p mrg f 942650e62 issue register on every surface
 t2 t mrg l 417845e8c quality routes package
 G1 p mrg f 9a7131bba gate follows the newest reinspection
 G2 p mrg f c1066ccc2 verified gate completes and credits
-G3 p todo f - checklist code; needs A1 (P2-REQ1)
-Q3a p todo f - void, CAR hold, propose_issue; needs A1
+G3 p disp f - checklist code
+Q3a p disp f - void, CAR hold, propose_issue
 Q3b p todo f - step acts and offers; after Q3a
 Q4 p todo f - demo, both databases, security review
 U4a p todo f - after review fixes
