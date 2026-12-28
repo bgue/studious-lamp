@@ -44,7 +44,8 @@ def checklist_ls(
     """List the checklists of the project by key.
 
     `checklists: <shown> of <total>`, then `<key>  <title>  <discipline>  version <v>  <state>
-    <questions> questions` for each, `-` for no discipline, the title cut to 50.
+    <questions> questions` for each, `-` for no discipline, the title cut to 50; `code <code>`
+    ends the line of a checklist that has one.
     """
     if state is not None and state not in insp_views.CHECKLIST_STATES:
         allowed = ", ".join(insp_views.CHECKLIST_STATES)
@@ -63,9 +64,10 @@ def checklist_ls(
         )
     typer.echo(f"checklists: {len(page.rows)} of {page.total}")
     for r in page.rows:
+        code = "" if r.code is None else f"  code {cell(r.code, 40)}"
         typer.echo(
             f"{r.key}  {cell(r.title, 50)}  {cell(r.discipline)}  version {r.version}  "
-            f"{r.state}  {r.question_count} questions"
+            f"{r.state}  {r.question_count} questions{code}"
         )
 
 
@@ -89,6 +91,7 @@ def checklist_show(
     lines = [
         f"checklist {r.key}",
         f"title  {cell(r.title, 200)}",
+        f"code  {cell(r.code, 40)}",
         f"discipline  {cell(r.discipline)}",
         f"version  {r.version}",
         f"state  {r.state}",

@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS cur_quality_issue (
   last_seq BIGINT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS ix_cur_quality_issue_about ON cur_quality_issue (about_id);
+
 CREATE INDEX IF NOT EXISTS ix_cur_quality_issue_subject ON cur_quality_issue (subject_id);
 
 CREATE INDEX IF NOT EXISTS ix_cur_quality_issue_traveler ON cur_quality_issue (traveler_id);

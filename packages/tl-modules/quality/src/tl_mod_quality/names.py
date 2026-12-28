@@ -17,6 +17,7 @@ RECORD_TYPES: Final = frozenset({PUNCH_ITEM, CHECKLIST, INSPECTION, ISSUE})
 ISSUE_TABLE: Final = "cur_quality_issue"
 ISSUE_RAISED: Final = "Issue.Raised"
 ISSUE_EDITED: Final = "Issue.Edited"
+ISSUE_VOIDED: Final = "Issue.Voided"
 ISSUE_RAISE: Final = "quality.issue.raise"
 ISSUE_EDIT: Final = "quality.issue.edit"
 #: The kinds that carry a severity; the others (punch, deficiency) carry a category.

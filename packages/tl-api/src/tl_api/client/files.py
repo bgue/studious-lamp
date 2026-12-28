@@ -18,6 +18,7 @@ from typing import BinaryIO, cast
 
 from tl_core.files.queries import FileInfo
 from tl_core.files.service import AttachFile, FileResult, RegisterUpload, UploadTicket
+from tl_core.services.commands import sent_fields
 from tl_core.services.errors import RecordNotFoundError, UnknownFileError, UploadVerificationError
 
 from tl_api.client.base import ApiClientBase, quote
@@ -118,7 +119,8 @@ class FilesApi(ApiClientBase):
 
     def register_upload(self, cmd: RegisterUpload) -> UploadTicket:
         """Announce a file (``POST /uploads``): a dedupe hit or an upload id to send bytes to."""
-        body = cmd.model_dump(mode="json", exclude={"actor"})
+        body = sent_fields(cmd, mode="json")
+        del body["actor"]
         return self._model(UploadTicket, self._post_json("/uploads", body))
 
     def upload_content(self, upload_id: str, scope: str, data: bytes | BinaryIO) -> FileResult:
@@ -139,7 +141,8 @@ class FilesApi(ApiClientBase):
 
     def attach_file(self, cmd: AttachFile) -> FileResult:
         """Attach bytes the scope already holds to another record or slot."""
-        body = cmd.model_dump(mode="json", exclude={"actor"})
+        body = sent_fields(cmd, mode="json")
+        del body["actor"]
         return self._model(FileResult, self._post_json("/files/attach", body))
 
     def list_files(

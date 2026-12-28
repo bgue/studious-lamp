@@ -21,7 +21,7 @@ from tl_mod_quality.errors import InspectionStateError
 from tl_mod_quality.handlers.inspection import MSG_NEWER_NOT_ACCEPTED, MSG_SELF_VERIFY
 from tl_mod_route import subject_reads, views
 from tl_mod_route.readiness import InspectionLink, current_inspection
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 GATE = "client-hold"
@@ -58,9 +58,7 @@ def test_the_current_inspection(chain: list[InspectionLink], current: str | None
 
 
 def checklist(world: RtWorld) -> str:
-    made = world.call("uma", "CreateChecklist", title="Pre-pour hold", questions=QUESTIONS)
-    world.call("con", "PublishChecklist", checklist=str(made.stream_id))
-    return str(made.stream_id)
+    return coded_checklist(world, "pre-pour-hold", title="Pre-pour hold")
 
 
 def record(

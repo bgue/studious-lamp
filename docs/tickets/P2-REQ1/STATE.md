@@ -14,7 +14,7 @@ T02 p mrg f 29ac798a1 fulfilment read-outs, five surfaces
 T03 t mrg f bca9c94c3 tl req fulfil
 S5  p mrg f 878c0ccb6 history ids, hidden pins, clause 8
 R1  p mrg f a6aa73b2a finished work order no longer meets the material check (wave F1)
-A1  p disp f - an API edit keeps the fields it was not sent (wave F5)
+A1  p mrg f 745690ed0 an API edit keeps the fields it was not sent (wave F5)
 R2  p disp f - a waived hold lets the package go Ready; after R1
 T04 p mrg f e89e803eb docs, tour, clause 7, all ten
 
@@ -46,6 +46,7 @@ D24 2026-12-27 `SplitIwp` evaluates the source read-only and asks the waive word
 D25 2026-12-28 Wave review F1: a requisition Done or Closed with a line not issued in full is `blocked`; the way on is a waive. S4 spec line "or state Done or Closed" is withdrawn. Gate A-REQ1-4 stays PENDING.
 D26 2026-12-28 Wave review F2, F3, F4 go to DEFERRED: no materials record or work package can be classed today.
 D27 2026-12-28 R1 found that a waived hold never let a package go Ready (every check, since P2-I5). R2: a `blocked` check whose raise is `suppressed` counts as passing, and a waiver covers the exact facts, record ids included. Gate A-REQ1-8 PENDING.
+D28 2026-12-28 A1: a first answer keeps the events of the command's own stream, redacted; a caller who may not read what they just wrote still gets its id once (its replay is a 404). Reviewer agreed.
 
 ## SEC
 F1 MD fixed@S3 Fulfilled payload ids unredacted (S2 review).

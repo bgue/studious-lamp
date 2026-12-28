@@ -74,6 +74,18 @@ class Command(BaseModel):
         return self
 
 
+def sent_fields(model: BaseModel, *, mode: str = "python") -> dict[str, Any]:
+    """The top-level fields that were set on ``model``, with ``scope`` and ``source`` always.
+
+    A handler that asks ``model_fields_set`` reads a field left out as "stays" and a null as
+    "clears", so whatever sends or stores a command and builds it again must keep the difference.
+    A nested model keeps all its fields (a union may need a default such as ``kind``).
+    """
+    dumped = model.model_dump(mode=mode)
+    keep = model.model_fields_set | {"scope", "source"}
+    return {name: value for name, value in dumped.items() if name in keep}
+
+
 class CreateRecord(Command):
     record_type: str  # Phase 0: only "core.Record"
     title: str = Field(min_length=1)

@@ -19,6 +19,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from tl_core.auth.types import Principal
+from tl_core.confidentiality import current_viewer
 from tl_core.services.commands import CommandResult
 from tl_core.threads.contract import MAX_MESSAGE_CHARS, READ_THREAD_MAX_PAGE, ParseProblem
 from tl_core.threads.dispatch import DispatchFromThread, handle_dispatch_from_thread, parse_expiry
@@ -28,6 +29,7 @@ from tl_core.threads.queries import ThreadPage, read_thread
 from tl_core.threads.visibility import readable_record
 
 from tl_api.auth import current_principal, guard
+from tl_api.commands import shown_result
 from tl_api.context import ApiContext, get_ctx
 from tl_api.routes.proposals import holds_access
 from tl_api.thread_runner import thread_runner
@@ -136,9 +138,10 @@ def dispatch_from_thread(
             token=body.token,
             expires_at=body.expires_at,
         )
-        return handle_dispatch_from_thread(
+        done = handle_dispatch_from_thread(
             uow,
             command,
             holds=lambda level: holds_access(principal, actor, level),
             runner=thread_runner(),
         )
+        return shown_result(uow.conn(), done, current_viewer(), own=done.stream_id)

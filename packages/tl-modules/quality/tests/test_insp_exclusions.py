@@ -15,7 +15,7 @@ NAMES = {c.model.__name__ for c in INSP_COMMANDS}
 def test_every_command_is_a_row_or_an_exclusion() -> None:
     excluded = set(tomllib.loads((TOOLS / "proposable_exclusions.toml").read_text())["commands"])
     rows = {p.model.__name__ for p in PROPOSABLE}
-    assert rows == {"RaisePunchItem", "PlanInspection"}
+    assert rows == {"RaisePunchItem", "PlanInspection", "RaiseIssue"}
     assert {c.model.__name__ for c in QUALITY_COMMANDS} <= rows | excluded
     assert not rows & excluded
     assert len(NAMES) == 11 and len(NAMES - rows) == 10 and NAMES - rows <= excluded

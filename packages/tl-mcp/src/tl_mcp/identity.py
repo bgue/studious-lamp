@@ -27,6 +27,7 @@ from tl_mod_schedule.certified_tools import CERTIFIED_MCP_ACTIONS
 from tl_mcp.awp_week_tools import WEEK_MCP_ACTIONS
 from tl_mcp.context import Authorizer as McpAuthorizer
 from tl_mcp.insp_tools import INSP_MCP_ACTIONS
+from tl_mcp.issue_tools import ISSUE_MCP_ACTIONS
 from tl_mcp.iwp_tools import IWP_MCP_ACTIONS
 from tl_mcp.materials_tools import MATERIALS_MCP_ACTIONS
 from tl_mcp.punch_tools import PUNCH_MCP_ACTIONS
@@ -117,6 +118,7 @@ MCP_ACTIONS = (
     | IWP_MCP_ACTIONS
     | PUNCH_MCP_ACTIONS
     | INSP_MCP_ACTIONS  # P2-INSP-T07: four reads and the planning proposal
+    | ISSUE_MCP_ACTIONS  # P2-QUAL-Q3a: the issue proposal
     | PERMIT_MCP_ACTIONS
     | FORMS_MCP_ACTIONS  # V3-F2: four reads and the submission proposal
     | WEEK_MCP_ACTIONS  # P2-I5-T11c: five weekly-plan reads

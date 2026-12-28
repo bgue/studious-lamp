@@ -414,6 +414,8 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "WaiveStep",
             "AddStep",
             "VoidTraveler",
+            # P2-QUAL-Q3a: voiding an issue
+            "VoidIssue",
         )
     }
     assert {s.name for s in COMMANDS if effective_access(s) == "controller"} == {

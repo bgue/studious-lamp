@@ -237,6 +237,9 @@ def test_the_tool_must_match_the_command_and_the_summary_is_checked(world: World
         world.submit(create_cmd(), "create_record", summary="   ")
     with pytest.raises(InvalidProposalError, match="summary"):
         world.submit(create_cmd(), "create_record", summary="x" * 301)
+    for bad in ("Create\nApproved by the owner", "Create \u202edrocer"):
+        with pytest.raises(InvalidProposalError, match="summary: text must not hold control"):
+            world.submit(create_cmd(), "create_record", summary=bad)
     with pytest.raises(InvalidProposalError, match="agent:"):
         world.submit(create_cmd(), "create_record", agent="svc:thing")
     assert world.pending() == []

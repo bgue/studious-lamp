@@ -44,6 +44,7 @@ from tl_mod_materials.views import (  # noqa: E402
     StockRowView,
 )
 from tl_tui import materials_text as mt  # noqa: E402
+from textual.widgets import DataTable  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.widgets.movement_screen import MovementLogScreen  # noqa: E402
@@ -315,7 +316,15 @@ def movements_at(size: tuple[int, int], client: WithWorkPackage) -> None:
         if w == 170:
             header = header_row(text, "Date", "Kind", "For")
             check(bool(header), f"movements {w}: the header has For", "")
-            check(WORK_PACKAGE in text, f"movements {w}: the For cell shows the work package", "")
+            # seen once on a hosted runner after the full wait: say what the table held and drew
+            table = screen.query_one("#log-table", DataTable)
+            widths = [(str(c.label), c.content_width) for c in table.ordered_columns]
+            held = [[str(cell) for cell in table.get_row_at(i)] for i in range(table.row_count)]
+            check(
+                WORK_PACKAGE in text,
+                f"movements {w}: the For cell shows the work package",
+                f"widths {widths}, cells {held}, virtual {table.virtual_size}\n{text}",
+            )
         panel = panel_of(screen)
         check("Qty" in panel, f"movements {w}: panel has Qty", panel[:200])
         save_shot(app, "Movements", f"T06g-movements-{w}.svg")

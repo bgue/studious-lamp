@@ -108,6 +108,7 @@ CASE = KitCase(
     answers={
         "RaiseIssue": {**_RAISE, "about_id": _an_inspection},
         "EditIssue": {"area": "A2"},
+        "VoidIssue": {"reason": "Raised twice"},
     },
     paths={},
     exempt={

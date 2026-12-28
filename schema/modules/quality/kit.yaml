@@ -69,6 +69,11 @@ events:
       owner_kind: change.owner_kind
       owner_ref: change.owner_ref
       due_on: change.due_on
+  Issue.Voided:
+    update: Issue
+    set:
+      issue_status: {const: Void}
+    unused: [reason, voided_by]
 
 commands:
   RaiseIssue:
@@ -76,7 +81,11 @@ commands:
     word: quality.issue.raise
     label: Raise an issue
     doc: |-
-      Raise an issue and start the traveler of its type.
+      Raise an issue and start the traveler of its type. An open CAR or NCR raised against an
+      issue holds that issue's `close` step; a kind of issue whose route has no `close` step is not
+      held.
+    delegation: eligible
+    propose_tool: propose_issue
     inputs:
       issue_type: {label: Type, choices: [ncr, car, qsr, deficiency, calibration], required: true}
       title: {label: Title, max: 200, required: true}
@@ -111,3 +120,13 @@ commands:
       owner_ref: {label: Owner (account or party id), max: 40}
       due_on: {label: Due}
     event: Issue.Edited
+  VoidIssue:
+    custom: Issue
+    target: issue
+    word: quality.issue.void
+    label: Void
+    doc: |-
+      Void an open issue and its traveler. Its corrective actions stay Open.
+    inputs:
+      reason: {label: Reason, max: 300, required: true}
+    event: Issue.Voided

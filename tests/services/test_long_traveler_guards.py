@@ -52,7 +52,7 @@ from tl_mod_qr.errors import QrRuleError
 from tl_mod_route import errors as route_errors
 from tl_testkit.forms.forms_world import World as Forms
 from tl_testkit.permits.permit_world import shared_provider
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 THING = "demo.Thing"
@@ -379,10 +379,7 @@ def test_the_gate_inspection_of_a_long_traveler_is_about_the_root(world: RtWorld
     world.step("rob", long, "work", quantity="7")
     assert world.step_state(long, "check") != "confirmed"
     inspection = planned["id"]
-    checklist = str(
-        world.call("uma", "CreateChecklist", title="Hold", questions=QUESTIONS).stream_id
-    )
-    world.call("con", "PublishChecklist", checklist=checklist)
+    checklist = coded_checklist(world, "pre-pour-hold", title="Hold")
     world.call(
         "uma",
         "ScheduleInspection",

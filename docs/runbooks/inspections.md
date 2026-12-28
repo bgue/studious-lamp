@@ -29,6 +29,9 @@ reinspect a rejected one, and read what each refusal means. Module: [quality](..
    prints `created P123-CHK-0001  version <v>`. The checklist is Draft. The file is read before it is parsed and refused over 256 KiB
    (`error: questions file is too large`).
 3. `uv run tl checklist edit P123-CHK-0001 --project P123 --title "..."` changes a Draft. At least one field is needed (`nothing to change`).
+4. `--code <code>` on create or edit gives the checklist the code a route step names it by (`pre-pour-hold`): lower case, at most 40
+   characters. A revision keeps it, and only a Draft changes it. No two live checklists of a project that are not versions of one
+   another share a code; a Retired one frees it.
 
 ### Publish
 1. `uv run tl checklist publish P123-CHK-0001 --project P123` prints `published P123-CHK-0001  version <v>`. Publish refuses an empty or
@@ -55,7 +58,8 @@ reinspect a rejected one, and read what each refusal means. Module: [quality](..
 ### Schedule
 1. `uv run tl insp schedule P123-INS-0001 --project P123 --checklist P123-CHK-0002 --on 2026-12-01 --inspector user:uma` prints
    `scheduled P123-INS-0001  version <v>`. The state is Scheduled and the checklist version is pinned at this moment.
-2. The checklist must be Published. Scheduling again (a new date or inspector) is allowed while Planned or Scheduled.
+2. The checklist must be Published. Scheduling again (a new date or inspector) is allowed while Planned or Scheduled. An inspection
+   that is a route step (its gate, or a reinspection of it) takes only a checklist with the code the step names.
 3. Readiness moves to `ok` once the inspection is Scheduled (see Readiness below).
 
 ### Record
@@ -117,6 +121,8 @@ Texts are copied from the handlers (`packages/tl-modules/quality/src/tl_mod_qual
 | `the question list cannot be published: <problems>` | The questions break a rule (each problem is listed) | Edit the Draft, fix each problem, publish again |
 | `a revision of this checklist already exists` | A live Draft revision exists | Publish or retire it first |
 | `nothing to change` | An edit with no field | Give at least one field |
+| `another checklist of this project has the code <code>` | A live checklist that is not a version of this one holds it | Use another code, or retire that one |
+| `this inspection is a route step: schedule it on a published checklist with code <code>` | The checklist has another code or none | Pick the Published one with that code; if none, revise or create one, set the code, publish |
 | `a retired checklist accepts no further change` | The checklist is Retired | Create or revise another |
 | `the person who recorded an inspection may not verify it` | You recorded it | Another controller verifies it |
 | `the answers do not fit the checklist: <problems>` | An answer does not fit its question (each problem is listed) | Fix the answers and record again |
@@ -134,6 +140,7 @@ names the IWP and `quality.inspections.required_for_iwp` is off (the default). W
 It is `blocked` while a linked inspection is still Planned, or while a hold point is Done with `reject` and has no reinspection.
 It is `pending` while an inspection due before the IWP's planned start is not Done. It is `ok` once every linked inspection is Scheduled
 or better. A conditional hold point does not block. Cancelled inspections count in neither number.
+Voiding a quality issue leaves its gate inspections: a Planned one still counts for `inspections_planned` until it is cancelled.
 A fresh IWP shows `no readiness` until it reaches constraint-check and the awp worker has run (`tl awp worker --once`).
 
 ## What an agent may propose

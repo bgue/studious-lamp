@@ -13,6 +13,7 @@ ReserveStock = "materials proposal row, access materials.reserve"
 RaisePunchItem = "quality proposal row, access quality.punch.raise"
 RaiseRequisition = "requisitions proposal row, access requisitions.raise"
 PlanInspection = "quality proposal row, access quality.inspection.plan"
+RaiseIssue = "quality proposal row, access quality.issue.raise"
 
 [excluded]
 FulfilRequisition = "reserved"

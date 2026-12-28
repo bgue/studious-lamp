@@ -472,6 +472,7 @@ def test_write_mode_is_refused_with_the_human_gate_message(env: McpHarness) -> N
         "propose_week_commitment",  # P2-I5-S4a
         "propose_requisition",  # P2-I4A
         "propose_inspection",  # P2-INSP
+        "propose_issue",  # P2-QUAL-Q3a
         "propose_form_submission",  # P2-FORMS
         "propose_permit",  # P2-PTW
         "propose_create_from_fragment",  # P2-MOD3 T6

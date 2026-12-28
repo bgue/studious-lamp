@@ -167,17 +167,44 @@ _SEQS = text("SELECT seq FROM events WHERE event_id IN :ids").bindparams(
 _KEY_OF = text("SELECT key FROM cur_core_record WHERE id = :id")
 
 
+def shown_events(
+    conn: Connection, events: list[Event], viewer: Viewer | None, *, own: str | None = None
+) -> list[Event]:
+    """``events`` as a command's answer may carry them, the first and a replayed one alike: the
+    filter and the redaction ``/events`` applies for the same viewer (SR-X1 F1). A hidden event is
+    dropped and a hidden reference in a shown one is nulled.
+
+    ``own`` is the stream a first answer is about. It overrides one thing only, "this stream is
+    hidden from the caller" (they have just written to it). An event of it that names another
+    hidden record is redacted where ``PAYLOAD_REFS`` covers the reference, else dropped. A replay
+    passes none: it answers a stream the viewer cannot see as an absent one.
+    """
+    from tl_core.confidentiality import filter_events, names_hidden_record, payload_record_ids
+    from tl_core.intent import redact_for_viewer
+
+    seen = {event.event_id for event in filter_events(conn, events, viewer)}
+    # the stream itself, or the record whose thread it is
+    itself = None if own is None else own.removeprefix("thread:")
+
+    def of_own(event: Event) -> bool:
+        """``event`` (redacted) is of ``own`` and no longer names a hidden record."""
+        if event.stream_id != own:
+            return False
+        others = sorted(payload_record_ids(event.payload) - {itself})
+        return not names_hidden_record(conn, event.stream_type, others, viewer)
+
+    redacted = redact_for_viewer(conn, events, viewer)
+    return [e for e in redacted if e.event_id in seen or of_own(e)]
+
+
 def replay_result(conn: Connection, replay: Replay, viewer: Viewer | None = None) -> CommandResult:
     """The ``CommandResult`` of a replay, re-read from the ledger through the viewer filter.
 
     A stream the viewer can no longer see answers as one that does not exist
-    (``RecordNotFoundError``: the status and text of an absent record). The events pass the filter
-    and the redaction ``/events`` applies for the same viewer (SR-X1 F1): a hidden event is
-    dropped, a hidden reference in a shown one is nulled.
+    (``RecordNotFoundError``: the status and text of an absent record). The events pass
+    ``shown_events``.
     """
     from tl_core.archive.sealer import read_events
-    from tl_core.confidentiality import filter_events
-    from tl_core.intent import redact_for_viewer
 
     stream_id, *event_ids = replay.result_ids
     if hidden_among(conn, [stream_id], viewer):
@@ -188,7 +215,7 @@ def replay_result(conn: Connection, replay: Replay, viewer: Viewer | None = None
         seqs = [int(r[0]) for r in conn.execute(_SEQS, {"ids": sorted(wanted)})]
         if seqs:
             events = [e for e in read_events(conn, min(seqs), max(seqs)) if e.event_id in wanted]
-        events = redact_for_viewer(conn, filter_events(conn, events, viewer), viewer)
+        events = shown_events(conn, events, viewer)
     version = max((e.stream_version for e in events if e.stream_id == stream_id), default=0)
     found = conn.execute(_KEY_OF, {"id": stream_id}).first()
     return CommandResult(

@@ -64,7 +64,12 @@ from tl_core.proposals.types import (
     SettingProposalInfo,
 )
 from tl_core.services import agent_scope, agent_stop, idempotency
-from tl_core.services.commands import Command, CommandResult, CreateRecord, UpdateRecord
+from tl_core.services.commands import (
+    Command,
+    CommandResult,
+    CreateRecord,
+    UpdateRecord,
+)
 from tl_core.services.errors import (
     BudgetExceededError,
     GuardFailedError,
@@ -90,6 +95,8 @@ from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.settings.views import get_view
+from tl_core.text import MESSAGE as FORBIDDEN_MESSAGE
+from tl_core.text import has_forbidden_text
 from tl_core.threads.dispatch import (
     DispatchFromThread,
     check_dispatch_proposal,
@@ -453,11 +460,26 @@ def _check_proposal(tool: str, agent: str, command: Command, summary: str) -> st
     clean = summary.strip()
     if not clean or len(clean) > MAX_SUMMARY:
         raise InvalidProposalError(f"summary must be 1 to {MAX_SUMMARY} characters")
+    if has_forbidden_text(clean):  # a person reads this line and decides by it
+        raise InvalidProposalError(f"summary: {FORBIDDEN_MESSAGE}")
     if isinstance(command, ChangeSetting) and command.accept_risk:
         raise InvalidProposalError(
             "an agent cannot accept a risk; the person who accepts the proposal decides"
         )
     return clean
+
+
+def _stored_command(command: Command, *, without: str | None = None) -> dict[str, Any]:
+    """The command as a proposal keeps it: a field that was neither set nor has a value is left
+    out, so that accepting it builds a command that changes the same fields (a null that was set is
+    kept and clears). A default with a value stays, for the reviewer to read. An older proposal
+    holds every field and reads as it did."""
+    sent = command.model_fields_set
+    return {
+        name: value
+        for name, value in command.model_dump(mode="json").items()
+        if name != without and (value is not None or name in sent)
+    }
 
 
 def propose(
@@ -538,7 +560,7 @@ def propose(
                     "tool": tool,
                     "agent": agent,
                     "command_type": type(command).__name__,
-                    "command": stored.model_dump(mode="json", exclude={"intent"}),
+                    "command": _stored_command(stored, without="intent"),
                     "summary": clean,
                 },
             )
@@ -612,7 +634,7 @@ def propose_for_rule(
                     "tool": RULE_PROPOSAL_TOOL,
                     "agent": proposer,
                     "command_type": command_type,
-                    "command": stored.model_dump(mode="json"),
+                    "command": _stored_command(stored),
                     "summary": clean,
                 },
             )

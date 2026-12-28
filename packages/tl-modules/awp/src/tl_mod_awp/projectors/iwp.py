@@ -79,8 +79,9 @@ _BUMPS = frozenset(
 
 
 def live_signoffs(conn: Connection, iwp_id: str, stored: Any) -> list[dict[str, Any]]:
-    """The rows of ``signoff_rows`` given since the package last made the move ``ready``, so two
-    signers sign one state of affairs. Ordered by stream version, never by a clock."""
+    """The rows of ``signoff_rows`` given since the package last made the move ``ready``. Facts
+    that change to another waived state and back leave it Ready, and the sign-offs count. Ordered
+    by stream version, never by a clock."""
     since = 0
     params = {"id": iwp_id, "signed": IWP_SIGNED_OFF, "moved": _MOVED}
     for event_type, payload in conn.execute(_SINCE_SQL, params):
