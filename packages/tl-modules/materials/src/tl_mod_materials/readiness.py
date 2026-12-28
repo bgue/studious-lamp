@@ -15,7 +15,14 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import Connection, text
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 
 from tl_mod_materials.common import dec
@@ -63,6 +70,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -72,6 +80,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -122,10 +131,17 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     resolve = (short_refs + receipt_refs)[:MAX_RESOLVE_VIA]
 
     if uncovered:
+        lacking = {str(r.id) for r in uncovered}
+        lines_short = [
+            (
+                str(r.id),
+                str(r.project_item_id),
+                dec(r.qty) - dec(r.reserved_qty) - dec(r.issued_qty),
+            )
+            for r in short
+        ]
         # how much is short, so a waiver of this answer ends when that grows
-        quantity = sum(
-            (dec(r.qty) - dec(r.reserved_qty) - dec(r.issued_qty) for r in short), dec(0)
-        )
+        quantity = sum((q for _, _, q in lines_short), dec(0))
         return _result(
             "blocked",
             f"{covered}/{total} material take-off lines covered; {len(uncovered)} short with no "
@@ -134,6 +150,10 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
             resolve,
             covered,
             total,
+            facts_fingerprint(
+                ("planned", iwp.planned_start),
+                *((*line, line[0] in lacking) for line in lines_short),
+            ),
         )
     return _result(
         "pending",

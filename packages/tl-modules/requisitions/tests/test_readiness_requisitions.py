@@ -28,7 +28,8 @@ from tl_core.readiness import (
     load_checks,
 )
 from tl_mod_awp import readiness as rd
-from tl_mod_awp.readiness import hooks, views
+from tl_mod_awp.handlers import signoff
+from tl_mod_awp.readiness import engine, hooks, views
 from tl_mod_awp.readiness.checks import ConstraintsCleared
 from tl_mod_materials.handlers.movements import ReserveStock, handle_reserve_stock
 from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_line
@@ -693,3 +694,53 @@ def test_a_waiver_ends_when_the_requisitions_change(rig: Rig, change: str) -> No
     view = run()
     assert not view.ready and rig.world.state(iwp) == "Constraint check"
     assert [status for _, status in holds()] == ["Cleared", "Open"]
+
+
+def test_a_quantity_moved_between_requisitions_moves_the_facts_alone(rig: Rig, iwp: str) -> None:
+    first, second = rig.raise_one(iwp, "4"), rig.raise_one(iwp, "6")
+    for rid in (first, second):
+        rig.state(rid, "Done")
+    contract(rig, iwp, False)
+    before = rig.answer(iwp)
+    for rid, qty in ((first, "6"), (second, "4")):
+        rig.sql(
+            "UPDATE cur_requisitions_material_requisition SET lines_json = :j WHERE id = :i",
+            j=json.dumps([{"item_id": rig.item, "qty": qty, "uom": "EA"}]),
+            i=rid,
+        )
+    after = rig.answer(iwp)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts
+
+
+def test_an_earlier_start_moves_the_facts_where_the_verdict_compares_it(rig: Rig, iwp: str) -> None:
+    rig.raise_one(iwp)
+    before, after = rig.answer(iwp), rig.answer(iwp, date(2026, 11, 10))
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts != after.facts
+
+
+def test_a_work_order_finished_short_is_waived_signed_and_issued(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = Package(rig)
+    package.run_work("rob", "StartWorkOrder")
+    package.run_work("rob", "CompleteWorkOrder")
+    package.evaluate()
+    ((hold, _),) = package.holds()
+    rig.world.core_call(
+        "ada",
+        ClearConstraint(
+            actor="user:ada", source="test", scope=SCOPE, constraint=hold, reason="not needed"
+        ),
+    )
+    assert package.evaluate().ready
+    found = {c.name: c for c in (ConstraintsCleared(), rig.check)}
+    monkeypatch.setattr(engine, "load_checks", lambda: found)
+    package.awp.person("amy", ("admin",))
+    with open_uow(rig.world.db, readonly=True) as uow:
+        current = signoff.iwp_record_hash(uow.conn(), package.iwp)
+    for who in ("ada", "amy"):
+        package.awp.call(who, "SignOffIwp", iwp=package.iwp, record_hash=current)
+    package.awp.call("ada", "IssueIwp", iwp=package.iwp, record_hash=current, foreman="user:uma")
+    assert rig.world.state(package.iwp) == "Issued"

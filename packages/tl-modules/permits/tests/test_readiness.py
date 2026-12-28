@@ -375,3 +375,20 @@ def test_a_requested_permit_past_its_window_does_not_cover_a_lapsed_one(
     gone = answer(engine, iwp, DAY, before.replace(hour=6, minute=0))
     assert (gone.state, gone.count_ok, gone.count_total) == ("blocked", 0, 2)
     assert {r.record_id for r in gone.resolve_via} == {lapsed, asked}
+
+
+def test_the_same_permit_lapsed_and_then_suspended_moves_the_facts_alone(
+    world: World, engine: Engine
+) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    iwp = iwp_of(world)
+    permit = for_iwp(world, iwp, "general", "active")
+    before = answer(engine, iwp, NEXT_DAY)
+    check_readiness_contract(
+        PermitsPlanned(lambda: START),
+        ContractWorld(engine.connect, facts(iwp), NEXT_DAY, RECORD_TYPES),
+    )
+    world.call("uma", "SuspendPermit", permit=permit, reason="Stop")
+    after = answer(engine, iwp, NEXT_DAY)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts

@@ -97,8 +97,19 @@ What changes a hold:
    Expected from `show`: `readiness P123-IWP-PIP-0001`, `ready  yes` or `ready  no`, `checks  <passing>/<total>`, then one line per check.
 2. Read the checks that are not passing. A `blocked` check names the record to resolve. An `unknown` check stops Ready unless `awp.release.allow_unknown_checks` is true.
 3. The eleven checks. Real: `documents_current`, `rfis_answered`, `materials_reserved`, `constraints_cleared`, `permits_planned`, `inspections_planned`, `labour_requested`, `scaffold_tagged` and `requisitions_fulfilled`. Always `n_a` in this release: `predecessors_handed_over` and `model_slice_available`. A real check may also answer `n_a`. `n_a` counts as passing (D9).
-   - `requisitions_fulfilled` is met only when every line of the IWP's material requisitions is issued in full (cancelled and rejected ones do not count). A requisition that is Done or Closed with a line short is `blocked`, because it takes no further fulfil. The way on: a person with `core.constraint.waive` clears the IWP's constraint with a reason (`uv run tl constraint clear <constraint-key> --project P123 --reason "..."`).
-4. The IWP moves to `Ready` only when every check passes. The job then writes `IWP.Ready`. A webhook subscribed to that event receives it (`docs/runbooks/webhook-operations.md`).
+   - `requisitions_fulfilled` is met only when every line of the IWP's material requisitions is issued in full (cancelled and rejected ones do not count). A requisition that is Done or Closed with a line short is `blocked`, because it takes no further fulfil. The way on: a person with `core.constraint.waive` clears the IWP's constraint with a reason (see "Waive a check's hold" below).
+4. The IWP moves to `Ready` only when every check passes or is `blocked` with its hold waived. The job then writes `IWP.Ready`. A webhook subscribed to that event receives it (`docs/runbooks/webhook-operations.md`).
+
+#### Waive a check's hold
+A person with `core.constraint.waive` clears the hold a check raised, with a reason:
+```
+uv run tl constraint clear <constraint-key> --project P123 --reason "..."
+```
+- What it opens: at the next evaluation the check stays `blocked`, its detail ends in `waived`, and it no longer keeps the package from `Ready`, from either sign-off or from the issue. It works for a package that is not yet `Ready` and for one already issued. A split still treats the check as not passing, and the new packages raise their own holds.
+- What it covers: the answer as it was waived, with every record behind it (also those past the 50 listed): for example their states, the quantity short per line, the pinned and current revisions, the planned window where the check compares it.
+- What ends it: any change in those facts raises a new hold. The package is then not `Ready` again (an issued one goes On hold, as for any new hold), and a sign-off or issue is refused even before the job has run. A change in state counts, including ordinary progress of a record behind the answer.
+- Never waived: an `unknown` or `pending` check, `constraints_cleared` (clear the constraint itself), and a check that gives no fingerprint of its facts. A withdrawn hold is raised again: waive with clear, not withdraw.
+- Holds waived before this release are asked once more.
 
 Note: each worker poll reads one batch of 100 outbox events (`BATCH = 100` in `packages/tl-modules/awp/src/tl_mod_awp/readiness/follow.py`), and `tl awp worker` polls once before each job run (`packages/tl-cli/src/tl_cli/awp_run.py`, the `made.follower.poll()` call). After a large setup, run `uv run tl awp worker --once` several times before an IWP event is seen.
 
@@ -108,7 +119,7 @@ Note: each worker poll reads one batch of 100 outbox events (`BATCH = 100` in `p
    uv run tl awp iwp hash P123-IWP-PIP-0001 --project P123
    ```
    Expected: `record hash <sha256>`.
-2. Each of two distinct controllers signs off with that hash. The IWP must be `Ready`.
+2. Each of two distinct controllers signs off with that hash. The IWP must be `Ready`. Before you sign, read `uv run tl awp readiness show <number> --project P123`: a check marked `waived` is one a person chose to let through. The terminal's release step names the waived checks in its panel.
    ```
    uv run tl awp iwp sign-off P123-IWP-PIP-0001 --project P123 --hash <sha256> --actor user:controller-a
    uv run tl awp iwp sign-off P123-IWP-PIP-0001 --project P123 --hash <sha256> --actor user:controller-b
@@ -147,7 +158,7 @@ Expected: one line per row, fields two spaces apart; with `--csv` a header line,
 
 ## Verify
 - `uv run tl awp iwp ls --project P123` lists the IWP with its state.
-- `uv run tl awp readiness show P123-IWP-PIP-0001 --project P123` shows `ready yes` only after every check passes.
+- `uv run tl awp readiness show P123-IWP-PIP-0001 --project P123` shows `ready yes` only after every check passes or is marked `waived`.
 - After the second sign-off, `uv run tl awp iwp show P123-IWP-PIP-0001 --project P123` lists two signatures.
 
 ## Roll back

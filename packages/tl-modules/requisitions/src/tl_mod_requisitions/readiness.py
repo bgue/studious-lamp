@@ -26,7 +26,14 @@ from typing import Any, Final
 
 from sqlalchemy import Connection, text
 from tl_core import confidentiality
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_mod_materials.api import Coverage, coverage
 from tl_mod_materials.names import PO_LINE, RECEIPT, STOCK_LOT
@@ -67,6 +74,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -76,6 +84,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -145,12 +154,13 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         by_date=None if planned is None else planned.isoformat(),
         work_package_id=iwp.record_id,
     )
-    uncovered = sum(
-        1
-        for _, state, short in live
+    lacking = {
+        rid
+        for rid, state, short in live
         if state != ST_REQUESTED
         and not all(_covers(covering.get(item), qty, planned) for item, qty in short.items())
-    )
+    }
+    uncovered = len(lacking)
     resolve = [_ref(rid, MATERIAL) for rid, _, _ in unmet]
     if planned is not None:
         po_lines = [
@@ -168,7 +178,16 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     if finished or uncovered:
         quantity = sum((q for _, _, short in unmet for q in short.values()), _ZERO)
         detail += QUANTITY.format(q=f"{quantity.normalize():f}")
-        return _result("blocked", detail, resolve, done, total)
+        # per unmet requisition and item; the planned start only where the verdict compared it
+        facts = facts_fingerprint(
+            ("planned", planned if uncovered else None),
+            *(
+                (rid, state, item, qty, rid in lacking)
+                for rid, state, short in unmet
+                for item, qty in short.items()
+            ),
+        )
+        return _result("blocked", detail, resolve, done, total, facts)
     return _result("pending", detail + WAITING.format(k=len(unmet)), resolve, done, total)
 
 

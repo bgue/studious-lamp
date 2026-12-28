@@ -22,7 +22,14 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import Connection, text
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 
 from tl_mod_documents.names import DOCUMENT, PIN_RELATION
@@ -50,6 +57,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -59,6 +67,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -82,6 +91,31 @@ def _pin_ids(conn: Connection, iwp: IwpFacts) -> list[str]:
         "document_type": DOCUMENT,
     }
     return [str(row[0]) for row in conn.execute(_PIN_LINKS_SQL, params).all()]
+
+
+def _facts(pinned: list[str], found: list[PinnedLink]) -> str:
+    """Every pin that is not current, with what it pins and what is current now; a pin the
+    resolver does not return is its link id alone."""
+    resolved = {link.link_id: link for link in found}
+    parts: list[tuple[object, ...]] = []
+    for link_id in pinned:
+        link = resolved.get(link_id)
+        if link is None:
+            parts.append((link_id,))
+        elif link.resolution.state not in CURRENT_STATES:
+            now = link.resolution
+            parts.append(
+                (
+                    link_id,
+                    now.state,
+                    link.document_id,
+                    now.pin,
+                    now.resolved_revision_id,
+                    now.current_code,
+                    now.newer_codes,
+                )
+            )
+    return facts_fingerprint(*parts)
 
 
 def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
@@ -109,6 +143,7 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         _resolve_via(stale, others),
         current,
         total,
+        _facts(pinned, found),
     )
 
 

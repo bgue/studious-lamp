@@ -220,3 +220,17 @@ def test_sending_an_open_rfi_back_changes_the_blocked_answer(check: Any, ledger:
     assert before.detail == "0/2 RFIs answered; 1 not asked or sent back"
     assert after.detail == "0/2 RFIs answered; 2 not asked or sent back"
     assert [r.record_id for r in before.resolve_via] == [r.record_id for r in after.resolve_via]
+
+
+def test_an_rfi_sent_back_beside_a_draft_moves_the_facts_alone(check: Any, ledger: Ledger) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    rfi = ledger.rfi("P123-RFI-0001", "Draft")
+    before, _ = ledger.evaluate(check)
+    with ledger.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE cur_core_record SET status = 'Rejected' WHERE id = :i"), {"i": rfi}
+        )
+    after, _ = ledger.evaluate(check)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts
+    assert ledger.evaluate(check)[0].facts == after.facts

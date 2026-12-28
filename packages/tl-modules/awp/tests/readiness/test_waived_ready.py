@@ -1,20 +1,25 @@
 """P2-REQ1-R2: a waived hold lets the package go Ready, for exactly the facts waived.
 
-The checks here are stand-ins whose whole answer the test sets; the real ones are tested beside
-their checks. ``uma`` is a plain user; ``ada`` (admin) may waive. Both
+Most checks here are stand-ins whose whole answer the test sets; the real ones' facts are tested
+beside their checks. ``uma`` is a plain user; ``ada`` (admin) may waive. Both
 databases.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from sqlalchemy import text
 from tl_adapters.db import open_uow, rebuild_projections
+from tl_api.routes import awp as awp_routes
 from tl_core import confidentiality as cf
 from tl_core import constraints
 from tl_core.auth.errors import ForbiddenError
@@ -25,7 +30,8 @@ from tl_core.constraints.handlers import (
     handle_withdraw_constraint,
 )
 from tl_core.constraints.queries import list_constraints
-from tl_core.readiness.types import CheckResult, RecordRef
+from tl_core.readiness.registry import load_checks
+from tl_core.readiness.types import CheckResult, RecordRef, facts_fingerprint
 from tl_core.services.queries import record_history
 from tl_mod_awp import insight_checks, iwp_reports
 from tl_mod_awp import readiness as rd
@@ -34,6 +40,7 @@ from tl_mod_awp.handlers import signoff
 from tl_mod_awp.names import IWP
 from tl_mod_awp.readiness import engine, views
 from tl_mod_awp.readiness.checks import ConstraintsCleared
+from tl_mod_documents.testing import DocumentsWorld
 from tl_testkit.awp.awp_world import SCOPE, World, hidden_record
 
 TODAY = date(2026, 11, 7)
@@ -50,6 +57,10 @@ class Stand:
     ok: int | None = 0
     total: int | None = 2
     refs: list[str] = field(default_factory=list[str])
+    #: What the answer rests on beside the refs and is in no other field.
+    more: str = ""
+    #: A check that gives no ``facts``.
+    blind: bool = False
     version: str = "1"
     watches: frozenset[str] = frozenset({"awp.IWP"})
 
@@ -59,9 +70,12 @@ class Stand:
             version=self.version,
             state=self.state,  # pyright: ignore[reportArgumentType]
             detail=self.detail,
-            resolve_via=[RecordRef(record_id=r, record_type="awp.IWP", key=r) for r in self.refs],
+            resolve_via=[
+                RecordRef(record_id=r, record_type="awp.IWP", key=r) for r in self.refs[:50]
+            ],
             count_ok=self.ok,
             count_total=self.total,
+            facts=None if self.blind else facts_fingerprint(self.more, *self.refs),
         )
 
 
@@ -176,7 +190,9 @@ def test_the_order_of_the_ids_is_not_a_fact(world: World) -> None:
 # --- it ends when the facts change ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("change", ["detail", "count_ok", "count_total", "other_id", "third_id"])
+@pytest.mark.parametrize(
+    "change", ["detail", "count_ok", "count_total", "other_id", "third_id", "facts"]
+)
 def test_changed_facts_raise_a_new_hold_and_take_ready_back(world: World, change: str) -> None:
     w = world
     a, b, c = things(w, 3)
@@ -191,8 +207,10 @@ def test_changed_facts_raise_a_new_hold_and_take_ready_back(world: World, change
         stand.total = 3
     elif change == "other_id":
         stand.refs = [b]  # A is gone, B has the same counts
-    else:
+    elif change == "third_id":
         stand.refs = [a, b, c]
+    else:
+        stand.more = "4 to 400"  # nothing shown changes
     view = evaluate(w, iwp, checks(stand))
     assert not view.ready and w.state(iwp) == "Constraint check"
     assert not got(view).detail.endswith("waived")
@@ -225,34 +243,44 @@ def test_two_blocked_checks_need_two_waivers(world: World) -> None:
     assert evaluate(w, iwp, cs).ready
 
 
-@pytest.mark.parametrize("listed, counted", [(49, True), (50, False)])
-def test_a_list_at_the_bound_is_never_counted_as_waived(
-    world: World, listed: int, counted: bool
+def test_more_than_fifty_records_are_waived_and_one_outside_the_list_ends_it(
+    world: World,
 ) -> None:
     w = world
-    stand = Stand(refs=things(w, listed))
-    iwp = package(w)
-    evaluate(w, iwp, checks(stand))
-    waive(w, iwp)
+    records = things(w, 52)
+    stand = Stand(refs=records[:51])
+    iwp = waived_ready(w, stand)
+    assert len(got(evaluate(w, iwp, checks(stand))).resolve_via) == 50
+    stand.refs = [*records[:50], records[51]]  # the list is as it was
     view = evaluate(w, iwp, checks(stand))
-    assert view.ready is counted
-    assert got(view).detail.endswith("; waived") is counted
-    assert statuses(w, iwp) == ["Cleared"]  # the raise stays suppressed: no new hold either way
+    assert not view.ready and statuses(w, iwp) == ["Cleared", "Open"]
 
 
-def test_a_list_at_the_bound_with_a_missing_record_is_still_cut(world: World) -> None:
+def test_a_check_without_facts_cannot_be_waived(world: World) -> None:
     w = world
-    stand = Stand(refs=[*things(w, 49), "01MISSING0000000000000000"])
+    stand = Stand(blind=True)
     iwp = package(w)
     evaluate(w, iwp, checks(stand))
+    assert statuses(w, iwp) == ["Open"]  # the hold is raised as ever
     waive(w, iwp)
     view = evaluate(w, iwp, checks(stand))
-    assert len(got(view).resolve_via) == 49 and not view.ready
+    assert not view.ready and got(view).detail == stand.detail
+    assert statuses(w, iwp) == ["Cleared"]
+
+
+def test_a_dropped_reference_does_not_remove_the_facts(world: World) -> None:
+    stand = Stand(refs=[*things(world, 1), "01MISSING0000000000000000"])
+    iwp = waived_ready(world, stand)
+    assert "1 reference not found" in got(evaluate(world, iwp, checks(stand))).detail
+
+
+def test_the_registered_checks_stay_under_the_call_bound() -> None:
+    assert len(load_checks()) < engine.MAX_CONSTRAINT_CALLS
 
 
 def test_a_check_past_the_call_bound_is_not_counted(world: World) -> None:
     w = world
-    stands = [Stand(f"zz_{n}") for n in range(engine.MAX_CONSTRAINT_CALLS + 1)]
+    stands = [Stand(f"zz_{n:02d}") for n in range(engine.MAX_CONSTRAINT_CALLS + 1)]
     iwp = package(w)
     evaluate(w, iwp, checks(*stands))
     for stand in stands[:-1]:
@@ -357,18 +385,156 @@ def test_a_plain_user_cannot_get_there(world: World) -> None:
 # --- what else reads the checks ------------------------------------------------------------------
 
 
-def test_sign_off_still_reads_the_checks_themselves(
+def signers(w: World, iwp: str) -> str:
+    """A second signer, and the hash both sign."""
+    w.person("amy", ("admin",))
+    with open_uow(w.db, readonly=True) as uow:
+        return signoff.iwp_record_hash(uow.conn(), iwp)
+
+
+def refused(w: World, name: str, iwp: str, who: str = "ada") -> None:
+    with open_uow(w.db, readonly=True) as uow:
+        current = signoff.iwp_record_hash(uow.conn(), iwp)
+    with pytest.raises(IwpNotReadyError):
+        w.call(who, name, iwp=iwp, record_hash=current)
+
+
+def issued(w: World, iwp: str) -> None:
+    current = signers(w, iwp)
+    for who in ("ada", "amy"):
+        w.call(who, "SignOffIwp", iwp=iwp, record_hash=current)
+    w.call("ada", "IssueIwp", iwp=iwp, record_hash=current, foreman="user:uma")
+    assert w.state(iwp) == "Issued"
+
+
+def test_a_waived_package_is_signed_and_issued_and_then_the_hold_rule_is_as_ever(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pinned as it is (report, Open 1): the fresh run at sign-off and issue knows no waiver."""
     w = world
     stand = Stand()
     iwp = waived_ready(w, stand)
     monkeypatch.setattr(engine, "load_checks", lambda: checks(stand))
+    issued(w, iwp)
+    assert evaluate(w, iwp, checks(stand)).ready and statuses(w, iwp) == ["Cleared"]
+    stand.more = "another"
+    assert not evaluate(w, iwp, checks(stand)).ready
+    assert w.state(iwp) == "Issued" and statuses(w, iwp) == ["Cleared", "Open"]
+
+
+@pytest.mark.parametrize("change", ["facts", "blind", "unknown", "pending"])
+def test_sign_off_refuses_what_is_not_waived_now(
+    world: World, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    """The saved answer still says ready: the job has not run."""
+    w = world
+    stand = Stand()
+    iwp = waived_ready(w, stand)
+    monkeypatch.setattr(engine, "load_checks", lambda: checks(stand))
+    signers(w, iwp)
+    if change == "facts":
+        stand.more = "another"
+    elif change == "blind":
+        stand.blind = True
+    else:
+        stand.state = change
+    refused(w, "SignOffIwp", iwp)
+
+
+def test_a_waiver_of_one_check_does_not_pass_another(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world
+    stand, other = Stand(), Stand("zz_other", "ok")
+    cs = checks(stand, other)
+    iwp = package(w)
+    evaluate(w, iwp, cs)
+    waive(w, iwp)
+    assert evaluate(w, iwp, cs).ready
+    monkeypatch.setattr(engine, "load_checks", lambda: cs)
+    signers(w, iwp)
+    other.state = "blocked"  # the same answer and facts as the waived one, under another name
+    refused(w, "SignOffIwp", iwp)
+
+
+def test_is_suppressed_answers_for_the_subject_the_check_and_the_hash(world: World) -> None:
+    w = world
+    stand = Stand()
+    iwp = waived_ready(w, stand)
+    held = engine._waiver_hash(stand.evaluate(None, None, TODAY))  # pyright: ignore[reportPrivateUsage]
     with open_uow(w.db, readonly=True) as uow:
-        current = signoff.iwp_record_hash(uow.conn(), iwp)
-    with pytest.raises(IwpNotReadyError):
-        w.call("ada", "SignOffIwp", iwp=iwp, record_hash=current)
+        conn = uow.conn()
+        assert constraints.is_suppressed(conn, iwp, NAME, held)
+        assert not constraints.is_suppressed(conn, iwp, "zz_other", held)
+        assert not constraints.is_suppressed(conn, "01NOONE", NAME, held)
+        assert not constraints.is_suppressed(conn, iwp, NAME, "0" * 64)
+
+
+def stale_pin(w: World, tmp_path: Path) -> tuple[str, Callable[[str], None], dict[str, Any]]:
+    """A package that pins revision A of a drawing whose current revision is B."""
+    objects = tmp_path / "objects"
+    drawing = w.documents(objects, "ISO-1")["ISO-1"]
+    docs = DocumentsWorld(w.db, objects)
+
+    def newer(code: str) -> None:
+        docs.create_revision("ISO-1")
+        docs.attach("ISO-1", code)
+        docs.issue("ISO-1", code, "IFR")
+
+    iwp = package(w, status=None)
+    w.call("uma", "PinIwpDocument", iwp=iwp, document=drawing, pin="A")
+    w.set_status(iwp, "Constraint check")
+    newer("B")
+    found = load_checks()
+    return iwp, newer, checks(found["documents_current"])
+
+
+def test_a_stale_pin_is_waived_to_issue_and_a_newer_revision_ends_it(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world
+    iwp, newer, cs = stale_pin(w, tmp_path)
+    monkeypatch.setattr(engine, "load_checks", lambda: cs)
+    evaluate(w, iwp, cs)
+    waive(w, iwp, "documents_current")
+    assert evaluate(w, iwp, cs).ready
+    current = signers(w, iwp)
+    w.call("ada", "SignOffIwp", iwp=iwp, record_hash=current)
+    before = got(evaluate(w, iwp, cs), "documents_current")
+
+    newer("C")  # the job has not run: the saved answer says ready
+    refused(w, "SignOffIwp", iwp, "amy")
+    view = evaluate(w, iwp, cs)
+    after = got(view, "documents_current")
+    assert (after.count_ok, after.count_total) == (before.count_ok, before.count_total)
+    assert not view.ready and w.state(iwp) == "Constraint check"
+    assert [s for _, s in holds(w, iwp, "documents_current")] == ["Cleared", "Open"]
+
+    waive(w, iwp, "documents_current")
+    assert evaluate(w, iwp, cs).ready
+    w.call("amy", "SignOffIwp", iwp=iwp, record_hash=current)
+    w.call("ada", "IssueIwp", iwp=iwp, record_hash=current, foreman="user:uma")
+    assert w.state(iwp) == "Issued"
+
+
+def test_a_labour_window_moved_after_the_waiver_ends_it(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world
+    cs = checks(load_checks()["labour_requested"])
+    iwp = w.iwp(estimated_hours="40", planned_start="2026-11-16", planned_finish="2026-11-20")
+    w.set_status(iwp, "Constraint check")
+    monkeypatch.setattr(engine, "load_checks", lambda: cs)
+    evaluate(w, iwp, cs)
+    waive(w, iwp, "labour_requested")
+    assert evaluate(w, iwp, cs).ready
+    signers(w, iwp)
+    with open_uow(w.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_awp_iwp SET planned_finish = '2026-12-18' WHERE id = :i"), {"i": iwp}
+        )
+    refused(w, "SignOffIwp", iwp)
+    assert not evaluate(w, iwp, cs).ready
+    assert [s for _, s in holds(w, iwp, "labour_requested")] == ["Cleared", "Open"]
 
 
 def test_a_split_needs_the_waive_word_and_the_waiver_does_not_travel(
@@ -454,3 +620,33 @@ def test_a_low_reader_learns_nothing_of_a_hidden_record(world: World) -> None:
     assert evaluate(w, iwp, checks(stand)).ready
     after = seen()
     assert secret not in after and "0/2 things met; waived" in after
+
+
+def test_the_facts_are_in_no_event_view_body_or_text(world: World) -> None:
+    w = world
+    stand = Stand(refs=[hidden_record(w)])
+    iwp = package(w)
+    answer = stand.evaluate(None, None, TODAY)
+    secret = answer.facts
+    assert secret is not None
+    with open_uow(w.db, readonly=True) as uow:
+        held = engine.evaluate(uow.conn(), iwp, TODAY, checks(stand))
+    texts = [repr(answer), str(answer), answer.model_dump_json(), repr(held)]
+    texts.append(json.dumps(CheckResult.model_json_schema()))
+    evaluate(w, iwp, checks(stand))
+    waive(w, iwp)
+    returned = evaluate(w, iwp, checks(stand))
+    assert returned.ready and all(c.facts is None for c in returned.checks)
+    number = str(w.column("cur_core_record", "key", iwp))
+    ctx = SimpleNamespace(backend=lambda readonly: open_uow(w.db, readonly=readonly))
+    with cf.use_viewer(cf.LOWEST):
+        body = awp_routes.get_iwp_readiness(cast("Any", ctx), cast("Any", None), "P123", number)
+        with open_uow(w.db, readonly=True) as uow:
+            conn = uow.conn()
+            texts.append(body.model_dump_json())
+            texts.append(str(list_constraints(conn, SCOPE, subject_id=iwp)))
+            texts.append(str(record_history(uow, iwp)))
+            for hold, _ in holds(w, iwp):
+                texts.append(str(record_history(uow, hold)))
+    texts += [str(r) for r in w.rows("SELECT event_type, payload FROM events")]
+    assert not [t for t in texts if secret in t or '"facts"' in t or "'facts'" in t]

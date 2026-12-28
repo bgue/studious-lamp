@@ -9,9 +9,9 @@ A check that raises, runs past ``CHECK_MAX_SECONDS`` or answers more than the co
 ``unknown`` with a fixed detail, never truncated. ``ready`` is true when every check is ``ok`` or
 ``n_a`` (README D9) or is ``blocked`` with its hold waived by a person (below); ``unknown`` and
 ``pending`` make it false. A waiver is the suppression of the raise (P2-REQ1-R2): the facts hash
-covers the check's whole answer and the ids it lists, so it ends when they change, and an answer
-at ``MAX_RESOLVE_VIA`` may have been cut, so it is never counted as waived. The stored state stays
-``blocked`` and the detail ends in ``WAIVED``. ``resolve_via``
+covers the check's answer and its ``facts`` fingerprint, so it ends when they change, and an answer
+without ``facts`` is never counted as waived. The stored state stays ``blocked`` and the detail
+ends in ``WAIVED``; ``facts`` is dropped before anything is stored or returned. ``resolve_via``
 carries record ids only (the key slot repeats the id) and the engine adds no record text.
 """
 
@@ -71,7 +71,7 @@ Checks = Mapping[str, ReadinessCheck]
 
 #: At most this many raises and clears of check-sourced constraints in one run. A blocked check
 #: past the bound is not asked about, so it is not counted as waived.
-MAX_CONSTRAINT_CALLS: Final = 9
+MAX_CONSTRAINT_CALLS: Final = 16
 PASSING: Final = frozenset({"ok", "n_a"})
 #: The category a check-sourced constraint carries; other names are ``other``.
 CATEGORY: Final = {
@@ -112,8 +112,6 @@ class Evaluation:
     today: date
     evaluated_at: str
     results: list[CheckResult]
-    #: Checks that listed ``MAX_RESOLVE_VIA`` records: the list may have been cut.
-    cut: frozenset[str] = frozenset()
 
 
 def facts_hash(facts: IwpFacts) -> str:
@@ -134,10 +132,21 @@ def is_waived(state: str, detail: str) -> bool:
 
 
 def _waiver_hash(result: CheckResult) -> str:
-    """What a person waives: the answer and the ids of the records behind it."""
-    ids = sorted(r.record_id for r in result.resolve_via)
-    body = [result.name, result.state, result.detail, result.count_ok, result.count_total, ids]
+    """What a person waives: the answer and the facts behind it."""
+    r = result
+    body = [r.name, r.state, r.detail, r.count_ok, r.count_total, r.facts]
     return hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest()
+
+
+def waived_checks(conn: Connection, iwp_id: str, results: Sequence[CheckResult]) -> frozenset[str]:
+    """The ``blocked`` checks of an evaluation that a person has waived for exactly these facts."""
+    return frozenset(
+        r.name
+        for r in results
+        if r.state == "blocked"
+        and r.facts is not None
+        and constraints.is_suppressed(conn, iwp_id, r.name, _waiver_hash(r))
+    )
 
 
 def _marked(result: CheckResult) -> CheckResult:
@@ -174,10 +183,8 @@ def run_check(
     facts: IwpFacts,
     today: date,
     clock: Clock,
-    cut: set[str] | None = None,
 ) -> CheckResult:
-    """One check, bounded: any failure is ``unknown`` with a fixed detail. A check that listed
-    ``MAX_RESOLVE_VIA`` records is added to ``cut``."""
+    """One check, bounded: any failure is ``unknown`` with a fixed detail."""
     started = clock()
     try:
         with conn.begin_nested():
@@ -189,8 +196,6 @@ def run_check(
     kept = _within_contract(check, answer)
     if kept is None:
         return _unknown(check, DETAIL_SHAPE)
-    if cut is not None and len(kept.resolve_via) >= MAX_RESOLVE_VIA:  # before any is dropped
-        cut.add(kept.name)
     return _drop_missing(conn, kept)
 
 
@@ -223,9 +228,8 @@ def evaluate(
     """Read the facts of the IWP and run every check (sorted by name). ``LookupError``: no IWP."""
     found = load_checks() if checks is None else checks
     facts = iwp_facts(conn, iwp_id)
-    cut: set[str] = set()
-    results = [run_check(found[name], conn, facts, today, clock, cut) for name in sorted(found)]
-    return Evaluation(facts, today, iso_z(now or utcnow()), results, frozenset(cut))
+    results = [run_check(found[name], conn, facts, today, clock) for name in sorted(found)]
+    return Evaluation(facts, today, iso_z(now or utcnow()), results)
 
 
 def _open_check_constraint(conn: Connection, iwp_id: str, name: str) -> str | None:
@@ -308,14 +312,16 @@ def record(
     iwp = facts.record_id
     found = load_checks() if checks is None else checks
     results = list(evaluation.results)
-    changed, waived = sync_constraints(uow, facts, results)
-    waived -= evaluation.cut
+    changed, suppressed = sync_constraints(uow, facts, results)
+    # asked about in this run (the call bound) and with facts to have waived
+    waived = suppressed & waived_checks(conn, iwp, results)
     if changed and CONSTRAINTS_CLEARED in found:
         # the constraints this run raised or cleared change what that check counts
         again = run_check(found[CONSTRAINTS_CLEARED], conn, facts, evaluation.today, clock)
         results = _replace(results, again)
     ready = is_ready(results, waived)
     results = [_marked(r) if r.name in waived else r for r in results]
+    results = [r.model_copy(update={"facts": None}) for r in results]
     cmd = Command(
         actor=READINESS_ACTOR,
         source=READINESS_SOURCE,

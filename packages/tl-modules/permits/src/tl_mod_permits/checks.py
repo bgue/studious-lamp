@@ -32,7 +32,14 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 from tl_core import util
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_core.settings.layers import project_of_scope
 from tl_core.settings.resolver import value_of
@@ -81,6 +88,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -90,6 +98,7 @@ def _result(
         resolve_via=(resolve or [])[:MAX_RESOLVE_VIA],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -138,11 +147,20 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date, now: datetime) -> Chec
     total = len(counted)
     ok = sum(1 for r in counted if r["state"] in _GOOD)
     if not counted and not blocking:
-        return _result("blocked", REQUIRED_NONE) if required else _result("n_a", NO_PERMITS)
+        if required:
+            return _result("blocked", REQUIRED_NONE, facts=facts_fingerprint())
+        return _result("n_a", NO_PERMITS)
     detail = f"{ok}/{total} permits approved or active"
     if blocking:
         detail += f"; {len(blocking)} rejected, suspended or lapsed with no live permit of its type"
-        return _result("blocked", detail, [_ref(r) for r in blocking], ok, total)
+        facts = facts_fingerprint(
+            *(
+                (str(r["id"]), str(r["permit_kind"]), str(r["state"]))
+                + (str(r["valid_until"]), str(r["needed_until"]))
+                for r in blocking
+            )
+        )
+        return _result("blocked", detail, [_ref(r) for r in blocking], ok, total, facts)
     requested = [r for r in counted if r["state"] == REQUESTED]
     if requested:
         detail += f"; {len(requested)} awaiting approval"

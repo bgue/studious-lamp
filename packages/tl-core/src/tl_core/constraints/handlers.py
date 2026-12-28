@@ -471,18 +471,9 @@ def _raise(
         ).scalar_one_or_none()
         if held is not None:
             return None, str(held), _key_of(conn, str(held)), "exists"
-        prior = conn.execute(
-            _SUPPRESSED_SQL,
-            {
-                "subject": subject_id,
-                "check_name": check_name,
-                "hash": facts_hash,
-                "cleared": ST_CLEARED,
-                "voided": False,
-            },
-        ).scalar_one_or_none()
+        prior = suppressing(conn, subject_id, check_name, facts_hash)
         if prior is not None:
-            return None, str(prior), _key_of(conn, str(prior)), "suppressed"
+            return None, prior, _key_of(conn, prior), "suppressed"
     stream_id = new_ulid()
     key = _new_key(uow, ctx, stream_id)
     title = (description or category)[:200].strip() or category
@@ -533,6 +524,23 @@ def _raise(
         events.extend(_link(uow, ctx, stream_id, target_id, "targets"))
     result = CommandResult(stream_id=stream_id, key=key, version=written.new_version, events=events)
     return result, stream_id, key, "raised"
+
+
+def suppressing(
+    conn: Connection, subject_id: str, check_name: str, facts_hash: str | None
+) -> str | None:
+    """The id of the constraint a person cleared for this subject, check and facts hash."""
+    found = conn.execute(
+        _SUPPRESSED_SQL,
+        {
+            "subject": subject_id,
+            "check_name": check_name,
+            "hash": facts_hash,
+            "cleared": ST_CLEARED,
+            "voided": False,
+        },
+    ).scalar_one_or_none()
+    return None if found is None else str(found)
 
 
 def _key_of(conn: Connection, record_id: str) -> str | None:

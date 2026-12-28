@@ -19,7 +19,14 @@ from typing import Any, Final
 
 from sqlalchemy import Connection, text
 from tl_core import sitetime
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_core.util import utcnow
 
@@ -57,6 +64,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -66,6 +74,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -135,7 +144,10 @@ def _answer(conn: Connection, iwp: IwpFacts, today: date) -> CheckResult:
         detail += f"; {down} not standing"
     if red := sum(1 for r in bad if r.tag == RED):
         detail += f"; {red} tagged red"
-    return _result("blocked", detail, not_good[:MAX_RESOLVE_VIA], good, total)
+    facts = facts_fingerprint(
+        *((str(r.id), str(r.state), r.tag, _due_day(r.next_due_on)) for r in bad)
+    )
+    return _result("blocked", detail, not_good[:MAX_RESOLVE_VIA], good, total, facts)
 
 
 class ScaffoldTagged:

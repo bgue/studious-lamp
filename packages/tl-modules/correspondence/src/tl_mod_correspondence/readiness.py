@@ -17,7 +17,14 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import Connection, text
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 
 from tl_mod_correspondence.names import (
@@ -65,6 +72,7 @@ def _result(
     resolve: list[RecordRef] | None = None,
     ok: int | None = None,
     total: int | None = None,
+    facts: str | None = None,
 ) -> CheckResult:
     return CheckResult(
         name=NAME,
@@ -74,6 +82,7 @@ def _result(
         resolve_via=resolve or [],
         count_ok=ok,
         count_total=total,
+        facts=facts,
     )
 
 
@@ -110,12 +119,18 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     detail = f"{answered}/{total} RFIs answered"
     if blocked:  # a waiver ends when an open RFI is sent back
         detail += f"; {len(blocked)} not asked or sent back"
+    facts = None
+    if blocked:
+        facts = facts_fingerprint(
+            *((rid, status) for rid, (_, status) in rfis.items() if status not in _ANSWERED)
+        )
     return _result(
         state,
         detail,
         resolve,
         answered,
         total,
+        facts,
     )
 
 

@@ -7,8 +7,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
+import pytest
 from textual.pilot import Pilot
 from textual.widgets import Input
+from tl_api.routes.awp import CheckBody, ReadinessBody
 from tl_api.routes.awp_progress import IwpHash
 from tl_core.auth.errors import ForbiddenError
 from tl_core.constraints.commands import ClearConstraint
@@ -420,3 +422,40 @@ def test_no_screen_text_holds_a_record_id() -> None:
     for step, text in texts.items():
         for record_id in ids:
             assert record_id not in text, f"step {step} shows the record id {record_id}"
+
+
+@pytest.mark.parametrize("waived", [True, False])
+def test_step_three_panel_tells_a_signer_of_a_waived_check(waived: bool) -> None:
+    """P2-REQ1-R2: where a person signs and issues, a waived hold is said; no name, no reason."""
+    app, client = make_app()
+    ready = client.list_iwps(PROJECT, state="Ready")[0]
+    check = CheckBody(
+        name="requisitions_fulfilled",
+        version="3",
+        state="blocked",
+        detail="0/1 material requisitions met; waived" if waived else "0/1 met",
+        resolve_via=[],
+        count_ok=0,
+        count_total=1,
+    )
+    client.load_readiness(
+        PROJECT,
+        ready.number,
+        ReadinessBody(
+            iwp_id=ready.id,
+            evaluated_at="2026-11-07T08:00:00Z",
+            today="2026-11-07",
+            ready=waived,
+            checks=[check],
+        ),
+    )
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any]) -> None:
+        app.action_week()
+        await settle(pilot)
+        await press(pilot, "3")
+        seen["text"] = screen_text(app)
+
+    run(app, steps)
+    assert ("waived: Requisitions fulfilled" in seen["text"]) is waived

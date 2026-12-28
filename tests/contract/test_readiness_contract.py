@@ -20,6 +20,7 @@ from tl_core.readiness import (
     ContractWorld,
     IwpFacts,
     check_readiness_contract,
+    facts_fingerprint,
 )
 
 TODAY = date(2026, 10, 30)
@@ -122,4 +123,26 @@ def test_a_detail_over_the_bound_is_refused(engine: Engine) -> None:
 def test_watching_a_record_type_that_does_not_exist_is_refused(engine: Engine) -> None:
     check = Sample("watching_check", frozenset({"awp.NoSuchType"}), _n_a)
     with pytest.raises(ContractViolation, match="watches"):
+        check_readiness_contract(check, make_world(engine))
+
+
+@pytest.mark.parametrize("facts", ["none", "moving", "steady"])
+def test_a_blocked_answer_carries_facts_that_hold_still(engine: Engine, facts: str) -> None:
+    calls: list[str] = []
+
+    def blocked(_conn: Connection, check: Sample) -> CheckResult:
+        calls.append(facts_fingerprint(len(calls) if facts == "moving" else 0))
+        return CheckResult(
+            name=check.name,
+            version=check.version,
+            state="blocked",
+            detail="0 of 1",
+            facts=None if facts == "none" else calls[-1],
+        )
+
+    check = Sample("sample_check", frozenset({"awp.IWP"}), blocked)
+    if facts == "steady":
+        check_readiness_contract(check, make_world(engine))
+        return
+    with pytest.raises(ContractViolation, match="facts"):
         check_readiness_contract(check, make_world(engine))

@@ -7,7 +7,8 @@ transitions; the access words (``awp.iwp.signoff``, ``awp.iwp.issue``, ``awp.iwp
 platform's check before the handler runs. Every refusal has a fixed text: no role list, no cell.
 
 Sign-off and issue need the saved readiness answer to say ready and the checks, run again at that
-moment and read only, to say so too: a saved answer may be from before a date passed.
+moment and read only, to say so too: a saved answer may be from before a date passed. A ``blocked``
+check counts there only while its hold is waived for the facts it answers now.
 """
 
 from __future__ import annotations
@@ -109,8 +110,9 @@ def _require_hash(uow: UnitOfWork, iwp: Iwp, given: str) -> str:
 
 
 def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
-    """The last readiness result says ready (absent is not ready) and the checks, run now, agree;
-    an unknown check, saved or fresh, refuses unless ``awp.release.allow_unknown_checks``."""
+    """The last readiness result says ready (absent is not ready) and the checks, run now, agree
+    (passing, or waived as they answer now); an unknown check, saved or fresh, refuses unless
+    ``awp.release.allow_unknown_checks``."""
     if not has_table(conn, READINESS_TABLE):
         raise IwpNotReadyError(MSG_NOT_READY)
     ready = conn.execute(_READY_SQL, {"id": iwp_id}).scalar_one_or_none()
@@ -123,7 +125,8 @@ def _require_ready(conn: Connection, scope: str, iwp_id: str) -> None:
     with confidentiality.use_viewer(confidentiality.LOWEST):
         fresh = engine.evaluate(conn, iwp_id, engine.evaluation_day(conn, scope))
     passing = engine.PASSING | {"unknown"} if allow_unknown else engine.PASSING
-    if any(result.state not in passing for result in fresh.results):
+    waived = engine.waived_checks(conn, iwp_id, fresh.results)
+    if any(r.state not in passing and r.name not in waived for r in fresh.results):
         raise IwpNotReadyError(MSG_NOT_READY)
 
 

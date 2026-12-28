@@ -209,3 +209,17 @@ def test_a_conditional_hold_point_does_not_block(insp: InspWorld, engine: Engine
     insp.recorded(item, answers=answers(q2="no"))
     assert insp.inspection_row(item)["result"] == "conditional"
     assert answer(insp, engine, iwp).state == "ok"
+
+
+def test_a_planned_start_moved_moves_the_facts_alone(insp: InspWorld, engine: Engine) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    iwp = iwp_of(insp)
+    insp.plan(iwp)
+    before = answer(insp, engine, iwp, LATE_START)
+    after = answer(insp, engine, iwp, EARLY_START)
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts
+    check_readiness_contract(
+        InspectionsPlanned(),
+        ContractWorld(engine.connect, facts(iwp, LATE_START), TODAY, RECORD_TYPES),
+    )

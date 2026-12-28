@@ -22,6 +22,7 @@ from tl_core.readiness import (  # noqa: E402
     ContractWorld,
     IwpFacts,
     check_readiness_contract,
+    facts_fingerprint,
     load_checks,
 )
 from tl_mod_awp.facts import iwp_facts  # noqa: E402
@@ -69,6 +70,15 @@ class Rig:
     def answer(self, found: IwpFacts) -> CheckResult:
         with self.engine.connect() as conn:
             return self.check.evaluate(conn, found, TODAY)
+
+    def pin_of(self, iwp: str, number: str) -> str:
+        with self.engine.connect() as conn:
+            return str(
+                conn.execute(
+                    text("SELECT link_id FROM cur_links WHERE from_id = :i AND to_id = :d"),
+                    {"i": iwp, "d": self.docs[number]},
+                ).scalar_one()
+            )
 
     def pin(self, iwp: str, number: str, code: str | None) -> None:
         self.world.call("uma", "PinIwpDocument", iwp=iwp, document=self.docs[number], pin=code)
@@ -175,6 +185,11 @@ def test_sixty_stale_pins_list_fifty(rig: Rig) -> None:
     assert got.state == "blocked" and (got.count_ok, got.count_total) == (0, 60)
     assert got.detail == "0/60 pinned drawings current; 60 behind" and len(got.resolve_via) == 50
     assert all(r.record_type == "documents.Document" for r in got.resolve_via)
+    # P2-REQ1-R2: a newer revision of a drawing outside the fifty ends a waiver
+    listed = {r.key for r in got.resolve_via}
+    rig.issue_new_revision(next(n for n in numbers if n not in listed), "C")
+    after = rig.answer(rig.all_pins(bulk))
+    assert after.model_dump() == got.model_dump() and after.facts != got.facts
 
 
 def test_twin_hidden_pinned_document_equals_a_missing_one(rig: Rig) -> None:
@@ -192,7 +207,12 @@ def test_twin_hidden_pinned_document_equals_a_missing_one(rig: Rig) -> None:
     with rig.engine.begin() as conn:  # the pin now names no document
         conn.execute(text("DELETE FROM cur_core_record WHERE id = :id"), {"id": missing_id})
     a, b = rig.answer(rig.facts(with_hidden)), rig.answer(rig.facts(with_missing))
-    assert a == b
+    assert a.model_dump() == b.model_dump()
+    # the hidden pin and the missing one are each their link alone (the two IWPs' links differ)
+    for iwp, got in ((with_hidden, a), (with_missing, b)):
+        with cf.system_view():
+            links = [link for link in rig.pin_ids(iwp) if link != rig.pin_of(iwp, "ISO-2")]
+        assert got.facts == facts_fingerprint(*[(link,) for link in links])
     assert a.model_dump_json() == b.model_dump_json()  # byte for byte
     assert a.state == "blocked" and (a.count_ok, a.count_total) == (1, 2)
     assert hidden_id not in refs(a) and "ISO-H" not in a.detail
@@ -260,3 +280,17 @@ def test_resolver_link_ids(rig: Rig) -> None:
         default = links_to_documents(conn, SCOPE)
     assert len(wanted) == 3 and subset == wanted
     assert default == everything[:1000]
+
+
+def test_a_newer_revision_again_on_a_stale_pin_moves_the_facts_alone(rig: Rig) -> None:
+    """P2-REQ1-R2: a waiver ends although no count, id or text moves."""
+    pinned = rig.world.iwp()
+    rig.pin(pinned, "ISO-1", "A")
+    rig.issue_new_revision("ISO-1")
+    world = ContractWorld(rig.engine.connect, rig.all_pins(pinned), TODAY, RECORD_TYPES)
+    check_readiness_contract(rig.check, world)
+    before = rig.answer(rig.all_pins(pinned))
+    rig.issue_new_revision("ISO-1", "C")
+    after = rig.answer(rig.all_pins(pinned))
+    assert before.state == "blocked" and before.model_dump() == after.model_dump()
+    assert before.facts is not None and before.facts != after.facts

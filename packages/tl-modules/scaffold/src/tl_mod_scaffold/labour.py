@@ -15,7 +15,14 @@ from datetime import date
 from typing import Any, Final
 
 from sqlalchemy import Connection, text
-from tl_core.readiness import MAX_RESOLVE_VIA, CheckResult, IwpFacts, ReadinessCheck, RecordRef
+from tl_core.readiness import (
+    MAX_RESOLVE_VIA,
+    CheckResult,
+    IwpFacts,
+    ReadinessCheck,
+    RecordRef,
+    facts_fingerprint,
+)
 from tl_core.readiness.types import CheckState
 from tl_mod_requisitions.names import (
     LABOR,
@@ -56,7 +63,12 @@ _LABOUR_SQL = text(
 )
 
 
-def _result(state: CheckState, detail: str, resolve: list[RecordRef] | None = None) -> CheckResult:
+def _result(
+    state: CheckState,
+    detail: str,
+    resolve: list[RecordRef] | None = None,
+    facts: str | None = None,
+) -> CheckResult:
     return CheckResult(
         name=NAME,
         version=VERSION,
@@ -65,6 +77,7 @@ def _result(state: CheckState, detail: str, resolve: list[RecordRef] | None = No
         resolve_via=resolve or [],
         count_ok=None,
         count_total=None,
+        facts=facts,
     )
 
 
@@ -98,9 +111,13 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
             return _result("ok", COVERED)
     if requested:
         return _result("pending", NOT_APPROVED, refs(requested))
+    facts = facts_fingerprint(
+        ("window", iwp.planned_start, iwp.planned_finish, iwp.estimated_hours),
+        *((str(r.id), str(r.state), str(r.start_date), str(r.end_date)) for r in approved),
+    )
     if approved:
-        return _result("blocked", NOT_COVERED, refs(approved))
-    return _result("blocked", NO_REQUISITION)
+        return _result("blocked", NOT_COVERED, refs(approved), facts)
+    return _result("blocked", NO_REQUISITION, facts=facts)
 
 
 class LabourRequested:

@@ -17,10 +17,15 @@ the awp module never imports that module (the ADR-0010 and P1-I3 pattern).
 
 from __future__ import annotations
 
+import hashlib
+import json
+from collections.abc import Sequence
 from datetime import date
-from typing import Literal, Protocol, runtime_checkable
+from decimal import Decimal
+from typing import Literal, Protocol, cast, runtime_checkable
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import Connection
 
 READINESS_ENTRY_POINT = "throughline.readiness_checks"
@@ -86,6 +91,32 @@ class CheckResult(BaseModel):
     #: Counts for the screen ("5/7 drawings current"); None when the check has no denominator.
     count_ok: int | None = None
     count_total: int | None = None
+    #: ``facts_fingerprint`` of everything a ``blocked`` answer rests on, for every record behind
+    #: it: a person's waiver holds while this stays. Never dumped, shown or logged.
+    facts: SkipJsonSchema[str | None] = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$", exclude=True, repr=False
+    )
+
+
+def facts_fingerprint(*parts: object) -> str:
+    """SHA-256 hex of the parts, in any order, each value written with its type. A part is None,
+    a bool, int, str, float, Decimal, date, or a list or tuple of these."""
+    rows = sorted(json.dumps(_typed(part), separators=(",", ":")) for part in parts)
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+
+
+def _typed(value: object) -> object:
+    if value is None or isinstance(value, (bool, int, str)):
+        return value  # JSON keeps these apart
+    if isinstance(value, float):
+        return ["float", repr(value)]
+    if isinstance(value, Decimal):
+        return ["decimal", f"{value.normalize():f}"]
+    if isinstance(value, date):
+        return ["date", value.isoformat()]
+    if isinstance(value, (list, tuple)):
+        return ["list", [_typed(item) for item in cast("Sequence[object]", value)]]
+    raise TypeError(f"a fact cannot be a {type(value).__name__}")
 
 
 @runtime_checkable
