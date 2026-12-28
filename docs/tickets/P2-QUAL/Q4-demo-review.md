@@ -36,3 +36,13 @@ Fixes: builder pieces or small tickets; the re-check reruns the reviewer's proof
 1. **U4a** instruments on the kit (`quality.Instrument`, ADR-0050 d8; calibrate and fail custom). Spec in the round after the review; edits `kit.yaml`, so never beside Q3b.
 2. **U4b** after U4a: `quality.calibration.block_mode`, `instrument_ids` on the inspection result, the impact read, `CalibrationFailed` raising a `calibration` issue, and the route `issue-calibration`.
    It edits `handlers/inspection.py`, so after G3. Its own security questions join the DONE review.
+
+## Changes since this spec was written (2026-12-28; this section wins)
+- The issue commands of Q3b are in: `RecordIssueStep`, `SignIssueStep`, `RefuseIssueStep`, `ReopenIssueStep`, `WaiveIssueStep`. An act never guesses its step (D19): name it, or take it from the offer.
+  A sign needs the version that was read: take `carries` of the offer (API `actions`, web hidden fields).
+- Clause 3 proves four refusals: the doer signs, a holder of one word signs, a sign without a version (the answer holds what to read), a sign after the form was voided or sent again; then the good sign.
+- Clause 4 uses the web form for Record and for Sign, and the page shows the form's answers before the button. Clause 6 also refuses and reopens one step.
+- Clause 9 also asks the five step commands on the restricted issue.
+- **Part B, after the demo passes, its own commit (Q14):** the demo project's seed publishes `co.acme.quality-routes@1.0.0` (one administrator drafts, another approves) and adopts it, so `tl quality raise` works on a fresh starter.
+  This one seed file under `packages/` may change, with its tests. Stop and report instead when it needs a new command, a baseline, pin or snapshot refresh, or moves more than 10 test expectations.
+  Follow the seed by hand once: fresh ledger, `tl quality raise` of an NCR, its page on the web.
