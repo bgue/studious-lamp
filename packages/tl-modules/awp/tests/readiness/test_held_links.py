@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import Engine, event, text
 from tl_adapters.db import make_engine, open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
@@ -40,12 +40,16 @@ from tl_core.services.links import (
     handle_retract_link,
     handle_suggest_link,
 )
+from tl_core.util import new_ulid
 from tl_mod_awp.errors import ScopeRuleError
 from tl_mod_awp.readiness import engine
 from tl_mod_correspondence.testing import CorrWorld
 from tl_mod_documents.resolver import RepinDocumentLink, handle_repin_document_link
 from tl_mod_documents.testing import DocumentsWorld
+from tl_mod_permits.checks import PermitsPlanned
 from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.materials.acc_s3 import World as MaterialsWorld
+from tl_testkit.permits.permit_world import World as PermitWorld
 from tl_testkit.scaffold.scaffold_world import World as ScaffoldWorld
 
 TEXT = "a readiness check reads this link: removing it needs the core.constraint.waive access word"
@@ -385,7 +389,12 @@ def split(w: World, who: str, iwp: str) -> Any:
     sql = "SELECT from_id FROM cur_links WHERE to_id = :i AND relation = 'belongs_to'"
     items = [str(r["from_id"]) for r in w.rows(sql + " AND status = 'active'", i=iwp)]
     return w.call(
-        who, "SplitIwp", iwp=iwp, mode="by_scope", groups=[items[:4], items[4:]], reason="x"
+        who,
+        "SplitIwp",
+        iwp=iwp,
+        mode="by_scope",
+        groups=[items[: len(items) // 2], items[len(items) // 2 :]],
+        reason="x",
     )
 
 
@@ -585,3 +594,113 @@ def test_a_link_to_a_missing_record_is_kept_and_carried(w: World, tmp_path: Path
     carried = links_of(w, held.iwp)
     for n in new_ids(split(w, "uma", held.iwp)):
         assert links_of(w, n) == carried
+
+
+# --- the split looks at the source (D24) ---------------------------------------------------------
+
+
+def permit(w: World, iwp: str, rejected: bool) -> None:
+    permits = PermitWorld(w.db)
+    made = permits.request(who="uma", for_record_id=iwp)
+    if rejected:
+        permits.call("ada", "RejectPermit", permit=made, reason="no")
+
+
+def evaluate_permits(w: World, iwp: str) -> None:
+    checks = {"permits_planned": load_checks()["permits_planned"]}
+    with open_uow(w.db) as uow:
+        engine.evaluate_now(uow, iwp, TODAY, checks)
+
+
+def cause_permit_requested(w: World, tmp_path: Path, iwp: str) -> None:
+    permit(w, iwp, rejected=False)
+    evaluate_permits(w, iwp)  # pending: it raises no hold
+
+
+def cause_permit_rejected(w: World, tmp_path: Path, iwp: str) -> None:
+    permit(w, iwp, rejected=True)  # blocked and not evaluated: no hold yet
+
+
+def cause_materials(w: World, tmp_path: Path, iwp: str) -> None:
+    materials = MaterialsWorld(w.db, tmp_path / "materials")
+    materials.project = SCOPE
+    materials.mto_line(new_ulid(), "6.000", work_package=iwp)
+
+
+CAUSES = {
+    "permit-requested": cause_permit_requested,
+    "permit-rejected": cause_permit_rejected,
+    "materials": cause_materials,
+}
+
+
+@pytest.mark.parametrize("cause", sorted(CAUSES))
+def test_a_cause_the_split_leaves_behind_needs_the_waive_word(
+    w: World, tmp_path: Path, cause: str
+) -> None:
+    iwp = iwp_in_check(w)
+    CAUSES[cause](w, tmp_path, iwp)
+    assert constraints_of(w, iwp) == []  # no hold stands: only the source's own checks see it
+
+    refusal = untouched(w, iwp, lambda: split(w, "uma", iwp), ForbiddenError)
+
+    assert refusal == MSG_CHECK
+    assert len(new_ids(split(w, "cy", iwp))) == 2
+
+
+def test_an_early_split_with_a_blocked_check_that_names_nothing_is_free(w: World) -> None:
+    iwp = iwp_in_check(w)
+    with open_uow(w.db, readonly=True) as uow:
+        found = engine.evaluate(uow.conn(), iwp, TODAY).results
+    labour = next(r for r in found if r.name == "labour_requested")
+    assert (labour.state, labour.resolve_via) == ("blocked", [])
+    assert len(new_ids(split(w, "uma", iwp))) == 2
+
+
+def test_a_check_that_fails_to_answer_needs_the_waive_word(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    iwp = iwp_in_check(w)
+
+    def broken(self: object, conn: object, facts: object, today: object) -> None:
+        raise RuntimeError("no answer")
+
+    monkeypatch.setattr(PermitsPlanned, "evaluate", broken)
+    assert untouched(w, iwp, lambda: split(w, "uma", iwp), ForbiddenError) == MSG_CHECK
+
+
+def test_the_holds_a_split_closes_carry_its_correlation_id(w: World, tmp_path: Path) -> None:
+    held = BUILDERS["document"](w, tmp_path)
+    assert held.evaluate() is False
+    split(w, "cy", held.iwp)
+    found = {
+        str(r["event_type"]): str(r["correlation_id"])
+        for r in w.rows(
+            "SELECT event_type, correlation_id FROM events "
+            "WHERE event_type IN ('IWP.Split', 'Constraint.Cleared')"
+        )
+    }
+    assert found["Constraint.Cleared"] == found["IWP.Split"]
+
+
+def test_the_refused_split_reads_the_same_number_of_times_for_any_scope(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counts: list[int] = []
+    for size in (4, 16):
+        iwp = str(w.call("uma", "CreateIwp", discipline="PIP", title="T").stream_id)
+        w.call("uma", "AddIwpScope", iwp=iwp, items=w.items(["1.0"] * size))
+        permit(w, iwp, rejected=True)
+        seen: list[str] = []
+
+        def listen(*args: Any, seen: list[str] = seen) -> None:
+            seen.append(str(args[2]))
+
+        event.listen(Engine, "before_cursor_execute", listen)
+        try:
+            with pytest.raises(ForbiddenError):
+                split(w, "uma", iwp)
+        finally:
+            event.remove(Engine, "before_cursor_execute", listen)
+        counts.append(len(seen))
+    assert counts[0] == counts[1] > 0

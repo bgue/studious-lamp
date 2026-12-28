@@ -79,6 +79,7 @@ from tl_mod_awp.names import (
     SCOPE_RELATION,
     TAG_TYPE,
 )
+from tl_mod_awp.readiness import engine
 
 if TYPE_CHECKING:
     from tl_mod_awp.commands import AddIwpScope, CreateScopeItem, RemoveIwpScope, SplitIwp
@@ -408,21 +409,39 @@ def _title(source: str, number: int, count: int) -> str:
     return source[: MAX_TITLE - len(suffix)] + suffix
 
 
-def _check_holds(conn: Connection, cmd: Command, iwp_id: str) -> list[str]:
-    """The open check constraints a split closes, after the refusals of D23. The reader of the
-    package reads its constraints, so the refusal names them by key."""
+def _leaves_behind(conn: Connection, scope: str, iwp_id: str, links: list[HeldRow]) -> bool:
+    """A check of the source does not pass and its cause stays with the source (D24). The checks
+    run read only, as the job reads them. A check that names a record no carried link targets
+    leaves it behind; one that fails to answer may, so it counts too."""
+    with confidentiality.use_viewer(confidentiality.LOWEST):
+        found = engine.evaluate(conn, iwp_id, engine.evaluation_day(conn, scope))
+    carried = {link.to_id for link in links}
+    return any(
+        result.state == "unknown"
+        or (
+            result.state not in engine.PASSING
+            and any(ref.record_id not in carried for ref in result.resolve_via)
+        )
+        for result in found.results
+    )
+
+
+def _check_holds(conn: Connection, cmd: Command, iwp_id: str, links: list[HeldRow]) -> list[str]:
+    """The open check constraints a split closes, after the refusals of D23 and D24. The reader of
+    the package reads its constraints, so the refusal names them by key."""
     rows = conn.execute(_OPEN_CONSTRAINTS_SQL, {"iwp": iwp_id, "no": False}).all()
     others = [str(r.key or "") for r in rows if r.source != SOURCE_CHECK]
     if others:
         named = ", ".join(others[:MAX_NAMED])
         raise ScopeRuleError(f"{MSG_OPEN_CONSTRAINTS} ({len(others)}: {named})")
-    if rows and not holds_word(
+    waives = holds_word(
         conn,
         holder_for_actor(conn, cmd.actor),
         scope=cmd.scope,
         module=ACCESS_MODULE,
         word=normalise_word(WAIVE_WORD),
-    ):
+    )
+    if not waives and (rows or _leaves_behind(conn, cmd.scope, iwp_id, links)):
         raise ForbiddenError(MSG_CHECK_HOLD)
     return [str(r.id) for r in rows]
 
@@ -468,11 +487,13 @@ def handle_split_iwp(uow: UnitOfWork, cmd: SplitIwp) -> CommandResult:
     Split. A split drops no hold (P2-REQ1-C3, D23). Before anything is made: an open constraint
     that no check raised refuses it for everybody; an open constraint that a check raised needs
     ``core.constraint.waive``, and the split then clears it (by the module) with the reason
-    ``split into <keys>``. Every new package gets every link of the source that a readiness check
-    reads, in the state it has, so its own checks block again; a link to a record the actor may
-    not read is carried too and is not in the result. Raises ``IwpStateError``, ``ScopeRuleError``
-    (no scope, bad groups, fewer than two or more than 50 packages, open constraints),
-    ``ForbiddenError`` (a check's hold)."""
+    ``split into <keys>``, under the split's correlation id. The same word is needed when a check
+    of the source, run now and read only, does not pass and names a record that no carried link
+    targets, or fails to answer (D24): that cause would stay behind. Every new package gets every
+    link of the source that a readiness check reads, in the state it has, so its own checks block
+    again; a link to a record the actor may not read is carried too and is not in the result.
+    Raises ``IwpStateError``, ``ScopeRuleError`` (no scope, bad groups, fewer than two or more
+    than 50 packages, open constraints), ``ForbiddenError`` (a check's hold or cause)."""
     require_project(cmd)
     cmd = correlated(cmd)
     conn = uow.conn()
@@ -489,8 +510,8 @@ def handle_split_iwp(uow: UnitOfWork, cmd: SplitIwp) -> CommandResult:
         raise ScopeRuleError(MSG_ONE_GROUP)
     if len(groups) > MAX_SPLIT_GROUPS:
         raise ScopeRuleError(MSG_MANY_GROUPS)
-    check_holds = _check_holds(conn, cmd, iwp.id)
     links = held_rows(conn, iwp.id)
+    check_holds = _check_holds(conn, cmd, iwp.id, links)
     events: list[Any] = []
     new_ids: list[str] = []
     keys: list[str] = []
@@ -519,7 +540,13 @@ def handle_split_iwp(uow: UnitOfWork, cmd: SplitIwp) -> CommandResult:
             events.extend(_carry(uow, cmd, made.stream_id, link))
     reason = (SPLIT_REASON + ", ".join(keys))[:MAX_REASON]
     for constraint_id in check_holds:
-        clear_constraint(uow, constraint_id=constraint_id, reason=reason, by_module="awp")
+        clear_constraint(
+            uow,
+            constraint_id=constraint_id,
+            reason=reason,
+            by_module="awp",
+            correlation_id=cmd.correlation_id,
+        )
     split = append(
         uow, cmd, iwp.id, IWP, [NewEvent(event_type=IWP_SPLIT, payload={"new_ids": new_ids})]
     )

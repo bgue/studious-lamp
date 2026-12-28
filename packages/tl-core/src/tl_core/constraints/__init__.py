@@ -95,8 +95,10 @@ def clear_constraint(
     by_module: str,
     cleared_at: str | None = None,
     resolved_by: str | None = None,
+    correlation_id: str | None = None,
 ) -> ConstraintOutcome:
-    """Clear a constraint as a module: only one whose source is not ``manual``."""
+    """Clear a constraint as a module: only one whose source is not ``manual``. A
+    ``correlation_id`` ties the clear to the command of the person that caused it."""
     from tl_core.constraints.handlers import clear_by_module
 
     cleared_id, key = clear_by_module(
@@ -106,6 +108,7 @@ def clear_constraint(
         by_module=by_module,
         cleared_at=cleared_at,
         resolved_by=resolved_by,
+        correlation_id=correlation_id,
     )
     return ConstraintOutcome(constraint_id=cleared_id, key=key, action="cleared")
 
