@@ -743,13 +743,13 @@ def forms_shots(ws: Workspace) -> None:
     async def log(pilot: Pilot[Any]) -> None:
         await tk.until(pilot, lambda: len(app.query("RecordGrid")) > 0, "the shell")
         app.push_screen(FormsLogScreen(app.client, AWP_PROJECT))
-        await tk.until(pilot, lambda: "P200-FRM-0006" in tk.screen_text(app), "the form log")
+        await tk.until(pilot, lambda: "P200-PUC-0002" in tk.screen_text(app), "the form log")
         tk.shot_tui(
             ws,
             app,
             "19-forms-log",
             "The forms log of P200: each form with its number and state (Enter opens one)",
-            "P200-FRM-0006",
+            "P200-PUC-0002",
             "Accepted",
         )
 
