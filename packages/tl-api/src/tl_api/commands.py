@@ -393,7 +393,10 @@ def run_command(
             idempotency.record(
                 uow.conn(), actor, command.idempotency_key, idempotency.result_ids_of(result)
             )
-            return result
+            # the hooks and the key above have the ids as written; the caller gets what they may
+            # read, as a replay does (ADR-0016)
+            events = idempotency.shown_events(uow.conn(), result.events, viewer_for(principal))
+            return result.model_copy(update={"events": events})
 
 
 def _make_endpoint(spec: CommandSpec, body_model: type[BaseModel]) -> Callable[..., CommandResult]:

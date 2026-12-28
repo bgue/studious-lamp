@@ -30,6 +30,8 @@ from tl_mod_quality.testing import provider
 from tl_testkit.api.harness import Harness, ensure_agent
 from tl_testkit.awp.awp_world import World
 from tl_testkit.forms.forms_world import field as form_field
+from tl_testkit.requisitions import req_world
+from tl_testkit.requisitions.fulfil_world import FLANGE, Yard, restrict
 
 PACKAGES = Path(__file__).resolve().parents[3] / "packages"
 SCOPE = "project:P123"
@@ -485,3 +487,39 @@ def test_an_accepted_proposal_that_edits_one_field_changes_one_field(
     )
     assert columns == {"title", "originator"}, columns
     assert any(row.get("originator", "-") is None for row in rows)
+
+
+# --- the first answer is read as the replayed one is (ADR-0016) -------------------------------
+
+
+def test_the_first_answer_names_no_record_the_caller_may_not_read(
+    parity_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``uma`` moves her requisition off a location that has been restricted since she raised it:
+    the event names the old location, and neither the first answer nor the replay shows it."""
+    h = parity_harness
+    world = req_world.World(h.target or h.db)
+    world.people()
+    world.editions()
+    yard = Yard(world, tmp_path / "yard")
+    old, new = (
+        str(world.scalar("SELECT id FROM cur_core_record WHERE key LIKE :k", k=f"%{code}"))
+        for code in ("LA", "LB")
+    )
+    rid = yard.raised((FLANGE, "1"), from_location=old)
+    restrict(world, monkeypatch, ["materials.InventoryLocation"], old)
+    _, token = sessions.sign_in(h.backend, username="uma", password=req_world.PASSWORD)
+    body = {
+        "scope": SCOPE,
+        "source": "test",
+        "requisition": rid,
+        "expected_version": world.version(rid),
+        "from_location_id": new,
+        "idempotency_key": "move-1",
+    }
+    headers = {"Authorization": f"Bearer {token}"}
+    first = h.client_for(None).post("/commands/EditRequisition", headers=headers, json=body)
+    assert first.status_code == 200, first.text
+    replay = h.client_for(None).post("/commands/EditRequisition", headers=headers, json=body)
+    assert first.json() == replay.json()
+    assert old not in first.text and new in first.text
