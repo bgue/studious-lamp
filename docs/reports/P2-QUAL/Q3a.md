@@ -3,7 +3,7 @@
 ## Deviations
 - `Issue.Voided` also declares an optional `at` (valid-time rule for module events). The handler writes only `record_id`, `reason`, `voided_by`.
 - `kit.yaml`: `RaiseIssue` also gets `propose_tool: propose_issue`. The kit review list asks for it once the exclusion line is gone.
-- "Record refused" holds for the first record of `close`. A step recorded before the CAR still takes a further fact; confirm, waive and completion are refused.
+- "Record refused" holds for the first record of `close`. A step recorded before the CAR still takes a further fact (accepted); confirm and waive of `close` are refused, and so is any act that would complete the traveler (true since round 2).
 - Tests outside the named files were updated for the new command, tool and word: quality, tl-mcp, tl-core access words, tl-schema, `tl-api/tests/test_commands.py` and `test_api_proposals.py`, `tl_mod_quality/testing.py` (kit case).
 - `docs/reference/openapi.json` regenerated (`POST /commands/VoidIssue`).
 
@@ -29,21 +29,19 @@
 ## Mutants (on the three new test files)
 Sentinel (blocker answers nothing) killed, 7 fail. 5/5 killed: status filter (5), `ncr` dropped (1), void without Open check (2), traveler not voided (1), about read as system (1). No survivor.
 
-## Gates
-| Run | Result |
-|---|---|
-| `just check` (at the last source change) | exit 0; prints `baseline stale: just compat-update` |
-| quality, route, tl-mcp, confidentiality | 2 failed, 2309 passed, 1 skipped, 4 xfailed: two tool lists, fixed (`0f7c91e5c`); their files then 58 passed. Gate not rerun |
-| `tests/kit` | PASS, 329 passed |
-| `tl-schema/tests` | 1 failed, 1097 passed: valid-time tag, fixed (`3e973c020`); that file and four others then 67 passed. Gate not rerun |
-| `dev/tests` | 1 failed, 473 passed: permission snapshot |
-| `just gate-pg` quality, route (at `3e973c020`) | PASS, 1230 passed, 1 skipped |
-| `just pins` (at `3e973c020`) | 1 failed, 251 passed: permission snapshot; hidden-SQL headroom 13538 |
+## Gates, round 1 (at `3e973c020`)
+`just check` 0; `gate-pg` 1230 passed; `tests/kit` 329 passed. Three red runs: two tool lists (quality, route, mcp, confidentiality: 2 of 2316), one valid-time tag (tl-schema: 1), both fixed and their files rerun; the permission snapshot (dev/tests, pins: 1), since written by the orchestrator (`133dc5855`).
 
-`tl-core/tests` did not run here (spec line two: hosted).
+## Round 2 (security review)
+- F1: a `close` signed or waived before the CAR let another step complete the traveler. `complete_if_finished` now refuses the completing act (`MSG_LINKED`); nothing is written. The completing confirm reads the blocker once more.
+- F2: a gate verify after a void gave the voided issue a stage. The projector writes gate results to Open issues only; a Closed issue needs none, as `Inspection.Verified` is projected before the traveler completes.
+- F4: deviation 3 above. F5: the two tests match the refusal text. Runbook: a Planned gate inspection of a voided issue still counts until cancelled.
+- Tests: early `close` by confirm or waive, last act by confirm or waive, CAR closed or voided; one more blocker read only on completion; no blocker statement for a scope item; void then gate, also through a reinspection, with rebuild.
+- Mutants: sentinel (nothing completes) killed, 14 fail; 3/3 killed: refusal dropped (9), refusal on waive only (5), status filter dropped (2).
+- Gates at `b90cca340`: `just check` 0; `gate` quality, route, assign PASS, 757 passed; `gate-pg` quality, route PASS, 1254 passed, 1 skipped; `pins` PASS, 252 passed, headroom 13538.
 
 ## Needed from the orchestrator (nothing refreshed)
-- `dev/permissions.snapshot.json`: `commands.VoidIssue` = `{"delegation": "excluded:reserved", "module": "quality", "word": "quality.issue.void"}`;
+- Done in `133dc5855`: `dev/permissions.snapshot.json` `commands.VoidIssue` = `{"delegation": "excluded:reserved", "module": "quality", "word": "quality.issue.void"}`;
   `commands.RaiseIssue.delegation` = `"eligible"`; `proposable.RaiseIssue` = `"user"`.
 - Event baseline is stale (`just compat-update`); it was before this piece and now also lacks `Issue.Voided`.
 - Pins moved in this branch: webhook scenario row (`Issue.Voided`), event catalog (generated).
