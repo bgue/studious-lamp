@@ -114,6 +114,7 @@ def everything_blocked(w: World, tmp_path: Path) -> str:
     )
     stale_pin(w, tmp_path, iwp)()
     # permits and inspections: a rejected permit beside a requested one, a planned inspection
+    w.person("rob", ("user",))  # the permit world asks as rob
     permits = PermitWorld(w.db)
     refused = permits.request(permit_kind="hot_work", for_record_id=iwp)
     permits.call("ada", "RejectPermit", permit=refused, reason="No")
