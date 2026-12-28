@@ -23,8 +23,11 @@ from tl_api.commands import COMMANDS, command_spec
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
+from tl_core.modules import ProposableCommand
+from tl_core.services import proposals
+from tl_mod_documents.handlers.documents import UpdateDocument, handle_update_document
 from tl_mod_quality.testing import provider
-from tl_testkit.api.harness import Harness
+from tl_testkit.api.harness import Harness, ensure_agent
 from tl_testkit.awp.awp_world import World
 from tl_testkit.forms.forms_world import field as form_field
 
@@ -427,3 +430,58 @@ def test_the_api_writes_the_events_the_embedded_handler_writes(
     status, answer = _http(harness, case, body)
     assert status == 200, answer
     assert [(e["event_type"], e["payload"]) for e in answer["events"]] == local
+
+
+# --- a stored command (proposals) ------------------------------------------------------------
+
+EDIT_TOOL = "propose_document_edit"
+
+
+@pytest.fixture
+def editable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``UpdateDocument`` as a command an agent and a rule may propose. No shipped proposable
+    command reads the sent fields; a module may declare one, and it must not clear on accept."""
+    declared = proposals.module_proposables()
+    declared[EDIT_TOOL] = ProposableCommand(
+        tool=EDIT_TOOL, model=UpdateDocument, handler=handle_update_document, access="user"
+    )
+    monkeypatch.setattr(proposals, "module_proposables", lambda: declared)
+    monkeypatch.setattr(
+        proposals, "RULE_PROPOSABLE", proposals.RULE_PROPOSABLE | {"UpdateDocument"}
+    )
+
+
+@pytest.mark.parametrize("proposer", ["agent", "rule"])
+def test_an_accepted_proposal_that_edits_one_field_changes_one_field(
+    harness: Harness, editable: None, proposer: str
+) -> None:
+    target = _document(Seeder(harness))
+    name = "agent:triage" if proposer == "agent" else "svc:rule-tidy"
+    command = UpdateDocument(
+        actor=name, source="test", scope=SCOPE, title="Plan rev", originator=None, **target
+    )
+    if proposer == "agent":
+        ensure_agent(harness, name)
+    before = _state(harness)
+    with harness.backend(False) as uow:
+        if proposer == "agent":
+            filed = proposals.propose(
+                uow, tool=EDIT_TOOL, agent=name, command=command, summary="rename"
+            )
+        else:
+            filed = proposals.propose_for_rule(
+                uow, proposer=name, command=command, summary="rename",
+                trigger_event_id="01J0000000000000000000000Z", correlation_id="c1",
+            )  # fmt: skip
+    sent = {"title", "originator", "stream_id"}
+    assert sent <= set(filed.command)
+    assert not {"description", "doc_type", "discipline", "expected_version"} & set(filed.command)
+    with harness.backend(False) as uow:
+        with cf.use_viewer(cf.viewer_for_actor(uow.conn(), ACTOR)):
+            proposals.accept_proposal(uow, proposal_id=filed.proposal_id, by=ACTOR)
+    columns, rows = _changed(
+        {k: v for k, v in before.items() if k != "cur_proposals"},
+        {k: v for k, v in _state(harness).items() if k != "cur_proposals"},
+    )
+    assert columns == {"title", "originator"}, columns
+    assert any(row.get("originator", "-") is None for row in rows)
