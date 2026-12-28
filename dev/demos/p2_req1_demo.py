@@ -16,31 +16,43 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import text
 from tl_adapters.db import as_target, create_schema, open_uow, rebuild_projections
 from tl_api.routes.requisitions import RequisitionDetailBody
 from tl_api.tokens import add_token
+from tl_cli.main import app
+from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.queries import find_account
 from tl_core.constraints.commands import ClearConstraint
+from tl_core.modules import ConfidentialSource
 from tl_core.services.errors import ServiceError
+from tl_core.webhooks.dispatch import Dispatcher
+from tl_core.webhooks.rows import OutboxRow
+from tl_mod_awp.readiness.engine import evaluate_now
 from tl_mod_cost.handlers.snapshots import ImportCostSnapshot, handle_import_cost_snapshot
 from tl_mod_cost.imports.model import CostRow
 from tl_mod_materials.handlers.locations import DefineLocation, handle_define_location
 from tl_mod_materials.handlers.movements import ReserveStock, handle_reserve_stock
 from tl_mod_materials.handlers.po_lines import RecordPoLine, handle_record_po_line
+from tl_mod_materials.reports import build_report, to_csv
 from tl_mod_requisitions.module import PROPOSABLE
 from tl_testkit.api.harness import Harness
+from tl_testkit.awp.awp_world import World as AwpWorld
 from tl_testkit.materials import acc_s3
 from tl_testkit.requisitions.req_world import IWP, PASSWORD, SCOPE, World
 from tl_tui.layout import plain_lines
 from tl_tui.requisition_text import req_page
 from tl_tui.text import unit_label
+from typer.testing import CliRunner
 
 FLANGE = "FLG-6-150"
 PROJECT = SCOPE.removeprefix("project:")
@@ -394,6 +406,135 @@ def access() -> str:
     return "both access words, no agent, and no cancel after an issue"
 
 
+@contextmanager
+def restricted_iwp(y: Yard, iwp: str) -> Iterator[None]:
+    """A test-only class source, as no command classes a record: every IWP is ``internal``, ``iwp``
+    is ``restricted``. It holds in this process, until the block ends."""
+    with open_uow(y.db) as uow:
+        conn = uow.conn()
+        conn.execute(text("CREATE TABLE x_req_class (id TEXT PRIMARY KEY, cls TEXT)"))
+        conn.execute(
+            text(
+                "INSERT INTO x_req_class SELECT id, 'internal' FROM cur_core_record "
+                "WHERE type = 'awp.IWP'"
+            )
+        )
+        conn.execute(text("UPDATE x_req_class SET cls = 'restricted' WHERE id = :i"), {"i": iwp})
+    real = cf.confidential_sources
+    source = ConfidentialSource(
+        record_types=frozenset({"awp.IWP"}),
+        table="x_req_class",
+        id_column="id",
+        class_column="cls",
+    )
+    cf.confidential_sources = lambda: [*real(), source]
+    try:
+        yield
+    finally:
+        cf.confidential_sources = real
+
+
+def hidden() -> str:
+    y = Yard()
+    awp = AwpWorld(y.db)
+    iwp = awp.iwp("Rack A")
+    lot = y.lot("2", 2)
+    rid, _ = y.approved((FLANGE, "4"), for_record_id=iwp)
+    y.fulfil(rid)
+
+    def key_of(record: str) -> str:
+        return str(
+            y.world.rows("SELECT key FROM cur_core_record WHERE id = :i", i=record)[0]["key"]
+        )
+
+    key, iwp_key, shortage = key_of(rid), key_of(iwp), y.open_shortage(rid)["key"]
+    with open_uow(y.db) as uow:
+        evaluate_now(uow, iwp, date(2026, 11, 1))
+    with open_uow(y.db, readonly=True) as uow:
+        issues = [e for e in uow.ledger.read_stream(lot) if e.payload.get("kind") == "issue"]
+    lot_key = key_of(lot)
+    unknown = "P123-REQ-MAT-9999"
+
+    with restricted_iwp(y, iwp), tempfile.TemporaryDirectory() as root:
+        env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(Path(root) / "session.json")}
+
+        def tl(*argv: str, stdin: str | None = None) -> tuple[int, str]:
+            done = CliRunner().invoke(app, ["--db", str(y.db), *argv], input=stdin, env=env)
+            return done.exit_code, done.output
+
+        check(tl("login", "rob", "--password-stdin", stdin=PASSWORD + "\n")[0] == 0, "rob is in")
+        before = y.mat.events()
+        said = [tl("req", "fulfil", k, "--project", PROJECT) for k in (key, unknown)]
+        check(
+            said[0][0] != 0
+            and (said[0][0], said[0][1].replace(key, unknown)) == said[1]
+            and y.mat.events() == before,
+            f"fulfil of the restricted key and of an unknown one: {said[1][1].strip()}",
+        )
+
+        harness = Harness.build(Path(root), target=y.db)
+        try:
+            harness.tokens["user:rob"] = add_token(harness.settings.tokens_path, "user:rob")
+            client = harness.client_for("user:rob")
+            listed = client.get(f"/projects/{PROJECT}/constraints").json()
+            history = client.get("/events", params={"scope": SCOPE, "record_id": lot}).text
+            answers = [
+                client.get(f"/projects/{PROJECT}/awp/iwps/{number}/readiness")
+                for number in (iwp_key, "P123-IWP-PIP-9999")
+            ]
+        finally:
+            harness.close()
+        check(listed == {"rows": [], "total": 0}, "no constraint is listed or counted")
+
+        def clean(found: str) -> bool:
+            return rid not in found and key not in found and shortage not in found
+
+        check(
+            "StockLot.Moved" in history and clean(history),
+            "the lot's history has the movement and no requisition",
+        )
+        bodies = [webhook_body(y, event) for event in issues]
+        check(
+            bodies and all(clean(body) for body in bodies),
+            "the webhook body of the issue names no requisition",
+        )
+        with open_uow(y.db, readonly=True) as uow, cf.use_viewer(cf.LOWEST):
+            sheet = to_csv(build_report(uow.conn(), SCOPE, "movement_log"))
+        check(lot_key in sheet and clean(sheet), "the movement log CSV names no requisition")
+        check(
+            [a.status_code for a in answers] == [404, 404]
+            and answers[0].text.replace(iwp_key, "P123-IWP-PIP-9999") == answers[1].text,
+            "the IWP's readiness answers as missing",
+        )
+    return "a requisition for a restricted IWP answers as missing on every surface"
+
+
+def webhook_body(y: Yard, event: Any) -> str:
+    """The signed body of ``event`` for a subscription owner who reads at the lowest class."""
+    row = OutboxRow(
+        seq=event.seq,
+        event_id=event.event_id,
+        scope=event.scope,
+        event_type=event.event_type,
+        stream_id=event.stream_id,
+        stream_type=event.stream_type,
+        stream_version=event.stream_version,
+        subject_id=event.stream_id,
+        actor=event.actor,
+        recorded_at=event.recorded_at.isoformat(),
+        correlation_id=event.correlation_id,
+        data={
+            "origin": {"id": event.stream_id},
+            "changes": {},
+            "links": [],
+            "detail": event.payload,
+        },
+    )
+    with open_uow(y.db) as uow, cf.use_viewer(cf.LOWEST):
+        dispatcher = Dispatcher(lambda readonly=False: uow)  # type: ignore[arg-type,misc,return-value]
+        return dispatcher.render_body(uow, row, "full")
+
+
 def rebuild() -> str:
     y = Yard()
     y.lot("6", 2)
@@ -487,6 +628,7 @@ CLAUSES: dict[str, Callable[[], str]] = {
     "units": units,
     "purchase": purchase,
     "poline": poline,
+    "hidden": hidden,
     "access": access,
     "rebuild": rebuild,
 }
