@@ -36,6 +36,10 @@ The title cannot be edited (the kit has no envelope edit). A field sent empty ke
 - Certificate (server chooses, no id on a screen): the newest file of this record with status `available`, not superseded, `image/%` or `application/pdf`, whose `File.Uploaded` seq is above the newest
   `Instrument.Registered|Calibrated|CalibrationFailed` seq of the stream. Calibration: required ("attach the certificate to the instrument first"), except `corrects_last`, which keeps the replaced entry's file when there is none.
   Failure: optional. SQL as `_PHOTOS_SQL`, ids from the scoped record only.
+- **The controller sees the file (Q3b review F1, D19).** The certificate is never taken unseen. Both commands get an optional input `certificate` (a file id, a `question` the form does not ask when carried).
+  The offers of the two acts are wrapped (`actions[INSTRUMENT]`): `shows` = "Certificate: <file name>, attached by <display name> on <day>", or "No certificate attached since the last entry"; `carries = {certificate: <file id>}` when there is one.
+  `RecordCalibration` without `certificate`: refused, naming the file and its id ("to use <name>, pass certificate <id>"), or `attach the certificate ... first`. `FailCalibration` without it records no file. A given id must be the file the rule above chooses NOW,
+  else "another file was attached since; read it again". So a file attached after the page was drawn is never taken. `corrects_last` with none new keeps the replaced entry's file and says so in `shows`.
 - Projector: the two custom events write the row (calibration: sets `calibrated_on, due_on`, clears `failed_on`; failure: sets `failed_on`) and one history row; `replaced` is set by the calibration that corrects.
   `tables: [cur_quality_instrument, cur_quality_calibration]` on both, so a rebuild empties them. `retired_on` = today.
 
@@ -60,18 +64,18 @@ No shipped ledger holds these events: the two tables are new and empty. An exist
 ## Tests (both databases; `tests/test_instruments.py`; each fails without its guard)
 - Register; serial refused twice (also other case), free after Retire, same serial in a second project accepted.
 - Due date: computed, shortened, longer refused; future date refused; older than newest refused; `corrects_last` replaces, keeps the file, refused in Failed and after a failure.
-- Certificate: none, before the last calibration, quarantined, non-image non-PDF: refused. Newest of two is taken.
+- Certificate: none, before the last calibration, quarantined, non-image non-PDF: refused. Newest of two is taken; a file attached after the form was drawn is refused, on the web, the terminal, the command line and the API; no `certificate` given: refused with the name.
 - Fail then calibrate: states, `failed_on` cleared, history rows; Retired takes no command and no `AttachFile`.
 - `overdue` and `due` with `due_on` yesterday, today, tomorrow, none; a site zone where the UTC day differs.
 - Words: reader runs nothing, user cannot calibrate or fail, agent POST refused and register answers as unknown to it; hidden and foreign ids answer as missing.
 - An `Issue` raised with `about_id` = an instrument (handler call) is read by every reader (the subject projector holds a row).
 ## Mutants (sentinel plus 5)
-Serial check counts Retired out of its filter; certificate watermark dropped; `due_on` upper bound dropped; `corrects_last` allowed in Failed; rebuild leaves `cur_quality_calibration`.
+Serial check counts Retired out of its filter; the given certificate is not compared with the chosen one; `due_on` upper bound dropped; `corrects_last` allowed in Failed; rebuild leaves `cur_quality_calibration`.
 ## Gates
 `just check` (`compat --check` must pass with no update: events are new); `just gate packages/tl-modules/quality/tests tests/kit tests/confidentiality tests/services`;
 `just gate packages/tl-schema/tests packages/tl-core/tests packages/tl-api/tests packages/tl-cli/tests`; `just gate packages/tl-tui/tests packages/tl-web/tests packages/tl-mcp/tests`; `just gate-pg packages/tl-modules/quality/tests`; `just pins`.
 ## Size and stop
-About 450 hand-written production lines (schema YAML included, generated files not). Stop: past 600; the kit grammar or generator must change; a TUI snapshot, permission snapshot or baseline would change (report the lines); `hidden: open` refused by conformance.
+About 490 hand-written production lines (schema YAML included, generated files not). Stop: past 600; the kit grammar or generator must change; a TUI snapshot, permission snapshot or baseline would change (report the lines); `hidden: open` refused by conformance.
 ## Owner gates (PENDING, before merge)
 Schema; record type and number `INST`; three words; five command names; permission snapshot entries `RegisterInstrument, EditInstrument, RecordCalibration, FailCalibration, RetireInstrument` (the orchestrator writes them).
 ## Changed from the design (the code wins)

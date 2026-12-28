@@ -58,7 +58,7 @@ Q14 The demo project has no quality routes adopted: `tl quality raise` answers "
 Q16 U4b: in `hard` mode, is a reject or conditional reading with a bad instrument refused too? default no: a failed result is a safety fact, recorded with a warning. needs owner raised r10
 Q17 U4b: no `issue-calibration` route in force when a calibration fails. default the failure is still recorded, no issue, raised by hand later. needs owner raised r10
 Q18 U4b: results already recorded or verified with a failed instrument. default nothing by itself: the impact read lists them, a person decides in the CAL issue. needs owner raised r10
-Q19 U4a: the server takes as certificate the newest image or PDF attached since the last entry, whoever attached it. default accept, file name shown in history. needs owner raised r10
+Q19 U4a: the server takes as certificate the newest image or PDF attached since the last entry, whoever attached it. default accept; the controller is shown the file and its uploader before recording, and a later file is refused. needs owner raised r10
 
 ## NEXT
 1. Merge p2/register-qual-plan into p2/register.
