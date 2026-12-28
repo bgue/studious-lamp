@@ -7,7 +7,8 @@ Design: `docs/build-spec/module-designs/quality-issue-engine.md`. Contracts: ADR
 ## Re-plan r2 (2026-12-27)
 Binding: `PLANCHECK-r2.md` (findings, rulings O1 to O5, order). Where it or this section differs from anything below, it wins. Board and gates: `STATE.md`.
 Proposed ADR lines: `ADR-AMENDMENTS.md` (not applied). Specs: `Q1-route-sign.md`, `Q2-issue-register.md`, `G1-gate-follows-reinspection.md`,
-`t2-quality-routes.md` (files in `provided/`), `Q3-issue-acts-outline.md`. First demo: U1a, Q1, Q2, G1 (beside), Q3, t2, Q4.
+`t2-quality-routes.md` (files in `provided/`), `G2-gate-last-step.md`, `G3-checklist-code.md`, `Q3a-void-hold-propose.md`, `Q3b-issue-step-acts.md`,
+`Q4-demo-review.md`. Order from 2026-12-28: G3 beside Q3a, then Q3b, Q4 with the security review, U4a, U4b.
 
 | Item (of the tables below) | r2 |
 |---|---|
