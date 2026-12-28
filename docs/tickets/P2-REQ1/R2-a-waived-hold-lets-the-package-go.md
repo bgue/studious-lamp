@@ -39,3 +39,27 @@ Docs: `docs/runbooks/iwp-readiness.md` belongs to T04 (merged after you): write 
 ## Stop
 The rule needs a change of `tl_core.constraints`; an event schema or snapshot would have to change; production lines past 200.
 Report `docs/reports/P2-REQ1/R2.md`, at most 60 lines.
+
+# Round 2 (orchestrator, 2026-12-28): the waiver reaches issue, and covers every fact the check judged
+Round 1 (`docs/reports/P2-REQ1/R2.md`) stands. It answers its Open 1 to 3 as follows. The stop on `tl_core` is lifted for the two additions named here and for nothing else.
+1. **A fingerprint from the check.** `CheckResult` (`tl_core/readiness/types.py`) gains `facts: str | None = None`, 64 hex characters, `exclude=True, repr=False`: never in an event, a view, an API body, a log or a tool answer (test each).
+   Beside it a helper that hashes canonical parts (sorted, typed, unambiguous joins). The engine's waiver hash is check name, state, detail, counts and `facts`; the listed ids are no longer needed in it.
+   A `blocked` answer without `facts` raises its hold as today and is **never** counted as waived. This replaces the cap rule: `Evaluation.cut` and the `cut` argument go, because `facts` covers every record, listed or not.
+   `facts` must survive `_within_contract` and `_drop_missing`; a dropped id does not remove the fact.
+2. **What each check puts in it** (the eight that can block: requisitions, materials, documents, rfis, scaffold, permits, inspections, labour): everything the `blocked` verdict rests on, for **all** records behind it, not the listed ones:
+   ids, state, tag or class, item, quantity short per line, pinned and current revision, dates it compares, the planned window when the verdict uses it. Not in it: today's date (a waiver would end every night), and what could cure the hold but does not
+   (a PO line too late, stock that is not enough), unless the detail already says it. Read nothing the check does not read today, as the viewer it reads as today. Every "NO" row of round 1's table becomes covered, with one test per check of the row that matters most.
+   Keep the detail texts of round 1: they tell the person what they waive. The contract test (`check_readiness_contract`) asserts: a `blocked` answer carries `facts`; the same world twice gives the same `facts`.
+3. **One rule, two callers.** A read in `tl_core.constraints` (`is_suppressed(conn, subject_id, check_name, facts_hash) -> bool`) on the same statement the raise uses, so they cannot differ. One engine function names the waived checks of an evaluation;
+   `signoff._require_ready` uses it on the fresh evaluation: every result passing, or `blocked` and waived now. `unknown` as today (its setting stays apart: a waiver never covers `unknown`). A fact that changed since the last evaluation refuses, fixed text as today.
+   Other callers that ask "is it passing": the split keeps its rule. Look for more (`PASSING`, `.state ==`) and list them.
+4. **Signers see it.** Where a person signs or issues (terminal, web, command line) the readiness shown beside it says `waived`. List the surfaces; add only what is missing. No name, no reason.
+5. **The bound.** `MAX_CONSTRAINT_CALLS` 16, and a test that fails when the registered checks reach it.
+6. Runbook `docs/runbooks/iwp-readiness.md` is yours now (T04 is merged): what a waiver opens, what ends it, that holds waived before this release are asked once more; correct what round 1's report proposed. ADR-0024 line and one line in the ADR that owns `CheckResult`: "owner review PENDING".
+Tests more: waive, Ready, two signers, Issue, on both databases, for the requisition finished short and for a stale document pin; a second newer revision after the waiver: hold again, sign-off refused before the job has run; labour window moved: the same; a waived answer with more than 50 records counts, and one record swapped outside the listed 50 ends it;
+a check without `facts` cannot be waived; a low reader's history, constraint page and API body carry no `facts`; after issue, facts change: hold rule as today.
+Mutants (sentinel plus 6): sign-off counts any `blocked`; `facts` left out of the hash; a missing `facts` counts; listed ids only; `is_suppressed` ignores the check name; `facts` dumped in the event.
+Gates: `just check`; `just gate packages/tl-modules/awp/tests`; `just gate` requisitions, materials, documents, correspondence, scaffold, permits, quality tests; then `packages/tl-core/tests packages/tl-tui/tests packages/tl-cli/tests packages/tl-api/tests`; then `tests/contract tests/confidentiality tests/tools`;
+`just gate-pg packages/tl-modules/awp/tests packages/tl-modules/requisitions/tests`; demos P2-I4, P2-REQ1 (all ten), P2-I5. Start long runs one after another in the background, each a command of its own (2 h limit).
+Stop: a check cannot name a fact without reading more than it reads today; an event schema, snapshot or baseline would move; production lines past 250 more.
+Report: rewrite `docs/reports/P2-REQ1/R2.md` for both rounds, at most 70 lines.
