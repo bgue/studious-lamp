@@ -1,6 +1,9 @@
 """The readiness check ``requisitions_fulfilled`` (P2-REQ1 S4, ADR-0060 decision 6): are the
 material requisitions of one IWP (``for_record_id``) met, or is there something to meet them with.
 
+Met is by quantity only: every line fulfilled in full. A requisition Done or Closed with a line
+short is ``blocked`` whatever could cover it, because ``FulfilRequisition`` no longer takes it.
+
 Found through the entry point ``throughline.readiness_checks``. It reads the requisitions from the
 module's own table and materials only through ``tl_mod_materials.api.coverage``.
 
@@ -39,11 +42,12 @@ from tl_mod_requisitions.names import (
 )
 
 NAME: Final = "requisitions_fulfilled"
-VERSION: Final = "1"
+VERSION: Final = "2"
 NO_REQUISITION: Final = "no material requisition serves this work package"
 MET: Final = "{m}/{t} material requisitions met"
 WAITING: Final = "; {k} waiting on approval, stock, a receipt or a PO line"
 SHORT: Final = "; {k} short with nothing to cover it"
+FINISHED: Final = "; {k} finished with material not issued"
 UNKNOWN: Final = "the material requisitions of this work package could not be read"
 _ZERO: Final = Decimal(0)
 
@@ -118,8 +122,6 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         return _result("n_a", NO_REQUISITION)
     unmet: list[tuple[str, str, dict[str, Decimal]]] = []
     for row in rows:
-        if str(row.state) in (ST_DONE, ST_CLOSED):
-            continue
         short = _short(row.lines_json)
         if short:
             unmet.append((str(row.id), str(row.state), short))
@@ -129,7 +131,10 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     if not unmet:
         return _result("ok", detail, ok=done, total=total)
 
-    items = sorted({item for _, _, short in unmet for item in short})
+    # nothing can cover what a finished requisition is short of: it takes no more issues
+    live = [entry for entry in unmet if entry[1] not in (ST_DONE, ST_CLOSED)]
+    finished = len(unmet) - len(live)
+    items = sorted({item for _, _, short in live for item in short})
     planned = iwp.planned_start
     covering = coverage(
         conn,
@@ -140,7 +145,7 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
     )
     uncovered = sum(
         1
-        for _, state, short in unmet
+        for _, state, short in live
         if state != ST_REQUESTED
         and not all(_covers(covering.get(item), qty, planned) for item, qty in short.items())
     )
@@ -154,8 +159,12 @@ def _answer(conn: Connection, iwp: IwpFacts) -> CheckResult:
         ]
         resolve += [_ref(line, PO_LINE) for line in po_lines]
     resolve = resolve[:MAX_RESOLVE_VIA]
+    if finished:
+        detail += FINISHED.format(k=finished)
     if uncovered:
-        return _result("blocked", detail + SHORT.format(k=uncovered), resolve, done, total)
+        detail += SHORT.format(k=uncovered)
+    if finished or uncovered:
+        return _result("blocked", detail, resolve, done, total)
     return _result("pending", detail + WAITING.format(k=len(unmet)), resolve, done, total)
 
 

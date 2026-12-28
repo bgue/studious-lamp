@@ -87,3 +87,4 @@ Re-plan r1 of P2-REQ1; where an amendment differs from a decision above, the ame
 - D7 Own-package reservations first across all lots, then free stock (design 2.2, clause 3).
 - D8 Fulfil always appends Requisition.Fulfilled, also when nothing was issued (replay is stale).
 - D9 No shortage clear at start or completion (the guard makes it dead code); clear on full fulfil and cancel.
+- D25 (2026-12-28; decision 6) requisitions_fulfilled v2: met is by quantity only; Done or Closed with a line short is blocked; owner review PENDING.

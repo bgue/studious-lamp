@@ -11,6 +11,8 @@ The people are the ones the shell script seeded (documented dev passwords). Toke
 
 Modes (first argument):
 
+* ``flanges``: clause 1: the requisition's flanges are received into stock, so the script can
+  fulfil it before its work order is completed (ADR-0060 D25).
 * ``scaffold REQ_KEY IWP``: clause 5 (the scaffold registered from the approved request REQ_KEY,
   designed, erected, tagged green, released; a failed inspection gives a red tag and Modify, and
   scaffold_tagged is blocked) and the first part of clause 6 (the inspections-due job flags the
@@ -328,6 +330,7 @@ def after_cancel() -> None:
 
 TOOLCRIB = "TC1"  # the toolcrib clause 7 issues from
 ELBOW = "ELB-LR-90-6-SCH40"  # the elbow of the item library the demo loads
+FLANGE = "FLG-WN-6-150-A105"  # the item of clause 1's material requisition
 PERSON = "Ana Ruiz"  # the person the tool is issued to (typed on the line, as T06 does)
 TOOLCRIB_SIZE = (170, 44)  # the size the screen is driven at
 ACTOR_UMA = (
@@ -375,18 +378,17 @@ def ensure_crib(world: World, client: EmbeddedClient) -> None:
     )
 
 
-def receive_at_crib(client: EmbeddedClient) -> None:
-    """The demo world holds no stock at TC1, so uma books one receipt there: 5 EA of the elbow, as
-    the receipt form sends it (no PO line, a supplier and a delivery reference typed, received
-    today), inspected and accepted (a receipt shows stock only after Accept)."""
+def receive(client: EmbeddedClient, location: str, item: str, qty: str, ref: str) -> None:
+    """uma books one receipt as the receipt form sends it (no PO line, a supplier and a delivery
+    reference typed, received today), inspected and accepted (stock shows only after Accept)."""
     header = {
         "po_line": "",
         "supplier": "Northline Pipe Supply",
-        "delivery_ref": "DN-TC1",
+        "delivery_ref": ref,
         "received_on": date.today().isoformat(),
-        "location": TOOLCRIB,
+        "location": location,
     }
-    lines = [{"item": ELBOW, "qty": "5", "heat": "", "condition": "good"}]
+    lines = [{"item": item, "qty": qty, "heat": "", "condition": "good"}]
     cmd = receipt_command(header, lines, actor=ACTOR_UMA, project=PROJECT)
     made = client.materials_command("CreateReceipt", cmd)
     seen = client.materials_command(
@@ -403,7 +405,24 @@ def receive_at_crib(client: EmbeddedClient) -> None:
             expected_version=seen.version,
         ),
     )
+
+
+def receive_at_crib(client: EmbeddedClient) -> None:
+    """The demo world holds no stock at TC1, so uma books 5 EA of the elbow there."""
+    receive(client, TOOLCRIB, ELBOW, "5", "DN-TC1")
     check(bool(crib_stock(client)), f"the receipt at {TOOLCRIB} left no stock there")
+
+
+def flanges() -> None:
+    """Clause 1: the flanges of the material requisition are in stock (at the project root, so the
+    toolcrib of clause 7 starts empty), so that it can be fulfilled before its work order ends."""
+    world = World()
+    try:
+        client = EmbeddedClient(world.backend, actor=ACTOR_UMA)
+        ensure_crib(world, client)
+        receive(client, PROJECT, FLANGE, "10", "DN-FLG")
+    finally:
+        world.close()
 
 
 def pick_lot(client: EmbeddedClient) -> StockRowView:
@@ -481,6 +500,7 @@ def clause7() -> None:
 MODES = {
     "scaffold": (2, clause5_and_6),
     "scaffold-after": (0, after_cancel),
+    "flanges": (0, flanges),
     "toolcrib": (0, clause7),
 }
 

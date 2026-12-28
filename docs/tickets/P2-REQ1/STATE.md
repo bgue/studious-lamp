@@ -13,7 +13,7 @@ C3  p mrg f d552157d1 links that hold, split drops no hold
 T02 p mrg f 29ac798a1 fulfilment read-outs, five surfaces
 T03 t mrg f bca9c94c3 tl req fulfil
 S5  p mrg f 878c0ccb6 history ids, hidden pins, clause 8
-R1  p disp f - finished work order no longer meets the material check (wave F1)
+R1  p mrg f a6aa73b2a finished work order no longer meets the material check (wave F1)
 A1  p disp f - an API edit keeps the fields it was not sent (wave F5)
 R2  p disp f - a waived hold lets the package go Ready; after R1
 T04 p pass f b373f36ff docs, tour, clause 7, all ten; merge after R1
