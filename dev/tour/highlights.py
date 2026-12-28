@@ -729,7 +729,7 @@ def weekly_shots(ws: Workspace, landing: str, new: str, keys: list[str]) -> None
 # --- the forms of P200: the form log and the runner (V3-F5) ---------------------------------
 
 FORM_FILLER = PIPING  # cbrooks: a foreman who fills forms (the generator's filler)
-FORM_TEMPLATE = "TPL-0001"  # the published toolbox talk
+FORM_TEMPLATE = "Toolbox talk"  # the title: the number depends on what the seed publishes before it
 
 
 def forms_shots(ws: Workspace) -> None:
