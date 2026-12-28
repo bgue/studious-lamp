@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from tl_api.thread_runner import thread_runner
 from tl_core.intent import Intent
 from tl_core.services import proposals
+from tl_core.text import FORBIDDEN_TEXT
 from tl_core.threads.contract import (
     MAX_MESSAGE_CHARS,
     READ_THREAD_MAX_PAGE,
@@ -140,7 +141,9 @@ def propose_dispatch_impl(
         runner=runner,
     )
     command = command.model_copy(update={"intent": intent})
-    label = summary or f"Dispatch on {envelope.get('key') or envelope['id']}: {_short(text, 120)}"
+    # a summary is one line with no direction marks; the message it is made from may have both
+    line = _short(" ".join(FORBIDDEN_TEXT.sub(" ", text).split()), 120)
+    label = summary or f"Dispatch on {envelope.get('key') or envelope['id']}: {line}"
     view = proposals.submit(
         ctx.factory,
         tool="propose_dispatch",

@@ -48,3 +48,7 @@ Sentinel (blocker answers nothing) killed, 7 fail. 5/5 killed: status filter (5)
 
 ## Owner gates PENDING
 Word `quality.issue.void`; event `Issue.Voided`; MCP allow `mcp.propose_issue`; `RaiseIssue` eligible; snapshot entries.
+
+## Addenda (orchestrator, 2026-12-28)
+- Re-check on the stronger tier: F1 and F2 closed (72 cases of order, confirm or waive, and moment of the CAR; live equals rebuild). After the merge with G3 `pass_gate` uses `coded_checklist`; 32 hold and void tests pass.
+- Added here: a proposal's summary refuses control, line-break and direction characters (`services/proposals.py`), for every propose tool; the automatic summary of a chat message is one plain line.

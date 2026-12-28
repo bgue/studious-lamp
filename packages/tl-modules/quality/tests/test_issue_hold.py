@@ -36,7 +36,7 @@ from tl_mod_quality.traveler_subject import ISSUE_SUBJECT
 from tl_mod_route import readiness, views
 from tl_mod_route.errors import MSG_ISSUE_TRAVELER, MSG_LINKED, RouteStateError
 from tl_mod_route.handlers import confirm as route_confirm
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 __all__ = ["schema_dir"]  # the fixture of the test routes
@@ -80,10 +80,7 @@ def confirm(world: RtWorld, issue: str, key: str, by: tuple[str, str] = OPEN_PAI
 def pass_gate(world: RtWorld, issue: str, by: tuple[str, str] = OPEN_PAIR) -> None:
     doer, who = by
     (inspection,) = world.traveler_gates(traveler_of(world, issue)).values()
-    checklist = str(
-        world.call(doer, "CreateChecklist", title="Verify", questions=QUESTIONS).stream_id
-    )
-    world.call(who, "PublishChecklist", checklist=checklist)
+    checklist = coded_checklist(world, "issue-verify", title="Verify", maker=doer, publisher=who)
     world.call(
         doer,
         "ScheduleInspection",
