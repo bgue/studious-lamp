@@ -31,8 +31,6 @@ from tl_mod_route import readiness
 from tl_mod_route.errors import RouteRuleError
 from tl_mod_route.names import (
     CONFIRMED,
-    INSPECTION_PLANNED,
-    INSPECTION_TABLE,
     ISSUE,
     NOT_READY,
     OPEN,
@@ -140,11 +138,6 @@ _STEPS_SQL = (
     f"FROM {STEP_TABLE} s LEFT JOIN cur_core_record ar ON ar.id = s.assignment_id AND {{visible}} "
     "WHERE s.traveler_id IN :ids ORDER BY s.traveler_id, s.step_key, s.attempt"
 )
-_INSPECTIONS_SQL = (
-    "SELECT i.id, r.key, r.status, i.result "
-    f"FROM {INSPECTION_TABLE} i JOIN cur_core_record r ON r.id = i.id "
-    "WHERE i.id IN :ids AND {visible}"
-)
 _BLOCKED_SQL = text(
     "SELECT DISTINCT c.subject_id FROM cur_core_constraint c "
     "JOIN cur_core_record r ON r.id = c.id WHERE c.subject_id IN :ids AND c.phase = :phase "
@@ -205,18 +198,11 @@ def steps_of(
     steps_sql = _in_ids(_STEPS_SQL.format(visible=visible))
     for raw in conn.execute(steps_sql, {"ids": ids, **extra}).mappings():
         latest[f"{raw['traveler_id']}/{raw['step_key']}"] = dict(raw)  # ordered: last is newest
-    inspection_ids = sorted({i for t in travelers for i in t.gate_inspections.values()})
-    facts: dict[str, readiness.InspectionFact] = {}
-    keys: dict[str, str | None] = {}
-    if inspection_ids:
-        visible, extra = confidentiality.not_hidden_each("i.id", viewer)
-        inspections_sql = _in_ids(_INSPECTIONS_SQL.format(visible=visible))
-        for raw in conn.execute(inspections_sql, {"ids": inspection_ids, **extra}).mappings():
-            found = str(raw["id"])
-            facts[found] = readiness.InspectionFact(
-                str(raw["status"] or INSPECTION_PLANNED), _text(raw["result"])
-            )
-            keys[found] = _text(raw["key"])
+    inspection_ids = {i for t in travelers for i in t.gate_inspections.values()}
+    visible, extra = confidentiality.not_hidden_each("i.id", viewer)
+    current = readiness.current_of(readiness.read_chains(conn, inspection_ids, visible, extra))
+    facts = {i: readiness.InspectionFact(c.state, c.result) for i, c in current.items()}
+    keys = {i: c.key for i, c in current.items()}
     asked = {
         "ids": ids,
         "phase": START_PHASE,

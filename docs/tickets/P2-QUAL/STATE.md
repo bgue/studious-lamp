@@ -10,7 +10,8 @@ U1a p mrg f 57ecef052 issue record, two commands
 Q1 p mrg f 7b23107a8 signed steps, ready blocker
 Q2 p mrg f 942650e62 issue register on every surface
 t2 t mrg l 417845e8c quality routes package
-G1 p todo f - after Q1; before Q3
+G1 p mrg f 9a7131bba gate follows the newest reinspection
+G2 p todo f - gate as last step: credit, named checklist; before Q3
 Q3 p todo f - outline only; spec after Q1, Q2
 Q4 p todo f - demo, both databases, one security review U1a-Q3
 U4a p todo f - after Q4

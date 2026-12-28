@@ -1,5 +1,5 @@
 # P2-QUAL G1: a gate step follows the newest reinspection   kind: piece   review: full
-Base `p2/register` with U1a and Q1 merged (same route files). Branch `p2/qual-g1-reinspection`, worktree `/home/user/wt/qual-g1`.
+Base `p2/register` with U1a and Q1 merged (same route files). Branch `p2/register-g1`, worktree `/home/user/wt/register-g1` (cut from `p2/register-q1`, which passed review).
 Implementer: `builder`. Beside: Q2, t2. Before Q3. Fault in what is built (weld and pour travelers), PLANCHECK-r2 F1.
 Not touched: `packages/tl-modules/models/**`, `tl_core/viewer`, `docs/reference/viewer-contract`, the viewer pages of tl-web (owner's work).
 Never edit `packages/tl-web/tests/test_web_imports.py`. No baseline, pin or permission snapshot refreshed.
@@ -11,6 +11,7 @@ so the step stays `failed` (`route/readiness.py` `_base_state`); `WaiveStep` and
 
 ## The rule (one pure function, `current_inspection`, over the stored inspection and all its reinspections, transitively)
 1. any of them Verified with result `accept`: the oldest such (a passed gate never un-passes);
+   and an accept is not verified while a newer, not cancelled inspection of the same chain has a recorded result other than `accept` (review F1): the way on is to reinspect the newer one;
 2. else the newest (largest id) that is not Cancelled;
 3. else the stored one.
 
