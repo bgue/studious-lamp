@@ -5,7 +5,7 @@ the same rows."""
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from textual.app import App, ComposeResult
@@ -44,6 +44,10 @@ class IssueClient(FakeClient):
         return SimpleNamespace(row={"issue_status": "Open"})
 
 
+def issue_client() -> IssueClient:
+    return cast("IssueClient", IssueClient.with_valve_example())
+
+
 def shown(mode: DisplayMode, client: IssueClient, *, panel: bool) -> list[str]:
     rows = details_for(client, "P123", dict(ISSUE), Labels(), mode)
     page = rows_page(rows, technical=mode.technical, panel=panel)
@@ -55,14 +59,14 @@ def shown(mode: DisplayMode, client: IssueClient, *, panel: bool) -> list[str]:
 def test_the_rows_of_an_issue_name_its_status_once(technical: bool, panel: bool) -> None:
     mode = DisplayMode()
     mode.technical = technical
-    lines = shown(mode, IssueClient.with_valve_example(), panel=panel)
+    lines = shown(mode, issue_client(), panel=panel)
     status = [x.split() for x in lines if x.startswith("Status")]
     assert status == [["Status", "Open"]]
     assert header_parts(dict(ISSUE), technical=technical).status == ""
 
 
 def test_a_reader_without_the_register_sees_no_status_rather_than_a_dash() -> None:
-    client = IssueClient.with_valve_example()
+    client = issue_client()
     client.may_view = False
     assert not [x for x in shown(DisplayMode(), client, panel=False) if x.startswith("Status")]
 
@@ -74,7 +78,7 @@ def test_another_record_keeps_its_status_in_the_header() -> None:
 class Host(App[None]):
     def __init__(self) -> None:
         super().__init__()
-        self.client = IssueClient.with_valve_example()
+        self.client = issue_client()
         self.display_mode = DisplayMode()
 
     def compose(self) -> ComposeResult:

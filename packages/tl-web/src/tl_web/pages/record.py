@@ -292,7 +292,9 @@ def record_page(
         header={
             "identity": parts.identity,
             # an issue has no status here: the line then starts at the next part
-            "state": f"{parts.status}{parts.version} · {parts.mark}{parts.rest}".removeprefix(" · "),
+            "state": f"{parts.status}{parts.version} · {parts.mark}{parts.rest}".removeprefix(
+                " · "
+            ),
         },
         nav=[
             {

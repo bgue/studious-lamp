@@ -160,6 +160,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
                     read[wanted] = evidence_options(client, project, *wanted, about)
                 shown["submissions"] = read[wanted]
         steps.append(shown)
+    offered = row.state in OPEN_STATES and not issue
     return render(
         request,
         "traveler.html",
@@ -169,7 +170,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         route=row.route_id,
         version=row.route_version,
         state=row.state,
-        offer=f"{_path(project, row.key)}/offer" if row.state in OPEN_STATES and not issue else None,
+        offer=f"{_path(project, row.key)}/offer" if offered else None,
         steps=steps,
         upload_url=f"/web/uploads/p/{project}",
         my_forms=f"/web/forms/my?project={project}",
