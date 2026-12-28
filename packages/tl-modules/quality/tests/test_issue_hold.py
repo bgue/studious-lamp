@@ -432,7 +432,7 @@ def test_the_blocker_is_read_once_more_only_by_the_completing_act(
 ) -> None:
     world = shipped
     ncr = raise_issue(world, "ncr")
-    real = route_confirm.linked_of
+    real = readiness.linked_of
     reads: list[str] = []
 
     def counted(conn: Any, traveler: Any) -> Any:
