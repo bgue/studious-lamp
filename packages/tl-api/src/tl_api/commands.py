@@ -327,7 +327,7 @@ def command_spec(name: str) -> CommandSpec | None:
 register_command_names(spec.name for spec in COMMANDS)
 
 
-def shown_result[R: (CommandResult, FileResult)](
+def shown_result[R: CommandResult | FileResult](
     conn: Connection, result: R, viewer: Viewer, *, own: str
 ) -> R:
     """``result`` with its events as ``viewer`` may read them (ADR-0016): what every route that
