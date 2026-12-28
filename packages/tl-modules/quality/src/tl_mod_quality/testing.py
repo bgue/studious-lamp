@@ -17,7 +17,7 @@ import yaml
 from tl_core.modules import ModuleSpec
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_testkit.kit.conformance import KitCase
-from tl_testkit.kit.world import KitWorld
+from tl_testkit.kit.world import WORKER, KitWorld
 
 from tl_mod_quality.names import ISSUE, ISSUE_KEY_KINDS
 
@@ -101,6 +101,31 @@ def _spec() -> ModuleSpec:
     return spec()
 
 
+def _record_fix(world: KitWorld, issue: str) -> None:
+    world.call("RecordIssueStep", who=WORKER, issue=issue, step="fix")
+
+
+def _finish_fix(world: KitWorld, issue: str) -> None:
+    _record_fix(world, issue)
+    version = _traveler_version(world)
+    world.call("SignIssueStep", issue=issue, step="fix", traveler_version=version)
+
+
+def _traveler_version(world: KitWorld) -> int:
+    """The version of the newest issue's traveler: the record the suite is about to act on."""
+    return int(
+        world.scalar(
+            "SELECT r.version FROM cur_quality_issue i "
+            "JOIN cur_core_record r ON r.id = i.traveler_id "
+            "ORDER BY r.created_at DESC, r.id DESC LIMIT 1"
+        )
+    )
+
+
+_STEP_ACT = "the act writes the traveler's stream; the issue's record keeps its version"
+_AFTER_RECORD = "offered only once a step is recorded (its own rule, the route's checks)"
+
+
 #: ``kit_tests(CASE)``; a run needs ``provider`` (the test routes) installed.
 CASE = KitCase(
     spec=_spec,
@@ -109,12 +134,28 @@ CASE = KitCase(
         "RaiseIssue": {**_RAISE, "about_id": _an_inspection},
         "EditIssue": {"area": "A2"},
         "VoidIssue": {"reason": "Raised twice"},
+        "RecordIssueStep": {"step": "fix"},
+        "SignIssueStep": {"step": "fix", "traveler_version": _traveler_version},
+        "RefuseIssueStep": {"step": "fix", "reason": "Not done"},
+        "ReopenIssueStep": {"step": "fix"},
+        "WaiveIssueStep": {"step": "fix", "reason": "Not needed"},
     },
     paths={},
+    before={
+        "SignIssueStep": _record_fix,
+        "RefuseIssueStep": _record_fix,
+        "ReopenIssueStep": _finish_fix,
+    },
     exempt={
+        **{
+            f"{name}IssueStep version": _STEP_ACT
+            for name in ("Record", "Sign", "Refuse", "Reopen", "Waive")
+        },
+        "SignIssueStep offers": _AFTER_RECORD,
+        "RefuseIssueStep offers": _AFTER_RECORD,
         "RaiseIssue.about_id wrong type": (
             "the list is a picker: the handler takes records off it (ADR-0050 d4) and refuses "
             "the types it must by its own rules"
-        )
+        ),
     },
 )

@@ -10,9 +10,10 @@ sent. ``log_actions`` and ``widgets.action_form`` re-export these names.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from tl_core.actions import ActionOffer
 from tl_core.services.commands import Command
 from tl_mod_correspondence.handlers.commercial import (
     ReturnCommercial,
@@ -81,6 +82,37 @@ class ActionUi:
     fields: tuple[FormField, ...] = ()
     confirm: str | None = None
     build: Build = field(kw_only=True)  # (form values, record id, version) -> command model
+    #: From the offer (``ActionOffer``): lines to read, and the inputs sent back as shown.
+    shows: tuple[str, ...] = field(default=(), kw_only=True)
+    carries: Mapping[str, str] = field(default_factory=dict[str, str], kw_only=True)
+
+    @property
+    def questions(self) -> tuple[FormField, ...]:
+        """The fields a form asks: all but the carried ones."""
+        return tuple(f for f in self.fields if f.name not in self.carries)
+
+    @property
+    def opens(self) -> bool:
+        """Whether a form opens before the command is sent."""
+        return bool(self.fields or self.shows or self.carries) or self.confirm is not None
+
+
+def offered(entry: ActionUi, offer: ActionOffer) -> ActionUi:
+    """``entry`` with what ``offer`` shows and carries; ``entry`` itself when that changes
+    nothing."""
+    if (entry.shows, entry.carries) == (tuple(offer.shows), offer.carries):
+        return entry
+    return replace(entry, shows=tuple(offer.shows), carries=offer.carries)
+
+
+def carried_unknown(carries: Mapping[str, str], fields: tuple[FormField, ...]) -> str:
+    """Why no form opens: a carried name is no input of the command (a defect of the hook); ``""``
+    when every one is."""
+    stray = sorted(set(carries) - {f.name for f in fields})
+    names = ", ".join(stray)
+    return f"This action cannot be opened: it carries no input of its command ({names})." * bool(
+        stray
+    )
 
 
 def _reason(label: str = "Reason", *, required: bool = True) -> FormField:

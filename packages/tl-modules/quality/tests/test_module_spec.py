@@ -65,7 +65,7 @@ def test_the_punch_commands_and_words_are_as_before() -> None:
 def test_the_hook_table_is_punch_then_inspections_then_those_of_issues() -> None:
     built = spec()
     assert QUALITY_COMMANDS == (*PUNCH_COMMANDS, *INSP_COMMANDS, *ISSUE_COMMANDS)
-    assert (len(PUNCH_COMMANDS), len(INSP_COMMANDS), len(QUALITY_COMMANDS)) == (6, 11, 20)
+    assert (len(PUNCH_COMMANDS), len(INSP_COMMANDS), len(QUALITY_COMMANDS)) == (6, 11, 25)
     assert built.commands == "tl_mod_quality.module:QUALITY_COMMANDS"
     assert dict(built.command_words) == {c.model.__name__: c.access for c in QUALITY_COMMANDS}
     assert len(built.command_words) == len(QUALITY_COMMANDS)

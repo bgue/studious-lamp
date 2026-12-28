@@ -261,7 +261,8 @@ class RecordView(Vertical, can_focus=True):
         text.append(
             parts.status, style=state_style(parts.status) or None
         )  # the state colour (skill tui-layout)
-        text.append(f"{parts.version} · ")
+        lead = f"{parts.version} · "
+        text.append(lead if parts.status else lead.removeprefix(" · "))  # an issue: no status
         text.append(parts.mark, style=state_style(parts.mark) or None)
         text.append(parts.rest)
         header.update(text)

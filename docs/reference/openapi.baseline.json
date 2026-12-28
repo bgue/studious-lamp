@@ -891,11 +891,26 @@
     },
     "ActionOffer": {
      "properties": {
+      "carries": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "maxProperties": 5,
+       "type": "object"
+      },
       "command": {
        "type": "string"
       },
       "label": {
        "type": "string"
+      },
+      "shows": {
+       "items": {
+        "maxLength": 300,
+        "type": "string"
+       },
+       "maxItems": 20,
+       "type": "array"
       }
      },
      "required": [
@@ -31990,6 +32005,114 @@
      ],
      "type": "object"
     },
+    "RecordIssueStepBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "issue": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "quantity": {
+       "anyOf": [
+        {
+         "maxLength": 16,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "step": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "traveler_version": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "scope",
+      "issue"
+     ],
+     "type": "object"
+    },
     "RecordManualProgressBody": {
      "additionalProperties": false,
      "properties": {
@@ -33220,6 +33343,108 @@
       "rows",
       "next_cursor",
       "message"
+     ],
+     "type": "object"
+    },
+    "RefuseIssueStepBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "issue": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "reason": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "step": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "traveler_version": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "scope",
+      "issue",
+      "reason"
      ],
      "type": "object"
     },
@@ -36442,6 +36667,92 @@
       "scope",
       "cwp",
       "reason"
+     ],
+     "type": "object"
+    },
+    "ReopenIssueStepBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "issue": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "step": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "scope",
+      "issue"
      ],
      "type": "object"
     },
@@ -45092,6 +45403,102 @@
      ],
      "type": "object"
     },
+    "SignIssueStepBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "issue": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "step": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "traveler_version": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "scope",
+      "issue"
+     ],
+     "type": "object"
+    },
     "SignOffIwpBody": {
      "additionalProperties": false,
      "properties": {
@@ -53555,6 +53962,108 @@
      "required": [
       "scope",
       "traveler_id",
+      "reason"
+     ],
+     "type": "object"
+    },
+    "WaiveIssueStepBody": {
+     "additionalProperties": false,
+     "properties": {
+      "causation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "correlation_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "expected_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "idempotency_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "intent": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Intent"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "issue": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "reason": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "source": {
+       "default": "api",
+       "pattern": "^[a-z][a-z0-9_]*(:[A-Za-z0-9_.-]+)?$",
+       "type": "string"
+      },
+      "step": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "traveler_version": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "scope",
+      "issue",
       "reason"
      ],
      "type": "object"
@@ -77616,6 +78125,117 @@
      ]
     }
    },
+   "/commands/RecordIssueStep": {
+    "post": {
+     "operationId": "command_RecordIssueStep",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecordIssueStepBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
    "/commands/RecordManualProgress": {
     "post": {
      "operationId": "command_RecordManualProgress",
@@ -78655,6 +79275,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ReferCommercialToLegalBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/RefuseIssueStep": {
+    "post": {
+     "operationId": "command_RefuseIssueStep",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RefuseIssueStepBody"
         }
        }
       },
@@ -81874,6 +82605,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ReopenCwpBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/ReopenIssueStep": {
+    "post": {
+     "operationId": "command_ReopenIssueStep",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReopenIssueStepBody"
         }
        }
       },
@@ -90159,6 +91001,117 @@
      ]
     }
    },
+   "/commands/SignIssueStep": {
+    "post": {
+     "operationId": "command_SignIssueStep",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignIssueStepBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
    "/commands/SignOffIwp": {
     "post": {
      "operationId": "command_SignOffIwp",
@@ -96415,6 +97368,117 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/VoidTravelerBody"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CommandResult"
+         }
+        }
+       }
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorBody"
+         }
+        }
+       }
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "tags": [
+      "commands"
+     ]
+    }
+   },
+   "/commands/WaiveIssueStep": {
+    "post": {
+     "operationId": "command_WaiveIssueStep",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "X-TL-Effective-At",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      {
+       "in": "header",
+       "name": "Idempotency-Key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiveIssueStepBody"
         }
        }
       },

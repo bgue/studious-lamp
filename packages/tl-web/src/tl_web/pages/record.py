@@ -158,7 +158,10 @@ def _details(ctx: RecordCtx) -> dict[str, Any]:
         ctx.labels,
         mode_for(ctx.technical),
     )
-    return {"lines": present.record_text.details_lines(rows), **_declared(ctx)}
+    declared = _declared(ctx)
+    if declared and ctx.record["type"] == "quality.Issue":  # the declared fields say the status
+        rows = [row for row in rows if row.label != "Status"]
+    return {"lines": present.record_text.details_lines(rows), **declared}
 
 
 def _declared(ctx: RecordCtx) -> dict[str, Any]:
@@ -288,7 +291,10 @@ def record_page(
         record=record,
         header={
             "identity": parts.identity,
-            "state": f"{parts.status}{parts.version} · {parts.mark}{parts.rest}",
+            # an issue has no status here: the line then starts at the next part
+            "state": f"{parts.status}{parts.version} · {parts.mark}{parts.rest}".removeprefix(
+                " · "
+            ),
         },
         nav=[
             {

@@ -11,6 +11,11 @@ VoidPunchItem = "act: voiding is the controller's decision"
 # P2-QUAL U1a issues (the row is `propose_issue`, RaiseIssue)
 EditIssue = "person acts directly"
 VoidIssue = "act: voiding is the controller's decision"
+RecordIssueStep = "act: recording a step says a person did it"
+SignIssueStep = "act: signing is a person's signature"
+RefuseIssueStep = "act: refusing is a person's signature"
+ReopenIssueStep = "act: reopening is the controller's decision"
+WaiveIssueStep = "act: waiving is the controller's decision"
 # P2-I4A S2 requisitions (the row is `propose_requisition`, RaiseRequisition)
 ApproveRequisition = "act: approving a request is the approver's decision"
 RejectRequisition = "act: rejecting a request is the approver's decision"

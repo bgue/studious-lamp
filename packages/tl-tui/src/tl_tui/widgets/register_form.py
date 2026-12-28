@@ -26,13 +26,11 @@ from tl_core.kit.reads import RecordOption
 from tl_tui.action_ui import FormField
 from tl_tui.client import ClientInterface
 from tl_tui.errors import CLIENT_ERRORS, describe_error
-from tl_tui.widgets.action_form import ActionFormScreen, ChoiceField
+from tl_tui.widgets.action_form import FORM_CHROME, ActionFormScreen, ChoiceField
 
 NOTHING_CHOSEN = "choose"
 NO_MATCH = "No record matches."
 PICK_HINT = "type to filter, Down and Up pick"
-#: Rows of the form that are not fields: border, title, question, reason, hints.
-FORM_CHROME = 9
 
 
 class RequiredChoice(ChoiceField):
@@ -159,8 +157,9 @@ class RegisterFormScreen(ActionFormScreen):
         fields: Sequence[FormField] = (),
         *,
         confirm: str | None = None,
+        shows: Sequence[str] = (),
     ) -> None:
-        super().__init__(title, fields, confirm=confirm)
+        super().__init__(title, fields, confirm=confirm, shows=shows)
         self.client = client
         self.project = project
         self.command = command
@@ -170,6 +169,7 @@ class RegisterFormScreen(ActionFormScreen):
             yield Static(self.form_title, markup=False, classes="form-title")
             if self.confirm:
                 yield Static(self.confirm, markup=False, id="form-confirm")
+            yield from self._shown()
             body = VerticalScroll(id="form-body")
             body.can_focus = False
             with body:
@@ -190,7 +190,8 @@ class RegisterFormScreen(ActionFormScreen):
         self._fit()
 
     def _fit(self) -> None:
-        room = max(self.app.size.height - FORM_CHROME, 3)
+        taken = self._shows_rows() + 1 if self.shows else 0
+        room = max(self.app.size.height - FORM_CHROME - taken, 3)
         self.query_one("#form-body", VerticalScroll).styles.max_height = room
 
     def _editor(self, field: FormField) -> Widget:

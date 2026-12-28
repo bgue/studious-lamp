@@ -144,6 +144,8 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
     detail = client.get_traveler(project, key)
     mine = client.my_work_today(project)
     row = detail.row
+    subject = client.get_record_by_id(row.subject_id)
+    issue = subject is not None and subject["type"] == "quality.Issue"  # no assignment of one
     about = {row.id, row.subject_id}
     read: dict[tuple[str, int], list[tuple[str, str]]] = {}  # one list read per form and version
     steps = []
@@ -158,6 +160,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
                     read[wanted] = evidence_options(client, project, *wanted, about)
                 shown["submissions"] = read[wanted]
         steps.append(shown)
+    offered = row.state in OPEN_STATES and not issue
     return render(
         request,
         "traveler.html",
@@ -167,7 +170,7 @@ def traveler_page(request: Request, project: str, key: str) -> Response:
         route=row.route_id,
         version=row.route_version,
         state=row.state,
-        offer=f"{_path(project, row.key)}/offer" if row.state in OPEN_STATES else None,
+        offer=f"{_path(project, row.key)}/offer" if offered else None,
         steps=steps,
         upload_url=f"/web/uploads/p/{project}",
         my_forms=f"/web/forms/my?project={project}",

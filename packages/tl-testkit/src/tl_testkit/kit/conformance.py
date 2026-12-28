@@ -64,6 +64,9 @@ MAX_LINE = 100
 _OTHER_TYPES = ("awp.IWP", "engineering.Tag", "awp.CWA")
 #: ``KitCase.exempt``: the key of a record input plus this leaves out its wrong type alone.
 _WRONG_TYPE = " wrong type"
+#: ``KitCase.exempt``: an act's name plus one of these: the act writes another stream, so the
+#: record's version stays; the act is offered by a rule of its own.
+_VERSION, _OFFERS = " version", " offers"
 #: The most records hidden together with one above them.
 MAX_BELOW = 1000
 
@@ -82,11 +85,17 @@ class KitCase:
     #: and that ``make`` and ``paths`` make no row of), ``"<Command>.<input>"`` (a record nothing
     #: hides), ``"<Record>.<column>"`` or ``"<Record>.<child>.<column>"`` (a reference column
     #: that ``make`` and ``paths`` leave empty). ``"<Command>.<input> wrong type"``: the handler
-    #: takes a record of a type off the input's list, so that one leg of ``not_found`` is not tried
+    #: takes a record of a type off the input's list, so that one leg of ``not_found`` is not tried.
+    #: ``"<Command> version"`` and ``"<Command> offers"``: see ``_VERSION`` and ``_OFFERS``
     exempt: Mapping[str, str] = field(default_factory=dict[str, str])
     #: state -> how to bring a record of ``make`` there, only for a state that no command of the
     #: kit reaches and ``paths`` does not name: through the workflow transition, never a row write
     moves: Mapping[str, Callable[[KitWorld, str], None]] = field(
+        default_factory=dict[str, Callable[[KitWorld, str], None]]
+    )
+    #: act -> how to bring the record ``make`` gives to where that act can run, run before the path
+    #: to the state, by every rule that runs the act
+    before: Mapping[str, Callable[[KitWorld, str], None]] = field(
         default_factory=dict[str, Callable[[KitWorld, str], None]]
     )
 
@@ -164,6 +173,9 @@ class _Suite:
             assert state not in self.case.paths, (
                 f"{state!r} is in paths and in moves; keep the paths entry"
             )
+        acts = {c.name for c in self.kit.commands if c.target and c.record == record.name}
+        stray = sorted(set(self.case.before) - acts)
+        assert not stray, f"before names no act on a {record.noun}: {stray}"
         return record
 
     def states(self) -> tuple[str, ...]:
@@ -175,8 +187,15 @@ class _Suite:
         named = {*self.case.paths, *self.case.moves}
         return (*found[:1], *(state for state in found[1:] if state in named))
 
-    def reach(self, state: str) -> str:
-        record_id = self.make()
+    def ready(self, act: str, record_id: str) -> str:
+        """``before`` of the act, on the record it is about to run on."""
+        if act in self.case.before:
+            self.case.before[act](self.world, record_id)
+        return record_id
+
+    def reach(self, state: str, act: str = "") -> str:
+        """A record in ``state``, ready for ``act`` to run on it."""
+        record_id = self.ready(act, self.make())
         first = self.record_of(record_id).states[:1]
         move = self.case.moves.get(state)
         if move is not None:
@@ -187,7 +206,7 @@ class _Suite:
             assert state == "".join(first), f"paths has no way to the state {state!r}"
             path = ()
         for name in path:
-            self.act(self.kit.command(name), record_id)
+            self.act(self.kit.command(name), self.ready(name, record_id))
         assert self.state(record_id) == state, (
             f"paths[{state!r}] reaches the state {self.state(record_id)!r}"
         )
@@ -240,7 +259,7 @@ class _Suite:
         self.make()
         for command in self.acts():
             for state in command.states or ("",):
-                self.act(command, self.reach(state))
+                self.act(command, self.reach(state, command.name))
 
     def refusal(self, run: Callable[[], Any]) -> Exception | None:
         """The service refusal ``run`` raises, ``None`` when it succeeds."""
@@ -431,6 +450,7 @@ def commands_work(s: _Suite) -> None:
             if c.source in ("ref_key", "ref_title")
         }
     )
+    keys |= {f"{c.name}{leg}" for c in s.acts() for leg in (_VERSION, _OFFERS)}
     stray = sorted(set(s.case.exempt) - keys - {r.name for r in s.kit.records})
     assert not stray, f"exempt names no record input or reference column, and no record: {stray}"
     s.acted()
@@ -448,7 +468,7 @@ def commands_work(s: _Suite) -> None:
             assert found is not None, f"{command.name} made a record its register does not show"
     for command in s.acts():
         for state in command.states or ("",):
-            record_id = s.reach(state)
+            record_id = s.reach(state, command.name)
             before = s.world.version(record_id)
             try:
                 result = s.act(command, record_id, version=before)
@@ -456,9 +476,16 @@ def commands_work(s: _Suite) -> None:
                 raise AssertionError(
                     f"{command.name} is refused in {state}, a state it takes: {exc}"
                 ) from exc
-            assert result.version == s.world.version(record_id) > before, (
-                f"{command.name} in {state} did not move the record's version"
-            )
+            leg = f"{command.name}{_VERSION}"
+            if _excused(s, leg):
+                assert result.version == s.world.version(record_id) == before and result.events, (
+                    f"exempt names {leg}: the act moves the record's version, says another one "
+                    "or writes nothing"
+                )
+            else:
+                assert result.version == s.world.version(record_id) > before, (
+                    f"{command.name} in {state} did not move the record's version"
+                )
             s.not_moved(command, record_id, state)
             types = [e.event_type for e in result.events]
             assert not command.event or command.event in types, (
@@ -472,8 +499,10 @@ def other_states(s: _Suite) -> None:
         closed = [c for c in s.acts() if state not in c.states or state in record.closed]
         if not record.states or not closed:
             continue
-        record_id = s.reach(state)
+        shared = s.reach(state)
         for command in closed:
+            own = command.name in s.case.before
+            record_id = s.reach(state, command.name) if own else shared
             before = s.world.event_count()
             exc = s.refusal(lambda: s.act(command, record_id))  # noqa: B023
             assert exc is not None, f"{command.name} ran on a {record.noun} that is {state}"
@@ -490,7 +519,7 @@ def stale_version(s: _Suite) -> None:
         if "expected_version" not in s.world.command_row(command.name).model.model_fields:
             continue
         state = (command.states or ("",))[0]
-        record_id = s.reach(state)
+        record_id = s.reach(state, command.name)
         before = s.world.event_count()
         version = s.world.version(record_id) + 1
         exc = s.refusal(lambda: s.act(command, record_id, version=version))  # noqa: B023
@@ -522,7 +551,7 @@ def _alike(command: CommandIR, what: str, answers: Mapping[str, tuple[str, str]]
 def not_found(s: _Suite) -> None:
     for command in s.acts():
         state = (command.states or ("",))[0]
-        record_id = s.reach(state)
+        record_id = s.reach(state, command.name)
         fields = s.fields(command.name)
 
         def run(target: str, scope: str = SCOPE) -> tuple[str, str]:
@@ -537,7 +566,7 @@ def not_found(s: _Suite) -> None:
             "other project's": run(record_id, OTHER_SCOPE),
         }
         if s.kit.record(command.record).hidden.kind != "open":  # open: everyone reads it
-            hidden = s.reach(state)
+            hidden = s.reach(state, command.name)
             assert s.world.hide(hidden) and not s.world.readable(hidden), (
                 f"a {command.record} could not be hidden: nothing classes it, so what "
                 f"{command.name} answers for a hidden one is untested"
@@ -593,7 +622,8 @@ def _elsewhere(s: _Suite, command: CommandIR, item: InputIR) -> str | None:
 
 def _input_not_found(s: _Suite, command: CommandIR, item: InputIR) -> None:
     value = _given(s, command, item)
-    target = s.reach((command.states or ("",))[0]) if command.target else ""
+    state = (command.states or ("",))[0]
+    target = s.reach(state, command.name) if command.target else ""
 
     def give(value: str, scope: str = SCOPE) -> tuple[str, str]:
         fields = {**s.fields(command.name), item.name: value}
@@ -620,8 +650,10 @@ def _input_not_found(s: _Suite, command: CommandIR, item: InputIR) -> None:
 
 
 def word_missing(s: _Suite) -> None:
-    record_id = s.reach(s.states()[0])
+    shared = s.reach(s.states()[0])
     for command in s.commands():
+        own = command.name in s.case.before
+        record_id = s.reach(s.states()[0], command.name) if own else shared
         level = normalise_word(s.world.command_row(command.name).access)
         short = [READER, *([WORKER] if level in ("controller", "admin") else [])]
         for who in short:
@@ -654,13 +686,15 @@ def offers(s: _Suite) -> None:
         outside = [x for x in record.states if x not in command.states and x not in record.closed]
         if outside:  # the module's own class of a state refusal
             try:
-                record_id = s.reach(outside[0])
+                record_id = s.reach(outside[0], command.name)
             except (ServiceError, ConcurrencyError):
                 continue  # this path runs through a refusal: the loop below meets it
             exc = s.refusal(lambda: s.act(command, record_id))  # noqa: B023
             if exc is not None:
                 state_errors.add(type(exc))
                 break
+    ruled = {name for name in mine if _excused(s, f"{name}{_OFFERS}")}
+    withheld: set[str] = set()  # of ``ruled``: the acts the lead is not offered somewhere
     for state in s.states():
         for who in (LEAD, WORKER, READER):
             record_id = s.reach(state)
@@ -674,18 +708,23 @@ def offers(s: _Suite) -> None:
                     and state not in record.closed
                     and normalise_word(c.word) != "admin"
                 }
-                assert set(offered) == expected, (
+                withheld |= (ruled & expected) - set(offered)
+                assert set(offered) - ruled == expected - ruled, (
                     f"a {record.noun} that is {state} offers {sorted(offered)}, "
                     f"but takes {sorted(expected)}"
                 )
-            for name in offered:
-                fresh = s.reach(state)
+            ready = [n for n in s.case.before if n in _offers(s, s.reach(state, n), who)]
+            for name in dict.fromkeys([*offered, *ready]):
+                fresh = s.reach(state, name)
                 exc = s.refusal(lambda: s.act(mine[name], fresh, who=who))  # noqa: B023
-                refused = (ForbiddenError, *state_errors)
+                # without states no refusal can be told from one for the state: none passes
+                refused = (ForbiddenError, *state_errors) if record.states else (Exception,)
                 assert not isinstance(exc, refused), (
                     f"{name} is offered to {who} on a {record.noun} that is {state} and then "
-                    f"refused for its state or word: {exc}"
+                    f"refused{' for its state or word' if record.states else ''}: {exc}"
                 )
+    for name in sorted(ruled - withheld):
+        raise AssertionError(f"exempt names {name}{_OFFERS}: the lead is offered it as the others")
 
 
 def _tables(kit: KitModule) -> list[str]:

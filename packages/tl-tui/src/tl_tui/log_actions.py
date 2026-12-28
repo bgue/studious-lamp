@@ -22,6 +22,7 @@ from textual.screen import ModalScreen
 from tl_core.actions import RecordActions
 from tl_core.kit.registry import find_command
 from tl_core.services.commands import Command, CommandResult
+from tl_core.services.errors import ServiceError
 from tl_core.services.psets import SetPsetValues
 from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING_COMMANDS
 from tl_mod_schemareg.handlers.adoption import AdoptSchemaSet
@@ -33,6 +34,8 @@ from tl_tui.action_ui import (
     Build,
     FormField,
     Prepare,
+    carried_unknown,
+    offered,
     stamp,
     without_keys,
 )
@@ -105,6 +108,7 @@ def log_actions(
                 _unknown_logged.add(offer.command)
                 log.info("no screen action for the offered command %s", offer.command)
             continue
+        entry = offered(entry, offer)
         shown.append(
             LogAction(
                 entry.key,
@@ -119,7 +123,7 @@ def _runner_of(
     command: str, label: str, entry: ActionUi, record_id: str, version: int | None, run: Runner
 ) -> Callable[[], None]:
     def prepare(values: dict[str, str]) -> tuple[str, Command]:
-        return command, entry.build(values, record_id, version)
+        return command, entry.build({**values, **entry.carries}, record_id, version)
 
     def go() -> None:
         run(label, entry, prepare)
@@ -145,7 +149,9 @@ def screen_runner(
         screen.command(label, lambda: run_module_command(client, name, stamped))
 
     def run(label: str, entry: ActionUi, prepare: Prepare) -> None:
-        if not entry.fields and entry.confirm is None:
+        if why := carried_unknown(entry.carries, entry.fields):
+            raise ServiceError(why)  # ``attempt`` puts it on the status line
+        if not entry.opens:
             send(label, prepare, {})  # runs inside the attempt that pressed the key
             return
 
@@ -160,7 +166,7 @@ def screen_runner(
 
 
 def _plain_form(label: str, entry: ActionUi) -> ActionFormScreen:
-    return ActionFormScreen(label, entry.fields, confirm=entry.confirm)
+    return ActionFormScreen(label, entry.questions, confirm=entry.confirm, shows=entry.shows)
 
 
 #: The key of ``Add property`` in every log of records (``plus``: the ``+`` key).

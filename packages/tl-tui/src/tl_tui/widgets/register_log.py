@@ -27,7 +27,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_schema.kit.ir import FilterIR
 
 from tl_tui import kit_ui
-from tl_tui.action_ui import ActionUi, FormField, stamp
+from tl_tui.action_ui import ActionUi, FormField, offered, stamp
 from tl_tui.client import ClientInterface
 from tl_tui.create_ui import CreateUi
 from tl_tui.display import mode_of
@@ -218,7 +218,7 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
         for offer in offers.actions:
             entry = kit_ui.find_action(offer.command)
             if entry is not None and entry.key:  # a row with no key left is not bound
-                ui[offer.command] = entry
+                ui[offer.command] = offered(entry, offer)
         commands = {id(entry): name for name, entry in ui.items()}
 
         def form(label: str, entry: ActionUi) -> RegisterFormScreen:
@@ -227,8 +227,9 @@ class RegisterLogScreen(LogScreen[Row], PeopleLabelled):
                 self.project,
                 commands[id(entry)],
                 label,
-                entry.fields,
+                entry.questions,
                 confirm=entry.confirm,
+                shows=entry.shows,
             )
 
         run = screen_runner(self, self.client, actor=self._actor(), scope=self._scope(), form=form)

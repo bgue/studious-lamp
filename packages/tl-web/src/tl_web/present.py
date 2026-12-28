@@ -46,7 +46,15 @@ from tl_tui import (
     wbs_text,
     work_order_text,
 )
-from tl_tui.action_ui import ACTION_UI, ActionUi, FormField, stamp, without_keys
+from tl_tui.action_ui import (
+    ACTION_UI,
+    ActionUi,
+    FormField,
+    carried_unknown,
+    offered,
+    stamp,
+    without_keys,
+)
 from tl_tui.client import ClientInterface
 from tl_tui.create_ui import CREATE_UI, CreateUi
 from tl_tui.display import REFUSAL, Labels, find_technical
@@ -59,6 +67,8 @@ __all__ = [
     "CREATE_UI",
     "REFUSAL",
     "ActionUi",
+    "carried_unknown",
+    "offered",
     "CreateUi",
     "FormField",
     "Labels",

@@ -272,6 +272,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
         + 2
         + 1
         + 1
+        + 5
     )  # forms (15), permits (16), qr (3), inspection commands of quality (11),
     # the models module (7: five of P2-VP2-T25, CreateFromFragment and AttachView of P2-MOD3 S1),
     # the schedule module's certify command (P2-SCH2 S2: 1)
@@ -288,6 +289,7 @@ def test_an_agent_token_cannot_run_any_record_changing_command(harness: Harness)
     # P2-REQ1 S3: its FulfilRequisition, refused to agents
     # P2-QUAL-U1a: RaiseIssue (proposable since Q3a) and EditIssue, refused
     # P2-QUAL-Q3a: VoidIssue (excluded:reserved), refused to agents
+    # P2-QUAL-Q3b: the five step commands of an issue (excluded:reserved), refused to agents
     # and the scaffold module's nine (P2-I4B S1); numbers only: `just pins-update` edits this sum
     # incl. P1-I5, P1-I7 WS-A, RFIs, Commercial (P1-I6: 19), the registry (P1-I8: 14), awp (25),
     # awp IWP and scope commands (P2-I2: 10, the constraint ones left for the core; S3: 4),

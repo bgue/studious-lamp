@@ -24,6 +24,7 @@ from tl_mod_quality.errors import PunchRuleError, QualityScopeError, StaleVersio
 from tl_mod_quality.names import FEED_NONE
 
 MSG_UNKNOWN = "no record with that id"
+MSG_NOT_OPEN = "only an open issue can be changed"
 #: The record type no link column may name (V3-FN1; ``confidentiality.subject_links()``).
 SUBMISSION = "forms.Submission"
 MSG_STALE = "the record changed since it was read"

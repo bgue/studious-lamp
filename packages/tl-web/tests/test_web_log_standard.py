@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tl_core.actions import ActionOffer
 from tl_web import present, routers
 from tl_web.log import LOGS, WebAction, WebLog, action_views, offered_actions, register
 
@@ -271,9 +272,7 @@ def test_register_refuses_a_bad_slug_and_a_second_class_for_a_slug() -> None:
 
 def test_offered_actions_follow_the_servers_order_and_the_tables_keys() -> None:
     def offers(*commands: str) -> Any:
-        return SimpleNamespace(
-            actions=[SimpleNamespace(command=c, label=c.upper()) for c in commands]
-        )
+        return SimpleNamespace(actions=[ActionOffer(command=c, label=c.upper()) for c in commands])
 
     found = offered_actions(
         offers(

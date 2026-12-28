@@ -165,6 +165,9 @@ class Fact:
     quantity: str | None
     lot_ids: frozenset[str]
     assignment_id: str | None
+    done_at: str | None = None
+    submission_id: str | None = None
+    file_ids: tuple[str, ...] = ()
 
 
 def _payload(value: Any) -> dict[str, Any]:
@@ -190,6 +193,9 @@ def facts_of(conn: Connection, traveler_id: str) -> list[Fact]:
                 quantity=None if payload.get("quantity") is None else str(payload["quantity"]),
                 lot_ids=frozenset(str(i) for i in evidence.get("lot_ids") or ()),
                 assignment_id=payload.get("assignment_id"),
+                done_at=None if payload.get("done_at") is None else str(payload["done_at"]),
+                submission_id=evidence.get("submission_id"),
+                file_ids=tuple(str(i) for i in evidence.get("file_ids") or ()),
             )
         )
     return found

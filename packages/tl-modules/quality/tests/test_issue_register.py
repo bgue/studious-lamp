@@ -291,7 +291,10 @@ def offered(world: RtWorld, who: str, issue: str) -> list[tuple[str, str]]:
 
 def test_an_open_issue_offers_edit_to_a_user_and_a_closed_one_nothing(world: RtWorld) -> None:
     issue = raise_issue(world)
-    assert offered(world, "uma", issue) == [("EditIssue", "Edit")]
+    assert offered(world, "uma", issue) == [
+        ("EditIssue", "Edit"),
+        ("RecordIssueStep", "Record step"),
+    ]
     assert offered(world, "vera", issue) == []
     world.call("uma", "EditIssue", issue=issue, area="A1")  # what is offered is taken
     finish(world, issue)

@@ -90,6 +90,7 @@ def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list
         entry = ui.get(offer.command) or present.kit_ui.find_action(offer.command)
         if entry is None or entry.key in seen:
             continue
+        entry = present.offered(entry, offer)
         if entry.key:  # a register's row may have no key: it is a button, bound to nothing
             seen.add(entry.key)
         found.append(
@@ -97,7 +98,7 @@ def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list
                 entry.key,
                 offer.label,
                 offer.command,
-                asks=bool(entry.fields) or entry.confirm is not None,
+                asks=entry.opens,
             )
         )
     return found
