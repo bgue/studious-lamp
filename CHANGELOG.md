@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v69 - 2026-12-28
 
 - The phone test no longer reports "no compass while walking" when nobody walked.
