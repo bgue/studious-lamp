@@ -11,6 +11,7 @@ so the step stays `failed` (`route/readiness.py` `_base_state`); `WaiveStep` and
 
 ## The rule (one pure function, `current_inspection`, over the stored inspection and all its reinspections, transitively)
 1. any of them Verified with result `accept`: the oldest such (a passed gate never un-passes);
+   and an accept is not verified while a newer, not cancelled inspection of the same chain has a recorded result other than `accept` (review F1): the way on is to reinspect the newer one;
 2. else the newest (largest id) that is not Cancelled;
 3. else the stored one.
 
