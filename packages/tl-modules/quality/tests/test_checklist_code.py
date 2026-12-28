@@ -152,3 +152,11 @@ def test_events_without_a_code_replay_and_rebuild_as_live(
     assert [r["code"] for r in before] == [None, "hold", "other"]
     rebuild_projections(insp.db)
     assert [insp.checklist_row(i) for i in (old, coded, edited)] == before
+
+
+def test_the_code_is_free_in_another_project(insp: InspWorld) -> None:
+    make(insp, code="hold")
+    with open_uow(insp.db, readonly=True) as uow:
+        handlers.require_free_code(uow, "project:P999", "hold")
+        with pytest.raises(ChecklistRuleError):
+            handlers.require_free_code(uow, SCOPE, "hold")
