@@ -120,8 +120,11 @@ def _canonical(value: Any) -> Any:
 
 
 #: The fields of a ``ModuleSpec`` that hold functions, a changed ref or the kit itself, and
-#: ``subjects``, a field added after the recording (``test_s3_spec`` compares it with a literal).
-SPEC_SKIPPED = frozenset({"projectors", "commands", "actions", "kit", "generic_guards", "subjects"})
+#: ``subjects`` and ``held_links``, added after the recording (``test_s3_spec`` compares each with a
+#: literal).
+SPEC_SKIPPED = frozenset(
+    {"projectors", "commands", "actions", "kit", "generic_guards", "subjects", "held_links"}
+)
 
 
 def spec_values(spec: ModuleSpec, skipped: Sequence[str] = tuple(SPEC_SKIPPED)) -> dict[str, Any]:

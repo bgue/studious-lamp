@@ -80,7 +80,12 @@ Examples use project `P123`. Replace the IWP number, keys and actors with yours.
    Expected: `assign <key>  version <v>`; `clear <key>  version <v>`.
 5. A constraint on a record you may not read is not listed. Do not ask for a wider viewer to see it; ask the owner of the record.
 
-Known limit: a new blocking constraint on an IWP that is already Issued does not put it On hold. The brief's rule (Q1 in `docs/tickets/P2-I2/STATE.md`; `docs/build-spec/DEFERRED.md`) is not built. Hold it by hand (step 6) if the work must stop.
+A new blocking constraint on an Issued IWP puts it On hold when `tl awp worker` runs.
+
+What changes a hold:
+- A constraint changes only through its own commands (raise, assign, clear, withdraw). Workflow moves and void by the generic commands are refused. Clearing (waiving) or withdrawing a hold that a check raised needs `core.constraint.waive`.
+- A link that a readiness check reads (a pinned document, an RFI, a required scaffold) is removed or flagged only with `core.constraint.waive`, hold or no hold. A person re-pins it only to an issued revision, or to no pin.
+- A split (`tl awp iwp split`) is refused while a constraint that no check raised is open. It needs `core.constraint.waive` while a check's hold is open, or when a check's unsolved cause would stay behind with the old package (or the check cannot answer). The new packages keep the pinned links.
 
 ### 3. Read readiness
 1. Run the readiness job, then read the last evaluation.
@@ -91,7 +96,8 @@ Known limit: a new blocking constraint on an IWP that is already Issued does not
    ```
    Expected from `show`: `readiness P123-IWP-PIP-0001`, `ready  yes` or `ready  no`, `checks  <passing>/<total>`, then one line per check.
 2. Read the checks that are not passing. A `blocked` check names the record to resolve. An `unknown` check stops Ready unless `awp.release.allow_unknown_checks` is true.
-3. The nine checks: `documents_current`, `rfis_answered`, `materials_reserved` and `constraints_cleared` are real. `permits_planned`, `inspections_planned`, `labour_requested`, `predecessors_handed_over` and `model_slice_available` answer `n_a` in this release and count as passing (D9).
+3. The eleven checks. Real: `documents_current`, `rfis_answered`, `materials_reserved`, `constraints_cleared`, `permits_planned`, `inspections_planned`, `labour_requested`, `scaffold_tagged` and `requisitions_fulfilled`. Always `n_a` in this release: `predecessors_handed_over` and `model_slice_available`. A real check may also answer `n_a`. `n_a` counts as passing (D9).
+   - `requisitions_fulfilled` is met only when every line of the IWP's material requisitions is issued in full (cancelled and rejected ones do not count). A requisition that is Done or Closed with a line short is `blocked`, because it takes no further fulfil. The way on: a person with `core.constraint.waive` clears the IWP's constraint with a reason (`uv run tl constraint clear <constraint-key> --project P123 --reason "..."`).
 4. The IWP moves to `Ready` only when every check passes. The job then writes `IWP.Ready`. A webhook subscribed to that event receives it (`docs/runbooks/webhook-operations.md`).
 
 Note: each worker poll reads one batch of 100 outbox events (`BATCH = 100` in `packages/tl-modules/awp/src/tl_mod_awp/readiness/follow.py`), and `tl awp worker` polls once before each job run (`packages/tl-cli/src/tl_cli/awp_run.py`, the `made.follower.poll()` call). After a large setup, run `uv run tl awp worker --once` several times before an IWP event is seen.
@@ -151,7 +157,6 @@ Expected: one line per row, fields two spaces apart; with `--csv` a header line,
 - Events are never edited. Corrections are new events (ADR-0024; `packages/tl-modules/awp/AGENTS.md`).
 
 ## Known limits
-- Q1 (`docs/tickets/P2-I2/STATE.md`): a new blocking constraint on an Issued IWP does not put it On hold. Hold it by hand.
 - D33: list-level counts (Ready and Constraints per IWP row) are a follow-up read. Use `readiness ls` and `constraint ls --subject` for them.
 - WBS constraint opt-in is deferred (`docs/build-spec/DEFERRED.md`; D18 in `docs/tickets/P2-I2/STATE.md`). Do not expect a constraint on a WBS node.
 - D37: agents hold no `core.constraint.*` word. An agent reads IWPs and readiness through MCP but raises no constraint.

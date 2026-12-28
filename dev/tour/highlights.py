@@ -729,7 +729,7 @@ def weekly_shots(ws: Workspace, landing: str, new: str, keys: list[str]) -> None
 # --- the forms of P200: the form log and the runner (V3-F5) ---------------------------------
 
 FORM_FILLER = PIPING  # cbrooks: a foreman who fills forms (the generator's filler)
-FORM_TEMPLATE = "TPL-0001"  # the published toolbox talk
+FORM_TEMPLATE = "Toolbox talk"  # the title: the number depends on what the seed publishes before it
 
 
 def forms_shots(ws: Workspace) -> None:
@@ -743,13 +743,13 @@ def forms_shots(ws: Workspace) -> None:
     async def log(pilot: Pilot[Any]) -> None:
         await tk.until(pilot, lambda: len(app.query("RecordGrid")) > 0, "the shell")
         app.push_screen(FormsLogScreen(app.client, AWP_PROJECT))
-        await tk.until(pilot, lambda: "P200-FRM-0006" in tk.screen_text(app), "the form log")
+        await tk.until(pilot, lambda: "P200-PUC-0002" in tk.screen_text(app), "the form log")
         tk.shot_tui(
             ws,
             app,
             "19-forms-log",
             "The forms log of P200: each form with its number and state (Enter opens one)",
-            "P200-FRM-0006",
+            "P200-PUC-0002",
             "Accepted",
         )
 

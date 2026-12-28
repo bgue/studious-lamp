@@ -13,6 +13,7 @@ from tl_core.kit.module import module_spec
 from tl_core.modules import (
     ChildSource,
     ConfidentialSource,
+    HeldLink,
     ModuleLoadError,
     ModuleSpec,
     SubjectLink,
@@ -35,6 +36,8 @@ LINKS = (
         "scaffold.ScaffoldInspection", "cur_scaffold_scaffold_inspection", "id", "scaffold_id"
     ),
 )
+#: The link a readiness check reads (P2-REQ1 C3): the module adds it to what the kit builds.
+HELD = frozenset({HeldLink("awp.IWP", "requires", "scaffold.Scaffold", suggested=True)})
 ROWS = command_rows(KIT, _kit.MODELS, HOOKS)
 
 
@@ -58,6 +61,7 @@ def test_the_spec_is_the_modules_field_by_field() -> None:
     )
     assert new.kit is KIT and new.commands == REF
     assert tuple(new.subjects) == tuple(now.subjects) == LINKS
+    assert now.held_links == HELD
     assert set(new.actions) == {"scaffold.Scaffold"}
 
 

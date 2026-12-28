@@ -14,7 +14,7 @@ Verbs and fields are those of `tl req --help` and `tl wo --help` (P2-I4A T04d, T
 - Ledger from `--db` or `TL_DB`; project from `--project P123` on every write and on `wo` reads.
 - Words held by role (`schema/settings/module-roles.yaml`): `viewer` reads; `user` raises, edits, cancels, starts and completes; `superuser` also approves, rejects, schedules, assigns and closes. An active admin holds all. A missing word is refused (below). Grant: `uv run tl admin roles grant <name> --project P123 --module requisitions --role superuser --reason "..."`.
 - Safe to run during business hours: yes. Each command is one unit of work.
-- Confidentiality (ADR-0016): a requisition for a hidden IWP does not exist for you. Its key answers "no requisition" as a missing one does.
+- Confidentiality (ADR-0016): a requisition for a hidden IWP does not exist for you. Its key answers "no requisition" as a missing one does. Its history shows no id of a record you may not read.
 
 ## Steps
 
@@ -40,10 +40,20 @@ Pick the kind. The output is `raised <key>  version <v>`. Version numbers are as
 The work order (`P123-WO-0001`, shown by `tl req show`) moves Open, Scheduled, In progress, Done, Closed. Each step prints `<verb> <key>  version <v>`.
 1. Schedule (superuser): `uv run tl wo schedule P123-WO-0001 --project P123 --start 2026-11-16 --finish 2026-11-20 --hours 40.0`. `--hours` is optional, one decimal place.
 2. Assign (superuser): `uv run tl wo assign P123-WO-0001 --project P123 --to user:rob`. `--to` is `user:NAME` or free text.
-3. Start (user): `uv run tl wo start P123-WO-0001 --project P123`. `--at` takes the time the work started (ISO). A blocking constraint on the work order refuses the start.
+3. Start (user): `uv run tl wo start P123-WO-0001 --project P123`. `--at` takes the time the work started (ISO). A blocking constraint on the work order, or on its material requisition, refuses the start.
 4. Complete (user): `uv run tl wo complete P123-WO-0001 --project P123 --hours 40.0`. `--hours` is the actual hours (one decimal place; `40` alone is refused); `--at` takes the finish time (ISO).
 5. Close (superuser): `uv run tl wo close P123-WO-0001 --project P123`. Only a Done work order closes. Closing moves the requisition to Closed.
 - Read: `uv run tl wo ls --project P123 --state Closed` (filters `--state`, `--assigned`, `--limit`) and `uv run tl wo show P123-WO-0001 --project P123`.
+
+### Fulfil a material requisition from stock
+You need both `requisitions.fulfil` and `materials.move` (a `user` holds both). The requisition is Approved, Scheduled or In progress.
+1. Fulfil every line: `uv run tl req fulfil P123-REQ-MAT-0001 --project P123`. For part of it, repeat `--line N` (all that is left of line N) or `--line N:QTY`. Also `--at` (ISO, not in the future) and `--expected-version`.
+2. Stock is issued first in, first out; reservations for the requisition's own IWP go first and another IWP's are never taken. A requisition with a from-location draws from that location and the ones below it. A consumable line needs a cost code.
+3. Read the output: `fulfil <key>  version <v>`, then `line <n>  issued <q>  fulfilled <q>  short <q> <uom>` for each line served, then `shortage <key>` when one is open. `tl req show` prints the lines, the picks and the shortage key.
+4. A shortage is one blocking constraint of phase `start` on the requisition (in Approved or Scheduled), so the work order cannot start. Its target is a PO line that covers it, or `buy <code> <qty> <uom>`. A full fulfil clears it.
+5. To start short, someone with `core.constraint.waive` (controller) waives it: `uv run tl constraint clear <key> --project P123 --reason "..."`. A later fulfil with the same lines still short does not raise it again.
+- Once stock is issued the requisition cannot be cancelled: `a requisition with issued stock cannot be cancelled; complete it`.
+- Fulfil before you complete the work order: a Done or Closed requisition takes no fulfil. For an IWP's readiness a material requisition is met only when every line is issued in full. One finished with a line short blocks the IWP (`docs/runbooks/iwp-readiness.md` step 3).
 
 ### Run the work order in the TUI
 The TUI reads requisitions and work orders; it does not write them. Every write above is a terminal command.
@@ -72,5 +82,5 @@ An agent (MCP `propose_requisition`, with `project`, `kind`, `subject` and the k
 An agent never approves, rejects, schedules, assigns, starts, completes, closes, edits or cancels. Those are listed in `tests/tools/proposable_exclusions.toml`. See `docs/runbooks/proposal-review-queue.md`.
 
 ## Not built yet
-Fulfilment (`tl req fulfil`), stock lots, the shortage constraint, the labour forecast, `tl req report` and the TUI write actions. See `docs/build-spec/DEFERRED.md`. Do not look for them in the verbs above.
+The labour forecast, `tl req report` and the web and TUI write actions (fulfil is a terminal or API command). See `docs/build-spec/DEFERRED.md`. Do not look for them in the verbs above.
 
