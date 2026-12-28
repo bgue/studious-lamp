@@ -115,6 +115,11 @@ classes:
       voided_by:
         description: "Actor who voided it."
         required: true
+      at:
+        range: datetime
+        description: "When it happened in the field; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
     examples:
       - value: "{\"reason\": \"Raised twice\", \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"voided_by\": \"user:uma\"}"
   PunchItemRaisedPayload:

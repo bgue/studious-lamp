@@ -9538,6 +9538,7 @@ An issue was voided. Stream type `quality.Issue`. No `feed_policy`: it makes a c
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
 | `reason` | string | yes | Why, at most 300 characters. |
 | `record_id` | string | yes | The issue. |
 | `voided_by` | string | yes | Actor who voided it. |
