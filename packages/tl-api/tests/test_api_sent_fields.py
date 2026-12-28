@@ -23,7 +23,7 @@ from tl_api.commands import COMMANDS, command_spec
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
-from tl_core.modules import ProposableCommand
+from tl_core.modules import ProposableCommand, module_proposables
 from tl_core.services import proposals
 from tl_mod_documents.handlers.documents import UpdateDocument, handle_update_document
 from tl_mod_quality.testing import provider
@@ -443,7 +443,7 @@ EDIT_TOOL = "propose_document_edit"
 def editable(monkeypatch: pytest.MonkeyPatch) -> None:
     """``UpdateDocument`` as a command an agent and a rule may propose. No shipped proposable
     command reads the sent fields; a module may declare one, and it must not clear on accept."""
-    declared = proposals.module_proposables()
+    declared = module_proposables()
     declared[EDIT_TOOL] = ProposableCommand(
         tool=EDIT_TOOL, model=UpdateDocument, handler=handle_update_document, access="user"
     )
