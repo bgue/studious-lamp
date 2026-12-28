@@ -167,14 +167,23 @@ _SEQS = text("SELECT seq FROM events WHERE event_id IN :ids").bindparams(
 _KEY_OF = text("SELECT key FROM cur_core_record WHERE id = :id")
 
 
-def shown_events(conn: Connection, events: list[Event], viewer: Viewer | None) -> list[Event]:
+def shown_events(
+    conn: Connection, events: list[Event], viewer: Viewer | None, *, own: str | None = None
+) -> list[Event]:
     """``events`` as a command's answer may carry them, the first and a replayed one alike: the
     filter and the redaction ``/events`` applies for the same viewer (SR-X1 F1). A hidden event is
-    dropped and a hidden reference in a shown one is nulled."""
+    dropped and a hidden reference in a shown one is nulled.
+
+    ``own`` is the stream a first answer is about: its events stay (the caller has just written to
+    it), with their hidden references nulled. A replay passes none: it answers a stream the viewer
+    cannot see as an absent one.
+    """
     from tl_core.confidentiality import filter_events
     from tl_core.intent import redact_for_viewer
 
-    return redact_for_viewer(conn, filter_events(conn, events, viewer), viewer)
+    seen = {event.event_id for event in filter_events(conn, events, viewer)}
+    kept = [e for e in events if e.event_id in seen or e.stream_id == own]
+    return redact_for_viewer(conn, kept, viewer)
 
 
 def replay_result(conn: Connection, replay: Replay, viewer: Viewer | None = None) -> CommandResult:

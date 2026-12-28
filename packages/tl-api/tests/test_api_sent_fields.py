@@ -21,10 +21,11 @@ from sqlalchemy import inspect, text
 from tl_adapters.db import open_uow
 from tl_api.commands import COMMANDS, command_spec
 from tl_core import confidentiality as cf
+from tl_core.archive.sealer import read_events
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.modules import ProposableCommand, module_proposables
-from tl_core.services import proposals
+from tl_core.services import idempotency, proposals
 from tl_mod_documents.handlers.documents import UpdateDocument, handle_update_document
 from tl_mod_quality.testing import provider
 from tl_testkit.api.harness import Harness, ensure_agent
@@ -523,3 +524,10 @@ def test_the_first_answer_names_no_record_the_caller_may_not_read(
     replay = h.client_for(None).post("/commands/EditRequisition", headers=headers, json=body)
     assert first.json() == replay.json()
     assert old not in first.text and new in first.text
+    # an answer drops the events of another hidden record, and keeps those of its own stream
+    with h.backend(True) as uow:
+        conn = uow.conn()
+        theirs = [e for e in read_events(conn, 1, 100_000) if e.stream_id == old]
+        low = cf.viewer_for_actor(conn, "user:uma")
+        assert theirs and idempotency.shown_events(conn, theirs, low, own=rid) == []
+        assert idempotency.shown_events(conn, theirs, low, own=old) == theirs
