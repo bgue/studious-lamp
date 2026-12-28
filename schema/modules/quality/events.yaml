@@ -311,6 +311,8 @@ classes:
       record_id:
         description: "The record."
         required: true
+      code:
+        description: "The code a route step names the checklist by, or null."
       discipline:
         description: "Discipline, or null."
       questions:

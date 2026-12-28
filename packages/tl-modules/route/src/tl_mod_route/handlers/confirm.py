@@ -68,9 +68,10 @@ from tl_mod_route.names import (
     T_START,
     TRAVELER,
     TRAVELER_TABLE,
+    VOID,
     WAIVED,
 )
-from tl_mod_route.readiness import StepView, TravelerRow, linked_of
+from tl_mod_route.readiness import StepView, TravelerRow, linked_of, load_row
 from tl_mod_route.route_source import route_of, step_def
 
 _ASSIGNEE_SQL = text(
@@ -242,6 +243,24 @@ def complete_after_gate(uow: UnitOfWork, cmd: Command, traveler_id: str) -> list
             raise RouteStateError(MSG_BLOCKED)
         events += move(uow, cmd, traveler.id, T_START).events
     return events + complete_if_finished(uow, cmd, traveler.id)
+
+
+def gate_checklist(uow: UnitOfWork, scope: str, first_inspection_id: str) -> str | None:
+    """The checklist code that the route step names, for the traveler that has the inspection as a
+    gate; ``None`` when no traveler that is not voided has it. ``first_inspection_id`` is the first
+    of the reinspection chain, which the traveler stores. ``RouteRuleError`` when the route cannot
+    be read: the rule is never skipped."""
+    gate = {"scope": scope, "gate": f'%"{first_inspection_id}"%'}
+    for traveler_id in uow.conn().execute(_GATE_SQL, gate).scalars().all():
+        traveler = load_row(uow.conn(), str(traveler_id))
+        if traveler is None or traveler.voided or traveler.status == VOID:
+            continue
+        route = route_of(traveler)
+        for key, stored in traveler.gate_inspections.items():
+            step = step_def(route, key)
+            if stored == first_inspection_id and step is not None and step.inspection is not None:
+                return step.inspection.checklist
+    return None
 
 
 def pass_gate(uow: UnitOfWork, cmd: Command, first_inspection_id: str) -> list[Event]:

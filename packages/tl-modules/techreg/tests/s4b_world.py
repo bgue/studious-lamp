@@ -99,11 +99,22 @@ class Views(Register):
             seen_fact_event_ids=[fact],
         )
 
+    def coded_checklist(self, code: str) -> str:
+        """The Published checklist with ``code`` (what a route gate takes), made on first use."""
+        found = self.scalar(
+            "SELECT c.id FROM cur_quality_checklist c JOIN cur_core_record r ON r.id = c.id "
+            "WHERE c.code = :c AND r.status = 'Published'",
+            c=code,
+        )
+        if found is not None:
+            return str(found)
+        made = self.call("CreateChecklist", title="Visual", code=code, questions=QUESTIONS)
+        self.call("PublishChecklist", who="ada", checklist=str(made.stream_id))
+        return str(made.stream_id)
+
     def verify_hold(self, traveler: str) -> None:
         (inspection,) = self.inspections(traveler)
-        made = self.call("CreateChecklist", title="Visual", questions=QUESTIONS)
-        checklist = str(made.stream_id)
-        self.call("PublishChecklist", who="ada", checklist=checklist)
+        checklist = self.coded_checklist("weld-visual")
         self.call(
             "ScheduleInspection",
             inspection=inspection["id"],

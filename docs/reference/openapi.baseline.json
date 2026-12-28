@@ -5602,6 +5602,16 @@
     },
     "ChecklistRow": {
      "properties": {
+      "code": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "discipline": {
        "anyOf": [
         {
@@ -10112,6 +10122,17 @@
       "causation_id": {
        "anyOf": [
         {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "code": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z][a-z0-9_-]{0,39}$",
          "type": "string"
         },
         {
@@ -15599,6 +15620,17 @@
        "maxLength": 40,
        "minLength": 1,
        "type": "string"
+      },
+      "code": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       },
       "correlation_id": {
        "anyOf": [

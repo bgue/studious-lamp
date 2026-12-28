@@ -61,6 +61,13 @@ if TYPE_CHECKING:
 MSG_NOTHING = "nothing to change"
 MSG_NOT_READY = "the question list cannot be published: "
 MSG_REVISED = "a revision of this checklist already exists"
+MSG_CODE_TAKEN = "another checklist of this project has the code "
+_HOLDERS_SQL = text(
+    f"SELECT c.id FROM {CHECKLIST_TABLE} c JOIN cur_core_record r ON r.id = c.id "
+    "WHERE c.scope = :scope AND c.code = :code AND r.voided = :no "
+    "AND COALESCE(r.status, :draft) <> :retired"
+)
+_OLDER_SQL = text(f"SELECT supersedes_id FROM {CHECKLIST_TABLE} WHERE id = :id")
 _ROW_SQL = text(f"SELECT * FROM {CHECKLIST_TABLE} WHERE id = :id")
 _REVISION_SQL = text(
     f"SELECT r.id FROM {CHECKLIST_TABLE} c JOIN cur_core_record r ON r.id = c.id "
@@ -119,15 +126,40 @@ def require_state(checklist: Checklist, command: str) -> None:
         )
 
 
+def require_free_code(
+    uow: UnitOfWork, scope: str, code: str | None, lineage: str | None = None
+) -> None:
+    """``ChecklistRuleError`` when a live checklist of the project (not Retired, not voided) has
+    ``code`` and is not ``lineage`` or a checklist it supersedes. A Draft has nothing newer than
+    itself, so the chain is read backwards only. Every holder counts, read by the actor or not:
+    a gate must name one checklist. Two writers on Postgres may both pass in Draft; publish
+    checks again."""
+    if code is None:
+        return
+    params = {"scope": scope, "code": code, "no": False, "draft": DRAFT, "retired": RETIRED}
+    holders = {str(i) for i in uow.conn().execute(_HOLDERS_SQL, params).scalars()}
+    while holders and lineage is not None:
+        holders.discard(lineage)
+        older = uow.conn().execute(_OLDER_SQL, {"id": lineage}).scalar_one_or_none()
+        lineage = None if older is None else str(older)
+    if holders:
+        raise ChecklistRuleError(MSG_CODE_TAKEN + code)
+
+
 def _today() -> str:
     return utcnow().date().isoformat()
 
 
 def _created(
-    questions: list[dict[str, Any]], discipline: str | None, version: int, supersedes: str | None
+    questions: list[dict[str, Any]],
+    code: str | None,
+    discipline: str | None,
+    version: int,
+    supersedes: str | None,
 ) -> dict[str, object]:
     return silent(
         {
+            "code": code,
             "discipline": discipline,
             "questions": questions,
             "question_count": len(questions),
@@ -141,13 +173,14 @@ def handle_create_checklist(uow: UnitOfWork, cmd: CreateChecklist) -> CommandRes
     """Create a checklist in Draft, version 1, numbered per project."""
     require_project(cmd)
     cmd = correlated(cmd)
+    require_free_code(uow, cmd.scope, cmd.code)
     return create_with_event(
         uow,
         cmd,
         record_type=CHECKLIST,
         title=cmd.title,
         event_type=CHECKLIST_CREATED,
-        payload=_created(cmd.questions, cmd.discipline, 1, None),
+        payload=_created(cmd.questions, cmd.code, cmd.discipline, 1, None),
     )
 
 
@@ -160,6 +193,7 @@ def handle_edit_checklist(uow: UnitOfWork, cmd: EditChecklist) -> CommandResult:
     require_version(uow, item.id, cmd.expected_version)
     current = {
         "title": item.ref.title,
+        "code": item.row["code"],
         "discipline": item.row["discipline"],
         "questions": item.questions,
     }
@@ -170,6 +204,8 @@ def handle_edit_checklist(uow: UnitOfWork, cmd: EditChecklist) -> CommandResult:
             changes[field] = [current[field], new]
     if not changes:
         raise ChecklistRuleError(MSG_NOTHING)
+    new_code = changes["code"][1] if "code" in changes else item.row["code"]
+    require_free_code(uow, cmd.scope, new_code, item.id)
     events: list[NewEvent] = []
     if "title" in changes:
         events.append(
@@ -209,6 +245,7 @@ def handle_publish_checklist(uow: UnitOfWork, cmd: PublishChecklist) -> CommandR
     problems = validate_questions(item.questions)
     if problems:
         raise ChecklistRuleError(MSG_NOT_READY + "; ".join(problems))
+    require_free_code(uow, cmd.scope, item.row["code"], item.id)
     require_version(uow, item.id, cmd.expected_version)
     today = _today()
     done = _step(uow, cmd, item.id, T_PUBLISH, CHECKLIST_PUBLISHED, today)
@@ -240,6 +277,7 @@ def handle_revise_checklist(uow: UnitOfWork, cmd: ReviseChecklist) -> CommandRes
     params = {"id": item.id, "no": False, "draft": DRAFT, "retired": RETIRED}
     if uow.conn().execute(_REVISION_SQL, params).first() is not None:
         raise ChecklistStateError(MSG_REVISED)
+    require_free_code(uow, cmd.scope, item.row["code"], item.id)
     return create_with_event(
         uow,
         cmd,
@@ -248,6 +286,7 @@ def handle_revise_checklist(uow: UnitOfWork, cmd: ReviseChecklist) -> CommandRes
         event_type=CHECKLIST_CREATED,
         payload=_created(
             item.questions,
+            item.row["code"],
             item.row["discipline"],
             int(item.row["checklist_version"]) + 1,
             item.id,

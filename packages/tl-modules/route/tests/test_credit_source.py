@@ -27,7 +27,7 @@ from tl_mod_awp.progress import engine, sources
 from tl_mod_route import errors as e
 from tl_mod_route.credit_source import SOURCE_NAME, TRAVELER_SOURCE, recompute_for_traveler
 from tl_mod_route.module import spec
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 PROGRESS = "IWP.ProgressRecorded"
@@ -114,10 +114,7 @@ def _gate(world: RtWorld, traveler: str, *, verify: bool) -> None:
     """Schedule the pre-pour inspection of ``traveler`` and record a passing result; verify it
     when ``verify``."""
     inspection = world.gate_inspection(traveler)
-    checklist = str(
-        world.call("uma", "CreateChecklist", title="Pre-pour hold", questions=QUESTIONS).stream_id
-    )
-    world.call("con", "PublishChecklist", checklist=checklist)
+    checklist = coded_checklist(world, "pre-pour-hold", title="Pre-pour hold")
     world.call(
         "uma",
         "ScheduleInspection",

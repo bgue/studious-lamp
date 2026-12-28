@@ -19,7 +19,7 @@ from tl_mod_awp.progress import engine, sources
 from tl_mod_quality.handlers import inspection as inspection_handlers
 from tl_mod_route import errors as e
 from tl_mod_route.credit_source import TRAVELER_SOURCE
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 GATE = "client-hold"
@@ -80,13 +80,12 @@ def confirm(world: RtWorld, traveler: str, key: str) -> None:
 
 
 def record(world: RtWorld, inspection: str, q1: str = "yes") -> None:
-    made = world.call("uma", "CreateChecklist", title="Pre-pour hold", questions=QUESTIONS)
-    world.call("con", "PublishChecklist", checklist=str(made.stream_id))
+    checklist = coded_checklist(world, "pre-pour-hold", title="Pre-pour hold")
     world.call(
         "uma",
         "ScheduleInspection",
         inspection=inspection,
-        checklist=str(made.stream_id),
+        checklist=checklist,
         scheduled_for="2026-12-01",
         inspector="M. Okafor",
     )

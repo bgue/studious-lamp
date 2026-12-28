@@ -5904,6 +5904,17 @@
       },
       "ChecklistRow": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "discipline": {
             "anyOf": [
               {
@@ -11017,6 +11028,18 @@
               }
             ],
             "title": "Causation Id"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "correlation_id": {
             "anyOf": [
@@ -17203,6 +17226,18 @@
             "minLength": 1,
             "title": "Checklist",
             "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "correlation_id": {
             "anyOf": [
@@ -77232,7 +77267,7 @@
     },
     "/commands/EditChecklist": {
       "post": {
-        "description": "Change fields of a Draft checklist; at least one is named. ``discipline`` sent as ``null``\nclears; the title and the questions cannot be cleared.",
+        "description": "Change fields of a Draft checklist; at least one is named. ``code`` or ``discipline`` sent\nas ``null`` clears; the title and the questions cannot be cleared.",
         "operationId": "command_EditChecklist",
         "parameters": [
           {

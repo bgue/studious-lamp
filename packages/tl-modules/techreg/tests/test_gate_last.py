@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 import pytest
 from tl_adapters.db import DbTarget, rebuild_projections
 from tl_mod_route import errors as route_errors
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers
 
 from .s4b_world import Views, pack_text, views_world
 
@@ -22,12 +22,11 @@ def views(new_db: Callable[[], DbTarget], schema_dir: object) -> Iterator[Views]
 
 
 def record_hold(views: Views, inspection: str, q1: str) -> None:
-    made = views.call("CreateChecklist", title="Visual", questions=QUESTIONS)
-    views.call("PublishChecklist", who="ada", checklist=str(made.stream_id))
+    checklist = views.coded_checklist("weld-visual")
     views.call(
         "ScheduleInspection",
         inspection=inspection,
-        checklist=str(made.stream_id),
+        checklist=checklist,
         scheduled_for="2026-12-01",
         inspector="M. Okafor",
     )

@@ -131,6 +131,7 @@ class ChecklistRow:
     version: int
     state: str
     question_count: int
+    code: str | None = None  # the code a route step names it by
 
 
 @dataclass(frozen=True)
@@ -169,7 +170,7 @@ _DETAIL_COLUMNS = (
     "ro.key AS reinspection_of_key, i.cancel_reason AS cancel_reason, r.version AS version"
 )
 _CHECKLIST_ROW = (
-    "r.id AS id, r.key AS key, r.title AS title, c.discipline AS discipline, "
+    "r.id AS id, r.key AS key, r.title AS title, c.code AS code, c.discipline AS discipline, "
     "c.checklist_version AS version, COALESCE(ws.state, :draft) AS state, "
     "c.question_count AS question_count"
 )
@@ -251,6 +252,7 @@ def _checklist_row(raw: RowMapping) -> ChecklistRow:
         version=int(raw["version"]),
         state=str(raw["state"]),
         question_count=int(raw["question_count"] or 0),
+        code=_text(raw["code"]),
     )
 
 

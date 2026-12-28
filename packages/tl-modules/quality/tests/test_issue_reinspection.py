@@ -27,7 +27,7 @@ from tl_mod_route.errors import (
     RouteRuleError,
     RouteStateError,
 )
-from tl_testkit.quality.insp_world import QUESTIONS, answers
+from tl_testkit.quality.insp_world import answers, coded_checklist
 from tl_testkit.quality.punch_world import SCOPE
 
 
@@ -91,13 +91,12 @@ def confirm(world: RtWorld, issue: str, key: str) -> None:
 
 
 def record(world: RtWorld, inspection: str, q1: str = "yes", q2: str = "yes") -> None:
-    made = world.call("uma", "CreateChecklist", title="Verify", questions=QUESTIONS)
-    world.call("con", "PublishChecklist", checklist=str(made.stream_id))
+    checklist = coded_checklist(world, "issue-verify", title="Verify")
     world.call(
         "uma",
         "ScheduleInspection",
         inspection=inspection,
-        checklist=str(made.stream_id),
+        checklist=checklist,
         scheduled_for="2026-12-01",
         inspector="M. Okafor",
     )
@@ -238,13 +237,12 @@ def test_a_newer_reinspection_with_no_result_does_not_hold_the_verify(
     record(world, old)
     newer = reinspect(world, first)
     if scheduled:
-        made = world.call("uma", "CreateChecklist", title="Again", questions=QUESTIONS)
-        world.call("con", "PublishChecklist", checklist=str(made.stream_id))
+        checklist = coded_checklist(world, "issue-verify", title="Again")
         world.call(
             "uma",
             "ScheduleInspection",
             inspection=newer,
-            checklist=str(made.stream_id),
+            checklist=checklist,
             scheduled_for="2026-12-02",
             inspector="M. Okafor",
         )

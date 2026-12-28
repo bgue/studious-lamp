@@ -61,6 +61,22 @@ def answers(q1: str = "yes", q2: str = "yes", q3: float = 5, note: str | None = 
     ]
 
 
+def coded_checklist(
+    world: Any, code: str, *, title: str, maker: str = "uma", publisher: str = "con"
+) -> str:
+    """The Published checklist with ``code`` (what a route gate takes), made on first use."""
+    found = world.rows(
+        f"SELECT c.id FROM {CHECKLIST_TABLE} c JOIN cur_core_record r ON r.id = c.id "
+        "WHERE c.code = :code AND r.status = 'Published'",
+        code=code,
+    )
+    if found:
+        return str(found[0]["id"])
+    made = world.call(maker, "CreateChecklist", title=title, code=code, questions=QUESTIONS)
+    world.call(publisher, "PublishChecklist", checklist=str(made.stream_id))
+    return str(made.stream_id)
+
+
 class InspWorld(World):
     def people(self) -> None:
         super().people()
@@ -134,4 +150,4 @@ class InspWorld(World):
         return int(self.scalar("SELECT count(*) FROM cur_quality_punch_item"))
 
 
-__all__ = ["IWP", "QUESTIONS", "SCOPE", "InspWorld", "answers"]
+__all__ = ["IWP", "QUESTIONS", "SCOPE", "InspWorld", "answers", "coded_checklist"]

@@ -53,7 +53,7 @@ def run_clause(name: str, table: dict[str, Callable[[World], str]]) -> None:
     print(f"RESULT {line}")
 
 
-# Clause 1: the five refused variants of the route (S1 texts), one new version each.
+# Clause 1: the refused variants of the route (S1 texts), one new version each.
 VARIANTS: list[tuple[str, Callable[[dict[str, Any]], None], tuple[str, ...]]] = [
     (
         "cycle",
@@ -74,11 +74,6 @@ VARIANTS: list[tuple[str, Callable[[dict[str, Any]], None], tuple[str, ...]]] = 
         ("step rebar names labour, which is not published yet",),
     ),
     (
-        "unbuilt sign",
-        lambda s: s["rebar"].update(sign={"role": "controller"}),
-        ("step rebar names sign, which is not published yet",),
-    ),
-    (
         "bad when",
         lambda s: s["cold-weather-protection"].update(
             when={"q": "psets.Site.Cold Weather", "is": True}
@@ -97,7 +92,7 @@ def publish(world: World) -> str:
     taken = world.rows(
         "SELECT key FROM cur_core_record WHERE key LIKE :k", k="co.acme.routes@1.0.%"
     )
-    first = len(taken)  # the shipped 1.0.0 counts; a second run drafts the next five versions
+    first = len(taken)  # the shipped 1.0.0 counts; a second run drafts the next versions
     for number, (label, mutate, expect) in enumerate(VARIANTS, start=first):
         spec = copy.deepcopy(base)
         spec["version"] = f"1.0.{number}"
@@ -113,7 +108,7 @@ def publish(world: World) -> str:
         check(status == 422 and all(t in shown for t in expect), f"{label}: {status} {shown[:200]}")
         check(world.events() == before, f"{label}: the refused submit wrote events")
         ok(f"{label}: refused (422), nothing written")
-    return "package published; 5 bad routes refused, ledger unchanged"
+    return f"package published; {len(VARIANTS)} bad routes refused, ledger unchanged"
 
 
 def configuration(world: World, traveler_id: str) -> None:
